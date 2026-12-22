@@ -1,0 +1,100 @@
+import { expect, it } from "vitest";
+import { termQuestions } from "@/lib/term-changes.ts";
+
+const spring = {
+  name: "Spring 2027",
+  startsOn: "2027-01-26",
+  endsOn: "2027-05-14",
+  isCurrent: true,
+};
+const summer = {
+  name: "Summer 2027",
+  startsOn: "2027-06-01",
+  endsOn: "2027-08-14",
+  isCurrent: false,
+};
+const ask = (
+  saved: typeof spring | null,
+  change: Partial<typeof spring>,
+  others: (typeof spring)[],
+  today = "2027-03-10",
+) =>
+  termQuestions({
+    saved,
+    next: { ...(saved ?? summer), ...change },
+    others,
+    today,
+  }).map((q) => [q.title, q.description, q.button, q.takesAway]);
+
+const outside = [
+  "Spring 2027 won't include today",
+  "Officers lose their permissions as soon as you save. Only admins have theirs until a term includes today.",
+  "Change dates",
+  true,
+];
+
+it("asks before new dates leave today out, by the first day or the last, current or not", () => {
+  expect(ask(spring, { startsOn: "2027-03-11" }, [summer])).toEqual([outside]);
+  expect(ask(spring, { endsOn: "2027-03-09" }, [summer])).toEqual([outside]);
+  expect(
+    ask({ ...spring, isCurrent: false }, { endsOn: "2027-03-01" }, []),
+  ).toEqual([outside]);
+});
+
+it("asks nothing while today stays in and the last day doesn't move, or for a term today isn't in", () => {
+  expect(ask(spring, { startsOn: "2027-03-10" }, [summer])).toEqual([]);
+  expect(ask(spring, { name: "Spring" }, [summer])).toEqual([]);
+  expect(ask(summer, { endsOn: "2027-08-20" }, [spring])).toEqual([]);
+});
+
+it("says when officers lose their permissions on an earlier last day, and until when", () => {
+  const last = (endsOn: string, others: (typeof spring)[]) =>
+    ask(spring, { endsOn }, others)[0].slice(0, 3);
+  expect(last("2027-05-08", [summer])).toEqual([
+    "Change Spring 2027's last day to May 8?",
+    "Officers whose position has no hand-over lose their permissions at the end of May 8, not May 14. After that, only admins have theirs until Summer 2027 starts on Jun 1.",
+    "Change last day",
+  ]);
+  expect(last("2027-05-08", [])[1]).toMatch(
+    /only admins have theirs until a term includes that day\.$/,
+  );
+  // Today itself is still in the term.
+  expect(last("2027-03-10", [])[0]).toBe(
+    "Change Spring 2027's last day to Mar 10?",
+  );
+  expect(last("2027-05-20", [summer])[1]).toBe(
+    "Officers keep their permissions until the end of May 20, not May 14.",
+  );
+  // Summer starts the next day, so nobody goes without.
+  expect(last("2027-05-08", [{ ...summer, startsOn: "2027-05-09" }])[1]).toBe(
+    "Officers whose position has no hand-over lose their permissions at the end of May 8, not May 14.",
+  );
+});
+
+it("says what a new current term switches now and what waits for its first day", () => {
+  const current = (today: string, others = [spring], change = {}) =>
+    ask(summer, { isCurrent: true, ...change }, others, today)[0];
+  expect(current("2027-03-10")).toEqual([
+    "Make Summer 2027 the current term?",
+    "Spring 2027 stops being current. Requirements switch to Summer 2027 now. Everything else follows the dates, so it switches on Jun 1.",
+    "Make current",
+    false,
+  ]);
+  expect(current("2027-05-20")[1]).toBe(
+    "Spring 2027 stops being current. HQ switches to Summer 2027 now, and officers get their permissions on Jun 1, its first day.",
+  );
+  expect(current("2027-06-10")[1]).toBe(
+    "Spring 2027 stops being current. Requirements switch to Summer 2027 now. Everything else follows the dates, so it uses Summer 2027 too.",
+  );
+});
+
+it("asks nothing when no term was current, and asks both when one save makes a term current and moves it off today", () => {
+  const unmarked = { ...spring, isCurrent: false };
+  expect(ask(unmarked, { isCurrent: true }, [summer])).toEqual([]);
+  expect(ask(null, { isCurrent: true }, [])).toEqual([]);
+  expect(
+    ask(unmarked, { isCurrent: true, startsOn: "2027-04-01" }, [
+      { ...summer, isCurrent: true },
+    ]).map((q) => q[2]),
+  ).toEqual(["Make current", "Change dates"]);
+});

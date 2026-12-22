@@ -13,7 +13,7 @@ import { Page } from "../../_shell/page-frame";
 import { actionBar, Box, plural } from "../groups/parts";
 import { NoPermission } from "../settings/frame";
 import { FinishSetup, StartingGrants } from "./finish";
-import { FINISH_HINT, requiredSteps, STEPS } from "./steps";
+import { FINISH_HINT, requiredSteps, stepWords } from "./steps";
 
 // The setup checklist: what a new chapter sets up, each step ticked once HQ
 // sees it done, then Finish setup, which gives the starting permissions once.
@@ -71,24 +71,25 @@ export default async function SetupPage() {
             />
           </div>
           <Box title="Steps" aside={finished ? "All done" : undefined}>
-            {steps.map((s) => (
-              <ChecklistRow
-                key={s.key}
-                title={STEPS[s.key].title}
-                done={s.done}
-                optional={s.optional}
-                description={s.summary ?? STEPS[s.key].description}
-                href={STEPS[s.key].href}
-                button={
-                  !finished && s.key === next?.key
-                    ? STEPS[s.key].button
-                    : undefined
-                }
-                locked={
-                  s.locked ? "Add groups and positions first." : undefined
-                }
-              />
-            ))}
+            {steps.map((s) => {
+              const words = stepWords(s);
+              return (
+                <ChecklistRow
+                  key={s.key}
+                  title={words.title}
+                  done={s.done}
+                  optional={s.optional}
+                  description={s.summary ?? words.description}
+                  href={words.href}
+                  button={
+                    !finished && s.key === next?.key ? words.button : undefined
+                  }
+                  locked={
+                    s.locked ? "Add groups and positions first." : undefined
+                  }
+                />
+              );
+            })}
           </Box>
           {finished ? (
             <p className={cn("mt-4 text-fg-muted", TYPE.small)}>

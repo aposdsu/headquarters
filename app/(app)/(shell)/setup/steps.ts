@@ -3,7 +3,7 @@ import type { SetupStep, StepKey } from "@/server/setup";
 // The checklist's words and where each step is done, shared by the page and
 // the home page's box.
 
-export const STEPS: Record<
+const STEPS: Record<
   StepKey,
   {
     title: string;
@@ -58,6 +58,17 @@ export const STEPS: Record<
     href: "/members/invitations",
   },
 };
+
+/** A step's words and where it's done, as the chapter stands now. */
+export function stepWords({ key, unmarked }: SetupStep) {
+  if (!unmarked) return STEPS[key];
+  return {
+    ...STEPS[key],
+    description: `Open ${unmarked.name} and make it current.`,
+    button: `Open ${unmarked.name}`,
+    href: `/settings/chapter/terms/${unmarked.id}`,
+  };
+}
 
 export const FINISH_HINT =
   "Finishing gives your executive board, Treasurer and admins their starting permissions.";

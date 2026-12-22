@@ -9,15 +9,17 @@
 //
 //   server/setup.ts
 //     setupProgress(db) -> {
-//       steps: { key, done, optional, locked, summary }[],
+//       steps: { key, done, optional, locked, summary, unmarked? }[],
 //       finished: null | { at: Date, by: string | null },
 //     }
 //     Step keys in order: "chapter", "terms", "account-types", "groups",
 //     "leaders", "roles", "invitations"; the last two are optional. `summary`
 //     is what was set up, read here only for done steps. `by` is the name of
 //     the member who finished.
-//     Done when: chapter, a chapter name is saved; terms, there is a term for
-//     today; account-types, one exists that isn't deleted; groups, one
+//     Done when: chapter, a chapter name is saved; terms, a term is marked
+//     current (one that only includes today doesn't count: the step then has
+//     `unmarked`, { id, name } of the term today is in, else the next to start,
+//     else the last); account-types, one exists that isn't deleted; groups, one
 //     position exists that isn't deleted; leaders (locked until groups is
 //     done), a live group is the executive board and a live position is chosen
 //     as Treasurer; roles, someone added or changed a role or grant (the audit
@@ -115,6 +117,7 @@ type Step = {
   optional: boolean;
   locked: boolean;
   summary: string | null;
+  unmarked?: { id: string; name: string };
 };
 
 /** A new chapter: an empty, migrated database, its switches on and one admin. */
@@ -395,6 +398,41 @@ describe("the steps", () => {
     expect((await w.progress()).finished).toBeNull();
   });
 
+  it("Confirm the Terms step waits for a term to be marked current, even one that includes today, and says which term to mark", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const add = (name: string, startsOn: string, endsOn: string) =>
+      w.insert(w.s.terms, { name, startsOn, endsOn, isCurrent: false });
+    const offered = async (term: { id: string }, name: string) => {
+      expect(await w.step("terms")).toMatchObject({
+        done: false,
+        summary: null,
+        unmarked: { id: term.id, name },
+      });
+    };
+
+    // With nothing running or coming, the last one.
+    await add("Spring 2026", "2026-01-19", "2026-05-14");
+    const fall = await add("Fall 2026", "2026-08-24", "2026-12-18");
+    await offered(fall, "Fall 2026");
+    // Then the next to start, ahead of a later one.
+    await add("Spring 2028", "2028-01-18", "2028-05-12");
+    const summer = await add("Summer 2027", "2027-06-01", "2027-08-14");
+    await offered(summer, "Summer 2027");
+    // Then the one today is in.
+    const spring = await add("Spring 2027", "2027-01-19", "2027-05-14");
+    await offered(spring, "Spring 2027");
+
+    await w.db
+      .update(w.s.terms)
+      .set({ isCurrent: true })
+      .where(eq(w.s.terms.id, spring.id));
+    const marked = await w.step("terms");
+    expect(marked.done).toBe(true);
+    expect(marked.summary).toMatch(/Spring 2027.*current/);
+    expect(marked.unmarked).toBeUndefined();
+  });
+
   it("Confirm a step is no longer done when what it rested on is gone", async () => {
     const w = await world();
     const { eq } = await load("drizzle-orm");
@@ -421,7 +459,7 @@ describe("the steps", () => {
     expect((await w.step("groups")).done).toBe(false);
     await w.db.update(w.s.accountTypes).set({ deletedAt: NOW });
     expect((await w.step("account-types")).done).toBe(false);
-    // A term that's over and isn't marked current is no term for today.
+    // A term that isn't marked current doesn't tick the step off.
     await w.db
       .update(w.s.terms)
       .set({ startsOn: "2026-01-19", endsOn: "2026-05-14", isCurrent: false });

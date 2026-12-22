@@ -1,23 +1,22 @@
-import { and, count, eq, ne, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { leavesToday, recordsText } from "../../lib/term-changes.ts";
 import { termRange } from "../../lib/term-dates.ts";
+import { getChapterSettings } from "../chapter-settings.ts";
+import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
-import {
-  credits,
-  grants,
-  memberAccountTypes,
-  positionHolders,
-  requirementTerms,
-  tasks,
-  terms,
-} from "../db/schema.ts";
+import { terms } from "../db/schema.ts";
+import { termUsage } from "../term-records.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // Terms. Naming a term and making
 // it current need "change chapter settings"; its dates need "change term
 // dates" (admins have both). A term's last day is when its positions' grants
 // stop counting, so changing it needs no other work: the permission check
-// reads the dates.
+// reads the dates, never which term is marked current. So moving today out of
+// a term ends its officers' permissions at once, and needs a yes first.
+
+export { termUsage };
 
 const day = z.iso.date("Enter a date.");
 const termName = z
@@ -138,13 +137,13 @@ export const updateTerm = defineAction({
         .where(eq(terms.id, term.id));
     }
     // The current term stays current until another is made current: with
-    // no current term, "this is the current term" off is already so.
+    // none, requirements would be empty.
     if (input.isCurrent === true) await makeCurrent(tx, term.id);
     if (input.isCurrent === false && term.isCurrent) {
-      await tx
-        .update(terms)
-        .set({ isCurrent: false })
-        .where(eq(terms.id, term.id));
+      throw new InvalidInput(
+        "isCurrent",
+        "To change the current term, open another term and make that one current.",
+      );
     }
     return { id: term.id, name: input.name ?? term.name };
   },
@@ -153,18 +152,36 @@ export const updateTerm = defineAction({
 
 export const changeTermDates = defineAction({
   name: "terms.change-dates",
-  input: z.object({ termId: z.uuid(), startsOn: day, endsOn: day }),
+  input: z.object({
+    termId: z.uuid(),
+    startsOn: day,
+    endsOn: day,
+    /** They were told officers lose their permissions today, and said yes. */
+    confirmed: z.boolean().optional(),
+  }),
   permission: "change-term-dates",
   feature: "chapter-setup",
   lastAdminCheck: true,
   run: async ({ tx, input }) => {
     const [term] = await tx
-      .select({ id: terms.id, name: terms.name })
+      .select({
+        id: terms.id,
+        name: terms.name,
+        startsOn: terms.startsOn,
+        endsOn: terms.endsOn,
+      })
       .from(terms)
       .where(eq(terms.id, input.termId))
       .for("update");
     if (!term) throw new NotFound("That term");
     await checkDates(tx, input.startsOn, input.endsOn, term.id);
+    const today = chapterToday((await getChapterSettings(tx)).timeZone);
+    if (!input.confirmed && leavesToday(term, input, today)) {
+      throw new InvalidInput(
+        "confirmed",
+        `${term.name} won't include today, so officers lose their permissions as soon as you save.`,
+      );
+    }
     await tx
       .update(terms)
       .set({ startsOn: input.startsOn, endsOn: input.endsOn })
@@ -173,38 +190,6 @@ export const changeTermDates = defineAction({
   },
   audit: audit("Changed a term's dates"),
 });
-
-/** What records belong to a term, for the refusal to delete it. */
-export async function termUsage(
-  db: Database,
-  termId: string,
-): Promise<{ label: string; count: number }[]> {
-  const n = async (
-    table:
-      | typeof grants
-      | typeof positionHolders
-      | typeof memberAccountTypes
-      | typeof requirementTerms
-      | typeof credits
-      | typeof tasks,
-  ) => {
-    const [row] = await db
-      .select({ n: count() })
-      .from(table)
-      .where(eq(table.termId, termId));
-    return row.n;
-  };
-  const rows = [
-    { label: "members' account types", count: await n(memberAccountTypes) },
-    { label: "positions held", count: await n(positionHolders) },
-    { label: "grants", count: await n(grants) },
-    // Placeholder copy, like the labels above.
-    { label: "requirements", count: await n(requirementTerms) },
-    { label: "credits", count: await n(credits) },
-    { label: "tasks", count: await n(tasks) },
-  ];
-  return rows.filter((r) => r.count > 0);
-}
 
 export const deleteTerm = defineAction({
   name: "terms.delete",
@@ -226,7 +211,7 @@ export const deleteTerm = defineAction({
     if (used.length) {
       throw new InvalidInput(
         "termId",
-        `${term.name} can't be deleted. These records belong to it: ${used.map((u) => `${u.count} ${u.label}`).join(", ")}.`,
+        `${term.name} can't be deleted. These records belong to it: ${used.map(recordsText).join(", ")}.`,
       );
     }
     await tx.delete(terms).where(eq(terms.id, term.id));

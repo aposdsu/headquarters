@@ -5,15 +5,22 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { shortDate } from "@/lib/term-dates";
+import { refusalOf, toastRefusal } from "@/components/refusal";
+import {
+  outsideToday,
+  recordsText,
+  termQuestions,
+  type TermQuestion,
+  type TermRecords,
+} from "@/lib/term-changes";
 import { within15s } from "@/lib/utils";
 import { removeTerm, saveTerm } from "../../actions";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 
 // The term form. Changes that reach everyone (making a term current, moving
-// the current term's last day) ask first; deleting a term that records use is
-// refused with what uses it.
+// the last day of the term today is in, or moving today out of it) ask first;
+// deleting a term that records use is refused with what uses it.
 
 type Term = {
   id: string;
@@ -43,35 +50,40 @@ function check({ name, startsOn, endsOn }: Fields): Errors {
   return errors;
 }
 
-/** "May 8" for the confirmation's title, from a "YYYY-MM-DD" date. */
-const monthDay = (iso: string) => shortDate(iso).replace(/, \d+$/, "");
-
 export function TermForm({
   term,
-  currentName,
+  others,
+  today,
   canRename,
   canChangeDates,
   usage,
 }: {
   term: Term | null;
-  /** The name of the term that's current now, if there is one. */
-  currentName: string | null;
+  /** Every other term. */
+  others: Term[];
+  /** Today in the chapter's time zone, "YYYY-MM-DD". */
+  today: string;
   canRename: boolean;
   canChangeDates: boolean;
-  usage: { label: string; count: number }[];
+  usage: TermRecords[];
 }) {
   const router = useRouter();
   const saved: Fields = {
     name: term?.name ?? "",
     startsOn: term?.startsOn ?? "",
     endsOn: term?.endsOn ?? "",
-    isCurrent: term?.isCurrent ?? false,
+    // A new term starts as the current one while the chapter has none.
+    isCurrent: term ? term.isCurrent : !others.some((t) => t.isCurrent),
   };
   const [fields, setFields] = useState(saved);
   const [errors, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [confirm, setConfirm] = useState<"current" | "last-day" | null>(null);
+  // What saving asks first, one question after the other.
+  const [asking, setAsking] = useState<{
+    questions: TermQuestion[];
+    at: number;
+  } | null>(null);
   const [deleting, setDeleting] = useState<"confirm" | "refused" | null>(null);
   const [removing, setRemoving] = useState(false);
 
@@ -81,16 +93,11 @@ export function TermForm({
     if (checked) setErrors(check(next));
   };
 
-  const name = fields.name.trim() || "this term";
-  // What needs a yes first, in the order the dialogs ask.
-  const needed = (): "current" | "last-day" | null => {
-    if (fields.isCurrent && !saved.isCurrent && currentName) return "current";
-    if (term?.isCurrent && fields.endsOn !== saved.endsOn) return "last-day";
-    return null;
-  };
+  const ask = (questions: TermQuestion[]) => setAsking({ questions, at: 0 });
 
-  async function save() {
-    setConfirm(null);
+  /** `confirmed`: they said yes to taking officers' permissions away today. */
+  async function save(confirmed = false) {
+    setAsking(null);
     setSaving(true);
     try {
       const result = await within15s(
@@ -99,20 +106,32 @@ export function TermForm({
           name: fields.name.trim(),
           startsOn: fields.startsOn,
           endsOn: fields.endsOn,
-          isCurrent: fields.isCurrent,
+          // An existing term sends only a new tick, so a page left open while
+          // another term was made current doesn't take that back.
+          ...((!term || (fields.isCurrent && !term.isCurrent)) && {
+            isCurrent: fields.isCurrent,
+          }),
+          ...(confirmed && { confirmed }),
         }),
       );
       if (result.ok) {
         toast.success("Saved.");
         router.push(LIST);
       } else if (result.error === "invalid-input") {
-        const f = result.fieldErrors;
-        setChecked(true);
-        setErrors({
-          name: f.name?.[0],
-          startsOn: f.startsOn?.[0],
-          endsOn: f.endsOn?.[0],
-        });
+        const f: Record<string, string[]> = result.fieldErrors;
+        if (term && f.confirmed) {
+          // The page was open past midnight, or someone else moved the dates.
+          ask([outsideToday(term.name)]);
+        } else if (refusalOf(result)) {
+          toastRefusal(result, "");
+        } else {
+          setChecked(true);
+          setErrors({
+            name: f.name?.[0],
+            startsOn: f.startsOn?.[0],
+            endsOn: f.endsOn?.[0],
+          });
+        }
       } else {
         throw new Error(result.error);
       }
@@ -137,8 +156,13 @@ export function TermForm({
       document.getElementById(`term-${first}`)?.focus();
       return;
     }
-    const ask = needed();
-    if (ask) setConfirm(ask);
+    const questions = termQuestions({
+      saved: term,
+      next: { ...fields, name: fields.name.trim() },
+      others,
+      today,
+    });
+    if (questions.length) ask(questions);
     else void save();
   }
 
@@ -153,7 +177,10 @@ export function TermForm({
       } else if (result.error === "invalid-input") {
         // Records were added since the page opened.
         setDeleting(null);
-        toast.error(result.fieldErrors.termId?.[0] ?? "Couldn't delete.");
+        toastRefusal(
+          result,
+          result.fieldErrors.termId?.[0] ?? "Couldn't delete.",
+        );
       } else {
         throw new Error(result.error);
       }
@@ -166,6 +193,7 @@ export function TermForm({
 
   const overlapping = errors.endsOn?.startsWith("These dates overlap");
   const create = term === null;
+  const question = asking?.questions[asking.at];
   const datesLocked = !canChangeDates;
   const namesLocked = !canRename;
 
@@ -229,8 +257,9 @@ export function TermForm({
             </Field>
           </div>
           <p className={`mt-2 text-fg-muted ${TYPE.small}`}>
-            Position permissions end on the last day, unless a transition ends
-            them sooner.
+            Officers have their permissions from the first day to the end of the
+            last, unless a hand-over moves them sooner. Between terms, only
+            admins have theirs.
           </p>
         </div>
 
@@ -240,15 +269,17 @@ export function TermForm({
               type="checkbox"
               checked={fields.isCurrent}
               onChange={(e) => set("isCurrent", e.target.checked)}
-              disabled={namesLocked}
+              // A chapter always has a current term once it has had one.
+              disabled={namesLocked || term?.isCurrent}
               aria-describedby="term-isCurrent-hint"
               className="size-4 accent-[var(--accent-emphasis)]"
             />
             This is the current term
           </label>
           <p id="term-isCurrent-hint" className={`text-fg-muted ${TYPE.small}`}>
-            Only one term is current. Home pages, requirements and the roster
-            use it.
+            {term?.isCurrent
+              ? "To change it, open another term and make that one current."
+              : "Only one term is current. Requirements use it, and so does everything else between terms."}
           </p>
         </div>
       </div>
@@ -278,42 +309,34 @@ export function TermForm({
         </div>
       )}
 
-      <Dialog open={confirm !== null} onOpenChange={() => setConfirm(null)}>
-        <DialogContent
-          title={
-            confirm === "last-day"
-              ? `Change ${term?.name}'s last day to ${monthDay(fields.endsOn)}?`
-              : `Make ${name} the current term?`
-          }
-          description={
-            confirm === "last-day"
-              ? `Officers whose position has no transition lose its permissions at the end of ${monthDay(fields.endsOn)}, not ${monthDay(saved.endsOn)}.`
-              : `${currentName} stops being current. Home pages, requirements and the roster switch to ${name}.`
-          }
-          footer={
-            <>
-              <DialogClose asChild>
-                <Button>Cancel</Button>
-              </DialogClose>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  // Moving the last day of a term that is also being made
-                  // current asks both questions, one after the other.
-                  if (
-                    confirm === "current" &&
-                    term?.isCurrent &&
-                    fields.endsOn !== saved.endsOn
-                  ) {
-                    setConfirm("last-day");
-                  } else void save();
-                }}
-              >
-                {confirm === "last-day" ? "Change last day" : "Make current"}
-              </Button>
-            </>
-          }
-        />
+      <Dialog
+        open={question !== undefined}
+        onOpenChange={(open) => !open && setAsking(null)}
+      >
+        {asking && question && (
+          <DialogContent
+            title={question.title}
+            description={question.description}
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button>Cancel</Button>
+                </DialogClose>
+                <Button
+                  variant={question.takesAway ? "danger" : "primary"}
+                  onClick={() => {
+                    const { questions, at } = asking;
+                    if (at + 1 < questions.length) {
+                      setAsking({ questions, at: at + 1 });
+                    } else void save(questions.some((q) => q.takesAway));
+                  }}
+                >
+                  {question.button}
+                </Button>
+              </>
+            }
+          />
+        )}
       </Dialog>
 
       <Dialog
@@ -354,9 +377,9 @@ export function TermForm({
             {usage.map((u) => (
               <li
                 key={u.label}
-                className="border-border-muted px-3 py-2 not-first:border-t"
+                className="border-border-muted px-3 py-2 not-first:border-t first-letter:uppercase"
               >
-                {u.count} {u.label}
+                {recordsText(u)}
               </li>
             ))}
           </ul>

@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { checkAccessibility, test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
+import { seedTerms } from "../../server/db/seed.ts";
 import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import {
   holdSetupState,
@@ -31,7 +32,8 @@ import {
 // test's own that nobody holds), then puts everything back. The executive board
 // chosen is always the seeded one, so it never changes for other specs. While
 // setup is unfinished every admin's menu and home page change, so this file also
-// runs apart from all other specs.
+// runs apart from all other specs. One test also takes the current mark off
+// the terms, which is put back the same way.
 //
 // Manual check (every spec shares groups and positions, so it can't be shown
 // here): in a chapter with no positions, the Executive board and Treasurer row
@@ -41,6 +43,8 @@ needsDatabase();
 
 let release: (() => Promise<void>) | undefined;
 let chapter: Unfinished | undefined;
+/** The term whose current mark a test took off. */
+let unmarkedTerm: string | undefined;
 
 test.beforeEach(async ({}, testInfo) => {
   if (!process.env.DATABASE_URL) return;
@@ -49,6 +53,13 @@ test.beforeEach(async ({}, testInfo) => {
 });
 test.afterEach(async () => {
   try {
+    if (unmarkedTerm) {
+      await getDb().$client.query(
+        "update terms set is_current = true where id = $1",
+        [unmarkedTerm],
+      );
+      unmarkedTerm = undefined;
+    }
     await chapter?.restore();
   } finally {
     await release?.();
@@ -420,4 +431,33 @@ test("Confirm setup asks which position is the President beside the Treasurer, a
 
   await page.goto("/setup/leaders");
   await expect(president.locator("option:checked")).toHaveText(name);
+});
+
+test("Confirm with no term marked current the checklist says to make Fall 2026 current, and its button opens that term", async ({
+  context,
+  page,
+}, testInfo) => {
+  unmarkedTerm = seedTerms.fall2026.id;
+  await getDb().$client.query(
+    "update terms set is_current = false where is_current",
+  );
+  await signIn(context, SEEDED.admin);
+  await page.goto("/setup");
+
+  await expect(
+    shown(page, "Open Fall 2026 and make it current."),
+  ).toBeVisible();
+  const open = main(page).getByRole("link", {
+    name: "Open Fall 2026",
+    exact: true,
+  });
+  await expect(open).toHaveAttribute(
+    "href",
+    `/settings/chapter/terms/${seedTerms.fall2026.id}`,
+  );
+  await shot(page, testInfo, "setup-term-not-marked");
+  await press(open);
+  await expect(page).toHaveURL(
+    new RegExp(`/settings/chapter/terms/${seedTerms.fall2026.id}$`),
+  );
 });

@@ -8,16 +8,25 @@
 //   createTerm       { name, startsOn, endsOn, isCurrent? }  "change-chapter-settings"; data { id, name }
 //   updateTerm       { termId, name?, isCurrent? }           "change-chapter-settings"
 //                    (making a term current switches the old one off)
-//   changeTermDates  { termId, startsOn, endsOn }            "change-term-dates"
+//                    (the current term can't be switched off: another is made
+//                    current instead)
+//   changeTermDates  { termId, startsOn, endsOn, confirmed? } "change-term-dates"
+//                    (new dates that leave today outside a term that includes
+//                    it end officers' permissions at once, so they're only
+//                    saved with confirmed: true)
 //   deleteTerm       { termId }                              "change-chapter-settings"
-//   termUsage(db, termId) -> { label, count }[]  labels "members' account types",
-//                    "positions held", "grants"; only kinds that have records.
+//   termUsage(db, termId) -> { label, count? }[]  only kinds that have records.
+//                    Labels such as "members' account types", "positions held",
+//                    "grants", "fees" and "budget" (singular for a count of 1);
+//                    "dues amounts" has no count.
 // Refusals are { ok: false, error: "invalid-input", fieldErrors } with:
 //   name taken       fieldErrors.name    "There's already a term called Spring 2027."
 //   last < first     fieldErrors.endsOn  "Enter a last day after the first day."
 //   overlap          fieldErrors.endsOn  "These dates overlap Fall 2026 (Aug 24 – Dec 18, 2026). Choose dates outside it."
 //   used by records  fieldErrors.termId  one message naming each kind with its count
 //   current term     fieldErrors.termId  "The current term can't be deleted."
+//   current unmarked fieldErrors.isCurrent
+//   leaves today     fieldErrors.confirmed
 // Terms are read straight from the terms table; dates are "YYYY-MM-DD".
 //
 // Manual checks left out: none.
@@ -227,6 +236,102 @@ describe("the current term", () => {
     expect(
       (await w.auditRows()).filter((a) => /^terms\./.test(a.action)),
     ).toHaveLength(1);
+  });
+});
+
+describe("switching the current mark off", () => {
+  it("Confirm the current term can't be switched off, so it stays current, while sending that a term isn't current is still fine when it isn't", async () => {
+    const w = await adminWorld();
+    const r = await w.updateTerm(w.db, w.actor, {
+      termId: w.spring.id,
+      isCurrent: false,
+    });
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe("invalid-input");
+    expect(r.fieldErrors.isCurrent?.length).toBeGreaterThan(0);
+    expect((await w.byName("Spring 2027"))!.isCurrent).toBe(true);
+    expect(await w.auditRows()).toEqual([]);
+
+    const other = await w.updateTerm(w.db, w.actor, {
+      termId: w.fall.id,
+      isCurrent: false,
+    });
+    expect(other.ok, JSON.stringify(other)).toBe(true);
+    const current = (await w.terms()).filter((x) => x.isCurrent);
+    expect(current.map((x) => x.name)).toEqual(["Spring 2027"]);
+  });
+});
+
+describe("dates that would leave today outside its term", () => {
+  // Today is Feb 10, 2027, inside Spring 2027.
+  const leaving = [
+    {
+      what: "a first day after today",
+      startsOn: "2027-02-11",
+      endsOn: "2027-05-14",
+    },
+    {
+      what: "a last day already past",
+      startsOn: "2027-01-19",
+      endsOn: "2027-02-09",
+    },
+  ];
+
+  it.each(
+    leaving.flatMap((d) => [true, false].map((mark) => ({ ...d, mark }))),
+  )(
+    "Confirm $what is saved only once confirmed (term marked current: $mark), so an officer keeps their permission until then",
+    async ({ startsOn, endsOn, mark }) => {
+      const w = await adminWorld();
+      if (!mark) {
+        const marked = await w.updateTerm(w.db, w.actor, {
+          termId: w.fall.id,
+          isCurrent: true,
+        });
+        expect(marked.ok, JSON.stringify(marked)).toBe(true);
+      }
+      const officer = await w.grantedOnly("view-reports");
+      const hasReports = async () =>
+        w.perms.can(
+          await w.perms.loadAccess(w.db, officer.id),
+          "view-reports",
+        ) as boolean;
+      const before = await w.terms();
+      const audits = (await w.auditRows()).length;
+      const input = { termId: w.spring.id, startsOn, endsOn };
+
+      const asked = await w.changeTermDates(w.db, w.actor, input);
+      expect(asked.ok).toBe(false);
+      expect(asked.error).toBe("invalid-input");
+      expect(asked.fieldErrors.confirmed?.length).toBeGreaterThan(0);
+      expect(await w.terms()).toEqual(before);
+      expect((await w.auditRows()).length).toBe(audits);
+      expect(await hasReports()).toBe(true);
+
+      const saved = await w.changeTermDates(w.db, w.actor, {
+        ...input,
+        confirmed: true,
+      });
+      expect(saved.ok, JSON.stringify(saved)).toBe(true);
+      expect(await w.byName("Spring 2027")).toMatchObject({ startsOn, endsOn });
+      expect(await hasReports()).toBe(false);
+    },
+  );
+
+  it("Confirm dates that keep today inside, and new dates for a term today isn't in, save without being confirmed", async () => {
+    const w = await adminWorld();
+    const inside = await w.changeTermDates(w.db, w.actor, {
+      termId: w.spring.id,
+      startsOn: "2027-02-10",
+      endsOn: "2027-02-10",
+    });
+    expect(inside.ok, JSON.stringify(inside)).toBe(true);
+    const past = await w.changeTermDates(w.db, w.actor, {
+      termId: w.fall.id,
+      startsOn: "2026-08-25",
+      endsOn: "2026-12-11",
+    });
+    expect(past.ok, JSON.stringify(past)).toBe(true);
   });
 });
 
@@ -533,6 +638,136 @@ describe("deleting terms", () => {
     ]);
     expect(await w.byName("Spring 2027")).toBeDefined();
   });
+});
+
+describe("deleting a term that only money records belong to", () => {
+  type World = Awaited<ReturnType<typeof adminWorld>>;
+
+  const budget = async (w: World, termId: string) => {
+    const group = await w.insert(w.s.groups, { name: "Officers" });
+    await w.insert(w.s.budgets, {
+      termId,
+      groupId: group.id,
+      name: "Socials",
+      cents: 5000,
+    });
+  };
+
+  const fee = (w: World, termId: string) =>
+    w.insert(w.s.fees, {
+      id: crypto.randomUUID(),
+      termId,
+      name: "Retreat",
+    });
+
+  const records: {
+    what: string;
+    add: (w: World) => Promise<unknown>;
+    usage?: { label: string; count?: number };
+    text?: string;
+  }[] = [
+    {
+      what: "dues amounts",
+      add: (w) =>
+        w.insert(w.s.duesTerms, { termId: w.fall.id, dueOn: "2026-10-01" }),
+      usage: { label: "dues amounts" },
+      text: "dues amounts",
+    },
+    {
+      what: "one fee",
+      add: (w) => fee(w, w.fall.id),
+      usage: { label: "fee", count: 1 },
+      text: "1 fee",
+    },
+    {
+      what: "two fees",
+      add: async (w) => {
+        await fee(w, w.fall.id);
+        await fee(w, w.fall.id);
+      },
+      usage: { label: "fees", count: 2 },
+      text: "2 fees",
+    },
+    {
+      what: "a budget",
+      add: (w) => budget(w, w.fall.id),
+      usage: { label: "budget", count: 1 },
+      text: "1 budget",
+    },
+    {
+      what: "a member's changed dues",
+      add: async (w) =>
+        w.insert(w.s.memberDues, {
+          memberId: (await w.member()).id,
+          termId: w.fall.id,
+          cents: 0,
+          note: "Waived",
+        }),
+    },
+    {
+      what: "a late fee",
+      add: async (w) =>
+        w.insert(w.s.lateFees, {
+          memberId: (await w.member()).id,
+          termId: w.fall.id,
+          cents: 500,
+          dueOn: "2026-10-09",
+          unpaidBy: "2026-10-08",
+        }),
+    },
+    {
+      what: "a hand-over",
+      // Its task is in the other term, so the hand-over is all this one has.
+      add: async (w) => {
+        const group = await w.insert(w.s.groups, { name: "Officers" });
+        const position = await w.insert(w.s.positions, {
+          groupId: group.id,
+          name: "Historian",
+        });
+        const task = await w.insert(w.s.tasks, {
+          title: "Hand over",
+          termId: w.spring.id,
+          dueOn: "2027-02-20",
+          how: "transition",
+        });
+        await w.insert(w.s.positionTransitions, {
+          positionId: position.id,
+          fromTermId: w.fall.id,
+          toTermId: w.spring.id,
+          taskId: task.id,
+        });
+      },
+    },
+    {
+      what: "an account type change",
+      add: async (w) =>
+        w.insert(w.s.memberAccountTypeChanges, {
+          memberId: (await w.member()).id,
+          termId: w.fall.id,
+          changedOn: "2026-10-01",
+        }),
+    },
+  ];
+
+  it.each(records)(
+    "Confirm deleting a term with only $what is refused naming it, and the term stays",
+    async ({ add, usage, text }) => {
+      const w = await adminWorld();
+      await add(w);
+
+      const found = await w.termUsage(w.db, w.fall.id);
+      expect(found).toHaveLength(1);
+      if (usage) expect(found).toEqual([usage]);
+
+      const r = await w.deleteTerm(w.db, w.actor, { termId: w.fall.id });
+      expect(r.ok).toBe(false);
+      expect(r.error).toBe("invalid-input");
+      const message = JSON.stringify(r.fieldErrors.termId);
+      expect(message).toContain(text ?? found[0].label);
+      expect(await w.byName("Fall 2026")).toBeDefined();
+      expect(await w.auditRows()).toEqual([]);
+    },
+  );
 });
 
 describe("the chapter-setup feature switch", () => {

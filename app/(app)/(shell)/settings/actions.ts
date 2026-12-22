@@ -150,7 +150,10 @@ export async function saveTerm(input: unknown) {
         return r;
       };
       let last: ActionResult<unknown> = { ok: true, data: null };
-      if (rest.name !== before.name || rest.isCurrent !== before.isCurrent) {
+      if (
+        rest.name !== before.name ||
+        (rest.isCurrent !== undefined && rest.isCurrent !== before.isCurrent)
+      ) {
         last = await step(
           updateTerm(tx, actor, {
             termId,
@@ -165,6 +168,7 @@ export async function saveTerm(input: unknown) {
             termId,
             startsOn: rest.startsOn,
             endsOn: rest.endsOn,
+            confirmed: rest.confirmed,
           }),
         );
       }

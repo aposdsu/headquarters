@@ -1,6 +1,7 @@
 import { count, desc, eq, inArray } from "drizzle-orm";
 import { listAccountTypes } from "./account-types.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
+import { chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import { auditLog, chapterSettings, invitations, roles } from "./db/schema.ts";
 import { listGroups, type GroupRow } from "./groups.ts";
@@ -10,7 +11,8 @@ import {
   PERMISSIONS,
   type Permission,
 } from "./permissions/list.ts";
-import { termForToday } from "./terms.ts";
+import { currentTerm } from "./requirements.ts";
+import { listTerms } from "./terms.ts";
 import { timeZoneSummary } from "../lib/time-zones.ts";
 
 // The setup checklist (/setup): what a new chapter still has to set up, and
@@ -42,6 +44,8 @@ export type SetupStep = {
   locked: boolean;
   /** What was set up, for a done step. */
   summary: string | null;
+  /** The Terms step's term to open and make current, while none is. */
+  unmarked?: Named;
 };
 
 export type SetupProgress = {
@@ -113,6 +117,20 @@ export async function leaders(
   };
 }
 
+/**
+ * The term to make current while none is: the one that includes today, then
+ * the next to start, then the last one. None while there are no terms.
+ */
+async function termToMark(
+  db: Database,
+  timeZone: string,
+): Promise<Named | undefined> {
+  const today = chapterToday(timeZone);
+  const all = await listTerms(db); // newest first
+  const term = all.filter((t) => t.endsOn >= today).at(-1) ?? all[0];
+  return term && { id: term.id, name: term.name };
+}
+
 /** Changes that count as an admin having looked over the roles. */
 const ROLE_CHANGES = [
   "roles.create",
@@ -137,7 +155,7 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
     getChapterSettings(db),
     row(db, "name"),
     row(db, FINISHED_ROW),
-    termForToday(db),
+    currentTerm(db),
     listAccountTypes(db),
     listGroups(db, null),
     db.select({ n: count() }).from(invitations),
@@ -152,6 +170,8 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
   // The Testers group comes with HQ, so an empty one isn't the chapter's own.
   const own = groups.filter((g) => !g.isTesters || g.positions.length > 0);
   const positions = groups.reduce((n, g) => n + g.positions.length, 0);
+
+  const unmarked = term ? undefined : await termToMark(db, settings.timeZone);
 
   const step = (
     key: StepKey,
@@ -172,7 +192,11 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
         ? null
         : `${settings.name} · ${timeZoneSummary(settings.timeZone)}`,
     ),
-    step("terms", term ? `${term.name} · current` : null),
+    // The mark, not the dates: requirements are empty until a term has it.
+    {
+      ...step("terms", term ? `${term.name} · current` : null),
+      ...(unmarked && { unmarked }),
+    },
     step(
       "account-types",
       types.length ? types.map((t) => t.name).join(", ") : null,
