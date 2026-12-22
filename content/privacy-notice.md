@@ -108,9 +108,9 @@ HQ uses what it reads for these things only:
 3. Suggesting chapter events that fit your free time, starting with the requirements you're behind on.
 4. The free-time heat map officers see when they plan an event. It shows how many of the invited members are free at each time. Officers see only those counts, never your name, your events or anything about them.
 
-HQ fetches your events from Google when you look at them and doesn't save them. For the heat map, it saves only the start and end times of when you're busy over the next 8 weeks, from the calendars you chose to show, and refreshes them once a day and when you use HQ.
+HQ fetches your events from Google when you look at them and doesn't save them. For the heat map, it saves only when you're busy over the next 8 weeks: each start and end time and which calendar it came from, from the calendars you chose to show, and refreshes them once a day and when you use HQ.
 
-HQ also keeps the address of the Google account you connected, the keys Google gives it to read your calendar (stored encrypted), and which of your calendars you've chosen to hide. All of these are deleted when you disconnect.
+HQ also keeps the address of the Google account you connected, the keys Google gives it to read your calendar (stored encrypted), and which of your calendars you've chosen to hide. When you disconnect, these are deleted, except that HQ holds one encrypted key until Google confirms your access is removed. If you remove access on Google's side instead, the busy times are deleted when HQ next tries to read your calendar, and the rest stays until you disconnect in HQ.
 
 Apart from the counts in the heat map, nothing HQ reads from your calendar is shown to anyone but you. It isn't shared with anyone, sold, used for ads, or used to build or train AI models, and HQ never writes it back to Google. Nobody in the chapter reads it. The one exception is someone maintaining HQ who has to fix a bug or a security problem, and even then they see only what HQ saved.
 
