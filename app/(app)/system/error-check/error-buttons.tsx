@@ -62,9 +62,10 @@ export function ErrorButtons() {
     setSending(undefined);
   }
 
+  const waiting = sending !== undefined;
   const state = (kind: Kind) => ({
     busy: sending === kind,
-    disabled: sending !== undefined,
+    disabled: waiting,
   });
   const label = (kind: Kind, words: string) =>
     sending === kind ? "Causing…" : words;
@@ -89,8 +90,13 @@ export function ErrorButtons() {
             : "Couldn't cause the error. Check your connection and that you're still signed in, then try again."}
         </Flash>
       )}
-      <Button onClick={throwInBrowser}>Cause a browser error</Button>
-      <Button onClick={() => router.push("/system/error-check/page")}>
+      <Button disabled={waiting} onClick={throwInBrowser}>
+        Cause a browser error
+      </Button>
+      <Button
+        disabled={waiting}
+        onClick={() => router.push("/system/error-check/page")}
+      >
         Cause a page error
       </Button>
       <Button
