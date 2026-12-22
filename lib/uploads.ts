@@ -34,7 +34,6 @@ export const isImageType = (type: string) =>
 
 /** What to choose instead: a field for images only never offers a PDF. */
 const choose = (imagesOnly: boolean) =>
-  // Without PDF is placeholder copy, not yet worded by the designer.
   imagesOnly ? "Choose a PNG or JPG." : "Choose a PNG, JPG or PDF.";
 
 export const wrongKind = (imagesOnly = false) =>
@@ -44,7 +43,7 @@ export const wrongKind = (imagesOnly = false) =>
  * Why a file of this type and size can't be uploaded, in words for the
  * member, or null when it can. Images are checked after they're made small.
  * Names PDFs and videos so the member knows which rule it was (the wording
- * of those two is placeholder copy, not yet worded by the designer).
+ * for a PDF is placeholder copy, not yet worded by the designer).
  */
 export function refusal(
   type: string,
