@@ -4,7 +4,6 @@ import {
   ChevronRight,
   Clock,
   Mail,
-  Pencil,
   Users,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -12,7 +11,6 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import type { PickableMember } from "@/components/member-picker";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
-import { buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { Counter } from "@/components/ui/label";
 import { StatusLabel } from "@/components/ui/status-label";
@@ -119,6 +117,8 @@ import {
   AboutEvent,
   CalendarFact,
   CreditLine,
+  EditEventLink,
+  EVENT_ACTIONS,
   EventPeople,
   eventTimes,
   Fact,
@@ -422,18 +422,10 @@ export default async function EventPage({
     addButton ||
     addMenu ||
     reopen) && (
-    <div className="flex flex-col gap-2 lg:order-3">
+    <div className={EVENT_ACTIONS}>
       {calendarActions}
       {canVolunteer && <VolunteerButton id={event.id} title={event.title} />}
-      {editable && (
-        <Link
-          href={`/events/${event.id}/edit`}
-          className={buttonClass("default", "control", "w-full")}
-        >
-          <Pencil aria-hidden />
-          Edit event
-        </Link>
-      )}
+      {editable && <EditEventLink id={event.id} />}
       {links &&
         (["default", "invisible"] as const).map((variant) => (
           <ShareEvent key={variant} links={links} {...look(variant)} />

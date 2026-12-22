@@ -46,7 +46,7 @@ export function ShareEvent({
         <Button
           variant={variant}
           onClick={() => setOpen(true)}
-          className={cn("w-full lg:justify-start", className)}
+          className={cn("lg:w-full lg:justify-start", className)}
         >
           <Share aria-hidden />
           Share

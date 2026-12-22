@@ -15,7 +15,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { MemberAvatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Button, INVISIBLE_ON_DESKTOP } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -433,12 +433,21 @@ export function MoreActions({
       {/* Not modal: a modal menu hides the rest of the page from screen readers. */}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button className="w-full" busy={busy !== null}>
-            <Ellipsis aria-hidden />
-            More actions
+          {/* The icon alone on phones, as wide as it is tall. */}
+          <Button
+            className={cn("max-md:w-9 max-md:px-0", INVISIBLE_ON_DESKTOP)}
+            busy={busy !== null}
+          >
+            <Ellipsis
+              aria-hidden
+              className={cn(busy !== null && "max-md:hidden")}
+            />
+            <span className="max-md:sr-only">More actions</span>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        {/* On phones the button is near the left edge, so the menu is moved
+            in to line up with the page. */}
+        <DropdownMenuContent align="end" collisionPadding={16}>
           {minutes && (
             <>
               <DropdownMenuItem

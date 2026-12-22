@@ -485,44 +485,85 @@ test("Confirm a save that fails keeps the link and says so in the dialog, and so
   expect(await minutesDoc(eventId)).toBeNull();
 });
 
-test("Confirm a linked Doc with a long name that can't wrap leaves the page no wider than the window, with the Minutes box inside its margins", async ({
+/** How the name is drawn: on how many lines, and whether any of it is cut. */
+const nameDrawn = (name: Locator) =>
+  name.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const text = [...range.getClientRects()];
+    const own = element.getBoundingClientRect();
+    return {
+      lines: new Set(text.map((r) => Math.round(r.top))).size,
+      ellipsis: getComputedStyle(element).textOverflow === "ellipsis",
+      // Half a pixel is rounding.
+      outside: text.some(
+        (r) => r.left < own.left - 0.5 || r.right > own.right + 0.5,
+      ),
+      width: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+      height: element.clientHeight,
+      scrollHeight: element.scrollHeight,
+    };
+  });
+
+test("Confirm a linked Doc's name shows in full on as many lines as it needs, a long word breaking, and leaves the page no wider than the window", async ({
   context,
   page,
 }, testInfo) => {
-  const m = await makeMeeting();
-  const name = `Minutes${tag()}`.padEnd(120, "x");
-  const doc = await driveDoc({ name });
-  await seedMinutes(m.eventId, doc, m.organiser.id);
-  await signIn(context, m.organiser.email);
-  await page.goto(`/events/${m.eventId}`);
-  await expect(docLink(page, name)).toBeVisible();
-  await shot(page, testInfo, "minutes-long-name");
+  const names = [
+    {
+      shot: "minutes-long-name",
+      name: `Minutes${tag()}`.padEnd(120, "x"),
+    },
+    {
+      shot: "minutes-dated-name",
+      name: `General meeting and spring service plan ${tag()}, Monday March 15 2027`,
+    },
+  ];
+  for (const { shot: label, name } of names) {
+    const m = await makeMeeting();
+    const doc = await driveDoc({ name });
+    await seedMinutes(m.eventId, doc, m.organiser.id);
+    await signIn(context, m.organiser.email);
+    await page.goto(`/events/${m.eventId}`);
+    await expect(docLink(page, name)).toBeVisible();
+    await shot(page, testInfo, label);
 
-  // The window as set, not innerWidth, which a phone widens to fit the page.
-  const width = page.viewportSize()!.width;
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth),
-  ).toBeLessThanOrEqual(width);
-  // The page can clip what's too wide, so the box is also held to the
-  // title's row, and its menu to the box. Half a pixel is rounding.
-  const edges = async (target: Locator) => {
-    const b = (await target.boundingBox())!;
-    return { left: b.x - 0.5, right: b.x + b.width + 0.5 };
-  };
-  const row = await edges(
-    MAIN(page).getByRole("heading", { level: 1 }).locator(".."),
-  );
-  const minutes = await edges(box(page));
-  const menu = await edges(boxMore(page));
-  expect(row.right).toBeLessThanOrEqual(width + 0.5);
-  expect(minutes.left).toBeGreaterThanOrEqual(row.left - 0.5);
-  expect(minutes.right).toBeLessThanOrEqual(row.right + 0.5);
-  expect(menu.right).toBeLessThanOrEqual(minutes.right);
-  // On desktop the box stays in its column, left of the facts.
-  if (!isPhone(page)) {
-    const facts = await edges(
-      page.getByRole("complementary", { name: "Event details" }),
+    const words = docLink(page, name).getByText(name, { exact: true });
+    const drawn = await nameDrawn(words);
+    expect(drawn.ellipsis).toBe(false);
+    expect(drawn.outside).toBe(false);
+    expect(drawn.width).toBeGreaterThan(0);
+    expect(drawn.scrollWidth).toBeLessThanOrEqual(drawn.width);
+    expect(drawn.scrollHeight).toBeLessThanOrEqual(drawn.height + 1);
+    if (isPhone(page)) expect(drawn.lines).toBeGreaterThan(1);
+
+    // The window as set, not innerWidth, which a phone widens to fit the page.
+    const width = page.viewportSize()!.width;
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    // The page can clip what's too wide, so the box is also held to the
+    // title's row, and its menu to the box. Half a pixel is rounding.
+    const edges = async (target: Locator) => {
+      const b = (await target.boundingBox())!;
+      return { left: b.x - 0.5, right: b.x + b.width + 0.5 };
+    };
+    const row = await edges(
+      MAIN(page).getByRole("heading", { level: 1 }).locator(".."),
     );
-    expect(minutes.right).toBeLessThanOrEqual(facts.left + 1);
+    const minutes = await edges(box(page));
+    const menu = await edges(boxMore(page));
+    expect(row.right).toBeLessThanOrEqual(width + 0.5);
+    expect(minutes.left).toBeGreaterThanOrEqual(row.left - 0.5);
+    expect(minutes.right).toBeLessThanOrEqual(row.right + 0.5);
+    expect(menu.right).toBeLessThanOrEqual(minutes.right);
+    // On desktop the box stays in its column, left of the facts.
+    if (!isPhone(page)) {
+      const facts = await edges(
+        page.getByRole("complementary", { name: "Event details" }),
+      );
+      expect(minutes.right).toBeLessThanOrEqual(facts.left + 1);
+    }
   }
 });
