@@ -1657,8 +1657,9 @@ test.describe("leaving the editor while its last save is still on the way", () =
     // Next keeps only a few left pages, so open several more.
     for (const [link, address] of [
       ["Home", /:\d+\/$/],
-      // Events adds the view and date it shows to its address.
-      ["Events", /\/events(\?.*)?$/],
+      // Events adds the view and date it shows to its address, and a link
+      // pressed before that lands is undone by it, so wait for both.
+      ["Events", /\/events\?view=\w+&date=[\d-]+(&.*)?$/],
       ["Announcements", /\/announcements$/],
       ["Shared files", /\/files$/],
       ["Leaderboards", /\/leaderboards$/],

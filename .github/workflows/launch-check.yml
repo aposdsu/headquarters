@@ -3,7 +3,7 @@ name: launch-check
 # The whole end-to-end suite with every feature switch set the way members will
 # find it on January 1. The list is tests/launch-switches.json. Only ever
 # started by hand (Actions > launch-check > Run workflow), and it isn't a
-# required check. It uses nine of the 20 jobs the account runs at once, so
+# required check. It uses ten of the 20 jobs the account runs at once, so
 # start it when no pull request is waiting to merge.
 on:
   workflow_dispatch:
@@ -62,9 +62,10 @@ jobs:
           - { project: desktop, shard: 2, shards: 4 }
           - { project: desktop, shard: 3, shards: 4 }
           - { project: desktop, shard: 4, shards: 4 }
-          - { project: phone, shard: 1, shards: 3 }
-          - { project: phone, shard: 2, shards: 3 }
-          - { project: phone, shard: 3, shards: 3 }
+          - { project: phone, shard: 1, shards: 4 }
+          - { project: phone, shard: 2, shards: 4 }
+          - { project: phone, shard: 3, shards: 4 }
+          - { project: phone, shard: 4, shards: 4 }
           - { project: desktop-alone, shard: 1, shards: 1 }
           - { project: phone-alone, shard: 1, shards: 1 }
     services:
