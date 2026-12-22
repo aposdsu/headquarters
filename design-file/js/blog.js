@@ -94,7 +94,7 @@
   var IN30 = { b1: 1, b2: 1, b3: 1, b4: 1, b5: 1 };
   function feedList(ctx, st) {
     var x = dm(ctx), list = x.created.concat(D.blog || []).filter(function (p) { var s = status(p, ctx); return s === 'published'; });
-    if (x.approved.b7 && !x.del.b7) list = [find('b7')].concat(list.filter(function (p) { return p.id !== 'b7'; }));
+    if ((x.approved.b7 || st.published === 'b7') && !x.del.b7) list = [find('b7')].concat(list.filter(function (p) { return p.id !== 'b7'; }));
     if (+st.batch >= 2 || st.fmonth || st.ftag) list = list.concat(older());
     if (st.former) list.splice(1, 0, FORMER_POST); // a former member's post in the feed
     var q = String(st.q || '').trim().toLowerCase();
@@ -161,6 +161,8 @@
   S.blog = function (ctx, st) {
     st = st || {};
     var tab = st.tab || 'feed', pub = canPublish(ctx), drafts = myDrafts(ctx), wait = waiting(ctx);
+    if (st.sentNew) drafts = [{ id: 'b0', title: 'A morning at the food bank', by: 'ak', st: 'waiting' }].concat(drafts); // the post they just submitted
+    if (st.published) wait = wait.filter(function (p) { return p.id !== st.published; });
     var head = SCR.pageHead(ctx, 'Blog', { action: { text: 'New post', icon: 'plus', go: 'blog-editor' } });
     var tabs = U.tabs([{ t: 'Feed', cur: tab === 'feed', act: 'rsm:blog:tab=feed|overlay=' }, { t: 'Your drafts', n: drafts.length, cur: tab === 'drafts', act: 'rsm:blog:tab=drafts|overlay=' }].concat(pub ? [{ t: 'Waiting for approval', n: wait.length, cur: tab === 'approve', act: 'rsm:blog:tab=approve|overlay=' }] : []));
     var GAP = isD(ctx) ? '' : '<div style="height:16px"></div>'; // phones and tablets: no search row under these tabs, so the space it would give
@@ -274,7 +276,7 @@
   function featured(ctx) { return ctx.demo && DEMO.featured !== undefined ? DEMO.featured : featDefault(); }
   function tagsLine(p) { var t = ex(p).tags; return t.length ? '<div class="labels bl-tags">' + t.map(function (g) { return '<a href="#" class="lbl bl-cat" data-act="blog:tag:' + g + '" aria-label="Show posts tagged ' + esc(g) + '"><span class="lt">#' + esc(g) + '</span></a>'; }).join('') + '</div>' : ''; }
   function actionRow(ctx, st, p) {
-    var liked = !!st.liked, n = ex(p).likes + (liked ? 1 : 0), bs = bsz(ctx), nc = cmtCount(cmtsOf(p)) + (st.posted ? 1 : 0) - (st.cgone ? 1 : 0);
+    var liked = !!st.liked, n = ex(p).likes + (liked ? 1 : 0), bs = bsz(ctx), nc = cmtCount((st.fcmt ? FORMER_CMTS : []).concat(cmtsOf(p))) + (st.posted ? 1 : 0) - (st.cgone ? 1 : 0);
     var like = '<button type="button" class="btn ' + bs + ' bl-like' + (liked ? ' on' : '') + '" aria-pressed="' + liked + '" aria-label="Like, ' + n + ' likes" data-act="rsm:blog-post:liked=' + (liked ? '' : 'true') + '">' + I('heart', 16) + '<span class="lt tnum">' + n + '</span></button>';
     // Comments off: no Comment button; the count stays, as plain muted text after the icon, so earlier comments are still counted.
     var cm = st.coff ? '<span class="bl-ccount muted" aria-label="' + nc + (nc === 1 ? ' comment' : ' comments') + '">' + I('message-circle', 16) + '<span class="tnum" aria-hidden="true">' + nc + '</span></span>'
@@ -440,9 +442,10 @@
     var tagsF = '<div class="field"><div class="f-label"><span>Tags</span><span class="opt">Optional</span></div><div class="f-hint">Press Enter or a comma after each. Up to 8.</div><div class="inp bl-tagin">' + I('tag', 16) + tags.map(function (g) { return '<button type="button" class="chip" aria-label="Remove tag ' + esc(g) + '">' + esc(g) + I('x', 16) + '</button>'; }).join('') + '<input type="text" id="bl-tag" aria-label="Add a tag" placeholder="' + (tags.length ? '' : 'beach, mission-bay') + '"></div></div>';
     var exF = '<div class="field"><div class="f-label"><label for="bl-ex">Excerpt</label><span class="opt">Optional</span></div><div class="f-hint">Leave it empty and HQ uses the post’s first 30 words.</div><textarea class="ta" id="bl-ex" rows="2" aria-label="Excerpt"></textarea></div>';
     var slug = String(title || 'new-post').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+    var about = (p && p.excerpt ? p.excerpt : 'A recap from the chapter.').slice(0, 118);
     var webF = who === 'public' ? '<fieldset class="bl-web"><legend class="t-section">For the chapter website</legend>' +
       '<div class="field"><div class="f-label"><label for="bl-slug">Address</label></div><div class="inp bl-slug"><span class="bl-pre">aposdsu.org/blog/</span><input type="text" id="bl-slug" value="' + esc(slug) + '" aria-label="Address"></div></div>' +
-      '<div class="field"><div class="f-label"><label for="bl-meta">Description for search and sharing</label><span class="right t-small muted tnum">118 / 160</span></div><textarea class="ta" id="bl-meta" rows="2" aria-label="Description for search and sharing">' + esc((p && p.excerpt ? p.excerpt : 'A recap from the chapter.').slice(0, 118)) + '</textarea></div>' +
+      '<div class="field"><div class="f-label"><label for="bl-meta">Description for search and sharing</label><span class="right t-small muted tnum">' + about.length + ' / 160</span></div><textarea class="ta" id="bl-meta" rows="2" aria-label="Description for search and sharing">' + esc(about) + '</textarea></div>' +
       '<div class="field"><div class="f-label"><span>Sharing image</span></div>' + U.box({ body: '<div class="file-row"><span class="bl-cthumb" aria-hidden="true">' + I('image', 16) + '</span><div class="row-main"><div class="fn">' + (hasCover ? 'The cover' : 'No image yet') + '</div><div class="row-meta">' + (hasCover ? 'Uses the cover until you replace it' : 'Add a cover, or replace this') + '</div></div>' + U.btn('Replace', { size: 'sm', act: 'rsm:' + R + ':overlay=crop' }) + '</div>' }) + '</div></fieldset>' : '';
     var mainText = pub ? (published ? 'Publish changes' : 'Publish') : (published ? 'Submit changes for approval' : 'Submit for approval');
     if (st.sched && !published) mainText = (pub ? 'Schedule for ' : 'Submit for ') + (isP(ctx) ? (st.schedD || 'Fri, Mar 19').replace(/^\w+, /, '') : st.schedD || 'Fri, Mar 19') + ', ' + (st.schedT || '9:00 AM');

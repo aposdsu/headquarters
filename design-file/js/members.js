@@ -983,11 +983,11 @@
         foot: foot(ctx, dangerBtn('Remove from chapter', 'rsx:profile:removed:true:Removed. Jordan Lee can’t sign in.')) });
     }
     if (ov === 'delete') {
-      var drows = (st.removed ? '' : U.fact('user-minus', 'Removed from the chapter', 'Leaves 1 position, comes off 3 sign-ups, owes $123.00')) + U.fact('trash-2', 'Personal details deleted', 'Contact details, address, birthday, photo, profile fields and Google connection') + U.fact('archive', 'Name kept', 'On past sign-up lists, credit and the audit log') + U.fact('user', 'Former member everywhere else', 'Payments, the family tree, files and announcements') +
+      var drows = (st.removed ? '' : U.fact('user-minus', 'Removed from the chapter', 'Leaves 1 position, comes off 3 sign-ups, owes $123.00')) + U.fact('trash-2', 'Personal details deleted', 'Contact details, address, birthday, photo, profile fields and Google connection') + U.fact('archive', 'Name kept', 'On past sign-up lists, credit, payments, positions and the record of changes') + U.fact('user', 'Former member everywhere else', 'The family tree, their profile and reports they shared') +
         (st.blog ? U.fact('newspaper', 'Blog posts and comments stay', 'Shown as Former member. 2 drafts are deleted.') : ''); // st.blog: they posted or commented
       var typed = !!st.typed;
       var confirmF = '<div class="field" style="margin-top:16px"><div class="f-label"><span>Type <b>' + esc(name) + '</b> to confirm</span></div><div data-act="rs:profile:typed:true">' + U.input({ value: typed ? name : '', state: 'focus' }) + '</div></div>';
-      return modal(ctx, { title: 'Delete ' + name + '’s account?', body: '<p>This can’t be undone. HQ deletes their personal details and keeps their name only on past events, credit and the audit log.</p><div style="margin-top:16px">' + whatChanges(drows) + '</div>' + confirmF,
+      return modal(ctx, { title: 'Delete ' + name + '’s account?', body: '<p>This can’t be undone. HQ deletes their personal details and keeps their name only in the chapter’s own records.</p><div style="margin-top:16px">' + whatChanges(drows) + '</div>' + confirmF,
         foot: foot(ctx, dangerBtn('Delete account', 'rsx:members:tab:removed:Account deleted.', { disabled: !typed })) });
     }
     if (ov === 'reset' || ov === 'reset-bounce') {

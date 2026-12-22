@@ -631,7 +631,7 @@
     return U.row({ lead: lead, title: esc(g.name), meta: meta, right: '<span class="ev-right">' + right + '</span>' });
   }
   // Who closed the event and when, for the bar's status line (placeholder: the organiser, two days after).
-  var CLOSED_ON = { p1: 'Mon, Mar 15', p2: 'Fri, Mar 12' };
+  var CLOSED_ON = { p1: 'Mon, Mar 15', p2: 'Fri, Mar 12', p3: 'Sun, Mar 7' };
   function closedLine(e) { return 'Closed ' + (CLOSED_ON[e.id] || 'Mon, Mar 15') + ' by ' + U.name(D.member(e.org)); }
   // st: id, org, my (none|signed|ended|sent|checkedin|to-close|closed), cancelled, repeat, online, guests, files (some|none), note, overlay
   // The suggested event the design file shows (placeholder).
@@ -664,7 +664,7 @@
       : sug ? U.flash('info', 'It isn’t on the calendar yet, and nobody can sign up.', 'You’ll get a notification when an officer approves or declines it.')
       : my === 'close-wait' && st.member && !d ? U.flash('info', 'Your hours and credit count once the close is approved.') // desktop says it in the action box
       : my === 'cancelled' ? U.flash('info', '<b>Priya Raman</b> cancelled this event on Mon, Mar 15.', '“High surf warning for Thursday. We’ll pick a new date soon.”') : '';
-    var lock = past || my === 'cancelled' ? 'Sign-ups locked' : 'Sign-ups lock ' + e.lock;
+    var lock = past || my === 'cancelled' || my === 'organiser-live' ? 'Sign-ups locked' : 'Sign-ups lock ' + e.lock;
     var facts = U.box({ body:
       U.fact('calendar', e.date + ', ' + e.time) +
       (st.repeat ? U.fact('repeat', 'Repeats every Thursday', 'Until Thu, May 6 · 8 events') : '') +
@@ -904,7 +904,7 @@
       case 'guests': {
         var byName = st.guestMode === 'name', isFull = !!st.guestsFull;
         var fld = byName ? '<div class="field"><div class="f-label"><span>Name</span></div><div class="f-hint">They’re on the list, but nobody contacts them.</div><div class="ev-add">' + U.input({ value: 'Dana Ortiz', state: isFull ? 'disabled' : 'focus', cls: 'grow' }) + U.btn('Add', { size: d ? 'md' : 'lg', disabled: isFull, act: 'ev:set:gAdded:1' }) + '</div></div>'
-          : '<div class="field"><div class="f-label"><span>Email addresses</span></div><div class="f-hint">Google emails each one an invitation from the Service calendar. They answer in Google.</div><div class="ev-add">' + U.input({ ph: 'name@example.com', state: isFull ? 'disabled' : 'focus', cls: 'grow' }) + U.btn('Add', { size: d ? 'md' : 'lg', disabled: isFull, act: 'ev:set:gAdded:1' }) + '</div></div>';
+          : '<div class="field"><div class="f-label"><span>Email addresses</span></div><div class="f-hint">Google emails each one an invitation from the ' + esc(e.cal || 'Service calendar') + '. They answer in Google.</div><div class="ev-add">' + U.input({ ph: 'name@example.com', state: isFull ? 'disabled' : 'focus', cls: 'grow' }) + U.btn('Add', { size: d ? 'md' : 'lg', disabled: isFull, act: 'ev:set:gAdded:1' }) + '</div></div>';
         var chosenL = isFull ? '' : '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, 32, { icon: 'mail' }), name: 'sam.rivera@gmail.com', meta: 'Email' }) + U.chosen({ lead: '<span class="av s32" aria-hidden="true"><span class="lt">DO</span></span>', name: 'Dana Ortiz', meta: 'Name only' }) +
           (st.gAdded ? (byName ? U.chosen({ lead: '<span class="av s32" aria-hidden="true"><span class="lt">RN</span></span>', name: 'Riley Nguyen', meta: 'Name only' }) : U.chosen({ lead: U.av(null, 32, { icon: 'mail' }), name: 'riley.nguyen@gmail.com', meta: 'Email' })) : '') + '</div>' + (st.guestsOver ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Only 1 spot is left. Remove a guest or raise the attendance limit.</span></div>' : '<div class="t-small muted" style="margin-top:8px">6 spots left.</div>');
         var b3 = (isFull ? U.flash('attention', 'The event is full. Raise the attendance limit to add guests.', '<a href="#" class="ul" data-act="ev:edit">Edit event</a>') + '<div style="height:16px"></div>' : '') +

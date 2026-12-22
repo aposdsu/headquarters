@@ -41,16 +41,16 @@
       lanes: [
         { label: 'An officer posts one', steps: [
           st('announcement-form', {}, 'New announcement', 'Both extras are collapsed: off.', 'Opens <b>Show a banner</b>', 'Show a banner', o({ id: 'ax' }, DK)),
-          st('announcement-form', { bn: true }, 'A banner', 'Text, tone and its window, with the banner as members will see it.', 'Opens <b>Show a pop-up</b>', 'Show a pop-up when members open HQ', DK),
-          st('announcement-form', { bn: true, pop: true }, 'A pop-up too', 'Its title and text, and a small rendition of the window.', 'Taps <b>Post</b>', 'Post', DK),
+          st('announcement-form', { bn: true }, 'A banner', 'Text, tone and its window, with the banner as members will see it.', 'Opens <b>Show a pop-up</b>', 'Show a pop-up when members open HQ', o(DK, { scroll: 420 })),
+          st('announcement-form', { bn: true, pop: true }, 'A pop-up too', 'Its title and text, and a small rendition of the window.', 'Taps <b>Post</b>', 'Post', o(DK, { scroll: 980 })),
           st('ann-manage', { posted: true, postedBn: 'warning', postedPop: true }, 'Posted', 'The row carries “Banner” and “Pop-up”.', null, null, DK)] },
         { label: 'Scheduling it', from: 'ax', act: 'Opens the <b>Post</b> menu', steps: [
-          st('announcement-form', { postMenu: true }, 'Post now or Schedule…', null, 'Taps <b>Schedule…</b>', 'Schedule…', DK),
-          st('announcement-form', { overlay: 'sched', tp: 'schedT' }, 'Quarter-hours only', '“Posts at the time you pick.”', 'Taps <b>Schedule</b>', 'Schedule', DK),
+          st('announcement-form', { postMenu: true }, 'Post now or Schedule…', null, 'Taps <b>Schedule…</b>', 'Schedule…', o(DK, { scroll: 160 })),
+          st('announcement-form', { overlay: 'sched', tp: 'schedT' }, 'Quarter-hours only', '“Posts at the time you pick.”', 'Picks a time, taps <b>Schedule</b>', null, DK),
           st('ann-manage', { tab: 'scheduled' }, 'Scheduled', 'Edit or Post now from its row.', null, null, DK)] },
         { label: 'A member opens HQ', steps: [
           st('popupsHome', { i: 0 }, 'News from the chapter', 'Every unseen pop-up in one window, latest first.', 'Taps <b>Next</b>', 'Next', M),
-          st('popupsHome', { i: 1 }, '2 of 2', 'Close, the x or Escape closes it, and both are seen.', 'Taps <b>Close</b>', 'Close', M),
+          st('popupsHome', { i: 1 }, '2 of 2', 'Close, the x or Escape closes it, and both are seen.', 'Taps <b>Close</b>', 'Close', { role: 'member', hitLast: true }),
           st('homeUrgent', {}, 'Banners', 'One area pages through the live banners, latest first.', 'Taps the x', null, M),
           st('homeUrgent', { off: 'df|2h ago' }, 'The next banner', 'A closed banner doesn’t come back.', null, null, M)] }
       ] },
@@ -61,15 +61,15 @@
       lanes: [
         { label: 'A member writes one', steps: [
           st('blog', {}, 'Blog', 'A news feed with the featured post first.', 'Taps <b>New post</b>', 'New post', M),
-          st('blog-editor', { as: 'member' }, 'New post', 'Drafts save by themselves.', 'Taps <b>Submit for approval</b>', 'Submit for approval', M),
-          st('blog', { tab: 'drafts' }, 'Your drafts', '“Sent for approval.”', null, null, M)] },
+          st('blog-editor', { as: 'member' }, 'New post', 'Drafts save by themselves.', 'Writes it, taps <b>Submit for approval</b>', 'Submit for approval', M),
+          st('blog', { tab: 'drafts', sentNew: true, toast: U.toast('Sent for approval.') }, 'Your drafts', 'The new post is first, with “Waiting for approval”.', null, null, M)] },
         { label: 'A publisher approves it', steps: [
-          st('notifications', {}, 'Notifications', '“Zoe Martinez submitted My first service project for approval.”', 'Taps it', 'Zoe Martinez', o({ id: 'bp' }, DK)),
-          st('blog-post', { id: 'b7' }, 'The post, waiting', 'Approve and publish, or Send back…', 'Taps <b>Approve and publish</b>', 'Approve and publish', DK),
-          st('blog', {}, 'Published', 'It’s in the feed; members are notified.', null, null, DK)] },
+          st('notifications', {}, 'Notifications', '“Zoe Martinez submitted My first service project for approval.”', 'Taps it', 'Zoe Martinez', o({ scroll: 330 }, DK)),
+          st('blog-post', { id: 'b7' }, 'The post, waiting', 'Approve and publish, or Send back…', 'Taps <b>Approve and publish</b>', 'Approve and publish', o({ id: 'bp' }, DK)),
+          st('blog', { published: 'b7', toast: U.toast('Published. Zoe Martinez and members were notified.') }, 'Published', 'It’s in the feed; members are notified.', null, null, DK)] },
         { label: 'Or sends it back', from: 'bp', act: 'Taps <b>Send back…</b>', steps: [
-          st('blog-post', { id: 'b7', overlay: 'sendback' }, 'A note to the author', 'Required.', 'Taps <b>Send back</b>', 'Send back', DK),
-          st('blog-editor', { id: 'b9' }, 'The author’s editor', 'The note sits above the fields.', null, null, M)] },
+          st('blog-post', { id: 'b7', overlay: 'sendback' }, 'A note to the author', 'Required.', 'Writes the note, taps <b>Send back</b>', 'Send back', o({ hitLast: true }, DK)),
+          st('blog-editor', { id: 'b9' }, 'The author’s editor', 'The note sits above the fields. Drawn with another post that was sent back.', null, null, M)] },
         { label: 'Reading one', steps: [
           st('blog-post', { id: 'b1' }, 'A post', 'Likes, comments, share, then previous, next and related posts.', 'Taps the author', 'Jordan Lee', M),
           st('blog-author', { id: 'jl' }, 'The author’s page', 'Their bio and their posts.', null, null, M)] }
@@ -322,18 +322,18 @@
       ] },
 
     /* ---------- Settings itself ---------- */
-    { page: P, id: 'com-settings', title: 'Finding Your settings, and privacy', who: ['Every member'], ref: 'Layout › Member settings › Getting there; Privacy',
-      intro: 'Your settings is the member’s own account: Account, Notifications, Google Calendar and Privacy. It’s never called plain Settings, and never shares the Chapter settings icon. The account menu has it on every size: from the avatar on phones and tablets, and from the account button at the bottom of the sidebar on desktop. On phones and tablets, More has it too.',
+    { page: P, id: 'com-settings', title: 'Finding Settings, and privacy', who: ['Every member'], ref: 'Layout › Member settings › Getting there; Privacy',
+      intro: 'Settings is one page. Under You: Account, Notifications, Google Calendar and Privacy. People who can change something for the chapter also see Chapter groups under it. The account menu has it on every size: from the avatar on phones and tablets, and from the account button at the bottom of the sidebar on desktop. On phones and tablets, More has it too.',
       lanes: [
         { label: 'On desktop', steps: [
           st('home', {}, 'Home', 'The account button sits at the bottom of the sidebar: avatar, name and arrows.', 'Clicks the account button', 'Alex Kim', MD),
-          st('overlay', { kind: 'account' }, 'The account menu', 'It opens upward from the account button.', 'Clicks <b>Your settings</b>', 'Your settings', MD),
-          st('set-account', { google: 'none', tf: 'optional', emailCodes: true }, 'Your settings opens Account', 'The sub-navigation lists each group.', 'Taps <b>Notifications</b>', 'Notifications', MD),
+          st('overlay', { kind: 'account' }, 'The account menu', 'It opens upward from the account button.', 'Clicks <b>Settings</b>', 'Settings', o(MD, { hitLast: true })),
+          st('set-account', { google: 'none', tf: 'optional', emailCodes: true }, 'Settings opens Account', 'The sub-navigation lists each group.', 'Taps <b>Notifications</b>', 'Notifications', MD),
           st('set-notifications', { push: 'on', member: true }, 'Notifications', null, 'Taps <b>Privacy</b>', 'Privacy', MD),
           st('set-privacy', {}, 'Privacy', null, null, null, MD)] },
         { label: 'On a phone', steps: [
-          st('overlay', { kind: 'more' }, 'More', 'Your settings comes before Help.', 'Taps <b>Your settings</b>', 'Your settings', M),
-          st('settings', { push: 'on' }, 'Your settings', 'Each group with its summary line.', null, null, M)] },
+          st('overlay', { kind: 'more' }, 'More', 'Settings comes before Help.', 'Taps <b>Settings</b>', 'Settings', M),
+          st('settings', { push: 'on' }, 'Settings', 'Each group with its summary line.', null, null, M)] },
         { label: 'Turning off recordings', steps: [
           st('set-privacy', {}, 'Record my visits: on', 'Names, numbers and anything typed show as blank blocks.', 'Turns the switch off', null, M),
           st('set-privacy', { rec: false, toast: U.toast('Saved.') }, 'Off', 'HQ still sends error reports, without names or anything typed.', null, null, M)] }
@@ -348,39 +348,39 @@
           st('set-account', { google: 'connecting', tf: 'optional', emailCodes: true }, 'Connecting…', 'Google’s own screen opens.', 'Chooses the account on Google’s screen', null, { role: 'member', id: 'gg' }),
           st('set-account', { google: 'connected', tf: 'optional', emailCodes: true, toast: U.toast('Connected.') }, 'Connected', 'Toast: “Connected.” The Email row is no longer a link.', null, 'Disconnect', { role: 'member', id: 'gok' })] },
         { label: 'Cancelled on Google’s screen', from: 'gg', act: 'Cancels', steps: [
-          st('set-account', { google: 'none', flash: 'cancelled' }, 'Google wasn’t connected', null, null, null, M)] },
+          st('set-account', { google: 'none', tf: 'optional', emailCodes: true, flash: 'cancelled' }, 'Google wasn’t connected', null, null, null, M)] },
         { label: 'A Google account with a different email', from: 'gg', act: 'Chooses sam.kim@gmail.com', steps: [
-          st('set-account', { google: 'none', tf: 'off', flash: 'mismatch' }, 'Uses a different email', 'Choose the matching account, or change the email first.', null, null, M)] },
+          st('set-account', { google: 'none', tf: 'optional', emailCodes: true, flash: 'mismatch' }, 'Uses a different email', 'Choose the matching account, or change the email first.', null, null, M)] },
         { label: 'Another member already connected it', from: 'gg', act: 'Chooses that account', steps: [
-          st('set-account', { google: 'none', flash: 'taken' }, 'Connected to another HQ account', null, null, null, M)] },
+          st('set-account', { google: 'none', tf: 'optional', emailCodes: true, flash: 'taken' }, 'Connected to another HQ account', null, null, null, M)] },
         { label: 'Google refused or failed', from: 'gg', act: 'Google says no', steps: [
-          st('set-account', { google: 'none', flash: 'failed' }, 'Couldn’t connect to Google', null, 'Taps <b>Try again</b>', 'Try again', M)] },
+          st('set-account', { google: 'none', tf: 'optional', emailCodes: true, flash: 'failed' }, 'Couldn’t connect to Google', null, 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'Disconnecting', from: 'gok', act: 'Taps <b>Disconnect…</b>', steps: [
-          st('set-account', { google: 'connected', overlay: 'gdisc' }, 'Disconnect Google sign-in?', 'Google Calendar stays connected.', 'Taps <b>Disconnect</b>', null, { role: 'member', next: 'Back to “Not connected”, with the toast “Disconnected.”' })] }
+          st('set-account', { google: 'connected', tf: 'optional', emailCodes: true, overlay: 'gdisc' }, 'Disconnect Google sign-in?', 'Google Calendar stays connected.', 'Taps <b>Disconnect</b>', 'Disconnect', { role: 'member', hitLast: true, next: 'Back to “Not connected”, with the toast “Disconnected.”' })] }
       ] },
 
     /* ---------- Two-step sign-in ---------- */
-    { page: P, id: 'com-twostep', title: 'Two-step sign-in from Your settings', who: ['Every member'], ref: 'Layout › Member settings › Account › Two-step sign-in',
+    { page: P, id: 'com-twostep', title: 'Two-step sign-in from Settings', who: ['Every member'], ref: 'Layout › Member settings › Account › Two-step sign-in',
       intro: 'The system admin decides for the whole chapter: Off (no box), Optional (each member chooses) or Required (it can’t be turned off). Changing anything asks for the password.',
       lanes: [
         { label: 'Setting it up (Optional)', steps: [
           st('set-account', { google: 'none', tf: 'off' }, 'Two-step sign-in: Off', 'A member who signs in with a password.', 'Taps <b>Set up two-step sign-in</b>', 'Set up two-step sign-in', M),
           st('set-account', { google: 'none', tf: 'off', overlay: 'tfsetup', pw: 'typed' }, 'Password first', 'Changing two-step sign-in always asks for the password.', 'Types the password, taps <b>Continue</b>', 'Continue', o(M, { hitLast: true })),
-          st('set-tfsetup', { fresh: true }, 'Set up two-step sign-in', 'Scan the code, then type the 6-digit code.', 'Taps <b>Verify</b>', 'Verify', { role: 'member', id: 'tv', next: 'Back to Account, where the box reads On.' })] },
+          st('set-tfsetup', { fresh: true }, 'Set up two-step sign-in', 'Add HQ to the authenticator app, then type the 6-digit code it shows.', 'Taps <b>Verify</b>', 'Verify', { role: 'member', id: 'tv', next: 'Back to Account, where the box reads On.' })] },
         { label: 'Wrong code', from: 'tv', act: 'Types an old code', steps: [
           st('set-tfsetup', { fresh: true, wrong: true }, 'That code didn’t work', 'Try the newest code in the app.', null, null, M)] },
         { label: 'Changing the authenticator app', steps: [
-          st('set-account', { google: 'connected', tf: 'required' }, 'On, and required', 'It can’t be turned off.', 'Taps <b>Change</b>', null, M),
+          st('set-account', { google: 'connected', tf: 'required' }, 'On, and required', 'It can’t be turned off.', 'Taps <b>Change</b>', 'Change', o(M, { hitN: 2 })),
           st('set-account', { google: 'connected', overlay: 'tfchange' }, 'Password first', 'The current app keeps working until the new one is set up.', 'Types the password, taps <b>Continue</b>', 'Continue', M),
           st('set-tfsetup', {}, 'Change authenticator app', null, 'Taps <b>Verify</b>', 'Verify', { role: 'member', next: 'Back to Account, with the toast “Authenticator app changed.”' })] },
         { label: 'New backup codes', steps: [
           st('set-account', { google: 'connected', tf: 'low', bounce: true }, '2 of 10 left', 'The count turns attention-colored beside the button that fixes it.', 'Taps <b>Make new codes…</b>, types the password, confirms', 'Make new codes', { role: 'member', id: 'nc' }),
-          st('set-codes', {}, 'Save your new backup codes', 'Done waits until the box is ticked.', 'Ticks “I’ve saved my backup codes”', null, M),
+          st('set-codes', {}, 'Save your new backup codes', 'Done waits until the box is ticked.', 'Ticks “I’ve saved my backup codes”', 'I’ve saved my backup codes', M),
           st('set-codes', { ticked: true }, 'Ticked', null, 'Taps <b>Done</b>', 'Done', { role: 'member', next: 'Back to Account, with the toast “New backup codes saved.”' })] },
         { label: 'Wrong password', from: 'nc', act: 'Types the wrong password', steps: [
           st('set-account', { google: 'connected', tf: 'low', overlay: 'tfcodes', pw: 'wrong' }, 'That’s not your password', 'The field is emptied.', null, null, M)] },
         { label: 'Turning it off (Optional only)', steps: [
-          st('set-account', { google: 'connected', tf: 'optional', overlay: 'tfoff', pw: 'typed' }, 'Turn off two-step sign-in?', 'The app and backup codes stop working.', 'Taps <b>Turn off</b>', null, M),
+          st('set-account', { google: 'connected', tf: 'optional', overlay: 'tfoff', pw: 'typed' }, 'Turn off two-step sign-in?', 'The app and backup codes stop working.', 'Taps <b>Turn off</b>', 'Turn off', o(M, { hitLast: true })),
           st('set-account', { google: 'connected', tf: 'off', toast: U.toast('Two-step sign-in turned off.') }, 'Off', null, null, null, M)] },
         { label: 'The system admin turned it off', steps: [
           st('set-account', { google: 'none', tf: 'sysoff' }, 'No two-step box', 'What members set up is kept in case it’s turned back on.', null, null, M)] }
@@ -391,7 +391,7 @@
       intro: 'Changing the password signs the member out on their other devices. A field with an error is emptied; the others keep what was typed.',
       lanes: [
         { label: 'The usual way', steps: [
-          st('set-account', { google: 'connected', tf: 'required' }, 'Your settings › Account', null, 'Taps <b>Password</b>', 'Password', M),
+          st('set-account', { google: 'connected', tf: 'required' }, 'Settings › Account', null, 'Taps <b>Password</b>', 'Password', M),
           st('set-password', {}, 'Change password', null, 'Fills it in, taps <b>Change password</b>', 'Change password', { role: 'member', id: 'pw' }),
           st('set-password', { filled: true, saving: true }, 'Changing…', null, null, null, M),
           st('set-account', { google: 'connected', toast: U.toast('Password changed. You’re signed out on your other devices.') }, 'Back to Account', null, null, null, M)] },
@@ -438,7 +438,7 @@
           st('money', { tab: 'dues', overlay: 'editfee' }, 'Edit fee', 'From the fee’s “…”. It changes for everyone who has it.', 'Changes it to $45.00, taps <b>Save fee</b>', 'Save fee', DK),
           st('money', { tab: 'dues', overlay: 'changefee' }, 'Change Spring formal ticket to $45.00?', '23 members will owe $5.00 more, 19 of them after paying in full.', 'Taps <b>Change fee</b>', 'Change fee', DK)] },
         { label: 'Removing it', steps: [
-          st('money', { tab: 'dues', photo: true, menu: 'fee0' }, 'Chapter photo', 'Nobody has paid it yet.', 'Taps <b>Remove fee…</b>', 'Remove fee', DK),
+          st('money', { tab: 'dues', photo: true, menu: 'fee0' }, 'Chapter photo', 'Nobody has paid it yet.', 'Taps <b>Remove fee…</b>', 'Remove fee', o(DK, { scroll: 160 })),
           st('money', { tab: 'dues', photo: true, overlay: 'removefee' }, 'Remove Chapter photo?', '12 members won’t owe it.', 'Taps <b>Remove fee</b>', 'Remove fee', DK)] },
         { label: 'A fee for one member', steps: [
           st('money-member', {}, 'Jordan Lee’s account', null, 'Taps <b>Add fee</b>', 'Add fee', DK),
@@ -480,11 +480,11 @@
       lanes: [
         { label: 'Adding an entry', steps: [
           st('money', { tab: 'ledger' }, 'The ledger', 'Net and totals follow the filters.', 'Taps <b>Add entry</b>', 'Add entry', o(DK, { id: 'lg' })),
-          st('money', { tab: 'ledger', overlay: 'entryfresh' }, 'Add entry', 'Nothing chosen to start.', 'Taps <b>Money out</b>', 'Money out', DK),
+          st('money', { tab: 'ledger', overlay: 'entryfresh' }, 'Add entry', 'Nothing chosen to start.', 'Taps <b>Money out</b>', 'Money out', o(DK, { id: 'ef' })),
           st('money', { tab: 'ledger', overlay: 'entryout' }, 'Money out', 'A budget is optional.', 'Taps <b>Add entry</b>', 'Add entry', o(DK, { id: 'eo', hitLast: true, next: 'Toast: “Added.”' }))] },
-        { label: 'Going over a budget', from: 'eo', act: 'Picks Fellowship Committee', steps: [
+        { label: 'Going over a budget', from: 'eo', act: 'Types 145.00, picks VP Leadership', steps: [
           st('money', { tab: 'ledger', overlay: 'entryover' }, 'Going over a budget', 'A warning under the select. It can still be saved.', null, null, DK)] },
-        { label: 'A new category', from: 'eo', act: 'Picks “New category…”', steps: [
+        { label: 'A new category', from: 'ef', act: 'Taps <b>Money in</b>, picks “New category…”', steps: [
           st('money', { tab: 'ledger', overlay: 'newcat' }, 'New category', 'A text field, with “Choose from the list”.', null, null, DK)] },
         { label: 'Fixing an entry', from: 'lg', act: 'Taps a row', steps: [
           st('money', { tab: 'ledger', overlay: 'editentry' }, 'Edit entry', null, 'Taps <b>Save entry</b>', 'Save entry', o(DK, { next: 'Toast: “Saved.”' }))] },
@@ -510,7 +510,7 @@
           st('money', { tab: 'budgets', overlay: 'budgetdup' }, 'Already has a Spring 2027 budget', null, 'Taps <b>Open it</b>', 'Open it', DK)] },
         { label: 'Spending from a budget', from: 'bg', act: 'Taps <b>Service Committee</b>', steps: [
           st('money-budget', {}, 'Service Committee', 'Spending against it, with a Total row.', 'Taps <b>Record spending</b>', 'Record spending', o(DK, { id: 'bd' })),
-          st('money-budget', { overlay: 'record' }, 'Money out, this budget chosen', null, 'Taps <b>Add entry</b>', 'Add entry', o(DK, { next: 'Toast: “Added.”' }))] },
+          st('money-budget', { overlay: 'record' }, 'Money out, this budget chosen', null, 'Fills it in, taps <b>Record spending</b>', 'Record spending', o(DK, { hitLast: true, next: 'Toast: “Added.”' }))] },
         { label: 'Over budget', from: 'bg', act: 'Taps <b>Fellowship Committee</b>', steps: [
           st('money-budget', { over: true }, 'Over budget', 'The label says so, and the facts say how much over.', null, null, DK)] },
         { label: 'Who can see it', from: 'bd', act: 'Taps <b>Change</b> under Who can see this', steps: [
@@ -552,7 +552,7 @@
         { label: 'A page fails to load', steps: [
           st('errors', { kind: 'failed', title: 'Members', nav: 'roster' }, 'HQ couldn’t load this page', null, 'Taps <b>Try again</b>', 'Try again', M)] },
         { label: 'One box fails', steps: [
-          st('home', { taskFail: true }, 'Couldn’t load your tasks', 'The rest of the page works.', 'Taps <b>Try again</b>', 'Try again', M)] },
+          st('home', { taskFail: true }, 'Couldn’t load your tasks', 'The rest of the page works.', 'Taps <b>Try again</b>', 'Try again', o(M, { scroll: 960 }))] },
         { label: 'An action fails', steps: [
           st('toastDemo', { error: true }, 'Couldn’t sign you up', 'An error toast stays until dismissed. The button is back to normal.', null, null, M)] },
         { label: 'Something goes wrong in HQ', steps: [

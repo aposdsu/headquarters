@@ -91,6 +91,7 @@
     var subs = st.noSub || !D.calEvents.length ? [] : (D.subEvents || []);
     D.calEvents.concat(subs).forEach(function (e0) {
       if (e0.d !== d || hid.indexOf(e0.cal) >= 0 || !canSee(e0.cal, st)) return;
+      if (st.deleted && e0.id === st.deleted) return; // an event just deleted
       var e = mix(e0, over[key(e0)]);
       if (st.gShow === false) e.clash = false;
       e._inG = inGoogle(e, st);

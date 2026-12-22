@@ -328,7 +328,7 @@
   function creditRow(ctx, c, o) {
     o = o || {};
     var m = D.member(c.id);
-    var from = c.hand ? esc(c.from + ' · ' + c.date) : '<a href="#" data-go="event:p1">' + esc(c.from) + '</a> · ' + esc(c.date);
+    var from = c.hand ? esc(c.from + ' · ' + c.date) : '<a href="#" data-go="event:' + (c.from === 'Chapter meeting' ? 'e4' : 'p3') + '">' + esc(c.from) + '</a> · ' + esc(c.date);
     var amount = '<div class="rq-amtcol"><div class="tnum strong">' + c.amt + '</div></div>', over = c.over ? '<div class="t-small attention-text">' + esc(c.over) + '</div>' : '';
     var menu = c.hand ? U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for this credit', size: bsz(ctx), act: 'rs:' + (o.route || 'req') + ':overlay:delete' }) : '';
     return '<div class="row rq-crow">' + (o.noWho ? '' : U.av(m, 32)) + '<div class="row-main">' + (o.noWho ? '<div class="row-title">' + (c.hand ? esc(c.note) : esc(c.from)) + '</div><div class="row-meta">' + (c.hand ? esc(c.from + ' · ' + c.date) : esc(c.date)) + ' · ' + esc(c.part) + '</div>'
@@ -350,22 +350,22 @@
     // Desktop while the totals show: the part and the note go under From, so nothing is cut off.
     if (d && !st.sumHidden) {
       var trn = list.map(function (c) {
-        return '<tr><td class="nw">' + who(D.member(c.id)) + '</td><td class="r"><span class="strong">' + c.amt + '</span>' + (c.over ? '<div class="t-small attention-text">' + esc(c.over) + '</div>' : '') + '</td><td>' + (c.hand ? esc(c.from) : '<a href="#" data-go="event:p1">' + esc(c.from) + '</a>') + (c.part ? '<div class="t-small muted">' + esc(c.part + (c.note ? ' · ' + c.note : '')) + '</div>' : '') + '</td><td class="nw">' + c.date + '</td><td style="width:48px;padding:0 8px">' + (c.hand ? U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for this credit', size: 'md', act: 'rs:req:overlay:delete' }) : '') + '</td></tr>';
+        return '<tr><td class="nw">' + who(D.member(c.id)) + '</td><td class="r"><span class="strong">' + c.amt + '</span>' + (c.over ? '<div class="t-small attention-text">' + esc(c.over) + '</div>' : '') + '</td><td>' + (c.hand ? esc(c.from) : '<a href="#" data-go="event:' + (c.from === 'Chapter meeting' ? 'e4' : 'p3') + '">' + esc(c.from) + '</a>') + (c.part ? '<div class="t-small muted">' + esc(c.part + (c.note ? ' · ' + c.note : '')) + '</div>' : '') + '</td><td class="nw">' + c.date + '</td><td style="width:48px;padding:0 8px">' + (c.hand ? U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for this credit', size: 'md', act: 'rs:req:overlay:delete' }) : '') + '</td></tr>';
       }).join('');
       return search + U.box({ body: tableBox({ head: '<th>Member</th><th class="r">Amount</th><th>From</th><th>Date</th><th><span class="sr-only">Actions</span></th>', rows: trn }) }) + (total > list.length ? pager(ctx, 50, total) : '');
     }
     if (d) {
       var tr = list.map(function (c) {
         var m = D.member(c.id);
-        return '<tr><td class="nw">' + who(m) + '</td><td class="r"><span class="strong">' + c.amt + '</span>' + (c.over ? '<div class="t-small attention-text">' + esc(c.over) + '</div>' : '') + '</td><td>' + (c.part || dash()) + '</td><td class="nw">' + (c.hand ? esc(c.from) : '<a href="#" data-go="event:p1">' + esc(c.from) + '</a>') + '</td><td>' + (c.note ? esc(c.note) : dash()) + '</td><td class="nw">' + c.date + '</td><td style="width:48px;padding:0 8px">' + (c.hand ? U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for this credit', size: 'md', act: 'rs:req:overlay:delete' }) : '') + '</td></tr>';
+        return '<tr><td class="nw">' + who(m) + '</td><td class="r"><span class="strong">' + c.amt + '</span>' + (c.over ? '<div class="t-small attention-text">' + esc(c.over) + '</div>' : '') + '</td><td>' + (c.part || dash()) + '</td><td class="nw">' + (c.hand ? esc(c.from) : '<a href="#" data-go="event:' + (c.from === 'Chapter meeting' ? 'e4' : 'p3') + '">' + esc(c.from) + '</a>') + '</td><td>' + (c.note ? esc(c.note) : dash()) + '</td><td class="nw">' + c.date + '</td><td style="width:48px;padding:0 8px">' + (c.hand ? U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for this credit', size: 'md', act: 'rs:req:overlay:delete' }) : '') + '</td></tr>';
       }).join('');
       return search + U.box({ body: tableBox({ head: '<th>Member</th><th class="r">Amount</th><th>Part</th><th>From</th><th>Note</th><th>Date</th><th><span class="sr-only">Actions</span></th>', rows: tr }) }) + (total > list.length ? pager(ctx, 50, total) : '');
     }
     return search + U.box({ body: list.map(function (c) { return creditRow(ctx, c); }).join('') }) + (total > list.length ? pager(ctx, 50, total) : '');
   }
-  function targetsTab(ctx, st) {
+  function targetsTab(ctx, st) { // st.raised: Active was just changed from 15h to 18h
     var pct = st.kind === 'pct';
-    var by = U.box({ title: 'By account type', aside: '<a href="#" data-go="req-form-edit">Edit amounts</a>', body: [['Potential New Member', pct ? '75%' : '10h'], ['Active', pct ? '75%' : '15h'], ['Associate', pct ? '75%, from Potential New Member' : '10h, from Potential New Member'], ['Half active', st.zero ? (pct ? '0%' : '0h') : pct ? '75%, from Active' : '15h, from Active'], ['Alumni', null]].map(function (t) {
+    var by = U.box({ title: 'By account type', aside: '<a href="#" data-go="req-form-edit">Edit amounts</a>', body: [['Potential New Member', pct ? '75%' : '10h'], ['Active', pct ? '75%' : st.raised ? '18h' : '15h'], ['Associate', pct ? '75%, from Potential New Member' : '10h, from Potential New Member'], ['Half active', st.zero ? (pct ? '0%' : '0h') : pct ? '75%, from Active' : (st.raised ? '18h' : '15h') + ', from Active'], ['Alumni', null]].map(function (t) {
       return '<div class="row"><div class="row-main"><div class="row-title">' + t[0] + '</div></div><span class="tnum' + (t[1] ? '' : ' muted') + '">' + (t[1] || 'Doesn’t owe it') + '</span></div>'; }).join('') });
     // st.adjusted: only these member ids are adjusted (['zm'] once Jordan's adjustment is removed)
     var adj = [['jl', '8h', 'Studying abroad until April.', 'Mar 2'], ['zm', '6h', 'Joined three weeks into the term.', 'Feb 9']].filter(function (o) { return !st.adjusted || st.adjusted.indexOf(o[0]) >= 0; });
@@ -404,16 +404,16 @@
   function overrideModal(ctx, st, route, fresh) {
     // Opened from a member who isn't adjusted yet (req-member with noOverride): the amounts start empty and there's nothing to remove.
     // st.filled: Adjust a member with Jordan, 8h and the reason already entered
-    var blank = (fresh && !st.filled) || (route === 'req-member' && st.noOverride);
+    var none = route === 'req-member' && !!st.noOverride, blank = !st.filled && (fresh || none);
     var nobody = fresh && !st.filled; // Adjust a member, before anyone is chosen: only the Member field works
     var chosenM = chosenJordan();
     var body = (fresh ? (st.filled ? chosenM : U.field({ label: 'Member', input: U.input({ icon: 'search', ph: 'Search members' }) })) : '') +
-      (nobody ? '<div class="ad-dis" aria-disabled="true" style="margin-top:16px">' : '<p class="t-small muted" style="margin-bottom:16px">' + (blank || fresh ? 'Required now' : 'Without the adjustment') + ': 15h, from Active.</p>') +
+      (nobody ? '<div class="ad-dis" aria-disabled="true" style="margin-top:16px">' : '<p class="t-small muted" style="margin-bottom:16px">' + (none || fresh ? 'Required now' : 'Without the adjustment') + ': 15h, from Active.</p>') +
       U.field({ label: 'Required this term', input: amountFields(ctx, blank ? '' : '8h', { aria: 'Required this term', ph: nobody ? ' ' : '15h' }) }) +
       U.field({ label: 'Reason', hint: 'Officers who set requirements see this. ' + (nobody ? 'The member' : 'Jordan') + ' doesn’t.', input: '<div class="ta">' + (blank ? '' : 'Studying abroad until April.') + '</div>' }) + (nobody ? '</div>' : '');
     var save = function (size) { return U.btn('Save adjustment', { v: 'primary', size: size, disabled: nobody, act: 'rst:' + route + ':overlay:|Saved. Jordan Lee owes 8h.' }); };
     var cancel = function (size) { return U.btn('Cancel', { size: size, act: 'rs:' + route + ':overlay:' }); };
-    var remove = function (size) { return blank || fresh ? '' : U.btn('Remove adjustment', { v: 'danger-outline', size: size, act: 'rst:' + route + ':overlay:|Adjustment removed. Jordan Lee owes 15h again.' }); };
+    var remove = function (size) { return none || fresh ? '' : U.btn('Remove adjustment', { v: 'danger-outline', size: size, act: 'rst:' + route + ':overlay:|Adjustment removed. Jordan Lee owes 15h again.' }); };
     // Tablet and desktop: Remove adjustment at the footer's left edge, Cancel and Save adjustment right-aligned.
     var t = ctx.size === 'tablet', sz = t ? 'lg' : 'md';
     var title = fresh ? 'Adjust a member' : 'Adjust Jordan Lee’s requirement';

@@ -5,10 +5,10 @@
   // Options: o({ id: 'x' }, M) merges any number of option objects.
   function o() { var x = {}; for (var i = 0; i < arguments.length; i++) for (var k in arguments[i]) x[k] = arguments[i][k]; return x; }
   var DK = { size: 'desktop' }, DKM = { size: 'desktop', role: 'member' };
-  var ALL_HIDDEN = ['Service', 'Fellowship', 'Leadership', 'Chapter meetings', 'Socials', 'Potential New Member program', 'Personal', 'CS classes', 'Holidays in United States'];
+  var ALL_HIDDEN = ['Service', 'Fellowship', 'Leadership', 'Chapter meetings', 'Socials', 'Potential New Member program', 'Gamma Omicron', 'Personal', 'CS classes', 'Holidays in United States'];
   var POP = '18:BeachcleanupatMissionBay', SIGNED = {}; SIGNED[POP] = { k: 's' }; // the beach cleanup, signed up for from the popover
   // px down the organiser’s phone event page to show the sign-up list’s guest rows (with and without a toast)
-  var GUEST_LIST = 1220, GUEST_LIST_T = 1220;
+  var GUEST_LIST = 760, GUEST_LIST_T = 1000;
 
   window.FLOWS.add([
     /* ---------- Events and its calendar views ---------- */
@@ -30,7 +30,7 @@
         { label: 'Nothing in that month', from: 'mo', act: 'Clicks <b>Next</b> to a month with nothing on', steps: [
           st('events', { view: 'month', later: true }, 'No events in July', 'The empty grid stays, with a muted line under the header. Today isn’t in this month, so no day is marked.', null, null, DKM)] },
         { label: 'On a phone', steps: [
-          st('events', { view: 'list' }, 'List first', 'One row stays pinned under the app bar: the period, Today, View and filter, and New event.', 'Taps <b>View and filter</b>', 'View and filter', M),
+          st('events', { view: 'list' }, 'List first', 'One row stays pinned under the app bar: the period, Today and View and filter, then New event for people who can create events.', 'Taps <b>View and filter</b>', 'View and filter', M),
           st('events', { view: 'list', overlay: 'cals' }, 'View and filter', 'View (List, Day, Month), Show (All events, Your sign-ups, Fits your free time) and the calendars. Choosing a view closes it.', 'Taps <b>Month</b>', 'Month', M),
           st('events', { view: 'month' }, 'Month', 'Each day shows the titles that fit, then “+N”. The grid fills the screen.', 'Taps Thu 18', 'Thu 18', M),
           st('events', { view: 'day', date: 18 }, 'Day, Thu, Mar 18', 'The week strip above the grid: one tap to any day of the week. Only the hours scroll.', 'Taps an event', 'Beach cleanup at Mission Bay', M),
@@ -39,7 +39,7 @@
 
     /* ---------- Showing or hiding calendars, and a calendar's color ---------- */
     { page: 'Calendar and Google', id: 'cal-show', title: 'Filtering events and calendars, and a calendar’s color', who: ['Every member', 'Officer who sets requirements or manages calendars'], ref: 'Events and the calendar › Filter; Components › Filter panel, Calendar color menu',
-      intro: 'One Filter button chooses which events show (All events, Signed up, Fits your free time) and which calendars. Nobody follows or unfollows a calendar. Each change applies at once, with no toast. People who can set a calendar’s color change it here too, for everyone.',
+      intro: 'One Filter button chooses which events show (All events, Your sign-ups, Fits your free time) and which calendars. Nobody follows or unfollows a calendar. Each change applies at once, with no toast. People who can set a calendar’s color change it here too, for everyone.',
       lanes: [
         { label: 'Hiding calendars', steps: [
           st('events', { view: 'month', sel: 18 }, 'Month', null, 'Clicks <b>Filter</b>', 'Filter', DKM),
@@ -49,8 +49,8 @@
         { label: 'Every calendar hidden', from: 'hd', act: 'Hides the rest, opens List', steps: [
           st('events', { view: 'list', hidden: ALL_HIDDEN }, 'Nothing in the calendars shown', null, 'Taps <b>Show all calendars</b>', 'Show all calendars', DKM)] },
         { label: 'On a phone', steps: [
-          st('events', { view: 'list' }, 'List', null, 'Taps the Filter button', 'Filter', M),
-          st('events', { view: 'list', overlay: 'cals' }, 'The Filter sheet', 'The whole row is the tap target. The footer holds Clear all and a green button counting the events left.', 'Taps <b>Show 23 events</b>', null, M)] },
+          st('events', { view: 'list' }, 'List', null, 'Taps <b>View and filter</b>', 'View and filter', M),
+          st('events', { view: 'list', overlay: 'cals' }, 'View and filter', 'The whole row is the tap target. The footer holds Clear all and a green button counting the events left.', 'Taps <b>Show 19 events</b>', null, M)] },
         { label: 'Changing a calendar’s color', steps: [
           st('events', { view: 'month', overlay: 'cals' }, 'The Filter panel', 'A color button on each HQ calendar, only for people who can set it.', 'Clicks the color button on Socials', null, DK),
           st('events', { view: 'month', overlay: 'color', colorCal: 'Socials' }, 'Color for Socials', 'Eight swatches. A click saves for everyone, with the toast “Saved.” For a requirement’s calendar it changes the requirement’s color.', null, null, DK)] }
@@ -80,7 +80,7 @@
       intro: 'Connecting lets HQ show the member’s own events and add events they sign up for. Officers only ever see how many people are free, never who or why. Google Calendar settings sit in the member’s own settings, only while calendar reading is on.',
       lanes: [
         { label: 'The usual way', steps: [
-          st('events', { view: 'list', gc: false }, 'Events', 'The “Fits your free time” box asks them to connect.', 'Taps <b>Connect Google Calendar</b>', 'Connect Google Calendar', M),
+          st('events', { view: 'list', gc: false, show: 'fits' }, 'Events, showing Fits your free time', 'Chosen in View and filter. Nothing is connected, so it asks them to connect.', 'Taps <b>Connect Google Calendar</b>', 'Connect Google Calendar', M),
           st('gcal', { state: 'none' }, 'Google Calendar isn’t connected', 'Says what connecting does, and that officers never see who is free.', 'Taps <b>Connect Google Calendar</b>, allows it on Google’s screen', 'Connect Google Calendar', o({ id: 'gn' }, M)),
           st('gcal', { state: 'catchup' }, 'Connected, with the catch-up offer', 'Toast “Connected.” The flash shows when they’re signed up for events this term that aren’t in Google Calendar yet.', 'Taps <b>Add 6 events to Personal</b>', 'Add 6 events to Personal', o({ id: 'cu' }, M)),
           st('gcal', { state: 'adding' }, 'Adding the events', null, 'HQ finishes', null, M),
@@ -95,7 +95,7 @@
           st('event', { id: 'e1', my: 'signed', calPR: true, gcal: 'none', overlay: 'addcal' }, 'The Add to calendar menu', 'Google Calendar or another app adds it once, by hand. The last item connects.', 'Taps <b>Connect Google Calendar</b>', 'Connect Google Calendar', M),
           st('gcal', { state: 'none' }, 'Google Calendar settings', null, null, null, M)] },
         { label: 'Before the month calendar is built (milestone 1)', steps: [
-          st('calendar-m1', { gc: false }, 'Events: not connected', 'Events is the List view only: no view switch or period line. Fits your free time offers to connect.', 'Taps <b>Connect Google Calendar</b>', 'Connect Google Calendar', M),
+          st('calendar-m1', { gc: false, show: 'fits' }, 'Events: not connected', 'Events is the List view only, with no view switch. Fits your free time offers to connect.', 'Taps <b>Connect Google Calendar</b>', 'Connect Google Calendar', M),
           st('calendar-m1', {}, 'Events: connected', 'Their own Google events show beside the chapter’s, as muted rows.', null, null, M)] }
       ] },
 
@@ -119,7 +119,7 @@
       ] },
 
     /* ---------- Free time ---------- */
-    { page: 'Calendar and Google', id: 'cal-free', title: 'Seeing when people are free', who: ['Officer with “create events”'], ref: 'Layout › Free time and the create-event form; Components › Heat map',
+    { page: 'Calendar and Google', id: 'cal-free', title: 'Seeing when people are free', who: ['Anyone who can create events'], ref: 'Layout › Free time and the create-event form; Components › Heat map',
       intro: 'An officer picks who they’re planning for and sees, for every half hour of a week, how many of them are free. Counts only, never names or event details. Only members who connected Google Calendar count.',
       lanes: [
         { label: 'The usual way', steps: [
@@ -132,7 +132,7 @@
           st('free-time', { state: 'loading' }, 'Loading', 'Skeleton cells in the grid’s shape.', 'It fails', null, DK),
           st('free-time', { state: 'error' }, 'Couldn’t load free time', null, 'Clicks <b>Try again</b>', 'Try again', DK)] },
         { label: 'The same map on the event form’s Find a time tab', steps: [
-          st('event-heat', {}, 'Find a time', 'For whoever can sign up. The event’s time is outlined. Click or drag across it to pick the time; the outlined block moves, and its top and bottom edges resize it. The time line above changes with it.', null, null, DK)] }
+          st('event-heat', {}, 'Find a time', 'For whoever can sign up. The event’s time is outlined. Click or drag across it to pick the time; the outlined block moves, and its top and bottom edges resize it. The time line above changes with it.', null, null, o({ full: true }, DK))] }
       ] },
 
     /* ---------- Sharing a calendar ---------- */
@@ -225,7 +225,7 @@
           st('ev-org', { overlay: 'cancel', repeat: true }, 'Cancel one of a series', 'This event, this and following events, or all events.', null, null)] },
         { label: 'Deleting', from: 'mo', act: 'Taps <b>Delete event…</b>', steps: [
           st('ev-org', { overlay: 'delete' }, 'Delete this event?', 'Can’t be undone. Lists who loses a spot, who is notified, and what is deleted.', 'Taps <b>Delete event</b>', 'Delete event', { id: 'dl' }),
-          st('events', {}, 'Back on Events', 'Toast “Deleted. Everyone signed up was notified.” Guests get Google’s cancellation.', null, null)] },
+          st('events', { deleted: 'e1', toast: U.toast('Deleted. Everyone signed up was notified.') }, 'Back on Events', 'It’s gone from Thu, Mar 18. Guests get Google’s cancellation.', null, null)] },
         { label: 'Keeping it in HQ after all', from: 'dl', act: 'Taps <b>Cancel it instead</b>', steps: [
           st('ev-org', { overlay: 'cancel' }, 'The cancel dialog', 'The delete dialog swaps for this one.', null, null)] },
         { label: 'Deleting a closed event', steps: [

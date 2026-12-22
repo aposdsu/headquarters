@@ -657,20 +657,21 @@ window.SCR = (function () {
     var my = st.my || (e.state === 'to-close' ? 'to-close' : e.state === 'closed' ? 'closed' : e.locked ? 'locked' : e.my === 'none' && e.signed >= e.cap ? 'full' : e.my);
     if (st.attended && e.linked) e = linkedLater(e);
     if (st.my === 'notopen') e = Object.assign({}, e, { signed: 0 }); // nobody can be on the list yet
+    if (st.online) e = Object.assign({}, e, { place: null, carpools: null, drive: null, locs: [{ link: 'https://meet.google.com/abc-defg-hij', kind: 'Google Meet' }] }); // its only location is a call link
     var org = D.member(e.org), chair = D.member(e.chair);
     // st.result attended | excused | didnt: a closed event, for a member who was on its list: what closing decided for them.
     var RESULT = !st.result ? null : { attended: ['done', 'Attended', 'You got ' + e.credit.join(' and ') + '.'], excused: ['', 'Excused', 'No credit, and it doesn’t count against you.'], didnt: ['', 'Didn’t attend', 'No credit. If that’s wrong, tell ' + U.name(org) + '.'] }[st.result];
     var full = my === 'full' || (e.signed >= e.cap && my !== 'signed');
     // Joining the waiting list adds them to its count; a held spot is the one that opened, so the list is one short of full.
     var waitN = (e.waiting || 3) + (st.my === 'waiting' && e.my !== 'waiting' ? 1 : 0);
-    var spotsV = my === 'held' ? Math.min(e.signed, e.cap - 1) + ' of ' + e.cap + ' signed up' : full ? e.cap + ' of ' + e.cap + ' signed up · ' + waitN + ' waiting' : (my === 'signed' && st.my === 'signed' && e.my === 'none' ? Math.min(e.signed + 1, e.cap) : e.signed) + ' of ' + e.cap + ' signed up';
+    var spotsV = my === 'held' ? Math.min(e.signed, e.cap - 1) + ' of ' + e.cap + ' signed up' : full && my !== 'closed' && my !== 'to-close' ? e.cap + ' of ' + e.cap + ' signed up · ' + waitN + ' waiting' : (my === 'signed' && st.my === 'signed' && e.my === 'none' ? Math.min(e.signed + 1, e.cap) : e.signed) + ' of ' + e.cap + ' signed up';
     // Signed up, and sign-ups have locked: the page still says they're going, and who to tell if they can't.
     var going = my === 'locked' && e.my === 'signed', LOCKED = 'Sign-ups are locked. If you can’t come, tell ' + U.name(org) + '.';
     var how = st.closeSoon ? 'Sign-ups lock soon, so the next spot is yours at once.' : st.ask ? 'HQ asks you first when a spot opens.' : 'You get the next spot at once.';
     // What the action box says under the status on desktop, the spots fact says on phones and tablets.
     var UNDER = { cant: 'It’s for some members only.', fullnowait: 'If someone cancels, you can sign up here.', waiting: st.closeSoon ? how : 'Sign-ups lock ' + e.lock + '. ' + how };
     if (my === 'fullnowait') spotsV = e.cap + ' of ' + e.cap + ' signed up';
-    var spots2 = !isD(ctx) && going ? LOCKED : going ? null : !isD(ctx) && UNDER[my] ? UNDER[my] : my === 'held' ? 'Held for you until ' + e.heldUntil : my === 'locked' || my === 'closed' || my === 'to-close' ? 'Sign-ups locked' : 'Sign-ups lock ' + e.lock;
+    var spots2 = !isD(ctx) && going ? LOCKED : going ? null : !isD(ctx) && UNDER[my] ? UNDER[my] : my === 'held' ? 'Held for you until ' + e.heldUntil : my === 'locked' || my === 'closed' || my === 'to-close' || my === 'checkin' || my === 'checkedin' || my === 'organiser-live' ? 'Sign-ups locked' : 'Sign-ups lock ' + e.lock;
     // Desktop says it in the action box instead (myStatus); phones and tablets keep the flash, since the bar holds only the buttons.
     var heldFlash = my === 'held' && !isD(ctx) ? U.flash('attention', '<b>A spot opened for you.</b>', 'Accept it by ' + e.heldUntil + ', or it goes to the next person on the waiting list.', { icon: 'clock' }) : '';
     // No Google Calendar connected (gcal 'none'), no clash: HQ can only see clashes in a connected calendar.
@@ -701,7 +702,7 @@ window.SCR = (function () {
     // An event with no description has no About: the heading over nothing would say something's missing.
     var about = !e.about ? '' : '<h2 class="t-section section-h">About</h2><p class="measure">' + esc(e.about) + '</p>' + (e.aboutLinks ? '<div class="lp-read">' + U.linkText(e.aboutLinks) + '</div>' : ''); // its links' preview cards (Components › Link preview card)
     // Everyone signed up, with no "Show more" (Kingsley, 2026-12-08): the whole list in the page at every width (2026-12-09; signupList).
-    var signedN = my === 'signed' && e.my === 'none' ? Math.min(e.signed + 1, e.cap) : e.signed;
+    var signedN = my === 'signed' && e.my === 'none' ? Math.min(e.signed + 1, e.cap) : my === 'held' ? Math.min(e.signed, e.cap - 1) : e.signed; // a held spot is the one that opened
     var onIt = my === 'signed' || my === 'checkin' || my === 'checkedin' || going || !!RESULT, people = signupPeople(signedN - (onIt ? 1 : 0));
     // The event being closed: its sign-up list is the closing page's attendance list.
     if (e.id === 'p1' && D.attendance) people = D.attendance.map(function (a) { return D.member(a.id); }).slice(0, signedN).sort(function (a, b) { return (b.id === D.me) - (a.id === D.me); }); // the viewer first, as on every list

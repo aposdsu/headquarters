@@ -254,7 +254,7 @@
     st = st || {};
     var sec = +st.section || 1, titles = { 1: 'Term and ID', 2: 'Transcript', 3: 'Anything else' }, body;
     if (sec === 1) {
-      body = '<div class="field" id="q1"><div class="f-label">Which term is this transcript for?</div>' + '<div class="radios">' + U.radio(false, 'Fall 2026') + U.radio(!!st.kept, 'Spring 2027') + '</div>' + (st.errors ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Answer this question.</span></div>' : '') + '</div>' +
+      body = '<div class="field" id="q1"><div class="f-label">Which term is this transcript for?</div>' + '<div class="radios">' + U.radio(false, 'Fall 2026') + U.radio(!!st.kept || !!st.picked, 'Spring 2027') + '</div>' + (st.errors ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Answer this question.</span></div>' : '') + '</div>' +
         U.field({ label: 'Your student ID', inp: { value: st.errors ? '' : '825 123 456', state: st.errors ? 'error' : '' }, err: st.errors ? 'Answer this question.' : null });
     } else if (sec === 2) {
       // Phones: Take a photo (opens the camera) and Choose file, sharing the width. Tablet and desktop: the drop area.
@@ -545,7 +545,8 @@
   // st.show: all | behind | pace | met ; st.sort: a requirement's name (least done first) ; st.loading
   S.reports = function (ctx, st) {
     st = st || {};
-    var c = rcCard(), d = isD(ctx), t = ctx.size === 'tablet', p = isP(ctx), lim = !!st.limited, sz = bsz(ctx);
+    // st.none: a new chapter, with nothing set up yet.
+    var c = st.none ? { term: 'Spring 2027', week: 'Week 7 of 16', members: 0, behind: 0, pace: 0, met: 0, reqs: [], weeks: [], events: [['Held', '0'], ['Closed', '0'], ['Waiting to close', '0'], ['Check-ins', '0'], ['Average turnout', '0']], money: { billed: '$0.00', paid: '$0.00', owed: '$0.00', overdueN: '0' } } : rcCard(), d = isD(ctx), t = ctx.size === 'tablet', p = isP(ctx), lim = !!st.limited, sz = bsz(ctx);
     // st.pctStart: the percentage requirement has no counted events this term yet. No average to show, and everyone who owes it is On pace.
     if (st.pctStart) c = Object.assign({}, c, { behind: 9, pace: 75, reqs: c.reqs.map(function (q) { return q.kind === 'Percentage of events' ? Object.assign({}, q, { noneYet: true, total: 'No events done yet', met: 0, behind: 0, cant: 0 }) : q; }) });
     var tabs = RC_TABS.filter(function (x) { return !(lim && x[0] === 'profiles'); }), tab = st.tab && tabs.some(function (x) { return x[0] === st.tab; }) ? st.tab : 'overview';
@@ -574,7 +575,7 @@
       var standing = rcSum(c.term, [['Members', num(c.members)], ['Behind on something', num(c.behind), c.behind ? 'danger-text strong' : ''], ['On pace', num(c.pace)], ['Met everything', num(c.met)]]);
       var events = rcSum('Events', c.events);
       var moneyBox = lim || !money ? '' : rcSum('Money', [['Billed', money.billed], ['Paid', money.paid], ['Still owed', money.owed, 'strong'], ['Overdue', money.overdueN + (money.overdueN === '1' ? ' member' : ' members')]], rcLinkRow('See who owes what', 'go:money'));
-      var pr = rcProfiles();
+      var pr = st.none ? { miss: [], bounce: [] } : rcProfiles();
       var profBox = lim ? '' : rcSum('Profiles', [['Missing fields', pr.miss.length + ' members'], ['Email bounces', pr.bounce.length + ' members']], rcLinkRow('See who', 'rsm:reports:tab=profiles'));
       if (st.loading) {
         var sk = function (title) { return U.box({ title: title, body: U.skelRows(4) }); };

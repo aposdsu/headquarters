@@ -122,7 +122,7 @@
       lanes: [
         { label: 'The usual way', steps: [
           st('invite', {}, 'Join APO HQ', 'From the invitation email’s link.', 'Sets a password, taps <b>Create account</b>', 'Create account', { id: 'inv' }),
-          st('setup-2fa', {}, 'Two-step setup', 'Only when it’s required for them. No second sign-in: they’re already in.', 'Scans, types the code, taps <b>Verify</b>', 'Verify'),
+          st('setup-2fa', {}, 'Two-step setup', 'Only when it’s required for them. No second sign-in: they’re already in.', 'Adds HQ to the app, types the code, taps <b>Verify</b>', 'Verify'),
           st('backup-codes', { ticked: true }, 'Save your backup codes', 'Only after two-step setup.', 'Taps <b>Continue</b>', 'Continue'),
           st('onboarding', { step: 1 }, '1. About you', 'Names, preferred first name and pronouns.', 'Taps <b>Add contact details</b>', 'Add contact details'),
           st('onboarding', { step: 2 }, '2. Contact', 'Phone. The email is the one the invitation went to, read only.', 'Taps <b>Add chapter details</b>', 'Add chapter details'),
@@ -132,10 +132,10 @@
         { label: 'Already joined', from: 'inv', act: 'Opens the link again', steps: [st('invite', { used: true }, 'You already have an account', 'Points to sign-in.')] }
       ] },
     { page: 'Events', id: 'signup', title: 'Signing up for an event', who: ['Member'], ref: 'Layout › Event page; Components › waiting list and held spots',
-      intro: 'Signing up is the only way onto a member’s calendar. A full event takes a waiting list; a spot that opens is held for the next person.',
+      intro: 'Signing up is the only way onto a member’s calendar. A full event takes a waiting list; a spot that opens goes to the next person at once, or is held for them if they chose “Ask me first”.',
       lanes: [
         { label: 'Spots open', steps: [
-          st('home', {}, 'Home', '“Events you can sign up for”.', 'Taps the event', 'Beach cleanup', { role: 'member', scroll: 1300 }),
+          st('home', {}, 'Home', '“Events you can sign up for”.', 'Taps the event', 'Beach cleanup', { role: 'member', scroll: 1950 }),
           st('event', { id: 'e1', my: 'none', calPR: true }, 'Event page', 'Credit, time, place, spots. Google Calendar is connected, so the clash shows.', 'Taps <b>Sign up</b>', 'Sign up', { id: 'ev', role: 'member' }),
           st('event', { id: 'e1', my: 'loading' }, 'Signing up…', null, null, null, M),
           st('event', { id: 'e1', my: 'signed', calPR: true, gcal: 'auto' }, 'Signed up', 'Added to their Google Calendar when connected.', null, null, M)] },
@@ -166,24 +166,24 @@
           st('checkin-page', { state: 'photochosen' }, 'Photo chosen', null, 'Taps <b>Send photo</b>', 'Send photo', M),
           st('checkin-page', { state: 'photosent' }, 'Photo sent', 'The organiser reviews it at closing.', null, null, M)] },
         { label: 'An online event', from: 'ci', act: 'Taps <b>Check in</b>', steps: [
-          st('event', { id: 'e1', my: 'checkin', overlay: 'ci-sheet', online: true }, 'Type the code', 'From the organiser’s shared screen.', 'Taps <b>Check in</b>', 'Check in', M),
-          st('event', { id: 'e1', my: 'checkedin' }, 'Checked in', null, null, null, M)] },
+          st('event', { id: 'e4', my: 'checkin', overlay: 'ci-sheet', online: true }, 'Type the code', 'From the organiser’s shared screen. Drawn on a chapter meeting held on a call.', 'Types it, taps <b>Check in</b>', 'Check in', { role: 'member', hitLast: true }),
+          st('event', { id: 'e4', my: 'checkedin', online: true }, 'Checked in', null, null, null, M)] },
         { label: 'On a call, at app.aposdsu.org/check-in', steps: [
           st('checkin-page', { state: 'typed' }, 'The typed-code page', 'The address on the organiser’s screen. HQ finds the event from the code.', 'Types the code, taps <b>Check in</b>', 'Check in', { role: 'member', id: 'typed' }),
           st('checkin-page', { state: 'typedok' }, 'You’re checked in', 'The same results as the page the QR code opens, with no location check.', null, null, M)] },
         { label: 'No event has check-in open', from: 'typed', act: 'Taps <b>Check in</b>', steps: [st('checkin-page', { state: 'typednone' }, 'No open event', 'The field keeps the code.', null, null, M)] },
         { label: 'Check-in has closed', from: 'scan', act: 'Scans after check-in closed', steps: [st('checkin-page', { state: 'closed' }, 'Check-in has closed', 'The organiser can still check them in by hand.', 'Asks the organiser', null, M), st('checkin-screen', { mode: 'closed', overlay: 'manual' }, 'Organiser: check someone in', null)] }
       ] },
-    { page: 'Events', id: 'create', title: 'Creating an event', who: ['Officer with “create events”'], ref: 'Layout › The event form; Free time and the create-event form',
-      intro: 'Who can sign up comes first, so the free-time heat map can show when they’re free before the officer picks a time.',
+    { page: 'Events', id: 'create', title: 'Creating an event', who: ['Anyone who can edit a calendar'], ref: 'Layout › The event form; Free time and the create-event form',
+      intro: 'One form, like Google Calendar’s own. Its Find a time tab shows when the people who can sign up are free, so the time can be picked there.',
       lanes: [
         { label: 'The usual way', steps: [
           st('events', {}, 'Events', null, 'Taps <b>New event</b>', 'New event', { size: 'desktop' }),
-          st('event-form', { title: 'Food bank shift' }, 'New event', 'Empty but for today, the next whole hour, everyone and the last calendar used. The title, a place, the credit.', 'Opens <b>Find a time</b>', 'Find a time', { size: 'desktop' }),
-          st('event-heat', {}, 'Find a time', 'The heat map for who can sign up, the event’s time outlined. Dragging across it picks the time, and the time line above follows.', 'Taps <b>Create event</b>', 'Create event', { size: 'desktop', id: 'cf' }),
+          st('event-form', { title: 'Food bank shift' }, 'New event', 'It starts on today and the next whole hour, open to everyone. The title is typed here; a place and the credit come next.', 'Opens <b>Find a time</b>', 'Find a time', { size: 'desktop' }),
+          st('event-heat', {}, 'Find a time', 'The heat map for who can sign up, the event’s time outlined. Dragging across it picks the time, and the time line above follows.', 'Taps <b>Create event</b>', 'Create event', { size: 'desktop', id: 'cf', full: true }),
           st('ev-org', { id: 'e2', fresh: { title: 'Food bank shift', date: 'Thu, Mar 25', time: '7:00–9:00 PM', lock: 'Wed, Mar 24 at 5:00 PM' }, files: 'none', guests: false, toast: T('Event created.') }, 'The event page', 'The organiser’s view, with Edit event, Share and More actions. Nobody has signed up yet. Published to its Google calendar.', null, null, { size: 'desktop' })] },
         { label: 'Something’s missing', from: 'cf', act: 'Taps <b>Create event</b>', steps: [st('event-form', { errors: true }, 'Fix 2 problems', 'A flash lists them; each field says what to fix.', null, null, { size: 'desktop' })] },
-        { label: 'Check-in window too short', from: 'cf', act: 'Sets check-in times', steps: [st('event-form', { checkErr: true }, 'At least 30 minutes', 'Check-in has to stay open for 30 minutes or more; the close time shows the error.', null, null, { size: 'desktop', scroll: 2200 })] }
+        { label: 'Check-in window too short', from: 'cf', act: 'Sets check-in times', steps: [st('event-form', { checkErr: true }, 'At least 30 minutes', 'Check-in has to stay open for 30 minutes or more; the close time shows the error.', null, null, { size: 'desktop', scroll: 700 })] }
       ] },
     { page: 'Events', id: 'close', title: 'Closing an event', who: ['Organiser or closer'], ref: 'Layout › Closing an event; Notes, attendance and the closing queue',
       intro: 'After the event, one list of people is approved, rejected or excused. Closing gives credit once; reopening takes back exactly that credit.',
@@ -191,12 +191,12 @@
         { label: 'From the closing queue', steps: [
           st('closing', {}, 'Closing queue', 'Events waiting to be closed.', 'Taps an event', 'Blood drive volunteers', { size: 'desktop' }),
           st('close', {}, 'Attendance to decide', 'Checked in, sent attendance, or neither. 4 have no decision yet.', 'Decides the other 4, taps <b>Close event</b>', 'Close event', { size: 'desktop', id: 'cl' }),
-          st('close', { overlay: 'confirm', decisions: ['ok', 'ok', 'no', 'ok', 'ok', 'ex', 'ok', 'no'] }, 'Close the event?', 'Everyone has a decision: 5 approved, 2 rejected, 1 excused. Says the credit it gives.', 'Taps <b>Close event</b>', 'Close event', { size: 'desktop', hitLast: true }),
+          st('close', { overlay: 'confirm', decisions: ['ok', 'ok', 'ok', 'ok', 'ok', 'ex', 'no', 'no', 'ex'] }, 'Close the event?', 'Everyone has a decision: 5 approved, 2 rejected, 2 excused. Says the credit it gives.', 'Taps <b>Close event</b>', 'Close event', { size: 'desktop', hitLast: true }),
           st('event', { id: 'p1', my: 'closed' }, 'Closed', 'The 5 approved members are notified of their credit.', null, null, { size: 'desktop', id: 'closed' })] },
         { label: 'A member who didn’t check in', steps: [
-          st('ev-member', { overlay: 'attend' }, 'Submit attendance', 'Before the event closes.', 'Taps <b>Submit attendance</b>', 'Submit attendance', M),
+          st('ev-member', { overlay: 'attend' }, 'Submit attendance', 'Before the event closes.', 'Taps <b>Submit attendance</b>', 'Submit attendance', { role: 'member', hitLast: true }),
           st('ev-member', { my: 'sent' }, 'Waiting for approval', null, null, null, M)] },
-        { label: 'Different credit for one person', from: 'cl', act: 'Opens a row’s menu', steps: [st('close', { overlay: 'credit' }, 'Change credit', null, null, null, { size: 'desktop' })] },
+        { label: 'Different credit for one person', from: 'cl', act: 'Opens a row’s <b>…</b>, taps <b>Change credit…</b>', steps: [st('close', { overlay: 'credit' }, 'Change credit', null, null, null, { size: 'desktop' })] },
         { label: 'A mistake after closing', from: 'closed', act: 'Taps <b>Reopen event…</b>', steps: [st('event', { id: 'p1', my: 'closed', overlay: 'reopen', approved: 5 }, 'Reopen?', 'Removes exactly the credit closing gave: the 5 approved members.', null, 'Reopen event', { size: 'desktop', hitLast: true })] }
       ] },
     { page: 'Progress, tasks, money', id: 'progress', title: 'Am I behind? Catching up', who: ['Member'], ref: 'Layout › Member home; Requirements, credit and tasks',
@@ -205,7 +205,7 @@
         { label: 'The usual way', steps: [
           st('notifications', {}, 'Notifications', 'A falling-behind notice lands here, by push and by email too if they chose it.', 'Taps the notice', 'behind on Chapter meetings', M),
           st('flow-meeting-open', { of: 'home' }, 'My progress', 'Behind on Chapter meetings in red, with how many more to sign up for.', 'Taps <b>6 more to sign up for</b>', '6 more to sign up for', M),
-          st('flow-meeting-open', { of: 'events', gives: 'Chapter meetings', over: { '21:Chaptermeeting': { k: 'c' } } }, 'Events', 'Only the events that give Chapter meetings credit and still take sign-ups.', 'Taps the next chapter meeting', 'Chapter meeting', M),
+          st('flow-meeting-open', { of: 'events', gives: 'Chapter meetings', over: { '21:Chaptermeeting': { k: 'c' } } }, 'Events', 'Only the events that give Chapter meetings credit and still take sign-ups.', 'Taps the next chapter meeting', 'Chapter meeting', { role: 'member', hitN: 2 }),
           st('event', { id: 'e4', my: 'none' }, 'Sign up', 'Each meeting attended counts toward Chapter meetings.', null, 'Sign up', M)] },
         { label: 'Owes nothing this term (alumni, usually)', steps: [st('home', { owesNothing: true }, 'Home', '“You don’t owe any requirements this term.”', null, null, M)] },
         { label: 'An officer checks who’s behind', steps: [
@@ -216,22 +216,22 @@
       intro: 'Some tasks are ticked off, some tick themselves off, and some need a form approved by the responsible exec member.',
       lanes: [
         { label: 'The member fills it in', steps: [
-          st('tasks', {}, 'Requirements', null, 'Taps the task', 'Spring transcript', { role: 'member', scroll: 50 }),
+          st('tasks', {}, 'Requirements', null, 'Taps the task', 'Spring transcript', { role: 'member', scroll: 797 }),
           st('task-form', {}, 'The task', null, 'Taps <b>Fill in the form</b>', 'Fill in', M),
-          st('form-answer', { section: 1 }, 'Section 1 of 3', null, 'Taps <b>Next</b>', 'Next', M),
+          st('form-answer', { section: 1, picked: true }, 'Section 1 of 3', null, 'Taps <b>Next</b>', 'Next', M),
           st('form-answer', { section: 2, file: true }, 'A file upload', null, 'Taps <b>Next</b>', 'Next', M),
           st('form-answer', { section: 3 }, 'Last section', null, 'Taps <b>Send answers</b>', 'Send answers', M),
           st('task-form', { state: 'sent' }, 'Waiting for approval', null, null, null, M)] },
         { label: 'The exec member reviews it', steps: [
           st('submission', {}, 'A submission', null, 'Taps <b>Approve</b>', 'Approve', { id: 'sub' }),
           st('task-form', { state: 'approved' }, 'Approved', 'The file is deleted once approved.', null, null, M)] },
-        { label: 'Something’s wrong with it', from: 'sub', act: 'Taps <b>Send back</b>', steps: [st('submission', { overlay: 'sendback' }, 'Send back, with a note', null, 'Taps <b>Send back</b>', 'Send back', { hitLast: true }), st('task-form', { state: 'sentback' }, 'Sent back', 'The member fixes it and sends again.', null, null, M)] },
-        { label: 'A plain task', steps: [st('tasks', {}, 'Requirements', null, 'Ticks the box on <b>Read the chapter bylaws</b>', 'Mark as done: Read the chapter bylaws', { role: 'member', scroll: 50 }), st('tasks', { ticked: { 't-bylaws': true }, toast: T('Marked done.', 'ok', 'Undo') }, 'Done, with Undo', 'The toast “Marked done.” with Undo, for 8 seconds.', null, null, M)] }
+        { label: 'Something’s wrong with it', from: 'sub', act: 'Taps <b>Send back…</b>', steps: [st('submission', { overlay: 'sendback' }, 'Send back, with a note', null, 'Taps <b>Send back</b>', 'Send back', { hitLast: true }), st('task-form', { state: 'sentback' }, 'Sent back', 'The member fixes it and sends again.', null, null, M)] },
+        { label: 'A plain task', steps: [st('tasks', {}, 'Requirements', null, 'Ticks the box on <b>Read the chapter bylaws</b>', 'Mark as done: Read the chapter bylaws', { role: 'member', scroll: 797 }), st('tasks', { ticked: { 't-bylaws': true }, toast: T('Marked done.', 'ok', 'Undo') }, 'Done, with Undo', 'The toast “Marked done.” with Undo, for 8 seconds.', null, null, { role: 'member', scroll: 830 })] }
       ] },
     { page: 'Progress, tasks, money', id: 'money', title: 'Dues: owing, paying, changing', who: ['Member', 'Treasurer'], ref: 'Layout › Money',
       intro: 'Members pay outside HQ (Venmo, cash). The Treasurer records each payment against one charge: a term’s dues, a fee or a late fee. HQ won’t record more than is left on it. A member who asks for less dues asks outside HQ; the Treasurer changes their amount with a note only money officers see.',
       lanes: [
-        { label: 'The member', steps: [st('home', {}, 'Home: What I owe', 'The box on the home page.', 'Taps <b>See all</b>', 'See all', { role: 'member', scroll: 1615, hitN: 2 }), st('owe', {}, 'What I owe', 'Due soon, part paid, a store order.', null, null, M)] },
+        { label: 'The member', steps: [st('home', {}, 'Home: What I owe', 'The box on the home page.', 'Taps <b>See all</b>', 'See all', { role: 'member', scroll: 1615, hitN: 4 }), st('owe', {}, 'What I owe', 'Due soon, part paid, a store order.', null, null, M)] },
         { label: 'The Treasurer records a payment', steps: [
           st('money', { hitRow: 'jl' }, 'Who owes what', null, 'Taps Jordan Lee’s row', null, { size: 'desktop' }),
           st('money-member', {}, 'Jordan Lee’s account', 'A $30.00 cash payment was recorded toward the dues: “$85.00 · $30.00 paid”, and it sits under them in History.', 'Taps <b>Record payment</b>', 'Record payment', { size: 'desktop', id: 'acct' }),
@@ -264,7 +264,7 @@
     { page: 'People and admin', id: 'invite', title: 'Inviting members', who: ['Officer with “invite and import members”'], ref: 'Layout › Members and access; Import a spreadsheet',
       intro: 'One at a time, or a spreadsheet (including the APOonline export).',
       lanes: [
-        { label: 'One person', steps: [st('members', {}, 'Members', null, 'Taps <b>Invite someone</b>', 'Invite someone', { size: 'desktop' }), st('members', { overlay: 'invite', newPerson: true }, 'Invite someone', 'Someone not in HQ yet.', 'Taps <b>Send invitation</b>', 'Send invitation', { size: 'desktop' }), st('members', { sent: true, newPerson: true, toast: 'Invitation sent to Olivia Wong.' }, 'Sent', '“Invitation sent to Olivia Wong.” Listed first, sent Mar 15.', null, null, { size: 'desktop' })] },
+        { label: 'One person', steps: [st('members', {}, 'Membership', null, 'Taps <b>Invite someone</b>', 'Invite someone', { size: 'desktop' }), st('members', { overlay: 'invite', newPerson: true }, 'Invite someone', 'Someone not in HQ yet.', 'Taps <b>Send invitation</b>', 'Send invitation', { size: 'desktop' }), st('members', { sent: true, newPerson: true, toast: 'Invitation sent to Olivia Wong.' }, 'Sent', '“Invitation sent to Olivia Wong.” Listed first, sent Mar 15.', null, null, { size: 'desktop' })] },
         { label: 'A spreadsheet', steps: [st('import', { step: 1, file: 'chosen' }, '1. Choose a file', null, 'Taps <b>Match columns</b>', 'Match columns', { size: 'desktop' }), st('import', { step: 2 }, '2. Match columns', null, 'Taps <b>Preview import</b>', 'Preview import', { size: 'desktop' }), st('import', { step: 3 }, '3. Check the preview', null, 'Taps <b>Import 197 people</b>', 'Import 197 people', { size: 'desktop' }), st('import', { step: 4 }, '4. Done', null, null, null, { size: 'desktop' })] }
       ] },
     { page: 'People and admin', id: 'perm', title: 'Giving someone a permission', who: ['Admin'], ref: 'Layout › Groups, positions and permissions',
@@ -293,12 +293,12 @@
       intro: 'The sign-in email is also the contact email. With Google sign-in connected, it has to be disconnected first.',
       lanes: [
         { label: 'The usual way', steps: [
-          st('set-account', { google: 'none', tf: 'optional', emailCodes: true }, 'Your settings › Account', null, 'Taps <b>Email</b>', 'Email', M),
+          st('set-account', { google: 'none', tf: 'optional', emailCodes: true }, 'Settings › Account', null, 'Taps <b>Email</b>', 'Email', M),
           st('set-email', { filled: true }, 'Change email', 'The new address, alex.kim@gmail.com, and their password.', 'Taps <b>Send link</b>', 'Send link', M),
           st('set-account', { google: 'none', tf: 'optional', emailCodes: true, flash: 'pending', toast: T('Link sent.') }, 'Link sent', 'Until they open the link, they sign in with alex.kim@example.edu.', 'Opens the link in the new address’s inbox', null, { role: 'member', id: 'sent' }),
           st('set-account', { google: 'none', tf: 'optional', emailCodes: true, changed: true }, 'Email changed', 'They sign in with alex.kim@gmail.com now. HQ emails the old address to say so.', null, null, M)] },
         { label: 'The link is too old, or already used', from: 'sent', act: 'Opens the link late', steps: [st('set-account', { google: 'none', tf: 'optional', emailCodes: true, flash: 'expired' }, 'That link has expired', 'Changing the email again sends a new link.', null, null, M)] },
-        { label: 'Google sign-in connected', steps: [st('set-account', { google: 'connected', tf: 'required' }, 'Email can’t change', '“Disconnect Google sign-in first.”', null, null, M)] }
+        { label: 'Google sign-in connected', steps: [st('set-account', { google: 'connected', tf: 'required' }, 'Email can’t change', '“To change it, disconnect Google sign-in first.”', null, null, M)] }
       ] },
     { page: 'Messages and settings', id: 'bug', title: 'Reporting a bug', who: ['Every member'], ref: 'Layout › Report a bug',
       intro: 'Every page has it. Reports are public, so HQ says so and adds only the page, the device and a link to the visit’s recording.',
