@@ -645,6 +645,13 @@ async function world() {
       amounts: [{ accountTypeId: actives.id, amount: "85.00" }],
       ...over,
     });
+  const payDues = (m: Person): Promise<Rec> =>
+    duesActions.recordPayment(db, treasurer, {
+      memberId: m.id,
+      charge: { kind: "dues", termId: term.id },
+      amount: "85.00",
+      paidOn: "2027-02-10",
+    });
   const duesTask = async (): Promise<Rec> =>
     ((await db.select().from(s.tasks)) as Rec[]).find((x) => x.how === "dues")!;
 
@@ -697,6 +704,7 @@ async function world() {
     changeTask,
     done,
     setDues,
+    payDues,
     duesTask,
   };
 }
@@ -1353,7 +1361,8 @@ describe(
       const riley = await w.member({ type: w.actives }); // paid
       must(await w.setDues());
       const task = await w.duesTask();
-      await w.done(task.id, riley);
+      // A real payment: the daily sweep reopens a dues task nothing covers.
+      must(await w.payDues(riley));
       // An ordinary task, so the 3 day reminder is seen to go to someone.
       const other = await w.madeTask({ title: "Sign the risk waiver" });
 

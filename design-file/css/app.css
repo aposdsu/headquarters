@@ -562,6 +562,7 @@
 .app-ui .segs { display: flex; height: var(--seg-h); border-radius: 6px; background: var(--control-hover); }
 .app-ui .seg { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--fg-default); font-size: var(--fs-body); cursor: pointer; padding: 0 8px; white-space: nowrap; } /* Segmented control: icon 4px before the word, 8px padding */
 .app-ui .seg .i { color: var(--fg-muted); }
+.app-ui .seg[disabled] { opacity: .5; cursor: not-allowed; }
 .app-ui .seg.sel { font-weight: 600; background: var(--canvas); border-color: var(--seg-selected-border); }
 .app-ui .seg.sel.ok { background: var(--success-muted); border-color: var(--success-fg); color: var(--success-fg); }
 .app-ui .seg.sel.ok .i { color: var(--success-fg); }
@@ -981,7 +982,7 @@
 .app-ui .rp-dot { fill: var(--accent-emphasis); stroke: var(--canvas); stroke-width: 2; }
 .app-ui .rp-val { fill: var(--fg-default); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
 .app-ui .rp-cross { stroke: var(--border-field); stroke-width: 1; }
-.app-ui .rp-tip { position: absolute; white-space: nowrap; }
+.app-ui .rp-tip { position: absolute; white-space: nowrap; transform: translateX(-50%); }
 .app-ui .rp-col { display: flex; align-items: center; gap: 4px; }
 .app-ui .rp-col .check-row { flex: 1; }
 /* Reports › Overview, the report card (DESIGN.md › Reports; Components › Chapter progress row, Kingsley 2026-12-09) */

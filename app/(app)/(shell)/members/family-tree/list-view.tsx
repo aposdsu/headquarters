@@ -1,15 +1,10 @@
 "use client";
 
-import { ChevronRight, Ellipsis, Network } from "lucide-react";
+import { ChevronRight, Network } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { MemberAvatar } from "@/components/ui/avatar";
+import { BreadcrumbPath } from "@/components/ui/breadcrumb-path";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { TYPE } from "@/components/ui/type";
 import {
   familyName,
@@ -53,57 +48,16 @@ export function Path({
   /** Phones hide the middle of a long path behind "…". */
   shorten: boolean;
 }) {
-  // The first, then "…", then the two above the current one and the current.
-  const hidden =
-    shorten && steps.length - 4 >= 2 ? steps.slice(1, steps.length - 3) : [];
-  const shown = hidden.length
-    ? [steps[0], null, ...steps.slice(steps.length - 3)]
-    : steps;
   return (
-    <nav aria-label="Where you are in the tree">
-      <ol className="flex flex-wrap items-center gap-y-0.5 leading-[22px] lg:leading-5">
-        {shown.map((step, i) => (
-          <li key={step ? addressOf(step.to) : "more"} className="flex">
-            {i > 0 && (
-              <span aria-hidden className="px-1.5 text-fg-muted">
-                /
-              </span>
-            )}
-            {!step ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    size="small"
-                    aria-label={`Show ${hidden.length} more`}
-                    className="h-[22px] min-w-7"
-                  >
-                    <Ellipsis aria-hidden className="size-3.5" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  {hidden.map((h) => (
-                    <DropdownMenuItem
-                      key={addressOf(h.to)}
-                      onSelect={() => go(h.to)}
-                    >
-                      {h.label}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : i === shown.length - 1 ? (
-              <span aria-current="page" className="font-semibold">
-                {step.label}
-              </span>
-            ) : (
-              <a {...goTo(go, step.to)} className="text-link">
-                {step.label}
-              </a>
-            )}
-          </li>
-        ))}
-      </ol>
-    </nav>
+    <BreadcrumbPath
+      label="Where you are in the tree"
+      shorten={shorten}
+      steps={steps.map((step) => ({
+        label: step.label,
+        href: addressOf(step.to),
+        onGo: () => go(step.to),
+      }))}
+    />
   );
 }
 

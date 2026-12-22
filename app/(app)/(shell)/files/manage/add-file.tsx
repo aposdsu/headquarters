@@ -7,6 +7,7 @@ import {
   Link as LinkIcon,
   LoaderCircle,
   Plus,
+  Upload,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -26,20 +27,30 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field, fieldClass } from "@/components/ui/field";
+import { FileUploadField } from "@/components/ui/file-upload-field";
 import { Flash } from "@/components/ui/flash";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import type { LinkCheck } from "@/server/shared-files/check";
 import { KIND_WORDS } from "@/server/shared-files/kinds";
+import { UPLOAD_ACCEPT } from "@/server/shared-files/uploadable";
 import type { ActionResult } from "@/server/actions/define";
-import { addFile, turnOnSharing } from "../actions";
+import { addFile, finishUpload, startUpload, turnOnSharing } from "../actions";
 import { KindSquare } from "../kind-icon";
-import { loadPicker, pickFromDrive, type PickerSetup } from "./google-picker";
+import { UploadProgress } from "../upload-progress";
+import { useDriveUpload } from "../use-drive-upload";
+import {
+  loadPicker,
+  pickFromDrive,
+  type PickerSetup,
+} from "@/lib/google-picker";
 
-// Add file: the dialog's Link side. A pasted link is checked as a stranger
-// would open it before "Add file" turns on, and people who hold a position
-// with its own chapter Google account can fill the link with Google's file
-// picker instead.
+// Add file: upload a file to the chapter's Drive, or attach a link. A pasted
+// link is checked as a stranger would open it before "Add file" turns on, and
+// people who hold a position with its own chapter Google account can fill the
+// link with Google's file picker instead. Switching sides clears the other,
+// and closing the dialog gives up an upload that wasn't added.
 
 /** Checks a link through the route, so a slow check never holds up the next one. */
 async function checkLink(input: {
@@ -70,9 +81,12 @@ type Shown =
 export function AddFileButton({
   accounts,
   picker,
+  folderId,
 }: {
   accounts: PositionAccount[];
   picker: PickerSetup | null;
+  /** The folder files are added to; null is the top level. */
+  folderId: string | null;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -89,6 +103,7 @@ export function AddFileButton({
         <AddFileDialog
           accounts={accounts}
           picker={picker}
+          folderId={folderId}
           onClose={() => setOpen(false)}
         />
       )}
@@ -155,12 +170,17 @@ const FAILURES: Record<
 function AddFileDialog({
   accounts,
   picker,
+  folderId,
   onClose,
 }: {
   accounts: PositionAccount[];
   picker: PickerSetup | null;
+  folderId: string | null;
   onClose: () => void;
 }) {
+  const [side, setSide] = useState<"upload" | "link">("upload");
+  const { upload, begin, retry, fail, finish, clear, keep } =
+    useDriveUpload(startUpload);
   // One id for this dialog, so a double submit adds one file.
   const [id] = useState(() => crypto.randomUUID());
   const [link, setLink] = useState("");
@@ -218,6 +238,21 @@ function AddFileDialog({
     if (pasted && value.trim()) void runCheck(value, null);
   }
 
+  function switchTo(next: "upload" | "link") {
+    clear();
+    change("", false);
+    setName("");
+    setNameError(undefined);
+    setSide(next);
+  }
+
+  function chooseUpload(file: File) {
+    // Its name without the extension, as long as a name in HQ can be.
+    setName(file.name.replace(/\.[^.]+$/, "").slice(0, 200));
+    setNameError(undefined);
+    void begin(file);
+  }
+
   async function choose(account: string) {
     if (!picker) return;
     setOpening(true);
@@ -258,9 +293,36 @@ function AddFileDialog({
     }
   }
 
+  function added() {
+    toast.success(`Added ${name.trim()}. Members were notified.`);
+    onClose();
+  }
+
+  async function addUpload() {
+    const driveFileId = await finish();
+    if (!driveFileId) return;
+    const result = await within15s(
+      finishUpload({ driveFileId, name, folderId }),
+    );
+    if (result.ok) {
+      if (result.data.status !== "added") return fail(result.data.status);
+      keep();
+      added();
+    } else if (result.error === "invalid-input" && result.fieldErrors.name) {
+      setNameError(result.fieldErrors.name[0]);
+    } else if (
+      result.error === "invalid-input" ||
+      result.error === "not-found"
+    ) {
+      toast.error(FAILED);
+    } else {
+      setShown({ state: "cant" });
+    }
+  }
+
   async function add(e: FormEvent) {
     e.preventDefault();
-    if (shown.state !== "done" || shown.result.status !== "passed") return;
+    if (!canAdd || busy) return;
     if (!name.trim()) {
       setNameError("Give the file a name.");
       return;
@@ -268,17 +330,21 @@ function AddFileDialog({
     setNameError(undefined);
     setAdding(true);
     try {
+      if (side === "upload") {
+        await addUpload();
+        return;
+      }
       const result = await within15s(
         addFile({
           id,
           url: link,
           name,
           accessToken: token ?? undefined,
+          folderId,
         }),
       );
       if (result.ok) {
-        toast.success(`Added ${name.trim()}. Members were notified.`);
-        onClose();
+        added();
       } else if (result.error === "invalid-input") {
         if (result.fieldErrors.name) setNameError(result.fieldErrors.name[0]);
         else await runCheck(link, token);
@@ -296,6 +362,14 @@ function AddFileDialog({
   const passed = result?.status === "passed" ? result : null;
   const busy = adding || turningOn || opening;
   const interrupt = (e: Event) => busy && e.preventDefault();
+  const canAdd = side === "upload" ? upload.state === "ready" : passed !== null;
+  const cant = shown.state === "cant" || upload.state === "cant";
+  // A file HQ takes is on its way or there, so it can be named.
+  const sending =
+    !cant &&
+    ["uploading", "ready", "stopped", "unavailable"].includes(upload.state);
+  // Nothing left to do but close it.
+  const over = cant || upload.state === "not-set-up";
 
   function showIt(fileId: string) {
     onClose();
@@ -324,14 +398,23 @@ function AddFileDialog({
   );
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
+    <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent
         title="Add file"
         onInteractOutside={interrupt}
         onEscapeKeyDown={interrupt}
-        hideX={shown.state === "cant"}
+        onOpenAutoFocus={(e) => {
+          // On phones the device's file chooser comes next, so the title.
+          e.preventDefault();
+          const dialog = e.currentTarget as HTMLElement;
+          const title = dialog.querySelector<HTMLElement>("h2")!;
+          title.tabIndex = -1;
+          const link = dialog.querySelector<HTMLElement>("[data-choose-file]");
+          (link?.offsetParent ? link : title).focus();
+        }}
+        hideX={over}
         footer={
-          shown.state === "cant" ? (
+          over ? (
             <Button onClick={onClose}>Close</Button>
           ) : (
             <>
@@ -348,7 +431,7 @@ function AddFileDialog({
                   form="add-file-form"
                   variant="primary"
                   busy={adding}
-                  disabled={!passed}
+                  disabled={!canAdd}
                 >
                   {adding ? "Adding…" : "Add file"}
                 </Button>
@@ -363,7 +446,7 @@ function AddFileDialog({
           onSubmit={add}
           className="flex flex-col gap-4"
         >
-          {shown.state === "cant" && (
+          {cant && (
             <Flash variant="danger">
               <span className="block font-semibold">
                 You can&apos;t add files right now.
@@ -373,7 +456,40 @@ function AddFileDialog({
               </span>
             </Flash>
           )}
-          {shown.state !== "cant" && (
+          {!cant && (
+            // Its name is placeholder copy, not yet worded by the designer.
+            <SegmentedControl
+              label="Add a file by"
+              fill
+              value={side}
+              disabled={busy}
+              options={[
+                { value: "upload", label: "Upload", icon: Upload },
+                { value: "link", label: "Link", icon: LinkIcon },
+              ]}
+              onChange={switchTo}
+            />
+          )}
+          {!cant && side === "upload" && upload.state === "empty" && (
+            <FileUploadField
+              id="add-file-upload"
+              // Placeholder copy, not yet worded by the designer.
+              label="File"
+              hint="PDFs, images, and Word, Excel and PowerPoint files, up to 50 MB."
+              accept={UPLOAD_ACCEPT}
+              file={null}
+              onChoose={chooseUpload}
+              onRemove={clear}
+            />
+          )}
+          {!cant && upload.state !== "empty" && (
+            <UploadProgress
+              upload={upload}
+              onRetry={() => void retry()}
+              onChoose={chooseUpload}
+            />
+          )}
+          {!cant && side === "link" && (
             <div>
               <Field id="file-link" label="Link">
                 {(props) => (
@@ -466,40 +582,47 @@ function AddFileDialog({
           )}
 
           {passed && (
-            <>
-              <div className="flex flex-col gap-4">
-                <div className="flex items-center gap-3">
-                  <KindSquare kind={passed.file.kind} />
-                  <span className="min-w-0 flex-1">
-                    <span className={cn("block truncate", TYPE.itemTitle)}>
-                      {passed.file.title}
-                    </span>
-                    <span className={cn("block text-fg-muted", TYPE.small)}>
-                      {`${KIND_WORDS[passed.file.kind]} · ${passed.file.site}`}
-                    </span>
+            <div className="flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <KindSquare kind={passed.file.kind} />
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block truncate", TYPE.itemTitle)}>
+                    {passed.file.title}
                   </span>
-                </div>
-                <div className="flex flex-col gap-2">
-                  <CheckRow
-                    icon={Check}
-                    tone="success"
-                    title="Anyone can open it"
-                    detail={passed.turnedOn ? "Turned on by HQ." : undefined}
-                  />
-                  {passed.outsideDrive && (
-                    <CheckRow
-                      icon={CircleAlert}
-                      tone="attention"
-                      title="This file isn't in the chapter's Drive."
-                      detail="If its owner deletes it or stops sharing it, it stops opening."
-                    />
-                  )}
-                </div>
+                  <span className={cn("block text-fg-muted", TYPE.small)}>
+                    {`${KIND_WORDS[passed.file.kind]} · ${passed.file.site}`}
+                  </span>
+                </span>
               </div>
+              <div className="flex flex-col gap-2">
+                <CheckRow
+                  icon={Check}
+                  tone="success"
+                  title="Anyone can open it"
+                  detail={passed.turnedOn ? "Turned on by HQ." : undefined}
+                />
+                {passed.outsideDrive && (
+                  <CheckRow
+                    icon={CircleAlert}
+                    tone="attention"
+                    title="This file isn't in the chapter's Drive."
+                    detail="If its owner deletes it or stops sharing it, it stops opening."
+                  />
+                )}
+              </div>
+            </div>
+          )}
+
+          {(passed || sending) && (
+            <>
               <Field
                 id="file-name"
                 label="Name in HQ"
-                hint="Only changes the name in HQ."
+                hint={
+                  sending
+                    ? "Its name in Drive starts the same. Renaming it later changes only its name in HQ."
+                    : "Only changes the name in HQ."
+                }
                 error={nameError}
               >
                 {(props) => (
@@ -513,6 +636,8 @@ function AddFileDialog({
                 )}
               </Field>
               <p className={cn("text-fg-muted", TYPE.small)}>
+                {sending &&
+                  "HQ keeps it in HQ shared files, in the chapter's Drive, where anyone with the link can open it. "}
                 Every member gets a notification.
               </p>
             </>

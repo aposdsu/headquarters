@@ -439,6 +439,13 @@ for (const id of [
   "files-no-match",
   "files-empty",
   "files-empty-manage",
+  "files-folders",
+  "files-folders-manage",
+  "files-folders-tiles",
+  "files-folder-empty",
+  "files-folder-search",
+  "files-upload",
+  "files-upload-folder",
 ]) {
   test(`shared files: ${id}`, async ({ page }) => {
     await page.goto("/test/components/shared-files");
@@ -464,6 +471,9 @@ test("shared files: Manage shared files' table and the tiles on desktop", async 
   );
   await expect(page.getByTestId("files-tiles-manage")).toHaveScreenshot(
     "files-tiles-manage-desktop.png",
+  );
+  await expect(page.getByTestId("files-folders-manage")).toHaveScreenshot(
+    "files-folders-manage-table.png",
   );
 });
 

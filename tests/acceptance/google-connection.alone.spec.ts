@@ -7,6 +7,7 @@ import {
   BROKEN_TEXT,
   INTERNAL_CLIENT_ID,
   SCREEN,
+  BROKEN_AT,
   accountButton,
   authRequests,
   expect,
@@ -18,6 +19,13 @@ import {
   signInOnGoogle,
   test,
 } from "./google-connection-helpers";
+import { DRIVE_FILE_SCOPE } from "./fake-drive-uploads.ts";
+import {
+  breakFiles,
+  connectFiles,
+  setSetting,
+  test as filesTest,
+} from "./shared-files-upload-helpers";
 
 // The Google connection screen and the admins' warning, screens.
 // The server half of "a connection breaks, HQ notices" (an error reaches error
@@ -28,10 +36,11 @@ import {
 // Assumed: the screen
 // is the Chapter group at /settings/chapter/google; each account's button is a
 // button or link named "Continue with Google" (never connected) or "Reconnect"
-// (broken); the sending account's row comes before the calendar account's.
+// (broken); the rows are the sending account's, the calendar account's, then the files
+// account's. The files account has no address (so no button) unless a test sets one.
 // "Connected <Mon d> by <name>" names the admin who signed in on Google's screen.
 //
-// Every test runs one at a time (google-connection-helpers.ts): HQ has one pair of Google
+// Every test runs one at a time (google-connection-helpers.ts): HQ has one set of Google
 // accounts. A broken account puts a warning on every admin's pages, so this file
 // also runs apart from all other specs. Not tested here, by hand: Google's own
 // "internal" check with the real accounts.
@@ -80,7 +89,7 @@ test("Confirm an admin who signs in as the sending account on Google's screen ha
   await expect(page.getByText("HQ's Google accounts")).toBeVisible();
   await expect(page.getByText(ADDRESS.sending)).toBeVisible();
   await expect(page.getByText(ADDRESS.calendar)).toBeVisible();
-  await expect(page.getByText("Not connected")).toHaveCount(2);
+  await expect(page.getByText("Not connected")).toHaveCount(3);
 
   await click(accountButton(page, "sending", "Continue with Google"));
   await signInOnGoogle(page, ADDRESS.sending);
@@ -93,7 +102,7 @@ test("Confirm an admin who signs in as the sending account on Google's screen ha
       new RegExp(`Connected [A-Z][a-z]{2} \\d{1,2} by ${ADMIN_NAME}`),
     ),
   ).toBeVisible();
-  await expect(page.getByText("Not connected")).toHaveCount(1);
+  await expect(page.getByText("Not connected")).toHaveCount(2);
   await shot(page, testInfo, "sending-account-connected");
 
   // Google was asked only for the sending account's permissions, through the internal client.
@@ -120,7 +129,7 @@ test("Confirm an account with no address set in the chapter's settings shows no 
   await setAddresses(false);
   await signIn(context, SEEDED.admin);
   await page.goto(SCREEN);
-  await expect(page.getByText("No address set yet.")).toHaveCount(2);
+  await expect(page.getByText("No address set yet.")).toHaveCount(3);
   await expect(
     page.getByRole("button", { name: "Continue with Google" }),
   ).toHaveCount(0);
@@ -180,7 +189,7 @@ test("Confirm signing in as a different account is refused, with a message sayin
       .getByRole("button", { name: "Try again" })
       .or(page.getByRole("link", { name: "Try again" })),
   ).toBeVisible();
-  await expect(page.getByText("Not connected")).toHaveCount(2);
+  await expect(page.getByText("Not connected")).toHaveCount(3);
   await shot(page, testInfo, "wrong-account-refused");
   expect(await savedConnection("sending")).toBeNull();
 });
@@ -373,3 +382,95 @@ test("Confirm a member without the permission can't finish connecting an account
     await other.close();
   }
 });
+
+// ---- the files account ----------------------------------------------------------
+
+const FILES = "files@example.test";
+const UPLOADS_OFF = "Uploads to shared files are off.";
+
+filesTest(
+  "Confirm an admin can connect the files account, asking Google only for the files HQ makes or is given, through the internal project",
+  async ({ context, page }, testInfo) => {
+    await setSetting("filesEmail", FILES);
+    await signIn(context, SEEDED.admin);
+    await page.goto(SCREEN);
+    await expect(page.getByText("Files account")).toBeVisible();
+    await expect(page.getByText(FILES)).toBeVisible();
+    await expect(
+      page.getByText("Uploads files to the chapter's shared files."),
+    ).toBeVisible();
+    await click(
+      page.getByRole("button", { name: "Continue with Google" }).last(),
+    );
+    await signInOnGoogle(page, FILES);
+
+    await page.waitForURL(new RegExp(`${SCREEN}`));
+    await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(page.getByText("Not connected")).toHaveCount(2);
+    await shot(page, testInfo, "files-account-connected");
+
+    const asked = (await authRequests(FILES)).at(-1)!;
+    expect(asked.get("client_id")).toBe(INTERNAL_CLIENT_ID);
+    expect(
+      (asked.get("scope") ?? "").split(" ").filter(Boolean).sort(),
+    ).toEqual([DRIVE_FILE_SCOPE, ...IDENTITY_SCOPES].sort());
+    const saved = await savedConnection("files" as "sending");
+    expect(saved?.email).toBe(FILES);
+    expect(saved?.scopes).toEqual([DRIVE_FILE_SCOPE]);
+  },
+);
+
+filesTest(
+  "Confirm the Google connection screen and the admins' warning say uploads are off when the files account lost access or is the wrong account",
+  async ({ context, page }, testInfo) => {
+    const wrong = "priya.raman@example.test";
+    await setSetting("filesEmail", FILES);
+    await connectFiles(FILES);
+    await breakFiles(BROKEN_AT);
+    await signIn(context, SEEDED.admin);
+    await page.goto(SCREEN);
+    await expect(page.getByText("Disconnected", { exact: true })).toBeVisible();
+    await expect(page.getByText(BROKEN_TEXT)).toBeVisible();
+    await expect(page.getByText(UPLOADS_OFF)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reconnect" })).toHaveCount(
+      1,
+    );
+    await shot(page, testInfo, "files-account-disconnected");
+    await page.goto("/settings");
+    await expect(page.getByText("HQ can't upload files.")).toBeVisible();
+    await expect(
+      page.getByText(
+        `Google ended its access to the files account. ${UPLOADS_OFF}`,
+      ),
+    ).toBeVisible();
+    await expect(reconnect(page).first()).toHaveAttribute(
+      "href",
+      /\/settings\/chapter\/google$/,
+    );
+
+    await connectFiles(wrong);
+    await page.goto(SCREEN);
+    await expect(
+      page.getByText("Wrong account", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(`Connected as ${wrong}, not ${FILES}.`),
+    ).toBeVisible();
+    await expect(page.getByText(UPLOADS_OFF)).toBeVisible();
+    await shot(page, testInfo, "files-account-wrong");
+    await page.goto("/settings");
+    await expect(
+      page.getByText(
+        "The files account is connected as the wrong Google account.",
+      ),
+    ).toBeVisible();
+
+    // Signing in again as the right account puts it right.
+    await page.goto(SCREEN);
+    await click(page.getByRole("button", { name: "Reconnect" }));
+    await signInOnGoogle(page, FILES);
+    await page.waitForURL(new RegExp(`${SCREEN}`));
+    await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(page.getByText(UPLOADS_OFF)).toHaveCount(0);
+  },
+);

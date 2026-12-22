@@ -66,7 +66,10 @@ export type EditablePayment = {
   note: string | null;
   /** Null for a payment recorded before payments had a charge. */
   charge: { kind: PayableCharge["kind"]; id: string; name: string } | null;
-  /** What's left on its charge, besides this payment. */
+  /**
+   * What's left on its charge, besides this payment; below zero when a change
+   * to the member's account type left the charge paid past.
+   */
   leftCents: number;
 };
 
@@ -388,7 +391,7 @@ export function PaymentDialog({
               !who
                 ? undefined
                 : payment?.charge
-                  ? `${who.firstName} owes ${money(payment.leftCents)} on ${payment.charge.name}, besides this payment.`
+                  ? `${who.firstName} owes ${money(Math.max(0, payment.leftCents))} on ${payment.charge.name}, besides this payment.`
                   : payment
                     ? // A payment from before payments had a charge.
                       `${who.firstName} owes ${money(most)} in dues and fees. Store orders are marked paid in the store.`

@@ -37,6 +37,7 @@ Only `server/features/`: `isOn` and `featureGate` (`check.ts`, `gate.ts`), `requ
 | **Budgets** | What a group or position may spend in a term, and what's left | `budgets` (planned, #129), spending = its `ledger_entries` | planned `server/budgets.ts` |
 
 - Every new kind of charge to a member joins `loadAccounts` and nothing else: reports (#153), home (#140), the dues task (#126), money notifications (#134) and late fees (#127) read balances only through it.
+- Every change to a member's account type calls `followAccountTypes(tx, memberIds)` (`server/dues-tasks.ts`) in the same transaction, with the members' rows held by `lockMembers` from before the change; a change to what a type builds on runs inside `followBuildsOn(tx, change)`. They bring the dues tasks in step and tell money officers, once per member and term, who has paid more than they owe (`duesOverpaid`). The daily sweep's `catchUpDuesTasks` adds the dues task to a term that has dues but no task, and brings open ones in step.
 - Budget spending is a ledger entry with a `budget_id` (#129), not a second spending table.
 - Dues payments and store orders are not copied into the ledger by themselves; #128 decided this for dues, and the store follows it.
 - HQ never records more paid than owed, so a balance is never a credit.

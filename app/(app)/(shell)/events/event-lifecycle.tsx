@@ -57,6 +57,8 @@ export type LifecycleEvent = {
   cancelled: boolean;
   /** It hasn't started, or the chapter lets an event be cancelled once it has. */
   cancellable: boolean;
+  /** Only suggested, so nobody has signed up and nobody was told. */
+  suggested?: boolean;
 };
 
 const list = (words: string[]) =>
@@ -246,7 +248,11 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
       {mode === "delete" && deleteInfo && (
         <DialogContent
           title="Delete this event?"
-          description="This can't be undone. HQ deletes its sign-up list, files and check-ins. Members signed up get a notification."
+          description={
+            event.suggested
+              ? "This can't be undone. Nobody else was told about it."
+              : "This can't be undone. HQ deletes its sign-up list, files and check-ins. Members signed up get a notification."
+          }
           footer={
             <>
               <DialogClose asChild>
@@ -258,7 +264,7 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
             </>
           }
         >
-          <DeleteChanges info={deleteInfo} />
+          {!event.suggested && <DeleteChanges info={deleteInfo} />}
           {!event.cancelled && event.cancellable && (
             <div className="mt-4">
               <p className={cn("text-fg-muted", TYPE.small)}>

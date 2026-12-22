@@ -359,6 +359,7 @@ export const describeCalendarAudienceChange = defineRead({
           eq(calendarOfEvent, calendar.id),
           gte(events.startsAt, now()),
           isNull(events.cancelledAt),
+          isNull(events.suggestionState),
         ),
       )
     ).map((e) => e.eventId);
@@ -395,7 +396,12 @@ export const describeCalendarAudienceChange = defineRead({
 /** The events on a calendar, soonest first. */
 async function eventsOn(db: Database, calendarId: string) {
   return db
-    .select({ id: events.id, title: events.title, startsAt: events.startsAt })
+    .select({
+      id: events.id,
+      title: events.title,
+      startsAt: events.startsAt,
+      suggestionState: events.suggestionState,
+    })
     .from(events)
     .where(eq(events.calendarId, calendarId))
     .orderBy(asc(events.startsAt));
@@ -433,7 +439,10 @@ export const describeCalendarDelete = defineRead({
       name: calendar.name,
       eventCount: on.length,
       events: on,
-      next: on.filter((e) => e.startsAt >= now()).slice(0, 5),
+      // A suggested event moves too, but isn't theirs to know about.
+      next: on
+        .filter((e) => !e.suggestionState && e.startsAt >= now())
+        .slice(0, 5),
       everyEventHasRequirement: await everyHasRequirement(
         db,
         on.map((e) => e.id),

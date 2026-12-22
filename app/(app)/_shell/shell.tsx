@@ -39,7 +39,7 @@ import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { GOOGLE_PAGE } from "@/server/google/warning";
 import { parentOf } from "@/server/menu";
-import { useWayBackName } from "./way-back";
+import { useWayBack } from "./way-back";
 import { AccountMenu, useSignOut } from "./account-menu";
 import { AnnouncementBanners } from "./announcement-banners";
 import { AnnouncementPopups } from "./announcement-popups";
@@ -595,18 +595,18 @@ function AppBar() {
   const { appName, menu, systemAdmin } = useShell();
   const pathname = usePathname();
   const parent = parentOf(pathname, menu);
-  const backName = useWayBackName(pathname);
+  const back = useWayBack(pathname);
   const [drawerOpen, setDrawerOpen] = useOpenOnThisPage();
   const openSearch = useOpenSearch();
   return (
     <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b border-border-default bg-canvas-subtle pr-3 pl-[6px] md:pl-3 lg:hidden [@media(max-height:499px)]:static">
       {parent ? (
         <Link
-          href={parent.href}
+          href={back?.href ?? parent.href}
           className="-ml-1 flex min-h-11 items-center gap-1 text-link md:ml-0"
         >
           <ChevronLeft aria-hidden className="size-5" />
-          {backName ?? parent.label}
+          {back?.label ?? parent.label}
         </Link>
       ) : (
         <>

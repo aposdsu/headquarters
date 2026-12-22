@@ -103,6 +103,8 @@ export type CalendarChoice = {
   color: string;
   requirementId: string | null;
   seenBy: string | null;
+  /** Its editors approve what this member puts on it. */
+  approved: boolean;
 };
 
 /** A date and a time of day: "2027-03-02" and minutes after midnight. */
@@ -376,6 +378,8 @@ type FormProps = {
     title: string;
     cancelled: boolean;
     cancellable: boolean;
+    /** Set while it's only suggested; `mine` when this member suggested it. */
+    suggestion: { state: "waiting" | "declined"; mine: boolean } | null;
   };
   /** The event's files and photos, when editing. */
   files?: EventFile[];
@@ -689,6 +693,14 @@ function FormBody({
       ? `You can't add events to the ${mainRequirement.name} calendar. Choose another calendar, or a main requirement whose calendar you can edit.`
       : null;
 
+  // Without edit access to the calendar it goes on, saving a new event, or
+  // their own declined one, asks that calendar's editors to approve it.
+  const goesOn = calendar === "main" ? mainCalendar : picked;
+  const needsApproval = goesOn?.approved ?? calendars.every((c) => c.approved);
+  const submits = saved
+    ? saved.suggestion?.mine === true && saved.suggestion.state === "declined"
+    : needsApproval;
+
   const values = {
     checkIn: checkIn ? { opens: checkInOpens, closes: checkInCloses } : null,
     title,
@@ -971,26 +983,36 @@ function FormBody({
       files: newFiles,
     };
     try {
-      const result = await within15s(
-        saved
-          ? update({
-              id: saved.id,
-              ...fields,
-              ...(scope && { applyTo: scope }),
-            })
-          : create({
-              id: newId,
-              ...fields,
-              repeat: "repeat" in built ? built.repeat : "none",
-            }),
-      );
+      const request: Promise<
+        ActionResult<{ id: string; suggested?: boolean; resubmitted?: boolean }>
+      > = saved
+        ? update({
+            id: saved.id,
+            ...fields,
+            ...(scope && { applyTo: scope }),
+          })
+        : create({
+            id: newId,
+            ...fields,
+            repeat: "repeat" in built ? built.repeat : "none",
+          });
+      const result = await within15s(request);
       if (result.ok) {
         // The event has saved either way, so the page opens with the set as
         // it now is.
         const linksFailed = await saveLinks();
         setChanged(false);
         if (linksFailed) toast.error(linksFailed);
-        else toast.success(saved ? "Saved." : "Event created.");
+        else {
+          const { suggested, resubmitted } = result.data;
+          toast.success(
+            suggested || resubmitted
+              ? "Submitted for approval."
+              : saved
+                ? "Saved."
+                : "Event created.",
+          );
+        }
         router.push(`/events/${result.data.id}`);
         onSaved();
         return;
@@ -1023,12 +1045,16 @@ function FormBody({
         className={cn(bar && "flex-1 md:flex-none", !bar && "order-last")}
       >
         {saving
-          ? saved
-            ? "Saving…"
-            : "Creating…"
-          : saved
-            ? "Save changes"
-            : "Create event"}
+          ? submits
+            ? "Submitting…"
+            : saved
+              ? "Saving…"
+              : "Creating…"
+          : submits
+            ? "Submit for approval"
+            : saved
+              ? "Save changes"
+              : "Create event"}
       </Button>
       <Button
         variant="invisible"
@@ -1088,6 +1114,18 @@ function FormBody({
         {errors[""] && (
           <Flash variant="danger" className="mb-4">
             {errors[""]}
+          </Flash>
+        )}
+
+        {!saved && needsApproval && (
+          <Flash variant="info" className="mb-4">
+            <span className="block">
+              An officer approves new events before they go on the calendar.
+            </span>
+            <span className="block">
+              Until then, only you and the officers who approve events can see
+              it.
+            </span>
           </Flash>
         )}
 
@@ -1655,7 +1693,7 @@ function FormBody({
             </section>
           </div>
 
-          {saved && (
+          {saved && (!saved.suggestion || saved.suggestion.mine) && (
             <div className="flex flex-wrap gap-2 border-t border-border-muted pt-6 lg:col-start-1">
               <LifecycleButtons
                 event={{
@@ -1664,6 +1702,7 @@ function FormBody({
                   inSeries: series !== null,
                   cancelled: saved.cancelled,
                   cancellable: saved.cancellable,
+                  suggested: saved.suggestion !== null,
                 }}
               />
             </div>

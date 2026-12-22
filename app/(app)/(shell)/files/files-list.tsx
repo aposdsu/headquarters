@@ -9,6 +9,8 @@ import {
   useState,
   useTransition,
 } from "react";
+import { toast } from "sonner";
+import { BreadcrumbPath } from "@/components/ui/breadcrumb-path";
 import { Button } from "@/components/ui/button";
 import { IconSegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
@@ -22,6 +24,7 @@ import {
   addressHref,
   filtersOn,
   firstDirection,
+  narrowed,
   parseAddress,
   type FilesAddress,
   type Sort,
@@ -29,6 +32,7 @@ import {
 } from "@/server/shared-files/address";
 import type { FilesScreen } from "@/server/shared-files/screen";
 import { Pagination, type PageSize } from "../members/pagination";
+import { useDragToMove } from "./drag-to-move";
 import { FileActionDialog, type FileAction } from "./file-actions";
 import {
   Chips,
@@ -40,13 +44,16 @@ import {
 } from "./file-filters";
 import { FilePreview } from "./file-preview";
 import { Rows, Table, Tiles } from "./file-views";
+import { MoveDialog, moveTo, placesFor } from "./move-dialog";
+import { useNewVersion } from "./new-version";
 
-// The shared files, the same for everyone; Manage shared files draws it too,
-// with the "…" menu on each file. Everything that shapes the list is in the
-// address (the search, the filters, the sort, the view, the page and the file
-// open in the preview), so the server reads the files for it and Back, a
-// refresh and a shared link show the same thing. This component only asks for
-// another address.
+// One folder of the shared files, or the top level, the same for everyone;
+// Manage shared files draws it too, with the "…" menu on each file and folder
+// and, on desktop, a handle to drag it into another folder by. Everything that
+// shapes the list is in the address (the search, the filters, the sort, the
+// view, the page and the file open in the preview), so the server reads the
+// files for it and Back, a refresh and a shared link show the same thing. This
+// component only asks for another address.
 
 const SEARCH_WAIT_MS = 250;
 
@@ -75,13 +82,18 @@ function Empty({ title, text }: { title: string; text: string }) {
   );
 }
 
+/** The page a list is on, or its folder's own page. */
+const pageOf = (base: string, slug?: string) =>
+  slug ? `${base}/${slug}` : base;
+
 export function FilesList({
-  path,
+  path: base,
   manage,
   address,
   screen,
   saveView,
 }: {
+  /** The top level's page: /files or /files/manage. */
   path: string;
   manage: boolean;
   address: ListAddress;
@@ -100,10 +112,20 @@ export function FilesList({
   });
   const desktop = useMedia(DESKTOP, false);
   const tablet = useMedia(TABLET_UP, false);
-  const { total, rows, adders, anyFiles, opened } = screen;
+  const { folder, folders, places, total, rows, adders, anyFiles, opened } =
+    screen;
+  const path = pageOf(base, folder?.slug);
+  // Whether the files shown come from more than the one folder.
+  const searching = narrowed(address);
+  const listed = folders.length + total;
 
   const [panel, setPanel] = useState(false);
   const [action, setAction] = useState<FileAction | null>(null);
+  const newVersion = useNewVersion();
+  function act(next: FileAction) {
+    if (next.kind === "new-version") newVersion.choose(next.item);
+    else setAction(next);
+  }
   // The preview a member just closed hides at once, before the address catches up.
   const [dismissed, setDismissed] = useState("");
   const openedSlug = opened?.file.slug ?? "";
@@ -202,11 +224,23 @@ export function FilesList({
     (find(slug) ?? find(opener.current))?.focus();
   }
   function actionDone() {
-    if (action?.kind === "remove" && opened?.file.id === action.file.id) {
+    if (
+      (action?.kind === "remove" || action?.kind === "move") &&
+      opened?.file.id === action.item.id
+    ) {
       go({});
     }
     setAction(null);
   }
+
+  const drag = useDragToMove({
+    parentId: folder?.path.at(-2)?.id ?? null,
+    canGo: (item, to) =>
+      to !== item.parentId &&
+      (to === null || placesFor(places, item).some((p) => p.id === to)),
+    onDrop: (item, to) =>
+      void moveTo(item, to, places).then((e) => e && toast.error(e)),
+  });
 
   // ---- what's on this page of the list ----
   const lastPage = Math.max(1, Math.ceil(total / address.size));
@@ -249,7 +283,13 @@ export function FilesList({
   }
 
   const viewProps = {
+    // Folders come before every file, so they're on the first page only.
+    folders: desktop && page > 1 ? [] : folders,
     files: visible,
+    folderHref: (slug: string) =>
+      addressHref(pageOf(base, slug), { sort: asked.sort, dir: asked.dir }),
+    saysFolder: searching,
+    drag: manage && desktop ? drag : null,
     path,
     // Opening a file keeps the search as typed, even before its pause is over.
     address: { ...asked, q: typed },
@@ -259,7 +299,7 @@ export function FilesList({
       opener.current = slug;
       takeTyped();
     },
-    onAction: setAction,
+    onAction: act,
   };
   const searchBox = (
     <form
@@ -286,6 +326,23 @@ export function FilesList({
 
   return (
     <>
+      {folder && folder.path.length > 1 && (
+        // 4px under the header, whose content starts 16px below it.
+        <div className="-mt-3 mb-4">
+          <BreadcrumbPath
+            label="Where you are in Shared files"
+            shorten={!tablet}
+            steps={[
+              { label: "Shared files", href: base, dropId: "" },
+              ...folder.path.map((step) => ({
+                label: step.name,
+                href: pageOf(base, step.slug),
+                dropId: step.id,
+              })),
+            ]}
+          />
+        </div>
+      )}
       <div className="flex items-center gap-2">
         {searchBox}
         {desktop ? (
@@ -335,9 +392,9 @@ export function FilesList({
               id="files-title"
               className={cn("flex items-center gap-2", TYPE.sectionTitle)}
             >
-              Files
+              {folder ? "In this folder" : "Files"}
               <span className={cn("font-normal text-fg-muted", TYPE.small)}>
-                {total}
+                {listed}
               </span>
             </h2>
             <div className="flex items-center gap-3">
@@ -352,7 +409,13 @@ export function FilesList({
               />
             </div>
           </div>
-          {total === 0 ? (
+          {listed === 0 && !searching ? (
+            <p className="px-4 py-3 text-fg-muted">
+              {manage && desktop
+                ? "This folder is empty. Add a file, or drag one here."
+                : "This folder is empty."}
+            </p>
+          ) : listed === 0 ? (
             <div className="p-8 text-center">
               <p className="text-fg-muted">
                 {filtersOn(address) > 0
@@ -425,9 +488,17 @@ export function FilesList({
           onMove={(file) => go({ file })}
           onClose={closePreview}
           onClosed={focusOpener}
-          onAction={setAction}
+          onAction={act}
         />
       )}
+      {drag.chip}
+      {newVersion.dialog}
+      <MoveDialog
+        item={action?.kind === "move" ? action.item : null}
+        places={places}
+        onDone={actionDone}
+        onClose={() => setAction(null)}
+      />
       <FileActionDialog
         action={action}
         onDone={actionDone}

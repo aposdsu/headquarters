@@ -1,20 +1,45 @@
-import { eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { members, sharedFiles, storedFiles } from "../db/schema.ts";
+import type { Database } from "../db/index.ts";
+import {
+  members,
+  sharedFileFolders,
+  sharedFiles,
+  storedFiles,
+} from "../db/schema.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { sendNotificationToMembers } from "../notifications/send.ts";
 import { checkLink, type LinkCheck } from "../shared-files/check.ts";
 import { shareWithAnyone } from "../shared-files/drive.ts";
+import { loadFolderTree, withFoldersInside } from "../shared-files/folders.ts";
+import { kindOfMimeType } from "../shared-files/kinds.ts";
 import { freeSlug, SLUG_LOCK } from "../shared-files/slug.ts";
 import { FILE_THUMBNAIL_KIND } from "../shared-files/thumbnail.ts";
+import {
+  MAX_UPLOAD_BYTES,
+  MAX_UPLOAD_MB,
+  uploadType,
+} from "../shared-files/uploadable.ts";
+import {
+  giveUpUpload,
+  readUpload,
+  shareUpload,
+  startUpload,
+  uploadSession,
+  uploadSetup,
+  type UploadProblem,
+} from "../shared-files/uploads.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
 
-// Adding a file to Shared files by link. Who may: members with "manage shared
-// files", while the feature's switch is on. A file picked with Google's
+// Adding a file to Shared files, by link or by uploading it. Who may: members
+// with "manage shared files", while the feature's switch is on. A file picked with Google's
 // picker also comes with the short-lived Google permission the picker gave
 // (`accessToken`): it is used for the reads below and never saved.
+//
+// Folders group the files in HQ only: making, moving, renaming or removing one
+// changes nothing in Google Drive and notifies nobody.
 
 const PERMISSION = "manage-shared-files";
 const FEATURE = "shared-files";
@@ -25,6 +50,29 @@ const url = z
   .min(1, "Paste a link.")
   .max(2048, "Keep the link to 2048 characters or fewer.");
 const accessToken = z.string().trim().min(1).max(4096);
+const fileName = z
+  .string()
+  .trim()
+  .min(1, "Give the file a name.")
+  .max(200, "Keep the name to 200 characters or fewer.");
+
+/** Taken by every change to which folders there are and where they sit. */
+const lockFolders = (tx: Database) =>
+  tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext('shared-file-folders'))`,
+  );
+
+/** Throws `NotFound` unless the folder is there. Null is the top level, which always is. */
+async function mustExist(tx: Database, folderId: string | null) {
+  if (folderId === null) return;
+  const [folder] = await tx
+    .select({ id: sharedFileFolders.id })
+    .from(sharedFileFolders)
+    .where(eq(sharedFileFolders.id, folderId))
+    // Held until the change commits, so it can't be removed meanwhile.
+    .for("share");
+  if (!folder) throw new NotFound("That folder");
+}
 
 /** What the link is like, for the Add file dialog. A read: it changes nothing in HQ. */
 export const checkSharedLink = defineRead({
@@ -79,6 +127,49 @@ const REFUSALS: Record<Exclude<LinkCheck["status"], "passed">, string> = {
   "wrong-account": "Choose the file with a position account you hold.",
 };
 
+/** Puts a file in the list and tells every member, or answers null when it's there already. */
+async function putInList(
+  tx: Database,
+  file: Omit<typeof sharedFiles.$inferInsert, "slug">,
+): Promise<{ id: string; name: string } | null> {
+  // One adder at a time picks a slug, so two files added together can't
+  // choose the same one.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${SLUG_LOCK}))`);
+  const slug = await freeSlug(tx, file.name);
+  const [added] = await tx
+    .insert(sharedFiles)
+    .values({ ...file, slug })
+    .onConflictDoNothing()
+    .returning({ id: sharedFiles.id, name: sharedFiles.name });
+  if (!added) return null;
+  const adder = (await loadMemberNames(tx, [file.addedByMemberId])).get(
+    file.addedByMemberId,
+  );
+  const everyone = await tx
+    .select({ id: members.id })
+    .from(members)
+    .where(isNull(members.removedAt));
+  await sendNotificationToMembers(
+    tx,
+    everyone.map((m) => m.id),
+    {
+      key: `file-added:${added.id}`,
+      category: "announcements",
+      kind: "file-added",
+      icon: "folder",
+      text: [
+        { text: adder?.name ?? "Someone", bold: true },
+        { text: " added " },
+        { text: added.name, bold: true },
+        { text: " to shared files" },
+      ],
+      href: `/files?file=${slug}`,
+      email: { subject: `${added.name} was added to shared files` },
+    },
+  );
+  return added;
+}
+
 /**
  * Adds the file at a link that anyone can open, checking it again first and
  * telling every member. `id` makes a double-submitted form one file.
@@ -88,12 +179,10 @@ export const addSharedFile = defineAction({
   input: z.object({
     id: z.uuid().optional(),
     url,
-    name: z
-      .string()
-      .trim()
-      .min(1, "Give the file a name.")
-      .max(200, "Keep the name to 200 characters or fewer."),
+    name: fileName,
     accessToken: accessToken.optional(),
+    /** The folder it goes in; none is the top level. */
+    folderId: z.uuid().nullish(),
   }),
   permission: PERMISSION,
   feature: FEATURE,
@@ -114,29 +203,23 @@ export const addSharedFile = defineAction({
       throw new InvalidInput("url", REFUSALS[checked.status]);
     }
     const { file } = checked;
-    // One adder at a time picks a slug, so two files added together can't
-    // choose the same one.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${SLUG_LOCK}))`);
-    const slug = await freeSlug(tx, input.name);
-    const [added] = await tx
-      .insert(sharedFiles)
-      .values({
-        ...(input.id ? { id: input.id } : {}),
-        key: file.key,
-        url: file.url,
-        name: input.name,
-        slug,
-        title: file.title,
-        kind: file.kind,
-        site: file.site,
-        driveFileId: file.driveFileId,
-        resourceKey: file.resourceKey,
-        fileCreatedAt: file.createdAt ? new Date(file.createdAt) : null,
-        fileModifiedAt: file.modifiedAt ? new Date(file.modifiedAt) : null,
-        addedByMemberId: actor.memberId,
-      })
-      .onConflictDoNothing()
-      .returning({ id: sharedFiles.id, name: sharedFiles.name });
+    const folderId = input.folderId ?? null;
+    await mustExist(tx, folderId);
+    const added = await putInList(tx, {
+      ...(input.id ? { id: input.id } : {}),
+      key: file.key,
+      url: file.url,
+      name: input.name,
+      title: file.title,
+      kind: file.kind,
+      site: file.site,
+      driveFileId: file.driveFileId,
+      resourceKey: file.resourceKey,
+      fileCreatedAt: file.createdAt ? new Date(file.createdAt) : null,
+      fileModifiedAt: file.modifiedAt ? new Date(file.modifiedAt) : null,
+      addedByMemberId: actor.memberId,
+      folderId,
+    });
     // Someone added the same file since the check.
     if (!added) throw new InvalidInput("url", REFUSALS["already-added"]);
     // A PDF kept anywhere but Drive gets HQ's own picture of its first page.
@@ -148,32 +231,6 @@ export const addSharedFile = defineAction({
         payload: { fileId: added.id },
       });
     }
-
-    const adder = (await loadMemberNames(tx, [actor.memberId])).get(
-      actor.memberId,
-    );
-    const everyone = await tx
-      .select({ id: members.id })
-      .from(members)
-      .where(isNull(members.removedAt));
-    await sendNotificationToMembers(
-      tx,
-      everyone.map((m) => m.id),
-      {
-        key: `file-added:${added.id}`,
-        category: "announcements",
-        kind: "file-added",
-        icon: "folder",
-        text: [
-          { text: adder?.name ?? "Someone", bold: true },
-          { text: " added " },
-          { text: added.name, bold: true },
-          { text: " to shared files" },
-        ],
-        href: `/files?file=${slug}`,
-        email: { subject: `${added.name} was added to shared files` },
-      },
-    );
     return { id: added.id, name: added.name, created: true };
   },
   audit: (_input, file) =>
@@ -187,16 +244,238 @@ export const addSharedFile = defineAction({
       : null,
 });
 
+/** The file an officer chose, checked before Google hears of it. */
+const chosenFile = {
+  name: z.string().trim().min(1).max(500),
+  size: z
+    .number()
+    .int()
+    .min(1, "The file is empty.")
+    .max(MAX_UPLOAD_BYTES, `Files can be up to ${MAX_UPLOAD_MB} MB.`),
+  contentType: z.string().max(200),
+};
+
+function takenType(file: { name: string; contentType: string }): string {
+  const type = uploadType(file.name, file.contentType);
+  if (!type) {
+    throw new InvalidInput(
+      "contentType",
+      "HQ takes PDFs, images, and Word, Excel and PowerPoint files.",
+    );
+  }
+  return type;
+}
+
+type Started =
+  { status: "ready"; sessionUrl: string } | { status: UploadProblem };
+
+/**
+ * Starts an upload to the chapter's Drive and answers the address the browser
+ * sends the file to. Nothing in HQ changes until it's finished.
+ */
+export const startSharedFileUpload = defineRead({
+  input: z.object(chosenFile),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ db, input }): Promise<Started> => {
+    const contentType = takenType(input);
+    const setup = await uploadSetup(db);
+    if (setup.state !== "ready") return { status: "not-set-up" };
+    const started = await startUpload(db, {
+      name: input.name,
+      size: input.size,
+      contentType,
+      folderId: setup.folderId,
+    });
+    if (started === "not-found") return { status: "not-set-up" };
+    return typeof started === "string"
+      ? { status: started }
+      : { status: "ready", ...started };
+  },
+});
+
+/**
+ * Adds an uploaded file: lets anyone with the link view it, puts it in the
+ * list and tells every member. The id comes from the browser, so only a file
+ * HQ's files account put in the upload folder is taken.
+ */
+export const finishSharedFileUpload = defineAction({
+  name: "shared-files.finish-upload",
+  input: z.object({
+    driveFileId: z.string().regex(/^[\w-]{10,200}$/),
+    name: fileName,
+    /** The folder it goes in; none is the top level. */
+    folderId: z.uuid().nullish(),
+  }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    const key = `drive:${input.driveFileId}`;
+    const already = async () => {
+      const [file] = await tx
+        .select({ id: sharedFiles.id, name: sharedFiles.name })
+        .from(sharedFiles)
+        .where(and(eq(sharedFiles.key, key), eq(sharedFiles.uploaded, true)));
+      return file && { status: "added" as const, ...file, created: false };
+    };
+    const done = await already();
+    if (done) return done;
+    const folderId = input.folderId ?? null;
+    await mustExist(tx, folderId);
+    const setup = await uploadSetup(tx);
+    if (setup.state !== "ready") return { status: "not-set-up" as const };
+    const file = await readUpload(tx, input.driveFileId, setup.folderId);
+    if (file === "not-found") throw new NotFound("That upload");
+    if (typeof file === "string") return { status: file };
+    // What arrived, whatever the browser said it would send.
+    takenType({ name: file.name, contentType: file.mimeType });
+    if ((file.size ?? 0) > MAX_UPLOAD_BYTES) {
+      throw new InvalidInput("size", `Files can be up to ${MAX_UPLOAD_MB} MB.`);
+    }
+    const shared = await shareUpload(tx, file.id);
+    if (shared !== "shared") return { status: shared };
+    const opens = new URL(`https://drive.google.com/file/d/${file.id}/view`);
+    if (file.resourceKey) {
+      opens.searchParams.set("resourcekey", file.resourceKey);
+    }
+    const added = await putInList(tx, {
+      key,
+      url: opens.href,
+      name: input.name,
+      title: file.name,
+      kind: kindOfMimeType(file.mimeType) ?? "file",
+      site: opens.hostname,
+      driveFileId: file.id,
+      resourceKey: file.resourceKey ?? null,
+      fileCreatedAt: file.createdTime,
+      fileModifiedAt: file.modifiedTime,
+      addedByMemberId: actor.memberId,
+      folderId,
+      uploaded: true,
+    });
+    if (added) return { status: "added" as const, ...added, created: true };
+    // A second press got there first.
+    const other = await already();
+    if (!other) throw new NotFound("That upload");
+    return other;
+  },
+  audit: (_input, file) =>
+    file.status === "added" && file.created
+      ? {
+          summary: "Uploaded a shared file",
+          recordType: "shared-file",
+          recordId: file.id,
+          recordName: file.name,
+        }
+      : null,
+});
+
+/**
+ * Gives an upload up, whether it's still running or done but not added. The
+ * session says which Drive file it made, so `driveFileId` isn't relied on.
+ */
+export const cancelSharedFileUpload = defineRead({
+  input: z.object({
+    sessionUrl: z.string().max(4096),
+    driveFileId: z.string().max(200).nullish(),
+  }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ db, input }) => {
+    const session = uploadSession(input.sessionUrl);
+    if (!session) {
+      throw new InvalidInput("sessionUrl", "That isn't an upload of HQ's.");
+    }
+    return { status: await giveUpUpload(db, session) };
+  },
+});
+
+/** The Drive file of one uploaded from HQ: the only files HQ may change in Drive. */
+async function uploadedFile(db: Database, fileId: string) {
+  const [file] = await db
+    .select({
+      id: sharedFiles.id,
+      name: sharedFiles.name,
+      driveFileId: sharedFiles.driveFileId,
+      modifiedAt: sharedFiles.fileModifiedAt,
+    })
+    .from(sharedFiles)
+    .where(and(eq(sharedFiles.id, fileId), eq(sharedFiles.uploaded, true)));
+  if (!file?.driveFileId) throw new NotFound("That uploaded file");
+  return { ...file, driveFileId: file.driveFileId };
+}
+
+/** Starts an upload that replaces an uploaded file's content, as startSharedFileUpload does. */
+export const newSharedFileVersion = defineRead({
+  input: z.object({ fileId: z.uuid(), ...chosenFile }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ db, input }): Promise<Started> => {
+    const contentType = takenType(input);
+    const file = await uploadedFile(db, input.fileId);
+    if ((await uploadSetup(db)).state !== "ready") {
+      return { status: "not-set-up" };
+    }
+    // Drive swaps the content before HQ hears of it, so what would stop HQ
+    // from finishing is found out first.
+    const now = await readUpload(db, file.driveFileId, null);
+    if (now === "not-found") throw new NotFound("That file in Drive");
+    if (typeof now === "string") return { status: now };
+    const started = await startUpload(db, {
+      fileId: file.driveFileId,
+      size: input.size,
+      contentType,
+    });
+    if (started === "not-found") throw new NotFound("That file in Drive");
+    return typeof started === "string"
+      ? { status: started }
+      : { status: "ready", ...started };
+  },
+});
+
+/** Records a new version once its content is in Drive. Nobody is told again. */
+export const finishSharedFileVersion = defineAction({
+  name: "shared-files.new-version",
+  input: z.object({ fileId: z.uuid() }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const file = await uploadedFile(tx, input.fileId);
+    // It may have been uploaded to a folder chosen before this one.
+    const now = await readUpload(tx, file.driveFileId, null);
+    if (now === "not-found") throw new NotFound("That file in Drive");
+    if (typeof now === "string") return { status: now };
+    await tx
+      .update(sharedFiles)
+      .set({
+        kind: kindOfMimeType(now.mimeType) ?? "file",
+        fileModifiedAt: now.modifiedTime,
+      })
+      .where(eq(sharedFiles.id, file.id));
+    return {
+      status: "updated" as const,
+      id: file.id,
+      name: file.name,
+      changed: file.modifiedAt?.getTime() !== now.modifiedTime.getTime(),
+    };
+  },
+  audit: (_input, file) =>
+    file.status === "updated" && file.changed
+      ? {
+          summary: "Uploaded a new version of a shared file",
+          recordType: "shared-file",
+          recordId: file.id,
+          recordName: file.name,
+        }
+      : null,
+});
+
 /** Changes a file's name in HQ. Drive, or the site the link goes to, is untouched. */
 export const renameSharedFile = defineAction({
   name: "shared-files.rename",
   input: z.object({
     fileId: z.uuid(),
-    name: z
-      .string()
-      .trim()
-      .min(1, "Give the file a name.")
-      .max(200, "Keep the name to 200 characters or fewer."),
+    name: fileName,
   }),
   permission: PERMISSION,
   feature: FEATURE,
@@ -228,6 +507,31 @@ export const renameSharedFile = defineAction({
       : null,
 });
 
+/** Deletes HQ's own pictures of files that left the list. */
+async function removePictures(
+  tx: Database,
+  storedFileIds: string[],
+  memberId: string,
+) {
+  const pictures = await tx
+    .select()
+    .from(storedFiles)
+    .where(
+      and(
+        inArray(storedFiles.id, storedFileIds),
+        isNull(storedFiles.deletedAt),
+      ),
+    );
+  for (const picture of pictures) {
+    await removeStoredFileAfterCommit(
+      tx,
+      picture,
+      memberId,
+      "Removed with its shared file",
+    );
+  }
+}
+
 /** Takes a file out of Shared files, with HQ's picture of it. The file itself stays where it is. */
 export const removeSharedFile = defineAction({
   name: "shared-files.remove",
@@ -247,18 +551,7 @@ export const removeSharedFile = defineAction({
     if (!file) throw new NotFound("That file");
     await tx.delete(sharedFiles).where(eq(sharedFiles.id, file.id));
     if (file.thumbnailFileId) {
-      const [picture] = await tx
-        .select()
-        .from(storedFiles)
-        .where(eq(storedFiles.id, file.thumbnailFileId));
-      if (picture && !picture.deletedAt) {
-        await removeStoredFileAfterCommit(
-          tx,
-          picture,
-          actor.memberId,
-          "Removed with its shared file",
-        );
-      }
+      await removePictures(tx, [file.thumbnailFileId], actor.memberId);
     }
     return { id: file.id, name: file.name };
   },
@@ -267,5 +560,252 @@ export const removeSharedFile = defineAction({
     recordType: "shared-file",
     recordId: file.id,
     recordName: file.name,
+  }),
+});
+
+const folderName = z
+  .string()
+  .trim()
+  .min(1, "Give the folder a name.")
+  .max(200, "Keep the name to 200 characters or fewer.");
+
+/** Refuses a name another folder in the same place already has, whatever its case. */
+async function refuseTakenName(
+  tx: Database,
+  field: string,
+  folder: { id?: string; name: string; parentId: string | null },
+) {
+  const [taken] = await tx
+    .select({ name: sharedFileFolders.name })
+    .from(sharedFileFolders)
+    .where(
+      and(
+        folder.parentId === null
+          ? isNull(sharedFileFolders.parentId)
+          : eq(sharedFileFolders.parentId, folder.parentId),
+        sql`lower(${sharedFileFolders.name}) = lower(${folder.name})`,
+        folder.id ? ne(sharedFileFolders.id, folder.id) : undefined,
+      ),
+    );
+  if (taken) {
+    throw new InvalidInput(
+      field,
+      `There's already a folder called ${taken.name} here.`,
+    );
+  }
+}
+
+/** Makes a folder. `id` makes a double-submitted form one folder. */
+export const createSharedFolder = defineAction({
+  name: "shared-files.create-folder",
+  input: z.object({
+    id: z.uuid().optional(),
+    parentId: z.uuid().nullish(),
+    name: folderName,
+  }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    await lockFolders(tx);
+    const columns = {
+      id: sharedFileFolders.id,
+      name: sharedFileFolders.name,
+      slug: sharedFileFolders.slug,
+    };
+    if (input.id) {
+      const [done] = await tx
+        .select(columns)
+        .from(sharedFileFolders)
+        .where(eq(sharedFileFolders.id, input.id));
+      if (done) return { ...done, created: false };
+    }
+    const parentId = input.parentId ?? null;
+    await mustExist(tx, parentId);
+    await refuseTakenName(tx, "name", { name: input.name, parentId });
+    const [made] = await tx
+      .insert(sharedFileFolders)
+      .values({
+        ...(input.id ? { id: input.id } : {}),
+        parentId,
+        name: input.name,
+        slug: await freeSlug(tx, input.name, "folder"),
+        createdByMemberId: actor.memberId,
+      })
+      .returning(columns);
+    return { ...made!, created: true };
+  },
+  audit: (_input, folder) =>
+    folder.created
+      ? {
+          summary: "Made a shared files folder",
+          recordType: "shared-file-folder",
+          recordId: folder.id,
+          recordName: folder.name,
+        }
+      : null,
+});
+
+/** Changes a folder's name. Its address stays the same, so links to it keep working. */
+export const renameSharedFolder = defineAction({
+  name: "shared-files.rename-folder",
+  input: z.object({ folderId: z.uuid(), name: folderName }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    await lockFolders(tx);
+    const [before] = await tx
+      .select({
+        name: sharedFileFolders.name,
+        parentId: sharedFileFolders.parentId,
+      })
+      .from(sharedFileFolders)
+      .where(eq(sharedFileFolders.id, input.folderId));
+    if (!before) throw new NotFound("That folder");
+    await refuseTakenName(tx, "name", {
+      id: input.folderId,
+      name: input.name,
+      parentId: before.parentId,
+    });
+    await tx
+      .update(sharedFileFolders)
+      .set({ name: input.name })
+      .where(eq(sharedFileFolders.id, input.folderId));
+    return {
+      id: input.folderId,
+      name: input.name,
+      changed: before.name !== input.name,
+    };
+  },
+  audit: (_input, folder) =>
+    folder.changed
+      ? {
+          summary: "Renamed a shared files folder",
+          recordType: "shared-file-folder",
+          recordId: folder.id,
+          recordName: folder.name,
+        }
+      : null,
+});
+
+/** Moves a file or a folder into a folder, or to the top level with no `toFolderId`. */
+export const moveSharedItem = defineAction({
+  name: "shared-files.move",
+  input: z
+    .object({
+      fileId: z.uuid().optional(),
+      folderId: z.uuid().optional(),
+      toFolderId: z.uuid().nullish(),
+    })
+    .refine((i) => Boolean(i.fileId) !== Boolean(i.folderId), {
+      message: "Choose one file or folder to move.",
+    }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const to = input.toFolderId ?? null;
+    if (input.fileId) {
+      await mustExist(tx, to);
+      const [file] = await tx
+        .select({ name: sharedFiles.name, from: sharedFiles.folderId })
+        .from(sharedFiles)
+        .where(eq(sharedFiles.id, input.fileId))
+        .for("update");
+      if (!file) throw new NotFound("That file");
+      await tx
+        .update(sharedFiles)
+        .set({ folderId: to })
+        .where(eq(sharedFiles.id, input.fileId));
+      return { type: "file" as const, id: input.fileId, to, ...file };
+    }
+
+    const id = input.folderId!;
+    await lockFolders(tx);
+    await mustExist(tx, to);
+    const tree = await loadFolderTree(tx);
+    const folder = tree.byId.get(id);
+    if (!folder) throw new NotFound("That folder");
+    if (to !== null && withFoldersInside(tree, id).includes(to)) {
+      throw new InvalidInput(
+        "toFolderId",
+        "A folder can't go into itself or a folder inside it.",
+      );
+    }
+    await refuseTakenName(tx, "toFolderId", {
+      id,
+      name: folder.name,
+      parentId: to,
+    });
+    await tx
+      .update(sharedFileFolders)
+      .set({ parentId: to })
+      .where(eq(sharedFileFolders.id, id));
+    return {
+      type: "folder" as const,
+      id,
+      to,
+      name: folder.name,
+      from: folder.parentId,
+    };
+  },
+  audit: (_input, moved) =>
+    moved.from === moved.to
+      ? null
+      : {
+          summary:
+            moved.type === "file"
+              ? "Moved a shared file"
+              : "Moved a shared files folder",
+          recordType:
+            moved.type === "file" ? "shared-file" : "shared-file-folder",
+          recordId: moved.id,
+          recordName: moved.name,
+        },
+});
+
+/**
+ * Takes a folder out of Shared files with every file and folder in it, and
+ * HQ's pictures of those files. The files themselves stay where they are.
+ */
+export const removeSharedFolder = defineAction({
+  name: "shared-files.remove-folder",
+  input: z.object({ folderId: z.uuid() }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    await lockFolders(tx);
+    const tree = await loadFolderTree(tx);
+    const folder = tree.byId.get(input.folderId);
+    if (!folder) throw new NotFound("That folder");
+    const inside = withFoldersInside(tree, folder.id);
+    // Waits for a file being added or moved into one of them, and stops
+    // another, so its picture isn't left behind.
+    await tx
+      .select({ id: sharedFileFolders.id })
+      .from(sharedFileFolders)
+      .where(inArray(sharedFileFolders.id, inside))
+      .for("update");
+    // Held too, so a file moved out keeps its picture and one being saved
+    // is seen.
+    const files = await tx
+      .select({ picture: sharedFiles.thumbnailFileId })
+      .from(sharedFiles)
+      .where(inArray(sharedFiles.folderId, inside))
+      .for("update");
+    // The files and folders inside go with it.
+    await tx
+      .delete(sharedFileFolders)
+      .where(eq(sharedFileFolders.id, folder.id));
+    await removePictures(
+      tx,
+      files.flatMap((f) => f.picture ?? []),
+      actor.memberId,
+    );
+    return { id: folder.id, name: folder.name };
+  },
+  audit: (_input, folder) => ({
+    summary: "Removed a shared files folder",
+    recordType: "shared-file-folder",
+    recordId: folder.id,
+    recordName: folder.name,
   }),
 });

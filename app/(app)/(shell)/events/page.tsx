@@ -49,7 +49,7 @@ export default async function EventsPage({ searchParams }: Props) {
   const [access, jar] = await Promise.all([getRequestAccess(), cookies()]);
   const canCreate =
     !!access &&
-    editsACalendar(access) &&
+    (editsACalendar(access) || can(access, "suggest-events")) &&
     (await isOn(getDb(), "events", access));
   // Desktop's column of sign-ups and free time comes with the calendar views;
   // its Hide button is one of the page header's buttons.

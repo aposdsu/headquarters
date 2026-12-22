@@ -339,6 +339,8 @@ async function world({ waitingListOn = false } = {}) {
     chair,
     outsider,
     member,
+    grantedOnly,
+    service,
     insert,
     as,
     makeEvent,
@@ -766,6 +768,56 @@ describe("Before sign-ups lock", () => {
     expect((await w.lockJob(first))?.runAt).toEqual(
       new Date("2027-03-01T11:45:00Z"),
     );
+  });
+
+  it("Confirm an approved suggestion gets the job before sign-ups lock for each of its dates, and one waiting or declined gets none", async () => {
+    const w = await world();
+    const suggester = await w.grantedOnly("suggest-events");
+    const editor = await w.grantedOnly("edit-all-calendars");
+    const suggest = async (title: string, over: Row = {}) => {
+      const r = await w.evActions.createEvent(w.db, w.as(suggester), {
+        title,
+        starts: "2027-03-02T14:00",
+        ends: "2027-03-02T16:00",
+        attendCredit: [{ requirementId: w.service, credit: "2h" }],
+        signUpsLock: LOCK,
+        ...over,
+      });
+      expect(r.ok, messages(r)).toBe(true);
+      return r.data.id as string;
+    };
+    const approved = await suggest("Movie night", {
+      repeat: {
+        every: 1,
+        unit: "week",
+        days: ["TU"],
+        ends: { on: "2027-03-16" },
+      },
+    });
+    const declined = await suggest("Karaoke");
+    expect(await w.jobs()).toEqual([]);
+
+    const no = await w.evActions.declineSuggestion(w.db, w.as(editor), {
+      eventId: declined,
+    });
+    expect(no.ok, messages(no)).toBe(true);
+    expect(await w.jobs()).toEqual([]);
+
+    const yes = await w.evActions.approveSuggestion(w.db, w.as(editor), {
+      eventId: approved,
+    });
+    expect(yes.ok, messages(yes)).toBe(true);
+    const dates = ((await w.db.select().from(w.s.events)) as Row[]).filter(
+      (e) => e.title === "Movie night",
+    );
+    expect(dates).toHaveLength(3);
+    expect(await w.jobs()).toHaveLength(3);
+    for (const date of dates) {
+      expect(await w.lockJob(date.id)).toMatchObject({
+        payload: { eventId: date.id },
+        runAt: new Date(date.signUpsLockAt.getTime() - 15 * 60_000),
+      });
+    }
   });
 });
 

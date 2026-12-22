@@ -27,6 +27,7 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
+import { InfoButton } from "@/components/ui/info-button";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { RICH_TEXT } from "@/components/rich-text-style";
@@ -223,6 +224,9 @@ const STRUCK = "text-fg-muted line-through";
 function spokenAfter(e: ViewEntry) {
   const words = [
     e.signedUp ? ", signed up" : "",
+    // Placeholder copy, not yet worded by the designer.
+    e.suggestion === "waiting" ? ", waiting for approval" : "",
+    e.suggestion === "declined" ? ", declined" : "",
     e.clash ? ". Clashes with your calendar" : "",
   ].join("");
   return words ? <Spoken>{words}</Spoken> : null;
@@ -1102,11 +1106,30 @@ const ATTENDANCE = {
   "didnt-attend": { tone: "default", words: "Didn't attend" },
 } as const;
 
+/** Where a suggested event stands; only its suggester and officers see it. */
+function SuggestionLabel({ state }: { state: "waiting" | "declined" }) {
+  if (state === "declined") return <Label tone="danger">Declined</Label>;
+  return (
+    <>
+      <Label tone="attention">Waiting for approval</Label>
+      {/* Above the row's link, so pressing it doesn't open the event. */}
+      <span className="relative z-10 -my-0.5 inline-flex">
+        <InfoButton term="Waiting for approval">
+          {
+            "An officer hasn't approved it yet, so only you and officers can see it."
+          }
+        </InfoButton>
+      </span>
+    </>
+  );
+}
+
 const CancelledLabel = () => <Label tone="danger">Cancelled</Label>;
 
 function Labels({ entry }: { entry: ViewEntry }) {
   const attendance = entry.attendance && ATTENDANCE[entry.attendance];
   const labels = [
+    entry.suggestion && <SuggestionLabel key="w" state={entry.suggestion} />,
     entry.cancelled && <CancelledLabel key="c" />,
     // Once the event is closed, what happened takes "Signed up"'s place.
     attendance ? (
@@ -1340,7 +1363,18 @@ function ListRow({
             entry.kind === "google" && "text-fg-muted",
           )}
         >
-          {entry.title}
+          {/* A suggested event's row holds a button, so the title is the link
+              and covers the row. */}
+          {entry.suggestion ? (
+            <Link
+              href={`/events/${entry.eventId}`}
+              className="after:absolute after:inset-0"
+            >
+              {entry.title}
+            </Link>
+          ) : (
+            entry.title
+          )}
         </span>
         <span className={cn(SMALL, "flex items-center gap-1 text-fg-muted")}>
           <span
@@ -1364,7 +1398,11 @@ function ListRow({
   );
   return (
     <li className="border-b border-border-muted last:border-b-0">
-      {entry.kind === "chapter" ? (
+      {entry.suggestion ? (
+        <div className="relative flex gap-2 px-4 py-3 hover:bg-control-hover">
+          {body}
+        </div>
+      ) : entry.kind === "chapter" ? (
         <Link
           href={`/events/${entry.eventId}`}
           className="flex gap-2 px-4 py-3 hover:bg-control-hover"
@@ -1474,16 +1512,20 @@ function MonthView({
                             "w-full truncate border-l-2 pl-0.5 text-left text-[10px] leading-[14px]",
                             e.kind === "google"
                               ? "border-fg-muted bg-canvas-subtle font-normal text-fg-muted"
-                              : "font-semibold",
+                              : e.suggestion
+                                ? "border-dashed font-normal"
+                                : "font-semibold",
                             e.cancelled && STRUCK,
                           )}
                           style={
                             e.kind !== "google"
                               ? {
                                   borderColor: `var(--cal-${e.color})`,
-                                  backgroundColor: e.signedUp
-                                    ? `var(--cal-${e.color}-muted)`
-                                    : `color-mix(in srgb, var(--cal-${e.color}) 12%, transparent)`,
+                                  backgroundColor: e.suggestion
+                                    ? "var(--color-canvas)"
+                                    : e.signedUp
+                                      ? `var(--cal-${e.color}-muted)`
+                                      : `color-mix(in srgb, var(--cal-${e.color}) 12%, transparent)`,
                                 }
                               : undefined
                           }
@@ -1565,11 +1607,17 @@ function MonthLine({
     <button
       type="button"
       onClick={(e) => onOpen(entry.key, e.currentTarget)}
-      className={cn(line, "hover:bg-control-hover")}
+      className={cn(
+        line,
+        "hover:bg-control-hover",
+        entry.suggestion && "border border-dashed bg-canvas",
+      )}
       style={
         entry.signedUp
           ? { backgroundColor: `var(--cal-${entry.color}-muted)` }
-          : undefined
+          : entry.suggestion
+            ? { borderColor: `var(--cal-${entry.color})` }
+            : undefined
       }
     >
       {inside}
@@ -1836,7 +1884,7 @@ function Block({
       <span
         className={cn(
           "flex items-center gap-0.5 text-xs leading-[15px] md:leading-[18px]",
-          entry.kind !== "google" && "font-semibold",
+          entry.kind !== "google" && !entry.suggestion && "font-semibold",
         )}
       >
         {entry.signedUp && (
@@ -1865,6 +1913,7 @@ function Block({
     entry.kind === "google"
       ? "border-border-field bg-canvas-subtle text-fg-muted"
       : "hover:bg-control-hover",
+    entry.suggestion && "border-dashed",
   );
   const colors =
     entry.kind !== "google"
@@ -2246,16 +2295,21 @@ function EventPopover({
       });
       if (!result.ok) toast.error("Couldn't save. Try again.");
     });
-  const status = entry.cancelled
-    ? "Cancelled."
-    : entry.signedUp
-      ? "You're signed up."
-      : entry.window === "locked"
-        ? "Sign-ups are locked."
-        : entry.attendanceLimit !== null
-          ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
-          : // Placeholder copy, not yet worded by the designer.
-            `${entry.spotsTaken} signed up.`;
+  const status = entry.suggestion
+    ? entry.suggestion === "waiting"
+      ? "Waiting for approval."
+      : // Placeholder copy, not yet worded by the designer.
+        "Declined."
+    : entry.cancelled
+      ? "Cancelled."
+      : entry.signedUp
+        ? "You're signed up."
+        : entry.window === "locked"
+          ? "Sign-ups are locked."
+          : entry.attendanceLimit !== null
+            ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
+            : // Placeholder copy, not yet worded by the designer.
+              `${entry.spotsTaken} signed up.`;
   return (
     <Popover.Root open onOpenChange={(open) => !open && onClose()}>
       <Popover.Anchor virtualRef={{ current: anchor }} />

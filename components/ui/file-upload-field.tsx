@@ -6,8 +6,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { TYPE } from "./type";
 
-// The file upload field for one file that HQ reads in the browser and never
-// uploads: a button on phones, a drop area on tablets and desktops, and once
+// The file upload field for one file: a button on phones, a drop area on tablets and desktops, and once
 // a file is chosen, a row with Replace and a trash button.
 
 export type ChosenFile = { name: string; detail: string };
@@ -90,7 +89,12 @@ export function FileUploadField({
               ) : (
                 <>
                   Drag a file here or{" "}
-                  <button type="button" onClick={pick} className="text-link">
+                  <button
+                    type="button"
+                    data-choose-file
+                    onClick={pick}
+                    className="text-link"
+                  >
                     choose a file
                   </button>
                 </>
