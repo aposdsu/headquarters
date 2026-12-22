@@ -35,7 +35,6 @@ export function GuestAnswersRefresh({
     };
   }, [eventId]);
   if (!failed) return null;
-  // Placeholder copy, not yet worded by the designer.
   return (
     <li
       role="status"
@@ -45,8 +44,8 @@ export function GuestAnswersRefresh({
       )}
     >
       {readAt
-        ? `Couldn't check Google. Guests' answers were last read ${readAt}.`
-        : "Couldn't check Google. Guests' answers haven't been read yet."}
+        ? `Couldn't check Google for guests' answers. Last checked ${readAt}.`
+        : "Couldn't check Google for guests' answers. They'll show here once HQ reads them."}
     </li>
   );
 }
