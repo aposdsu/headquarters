@@ -32,7 +32,7 @@ const ACTIVE_ID = "00000002-0000-4000-8000-000000000002";
 
 const main = (page: Page) => page.getByRole("main");
 const more = (page: Page, name: string) =>
-  page.getByRole("button", { name: `More for ${name}` });
+  page.getByRole("button", { name: `More for ${name}`, exact: true });
 
 async function expectNoAccess(page: Page, path: string) {
   const res = await page.goto(path);
@@ -47,6 +47,15 @@ async function expectNoAccess(page: Page, path: string) {
 /** A name of this test's own, so parallel tests and reruns never meet. */
 const own = (testInfo: { project: { name: string } }, what: string) =>
   `E2E ${what} ${testInfo.project.name} ${Date.now().toString(36)}`;
+
+/**
+ * A type's own row (a list item on phones), found by its button: other specs
+ * make types whose names start like the seeded ones, or build on them.
+ */
+const rowOf = (page: Page, name: string) =>
+  main(page)
+    .getByRole(isPhone(page) ? "listitem" : "row")
+    .filter({ has: more(page, name) });
 
 async function fillForm(page: Page, name: string, plural: string) {
   await page.getByLabel("Name", { exact: true }).fill(name);
@@ -147,11 +156,12 @@ test("Confirm the list shows each account type with what it builds on and its me
       m.getByText(name, { exact: true }).filter({ visible: true }).first(),
       name,
     ).toBeVisible();
+    await expect(more(page, name), name).toBeVisible();
   }
   if (isPhone(page)) {
-    await expect(
-      m.getByText(/Builds on Potential New Member · \d+ members? this term/),
-    ).toBeVisible();
+    await expect(rowOf(page, "Active")).toContainText(
+      /Builds on Potential New Member · \d+ members? this term/,
+    );
   } else {
     await expect(
       m.getByRole("columnheader", { name: "Builds on" }),
@@ -159,9 +169,7 @@ test("Confirm the list shows each account type with what it builds on and its me
     await expect(
       m.getByRole("columnheader", { name: "Members this term" }),
     ).toBeVisible();
-    await expect(m.getByRole("row", { name: /Active/ }).first()).toContainText(
-      "Potential New Member",
-    );
+    await expect(rowOf(page, "Active")).toContainText("Potential New Member");
   }
   await expect(
     m.getByRole("link", { name: "New account type" }).first(),
@@ -299,6 +307,7 @@ test("Confirm deleting a type members have this term is refused, with how many h
       .filter({ visible: true })
       .first(),
   ).toBeVisible();
+  await expect(more(page, "Active")).toBeVisible();
 });
 
 test("Confirm deleting a type nobody has this term asks first, and Cancel keeps it", async ({
@@ -328,6 +337,7 @@ test("Confirm deleting a type nobody has this term asks first, and Cancel keeps 
       .filter({ visible: true })
       .first(),
   ).toBeVisible();
+  await expect(more(page, "Associate")).toBeVisible();
 });
 
 test("Confirm a new account type can be created, shows in the list with what it builds on, and can be deleted from its form", async ({
@@ -340,9 +350,9 @@ test("Confirm a new account type can be created, shows in the list with what it 
 
   // In the list, with what it builds on.
   if (isPhone(page)) {
-    await expect(
-      main(page).getByText(/Builds on Active · 0 members this term/),
-    ).toBeVisible();
+    await expect(rowOf(page, name)).toContainText(
+      /Builds on Active · 0 members this term/,
+    );
   } else {
     await expect(
       main(page).getByRole("row", { name: new RegExp(name) }),
