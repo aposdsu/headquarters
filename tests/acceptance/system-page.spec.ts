@@ -422,9 +422,10 @@ test("Confirm the system admin sees the email, background jobs, file storage and
     const google = box(page, "Google connection");
     await expect(google.getByText("Sending account")).toBeVisible();
     await expect(google.getByText("Calendar account")).toBeVisible();
+    await expect(google.getByText("Files account")).toBeVisible();
     await expect(
       google.getByText("Not connected", { exact: true }),
-    ).toHaveCount(2);
+    ).toHaveCount(3);
     await expect(google.getByText("Waiting to go out")).toBeVisible();
     await expect(google.getByText("Nothing waiting")).toBeVisible();
     await expect(
