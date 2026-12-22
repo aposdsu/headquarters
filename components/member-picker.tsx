@@ -270,13 +270,6 @@ export function MemberSearch({
               role="option"
               aria-selected={picked}
               aria-disabled={locked(m) || undefined}
-              // A grouping is named by its name; its line is only its size.
-              aria-label={kindOf(m) === "member" ? undefined : m.name}
-              aria-describedby={
-                kindOf(m) === "member" || !line
-                  ? undefined
-                  : `${optionId(i)}-detail`
-              }
               // Keeps focus in the field, so typing carries on after a click.
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => !locked(m) && onToggle(m.id)}
@@ -308,7 +301,6 @@ export function MemberSearch({
                 </span>
                 {line && (
                   <span
-                    id={`${optionId(i)}-detail`}
                     className={cn("block truncate text-fg-muted", TYPE.small)}
                   >
                     {line}
