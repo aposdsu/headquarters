@@ -222,6 +222,16 @@ export async function saveEvents(input: unknown) {
     chairCredit,
     closeTaskTo,
   } = (input ?? {}) as Record<string, unknown>;
+  // Only what the page changed, so what someone else changed since stays.
+  const rules = Object.fromEntries(
+    Object.entries({
+      chairsCanEditEvents,
+      cancelAfterStart,
+      closeNeedsApproval,
+      chairCredit,
+      closeTaskTo,
+    }).filter(([, value]) => value !== undefined),
+  );
   const db = getDb();
   const actor = await getRequestActor();
   if (
@@ -236,15 +246,10 @@ export async function saveEvents(input: unknown) {
       if (waitlist !== undefined) {
         await step(saveWaitlistSettings(tx, actor, waitlist));
       }
-      return step(
-        changeChapterSettings(tx, actor, {
-          chairsCanEditEvents,
-          cancelAfterStart,
-          closeNeedsApproval,
-          chairCredit,
-          closeTaskTo,
-        }),
-      );
+      if (Object.keys(rules).length === 0) {
+        return { ok: true, data: null } as const;
+      }
+      return step(changeChapterSettings(tx, actor, rules));
     });
   } catch (error) {
     if (error instanceof Refused) return error.result;
