@@ -830,9 +830,11 @@ const save = (
     id,
   });
 
-const expectStartsRefused = (r: Result) => {
+const expectEndsRefused = (r: Result) => {
   expect(r).toMatchObject({ ok: false, error: "invalid-input" });
-  expect(r.fieldErrors.starts?.[0]).toEqual(expect.any(String));
+  expect(r.fieldErrors.ends).toEqual([
+    "Choose a later date or time. An officer can't approve an event that's already over.",
+  ]);
 };
 
 describe("A suggestion's date", () => {
@@ -846,7 +848,7 @@ describe("A suggestion's date", () => {
       // A repeating one goes by its first date, whatever comes after it.
       { ...WEEKLY, starts: "2027-02-09T19:00", ends: "2027-02-09T21:00" },
     ]) {
-      expectStartsRefused(
+      expectEndsRefused(
         await actions.createEvent!(w.db, w.suggester.actor, w.input(over)),
       );
     }
@@ -879,10 +881,10 @@ describe("A suggestion's date", () => {
     const w = await world();
     const id = await w.suggest();
     const past = ["2027-02-02T19:00", "2027-02-02T21:00"] as const;
-    expectStartsRefused(await save(w, w.suggester, id, ...past));
+    expectEndsRefused(await save(w, w.suggester, id, ...past));
     // Once its own date goes by, saving it as it stands is refused too.
     pinClock(new Date("2027-03-09T20:00:00Z"));
-    expectStartsRefused(
+    expectEndsRefused(
       await save(w, w.suggester, id, "2027-03-02T19:00", "2027-03-02T21:00"),
     );
     expect(await w.row(id)).toMatchObject({
@@ -901,7 +903,7 @@ describe("A suggestion's date", () => {
     pinClock(new Date("2027-03-09T20:00:00Z"));
     const told = (await w.told(w.editor, "event-suggested")).length;
 
-    expectStartsRefused(
+    expectEndsRefused(
       await save(w, w.suggester, id, "2027-03-02T19:00", "2027-03-02T21:00"),
     );
     expect(await w.row(id)).toMatchObject({

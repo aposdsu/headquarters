@@ -17,8 +17,8 @@ import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { formatChapterTime } from "../../server/chapter-time.ts";
 import { officer, tag } from "./closing-helpers";
 import { execMemberId } from "./events-helpers";
-import { click, control, needsDatabase, shot } from "./shell-helpers";
-import { expectInfoButton } from "./tooltip-helpers";
+import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { expectInfoButton, expectShown } from "./tooltip-helpers";
 
 needsDatabase();
 
@@ -100,6 +100,17 @@ const passed = (id: string, daysAgo = 3) =>
     })
     .where(eq(events.id, id));
 
+/** Events' List on the month of the suggestions made here, three days from now. */
+async function listUrl() {
+  const { timeZone } = await getChapterSettings(getDb());
+  const day = formatChapterTime(
+    new Date(Date.now() + 3 * DAY),
+    timeZone,
+    "yyyy-MM-dd",
+  );
+  return `/events?view=list&date=${day}`;
+}
+
 const stateOf = async (id: string) =>
   (
     await getDb()
@@ -175,12 +186,12 @@ test("Confirm the suggester's event list marks it Waiting for approval and says 
   browser,
 }, testInfo) => {
   const t = tag();
-  const { suggester } = await people(t);
+  const { suggester, editor } = await people(t);
   const title = `Board games ${t}`;
   await suggestion(suggester.id, title, t);
   const page = await as(browser, suggester.email);
 
-  await page.goto("/events?view=list");
+  await page.goto(await listUrl());
   await expect(main(page).getByText(title).first()).toBeVisible();
   await expect(visible(page, "Waiting for approval")).toBeVisible();
   await shot(page, testInfo, "waiting-label");
@@ -190,6 +201,16 @@ test("Confirm the suggester's event list marks it Waiting for approval and says 
     shotName: "waiting-tooltip",
     outside: page.getByRole("heading", { level: 1 }).first(),
   });
+
+  const officers = await as(browser, editor.email);
+  await officers.goto(await listUrl());
+  // Other tests' suggestions are on an officer's list too.
+  const row = main(officers).getByRole("listitem").filter({ hasText: title });
+  await click(row.getByRole("button", { name: "About Waiting for approval" }));
+  await expectShown(
+    officers,
+    "It isn't on the calendar yet. Only officers and whoever suggested it can see it.",
+  );
 });
 
 test("Confirm an officer approves a suggestion from the Closing queue's Waiting for approval box", async ({
@@ -216,6 +237,7 @@ test("Confirm an officer approves a suggestion from the Closing queue's Waiting 
   await click(row);
   await expect(page).toHaveURL(new RegExp(`/events/${id}$`));
   await expect(visible(page, "suggested this event on")).toBeVisible();
+  await expect(visible(page, "until you approve it.")).toBeVisible();
   await click(button(page, "Approve"));
   await expect(visible(page, "Approved. It's on the calendar.")).toBeVisible();
   expect(await stateOf(id)).toBeNull();
@@ -224,8 +246,41 @@ test("Confirm an officer approves a suggestion from the Closing queue's Waiting 
   await other.goto(`/events/${id}`);
   await expect(button(other, "Sign up")).toBeVisible();
 
+  // Its suggester is told why, and can't save it until the date moves.
+  const theirs = await as(browser, suggester.email);
+  await theirs.goto(`/events/${gone}`);
+  await expect(
+    visible(theirs, "This event's date has passed, so it can't be approved."),
+  ).toBeVisible();
+  await expect(visible(theirs, "Change the date, or delete it.")).toBeVisible();
+  await theirs.goto(`/events/${gone}/edit`);
+  await theirs.getByLabel("Title").fill(`${goneTitle} again`);
+  await click(button(theirs, "Save changes"));
+  const refusal = theirs.getByText(
+    "Choose a later date or time. An officer can't approve an event that's already over.",
+    { exact: true },
+  );
+  await expect(refusal).toBeVisible();
+  await expect(theirs.getByLabel("Title")).toHaveValue(`${goneTitle} again`);
+  // Under the whole time line, with the error border on the end date.
+  const startDate = theirs.getByRole("button", { name: /^Start date/ });
+  const endDate = theirs.getByRole("button", { name: /^End date/ });
+  const under = (await refusal.boundingBox())!.y;
+  for (const field of [startDate, endDate]) {
+    const box = (await field.boundingBox())!;
+    expect(under).toBeGreaterThanOrEqual(box.y + box.height - 1);
+  }
+  const border = (field: typeof endDate) =>
+    field.evaluate((el) => getComputedStyle(el).borderTopColor);
+  expect(await border(endDate)).not.toBe(await border(startDate));
+  await shot(theirs, testInfo, "over-and-refused");
+
   await page.goto(`/events/${gone}`);
   await expect(visible(page, "This event's date has passed.")).toBeVisible();
+  await expect(
+    visible(page, "only officers who approve events can see it."),
+  ).toBeVisible();
+  await expect(page.getByText("until you approve it")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Approve", exact: true }),
   ).toHaveCount(0);
@@ -270,8 +325,38 @@ test("Confirm an officer declines a suggestion with a reason, and the suggester 
   await theirs.goto(`/events/${id}/edit`);
   await expect(button(theirs, "Submit for approval")).toBeVisible();
 
-  await theirs.goto("/events?view=list");
+  await theirs.goto(await listUrl());
   await expect(visible(theirs, "Declined")).toBeVisible();
+
+  // One whose suggester HQ no longer has: deleting a member empties this.
+  const orphanTitle = `Left behind ${t}`;
+  const orphan = await suggestion(suggester.id, orphanTitle, `${t}o`);
+  await getDb()
+    .update(events)
+    .set({ suggestedByMemberId: null })
+    .where(eq(events.id, orphan));
+  await page.goto("/closing-queue");
+  const row = main(page).getByRole("link", { name: new RegExp(orphanTitle) });
+  await expect(row).toContainText("Suggested by A former member");
+  await click(row);
+  await expect(
+    visible(page, "A former member suggested this event on"),
+  ).toBeVisible();
+  // The status line is the desktop's; narrower screens have the flash alone.
+  if (!isPhone(page)) {
+    await expect(visible(page, "Suggested by A former member")).toBeVisible();
+  }
+  await click(button(page, /^Decline/));
+  const bare = page.getByRole("dialog", { name: `Decline ${orphanTitle}?` });
+  await expect(
+    bare.getByText("The event stays off the calendar.", { exact: true }),
+  ).toBeVisible();
+  await expect(bare.getByText("It's kept with the event.")).toBeVisible();
+  await expect(bare.getByText("gets a notification")).toHaveCount(0);
+  await click(bare.getByRole("button", { name: "Decline", exact: true }));
+  await expect(bare).toBeHidden();
+  await expect(page.getByText("Declined.", { exact: true })).toBeVisible();
+  expect(await stateOf(orphan)).toBe("declined");
 });
 
 test("Confirm the link to a repeating suggestion opens the next date waiting once the first has passed", async ({
