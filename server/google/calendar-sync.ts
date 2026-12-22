@@ -511,6 +511,13 @@ async function syncEvent(
           guest.responseStatus,
       }),
     );
+    // Cancelled while Google was answering: writing now would invite its
+    // guests again.
+    const [still] = await db
+      .select({ cancelledAt: events.cancelledAt })
+      .from(events)
+      .where(eq(events.id, eventId));
+    if (still?.cancelledAt) return;
     await writeEvent(db, deps, eventId, destination, {
       ...googleBody(event, timeZone),
       attendees,
@@ -734,6 +741,11 @@ export async function checkGoogleCalendars(
       if (!hq) {
         strays.push({ googleCalendarId, googleId: copy.id });
       } else if (hq.on !== googleCalendarId) {
+        // HQ may have no record of a cancelled event's copy, so where it
+        // was found is where it's removed from.
+        if (hq.event.cancelledAt) {
+          await recordCopy(db, hq.event.id, googleCalendarId);
+        }
         repair.add(hq.event.id);
       } else {
         seen.add(copy.id);
