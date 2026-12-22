@@ -1,3 +1,6 @@
+import { eq } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { accounts } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
 import {
@@ -666,6 +669,46 @@ test("Confirm when two-step sign-in is required, the reset dialog says they set 
         "They set it up again the next time they sign in.",
       );
       await shot(m, testInfo, "reset-two-step-required");
+      await context.close();
+    } finally {
+      await restore();
+    }
+  });
+});
+
+test("Confirm the code step offers someone with an authenticator app no emailed code for 24 hours after an officer changes their sign-in email", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const member = await makeMember({ password: true });
+  await asSystemAdmin(page, async () => {
+    const { restore } = await configure(page, {
+      everyone: "Optional",
+      kinds: { authenticator: true, email: true },
+    });
+    try {
+      const { page: m, context } = await memberBrowser(browser, page, baseURL!);
+      await signIn(context, member.email);
+      await setUpFromAccount(m);
+      const emailMe = m
+        .getByRole("button", { name: "Email me a code" })
+        .or(m.getByRole("link", { name: "Email me a code" }));
+      await context.clearCookies();
+      await submitPassword(m, member.email);
+      await expect(stepHeading(m)).toBeVisible();
+      await expect(emailMe).toBeVisible();
+
+      await getDb()
+        .update(accounts)
+        .set({ emailChangedByOfficerAt: new Date(Date.now() - 60 * 60 * 1000) })
+        .where(eq(accounts.id, member.userId));
+      await context.clearCookies();
+      await submitPassword(m, member.email);
+      await expect(stepHeading(m)).toBeVisible();
+      await expect(m.getByText(APP_STEP)).toBeVisible();
+      await expect(emailMe).toHaveCount(0);
+      await shot(m, testInfo, "no-emailed-code-after-email-change");
       await context.close();
     } finally {
       await restore();

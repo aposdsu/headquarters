@@ -868,3 +868,195 @@ describe("The invitations feature switch", () => {
     expect((await w.invite()).ok).toBe(true);
   });
 });
+
+type World = Awaited<ReturnType<typeof world>>;
+
+const ONLY_THEY_CAN =
+  "Only someone who can change permissions can change Liam's email.";
+const MOVED = "invitation-moved";
+const movedRows = async (w: World) =>
+  (await w.outboxRows()).filter((r) => r.kind === MOVED);
+const insertRow = async (w: World, table: unknown, values: any) =>
+  ((await w.db.insert(table).values(values).returning()) as any[])[0] as {
+    id: string;
+  };
+/** Gives a member a role holding this permission, for this term. */
+async function grantIn(
+  w: World,
+  memberId: string,
+  permission: string,
+  termId: string,
+) {
+  const role = await insertRow(w, w.s.roles, {
+    name: `${permission} ${memberId} ${termId}`,
+  });
+  await insertRow(w, w.s.rolePermissions, { roleId: role.id, permission });
+  await insertRow(w, w.s.grants, { roleId: role.id, termId, memberId });
+}
+const termNamed = async (w: World, name: string) => {
+  const found = ((await w.db.select().from(w.s.terms)) as any[]).find(
+    (t) => t.name === name,
+  );
+  return (
+    found ??
+    (await insertRow(w, w.s.terms, {
+      name,
+      startsOn: "2027-08-23",
+      endsOn: "2027-12-17",
+      isCurrent: false,
+    }))
+  );
+};
+/** The two ways an officer corrects the address of someone with no account. */
+const corrections = [
+  [
+    "from the invitation list",
+    (w: World, actor: { id: string }, memberId: string, address: string) =>
+      w.actions.changeInvitationEmail(w.db, w.as(actor), {
+        memberId,
+        email: address,
+      }),
+  ],
+  [
+    "from the Membership table",
+    async (
+      w: World,
+      actor: { id: string },
+      memberId: string,
+      address: string,
+    ) => {
+      const { changeMemberEmail } = await load(
+        "@root/server/actions/members.ts",
+      );
+      return changeMemberEmail(w.db, w.as(actor), {
+        memberId,
+        email: address,
+      });
+    },
+  ],
+] as const;
+
+/** An invited person, and an officer who may correct addresses both ways. */
+async function invitedAndEditor() {
+  const w = await world();
+  expect((await w.invite()).ok).toBe(true);
+  const liam = await w.memberByEmail("liam.patel@example.test");
+  await grantIn(w, w.inviter.id, "edit-member-details", w.current.id);
+  return { w, liam };
+}
+
+describe("Correcting the email of someone who can change permissions and has no account yet", () => {
+  for (const [where, correct] of corrections) {
+    for (const term of ["Spring 2027", "Fall 2027"]) {
+      it(`Confirm ${where}, only someone who can change permissions may correct it when they can change them in ${term}`, async () => {
+        const { w, liam } = await invitedAndEditor();
+        await grantIn(
+          w,
+          liam.id,
+          "change-permissions",
+          (await termNamed(w, term)).id,
+        );
+        const queued = (await w.inviteRows()).length;
+
+        const r = await correct(w, w.inviter, liam.id, "new@example.test");
+        expect(r).toMatchObject({ ok: false, error: "invalid-input" });
+        expect(r.fieldErrors.email).toEqual([ONLY_THEY_CAN]);
+        expect(await w.memberByEmail("new@example.test")).toBeUndefined();
+        expect(await w.inviteRows()).toHaveLength(queued);
+        expect(await movedRows(w)).toHaveLength(0);
+
+        const allowed = await correct(w, w.admin, liam.id, "new@example.test");
+        expect(allowed.ok, JSON.stringify(allowed)).toBe(true);
+        expect((await w.memberByEmail("new@example.test")).id).toBe(liam.id);
+      });
+    }
+
+    it(`Confirm ${where}, a permission to change permissions that ended with a past term stops nobody`, async () => {
+      const { w, liam } = await invitedAndEditor();
+      await grantIn(
+        w,
+        liam.id,
+        "change-permissions",
+        (await termNamed(w, "Fall 2026")).id,
+      );
+      const r = await correct(w, w.inviter, liam.id, "new@example.test");
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    });
+  }
+});
+
+describe("Telling the old address that an invitation has moved", () => {
+  for (const [where, correct] of corrections) {
+    it(`Confirm moving a sent invitation ${where} emails the old address the new one masked, and says the old link no longer works`, async () => {
+      const { w, liam } = await invitedAndEditor();
+      await w.deliver();
+
+      const r = await correct(w, w.inviter, liam.id, "moved@example.test");
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      const rows = await movedRows(w);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.payload).toMatchObject({
+        memberId: liam.id,
+        sendId: expect.any(String),
+        byMemberId: w.inviter.id,
+        oldEmail: "liam.patel@example.test",
+        newEmail: "moved@example.test",
+      });
+
+      await w.deliver();
+      const notices = w
+        .mails()
+        .filter(
+          (m: any) =>
+            m.h.subject === "Your APO HQ invitation is going to a new address",
+        );
+      expect(notices).toHaveLength(1);
+      expect(notices[0]!.to).toBe("liam.patel@example.test");
+      const text = notices[0]!.text.replace(/\s+/g, " ");
+      expect(text).toMatch(
+        /Priya Raman changed the address your invitation to join APO HQ goes to, to \S*•+\S*@example\.test\. The link sent to this address no longer works\./,
+      );
+      expect(text).toContain("If you didn't expect this, talk to an officer.");
+      expect(text).not.toContain("moved@example.test");
+    });
+
+    it(`Confirm moving an invitation ${where} tells nobody when it hasn't gone out, was bouncing or keeps the same address`, async () => {
+      const { w, liam } = await invitedAndEditor();
+      const move = async (address: string) => {
+        const r = await correct(w, w.inviter, liam.id, address);
+        expect(r.ok, JSON.stringify(r)).toBe(true);
+      };
+      // Not sent yet.
+      await move("second@example.test");
+      expect(await movedRows(w)).toHaveLength(0);
+
+      await w.deliver();
+      // The same address again.
+      await move("second@example.test");
+      expect(await movedRows(w)).toHaveLength(0);
+
+      await w.deliver();
+      await w.markBounced(liam.id, PINNED);
+      await move("third@example.test");
+      expect(await movedRows(w)).toHaveLength(0);
+    });
+  }
+
+  it("Confirm adding the first address for someone who had none tells nobody", async () => {
+    const w = await world();
+    await grantIn(w, w.inviter.id, "edit-member-details", w.current.id);
+    const nameless = await insertRow(w, w.s.members, {
+      firstName: "Nia",
+      lastName: "Park",
+      email: null,
+    });
+    const r = await corrections[1][1](
+      w,
+      w.inviter,
+      nameless.id,
+      "nia@example.test",
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await movedRows(w)).toHaveLength(0);
+  });
+});
