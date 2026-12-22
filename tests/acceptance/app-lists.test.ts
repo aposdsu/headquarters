@@ -253,6 +253,7 @@ describe("Background work is the same as before", () => {
       "calendar-reading": 1,
       "close-reminders": 1,
       "database-hours": 1,
+      "dues-tasks": 1,
       "google-calendars": 1,
       "late-fees": 1,
       "meter-alerts": 1,
