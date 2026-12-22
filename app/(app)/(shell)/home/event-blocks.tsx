@@ -153,7 +153,7 @@ export function EventRow({
         prefetch={false}
         className="flex items-start gap-2 px-4 py-3 hover:bg-control-hover"
       >
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 wrap-anywhere">
           <span className={cn("block", TYPE.itemTitle)}>{event.title}</span>
           <span className={cn("block text-fg-muted", TYPE.small)}>
             {[when, event.place].filter(Boolean).join(" · ")}
