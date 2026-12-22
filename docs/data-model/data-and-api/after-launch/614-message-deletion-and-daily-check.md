@@ -6,6 +6,7 @@ Part of [HQ's data model](../../../data-model.md). The tables are described in [
 
 - **Tables written:** `conversations.emptied_at`; rows of empty conversations deleted.
 - **Jobs:** `messages-account-deleted` (one row per account, a step per 20 conversations), and `messages-check` in the 6:00 am sweep (a seventh of the conversations a day, by id).
-- **Signed calls:** `POST /v1/conversations/{id}/erase` (`{ memberId }`), `DELETE /v1/members/{id}`, `DELETE /v1/conversations/{id}`, `POST /v1/versions` (40 at a time), `POST /v1/conversations/{id}/restore` (`{ at }`).
+- **Tables written:** `push_subscriptions` (gone devices deleted).
+- **Signed calls:** `POST /v1/conversations/{id}/erase` (`{ memberId }`), `DELETE /v1/members/{id}`, `DELETE /v1/conversations/{id}`, `POST /v1/versions` (40 at a time), `GET /v1/conversations/{id}/since` (`{ at }` → numbers of messages deleted and edited since, and the current message and revision numbers; no text), `POST /v1/conversations/{id}/restore` (`{ at }`), `POST /v1/conversations/{id}/reapply` (what `since` answered; the conversation takes no messages until it's done).
 - **Script:** `scripts/restore-conversation.ts`. Point-in-time restore doesn't run locally, so its test covers everything around it, and the real restore is tried once on the preview copy.
 - **Data left alone:** `message_reports` keep their copy for their own 12 months.

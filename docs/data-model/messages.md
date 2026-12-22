@@ -31,6 +31,8 @@ erDiagram
 
 **`message_sending_off`** (#612): members who can't write messages for now. Primary key `member_id`, `turned_off_at`, `turned_off_by_member_id`, `report_id`. Delete: hard, on turning sending back on.
 
+**`messages_member_version`** (#605): a Postgres sequence, not a table. A job that sends one member's state to the Worker takes the next number before reading that state, so the Worker can ignore an older one.
+
 ### Kept in other tables
 
 - **Preference** `messages` (`member_preferences`): `{ showSeen, showBar }`.
@@ -42,7 +44,7 @@ erDiagram
 All in feature `messages`.
 
 - **messages** (`messages.ts`): `messages.start-conversation`, `messages.add-people`, `messages.remove-person`, `messages.leave`, `messages.rename`, `messages.block`, `messages.unblock`, `messages.report` · any-member. **They write no audit entry,** because it would show officers who talks to whom.
-- **message reports** (`message-reports.ts`): `message-reports.open`, `.close`, `.reopen`, `.turn-off-sending`, `.turn-on-sending` · the executive board and admins, checked in `run`. Each writes an audit entry, without message text.
+- **message reports** (`message-reports.ts`): `message-reports.open`, `.close`, `.reopen`, `.turn-off-sending`, `.turn-on-sending` · the executive board and admins, checked in `run`. Each writes an audit entry, without message text. Opening, closing and reopening name nobody and link to nothing, and the audit log and its download leave them out for the member the report is about. Turning sending off or on names the member, who is told.
 
 ### In the Worker
 

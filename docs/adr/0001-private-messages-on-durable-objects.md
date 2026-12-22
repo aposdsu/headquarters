@@ -6,7 +6,7 @@
 
 ## In plain English
 
-Members will be able to send each other private messages inside HQ, much like LinkedIn or Messenger. Messages arrive instantly when the other person has HQ open, and as a push notification when they don't. It runs on Cloudflare's free plan, so it costs $0. On a busy day we expect to use about a fifth of the free daily allowance.
+Members will be able to send each other private messages inside HQ, much like LinkedIn or Messenger. Messages arrive instantly when the other person has HQ open, and as a push notification when they don't. It runs on Cloudflare's free plan, so it costs $0. On a busy day we expect to use about a third of the free daily allowance.
 
 Messages are kept in Cloudflare, separate from HQ's main database, so the main database's 1 GB free limit and its limited awake hours stay for chapter records. HQ still decides who may message whom.
 
@@ -26,7 +26,7 @@ Cloudflare's free plan, checked 2026-12-21:
 - **Workers, per day:** 100,000 requests, with 10 ms of processor time each.
 - The limits are per account and reset at 00:00 UTC (4:00 pm Pacific in winter, 5:00 pm in summer). Past one, operations "may fail with an error". The documentation doesn't give that error's exact text for Durable Objects.
 - **What counts as a request:** opening a WebSocket, each call from one object to another, and each alarm. Messages coming in over a WebSocket count 20 to 1. Messages going out are free.
-- Each row written counts, and so does each row deleted and each `setAlarm`. The documentation doesn't say how index updates count, so we count them as rows.
+- Each row written counts, and so does each row deleted and each `setAlarm`. Every row updated in an index counts as another row.
 - An object that's idle and able to hibernate isn't charged run time, even before it hibernates. Timers (`setTimeout`, `setInterval`) and the ordinary WebSocket API stop it hibernating.
 - Since this record was first written: classes are declared with `exports` in the Wrangler file instead of `migrations`; new code reaches an object when it next sleeps (5 minutes at most), so a deploy no longer drops every connection; and the test tool is `@cloudflare/vitest-plugin`.
 
@@ -35,7 +35,7 @@ Cloudflare's free plan, checked 2026-12-21:
 ### Shape
 
 - **One Worker, `app-messages`,** in `workers/messages/`, in TypeScript. It's a package of its own, which Vercel's install leaves out, so HQ's own builds don't grow. What passes between browser, HQ and Worker is one set of zod schemas both sides import: `lib/messages/protocol.ts`.
-- **One Durable Object per conversation** (`Conversation`): who's in it, its name, its messages, reactions, how far each person has read, and who has it on screen. One object handles one request at a time, so messages have one order.
+- **One Durable Object per conversation** (`Conversation`): who's in it, its name, its messages, reactions, how far each person has read, and which people have it on screen (their `Inbox` says when that starts and stops). One object handles one request at a time, so messages have one order.
 - **One Durable Object per member** (`Inbox`): their list of conversations with the last message and unread count of each, what they muted, their push devices, and their open connections.
 - **One connection per tab,** from the browser to that member's own `Inbox`, using the WebSocket Hibernation API. Everything the member does in Messages goes over it, and the `Inbox` calls the `Conversation`. The browser never talks to a `Conversation`. (The first version of this record said both; this is the one to build.)
 - The Worker keeps member ids and each member's display name (for push text). It has no email addresses, phone numbers or roles. The browser gets everyone's names, photos and positions from HQ once per tab (`GET /api/messages/people`, kept for an hour), so a list of conversations never queries the database.
@@ -53,12 +53,12 @@ flowchart LR
 
 ### What's in the first version
 
-What each part costs is its share of the free daily allowance on a busy day, from the table under "Staying inside the free plan".
+What each part costs is its share of the free plan's daily requests on a busy day, from the table under "Staying inside the free plan".
 
 | In the first version | Cost |
 |---|---|
 | One to one, groups of up to 20, a list with unread counts, block, mute, report | About 5%, mostly delivering messages |
-| Seen | About 4%, together with opening conversations |
+| Seen | About 6%, together with opening conversations |
 | "Typing…" | About 5%, the first thing to drop if usage runs high |
 | Reactions, editing for 5 minutes, deleting | About 1% |
 | The small window on computers | About 1%, for the extra connections |
@@ -86,22 +86,24 @@ What each part costs is its share of the free daily allowance on a busy day, fro
 2. The `Inbox` checks the sender may send and hasn't passed a limit, then calls the `Conversation`.
 3. The `Conversation` checks the sender is in it, saves the message with the next number in the conversation and the server's time, and answers. A repeated id returns the first answer and saves nothing, so a retry never doubles a message.
 4. It then calls each other person's `Inbox`, which updates their list and count and passes the message to their tabs. If a call fails, the `Conversation` notes who is still owed it and tries again from its alarm.
+   - A reaction, or an edit or deletion of an older message, goes only to people who have the conversation on screen. Everyone else gets it when they next open it. An edit or deletion of the last message goes to everyone, because their list shows its words.
 5. The number orders messages. Clocks on members' devices never do.
 
 Every change to a conversation (a message, an edit, a deletion, a reaction, a person added) raises its revision number. A browser that reconnects says the last revision it has and gets only what changed since. The list works the same way, per member.
 
 - **No answer in 15 seconds:** "Not sent.", with Try again, which uses the same id.
 - **Offline:** messages wait in the tab and go out in order on reconnecting. What was typed is kept in `sessionStorage`, so it's gone when the tab closes, and is cleared on signing out.
-- **Reconnecting:** at once, then after growing, randomised waits up to 60 seconds, and only while the tab is visible. The first try after a tab becomes visible is immediate. This isn't a timer in 0004's sense: it runs only while disconnected.
+- **Reconnecting:** at once, then after growing, randomised waits up to 60 seconds, and only while the tab is visible. The first try after a tab becomes visible is immediate.
+- **Reconnecting never keeps the database awake.** Only the first try asks HQ for a token straight away. After a failure the browser asks the Worker's `/v1/status` first, which doesn't involve HQ, and asks HQ for a token only once the Worker answers that it's working. While messages are paused it waits until `pausedUntil`. After 5 failed tries it stops and shows "Couldn't reconnect." with Try again. So a tab left open during an outage asks HQ for at most 5 tokens.
 - **Keeping alive:** the browser sends `ping` every 45 seconds while visible, answered by `setWebSocketAutoResponse` without waking the object.
 - **A connection older than 12 hours** is closed the next time the object wakes, and the browser signs in again.
 
 ### Signing in to the Worker
 
-- The browser asks HQ for a token (`POST /api/messages/token`) each time it connects. HQ checks the session, the `messages` switch and that the member isn't removed, in one query.
-- The token is signed with HMAC-SHA256, lasts 60 seconds, and carries the member's id, display name, whether they may send, and whether they show Seen. It's checked with Web Crypto, so there's no token package.
-- It travels in the `Sec-WebSocket-Protocol` header, never in the address, so it stays out of logs. The Worker also refuses any `Origin` that isn't HQ's.
-- **Ending access:** removing or deleting a member, signing out everywhere, changing or resetting a password, and turning the switch off for someone each queue an outbox job that tells the Worker to close that member's connections. Without a valid session HQ gives no new token. Signing out on one device closes that device's connection in the browser.
+- The browser asks HQ for a token (`POST /api/messages/token`) each time it connects. HQ checks the session in the database, past the 5-minute cookie cache (`disableCookieCache`, as the system admin's pages do), then the `messages` switch and that the member isn't removed. A session that has ended gets no token.
+- The token is signed with HMAC-SHA256, lasts 60 seconds, and carries the member's id, display name, whether they may send, whether they show Seen, when it was made, and the address of the HQ that made it. It's checked with Web Crypto, so there's no token package.
+- It travels in the `Sec-WebSocket-Protocol` header, never in the address, so it stays out of logs. The Worker also refuses a connection whose `Origin` isn't the address in the token. HQ takes that address from its own settings, never from the request, so previews work without a list of their addresses.
+- **Ending access:** removing or deleting a member, signing out everywhere, changing or resetting a password, and turning the switch off for someone each queue an outbox job that tells the Worker to close that member's connections, with the time it happened. The `Inbox` keeps that time and refuses any token made before it or in the 5 seconds after, so one made just before can't be used. HQ gives no new token without a valid session. Signing out on one device closes that device's connection in the browser.
 - **Calls between HQ and the Worker** are signed with a second secret over the method, path, time and a hash of the body, and refused after 5 minutes. Both secrets can hold two values, the current and the next, so either can be changed without stopping messages.
 
 ### Who may message whom
@@ -109,8 +111,9 @@ Every change to a conversation (a message, an edit, a deletion, a reaction, a pe
 - **HQ is in charge of who is in a conversation.** Starting one, adding, removing, leaving, renaming and blocking are HQ actions. HQ's database keeps each conversation's people, never its messages.
 - An action saves its change, then tells the Worker straight away, with a 5-second timeout. The same change is also queued in the outbox, so it still arrives if that call fails.
 - HQ always sends the conversation's whole current state with a version number. The Worker ignores a version it already has or an older one, so calls can repeat or arrive out of order.
-- **Blocking.** A one-to-one with a block either way takes no messages. The one blocked gets the same answer as for anyone who can't get messages. In a shared group nothing changes for the others: the blocker's own `Inbox` marks those messages hidden and sends no push for them.
-- **Removed from the chapter:** they leave their groups, and their one-to-ones take no messages. Restoring them reopens the one-to-ones.
+- **A member's state** works the same way: whether they may use messages and may send, whom they blocked, their Seen choice, push devices and push choice. It has no version column of its own. The job takes the next number from a database sequence first, then reads the current state, then sends both. Every change queues its own job, so the newest state always has the highest number, and a late retry can't undo a block or turn sending back on.
+- **Blocking.** A one-to-one with a block either way takes no messages. The one blocked gets the same answer as for anyone who can't get messages. They may still guess, as in any messaging app; HQ never confirms it. In a shared group nothing changes for the others: the blocker's own `Inbox` marks those messages hidden and sends no push for them.
+- **Removed from the chapter:** they leave their groups, and their one-to-ones take no messages. The change raises the version of each of those conversations in the same transaction, and the job sends every one's new state. Restoring them reopens the one-to-ones the same way.
 - **People who don't have the switch** (while it's on for some people) or can't sign in can't be added.
 
 ### Reactions, editing, deleting, Seen and typing
@@ -125,10 +128,11 @@ Every change to a conversation (a message, an edit, a deletion, a reaction, a pe
 
 HQ's `sendNotification` isn't used for each message: it writes to the database, so every message would wake it (0004), and messages have their own list and count.
 
-- **Push:** the `Inbox` holds the member's push devices and choice, sent by HQ whenever they change. When a message arrives and none of their tabs is visible, it waits 10 seconds, then makes a signed call to HQ (`POST /api/messages/push`) with the devices and who wrote. That route sends with `web-push` and **never touches the database**. Encrypting a push could go past a Worker's 10 ms, and this way there's one push sender.
+- **Push:** the `Inbox` holds the member's push devices and choice, sent by HQ whenever they change. Each connection says which conversation its tab has on screen. When a message arrives and none of their tabs is visible, it waits 10 seconds, then makes a signed call to HQ (`POST /api/messages/push`) with the devices and who wrote. That route sends with `web-push` and **never touches the database**. Encrypting a push could go past a Worker's 10 ms, and this way there's one push sender.
 - At most one push per conversation in 5 minutes. A push replaces the last one from the same conversation. It says who wrote, never what.
-- The route answers with the devices that are gone, and the `Inbox` drops them.
-- **The daily email** (off unless a member turns it on): the 6:00 am sweep asks the Worker which of those members have unread messages they haven't been emailed about, and queues one email each.
+- The route answers with the devices that are gone. The `Inbox` stops using them and remembers them until the daily check sends that member's devices again. It answers with the ones that are gone, and HQ deletes them then, while the database is awake anyway.
+- **This is an exception to [0005](0005-background-jobs.md),** which sends everything outside HQ through the outbox. The outbox is in the database, so using it would wake the database for every message. The cost is that a push that fails isn't tried again. The message itself is safe, and still shows as unread.
+- **The daily email** (off unless a member turns it on): the 6:00 am sweep asks the Worker which of those members have unread messages they haven't been emailed about, and queues one email each. Only once those are queued does it tell the Worker they were, so a failure on the way means the email goes the next day, not never. One email a member a day, by its key.
 - **Reports** use `sendNotification`, as they're rare and belong on the notifications page.
 
 ### Reports
@@ -137,7 +141,7 @@ HQ's `sendNotification` isn't used for each message: it writes to the database, 
 2. HQ asks the Worker for the message and up to 10 before it. The `Conversation` answers only if the reporter is in it, and only with messages the reporter could see.
 3. HQ saves the copy, with earlier wording of edited messages, and notifies the executive board and admins, except the person reported. If the Worker can't be reached, nothing is saved and the reporter is told to try again.
 
-- Only the executive board and admins open reports, never one about themselves, and the audit log records each opening.
+- Only the executive board and admins open reports, never one about themselves, and the audit log records each opening. Those entries name nobody in the report and link to nothing, and the person it's about doesn't see them, in the log or its download.
 - They can **turn off sending** for a member: that member can read but not write, react, edit or start conversations.
 - Reports are deleted 12 months after they're made. They're the one copy that outlives a deleted account or message.
 
@@ -158,15 +162,17 @@ Message text is never logged, by HQ or the Worker, and session recordings mask e
 | Limit | Value | Kept by |
 |---|---|---|
 | Messages a member can send | 30 a minute, 500 a day | `Inbox` |
+| Reactions, edits and deletions | 30 a minute, 500 a day | `Inbox` |
+| People a member's messages, reactions, edits and deletions reach, added up | 5,000 a day (250 messages in a group of 20) | `Inbox`; the `Conversation` answers with how many it reached |
 | Length of a message | 2,000 characters | Browser, `Inbox` |
 | Size of anything sent over the connection | 16 KB | `Inbox`, which closes the connection |
 | Anything sent over the connection | 120 a minute, then it's closed | `Inbox` |
-| Calls one member's `Inbox` makes to conversations | past 2,000 a day it drops typing and Seen first | `Inbox` |
+| Calls one member's `Inbox` makes to conversations | past 2,000 a day it drops typing and Seen; past 4,000 it stops until 00:00 UTC | `Inbox` |
 | Connections per member | 10; the oldest is closed | `Inbox` |
 | New conversations a member can start | 20 an hour | HQ |
 | People in a group | 20, checked by a lock on the conversation's row | HQ |
 
-At 500 messages a day, one member writing to a group of 20 uses about 10,000 requests, a tenth of the day's allowance. Without that limit, 30 a minute could use all of it.
+Together these keep any one member to about 10% of the day's requests and 20% of its rows written. They're there for mistakes, broken code and ordinary abuse. They don't stop a deliberate flood by several people, or by someone outside who calls the Worker's public address over and over. That would pause messages until the reset, and nothing else in HQ. The answer is to turn off sending for those members, or turn the switch off.
 
 ### Staying inside the free plan
 
@@ -175,14 +181,16 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 | What | Requests a day | Rows written a day |
 |---|---|---|
 | Connections (1,500, reconnecting included) | 1,500 | few |
-| Messages, each reaching everyone (1 + 1.5 calls) | 3,800 | 9,800 |
-| Opening conversations, reading and Seen | 4,500 | 6,000 |
+| Messages, each reaching everyone (1 + 1.5 calls) | 3,800 | 19,000 |
+| Opening and leaving conversations, reading and Seen | 6,000 | 9,000 |
 | Typing | 4,600 | 0 |
-| Reactions, edits and deletions (500) | 1,300 | 1,500 |
+| Reactions, edits and deletions (500) | 1,300 | 2,000 |
 | Alarms for push and clean-up | 800 | 800 |
 | HQ's calls and the daily check | 600 | 400 |
 | Deleting messages after 12 months | few | 4,500 |
-| **Total** | **about 17,000 (17%)** | **about 23,000 (23%)** |
+| **Total** | **about 19,000 (19%)** | **about 36,000 (36%)** |
+
+- **Rows for one message,** about 12: 4 in the `Conversation` (the message, its two indexes, the revision), 3 in each of 2.5 inboxes (the conversation's row, its index, the revision), and 1 for the sender's count.
 
 - Rows read: about 200,000 (4%). Run time: under 5%, at about 50 ms a request.
 - The Worker itself: about 2,500 requests a day (3%).
@@ -191,18 +199,24 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 
 **Watching it:** the 6:00 am sweep reads the day before's usage from Cloudflare's GraphQL Analytics API and shows it on the System page with the other meters, under the name "Messages". The alert starts on, at 50% and 80% of any limit, to the system admin and the advisor. Cloudflare's numbers arrive late and are sampled, so this warns of a trend; it doesn't catch a sudden spike.
 
-**Past a limit:** the Worker treats a refused operation as paused, and the browser shows when messages come back, in the chapter's time zone. A browser that can't connect asks the Worker's `/v1/status`, because a failed WebSocket doesn't say why. The first build ticket finds the exact error by testing; until the Worker recognises an error as the limit, members see "Couldn't load your messages." The rest of HQ is unaffected.
+**Past a limit:** the Worker treats a refused operation as paused, and the browser shows when messages come back, in the chapter's time zone. A browser that can't connect asks the Worker's `/v1/status`, because a failed WebSocket doesn't say why. To answer, the Worker makes one small write in one fixed object, at most once a minute. The limits ticket finds the exact error by using up a day on the preview copy, before anyone uses messages; until the Worker recognises an error as the limit, members see "Couldn't load your messages." The rest of HQ is unaffected.
 
 ### Running it
 
 - **Local:** `wrangler dev` runs the Worker and both objects on the engineer's computer, with no Cloudflare account and nothing counted against the limits. HQ finds it through `MESSAGES_URL`.
 - **Tests:** the Worker's own tests run in Cloudflare's runtime with `@cloudflare/vitest-plugin`, which can also run an alarm on demand and put an object to sleep. End-to-end tests run HQ against `wrangler dev` with two browsers. Both run in CI only when messages code changed, plus in the merge queue.
-- **Two copies:** `app-messages` for production and `app-messages-dev` for previews, each with its own secrets and data. They share the account's daily limits, so load tests run locally, never on either.
+- **Two copies:** `app-messages` for production and `app-messages-dev` for previews, each with its own secrets and data. They share the account's daily limits, so load tests run locally, never on either. The one exception is finding the limit's error, once, before members have messages. The preview copy sends no push, because it can't tell which preview to call; push is tested locally and in production by the testers.
 - **Deploying:** a GitHub Actions job runs on `main` when `workers/messages/` or the shared schemas change. The Worker goes first and accepts what the current HQ sends, so a change to what they say to each other is added first and removed in a later release.
 - **Changing a class** (adding, renaming or deleting one) is deployed on its own, because Cloudflare can't roll back across it.
 - **Changing an object's tables:** each object brings its own tables up to date when it wakes, inside `blockConcurrencyWhile`. Changes only add, so old code still works after a rollback.
 - **Rolling back:** the switch comes first. Turning `messages` off hides everything and stops tokens within a minute, and nothing is deleted. The Worker's code goes back with `wrangler rollback`.
-- **Recovering a conversation:** any object can go back to any moment in the last 30 days. A signed call does this for one conversation, and a developer runs it with a script. It then sends its list entries again, and the script repeats account deletions made since that moment, so restoring never brings back a deleted person's messages. Messages aren't in HQ's nightly backup, because they aren't chapter records.
+- **Recovering a conversation:** any object can go back to any moment in the last 30 days. A developer runs a script for one conversation:
+  1. It reads what must not come back or go backwards: the messages deleted or edited since that moment, and the current message and revision numbers. If it can't read them, it stops and restores nothing.
+  2. It restores the object, then deletes those messages again (edited ones too, because their new words can't be brought along), erases accounts deleted since, sets both numbers past the old ones, and has HQ send the current people.
+  3. It sends the list entries again. The conversation takes no messages until this is finished.
+
+  Messages sent after that moment are lost, so this is for real damage only. Messages aren't in HQ's nightly backup, because they aren't chapter records.
+- **What "erased" means:** erased text is gone from HQ and the Worker at once, but stays in Cloudflare's recovery history for up to 30 days. Only someone who can deploy the Worker could reach it. The privacy notice says so.
 - **Address:** the free `workers.dev` address to start. HQ's content security policy names it, and moving to `messages.aposdsu.org` later changes one environment variable.
 
 ### Other choices
@@ -243,7 +257,7 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 5. **In the first version:** Seen, reactions, "Typing…", and editing a message, "maybe within 5 minutes".
 6. **Email about unread messages:** off unless a member turns it on.
 
-**Waiting for the client's agreement with this plan:** the executive board and admins can turn off a member's sending; a deleted message is kept out of sight for 14 days for reports; and the two new packages.
+**Waiting for the client's agreement with this plan:** the executive board and admins can turn off a member's sending; a deleted message is kept out of sight for 14 days for reports; and the two new packages. Erased messages also stay in Cloudflare's own recovery history for up to 30 days, which HQ can't turn off.
 
 ## Sources
 

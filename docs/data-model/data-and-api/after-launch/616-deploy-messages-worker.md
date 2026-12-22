@@ -6,5 +6,5 @@ Part of [HQ's data model](../../../data-model.md). The tables are described in [
 
 - **HQ tables:** none.
 - **GitHub secrets:** `CLOUDFLARE_DEPLOY_TOKEN` (Workers Scripts: Edit, that account only), `CLOUDFLARE_ACCOUNT_ID`.
-- **Worker secrets, each copy its own:** `MESSAGES_TOKEN_SECRET`, `MESSAGES_CALL_SECRET`, and `HQ_ORIGIN` (not secret).
+- **Worker secrets, each copy its own:** `MESSAGES_TOKEN_SECRET`, `MESSAGES_CALL_SECRET`. Production's also has `HQ_URL` (not secret), where it asks HQ to send a push.
 - **Vercel:** `MESSAGES_URL` and the same two secrets, for production and for previews.

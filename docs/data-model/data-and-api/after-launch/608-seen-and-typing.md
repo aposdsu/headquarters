@@ -5,7 +5,6 @@ Part of [HQ's data model](../../../data-model.md). The tables are described in [
 #### #608 Seen and "Typing…" (switch `messages`)
 
 - **Preference:** `messages` in `server/preferences.ts`: `{ showSeen: boolean, showBar: boolean }`, both on to start. Saving it queues `messages-member`.
-- **Jobs:** `messages-member` (sends one member's choices to their Inbox and conversations; also used by blocking and push).
-- **Signed call:** `PUT /v1/members/{id}`.
-- **Worker:** `people.shows_seen`; who has a conversation on screen is kept in the connection's attachment. Messages `viewing`, `typing`, `seen`.
+- **Jobs:** `messages-member` (built) also sends `showSeen`, which the `Inbox` passes on to the conversations it's in.
+- **Worker:** `people.shows_seen`. Who has a conversation on screen is already in `people` (the send and deliver ticket). Messages `typing`, `seen`.
 - **Files and areas:** `workers/messages/`, `app/(app)/(shell)/messages/`, Settings › Privacy.
