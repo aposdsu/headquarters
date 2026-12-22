@@ -2483,3 +2483,81 @@ test("Confirm Month's weeks can be reached with Tab and scrolled with the arrow 
     await closeContext(context);
   }
 });
+
+test("Confirm with the page's text at 200% in a window shorter than a week Month opens at the top of today's week, its dates in view", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Desktop rules");
+  test.setTimeout(120_000);
+  const { context, page } = await asNewMember(browser, "TallWeek");
+  try {
+    // Large before the page draws, so it is large when Month first scrolls.
+    await page.addInitScript(() => {
+      const enlarge = () => {
+        const root = document.documentElement;
+        if (root && root.style.fontSize !== "200%") {
+          root.style.fontSize = "200%";
+        }
+      };
+      enlarge();
+      new MutationObserver(enlarge).observe(document, {
+        childList: true,
+        subtree: true,
+      });
+    });
+    await page.setViewportSize({ width: 1024, height: 600 });
+    // The server's clock can't be set from here, so this holds on any date.
+    const today = chapterToday("America/Los_Angeles");
+    const number = Number(today.slice(8));
+    const cell = page
+      .getByRole("grid")
+      .getByRole("gridcell")
+      .filter({ hasText: `${dayLabel(today.slice(0, 7), number)}, ` });
+    const week = page.getByRole("grid").getByRole("row").filter({ has: cell });
+    const load = async () => {
+      await page.goto("/events?view=month");
+      await ready(page);
+      await expect(cell).toBeAttached();
+      expect(
+        await page.evaluate(
+          () => getComputedStyle(document.documentElement).fontSize,
+        ),
+      ).toBe("32px");
+    };
+    const sizes = async () => {
+      const box = await weeksBox(page);
+      const row = await boxOf(week);
+      return { box: box.bottom - box.top, week: row.bottom - row.top };
+    };
+
+    // How tall the window must be for the week not to fit is measured, and
+    // the page loaded again at that height, to open as it would there.
+    await load();
+    const first = await sizes();
+    const height = Math.round(600 + (first.week - 40) - first.box);
+    await page.setViewportSize({ width: 1024, height });
+    await load();
+    const now = await sizes();
+    expect(now.week, "the week is taller than the box").toBeGreaterThan(
+      now.box,
+    );
+
+    await expect(async () => {
+      const box = await weeksBox(page);
+      expect(
+        Math.abs((await boxOf(week)).top - box.top),
+        "today's week starts at the top of the box",
+      ).toBeLessThanOrEqual(2);
+      const date = await boxOf(cell.getByText(String(number), { exact: true }));
+      expect(date.top, "today's date is in view").toBeGreaterThanOrEqual(
+        box.top - 1,
+      );
+      expect(date.bottom, "today's date is in view").toBeLessThanOrEqual(
+        box.bottom + 1,
+      );
+    }).toPass({ timeout: 15_000 });
+    await shot(page, testInfo, "tall-week-today");
+  } finally {
+    await closeContext(context);
+  }
+});
