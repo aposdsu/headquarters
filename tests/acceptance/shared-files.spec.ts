@@ -344,7 +344,7 @@ test("Confirm any member opens the shared file list and sees each file as someth
   page,
 }, testInfo) => {
   const t = tag();
-  const type = await makeAccountType(`Actives ${t}`);
+  const type = await makeAccountType(`Sharing readers ${t}`);
   const reader = await makeMember({
     lastName: `Reader${t}`,
     signIn: true,
@@ -449,7 +449,7 @@ test("Confirm a member who holds two position accounts first chooses one from a 
   const t = tag();
   const { officer } = await officerWithAccount(context, t);
   const second = `treasurer-${t}@example.org`;
-  await givePositionAccount(officer.id, `Treasurer ${t}`, second);
+  await givePositionAccount(officer.id, `Second keys ${t}`, second);
   const file = await driveFile({ name: `Two accounts ${t}` });
   const dialog = await openAddLink(page);
   await setPicker(page, { pick: file.picked });
@@ -458,13 +458,13 @@ test("Confirm a member who holds two position accounts first chooses one from a 
   const menu = page.getByRole("menu");
   await expect(menu.getByText(`VP Service ${t}`)).toBeVisible();
   await expect(menu.getByText(`vp-${t}@example.org`)).toBeVisible();
-  await expect(menu.getByText(`Treasurer ${t}`)).toBeVisible();
+  await expect(menu.getByText(`Second keys ${t}`)).toBeVisible();
   await expect(menu.getByText(second)).toBeVisible();
   expect((await pickerLog(page)).pickers).toHaveLength(0);
   await shot(page, testInfo, "position-accounts-menu");
 
   await click(
-    menu.getByRole("menuitem", { name: new RegExp(`Treasurer ${t}`) }),
+    menu.getByRole("menuitem", { name: new RegExp(`Second keys ${t}`) }),
   );
   await expectPassed(dialog, file.name);
   expect((await pickerLog(page)).tokenRequests.at(-1)?.account).toBe(second);

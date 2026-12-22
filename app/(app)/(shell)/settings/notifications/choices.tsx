@@ -140,7 +140,8 @@ export function NotificationChoices({
                   </th>
                   {CHANNELS.map((channel) => (
                     <td key={channel} className={CHANNEL_COLUMN}>
-                      <span className="flex justify-center">
+                      {/* Reached from below, it stops clear of the header row. */}
+                      <span className="flex justify-center *:scroll-mt-10">
                         {channel === "push" && "emailOnly" in row ? (
                           <span
                             aria-label="Not available"

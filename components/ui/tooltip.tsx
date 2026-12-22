@@ -21,22 +21,25 @@ export function Tooltip({
   side = "bottom",
   children,
 }: {
-  label: string;
+  /** Left out while there's nothing to say, so the button stays the same one. */
+  label?: string;
   side?: "bottom" | "right";
   children: ReactNode;
 }) {
   return (
     <TooltipPrimitive.Root>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
-      <TooltipPrimitive.Portal>
-        <TooltipPrimitive.Content
-          side={side}
-          sideOffset={side === "right" ? 8 : 4}
-          className={TOOLTIP_CLASS}
-        >
-          {label}
-        </TooltipPrimitive.Content>
-      </TooltipPrimitive.Portal>
+      {label && (
+        <TooltipPrimitive.Portal>
+          <TooltipPrimitive.Content
+            side={side}
+            sideOffset={side === "right" ? 8 : 4}
+            className={TOOLTIP_CLASS}
+          >
+            {label}
+          </TooltipPrimitive.Content>
+        </TooltipPrimitive.Portal>
+      )}
     </TooltipPrimitive.Root>
   );
 }

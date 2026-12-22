@@ -42,7 +42,7 @@ type GoogleGlobals = {
     Response: { ACTION: string; DOCUMENTS: string };
     Document: { ID: string; URL: string };
     Feature: { SUPPORT_DRIVES: string };
-    ViewId: { DOCS: string; FOLDERS: string };
+    ViewId: { DOCS: string; DOCUMENTS: string; FOLDERS: string };
     DocsView: new (id: string) => {
       setIncludeFolders: (on: boolean) => unknown;
       setSelectFolderEnabled: (on: boolean) => unknown;
@@ -102,19 +102,23 @@ export async function loadPicker(setup: PickerSetup): Promise<void> {
 
 /** Lets the member pick a file from the Drive of `account`. */
 export const pickFromDrive = (setup: PickerSetup, account: string) =>
-  pick(setup, account, "Choose a file to share with the chapter", false);
+  pick(setup, account, "Choose a file to share with the chapter", "DOCS");
+
+/** Lets the member pick a Google Doc from the Drive of `account`; the picker lists nothing else. */
+export const pickMinutes = (setup: PickerSetup, account: string) =>
+  pick(setup, account, "Choose the minutes", "DOCUMENTS");
 
 /** Lets the system admin pick a folder in the Drive of `account`. */
 export const pickFolder = (setup: PickerSetup, account: string) =>
   // Placeholder copy, not yet worded by the designer.
-  pick(setup, account, "Choose where HQ keeps uploaded files", true);
+  pick(setup, account, "Choose where HQ keeps uploaded files", "FOLDERS");
 
 /** Opens Google's sign-in with `account` suggested, then its picker. */
 async function pick(
   setup: PickerSetup,
   account: string,
   title: string,
-  folders: boolean,
+  lists: keyof GoogleGlobals["picker"]["ViewId"],
 ): Promise<PickResult> {
   await loadPicker(setup);
   const { google } = window as unknown as Globals;
@@ -138,9 +142,8 @@ async function pick(
 
   return new Promise<PickResult>((resolve) => {
     const { picker } = g;
-    const view = new picker.DocsView(
-      folders ? picker.ViewId.FOLDERS : picker.ViewId.DOCS,
-    );
+    const folders = lists === "FOLDERS";
+    const view = new picker.DocsView(picker.ViewId[lists]);
     view.setIncludeFolders(folders);
     view.setSelectFolderEnabled(folders);
     view.setEnableDrives(true);

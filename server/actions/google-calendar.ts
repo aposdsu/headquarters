@@ -5,6 +5,7 @@ import {
   hiddenGoogleCalendars,
   memberBusySync,
   memberCalendarAdding,
+  memberEventCopies,
   memberBusyTimes,
   members,
   signInMethods,
@@ -98,6 +99,14 @@ export async function forgetGoogleCalendar(
     .delete(memberBusyTimes)
     .where(eq(memberBusyTimes.memberId, member.id));
   await tx.delete(memberBusySync).where(eq(memberBusySync.memberId, member.id));
+  // What they chose for adding events, and where each copy went: calendar ids
+  // are often email addresses. The copies themselves stay in Google.
+  await tx
+    .delete(memberCalendarAdding)
+    .where(eq(memberCalendarAdding.memberId, member.id));
+  await tx
+    .delete(memberEventCopies)
+    .where(eq(memberEventCopies.memberId, member.id));
   for (const connection of removed) {
     // Revoking either token ends the whole grant. The token stays
     // encrypted, and the handler deletes it once Google has it.

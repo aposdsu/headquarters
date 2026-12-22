@@ -31,7 +31,7 @@ export function DownloadCsvButton({
     if (busy) return;
     setBusy(true);
     try {
-      const result = await within15s(download(), { read: true });
+      const result = await within15s(download(), { download: true });
       if (!result.ok) throw new Error(result.error);
       const url = URL.createObjectURL(
         new Blob([result.data.csv], { type: "text/csv;charset=utf-8" }),
@@ -45,7 +45,6 @@ export function DownloadCsvButton({
       URL.revokeObjectURL(url);
       toast.success(`Downloaded ${result.data.fileName}.`);
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't download the file. Try again.");
     }
     setBusy(false);

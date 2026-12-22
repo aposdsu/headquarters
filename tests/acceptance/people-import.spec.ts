@@ -20,14 +20,19 @@ import {
   columnSelect,
   csv,
   csvFile,
+  expectSameDocument,
   expectStep,
+  holdPageFetches,
   importThroughTheScreens,
   invitationCount,
   main,
+  markDocument,
   matchColumn,
   memberWithName,
   next,
   openImport,
+  pressAndAwaitReply,
+  pressRenewingSession,
   previewRow,
   queuedKindsFor,
   settledLabel,
@@ -484,9 +489,60 @@ test("Confirm Back from the preview returns to the columns with the match kept, 
   ).toBeVisible();
   await next(page, "Back");
   await expectStep(page, 2, "Match columns");
-  await expect(page).toHaveURL(new RegExp(`${IMPORT}\\?step=2$`));
+  await expect(page).toHaveURL(new RegExp(`${IMPORT}#step-2$`));
   await settledLabel(columnSelect(page, "Who")).toBe("Name");
   await settledLabel(columnSelect(page, "Contact")).toBe("Email");
+});
+
+test("Confirm Back pressed on the preview while HQ is fetching the page again returns to the columns with the match kept and the file still there", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeInviter(`Returner${t}`);
+  const fileName = `people-${t}.csv`;
+  await signIn(context, officer.email);
+  await openImport(page);
+  await chooseFile(
+    page,
+    csvFile(
+      csv([
+        ["Who", "Contact"],
+        [`Quick Back${t}`, `quick-${t}@example.test`],
+      ]),
+      fileName,
+    ),
+  );
+  await next(page, "Match columns");
+  await expectStep(page, 2, "Match columns");
+  await matchColumn(page, "Who", "Name");
+  await matchColumn(page, "Contact", "Email");
+
+  await markDocument(page);
+  const release = await holdPageFetches(page, IMPORT);
+  await pressRenewingSession(page, IMPORT, "Preview import");
+  await expectStep(page, 3, "Check the preview");
+  await next(page, "Back");
+  await release();
+
+  await expectStep(page, 2, "Match columns");
+  await settledLabel(columnSelect(page, "Who")).toBe("Name");
+  await settledLabel(columnSelect(page, "Contact")).toBe("Email");
+  // The page can still go wrong just after the held fetch is answered, so go
+  // round to the server once more: a reloaded page has no columns to send.
+  await pressAndAwaitReply(page, IMPORT, "Preview import");
+  await expectStep(page, 3, "Check the preview");
+  await expect(
+    previewRow(page, `Quick Back${t}`).getByText("Ready", { exact: true }),
+  ).toBeVisible();
+  await expectSameDocument(page);
+  await shot(page, testInfo, "preview-after-quick-back");
+
+  await next(page, "Back");
+  await expectStep(page, 2, "Match columns");
+  await next(page, "Back");
+  await expectStep(page, 1, "Choose a file");
+  await expect(main(page).getByText(fileName)).toBeVisible();
 });
 
 test("Confirm a file over 1,000 rows, a file that isn't a CSV and an empty file each show an error on the first step and don't move on", async ({

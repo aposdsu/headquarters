@@ -81,6 +81,12 @@
       "paths": ["/files"]
     },
     {
+      "name": "minutes",
+      "label": "Meeting minutes",
+      "covers": "The Minutes box on an event's page, and linking a Google Doc to it",
+      "paths": []
+    },
+    {
       "name": "notifications",
       "label": "Notifications",
       "covers": "The bell, the Notifications page, and the notifications HQ sends",
@@ -89,7 +95,7 @@
     {
       "name": "push-notifications",
       "label": "Push notifications",
-      "covers": "Turning on push for a phone or computer, and the notifications HQ pushes to it",
+      "covers": "Notifications on a phone or computer, even while HQ is closed",
       "paths": []
     },
     {

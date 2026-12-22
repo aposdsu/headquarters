@@ -13,6 +13,8 @@ import {
   removeSharedFolder,
   renameSharedFile,
   renameSharedFolder,
+  starSharedItem,
+  starSharedItemForEveryone,
   startSharedFileUpload,
   turnOnLinkSharing,
 } from "@/server/actions/shared-files";
@@ -31,6 +33,22 @@ export async function turnOnSharing(input: unknown) {
 
 export async function addFile(input: unknown) {
   const result = await addSharedFile(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function star(input: unknown) {
+  const result = await starSharedItem(getDb(), await getRequestActor(), input);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function starForEveryone(input: unknown) {
+  const result = await starSharedItemForEveryone(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
   if (result.ok) refresh();
   return result;
 }
