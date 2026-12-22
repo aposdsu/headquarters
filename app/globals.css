@@ -511,15 +511,15 @@ body {
 
 /* Without JavaScript, a page that streams would stay on its loading screen:
    its content arrives after it, hidden, at the end of <body>, and only a
-   script moves it into place. So hide each loading screen (whatever is busy
-   after a waiting boundary's marker) and show the content where it landed,
+   script moves it into place. So hide each loading screen (the one element
+   after a waiting boundary's marker, when it's busy) and show the content where it landed,
    lined up with where <main> puts it. */
 
 /* In the theme layer, so these beat the base layer's !important on [hidden]. */
 @layer theme {
   @media (scripting: none) {
-    template[id^="B:"] ~ [aria-busy="true"],
-    template[id^="B:"] ~ :has([aria-busy="true"]) {
+    template[id^="B:"] + [aria-busy="true"],
+    template[id^="B:"] + :has([aria-busy="true"]) {
       display: none !important;
     }
 

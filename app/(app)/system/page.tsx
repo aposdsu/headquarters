@@ -118,9 +118,13 @@ async function Boxes() {
         {`Read when you opened this page, ${formatChapterTime(readings.readAt, timeZone, "h:mm a")}. `}
         <ReadAgain />
       </p>
-      <Suspense>
-        <NeedsLook readings={readings} />
-      </Suspense>
+      {/* Its own element: it has no loading state, so without one the boxes
+          after it would be taken for its loading state without JavaScript. */}
+      <div className="contents">
+        <Suspense>
+          <NeedsLook readings={readings} />
+        </Suspense>
+      </div>
       {/* One column in this order on phones; on wider screens they alternate. */}
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <Box id="database" title="Database" aside="Neon free plan">
