@@ -261,8 +261,14 @@ test("Confirm without JavaScript both import pages say importing needs JavaScrip
   for (const path of [UPDATE, "/members/import"]) {
     await page.goto(path);
     // Found by tag: text locators skip everything inside <noscript>.
-    const note = page.locator("noscript p");
-    await expect(note).toBeVisible();
+    // Every signed-in page also carries a note for content that never arrives.
+    // It stays off a page that did arrive, so the member reads only one.
+    await expect(page.locator("noscript p[data-never-arrived]")).toHaveCSS(
+      "display",
+      "none",
+    );
+    const note = page.locator("noscript p").filter({ visible: true });
+    await expect(note, "one note").toHaveCount(1);
     await expect(note).toContainText("Importing needs JavaScript.");
   }
   await shot(page, testInfo, "import needs javascript");

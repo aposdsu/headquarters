@@ -420,9 +420,25 @@ test("Confirm a member who saves a too-long answer from a field hidden behind th
   const input = page.getByRole("textbox", { name: field.name, exact: true });
   await input.fill(typed);
   // The field goes to the very bottom of the window: still inside it, so
-  // focusing it alone doesn't scroll, but under the bar fixed there on phones.
-  await input.evaluate((el) => el.scrollIntoView({ block: "end" }));
+  // focusing it alone doesn't scroll, but under the bars fixed there on phones.
+  // Scrolled by distance, as a member scrolls by hand: scrollIntoView would
+  // stop above the bars, which the page's scroll padding leaves room for.
+  await input.evaluate((el) =>
+    window.scrollBy({
+      top: el.getBoundingClientRect().bottom - window.innerHeight,
+      behavior: "instant",
+    }),
+  );
   if (isPhone(page)) {
+    await expect
+      .poll(
+        () =>
+          input.evaluate((el) =>
+            Math.abs(el.getBoundingClientRect().bottom - window.innerHeight),
+          ),
+        { message: "the field is at the bottom of the window" },
+      )
+      .toBeLessThanOrEqual(1);
     expect(await uncovered(input), "hidden before saving").toBe(false);
   }
   await click(page.getByRole("button", { name: /^Save/ }));
