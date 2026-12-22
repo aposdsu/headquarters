@@ -274,11 +274,15 @@ export const updateTask = defineAction({
       });
     if (!task) throw new NotFound("That task");
     await saveAudience(tx, task.id, input.audience);
-    // A form task is done by approval alone, so earlier ticks don't count,
-    // except for members approved when it was a form before.
+    // A form task is done by approval alone: earlier ticks don't count, and
+    // members approved when it was a form before are done, even if they
+    // unticked it since.
     if (task.how === "form" && before.how !== "form") {
-      const approved = tx
-        .select({ memberId: taskSubmissions.memberId })
+      const approved = await tx
+        .select({
+          memberId: taskSubmissions.memberId,
+          decidedAt: taskSubmissions.decidedAt,
+        })
         .from(taskSubmissions)
         .where(
           and(
@@ -286,14 +290,27 @@ export const updateTask = defineAction({
             eq(taskSubmissions.state, "approved"),
           ),
         );
-      await tx
-        .delete(taskCompletions)
-        .where(
-          and(
-            eq(taskCompletions.taskId, task.id),
-            notInArray(taskCompletions.memberId, approved),
+      await tx.delete(taskCompletions).where(
+        and(
+          eq(taskCompletions.taskId, task.id),
+          notInArray(
+            taskCompletions.memberId,
+            approved.map((a) => a.memberId),
           ),
-        );
+        ),
+      );
+      if (approved.length) {
+        await tx
+          .insert(taskCompletions)
+          .values(
+            approved.map((a) => ({
+              taskId: task.id,
+              memberId: a.memberId,
+              doneAt: a.decidedAt ?? undefined,
+            })),
+          )
+          .onConflictDoNothing();
+      }
     }
     // Only the members the change adds are told; the rest were told before.
     await notifyTaskAdded(
