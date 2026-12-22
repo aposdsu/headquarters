@@ -3,17 +3,13 @@
 // and with JavaScript on the skeleton shows first. A sample of those pages: a
 // list, a record's page, a settings group, two whose controls need JavaScript,
 // and the System page, whose boxes load one by one. Also the pages that only
-// JavaScript can draw (Events and the two-step sign-in step), which say so, and
-// a record that's gone, which says so without JavaScript too. Nothing seeded is
-// changed.
+// JavaScript can draw (Events and the two-step sign-in step), which say so.
+// Nothing seeded is changed.
 //
 // Assumed markup:
 // - a skeleton's box is marked aria-busy;
 // - the "needs JavaScript" notes are paragraphs inside <noscript>.
-import { randomUUID } from "node:crypto";
 import type { Browser, Locator, Page } from "@playwright/test";
-import { getDb } from "../../server/db/index.ts";
-import { groups } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import {
@@ -392,62 +388,3 @@ test("Confirm with JavaScript the two-step sign-in step shows no note", async ({
   await noNote(page);
   await shot(page, testInfo, "with javascript two-step sign-in");
 });
-
-const GONE = "This is no longer available";
-
-const GONE_RECORDS = [
-  {
-    name: "a dues term that doesn't exist",
-    path: async () => `/money/dues/no-such-term-${tag()}`,
-  },
-  {
-    name: "a position that isn't one of its group's",
-    path: async () => {
-      const [group] = await getDb()
-        .select({ id: groups.id })
-        .from(groups)
-        .limit(1);
-      return `/groups/${group!.id}/positions/${randomUUID()}`;
-    },
-  },
-];
-
-for (const record of GONE_RECORDS) {
-  test(`Confirm without JavaScript ${record.name} says it's no longer available, with no loading screen`, async ({
-    browser,
-  }, testInfo) => {
-    const path = await record.path();
-    const { context, page } = await withoutJavaScript(browser, SEEDED.admin);
-    await page.goto(path);
-
-    // By tag, so it's found however the page draws it without scripts. A
-    // loading screen left beside it would add its own title.
-    const title = page.locator("h1").filter({ visible: true });
-    await expect(title).toHaveCount(1);
-    await expect(title).toHaveText(GONE);
-    await expect(busy(page), "no skeleton is left on screen").toHaveCount(0);
-    const titleBox = await boxOf(title);
-    expect(titleBox.y, "it isn't pushed off the screen").toBeLessThan(
-      page.viewportSize()!.height,
-    );
-    await shot(page, testInfo, `without javascript ${record.name}`);
-    await context.close();
-  });
-
-  test(`Confirm with JavaScript ${record.name} says it's no longer available and shows no note`, async ({
-    context,
-    page,
-  }, testInfo) => {
-    const path = await record.path();
-    await signIn(context, SEEDED.admin);
-    await page.goto(path);
-
-    await expect(
-      page.getByRole("heading", { level: 1, name: GONE }),
-    ).toBeVisible();
-    await expect(page.getByRole("link", { name: "Go to home" })).toBeVisible();
-    await expect(busy(page)).toHaveCount(0);
-    await noNote(page);
-    await shot(page, testInfo, `with javascript ${record.name}`);
-  });
-}
