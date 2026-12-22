@@ -199,23 +199,24 @@
         { label: 'What PNMs see', act: 'Taps <b>What PNMs see</b>', steps: [st('members', { overlay: 'pnm' }, 'What PNMs see', 'Families, and lines, bigs and littles: hidden from PNMs to start.', 'Turns on <b>Families</b>', null, D), st('members', { overlay: 'pnm', pnmFam: '1', toast: T('PNMs now see families.') }, 'Families shown', 'Saves as it’s flipped.', null, null, D)] }
       ] },
     { page: 'Officer work', id: 'off-stages', title: 'Setting the graduation order', who: ['Admin'], ref: 'Members and access › Graduation order',
-      intro: 'The order Graduate members moves people along, and the account type graduating gives. Types left out still exist; they’re just not in the order.',
+      intro: 'The order Graduate members moves people along, one status at a time. Types left out still exist; they’re just not in the order.',
       lanes: [
         { label: 'Adding an account type', steps: [
-          st('stages', {}, 'Chapter settings › Account types', 'Graduation order, and “Graduating makes members”.', 'Taps <b>Add an account type</b>', 'Add an account type', W({ full: true })),
+          st('stages', {}, 'Chapter settings › Account types', 'Graduation order, under the table.', 'Taps <b>Add an account type</b>', 'Add an account type', W({ full: true })),
           st('stages', { menu: true }, 'Types not in the order', null, 'Picks one, taps <b>Save changes</b>', null, W({ full: true, next: 'Saved' }))] },
         { label: 'Where the order shows: the officer table', steps: [st('members', { sort: 'status', dir: 'asc' }, 'Sorted by Status', 'The officer table’s Status column lists and sorts in the graduation order.', null, null, D)] }
       ] },
     { page: 'Officer work', id: 'off-graduate', title: 'Graduating members', who: ['Officer with “manage the roster”'], ref: 'Members and access › Graduate members',
-      intro: 'Selected members get the type set in Graduation order for this term or a later one. Earlier terms don’t change.',
+      intro: 'Each selected member moves to the next status in the graduation order, for this term or a later one. Earlier terms don’t change.',
       lanes: [
         { label: 'The usual way', steps: [
           st('members', {}, 'Membership', null, 'Ticks the rows', null, D),
           st('members', { sel: true }, '4 selected', null, 'Taps <b>Graduate…</b>', 'Graduate', W({ id: 'gs' })),
-          st('members', { sel: true, overlay: 'graduate' }, 'Who changes', 'Anyone already Alumni says No change and isn’t counted.', 'Taps <b>Graduate 3 members</b>', 'Graduate 3 members', D),
+          st('members', { sel: true, overlay: 'graduate' }, 'Who changes', 'A box for each move. Anyone at the end of the order, or not in it, is listed last with the reason and isn’t counted.', 'Taps <b>Graduate 3 members</b>', 'Graduate 3 members', D),
           st('members', { graduated: true, toast: 'Graduated 3 members.' }, 'Graduated', 'The selection clears. Status shows the new status.', null, null, D)] },
-        { label: 'Nobody would change', from: 'gs', act: 'Selects only Alumni, taps <b>Graduate…</b>', steps: [st('members', { sel: true, overlay: 'graduate-none' }, 'No change', 'The button reads Graduate 0 members and is off.', null, null, D)] },
-        { label: 'Which type graduating gives', steps: [st('stages', {}, 'Graduation order', '“Graduating makes members” sets it.', null, null, W({ full: true }))] }
+        { label: 'Nobody would change', from: 'gs', act: 'Selects only Alumni, taps <b>Graduate…</b>', steps: [st('members', { sel: true, overlay: 'graduate-none' }, 'Nobody changes', 'The button reads Graduate 0 members and is off.', null, null, D)] },
+        { label: 'Potential New Members and Actives together', from: 'gs', act: 'Selects 17 people, taps <b>Graduate…</b>', steps: [st('members', { sel: true, overlay: 'graduate', gradMixed: true }, 'Two moves at once', 'Potential New Members become Active. Actives become Alumni.', null, null, D)] },
+        { label: 'No graduation order yet', from: 'gs', act: 'Taps <b>Graduate…</b>', steps: [st('members', { sel: true, overlay: 'graduate-noorder' }, 'Set the order first', 'The link goes to Account types.', null, null, D)] }
       ] },
 
     /* ---------- Removing, deleting and restoring; passwords and sign-in emails ---------- */

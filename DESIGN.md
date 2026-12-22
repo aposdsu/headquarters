@@ -3620,18 +3620,23 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 - The hint: "The order Graduate members moves people along, like Potential New Member to Active to Alumni."
 - **A box,** "Graduation order" with a counter, and one row per account type in it: "1." in `fg-muted` tabular, the account type in item title type, then on the right a "Move up" and a "Move down" icon button (`arrow-up`, `arrow-down`, `aria-label` "Move Active up") and an x icon button ("Remove Active from the graduation order"). The first row's up and the last row's down are disabled.
 - Under the box, 8px: "Add an account type" (a default button with the plus icon), which opens a menu of the account types not in the order. With none left, it's hidden.
-- **"Graduating makes members"**, a select of the account types, with the hint "The status members get when you graduate them. Usually the last in the order." It starts on the last one.
+- There's no setting for what graduating gives: it's always the next status in this order.
 - Saved with the group's green "Save changes", like any field. Types not in the order still exist; they're just not in it.
 - **The officer table** lists statuses in its Status select in the graduation order; the column sorts in Chapter settings › Account types' order, alumni last (Kingsley, 2026-12-09).
 - **The Account types table's column** is "Graduation order" too: "1st", "2nd", or "Not in it" in `fg-muted`.
 
 **Graduate members**
 - From the Members tab's bulk bar, "Graduate…" opens a dialog (a sheet on phones, 90% tall). Its title counts everyone selected ("Graduate 4 members"):
-  - "Term", a select of the current and later terms, the current one to start, with the hint "Their status for this term becomes Alumni. Earlier terms don't change." (naming the "Graduating makes members" type);
-  - 16px below, a box "Who changes" with a counter: one row each, the 32px avatar, the name, and "Active, then Alumni" in small `fg-muted`. A member already of that type is listed after the others with "Already Alumni" as the second line and a default "No change" label, and isn't counted;
-  - a green "Graduate 3 members" ("Graduating…") and a default "Cancel". The button counts only the members who change.
-- **Done:** the toast "Graduated 3 members." The selection clears, and the Status column shows the new status.
-- **Nobody would change:** the box's rows all read "No change", and the green button is disabled with "Graduate 0 members".
+  - "Term", a select of the current and later terms, the current one to start, with the hint "Each person moves to the next status in the graduation order for this term. Earlier terms don't change." Each person starts from their status in the term chosen, or from this term's when that term has none yet, so choosing another term redraws the boxes;
+  - 16px below, **one box for each move**, 16px apart, in the graduation order. Its heading says the move in full, so an officer who selected the wrong people sees it before saving: "12 Potential New Members become Active", "3 Actives become Alumni", "1 Active becomes Alumni" (the type's plural name, its name when there's one person, then the next type's name). No counter, since the heading has the number. Under it, one row each by name: the 32px avatar and the name. After 5 rows, the box ends with a link row, "Show 7 more", that shows the rest in place;
+  - last, only when it applies, a box **"2 people don't change"** ("1 person doesn't change"), the same rows with the reason as the second line in small `fg-muted`: "Alumni, the last status in the order", "Associate, not in the graduation order", or "No status in Spring 2027". Give someone here a new status in the table's Status column;
+  - 16px under the last box, in small `fg-muted`: "Their requirements and dues for Spring 2027 change to match their new status." When anyone who changes holds a position in that term, it goes on: "Diego, Jordan and Maya keep their positions." (up to 3 first names, then "Diego, Jordan and 4 others keep their positions.");
+  - a green "Graduate 15 members" ("Graduating…") and a default "Cancel". The button counts only the people who change, so it can be lower than the title.
+- **Each person moves one step,** never two: a Potential New Member becomes Active, and graduates again in a later term to become Alumni.
+- **Done:** the toast "Graduated 15 members." The selection clears, and the Status column shows the new statuses.
+- **It didn't save:** the dialog stays open with an error flash at the top: "Nobody's status changed. Try again." All of them change or none do.
+- **Nobody would change:** only the "don't change" box shows, without the line about requirements and dues, and the green button is disabled with "Graduate 0 members".
+- **No graduation order yet:** a warning flash takes the boxes' place, "HQ doesn't know which status comes next. Set the graduation order in Account types first.", with "Account types" a link for people who can change chapter settings, and the green button is disabled. Everyone else reads "Ask an admin to set the graduation order."
 
 **Member timeline**. A box on the profile, "Timeline": the last box on every size, after About (on desktop, in the main column). It runs long, so the details members look up stay near the top.
 - **Term headings:** a heading row per term, newest first, in the picker's heading style (`canvas-subtle`, small 600 `fg-muted`, 6px 16px padding): "Spring 2027".

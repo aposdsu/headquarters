@@ -213,7 +213,7 @@
   var OT_EMAIL = { nw: 'noah.williams@example.ed', gl: 'grace.liu@example', zm: 'zoe.martinez@exmaple.edu', bc: '' };
   var OT_BOUNCE = { nw: 1, gl: 1, zm: 1 };
   var OT_MISSING = { nw: ['phone', 'major'], sg: ['bday'], lp: ['bday', 'major'], bc: ['email'] };
-  var ORDER = ['Potential New Member', 'Active', 'Associate', 'Alumni']; // the graduation order
+  var ORDER = ['Potential New Member', 'Active', 'Alumni']; // the graduation order
   // Chapter settings › Account types' order (the Members directory's tabs): the Status column sorts in it, alumni last (Kingsley, 2026-12-09).
   var TYPES = ['Active', 'Potential New Member', 'Associate', 'Half active', 'Leave of absence', 'Bad standing', 'Alumni'];
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -728,18 +728,30 @@
     if (ov === 'rowmenu') return menuPop(ctx, rowMenu(ctx, 'jl', true), menuPos(ctx, 'row'));
     if (ov === 'waitmenu') return menuPop(ctx, [{ t: 'Resend invitation', icon: 'mail', act: 'rsx:members:overlay::Sent a new invitation. The old link no longer works.' }, { t: 'Change email', icon: 'pencil', act: 'rs:members:overlay:change' }, '-', { t: 'Cancel invitation…', icon: 'trash-2', danger: true, act: 'rs:members:overlay:cancelinv' }], menuPos(ctx, 'wait', st.show));
     if (ov === 'cancelinv') return modal(ctx, { title: 'Cancel Liam Patel’s invitation?', body: '<p>Their link stops working, and HQ deletes the member record made for them. You can invite them again later.</p>', foot: foot(ctx, dangerBtn('Cancel invitation', 'rsx:members:overlay,canceled:,true:Invitation cancelled.'), 'Keep invitation') });
-    if (ov === 'graduate' || ov === 'graduate-none') {
-      var none = ov === 'graduate-none';
-      // The selected rows (st.sel), each with its status; older frames: Diego, Jordan, Maya and Ben.
-      var picked = none ? ['bc', 'ns'] : otSel(st).length ? otSel(st) : ['df', 'jl', 'mc', 'bc'];
-      var list = picked.map(function (id) { var r = OT.filter(function (x) { return x[0] === id; })[0]; return [id, r ? r[1] : 'Active']; });
-      var who = list.map(function (w) {
-        var already = w[1] === 'Alumni';
-        return U.row({ lead: U.av(M(w[0]), 32), title: esc(nm(w[0])), meta: already ? 'Already Alumni' : w[1] + ', then Alumni', right: already ? U.lbl('', 'No change') : '' });
-      }).join('');
-      var n = list.filter(function (w) { return w[1] !== 'Alumni'; }).length; none = none || !n;
-      var gbody = U.field({ label: 'Term', hint: 'Their status for this term becomes Alumni. Earlier terms don’t change.', inp: { value: 'Spring 2027', select: true } }) +
-        '<div style="margin-top:16px">' + U.box({ title: 'Who changes', counter: n, body: who }) + '</div>';
+    if (/^graduate/.test(ov)) {
+      // The selected rows (st.sel), each with its status; st.show 'mixed': 12 PNMs, 3 Actives, an Alumni and an Associate.
+      var picked = ov === 'graduate-none' ? ['bc', 'ah'] : st.gradMixed ? ['lp', 'zm', 'rc', 'ed', 'kt', 'lr', 'im', 'vr', 'f05', 'qp0', 'qp1', 'qp2', 'df', 'jl', 'mc', 'bc', 'ah'] : otSel(st).length ? otSel(st) : ['df', 'jl', 'mc', 'bc'];
+      var byName = function (a, b) { return nm(a[0]) < nm(b[0]) ? -1 : 1; };
+      var list = picked.map(function (id) { var r = OT.filter(function (x) { return x[0] === id; })[0], k = r ? r[1] : M(id).type; return [id, k === 'Alum' ? 'Alumni' : k]; }).sort(byName);
+      var next = function (w) { return ORDER[ORDER.indexOf(w[1]) + 1]; };
+      var moves = list.filter(function (w) { return ORDER.indexOf(w[1]) >= 0 && next(w); }), stays = list.filter(function (w) { return moves.indexOf(w) < 0; }), n = moves.length;
+      var PL = { 'Potential New Member': 'Potential New Members', Active: 'Actives' };
+      var boxes = ORDER.map(function (t) {
+        var g = moves.filter(function (w) { return w[1] === t; }); if (!g.length) return '';
+        return U.box({ title: g.length === 1 ? '1 ' + t + ' becomes ' + next(g[0]) : g.length + ' ' + PL[t] + ' become ' + next(g[0]), body: g.slice(0, st.gradAll ? 99 : 5).map(function (w) { return U.row({ lead: U.av(M(w[0]), 32), title: esc(nm(w[0])) }); }).join('') +
+          (g.length > 5 && !st.gradAll ? '<a href="#" class="row row-link" data-act="rs:members:gradAll:1"><div class="row-main" style="color:var(--link)">Show ' + (g.length - 5) + ' more</div></a>' : '') });
+      }).filter(Boolean);
+      if (stays.length) boxes.push(U.box({ title: stays.length === 1 ? '1 person doesn’t change' : stays.length + ' people don’t change', body: stays.map(function (w) {
+        return U.row({ lead: U.av(M(w[0]), 32), title: esc(nm(w[0])), meta: w[1] + (ORDER.indexOf(w[1]) < 0 ? ', not in the graduation order' : ', the last status in the order') });
+      }).join('') }));
+      var keep = moves.filter(function (w) { return M(w[0]).pos; }).map(function (w) { return M(w[0]).first; });
+      var gbody = (ov === 'graduate-failed' ? U.flash('danger', 'Nobody’s status changed. Try again.') + '<div style="height:16px"></div>' : '') +
+        U.field({ label: 'Term', hint: 'Each person moves to the next status in the graduation order for this term. Earlier terms don’t change.', inp: { value: 'Spring 2027', select: true } }) +
+        (ov === 'graduate-noorder' ? '<div style="margin-top:16px">' + U.flash('attention', 'HQ doesn’t know which status comes next. Set the graduation order in <a href="#" class="link" data-go="ch-types">Account types</a> first.') + '</div>'
+          : boxes.map(function (b) { return '<div style="margin-top:16px">' + b + '</div>'; }).join('') +
+            (n ? '<p class="t-small muted" style="margin:16px 0 0">Their requirements and dues for Spring 2027 change to match their new status.' + (keep.length ? ' ' + (keep.length === 1 ? keep[0] : keep.slice(0, -1).join(', ') + ' and ' + keep[keep.length - 1]) + (keep.length === 1 ? ' keeps their position.' : ' keep their positions.') : '') + '</p>' : ''));
+      if (ov === 'graduate-noorder') n = 0;
+      var none = !n;
       return modal(ctx, { title: 'Graduate ' + list.length + (list.length === 1 ? ' member' : ' members'), cls: 'wide tall', body: gbody, foot: foot(ctx, greenBtn('Graduate ' + n + (n === 1 ? ' member' : ' members'), 'rsx:members:overlay,sel:,:Graduated ' + n + (n === 1 ? ' member.' : ' members.'), { disabled: none })) });
     }
     if (ov === 'restore') return modal(ctx, { title: 'Restore Omar Haddad?', body: '<p>They can sign in again. Their old positions, sign-ups and tasks don’t come back.</p>', foot: foot(ctx, greenBtn('Restore', 'rsx:members:overlay::Restored. Omar Haddad can sign in again.')) });
@@ -1059,9 +1071,8 @@
     var addBtn = st.stageAdded ? '' : '<div class="menu-anchor" style="position:relative;display:inline-block;margin-top:8px">' + U.btn('Add an account type', { icon: 'plus', size: sz, act: 'rs:ch-types:stageMenu:' + (st.stageMenu ? 'false' : 'true') }) +
       (st.stageMenu ? '<div class="popover menu open-in" role="menu"><a href="#" class="menu-item" role="menuitem" data-act="rsm:ch-types:stageAdded=true|stageMenu=false">Associate</a><a href="#" class="menu-item" role="menuitem" data-act="rsm:ch-types:stageAdded=true|stageMenu=false">Honorary</a></div>' : '') + '</div>';
     // Graduation order (was "Membership stages"; Kingsley, 2026-12-08): the order "Graduate members" moves people along.
-    return '<div class="form-section"><h2 class="t-section">Graduation order</h2><p class="f-hint" style="margin-top:8px">The order Graduate members moves people along, like Potential New Member to Active to Alumni. The officer table sorts statuses in this order.</p>' +
-      '<div class="mb-stage-box" style="margin-top:12px">' + U.box({ title: 'Graduation order', counter: order.length, body: rows }) + '</div>' + addBtn +
-      U.field({ label: 'Graduating makes members', hint: 'The status members get when you graduate them. Usually the last in the order.', inp: { value: 'Alumni', select: true } }) + '</div>';
+    return '<div class="form-section"><h2 class="t-section">Graduation order</h2><p class="f-hint" style="margin-top:8px">The order Graduate members moves people along, like Potential New Member to Active to Alumni.</p>' +
+      '<div class="mb-stage-box" style="margin-top:12px">' + U.box({ title: 'Graduation order', counter: order.length, body: rows }) + '</div>' + addBtn + '</div>';
   }
   window.MB = { stagesSection: stagesSection, saveBar: saveBar };
 
