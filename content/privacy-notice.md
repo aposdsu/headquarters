@@ -187,6 +187,7 @@ HQ may also share information if the law requires it.
 - Your profile stays in HQ after you become an alum, until you ask for your account to be deleted.
 - Your chapter record stays as part of the chapter's history. [When your account is deleted](#when-your-account-is-deleted) says which parts are kept after that.
 - Files uploaded for tasks, check-in photos, saved calendar busy times and recordings are deleted at the times given above.
+- HQ's own records of the email addresses it sent to are deleted after 12 months. The emails themselves stay in the chapter account that sends them.
 - Nightly backups are deleted after 30 days, so anything deleted from HQ is gone from every backup within 30 days.
 
 ## Your choices
@@ -206,19 +207,26 @@ HQ removes:
 - your contact and profile details, your photo and your APOonline ID
 - your password and your connections to Google
 - your answers to task forms, and the files you sent with them
-- notes officers wrote about you
-- your notifications and settings
-- your carpool details
+- notes you wrote when you signed up for an event or sent your attendance, and notes officers wrote about you
+- your notifications, settings and private reports
+- your seats in other people's cars and, if you drove, where and when you left from
 - your email address in HQ's records of the emails it sent
 
-You also come off the sign-up and waiting lists of upcoming events, and out of any position you hold this term or later.
+You also come off the sign-up and waiting lists of upcoming events, and out of any position or role you have this term or later.
+
+If you had an APOonline ID, HQ keeps a scrambled code made from it, only so a later import doesn't add you again.
 
 HQ keeps these as part of the chapter's history, with your name:
 
-- **Taking part:** past events you signed up for or went to, events you ran, the credit you earned, your account type for each term, and the positions you held in past terms. Your bigs and littles stay linked in the family tree, which shows you as "Former member".
+- **Taking part:** past events you signed up for, went to or drove to, events you ran, the credit you earned, any requirement an officer adjusted for you, your account type for each term, and the positions and roles you had in past terms.
 - **Money:** your dues, fees, payments and store orders.
 - **What you did or shared for the chapter:** files and photos you added to events, shared files, events you suggested, tasks you finished, and your work as an officer, such as posting announcements or approving forms.
 - **Records officers see:** the list of removed members, and the record of changes.
+
+HQ keeps these too, but shows "Former member" instead of your name:
+
+- your place in the family tree, linked to your bigs and littles
+- reports you shared
 
 Some copies last longer:
 
