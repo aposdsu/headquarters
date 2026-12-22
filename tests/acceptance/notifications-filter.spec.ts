@@ -18,6 +18,7 @@ import {
   noteMany,
   openFilter,
   openNotifications,
+  openSeededToday,
   pickDate,
   readStates,
   row,
@@ -177,10 +178,7 @@ test("Confirm choosing a kind narrows the list, the Filter button counts the fil
   context,
   page,
 }) => {
-  const m = await makeMember();
-  await seed(m);
-  await signIn(context, m.email);
-  await openNotifications(page);
+  await openSeededToday(context, page, seed);
 
   await openFilter(page);
   await kindBox(page, "Tasks").check();
@@ -247,10 +245,7 @@ test("Confirm From and To dates narrow the list to those days", async ({
   context,
   page,
 }) => {
-  const m = await makeMember();
-  await seed(m);
-  await signIn(context, m.email);
-  await openNotifications(page);
+  await openSeededToday(context, page, seed);
 
   await openFilter(page);
   await pickDate(page, "From", new Date());

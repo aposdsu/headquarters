@@ -81,7 +81,11 @@ async function service(t: string) {
   return r.data.id;
 }
 
-/** An event that ended `endedDaysAgo` days ago (a negative number is still to come). */
+/**
+ * An event that ended `endedDaysAgo` days ago (a negative number is still to
+ * come). `endedAt` is its last moment, a millisecond before the end as saved,
+ * to the minute, so an end at midnight counts as the day before.
+ */
 async function makeEvent(input: {
   title: string;
   endedDaysAgo: number;
@@ -109,7 +113,8 @@ async function makeEvent(input: {
   for (const memberId of input.chairIds ?? []) {
     await getDb().insert(eventChairs).values({ eventId: id, memberId });
   }
-  return { id, title: input.title, endedAt: new Date(ends), timeZone };
+  const endedAt = new Date(fromWallClock(wall(ends), timeZone).getTime() - 1);
+  return { id, title: input.title, endedAt, timeZone };
 }
 
 /** Writes the closed state the queue reads. */

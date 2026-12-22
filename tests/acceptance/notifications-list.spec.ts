@@ -16,6 +16,7 @@ import {
   note,
   noteMany,
   openNotifications,
+  openSeededToday,
   paintedBackground,
   readStates,
   row,
@@ -47,23 +48,24 @@ test("Confirm all of the member's notifications show newest first under Today, Y
   context,
   page,
 }, info) => {
-  const m = await makeMember();
-  const recent = twoHoursAgoIsToday();
-  await note(m, {
-    text: "Today one.",
-    ...(recent ? { ago: 2 * 60 * 60_000 } : { createdAt: earlierToday(1) }),
+  let recent = false;
+  let forty = new Date();
+  await openSeededToday(context, page, async (m) => {
+    recent = twoHoursAgoIsToday();
+    await note(m, {
+      text: "Today one.",
+      ...(recent ? { ago: 2 * 60 * 60_000 } : { createdAt: earlierToday(1) }),
+    });
+    await note(m, { text: "Yesterday one.", createdAt: middayAgo(1) });
+    await note(m, { text: "Two days one.", createdAt: middayAgo(2) });
+    forty = middayAgo(40);
+    await note(m, { text: "Forty days one.", createdAt: forty });
+    await note(m, { text: "Eleven months one.", createdAt: middayAgo(330) });
+    await note(m, {
+      text: "Too old one.",
+      createdAt: new Date(Date.now() - 400 * DAY),
+    });
   });
-  await note(m, { text: "Yesterday one.", createdAt: middayAgo(1) });
-  await note(m, { text: "Two days one.", createdAt: middayAgo(2) });
-  const forty = middayAgo(40);
-  await note(m, { text: "Forty days one.", createdAt: forty });
-  await note(m, { text: "Eleven months one.", createdAt: middayAgo(330) });
-  await note(m, {
-    text: "Too old one.",
-    createdAt: new Date(Date.now() - 400 * DAY),
-  });
-  await signIn(context, m.email);
-  await openNotifications(page);
 
   const heading = (name: string) => main(page).getByText(name, { exact: true });
   await expect(heading("Today")).toBeVisible();
