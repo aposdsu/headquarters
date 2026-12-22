@@ -48,6 +48,7 @@ import { saveStarForEveryone } from "./file-star";
 import { Rows, Table, Tiles, type ViewProps } from "./file-views";
 import { MoveDialog, moveTo, placesFor } from "./move-dialog";
 import { useNewVersion } from "./new-version";
+import { useStarFocus } from "./use-star-focus";
 
 // One folder of the shared files, or the top level, the same for everyone;
 // Manage shared files draws it too, with the "…" menu on each file and folder
@@ -296,6 +297,9 @@ export function FilesList({
     );
     (row?.querySelector<HTMLElement>("a, button") ?? row)?.focus();
   }, [visible.length]);
+  const starredBox = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const starFocus = useStarFocus(starredBox, list, heading);
   function showMore() {
     focusRow.current = visible.length;
     go({ show: Math.min(address.show + PHONE_STEP, PHONE_MOST) });
@@ -427,6 +431,8 @@ export function FilesList({
 
       {starred.length > 0 && (
         <section
+          ref={starredBox}
+          {...starFocus}
           aria-labelledby="starred-title"
           className={cn(box, "mt-4 lg:mb-6")}
         >
@@ -457,7 +463,9 @@ export function FilesList({
         <section aria-labelledby="files-title" className={box}>
           <div className="flex items-center justify-between gap-2 border-b border-border-default px-4 py-3">
             <h2
+              ref={heading}
               id="files-title"
+              tabIndex={-1}
               className={cn("flex items-center gap-2", TYPE.sectionTitle)}
             >
               {folder ? "In this folder" : "Files"}
