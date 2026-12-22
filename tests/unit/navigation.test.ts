@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const pageShow = (persisted: boolean) =>
+  Object.assign(new Event("pageshow"), { persisted });
+
 describe("mayCorrectAddress", () => {
   let location: URL;
   let nav: typeof import("@/lib/navigation");
@@ -47,5 +50,29 @@ describe("mayCorrectAddress", () => {
     at("/");
     nav.navigationStarted("/");
     expect(nav.mayCorrectAddress("/events?view=month")).toBe(false);
+  });
+
+  it("does again once the browser restores the page, which then tries", () => {
+    vi.useFakeTimers();
+    at("/events");
+    const page = Object.assign(new EventTarget(), { location });
+    vi.stubGlobal("window", page);
+    nav.navigationStarted("/announcements");
+    const correct = vi.fn(() => nav.mayCorrectAddress("/events?view=month"));
+    const stop = nav.onRestored(correct);
+
+    page.dispatchEvent(pageShow(false));
+    vi.runAllTimers();
+    expect(correct).not.toHaveBeenCalled();
+
+    page.dispatchEvent(pageShow(true));
+    vi.runAllTimers();
+    expect(correct).toHaveReturnedWith(true);
+
+    stop();
+    page.dispatchEvent(pageShow(true));
+    vi.runAllTimers();
+    expect(correct).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });

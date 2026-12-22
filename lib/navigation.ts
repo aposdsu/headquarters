@@ -9,6 +9,23 @@ export function navigationStarted(url: string) {
 }
 
 /**
+ * Runs `correct` when the browser brings back a whole document it had put
+ * away, as Back can after a full page load. Nothing on the page starts again
+ * then, so an address left alone on the way out has to be corrected here.
+ */
+export function onRestored(correct: () => void): () => void {
+  const restored = (event: PageTransitionEvent) => {
+    if (!event.persisted) return;
+    started = null;
+    // Next.js puts its own state back on this event, dropping any move made
+    // before it has.
+    setTimeout(correct);
+  };
+  window.addEventListener("pageshow", restored);
+  return () => window.removeEventListener("pageshow", restored);
+}
+
+/**
  * Whether a page may change its own address to this one without the member
  * asking, as it opens. The router keeps only the latest move, so if they're
  * already on their way to another page, the change would bring them back.
