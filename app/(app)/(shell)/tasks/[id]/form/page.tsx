@@ -50,7 +50,13 @@ export default async function TaskFormPage({
       }
     >
       <NeedsJavaScript />
-      <FormEditor taskId={id} form={form} answered={answered} />
+      <FormEditor
+        // Starts again from what's saved when that changes.
+        key={JSON.stringify(form)}
+        taskId={id}
+        form={form}
+        answered={answered}
+      />
     </Page>
   );
 }

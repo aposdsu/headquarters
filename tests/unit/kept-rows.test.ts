@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeRows } from "@/lib/kept-rows";
+import { keySaved, mergeRows } from "@/lib/kept-rows";
 
 type Row = { key: string; id?: string; name: string; price: string };
 const saved = (name: string, price = "1"): Row => ({
@@ -15,6 +15,13 @@ const added = (key: string, name: string, price = "1"): Row => ({
 });
 const merge = (rows: Row[], before: Row[], now: Row[]) =>
   mergeRows({ rows, saved: before }, now, (r) => r.name.toLowerCase());
+
+type Named = { key: string; name: string; price: string };
+const nameOf = (r: { name: string }) => r.name.toLowerCase();
+const byName = (rows: { name: string; price: string }[]) =>
+  keySaved(rows, nameOf);
+const mergeNamed = (rows: Named[], before: Named[], now: Named[]) =>
+  mergeRows({ rows, saved: before }, now, nameOf);
 
 describe("mergeRows", () => {
   const S = saved("S");
@@ -65,5 +72,35 @@ describe("mergeRows", () => {
     const L = added("new", "L");
     const once = merge([S, L], [S], [S, saved("L")]);
     expect(merge([S, L], [S], [S, saved("L")])).toEqual(once);
+  });
+
+  it("matches a renamed row to the one it was saved as, so it isn't there twice", () => {
+    const [A] = byName([{ name: "A", price: "2" }]);
+    const now = byName([{ name: "B", price: "2" }]);
+    expect(mergeNamed([{ ...A!, name: "B" }], [A!], now)).toEqual(now);
+  });
+
+  it("doesn't repeat a name someone else added while the old one is still there", () => {
+    const [A] = byName([{ name: "A", price: "2" }]);
+    const now = byName([
+      { name: "A", price: "2" },
+      { name: "B", price: "2" },
+    ]);
+    const merged = mergeNamed([{ ...A!, name: "B" }], [A!], now);
+    expect(merged.map((r) => r.name)).toEqual(["B"]);
+  });
+
+  it("puts back only the fields the member changed in a row", () => {
+    const renamed = { ...M, name: "Medium" };
+    const dearer = { ...M, price: "15" };
+    expect(merge([renamed], [M], [dearer])).toEqual([
+      { ...dearer, name: "Medium" },
+    ]);
+  });
+
+  it("puts back only the changed fields when the renamed row was saved since", () => {
+    const [A] = byName([{ name: "A", price: "2" }]);
+    const now = byName([{ name: "B", price: "3" }]);
+    expect(mergeNamed([{ ...A!, name: "B" }], [A!], now)).toEqual(now);
   });
 });

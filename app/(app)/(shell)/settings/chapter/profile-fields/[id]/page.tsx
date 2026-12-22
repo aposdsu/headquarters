@@ -10,5 +10,13 @@ export default async function ProfileFieldPage({
   const page = await loadFieldsPage();
   if (!page) return <NoPermission />;
   const { id } = await params;
-  return <FieldForm editing={findRow(page.rows, id)} choices={page.choices} />;
+  const editing = findRow(page.rows, id);
+  // Starts again from what's saved when that changes.
+  return (
+    <FieldForm
+      key={JSON.stringify(editing)}
+      editing={editing}
+      choices={page.choices}
+    />
+  );
 }

@@ -86,8 +86,15 @@ export function ItemForm({ saved }: { saved: SavedItem | null }) {
   // The page is kept for when the member comes back, so after an item is
   // created an empty form, with a new key, waits for the next one.
   const [round, setRound] = useState(0);
+  // An item's form starts again from what's saved when that changes. The
+  // photo's address differs on every visit.
+  const values = JSON.stringify({ ...saved, photoUrl: null });
   return (
-    <Form key={round} saved={saved} created={() => setRound((r) => r + 1)} />
+    <Form
+      key={`${round} ${values}`}
+      saved={saved}
+      created={() => setRound((r) => r + 1)}
+    />
   );
 }
 
