@@ -20,6 +20,7 @@ import {
   mayJoinEvent,
   signUpWindow,
   type EventDetail,
+  NOT_ON_CALENDAR,
 } from "../events.ts";
 import { queueMemberCopy } from "../google/member-copies.ts";
 import { loadMemberNames } from "../members/name.ts";
@@ -73,6 +74,7 @@ async function forChangingList(tx: Database, actor: Actor, eventId: string) {
   if (event.cancelled) throw new InvalidInput("", "This event was cancelled.");
   // Closing settles who came and their credit, so the list stays as it was.
   if (event.closedAt) throw new InvalidInput("", "This event is closed.");
+  if (event.suggestion) throw new InvalidInput("", NOT_ON_CALENDAR);
   return event;
 }
 
