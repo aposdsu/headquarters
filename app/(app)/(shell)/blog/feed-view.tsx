@@ -84,8 +84,9 @@ export function FeedView({
     const follow = (e: MouseEvent) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const link = (e.target as Element).closest("a[href]");
-      // These stay on the page or open another tab.
-      if (!link || link.matches("[href^='#'], [target='_blank']")) return;
+      // These stay on the page, open the menu or open another tab.
+      const stays = "[href^='#'], [role='button'], [target='_blank']";
+      if (!link || link.matches(stays)) return;
       window.clearTimeout(waiting.current);
     };
     document.addEventListener("click", follow, true);
