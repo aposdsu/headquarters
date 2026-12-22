@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
 import { members, profileAnswers } from "./db/schema.ts";
-import { forcedSwitches, switchState } from "./features/check.ts";
+import { forcedSwitch, switchState } from "./features/check.ts";
 import {
   ALWAYS_ASKED,
   birthdayValue,
@@ -25,7 +25,10 @@ export const stepPath = (step: number) => `/welcome/${STEPS[step - 1]}`;
  * isn't one of them yet and only someone it reaches could have invited them.
  */
 export async function invitationsOpen(db: Database): Promise<boolean> {
-  return forcedSwitches() ?? (await switchState(db, "invitations")) !== "off";
+  return (
+    forcedSwitch("invitations") ??
+    (await switchState(db, "invitations")) !== "off"
+  );
 }
 
 /**

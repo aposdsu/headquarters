@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
@@ -27,6 +28,8 @@ import { DownloadWhosDone, WhosDoneFilter } from "./whos-done-filter";
 
 // Who's done: the officers' table of everyone a task is for, for people with
 // "Create tasks"; with "Download CSVs" too, it downloads what the table shows.
+// A form task's table is also for people with "Approve form answers", who open
+// each member's answers from it. Its approver downloads those answers too.
 export const instant = false;
 
 export default async function WhosDonePage({
@@ -35,27 +38,33 @@ export default async function WhosDonePage({
   await requireFeature("tasks");
   const { id } = await params;
   const access = await getRequestAccess();
-  if (!access || !can(access, "create-tasks")) {
-    return (
-      <Page title="Who's done" width="list">
-        <NoPermission />
-      </Page>
-    );
-  }
+  const manages = Boolean(access && can(access, "create-tasks"));
+  const approves = Boolean(access && can(access, "approve-form-answers"));
+  const refused = (
+    <Page title="Who's done" width="list">
+      <NoPermission />
+    </Page>
+  );
+  if (!access || (!manages && !approves)) return refused;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = getDb();
   const task = await getTask(db, id);
   // A hand-over task shows who has ticked it on its own page.
   if (!task || task.how === "transition") notFound();
+  const reviews =
+    approves && task.how === "form" && (await isOn(db, "form-builder", access));
+  if (!manages && !reviews) return refused;
   const [rows, words, today, { timeZone }] = await Promise.all([
     whosDone(db, task),
     loadAudience(db, task.id).then((a) => audienceWords(db, a)),
     taskToday(db),
     getChapterSettings(db),
   ]);
-  const canDownload = can(access, "download-csvs");
+  const canDownload =
+    can(access, "download-csvs") ||
+    (reviews && task.approverMemberId === access.memberId);
   // The dues task follows the term's dues, so it has no edit form.
-  const canEdit = task.how !== "dues";
+  const canEdit = manages && task.how !== "dues";
   return (
     <WhosDoneFilter>
       <Page
@@ -71,7 +80,9 @@ export default async function WhosDonePage({
         actions={
           (canDownload || canEdit) && (
             <>
-              {canDownload && <DownloadWhosDone taskId={task.id} />}
+              {canDownload && (
+                <DownloadWhosDone taskId={task.id} withAnswers={reviews} />
+              )}
               {canEdit && (
                 <Link
                   href={`/tasks/${task.id}/edit`}
@@ -101,6 +112,10 @@ export default async function WhosDonePage({
               ? formatChapterTime(r.doneAt, timeZone, "MMM d")
               : null,
             state: r.state,
+            href:
+              reviews && r.sent
+                ? `/tasks/${task.id}/members/${r.member.id}`
+                : null,
           }))}
         />
       </Page>
