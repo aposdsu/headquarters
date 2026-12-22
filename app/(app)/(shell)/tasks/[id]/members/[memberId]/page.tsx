@@ -55,6 +55,14 @@ export default async function SubmissionPage({
   ]);
   const label = ANSWERS_LABEL[sent.state];
   const target = { taskId: task.id, memberId: sent.memberId };
+  const reopen = sent.state === "approved" &&
+    today <= task.termEndsOn && {
+      ...target,
+      name: sent.name,
+      fileDeleted: Object.values(sent.files).some(
+        (f) => f.deleteReason === UPLOAD_DELETED.approved,
+      ),
+    };
   return (
     <Page title={sent.name} width="list" backLabel={task.title}>
       <NeedsJavaScript />
@@ -91,13 +99,16 @@ export default async function SubmissionPage({
           </>
         }
         side={
-          sent.state === "submitted" && (
-            <Decide
-              {...target}
-              name={sent.name}
-              submittedAt={sent.submittedAt.toISOString()}
-            />
-          )
+          <>
+            {sent.state === "submitted" && (
+              <Decide
+                {...target}
+                name={sent.name}
+                submittedAt={sent.submittedAt.toISOString()}
+              />
+            )}
+            {reopen && <Reopen {...reopen} className="w-full max-md:hidden" />}
+          </>
         }
         main={
           <AnswersBox
@@ -109,18 +120,8 @@ export default async function SubmissionPage({
             files={{ taskId: task.id, info: sent.files, timeZone }}
           />
         }
-        remove={
-          sent.state === "approved" &&
-          today <= task.termEndsOn && (
-            <Reopen
-              {...target}
-              name={sent.name}
-              fileDeleted={Object.values(sent.files).some(
-                (f) => f.deleteReason === UPLOAD_DELETED.approved,
-              )}
-            />
-          )
-        }
+        // On phones it comes after the answers instead of before them.
+        remove={reopen && <Reopen {...reopen} className="md:hidden" />}
       />
     </Page>
   );

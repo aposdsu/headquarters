@@ -469,6 +469,8 @@ export function FormEditor({
         {removed && (
           <DialogContent
             title="Save this form?"
+            description="Answers members sent to these questions are removed, approved ones included. This can't be undone."
+            bodyClassName="*:first:mt-0"
             footer={
               <>
                 <DialogClose asChild>
@@ -484,10 +486,6 @@ export function FormEditor({
               </>
             }
           >
-            <p>
-              Answers members sent to these questions are removed, approved ones
-              included. This can&apos;t be undone.
-            </p>
             <Affected
               rows={removed.map((q) => ({
                 key: q.id,

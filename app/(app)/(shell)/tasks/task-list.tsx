@@ -214,7 +214,9 @@ export function TaskRow({
   const body = (
     <>
       <span className="col-start-1 row-start-1 min-w-0">
-        <span className={cn("block", TYPE.itemTitle)}>{task.title}</span>
+        <span className={cn("block wrap-anywhere", TYPE.itemTitle)}>
+          {task.title}
+        </span>
         <span className={cn("block text-fg-muted", TYPE.small)}>
           {task.meta}
         </span>

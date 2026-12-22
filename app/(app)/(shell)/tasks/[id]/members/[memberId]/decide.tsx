@@ -176,11 +176,13 @@ export function Decide({
 export function Reopen({
   name,
   fileDeleted,
+  className,
   ...target
 }: Target & {
   name: string;
   /** Approving them deleted a file they sent. */
   fileDeleted: boolean;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -194,13 +196,28 @@ export function Reopen({
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>
+      <Button onClick={() => setOpen(true)} className={className}>
         <RotateCcw aria-hidden />
         Reopen…
       </Button>
       <Dialog open={open} onOpenChange={(o) => !busy && setOpen(o)}>
         <DialogContent
           title={`Reopen ${name}'s answers?`}
+          description={
+            <>
+              <span className="block">
+                They go back to waiting for approval, and the task is no longer
+                done. {name} is told.
+              </span>
+              {fileDeleted && (
+                <span className="mt-3 block">
+                  The file they sent was deleted when it was approved, and it
+                  doesn&apos;t come back. If you need it again, send the answers
+                  back after you reopen them.
+                </span>
+              )}
+            </>
+          }
           footer={
             <>
               <DialogClose asChild>
@@ -215,19 +232,7 @@ export function Reopen({
               </Button>
             </>
           }
-        >
-          <p>
-            They go back to waiting for approval, and the task is no longer
-            done. {name} is told.
-          </p>
-          {fileDeleted && (
-            <p className="mt-3">
-              The file they sent was deleted when it was approved, and it
-              doesn&apos;t come back. If you need it again, send the answers
-              back after you reopen them.
-            </p>
-          )}
-        </DialogContent>
+        />
       </Dialog>
     </>
   );

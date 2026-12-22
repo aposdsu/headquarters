@@ -20,7 +20,7 @@ import { discardUpload, finishUpload, startUpload } from "../../actions";
 // stays in HQ until the answers are sent without it, so Cancel keeps it.
 
 const ACCEPT = "image/png,image/jpeg,application/pdf";
-const FAILED = "Upload failed.";
+const FAILED = "Couldn't upload.";
 
 /** A file in the form, with what its row says while the page is open. */
 export type HeldFile = FileAnswer & {

@@ -397,6 +397,20 @@ export function TaskForm({
         {change && (
           <DialogContent
             title="Save who it's for?"
+            description={
+              <>
+                {[
+                  change.gain.length > 0 &&
+                    `${plural(change.gain.length, "member")} ${change.gain.length === 1 ? "gets" : "get"} this task`,
+                  change.lose.length > 0 &&
+                    `${change.lose.length} ${change.lose.length === 1 ? "loses" : "lose"} it`,
+                ]
+                  .filter(Boolean)
+                  .join(" and ")}
+                .
+              </>
+            }
+            bodyClassName="*:first:mt-0"
             footer={
               <>
                 <DialogClose asChild>
@@ -416,17 +430,6 @@ export function TaskForm({
               </>
             }
           >
-            <p>
-              {[
-                change.gain.length > 0 &&
-                  `${plural(change.gain.length, "member")} ${change.gain.length === 1 ? "gets" : "get"} this task`,
-                change.lose.length > 0 &&
-                  `${change.lose.length} ${change.lose.length === 1 ? "loses" : "lose"} it`,
-              ]
-                .filter(Boolean)
-                .join(" and ")}
-              .
-            </p>
             <Affected
               rows={[
                 ...(change.gain.length
@@ -457,6 +460,11 @@ export function TaskForm({
         {change && (
           <DialogContent
             title="Make this task a form?"
+            description={
+              change.ticks === 1
+                ? "1 member has ticked it off. Their tick is removed, and they fill in the form instead. Changing it back later doesn't bring the tick back."
+                : `${change.ticks} members have ticked it off. Their ticks are removed, and they fill in the form instead. Changing it back later doesn't bring the ticks back.`
+            }
             footer={
               <>
                 <DialogClose asChild>
@@ -472,13 +480,7 @@ export function TaskForm({
                 </Button>
               </>
             }
-          >
-            <p>
-              {change.ticks === 1
-                ? "1 member has ticked it off. Their tick is removed, and they fill in the form instead. Changing it back later doesn't bring the tick back."
-                : `${change.ticks} members have ticked it off. Their ticks are removed, and they fill in the form instead. Changing it back later doesn't bring the ticks back.`}
-            </p>
-          </DialogContent>
+          />
         )}
       </Dialog>
     </>
