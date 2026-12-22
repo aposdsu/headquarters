@@ -1502,7 +1502,9 @@ function MonthView({
   const shownWeek = today.startsWith(month)
     ? Math.floor(days.indexOf(today) / 7)
     : 0;
-  useLayoutEffect(() => {
+  // Not a layout effect: the calendar's height is set in its parent's, which
+  // runs after this component's, and until then there's nothing to scroll.
+  useEffect(() => {
     const el = grid.current;
     if (!el) return;
     el.scrollTop = 0;
@@ -1512,7 +1514,7 @@ function MonthView({
       0,
       week.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
     );
-  }, [month, shownWeek]);
+  }, [month, shownWeek, phone]);
   return (
     <div
       role="grid"
