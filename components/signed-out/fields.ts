@@ -1,5 +1,10 @@
 import { flushSync } from "react-dom";
-import { hash, isSecretField, type KeptForm } from "@/lib/kept-forms";
+import {
+  hash,
+  isSecretField,
+  type KeptField,
+  type KeptForm,
+} from "@/lib/kept-forms";
 
 // Reads what's typed in the page's forms and types it back, whichever form it
 // is. Text fields, checkboxes, radio groups and switches are read and set on
@@ -213,6 +218,9 @@ function placedId(scope: HTMLElement): string {
 type Start = { values: Map<string, unknown>; opened: string };
 const starts = new WeakMap<HTMLElement, Start>();
 
+/** Kept fields a restored form doesn't show yet, such as a link's name before the link is checked. */
+const late = new WeakMap<HTMLElement, KeptField[]>();
+
 /** The last form sent, which may leave the page for an "Are you sure?" step. */
 let sent: {
   scope: HTMLElement;
@@ -256,7 +264,8 @@ function changesIn(scope: HTMLElement): KeptForm | null {
     .filter(
       ({ name, value }) =>
         start.values.has(name) && !same(start.values.get(name), value),
-    );
+    )
+    .concat(late.get(scope) ?? []);
   if (fields.length === 0) return null;
   return {
     id: placedId(scope),
@@ -319,5 +328,27 @@ export function restoreForm(form: KeptForm): HTMLElement | null {
     }
     if (settled) break;
   }
+  const shown = new Set(fieldsIn(scope).map((f) => f.name));
+  late.set(
+    scope,
+    form.fields.filter((f) => !shown.has(f.name)),
+  );
   return scope;
+}
+
+/** Types back what a restored form had in fields that have appeared since. */
+export function restoreLate(scope: HTMLElement) {
+  const waiting = late.get(scope);
+  if (!waiting?.length) return;
+  for (const { name, value } of waiting) {
+    const field = fieldsIn(scope).find((f) => f.name === name);
+    if (!field) continue;
+    late.set(
+      scope,
+      late.get(scope)!.filter((f) => f.name !== name),
+    );
+    // What it opened with, so what's typed back counts as a change.
+    noteStart(scope);
+    if (!same(field.get(), value)) flushSync(() => field.set(value));
+  }
 }

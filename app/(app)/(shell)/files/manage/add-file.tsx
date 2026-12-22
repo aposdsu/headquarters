@@ -31,6 +31,7 @@ import { FileUploadField } from "@/components/ui/file-upload-field";
 import { Flash } from "@/components/ui/flash";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
+import { isSignedOut, reportAnswer } from "@/lib/signed-out";
 import { cn, within15s } from "@/lib/utils";
 import type { LinkCheck } from "@/server/shared-files/check";
 import { KIND_WORDS } from "@/server/shared-files/kinds";
@@ -221,6 +222,10 @@ function AddFileDialog({
         show({ state: "done", result: found });
       } else if (result.error === "invalid-input") {
         show({ state: "done", result: { status: "not-a-link" } });
+      } else if (isSignedOut(result)) {
+        // Unchecked again, so leaving the field checks it once they're back.
+        checked.current = "";
+        show({ state: "idle" });
       } else {
         show({ state: "cant" });
       }
@@ -279,11 +284,12 @@ function AddFileDialog({
     try {
       const result = await within15s(
         turnOnSharing({ url: link, accessToken: token }),
+        { read: true },
       );
       if (result.ok) {
         if (result.data.status === "passed") setName(result.data.file.title);
         setShown({ state: "done", result: result.data });
-      } else {
+      } else if (!isSignedOut(result)) {
         setShown({ state: "cant" });
       }
     } catch {
@@ -303,9 +309,12 @@ function AddFileDialog({
     if (!driveFileId) return;
     const result = await within15s(
       finishUpload({ driveFileId, name, folderId }),
+      // Google can be out of reach, and then nothing is saved yet.
+      { read: true },
     );
     if (result.ok) {
       if (result.data.status !== "added") return fail(result.data.status);
+      reportAnswer(result);
       keep();
       added();
     } else if (result.error === "invalid-input" && result.fieldErrors.name) {
@@ -315,7 +324,7 @@ function AddFileDialog({
       result.error === "not-found"
     ) {
       toast.error(FAILED);
-    } else {
+    } else if (!isSignedOut(result)) {
       setShown({ state: "cant" });
     }
   }
@@ -348,7 +357,7 @@ function AddFileDialog({
       } else if (result.error === "invalid-input") {
         if (result.fieldErrors.name) setNameError(result.fieldErrors.name[0]);
         else await runCheck(link, token);
-      } else {
+      } else if (!isSignedOut(result)) {
         setShown({ state: "cant" });
       }
     } catch {
@@ -473,7 +482,6 @@ function AddFileDialog({
           {!cant && side === "upload" && upload.state === "empty" && (
             <FileUploadField
               id="add-file-upload"
-              // Placeholder copy, not yet worded by the designer.
               label="File"
               hint="PDFs, images, and Word, Excel and PowerPoint files, up to 50 MB."
               accept={UPLOAD_ACCEPT}

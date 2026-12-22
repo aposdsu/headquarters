@@ -14,6 +14,7 @@ import {
   noteSent,
   noteStart,
   restoreForm,
+  restoreLate,
   scopeOf,
 } from "./fields";
 
@@ -132,6 +133,7 @@ function useRestoredForms(owner: string) {
     const restore = () => {
       // A form that's gone was closed or left.
       restored = restored.filter((scope) => scope.isConnected);
+      restored.forEach(restoreLate);
       waiting = waiting.filter((form) => {
         const scope = restoreForm(form);
         if (scope) restored.push(scope);
