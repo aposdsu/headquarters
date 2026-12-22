@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { StepIndicator } from "@/components/ui/step-indicator";
 import { getDb } from "@/server/db";
 import {
+  contactSeenBy,
   invitationsOpen,
   loadOnboarding,
   stepPath,
@@ -52,7 +53,11 @@ export default async function OnboardingStepPage({
       {step === "about" ? (
         <AboutForm member={member} />
       ) : step === "contact" ? (
-        <ContactForm member={member} last={steps === 2} />
+        <ContactForm
+          member={member}
+          whoSees={await contactSeenBy(db)}
+          last={steps === 2}
+        />
       ) : (
         <DetailsForm
           fields={fields.map((f) => ({

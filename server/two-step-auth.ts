@@ -202,7 +202,8 @@ function isFresh(ctx: HookContext, createdAt: Date) {
   return now().getTime() - new Date(createdAt).getTime() < freshAge * 1000;
 }
 
-const changeKey = (accountId: string) => `two-step-change-${accountId}`;
+/** The waiting change of an account's authenticator app. */
+export const changeKey = (accountId: string) => `two-step-change-${accountId}`;
 /** Wrong codes allowed for one new authenticator app before starting again. */
 const CHANGE_TRIES = 5;
 

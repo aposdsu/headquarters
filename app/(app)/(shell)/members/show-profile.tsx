@@ -15,6 +15,7 @@ import { accounts, signInMethods, members } from "@/server/db/schema";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getPendingEmailChange, hasGoogleSignIn } from "@/server/email-change";
+import { twoStepResetOffer } from "@/server/two-step";
 import { and, eq } from "drizzle-orm";
 import type { SignInEmail } from "./change-sign-in-email";
 import type { ForceResetOffer } from "./member-menu";
@@ -86,6 +87,7 @@ export async function showProfile(memberId: string | null) {
     forceReset = {
       googleOnly: !password,
       signIn: await signInEmail(profile.id),
+      twoStep: await twoStepResetOffer(db, profile.id),
     };
   }
   // Their permissions: your own, or anyone's if you can change them.

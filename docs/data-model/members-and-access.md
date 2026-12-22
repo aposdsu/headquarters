@@ -48,9 +48,9 @@ erDiagram
 
 **`user`** (code: `accounts`): Better Auth's sign-in. Key columns: `email` (unique, case-insensitive), `email_verified`, `two_factor_enabled`, `is_system_admin` (at most one), `record_visits`, `password_reset_forced_at`, `last_signed_in_at`. Relations: `members.account_id` → it; sessions, sign-in methods and two-step cascade from it. Delete: hard-deleted with the member's account (`members.delete-account`).
 
-**`two_factor`** (code: `twoFactors`): Better Auth's two-step secret and backup codes, encrypted by Better Auth. Key: `user_id`, `set_up_at`, lockout counters. Delete: cascades with the account.
+**`two_factor`** (code: `twoFactors`): Better Auth's two-step secret and backup codes, encrypted by Better Auth. Key: `user_id`, `set_up_at`, lockout counters. Delete: cascades with the account; resetting two-step sign-in deletes it.
 
-**`session`** (code: `sessions`): Better Auth's signed-in sessions. Key: `token` (unique), `expires_at`, `user_id`. Delete: signing out; a forced password reset deletes them all.
+**`session`** (code: `sessions`): Better Auth's signed-in sessions. Key: `token` (unique), `expires_at`, `user_id`. Delete: signing out; a forced password reset and a two-step reset delete them all.
 
 **`account`** (code: `signInMethods`): how an account signs in: `provider_id` "credential" holds the password hash; Google holds its tokens. Delete: disconnecting Google sign-in or Google Calendar deletes the Google row.
 
@@ -121,4 +121,4 @@ erDiagram
 - **admins** (`admins.ts`): `admins.add`, `admins.remove` · change-permissions; the same names as system actions for the system admin.
 - **setup** (`setup.ts`, feature `chapter-setup`): `setup.choose-leaders` (with an optional President), `setup.choose-positions` (the Treasurer and President group in Chapter settings), `setup.finish`, and the read `previewPositions` · change-permissions.
 - **family tree** (`family-tree.ts`, feature `family-tree`): `family-tree.set-bigs`, `family-tree.set-littles` · edit-the-family-tree; `families.create`, `families.update`, `families.delete` · manage-families.
-- **sign-in and privacy**: `google-sign-in.disconnect` · any-member (feature `google-sign-in`); `privacy.record-visits` · any-member; `accounts.two-step-settings` (system action).
+- **sign-in and privacy**: `google-sign-in.disconnect` · any-member (feature `google-sign-in`); `privacy.record-visits` · any-member; `accounts.two-step-settings` (system action); `members.reset-two-step` (`two-step.ts`, feature `force-password-reset`) · force-a-password-reset, never an admin's or their own; the same name as a system action for an admin's.

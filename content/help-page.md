@@ -23,7 +23,7 @@ Sign in with the email your invitation went to and your password. If you've conn
 
 Forgot your password? Choose **Forgot password?** on the sign-in page, and HQ emails you a link to set a new one.
 
-If you use two-step sign-in, HQ asks for a code from your authenticator app after your password. HQ may require it, or you can turn it on yourself in **Settings**, under **Account**, when HQ lets members choose. Lost your phone? Choose **Use a backup code** and enter one of the codes you saved when you set it up. Each code works once.
+If you use two-step sign-in, HQ asks for a code from your authenticator app after your password. HQ may require it, or you can turn it on yourself in **Settings**, under **Account**, when HQ lets members choose. Lost your phone? Choose **Use a backup code** and enter one of the codes you saved when you set it up. Each code works once. Lost the codes too? Ask an officer to reset your two-step sign-in.
 
 ## Adding HQ to your home screen {#home-screen}
 

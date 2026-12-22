@@ -9,9 +9,10 @@ import { loadSwitchAdmins } from "@/server/features/switches";
 import { pickerMembers } from "@/server/groups";
 import { whoCanChangePermissions } from "@/server/permissions/last-admin";
 import { listAdmins } from "@/server/roles";
+import { twoStepResetOffer } from "@/server/two-step";
 import { AddAdmin, AdminsBox } from "../../(shell)/permissions/admins";
 import { Page } from "../../_shell/page-frame";
-import { dropAdmin, makeAdmin } from "./actions";
+import { dropAdmin, makeAdmin, resetTwoStep } from "./actions";
 import { SwitchAdmins } from "./switch-admins";
 import { requireSystemPage } from "@/server/system-page-access";
 
@@ -49,6 +50,18 @@ export default async function AdminsPage() {
       loadSwitchAdmins(db),
     ],
   );
+  const canReset = await isOn(db, "force-password-reset", null);
+  const offers = new Map(
+    await Promise.all(
+      admins.map(
+        async (a) =>
+          [
+            a.memberId,
+            canReset ? await twoStepResetOffer(db, a.memberId) : null,
+          ] as const,
+      ),
+    ),
+  );
   const ids = new Set(admins.map((a) => a.memberId));
   const people = everyone.filter((m) => !ids.has(m.id));
   const add = (phone: boolean) => (
@@ -80,6 +93,7 @@ export default async function AdminsPage() {
       <AdminsBox
         variant="system"
         admins={admins.map((a) => ({
+          twoStep: offers.get(a.memberId) ?? undefined,
           memberId: a.memberId,
           name: a.name,
           initials: a.initials,
@@ -87,6 +101,7 @@ export default async function AdminsPage() {
         }))}
         last={can.size === 1 && ids.has([...can][0]) ? [...can][0] : null}
         remove={dropAdmin}
+        resetTwoStep={resetTwoStep}
       />
       <SwitchAdmins
         chosen={switchAdmins}

@@ -15,6 +15,7 @@ import {
   twoFactors,
 } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
+import { memberNameColumns, shownFirstName } from "./members/name.ts";
 import { loadAccess } from "./permissions/check.ts";
 
 // Members' two-step sign-in: the system admin's rules, and what they mean for
@@ -150,6 +151,46 @@ export async function hasAuthenticatorApp(db: Database, accountId: string) {
     .from(twoFactors)
     .where(eq(twoFactors.userId, accountId));
   return row?.verified === true;
+}
+
+export type TwoStepResetOffer = {
+  firstName: string;
+  /** They're an admin, so only the system admin can reset it. */
+  admin: boolean;
+  /** They must set it up again at their next sign-in. */
+  required: boolean;
+  /** Their address, when emails to it bounce. */
+  bouncing: string | null;
+};
+
+/**
+ * What an officer is told before resetting someone's two-step sign-in, or
+ * null when they haven't set it up.
+ */
+export async function twoStepResetOffer(
+  db: Database,
+  memberId: string,
+): Promise<TwoStepResetOffer | null> {
+  const [member] = await db
+    .select({
+      ...memberNameColumns,
+      accountId: accounts.id,
+      email: accounts.email,
+      bouncedAt: members.emailBouncedAt,
+      admin: admins.memberId,
+    })
+    .from(members)
+    .innerJoin(accounts, eq(accounts.id, members.accountId))
+    .leftJoin(admins, eq(admins.memberId, members.id))
+    .where(and(eq(members.id, memberId), eq(accounts.twoFactorEnabled, true)));
+  if (!member) return null;
+  const rule = await twoStepRule(db, member.accountId);
+  return {
+    firstName: shownFirstName(member),
+    admin: member.admin !== null,
+    required: rule?.level === "required",
+    bouncing: member.bouncedAt ? member.email : null,
+  };
 }
 
 /**

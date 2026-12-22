@@ -84,18 +84,24 @@ export function TwoStepSignIn() {
         </Flash>
       )}
       {state.name === "code" && (
-        <CodeStep
-          key={state.mode}
-          mode={state.mode}
-          methods={state.methods}
-          onMode={(mode) => setState({ ...state, mode })}
-          onDone={done}
-          onFlash={setFlash}
-          onExpired={(message) => {
-            setFlash(undefined);
-            setState({ name: "ended", message });
-          }}
-        />
+        <>
+          <CodeStep
+            key={state.mode}
+            mode={state.mode}
+            methods={state.methods}
+            onMode={(mode) => setState({ ...state, mode })}
+            onDone={done}
+            onFlash={setFlash}
+            onExpired={(message) => {
+              setFlash(undefined);
+              setState({ name: "ended", message });
+            }}
+          />
+          <p className={cn("mt-4 text-center text-fg-muted", TYPE.small)}>
+            Lost your phone and your backup codes? Ask an officer to reset your
+            two-step sign-in. If you&apos;re an admin, ask the system admin.
+          </p>
+        </>
       )}
       {state.name === "ended" && (
         <p className={cn("mt-4 text-center", TYPE.small)}>
