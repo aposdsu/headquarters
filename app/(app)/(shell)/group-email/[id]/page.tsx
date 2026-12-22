@@ -21,22 +21,31 @@ import { Fact } from "../parts";
 import { RefreshWhileSending } from "./refresh";
 
 // One group email: who it went to, how far sending has got, the message as
-// written, and who was skipped because their email bounces.
+// written, and who was skipped when it was sent.
 export const instant = false;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** What a skipped member's email is like now. */
+const SKIPPED = {
+  bounces: { variant: "danger", label: "Email bounces" },
+  "no-email": { variant: "default", label: "No email" },
+  works: { variant: "success", label: "Address corrected" },
+} as const;
+
 export default async function GroupEmailDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireFeature("group-email");
   const access = await getRequestAccess();
   // Without the permission an email is as good as not there: its subject
   // and audience aren't the member's to see.
   if (!access || !can(access, "email-a-group")) notFound();
-  const { id } = await params;
+  const [{ id }, { changed }] = await Promise.all([params, searchParams]);
   if (!UUID.test(id)) notFound();
   const db = getDb();
   const [email, { timeZone }] = await Promise.all([
@@ -46,6 +55,7 @@ export default async function GroupEmailDetailPage({
   if (!email) notFound();
 
   const sending = email.sending;
+  const stillBounces = email.skipped.some((m) => m.now === "bounces");
   const left = Math.max(0, email.recipients - email.sent);
   const sentAt = formatChapterTime(
     email.sentAt,
@@ -53,7 +63,8 @@ export default async function GroupEmailDetailPage({
     "EEE, MMM d 'at' h:mm a",
   );
   const heldFrom =
-    email.heldUntil && formatChapterTime(email.heldUntil, timeZone, "h:mm a");
+    email.heldUntil &&
+    formatChapterTime(email.heldUntil, timeZone, "EEE, MMM d 'from' h:mm a");
 
   return (
     <Page
@@ -85,14 +96,20 @@ export default async function GroupEmailDetailPage({
                 <StatusLabel variant="success">Sent</StatusLabel>
               )}
             </span>
+            {changed && (
+              <Flash variant="attention" className="mt-3">
+                <p className="font-semibold">Your first try did go out.</p>
+                <p>What you changed after it wasn&apos;t sent.</p>
+              </Flash>
+            )}
             {sending && heldFrom && (
               <Flash variant="attention" className="mt-3">
                 <p className="font-semibold">
                   Gmail&apos;s daily limit was reached.
                 </p>
                 <p>
-                  HQ sends the other {left} tomorrow from {heldFrom}. Nobody
-                  gets a second copy.
+                  HQ sends the other {left} on {heldFrom}. Nobody gets a second
+                  copy.
                 </p>
               </Flash>
             )}
@@ -175,8 +192,10 @@ export default async function GroupEmailDetailPage({
               <Box title="Skipped" count={email.skipped.length}>
                 <MutedRow>
                   <span className={TYPE.small}>
-                    Their email bounces, so HQ didn&apos;t send to them. Once
-                    their address is corrected, email them yourself.
+                    {email.skipped.some((m) => m.reason === "no-email")
+                      ? "HQ didn't send to these members."
+                      : "Their email bounces, so HQ didn't send to them."}{" "}
+                    Once their address works, email them yourself.
                   </span>
                 </MutedRow>
                 {email.skipped.map((m) => (
@@ -190,17 +209,21 @@ export default async function GroupEmailDetailPage({
                         <span className={cn(TYPE.itemTitle, "min-w-0 flex-1")}>
                           {m.name}
                         </span>
-                        <StatusLabel variant="danger">
-                          Email bounces
+                        <StatusLabel variant={SKIPPED[m.now].variant}>
+                          {SKIPPED[m.now].label}
                         </StatusLabel>
                       </div>
-                      <p className={cn("break-all text-fg-muted", TYPE.small)}>
-                        {m.email}
-                      </p>
+                      {m.email && (
+                        <p
+                          className={cn("break-all text-fg-muted", TYPE.small)}
+                        >
+                          {m.email}
+                        </p>
+                      )}
                     </div>
                   </li>
                 ))}
-                {can(access, "manage-the-roster") && (
+                {can(access, "manage-the-roster") && stillBounces && (
                   <li className="border-t border-border-muted">
                     <Link
                       href="/members/manage"

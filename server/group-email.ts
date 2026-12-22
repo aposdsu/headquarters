@@ -20,6 +20,7 @@ import {
   googleConnections,
   groupEmailAudiences,
   groupEmails,
+  groupEmailSkipped,
   groups,
   members,
   outbox,
@@ -30,7 +31,7 @@ import { isOn } from "./features/check.ts";
 import { filterMembers } from "./members/filter-members.ts";
 import { memberInitials, memberName, shownFirstName } from "./members/name.ts";
 import { filterSchema, listSavedFilters } from "./members/saved-filters.ts";
-import { can, loadAccess, type Access } from "./permissions/check.ts";
+import { can, type Access } from "./permissions/check.ts";
 import { termForToday } from "./terms.ts";
 
 // The email an officer sends to a chosen group: who an audience covers, what
@@ -51,15 +52,30 @@ export const groupAudience = z.object({
 });
 export type GroupAudience = z.input<typeof groupAudience>;
 
-/** A member an audience covers who has an email to send to. */
+/** A member an audience covers. */
 export type Covered = {
   id: string;
   name: string;
   initials: string;
   firstName: string;
-  email: string;
+  email: string | null;
   bounced: boolean;
 };
+
+/** Why a member can't be sent a copy. */
+export type SkipReason = "bounces" | "no-email";
+
+/** Who of those covered gets a copy, and who is left out and why. */
+export function whoGetsIt(covered: Covered[]) {
+  const to: (Covered & { email: string })[] = [];
+  const skipped: (Covered & { reason: SkipReason })[] = [];
+  for (const m of covered) {
+    if (!m.email) skipped.push({ ...m, reason: "no-email" });
+    else if (m.bounced) skipped.push({ ...m, reason: "bounces" });
+    else to.push({ ...m, email: m.email });
+  }
+  return { to, skipped };
+}
 
 async function allowed(db: Database, access: Access) {
   return (
@@ -70,8 +86,7 @@ async function allowed(db: Database, access: Access) {
 /**
  * Everyone the audience covers now, each once, removed members left out. A
  * saved filter is read as the officer's own, as their Membership table shows
- * it; one that isn't theirs covers nobody. Members with no email at all can't
- * be sent anything, so they aren't covered.
+ * it; one that isn't theirs covers nobody.
  */
 export async function coveredMembers(
   db: Database,
@@ -106,20 +121,14 @@ export async function coveredMembers(
       bouncedAt: members.emailBouncedAt,
     })
     .from(members)
-    .where(
-      and(
-        inArray(members.id, [...found]),
-        isNull(members.removedAt),
-        isNotNull(members.email),
-      ),
-    );
+    .where(and(inArray(members.id, [...found]), isNull(members.removedAt)));
   return rows
     .map((r) => ({
       id: r.id,
       name: memberName(r),
       initials: memberInitials(r),
       firstName: shownFirstName(r),
-      email: r.email!,
+      email: r.email,
       bounced: r.bouncedAt !== null,
     }))
     .sort((x, y) => x.name.localeCompare(y.name));
@@ -129,7 +138,8 @@ export type Recipient = { name: string; firstName: string; email: string };
 
 /**
  * How many an audience covers now, who in it won't get a copy because their
- * email bounces, and the first few who will, for the preview.
+ * email bounces or they have none, and the first few who will, for the
+ * preview.
  */
 export async function groupEmailPreview(
   db: Database,
@@ -138,19 +148,23 @@ export async function groupEmailPreview(
 ): Promise<{
   count: number;
   bounced: { memberId: string; name: string }[];
+  noEmail: { memberId: string; name: string }[];
   sample: Recipient[];
 }> {
   if (!(await allowed(db, access)))
-    return { count: 0, bounced: [], sample: [] };
+    return { count: 0, bounced: [], noEmail: [], sample: [] };
   const covered = await coveredMembers(db, access, audience);
+  const { to, skipped } = whoGetsIt(covered);
+  const left = (reason: SkipReason) =>
+    skipped
+      .filter((m) => m.reason === reason)
+      .map((m) => ({ memberId: m.id, name: m.name }));
   return {
     count: covered.length,
-    bounced: covered
-      .filter((m) => m.bounced)
-      .map((m) => ({ memberId: m.id, name: m.name })),
+    bounced: left("bounces"),
+    noEmail: left("no-email"),
     // ponytail: the preview steps through these only; more never helps.
-    sample: covered
-      .filter((m) => !m.bounced)
+    sample: to
       .slice(0, 20)
       .map(({ name, firstName, email }) => ({ name, firstName, email })),
   };
@@ -320,6 +334,22 @@ async function sentCounts(db: Database, emailIds: string[]) {
   );
 }
 
+/** How many members each email left out for having no email, by email id. */
+async function noEmailCounts(db: Database, emailIds: string[]) {
+  if (emailIds.length === 0) return new Map<string, number>();
+  const rows = await db
+    .select({ id: groupEmailSkipped.groupEmailId, skipped: count() })
+    .from(groupEmailSkipped)
+    .where(
+      and(
+        inArray(groupEmailSkipped.groupEmailId, emailIds),
+        eq(groupEmailSkipped.reason, "no-email"),
+      ),
+    )
+    .groupBy(groupEmailSkipped.groupEmailId);
+  return new Map(rows.map((r) => [r.id, r.skipped]));
+}
+
 export type SentEmail = {
   id: string;
   subject: string;
@@ -335,7 +365,7 @@ export type SentEmail = {
    * may never catch up.
    */
   sending: boolean;
-  /** Members left out because their email bounces. */
+  /** Members left out because their email bounces or they have none. */
   skippedCount: number;
 };
 
@@ -355,7 +385,7 @@ async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
       subject: groupEmails.subject,
       sentAt: groupEmails.sentAt,
       recipients: groupEmails.recipientCount,
-      skipped: groupEmails.skippedBounced,
+      bounced: groupEmails.skippedBounced,
       firstName: members.firstName,
       preferredFirstName: members.preferredFirstName,
       lastName: members.lastName,
@@ -371,9 +401,10 @@ async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
     .where(id ? eq(groupEmails.id, id) : undefined)
     .orderBy(desc(groupEmails.sentAt), desc(groupEmails.id));
   const emailIds = rows.map((r) => r.id);
-  const [to, sent] = await Promise.all([
+  const [to, sent, noEmail] = await Promise.all([
     audienceNames(db, emailIds),
     sentCounts(db, emailIds),
+    noEmailCounts(db, emailIds),
   ]);
   return rows.map((r) => {
     // Empty when the sender's account was deleted.
@@ -393,10 +424,16 @@ async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
       recipients: r.recipients,
       sent: sent.get(r.id) ?? 0,
       sending: r.queued !== null && r.doneAt === null,
-      skippedCount: r.skipped,
+      skippedCount: r.bounced + (noEmail.get(r.id) ?? 0),
     };
   });
 }
+
+const emailToday = (m: {
+  email: string | null;
+  bouncedAt: Date | null;
+}): SkipReason | "works" =>
+  !m.email ? "no-email" : m.bouncedAt ? "bounces" : "works";
 
 export type GroupEmailPage = SentEmail & {
   body: string;
@@ -406,19 +443,21 @@ export type GroupEmailPage = SentEmail & {
   heldUntil: Date | null;
   /** The sending account's Google connection is broken. */
   cantSend: boolean;
+  /** Who was left out when it was sent, whatever has changed since. */
   skipped: {
     memberId: string;
     name: string;
     initials: string;
-    email: string;
+    email: string | null;
+    reason: SkipReason;
+    /** Whether they could be emailed today. */
+    now: SkipReason | "works";
   }[];
 };
 
 /**
  * One email for its page, or null when it isn't there or the viewer may not
- * see group emails. Only the count of those skipped is kept, so the list of
- * them is worked out again: the members its audience covers now whose email
- * bounces now, with a saved filter read as its sender's.
+ * see group emails.
  */
 export async function getGroupEmail(
   db: Database,
@@ -431,41 +470,24 @@ export async function getGroupEmail(
   const [row] = await db
     .select({
       body: groupEmails.body,
-      sentById: groupEmails.sentByMemberId,
-      savedFilterId: groupEmails.savedFilterId,
       replyTo: members.email,
     })
     .from(groupEmails)
     .leftJoin(members, eq(members.id, groupEmails.sentByMemberId))
     .where(eq(groupEmails.id, id));
-  const rows = await db
-    .select()
-    .from(groupEmailAudiences)
-    .where(eq(groupEmailAudiences.groupEmailId, id));
-  const pick = (k: "accountTypeId" | "groupId" | "positionId") =>
-    rows.flatMap((r) => r[k] ?? []);
-  const sender =
-    email.skippedCount > 0 && row!.sentById
-      ? await loadAccess(db, row!.sentById)
-      : null;
-  const skipped =
-    email.skippedCount > 0
-      ? (
-          await coveredMembers(db, sender ?? access, {
-            accountTypeIds: pick("accountTypeId"),
-            groupIds: pick("groupId"),
-            positionIds: pick("positionId"),
-            savedFilterId: sender ? row!.savedFilterId : null,
-          })
-        )
-          .filter((m) => m.bounced)
-          .map((m) => ({
-            memberId: m.id,
-            name: m.name,
-            initials: m.initials,
-            email: m.email,
-          }))
-      : [];
+  const skipped = await db
+    .select({
+      memberId: members.id,
+      firstName: members.firstName,
+      preferredFirstName: members.preferredFirstName,
+      lastName: members.lastName,
+      email: members.email,
+      bouncedAt: members.emailBouncedAt,
+      reason: groupEmailSkipped.reason,
+    })
+    .from(groupEmailSkipped)
+    .innerJoin(members, eq(members.id, groupEmailSkipped.memberId))
+    .where(eq(groupEmailSkipped.groupEmailId, id));
   const [held] = await db
     .select({ until: emailSends.heldUntil })
     .from(emailSends)
@@ -493,6 +515,15 @@ export async function getGroupEmail(
     replyTo: row!.replyTo,
     heldUntil,
     cantSend: email.sent < email.recipients && !!broken,
-    skipped,
+    skipped: skipped
+      .map((m) => ({
+        memberId: m.memberId,
+        name: memberName(m),
+        initials: memberInitials(m),
+        email: m.email,
+        reason: m.reason as SkipReason,
+        now: emailToday(m),
+      }))
+      .sort((x, y) => x.name.localeCompare(y.name)),
   };
 }

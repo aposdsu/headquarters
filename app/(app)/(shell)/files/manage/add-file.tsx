@@ -359,11 +359,7 @@ function AddFileDialog({
               <Field
                 id="file-name"
                 label="Name in HQ"
-                hint={
-                  sending
-                    ? "Its name in Drive starts the same. Renaming it later changes only its name in HQ."
-                    : "Only changes the name in HQ."
-                }
+                hint="Only changes the name in HQ."
                 error={nameError}
               >
                 {(props) => (

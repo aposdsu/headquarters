@@ -1,5 +1,7 @@
 import { asc, isNull } from "drizzle-orm";
 import type { PickableMember } from "@/components/member-picker";
+import { typeChain } from "@/lib/audience";
+import { builtOn, listed } from "@/lib/included-types";
 import { audienceMembers } from "@/server/announcements";
 import { loadReach } from "@/server/audience";
 import { getChapterSettings } from "@/server/chapter-settings";
@@ -54,14 +56,30 @@ export async function loadFormData(db: Database, access: Access) {
   for (const [key, ids] of reach.members)
     reached[key.slice(key.indexOf(":") + 1)] = [...ids];
   const count = (id: string) => reached[id]?.length ?? 0;
+  const offered = types.map((t) => ({
+    id: t.id,
+    plural: t.pluralName || t.name,
+    count: count(t.id),
+    // The types it builds on, nearest first: choosing one of them brings it.
+    chain: typeChain(reach.buildsOn, t.id).slice(1),
+  }));
   const pickable: PickableMember[] = [
-    ...types.map((t) => ({
-      id: t.id,
-      name: t.name,
-      initials: "",
-      detail: plural(count(t.id), "member"),
-      kind: "account-type" as const,
-    })),
+    ...offered.map((t) => {
+      const covers = plural(t.count, "member");
+      const [first, ...rest] = builtOn(offered, t.id);
+      return {
+        id: t.id,
+        name: t.plural,
+        initials: "",
+        detail: `Account type · ${covers}`,
+        // One line that can't wrap, so only the first is named.
+        found: first
+          ? `${covers} · includes ${first}${rest.length ? ` and ${rest.length} more` : ""}`
+          : covers,
+        note: first && `Includes ${listed([first, ...rest])}`,
+        kind: "account-type" as const,
+      };
+    }),
     ...choices.groups.map((g) => ({
       id: g.id,
       name: g.name,
@@ -86,11 +104,7 @@ export async function loadFormData(db: Database, access: Access) {
     nowIso: now().toISOString(),
     everyoneCount: everyone.length,
     boardCount: board.length,
-    accountTypes: types.map((t) => ({
-      id: t.id,
-      plural: t.pluralName || t.name,
-      count: count(t.id),
-    })),
+    accountTypes: offered,
     // Some account types starts with Actives ticked.
     activesId: types.find((t) => t.name === "Active")?.id ?? null,
     pickable,

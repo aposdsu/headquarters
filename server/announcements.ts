@@ -10,6 +10,8 @@ import {
   type BannerTone,
   type Priority,
 } from "../lib/announcements.ts";
+import { typeChain } from "../lib/audience.ts";
+import { reachedTypes, type OfferedType } from "../lib/included-types.ts";
 import type { Actor } from "./actions/define.ts";
 import { reachedMembers, reachesMember } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
@@ -27,7 +29,7 @@ import type { LinkPreview } from "./links/preview.ts";
 import { keptPreviews } from "./links/previews.ts";
 import { loadMemberNames } from "./members/name.ts";
 import { loadPhotoUrls } from "./members/photos.ts";
-import { loadAccess, type Access } from "./permissions/check.ts";
+import { can, loadAccess, type Access } from "./permissions/check.ts";
 import { signDownload } from "./storage/client.ts";
 import { termIncludingToday } from "./terms.ts";
 
@@ -50,17 +52,18 @@ export async function audienceMembers(
   );
 }
 
-/** What each audience id is called: account types by their plural name, then groups, positions and members. */
+/** What each group, position and member is called, and the account types in their order. */
 async function audienceNames(
   db: Database,
   memberIds: readonly string[],
-): Promise<{ names: Map<string, string>; typeOrder: Map<string, number> }> {
+): Promise<{ names: Map<string, string>; types: OfferedType[] }> {
   const [types, allGroups, allPositions, people] = await Promise.all([
     db
       .select({
         id: accountTypes.id,
         name: accountTypes.name,
         pluralName: accountTypes.pluralName,
+        buildsOnId: accountTypes.buildsOnId,
       })
       .from(accountTypes)
       .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name)),
@@ -69,33 +72,43 @@ async function audienceNames(
     loadMemberNames(db, memberIds),
   ]);
   const names = new Map<string, string>();
-  for (const t of types) names.set(t.id, t.pluralName || t.name);
   for (const g of allGroups) names.set(g.id, g.name);
   for (const p of allPositions) names.set(p.id, p.name);
   for (const [id, m] of people) names.set(id, m.name);
-  return { names, typeOrder: new Map(types.map((t, i) => [t.id, i])) };
+  const buildsOn = new Map(
+    types.flatMap((t) => (t.buildsOnId ? [[t.id, t.buildsOnId] as const] : [])),
+  );
+  return {
+    names,
+    types: types.map((t) => ({
+      id: t.id,
+      plural: t.pluralName || t.name,
+      chain: typeChain(buildsOn, t.id).slice(1),
+    })),
+  };
 }
 
-/** "Everyone", "Executive board", or the names of what was chosen. */
+/**
+ * "Everyone", "Executive board", or who it reaches by name: what was chosen,
+ * then the account types a chosen one brings with it, so an Active reading
+ * one for PNMs sees that Actives got it too.
+ */
 function audienceLine(
   audience: AnnouncementAudience,
-  { names, typeOrder }: Awaited<ReturnType<typeof audienceNames>>,
+  { names, types }: Awaited<ReturnType<typeof audienceNames>>,
 ): string {
   if (audience.kind === "everyone") return "Everyone";
   if (audience.kind === "executive-board") return "Executive board";
-  const order = (id: string) => typeOrder.get(id) ?? Infinity;
-  const ids =
-    audience.kind === "account-types"
-      ? audience.accountTypeIds.toSorted((a, b) => order(a) - order(b))
-      : [
-          ...audience.accountTypeIds,
-          ...audience.groupIds,
-          ...audience.positionIds,
-          ...audience.memberIds,
-        ];
-  return namesLine(
-    ids.map((id) => names.get(id)).filter((n): n is string => !!n),
-  );
+  const { chosen, brought } = reachedTypes(types, audience.accountTypeIds);
+  const others =
+    audience.kind === "custom"
+      ? [...audience.groupIds, ...audience.positionIds, ...audience.memberIds]
+      : [];
+  return namesLine([
+    ...chosen,
+    ...others.map((id) => names.get(id)).filter((n): n is string => !!n),
+    ...brought,
+  ]);
 }
 
 /** One announcement as its row shows it. Dates are ISO strings so they cross to the browser. */
@@ -206,9 +219,27 @@ async function toViews(db: Database, rows: Row[]): Promise<AnnouncementView[]> {
 }
 
 /**
+ * Whether someone with "Post announcements" may edit, end or delete one.
+ * Every one, whoever it's for: a banner to Alumni from an officer who has left
+ * still needs someone to end it. Only the executive board's stays hidden from
+ * people who can't read it.
+ */
+export function mayManage(
+  access: Access,
+  row: Pick<Row, "postedBy" | "audience">,
+): boolean {
+  return (
+    row.postedBy === access.memberId ||
+    row.audience.kind !== "executive-board" ||
+    reachesMember(access, row.audience)
+  );
+}
+
+/**
  * The posted announcements this member may read, newest first, narrowed by
  * a search of their text, poster and audience. `limit` keeps only the newest;
- * `withOwn` adds the member's own, for Manage announcements.
+ * `managing` lists every one they may manage instead, for Manage
+ * announcements, which checks they may post.
  */
 export async function listAnnouncements(
   db: Database,
@@ -216,8 +247,8 @@ export async function listAnnouncements(
   {
     search = "",
     limit,
-    withOwn = false,
-  }: { search?: string; limit?: number; withOwn?: boolean },
+    managing = false,
+  }: { search?: string; limit?: number; managing?: boolean },
 ): Promise<AnnouncementView[]> {
   const [access, rows] = await Promise.all([
     loadAccess(db, viewerMemberId),
@@ -229,10 +260,8 @@ export async function listAnnouncements(
       .where(isNotNull(announcements.postedAt))
       .orderBy(desc(announcements.postedAt), desc(announcements.id)),
   ]);
-  const readable = rows.filter(
-    (r) =>
-      (withOwn && r.postedBy === viewerMemberId) ||
-      reachesMember(access, r.audience),
+  const readable = rows.filter((r) =>
+    managing ? mayManage(access, r) : reachesMember(access, r.audience),
   );
   // Searching needs the names, so only the newest are turned into rows when
   // there's no search.
@@ -245,7 +274,7 @@ export async function listAnnouncements(
 
 /**
  * Announcements waiting for their time, soonest first, for Manage
- * announcements: those the actor may read, and their own.
+ * announcements: every one the actor may manage.
  */
 export async function listScheduledAnnouncements(
   db: Database,
@@ -261,9 +290,7 @@ export async function listScheduledAnnouncements(
   ]);
   return toViews(
     db,
-    rows.filter(
-      (r) => r.postedBy === actor.memberId || reachesMember(access, r.audience),
-    ),
+    rows.filter((r) => mayManage(access, r)),
   );
 }
 
@@ -300,9 +327,7 @@ export async function announcementForEditing(
     .where(eq(announcements.id, id));
   if (!row) return null;
   const access = await loadAccess(db, actor.memberId);
-  if (row.postedBy !== actor.memberId && !reachesMember(access, row.audience)) {
-    return null;
-  }
+  if (!mayManage(access, row)) return null;
   const [view] = await toViews(db, [row]);
   return {
     id: row.id,
@@ -326,7 +351,7 @@ export async function announcementForEditing(
   };
 }
 
-/** A signed link to an announcement's image, when this member may read the announcement. */
+/** A signed link to an announcement's image, when this member may read or manage the announcement. */
 export async function announcementImageUrl(
   db: Database,
   memberId: string,
@@ -347,7 +372,9 @@ export async function announcementImageUrl(
   // As on the Scheduled tab, a scheduled one's image shows to whoever may
   // read it once it posts; its id isn't shown anywhere else before then.
   const readable =
-    row.postedBy === memberId || reachesMember(access, row.audience);
+    row.postedBy === memberId ||
+    reachesMember(access, row.audience) ||
+    (can(access, "post-announcements") && mayManage(access, row));
   return readable ? signDownload(row.bucket, row.key) : null;
 }
 

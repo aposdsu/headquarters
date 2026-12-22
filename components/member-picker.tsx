@@ -12,7 +12,14 @@ import {
   X,
 } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -45,6 +52,10 @@ export type PickableMember = {
   disabled?: boolean;
   /** A third line once chosen, such as the account types one includes. */
   note?: string;
+  /** Its line in the results, where that isn't `detail`. */
+  found?: string;
+  /** "Included with PNMs": something chosen already brings it, so it's ticked and locked. */
+  included?: string;
 };
 
 export type PickableKind =
@@ -63,6 +74,7 @@ const KINDS: { kind: Kind; heading: string }[] = [
   { kind: "member", heading: "Members" },
 ];
 const kindOf = (m: PickableMember) => m.kind ?? "member";
+const locked = (m: PickableMember) => m.disabled || Boolean(m.included);
 
 /** A member's circle, or a square for an account type, group or position. */
 function PickAvatar({
@@ -125,7 +137,10 @@ export function MemberSearch({
   avatars = true,
   summary,
   initialSearch = "",
+  headingNotes,
 }: {
+  /** A line at the right of a heading, such as "One saved filter at a time." */
+  headingNotes?: Partial<Record<Kind, string>>;
   /** A line pinned to the bottom of the popover, such as what's chosen covers. */
   summary?: string;
   members: PickableMember[];
@@ -205,7 +220,7 @@ export function MemberSearch({
       setActive((a) => Math.min(Math.max(a + step, 0), shown.length - 1));
     } else if (e.key === "Enter" && open && shown[active]) {
       e.preventDefault();
-      if (!shown[active].disabled) onToggle(shown[active].id);
+      if (!locked(shown[active])) onToggle(shown[active].id);
     }
   }
 
@@ -226,7 +241,9 @@ export function MemberSearch({
         className="py-1"
       >
         {shown.map((m, i) => {
-          const picked = chosen.includes(m.id);
+          const picked = chosen.includes(m.id) || Boolean(m.included);
+          const line = m.included ?? m.found ?? m.detail;
+          const headingNote = headingNotes?.[kindOf(m)];
           const heading =
             grouped && (i === 0 || kindOf(shown[i - 1]) !== kindOf(m))
               ? KINDS.find((k) => k.kind === kindOf(m))!.heading
@@ -242,6 +259,9 @@ export function MemberSearch({
                 )}
               >
                 {heading}
+                {headingNote && (
+                  <span className="float-right font-normal">{headingNote}</span>
+                )}
               </li>
             ),
             <li
@@ -249,21 +269,21 @@ export function MemberSearch({
               id={optionId(i)}
               role="option"
               aria-selected={picked}
-              aria-disabled={m.disabled || undefined}
+              aria-disabled={locked(m) || undefined}
               // A grouping is named by its name; its line is only its size.
               aria-label={kindOf(m) === "member" ? undefined : m.name}
               aria-describedby={
-                kindOf(m) === "member" || !m.detail
+                kindOf(m) === "member" || !line
                   ? undefined
                   : `${optionId(i)}-detail`
               }
               // Keeps focus in the field, so typing carries on after a click.
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => !m.disabled && onToggle(m.id)}
+              onClick={() => !locked(m) && onToggle(m.id)}
               className={cn(
                 "flex min-h-14 cursor-pointer items-center gap-3 px-4 lg:min-h-10 lg:gap-2",
                 i === active && "bg-control-hover",
-                m.disabled && "cursor-not-allowed opacity-50",
+                locked(m) && "cursor-not-allowed opacity-50",
               )}
             >
               {!single && (
@@ -286,12 +306,12 @@ export function MemberSearch({
                 <span className={cn(TYPE.itemTitle, "block truncate")}>
                   {m.name}
                 </span>
-                {m.detail && (
+                {line && (
                   <span
                     id={`${optionId(i)}-detail`}
                     className={cn("block truncate text-fg-muted", TYPE.small)}
                   >
-                    {m.detail}
+                    {line}
                   </span>
                 )}
               </span>
@@ -374,8 +394,10 @@ export function MemberPicker({
   placeholder,
   errors,
   summary,
+  headingNotes,
   inDialog = false,
 }: {
+  headingNotes?: ComponentProps<typeof MemberSearch>["headingNotes"];
   /** In a dialog: no second sheet on phones, the results open under the field. */
   inDialog?: boolean;
   /** A chosen one that's a problem, by id, shown on its row. */
@@ -453,6 +475,7 @@ export function MemberPicker({
           onClose={() => setOpen(false)}
           floating
           summary={summary}
+          headingNotes={headingNotes}
           key={sheet ? "away" : "here"}
         />
       </div>
@@ -476,6 +499,7 @@ export function MemberPicker({
             noMatchHint={noMatchHint}
             placeholder={placeholder}
             initialSearch={typed}
+            headingNotes={headingNotes}
             autoFocus
           />
         </DialogContent>
@@ -560,9 +584,9 @@ export function ChosenList({
                 {detail || m.kind ? m.detail : "Member"}
               </span>
             )}
-            {m.note && (
+            {(m.included ?? m.note) && (
               <span className={cn("block text-fg-muted", TYPE.small)}>
-                {m.note}
+                {m.included ?? m.note}
               </span>
             )}
           </span>
