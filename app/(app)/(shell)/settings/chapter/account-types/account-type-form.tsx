@@ -24,6 +24,7 @@ type Errors = Partial<
 >;
 
 const LIST = "/settings/chapter/account-types";
+const FAILED = "Couldn't save the account type. Try again.";
 
 const joinNames = (names: string[]) =>
   names.length < 2
@@ -63,8 +64,6 @@ export function AccountTypeForm({
 
   function check(): Errors {
     const found: Errors = {};
-    // Only the taken-name and loop messages have approved wording; the rest is
-    // placeholder copy, not yet worded by the designer.
     if (!name.trim()) found.name = "Enter the account type's name.";
     else if (name.trim().length > 40) {
       found.name = "Keep the name to 40 characters or fewer.";
@@ -134,9 +133,8 @@ export function AccountTypeForm({
     }
   }
 
-  // Placeholder copy, not yet worded by the designer.
   const failed = () => {
-    toast.error("Couldn't save your changes. Try again.");
+    toast.error(FAILED);
   };
 
   /** Shows why it can't be saved on the form, or throws when it isn't something to fix there. */
@@ -151,9 +149,7 @@ export function AccountTypeForm({
       const bad = (["name", "pluralName", "buildsOnId"] as const).find(
         (k) => next[k],
       );
-      setErrors(
-        bad ? next : { form: "Couldn't save the account type. Try again." },
-      );
+      setErrors(bad ? next : { form: FAILED });
       if (bad) document.getElementById(bad)?.focus();
     } else if (result.error === "not-found" && editing) {
       setErrors({
