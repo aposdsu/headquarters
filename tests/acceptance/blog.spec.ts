@@ -2700,6 +2700,53 @@ test.describe("picking a filter right after typing in Search posts", () => {
   }
 });
 
+test("Confirm opening the menu right after typing in Search posts keeps the search", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isPhone(page), "Only a phone has a menu button.");
+  const publisher = await makePublisher();
+  const t = tag();
+  const wanted = `Searched ${t}`;
+  const unsearched = `Unsearched ${tag()}`;
+  await seedPost(publisher, unsearched, "published");
+  await seedPost(publisher, wanted, "published");
+  await signIn(context, publisher.email);
+  await page.goto("/blog");
+  await expect(titleLink(page, unsearched)).toBeVisible();
+  // The menu button is a link to the menu's page until the app takes it over.
+  const menuButton = page.getByRole("button", { name: "Open menu" });
+  await expect(menuButton).toHaveAttribute("href", "/menu");
+  await clickReady(searchPosts(page));
+
+  // Typed and opened in one script, so the menu always opens before the
+  // search has run.
+  await searchPosts(page).evaluate((input, text) => {
+    const set = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!;
+    (input as HTMLInputElement).focus();
+    set.call(input, text);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    [...document.querySelectorAll<HTMLAnchorElement>('a[href="/menu"]')]
+      .find((a) => a.checkVisibility())!
+      .click();
+  }, t);
+
+  const drawer = page.getByRole("dialog").first();
+  await expect(drawer).toBeVisible();
+  await expect(page).toHaveURL(
+    (url) => url.pathname === "/blog" && url.searchParams.get("q") === t,
+  );
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(searchPosts(page)).toHaveValue(t);
+  await expect(titleLink(page, wanted)).toBeVisible();
+  await expect(titleLink(page, unsearched)).toHaveCount(0);
+});
+
 test.describe("signed out while writing a new post", () => {
   const PASSWORD = "a-long-made-up-password-for-tests";
 
