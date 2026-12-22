@@ -11,6 +11,7 @@ import {
 } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
 import {
+  heldUntil,
   importSendTime,
   INVITE_BATCH_KIND,
   INVITE_BATCH_SIZE,
@@ -275,12 +276,14 @@ export const previewPeopleImport = defineRead({
     const ready = results.filter(importable).length;
     const existing = results.filter((r) => r === "existing").length;
     const wontImport = results.length - ready - existing;
+    const invitationsFrom = await heldUntil(db);
     if (!reader) {
       return {
         rows: results.map((result) => ({ result })),
         ready,
         noEmail,
         wontImport,
+        invitationsFrom,
       };
     }
     return {
@@ -300,6 +303,7 @@ export const previewPeopleImport = defineRead({
       noEmail,
       existing,
       wontImport,
+      invitationsFrom,
     };
   },
 });

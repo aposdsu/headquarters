@@ -20,7 +20,8 @@ import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn, within15s } from "@/lib/utils";
 import type { Plan } from "@/server/members/update-plan";
 import { FormButtons } from "../form-buttons";
-import { invitationsGoOut } from "../invitations-go-out";
+import type { HeldUntil } from "@/server/invitations";
+import { invitationsGoOut, invitationsGoOutAt } from "../invitations-go-out";
 import { readFile } from "../import/read-csv";
 import { check, downloadList, runUpdate } from "./actions";
 import { byRow, Changes, Skipped } from "./changes";
@@ -38,7 +39,7 @@ const NO_ID =
   "This file has no HQ ID column. Download the member list and change that file.";
 
 type Sent = { columns: string[]; rows: string[][] };
-type Checked = Omit<Plan, "writes">;
+type Checked = Omit<Plan, "writes"> & { invitationsFrom: HeldUntil };
 type Done = {
   updated: number;
   invitations: number;
@@ -287,6 +288,11 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
                   Choose another file
                 </Button>
               </div>
+            )}
+            {invitations > 0 && checked.invitationsFrom && (
+              <p className="mt-4">
+                {invitationsGoOutAt(checked.invitationsFrom)}
+              </p>
             )}
             {members.length > 0 && (
               <form

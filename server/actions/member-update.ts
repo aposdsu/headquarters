@@ -5,6 +5,7 @@ import type { Database } from "../db/index.ts";
 import { invitations, members, profileAnswers } from "../db/schema.ts";
 import { startEmailChange } from "../email-change.ts";
 import {
+  heldUntil,
   importSendTime,
   INVITE_BATCH_KIND,
   INVITE_BATCH_SIZE,
@@ -54,7 +55,7 @@ export const previewMemberUpdate = defineRead({
   feature: "invitations",
   run: async ({ db, actor, input }) => {
     const { writes: _, ...shown } = await plan(db, actor.memberId, input);
-    return shown;
+    return { ...shown, invitationsFrom: await heldUntil(db) };
   },
 });
 

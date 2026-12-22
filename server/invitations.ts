@@ -79,6 +79,16 @@ export async function importSendTime(
     : { sentAt, invitationsOn: null };
 }
 
+/** The moment and time zone a preview names, or null when nothing is held. */
+export type HeldUntil = { at: string; timeZone: string } | null;
+
+export async function heldUntil(db: Database): Promise<HeldUntil> {
+  const { sentAt, invitationsOn } = await importSendTime(db);
+  if (!invitationsOn) return null;
+  const { timeZone } = await getChapterSettings(db);
+  return { at: sentAt.toISOString(), timeZone };
+}
+
 /**
  * Gives the invitations held until `from` the send time an import would set
  * now, for when the chapter's time zone changes.

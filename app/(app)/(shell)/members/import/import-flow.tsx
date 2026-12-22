@@ -25,7 +25,8 @@ import {
   readExportRow,
 } from "@/server/members/apoonline-export";
 import { FormButtons } from "../form-buttons";
-import { invitationsGoOut } from "../invitations-go-out";
+import type { HeldUntil } from "@/server/invitations";
+import { invitationsGoOut, invitationsGoOutAt } from "../invitations-go-out";
 import { preview, runImport } from "./actions";
 import {
   accountTypeValues,
@@ -60,6 +61,7 @@ type Previewed = {
   ready: number;
   existing: number;
   wontImport: number;
+  invitationsFrom: HeldUntil;
 };
 type Tab = "all" | "ready" | "wont";
 
@@ -627,6 +629,11 @@ export function ImportFlow({
                 </tbody>
               </table>
             </div>
+            {checked.ready > 0 && checked.invitationsFrom && (
+              <p className="mt-4">
+                {invitationsGoOutAt(checked.invitationsFrom)}
+              </p>
+            )}
             <form
               className="max-w-[640px]"
               onSubmit={(e) => {
