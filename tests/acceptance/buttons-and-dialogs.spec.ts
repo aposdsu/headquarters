@@ -21,6 +21,11 @@ import {
   shot,
 } from "./shell-helpers";
 import {
+  LIST as PROFILE_FIELDS,
+  cleanUpFields,
+  makeField,
+} from "./profile-fields-helpers";
+import {
   boxEntry,
   mainBox,
   makeOfficer,
@@ -846,3 +851,142 @@ for (const which of MENUS) {
     await shot(page, testInfo, `${which.toLowerCase()}-menu-closed`);
   });
 }
+
+/** Holds every closing menu at the start of its fade until the returned function is called. */
+async function holdFades(page: Page) {
+  const style = await page.addStyleTag({
+    content:
+      "[role=menu][data-state=closed] { animation-play-state: paused !important; }",
+  });
+  return () => style.evaluate((el) => (el as HTMLStyleElement).remove());
+}
+
+/** The menu is closed, and its fade is held. */
+async function expectFading(menu: Locator) {
+  await expect(menu, "the menu is closing").toHaveAttribute(
+    "data-state",
+    "closed",
+  );
+  expect(
+    await menu.evaluate((el) =>
+      el.getAnimations().map((fade) => fade.playState),
+    ),
+    "the menu is still fading out",
+  ).toEqual(["paused"]);
+}
+
+// The rows of these lists give their menu's button an id of their own. The
+// menus are only opened and closed, because the whole chapter shares what they
+// change.
+
+test("Confirm a row's menu on the Menu settings page, closed with Escape, opens to stay from its button while it's still fading out", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  await page.goto("/settings/chapter/menu");
+  // A page that can't move has its button disabled.
+  const name = await page
+    .getByRole("main")
+    .getByRole("button", { name: /^More for /, disabled: false })
+    .first()
+    .getAttribute("aria-label");
+  // While the menu is there, role queries skip the rest of the page.
+  const button = page.getByRole("button", {
+    name: name!,
+    exact: true,
+    includeHidden: true,
+  });
+  const menu = page.getByRole("menu", { includeHidden: true });
+  const letFade = await holdFades(page);
+
+  await press(button);
+  await expect(menu).toHaveAttribute("data-state", "open");
+  await page.keyboard.press("Escape");
+  await expectFading(menu);
+
+  await press(button);
+  await drawn(page);
+  await letFade();
+  await menu.evaluateAll((menus) => {
+    for (const el of menus)
+      for (const fade of el.getAnimations()) fade.finish();
+  });
+  await drawn(page);
+  await expect(
+    menu,
+    "the menu is still open once the fade is done",
+  ).toHaveAttribute("data-state", "open");
+  await expect(menu).toBeVisible();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await shot(page, testInfo, "settings-menu-open-again");
+});
+
+test.describe("menus on the Chapter settings lists", () => {
+  test.afterAll(cleanUpFields);
+
+  test("Confirm a row's menu on the Menu, Account types, Blog and Profile fields settings takes its name from its button", async ({
+    context,
+    page,
+  }, testInfo) => {
+    // The chapter starts with no fields of its own, and only those have a menu.
+    const field = await makeField("Menu name");
+    await signIn(context, SEEDED.admin);
+    for (const [path, row] of [
+      ["/settings/chapter/menu", null],
+      ["/settings/chapter/account-types", "Active"],
+      ["/settings/chapter/blog", "Recap"],
+      [PROFILE_FIELDS, field.name],
+    ] as const) {
+      await page.goto(path);
+      const button = page
+        .getByRole("main")
+        .getByRole("button", {
+          name: row ? `More for ${row}` : /^More for /,
+          exact: true,
+          disabled: false,
+        })
+        .first();
+      const name = await button.getAttribute("aria-label");
+      await press(button);
+      const menu = page.getByRole("menu");
+      await expect(menu).toBeVisible();
+      // Soft, so one list's menu without a name doesn't hide the others.
+      await expect
+        .soft(menu, `the menu on ${path} has its button's name`)
+        .toHaveAccessibleName(name!);
+    }
+    await shot(page, testInfo, "settings-menu-named");
+  });
+});
+
+test("Confirm on desktop a star menu closed and opened again from its button during its fade puts focus back on the star when Escape closes it with an item pointed at", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), NO_HOVER);
+  const { button, choices } = await menuOnFiles(context, page, "star");
+  const menu = page.getByRole("menu", { includeHidden: true });
+  const letFade = await holdFades(page);
+
+  await click(button);
+  await expect(menu).toHaveAttribute("data-state", "open");
+  await click(button);
+  await expectFading(menu);
+  await click(button);
+  await drawn(page);
+  await expect(menu, "the menu is open again").toHaveAttribute(
+    "data-state",
+    "open",
+  );
+  await letFade();
+
+  const item = menuItem(page, choices[0]!.name);
+  await item.hover();
+  await expect(item, "pointing at an item moves focus to it").toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await drawn(page);
+  await expect(button, "focus is back on the star").toBeFocused();
+  await shot(page, testInfo, "focus-back-on-star");
+});
