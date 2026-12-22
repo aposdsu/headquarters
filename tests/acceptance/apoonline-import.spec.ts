@@ -128,8 +128,8 @@ test("Confirm an officer imports an APOonline export: its columns are recognised
 }, testInfo) => {
   const t = tag();
   const officer = await makeInviter(`Importer${t}`);
-  const alumType = await makeAccountType(`Alumni ${t}`);
-  const activeType = await makeAccountType(`Active ${t}`);
+  const alumType = await makeAccountType(`Graduated ${t}`);
+  const activeType = await makeAccountType(`Current ${t}`);
   const campus = `1 Campus Row ${t}`;
   const rows = {
     alum: {
@@ -268,7 +268,7 @@ test("Confirm a person already in HQ with the same APOonline ID shows as Already
 }) => {
   const t = tag();
   const officer = await makeInviter(`Again${t}`);
-  const typeName = (await makeAccountType(`Active ${t}`)).name;
+  const typeName = (await makeAccountType(`Current ${t}`)).name;
   const id = apoId();
   const known = await makeMember({ firstName: "Avery", lastName: `Known${t}` });
   const { getDb } = await import("../../server/db/index.ts");
@@ -310,7 +310,7 @@ test("Confirm a PNM class that names no HQ term shows its warning in the preview
 }, testInfo) => {
   const t = tag();
   const officer = await makeInviter(`Warned${t}`);
-  const typeName = (await makeAccountType(`Active ${t}`)).name;
+  const typeName = (await makeAccountType(`Current ${t}`)).name;
   await signIn(context, officer.email);
   await openImport(page);
   await chooseFile(
