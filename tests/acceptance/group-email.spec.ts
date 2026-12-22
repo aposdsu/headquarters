@@ -5,7 +5,13 @@ import { expect, test } from "../support/test";
 import { officerWith, query } from "./officer-table-helpers";
 import { option, searchIn } from "./member-filters-helpers";
 import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
-import { click, needsDatabase, openMenu, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
+import {
+  WAYS,
+  expectNothingLeft,
+  signOut,
+  storedInBrowser,
+} from "./sign-out-helpers";
 
 // The Group email screens: the list of sent emails, writing a new one, the
 // preview, the confirmation, and the email's own page. What is sent, to whom,
@@ -460,3 +466,33 @@ test("Confirm what is typed in New email is kept, and Discard draft empties it",
   await expect(subjectField(page)).toHaveValue("");
   await shot(page, testInfo, "group-email-draft");
 });
+
+for (const way of WAYS) {
+  test(`Confirm signing out from ${way} removes an officer's unsent group email draft from the browser, and Back doesn't bring it back`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      way === "the menu drawer" && !isPhone(page),
+      "Only a phone has the menu drawer",
+    );
+    const t = tag();
+    await giveChapterSendingAddress();
+    const sender = await makeSender();
+    const typed = [`Private subject ${t}`, `Private message ${t}`];
+    await startEmail(page, sender);
+    await subjectField(page).fill(typed[0]!);
+    await messageBox(page).fill(typed[1]!);
+    // The draft really is kept before signing out.
+    for (const text of typed) {
+      await expect.poll(() => storedInBrowser(page)).toContain(text);
+    }
+
+    // Leave by the app's own menu, as a person would, without a reload.
+    await click(page.getByRole("link", { name: "Home", exact: true }));
+    await expect(page).toHaveURL(/\/$/);
+    await signOut(page, way, sender.lastName);
+    await shot(page, testInfo, "signed-out-with-email-draft");
+
+    await expectNothingLeft(page, typed);
+  });
+}
