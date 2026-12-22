@@ -27,6 +27,7 @@ export const setGraduationOrder = defineAction({
   }),
   permission: "change-chapter-settings",
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const types = await tx
       .select({ id: accountTypes.id })
@@ -71,6 +72,7 @@ export const graduateMembers = defineAction({
   permission: "change-a-members-status",
   feature: FEATURE,
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const current = await termForToday(tx);
     const open = current ? await termsFrom(tx, current.id) : [];

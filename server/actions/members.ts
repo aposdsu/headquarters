@@ -162,6 +162,7 @@ export const addMember = defineAction({
   }),
   permission: "manage-the-roster",
   feature: "roster",
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const id = input.id ?? randomUUID();
     const [existing] = await tx
@@ -539,6 +540,7 @@ export const removeMember = defineAction({
   permission: "remove-members",
   feature: "remove-members",
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     // Nobody removes themself: the menu never offers it on their own record.
     if (input.memberId === actor.memberId) throw new Forbidden();
@@ -578,6 +580,7 @@ export const restoreMember = defineAction({
   input: z.object({ memberId: z.uuid() }),
   permission: "remove-members",
   feature: "remove-members",
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const [member] = await tx
       .select({
@@ -626,6 +629,7 @@ export const deleteAccount = defineAction({
   permission: "delete-an-account",
   feature: "remove-members",
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     // Nobody deletes themself: the menu never offers it on their own record.
     if (input.memberId === actor.memberId) throw new Forbidden();
@@ -825,7 +829,16 @@ export const saveProfileAnswers = defineAction({
       return f;
     };
 
-    const onMember: Partial<typeof members.$inferInsert> = {};
+    const onMember: Partial<
+      Pick<
+        typeof members.$inferInsert,
+        | "preferredFirstName"
+        | "pronouns"
+        | "phone"
+        | "birthdayMonth"
+        | "birthdayDay"
+      >
+    > = {};
     if (input.preferredFirstName !== undefined) {
       onMember.preferredFirstName = input.preferredFirstName;
     }

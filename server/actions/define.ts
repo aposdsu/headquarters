@@ -8,7 +8,12 @@ import {
   lastAdminMessage,
   whoCanChangePermissions,
 } from "../permissions/last-admin.ts";
-import { can, loadAccess } from "../permissions/check.ts";
+import { can, loadAccess, type Access } from "../permissions/check.ts";
+import {
+  GIVERS_ONLY,
+  givingsDiffer,
+  permissionGivings,
+} from "../permissions/givers.ts";
 import type { Permission } from "../permissions/list.ts";
 import { isOn } from "../features/check.ts";
 import type { Feature } from "../features/list.ts";
@@ -128,6 +133,13 @@ export type ActionSpec<S extends z.ZodType, T> = {
    */
   lastAdminCheck?: true;
   /**
+   * The work writes what decides who can change permissions (positions and
+   * who holds them, statuses, roles, grants, overrides, the admin role, or
+   * whether a member is removed). It's undone when it changes that and the
+   * actor can't change permissions themself.
+   */
+  permissionGiversCheck?: true;
+  /**
    * The work. Runs inside the transaction; throw to undo everything. Throw
    * `NotFound` for a record that doesn't exist, `Closed` for one that can't
    * change any more, or `InvalidInput` for input that can't be done now, to
@@ -150,7 +162,14 @@ export type Action<T> = (
 
 type Refusal = Exclude<ActionResult<never>, { ok: true }>;
 type Checked<S extends z.ZodType> =
-  { ok: true; actor: Actor; input: z.output<S> } | Refusal;
+  | {
+      ok: true;
+      actor: Actor;
+      input: z.output<S>;
+      /** What the actor may do, when a check already read it. */
+      access: Access | null;
+    }
+  | Refusal;
 
 function parse<S extends z.ZodType>(
   schema: S,
@@ -203,7 +222,7 @@ async function check<S extends z.ZodType>(
       return { ok: false, error: "forbidden" };
     }
   }
-  return { ok: true, actor, input };
+  return { ok: true, actor, input, access };
 }
 
 export function defineAction<S extends z.ZodType, T>(
@@ -212,9 +231,15 @@ export function defineAction<S extends z.ZodType, T>(
   return async (db, actor, raw) => {
     const checked = await check(spec, db, actor, raw);
     if (!checked.ok) return checked;
-    const { actor: caller, input } = checked;
-    return perform(db, spec, { memberId: caller.memberId }, input, (tx) =>
-      spec.run({ tx, actor: caller, input }),
+    const { actor: caller, input, access } = checked;
+    return perform(
+      db,
+      spec,
+      { memberId: caller.memberId },
+      input,
+      (tx) => spec.run({ tx, actor: caller, input }),
+      spec.permissionGiversCheck &&
+        ((tx, work) => keepingWhoGivesPermissions(tx, caller, access, work)),
     );
   };
 }
@@ -252,13 +277,16 @@ async function perform<S extends z.ZodType, T>(
   actor: AuditActor,
   input: z.output<S>,
   run: (tx: Database) => Promise<T>,
+  guard?: (tx: Database, work: () => Promise<T>) => Promise<T>,
 ): Promise<ActionResult<T>> {
   try {
     let queued = false;
     const data = await db.transaction(async (tx) => {
-      const result = spec.lastAdminCheck
-        ? await keepingSomeoneWhoCanChangePermissions(tx, () => run(tx))
-        : await run(tx);
+      const work = () =>
+        spec.lastAdminCheck
+          ? keepingSomeoneWhoCanChangePermissions(tx, () => run(tx))
+          : run(tx);
+      const result = await (guard ? guard(tx, work) : work());
       const entries = [spec.audit(input, result) ?? []].flat();
       const at = now();
       for (const entry of entries) {
@@ -286,9 +314,10 @@ async function perform<S extends z.ZodType, T>(
 }
 
 /**
- * One last-admin check at a time across HQ: otherwise two admins removing each
- * other at once would each still see the other and both go through. Every
- * `lastAdminCheck` action takes it before it locks any row, so a transaction
+ * One change at a time to who can change permissions: otherwise two admins
+ * removing each other at once would each still see the other and both go
+ * through. Every `lastAdminCheck` and `permissionGiversCheck` action takes it
+ * before it locks any row, so a transaction
  * that locks rows and then runs one takes it first too, or they can deadlock.
  */
 export async function lockLastAdminCheck(tx: Database): Promise<void> {
@@ -308,6 +337,28 @@ async function keepingSomeoneWhoCanChangePermissions<T>(
     const [first] = before;
     const name = (await loadMemberNames(tx, [first])).get(first)?.name ?? "";
     throw new InvalidInput("", lastAdminMessage(name));
+  }
+  return result;
+}
+
+/**
+ * Undoes work that changes who can change permissions, when the actor can't
+ * do that themself. The rule is about what the work did, so it holds however
+ * an action gets there, and work that leaves it as it was goes through.
+ */
+async function keepingWhoGivesPermissions<T>(
+  tx: Database,
+  actor: Actor,
+  access: Access | null,
+  work: () => Promise<T>,
+): Promise<T> {
+  await lockLastAdminCheck(tx);
+  const theirs = access ?? (await loadAccess(tx, actor.memberId));
+  if (can(theirs, "change-permissions")) return work();
+  const before = await permissionGivings(tx);
+  const result = await work();
+  if (givingsDiffer(before, await permissionGivings(tx))) {
+    throw new InvalidInput("", GIVERS_ONLY);
   }
   return result;
 }

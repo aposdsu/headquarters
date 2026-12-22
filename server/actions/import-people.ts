@@ -380,6 +380,7 @@ export const importPeople = defineAction({
   }),
   permission: "invite-and-import-members",
   feature: "invitations",
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     await checkApoonlineSwitch(tx, actor, input.rows);
     await takeImportTurn(tx);

@@ -108,6 +108,7 @@ export const setMemberStatus = defineAction({
   permission: "change-a-members-status",
   feature: "roster",
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const member = await named(tx, input.memberId);
     const [type] = await tx
@@ -143,6 +144,7 @@ export const setMemberPositions = defineAction({
   permission: "manage-groups-and-positions",
   feature: "groups-and-positions",
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     const member = await named(tx, input.memberId);
     const term = await currentTerm(tx);

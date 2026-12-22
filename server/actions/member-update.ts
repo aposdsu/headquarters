@@ -132,6 +132,7 @@ export const updateMembers = defineAction({
   feature: "invitations",
   // A status change can take away the last person who can change permissions.
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     const { writes } = await plan(tx, actor.memberId, input);
     // Together and in one order, so this can't deadlock with a change to dues.

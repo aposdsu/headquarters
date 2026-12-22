@@ -6,6 +6,7 @@ import { accounts, invitations, members, verifications } from "../db/schema.ts";
 import { newEmailInput } from "../email-change.ts";
 import { isOn } from "../features/check.ts";
 import { can, loadAccess } from "../permissions/check.ts";
+import { givingStatuses } from "../permissions/givers.ts";
 import { listProfileFields, profileViewer } from "../profile-fields.ts";
 import {
   cleanCell,
@@ -249,6 +250,10 @@ export async function planMemberUpdate(
     db,
     records.filter((r) => !r.removedAt).map((r) => r.id),
   );
+  // Statuses only someone who can change permissions gives or takes away.
+  const giving = can(access, "change-permissions")
+    ? new Set<string>()
+    : await givingStatuses(db);
   const emailHeldFor = new Map<string, string>();
   const resetAt = new Map(accountRows.map((a) => [a.id, a.twoStepResetAt]));
   for (const r of records) {
@@ -444,6 +449,16 @@ export async function planMemberUpdate(
       }
       if (result.value === (current.values[column.id] ?? "")) continue;
       if (column.id === "status") {
+        if (
+          giving.has(result.value) ||
+          giving.has(current.values.status ?? "")
+        ) {
+          // Placeholder copy, not yet worded by the designer.
+          refused.push(
+            `Only someone who can change permissions can change ${first}'s status like this, because it changes who else can.`,
+          );
+          continue;
+        }
         write.accountTypeId = result.value;
       } else {
         const field = fields.get(column.fieldId!)!;

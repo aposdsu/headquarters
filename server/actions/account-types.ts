@@ -128,6 +128,7 @@ export const createAccountType = defineAction({
   input: z.object({ id: z.uuid().optional(), ...fields }),
   permission: PERMISSION,
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const types = await lockTypes(tx);
     const id = input.id ?? randomUUID();
@@ -175,6 +176,7 @@ export const editAccountType = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const types = await lockTypes(tx);
     const self = types.find((t) => t.id === input.id);
@@ -201,6 +203,7 @@ export const moveAccountType = defineAction({
   input: z.object({ id: z.uuid(), direction }),
   permission: PERMISSION,
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const types = await lockTypes(tx);
     const from = types.findIndex((t) => t.id === input.id);
@@ -239,6 +242,7 @@ export const deleteAccountType = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const types = await lockTypes(tx, "update");
     const type = types.find((t) => t.id === input.id);

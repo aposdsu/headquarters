@@ -93,6 +93,7 @@ export const chooseLeaders = defineAction({
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const [group] = await tx
       .select({ id: groups.id, name: groups.name })
@@ -219,6 +220,7 @@ export const finishSetup = defineAction({
   input: z.object({}).strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx }) => {
     const [first] = await tx
       .insert(chapterSettings)

@@ -52,6 +52,7 @@ export const renameGroup = defineAction({
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const [group] = await tx
       .update(groups)
@@ -110,6 +111,7 @@ export const createGroup = defineAction({
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const id = input.id ?? randomUUID();
     const [already] = await tx
@@ -141,6 +143,7 @@ export const updateGroup = defineAction({
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const [group] = await tx
       .select()
@@ -193,6 +196,7 @@ export const deleteGroup = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const [group] = await tx
       .select()
@@ -239,6 +243,7 @@ export const createPosition = defineAction({
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const id = input.id ?? randomUUID();
     const [already] = await tx
@@ -307,6 +312,7 @@ export const renamePosition = defineAction({
   input: z.object({ positionId: z.uuid(), name }).strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const position = await livePosition(tx, input.positionId);
     await checkPositionName(tx, position.groupId, input.name, position.id);
@@ -339,6 +345,7 @@ export const setPositionAccount = defineAction({
     .strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const position = await livePosition(tx, input.positionId);
     const { workspaceDomain } = await getChapterSettings(tx);
@@ -371,6 +378,7 @@ export const removePositionAccount = defineAction({
   input: z.object({ positionId: z.uuid() }).strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const position = await livePosition(tx, input.positionId);
     const gone = await tx
@@ -395,6 +403,7 @@ export const deletePosition = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const position = await livePosition(tx, input.positionId);
     await tx
@@ -433,6 +442,7 @@ export const setPositionHolders = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     const [term] = await tx
       .select({ id: terms.id, name: terms.name })
@@ -503,6 +513,7 @@ export const addHolders = defineAction({
   // A position whose override takes "Change permissions" away takes it from
   // whoever is added to it.
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     const position = await livePosition(tx, input.positionId);
     const [term] = await tx
@@ -545,6 +556,7 @@ export const removeHolder = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     const position = await livePosition(tx, input.positionId);
     const gone = await tx
@@ -594,6 +606,7 @@ export const addPositionOverride = defineAction({
   permission: "change-permissions",
   feature: "roles-and-grants",
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     const position = await livePosition(tx, input.positionId);
     const [row] = await tx
@@ -635,6 +648,7 @@ export const removePositionOverride = defineAction({
   feature: "roles-and-grants",
   // Removing one that added "Change permissions" takes it away.
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const [found] = await tx
       .select({
