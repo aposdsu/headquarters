@@ -1,6 +1,7 @@
 import {
   isImageType,
   refusal,
+  UPLOAD_DEFAULTS,
   wrongKind,
   type Level,
   type UploadSettings,
@@ -22,6 +23,22 @@ export type Prepared =
       originalKept: boolean;
     }
   | { ok: false; reason: string };
+
+/**
+ * Why this browser can't use a file as an image, or null when it can. For
+ * asking before the member does more with it; prepareUpload checks again.
+ */
+export async function notAnImage(file: File): Promise<string | null> {
+  if (!file.type.startsWith("image/")) {
+    return refusal(file.type, file.size, UPLOAD_DEFAULTS, true);
+  }
+  try {
+    (await createImageBitmap(file)).close();
+    return null;
+  } catch {
+    return wrongKind(true);
+  }
+}
 
 export async function prepareUpload(
   file: File,
