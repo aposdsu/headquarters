@@ -12,6 +12,7 @@ import {
   giveCredit,
   onTheList,
   recomputeLinkedCredit,
+  type Decision,
 } from "../closing.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -176,6 +177,11 @@ export const saveDecisions = defineAction({
       )
       .min(1)
       .max(MAX_PEOPLE),
+    /**
+     * Leaves anyone who already has a decision as they are, for a change to
+     * many people at once from a page that may be out of date.
+     */
+    onlyUndecided: z.boolean().default(false),
   }),
   // The organiser, the event's chairs and anyone who can close events;
   // checked against the event in `run`.
@@ -202,53 +208,82 @@ export const saveDecisions = defineAction({
       rows.map((r) => [creditKey(r.kind, r.position), r.amount]),
     );
     const at = now();
-    await tx
-      .insert(eventAttendanceDecisions)
-      .values(
-        input.decisions.map((d) => {
-          const amounts = d.amounts ?? null;
-          if (amounts && Object.keys(amounts).some((k) => !amountsOf.has(k))) {
-            throw new InvalidInput(
-              "decisions",
-              "That credit isn't the event's.",
-            );
-          }
-          // Amounts that are all the event's own are no change.
-          const changed =
-            amounts &&
-            Object.entries(amounts).some(([k, v]) => amountsOf.get(k) !== v);
-          return {
-            eventId: event.id,
-            memberId: d.memberId,
-            decision: d.decision,
-            amounts: changed ? amounts : null,
-            drove: d.drove,
-            decidedByMemberId: actor.memberId,
-            decidedAt: at,
-          };
-        }),
-      )
-      .onConflictDoUpdate({
-        target: [
-          eventAttendanceDecisions.eventId,
-          eventAttendanceDecisions.memberId,
-        ],
-        set: {
-          decision: sql`excluded.decision`,
-          amounts: sql`excluded.amounts`,
-          drove: sql`excluded.drove`,
-          decidedByMemberId: sql`excluded.decided_by_member_id`,
-          decidedAt: sql`excluded.decided_at`,
-        },
-      });
-    return { id: event.id, title: event.title };
+    const insert = tx.insert(eventAttendanceDecisions).values(
+      input.decisions.map((d) => {
+        const amounts = d.amounts ?? null;
+        if (amounts && Object.keys(amounts).some((k) => !amountsOf.has(k))) {
+          throw new InvalidInput("decisions", "That credit isn't the event's.");
+        }
+        // Amounts that are all the event's own are no change.
+        const changed =
+          amounts &&
+          Object.entries(amounts).some(([k, v]) => amountsOf.get(k) !== v);
+        return {
+          eventId: event.id,
+          memberId: d.memberId,
+          decision: d.decision,
+          amounts: changed ? amounts : null,
+          drove: d.drove,
+          decidedByMemberId: actor.memberId,
+          decidedAt: at,
+        };
+      }),
+    );
+    const target = [
+      eventAttendanceDecisions.eventId,
+      eventAttendanceDecisions.memberId,
+    ];
+    const saved = await (
+      input.onlyUndecided
+        ? insert.onConflictDoNothing({ target })
+        : insert.onConflictDoUpdate({
+            target,
+            set: {
+              decision: sql`excluded.decision`,
+              amounts: sql`excluded.amounts`,
+              drove: sql`excluded.drove`,
+              decidedByMemberId: sql`excluded.decided_by_member_id`,
+              decidedAt: sql`excluded.decided_at`,
+            },
+          })
+    ).returning({ memberId: eventAttendanceDecisions.memberId });
+    const savedIds = new Set(saved.map((s) => s.memberId));
+    const left = input.decisions
+      .map((d) => d.memberId)
+      .filter((id) => !savedIds.has(id));
+    // The decisions that stood, for the page to show in place of its own.
+    const kept = left.length
+      ? await tx
+          .select({
+            memberId: eventAttendanceDecisions.memberId,
+            decision: eventAttendanceDecisions.decision,
+            amounts: eventAttendanceDecisions.amounts,
+            drove: eventAttendanceDecisions.drove,
+          })
+          .from(eventAttendanceDecisions)
+          .where(
+            and(
+              eq(eventAttendanceDecisions.eventId, event.id),
+              inArray(eventAttendanceDecisions.memberId, left),
+            ),
+          )
+      : [];
+    return {
+      id: event.id,
+      title: event.title,
+      saved: saved.length,
+      kept: kept.map((k) => ({ ...k, decision: k.decision as Decision })),
+    };
   },
-  audit: (_input, event) => ({
-    summary: "Saved attendance decisions",
-    recordType: "event",
-    recordId: event.id,
-    recordName: event.title,
-  }),
+  audit: (_input, event) =>
+    event.saved
+      ? {
+          summary: "Saved attendance decisions",
+          recordType: "event",
+          recordId: event.id,
+          recordName: event.title,
+        }
+      : null,
 });
 
 /**
