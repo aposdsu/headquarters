@@ -68,6 +68,27 @@ export async function expectNothingLeft(page: Page, typed: string[]) {
   await expectNotOnScreen(page, typed);
 }
 
+/**
+ * The types of the browser dialogs the page raises from here on. They're
+ * accepted, so an unwanted one fails an assertion instead of hanging the test.
+ */
+export function recordDialogs(page: Page) {
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.accept();
+  });
+  return asked;
+}
+
+/** Whether leaving the page now would raise the browser's "Leave site?" question. */
+export const asksBeforeLeaving = (page: Page) =>
+  page.evaluate(() => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+
 export async function expectNotOnScreen(page: Page, typed: string[]) {
   const shown = await onScreen(page);
   for (const text of typed) {
