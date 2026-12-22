@@ -482,7 +482,7 @@ export function Builder({
         </div>
       )}
       {!wide && (
-        <div className="sticky top-14 z-10 mt-3 bg-canvas py-1">
+        <div className="sticky top-14 z-10 mt-3 bg-canvas py-1 [@media(max-height:499px)]:top-0">
           {viewSwitch}
         </div>
       )}
@@ -517,10 +517,10 @@ export function Builder({
           aria-labelledby="report-box"
           aria-busy={loading}
           // On phones a control reached from below stops clear of the two rows
-          // that stick under the app bar.
+          // that stick under the app bar, or at the top of a short window.
           className="mt-4 overflow-clip rounded-md border border-border-default bg-canvas max-md:mb-24 max-md:[&_:is(a,button)]:scroll-mt-24"
         >
-          <div className="flex min-h-12 items-center border-b border-border-default bg-canvas-subtle px-4 py-2 max-md:sticky max-md:top-[102px] max-md:z-10">
+          <div className="flex min-h-12 items-center border-b border-border-default bg-canvas-subtle px-4 py-2 max-md:sticky max-md:top-[102px] max-md:z-10 max-md:[@media(max-height:499px)]:top-[46px]">
             <h2
               id="report-box"
               className={cn(TYPE.sectionTitle, "tabular-nums")}
