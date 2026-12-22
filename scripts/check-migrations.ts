@@ -43,7 +43,7 @@ export function migrationProblems(
   const line = ({ idx, tag, when }: JournalEntry) => `${idx} ${tag} ${when}`;
   if (
     main.some((e, i) => !journal[i] || line(e) !== line(journal[i])) ||
-    journal.at(-1)?.tag !== LAST_NUMBERED
+    journal.findIndex((e) => e.tag === LAST_NUMBERED) !== journal.length - 1
   )
     problems.push(
       `${JOURNAL} differs from main's, or doesn't end at ${LAST_NUMBERED}. It never changes: restore it from main, and make new migrations with \`pnpm db:generate\`, not drizzle-kit directly.`,

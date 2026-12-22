@@ -40,6 +40,7 @@ describe("migrationProblems", () => {
     for (const entries of [
       [...main, { ...main[0], idx: main.length, tag: "0999_extra" }],
       main.slice(0, -1),
+      [...main, main.at(-1)!],
     ]) {
       const dir = copyOfDrizzle();
       writeFileSync(
