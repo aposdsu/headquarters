@@ -314,6 +314,8 @@
       U.field({ label: 'Last day', inp: { value: last, ph: 'mm/dd/yyyy', state: lastErr ? 'error' : '' }, err: lastErr }) + '</div><div class="f-hint ad-under">Officers have their permissions from the first day to the end of the last, unless a hand-over moves them sooner. Between terms, only admins have theirs.</div>' +
       '<div class="field' + (st.datesOnly || cur ? ' ad-dis' : '') + '">' + U.check(cur || st.overlay === 'current' || !!st.first, 'This is the current term', cur && !st.datesOnly ? null : 'Only one term is current. Requirements use it, and so does everything else between terms.', st.datesOnly || cur ? null : 'rs:ch-term:overlay:current') + '</div>' +
       (cur && !st.datesOnly ? '<p class="t-small muted ad-why">To change it, open another term and make that one current.</p>' : ''); // under the box, not dimmed with it
+    // No term includes today: being current gives nobody their permissions.
+    if (st.ahead) form += '<div style="margin-top:12px">' + U.flash('attention', 'Only admins have their permissions until Jan 26, when this term starts. If it has already started, change its first day.') + '</div>';
     var b = saveBtns(ctx, isNew ? 'Create term' : 'Save changes', isNew ? 'Creating…' : 'Saving…', false, 'ch-terms', isNew ? 'rs:ch-term:err:dates' : cur ? 'rs:ch-term:overlay:lastday' : 'toast:Saved.');
     var del = isNew || st.datesOnly ? '' : cur ? '<p class="t-small muted ad-del">The current term can’t be deleted.</p>' : '<div class="ad-del">' + U.btn('Delete term…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-term:overlay:refuse' }) + '</div>';
     var overlay = '';
@@ -322,7 +324,7 @@
     // Dates that leave today out take every officer's permissions away at once, so the button is red.
     if (st.overlay === 'outside') overlay = confirmIt(ctx, { title: 'Spring 2027 won’t include today', text: 'Officers lose their permissions as soon as you save. Only admins have theirs until a term includes today.', go: 'Change dates', act: 'toast:Saved.' });
     if (st.overlay === 'delete') overlay = confirmIt(ctx, { title: 'Delete Summer 2027?', text: 'It has no records yet.', go: 'Delete term', act: 'toast:Deleted.' });
-    if (st.overlay === 'refuse') overlay = refuse(ctx, 'Summer 2027 can’t be deleted', '<p>These records belong to it:</p><div style="margin-top:16px">' + U.box({ body: U.row({ title: '18 members’ account types' }) + U.row({ title: '14 positions held' }) + U.row({ title: 'Dues amounts' }) + U.row({ title: '3 hand-overs' }) }) + '</div>');
+    if (st.overlay === 'refuse') overlay = refuse(ctx, 'Summer 2027 can’t be deleted', '<p>These records belong to it:</p><div style="margin-top:16px">' + U.box({ body: U.row({ title: '18 members’ statuses' }) + U.row({ title: '14 positions held' }) + U.row({ title: 'Dues amounts' }) + U.row({ title: '3 hand-overs' }) }) + '</div>');
     var page = frame(ctx, CH, 'terms', title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Terms', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast, only: st.only });
     return page;
   };
