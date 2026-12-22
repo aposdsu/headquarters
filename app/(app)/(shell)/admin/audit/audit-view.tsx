@@ -605,6 +605,9 @@ function PersonPicker({
         <ul
           id="person-options"
           role="listbox"
+          // A list that scrolls is a Tab stop of its own, and this one closes
+          // when its field loses focus, which would leave focus nowhere.
+          tabIndex={-1}
           aria-label="People"
           className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border-default bg-canvas p-1 shadow-overlay"
         >

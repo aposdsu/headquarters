@@ -141,7 +141,7 @@ test("Confirm the timeline lists each position a member held, with its group, un
   await proof(page, testInfo);
 });
 
-test("Confirm an officer with Manage the roster adds a dated note that shows on the timeline as private", async ({
+test("Confirm an officer with Manage the roster adds a dated note that shows on the timeline as private, in a note box that shows all 4 of its lines", async ({
   context,
   page,
 }, testInfo) => {
@@ -177,7 +177,18 @@ test("Confirm an officer with Manage the roster adds a dated note that shows on 
       date.includes(formatChapterTime(now, ZONE, "yyyy-MM-dd")),
     `the Date field starts on today, not "${date}"`,
   ).toBe(true);
-  await dialog.getByRole("textbox", { name: "Note" }).fill(note);
+  const box = dialog.getByRole("textbox", { name: "Note" });
+  // Every line shows, with nothing to scroll inside the box.
+  await box.fill("One\nTwo\nThree\nFour");
+  const heights = await box.evaluate(({ scrollHeight, clientHeight }) => ({
+    scrollHeight,
+    clientHeight,
+  }));
+  expect(
+    heights.scrollHeight,
+    `4 lines take ${heights.scrollHeight}px and the box shows ${heights.clientHeight}px`,
+  ).toBeLessThanOrEqual(heights.clientHeight);
+  await box.fill(note);
   await click(dialog.getByRole("button", { name: "Add note" }));
 
   await expect(page.getByText("Note added.")).toBeVisible();

@@ -1,3 +1,4 @@
 # Home blocks
 
 - Home blocks: the tests (`acceptance/home-blocks*`) make their own account type and member each, find a block by its heading and its place by the box's position (never a class), and read the saved order from `member_preferences` (`home-blocks`). The event blocks show the next 5 events soonest first, and the public events other specs make are open to every member, so a test about them restricts its events to its own account type and starts them days ago but not ended, which puts them before everyone else's; so "No events open for sign-up." can't be reached in the shared database. Switches a single member has off are Vitest (`acceptance/home-blocks.test.ts`), since both e2e servers force every switch to one state.
+- Recently shared files on Home shows the 3 newest files of the whole chapter, so a test of what it lists or of its empty state is in `acceptance/home-blocks.alone.spec.ts`, which runs by itself and puts the files back.

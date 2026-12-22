@@ -178,21 +178,23 @@ export function UnderlineTabs<V extends string>({
         )}
       </div>
       {wide && (
+        // Clipped, so a copy wider than the page never makes the page scroll.
         <div
-          ref={measure}
           aria-hidden
-          className="pointer-events-none invisible absolute top-0 left-0 flex gap-2"
+          className="pointer-events-none invisible absolute inset-0 overflow-hidden"
         >
-          {tabs.map((t) => (
-            <span key={t.value} className={cn(tabClass, "font-semibold")}>
-              {t.label}
-              {t.count !== undefined && <Counter>{t.count}</Counter>}
+          <div ref={measure} className="flex w-max gap-2">
+            {tabs.map((t) => (
+              <span key={t.value} className={cn(tabClass, "font-semibold")}>
+                {t.label}
+                {t.count !== undefined && <Counter>{t.count}</Counter>}
+              </span>
+            ))}
+            <span className={tabClass}>
+              More
+              <ChevronDown className="size-4" />
             </span>
-          ))}
-          <span className={tabClass}>
-            More
-            <ChevronDown className="size-4" />
-          </span>
+          </div>
         </div>
       )}
     </div>

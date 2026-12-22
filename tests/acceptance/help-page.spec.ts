@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { appName, getChapterSettings } from "../../server/chapter-settings.ts";
+import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
 import { makeMember, tag } from "./roster-helpers";
@@ -234,6 +236,8 @@ test.describe("signed in", () => {
   needsDatabase();
 
   const member = () => makeMember({ lastName: `Help${tag()}`, signIn: true });
+  // The signed-in app goes by the name the chapter has saved.
+  const savedName = async () => appName(await getChapterSettings(getDb()));
 
   test("Confirm in-app Help keeps Help and the app's name in the tab title, opened directly or by a link, and the next page drops Help", async ({
     context,
@@ -241,6 +245,7 @@ test.describe("signed in", () => {
   }) => {
     const me = await member();
     await signIn(context, me.email);
+    const name = await savedName();
     const heading = page.getByRole("heading", {
       level: 1,
       name: "Help",
@@ -258,18 +263,18 @@ test.describe("signed in", () => {
 
     await page.goto("/help");
     await expect(heading).toBeVisible();
-    await expect(page).toHaveTitle("Help · APO HQ");
+    await expect(page).toHaveTitle(`Help · ${name}`);
     await follow("Home");
     await expect(page).toHaveURL(/:\d+\/$/);
-    await expect(page).toHaveTitle("APO HQ");
+    await expect(page).toHaveTitle(name);
 
     await follow("Help");
     await expect(page).toHaveURL(/\/help$/);
     await expect(heading).toBeVisible();
-    await expect(page).toHaveTitle("Help · APO HQ");
+    await expect(page).toHaveTitle(`Help · ${name}`);
     await follow("Home");
     await expect(page).toHaveURL(/:\d+\/$/);
-    await expect(page).toHaveTitle("APO HQ");
+    await expect(page).toHaveTitle(name);
   });
 
   test("Confirm a signed-in member opens /help inside the app shell, with Help marked as the current page, one Help title and no Sign in link", async ({
@@ -279,7 +284,7 @@ test.describe("signed in", () => {
     const me = await member();
     await signIn(context, me.email);
     await page.goto("/help");
-    await expect(page).toHaveTitle(/APO HQ/);
+    await expect(page).toHaveTitle(`Help · ${await savedName()}`);
 
     // One title, and the shell's Sign in link is nowhere.
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);

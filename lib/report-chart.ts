@@ -11,7 +11,7 @@ import {
   type ReportRow,
   type View,
 } from "./report-builder.ts";
-import { shortDate } from "./term-dates.ts";
+import { addDays, shortDate } from "./term-dates.ts";
 
 const MONEY_KEYS = ["owes", "dues", "fees"];
 
@@ -58,23 +58,50 @@ export function chartChoice(
   return { view, shows, forEach, by: chart?.by ?? "week" };
 }
 
-export type Point = { id: string; label: string; value: number };
+type Period = "week" | "month";
+
+/** How "For each" names a line's dates; "Date" alone would add nothing. */
+export function periodLabel(column: ReportColumn, by: Period) {
+  const period = by === "week" ? "Week" : "Month";
+  return column.key === "date" ? period : `${period} (${column.label})`;
+}
+
+export type Point = {
+  id: string;
+  label: string;
+  /** A week's first day, all that fits under the line. */
+  tick?: string;
+  value: number;
+};
 
 const DAY = 24 * 60 * 60 * 1000;
 const iso = (at: number) => new Date(at).toISOString().slice(0, 10);
 
 /** The first day of the week (Sunday) or month a date is in. */
-function startOf(date: string, by: "week" | "month") {
+function startOf(date: string, by: Period) {
   if (by === "month") return `${date.slice(0, 7)}-01`;
   const at = Date.parse(date.slice(0, 10));
   return iso(at - new Date(at).getUTCDay() * DAY);
 }
 
-function next(start: string, by: "week" | "month") {
+function next(start: string, by: Period) {
   if (by === "week") return iso(Date.parse(start) + 7 * DAY);
   const at = new Date(start);
   at.setUTCMonth(at.getUTCMonth() + 1);
   return iso(at.getTime());
+}
+
+/** "Mar 7 – 13", "Mar 28 – Apr 3", or with its year, "Jan 3 – 9, 2027". */
+function weekLabel(sunday: string, withYear: boolean) {
+  const saturday = addDays(sunday, 6);
+  const [first, firstYear] = shortDate(sunday).split(", ");
+  const [last, lastYear] = shortDate(saturday).split(", ");
+  const end =
+    sunday.slice(0, 7) === saturday.slice(0, 7) ? last!.split(" ")[1] : last;
+  if (!withYear) return `${first} – ${end}`;
+  return firstYear === lastYear
+    ? `${first} – ${end}, ${lastYear}`
+    : `${first}, ${firstYear} – ${last}, ${lastYear}`;
 }
 
 const number = (row: ReportRow, key: string) =>
@@ -113,13 +140,16 @@ function periods(
   const oneYear = first.slice(0, 4) === last.slice(0, 4);
   const points: Point[] = [];
   for (let at = first; at <= last; at = next(at, by)) {
-    const day = shortDate(at).split(", ")[0]!;
-    const name = by === "month" ? day.split(" ")[0]! : day;
-    points.push({
-      id: at,
-      label: oneYear ? name : `${name} ${at.slice(0, 4)}`,
-      value: totals.get(at) ?? 0,
-    });
+    const value = totals.get(at) ?? 0;
+    const day = shortDate(at);
+    if (by === "week") {
+      const tick = oneYear ? day.split(", ")[0]! : day;
+      points.push({ id: at, label: weekLabel(at, !oneYear), tick, value });
+    } else {
+      const month = day.split(" ")[0]!;
+      const label = oneYear ? month : `${month} ${at.slice(0, 4)}`;
+      points.push({ id: at, label, value });
+    }
   }
   return points;
 }
@@ -129,9 +159,11 @@ export const points = (rows: ReportRow[], choice: ChartChoice) =>
 
 /** What the chart shows, for those who can't see it. */
 export function chartName(list: Point[], choice: ChartChoice) {
-  const what =
-    choice.view === "bar" ? choice.forEach.label.toLowerCase() : choice.by;
-  const name = `${choice.shows.label} by ${what}`;
+  const { view, forEach, by } = choice;
+  const bar = view === "bar";
+  const what = bar ? forEach.label.toLowerCase() : by;
+  const across = bar ? what : periodLabel(forEach, by).replace(/^\w+/, by);
+  const name = `${choice.shows.label} by ${across}`;
   const top = list.reduce<Point | undefined>(
     (best, p) => (best && best.value >= p.value ? best : p),
     undefined,

@@ -40,6 +40,7 @@ import {
   tag,
   tidy,
 } from "./stored-files-helpers";
+import { sidewaysScroll } from "./layout-helpers";
 
 // The system admin's Stored files page at /system/files. The server rules (what
 // is listed, what is refused, what a deletion changes) are in stored-files.test.ts.
@@ -796,5 +797,33 @@ test("Confirm the System page's File storage box says how many files in R2 HQ ha
         "insert into unrecorded_files (key, bucket, found_at) values ($1, $2, $3)",
         [r.key, r.bucket, r.found_at],
       );
+  }
+});
+
+test("Confirm the Stored files table scrolls inside its box, never the whole page, on a narrow desktop", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const t = tag();
+  const title = `Featherstonehaughvanderbiltworthington cleanup ${t}`;
+  const eventId = await seedEvent(title);
+  await seedEventFile(
+    t,
+    eventId,
+    `Featherstonehaughvanderbiltworthington flyer ${t}.pdf`,
+    {
+      object: false,
+    },
+  );
+  try {
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await asSystemAdmin(page, async () => {
+      await openFiles(page, t);
+      await expect(main(page).getByRole("table")).toContainText(t);
+      expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+      await shot(page, testInfo, "stored-files-table");
+    });
+  } finally {
+    await tidy(t);
   }
 });

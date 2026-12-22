@@ -425,7 +425,7 @@ test("Confirm another officer with Email a group opens an email someone else sen
 }, testInfo) => {
   const t = tag();
   const author = await makeMember({ lastName: `Author${t}`, signIn: true });
-  const type = await makeType(`Alumni${t}`);
+  const type = await makeType(`Graduates${t}`);
   const id = await plantEmail(author.id, `Homecoming ${t}`, {
     typeId: type.id,
   });

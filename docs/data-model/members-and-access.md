@@ -88,7 +88,7 @@ erDiagram
 
 **`system_grants`**: what the system admin gives an admin beyond the admin role (seeing System, changing feature switches). Primary key (`member_id`, `permission`). Not on the Permissions page.
 
-**`invitations`**: one invitation per invited member, made with the member record. Key: `member_id` (unique), `token_hash` (SHA-256, never the token), `sent_at`, `expires_at`, `accepted_at`, `invited_by_member_id`. Sending again replaces the link. Owner: `server/actions/invitations.ts`.
+**`invitations`**: one invitation per invited member, made with the member record. Key: `member_id` (unique), `token_hash` (SHA-256, never the token), `sent_at`, `expires_at`, `accepted_at`, `invited_by_member_id`. In production, an import before January 1, 2027 sets `sent_at` to that day, and the email waits in the outbox until then; changing the chapter's time zone moves it. Sending again replaces the link. Owner: `server/actions/invitations.ts`.
 
 **`profile_fields`**: the fields a profile shows, in order. Built-in fields have a `key` and can't be renamed, moved or deleted. Key: `name`, `kind` (short-text, paragraph, date, choice), `options`, `visibility` (everyone, some, officers, private), `audience` (jsonb, see [Audiences](shared-pieces.md#a-audiences-who-something-is-for)), `who_decides` (chapter, member), `who_edits` (member-and-officers, only-officers, nobody), `ask_during_onboarding`, `sort_order`. Delete: hard, cascading answers.
 
@@ -110,12 +110,12 @@ erDiagram
 - **officer table** (`officer-table.ts`): `members.set-status` (setMemberStatus) · change-a-members-status; `members.set-positions` · manage-groups-and-positions; `members.save-officer-table-view` · any-member.
 - **graduation** (`graduation.ts`, feature `graduation-order`): `graduation.set-order` · change-chapter-settings; `members.graduate` · change-a-members-status.
 - **onboarding** (`onboarding.ts`): `members.accept-invitation`, `members.onboard-about`, `members.onboard-contact`, `members.onboard-details` · any-member (self).
-- **invitations** (`invitations.ts`, `import-people.ts`, feature `invitations`): `invitations.invite`, `invitations.resend`, `invitations.change-email`, `invitations.import` · invite-and-import-members; read `previewPeopleImport`.
+- **invitations** (`invitations.ts`, `import-people.ts`, feature `invitations`): `invitations.invite`, `invitations.resend`, `invitations.change-email`, `invitations.import` · invite-and-import-members; reads `previewPeopleImport`, `readInvitationsFrom` (any member: when waiting invitations go out).
 - **email change** (`email-change.ts`): `account.request-email-change` · any-member; `account.resend-email-change`, `account.cancel-email-change` · force-a-password-reset; `account.confirm-email-change` (from the emailed link).
 - **profile fields** (`profile-fields.ts`, feature `roster`): `profile-fields.add`, `.edit`, `.move`, `.delete` · change-chapter-settings.
 - **timeline** (`timeline.ts`, feature `member-timeline`): `members.add-note`, `members.delete-note` · manage-the-roster.
 - **terms** (`terms.ts`, feature `chapter-setup`): `terms.create`, `terms.update`, `terms.delete` · change-chapter-settings; `terms.change-dates` · change-term-dates.
-- **account types** (`account-types.ts`, feature `chapter-setup`): `account-types.create`, `.edit`, `.move`, `.delete` · change-chapter-settings.
+- **account types** (`account-types.ts`, feature `chapter-setup`): `account-types.create`, `.edit`, `.move`, `.delete`, and the read `readBuildsOnChange` (what changing "Builds on" would change for the type's members, worked out in `server/builds-on-change.ts`) · change-chapter-settings.
 - **groups and positions** (`groups.ts`, feature `groups-and-positions`): `groups.create`, `groups.update`, `groups.rename`, `groups.delete`, `groups.create-position`, `groups.rename-position`, `groups.set-position-account`, `groups.remove-position-account`, `groups.delete-position`, `groups.assign-positions`, `groups.add-holders`, `groups.remove-holder` · manage-groups-and-positions; `groups.add-override`, `groups.remove-override` · change-permissions (feature `roles-and-grants`).
 - **roles and grants** (`roles.ts`, feature `roles-and-grants`): `roles.create`, `roles.update`, `roles.delete`, `grants.create`, `grants.remove` · change-permissions.
 - **admins** (`admins.ts`): `admins.add`, `admins.remove` · change-permissions; the same names as system actions for the system admin.

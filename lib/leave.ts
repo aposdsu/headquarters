@@ -1,6 +1,7 @@
 import { POPUPS_SHOWN_KEY } from "./announcements";
 import { dropDrafts } from "./drafts";
 import { dropKept } from "./kept-forms";
+import { dropPushSubscription } from "./push-device";
 
 let leaving = false;
 
@@ -23,12 +24,22 @@ export function leaveFor(go: () => void) {
 const SIGNED_OUT_KEY = "hq:signed-out";
 
 /**
- * Deletes what a member typed and didn't send from this browser, and tells
- * HQ's other tabs. Call it once a sign-out has worked, then load a page in
- * full: Next keeps recent pages in the document with what was typed in them,
- * and Back would show it.
+ * Leaves nothing of the member's in this browser: what they typed and didn't
+ * send, and its push subscription. Neither can fail in a way that stops the
+ * other. Call it once a sign-out has worked, then load a page in full: Next
+ * keeps recent pages in the document with what was typed in them, and Back
+ * would show it.
  */
-export function forgetTyped() {
+export async function forgetMember() {
+  // First, in case the tab is closed while the browser lets go of push.
+  forgetTyped();
+  await dropPushSubscription();
+  // Again, for a draft that a form still open here stored meanwhile.
+  forgetTyped();
+}
+
+/** Deletes what was typed, and tells HQ's other tabs. */
+function forgetTyped() {
   forget();
   try {
     localStorage.setItem(SIGNED_OUT_KEY, String(Date.now()));

@@ -1,9 +1,11 @@
-import { ExternalLink, Repeat } from "lucide-react";
+import { ExternalLink, Pencil, Repeat } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { LinkPreviewCard } from "@/components/link-preview-card";
 import { locationIcon } from "@/components/location-icon";
 import { RequirementLabel } from "@/components/requirement-label";
 import { RICH_TEXT } from "@/components/rich-text-style";
+import { buttonClass, INVISIBLE_ON_DESKTOP } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { formatDuration } from "@/lib/duration";
 import { linkHref } from "@/lib/locations";
@@ -24,6 +26,25 @@ import type { MemberName } from "@/server/members/name";
 // suggested: who runs it, what it gives, when, where and what it's about.
 
 const DAY = 24 * 60 * 60 * 1000;
+
+/** The page's buttons: a row that wraps under the title; on desktop, stacked in the right column. */
+export const EVENT_ACTIONS =
+  "flex flex-wrap gap-2 lg:order-3 lg:flex-col lg:flex-nowrap";
+
+/** "Edit event", which phones shorten to "Edit" on the screen only. */
+export function EditEventLink({ id }: { id: string }) {
+  return (
+    <Link
+      href={`/events/${id}/edit`}
+      className={buttonClass("default", "control", INVISIBLE_ON_DESKTOP)}
+    >
+      <Pencil aria-hidden />
+      <span>
+        Edit<span className="max-md:sr-only"> event</span>
+      </span>
+    </Link>
+  );
+}
 
 /**
  * When the event is: "Fri, Mar 26, 7:00 PM – 9:00 PM", or, `short`,

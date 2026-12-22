@@ -79,8 +79,8 @@ export async function getAccountType(
 }
 
 /**
- * The types an account type builds on, nearest first ("Also gets roles given
- * to Potential New Member and Associate"). Stops if it meets a loop.
+ * The types an account type builds on, nearest first ("Also gets everything
+ * set for Active and Potential New Member"). Stops if it meets a loop.
  */
 export function builtOnChain(
   types: { id: string; name: string; buildsOnId: string | null }[],
