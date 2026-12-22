@@ -39,20 +39,11 @@ function useBottomBars() {
   return height;
 }
 
-// Sonner notes what had focus before a toast's button took it, and puts focus
-// back there once it leaves the toast or the toast goes. After a click that
-// takes focus away from whatever the member opened next, which closes a menu.
-// With nothing focused as the click lands, Sonner has nowhere to go back to. A
-// button pressed from the keyboard still gives focus back.
-function letGoOfFocus(event: MouseEvent) {
-  const focused = document.activeElement;
-  if (
-    focused instanceof HTMLElement &&
-    !event.currentTarget.contains(focused)
-  ) {
-    focused.blur();
-  }
-}
+// Sonner notes what had focus before a toast took it, and puts focus back there
+// once it leaves the toast or the toast goes. After a click that closes a menu
+// opened next. So a click on a toast leaves focus where it is, and only the
+// keyboard moves it into one.
+const keepFocus = (event: MouseEvent) => event.preventDefault();
 
 // Toast (sonner): bottom of the screen on phones, 8px above the tab bar or
 // action bar; bottom right on tablet and desktop. 4 seconds; errors stay until
@@ -60,7 +51,7 @@ function letGoOfFocus(event: MouseEvent) {
 export function Toaster() {
   const bars = useBottomBars();
   return (
-    <div className="contents" onMouseDownCapture={letGoOfFocus}>
+    <div className="contents" onMouseDownCapture={keepFocus}>
       <Sonner
         position="bottom-right"
         duration={4000}
