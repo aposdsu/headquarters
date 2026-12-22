@@ -875,7 +875,7 @@ const ONLY_THEY_CAN =
   "Only someone who can change permissions can change Liam's email.";
 const MOVED = "invitation-moved";
 const movedRows = async (w: World) =>
-  (await w.outboxRows()).filter((r) => r.kind === MOVED);
+  (await w.outboxRows()).filter((r: any) => r.kind === MOVED);
 const insertRow = async (w: World, table: unknown, values: any) =>
   ((await w.db.insert(table).values(values).returning()) as any[])[0] as {
     id: string;
