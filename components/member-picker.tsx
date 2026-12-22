@@ -16,7 +16,11 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  ESCAPE_CLOSES_LIST,
+} from "@/components/ui/dialog";
 import {
   Popover,
   PopoverContent,
@@ -106,6 +110,15 @@ const MAX_SHOWN = 50;
 const CHOSEN_SHOWN = 10;
 const PHONE = "(max-width: 767px)";
 
+/**
+ * Opens a picker's phone sheet with focus in its search. autoFocus alone isn't
+ * enough over another dialog, which takes focus back until this one is open.
+ */
+function focusSearch(e: Event) {
+  e.preventDefault();
+  (e.currentTarget as HTMLElement).querySelector("input")?.focus();
+}
+
 /** The search field and its results, for the picker's popover, its phone sheet, or a dialog. */
 export function MemberSearch({
   members,
@@ -145,8 +158,11 @@ export function MemberSearch({
   autoFocus?: boolean;
   /** Whether the results show (always, outside the popover). */
   open?: boolean;
-  /** Asked for on typing and arrow keys, with what's typed. */
-  onOpen?: (search: string) => void;
+  /**
+   * Asked for on typing and arrow keys, with what's typed. Answers true when a
+   * sheet carries the search on, which leaves this field empty.
+   */
+  onOpen?: (search: string) => boolean | void;
   /** What the search starts with, as when typing in the field opened a sheet. */
   initialSearch?: string;
   onClose?: () => void;
@@ -200,7 +216,7 @@ export function MemberSearch({
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      onOpen?.(search);
+      if (onOpen?.(search)) return setSearch("");
       const step = e.key === "ArrowDown" ? 1 : -1;
       setActive((a) => Math.min(Math.max(a + step, 0), shown.length - 1));
     } else if (e.key === "Enter" && open && shown[active]) {
@@ -349,11 +365,12 @@ export function MemberSearch({
           placeholder={placeholder}
           value={search}
           onChange={(e) => {
-            setSearch(e.target.value);
+            const typed = e.target.value;
+            setSearch(onOpen?.(typed) ? "" : typed);
             setActive(0);
-            onOpen?.(e.target.value);
           }}
           onKeyDown={key}
+          {...(floating && open && ESCAPE_CLOSES_LIST)}
           className={cn(fieldClass(), "pl-9")}
         />
       </div>
@@ -449,17 +466,18 @@ export function MemberPicker({
             // Typing in the field (a keyboard on a phone) carries on in the sheet.
             setTyped(typed);
             setSheet(true);
+            return true;
           }}
           onClose={() => setOpen(false)}
           floating
           summary={summary}
-          key={sheet ? "away" : "here"}
         />
       </div>
       <Dialog open={sheet} onOpenChange={setSheet}>
         <DialogContent
           title={title}
           className="h-[90dvh] md:h-auto"
+          onOpenAutoFocus={focusSearch}
           footer={
             <PickerFooter count={chosen.length} summary={summary}>
               <Button variant="primary" onClick={() => setSheet(false)}>
@@ -629,6 +647,7 @@ export function PickOne({
 }) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [typed, setTyped] = useState("");
   const box = useRef<HTMLDivElement>(null);
   useKeptControl(box, {
     label,
@@ -693,11 +712,16 @@ export function PickOne({
       placeholder={placeholder}
       noMatch={noMatch}
       {...(inSheet
-        ? { autoFocus: true }
+        ? { autoFocus: true, initialSearch: typed }
         : {
             open,
-            onOpen: () =>
-              (inDialog || !window.matchMedia(PHONE).matches) && setOpen(true),
+            onOpen: (search: string) => {
+              if (inDialog || !window.matchMedia(PHONE).matches)
+                return setOpen(true);
+              setTyped(search);
+              setSheet(true);
+              return true;
+            },
             onClose: () => setOpen(false),
             floating: true,
           })}
@@ -713,6 +737,7 @@ export function PickOne({
         onPointerDownCapture={(e) => {
           if (!inDialog && window.matchMedia(PHONE).matches) {
             e.preventDefault();
+            setTyped("");
             setSheet(true);
           }
         }}
@@ -723,6 +748,7 @@ export function PickOne({
         <DialogContent
           title={title}
           className="h-[90dvh] md:h-auto"
+          onOpenAutoFocus={focusSearch}
           footer={
             <Button variant="default" onClick={() => setSheet(false)}>
               Cancel

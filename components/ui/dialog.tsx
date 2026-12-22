@@ -10,6 +10,9 @@ import { useReturnFocus } from "./return-focus";
 // the bottom on phones (12px top corners, a grab handle, at most 90% tall),
 // and a centred 480px dialog on tablet and desktop.
 
+/** On a field whose open list Escape closes before the dialog it's in. */
+export const ESCAPE_CLOSES_LIST = { "data-escape-closes-list": "" };
+
 export const Dialog = DialogPrimitive.Root;
 export const DialogClose = DialogPrimitive.Close;
 
@@ -22,6 +25,7 @@ export function DialogContent({
   hideX = false,
   bodyClassName,
   onCloseAutoFocus: own,
+  onEscapeKeyDown,
   ...props
 }: Omit<ComponentProps<typeof DialogPrimitive.Content>, "title"> & {
   title: string;
@@ -45,6 +49,14 @@ export function DialogContent({
           className,
         )}
         onCloseAutoFocus={onCloseAutoFocus}
+        // Radix hears Escape before the field does, so without this it would
+        // close the dialog while the field's list is still open.
+        onEscapeKeyDown={(e) => {
+          onEscapeKeyDown?.(e);
+          const at = e.target;
+          if (at instanceof Element && at.matches("[data-escape-closes-list]"))
+            e.preventDefault();
+        }}
         {...props}
       >
         {noteOpener}

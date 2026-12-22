@@ -11,6 +11,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { DiscardChanges } from "@/components/ui/discard-changes";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
@@ -129,20 +130,9 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
       {children}
       <Dialog open={open} onOpenChange={onOpenChange}>
         {discarding ? (
-          <DialogContent
-            title="Discard changes?"
-            description="Your changes to this won't be saved."
-            hideX
-            footer={
-              <>
-                <Button onClick={() => setDiscarding(false)}>
-                  Keep editing
-                </Button>
-                <Button variant="danger" onClick={clear}>
-                  Discard
-                </Button>
-              </>
-            }
+          <DiscardChanges
+            onKeep={() => setDiscarding(false)}
+            onDiscard={clear}
           />
         ) : status?.limitReached ? (
           <DialogContent
