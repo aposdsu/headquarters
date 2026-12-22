@@ -239,6 +239,10 @@ async function signOutFromAccountMenu(page: Page) {
 }
 
 async function signOutFromPhoneMenu(page: Page) {
+  // A page below the top level has a back link where the menu button is, so go
+  // to Home first. That loads the app again, so wait for its service worker.
+  await page.goto("/");
+  await workerReady(page);
   const menu = await openMenu(page);
   await click(menu.getByRole("button", { name: "Sign out" }));
 }
