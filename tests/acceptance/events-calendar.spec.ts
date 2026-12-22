@@ -1486,11 +1486,15 @@ test("Confirm at tablet width the toolbar fits one row with the month or the wee
         expect(Math.abs(item.y + item.height / 2 - middle)).toBeLessThan(4);
       }
       expect(row.filter.x + row.filter.width).toBeLessThanOrEqual(row.edge + 1);
+      expect(row.views.height).toBeCloseTo(40, 0);
       await shot(page, testInfo, `title-${view}-${date}`);
 
       await page.setViewportSize({ width: 1280, height: 800 });
       await expect(period(page)).toHaveText(title);
       await expect.poll(yearWidth).toBeGreaterThan(1);
+      await expect
+        .poll(async () => (await toolbar(page)).views.height)
+        .toBeCloseTo(32, 0);
     }
   } finally {
     await closeContext(context);
@@ -1533,6 +1537,7 @@ test("Confirm on a small desktop with the sidebar and sign-ups column showing, t
       }
       // Too wide for one row, the view switch and Filter drop together.
       const { today, views, filter } = items;
+      expect(views.height).toBeCloseTo(32, 0);
       if (views.y >= today.y + today.height) {
         expect(views.y - (today.y + today.height)).toBeCloseTo(8, 0);
         expect(Math.abs(views.x - today.x)).toBeLessThan(2);
@@ -1543,6 +1548,32 @@ test("Confirm on a small desktop with the sidebar and sign-ups column showing, t
         expect(filter.y).toBeLessThan(today.y + today.height);
       }
       await shot(page, testInfo, `small-desktop-${view}`);
+
+      // Text at twice the size: the controls may wrap further, the view
+      // buttons inside their box too, but none is pushed out of reach.
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
+      const buttons = main(page)
+        .getByRole("radiogroup", { name: "View" })
+        .getByRole("radio");
+      await expect(buttons).toHaveCount(4);
+      const large = await toolbar(page);
+      const controls = Object.entries(large).flatMap(([name, box]) =>
+        typeof box === "number" ? [] : [{ name, box }],
+      );
+      for (const button of await buttons.all()) {
+        controls.push({
+          name: (await button.textContent()) ?? "a view button",
+          box: (await button.boundingBox())!,
+        });
+      }
+      for (const { name, box } of controls) {
+        expect(box.x + box.width, `${name} stays inside`).toBeLessThanOrEqual(
+          large.edge + 1,
+        );
+      }
+      await shot(page, testInfo, `small-desktop-large-text-${view}`);
     }
   } finally {
     await closeContext(context);
@@ -1592,6 +1623,48 @@ test("Confirm a week block too narrow for words shows none and is still named by
     expect(widths.length).toBeGreaterThan(0);
     for (const width of widths) expect(width).toBeLessThanOrEqual(1);
     await shot(page, testInfo, "narrow-week-blocks");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm a Day block's time and place that don't fit end in an ellipsis", async ({
+  browser,
+}, testInfo) => {
+  const place =
+    `Warehouse ${tag()} ${"behind the north parking structure ".repeat(12)}`.trim();
+  const event = await makeCalendarEvent({ locations: [{ text: place }] });
+  const { context, page } = await asNewMember(browser, "Ellipsis");
+  try {
+    await open(page, "day", `${testMonth()}-12`);
+    // A block is a link on a phone and a button on larger screens.
+    const block = main(page).getByRole(onPhone() ? "link" : "button", {
+      name: new RegExp(event.title),
+    });
+    await expect(block).toBeVisible();
+    // The box that clips the line: the nearest one around it that isn't inline.
+    const line = await block.evaluate((el, wanted) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.nodeValue?.includes(wanted)) continue;
+        let box = node.parentElement!;
+        while (getComputedStyle(box).display === "inline") {
+          box = box.parentElement!;
+        }
+        const style = getComputedStyle(box);
+        return {
+          ellipsis: style.textOverflow,
+          flex: style.display.includes("flex"),
+          over: box.scrollWidth - box.clientWidth,
+        };
+      }
+      return null;
+    }, place);
+    expect(line).not.toBeNull();
+    expect(line!.ellipsis).toBe("ellipsis");
+    expect(line!.flex).toBe(false);
+    expect(line!.over).toBeGreaterThan(0);
+    await shot(page, testInfo, "day-block-ellipsis");
   } finally {
     await closeContext(context);
   }
