@@ -411,9 +411,14 @@ test("Confirm Tab from a field with a long list open moves to the next control, 
   onlyIn("desktop");
   await page.setViewportSize(DESKTOP);
   const mark = tag();
-  // Enough people and classes that both lists have to scroll.
+  // Enough people and classes that both lists have to scroll. The leaderboards
+  // list only members who hold an account type this term.
+  const type = await makeAccountType(`Keys list ${mark}`);
   for (let i = 0; i < 8; i++) {
-    const member = await makeMember({ lastName: `List${i}${mark}` });
+    const member = await makeMember({
+      lastName: `List${i}${mark}`,
+      typeId: type.id,
+    });
     // Years nobody's class falls in, so no other test's class list is touched.
     await getDb().$client.query(
       "update members set imported_pnm_class = $2 where id = $1",
