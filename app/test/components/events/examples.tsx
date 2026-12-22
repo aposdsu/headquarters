@@ -8,6 +8,12 @@ import {
 } from "@/components/heat-map-picker";
 import { EmailAddressesField } from "@/components/email-addresses-field";
 import { LocationField, type LocationValue } from "@/components/location-field";
+import {
+  MinutesBox,
+  MinutesFailed,
+  type MinutesLinking,
+  type MinutesShown,
+} from "@/app/(app)/(shell)/events/[id]/minutes";
 import { CheckInFields } from "@/app/(app)/(shell)/events/check-in-fields";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { TimePicker } from "@/components/ui/time-picker";
@@ -46,7 +52,20 @@ const WEEK: PickerData = {
   }),
 };
 
-/** The event form's parts in their usual states. */
+const MINUTES: MinutesShown = {
+  url: "https://docs.google.com/document/d/example/edit",
+  name: "Chapter meeting minutes, Mar 14",
+  updated: { full: "Mon, Mar 15 at 9:40 AM", short: "Mar 15" },
+  linkedBy: "Priya Shah",
+  unavailable: false,
+};
+const LINKING: MinutesLinking = {
+  eventId: "00000000-0000-4000-8000-000000000001",
+  accounts: [],
+  picker: null,
+};
+
+/** The event form's parts, and the event page's minutes, in their usual states. */
 export function EventsExamples() {
   const [start, setStart] = useState<number | null>(14 * 60);
   const [locations, setLocations] = useState(LOCATIONS);
@@ -206,6 +225,19 @@ export function EventsExamples() {
           placeholder="What to bring, where to meet, who to ask."
           uploadImage={async () => ({ ok: false, reason: "Not here." })}
         />
+      </section>
+      <section
+        data-testid="minutes"
+        aria-label="Event minutes"
+        className="flex max-w-[640px] flex-col gap-4 p-4"
+      >
+        <MinutesBox minutes={MINUTES} linking={null} />
+        <MinutesBox minutes={MINUTES} linking={LINKING} />
+        <MinutesBox
+          minutes={{ ...MINUTES, unavailable: true }}
+          linking={LINKING}
+        />
+        <MinutesFailed />
       </section>
     </TooltipProvider>
   );

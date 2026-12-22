@@ -94,3 +94,11 @@ Building the daily check (#144) changed one rule in "The daily check" above. Goo
 - **"Not found"** marks it only when the file's own page doesn't open for a stranger either.
 - **If the page still opens,** the file stays as it was and error tracking is told, because the API key may not work. If the page doesn't answer, the file stays as it was too.
 - **A link outside Google Drive** whose site can't be reached stays as it was. HQ can't tell a domain that's gone from a site that's down.
+
+## Update, 2026-12-22: minutes are linked without a position account
+
+The client decided on 2026-12-17 that whoever may link minutes can use any Google Doc in the chapter's Drive that anyone with the link can open. This changes "Meeting minutes" above (#145):
+
+- **Pasting a link needs no position account.** "Choose from Google Drive" still does, as for shared files.
+- **HQ reads the Doc with its API key,** so it can't ask which shared drives are the chapter's. A Doc in any shared drive is accepted. Telling them apart would need another Google permission, and only people who run the event, can edit it or manage shared files can link one.
+- **When a Doc stops opening,** whoever linked it is told. Once they've left the chapter, or can't link that event's minutes anymore, the people who manage shared files and can see the event are told instead.

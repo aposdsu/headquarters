@@ -5,6 +5,7 @@ import {
   CalendarOff,
   CalendarX,
   Ellipsis,
+  FileText,
   Paperclip,
   Trash2,
   UserPlus,
@@ -28,6 +29,7 @@ import { RadioGroup } from "@/components/ui/radio-group";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import { AddGuestsDialog } from "./[id]/add-guests-dialog";
+import { LinkMinutesDialog, type MinutesLinking } from "./[id]/minutes";
 import { cancel, describeCancel, describeDelete, remove } from "./actions";
 
 // Cancelling and deleting an event: each asks first what it changes, and a
@@ -413,14 +415,19 @@ export function MoreActions({
   event,
   editable = true,
   guests = null,
+  minutes = null,
 }: {
   event: LifecycleEvent;
   /** False for an organiser or chair without edit access: no danger items. */
   editable?: boolean;
   guests?: GuestsOffer | null;
+  /** For someone who may link minutes, while there are none. On desktop it's a button of its own. */
+  minutes?: MinutesLinking | null;
 }) {
   const { ask, busy, dialog } = useEventLifecycle(event);
   const [adding, setAdding] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const addsGuests = guests !== null && !event.cancelled;
   return (
     <>
       {/* Not modal: a modal menu hides the rest of the page from screen readers. */}
@@ -432,7 +439,23 @@ export function MoreActions({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {guests && !event.cancelled && (
+          {minutes && (
+            <>
+              <DropdownMenuItem
+                className="lg:hidden"
+                onSelect={() => setLinking(true)}
+              >
+                <FileText aria-hidden />
+                Link minutes
+              </DropdownMenuItem>
+              {editable && !addsGuests && (
+                <div className="lg:hidden">
+                  <DropdownMenuSeparator />
+                </div>
+              )}
+            </>
+          )}
+          {addsGuests && (
             <>
               <DropdownMenuItem onSelect={() => setAdding(true)}>
                 <UserPlus aria-hidden />
@@ -462,6 +485,12 @@ export function MoreActions({
         </DropdownMenuContent>
       </DropdownMenu>
       {dialog}
+      {minutes && linking && (
+        <LinkMinutesDialog
+          linking={minutes}
+          onClose={() => setLinking(false)}
+        />
+      )}
       {guests && (
         <AddGuestsDialog
           open={adding}

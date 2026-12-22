@@ -46,12 +46,13 @@ import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
 const PERMISSION = "manage-shared-files";
 const FEATURE = "shared-files";
 
-const url = z
+export const linkUrl = z
   .string()
   .trim()
   .min(1, "Paste a link.")
   .max(2048, "Keep the link to 2048 characters or fewer.");
-const accessToken = z.string().trim().min(1).max(4096);
+/** Google's short-lived permission from its file picker. */
+export const pickerToken = z.string().trim().min(1).max(4096);
 const fileName = z
   .string()
   .trim()
@@ -78,7 +79,7 @@ async function mustExist(tx: Database, folderId: string | null) {
 
 /** What the link is like, for the Add file dialog. A read: it changes nothing in HQ. */
 export const checkSharedLink = defineRead({
-  input: z.object({ url, accessToken: accessToken.optional() }),
+  input: z.object({ url: linkUrl, accessToken: pickerToken.optional() }),
   permission: PERMISSION,
   feature: FEATURE,
   run: ({ db, actor, input }) => checkLink(db, actor.memberId, input),
@@ -92,7 +93,7 @@ export const checkSharedLink = defineRead({
  */
 export const turnOnLinkSharing = defineAction({
   name: "shared-files.turn-on-link-sharing",
-  input: z.object({ url, accessToken }),
+  input: z.object({ url: linkUrl, accessToken: pickerToken }),
   permission: PERMISSION,
   feature: FEATURE,
   run: async ({ tx, actor, input }): Promise<LinkCheck> => {
@@ -180,9 +181,9 @@ export const addSharedFile = defineAction({
   name: "shared-files.add",
   input: z.object({
     id: z.uuid().optional(),
-    url,
+    url: linkUrl,
     name: fileName,
-    accessToken: accessToken.optional(),
+    accessToken: pickerToken.optional(),
     /** The folder it goes in; none is the top level. */
     folderId: z.uuid().nullish(),
   }),

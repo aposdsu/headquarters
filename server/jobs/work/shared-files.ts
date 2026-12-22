@@ -12,7 +12,8 @@ export default {
     [FILE_THUMBNAIL_KIND]: makeFileThumbnail,
   },
   daily: [
-    // Shared files that stopped opening for anyone, or open again.
+    // Shared files and minutes that stopped opening for anyone, or open
+    // again, and minutes that changed.
     { order: 95, task: checkSharedFiles(createErrorClient(process.env)) },
   ],
 } satisfies Work;
