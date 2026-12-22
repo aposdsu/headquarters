@@ -1097,7 +1097,7 @@ describe("Which old addresses an invitation had reached", () => {
     expect(noticesTo(w)).toEqual(["liam.patel@example.test"]);
   });
 
-  it("Confirm correcting an address while invitations are off stops the sent link, sends no new one and still tells the old address", async () => {
+  it("Confirm correcting an address while invitations are off stops a link that has gone out, sends no new one and still tells the old address", async () => {
     const { w, liam } = await invitedAndEditor();
     await w.deliver();
     const sent = w.mails()[0]!.token!;
@@ -1118,5 +1118,17 @@ describe("Which old addresses an invitation had reached", () => {
     await w.setSwitch("off");
     await moveFromTable(w, liam.id, "moved@example.test");
     expect(await movedRows(w)).toHaveLength(0);
+  });
+
+  it("Confirm correcting an address while invitations are off keeps the link of an email still waiting, which goes to the corrected address", async () => {
+    const { w, liam } = await invitedAndEditor();
+    await w.setSwitch("off");
+    await moveFromTable(w, liam.id, "moved@example.test");
+    await w.deliver();
+
+    expect(w.mails().map((m: any) => m.to)).toEqual(["moved@example.test"]);
+    expect(
+      await w.lib.findInvitationByToken(w.db, w.mails()[0]!.token!),
+    ).not.toBeNull();
   });
 });
