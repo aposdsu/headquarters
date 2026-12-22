@@ -7,7 +7,8 @@ import { useKeptControl } from "./use-kept-control";
 /**
  * Lets a list the member adds rows to come back whole after signing in again.
  * `ref` goes on an element around the rows that's there even with none; the
- * fields inside it aren't kept on their own.
+ * fields inside it aren't kept on their own. In a dialog, call this from a
+ * component inside it: the dialog's contents appear after its owner's effects.
  */
 export function useKeptRows<T extends { key: string; id?: string }>(
   ref: RefObject<Element | null>,

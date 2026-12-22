@@ -1375,6 +1375,7 @@ function FormBody({
                     // A set of one is this event alone, which they're editing.
                     changeable: linked.set?.changeable ?? true,
                   }}
+                  saved={linked.set?.parts ?? []}
                   title={title}
                   choices={linked.choices}
                   onChange={edit(setLinkedParts)}

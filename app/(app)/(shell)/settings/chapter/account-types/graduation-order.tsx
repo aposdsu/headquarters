@@ -1,8 +1,9 @@
 "use client";
 
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -19,6 +20,8 @@ import { saveGraduationOrder } from "../../actions";
 
 // The order "Graduate members" moves people along, and the status it gives
 // them. Nothing is saved until "Save changes".
+
+const rowsOf = (ids: string[]) => ids.map((id) => ({ key: id }));
 
 export function GraduationOrderSection({
   types,
@@ -39,6 +42,17 @@ export function GraduationOrderSection({
   const target = chosen ?? order.at(-1) ?? "";
   const byId = new Map(types.map((t) => [t.id, t]));
   const rest = types.filter((t) => !order.includes(t.id));
+
+  const box = useRef<HTMLElement>(null);
+  useKeptRows(box, {
+    label: "Graduation order",
+    rows: rowsOf(order),
+    saved: rowsOf(saved.accountTypeIds),
+    nameOf: () => "",
+    // An account type kept may be gone.
+    onRestore: (rows) =>
+      setOrder(rows.map((r) => r.key).filter((id) => byId.has(id))),
+  });
 
   function move(from: number, by: 1 | -1) {
     const next = [...order];
@@ -76,6 +90,7 @@ export function GraduationOrderSection({
       </p>
 
       <section
+        ref={box}
         aria-labelledby="graduation-order-box"
         className="mt-4 overflow-hidden rounded-md border border-border-default"
       >

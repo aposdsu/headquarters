@@ -1,3 +1,5 @@
+import { samePlain } from "@/lib/plain-text";
+
 /** A row of a list the member adds to. A saved row has the same key on every visit. */
 type Row = { key: string; id?: string };
 
@@ -17,9 +19,6 @@ export function keySaved<T extends object>(
     return { ...row, key: `saved-${nth}-${name}` };
   });
 }
-
-const same = (a: unknown, b: unknown) =>
-  JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * The rows to show once the member is back. Theirs are matched to the saved
@@ -43,7 +42,7 @@ export function mergeRows<T extends Row>(
     const was = before.get(row.key);
     if (was) {
       const is = now.get(row.key);
-      if (!same(row, was)) return [row];
+      if (!samePlain(row, was)) return [row];
       return is ? [is] : [];
     }
     const name = nameOf(row);

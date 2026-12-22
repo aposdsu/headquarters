@@ -2,7 +2,7 @@
 
 import { CircleAlert, Mail, X } from "lucide-react";
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
@@ -35,6 +35,32 @@ const FULL = "The event is full. Raise the attendance limit to add guests.";
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
+/** Around the list of guests to add, so it comes back after signing in again. */
+function KeptGuests({
+  rows,
+  onRestore,
+  children,
+}: {
+  rows: Chosen[];
+  onRestore: (rows: Chosen[]) => void;
+  children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  // Each keeps its key, which HQ knows a guest already added by.
+  useKeptRows(box, {
+    label: "Guests to add",
+    rows,
+    saved: [],
+    nameOf: (guest) => guest.value,
+    onRestore,
+  });
+  return (
+    <div ref={box} hidden={rows.length === 0}>
+      {children}
+    </div>
+  );
+}
+
 export function AddGuestsDialog({
   open,
   onOpenChange,
@@ -55,15 +81,6 @@ export function AddGuestsDialog({
   const [text, setText] = useState("");
   const [chosen, setChosen] = useState<Chosen[]>([]);
   const [adding, setAdding] = useState(false);
-  const list = useRef<HTMLDivElement>(null);
-  // Each keeps its key, which HQ knows a guest already added by.
-  useKeptRows(list, {
-    label: "Guests to add",
-    rows: chosen,
-    saved: [],
-    nameOf: (guest) => guest.value,
-    onRestore: setChosen,
-  });
   const [failure, setFailure] = useState<string | null>(null);
 
   const full = spotsLeft !== null && spotsLeft <= 0;
@@ -252,7 +269,7 @@ export function AddGuestsDialog({
               </div>
             )}
           </Field>
-          <div ref={list} hidden={chosen.length === 0}>
+          <KeptGuests rows={chosen} onRestore={setChosen}>
             {chosen.length > 0 && (
               <ul
                 aria-label="Guests to add"
@@ -304,7 +321,7 @@ export function AddGuestsDialog({
                 ))}
               </ul>
             )}
-          </div>
+          </KeptGuests>
           {spotsLeft !== null &&
             !full &&
             (over ? (

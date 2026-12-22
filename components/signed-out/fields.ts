@@ -1,5 +1,6 @@
 import { flushSync } from "react-dom";
 import { hash, isSecretField, type KeptForm } from "@/lib/kept-forms";
+import { plainText, samePlain as same } from "@/lib/plain-text";
 
 // Reads what's typed in the page's forms and types it back, whichever form it
 // is. Text fields, checkboxes, radio groups and switches are read and set on
@@ -53,9 +54,6 @@ const NOT_TYPED = new Set([
   "search",
   "radio",
 ]);
-
-const same = (a: unknown, b: unknown) =>
-  JSON.stringify(a) === JSON.stringify(b);
 
 const textOf = (element: Element | null) =>
   element?.textContent?.replace(/\s+/g, " ").trim() ?? "";
@@ -225,7 +223,7 @@ let sent: {
 } | null = null;
 
 const valuesOf = (scope: HTMLElement) =>
-  JSON.stringify(fieldsIn(scope).map((f) => [f.name, f.get()]));
+  plainText(fieldsIn(scope).map((f) => [f.name, f.get()]));
 
 const opening = (scope: HTMLElement) =>
   starts.get(scope)?.opened ?? hash(valuesOf(scope));
