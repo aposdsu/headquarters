@@ -445,10 +445,26 @@ test("Confirm List shows the month by day with Show earlier days and Previous in
       main(page).getByRole("heading", { name: /Tue, Mar 3/ }),
     ).toBeVisible();
     await shot(page, testInfo, "list-past");
-    await page.goto("/events?view=list");
-    await expect(
-      page.getByRole("button", { name: "Show earlier days" }),
-    ).toBeVisible();
+    // On the 1st the month has no earlier days to show. Loaded again if the
+    // chapter's day turns while the page loads.
+    const chapterDay = () =>
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Los_Angeles",
+        day: "numeric",
+      }).format(new Date());
+    let day = "";
+    await expect(async () => {
+      day = chapterDay();
+      await page.goto("/events?view=list");
+      // A day's heading, or the month's empty state: the list is drawn.
+      await expect(
+        main(page).getByRole("heading", { level: 3 }).first(),
+      ).toBeVisible();
+      expect(chapterDay()).toBe(day);
+    }).toPass();
+    const earlier = page.getByRole("button", { name: "Show earlier days" });
+    if (day === "1") await expect(earlier).toHaveCount(0);
+    else await expect(earlier).toBeVisible();
     await expect(period(page).first()).toHaveText(/\S/);
     const before = (await period(page).first().textContent())!;
     const previous = page
