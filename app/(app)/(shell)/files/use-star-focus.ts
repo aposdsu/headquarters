@@ -20,6 +20,7 @@ export function useStarFocus(
   /** The thing whose star has focus, also while that star's menu is open. */
   const focused = useRef<string | null>(null);
   const order = useRef<string[]>([]);
+  const byKeyboard = useRef(false);
 
   useEffect(() => {
     const stars = starsIn(starred.current);
@@ -35,13 +36,16 @@ export function useStarFocus(
       starsIn(main.current).find(same) ??
       heading.current;
     focused.current = null;
-    next?.focus();
+    // After a click the page stays where it is.
+    next?.focus({ preventScroll: !byKeyboard.current });
   });
 
   return {
     onFocus(e: FocusEvent<HTMLElement>) {
       const star = e.target.closest<HTMLElement>("[data-star]");
-      if (star) focused.current = star.dataset.star!;
+      if (!star) return;
+      focused.current = star.dataset.star!;
+      byKeyboard.current = star.matches(":focus-visible");
     },
     // React doesn't call this for a button it removes itself.
     onBlur(e: FocusEvent<HTMLElement>) {

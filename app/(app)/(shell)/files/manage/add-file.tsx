@@ -635,6 +635,7 @@ function AddFileDialog({
                 {(props) => (
                   <input
                     {...props}
+                    data-kept-about={"file" in upload ? upload.file.name : link}
                     value={name}
                     maxLength={200}
                     onChange={(e) => setName(e.target.value)}
