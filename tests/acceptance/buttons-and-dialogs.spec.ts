@@ -249,6 +249,68 @@ test("Confirm closing a dialog with Escape, the X or Cancel puts focus back on t
   await shot(page, testInfo, "focus-back-on-delete-calendar");
 });
 
+test("Confirm a dialog stays closed when its button was pressed twice while its details were loading", async ({
+  context,
+  page,
+}, testInfo) => {
+  const calendar = await makeCalendar();
+  await signIn(context, SEEDED.admin);
+  await page.goto(calendar.url);
+  const opener = page.getByRole("button", { name: "Delete calendar…" });
+  const dialog = dialogNamed(page, `Delete ${calendar.name}?`);
+
+  const calendarId = calendar.url.split("/").at(-1)!;
+  // A slow connection: the first request waits for `answerFirst`, and every
+  // later one for `answerRest`. The browser sends them one after the other, so
+  // a second press's request only leaves once the first is answered.
+  let answerFirst = () => {};
+  let answerRest = () => {};
+  const first = new Promise<void>((resolve) => (answerFirst = resolve));
+  const rest = new Promise<void>((resolve) => (answerRest = resolve));
+  let requests = 0;
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (
+      request.headers()["next-action"] &&
+      request.postData()?.includes(calendarId)
+    ) {
+      requests += 1;
+      await (requests === 1 ? first : rest);
+    }
+    await route.continue();
+  });
+
+  // The page may still be loading, when a press does nothing.
+  await expect(async () => {
+    if (requests === 0) await opener.press("Enter");
+    await expect.poll(() => requests, { timeout: 1000 }).toBeGreaterThan(0);
+  }).toPass();
+  // A short wait, because the page gives up on an answer after 15 seconds.
+  await expect
+    .soft(opener, "while the details load")
+    .toHaveAttribute("aria-busy", "true", { timeout: 2000 });
+  // On the keyboard, not the locator, so it's also fine on a disabled button.
+  await page.keyboard.press("Enter");
+
+  answerFirst();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect.soft(opener, "after closing").toBeFocused();
+
+  // Saving waits its turn behind any second answer, so once it's done that
+  // answer has reached the page too.
+  await click(
+    page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .filter({ visible: true }),
+  );
+  answerRest();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await shot(page, testInfo, "stays-closed-after-two-presses");
+  await expect(dialog, "after every answer has arrived").toBeHidden();
+});
+
 test("Confirm a dialog whose field has focus from the start puts focus back on the button that opened it", async ({
   context,
   page,
