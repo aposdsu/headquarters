@@ -9,6 +9,8 @@ import {
   updateEvent,
 } from "@/server/actions/events.ts";
 import { createRequirement } from "@/server/actions/requirements.ts";
+import { eventPublicLink } from "@/server/calendar-sharing.ts";
+import { EVENT_KIND } from "@/server/calendars.ts";
 import * as s from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
@@ -28,6 +30,7 @@ import { createTestDb } from "../support/db.ts";
 
 // Wednesday, noon in the chapter (America/Los_Angeles).
 const NOW = new Date("2027-02-10T20:00:00Z");
+const GOOGLE_CALENDAR = "service@group.calendar.google.com";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 let savedSwitches: string | undefined;
@@ -412,4 +415,45 @@ it("tells nobody about a decision once whoever suggested the event has left", as
       .from(s.notifications)
       .where(eq(s.notifications.memberId, w.suggester.memberId)),
   ).toEqual([]);
+});
+
+it("a suggestion has no public link and never reaches Google until it's approved", async () => {
+  const w = await world();
+  const { db } = w;
+  process.env.APP_SWITCHES = "on";
+  clearSwitchCache();
+  const suggest = async () =>
+    ok(await createEvent(db, w.suggester, w.input)).id as string;
+  const [approved, declined] = [await suggest(), await suggest()];
+  await db.update(s.calendars).set({ googleCalendarId: GOOGLE_CALENDAR });
+  const officer = await loadAccess(db, w.officer.memberId);
+  const link = (id: string) => eventPublicLink(db, officer, id);
+  const sentToGoogle = async () =>
+    (
+      await db
+        .select({ payload: s.outbox.payload })
+        .from(s.outbox)
+        .where(eq(s.outbox.kind, EVENT_KIND))
+    ).map((row) => (row.payload as { eventId: string }).eventId);
+
+  expect(await link(approved)).toBeNull();
+  expect(await sentToGoogle()).toEqual([]);
+
+  ok(await approveSuggestion(db, w.officer, { eventId: approved }));
+  ok(
+    await declineSuggestion(db, w.officer, {
+      eventId: declined,
+      reason: "Too many events that week.",
+    }),
+  );
+  expect(await sentToGoogle()).toEqual([approved]);
+
+  // What sending it to Google leaves behind.
+  await db
+    .insert(s.googleEventCopies)
+    .values({ eventId: approved, googleCalendarId: GOOGLE_CALENDAR });
+  expect(await link(approved)).toMatch(
+    /^https:\/\/calendar\.google\.com\/calendar\/event\?eid=/,
+  );
+  expect(await link(declined)).toBeNull();
 });

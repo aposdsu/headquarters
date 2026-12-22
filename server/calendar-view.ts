@@ -130,6 +130,8 @@ export type CalendarView = {
     isRequirement: boolean;
     /** A calendar from outside HQ, which HQ only reads. */
     subscribed: boolean;
+    /** Everyone in the chapter sees it, so it's public in Google. */
+    forEveryone: boolean;
   }[];
   google: "ok" | "not-connected" | "failed" | "access-ended";
   /** The member's own Google calendars, shown or hidden in HQ, while connected. */
@@ -743,6 +745,7 @@ export async function loadCalendarView(
         hidden: hidden.has(c.id),
         isRequirement: c.requirementId !== null,
         subscribed: c.subscribedGoogleId !== null,
+        forEveryone: whoCanSeeCalendar(audiences, c.id) === "everyone",
       })),
     google: own.status,
     googleCalendars: own.status === "ok" ? own.calendars : [],

@@ -29,6 +29,7 @@ import { richTextPreviewLinks } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { clockWords } from "@/lib/waking-hours";
 import { googleTemplateUrl } from "@/server/add-to-calendar";
+import { publicLinkOf } from "@/server/calendar-sharing";
 import { getCalendar } from "@/server/calendars";
 import {
   droppedBy,
@@ -72,6 +73,7 @@ import { getCalendarConnection } from "@/server/google/member-calendar";
 import {
   addingSettings,
   eventInGoogleCalendar,
+  eventLink,
   MEMBER_WAIT_MS,
 } from "@/server/google/member-copies";
 import { keptPreviews } from "@/server/links/previews";
@@ -121,6 +123,7 @@ import {
   repeatsWords,
 } from "./event-parts";
 import { LinkedEventsFact } from "./linked-events-fact";
+import { ShareEvent, type EventLinks } from "./share-event";
 import { SuggestedEvent } from "./suggested-event";
 import { VolunteerButton } from "./volunteer-button";
 
@@ -223,6 +226,17 @@ export default async function EventPage({
   const signedUp = event.signedUpIds.includes(access.memberId);
   const calendar = event.calendarId
     ? await getCalendar(db, event.calendarId)
+    : null;
+  const links: EventLinks | null = (await isOn(db, "calendar-sharing", access))
+    ? {
+        title: event.title,
+        members: eventLink(event.id),
+        public: await publicLinkOf(db, access, event),
+        privateCalendar:
+          event.calendarWhoCanSee === "everyone"
+            ? null
+            : (calendar?.name ?? null),
+      }
     : null;
   // The member's own Google Calendar: whether the event is in it, and how
   // it gets there once they've signed up.
@@ -370,7 +384,8 @@ export default async function EventPage({
     />
   );
   // Under the facts on desktop, as the page's other actions.
-  const actions = (canVolunteer ||
+  const actions = (links ||
+    canVolunteer ||
     editable ||
     addsGuests ||
     addButton ||
@@ -388,6 +403,10 @@ export default async function EventPage({
           Edit event
         </Link>
       )}
+      {links &&
+        (["default", "invisible"] as const).map((variant) => (
+          <ShareEvent key={variant} links={links} {...look(variant)} />
+        ))}
       {(editable || addsGuests) && (
         <MoreActions
           editable={editable}
@@ -569,6 +588,7 @@ export default async function EventPage({
               )
             }
             addable={changeable ? addable : null}
+            links={manages ? links : null}
           />
           <FilesSection
             eventId={event.id}
@@ -862,12 +882,15 @@ function SignUpList({
   guests,
   answers,
   addable,
+  links,
 }: {
   guests: Guest[];
   /** Reads old answers again from Google, shown under the guests. */
   answers: ReactNode;
   /** Who can be added, for someone changing the list; null for everyone else. */
   addable: PickableMember[] | null;
+  /** For the organisers, to share it while nobody has signed up. */
+  links: EventLinks | null;
   event: EventDetail;
   names: Map<string, MemberName>;
   photos: Map<string, string>;
@@ -915,8 +938,9 @@ function SignUpList({
         ))}
         {answers}
         {event.signUps.length === 0 && guests.length === 0 && (
-          <li className="flex min-h-11 items-center px-4 py-3 text-fg-muted">
+          <li className="flex min-h-11 items-center gap-2 px-4 py-3 text-fg-muted">
             No one has signed up yet.
+            {links && <ShareEvent links={links} variant="link" />}
           </li>
         )}
         {event.signUps.map((s) => {
