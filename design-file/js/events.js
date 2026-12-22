@@ -1038,6 +1038,9 @@
     // Details panel (tablet and desktop): a row opens its closing page in the panel.
     body = SCR.panelRows(ctx, body, 'close', 'closing', st.panel);
     var cov = st.panel && ctx.size !== 'phone' ? SCR.pagePanel(ctx, 'close:p1', { title: (QUEUE.filter(function (q) { return q.id === st.panel; })[0] || QUEUE[0]).title, list: rows.map(function (q) { return q.id; }), key: st.panel, at: 'closing' }) : '';
+    // The sample attendance list is Blood drive volunteers'; another event's panel still says its own name, date and credit.
+    var pq = QUEUE.filter(function (q) { return q.id === st.panel; })[0];
+    if (cov && pq && pq.id !== 'p1') cov = cov.replace(/<b class="cl-ev">[^<]*<\/b> · [^<]*/, '<b class="cl-ev">' + esc(pq.title) + '</b> · ' + esc(pq.ended) + ' · Credit: ' + esc(pq.credit.join(', ')));
     return { nav: 'closing', width: d ? 'wide' : '', body: head + body, overlay: cov || undefined };
   };
 

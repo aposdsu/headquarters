@@ -244,7 +244,7 @@ window.CATALOG = (function () {
       g('Details panel', 'Components › Details panel', [
         sr('Members: a row picks the member in the summary column, not a panel (phones open the profile)', 'roster', { panel: 'pr' }, { viewport: true, only: ['tablet', 'desktop'] }),
         sr('Ledger: an entry', 'money', { tab: 'ledger', panel: 2 }, { viewport: true, only: ['tablet', 'desktop'] }),
-        sr('Closing queue: an event to close', 'closing', { panel: 'q1' }, { viewport: true, only: ['tablet', 'desktop'] }),
+        sr('Closing queue: an event to close', 'closing', { panel: 'p1' }, { viewport: true, only: ['tablet', 'desktop'] }),
         sr('Tasks: a task', 'tasks', { panel: 't-int' }, { viewport: true, only: ['tablet', 'desktop'] }),
         sr('Notifications: the event a notification is about', 'notifications', { panel: 'n-spot' }, { viewport: true, only: ['tablet', 'desktop'] })]),
       g('Banners, and the term in the title', 'Components › Banner; Page patterns › The period in the title', [
