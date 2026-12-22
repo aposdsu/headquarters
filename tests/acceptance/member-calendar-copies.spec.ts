@@ -395,6 +395,11 @@ test("Confirm Apple, Outlook or another app downloads a one-event file with the 
   );
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/\.ics$/);
+  // The file is saved without leaving the event.
+  await expect(page).toHaveURL(new RegExp(`/events/${ev.id}$`));
+  await expect(
+    page.getByRole("heading", { name: ev.title, level: 1 }),
+  ).toBeVisible();
   const text = (await import("node:fs/promises"))
     .readFile((await file.path())!, "utf8")
     .then((t) => t.replace(/\r?\n[ \t]/g, ""));
