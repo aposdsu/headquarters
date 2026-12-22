@@ -20,7 +20,7 @@ Nothing from the worktree is mounted into Docker. Keep it that way: Docker Deskt
 
 `.github/workflows/ci.yml` runs different end-to-end jobs on a pull request and in the merge queue. The required check, `ci`, passes a skipped end-to-end job only when that job belongs to the other event, the pull request has no specs to run, or the change is docs only. Each job has its own throwaway Postgres. A failed run keeps its traces in the `playwright-traces-*` artifacts.
 
-**On a pull request,** `quick` (lint, typecheck, Vitest and the migration check), `screenshots` and `e2e (changed specs)` run side by side. `e2e (pick specs)` runs `scripts/e2e-specs.ts` first, which picks, at both widths:
+**On a pull request,** `quick` (lint, typecheck and the migration check), `tests` (Vitest, split over two runners), `screenshots` and `e2e (changed specs)` run side by side. `e2e (pick specs)` runs `scripts/e2e-specs.ts` first, which picks, at both widths:
 
 - the specs the branch adds or changes;
 - the specs of every app folder it changes, from the map in `.github/e2e-map.json`;
@@ -30,9 +30,9 @@ They're split over one to four runners, up to 300 tests each. When four can't fi
 
 **The map** goes from an app folder to the features whose specs cover it: `"events"` stands for `events.spec.ts` and its `.alone` and `.switches-off` files. The longest matching folder wins, and a folder ending in `/.` covers only the files directly in it. A new page folder needs a line there; until it has one, the run shows a warning.
 
-**In the merge queue,** the full `e2e` runs on the combined change, split across nine runners (four desktop, three phone, and one each for `desktop-alone` and `phone-alone`). Each should finish in under two thirds of its time limit: when a width's runners pass 16 minutes, give it one more. The queue retries a failed test once; pull request runs have no retries.
+**In the merge queue,** `quick`, `tests` and `screenshots` run again, and the full `e2e` runs on the combined change, split across nine runners (four desktop, three phone, and one each for `desktop-alone` and `phone-alone`). Each should finish in under two thirds of its time limit: when a width's runners pass 16 minutes, give it one more. The queue retries a failed Playwright or Vitest test once; pull request runs have no retries.
 
-**Flaky tests.** A test that failed and then passed on the retry is listed in the job's summary as flaky. Fix it, or if that takes longer, file a ticket named after the test, with the `bug` label, and tag the test `test("Confirm ...", { tag: "@quarantine" }, ...)`. A quarantined test still runs and is listed in the summary when it fails, but doesn't fail the run. Take the tag off with the fix.
+**Flaky tests.** A test that failed and then passed on the retry is listed in the job's summary as flaky. Fix it, or if that takes longer, file a ticket named after the test, with the `bug` label, and tag the test `test("Confirm ...", { tag: "@quarantine" }, ...)`. A quarantined test (Playwright only) still runs and is listed in the summary when it fails, but doesn't fail the run. Take the tag off with the fix.
 
 `pnpm db:check` fails when a branch's migrations clash with main's: two with one number, a number main already uses, or a new one dated before main's newest. It compares with main only: two open pull requests that each add the same number both pass until one merges, so the second pull request has to be stacked on the first. CI runs it, and Vercel's preview build runs it before migrating the shared development database. To fix a clash, update the branch from main, delete the branch's own new migration (its `.sql` file, snapshot and journal entry) and run `pnpm db:generate` again.
 

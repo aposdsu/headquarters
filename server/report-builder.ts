@@ -34,6 +34,7 @@ import {
   terms,
 } from "./db/schema.ts";
 import { loadOwesTable, storeOrdersOwed, withStoreOrders } from "./dues.ts";
+import { countsTowardProgress } from "./events.ts";
 import { isOn } from "./features/check.ts";
 import { loadMemberDetails } from "./members/details.ts";
 import {
@@ -309,7 +310,7 @@ async function eventRows(db: Database, { from, to }: Period) {
     )
     .where(
       and(
-        isNull(events.cancelledAt),
+        countsTowardProgress,
         gte(events.startsAt, chapterDayStart(from, timeZone)),
         lt(events.startsAt, chapterDayStart(to, timeZone, 1)),
       ),

@@ -15,7 +15,13 @@ import {
   hiddenChapterCalendars,
   subscribedCalendarEvents,
 } from "./db/schema.ts";
-import { canSeeEvent, isFull, mayJoinEvent, signUpWindow } from "./events.ts";
+import {
+  canSeeEvent,
+  isFull,
+  mayJoinEvent,
+  signUpWindow,
+  suggestionOf,
+} from "./events.ts";
 import { isOn } from "./features/check.ts";
 import {
   loadOwnEvents,
@@ -50,6 +56,8 @@ export type ChapterEntry = {
   color: string;
   signedUp: boolean;
   cancelledAt: Date | null;
+  /** Set while the event is only suggested. */
+  suggestion: "waiting" | "declined" | null;
   /**
    * What closing said of a past sign-up; null until the event is closed, which
    * a close waiting for its second approval isn't yet.
@@ -231,6 +239,7 @@ const audienceOf = (e: EventRow) => ({
   whoCanSignUp: e.whoCanSignUp ?? ("everyone-who-can-see" as const),
   organiserId: e.organiserMemberId,
   chairIds: e.chairIds,
+  suggestion: suggestionOf(e),
 });
 
 /**
@@ -442,6 +451,9 @@ async function whatTheySee(db: Database, memberId: string, access: Access) {
     rows.filter(
       (e) =>
         canSeeEvent(access, audienceOf(e)) &&
+        // A declined suggestion stays only on its suggester's calendar.
+        (e.suggestionState !== "declined" ||
+          e.suggestedByMemberId === memberId) &&
         !(e.calendarId && hidden.has(e.calendarId)),
     );
   return { hidden, audiences, visible };
@@ -472,7 +484,7 @@ export async function loadUpcomingEvents(
   const at = now();
   const { visible, audiences } = await whatTheySee(db, memberId, access);
   const upcoming = visible(await eventsBetween(db, audiences, at, null))
-    .filter((e) => !e.cancelledAt)
+    .filter((e) => !e.cancelledAt && !e.suggestionState)
     .sort(
       (a, b) =>
         a.startsAt.getTime() - b.startsAt.getTime() ||
@@ -586,7 +598,9 @@ export async function loadCalendarView(
   });
 
   const inPeriod = visible(await eventsBetween(db, audiences, from, to));
-  const upcoming = visible(await eventsBetween(db, audiences, at, null));
+  const upcoming = visible(await eventsBetween(db, audiences, at, null)).filter(
+    (e) => !e.suggestionState,
+  );
   const mine = await theirs(db, memberId, [
     ...new Set([...inPeriod, ...upcoming].map((e) => e.id)),
   ]);
@@ -642,10 +656,11 @@ export async function loadCalendarView(
       },
       at,
     ).state;
-    // A cancelled event takes no time and offers nothing to do.
-    const clashing = e.cancelledAt
-      ? undefined
-      : firstClash(googleEvents, span(e), memberId);
+    // A cancelled or suggested event takes no time and offers nothing to do.
+    const clashing =
+      e.cancelledAt || e.suggestionState
+        ? undefined
+        : firstClash(googleEvents, span(e), memberId);
     return {
       kind: "chapter",
       eventId: e.id,
@@ -657,6 +672,7 @@ export async function loadCalendarView(
       color: e.color,
       signedUp,
       cancelledAt: e.cancelledAt,
+      suggestion: suggestionOf(e)?.state ?? null,
       attendance: attendance.get(e.id) ?? null,
       inGoogleCalendar: own.length > 0,
       clash: !!clashing,
@@ -668,7 +684,7 @@ export async function loadCalendarView(
       spotsTaken: e.spotsTaken,
       attendanceLimit: e.attendanceLimit,
       action:
-        e.cancelledAt || window !== "open"
+        e.cancelledAt || e.suggestionState || window !== "open"
           ? null
           : signedUp
             ? "cancel"
