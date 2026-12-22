@@ -1261,3 +1261,72 @@ test("Confirm answers approved while a member was editing them show as approved,
   await click(control(page, "Edit answers").first());
   await expect(page.getByLabel("Full name")).toHaveValue(edit);
 });
+
+/** Moves the task to a term that has ended, so it has closed. */
+const closeTask = (taskId: string) =>
+  getDb().$client.query(
+    "update tasks set term_id = $2, due_on = '2026-03-01' where id = $1",
+    [taskId, LAST_TERM],
+  );
+
+async function expectClosedWithTyped(page: Page, typed: string) {
+  const main = MAIN(page);
+  await expect(
+    page.getByText("This task closed before your answers were sent."),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("heading", { name: "What you typed" }),
+  ).toBeVisible();
+  await expect(main.getByText(typed, { exact: true })).toBeVisible();
+}
+
+test("Confirm an edit refused because the task closed is still shown, as what you typed, after an officer approves the answers sent earlier", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { a, officer, task } = await filling(context, page);
+  await sendAnswers(
+    task.id,
+    a.member,
+    byId(task.questions, { "Full name": "First", "Shirt size": "M" }),
+  );
+  const edit = `Edit ${a.t}`;
+  await page.reload();
+  await page.getByLabel("Full name").fill(edit);
+  await closeTask(task.id);
+  await click(page.getByRole("button", { name: "Send answers" }));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  await expectClosedWithTyped(page, edit);
+
+  const { approveSubmission } = await import("../../server/actions/tasks.ts");
+  const r = await approveSubmission(
+    getDb(),
+    { memberId: officer.id },
+    { taskId: task.id, memberId: a.member.id },
+  );
+  expect(r).toMatchObject({ ok: true });
+  await page.reload();
+  await expectClosedWithTyped(page, edit);
+  await shot(page, testInfo, "closed-edit-after-approval");
+});
+
+test("Confirm answers typed in one browser after they were sent from another, on a task that then closed, still end on the task page with what was typed", async ({
+  context,
+  page,
+}) => {
+  const { a, task } = await filling(context, page);
+  const here = `Typed here ${a.t}`;
+  await page.getByLabel("Full name").fill(here);
+  await click(page.getByRole("radio", { name: "M", exact: true }));
+  await sendAnswers(
+    task.id,
+    a.member,
+    byId(task.questions, { "Full name": "Sent elsewhere", "Shirt size": "S" }),
+  );
+  await closeTask(task.id);
+
+  await click(page.getByRole("button", { name: "Send answers" }));
+
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  await expectClosedWithTyped(page, here);
+});

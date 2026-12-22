@@ -17,7 +17,7 @@ import {
   sendAnswers,
   type Question,
 } from "./task-forms-helpers";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import { click, control, needsDatabase, shot } from "./shell-helpers";
 import { onePagePdf } from "./test-files";
 import { LAST_TERM } from "./roster-helpers";
 
@@ -421,7 +421,7 @@ test("Confirm a form's kept draft has a file removed or replaced as the member l
     members: [a.member],
     questions: [],
   });
-  // Only a form with sections keeps this draft, saved on changing section.
+  // Two sections, so the draft is saved on changing section as well as on typing.
   const [first, last] = [randomUUID(), randomUUID()];
   const { saveForm } = await import("../../server/actions/tasks.ts");
   const saved = await saveForm(
@@ -751,5 +751,78 @@ test("Confirm removing an answered file question asks with its count of answers 
   } finally {
     await tidyUploads(s.task.id);
     await tidyUploads(kept.task.id);
+  }
+});
+
+test("Confirm a file that approving deleted shows as deleted in the form once the answers are reopened", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await sentTranscript();
+  try {
+    await signIn(context, s.a.member.email);
+    await page.goto(`/tasks/${s.task.id}/answer`);
+    // An edit left unsent, kept with the file on it.
+    await page.getByLabel("Full name").fill("Fran again");
+    await page.goto(`/tasks/${s.task.id}`);
+
+    const actions = await import("../../server/actions/tasks.ts");
+    for (const action of ["approveSubmission", "reopenSubmission"] as const) {
+      const r = await actions[action](
+        getDb(),
+        { memberId: s.officer.id },
+        { taskId: s.task.id, memberId: s.a.member.id },
+      );
+      expect(r).toMatchObject({ ok: true });
+    }
+
+    await page.goto(`/tasks/${s.task.id}/answer`);
+    const question = page.getByRole("group", {
+      name: "Transcript",
+      exact: true,
+    });
+    await expect(question).toContainText(s.name);
+    await expect(question.getByText("Deleted", { exact: true })).toBeVisible();
+    await expect(
+      question.getByRole("link", { name: new RegExp(s.name) }),
+    ).toHaveCount(0);
+    await shot(page, testInfo, "deleted-file-in-form");
+  } finally {
+    await tidyUploads(s.task.id);
+  }
+});
+
+test("Confirm leaving while a file uploads and coming back shows no upload stuck, and the file can be chosen again", async ({
+  context,
+  page,
+}) => {
+  const { task, question } = await answering(context, page);
+  try {
+    // The file's bytes never arrive.
+    await page.route(`${r2URL}/**`, (route) =>
+      route.request().method() === "PUT" ? undefined : route.continue(),
+    );
+    const pick = question
+      .getByRole("button", { name: /^choose (a )?file$/i })
+      .filter({ visible: true });
+    const started = page.waitForRequest(
+      (r) => r.method() === "PUT" && r.url().startsWith(r2URL),
+    );
+    await choose(page, () => click(pick), "slow.pdf");
+    await started;
+    await click(control(page, /^Cancel$/).first());
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+    await page.unroute(`${r2URL}/**`);
+    await page.goto(`/tasks/${task.id}/answer`);
+
+    await expect(page.getByLabel("Full name")).toHaveValue("Fran");
+    await expect(page.getByText(/Uploading/)).toHaveCount(0);
+    await expect(page.getByRole("progressbar")).toHaveCount(0);
+    await choose(page, () => click(pick), "slow.pdf");
+    await expect(
+      question.getByRole("button", { name: "Remove slow.pdf", exact: true }),
+    ).toBeVisible();
+  } finally {
+    await tidyUploads(task.id);
   }
 });

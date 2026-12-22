@@ -29,6 +29,7 @@ import {
   signOut,
   storedInBrowser,
 } from "./sign-out-helpers";
+import { LAST_TERM } from "./roster-helpers";
 import { asksBeforeLeaving, recordDialogs } from "./sign-out-helpers";
 
 // Sections and branching in task forms, screens: building them in the form editor
@@ -768,4 +769,48 @@ test("Confirm a form with sections brings everything typed back on the section t
   await click(back(again));
   await expect(again.getByLabel("Full name")).toHaveValue("Alex Kim");
   expect(asked, "the browser asked before leaving").toEqual([]);
+});
+
+test("Confirm What you typed leaves out a section the answers skipped, in the box and in what Copy copies", async ({
+  context,
+  page,
+}, testInfo) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t);
+  await signIn(context, a.member.email);
+  await page.goto(`/tasks/${task.id}/answer`);
+
+  // Typed into the tax forms, then a changed answer skips that section.
+  await page.getByLabel("Full name").fill("Alex Kim");
+  await click(page.getByRole("radio", { name: "No", exact: true }));
+  await click(next(page, "Tax forms"));
+  await page.getByLabel("Tax ID").fill("123-45");
+  await click(back(page));
+  await click(page.getByRole("radio", { name: "Yes", exact: true }));
+  await click(next(page, "Finish"));
+  await page.getByLabel("Signature").fill("A. Kim");
+  await getDb().$client.query(
+    "update tasks set term_id = $2, due_on = '2026-03-01' where id = $1",
+    [task.id, LAST_TERM],
+  );
+  await click(send(page));
+
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("heading", { name: "What you typed" }),
+  ).toBeVisible();
+  await expect(main.getByText("A. Kim", { exact: true })).toBeVisible();
+  await expect(main.getByText("Alex Kim", { exact: true })).toBeVisible();
+  await expect(main.getByText("Tax ID")).toHaveCount(0);
+  await expect(main.getByText("123-45")).toHaveCount(0);
+  await shot(page, testInfo, "typed-without-skipped-section");
+  await click(main.getByRole("button", { name: "Copy" }));
+  await expect(page.getByText("Copied.")).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain("A. Kim");
+  expect(copied).not.toContain("Tax ID");
+  expect(copied).not.toContain("123-45");
 });

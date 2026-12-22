@@ -451,3 +451,78 @@ test("Confirm changing who a ticked task is for and making it a form asks about 
     .poll(task.stored)
     .toEqual({ how: "form", ticks: 0, audience: before.audience + 1 });
 });
+
+test("Confirm a double tap on Save changes in Save who it's for? doesn't also answer Make this task a form?", async ({
+  context,
+  page,
+}) => {
+  const task = await tickTask(2);
+  const other = await makeAccountType(`Extra type ${task.a.t}`);
+  await makeMember({
+    lastName: `Extra${task.a.t}`,
+    signIn: true,
+    typeId: other.id,
+  });
+  await signIn(context, task.officer.email);
+  await page.goto(`/tasks/${task.id}/edit`);
+  const picker = page.getByRole("combobox", {
+    name: /Search account types, groups, positions and members/,
+  });
+  await pick(page, picker, other.name, new RegExp(other.name));
+  await page.getByLabel("How it's done").selectOption({ label: "A form" });
+  const before = await task.stored();
+  await MAIN(page).getByRole("button", { name: "Save changes" }).click();
+
+  await question(page, "Save who it's for?")
+    .getByRole("button", { name: "Save changes" })
+    .dblclick();
+
+  const form = question(page, "Make this task a form?");
+  await expect(form).toBeVisible();
+  await expect(
+    form.getByRole("button", { name: "Make it a form" }),
+  ).toBeEnabled();
+  expect(await task.stored()).toEqual(before);
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(form).toBeHidden();
+  expect(await task.stored()).toEqual(before);
+});
+
+test("Confirm after making a task a form and saving its questions, Edit task opens ready to use with no dialog", async ({
+  context,
+  page,
+}) => {
+  const task = await tickTask(2);
+  await signIn(context, task.officer.email);
+  // By way of the task, so going back to Edit task is within the app.
+  await page.goto(`/tasks/${task.id}`);
+  const edit = MAIN(page).getByRole("link", { name: "Edit task" });
+  await edit.click();
+  await page.getByLabel("How it's done").selectOption({ label: "A form" });
+  await MAIN(page).getByRole("button", { name: "Save changes" }).click();
+  await question(page, "Make this task a form?")
+    .getByRole("button", { name: "Make it a form" })
+    .click();
+
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/form$`));
+  await page.getByRole("button", { name: "Add question" }).click();
+  await page
+    .getByRole("textbox", { name: "Question", exact: true })
+    .fill("Full name");
+  await page.getByRole("button", { name: "Save form" }).click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  await edit.click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/edit$`));
+
+  await expect(
+    page.getByRole("dialog").or(page.getByRole("alertdialog")),
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel("How it's done").locator("option:checked"),
+  ).toHaveText("A form");
+  const save = MAIN(page).getByRole("button", { name: "Save changes" });
+  await expect(save).toBeEnabled();
+  await page.getByLabel("Title").fill(`Bylaws again ${task.a.t}`);
+  await save.click();
+  await expect(page.getByText("Saved.", { exact: true }).last()).toBeVisible();
+});

@@ -1178,6 +1178,70 @@ describe("A change that would remove answers", () => {
   });
 });
 
+// ---- answers sent while the form is being changed -------------------------------------
+
+// PGlite runs one transaction at a time, so two calls made at once take turns: this can't show
+// them overlapping. Each is started first in one of the cases, and what must hold either way is
+// that no answer is stored against a question that's gone or that no longer takes its shape.
+
+describe("Answers sent while the form is being changed", () => {
+  const cases = ["a first send", "sending again"].flatMap((send) =>
+    ["removes its question", "changes its question's kind"].flatMap((change) =>
+      ["the officer", "the member"].map((first) => [send, change, first]),
+    ),
+  );
+
+  it.each(cases)(
+    "Confirm %s made as the officer %s, %s starting first, stores nothing the form no longer takes",
+    async (send, change, first) => {
+      const w = await world();
+      const m = await w.member();
+      const id = await w.formTask([NAME, NOTES], [m]);
+      const ids = await w.byLabel(id);
+      const name = ids["Full name"];
+      const notes = ids["Anything we should know"];
+      const answers = { [name]: "Alex Kim", [notes]: "Likes dogs." };
+      const again = send === "sending again";
+      if (again) expect((await w.submit(id, m, answers)).ok).toBe(true);
+      const removes = change === "removes its question";
+
+      const save = () =>
+        w.actions.saveForm(w.db, w.who(w.officer), {
+          taskId: id,
+          sections: [],
+          // An officer who was told of the answers already there goes ahead.
+          removesAnswers: again,
+          questions: removes
+            ? [{ ...NAME, id: name }]
+            : [
+                { ...NAME, id: name },
+                { ...GRAD, id: notes },
+              ],
+        });
+      const submit = () => w.submit(id, m, answers);
+      const officerFirst = first === "the officer";
+      const [one, two] = await Promise.all(
+        officerFirst ? [save(), submit()] : [submit(), save()],
+      );
+      const [saved, sent] = officerFirst ? [one, two] : [two, one];
+
+      const questions = (await w.form(id)).questions;
+      for (const row of await w.rows(id)) {
+        for (const [key, value] of Object.entries(row.answers)) {
+          const q = questions.find((x: any) => x.id === key);
+          expect(q, `an answer is kept under a removed question`).toBeDefined();
+          if (q.kind === "date") expect(value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        }
+      }
+      // Without saying answers go, the officer is refused once one is there.
+      if (!saved.ok) {
+        expect(Object.keys(saved.fieldErrors)).toEqual(["removesAnswers"]);
+        expect(sent.ok, messages(sent)).toBe(true);
+      }
+    },
+  );
+});
+
 // ---- the switch ----------------------------------------------------------------------
 
 describe("The form-builder switch", () => {
