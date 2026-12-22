@@ -1,7 +1,7 @@
 "use client";
 
 import { Tag, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FieldError, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { cleanTag, TAG_MAX, TAGS_MAX } from "@/lib/blog";
@@ -24,6 +24,7 @@ export function TagsField({
 }) {
   const [text, setText] = useState("");
   const [active, setActive] = useState(-1);
+  const input = useRef<HTMLInputElement>(null);
   const typed = cleanTag(text);
   const offered = typed
     ? used.filter((t) => t.includes(typed) && !value.includes(t)).slice(0, 6)
@@ -60,7 +61,12 @@ export function TagsField({
               key={t}
               type="button"
               aria-label={`Remove tag ${t}`}
-              onClick={() => onChange(value.filter((v) => v !== t))}
+              onClick={(e) => {
+                onChange(value.filter((v) => v !== t));
+                // The button goes, so the keyboard needs somewhere to be. After
+                // a tap this would open a phone's keyboard.
+                if (e.detail === 0) input.current?.focus();
+              }}
               className={cn(
                 "relative inline-flex h-6 items-center gap-1 rounded-full border border-border-default bg-button-default pr-2 pl-2.5 before:absolute before:-inset-x-0.5 before:-inset-y-2.5 hover:bg-control-hover lg:before:hidden",
                 TYPE.small,
@@ -71,6 +77,7 @@ export function TagsField({
             </button>
           ))}
           <input
+            ref={input}
             id={id}
             role="combobox"
             aria-expanded={offered.length > 0}
@@ -83,7 +90,8 @@ export function TagsField({
             aria-invalid={error ? true : undefined}
             autoComplete="off"
             autoCapitalize="none"
-            disabled={full}
+            // Not disabled, which would drop the focus on the last tag.
+            readOnly={full}
             placeholder={value.length ? undefined : "beach, mission-bay"}
             maxLength={TAG_MAX}
             value={text}
