@@ -4050,6 +4050,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **More than 500 in a day:** "You've reached today's limit for messages. You can send more after 5:00 PM." (the time the daily limit starts again; see Paused until the reset).
 - **Offline:** an attention band under the header, "You're offline. Messages send when you reconnect.", and "Waiting to send" under each. The list says "You're offline. These may be out of date."
 - **Reconnecting** for more than 3 seconds: an info band, "Reconnecting…". Shorter drops say nothing.
+- **Couldn't reconnect,** after 5 tries: the band turns to attention, "Couldn't reconnect." with "Try again" as a link. HQ stops trying until that's chosen or the tab is opened again. What was typed stays, and messages that hadn't gone wait.
 
 **A message's options**
 - Tapping a message opens its options under it; tapping again closes them. With a mouse or keyboard, a 28px "…" button ("Message options") also shows beside it on hover or focus.

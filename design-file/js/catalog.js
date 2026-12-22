@@ -435,6 +435,7 @@ window.CATALOG = (function () {
         sr('Not sent', 'messages', { id: 'jl', extra: [['me', 'Got it, thanks.', '2:20 PM', { st: 'failed' }]] }, { viewport: true }),
         sr('Offline: it waits', 'messages', { id: 'jl', offline: true, extra: [['me', 'Got it, thanks.', '2:20 PM', { st: 'waiting' }]] }, { viewport: true }),
         sr('Reconnecting', 'messages', { id: 'jl', recon: true }, { viewport: true }),
+        sr('Couldn’t reconnect', 'messages', { id: 'jl', recon: 'stopped' }, { viewport: true }),
         sr('Too long', 'messages', { id: 'jl', draft: 'A very long message…', over: 'Messages can be up to 2,000 characters. This one is 2,143.' }, { viewport: true }),
         sr('Too many at once', 'messages', { id: 'jl', draft: 'Hello?', over: 'You’re sending messages too quickly. Wait a minute and try again.' }, { viewport: true }),
         sr('The most in one day', 'messages', { id: 'jl', draft: 'Hello?', over: 'You’ve reached today’s limit for messages. You can send more after 5:00 PM.' }, { viewport: true }),
