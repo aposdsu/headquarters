@@ -318,6 +318,28 @@ test("Confirm on Requirements a form's row has no checkbox, opens the task, and 
 
   await waiting.getByRole("link").first().click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${forms.waiting.id}$`));
+
+  if (!isPhone(page)) return;
+  // A title with no spaces wraps in its row, all of it readable.
+  const long = `Transcript${"andproofofenrolment".repeat(3)}${a.t}`;
+  await getDb().$client.query("update tasks set title = $2 where id = $1", [
+    forms.unsent.id,
+    long,
+  ]);
+  await page.goto("/tasks");
+  const title = MAIN(page).getByText(long, { exact: true });
+  await expect(title).toBeVisible();
+  const laidOut = await title.evaluate((el) => {
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    const lines = [...text.getClientRects()];
+    const row = el.closest("li")!.getBoundingClientRect();
+    return {
+      wraps: new Set(lines.map((line) => Math.round(line.top))).size > 1,
+      inRow: lines.every((line) => line.right <= row.right + 0.5),
+    };
+  });
+  expect(laidOut).toEqual({ wraps: true, inRow: true });
 });
 
 /** A task members tick off, for two of them, with the officer on its edit page. */
@@ -383,6 +405,9 @@ test("Confirm changing a ticked task to a form asks first with how many ticked i
   await expect(ask).toContainText(
     "2 members have ticked it off. Their ticks are removed, and they fill in the form instead. Changing it back later doesn't bring the ticks back.",
   );
+  await expect(ask).toHaveAccessibleDescription(
+    /2 members have ticked it off\. Their ticks are removed/,
+  );
   await shot(page, testInfo, "make-a-form-question");
   await ask.getByRole("button", { name: "Cancel" }).click();
   await expect(ask).toBeHidden();
@@ -430,6 +455,7 @@ test("Confirm changing who a ticked task is for and making it a form asks about 
   // Cancel on the first.
   await save.click();
   await expect(who).toBeVisible();
+  await expect(who).toHaveAccessibleDescription(/1 member gets this task/);
   await expect(form).toHaveCount(0);
   await who.getByRole("button", { name: "Cancel" }).click();
   await expect(who).toBeHidden();

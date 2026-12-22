@@ -1030,6 +1030,9 @@ test("Confirm saving a change that removes answers asks first with each question
   ]) {
     await expect(ask).toContainText(text);
   }
+  await expect(ask).toHaveAccessibleDescription(
+    /Answers members sent to these questions are removed, approved ones included\. This can't be undone\./,
+  );
   await shot(page, testInfo, "remove-answers-question");
   await click(ask.getByRole("button", { name: "Cancel" }));
   await expect(ask).toBeHidden();

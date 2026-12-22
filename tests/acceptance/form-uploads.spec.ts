@@ -393,7 +393,7 @@ test("Confirm a replacement that fails to upload shows as failed beside the file
       route.request().method() === "PUT" ? route.abort() : route.continue(),
     );
     await choose(page, () => click(replace), "second.pdf");
-    await expect(question.getByText("Upload failed.")).toBeVisible();
+    await expect(question.getByText("Couldn't upload.")).toBeVisible();
     await expect(question.getByText("second.pdf")).toBeVisible();
     await expect(question.getByText("first.pdf")).toBeVisible();
     await expect(replace).toBeVisible();
@@ -748,7 +748,12 @@ test("Confirm removing an answered file question asks with its count of answers 
     await page.goto(kept.submissionPath);
     await click(page.getByRole("button", { name: "Approve", exact: true }));
     await expect(answerRow(page, kept.name)).toContainText(DELETED);
-    await click(page.getByRole("button", { name: /^Reopen/ }));
+    await click(
+      page.getByRole("button", { name: /^Reopen/ }).filter({ visible: true }),
+    );
+    await expect(ask).toHaveAccessibleDescription(
+      /is told\.\s*The file they sent was deleted when it was approved/,
+    );
     await expect(ask).toContainText(
       "The file they sent was deleted when it was approved, and it doesn't come back. If you need it again, send the answers back after you reopen them.",
     );

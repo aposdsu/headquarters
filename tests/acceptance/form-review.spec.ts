@@ -21,7 +21,14 @@ import {
   sendAnswers,
   type Question,
 } from "./task-forms-helpers";
-import { click, control, needsDatabase, openMenu, shot } from "./shell-helpers";
+import {
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  openMenu,
+  shot,
+} from "./shell-helpers";
 
 // Reviewing a form's submissions, screens: the task's table (/tasks/{id}/members), the page for one
 // submission (/tasks/{id}/members/{memberId}), and Manage requirements for someone who approves.
@@ -239,8 +246,26 @@ test("Confirm an approved submission is reopened, so it waits again and the task
   await click(approve);
   await expect.poll(() => completions(s.task.id)).toEqual([s.a.member.id]);
 
-  const reopen = page.getByRole("button", { name: "Reopen…", exact: true });
+  // Written once for each layout, with the other hidden.
+  const reopen = page
+    .getByRole("button", { name: "Reopen…", exact: true })
+    .filter({ visible: true });
   await expect(reopen).toBeVisible();
+  /** Under the answers on a phone; beside them, in a column, when wider. */
+  const inPlace = async () => {
+    const answers = (await main(page).getByText(s.answer).boundingBox())!;
+    const button = (await reopen.boundingBox())!;
+    if (isPhone(page)) expect(button.y).toBeGreaterThan(answers.y);
+    else expect(button.x).toBeGreaterThan(answers.x + 200);
+  };
+  await inPlace();
+  if (!isPhone(page)) {
+    const desktop = page.viewportSize()!;
+    await page.setViewportSize({ width: 768, height: 900 });
+    await expect(reopen).toBeVisible();
+    await inPlace();
+    await page.setViewportSize(desktop);
+  }
   expect(await color(reopen), "a default button").not.toBe(green);
   await reopen.click();
   const title = `Reopen ${s.memberName}'s answers?`;
@@ -248,6 +273,9 @@ test("Confirm an approved submission is reopened, so it waits again and the task
     .getByRole("dialog", { name: title })
     .or(page.getByRole("alertdialog", { name: title }));
   await expect(dialog).toContainText(
+    `They go back to waiting for approval, and the task is no longer done. ${s.memberName} is told.`,
+  );
+  await expect(dialog).toHaveAccessibleDescription(
     `They go back to waiting for approval, and the task is no longer done. ${s.memberName} is told.`,
   );
   // No file was deleted, so nothing is said about one.
