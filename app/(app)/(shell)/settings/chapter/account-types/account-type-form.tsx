@@ -97,7 +97,7 @@ export function AccountTypeForm({
     if (editing && input.buildsOnId !== editing.buildsOnId) {
       setChecking(true);
       try {
-        const result = await within15s(previewBuildsOn(input));
+        const result = await within15s(previewBuildsOn(input), { read: true });
         if (!result.ok) return refused(result);
         if (result.data.members > 0) {
           return setAsking({

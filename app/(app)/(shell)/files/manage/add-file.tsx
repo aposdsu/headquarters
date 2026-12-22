@@ -70,9 +70,12 @@ type Shown =
 export function AddFileButton({
   accounts,
   picker,
+  folderId,
 }: {
   accounts: PositionAccount[];
   picker: PickerSetup | null;
+  /** The folder files are added to; null is the top level. */
+  folderId: string | null;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -89,6 +92,7 @@ export function AddFileButton({
         <AddFileDialog
           accounts={accounts}
           picker={picker}
+          folderId={folderId}
           onClose={() => setOpen(false)}
         />
       )}
@@ -155,10 +159,12 @@ const FAILURES: Record<
 function AddFileDialog({
   accounts,
   picker,
+  folderId,
   onClose,
 }: {
   accounts: PositionAccount[];
   picker: PickerSetup | null;
+  folderId: string | null;
   onClose: () => void;
 }) {
   // One id for this dialog, so a double submit adds one file.
@@ -191,6 +197,7 @@ function AddFileDialog({
     try {
       const result = await within15s(
         checkLink({ url: value, accessToken: accessToken ?? undefined }),
+        { read: true },
       );
       if (run !== latest.current) return;
       if (result.ok) {
@@ -273,6 +280,7 @@ function AddFileDialog({
           url: link,
           name,
           accessToken: token ?? undefined,
+          folderId,
         }),
       );
       if (result.ok) {

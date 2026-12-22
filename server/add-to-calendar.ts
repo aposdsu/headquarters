@@ -1,9 +1,10 @@
 import { TZDate } from "@date-fns/tz";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { events } from "./db/schema.ts";
+import { notSuggested } from "./events.ts";
 import { googleEventId } from "./google/calendar-sync.ts";
 import { eventLink } from "./google/member-copies.ts";
 
@@ -16,7 +17,10 @@ const description = (eventId: string) =>
   `Cancel in HQ, not here: ${eventLink(eventId)}`;
 
 async function load(db: Database, eventId: string) {
-  const [event] = await db.select().from(events).where(eq(events.id, eventId));
+  const [event] = await db
+    .select()
+    .from(events)
+    .where(and(eq(events.id, eventId), notSuggested));
   if (!event) return null;
   const { timeZone } = await getChapterSettings(db);
   return { event, timeZone };

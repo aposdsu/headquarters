@@ -1,5 +1,15 @@
 import { addDays, format, parseISO } from "date-fns";
-import { and, asc, count, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  or,
+  type SQL,
+} from "drizzle-orm";
 import { audienceReader, reachedMembers, rowsReaching } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
@@ -14,6 +24,7 @@ import {
   positions,
   taskAudiences,
   taskCompletions,
+  taskFormSections,
   taskQuestions,
   taskSubmissions,
   tasks,
@@ -27,6 +38,7 @@ import {
   readOptions,
   type Answers,
   type FormQuestion,
+  type FormSection,
   type QuestionKind,
 } from "./task-form-model.ts";
 
@@ -256,6 +268,7 @@ export type Task = {
   termName: string;
   dueOn: string;
   closesOn: string;
+  termEndsOn: string;
   createdByMemberId: string | null;
   /** Who is told of each submission to a form task. */
   approverMemberId: string | null;
@@ -272,7 +285,7 @@ export async function getTask(db: Database, id: string): Promise<Task | null> {
       termId: tasks.termId,
       termName: terms.name,
       dueOn: tasks.dueOn,
-      endsOn: terms.endsOn,
+      termEndsOn: terms.endsOn,
       createdByMemberId: tasks.createdByMemberId,
       approverMemberId: tasks.approverMemberId,
     })
@@ -280,8 +293,7 @@ export async function getTask(db: Database, id: string): Promise<Task | null> {
     .innerJoin(terms, eq(terms.id, tasks.termId))
     .where(eq(tasks.id, id));
   if (!row) return null;
-  const { endsOn, ...task } = row;
-  return { ...task, closesOn: closesOn(row.dueOn, endsOn) };
+  return { ...row, closesOn: closesOn(row.dueOn, row.termEndsOn) };
 }
 
 /** When this member marked the task done, or null. */
@@ -414,17 +426,16 @@ export type ManagedTask = {
 };
 
 /**
- * The tasks someone set in a term, and the term's dues task, which nobody
- * sets, for Manage requirements: overdue first, then by due date, each with
- * how many of the members it's for have done it.
+ * A term's tasks for Manage requirements: the ones someone set, the term's
+ * dues task, which nobody sets, and, for whoever approves answers, every task
+ * done by a form. Overdue first, then by due date, each with how many of the
+ * members it's for have done it.
  */
 export async function listManagedTasks(
   db: Database,
-  access: Access,
   termId: string,
+  which: { setBy: string | null; dues: boolean; forms: boolean },
 ): Promise<ManagedTask[]> {
-  const { memberId } = access;
-  const duesOn = await isOn(db, "dues", access);
   const [rows, today] = await Promise.all([
     db
       .select({
@@ -440,8 +451,9 @@ export async function listManagedTasks(
         and(
           eq(tasks.termId, termId),
           or(
-            eq(tasks.createdByMemberId, memberId),
-            duesOn ? eq(tasks.how, "dues") : undefined,
+            which.setBy ? eq(tasks.createdByMemberId, which.setBy) : undefined,
+            which.dues ? eq(tasks.how, "dues") : undefined,
+            which.forms ? eq(tasks.how, "form") : undefined,
           ),
         ),
       ),
@@ -495,6 +507,8 @@ export type WhoRow = {
   status: string | null;
   doneAt: Date | null;
   state: WhoState;
+  /** They sent the task's form, so there are answers to read. */
+  sent: boolean;
 };
 
 /**
@@ -566,6 +580,7 @@ export async function whosDone(db: Database, task: Task): Promise<WhoRow[]> {
               status: typeOf.get(id) ?? null,
               doneAt: doneBy.get(id) ?? null,
               state: stateOf(id),
+              sent: sent.has(id),
             },
           ]
         : [];
@@ -577,8 +592,44 @@ export async function whosDone(db: Database, task: Task): Promise<WhoRow[]> {
     );
 }
 
+export type TaskForm = { sections: FormSection[]; questions: FormQuestion[] };
+
+/** A task's sections and questions in the order saved, whoever is asking. */
+export async function loadForm(
+  db: Database,
+  taskId: string,
+): Promise<TaskForm> {
+  const [sections, questions] = await Promise.all([
+    db
+      .select()
+      .from(taskFormSections)
+      .where(eq(taskFormSections.taskId, taskId))
+      .orderBy(asc(taskFormSections.position)),
+    db
+      .select()
+      .from(taskQuestions)
+      .where(eq(taskQuestions.taskId, taskId))
+      .orderBy(asc(taskQuestions.position)),
+  ]);
+  return {
+    sections: sections.map((s) => ({
+      id: s.id,
+      title: s.title ?? "",
+      nextSectionId: s.nextSectionId,
+    })),
+    questions: questions.map((q) => ({
+      id: q.id,
+      sectionId: q.sectionId,
+      kind: q.kind as QuestionKind,
+      label: q.label,
+      required: q.required,
+      ...readOptions(q.options),
+    })),
+  };
+}
+
 /**
- * A form task's questions in the order saved, for the officers who manage
+ * A form task's sections and questions in the order saved, for the officers who manage
  * tasks, the people who approve its answers and the members it's for. Null
  * for anyone else, for a task nobody asked a form of, and for no such task.
  */
@@ -586,7 +637,7 @@ export async function getTaskForm(
   db: Database,
   access: Access,
   taskId: string,
-): Promise<{ questions: FormQuestion[] } | null> {
+): Promise<TaskForm | null> {
   const [task] = await db
     .select({ how: tasks.how })
     .from(tasks)
@@ -597,20 +648,7 @@ export async function getTaskForm(
     can(access, "approve-form-answers") ||
     (await isTaskFor(db, taskId, access.memberId));
   if (!mayRead) return null;
-  const rows = await db
-    .select()
-    .from(taskQuestions)
-    .where(eq(taskQuestions.taskId, taskId))
-    .orderBy(asc(taskQuestions.position));
-  return {
-    questions: rows.map((r) => ({
-      id: r.id,
-      kind: r.kind as QuestionKind,
-      label: r.label,
-      required: r.required,
-      ...readOptions(r.options),
-    })),
-  };
+  return loadForm(db, taskId);
 }
 
 /** How many members have sent a task's form. */
@@ -633,36 +671,87 @@ export type OwnSubmission = {
   note: string | null;
   /** Who sent it back or approved it, by name. */
   decidedBy: string | null;
+  decidedAt: Date | null;
 };
+
+export type Submission = OwnSubmission & {
+  memberId: string;
+  name: string;
+  decidedByMemberId: string | null;
+};
+
+/** Submissions with their names filled in, by the sender's last name. */
+async function readSubmissions(
+  db: Database,
+  where: SQL | undefined,
+): Promise<Submission[]> {
+  const rows = await db.select().from(taskSubmissions).where(where);
+  const names = await loadMemberNames(db, [
+    ...new Set(
+      rows.flatMap((r) => [r.memberId, r.decidedByMemberId ?? r.memberId]),
+    ),
+  ]);
+  const sorting = (id: string) => names.get(id)?.lastName ?? "";
+  return rows
+    .map((r) => ({
+      memberId: r.memberId,
+      name: names.get(r.memberId)?.name ?? "",
+      state: r.state as OwnSubmission["state"],
+      answers: r.answers as Answers,
+      submittedAt: r.submittedAt,
+      note: r.note,
+      decidedByMemberId: r.decidedByMemberId,
+      decidedBy: r.decidedByMemberId
+        ? (names.get(r.decidedByMemberId)?.name ?? null)
+        : null,
+      decidedAt: r.decidedAt,
+    }))
+    .sort(
+      (a, b) =>
+        sorting(a.memberId).localeCompare(sorting(b.memberId)) ||
+        a.name.localeCompare(b.name),
+    );
+}
+
+const submissionOf = (taskId: string, memberId: string) =>
+  and(
+    eq(taskSubmissions.taskId, taskId),
+    eq(taskSubmissions.memberId, memberId),
+  );
 
 /** What this member sent a task's form, or null when they haven't sent it. */
 export async function getOwnSubmission(
   db: Database,
   access: Access,
   taskId: string,
-): Promise<OwnSubmission | null> {
-  const [row] = await db
-    .select()
-    .from(taskSubmissions)
-    .where(
-      and(
-        eq(taskSubmissions.taskId, taskId),
-        eq(taskSubmissions.memberId, access.memberId),
-      ),
-    );
-  if (!row) return null;
-  const decidedBy = row.decidedByMemberId
-    ? ((await loadMemberNames(db, [row.decidedByMemberId])).get(
-        row.decidedByMemberId,
-      )?.name ?? null)
-    : null;
-  return {
-    state: row.state as OwnSubmission["state"],
-    answers: row.answers as Answers,
-    submittedAt: row.submittedAt,
-    note: row.note,
-    decidedBy,
-  };
+): Promise<Submission | null> {
+  const [own] = await readSubmissions(
+    db,
+    submissionOf(taskId, access.memberId),
+  );
+  return own ?? null;
+}
+
+/** Everything sent to a task's form, or null for someone who can't approve answers. */
+export async function listSubmissions(
+  db: Database,
+  access: Access,
+  taskId: string,
+): Promise<Submission[] | null> {
+  if (!can(access, "approve-form-answers")) return null;
+  return readSubmissions(db, eq(taskSubmissions.taskId, taskId));
+}
+
+/** What one member sent, for people who approve answers; null for anyone else. */
+export async function getSubmission(
+  db: Database,
+  access: Access,
+  taskId: string,
+  memberId: string,
+): Promise<Submission | null> {
+  if (!can(access, "approve-form-answers")) return null;
+  const [found] = await readSubmissions(db, submissionOf(taskId, memberId));
+  return found ?? null;
 }
 
 /**

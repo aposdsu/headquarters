@@ -80,7 +80,7 @@
     ['Events', ['Edit all calendars', 'Suggest events (needs approval)', 'Close events', 'Share calendars']], // 2026-12-09: Suggest events (they need approval)
     ['Requirements and tasks', ['Set requirements', 'Add credit by hand', 'Create tasks', 'Approve form answers']], // 2026-12-09: tasks are set on Manage requirements
     ['Money', ['Manage dues and fees', 'Manage the ledger', 'Manage the store']], // 2026-12-17: the store is its own permission
-    ['Telling people things', ['Post announcements', 'Publish blog posts', 'Email a group', 'Manage shared files']], // 2026-12-08: Post announcements (was Send); Publish blog posts (built in Spring)
+    ['Telling people things', ['Post announcements', 'Publish blog posts', 'Email a group', 'Manage shared files']], // 2026-12-08: Post announcements (was Send); Publish blog posts (built in milestone 4)
     ['Chapter', ['View reports', 'Manage groups and positions', 'Change permissions', 'See the audit log', 'Change chapter settings', 'Change term dates', 'Change the menu', 'Manage HQ’s Google connection']]
   ];
   // A short line under a permission whose name alone doesn't say enough (the role form).

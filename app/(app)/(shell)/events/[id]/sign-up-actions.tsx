@@ -31,6 +31,7 @@ import {
   signUp,
 } from "../actions";
 import { AttendanceSheet, type Sent } from "./attendance-sheet";
+import { Status } from "./status-line";
 
 // Where the member stands on an event and what they can do about it. One set
 // of controls for every width: on phones and tablets it's the sticky action
@@ -645,27 +646,6 @@ function CheckInWays({
           </Link>
         </div>
       )}
-    </div>
-  );
-}
-
-/** The status line: a 16px icon in its tone, then the words in 600. */
-function Status({
-  icon,
-  under,
-  children,
-}: {
-  icon: ReactNode;
-  under?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="min-w-0 flex-1">
-      <p className="flex items-start gap-2 [&_svg]:mt-[3px] [&_svg]:size-4 [&_svg]:shrink-0 lg:[&_svg]:mt-0.5">
-        {icon}
-        <span className="min-w-0 truncate font-semibold">{children}</span>
-      </p>
-      {under && <p className={cn("pl-6 text-fg-muted", TYPE.small)}>{under}</p>}
     </div>
   );
 }

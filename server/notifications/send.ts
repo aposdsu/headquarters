@@ -1,8 +1,10 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { notifications } from "../db/schema.ts";
+import { notifications, pushSubscriptions } from "../db/schema.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
+import { getQStash } from "../jobs/qstash.ts";
+import { scheduleJob } from "../jobs/schedule.ts";
 import type { NotificationKind } from "./kinds.ts";
 import type {
   AnnouncementStyle,
@@ -16,8 +18,9 @@ import { wants, whoWants } from "./preferences.ts";
 export { NOTIFICATION_CATEGORIES } from "./model.ts";
 
 // The one way to tell a member something: a row for the notifications
-// page and, if asked, an email through the outbox. Which events send one is
-// up to the code for that event. Push to phones isn't built yet.
+// page, a push to the devices they turned it on for and, if asked, an email,
+// both through the outbox. Which events send one is up to the code for that
+// event.
 
 export type NewNotification = {
   /** Built from HQ's own ids, such as `spot-opened:<hold id>`. Sending a key twice makes one notification. */
@@ -41,13 +44,15 @@ export type NewNotification = {
    * lines of small type under the sentence, such as an event's time and place.
    */
   email?: { subject: string; details?: string[] };
+  /** Not pushed before this time, such as when the chapter's waking hours next start. */
+  pushFrom?: Date;
   /** When it happened; now unless a test or a backfill says otherwise. */
   createdAt?: Date;
 };
 
 /**
- * Makes the notification, and queues its email, inside the caller's
- * transaction, so neither exists unless the change commits. `created` is
+ * Makes the notification, and queues its push and email, inside the caller's
+ * transaction, so none exists unless the change commits. `created` is
  * false when the key was sent before, and nothing changes.
  */
 export async function sendNotification(
@@ -80,6 +85,7 @@ export async function sendNotification(
       .where(eq(notifications.key, n.key));
     return { id: existing.id, created: false };
   }
+  await queuePushes(tx, [{ id: row.id, memberId: n.memberId }], n);
   // Not queued when the member turned it off, so it costs no job; the handler
   // asks again, in case they turn it off before it sends.
   if (n.email && (await wants(tx, n.memberId, n.kind, "email"))) {
@@ -128,8 +134,10 @@ export async function sendNotificationToMembers(
     )
     .onConflictDoNothing({ target: notifications.key })
     .returning({ id: notifications.id, memberId: notifications.memberId });
+  if (rows.length === 0) return;
+  await queuePushes(tx, rows, n);
   const { email } = n;
-  if (!email || rows.length === 0) return;
+  if (!email) return;
   const emailed = await whoWants(
     tx,
     rows.map((r) => r.memberId),
@@ -147,5 +155,49 @@ export async function sendNotificationToMembers(
         details: email.details,
       },
     });
+  }
+}
+
+/**
+ * Queues a push for each of these new notifications whose member has a device
+ * to push to and wants this kind, so the rest cost no job. An announcement
+ * with an Urgent banner is pushed whatever they chose.
+ */
+async function queuePushes(
+  tx: Database,
+  rows: { id: string; memberId: string }[],
+  n: Pick<NewNotification, "kind" | "announcement" | "pushFrom">,
+): Promise<void> {
+  const subscribed = await tx
+    .selectDistinct({ memberId: pushSubscriptions.memberId })
+    .from(pushSubscriptions)
+    .where(
+      inArray(
+        pushSubscriptions.memberId,
+        rows.map((r) => r.memberId),
+      ),
+    );
+  if (subscribed.length === 0) return;
+  const memberIds = subscribed.map((s) => s.memberId);
+  const pushed =
+    n.announcement?.tone === "urgent"
+      ? new Set(memberIds)
+      : await whoWants(tx, memberIds, n.kind, "push");
+  for (const { id, memberId } of rows) {
+    if (!pushed.has(memberId)) continue;
+    const work = {
+      key: `push:${id}`,
+      kind: "push",
+      payload: { notificationId: id },
+    };
+    if (n.pushFrom && n.pushFrom > now()) {
+      await scheduleJob(tx, getQStash(), {
+        ...work,
+        timing: "deadline",
+        due: n.pushFrom,
+      });
+    } else {
+      await queueSideEffect(tx, work);
+    }
   }
 }

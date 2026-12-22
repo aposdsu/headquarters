@@ -1,7 +1,8 @@
-import { and, asc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { z } from "zod";
 import {
   isWakingWindow,
+  nextWaking,
   wakingDeadline,
   type WakingHours,
 } from "../lib/waking-hours.ts";
@@ -20,7 +21,7 @@ import {
   scheduledJob,
 } from "./db/schema.ts";
 import { getEvent, type EventDetail } from "./events.ts";
-import { forcedSwitches, switchState } from "./features/check.ts";
+import { forcedSwitch, switchState } from "./features/check.ts";
 import { queueMemberCopy } from "./google/member-copies.ts";
 import { deliverSoon, queuedWorkIn, type Handler } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
@@ -292,6 +293,7 @@ async function hold(
   entry: WaitlistEntry,
   at: Date,
   holdUntil: Date,
+  waking: WakingHours,
   timeZone: string,
 ) {
   await tx
@@ -330,6 +332,8 @@ async function hold(
     href: `/events/${event.id}`,
     actions: ["accept-spot", "decline-spot"],
     email: { subject: `A spot opened for you at ${event.title}` },
+    // The hold counts only waking hours, so nobody's phone wakes them for it.
+    pushFrom: nextWaking(at, waking, timeZone),
   });
 }
 
@@ -339,7 +343,7 @@ async function hold(
  * it, so they're moved as usual.
  */
 async function waitlistSwitchedOn(tx: Database): Promise<boolean> {
-  const forced = forcedSwitches();
+  const forced = forcedSwitch("waiting-list");
   if (forced !== null) return forced;
   return (await switchState(tx, "waiting-list")) !== "off";
 }
@@ -412,7 +416,15 @@ export async function fillSpot(tx: Database, eventId: string): Promise<void> {
         ).getTime(),
         slotFor("reminder", closes).getTime(),
       );
-      await hold(tx, event, entry, at, new Date(ends), timeZone);
+      await hold(
+        tx,
+        event,
+        entry,
+        at,
+        new Date(ends),
+        settings.waking,
+        timeZone,
+      );
     } else {
       await moveIn(tx, event, entry, timeZone);
     }
@@ -453,6 +465,29 @@ export async function takeHeldSpot(
     await settleOffer(tx, eventId, memberId, entry.offeredAt!, "accept-spot");
   }
   return true;
+}
+
+/** Whether the spot a notification offered the member is still theirs to take. */
+export async function offerStands(
+  db: Database,
+  href: string | null,
+  memberId: string,
+): Promise<boolean> {
+  const eventId = eventOfOffer(href);
+  if (!eventId) return false;
+  const [held] = await db
+    .select({ eventId: events.id })
+    .from(eventWaitlist)
+    .innerJoin(events, eq(events.id, eventWaitlist.eventId))
+    .where(
+      and(
+        eq(eventWaitlist.eventId, eventId),
+        eq(eventWaitlist.memberId, memberId),
+        gt(eventWaitlist.holdUntil, now()),
+        isNull(events.cancelledAt),
+      ),
+    );
+  return held !== undefined;
 }
 
 /**

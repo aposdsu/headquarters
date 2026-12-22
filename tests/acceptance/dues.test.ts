@@ -3037,6 +3037,32 @@ describe("The dues task on the officers' task list", () => {
     return { w, actions, officer, list };
   }
 
+  /** A task done by a form, set by an officer who isn't the one reading. */
+  async function formTaskByAnother(
+    { w, actions }: Awaited<ReturnType<typeof officers>>,
+    approverId: string,
+  ) {
+    await w.db
+      .insert(w.s.featureSwitches)
+      .values({ name: "form-builder", state: "everyone" });
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const maker = await w.grantedOnly("create-tasks");
+    ok(
+      await actions.createTask(
+        w.db,
+        { memberId: maker.id },
+        {
+          title: "Risk waiver",
+          termId: w.term.id,
+          dueOn: "2027-04-02",
+          how: "form",
+          approverMemberId: approverId,
+          audience: { accountTypeIds: [w.actives.id] },
+        },
+      ),
+    );
+  }
+
   it("Confirm everyone with Create tasks sees the term's dues task with its count, whoever saved the dues, marked as ticking itself off", async () => {
     const { w, actions, officer, list } = await officers();
     ok(
@@ -3078,5 +3104,38 @@ describe("The dues task on the officers' task list", () => {
       .where((await load("drizzle-orm")).eq(w.s.featureSwitches.name, "dues"));
     (await load("@root/server/features/check.ts")).clearSwitchCache();
     expect(await list(officer.id)).toEqual([]);
+  });
+
+  it("Confirm someone with only 'Approve form answers' gets the term's form tasks and not the dues task", async () => {
+    const scene = await officers();
+    const approver = await scene.w.grantedOnly("approve-form-answers");
+    await formTaskByAnother(scene, approver.id);
+    expect((await scene.list(approver.id)).map((t) => t.title)).toEqual([
+      "Risk waiver",
+    ]);
+  });
+
+  it("Confirm someone with both 'Create tasks' and 'Approve form answers' gets the dues task, others' form tasks and their own tasks, each once", async () => {
+    const scene = await officers();
+    const { w, actions, list } = scene;
+    const both = await w.grantedOnly("create-tasks", "approve-form-answers");
+    await formTaskByAnother(scene, both.id);
+    ok(
+      await actions.createTask(
+        w.db,
+        { memberId: both.id },
+        {
+          title: "Sign up for dinner",
+          termId: w.term.id,
+          dueOn: "2027-04-02",
+          audience: { accountTypeIds: [w.actives.id] },
+        },
+      ),
+    );
+    expect((await list(both.id)).map((t) => t.title).sort()).toEqual([
+      "Pay Spring 2027 dues",
+      "Risk waiver",
+      "Sign up for dinner",
+    ]);
   });
 });
