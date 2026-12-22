@@ -464,7 +464,7 @@ window.CATALOG = (function () {
         sr('Search: no match', 'messages', { id: 'beach', find: '1', fq: 'zq' }, { viewport: true }),
         sr('Search: still looking', 'messages', { id: 'beach', find: 'busy', fq: 'gloves' }, { viewport: true }),
         sr('Search: failed', 'messages', { id: 'beach', find: 'failed', fq: 'gloves' }, { viewport: true }),
-        sr('Search: too many in an hour', 'messages', { id: 'beach', find: 'limit', fq: 'gloves' }, { viewport: true }),
+        sr('Search: the most in one day', 'messages', { id: 'beach', find: 'limit', fq: 'gloves' }, { viewport: true }),
         sr('The message a result, quote or pin goes to', 'messages', { id: 'beach', hit: 4 }, { viewport: true }),
         sr('The pinned message’s options', 'messages', { id: 'beach', sel: 4, unpin: true }, { viewport: true })]),
       g('Messages: emoji', 'Layout › Messages › Emoji', [sr('Emoji on their own show large', 'messages', { id: 'beach' }, { viewport: true }),

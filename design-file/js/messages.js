@@ -171,7 +171,7 @@
     var q = (st.fq || '').toLowerCase(); if (!q) return '<p class="ms-sys">Finds words in messages, and file names.</p>';
     if (st.find === 'busy') return '<div aria-busy="true" aria-label="Searching">' + skel(3) + '</div>';
     if (st.find === 'failed') return '<div class="ms-pad">' + U.flash('danger', 'Couldn’t search. Try again.') + '</div>';
-    if (st.find === 'limit') return '<div class="ms-pad">' + U.flash('attention', 'You’ve searched a lot in the last hour. Wait a while and try again.') + '</div>';
+    if (st.find === 'limit') return '<div class="ms-pad">' + U.flash('attention', 'You’ve reached today’s limit for searching. You can search again after 5:00 PM.') + '</div>';
     var hits = msgs(ctx, id).filter(function (x) { return Array.isArray(x) && what(x).toLowerCase().indexOf(q) >= 0; }).reverse();
     if (!hits.length) return U.empty({ icon: 'search', title: 'Nothing here matches “' + st.fq + '”.', text: 'Search finds words in this conversation only.' });
     return '<div class="ms-found" role="list" aria-label="' + hits.length + ' found">' + hits.map(function (x) {
