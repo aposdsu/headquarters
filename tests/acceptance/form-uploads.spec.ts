@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Browser, Page, TestInfo } from "@playwright/test";
+import type { Browser, BrowserContext, Page, TestInfo } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
@@ -18,6 +18,7 @@ import {
   type Question,
 } from "./task-forms-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
+import { onePagePdf } from "./test-files";
 
 // File upload questions, screens and the download route: building one in the
 // form editor with the setting for when files are deleted, uploading from the
@@ -291,6 +292,116 @@ test("Confirm a member uploads a transcript photo, which is made small before it
       },
     );
     expect(longest).toBeLessThanOrEqual(2048);
+  } finally {
+    await tidyUploads(task.id);
+  }
+});
+
+const pdf = (name: string) => ({
+  name,
+  mimeType: "application/pdf",
+  buffer: onePagePdf(),
+});
+
+/** A member on the answer page of a task with a required file question. */
+async function answering(context: BrowserContext, page: Page) {
+  const a = await newAudience("Keys");
+  const officer = await makeOfficer();
+  const task = await makeFormTask({
+    officer,
+    members: [a.member],
+    questions: QUESTIONS,
+  });
+  await signIn(context, a.member.email);
+  await page.goto(`/tasks/${task.id}/answer`);
+  await page.getByLabel("Full name").fill("Fran");
+  const question = page.getByRole("group", { name: "Transcript", exact: true });
+  return { task, question };
+}
+
+/** Chooses a file in whatever picker pressing this opens. */
+async function choose(page: Page, press: () => Promise<unknown>, name: string) {
+  const chooser = page.waitForEvent("filechooser");
+  await press();
+  await (await chooser).setFiles(pdf(name));
+}
+
+test("Confirm a file question keeps the keyboard focus on a button in sight: on Tab, when its answer is missing, and after a file is chosen or removed", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { task, question } = await answering(context, page);
+  const phone = testInfo.project.name.startsWith("phone");
+  // The first button on screen: the camera on a phone, the drop area's link elsewhere.
+  const first = question.getByRole("button", {
+    name: phone ? "Take a photo" : "choose a file",
+    exact: true,
+  });
+  const focused = question.locator("button:focus");
+  try {
+    await page.getByLabel("Full name").focus();
+    await page.keyboard.press("Tab");
+    await expect(first).toBeFocused();
+    await expect(first).toBeInViewport();
+    await expect(page.locator('input[type="file"]:focus')).toHaveCount(0);
+
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expect(question.getByText("Answer this question.")).toBeVisible();
+    await expect(first).toBeFocused();
+    await expect(first).toBeInViewport();
+    await shot(page, testInfo, "file question missing");
+
+    await choose(page, () => page.keyboard.press("Enter"), "first.pdf");
+    const remove = question.getByRole("button", {
+      name: "Remove first.pdf",
+      exact: true,
+    });
+    await expect(
+      question.getByRole("button", { name: "Replace first.pdf", exact: true }),
+    ).toBeVisible();
+    await expect(focused).toBeVisible();
+
+    await remove.focus();
+    await page.keyboard.press("Enter");
+    await expect(remove).toHaveCount(0);
+    await expect(first).toBeVisible();
+    await expect(focused).toBeVisible();
+  } finally {
+    await tidyUploads(task.id);
+  }
+});
+
+test("Confirm a replacement that fails to upload shows as failed beside the file chosen before it, which is what gets sent", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { task, question } = await answering(context, page);
+  try {
+    const pick = question
+      .getByRole("button", { name: /^choose (a )?file$/i })
+      .filter({ visible: true });
+    await choose(page, () => click(pick), "first.pdf");
+    const replace = question.getByRole("button", {
+      name: "Replace first.pdf",
+      exact: true,
+    });
+    await expect(replace).toBeVisible();
+
+    // The connection to file storage drops.
+    await page.route(`${r2URL}/**`, (route) =>
+      route.request().method() === "PUT" ? route.abort() : route.continue(),
+    );
+    await choose(page, () => click(replace), "second.pdf");
+    await expect(question.getByText("Upload failed.")).toBeVisible();
+    await expect(question.getByText("second.pdf")).toBeVisible();
+    await expect(question.getByText("first.pdf")).toBeVisible();
+    await expect(replace).toBeVisible();
+    await shot(page, testInfo, "replacement failed");
+
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expect(main(page).getByText("Waiting for approval")).toBeVisible();
+    await expect(answerRow(page, "Transcript")).toContainText("first.pdf");
+    await expect(answerRow(page, "Transcript")).not.toContainText("second.pdf");
   } finally {
     await tidyUploads(task.id);
   }
