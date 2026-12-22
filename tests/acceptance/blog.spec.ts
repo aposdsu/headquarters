@@ -1784,7 +1784,8 @@ async function openNewPost(page: Page) {
 async function expectEmptyEditor(page: Page) {
   await expect(titleField(page)).toHaveValue("");
   await expect(postField(page)).toHaveText("");
-  await expect(button(page, "Submit for approval")).toBeEnabled();
+  // A publisher's editor offers Publish instead.
+  await expect(button(page, /^(Submit for approval|Publish)$/)).toBeEnabled();
 }
 
 async function writePost(page: Page, title: string, words: string) {
@@ -2269,7 +2270,8 @@ test.describe("after a new post is finished somewhere else", () => {
     await signIn(context, publisher.email);
     await page.goto("/blog?tab=drafts");
     const taken = takenSave(page, changed);
-    await click(visibleLinks(page, changed).first());
+    // The server has the title as last saved; the words typed since are here.
+    await click(visibleLinks(page, first).first());
     await expect(page).toHaveURL(/\/edit$/);
     await expect(shownTitle(page)).toHaveValue(changed);
     await taken;
