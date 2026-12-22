@@ -1095,7 +1095,7 @@ async function mailbox(w: Awaited<ReturnType<typeof world>>) {
 
 describe("Holding the update's invitations until launch", () => {
   it(
-    "Confirm a production update in December holds every invitation it makes or renews until January 1, and then emails each person once",
+    "Confirm a production update in December holds every invitation it makes or renews until January 1, when it emails each person once, and tells an old address that had one at once",
     async () => {
       const w = await world();
       const mail = await mailbox(w);
@@ -1152,7 +1152,8 @@ describe("Holding the update's invitations until launch", () => {
 
       clock.pinClock(new Date(launch.getTime() - 1000));
       expect(await mail.deliver()).toMatchObject({ failed: 0 });
-      expect(mail.sentTo()).toEqual([]);
+      // Only the notice that Ivy's invitation is moving; no invitation yet.
+      expect(mail.sentTo()).toEqual(["ivy.stone@example.test"]);
       for (const m of [nia, ivy]) {
         expect(await w.inviteMailFor(m)).toMatchObject([
           { done_at: null, attempts: 0 },
@@ -1164,6 +1165,7 @@ describe("Holding the update's invitations until launch", () => {
       await mail.deliver();
       expect(mail.sentTo()).toEqual([
         "ivy.new@example.test",
+        "ivy.stone@example.test",
         "nia@example.test",
       ]);
     },
