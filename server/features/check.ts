@@ -102,6 +102,11 @@ export async function switchState(
   return (await loadSwitches(db)).get(feature)?.state ?? defaultState();
 }
 
+/** Whether a feature is on for anyone: what HQ does by itself for it goes on. */
+export async function inUse(db: Database, feature: Feature): Promise<boolean> {
+  return forcedSwitches() ?? (await switchState(db, feature)) !== "off";
+}
+
 /**
  * Whether a feature is on for this member. "Some people" is decided from the
  * groups, positions and account type the permission check already loaded, so

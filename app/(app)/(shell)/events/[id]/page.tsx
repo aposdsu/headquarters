@@ -66,6 +66,8 @@ import {
   type Guest,
   type SignUpWindow,
 } from "@/server/events";
+import { createErrorClient } from "@/server/errors";
+import { canLinkMinutes, getEventMinutes } from "@/server/event-minutes";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { clashWith } from "@/server/free-time";
@@ -76,11 +78,13 @@ import {
   eventLink,
   MEMBER_WAIT_MS,
 } from "@/server/google/member-copies";
+import { pickerSetup } from "@/server/google/picker";
 import { keptPreviews } from "@/server/links/previews";
 import { loadMemberNames, type MemberName } from "@/server/members/name";
 import { loadPhotoUrls } from "@/server/members/photos";
 import type { Access } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { positionAccountsOf } from "@/server/shared-files/check";
 import { pickerMembers } from "@/server/groups";
 import { getLinkedSet, type LinkedSet } from "@/server/linked-events";
 import { profileViewer } from "@/server/profile-fields";
@@ -122,6 +126,13 @@ import {
   repeatsWords,
 } from "./event-parts";
 import { LinkedEventsFact } from "./linked-events-fact";
+import {
+  LinkMinutesButton,
+  MinutesBox,
+  MinutesFailed,
+  type MinutesLinking,
+  type MinutesShown,
+} from "./minutes";
 import { ShareEvent, type EventLinks } from "./share-event";
 import { SuggestedEvent } from "./suggested-event";
 import { VolunteerButton } from "./volunteer-button";
@@ -366,6 +377,25 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     ) : null,
   );
 
+  const minutes = await minutesOf(db, access, event, timeZone);
+  // Under the facts on phones and tablets, before About on desktop.
+  const minutesBox = (className: string) =>
+    minutes === "failed" ? (
+      <MinutesFailed className={className} />
+    ) : (
+      minutes?.shown && (
+        <MinutesBox
+          minutes={minutes.shown}
+          linking={minutes.linking}
+          className={className}
+        />
+      )
+    );
+  // Once minutes are linked, the box's own menu changes them.
+  const linkable =
+    minutes !== "failed" && minutes && !minutes.shown ? minutes.linking : null;
+  const hasMenu = editable || addsGuests;
+
   const reopen = closer && closing !== "open" && (
     <ReopenEvent
       eventId={event.id}
@@ -378,6 +408,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
     canVolunteer ||
     editable ||
     addsGuests ||
+    linkable ||
     addButton ||
     addMenu ||
     reopen) && (
@@ -397,9 +428,22 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
         (["default", "invisible"] as const).map((variant) => (
           <ShareEvent key={variant} links={links} {...look(variant)} />
         ))}
-      {(editable || addsGuests) && (
+      {linkable &&
+        (["default", "invisible"] as const).map(
+          (variant) =>
+            // On phones and tablets it's in the More actions menu when there is one.
+            (variant === "invisible" || !hasMenu) && (
+              <LinkMinutesButton
+                key={variant}
+                linking={linkable}
+                {...look(variant)}
+              />
+            ),
+        )}
+      {hasMenu && (
         <MoreActions
           editable={editable}
+          minutes={linkable}
           event={{
             id: event.id,
             day: time(event.starts, "EEE, MMM d"),
@@ -551,9 +595,11 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
             heldUntil={waiting?.heldUntil ?? null}
             linked={linked}
           />
+          {minutesBox("lg:hidden")}
         </aside>
 
         <div className="flex min-w-0 flex-col gap-6 lg:col-start-1 lg:row-start-2">
+          {minutesBox("hidden lg:block")}
           <AboutEvent description={description} previews={previews} />
           <SignUpList
             event={event}
@@ -592,6 +638,57 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
       {!event.cancelled && <div aria-hidden className="h-[69px] lg:hidden" />}
     </Page>
   );
+}
+
+/**
+ * The event's minutes as the page shows them, and what linking them needs for
+ * whoever may; null when neither. Minutes that fail to load leave the rest of
+ * the page working.
+ */
+async function minutesOf(
+  db: ReturnType<typeof getDb>,
+  access: Access,
+  event: EventDetail,
+  timeZone: string,
+): Promise<
+  | { shown: MinutesShown | null; linking: MinutesLinking | null }
+  | "failed"
+  | null
+> {
+  if (!(await isOn(db, "minutes", access))) return null;
+  try {
+    const minutes = await getEventMinutes(db, access, event.id);
+    const linking = canLinkMinutes(access, event)
+      ? {
+          eventId: event.id,
+          accounts: await positionAccountsOf(db, access.positionIds),
+          picker: pickerSetup(),
+        }
+      : null;
+    if (!minutes) return { shown: null, linking };
+    const { linkedById, modifiedAt } = minutes;
+    const linker = linkedById
+      ? (await loadMemberNames(db, [linkedById])).get(linkedById)
+      : null;
+    const at = (pattern: string) =>
+      formatChapterTime(modifiedAt!, timeZone, pattern);
+    return {
+      shown: {
+        url: minutes.url,
+        name: minutes.name,
+        unavailable: minutes.unavailable,
+        linkedBy: linker?.name ?? null,
+        updated: modifiedAt && {
+          full: at("EEE, MMM d 'at' h:mm a"),
+          short: at("MMM d"),
+        },
+      },
+      linking,
+    };
+  } catch (error) {
+    createErrorClient(process.env).captureException(error);
+    return "failed";
+  }
 }
 
 /**

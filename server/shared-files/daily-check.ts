@@ -3,7 +3,8 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { members, sharedFiles } from "../db/schema.ts";
 import type { ErrorClient } from "../errors.ts";
-import { forcedSwitches, isOn, switchState } from "../features/check.ts";
+import { minutesToCheck } from "../event-minutes-daily.ts";
+import { inUse, isOn } from "../features/check.ts";
 import type { DailyTask } from "../jobs/handlers.ts";
 import { deliverSoon, queuedWorkIn } from "../jobs/outbox.ts";
 import { recheckLinkedFile, type LinkRecheck } from "../links/check.ts";
@@ -11,65 +12,79 @@ import { sendNotification } from "../notifications/send.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { holdersOf } from "../permissions/last-admin.ts";
 
-// Every morning HQ opens each shared file the way a member's browser would,
-// without anyone's account. One that no longer opens is marked, and whoever
-// added it is told once; one that opens again loses its mark.
+// Every morning HQ opens each shared file, and each event's minutes, the way a
+// member's browser would, without anyone's account. One that no longer opens
+// is marked and whoever added it is told once; one that opens again loses its
+// mark.
 
 const FEATURE = "shared-files";
 // Asked at once, so a few hundred files take seconds.
 const BATCH = 10;
 
-type Checked = Pick<
-  typeof sharedFiles.$inferSelect,
-  | "id"
-  | "name"
-  | "url"
-  | "driveFileId"
-  | "resourceKey"
-  | "addedByMemberId"
-  | "unavailableAt"
->;
+type Known = Exclude<LinkRecheck, { opens: "unknown" }>;
 type Unknown = Extract<LinkRecheck, { opens: "unknown" }>["why"];
 
+/** A link HQ keeps, and what to do with the check's answer. */
+export type LinkToCheck = {
+  url: string;
+  driveFileId: string | null;
+  resourceKey: string | null;
+  /** Answers whether an email was queued. */
+  save: (found: Known) => Promise<boolean>;
+};
+
+type Checked = Pick<
+  typeof sharedFiles.$inferSelect,
+  "id" | "driveFileId" | "addedByMemberId" | "unavailableAt"
+>;
+
+/** Every shared file; none while the feature is off. On for some people only still counts. */
+async function sharedFilesToCheck(db: Database): Promise<LinkToCheck[]> {
+  if (!(await inUse(db, FEATURE))) return [];
+  const files = await db
+    .select({
+      id: sharedFiles.id,
+      url: sharedFiles.url,
+      driveFileId: sharedFiles.driveFileId,
+      resourceKey: sharedFiles.resourceKey,
+      addedByMemberId: sharedFiles.addedByMemberId,
+      unavailableAt: sharedFiles.unavailableAt,
+    })
+    .from(sharedFiles)
+    .orderBy(sharedFiles.addedAt);
+  return files.map((file) => ({
+    ...file,
+    save: (found) => save(db, file, found.opens === "yes"),
+  }));
+}
+
 /**
- * Checks every shared file. Google not answering is reported, not thrown: a
- * failed task makes QStash repeat the whole sweep, which wouldn't bring
- * Google back. A database error still throws once the other files are done,
- * so that retry can help.
+ * Checks every shared file and every event's minutes. Google not answering is
+ * reported, not thrown: a failed task makes QStash repeat the whole sweep,
+ * which wouldn't bring Google back. A database error still throws once the
+ * other files are done, so that retry can help.
  */
 export function checkSharedFiles(errors: ErrorClient): DailyTask {
   return async ({ db, qstash }) => {
-    // On for some people only still counts: the files they see are checked.
-    const on = forcedSwitches() ?? (await switchState(db, FEATURE)) !== "off";
-    if (!on) return;
-    const files = await db
-      .select({
-        id: sharedFiles.id,
-        name: sharedFiles.name,
-        url: sharedFiles.url,
-        driveFileId: sharedFiles.driveFileId,
-        resourceKey: sharedFiles.resourceKey,
-        addedByMemberId: sharedFiles.addedByMemberId,
-        unavailableAt: sharedFiles.unavailableAt,
-      })
-      .from(sharedFiles)
-      .orderBy(sharedFiles.addedAt);
-
+    const links = [
+      ...(await sharedFilesToCheck(db)),
+      ...(await minutesToCheck(db)),
+    ];
     const failures: unknown[] = [];
     let queued = false;
-    const checkAll = async (list: Checked[]) => {
+    const checkAll = async (list: LinkToCheck[]) => {
       const unknown: Unknown[] = [];
       for (let i = 0; i < list.length; i += BATCH) {
         const batch = list.slice(i, i + BATCH);
         const answers = await Promise.all(batch.map(recheckLinkedFile));
-        for (const [n, file] of batch.entries()) {
+        for (const [n, link] of batch.entries()) {
           const answer = answers[n]!;
           if (answer.opens === "unknown") {
             unknown.push(answer.why);
             continue;
           }
           try {
-            const told = await save(db, file, answer.opens === "yes");
+            const told = await link.save(answer);
             queued ||= told;
           } catch (error) {
             failures.push(error);
@@ -79,8 +94,8 @@ export function checkSharedFiles(errors: ErrorClient): DailyTask {
       return unknown;
     };
 
-    await checkAll(files.filter((f) => !f.driveFileId));
-    const inDrive = files.filter((f) => f.driveFileId);
+    await checkAll(links.filter((l) => !l.driveFileId));
+    const inDrive = links.filter((l) => l.driveFileId);
     const unknown = await checkAll(inDrive);
     if (unknown.length > 0) {
       errors.captureException(
@@ -90,7 +105,7 @@ export function checkSharedFiles(errors: ErrorClient): DailyTask {
     }
     if (queued) await deliverSoon(qstash);
     if (failures.length > 0) {
-      throw new AggregateError(failures, "Some shared files weren't saved");
+      throw new AggregateError(failures, "Some checked files weren't saved");
     }
   };
 }
@@ -98,12 +113,12 @@ export function checkSharedFiles(errors: ErrorClient): DailyTask {
 /** For error tracking: counts only, never which files. */
 function whatWentWrong(unknown: Unknown[], of: number): string {
   if (unknown.includes("no-api-key")) {
-    return "GOOGLE_API_KEY isn't set, so shared files in Google Drive weren't checked";
+    return "GOOGLE_API_KEY isn't set, so files in Google Drive weren't checked";
   }
   const disagree = unknown.filter((why) => why === "answers-disagree").length;
   const silent = unknown.length - disagree;
   return [
-    `Google Drive's daily check of ${of} shared files left ${unknown.length} as they were:`,
+    `Google Drive's daily check of ${of} files left ${unknown.length} as they were:`,
     silent > 0 && `Google gave no answer for ${silent}.`,
     disagree > 0 &&
       `Google said it can't find ${disagree} that still open for anyone, so the API key may not work.`,
