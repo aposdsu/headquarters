@@ -1,9 +1,16 @@
 // Work a member hasn't sent yet, kept in this browser's localStorage so it's
-// there when they come back. Every draft's key starts with a kind listed here,
+// there when they come back, or in one tab's sessionStorage (a blog post's
+// latest words). Every draft's key starts with a kind listed here,
 // which is how signing out finds them all: the next person on a shared
 // computer mustn't be able to read them.
 
-const KINDS = ["group-email-draft", "task-form-draft"] as const;
+const KINDS = [
+  "group-email-draft",
+  "task-form-draft",
+  "blog-words",
+  "blog-new-post",
+  "blog-finished",
+] as const;
 
 type Store = Pick<Storage, "removeItem" | "key" | "length">;
 
@@ -16,11 +23,13 @@ export function draftKey(
   return [kind, memberId, ...about].join(":");
 }
 
-/** Deletes every draft in the browser, whoever's it is. */
-export function dropDrafts(store: Store) {
+/** Deletes every draft in the store, whoever's it is, except `owner`'s if given. */
+export function dropDrafts(store: Store, owner?: string) {
   const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
   for (const key of keys) {
-    if (KINDS.some((kind) => key?.startsWith(`${kind}:`))) {
+    const [kind, member] = key?.split(":") ?? [];
+    if (owner !== undefined && member === owner) continue;
+    if (KINDS.some((k) => k === kind) && member !== undefined) {
       store.removeItem(key!);
     }
   }

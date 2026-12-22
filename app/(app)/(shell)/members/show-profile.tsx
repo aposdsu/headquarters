@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { blogImpact } from "@/server/blog/read";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { loadProfile } from "@/server/members/roster";
@@ -105,12 +106,14 @@ export async function showProfile(memberId: string | null) {
   // Someone already removed can still have their account deleted.
   let deleteAccount: DeleteOffer | undefined;
   if (mayDelete) {
-    const [impact, who] = await Promise.all([
+    const [impact, who, blogOn] = await Promise.all([
       profile.removed ? null : removalImpact(db, profile.id),
       whoCanChangePermissions(db),
+      isOn(db, "blog", access),
     ]);
     deleteAccount = {
       impact,
+      blog: blogOn ? await blogImpact(db, profile.id) : undefined,
       lastAdmin: who.size === 1 && who.has(profile.id),
     };
   }

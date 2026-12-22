@@ -1,7 +1,13 @@
 name: pr-description
+# Not on a push, which can't change the description.
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, reopened]
+
+# Only the newest description matters, so an edit cancels the check it replaces.
+concurrency:
+  group: pr-description-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

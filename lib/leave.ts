@@ -64,9 +64,19 @@ export function onSignOutElsewhere(leave: () => void): () => void {
   return () => window.removeEventListener("storage", listen);
 }
 
+let forgotten = false;
+
+/**
+ * Whether the member signed out while this page was open. A page saves its
+ * last words as it closes, and must not store them again after that.
+ */
+export const hasSignedOut = () => forgotten;
+
 function forget() {
+  forgotten = true;
   try {
     dropDrafts(localStorage);
+    dropDrafts(sessionStorage);
     dropKept(sessionStorage);
     // The next sign-in is a new visit, so the news window may open again.
     sessionStorage.removeItem(POPUPS_SHOWN_KEY);

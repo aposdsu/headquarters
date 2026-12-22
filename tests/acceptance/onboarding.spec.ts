@@ -30,6 +30,7 @@ import {
   test,
 } from "./onboarding-helpers";
 import { click, shot } from "./shell-helpers";
+import { clickReady } from "./events-calendar-helpers";
 import { expectGone, plantDrafts } from "./sign-out-helpers";
 
 // Accepting an invitation and onboarding, screens. The link is /invite/<token>;
@@ -253,6 +254,8 @@ test("Confirm a member who signs out halfway through onboarding returns to the s
 
   await click(buttonOrLink(page, "Sign out"));
   await expect(heading(page, "Sign in to APO HQ")).toBeVisible();
+  // Signing out loads the screen afresh: what's typed before it's ready is lost.
+  await clickReady(page.getByLabel("Email"));
   await page.getByLabel("Email").fill(invited.email);
   await passwordField(page).fill(PASSWORD);
   await click(button(page, "Sign in"));
@@ -332,7 +335,7 @@ test("Confirm signing out during onboarding removes the drafts already in the br
 }, testInfo) => {
   const invited = await invitePerson();
   await acceptInvitation(page, invited.link);
-  const typed = await plantDrafts(page);
+  const typed = await plantDrafts(page, invited.memberId);
 
   await click(buttonOrLink(page, "Sign out"));
   await expect(heading(page, /^Sign in to /)).toBeVisible();

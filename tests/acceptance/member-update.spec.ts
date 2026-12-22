@@ -17,7 +17,10 @@ import { grantOnly } from "./invitations-helpers";
 import { openTable, TABLE } from "./officer-table-helpers";
 import {
   csv,
+  chooseFile,
   csvFile,
+  expectEmptyFirstStep,
+  expectHydrated,
   expectSameDocument,
   holdPageFetches,
   main,
@@ -25,6 +28,7 @@ import {
   next,
   pressAndAwaitReply,
   pressRenewingSession,
+  queuedKindsFor,
 } from "./people-import-helpers";
 import { makeMember, tag } from "./roster-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -170,6 +174,104 @@ test("Confirm Back pressed on the changes while HQ is fetching the page again re
   await expect(main(page).getByText(fileName)).toBeVisible();
   await shot(page, testInfo, "update members file kept");
   expect(await phoneOf(member.id)).toBeNull();
+});
+
+test("Confirm Back after an update shows an empty first step, and a second file updated in the same visit sends its invitation too", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.slow();
+  // One member for each file, neither with an email yet, so each new address
+  // sets off an invitation.
+  const fileFor = async (which: string) => {
+    const member = await makeMember({
+      lastName: `${which}${tag()}`,
+      email: null,
+    });
+    const name = `${which}-${tag()}.csv`;
+    const text = csv([
+      ["HQ ID", "Email"],
+      [member.id, `${which}-${tag()}@example.test`],
+    ]);
+    return { id: member.id, name, file: csvFile(text, name) };
+  };
+  const first = await fileFor("first");
+  const second = await fileFor("second");
+  const officer = await officerWith("manage-the-roster", "edit-member-details");
+  const updateFrom = async (file: ReturnType<typeof csvFile>) => {
+    await chooseFile(page, file);
+    await next(page, "Check changes");
+    await expectStep(page, 2, "Check changes");
+    await next(page, "Update 1 member");
+    await click(
+      page.getByRole("dialog").getByRole("button", { name: "Update 1 member" }),
+    );
+    await expect(main(page).getByText("1 member updated")).toBeVisible();
+  };
+  const expectEmailed = async (id: string) =>
+    expect(
+      await queuedKindsFor(id),
+      "the member's invitation is queued to be emailed",
+    ).toEqual(["invite-email-batch"]);
+
+  await signIn(context, officer.email);
+  await page.goto(UPDATE);
+  await expectStep(page, 1, "Choose a file");
+  await updateFrom(first.file);
+  await expectEmailed(first.id);
+
+  const empty = {
+    path: UPDATE,
+    steps: 3,
+    submit: "Check changes",
+    oldFile: first.name,
+  };
+  await page.goBack();
+  await expectEmptyFirstStep(page, empty);
+  await shot(page, testInfo, "update members back after done");
+  await page.goBack();
+  await expectEmptyFirstStep(page, empty);
+
+  await updateFrom(second.file);
+  await expectEmailed(second.id);
+});
+
+test("Confirm Forward to the changes of an update after a refresh shows the first step, ready for a file", async ({
+  context,
+  page,
+}, testInfo) => {
+  const member = await makeMember({ lastName: `Refreshed${tag()}` });
+  const officer = await officerWith("manage-the-roster");
+  const fileName = `members-${tag()}.csv`;
+  await signIn(context, officer.email);
+  await page.goto(UPDATE);
+  await expectStep(page, 1, "Choose a file");
+  await chooseFile(
+    page,
+    csvFile(
+      csv([
+        ["HQ ID", "Phone"],
+        [member.id, "(619) 555-0144"],
+      ]),
+      fileName,
+    ),
+  );
+  await next(page, "Check changes");
+  await expectStep(page, 2, "Check changes");
+  await next(page, "Back");
+  await expectStep(page, 1, "Choose a file");
+
+  await page.reload();
+  await expectStep(page, 1, "Choose a file");
+  await expectHydrated(page.getByRole("button", { name: "Check changes" }));
+  await page.goForward();
+  await expectEmptyFirstStep(page, {
+    path: UPDATE,
+    steps: 3,
+    submit: "Check changes",
+    oldFile: fileName,
+  });
+  await shot(page, testInfo, "update members forward after refresh");
 });
 
 test("Confirm Membership's Import asks which kind for someone who may do both", async ({

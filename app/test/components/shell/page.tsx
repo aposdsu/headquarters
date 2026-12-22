@@ -36,6 +36,7 @@ export default async function ShellExamplePage() {
         profileOn: true,
         bugReports: true,
         announcements: false,
+        blog: false,
         testing: [],
         collapsed: false,
         googleWarning: null,

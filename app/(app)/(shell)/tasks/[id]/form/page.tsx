@@ -1,7 +1,5 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/server/db";
-import { TYPE } from "@/components/ui/type";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
@@ -37,20 +35,14 @@ export default async function TaskFormPage({
   if (!task || !form) notFound();
   const answered = await countSubmissions(db, id);
   return (
-    <Page
-      title={`Form for ${task.title}`}
-      width="form"
-      sub={
-        <span className={TYPE.small}>
-          Members fill this in from the task.{" "}
-          <Link href={`/tasks/${id}`} className="hidden text-link lg:inline">
-            Back to the task
-          </Link>
-        </span>
-      }
+    <FormEditor
+      taskId={id}
+      taskTitle={task.title}
+      form={form}
+      deleteUploads={task.deleteUploads}
+      answered={answered}
     >
       <NeedsJavaScript />
-      <FormEditor taskId={id} form={form} answered={answered} />
-    </Page>
+    </FormEditor>
   );
 }

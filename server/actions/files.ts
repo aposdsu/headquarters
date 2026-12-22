@@ -6,7 +6,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { admins, eventChairs, events, storedFiles } from "../db/schema.ts";
 import { canCloseEvent } from "../closing.ts";
-import { loadAccess } from "../permissions/check.ts";
+import { can, loadAccess } from "../permissions/check.ts";
 import { objectSize, signDownload, signUpload } from "../storage/client.ts";
 import {
   getUploadSettings,
@@ -29,72 +29,90 @@ import {
 const fileId = z.object({ fileId: z.uuid() });
 
 const uploadInput = z.object({
-  kind: z.enum(STORED_FILE_KINDS),
+  // A task's uploads have their own way in, which checks the task, and only
+  // HQ itself puts a file in the public blog.
+  kind: z.enum(STORED_FILE_KINDS).exclude(["blog-public", "task-upload"]),
   contentType: z.enum(UPLOAD_TYPES),
   size: z.int().positive(),
   belongsToType: z.string().trim().min(1).max(40),
   belongsToId: z.uuid(),
 });
 
-const signUploadLink = defineAction({
-  name: "files.request-upload",
-  // Anyone signed in can upload; the action that uses the file checks its own
-  // permission.
-  input: uploadInput,
-  permission: "any-member",
-  run: async ({ tx, actor, input }) => {
-    const id = randomUUID();
-    const key = `${input.kind}/${id}`;
-    const { url, bucket } = await signUpload(
-      key,
-      input.size,
-      input.contentType,
-    );
-    await tx.insert(storedFiles).values({
-      id,
-      key,
-      bucket,
-      kind: input.kind,
-      size: input.size,
-      contentType: input.contentType,
-      uploadedBy: actor.memberId,
-      belongsToType: input.belongsToType,
-      belongsToId: input.belongsToId,
-    });
-    return { fileId: id, url };
-  },
-  audit: (input, { fileId }) => ({
-    summary: "Started an upload",
-    recordType: "stored_file",
-    recordId: fileId,
-    recordName: input.kind,
+const taskUploadInput = uploadInput.extend({
+  kind: z.literal("task-upload"),
+  // The task's id and the member's.
+  belongsToId: z.string().refine((id) => {
+    const ids = id.split(":");
+    return ids.length === 2 && ids.every((x) => z.uuid().safeParse(x).success);
   }),
 });
+
+type UploadInput =
+  z.output<typeof uploadInput> | z.output<typeof taskUploadInput>;
 
 /**
  * A link to upload one file of an exact size and type, and its record. Files
  * over the system admin's caps are refused like any invalid input, so nobody
  * skips making an image small; videos and other types fail the schema.
  */
-export const requestUpload: Action<{ fileId: string; url: string }> = async (
-  db,
-  actor,
-  raw,
-) => {
-  const parsed = actor && uploadInput.safeParse(raw);
-  if (parsed?.success) {
-    const { contentType, size } = parsed.data;
-    const reason = refusal(contentType, size, await getUploadSettings(db));
-    if (reason) {
-      return {
-        ok: false,
-        error: "invalid-input",
-        fieldErrors: { size: [reason] },
-      };
+function uploadLink(
+  schema: z.ZodType<UploadInput>,
+): Action<{ fileId: string; url: string }> {
+  const sign = defineAction({
+    name: "files.request-upload",
+    // Anyone signed in can upload; the action that uses the file checks its
+    // own permission.
+    input: schema,
+    permission: "any-member",
+    run: async ({ tx, actor, input }) => {
+      const id = randomUUID();
+      const key = `${input.kind}/${id}`;
+      const { url, bucket } = await signUpload(
+        key,
+        input.size,
+        input.contentType,
+      );
+      await tx.insert(storedFiles).values({
+        id,
+        key,
+        bucket,
+        kind: input.kind,
+        size: input.size,
+        contentType: input.contentType,
+        uploadedBy: actor.memberId,
+        belongsToType: input.belongsToType,
+        belongsToId: input.belongsToId,
+      });
+      return { fileId: id, url };
+    },
+    audit: (input, { fileId }) => ({
+      summary: "Started an upload",
+      recordType: "stored_file",
+      recordId: fileId,
+      recordName: input.kind,
+    }),
+  });
+  return async (db, actor, raw) => {
+    const parsed = actor && schema.safeParse(raw);
+    if (parsed?.success) {
+      const { contentType, size } = parsed.data;
+      const reason = refusal(contentType, size, await getUploadSettings(db));
+      if (reason) {
+        return {
+          ok: false,
+          error: "invalid-input",
+          fieldErrors: { size: [reason] },
+        };
+      }
     }
-  }
-  return signUploadLink(db, actor, raw);
-};
+    return sign(db, actor, raw);
+  };
+}
+
+export const requestUpload = uploadLink(uploadInput);
+
+/** For the action that has checked the task takes a file from this member. */
+export const requestTaskUpload = uploadLink(taskUploadInput);
 
 export const confirmUpload = defineAction({
   name: "files.confirm-upload",
@@ -224,8 +242,7 @@ async function closesEvent(db: Database, memberId: string, eventId: string) {
 }
 
 // Who can open what. Task uploads are private to the member and whoever
-// approves the task.
-// ponytail: approvers join when tasks are built; until then, admins.
+// approves form answers.
 async function canSee(
   db: Database,
   actor: Actor,
@@ -245,7 +262,14 @@ async function canSee(
     );
   }
   if (file.kind === "task-upload") {
-    return file.uploadedBy === actor.memberId || isAdmin(db, actor);
+    return (
+      file.uploadedBy === actor.memberId ||
+      can(await loadAccess(db, actor.memberId), "approve-form-answers")
+    );
   }
+  // A post's readers get its images' links with the post, so a link by id is
+  // only for the uploader. The public copies have their own addresses.
+  if (file.kind === "blog-image") return file.uploadedBy === actor.memberId;
+  if (file.kind === "blog-public") return false;
   return true;
 }

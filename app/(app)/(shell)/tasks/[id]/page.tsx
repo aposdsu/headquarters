@@ -295,6 +295,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
                 sections={form.sections}
                 questions={form.questions}
                 answers={own.answers}
+                files={{ taskId: task.id, info: own.files, timeZone }}
               />
             )}
             {open && own?.state === "submitted" && (

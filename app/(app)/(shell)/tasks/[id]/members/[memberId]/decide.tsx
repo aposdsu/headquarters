@@ -23,14 +23,16 @@ import {
 
 type Target = { taskId: string; memberId: string };
 
+type Done = { taskId: string; filesDeleted?: number };
+
 type Result =
-  | { ok: true }
+  | { ok: true; data: Done }
   | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
 
 /** Runs an action and says how it went; what it refused comes back. */
 async function run(
   action: Promise<Result>,
-  done: string,
+  done: string | ((data: Done) => string),
 ): Promise<Result | null> {
   let result: Result | null = null;
   try {
@@ -38,8 +40,9 @@ async function run(
   } catch {
     // A dropped or slow request: told below.
   }
-  if (result?.ok) toast.success(done);
-  else if (!result || result.error !== "invalid-input") {
+  if (result?.ok) {
+    toast.success(typeof done === "string" ? done : done(result.data));
+  } else if (!result || result.error !== "invalid-input") {
     toast.error(
       result?.error === "closed"
         ? // Placeholder copy, not yet worded by the designer.
@@ -70,7 +73,9 @@ export function Decide({
 
   async function approve() {
     setApproving(true);
-    await run(approveAnswers(target), "Approved.");
+    await run(approveAnswers(target), ({ filesDeleted }) =>
+      filesDeleted ? `Approved. ${name}'s files were deleted.` : "Approved.",
+    );
     setApproving(false);
   }
 
@@ -155,7 +160,10 @@ export function Decide({
                   setNote(e.target.value);
                   setError(undefined);
                 }}
-                className={cn(fieldClass(error), "h-auto py-1.5")}
+                className={cn(
+                  fieldClass(error),
+                  "h-auto py-1.5 md:h-auto lg:h-auto",
+                )}
               />
             )}
           </Field>
