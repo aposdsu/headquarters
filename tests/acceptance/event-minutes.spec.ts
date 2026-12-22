@@ -1,0 +1,378 @@
+import type { Page, TestInfo } from "@playwright/test";
+import { signIn } from "../support/auth";
+import { checkAccessibility, expect, test } from "../support/test";
+import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import {
+  EDITED,
+  driveDoc,
+  makeMeeting,
+  minutesDoc,
+  minutesNotices,
+  seedMinutes,
+} from "./event-minutes-helpers";
+import { makeAudienceEvent } from "./events-helpers";
+import {
+  givePositionAccount,
+  holdChapterDomain,
+  makeOfficer,
+  pickerLog,
+  setPicker,
+  tag,
+} from "./shared-files-helpers";
+
+// An event's minutes, screens: "Link minutes", the dialog's check, the Minutes
+// box on the event page, changing and unlinking. The server rules, the
+// notifications' words and the daily check are in event-minutes.test.ts
+// (Vitest).
+//
+// What the tests expect on the screen (assumed where the design gives no exact
+// accessible name):
+// - the box is a region named "Minutes"; its "…" is a button whose name starts
+//   "More" and is inside the region, with items "Change minutes…" and "Unlink…";
+// - the dialogs are named "Link minutes" and "Change minutes", with the textbox
+//   "Link"; the unlink confirmation is named "Unlink the minutes?".
+
+needsDatabase();
+
+const MAIN = (page: Page) => page.getByRole("main");
+const box = (page: Page) =>
+  MAIN(page).getByRole("region", { name: "Minutes", exact: true });
+const boxMore = (page: Page) =>
+  box(page).getByRole("button", { name: /^More/ });
+const item = (page: Page, name: string) =>
+  page
+    .getByRole("menuitem", { name, exact: true })
+    .or(page.getByRole("button", { name, exact: true }));
+const docLink = (page: Page, name: string) =>
+  box(page).getByRole("link", { name: new RegExp(name) });
+const linkButton = (page: Page) =>
+  page.getByRole("button", { name: "Link minutes", exact: true });
+const dialogNamed = (page: Page, name: string) =>
+  page.getByRole("dialog", { name, exact: true });
+
+const NOTIFIES = /\d+ members who can see this event get a notification\./;
+const PASSES = ["A Google Doc", "In the chapter's Drive", "Anyone can open it"];
+
+/** Pastes into the dialog's Link field and leaves it, which is what checks it. */
+async function enter(dialog: ReturnType<typeof dialogNamed>, link: string) {
+  const field = dialog.getByRole("textbox", { name: "Link", exact: true });
+  await field.fill(link);
+  await field.blur();
+}
+
+/** A text as HQ may set it, where a date and its time never break apart. */
+const loosely = (text: string) =>
+  new RegExp(
+    text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"),
+  );
+
+/** "Google Doc · Updated Mar 15" on phones; the weekday and time as well on desktop. */
+function updatedLine(page: Page) {
+  const say = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Los_Angeles",
+      ...options,
+    }).format(EDITED);
+  const day = say({ month: "short", day: "numeric" });
+  const when = isPhone(page)
+    ? day
+    : `${say({ weekday: "short" })}, ${day} at ${say({ hour: "numeric", minute: "2-digit" })}`;
+  return loosely(`Google Doc · Updated ${when}`);
+}
+
+/** The page and whatever is open on it, checked with axe in light and in dark. */
+async function lightAndDark(page: Page, testInfo: TestInfo, name: string) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await checkAccessibility(page);
+    await shot(page, testInfo, `${name}-${colorScheme}`);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+}
+
+test("Confirm the organiser links a Google Doc by pasting its link, with no position account, and the Minutes box appears", async ({
+  context,
+  page,
+}, testInfo) => {
+  const m = await makeMeeting();
+  const doc = await driveDoc();
+  await signIn(context, m.organiser.email);
+  await page.goto(`/events/${m.eventId}`);
+  await expect(box(page)).toHaveCount(0);
+
+  // Phones and tablets keep it first in More actions; desktop has its own button.
+  if (isPhone(page)) {
+    await expect(linkButton(page)).toHaveCount(0);
+    await click(page.getByRole("button", { name: "More actions" }));
+    await expect(page.getByRole("menuitem").first()).toHaveText("Link minutes");
+    await click(page.getByRole("menuitem", { name: "Link minutes" }));
+  } else {
+    await click(
+      page
+        .getByRole("complementary", { name: "Event details" })
+        .getByRole("button", { name: "Link minutes", exact: true }),
+    );
+  }
+
+  const dialog = dialogNamed(page, "Link minutes");
+  const field = dialog.getByRole("textbox", { name: "Link", exact: true });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute(
+    "placeholder",
+    "Paste a link to a Google Doc",
+  );
+  await expect(
+    dialog.getByRole("button", { name: "Choose from Google Drive" }),
+  ).toHaveCount(0);
+  const submit = dialog.getByRole("button", {
+    name: "Link minutes",
+    exact: true,
+  });
+  await expect(submit).toBeDisabled();
+
+  await enter(dialog, doc.url);
+  for (const row of PASSES) {
+    await expect(dialog.getByText(row, { exact: true })).toBeVisible();
+  }
+  await expect(dialog.getByText(doc.name, { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Google Doc · docs.google.com")).toBeVisible();
+  await expect(dialog.getByText(NOTIFIES)).toBeVisible();
+  await lightAndDark(page, testInfo, "link-minutes-passed");
+  await click(submit);
+
+  await expect(
+    page.getByText(/Minutes linked\. \d+ members were notified\./),
+  ).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(docLink(page, doc.name)).toHaveAttribute("href", doc.url);
+  await expect(docLink(page, doc.name)).toHaveAttribute("target", "_blank");
+  await expect(box(page).getByText(updatedLine(page))).toBeVisible();
+  await expect(
+    box(page).getByText(new RegExp(`Linked by .*${m.organiser.lastName}`)),
+  ).toBeVisible();
+  await expect(boxMore(page)).toBeVisible();
+  expect(await minutesNotices(m.member.id, m.eventId)).toEqual([
+    "minutes-posted",
+  ]);
+  expect(await minutesNotices(m.outsider.id, m.eventId)).toEqual([]);
+
+  // Once linked, the box's own menu takes over.
+  await expect(linkButton(page)).toHaveCount(0);
+  if (isPhone(page)) {
+    await click(page.getByRole("button", { name: "More actions" }));
+    await expect(
+      page.getByRole("menuitem", { name: "Delete event…" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("menuitem", { name: "Link minutes" }),
+    ).toHaveCount(0);
+  }
+});
+
+test("Confirm someone who manages shared files but doesn't run the event gets a Link minutes button, and a link that can't be minutes says why and shows no owner", async ({
+  context,
+  page,
+}, testInfo) => {
+  const release = await holdChapterDomain(testInfo);
+  try {
+    const m = await makeMeeting();
+    const manager = await makeOfficer(`Manager${tag()}`);
+    // This meeting is for one account type, so this one is for everyone.
+    const eventId = await makeAudienceEvent({ title: `Open meeting ${tag()}` });
+    const sheet = await driveDoc({
+      mimeType: "application/vnd.google-apps.spreadsheet",
+    });
+    const owner = `someone-${tag()}@elsewhere.test`;
+    const outside = await driveDoc({ driveId: null, owner });
+    await signIn(context, manager.email);
+    await page.goto(`/events/${eventId}`);
+    await click(linkButton(page));
+    const dialog = dialogNamed(page, "Link minutes");
+    const submit = dialog.getByRole("button", {
+      name: "Link minutes",
+      exact: true,
+    });
+
+    for (const [link, first, second] of [
+      [
+        `https://docs.google.com/spreadsheets/d/${sheet.id}/edit`,
+        "Minutes have to be a Google Doc.",
+        "Paste a link to a Doc, or make one from this file in Google Drive.",
+      ],
+      [
+        outside.url,
+        "This Doc isn't in the chapter's Drive.",
+        "HQ watches minutes for changes, so they have to be there. Move the Doc to a chapter shared drive, or ask someone with a chapter Google account to copy it there.",
+      ],
+    ] as const) {
+      await enter(dialog, link);
+      await expect(dialog.getByText(first)).toBeVisible();
+      await expect(dialog.getByText(second)).toBeVisible();
+      await expect(submit).toBeDisabled();
+      // Only the first thing wrong shows.
+      for (const row of PASSES) {
+        await expect(dialog.getByText(row, { exact: true })).toHaveCount(0);
+      }
+      await expect(dialog.getByText(NOTIFIES)).toHaveCount(0);
+    }
+    await expect(page.getByText(owner)).toHaveCount(0);
+    await lightAndDark(page, testInfo, "link-minutes-refused");
+    await click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect(dialog).toBeHidden();
+    expect(await minutesDoc(eventId)).toBeNull();
+
+    // They can't see the other meeting, so it isn't there for them.
+    const res = await page.goto(`/events/${m.eventId}`);
+    expect(res?.status()).toBe(404);
+  } finally {
+    await release();
+  }
+});
+
+test("Confirm changing the minutes names what they replace, and unlinking takes the box off the page", async ({
+  context,
+  page,
+}, testInfo) => {
+  const m = await makeMeeting();
+  const [first, second] = [await driveDoc(), await driveDoc()];
+  await seedMinutes(m.eventId, first, m.organiser.id);
+  await signIn(context, m.organiser.email);
+  await page.goto(`/events/${m.eventId}`);
+
+  await click(boxMore(page));
+  await click(item(page, "Change minutes…"));
+  const dialog = dialogNamed(page, "Change minutes");
+  await expect(
+    dialog.getByRole("textbox", { name: "Link", exact: true }),
+  ).toHaveValue("");
+  const submit = dialog.getByRole("button", { name: "Link these minutes" });
+  await expect(submit).toBeDisabled();
+  await enter(dialog, first.url);
+  await expect(
+    dialog.getByText("These are already this event's minutes."),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText("Paste a link to a different Doc."),
+  ).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await enter(dialog, second.url);
+  await expect(dialog.getByText(`Replaces ${first.name}.`)).toBeVisible();
+  await expect(dialog.getByText(NOTIFIES)).toBeVisible();
+  await shot(page, testInfo, "change-minutes");
+  await click(submit);
+  await expect(
+    page.getByText(/Minutes changed\. \d+ members were notified\./),
+  ).toBeVisible();
+  await expect(docLink(page, second.name)).toBeVisible();
+  await expect(docLink(page, first.name)).toHaveCount(0);
+  expect(await minutesDoc(m.eventId)).toBe(second.id);
+  expect(await minutesNotices(m.member.id, m.eventId)).toEqual([
+    "minutes-posted",
+  ]);
+
+  await click(boxMore(page));
+  await click(item(page, "Unlink…"));
+  const confirm = page
+    .getByRole("alertdialog", { name: "Unlink the minutes?" })
+    .or(dialogNamed(page, "Unlink the minutes?"));
+  await expect(
+    confirm.getByText(
+      "They leave this event's page. The Doc stays in Google Drive, and nobody is notified.",
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "unlink-minutes");
+  await click(confirm.getByRole("button", { name: "Unlink", exact: true }));
+  await expect(page.getByText("Minutes unlinked.")).toBeVisible();
+  await expect(box(page)).toHaveCount(0);
+  expect(await minutesDoc(m.eventId)).toBeNull();
+  expect(await minutesNotices(m.member.id, m.eventId)).toEqual([
+    "minutes-posted",
+  ]);
+});
+
+test("Confirm a position holder can choose the minutes with Google's picker and have HQ turn on link sharing", async ({
+  context,
+  page,
+}, testInfo) => {
+  const m = await makeMeeting();
+  const account = `secretary-${tag()}@example.org`;
+  await givePositionAccount(m.organiser.id, `Secretary ${tag()}`, account);
+  const doc = await driveDoc({ anyone: false });
+  await signIn(context, m.organiser.email);
+  await page.goto(`/events/${m.eventId}`);
+  if (isPhone(page)) {
+    await click(page.getByRole("button", { name: "More actions" }));
+    await click(page.getByRole("menuitem", { name: "Link minutes" }));
+  } else {
+    await click(linkButton(page));
+  }
+  const dialog = dialogNamed(page, "Link minutes");
+  await setPicker(page, { pick: doc.picked });
+  await click(dialog.getByRole("button", { name: "Choose from Google Drive" }));
+  await expect(
+    dialog.getByText("Only people given access can open it."),
+  ).toBeVisible();
+  expect((await pickerLog(page)).pickers.map((p) => p.title)).toEqual([
+    "Choose the minutes",
+  ]);
+  await shot(page, testInfo, "minutes-not-shared");
+  await click(dialog.getByRole("button", { name: "Turn on link sharing" }));
+  await expect(dialog.getByText("Turned on by HQ.")).toBeVisible();
+  await click(
+    dialog.getByRole("button", { name: "Link minutes", exact: true }),
+  );
+  await expect(dialog).toBeHidden();
+  await expect(docLink(page, doc.name)).toBeVisible();
+  expect(await minutesDoc(m.eventId)).toBe(doc.id);
+});
+
+test("Confirm a member who can see the event sees the minutes with no way to change them, and one who can't sees neither", async ({
+  context,
+  page,
+}, testInfo) => {
+  const m = await makeMeeting();
+  const doc = await driveDoc();
+  await seedMinutes(m.eventId, doc, m.organiser.id);
+  await signIn(context, m.member.email);
+  await page.goto(`/events/${m.eventId}`);
+  await expect(docLink(page, doc.name)).toHaveAttribute("href", doc.url);
+  await expect(docLink(page, doc.name)).toHaveAttribute("target", "_blank");
+  await expect(box(page).getByText(updatedLine(page))).toBeVisible();
+  await expect(box(page).getByText(/Linked by /)).toBeVisible();
+  await expect(boxMore(page)).toHaveCount(0);
+  await expect(linkButton(page)).toHaveCount(0);
+  await lightAndDark(page, testInfo, "minutes-box");
+
+  await context.clearCookies();
+  await signIn(context, m.outsider.email);
+  const res = await page.goto(`/events/${m.eventId}`);
+  expect(res?.status()).toBe(404);
+  await expect(page.getByText(doc.name)).toHaveCount(0);
+});
+
+test("Confirm minutes that no longer open say so, with what to do shown only to those who can change them", async ({
+  context,
+  page,
+}, testInfo) => {
+  const m = await makeMeeting();
+  const doc = await driveDoc();
+  await seedMinutes(m.eventId, doc, m.organiser.id, { unavailable: true });
+  const help =
+    "Google can't open it anymore. Fix its sharing in Drive, or change the minutes.";
+
+  await signIn(context, m.organiser.email);
+  await page.goto(`/events/${m.eventId}`);
+  await expect(box(page).getByText("No longer available")).toBeVisible();
+  await expect(box(page).getByText(doc.name, { exact: true })).toBeVisible();
+  await expect(docLink(page, doc.name)).toHaveCount(0);
+  await expect(box(page).getByText(help)).toBeVisible();
+  await expect(boxMore(page)).toBeVisible();
+  await lightAndDark(page, testInfo, "minutes-no-longer-available");
+
+  await context.clearCookies();
+  await signIn(context, m.member.email);
+  await page.goto(`/events/${m.eventId}`);
+  await expect(box(page).getByText("No longer available")).toBeVisible();
+  await expect(docLink(page, doc.name)).toHaveCount(0);
+  await expect(box(page).getByText(help)).toHaveCount(0);
+});
