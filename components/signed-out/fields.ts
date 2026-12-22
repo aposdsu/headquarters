@@ -41,7 +41,7 @@ const FIELDS = [
   "[role=radiogroup]",
 ].join(",");
 
-const SCOPES = "form, [role=dialog]";
+const SCOPES = "form, [role=dialog], [data-kept-scope]";
 
 const NOT_TYPED = new Set([
   "hidden",
@@ -171,6 +171,8 @@ function fieldsIn(scope: HTMLElement): Field[] {
   const fields: Field[] = [];
   for (const element of scope.querySelectorAll(FIELDS)) {
     if (scopeOf(element) !== scope) continue;
+    // What it sets is kept with the page's own state.
+    if (element.closest("[data-kept-with-page]")) continue;
     const control = controlOf(element);
     if (!control || (control.choice && !inForm)) continue;
     const label = control.label ?? nameOf(element);

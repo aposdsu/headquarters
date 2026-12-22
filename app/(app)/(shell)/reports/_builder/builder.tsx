@@ -15,6 +15,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { DownloadCsvButton } from "@/components/download-csv-button";
+import { KeptState } from "@/components/signed-out/kept-state";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { fieldClass } from "@/components/ui/field";
@@ -65,6 +66,9 @@ export type Saved = {
   ownerName: string;
   savedOn: string;
 };
+
+/** What signing in again brings back. */
+type SetUp = { definition: Definition; sort: Sort | null; leftOut: number };
 
 const defaultsFor = (subject: Subject, data: ReportData) =>
   DEFAULT_COLUMNS[subject].filter((k) => data.columns.some((c) => c.key === k));
@@ -157,6 +161,16 @@ export function Builder({
         setFailed(true);
       }
     });
+  }
+
+  /** Puts back what was set up before the member had to sign in again. */
+  function restore(kept: SetUp) {
+    setSort(kept.sort);
+    setLeftOut(kept.leftOut);
+    const next = kept.definition;
+    if (next.subject === subject && next.term === definition.term) {
+      setDefinition(offered(next, data));
+    } else read(next, false);
   }
 
   const reset = (to: Subject) => {
@@ -379,6 +393,11 @@ export function Builder({
 
   return (
     <Page title={from ?? "New report"} width="full" actions={wide && actions}>
+      <KeptState<SetUp>
+        name="report"
+        value={{ definition, sort, leftOut }}
+        onRestore={restore}
+      />
       {saved && (
         <p
           className={cn(
@@ -445,7 +464,7 @@ export function Builder({
             title="Report settings"
             footer={<Button onClick={() => setPanel(null)}>Done</Button>}
           >
-            <div className="flex flex-col gap-3">
+            <div data-kept-with-page className="flex flex-col gap-3">
               {settings}
               {columnsPanel}
               <div className="[&>button]:w-full">{filterPanel}</div>
@@ -609,7 +628,13 @@ export function Builder({
               </>
             }
           >
-            <div className="flex flex-col gap-4">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!busy) write(saving.name, saving.shared === "everyone");
+              }}
+              className="flex flex-col gap-4"
+            >
               <label className="flex flex-col gap-1">
                 <span className="font-semibold">Name</span>
                 <input
@@ -644,7 +669,7 @@ export function Builder({
                   },
                 ]}
               />
-            </div>
+            </form>
           </DialogContent>
         )}
       </Dialog>
