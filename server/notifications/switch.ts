@@ -1,5 +1,5 @@
 import type { Database } from "../db/index.ts";
-import { forcedSwitches, isOn, switchState } from "../features/check.ts";
+import { forcedSwitch, isOn, switchState } from "../features/check.ts";
 import type { Feature } from "../features/list.ts";
 import { loadAccess } from "../permissions/check.ts";
 
@@ -17,7 +17,7 @@ export async function withSwitchOn(
   if (await isOn(db, feature, null)) return memberIds;
   // Off for everyone, or on for some people only.
   if (
-    forcedSwitches() !== null ||
+    forcedSwitch(feature) !== null ||
     (await switchState(db, feature)) !== "some"
   ) {
     return [];

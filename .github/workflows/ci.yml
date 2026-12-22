@@ -268,7 +268,7 @@ jobs:
     # A shard should finish in under two thirds of this, so a slow runner or a
     # retried test doesn't drop a pull request whose tests all pass. With about
     # 1,080 tests at each width, that's 12 to 13 minutes. Add a shard to a width
-    # when its shards pass 16.
+    # when its shards pass 16, and the same one in launch-check.yml.
     timeout-minutes: 25
     strategy:
       fail-fast: false

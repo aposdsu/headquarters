@@ -1,0 +1,113 @@
+name: launch-check
+
+# The whole end-to-end suite with every feature switch set the way members will
+# find it on January 1. The list is tests/launch-switches.json. Only ever
+# started by hand (Actions > launch-check > Run workflow), and it isn't a
+# required check. It uses nine of the 20 jobs the account runs at once, so
+# start it when no pull request is waiting to merge.
+on:
+  workflow_dispatch:
+    inputs:
+      off:
+        description: >-
+          Switches to leave off instead of the whole list, separated by commas,
+          or "none". Empty uses the list.
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: launch-check
+  cancel-in-progress: true
+
+env:
+  # Each job's own throwaway Postgres, never a real database.
+  DATABASE_URL: postgres://app:app@localhost:5432/app
+  DATABASE_URL_UNPOOLED: postgres://app:app@localhost:5432/app
+  # Made-up chapter details, the same as playwright.config.ts gives the server.
+  CHAPTER_NAME: APO
+  CHAPTER_CONTACT_EMAIL: contact@example.org
+
+jobs:
+  switches:
+    name: read the switch list
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      switches: ${{ steps.list.outputs.switches }}
+      ignore: ${{ steps.list.outputs.ignore }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - id: list
+        env:
+          SWITCHES_OFF: ${{ inputs.off }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/launch-switches.ts "$SWITCHES_OFF"
+
+  # The same projects and shards as the e2e job in ci.yml: change both together.
+  e2e:
+    name: launch e2e (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
+    needs: switches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: desktop, shard: 1, shards: 4 }
+          - { project: desktop, shard: 2, shards: 4 }
+          - { project: desktop, shard: 3, shards: 4 }
+          - { project: desktop, shard: 4, shards: 4 }
+          - { project: phone, shard: 1, shards: 3 }
+          - { project: phone, shard: 2, shards: 3 }
+          - { project: phone, shard: 3, shards: 3 }
+          - { project: desktop-alone, shard: 1, shards: 1 }
+          - { project: phone-alone, shard: 1, shards: 1 }
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          playwright: true
+          next-cache: true
+      - name: Run agency.json commands
+        env:
+          E2E_SWITCHES: ${{ needs.switches.outputs.switches }}
+          E2E_IGNORE: ${{ needs.switches.outputs.ignore }}
+        run: |
+          set -euo pipefail
+          echo "Switches: $E2E_SWITCHES"
+          echo "Specs left out: ${E2E_IGNORE:-none}"
+          for key in install build e2e; do
+            cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
+            if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
+            # --no-deps: an -alone project would otherwise run the whole suite
+            # first, which the other runners already do.
+            if [ "$key" = e2e ]; then cmd="$cmd --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.shards }} --no-deps"; fi
+            echo "::group::$key: $cmd"
+            bash -c "$cmd"
+            echo "::endgroup::"
+          done
+      - name: Keep the e2e traces when a test fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces-launch-${{ matrix.project }}-${{ matrix.shard }}
+          path: test-results/
