@@ -13,6 +13,7 @@ import {
   lockTable,
   markLoading,
   noPopups,
+  showAsRestored,
   twoFrames,
 } from "./held-navigation-helpers";
 import { needsDatabase, shot } from "./shell-helpers";
@@ -75,6 +76,50 @@ test("Confirm a menu item clicked while the calendar loads is where the member s
     await shot(page, testInfo, "back-on-events");
   } finally {
     await views?.release();
+    await closeContext(context);
+  }
+});
+
+test("Confirm Events restored by the browser after the member had clicked away shows its calendar and puts its view and date in the address", async ({
+  browser,
+}, testInfo) => {
+  const { context, page } = await asNewMember(browser, "Returner");
+  let views: Awaited<ReturnType<typeof lockTable>> | undefined;
+  // Never let through: a restored page has given up on the move it was making.
+  let announcements: Awaited<ReturnType<typeof holdPage>> | undefined;
+  try {
+    await noPopups(page);
+    announcements = await holdPage(page, "/announcements");
+    await page.goto("/");
+    views = await lockTable("member_calendar_views");
+    await clickMenu(page, "Events");
+    await expect(page).toHaveURL(/\/events$/);
+    const loading = await markLoading(page);
+    const before = await clickMenu(page, "Announcements", announcements.asked);
+    await expect
+      .poll(announcements.asked, {
+        message: "the click asks for Announcements",
+      })
+      .toBeGreaterThan(before);
+    await expect(
+      loading,
+      "the calendar is still loading at the click",
+    ).not.toHaveCount(0);
+    await views.release();
+    await expect(loading).toHaveCount(0);
+    await twoFrames(page);
+    await expect(page, "the address is left alone").toHaveURL(/\/events$/);
+
+    await showAsRestored(page);
+    await expect(page).toHaveURL(/\/events\?/);
+    await expect(page).toHaveURL(/[?&]view=(list|day|week|month)(&|$)/);
+    await expect(page).toHaveURL(/[?&]date=\d{4}-\d{2}-\d{2}(&|$)/);
+    await expect(main(page)).toBeVisible();
+    await expect(period(page)).toBeVisible();
+    await shot(page, testInfo, "restored-events");
+  } finally {
+    await views?.release();
+    announcements?.release();
     await closeContext(context);
   }
 });

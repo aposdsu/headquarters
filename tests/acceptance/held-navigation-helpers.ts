@@ -106,3 +106,15 @@ export const twoFrames = (page: Page) =>
         requestAnimationFrame(() => requestAnimationFrame(resolve)),
       ),
   );
+
+/**
+ * What a page sees when Back brings it out of the browser's back/forward
+ * cache. The event stands in for that cache, which Playwright's Chromium
+ * doesn't restore pages from.
+ */
+export const showAsRestored = (page: Page) =>
+  page.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    ),
+  );

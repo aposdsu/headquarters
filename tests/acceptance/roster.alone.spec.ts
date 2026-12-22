@@ -8,9 +8,11 @@ import {
   lockTable,
   markLoading,
   noPopups,
+  showAsRestored,
   twoFrames,
 } from "./held-navigation-helpers";
-import { needsDatabase, shot } from "./shell-helpers";
+import { openTab, viewChoice } from "./roster-helpers";
+import { click, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
 test.use({ serviceWorkers: "block" });
@@ -69,6 +71,51 @@ test("Confirm a menu item clicked while the member list loads is where the membe
     await shot(page, testInfo, "back-on-members");
   } finally {
     await answers?.release();
+    await closeContext(context);
+  }
+});
+
+test("Confirm Members restored by the browser after the member had clicked away puts its view in the address, and keeps it up to date", async ({
+  browser,
+}, testInfo) => {
+  const { context, page } = await asNewMember(browser, "Returner");
+  let answers: Awaited<ReturnType<typeof lockTable>> | undefined;
+  // Never let through: a restored page has given up on the move it was making.
+  let announcements: Awaited<ReturnType<typeof holdPage>> | undefined;
+  try {
+    await noPopups(page);
+    announcements = await holdPage(page, "/announcements");
+    await page.goto("/");
+    answers = await lockTable("profile_answers");
+    await clickMenu(page, "Members");
+    await expect(page).toHaveURL(/\/members$/);
+    const loading = await markLoading(page);
+    const before = await clickMenu(page, "Announcements", announcements.asked);
+    await expect
+      .poll(announcements.asked, {
+        message: "the click asks for Announcements",
+      })
+      .toBeGreaterThan(before);
+    await expect(
+      loading,
+      "the list is still loading at the click",
+    ).not.toHaveCount(0);
+    await answers.release();
+    await expect(loading).toHaveCount(0);
+    await twoFrames(page);
+    await expect(page, "the address is left alone").toHaveURL(/\/members$/);
+
+    await showAsRestored(page);
+    await expect(page).toHaveURL(/\/members\?(.*&)?view=list(&|$)/);
+    await click(viewChoice(page, "Cards"));
+    await expect(page).toHaveURL(/[?&]view=cards(&|$)/);
+    await openTab(page, /^Officers/);
+    await expect(page).toHaveURL(/[?&]tab=officers(&|$)/);
+    await expect(page).toHaveURL(/[?&]view=cards(&|$)/);
+    await shot(page, testInfo, "restored-members");
+  } finally {
+    await answers?.release();
+    announcements?.release();
     await closeContext(context);
   }
 });
