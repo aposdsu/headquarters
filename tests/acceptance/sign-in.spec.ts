@@ -12,8 +12,14 @@ import {
   members,
   outbox,
   sessions,
+  sharedFiles,
   verifications,
 } from "../../server/db/schema.ts";
+import {
+  escapeRegExp,
+  makeMember as makeAdder,
+  seedFile,
+} from "./shared-files-helpers";
 import { click, control, needsDatabase, shot } from "./shell-helpers";
 
 // The sign-in screen at `/`, sign out, forgot and change password.
@@ -453,6 +459,16 @@ test("Confirm changing the password with the right current password signs the me
 }, testInfo) => {
   const m = await makeMember();
   await context.addCookies(await freshSession(m.email));
+  // Home loads a picture for a recently shared file, and that request caches the
+  // session in a cookie again. A file with a picture is seeded so this happens
+  // on every run, dated ahead so it stays among the newest ones Home lists.
+  const tag = randomUUID().slice(0, 8);
+  const file = await seedFile({
+    name: `Agenda ${tag}`,
+    addedBy: (await makeAdder({ lastName: `Adder${tag}` })).id,
+    kind: "doc",
+    addedAt: new Date(Date.now() + 60 * 60_000),
+  });
   const other: BrowserContext = await browser.newContext({
     baseURL: test.info().project.use.baseURL,
     extraHTTPHeaders: { "x-forwarded-for": randomAddress() },
@@ -460,8 +476,18 @@ test("Confirm changing the password with the right current password signs the me
   try {
     await other.addCookies(await freshSession(m.email));
     const otherPage = await other.newPage();
+    const picture = otherPage.waitForResponse(
+      (r) =>
+        r.url().includes("/api/shared-files/picture") &&
+        r.url().includes(file.id),
+    );
     await otherPage.goto("/");
     await expectHome(otherPage);
+    // The picture loads only once its row is near the screen.
+    await otherPage
+      .getByRole("link", { name: new RegExp(escapeRegExp(file.name)) })
+      .scrollIntoViewIfNeeded();
+    expect((await picture).status()).toBe(200);
 
     await page.goto("/settings/account");
     await click(page.getByRole("link", { name: /^Password/ }));
@@ -499,6 +525,9 @@ test("Confirm changing the password with the right current password signs the me
     // This session stays; the other one is gone.
     await page.reload();
     await expect(page).toHaveURL(/\/settings\/account$/);
+    // A page is allowed to trust the session cached in this cookie for 5
+    // minutes. Without it, the database decides whether the session still exists.
+    await other.clearCookies({ name: /session_data/ });
     await otherPage.goto("/");
     await expectSignInScreen(otherPage);
     expect(
@@ -510,6 +539,7 @@ test("Confirm changing the password with the right current password signs the me
     ).toHaveLength(1);
   } finally {
     await other.close();
+    await getDb().delete(sharedFiles).where(eq(sharedFiles.id, file.id));
   }
 });
 
