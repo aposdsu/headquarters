@@ -3833,15 +3833,15 @@ HQ uses lucide icons for these, never Google's product icons. A link to a file e
 
 ### Meeting minutes
 
-Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from the chapter's Drive, linked on the event's page. They're picked with the same Google picker and checked by the same rules as shared files. There's no "meeting" kind of event: any event can have minutes.
+Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from the chapter's Drive, linked on the event's page. They're linked the way a shared file is, by pasting a link or choosing from Google Drive, and checked the same way, except that they must be in the chapter's Drive. There's no "meeting" kind of event: any event can have minutes.
 
-**Who can link them:** the event's organiser, its chairs, and anyone with "manage shared files", while the `minutes` switch is on.
+**Who can link them:** the event's organiser, its chairs, anyone who can edit the event, and anyone with "manage shared files", while the `minutes` switch is on.
 
 **Before minutes are linked**
 - Members see nothing about minutes.
 - People who can link them get a secondary action, "Link minutes" (`file-text` icon):
   - **Someone who manages shared files but doesn't run the event:** on phones and tablets a default button after "Share" in the row under the title (the row wraps, 8px apart); on desktop an invisible button after "Share" in the right column.
-  - **The organiser and chairs,** whose page has the organiser's actions (Edit, Share, More actions; see The event page for organisers): on phones and tablets "Link minutes" is the first item of the More actions menu, above "Add guests"; on desktop it's an invisible button after "Share" in the right column. Once minutes are linked, the item goes and the Minutes box's "…" takes over.
+  - **The organiser, chairs and anyone else who can edit the event,** whose page has the organiser's actions (Edit, Share, More actions; see The event page for organisers): on phones and tablets "Link minutes" is the first item of the More actions menu, above "Add guests"; on desktop it's an invisible button after "Share" in the right column. Once minutes are linked, the item goes and the Minutes box's "…" takes over.
 
 **Linked** (everyone who can see the event)
 - **Where:** a box titled "Minutes", 16px under the facts box on phones and tablets. On desktop, at the top of the main column's content: after the title, labels and any flash, before About.
@@ -3849,19 +3849,25 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **"…" for people who can link minutes:** "Change minutes…", then a divider and "Unlink…" in `danger-fg`.
 - **No longer opens:** the row is drawn as a shared file that no longer opens: the danger square, the name as plain text, and a danger "No longer available" label. People who can link minutes also see "Google can't open it anymore. Fix its sharing in Drive, or change the minutes."
 
-**Linking** (the same steps as adding a shared file)
-- Google's picker shows only Google Docs, titled "Choose the minutes".
-- The dialog is titled "Link minutes". Its checks:
-  - "A Google Doc" (failed: "Minutes have to be a Google Doc." / "Pick a Doc, or make one from this file in Google Drive.");
-  - "Owned by aposdsu.org", or "In the Exec board shared drive". Minutes must live in the chapter's Drive, because HQ watches the Doc for changes (2026-12-08: unlike shared files, there's no warning-only case). Failed: "Owned by marcus.brown@gmail.com, outside aposdsu.org" with "Minutes must be in the chapter's Drive. Move the Doc to a chapter shared drive, or make a copy in your position account's Drive, then pick that.";
-  - "Anyone with the link can open it" (failed: as for shared files).
-- No name field: HQ shows the Doc's own name.
-- Under the checks, in small `fg-muted`: "52 members who can see this event get a notification."
+**Linking** (as the Link side of Shared files › Adding a file; 2026-12-22)
+- "Link minutes" opens a dialog, 480px on tablet and desktop, a sheet on phones, titled "Link minutes", with no Upload | Link switch. It never opens Google first: nobody needs a position account to link minutes (client decision, 2026-12-17).
+- **The field "Link",** as there, with the placeholder "Paste a link to a Google Doc", focused. **"Choose from Google Drive"** under it, only for people who hold a position account: Google's picker shows only Google Docs, titled "Choose the minutes", and choosing one fills the field and checks it at once.
+- **The check** runs and shows as there ("Checking the link…", 12px under the field). "Link minutes" stays disabled until everything passes.
+- **Passed:** the Doc as a row (its name, "Google Doc · docs.google.com"), then three check rows: "A Google Doc", "In the chapter's Drive" and "Anyone can open it". One wording covers a Doc in someone's chapter Drive and one in a shared drive. Then, in small `fg-muted`: "52 members who can see this event get a notification." No name field: HQ shows the Doc's own name.
+- **Failed:** only the first thing that's wrong shows, as one `danger-fg` row, with no file row and no notification line:
+
+  | What HQ found | First line | Second line |
+  |---|---|---|
+  | Anything but a Google Doc | Minutes have to be a Google Doc. | Paste a link to a Doc, or make one from this file in Google Drive. |
+  | A Doc outside the chapter's Drive, whether or not Google names its owner | This Doc isn't in the chapter's Drive. | HQ watches minutes for changes, so they have to be there. Move the Doc to a chapter shared drive, or ask someone with a chapter Google account to copy it there. |
+  | The Doc this event already has | These are already this event's minutes. | Paste a link to a different Doc. |
+
+  A link that asks people to sign in, isn't shared, doesn't exist, doesn't answer or isn't a link: the words in Shared files' table, "Turn on link sharing" included, for a Doc the person picked or owns.
+- **The owner's address never shows,** to anyone: whoever pastes a link may not know its owner, and the address doesn't help fix it.
 - Buttons: green "Link minutes" and default "Cancel". While it saves: "Linking…".
 - **Linked:** the toast "Minutes linked. 52 members were notified.", and the Minutes box appears.
-- Failed checks (HQ's "Turn on link sharing" included), Google not answering and a blocked window: as for shared files.
 
-**Changing:** "Change minutes…" opens Google's picker again. The dialog is titled "Change minutes", its button "Link these minutes", and under the checks a small `fg-muted` line naming what goes, "Replaces Chapter meeting minutes, Mar 14.", before the line "52 members who can see this event get a notification." Done: the toast "Minutes changed. 52 members were notified."
+**Changing:** "Change minutes…" opens the same dialog with the field empty, titled "Change minutes", its button "Link these minutes". Once the check passes, a small `fg-muted` line names what goes, "Replaces Chapter meeting minutes, Mar 14.", before the line "52 members who can see this event get a notification." Done: the toast "Minutes changed. 52 members were notified."
 
 **Unlinking:** the confirmation pattern, without the affected box: "Unlink the minutes?", "They leave this event's page. The Doc stays in Google Drive, and nobody is notified.", red "Unlink". Done: the toast "Minutes unlinked."
 
