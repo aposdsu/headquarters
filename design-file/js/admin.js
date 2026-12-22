@@ -661,6 +661,9 @@
     var box2 = st.empty ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Who can see the System page', body: '<div class="row" style="display:block"><p class="t-small muted" style="margin-bottom:12px">These admins find System in their Admin menu. They see the numbers but can’t change these settings.</p><div class="ad-w640">' + U.input({ icon: 'search', ph: 'Add an admin' }) + '</div></div>' +
       // Its x takes them off at once (adding and removing save at once), with "Saved."
       (st.one || st.seeOff ? U.emptyRow('Only you can see the System page.') : U.chosen({ lead: U.av(who('pr'), d ? 24 : 32), name: nm('pr'), meta: 'Admin' }).replace('aria-label="Remove ' + nm('pr') + '"', 'aria-label="Remove ' + nm('pr') + '" data-act="rsm:admins:seeOff=true|toast=Saved."')) }) + '</div>';
+    // Others who can change permissions, once they've set two-step sign-in up: only the system admin resets theirs.
+    var others = st.empty || st.one ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Others who can change permissions', counter: 2, body: '<div class="row"><p class="t-small muted">They aren’t admins, but a role or position lets them change permissions, so only you can reset their two-step sign-in. People who haven’t set it up aren’t listed.</p></div>' +
+      ['am', 'mb'].map(function (id) { var b = U.btn('Reset two-step sign-in…', { size: isP(ctx) ? 'md' : 'sm', act: 'rsm:admins:overlay=reset2|who=' + id }); return U.row({ lead: U.av(who(id), d ? 32 : 40), title: esc(nm(id)), extra: isP(ctx) ? '<div style="margin-top:8px">' + b + '</div>' : '', right: isP(ctx) ? '' : b }); }).join('') }) + '</div>';
     // "Who can change feature switches" (Kingsley, 2026-12-09): no admin to start; the system admin adds them here, never on Permissions.
     var box3 = st.empty ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Who can change feature switches', body: '<div class="row" style="display:block"><p class="t-small muted" style="margin-bottom:12px">These admins find Feature switches in their Admin menu and can turn features still being built on or off.</p><div class="ad-w640">' + U.input({ icon: 'search', ph: 'Add an admin' }) + '</div></div>' +
       (st.swOn ? U.chosen({ lead: U.av(who('pr'), d ? 24 : 32), name: nm('pr'), meta: 'Admin' }).replace('aria-label="Remove ' + nm('pr') + '"', 'aria-label="Remove ' + nm('pr') + '" data-act="rsm:admins:swOn=|toast=Saved."') : U.emptyRow('Only you can change feature switches.')) }) + '</div>';
@@ -675,7 +678,7 @@
     if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove ' + wn + '’s admin role?', text: wn + ' can no longer change permissions. Roles that come from positions stay.', go: 'Remove admin role', act: 'toast:Removed.' });
     if (st.overlay === 'reset2') overlay = MB.reset2(ctx, who(st.who || 'pr'), 'rsx:admins:overlay::');
     if (st.overlay === 'last') overlay = refuse(ctx, 'Priya Raman is the only admin', '<p>HQ needs someone who can change permissions. Add another admin first.</p>');
-    return { sys: true, nav: 'admins', body: head + box1 + box2 + box3, overlay: overlay, toast: st.toast };
+    return { sys: true, nav: 'admins', body: head + box1 + others + box2 + box3, overlay: overlay, toast: st.toast };
   };
 
   /* ================= System admin: Settings ================= */

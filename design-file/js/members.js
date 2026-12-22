@@ -791,9 +791,10 @@
     var r0 = OT.filter(function (x) { return x[0] === id; })[0], never = OT_EMAIL[id] === '' || (r0 && /^(Never|Not joined yet|No email)$/.test(r0[3])); // no password to reset yet
     items.push(o.google || never ? { t: 'Force password reset…', icon: 'key-round', disabled: true, note: never ? 'Hasn’t signed in yet' : 'Signs in with Google only' } : { t: 'Force password reset…', icon: 'key-round', act: 'rs:profile:overlay:reset' });
     // Two-step sign-in, for a member who has set it up; an admin's is the system admin's to reset.
-    if (o.admin) items.push({ t: 'Reset two-step sign-in…', icon: 'shield-off', disabled: true, note: 'Only the system admin can reset an admin’s' });
+    if (o.admin) items.push({ t: 'Reset two-step sign-in…', icon: 'shield-off', disabled: true, note: 'Only the system admin can reset theirs' });
     else if (id === 'jl') items.push({ t: 'Reset two-step sign-in…', icon: 'shield-off', act: 'rs:profile:overlay:reset2' });
     if (OT_EMAIL[id] === '') items.push({ t: 'Add email…', icon: 'mail', act: 'rsm:members:overlay=add|who=' }, '-'); // never signed in: the invitation's Add email
+    else if (o.admin) items.push({ t: 'Change sign-in email…', icon: 'mail', disabled: true, note: 'Only they can change it, in Settings' }, '-');
     else items.push({ t: 'Change sign-in email…', icon: 'mail', act: 'rs:profile:overlay:' + (o.google ? 'email-google' : 'email') }, '-');
     items.push({ t: 'Remove from chapter…', icon: 'user-minus', danger: true, act: 'rs:profile:overlay:remove' }, { t: 'Delete account…', icon: 'trash-2', danger: true, act: 'rs:profile:overlay:delete' });
     return items;
@@ -993,17 +994,19 @@
       return modal(ctx, { title: 'Reset ' + name + '’s password?', body: '<p>They’re signed out on every device, and HQ emails them a link to set a new one. Their current password stops working.</p>' + bounce,
         foot: foot(ctx, dangerBtn('Reset password', 'rsx:profile:overlay::Password reset. ' + name + ' was emailed a link.')) });
     }
+    if (ov === 'reset2-held') return modal(ctx, { title: 'Reset ' + name + '’s two-step sign-in?', body: U.flash('danger', mm.first + '’s two-step sign-in can’t be reset until Tue, Mar 16 at 4:12 PM, a day after an officer changed ' + mm.first + '’s sign-in email.', 'The wait stops someone pretending to be ' + mm.first + ' from changing both at once.'), foot: foot(ctx, function (s) { return U.btn('Reset two-step sign-in', { v: 'danger', size: s, disabled: true }); }) });
     if (/^reset2/.test(ov)) return modal(ctx, reset2(ctx, mm, ov === 'reset2-bounce', 'rsx:profile:overlay::', ov === 'reset2-bounce'));
     if (ov === 'lastadmin') return lastAdmin(ctx, name, 'removed');
     if (ov === 'lastadmin-delete') return lastAdmin(ctx, name, 'deleted');
     if (ov === 'restore') return modal(ctx, { title: 'Restore ' + name + '?', body: '<p>They can sign in again. Their old positions, sign-ups and tasks don’t come back.</p>', foot: foot(ctx, greenBtn('Restore', 'rsx:profile:removed:false:Restored. Jordan Lee can sign in again.')) });
-    if (ov === 'email' || ov === 'email-google' || ov === 'email-err' || ov === 'email-pending') {
+    if (/^email/.test(ov)) {
       var fn = mm.first, links = function (a, b) { return '<div class="mb-links">' + a + b + '</div>'; };
       var eb = '<p>' + fn + ' signs in with this address, and members see it as ' + fn + '’s contact email. It changes once ' + fn + ' opens the link we send to the new address.</p>';
       if (ov === 'email-google') eb += '<div style="margin-top:16px">' + U.flash('attention', fn + ' signs in with Google. When ' + fn + ' opens the link, HQ disconnects Google sign-in first, because a connected Google account must use the HQ email.', fn + ' can connect a Google account with the new address afterwards.') + '</div>';
+      if (ov === 'email-apart') eb += '<div style="margin-top:16px">' + U.flash('attention', fn + ' signs in with ' + esc(mm.email) + ', but ' + fn + '’s profile shows jlee@gmail.com.', 'To keep the sign-in email, use it on the profile too. It needs no link.', { extra: '<div style="margin-top:8px">' + U.btn('Use the sign-in email', { size: 'sm', act: 'rsx:profile:overlay::Saved.' }) + '</div>' }) + '</div>';
       if (ov === 'email-pending') eb += '<div style="margin-top:16px">' + U.flash('info', 'Waiting for ' + fn + ' to confirm jordan.lee@gmail.com.', 'We sent the link Mar 15.', { extra: links('<a href="#" data-act="rsx:profile:overlay::Link sent.">Send it again</a>', '<a href="#" data-act="rsx:profile:overlay,emailPending:,false:Change cancelled.">Cancel the change</a>') }) + '</div>';
-      var ev = ov === 'email-err' ? 'maya.chen@example.edu' : ov === 'email-pending' ? '' : 'jordan.lee@gmail.com';
-      eb += '<div style="margin-top:16px">' + U.field({ label: 'New email', hint: ov === 'email-pending' ? 'To use a different address, enter it here. The first link stops working.' : 'Now ' + esc(mm.email) + '.', inp: { value: ev, ph: ev ? '' : 'name@example.com', state: ov === 'email-err' ? 'error' : 'focus' }, err: ov === 'email-err' ? 'Another HQ account uses that address.' : null }) + '</div>';
+      var ev = ov === 'email-err' ? 'maya.chen@example.edu' : ov === 'email-pending' || ov === 'email-apart' ? '' : 'jordan.lee@gmail.com';
+      eb += '<div style="margin-top:16px">' + U.field({ label: 'New email', hint: ov === 'email-pending' ? 'To use a different address, enter it here. The first link stops working.' : 'Now ' + esc(mm.email) + '.', inp: { value: ev, ph: ev ? '' : 'name@example.com', state: ov === 'email-err' || ov === 'email-held' ? 'error' : 'focus' }, err: ov === 'email-err' ? 'Another HQ account uses that address.' : ov === 'email-held' ? fn + '’s email can’t change until Tue, Mar 16 at 4:12 PM, a day after ' + fn + '’s two-step sign-in was reset. The wait stops someone pretending to be ' + fn + ' from changing both at once.' : null }) + '</div>';
       return modal(ctx, { title: 'Change ' + name + '’s sign-in email', body: eb, foot: foot(ctx, greenBtn('Send link', 'rsx:profile:overlay,emailPending:,true:Link sent to jordan.lee@gmail.com.', { disabled: ov === 'email-pending' })) });
     }
     if (ov === 'delnote') return modal(ctx, { title: 'Delete this note?', body: '<p>It comes off ' + mm.first + '’s timeline for everyone. The audit log keeps a record that you deleted it.</p>', foot: foot(ctx, dangerBtn('Delete note', 'rsx:profile:overlay,noteGone:,true:Note deleted.')) });

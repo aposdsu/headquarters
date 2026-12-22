@@ -762,6 +762,7 @@
     var why = kind === 'members' ? 'Members reports have no numbers, so there’s no chart.' : st.nonum ? 'Add the Hours column to see a chart.' : kind === 'credit' ? 'Credit reports have no dates, so there’s no line chart.' : st.nodate ? 'Add the Date column to see a line chart.' : '';
     var note = why ? '<p class="t-small muted" style="margin-top:8px">' + why + '</p>' : '';
     if (st.leftOut) note += '<p class="t-small muted" style="margin-top:8px">1 column is left out because you can’t see it.</p>';
+    if (st.noteCol) note += '<p class="t-small muted" style="margin-top:8px">Dues change note isn’t in the CSV, because a file can be forwarded.</p>';
     var tools, selects = p ? '' : '<div class="rp-sets">' + setsF + '</div>';
     if (p) {
       // Phones: the settings, Columns and Filter collapse into one summary row; Edit opens Report settings. The view switch stays pinned.
