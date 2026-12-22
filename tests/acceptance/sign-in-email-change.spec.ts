@@ -299,3 +299,19 @@ test("Confirm typing the sign-in address for a profile that shows another one tu
   await expectKept(m);
   expect(await m.queued()).toBe(before);
 });
+
+test("Confirm a member whose profile shows another email than they sign in with can use the sign-in email from their own Settings", async ({
+  context,
+  page,
+}, testInfo) => {
+  const m = await makeDiffering(tag());
+  const before = await m.queued();
+
+  await signIn(context, m.email);
+  await page.goto(CHANGE);
+  await click(page.getByRole("button", { name: "Use the sign-in email" }));
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await shot(page, testInfo, "own-sign-in-email-used");
+  await expectKept(m);
+  expect(await m.queued()).toBe(before);
+});

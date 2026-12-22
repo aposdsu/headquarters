@@ -300,15 +300,11 @@ test("Confirm the system admin resets two-step sign-in for someone who can chang
     await whileChangingPermissions([target.id, notSetUp.id], async () => {
       const main = page.getByRole("main");
       const ITEM = "Reset two-step sign-in…";
-      // The innermost element holding both the name and the button.
       const resetFor = (name: string) =>
         main
-          .locator("li, tr, div")
+          .getByRole("listitem")
           .filter({ hasText: name })
-          .filter({ has: page.getByRole("button", { name: ITEM }) })
-          .last()
           .getByRole("button", { name: ITEM });
-
       await page.goto("/system/admins");
       await expect(
         main.getByRole("heading", {
@@ -422,6 +418,8 @@ test("Confirm two-step sign-in can't be reset within 24 hours of an officer chan
     ),
   ).toBeVisible();
   await expect(dialog.getByRole("button", { name: RESET })).toBeDisabled();
+  // Nothing to check with them while it can't be done.
+  await expect(dialog.getByText(/Check it's really/)).toHaveCount(0);
   await shot(page, testInfo, "reset-after-email-change");
 
   expect(await sessionCount(target.accountId)).toBeGreaterThan(0);
