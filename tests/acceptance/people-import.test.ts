@@ -20,6 +20,12 @@
 //                          counts the rows that import (ready and no-email),
 //                          `noEmail` the ones among them without an email.
 //                          Saves nothing and writes no audit entry.
+//                          Each row also has `warnings`, a list of sentences,
+//                          empty unless the row would be imported and someone
+//                          else has its name, ignoring letter case and extra
+//                          spaces: a member who isn't removed, or another row
+//                          that would be imported. A warning changes no result
+//                          or count and blocks nothing.
 //                          A row with several problems shows the first of:
 //                          missing name, bad email, duplicate. A name is missing
 //                          when empty or when it has fewer than two words (the
@@ -542,6 +548,64 @@ describe("Previewing a spreadsheet before anything is saved", () => {
       "bad-email",
       "missing-name",
     ]);
+  });
+
+  it("Confirm the preview warns about a row whose name someone in HQ or another row already has, so a person without an email isn't added twice unnoticed, without blocking the import", async () => {
+    const w = await world();
+    const IN_HQ =
+      "Same name as someone already in HQ. Check they aren't the same person.";
+    const IN_FILE =
+      "Same name as another row. Check they aren't the same person.";
+    const warnings = (r: any) => r.data.rows.map((x: any) => x.warnings);
+
+    // A file is imported, then the same people are previewed again, as when
+    // the officer chooses a file whose import saved after the page gave up.
+    const file = [
+      { name: "Nia Nobody", email: "" },
+      { name: "Pat Waiting", email: "pat@example.test" },
+    ];
+    expect((await w.importIt(withIds(file))).ok).toBe(true);
+    const again = await w.preview(file);
+    expect(again.ok, JSON.stringify(again)).toBe(true);
+    expect(results(again)).toEqual(["no-email", "duplicate"]);
+    expect(warnings(again)).toEqual([[IN_HQ], []]);
+    expect(again.data).toMatchObject({ ready: 1, noEmail: 1, wontImport: 1 });
+
+    await w.db.insert(w.s.members).values({
+      firstName: "Rae",
+      lastName: "Removed",
+      email: "rae@example.test",
+      removedAt: PINNED,
+    });
+    const mixed = await w.preview([
+      { name: "  jORDAN    lee ", email: "other.jordan@example.test" },
+      { name: "New Person", email: "" },
+      { name: "Sam Twin", email: "" },
+      { name: " sam   TWIN", email: "sam@example.test" },
+      { name: "Rae Removed", email: "" },
+    ]);
+    expect(results(mixed)).toEqual([
+      "ready",
+      "no-email",
+      "no-email",
+      "ready",
+      "no-email",
+    ]);
+    expect(warnings(mixed)).toEqual([[IN_HQ], [], [IN_FILE], [IN_FILE], []]);
+    expect(mixed.data).toMatchObject({ ready: 5, noEmail: 3, wontImport: 0 });
+
+    // Two people can share a name: the warned row is still added.
+    const second = await w.importIt(withIds([file[0]!]));
+    expect(second.data).toMatchObject({
+      imported: 1,
+      withoutEmail: 1,
+      skipped: 0,
+    });
+    expect(
+      (await w.members()).filter(
+        (m: any) => m.firstName === "Nia" && m.lastName === "Nobody",
+      ),
+    ).toHaveLength(2);
   });
 
   it("Confirm the preview saves nothing, queues nothing and writes no audit entry", async () => {
