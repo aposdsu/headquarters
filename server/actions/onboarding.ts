@@ -171,7 +171,7 @@ export const saveContact = defineAction({
     email: z
       .string()
       .trim()
-      .max(254, "Enter an email address, like name@example.com.")
+      .max(254)
       .pipe(z.email("Enter an email address, like name@example.com.")),
   }),
   permission: "any-member",

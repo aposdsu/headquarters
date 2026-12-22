@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowUp, ListFilter, Search, X } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type MouseEvent } from "react";
 import { CopyContactButtons } from "@/components/copy-contact-buttons";
 import { DownloadCsvButton } from "@/components/download-csv-button";
 import { MemberAvatar } from "@/components/ui/avatar";
@@ -75,6 +75,27 @@ const value = (r: WhoOwesRow, c: Column): string | number => {
       return r.status ?? "";
   }
 };
+
+/**
+ * A click anywhere on a member's row opens their account, as the name's link
+ * does: the pinned name column keeps that link from covering the row. The link
+ * gets the click with its keys, so Ctrl still opens a new tab.
+ */
+function openFromRow(e: MouseEvent<HTMLTableRowElement>) {
+  if ((e.target as Element).closest("a, button, input, label, select")) return;
+  // Letting go after selecting an amount to copy isn't opening the row.
+  if (window.getSelection()?.toString()) return;
+  const { ctrlKey, metaKey, shiftKey } = e;
+  e.currentTarget.querySelector("a")?.dispatchEvent(
+    new window.MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+      ctrlKey,
+      metaKey,
+      shiftKey,
+    }),
+  );
+}
 
 /** A zero is a muted dash. */
 function Cents({ cents, strong = false }: { cents: number; strong?: boolean }) {
@@ -364,7 +385,8 @@ export function WhoOwes({
                     return (
                       <tr
                         key={r.memberId}
-                        className="group relative h-11 border-t border-border-muted tabular-nums hover:bg-control-hover"
+                        onClick={openFromRow}
+                        className="group relative h-11 cursor-pointer border-t border-border-muted tabular-nums hover:bg-control-hover"
                       >
                         <td className="sticky left-0 z-10 bg-canvas px-4 py-2 group-hover:bg-control-hover">
                           <Link

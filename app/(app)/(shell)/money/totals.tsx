@@ -16,6 +16,12 @@ import { saveTotals } from "./actions";
 // in the page header, outside the tab, so the two share the choice through this
 // context.
 
+export type TotalsTab = "who-owes" | "dues-and-fees";
+export type TotalsChoice = "shown" | "hidden";
+
+/** Choices made since the app loaded, newer than the ones it came with. */
+export const chosenHere = new Map<TotalsTab, TotalsChoice>();
+
 const TotalsContext = createContext<{
   hidden: boolean;
   toggle: () => void;
@@ -27,16 +33,18 @@ export function TotalsProvider({
   children,
 }: {
   /** Whose choice this is: each tab keeps its own. */
-  tab: "who-owes" | "dues-and-fees";
+  tab: TotalsTab;
   hidden: boolean;
   children: ReactNode;
 }) {
   const [hidden, setHidden] = useState(initiallyHidden);
   const toggle = () => {
+    const choice = hidden ? "shown" : "hidden";
     setHidden(!hidden);
+    chosenHere.set(tab, choice);
     // The page already shows the choice; a failed save only loses it for the
     // next visit.
-    saveTotals(tab, hidden ? "shown" : "hidden").catch(() => {});
+    saveTotals(tab, choice).catch(() => {});
   };
   return <TotalsContext value={{ hidden, toggle }}>{children}</TotalsContext>;
 }
@@ -187,13 +195,18 @@ export function DuesTotalsBoxes({
         rows={[
           { name: "Dues billed", figure: money(t.duesCents) },
           { name: "Fees billed", figure: money(t.feesCents) },
-          {
-            name: "Paid in full",
-            figure: t.paidInFull
-              ? `${t.paidInFull.members} of ${t.paidInFull.of}`
-              : "–",
-            strong: true,
-          },
+          // Set before anyone has them: there's nobody to count yet.
+          ...(t.paidInFull?.of === 0
+            ? []
+            : [
+                {
+                  name: "Paid in full",
+                  figure: t.paidInFull
+                    ? `${t.paidInFull.members} of ${t.paidInFull.of}`
+                    : "–",
+                  strong: true,
+                },
+              ]),
         ]}
       />
       <DueDatesBox due={t.due} />

@@ -832,17 +832,38 @@ export async function whoOwesReport(
 /** When a term's dues ("Dues") or one of its one-off fees is due. */
 export type DueDate = { key: string; name: string; on: string };
 
-/** When these charges are due, soonest first: each once, and no late fees. */
-export function dueDates(charges: Charge[]): DueDate[] {
+/** The day a term's dues are due, or null while they aren't set. */
+export async function duesDueOn(
+  db: Database,
+  termId: string,
+): Promise<string | null> {
+  const [due] = await db
+    .select({ dueOn: duesTerms.dueOn })
+    .from(duesTerms)
+    .innerJoin(duesAmounts, eq(duesAmounts.termId, duesTerms.termId))
+    .where(eq(duesTerms.termId, termId))
+    .limit(1);
+  return due?.dueOn ?? null;
+}
+
+/**
+ * When a term's dues and its one-off fees are due, soonest first. The dues'
+ * day is the term's own, since they can be set before anyone is charged.
+ */
+export function dueDates(
+  termId: string,
+  duesOn: string | null,
+  charges: Charge[],
+): DueDate[] {
   const byCharge = new Map<string, DueDate>();
+  if (duesOn) {
+    const key = chargeKey({ kind: "dues", id: termId });
+    byCharge.set(key, { key, name: "Dues", on: duesOn });
+  }
   for (const c of charges) {
-    if (c.kind === "late-fee") continue;
+    if (c.kind !== "fee") continue;
     const key = chargeKey(c);
-    byCharge.set(key, {
-      key,
-      name: c.kind === "dues" ? "Dues" : c.name,
-      on: dueDay(c),
-    });
+    byCharge.set(key, { key, name: c.name, on: dueDay(c) });
   }
   return [...byCharge.values()].sort(
     (a, b) => a.on.localeCompare(b.on) || a.name.localeCompare(b.name),
@@ -854,7 +875,7 @@ export type DuesTotals = {
   duesCents: number;
   /** One-off and late fees. */
   feesCents: number;
-  /** Of the members with dues, how many have paid them; null before they're set. */
+  /** Of the members with dues, how many have paid them; null before they're set, and of 0 before anyone has them. */
   paidInFull: { members: number; of: number } | null;
   due: DueDate[];
 };
@@ -955,7 +976,7 @@ export async function loadDuesAndFees(db: Database, termId: string) {
             of: dues.length,
           }
         : null,
-    due: dueDates(charges),
+    due: dueDates(termId, due && amounts ? due.dueOn : null, charges),
   };
   return {
     totals,

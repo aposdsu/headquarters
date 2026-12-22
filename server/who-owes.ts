@@ -3,6 +3,7 @@ import { getChapterSettings } from "./chapter-settings.ts";
 import type { Database } from "./db/index.ts";
 import {
   dueDates,
+  duesDueOn,
   isEarlierTerm,
   leftOn,
   listMoneyTerms,
@@ -63,13 +64,14 @@ export async function loadWhoOwes(
   access: Access,
   termId: string,
 ): Promise<WhoOwes> {
-  const [people, accounts, orders, onlyTerm, terms, { timeZone }] =
+  const [people, accounts, orders, onlyTerm, terms, duesOn, { timeZone }] =
     await Promise.all([
       loadTermPeople(db, termId),
       loadAccounts(db),
       storeOrdersOwed(db, access),
       isEarlierTerm(db, termId),
       listMoneyTerms(db),
+      duesDueOn(db, termId),
       getChapterSettings(db),
     ]);
   const today = chapterToday(timeZone);
@@ -117,7 +119,7 @@ export async function loadWhoOwes(
       laterCents: other(1),
       storeCents: rows.reduce((s, r) => s + r.storeCents, 0),
       inAllCents: rows.reduce((s, r) => s + Math.max(0, r.owedCents), 0),
-      due: dueDates(ofTerm),
+      due: dueDates(termId, duesOn, ofTerm),
       overdue: {
         members: late.length,
         cents: late.reduce((s, c) => s + c, 0),

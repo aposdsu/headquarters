@@ -199,21 +199,10 @@ const rowSchema = z.object({
   memberId: z.uuid(),
   status: z.uuid().optional(),
   positionIds: z.array(z.uuid()).optional(),
-  email: z
-    .string()
-    .trim()
-    .max(254, "Enter an email address, like name@example.com.")
-    .optional(),
-  answers: z
-    .record(
-      z.uuid(),
-      z
-        .string()
-        // Placeholder copy, not yet worded by the designer.
-        .max(2000, "Keep it to 2,000 characters or fewer.")
-        .nullable(),
-    )
-    .optional(),
+  // How long these may be is each cell's own action's to say, so one that's too
+  // long fails its row and not the whole save.
+  email: z.string().trim().optional(),
+  answers: z.record(z.uuid(), z.string().nullable()).optional(),
 });
 const rowsSchema = z.array(rowSchema).max(2000);
 
