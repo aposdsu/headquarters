@@ -60,12 +60,14 @@ export function TimePicker({
     },
   });
 
+  /** Opens the list at the time the field holds, and returns that row. */
   const show = () => {
     setOpen(true);
     const at = options.findIndex((o) => o.minutes === value);
     setActive(at);
     const left = field.current?.getBoundingClientRect().left ?? 0;
     setFromRight(left + LIST_WIDTH > document.documentElement.clientWidth);
+    return at;
   };
 
   // The chosen (or highlighted) time is scrolled into view.
@@ -118,7 +120,7 @@ export function TimePicker({
         value={text}
         onChange={(e) => {
           setTyping(e.target.value);
-          if (!open) setOpen(true);
+          if (!open) show();
         }}
         onFocus={show}
         onClick={() => !open && show()}
@@ -131,11 +133,10 @@ export function TimePicker({
             setOpen(false);
           } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
-            if (!open) setOpen(true);
+            // Reopened, the list starts again from the time the field holds.
+            const from = open ? active : show();
             const step = e.key === "ArrowDown" ? 1 : -1;
-            setActive((a) =>
-              Math.min(options.length - 1, Math.max(0, a + step)),
-            );
+            setActive(Math.min(options.length - 1, Math.max(0, from + step)));
           } else if (e.key === "Enter") {
             e.preventDefault();
             const typed = typing?.trim().toLowerCase();
