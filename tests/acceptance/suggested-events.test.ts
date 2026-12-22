@@ -23,7 +23,7 @@
 // The queries are checked against rows put straight into the suggestion
 // columns, so each one is proven on its own, whatever makes the suggestion.
 import { randomBytes } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as eventActions from "@/server/actions/events.ts";
 import { setNotificationChoice } from "@/server/actions/notification-settings.ts";
@@ -790,6 +790,205 @@ describe("Declining", () => {
     const id = await w.suggest();
     ok(await actions.deleteEvent!(w.db, w.suggester.actor, { id }));
     expect(await w.db.select().from(s.events)).toEqual([]);
+  });
+});
+
+// Three Tuesdays from Feb 16, 7:00 to 9:00 PM; NOW is Wednesday Feb 10, noon.
+const WEEKLY = {
+  starts: "2027-02-16T19:00",
+  ends: "2027-02-16T21:00",
+  repeat: { every: 1, unit: "week", ends: { after: 3 } },
+};
+/** After the first of those Tuesdays, before the second. */
+const AFTER_THE_FIRST = new Date("2027-02-18T20:00:00Z");
+
+/** The ids of every date of an event's series, earliest first. */
+const datesOf = async (w: World, id: string) => {
+  const { seriesId } = await w.row(id);
+  return (
+    await w.db
+      .select({ id: s.events.id })
+      .from(s.events)
+      .where(eq(s.events.seriesId, seriesId!))
+      .orderBy(asc(s.events.startsAt))
+  ).map((e) => e.id);
+};
+const statesOf = async (w: World, ids: string[]) =>
+  Promise.all(ids.map(async (id) => (await w.row(id)).suggestionState));
+
+/** The suggester or an editor saving one date with new times. */
+const save = (
+  w: World,
+  who: { actor: unknown },
+  id: string,
+  starts: string,
+  ends: string,
+  title = "Movie night, moved",
+) =>
+  actions.updateEvent!(w.db, who.actor, {
+    ...w.input({ title, starts, ends }),
+    id,
+  });
+
+const expectStartsRefused = (r: Result) => {
+  expect(r).toMatchObject({ ok: false, error: "invalid-input" });
+  expect(r.fieldErrors.starts?.[0]).toEqual(expect.any(String));
+};
+
+describe("A suggestion's date", () => {
+  it("Confirm someone who may only suggest can't submit an event that has already ended, and nobody is told", async () => {
+    const w = await world();
+    for (const over of [
+      // Last week, this morning, and all of yesterday.
+      { starts: "2027-02-02T19:00", ends: "2027-02-02T21:00" },
+      { starts: "2027-02-10T09:00", ends: "2027-02-10T11:00" },
+      { starts: "2027-02-09T00:00", ends: "2027-02-09T00:00", allDay: true },
+      // A repeating one goes by its first date, whatever comes after it.
+      { ...WEEKLY, starts: "2027-02-09T19:00", ends: "2027-02-09T21:00" },
+    ]) {
+      expectStartsRefused(
+        await actions.createEvent!(w.db, w.suggester.actor, w.input(over)),
+      );
+    }
+    expect(await w.db.select().from(s.events)).toEqual([]);
+    expect(await w.told(w.editor, "event-suggested")).toEqual([]);
+  });
+
+  it("Confirm an event that hasn't ended yet can be suggested, even once it has started", async () => {
+    const w = await world();
+    for (const over of [
+      { starts: "2027-02-10T11:00", ends: "2027-02-10T13:00" },
+      { starts: "2027-02-10T00:00", ends: "2027-02-10T00:00", allDay: true },
+    ]) {
+      expect((await w.row(await w.suggest(over))).suggestionState).toBe(
+        "waiting",
+      );
+    }
+  });
+
+  it("Confirm an editor of the calendar can still create an event in the past", async () => {
+    const w = await world();
+    const id = await w.normal({
+      starts: "2027-02-02T19:00",
+      ends: "2027-02-02T21:00",
+    });
+    expect((await w.row(id)).suggestionState).toBeNull();
+  });
+
+  it("Confirm the suggester can't save a waiting suggestion with an end that has passed, while an editor still can", async () => {
+    const w = await world();
+    const id = await w.suggest();
+    const past = ["2027-02-02T19:00", "2027-02-02T21:00"] as const;
+    expectStartsRefused(await save(w, w.suggester, id, ...past));
+    // Once its own date goes by, saving it as it stands is refused too.
+    pinClock(new Date("2027-03-09T20:00:00Z"));
+    expectStartsRefused(
+      await save(w, w.suggester, id, "2027-03-02T19:00", "2027-03-02T21:00"),
+    );
+    expect(await w.row(id)).toMatchObject({
+      title: "Movie night on the lawn",
+      startsAt: new Date("2027-03-03T03:00:00Z"),
+      suggestionState: "waiting",
+    });
+    ok(await save(w, w.editor, id, ...past, "Movie night, as it was"));
+    expect((await w.row(id)).title).toBe("Movie night, as it was");
+  });
+
+  it("Confirm a declined suggestion whose date has passed can't be submitted again until the date is moved", async () => {
+    const w = await world();
+    const id = await w.suggest();
+    ok(await w.decline(w.editor, id, "Pick another night."));
+    pinClock(new Date("2027-03-09T20:00:00Z"));
+    const told = (await w.told(w.editor, "event-suggested")).length;
+
+    expectStartsRefused(
+      await save(w, w.suggester, id, "2027-03-02T19:00", "2027-03-02T21:00"),
+    );
+    expect(await w.row(id)).toMatchObject({
+      suggestionState: "declined",
+      suggestionDeclineReason: "Pick another night.",
+    });
+    expect(await w.told(w.editor, "event-suggested")).toHaveLength(told);
+
+    ok(await save(w, w.suggester, id, "2027-03-16T19:00", "2027-03-16T21:00"));
+    expect((await w.row(id)).suggestionState).toBe("waiting");
+    expect(await w.told(w.editor, "event-suggested")).toHaveLength(told + 1);
+  });
+
+  it("Confirm submitting a declined series again leaves the dates that have passed declined", async () => {
+    const w = await world();
+    const ids = await datesOf(w, await w.suggest(WEEKLY));
+    ok(await w.decline(w.editor, ids[0]!, "Too soon."));
+    pinClock(AFTER_THE_FIRST);
+
+    ok(
+      await save(
+        w,
+        w.suggester,
+        ids[1]!,
+        "2027-02-23T19:00",
+        "2027-02-23T21:00",
+      ),
+    );
+    expect(await statesOf(w, ids)).toEqual(["declined", "waiting", "waiting"]);
+    expect(await w.row(ids[0]!)).toMatchObject({
+      suggestionDecidedByMemberId: w.editor.id,
+      suggestionDeclineReason: "Too soon.",
+    });
+  });
+
+  it("Confirm an officer can decline a suggestion after its date passed, though not approve it, and the suggester is told why", async () => {
+    const w = await world();
+    const id = await w.suggest();
+    pinClock(new Date("2027-03-09T20:00:00Z"));
+    expect((await w.approve(w.editor, id)).ok).toBe(false);
+    ok(await w.decline(w.editor, id, "We missed it, sorry."));
+    expect(await w.row(id)).toMatchObject({
+      suggestionState: "declined",
+      suggestionDecidedByMemberId: w.editor.id,
+      suggestionDeclineReason: "We missed it, sorry.",
+    });
+    expect(await w.told(w.suggester, "suggestion-declined")).toEqual([
+      {
+        text: 'Movie night on the lawn was declined by Diego Flores: "We missed it, sorry."',
+        href: `/events/${id}`,
+        icon: "calendar-x",
+      },
+    ]);
+  });
+
+  it("Confirm declining one date of a repeating suggestion declines every waiting date the officer can edit, passed ones included", async () => {
+    const w = await world();
+    const ids = await datesOf(w, await w.suggest(WEEKLY));
+    // The last one was moved to a calendar this editor can't edit.
+    await w.db
+      .update(s.events)
+      .set({ calendarId: w.social.calendarId })
+      .where(eq(s.events.id, ids[2]!));
+    pinClock(AFTER_THE_FIRST);
+
+    ok(await w.decline(w.editor, ids[1]!));
+    expect(await statesOf(w, ids)).toEqual(["declined", "declined", "waiting"]);
+  });
+
+  it("Confirm the passed date of a repeating suggestion can still be declined after the later ones are approved", async () => {
+    const w = await world();
+    const ids = await datesOf(w, await w.suggest(WEEKLY));
+    pinClock(AFTER_THE_FIRST);
+    expect((await w.approve(w.editor, ids[0]!)).ok).toBe(false);
+    ok(await w.approve(w.editor, ids[1]!));
+    expect(await statesOf(w, ids)).toEqual(["waiting", null, null]);
+
+    ok(await w.decline(w.editor, ids[0]!));
+    expect(await statesOf(w, ids)).toEqual(["declined", null, null]);
+  });
+
+  it("Confirm the editors' notification about a repeating suggestion opens it at the next date waiting", async () => {
+    const w = await world();
+    const id = await w.suggest(WEEKLY);
+    expect(
+      (await w.told(w.editor, "event-suggested")).map((n) => n.href),
+    ).toEqual([`/events/${id}?suggestion=next`]);
   });
 });
 

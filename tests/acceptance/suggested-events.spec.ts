@@ -6,7 +6,7 @@
 // tests never share anything. Someone who can edit every calendar also sees
 // other tests' suggestions, so a test finds its own by tag and never counts.
 import type { Browser, Page } from "@playwright/test";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
@@ -55,12 +55,12 @@ async function requirement(t: string) {
   return { id: r.data.id as string, name: `Suggested ${t}` };
 }
 
-/** A suggestion made through the action, `days` from now (negative: ended). */
+/** A suggestion made through the action, three days from now. */
 async function suggestion(
   memberId: string,
   title: string,
   t: string,
-  days = 3,
+  repeat?: { every: number; unit: "week"; ends: { after: number } },
 ) {
   const db = getDb();
   const { timeZone } = await getChapterSettings(db);
@@ -75,8 +75,9 @@ async function suggestion(
     { memberId },
     {
       title,
-      starts: wall(days * DAY),
-      ends: wall(days * DAY + 60 * 60_000),
+      starts: wall(3 * DAY),
+      ends: wall(3 * DAY + 60 * 60_000),
+      repeat,
       attendCredit: [
         { requirementId: (await requirement(t)).id, credit: "1h" },
       ],
@@ -85,6 +86,19 @@ async function suggestion(
   if (!made.ok) throw new Error(JSON.stringify(made));
   return made.data.id as string;
 }
+
+/**
+ * Puts a date in the past, straight into the row: someone who may only suggest
+ * can't save one there, and the server's clock can't be moved.
+ */
+const passed = (id: string, daysAgo = 3) =>
+  getDb()
+    .update(events)
+    .set({
+      startsAt: new Date(Date.now() - daysAgo * DAY),
+      endsAt: new Date(Date.now() - daysAgo * DAY + 60 * 60_000),
+    })
+    .where(eq(events.id, id));
 
 const stateOf = async (id: string) =>
   (
@@ -185,9 +199,10 @@ test("Confirm an officer approves a suggestion from the Closing queue's Waiting 
   const { suggester, editor, member } = await people(t);
   const title = `Trivia ${t}`;
   const id = await suggestion(suggester.id, title, t);
-  // One whose date has passed isn't offered.
+  // One whose date has passed isn't in the box.
   const goneTitle = `Gone by ${t}`;
-  const gone = await suggestion(suggester.id, goneTitle, `${t}g`, -3);
+  const gone = await suggestion(suggester.id, goneTitle, `${t}g`);
+  await passed(gone);
   const page = await as(browser, editor.email);
 
   await page.goto("/closing-queue");
@@ -214,6 +229,12 @@ test("Confirm an officer approves a suggestion from the Closing queue's Waiting 
   await expect(
     page.getByRole("button", { name: "Approve", exact: true }),
   ).toHaveCount(0);
+  // It can still be declined, so the suggester hears something.
+  await click(button(page, /^Decline/));
+  const dialog = page.getByRole("dialog", { name: `Decline ${goneTitle}?` });
+  await click(dialog.getByRole("button", { name: "Decline", exact: true }));
+  await expect(dialog).toBeHidden();
+  expect(await stateOf(gone)).toBe("declined");
 });
 
 test("Confirm an officer declines a suggestion with a reason, and the suggester sees who and why", async ({
@@ -251,4 +272,127 @@ test("Confirm an officer declines a suggestion with a reason, and the suggester 
 
   await theirs.goto("/events?view=list");
   await expect(visible(theirs, "Declined")).toBeVisible();
+});
+
+test("Confirm the link to a repeating suggestion opens the next date waiting once the first has passed", async ({
+  browser,
+}, testInfo) => {
+  const t = tag();
+  const { suggester, editor } = await people(t);
+  const id = await suggestion(suggester.id, `Study hall ${t}`, t, {
+    every: 1,
+    unit: "week",
+    ends: { after: 3 },
+  });
+  const [{ seriesId }] = await getDb()
+    .select({ seriesId: events.seriesId })
+    .from(events)
+    .where(eq(events.id, id));
+  const [first, second, third] = (
+    await getDb()
+      .select({ id: events.id })
+      .from(events)
+      .where(eq(events.seriesId, seriesId!))
+      .orderBy(asc(events.startsAt))
+  ).map((e) => e.id);
+  const page = await as(browser, editor.email);
+  const opened = (date: string) =>
+    new RegExp(`/events/${date}(\\?suggestion=next)?$`);
+  const approve = page.getByRole("button", { name: "Approve", exact: true });
+
+  await page.goto(`/events/${first}?suggestion=next`);
+  await expect(button(page, "Approve")).toBeVisible();
+  await expect(page).toHaveURL(opened(first!));
+
+  await passed(first!);
+  await page.goto(`/events/${first}?suggestion=next`);
+  await expect(page).toHaveURL(new RegExp(`/events/${second}$`));
+  await expect(button(page, "Approve")).toBeVisible();
+  await shot(page, testInfo, "next-date-waiting");
+
+  // The event's own address stays where it says.
+  await page.goto(`/events/${first}`);
+  await expect(visible(page, "This event's date has passed.")).toBeVisible();
+  await expect(button(page, /^Decline/)).toBeVisible();
+  await expect(approve).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/events/${first}$`));
+
+  // With no later date still waiting, the link stays on the one it names.
+  await passed(second!, 2);
+  await passed(third!, 1);
+  await page.goto(`/events/${first}?suggestion=next`);
+  await expect(visible(page, "This event's date has passed.")).toBeVisible();
+  await expect(page).toHaveURL(opened(first!));
+});
+
+test("Confirm on a phone-width screen a long place in the events list wraps under the time, which stays on one line", async ({
+  browser,
+}, testInfo) => {
+  const t = tag();
+  const { member } = await people(t);
+  const title = `Food bank ${t}`;
+  const place = `The community food bank warehouse behind the north parking structure, 3000 North Mission Bay Drive, San Diego ${t}`;
+  const db = getDb();
+  const { timeZone } = await getChapterSettings(db);
+  const day = formatChapterTime(
+    new Date(Date.now() + 3 * DAY),
+    timeZone,
+    "yyyy-MM-dd",
+  );
+  const made = await createEvent(
+    db,
+    { memberId: await execMemberId() },
+    {
+      title,
+      starts: `${day}T15:00`,
+      ends: `${day}T16:00`,
+      locations: [{ text: place }],
+      attendCredit: [
+        { requirementId: (await requirement(t)).id, credit: "1h" },
+      ],
+    },
+  );
+  if (!made.ok) throw new Error(JSON.stringify(made));
+
+  const page = await as(browser, member.email);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/events?view=list&date=${day}`);
+  const row = main(page).getByRole("link", { name: new RegExp(title) });
+  await expect(row).toBeVisible();
+
+  // Where each line of a piece of the row's visible text sits.
+  const linesOf = (text: string) =>
+    row.evaluate((el, wanted) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = (node.nodeValue ?? "").indexOf(wanted);
+        if (at < 0) continue;
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + wanted.length);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+        if (!rects.length) continue;
+        // One entry per line of text, at its leftmost point.
+        const lines = new Map<number, number>();
+        for (const r of rects) {
+          const top = Math.round(r.top);
+          lines.set(top, Math.min(r.left, lines.get(top) ?? r.left));
+        }
+        return [...lines].map(([top, left]) => ({ top, left }));
+      }
+      return [];
+    }, text);
+
+  const heading = await linesOf(title);
+  const time = await linesOf("3:00 PM");
+  const where = await linesOf(place);
+  expect(time).toHaveLength(1);
+  expect(where.length).toBeGreaterThan(1);
+  // The time and the place's later lines start where the title does.
+  const edge = heading[0]!.left;
+  expect(Math.abs(time[0]!.left - edge)).toBeLessThan(2);
+  for (const line of where.slice(1)) {
+    expect(Math.abs(line.left - edge)).toBeLessThan(2);
+  }
+  await shot(page, testInfo, "long-place-on-a-phone");
 });
