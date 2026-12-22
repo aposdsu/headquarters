@@ -257,6 +257,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
             {own && form && (
               <AnswersBox
                 title="Your answers"
+                sections={form.sections}
                 questions={form.questions}
                 answers={own.answers}
               />

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, ne, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -7,6 +7,7 @@ import {
   members,
   taskAudiences,
   taskCompletions,
+  taskFormSections,
   taskQuestions,
   taskSubmissions,
   tasks,
@@ -29,14 +30,18 @@ import { sendNotification } from "../notifications/send.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import {
   answerShape,
+  askedQuestions,
+  canBranch,
   cleanAnswer,
+  findLoops,
   hasOptions,
   MAX_OPTIONS,
   MAX_PARAGRAPH,
   MAX_QUESTIONS,
+  MAX_SECTIONS,
   QUESTION_KINDS,
-  readOptions,
   storeOptions,
+  SUBMIT,
   type Answers,
 } from "../task-form-model.ts";
 import { notifyTaskAdded } from "../task-notices.ts";
@@ -47,6 +52,7 @@ import {
   getTask,
   isTaskFor,
   loadAudience,
+  loadForm,
   listManagedTasks,
   listOwnTasks,
   taskToday,
@@ -534,29 +540,113 @@ export const describeAudienceChange = defineRead({
 
 // Placeholder copy, not yet worded by the designer.
 const TOO_LONG = "Keep it under 500 characters.";
+// Placeholder copy, not yet worded by the designer.
+const TOO_LONG_TITLE = "Keep the title under 200 characters.";
+
+const sectionInput = z.object({
+  // Chosen by the editor, so questions and branches can name a new section.
+  id: z.uuid(),
+  title: z.string().trim().max(200, TOO_LONG_TITLE).default(""),
+  // Null submits the form after it.
+  nextSectionId: z.uuid().nullable(),
+});
 
 const questionInput = z.object({
   // A question that already exists keeps its id, and so the answers to it.
   id: z.uuid().optional(),
+  // Needed on a form with sections, and unused on one without.
+  sectionId: z.uuid().nullable().optional(),
   kind: z.enum(QUESTION_KINDS),
   // Checked in `run`, where the question's number is known.
   label: z.string().trim().max(500, TOO_LONG),
   help: z.string().trim().max(500, TOO_LONG).default(""),
   required: z.boolean().default(false),
   options: z
-    .array(z.object({ label: z.string().trim().max(200, TOO_LONG) }))
+    .array(
+      z.object({
+        label: z.string().trim().max(200, TOO_LONG),
+        // The section picking it goes to, or the end of the form.
+        goTo: z.union([z.uuid(), z.literal(SUBMIT)]).optional(),
+      }),
+    )
     .max(MAX_OPTIONS)
     .default([]),
 });
 
+type FormInput = {
+  sections: z.output<typeof sectionInput>[];
+  questions: z.output<typeof questionInput>[];
+};
+
+/** Refuses a question or a branch that names a section the form doesn't have. */
+function checkSectionsNamed({ sections, questions }: FormInput) {
+  if (!sections.length) return;
+  const listed = new Set(sections.map((s) => s.id));
+  const named = [
+    ...sections.flatMap((s) => s.nextSectionId ?? []),
+    ...questions.map((q) => q.sectionId ?? ""),
+    ...questions.flatMap((q) =>
+      canBranch(q.kind)
+        ? q.options.flatMap((o) => (o.goTo && o.goTo !== SUBMIT ? o.goTo : []))
+        : [],
+    ),
+  ];
+  if (listed.size < sections.length || named.some((id) => !listed.has(id))) {
+    throw new NotFound("That section");
+  }
+}
+
+/** Writes a form's sections in order, keeping the ids of those already saved. */
+async function saveSections(
+  tx: Database,
+  taskId: string,
+  sections: FormInput["sections"],
+) {
+  if (!sections.length) return;
+  // An id taken by another task's form never changes that form.
+  const [taken] = await tx
+    .select({ id: taskFormSections.id })
+    .from(taskFormSections)
+    .where(
+      and(
+        inArray(
+          taskFormSections.id,
+          sections.map((s) => s.id),
+        ),
+        ne(taskFormSections.taskId, taskId),
+      ),
+    );
+  if (taken) throw new NotFound("That section");
+  // Last first, so the later section each one names is already there.
+  for (const [position, s] of [...sections.entries()].reverse()) {
+    const row = {
+      position,
+      title: s.title || null,
+      nextSectionId: s.nextSectionId,
+    };
+    await tx
+      .insert(taskFormSections)
+      .values({ id: s.id, taskId, ...row })
+      .onConflictDoUpdate({ target: taskFormSections.id, set: row });
+  }
+}
+
 /** The question rows' fields for what an officer sent. */
-function questionColumns(q: z.output<typeof questionInput>, position: number) {
+function questionColumns(
+  q: z.output<typeof questionInput>,
+  position: number,
+  sectioned: boolean,
+) {
+  const branches = sectioned && canBranch(q.kind);
   const options = [
     ...new Map(
-      q.options.filter((o) => o.label).map((o) => [o.label, o]),
+      q.options
+        .filter((o) => o.label)
+        .map((o) => [o.label, branches ? o : { label: o.label }]),
     ).values(),
   ];
   return {
+    sectionId: sectioned ? (q.sectionId ?? null) : null,
     position,
     kind: q.kind,
     label: q.label,
@@ -569,6 +659,7 @@ export const saveForm = defineAction({
   name: "tasks.save-form",
   input: z.object({
     taskId: z.uuid(),
+    sections: z.array(sectionInput).max(MAX_SECTIONS).default([]),
     questions: z.array(questionInput).max(MAX_QUESTIONS),
   }),
   permission: "create-tasks",
@@ -579,6 +670,8 @@ export const saveForm = defineAction({
       .from(tasks)
       .where(eq(tasks.id, input.taskId));
     if (task?.how !== "form") throw new NotFound("That form");
+
+    checkSectionsNamed(input);
 
     // Every refusal at once, so the editor can show them all.
     const problems: Record<string, string[]> = {};
@@ -592,6 +685,17 @@ export const saveForm = defineAction({
         ];
       }
     });
+    const loops = findLoops(
+      input.sections,
+      input.questions.map((q) => ({ ...q, sectionId: q.sectionId ?? null })),
+    );
+    for (const { section, question, message } of loops) {
+      const field =
+        question === undefined
+          ? `sections.${section}.nextSectionId`
+          : `questions.${question}.goTo`;
+      problems[field] = [...(problems[field] ?? []), message];
+    }
     const [first] = Object.entries(problems);
     if (first) throw new InvalidInput(first[0], first[1][0], problems);
 
@@ -604,8 +708,14 @@ export const saveForm = defineAction({
     const rows = input.questions.map((q, position) => {
       const id = q.id && had.has(q.id) && !used.has(q.id) ? q.id : randomUUID();
       used.add(id);
-      return { id, taskId: task.id, ...questionColumns(q, position) };
+      return {
+        id,
+        taskId: task.id,
+        ...questionColumns(q, position, input.sections.length > 0),
+      };
     });
+
+    await saveSections(tx, task.id, input.sections);
 
     const removed = saved.filter((q) => !used.has(q.id)).map((q) => q.id);
     if (removed.length) {
@@ -618,6 +728,7 @@ export const saveForm = defineAction({
         .onConflictDoUpdate({
           target: taskQuestions.id,
           set: {
+            sectionId: row.sectionId,
             position: row.position,
             kind: row.kind,
             label: row.label,
@@ -626,6 +737,17 @@ export const saveForm = defineAction({
           },
         });
     }
+
+    // Only once the questions have moved: a section takes those left in it.
+    await tx.delete(taskFormSections).where(
+      and(
+        eq(taskFormSections.taskId, task.id),
+        notInArray(
+          taskFormSections.id,
+          input.sections.map((s) => s.id),
+        ),
+      ),
+    );
 
     // Answers go with a removed question, and with a question whose kind now
     // wants a different shape of answer (text becoming checkboxes or a date).
@@ -710,20 +832,19 @@ export const submitForm = defineAction({
       throw new Closed("That task");
     }
 
-    const questions = await tx
-      .select()
-      .from(taskQuestions)
-      .where(eq(taskQuestions.taskId, task.id))
-      .orderBy(asc(taskQuestions.position));
+    const form = await loadForm(tx, task.id);
+    const given: Answers = {};
+    for (const q of form.questions) {
+      const answer = cleanAnswer(q, input.answers[q.id]);
+      if (answer !== null) given[q.id] = answer;
+    }
+    // Only the sections these answers lead through count: a question in a
+    // skipped one is never required, and an answer to it isn't kept.
     const answers: Answers = {};
     const empty: Record<string, string[]> = {};
-    for (const q of questions) {
-      const { options } = readOptions(q.options);
-      const answer = cleanAnswer(
-        { kind: q.kind, options },
-        input.answers[q.id],
-      );
-      if (answer !== null) answers[q.id] = answer;
+    for (const q of askedQuestions(form.sections, form.questions, given)) {
+      const answer = given[q.id];
+      if (answer !== undefined) answers[q.id] = answer;
       else if (q.required) empty[q.id] = ["Answer this question."];
     }
     const [firstEmpty] = Object.keys(empty);

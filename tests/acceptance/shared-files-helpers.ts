@@ -53,6 +53,7 @@ import {
   positions,
   rolePermissions,
   roles,
+  sharedFileFolders,
   sharedFiles,
 } from "../../server/db/schema.ts";
 import { seedGroups } from "../../server/db/seed.ts";
@@ -256,9 +257,12 @@ export async function holdChapterDomain(testInfo: TestInfo) {
   return release;
 }
 
-/** Opens the Add file dialog from Manage shared files and shows its Link side. */
-export async function openAddLink(page: Page) {
-  await page.goto("/files/manage");
+/**
+ * Opens the Add file dialog from Manage shared files, or from a folder's page
+ * there, and shows its Link side.
+ */
+export async function openAddLink(page: Page, path = "/files/manage") {
+  await page.goto(path);
   await click(page.getByRole("button", { name: "Add file", exact: true }));
   const dialog = page.getByRole("dialog", { name: "Add file" });
   await expect(dialog).toBeVisible();
@@ -368,6 +372,8 @@ export type SeedFile = {
   site?: string;
   /** A file in the fake Drive, with these settings (true: the defaults). Docs, sheets and slides always are. */
   drive?: Partial<DriveFileSettings> | true;
+  /** The id of the folder it sits in; left out, the top level. */
+  folderId?: string;
 };
 
 export type Seeded = {
@@ -426,6 +432,7 @@ export async function seedFile(f: SeedFile): Promise<Seeded> {
       site,
       driveFileId: driveId,
       addedByMemberId: f.addedBy,
+      folderId: f.folderId ?? null,
       ...(f.addedAt ? { addedAt: f.addedAt } : {}),
       fileModifiedAt: driveId ? (f.modifiedAt ?? null) : null,
       unavailableAt: f.unavailable ? new Date() : null,
@@ -467,6 +474,54 @@ export async function seedMany(
       })),
     );
   return names;
+}
+
+// ---- folders ---------------------------------------------------------------------
+// Specs share one database, so every folder a test makes carries its tag.
+
+export type SeededFolder = { id: string; name: string; slug: string };
+
+/** A folder put straight into the table, at the top level or inside another. */
+export async function seedFolder(f: {
+  name: string;
+  createdBy: string;
+  parentId?: string;
+  createdAt?: Date;
+}): Promise<SeededFolder> {
+  const slug = slugOf(f.name);
+  const [row] = await getDb()
+    .insert(sharedFileFolders)
+    .values({
+      name: f.name,
+      slug,
+      parentId: f.parentId ?? null,
+      createdByMemberId: f.createdBy,
+      ...(f.createdAt ? { createdAt: f.createdAt } : {}),
+    })
+    .returning({ id: sharedFileFolders.id });
+  return { id: row!.id, name: f.name, slug };
+}
+
+/** The folder with this name as the table holds it now, or null. */
+export async function folderNamed(name: string) {
+  const [row] = await getDb()
+    .select({
+      id: sharedFileFolders.id,
+      slug: sharedFileFolders.slug,
+      parentId: sharedFileFolders.parentId,
+    })
+    .from(sharedFileFolders)
+    .where(eq(sharedFileFolders.name, name));
+  return row ?? null;
+}
+
+/** The folder the file is in now (null: the top level). */
+export async function folderOfFile(id: string) {
+  const [row] = await getDb()
+    .select({ folderId: sharedFiles.folderId })
+    .from(sharedFiles)
+    .where(eq(sharedFiles.id, id));
+  return row?.folderId ?? null;
 }
 
 /** The slug a file has in the table now. */

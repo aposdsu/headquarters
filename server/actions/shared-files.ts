@@ -1,11 +1,18 @@
-import { eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { members, sharedFiles, storedFiles } from "../db/schema.ts";
+import type { Database } from "../db/index.ts";
+import {
+  members,
+  sharedFileFolders,
+  sharedFiles,
+  storedFiles,
+} from "../db/schema.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { sendNotificationToMembers } from "../notifications/send.ts";
 import { checkLink, type LinkCheck } from "../shared-files/check.ts";
 import { shareWithAnyone } from "../shared-files/drive.ts";
+import { loadFolderTree, withFoldersInside } from "../shared-files/folders.ts";
 import { freeSlug, SLUG_LOCK } from "../shared-files/slug.ts";
 import { FILE_THUMBNAIL_KIND } from "../shared-files/thumbnail.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
@@ -15,6 +22,9 @@ import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
 // files", while the feature's switch is on. A file picked with Google's
 // picker also comes with the short-lived Google permission the picker gave
 // (`accessToken`): it is used for the reads below and never saved.
+//
+// Folders group the files in HQ only: making, moving, renaming or removing one
+// changes nothing in Google Drive and notifies nobody.
 
 const PERMISSION = "manage-shared-files";
 const FEATURE = "shared-files";
@@ -25,6 +35,24 @@ const url = z
   .min(1, "Paste a link.")
   .max(2048, "Keep the link to 2048 characters or fewer.");
 const accessToken = z.string().trim().min(1).max(4096);
+
+/** Taken by every change to which folders there are and where they sit. */
+const lockFolders = (tx: Database) =>
+  tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext('shared-file-folders'))`,
+  );
+
+/** Throws `NotFound` unless the folder is there. Null is the top level, which always is. */
+async function mustExist(tx: Database, folderId: string | null) {
+  if (folderId === null) return;
+  const [folder] = await tx
+    .select({ id: sharedFileFolders.id })
+    .from(sharedFileFolders)
+    .where(eq(sharedFileFolders.id, folderId))
+    // Held until the change commits, so it can't be removed meanwhile.
+    .for("share");
+  if (!folder) throw new NotFound("That folder");
+}
 
 /** What the link is like, for the Add file dialog. A read: it changes nothing in HQ. */
 export const checkSharedLink = defineRead({
@@ -94,6 +122,8 @@ export const addSharedFile = defineAction({
       .min(1, "Give the file a name.")
       .max(200, "Keep the name to 200 characters or fewer."),
     accessToken: accessToken.optional(),
+    /** The folder it goes in; none is the top level. */
+    folderId: z.uuid().nullish(),
   }),
   permission: PERMISSION,
   feature: FEATURE,
@@ -114,6 +144,8 @@ export const addSharedFile = defineAction({
       throw new InvalidInput("url", REFUSALS[checked.status]);
     }
     const { file } = checked;
+    const folderId = input.folderId ?? null;
+    await mustExist(tx, folderId);
     // One adder at a time picks a slug, so two files added together can't
     // choose the same one.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${SLUG_LOCK}))`);
@@ -134,6 +166,7 @@ export const addSharedFile = defineAction({
         fileCreatedAt: file.createdAt ? new Date(file.createdAt) : null,
         fileModifiedAt: file.modifiedAt ? new Date(file.modifiedAt) : null,
         addedByMemberId: actor.memberId,
+        folderId,
       })
       .onConflictDoNothing()
       .returning({ id: sharedFiles.id, name: sharedFiles.name });
@@ -228,6 +261,31 @@ export const renameSharedFile = defineAction({
       : null,
 });
 
+/** Deletes HQ's own pictures of files that left the list. */
+async function removePictures(
+  tx: Database,
+  storedFileIds: string[],
+  memberId: string,
+) {
+  const pictures = await tx
+    .select()
+    .from(storedFiles)
+    .where(
+      and(
+        inArray(storedFiles.id, storedFileIds),
+        isNull(storedFiles.deletedAt),
+      ),
+    );
+  for (const picture of pictures) {
+    await removeStoredFileAfterCommit(
+      tx,
+      picture,
+      memberId,
+      "Removed with its shared file",
+    );
+  }
+}
+
 /** Takes a file out of Shared files, with HQ's picture of it. The file itself stays where it is. */
 export const removeSharedFile = defineAction({
   name: "shared-files.remove",
@@ -247,18 +305,7 @@ export const removeSharedFile = defineAction({
     if (!file) throw new NotFound("That file");
     await tx.delete(sharedFiles).where(eq(sharedFiles.id, file.id));
     if (file.thumbnailFileId) {
-      const [picture] = await tx
-        .select()
-        .from(storedFiles)
-        .where(eq(storedFiles.id, file.thumbnailFileId));
-      if (picture && !picture.deletedAt) {
-        await removeStoredFileAfterCommit(
-          tx,
-          picture,
-          actor.memberId,
-          "Removed with its shared file",
-        );
-      }
+      await removePictures(tx, [file.thumbnailFileId], actor.memberId);
     }
     return { id: file.id, name: file.name };
   },
@@ -267,5 +314,252 @@ export const removeSharedFile = defineAction({
     recordType: "shared-file",
     recordId: file.id,
     recordName: file.name,
+  }),
+});
+
+const folderName = z
+  .string()
+  .trim()
+  .min(1, "Give the folder a name.")
+  .max(200, "Keep the name to 200 characters or fewer.");
+
+/** Refuses a name another folder in the same place already has, whatever its case. */
+async function refuseTakenName(
+  tx: Database,
+  field: string,
+  folder: { id?: string; name: string; parentId: string | null },
+) {
+  const [taken] = await tx
+    .select({ name: sharedFileFolders.name })
+    .from(sharedFileFolders)
+    .where(
+      and(
+        folder.parentId === null
+          ? isNull(sharedFileFolders.parentId)
+          : eq(sharedFileFolders.parentId, folder.parentId),
+        sql`lower(${sharedFileFolders.name}) = lower(${folder.name})`,
+        folder.id ? ne(sharedFileFolders.id, folder.id) : undefined,
+      ),
+    );
+  if (taken) {
+    throw new InvalidInput(
+      field,
+      `There's already a folder called ${taken.name} here.`,
+    );
+  }
+}
+
+/** Makes a folder. `id` makes a double-submitted form one folder. */
+export const createSharedFolder = defineAction({
+  name: "shared-files.create-folder",
+  input: z.object({
+    id: z.uuid().optional(),
+    parentId: z.uuid().nullish(),
+    name: folderName,
+  }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    await lockFolders(tx);
+    const columns = {
+      id: sharedFileFolders.id,
+      name: sharedFileFolders.name,
+      slug: sharedFileFolders.slug,
+    };
+    if (input.id) {
+      const [done] = await tx
+        .select(columns)
+        .from(sharedFileFolders)
+        .where(eq(sharedFileFolders.id, input.id));
+      if (done) return { ...done, created: false };
+    }
+    const parentId = input.parentId ?? null;
+    await mustExist(tx, parentId);
+    await refuseTakenName(tx, "name", { name: input.name, parentId });
+    const [made] = await tx
+      .insert(sharedFileFolders)
+      .values({
+        ...(input.id ? { id: input.id } : {}),
+        parentId,
+        name: input.name,
+        slug: await freeSlug(tx, input.name, "folder"),
+        createdByMemberId: actor.memberId,
+      })
+      .returning(columns);
+    return { ...made!, created: true };
+  },
+  audit: (_input, folder) =>
+    folder.created
+      ? {
+          summary: "Made a shared files folder",
+          recordType: "shared-file-folder",
+          recordId: folder.id,
+          recordName: folder.name,
+        }
+      : null,
+});
+
+/** Changes a folder's name. Its address stays the same, so links to it keep working. */
+export const renameSharedFolder = defineAction({
+  name: "shared-files.rename-folder",
+  input: z.object({ folderId: z.uuid(), name: folderName }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    await lockFolders(tx);
+    const [before] = await tx
+      .select({
+        name: sharedFileFolders.name,
+        parentId: sharedFileFolders.parentId,
+      })
+      .from(sharedFileFolders)
+      .where(eq(sharedFileFolders.id, input.folderId));
+    if (!before) throw new NotFound("That folder");
+    await refuseTakenName(tx, "name", {
+      id: input.folderId,
+      name: input.name,
+      parentId: before.parentId,
+    });
+    await tx
+      .update(sharedFileFolders)
+      .set({ name: input.name })
+      .where(eq(sharedFileFolders.id, input.folderId));
+    return {
+      id: input.folderId,
+      name: input.name,
+      changed: before.name !== input.name,
+    };
+  },
+  audit: (_input, folder) =>
+    folder.changed
+      ? {
+          summary: "Renamed a shared files folder",
+          recordType: "shared-file-folder",
+          recordId: folder.id,
+          recordName: folder.name,
+        }
+      : null,
+});
+
+/** Moves a file or a folder into a folder, or to the top level with no `toFolderId`. */
+export const moveSharedItem = defineAction({
+  name: "shared-files.move",
+  input: z
+    .object({
+      fileId: z.uuid().optional(),
+      folderId: z.uuid().optional(),
+      toFolderId: z.uuid().nullish(),
+    })
+    .refine((i) => Boolean(i.fileId) !== Boolean(i.folderId), {
+      message: "Choose one file or folder to move.",
+    }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, input }) => {
+    const to = input.toFolderId ?? null;
+    if (input.fileId) {
+      await mustExist(tx, to);
+      const [file] = await tx
+        .select({ name: sharedFiles.name, from: sharedFiles.folderId })
+        .from(sharedFiles)
+        .where(eq(sharedFiles.id, input.fileId))
+        .for("update");
+      if (!file) throw new NotFound("That file");
+      await tx
+        .update(sharedFiles)
+        .set({ folderId: to })
+        .where(eq(sharedFiles.id, input.fileId));
+      return { type: "file" as const, id: input.fileId, to, ...file };
+    }
+
+    const id = input.folderId!;
+    await lockFolders(tx);
+    await mustExist(tx, to);
+    const tree = await loadFolderTree(tx);
+    const folder = tree.byId.get(id);
+    if (!folder) throw new NotFound("That folder");
+    if (to !== null && withFoldersInside(tree, id).includes(to)) {
+      throw new InvalidInput(
+        "toFolderId",
+        "A folder can't go into itself or a folder inside it.",
+      );
+    }
+    await refuseTakenName(tx, "toFolderId", {
+      id,
+      name: folder.name,
+      parentId: to,
+    });
+    await tx
+      .update(sharedFileFolders)
+      .set({ parentId: to })
+      .where(eq(sharedFileFolders.id, id));
+    return {
+      type: "folder" as const,
+      id,
+      to,
+      name: folder.name,
+      from: folder.parentId,
+    };
+  },
+  audit: (_input, moved) =>
+    moved.from === moved.to
+      ? null
+      : {
+          summary:
+            moved.type === "file"
+              ? "Moved a shared file"
+              : "Moved a shared files folder",
+          recordType:
+            moved.type === "file" ? "shared-file" : "shared-file-folder",
+          recordId: moved.id,
+          recordName: moved.name,
+        },
+});
+
+/**
+ * Takes a folder out of Shared files with every file and folder in it, and
+ * HQ's pictures of those files. The files themselves stay where they are.
+ */
+export const removeSharedFolder = defineAction({
+  name: "shared-files.remove-folder",
+  input: z.object({ folderId: z.uuid() }),
+  permission: PERMISSION,
+  feature: FEATURE,
+  run: async ({ tx, actor, input }) => {
+    await lockFolders(tx);
+    const tree = await loadFolderTree(tx);
+    const folder = tree.byId.get(input.folderId);
+    if (!folder) throw new NotFound("That folder");
+    const inside = withFoldersInside(tree, folder.id);
+    // Waits for a file being added or moved into one of them, and stops
+    // another, so its picture isn't left behind.
+    await tx
+      .select({ id: sharedFileFolders.id })
+      .from(sharedFileFolders)
+      .where(inArray(sharedFileFolders.id, inside))
+      .for("update");
+    // Held too, so a file moved out keeps its picture and one being saved
+    // is seen.
+    const files = await tx
+      .select({ picture: sharedFiles.thumbnailFileId })
+      .from(sharedFiles)
+      .where(inArray(sharedFiles.folderId, inside))
+      .for("update");
+    // The files and folders inside go with it.
+    await tx
+      .delete(sharedFileFolders)
+      .where(eq(sharedFileFolders.id, folder.id));
+    await removePictures(
+      tx,
+      files.flatMap((f) => f.picture ?? []),
+      actor.memberId,
+    );
+    return { id: folder.id, name: folder.name };
+  },
+  audit: (_input, folder) => ({
+    summary: "Removed a shared files folder",
+    recordType: "shared-file-folder",
+    recordId: folder.id,
+    recordName: folder.name,
   }),
 });

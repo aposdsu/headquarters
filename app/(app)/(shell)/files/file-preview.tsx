@@ -143,7 +143,7 @@ export function FilePreview({
     step(dx < 0 ? "next" : "previous");
   }
 
-  const menu = manage && <FileMenu file={managed(file)} onChoose={onAction} />;
+  const menu = manage && <FileMenu item={managed(file)} onChoose={onAction} />;
   const arrows = (
     <>
       <Tooltip label="Previous">
