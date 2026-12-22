@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { draftKey } from "../../lib/drafts.ts";
 import { expect } from "../support/test";
 import { click, control, isPhone, openMenu } from "./shell-helpers";
 
@@ -9,7 +11,7 @@ import { click, control, isPhone, openMenu } from "./shell-helpers";
 export const WAYS = ["the account menu", "the menu drawer"] as const;
 export type Way = (typeof WAYS)[number];
 
-const signInHeading = (page: Page) =>
+export const signInHeading = (page: Page) =>
   page.getByRole("heading", { name: /^Sign in to / });
 
 /** Every value the browser holds for this site, in both kinds of storage. */
@@ -44,7 +46,7 @@ export async function signOut(page: Page, way: Way, memberName: string) {
   await expect(signInHeading(page)).toBeVisible();
 }
 
-async function expectGone(page: Page, typed: string[]) {
+export async function expectGone(page: Page, typed: string[]) {
   const stored = await storedInBrowser(page);
   for (const text of typed) {
     expect(stored, `"${text}" is still stored in the browser`).not.toContain(
@@ -63,8 +65,37 @@ export async function expectNothingLeft(page: Page, typed: string[]) {
   await page.goBack();
   await expect(signInHeading(page)).toBeVisible();
   await expectGone(page, typed);
+  await expectNotOnScreen(page, typed);
+}
+
+export async function expectNotOnScreen(page: Page, typed: string[]) {
   const shown = await onScreen(page);
   for (const text of typed) {
-    expect(shown, `Back shows "${text}" again`).not.toContain(text);
+    expect(shown, `"${text}" is still on screen`).not.toContain(text);
   }
+}
+
+/**
+ * Puts a draft of each kind in the browser, for screens that have no form that
+ * makes one, and returns the text in them. The page must already be on the app.
+ */
+export async function plantDrafts(page: Page) {
+  const typed = [
+    `Private subject ${randomUUID()}`,
+    `Private answer ${randomUUID()}`,
+  ];
+  await page.evaluate(
+    (drafts) => {
+      for (const [key, value] of drafts) localStorage.setItem(key!, value!);
+    },
+    [
+      [draftKey("group-email-draft", randomUUID()), typed[0]!],
+      [draftKey("task-form-draft", randomUUID(), randomUUID()), typed[1]!],
+    ],
+  );
+  // They really are there before signing out.
+  for (const text of typed) {
+    expect(await storedInBrowser(page)).toContain(text);
+  }
+  return typed;
 }

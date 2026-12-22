@@ -8,7 +8,10 @@ import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
 import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
 import {
   WAYS,
+  expectGone,
+  expectNotOnScreen,
   expectNothingLeft,
+  signInHeading,
   signOut,
   storedInBrowser,
 } from "./sign-out-helpers";
@@ -496,3 +499,29 @@ for (const way of WAYS) {
     await expectNothingLeft(page, typed);
   });
 }
+
+test("Confirm signing out in one tab sends an open New email tab to the sign-in screen, with the unsent email neither stored nor on screen", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  await giveChapterSendingAddress();
+  const sender = await makeSender();
+  const typed = [`Private subject ${t}`, `Private message ${t}`];
+  await startEmail(page, sender);
+  await subjectField(page).fill(typed[0]!);
+  await messageBox(page).fill(typed[1]!);
+  for (const text of typed) {
+    await expect.poll(() => storedInBrowser(page)).toContain(text);
+  }
+
+  const other = await context.newPage();
+  await other.goto("/");
+  await signOut(other, "the account menu", sender.lastName);
+
+  // Nothing is done in the first tab: it has to leave on its own.
+  await expect(signInHeading(page)).toBeVisible();
+  await shot(page, testInfo, "other-tab-signed-out");
+  await expectGone(page, typed);
+  await expectNotOnScreen(page, typed);
+});
