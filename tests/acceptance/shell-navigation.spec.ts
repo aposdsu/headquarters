@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { TREE, bigOf, card, signInAs, world } from "./family-tree-helpers";
 import { holdSetupState } from "./setup-checklist-helpers";
 import {
   SEEDED,
@@ -337,6 +338,98 @@ test("Confirm a collapsed sidebar's first button is Expand sidebar, and choosing
     page.getByRole("button", { name: "Collapse sidebar" }),
   ).toBeVisible();
   expect((await strip.boundingBox())!.width).toBeGreaterThan(200);
+});
+
+/** The window's width without any scrollbar. */
+const clientWidth = (page: Page) =>
+  page.evaluate(() => document.documentElement.clientWidth);
+
+/**
+ * Where the header of a page starts, and how far it ends from the window's
+ * right edge. On a page that uses the full width, the header spans it.
+ */
+async function pageEdges(page: Page) {
+  const title = page.getByRole("main").getByRole("heading", { level: 1 });
+  await expect(title).toBeVisible();
+  const box = (await title.locator("..").boundingBox())!;
+  return {
+    left: box.x,
+    right: (await clientWidth(page)) - (box.x + box.width),
+  };
+}
+
+/** A page that uses the full width. */
+const FULL_WIDTH = "/admin/audit";
+
+test("Confirm a tablet page has 24px between it and the rail, and 24px on its right", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own widths");
+  await signIn(context, SEEDED.admin);
+  for (const width of [768, 1023]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(FULL_WIDTH);
+    const rail = page.getByRole("navigation", { name: "Main pages" });
+    const railBox = (await rail.boundingBox())!;
+    const { left, right } = await pageEdges(page);
+    expect(
+      { left: left - (railBox.x + railBox.width), right },
+      `padding at ${width}px`,
+    ).toEqual({ left: 24, right: 24 });
+    await shot(page, testInfo, `tablet-page-padding-${width}`);
+  }
+});
+
+test("Confirm a phone page has 16px on each side, and a desktop page 16px on its right", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own widths");
+  await signIn(context, SEEDED.admin);
+
+  await page.setViewportSize({ width: 767, height: 900 });
+  await page.goto(FULL_WIDTH);
+  expect(await pageEdges(page)).toEqual({ left: 16, right: 16 });
+  await shot(page, testInfo, "phone-page-padding");
+
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto(FULL_WIDTH);
+  expect((await pageEdges(page)).right).toBe(16);
+  await shot(page, testInfo, "desktop-page-padding");
+});
+
+test("Confirm a tablet's family tree runs from the rail to the window's right edge, with no sideways scrolling", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own widths");
+  const w = await world();
+  const big = await w.person("Big");
+  const little = await w.person("Lil");
+  await bigOf(big, little);
+  await signInAs(page, w);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto(`${TREE}?member=${little.id}`);
+  await expect(card(page, little)).toBeVisible();
+
+  const rail = page.getByRole("navigation", { name: "Main pages" });
+  const railBox = (await rail.boundingBox())!;
+  const tree = page.getByRole("group", { name: "Family tree diagram" });
+  const box = (await tree.boundingBox())!;
+  const width = await clientWidth(page);
+  expect
+    .soft(
+      { left: box.x, right: box.x + box.width },
+      "the tree's left and right edges",
+    )
+    .toEqual({ left: railBox.x + railBox.width, right: width });
+  expect
+    .soft(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      "the page's scroll width",
+    )
+    .toBeLessThanOrEqual(width);
+  await shot(page, testInfo, "tablet-family-tree-edges");
 });
 
 test("Confirm going Back closes the phone's menu drawer and the tablet's More", async ({
