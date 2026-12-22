@@ -8,7 +8,13 @@ import { draftKey } from "../../lib/drafts.ts";
 import { createAccount } from "../../server/accounts.ts";
 import { appName, getChapterSettings } from "../../server/chapter-settings.ts";
 import { getDb } from "../../server/db/index.ts";
-import { blogPosts, members } from "../../server/db/schema.ts";
+import {
+  blogPosts,
+  grants,
+  members,
+  rolePermissions,
+  roles,
+} from "../../server/db/schema.ts";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -61,6 +67,7 @@ import {
   titleLink,
 } from "./blog-helpers";
 import { deleteAccountByOfficer, withSwitches } from "./delete-account-helpers";
+import { THIS_TERM } from "./roster-helpers";
 
 needsDatabase();
 
@@ -3179,4 +3186,35 @@ test.describe("signed out while writing a new post", () => {
       await expectNoneOfTheFirst();
     });
   });
+});
+
+test("Confirm the audit log calls an unpublished post A blog draft and a published one by its title", async ({
+  context,
+  page,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const t = tag();
+  const unread = `Unannounced ${t}`;
+  const live = `Announced ${t}`;
+  await seedPost(publisher, unread, "draft");
+  await seedPost(publisher, live, "published");
+
+  const reader = await makeWriter("Rowan");
+  const [role] = await getDb()
+    .insert(roles)
+    .values({ name: `Audit ${t}` })
+    .returning({ id: roles.id });
+  await getDb()
+    .insert(rolePermissions)
+    .values({ roleId: role!.id, permission: "see-the-audit-log" });
+  await getDb()
+    .insert(grants)
+    .values({ roleId: role!.id, termId: THIS_TERM, memberId: reader.id });
+
+  await signIn(context, reader.email);
+  await page.goto(`/admin/audit?person=${publisher.id}`);
+  await expect(MAIN(page).getByText(live).first()).toBeVisible();
+  await expect(MAIN(page).getByText("A blog draft").first()).toBeVisible();
+  await expect(page.getByText(unread)).toHaveCount(0);
+  await shot(page, testInfo, "audit-log-blog-titles");
 });

@@ -41,7 +41,7 @@ erDiagram
 
 **`blog_post_views`**: which members opened a post, once each. Primary key (`post_id`, `member_id`). Only the author and publishers see the count.
 
-Deleting a member's account deletes their posts that aren't published, their likes and their views. Their published posts and comments stay as "Former member".
+Deleting a member's account deletes their posts that aren't published, and clears changes to a published one that aren't live (its saved versions stay until the daily sweep deletes them). Their published posts and comments stay as "Former member", with the likes and views other people left on them. The member's own likes and views are deleted. The audit log keeps its entries for them.
 
 ### Public files
 

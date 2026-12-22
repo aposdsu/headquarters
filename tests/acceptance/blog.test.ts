@@ -1144,3 +1144,242 @@ describe("the blog switch", () => {
     expect((await w.search(exec, "recap")).total).toBe(0);
   });
 });
+
+describe("titles in the audit log", () => {
+  // Anyone who reads the audit log sees these, so only a title every member can
+  // already read may be in one.
+  const UNNAMED = "A blog draft";
+  // One word of the unread title, also looked for as it would be in an address.
+  const SECRET = "zanzibar";
+  const HIDDEN = "Zanzibar surprise gala";
+  const PUBLIC = "Harbor day recap";
+  const LATER = "2027-02-12T09:00";
+
+  async function logWorld() {
+    const w = await world();
+    const exec = await w.publisher();
+    const jordan = await w.member("Jordan", "Lee");
+    const blogRows = () =>
+      w.rows("select * from audit_log where action like 'blog.%'");
+    /** The record name of the one entry this makes about the post. */
+    const named = async (postId: string, act: () => Promise<unknown>) => {
+      const before = new Set((await blogRows()).map((r) => r.id));
+      await act();
+      const made = (await blogRows()).filter((r) => !before.has(r.id));
+      expect(
+        made.map((r) => r.record_id),
+        "one entry, with the post's id",
+      ).toEqual([postId]);
+      return made[0]!.record_name as string;
+    };
+    /** Every row of the log that has the unread title anywhere in it. */
+    const leaks = async () =>
+      (await w.rows("select * from audit_log")).filter((r) =>
+        JSON.stringify(r).toLowerCase().includes(SECRET),
+      );
+    const act = (who: { id: string }) => {
+      const as = w.as(who);
+      return {
+        start: (id: string, title: string) => w.ok(w.save(who, id, { title })),
+        submit: (id: string, over = {}, at: string | null = null) =>
+          w.ok(w.submit(who, id, over, at)),
+        publish: (id: string, over = {}, at: string | null = null) =>
+          w.ok(w.publish(who, id, over, at)),
+        approve: (postId: string) => w.approve(who, postId),
+        sendBack: (postId: string) =>
+          w.ok(
+            w.actions.sendBackBlogPost(w.db, as, {
+              postId,
+              note: "Add the date.",
+            }),
+          ),
+        unpublish: (postId: string) =>
+          w.ok(w.actions.unpublishBlogPost(w.db, as, { postId })),
+        remove: (postId: string) =>
+          w.ok(w.actions.deleteBlogPost(w.db, as, { postId })),
+        comments: (postId: string, off: boolean) =>
+          w.ok(w.actions.setBlogComments(w.db, as, { postId, off })),
+        /** Restores a version that was saved with this title. */
+        restore: async (postId: string, title: string) => {
+          const [version] = await w.rows(
+            "select id from blog_post_versions where post_id = $1 and fields->>'title' = $2 limit 1",
+            postId,
+            title,
+          );
+          await w.ok(
+            w.actions.restoreBlogVersion(w.db, as, {
+              postId,
+              versionId: version!.id,
+              base: await w.baseOf(postId),
+            }),
+          );
+        },
+      };
+    };
+    return { ...w, exec, jordan, named, leaks, act, blogRows };
+  }
+
+  it("Confirm nothing done to a post that was never published puts its title in the audit log", async () => {
+    const w = await logWorld();
+    const author = w.act(w.jordan);
+    const boss = w.act(w.exec);
+    const id = randomUUID();
+    const unnamed = async (
+      what: string,
+      postId: string,
+      act: () => Promise<unknown>,
+    ) => expect(await w.named(postId, act), what).toBe(UNNAMED);
+
+    await unnamed("starting a draft", id, () => author.start(id, HIDDEN));
+    await w.ok(w.save(w.jordan, id, { title: `${HIDDEN} two` }));
+    await unnamed("restoring a version", id, () => author.restore(id, HIDDEN));
+    await unnamed("turning comments off", id, () => author.comments(id, true));
+    await unnamed("turning comments on", id, () => author.comments(id, false));
+    await unnamed("submitting", id, () => author.submit(id));
+    await unnamed("sending back", id, () => boss.sendBack(id));
+    await unnamed("submitting for later", id, () =>
+      author.submit(id, {}, LATER),
+    );
+    await unnamed("approving for later", id, () => boss.approve(id));
+    expect((await w.post(id)).state).toBe("scheduled");
+    await unnamed("submitting an edit to a scheduled post", id, () =>
+      author.submit(id, { title: `${HIDDEN} three` }, LATER),
+    );
+    await unnamed("approving that edit", id, () => boss.approve(id));
+    await unnamed("deleting a scheduled post", id, () => author.remove(id));
+
+    const own = randomUUID();
+    await unnamed("a publisher starting a draft", own, () =>
+      boss.start(own, HIDDEN),
+    );
+    await unnamed("scheduling", own, () => boss.publish(own, {}, LATER));
+    expect((await w.post(own)).state).toBe("scheduled");
+
+    const draft = randomUUID();
+    await author.start(draft, HIDDEN);
+    await unnamed("deleting a draft", draft, () => author.remove(draft));
+
+    expect(await w.leaks()).toEqual([]);
+  });
+
+  it("Confirm publishing, featuring, liking, commenting on, opening and deleting a published post name its title", async () => {
+    const w = await logWorld();
+    const boss = w.act(w.exec);
+    const named = async (
+      what: string,
+      postId: string,
+      act: () => Promise<unknown>,
+    ) => expect(await w.named(postId, act), what).toBe(PUBLIC);
+
+    const approved = randomUUID();
+    await w.act(w.jordan).start(approved, PUBLIC);
+    await w.act(w.jordan).submit(approved);
+    await named("approving to publish now", approved, () =>
+      boss.approve(approved),
+    );
+
+    const id = randomUUID();
+    await boss.start(id, PUBLIC);
+    await named("publishing", id, () => boss.publish(id));
+    const reader = w.as(w.jordan);
+    await named("featuring", id, () =>
+      w.ok(
+        w.actions.featureBlogPost(w.db, w.as(w.exec), {
+          postId: id,
+          featured: true,
+        }),
+      ),
+    );
+    await named("liking", id, () =>
+      w.ok(w.actions.likeBlogPost(w.db, reader, { postId: id, liked: true })),
+    );
+    await named("commenting", id, () => w.comment(w.jordan, id, "Great day."));
+    await named("opening", id, () =>
+      w.ok(w.actions.viewBlogPost(w.db, reader, { postId: id })),
+    );
+    await named("deleting", id, () => boss.remove(id));
+  });
+
+  it("Confirm a published post with a new title waiting is named by the title members see until the new one is approved", async () => {
+    const w = await logWorld();
+    const author = w.act(w.jordan);
+    const boss = w.act(w.exec);
+    const id = randomUUID();
+    await author.start(id, PUBLIC);
+    await author.submit(id);
+    await boss.approve(id);
+    const stillPublic = async (what: string, act: () => Promise<unknown>) =>
+      expect(await w.named(id, act), what).toBe(PUBLIC);
+
+    await stillPublic("submitting the edit", () =>
+      author.submit(id, { title: HIDDEN }),
+    );
+    await stillPublic("sending it back", () => boss.sendBack(id));
+    await stillPublic("restoring the old version", () =>
+      author.restore(id, PUBLIC),
+    );
+    await stillPublic("restoring the new version", () =>
+      author.restore(id, HIDDEN),
+    );
+    await stillPublic("turning comments off", () => author.comments(id, true));
+    await stillPublic("submitting it again", () =>
+      author.submit(id, { title: HIDDEN }),
+    );
+    expect(await w.leaks()).toEqual([]);
+
+    expect(await w.named(id, () => boss.approve(id)), "approving it").toBe(
+      HIDDEN,
+    );
+  });
+
+  it("Confirm unpublishing names the title that was public until then, and the draft's later title isn't logged", async () => {
+    const w = await logWorld();
+    const author = w.act(w.jordan);
+    const boss = w.act(w.exec);
+    const id = randomUUID();
+    await author.start(id, PUBLIC);
+    await author.submit(id);
+    await boss.approve(id);
+    await author.submit(id, { title: HIDDEN });
+
+    expect(await w.named(id, () => boss.unpublish(id))).toBe(PUBLIC);
+    const logged = (await w.blogRows()).length;
+    await w.ok(w.save(w.jordan, id, { title: `${HIDDEN} rewritten` }));
+    expect((await w.blogRows()).length, "a save isn't logged").toBe(logged);
+    expect(await w.named(id, () => author.comments(id, true))).toBe(UNNAMED);
+    expect(await w.leaks()).toEqual([]);
+  });
+});
+
+describe("former members' likes and opens", () => {
+  it("Confirm deleting an account keeps the likes and opens on published posts, the member's own included", async () => {
+    const w = await world();
+    const exec = await w.publisher();
+    const jordan = await w.member("Jordan", "Lee");
+    const theirs = await w.published(exec, { title: "By the publisher" });
+    const own = await w.draft(jordan, { title: "By Jordan" });
+    await w.ok(w.submit(jordan, own));
+    await w.approve(exec, own);
+    for (const [who, postId] of [
+      [jordan, theirs],
+      [exec, own],
+    ] as const) {
+      const as = w.as(who);
+      await w.ok(w.actions.likeBlogPost(w.db, as, { postId, liked: true }));
+      await w.ok(w.actions.viewBlogPost(w.db, as, { postId }));
+    }
+    const kept = async () => ({
+      likes: (
+        await w.rows(
+          "select post_id, member_id from blog_likes order by post_id",
+        )
+      ).length,
+      opens: (await w.rows("select post_id from blog_post_views")).length,
+    });
+    const before = await kept();
+    expect(before).toEqual({ likes: 2, opens: 2 });
+
+    await w.deleteAccount(jordan);
+    expect(await kept()).toEqual(before);
+  });
+});
