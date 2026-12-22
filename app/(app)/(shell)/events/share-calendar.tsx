@@ -61,7 +61,9 @@ export function ShareCalendar({
   async function load() {
     setSharing("loading");
     try {
-      const result = await within15s(readSharing({ calendarId: calendar.id }));
+      const result = await within15s(readSharing({ calendarId: calendar.id }), {
+        read: true,
+      });
       setSharing(result.ok ? result.data : "failed");
     } catch {
       setSharing("failed");
