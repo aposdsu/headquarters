@@ -97,13 +97,21 @@ window.U = (function () {
     if (p.status === 'count') return '<div class="row" style="display:block">' + top + '<div class="prog-bot" style="margin-top:4px"><span>' + esc(p.done) + '</span></div>' + past + '</div>';
     var bad = p.status === 'behind' || p.status === 'cant';
     // The member's own progress also shows what they've signed up for (Kingsley, 2026-12-08): a hatched segment after the
-    // done part, and "9h 30m of 15h done · 6h signed up" with what's left to sign up for on the right. p.signed: its width in %.
+    // done part, and "9h 30m of 15h done · 6h signed up" with what's left to sign up for on the right. p.signed: its width in %, what's waiting to be counted included.
     var sg = p.signed != null && p.status !== 'met' && p.status !== 'count';
     var seg = sg && p.signed > 0 ? '<s class="pb-s" style="width:' + Math.min(p.signed, 100 - p.pct) + '%"></s>' : '';
-    var left = p.zeroTxt != null ? esc(p.done) + (p.zeroTxt ? ' <span class="muted">· ' + esc(p.zeroTxt) + '</span>' : '') : sg ? esc(p.done) + (/attended$/.test(p.done) ? '' : ' done') + (p.signedTxt ? ' <span class="muted">· ' + esc(p.signedTxt) + ' signed up</span>' : '') : esc(p.done);
+    // An event that has ended and isn't closed yet stays in the segment, as "3h waiting to be counted" (p.waitTxt).
+    var also = [p.waitTxt ? p.waitTxt + ' waiting to be counted' : '', p.signedTxt ? p.signedTxt + ' signed up' : ''].filter(Boolean);
+    // Each part keeps its "·" at its end, so a line that wraps never starts with one.
+    var parts = [esc(p.done) + (sg && p.zeroTxt == null && !/attended$/.test(p.done) ? ' done' : '')].concat((p.zeroTxt != null ? [p.zeroTxt] : sg ? also : []).concat(p.excused || []).filter(Boolean).map(function (t) { return '<span class="muted">' + esc(t) + '</span>'; }));
+    var left = parts.map(function (t, i) { return '<span class="pb-pt">' + t + (i < parts.length - 1 ? '<span class="muted">&nbsp;·</span>' : '') + '</span>'; }).join(' ');
+    // What's left to sign up for is the way out of Behind: it opens the events that count. Behind with enough signed up: Your sign-ups.
+    var to = !(sg && p.more) ? '' : /to sign up for$/.test(p.more) ? 'events:' + p.name : bad ? 'events:your-sign-ups' : '';
+    var need = esc(sg && p.more ? p.more : p.need);
+    if (to) need = '<a href="#" data-go="' + esc(to) + '" aria-label="' + esc(p.more + ', ' + p.name) + '">' + need + '</a>';
     return '<div class="row' + (p.counts ? ' prog-row-c' : '') + '" style="display:block">' + top +
-      '<div class="pbar' + (bad ? ' behind' : '') + (seg ? ' has-s' : '') + '" role="progressbar" aria-valuenow="' + p.pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="' + esc(p.name + ', ' + p.aria + (sg && p.signedTxt ? ', ' + p.signedTxt + ' signed up' : '')) + '"><i style="width:' + p.pct + '%"></i>' + seg + '</div>' +
-      '<div class="prog-bot"><span>' + left + (p.excused ? ' <span class="muted">· ' + esc(p.excused) + '</span>' : '') + '</span><span class="need' + (bad ? ' bad' : '') + '">' + esc(sg && p.more ? p.more : p.need) + '</span></div>' + past +
+      '<div class="pbar' + (bad ? ' behind' : '') + (seg ? ' has-s' : '') + '" role="progressbar" aria-valuenow="' + p.pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="' + esc(p.name + ', ' + p.aria + (sg ? also.map(function (t) { return ', ' + t; }).join('') : '')) + '"><i style="width:' + p.pct + '%"></i>' + seg + '</div>' +
+      '<div class="prog-bot"><span>' + left + '</span><span class="need' + (bad ? ' bad' : '') + '">' + need + '</span></div>' + past +
       (p.counts ? '<div class="prog-counts">' + p.counts + '</div>' : '') + '</div>';
   }
   function meterRow(mt, loading) {

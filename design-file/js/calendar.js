@@ -91,13 +91,14 @@
       var e = mix(e0, over[key(e0)]);
       if (st.gShow === false) e.clash = false;
       e._inG = inGoogle(e, st);
+      if (st.gives && !gives(e, st.gives)) return;
       if (st.show === 'signed' && !mine(e)) return;
       if (st.show === 'fits' && !fits(e, st)) return;
       out.push(e);
     });
     // st.sug: a suggested event waiting for approval (Kingsley, 2026-12-09), which only its suggester and approvers see: dashed.
     if (st.sug && d === 26 && hid.indexOf('Fellowship') < 0 && (!st.show || st.show === 'all')) out.push({ d: 26, s: 19, e: 21.5, k: 'p', t: 'Movie night on the lawn', cal: 'Fellowship', id: 'sug1', place: 'Centennial Lawn' });
-    if (st.gShow !== false) D.googleEvents.forEach(function (g) {
+    if (st.gShow !== false && !st.gives) D.googleEvents.forEach(function (g) {
       if (g.days.indexOf(d) < 0 || hid.indexOf(g.cal) >= 0 || g.copyOf) return;
       out.push({ d: d, s: g.s || 0, e: g.e || 24, allDay: g.allDay, k: 'g', t: g.t, cal: g.cal });
     });
@@ -112,6 +113,9 @@
   function hqCals(st) { return D.calendars.filter(function (c) { return canSee(c, st); }); }
   function subCals(st) { return st.noSub || !D.calEvents.length ? [] : (D.subCals || []).filter(function (c) { return canSee(c, st); }); }
   function fits(e, st) { return e.k !== 'p' && e.k !== 'x' && st.gc !== false && e.d >= TODAY && !mine(e) && !e.full && !e.cancelled && !e.clash; }
+  // One requirement's events (st.gives: its name), what "6 more to sign up for" on a progress row opens: events from today on that give
+  // its credit and that the member can still sign up for.
+  function gives(e, req) { return e.k === 'c' && e.d >= TODAY && !mine(e) && !e.cancelled && !evOf(e).locked && (evOf(e).credit || []).some(function (c) { return c.replace(/ [\d.]+[hm]?( \d+m)?$/, '') === req; }); }
   function kindLabel(e) {
     if (e.k === 'g') return 'Your Google Calendar: ';
     if (e.k === 'p') return 'Suggested, waiting for approval: ';
@@ -290,12 +294,12 @@
   function last() { var m = LAST; D.calEvents.forEach(function (e) { if (e.d > m) m = e.d; }); return m; }
   // Show's counters: upcoming sign-ups, and upcoming events that fit. Neither depends on the period or the calendars shown.
   function counts(st) {
-    var c = { signed: 0, fits: 0 }, all = mix(st, { show: 'all', hidden: [] });
+    var c = { signed: 0, fits: 0 }, all = mix(st, { show: 'all', hidden: [], gives: null });
     for (var d = TODAY, L = last(); d <= L; d++) entries(d, all).forEach(function (e) { if (e.k === 'g') return; if (mine(e)) c.signed++; else if (fits(e, all)) c.fits++; });
     return c;
   }
   function upcoming(st, test, n) {
-    var out = [], all = mix(st, { show: 'all', hidden: [] }); // whichever calendars are hidden, as the counters
+    var out = [], all = mix(st, { show: 'all', hidden: [], gives: null }); // whichever calendars are hidden, as the counters
     for (var d = TODAY, L = last(); d <= L && out.length < n; d++) entries(d, all).forEach(function (e) { if (e.k !== 'g' && test(e, all) && out.length < n) out.push(e); });
     return out;
   }
@@ -321,6 +325,7 @@
     for (var d = from; d <= per.to; d++) if (entries(d, st).length) days.push(d);
     var earlier = trimmed ? '<div class="ev-earlier">' + U.btn('Show earlier days', { v: 'invisible', size: sz, act: 'calearly' }) + '</div>' : '';
     var why = st.show === 'fits' && days.length ? '<p class="cal-note ev-why">' + WHY + '</p>' : '';
+    if (!days.length && st.gives) return U.box({ body: U.empty({ icon: 'calendar', title: 'No events to sign up for give ' + st.gives + ' credit right now.', text: { Service: 'An officer can also add credit for service outside the chapter, up to 5h this term.', Leadership: 'An officer can also add credit for leadership outside the chapter, up to 1 this term.' }[st.gives], btn: U.btn('Show all events', { go: 'events', size: sz }) }) });
     if (!days.length) {
       var se = showEmpty(st, per);
       return earlier + U.box({ body: U.empty({ icon: 'calendar', title: se || (hidden ? 'No events in the calendars you’re showing.' : 'No events in ' + per.name + '.'), btn: se ? U.btn('Show all events', { act: 'calshow:all', size: sz }) : hidden ? U.btn('Show all calendars', { act: 'calshowall', size: sz }) : '' }) });
@@ -360,6 +365,7 @@
   // A Show other than All events also shows as a filter chip under the toolbar (Components › Filter panel › Filter chips); its x goes back to All events.
   var SHOW_T = { signed: 'Your sign-ups', fits: 'Fits your free time' };
   function showChip(st) {
+    if (st.gives) return '<div class="chips ev-chips"><button type="button" class="chip" data-go="events" aria-label="Remove filter: gives credit for ' + esc(st.gives) + '">Gives credit for <b>' + esc(st.gives) + '</b>' + I('x', 16) + '</button></div>';
     if (!SHOW_T[st.show]) return '';
     return '<div class="chips ev-chips"><button type="button" class="chip" data-act="calshow:all" aria-label="Remove filter: ' + SHOW_T[st.show] + '"><b>' + SHOW_T[st.show] + '</b>' + I('x', 16) + '</button></div>';
   }
@@ -397,6 +403,7 @@
   // Previous, the period, Next, then Today, "View and filter" and New event. Day view adds the week strip under it; a Show other
   // than All events adds its filter chip. The view, Show (Your sign-ups, Fits your free time) and the calendars are in the sheet.
   function headPhone(ctx, st, per) {
+    if (st.gives) return '<div class="ev-head lines ev-h2l ev-hp"><h1 class="sr-only">Events</h1><div class="ev-per ev-per1"><h2 class="ev-period">' + esc(per.title) + '</h2></div>' + showChip(st) + '</div>';
     var acts = filterBtn(ctx, st) + (canCreate(ctx) ? U.btn('', { v: 'icon', icon: 'plus', aria: 'New event', act: 'ev:new', size: 'lg' }) : '');
     return '<div class="ev-head lines ev-h2l ev-hp"><h1 class="sr-only">Events</h1><div class="ev-per ev-per1">' + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous', act: 'calprev', size: 'lg' }) +
       '<h2 class="ev-period">' + esc(per.title) + '</h2>' + U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next', act: 'calnext', size: 'lg' }) + '<span class="grow"></span>' +
@@ -423,6 +430,7 @@
     var left = U.btn('Today', { size: sz, act: 'caltoday' }) + U.btn('', { v: 'icon', icon: 'chevron-left', aria: 'Previous', act: 'calprev', size: sz }) +
       U.btn('', { v: 'icon', icon: 'chevron-right', aria: 'Next', act: 'calnext', size: sz }) + '<h2 class="t-section ev-period">' + esc(per.title) + '</h2>';
     var right = (st.noMonth ? '' : segs(ctx, st)) + filterBtn(ctx, st);
+    if (st.gives) { left = '<h2 class="t-section ev-period" style="margin-left:0">' + esc(per.title) + '</h2>'; right = ''; } // every one from today on: nothing to page through or switch
     return { ph: ph, bar: '<div class="ev-bar lines"><div class="ev-bar-row"><div class="ev-bar-l">' + left + '</div><div class="ev-bar-r">' + right + '</div></div>' + showChip(st) + '</div>' };
   }
 
@@ -558,9 +566,10 @@
     st.sel = st.sel == null ? st.date : +st.sel;
     st.show = st.show || 'all';
     st.gShow = st.gc !== false && !st.gfail && !st.gend;
+    if (st.gives) { st.view = 'list'; st.date = TODAY; st.show = 'all'; st.hidden = []; st.early = false; }
     // Desktop with Your lists beside the view fills the height in List too, so the column can split it (List then scrolls inside its area).
     var side = ctx.size === 'desktop' && !st.sumHidden && !st.failed;
-    var per = period(st.view, st.date), fill = !st.failed && (['day', '3day', 'week', 'month'].indexOf(st.view) >= 0 || side);
+    var per = st.gives ? { from: TODAY, to: num(2027, 4, 14), title: 'Today to May 14', name: 'Spring 2027' } : period(st.view, st.date), fill = !st.failed && (['day', '3day', 'week', 'month'].indexOf(st.view) >= 0 || side);
     var hb = big(ctx) ? headBig(ctx, st, per) : null, head = hb ? hb.bar : headPhone(ctx, st, per);
     // Lines under the header: hidden calendars, nothing in the period, the timezone, Google's flashes.
     var hiddenN = (st.hidden || []).length, total = hqCals(st).length + subCals(st).length + D.googleCals.length, notes = '';

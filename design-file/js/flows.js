@@ -204,8 +204,8 @@
       lanes: [
         { label: 'The usual way', steps: [
           st('notifications', {}, 'Notifications', 'A falling-behind notice lands here, by push and by email too if they chose it.', 'Taps the notice', 'behind on Chapter meetings', M),
-          st('flow-meeting-open', { of: 'home' }, 'My progress', 'Behind on Chapter meetings in red, with what’s needed.', 'Taps <b>Events</b>', 'Events', M),
-          st('flow-meeting-open', { of: 'events' }, 'Events', 'Chapter meetings come first, because they’re behind on them.', 'Taps the next chapter meeting', 'Chapter meeting', M),
+          st('flow-meeting-open', { of: 'home' }, 'My progress', 'Behind on Chapter meetings in red, with how many more to sign up for.', 'Taps <b>6 more to sign up for</b>', '6 more to sign up for', M),
+          st('flow-meeting-open', { of: 'events', gives: 'Chapter meetings', over: { '21:Chaptermeeting': { k: 'c' } } }, 'Events', 'Only the events that give Chapter meetings credit and still take sign-ups.', 'Taps the next chapter meeting', 'Chapter meeting', M),
           st('event', { id: 'e4', my: 'none' }, 'Sign up', 'Each meeting attended counts toward Chapter meetings.', null, 'Sign up', M)] },
         { label: 'Owes nothing this term (alumni, usually)', steps: [st('home', { owesNothing: true }, 'Home', '“You don’t owe any requirements this term.”', null, null, M)] },
         { label: 'An officer checks who’s behind', steps: [

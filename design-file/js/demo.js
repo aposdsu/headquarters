@@ -94,7 +94,7 @@ window.DEMO = (function () {
     if (S.role === 'sysadmin' && r === 'system') st = { member: false };
     switch (r) {
       case 'home': st = evMerge({ order: S.hc.order, hidden: S.hc.hidden, hcMenu: S.hc.menu, picked: S.hc.picked, overlay: ov === 'customize' ? 'customize' : null }, S.rs.home); break; // + My progress's sort (S.rs.home.psort, pmenu)
-      case 'events': st = { view: S.cal.view, show: S.cal.show, early: S.cal.early, sumHidden: S.cal.sumHidden, date: S.cal.date, sel: S.cal.sel, hidden: S.cal.hidden, over: S.cal.over, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' || ov === 'calmine' || ov === 'calfits' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto, sug: S.cal.sug }; break;
+      case 'events': st = { view: S.cal.view, show: S.cal.show, early: S.cal.early, sumHidden: S.cal.sumHidden, date: S.cal.date, sel: S.cal.sel, hidden: S.cal.hidden, over: S.cal.over, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' || ov === 'calmine' || ov === 'calfits' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto, sug: S.cal.sug, gives: p.id || null }; break;
       case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' || ov === 'addcal' ? ov : ov && ov.indexOf('ev-') === 0 ? ov.slice(3) : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? 'none' : S.gcAuto ? 'auto' : 'manual', gAdded: !!(S.gAdded && S.gAdded[p.id]) }; evMerge(st, S.rs['ev-' + p.id]);
         var evd = D.events.filter(function (x) { return x.id === p.id; })[0]; if (evd && evd.cancelled) st.cancelled = true; // an event's own state (test data: Edge cases)
         break;
@@ -268,6 +268,7 @@ window.DEMO = (function () {
     if (r === 'bug') { S.overlay = 'bug'; S.rs.bug = S.rs.bug || {}; render(true); return; } // Report a bug opens over the page
     // The Calendar is part of Events now: old calendar links open Events, calview:<view> in that view.
     if (r === 'calview') { S.cal.view = id; S.cal.pop = S.cal.dayPop = null; r = 'events'; id = null; }
+    if (r === 'events' && id === 'your-sign-ups') { S.cal.show = 'signed'; S.cal.view = 'list'; id = null; } // a progress row's "Signed up for enough", while behind
     if (r === 'calendar') { if (!S.cal.view || S.cal.view === 'list') S.cal.view = 'month'; r = 'events'; }
     // The jump list's Edit event (and its address): the event form, filled in.
     if (r === 'ev' && id === 'edit-form') { S.rs['event-form'] = { mode: 'edit' }; if (window.EVENTS && window.EVENTS.resetForm) window.EVENTS.resetForm(); r = 'event-form'; id = null; }
@@ -684,7 +685,7 @@ window.DEMO = (function () {
         S.cal.date = window.CAL.step(cv, S.cal.date, k === 'calnext' ? 1 : -1); if (cv === 'month') S.cal.sel = window.CAL.selFor(S.cal.date);
         S.cal.early = false; S.cal.pop = S.cal.dayPop = null; break;
       }
-      case 'calshow': S.cal.show = v; S.cal.pop = S.cal.dayPop = null; break;
+      case 'calshow': S.cal.show = v; S.params = {}; S.cal.pop = S.cal.dayPop = null; break;
       case 'calearly': S.cal.early = true; break;
       case 'calsum': S.cal.sumHidden = !S.cal.sumHidden; break;
       case 'caltoday': S.cal.early = false; S.cal.date = window.CAL.TODAY; S.cal.sel = window.CAL.TODAY; S.cal.pop = S.cal.dayPop = null; break;
@@ -692,7 +693,7 @@ window.DEMO = (function () {
       case 'calcals': S.overlay = 'cals'; break;
       // Your sign-ups and Fits your free time (tablets): the button opens its list, again closes it; its Show on calendar chooses that Show and closes it.
       case 'callist': S.overlay = S.overlay === 'cal' + v ? null : 'cal' + v; break;
-      case 'callistshow': S.cal.show = v; S.cal.pop = S.cal.dayPop = null; S.overlay = null; break;
+      case 'callistshow': S.cal.show = v; S.params = {}; S.cal.pop = S.cal.dayPop = null; S.overlay = null; break;
       case 'caltoggle': var hi = S.cal.hidden.indexOf(v); if (hi >= 0) S.cal.hidden.splice(hi, 1); else S.cal.hidden.push(v); break;
       case 'calshowall': S.cal.hidden = []; break;
       case 'calclear': S.cal.hidden = []; S.cal.show = 'all'; break; // the filter panel's Clear all

@@ -298,6 +298,10 @@
 .app-ui .prog-bot { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 12px; font-size: var(--fs-small); line-height: var(--lh-small); font-variant-numeric: tabular-nums; }
 .app-ui .prog-bot .need { color: var(--fg-muted); text-align: right; white-space: nowrap; margin-left: auto; } /* Progress row: too long for one line, the need moves to its own line whole */
 .app-ui .prog-bot .need.bad { color: var(--danger-fg); font-weight: 600; }
+.app-ui .prog-bot .need a { position: relative; }
+.app-ui .prog-bot .need.bad a { color: inherit; text-decoration: underline; }
+:where(.app-ui.sz-phone, .app-ui.sz-tablet) .prog-bot .need a::after { content: ""; position: absolute; inset: -13px 0; } /* a 44px tap area */
+.app-ui .prog-bot .pb-pt { display: inline-block; } /* a long left part breaks after a "·", never inside a part */
 .app-ui .prog-past { display: flex; flex-wrap: wrap; column-gap: 12px; overflow: hidden; /* a wrapped "All time" starts its own line, its dot clipped */ font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); font-variant-numeric: tabular-nums; margin-top: 4px; }
 .app-ui .prog-past span { white-space: nowrap; position: relative; }
 .app-ui .prog-past span + span::before { content: "·"; position: absolute; left: -8px; }
@@ -1992,6 +1996,7 @@
 .app-ui.sz-phone .tbl.rq-prog .sticky-col .who { align-items: flex-start; }
 .app-ui .rq-ty { margin: 2px 0 0 32px; }
 /* Required amounts: the two boxes side by side on desktop; the phone's Adjust a member row */
+.app-ui .rq-tg > .box + .box { margin-top: 0; } /* side by side: both start level */
 .app-ui .rq-tg { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
 .app-ui .rq-adjrow { padding: var(--row-py) 16px; border-top: 1px solid var(--border-muted); }
 /* The Adjusted marker sits on the top line now, mid-screen on a phone, so its popover centres on the button and stays inside the page */
@@ -2217,6 +2222,7 @@
 .app-ui .sumcols > .sum-side { display: flex; flex-direction: column; gap: 16px; }
 .app-ui.sz-tablet .sumcols, .app-ui.sz-phone .sumcols { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .app-ui.sz-tablet .sumcols > .sum-side { order: -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.app-ui.sz-tablet .sumcols > .sum-side > .box:only-child { grid-column: 1 / -1; }
 .app-ui.sz-phone .sumcols > .sum-side { order: -1; }
 .app-ui .sum-fig { font-size: var(--fs-title); line-height: var(--lh-title); font-weight: 600; font-variant-numeric: tabular-nums; }
 .app-ui .sum-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 16px; font-variant-numeric: tabular-nums; }

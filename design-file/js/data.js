@@ -84,9 +84,10 @@ window.DATA = (function () {
 
     // The signed-in member's progress. Statuses follow DESIGN.md's Progress row table.
     progress: [
-      // signed: the signed-up segment's width in %; signedTxt and more: the member's own view (Kingsley, 2026-12-08).
-      { name: 'Service', status: 'pace', pct: 63, all: '61h', done: '9h 30m of 15h', need: '6h 34m needed by now', aria: '63%, on pace', signed: 37, signedTxt: '6h', more: '34m more to sign up for', still: 334 },
-      { name: 'Fellowship', status: 'pace', pct: 50, all: '22', done: '3 of 6 events', need: '3 needed by now', aria: '50%, on pace', signed: 17, signedTxt: '1', more: '2 more to sign up for', still: 2 },
+      // signed: the signed-up segment's width in %, what's waiting to be counted included; waitTxt (Blood drive volunteers has ended and
+      // isn't closed), signedTxt and more: the member's own view (Kingsley, 2026-12-08). more: the term's amount less all three.
+      { name: 'Service', status: 'pace', pct: 63, all: '61h', done: '9h 30m of 15h', need: '6h 34m needed by now', aria: '63%, on pace', signed: 33, waitTxt: '3h', signedTxt: '2h', more: '30m more to sign up for', still: 30 },
+      { name: 'Fellowship', status: 'pace', pct: 50, all: '22', done: '3 of 6 events', need: '3 needed by now', aria: '50%, on pace', signed: 17, waitTxt: '1', signedTxt: '', more: '2 more to sign up for', still: 2 },
       { name: 'Leadership', status: 'pace', pct: 50, all: '6', done: '1 of 2 events', need: '1 needed by now', aria: '50%, on pace', signed: 50, signedTxt: '1', more: 'Signed up for enough', still: 0 },
       { name: 'Chapter meetings', status: 'behind', pct: 22, all: '41 of 48', done: '2 of 12 attended', need: 'Needs 7 of the 8 left', aria: '22%, behind, needs 7 of the 8 left', signed: 11, signedTxt: '1', more: '6 more to sign up for', still: 6 }
     ],

@@ -298,7 +298,8 @@
     if (!o) return '';
     // Rename: the name in a dialog (sheet on phones), as renaming a file. Holders, grants and history keep the position.
     if (o === 'rename') return SCR.modal(ctx, { title: 'Rename position', body: U.field({ label: 'Name', inp: { value: 'Treasurer', state: 'focus' } }) + '<p class="t-small muted" style="margin-top:8px">Its holders, grants and history stay with it.</p>', foot: foot(ctx, function (sz) { return U.btn('Save', { v: 'primary', size: sz, act: 'toast:Renamed.' }); }), stack: true });
-    if (o === 'remove-holder') return confirm(ctx, 'Remove Maya Chen from Treasurer?', 'They lose what Treasurer gives them now. Past records keep that they held it in ' + TERM + '.', '', function (sz) { return U.btn('Remove', { v: 'danger', size: sz, act: 'toast:Removed Maya Chen from Treasurer.' }); });
+    if (o === 'remove-next') return confirm(ctx, 'Remove Grace Liu from Treasurer?', 'They won’t hold Treasurer in Fall 2027. Nothing changes this term.', '', function (sz) { return U.btn('Remove', { v: 'danger', size: sz, act: 'toast:Removed Grace Liu from Treasurer.' }); });
+    if (o === 'remove-holder') return confirm(ctx, 'Remove Maya Chen from Treasurer?', 'They lose what Treasurer gives them now, and their profile no longer shows they held it in ' + TERM + '.', '', function (sz) { return U.btn('Remove', { v: 'danger', size: sz, act: 'toast:Removed Maya Chen from Treasurer.' }); });
     if (o === 'delete') return confirm(ctx, 'Delete Treasurer?', 'Its holders lose what Treasurer gives them now, and its grants and overrides go. Past terms’ records keep the position.',
       U.box({ body: U.row({ title: '2 holders', meta: 'Maya Chen, Ethan Nguyen' }) + U.row({ title: '2 grants', meta: 'Treasurer money, Event organiser' }) + U.row({ title: '1 override', meta: 'Close events, taken away' }) }),
       function (sz) { return U.btn('Delete position', { v: 'danger', size: sz, act: 'toast:Deleted Treasurer.' }); });

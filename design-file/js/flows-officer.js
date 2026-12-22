@@ -31,7 +31,7 @@
           st('requirements', {}, 'Manage requirements', null, 'Opens <b>Service</b>', 'Service', W({ hitN: 2 })),
           st('req', {}, 'Service', null, 'Taps <b>Edit</b>', 'Edit', D),
           st('req-form-edit', {}, 'Edit Service', 'Active goes from 15h to 18h.', 'Taps <b>Save changes</b>', 'Save changes', W({ id: 'fe', full: true })),
-          st('req-form-edit', { overlay: 'targets', changed: true }, 'Save new required amounts?', 'Says how many members it changes.', 'Taps <b>Show the 34 members</b>', 'Show the 34 members', D),
+          st('req-form-edit', { overlay: 'targets', changed: true }, 'Save new required amounts?', 'Says how many members it changes.', 'Taps <b>Show the 62 members</b>', 'Show the 62 members', D),
           st('req-form-edit', { overlay: 'targets', changed: true, who: true }, 'Showing who', 'The names, in the same box.', 'Taps <b>Save new amounts</b>', 'Save new amounts', D),
           st('req', { tab: 'targets', toast: T('Saved.') }, 'Required amounts', '“Saved.” The new amounts show by account type.', null, null, D)] },
         { label: 'Deleting it', from: 'fe', act: 'Taps <b>Delete requirement…</b>', steps: [
