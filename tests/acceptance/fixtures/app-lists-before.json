@@ -81,6 +81,12 @@
       "paths": ["/files"]
     },
     {
+      "name": "minutes",
+      "label": "Meeting minutes",
+      "covers": "Linking a Google Doc as an event's minutes, on the event's page",
+      "paths": []
+    },
+    {
       "name": "notifications",
       "label": "Notifications",
       "covers": "The bell, the Notifications page, and the notifications HQ sends",
