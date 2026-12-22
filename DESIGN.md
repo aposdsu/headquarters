@@ -4035,7 +4035,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **New:** opening a conversation with unread messages puts an `accent-emphasis` line with "New" above the first, and scrolls to it.
 - **A message that arrives while you're scrolled up** doesn't move your place: a pill "1 new message" (`arrow-down`) floats above the box and scrolls to it.
 - **Read** means on screen: HQ marks messages read only while the conversation is open, the page is visible and its window has focus, as on the notifications page.
-- **Seen** shows after the time under your last message only: "11:20 AM · Seen", or "Seen by 3" in a group (tapping it lists their names).
+- **Seen** shows after the time under your last message only: "11:20 AM · Seen", or "Seen by 3" in a group, a button that lists their names under it.
 - **Typing:** a small `fg-muted` line above the box: "Jordan is typing…", "Grace and Ethan are typing…", "3 people are typing…". It has a line of its own, so nothing jumps, and it goes about 12 seconds after they stop. No moving dots.
 - **Older messages** load 50 at a time on scrolling up. At the very start: "Messages older than 12 months are deleted."
 - **A new conversation,** before the first message: their 48px avatar and name, and "Only the two of you can read this. Messages are deleted after 12 months." A group: "Only the people in this group can read it. Messages are deleted after 12 months."
@@ -4053,7 +4053,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 
 **A message's options**
 - Tapping a message opens its options under it; tapping again closes them. With a mouse or keyboard, a 28px "…" button ("Message options") also shows beside it on hover or focus.
-- **Six reactions** in a row of 44px buttons: 👍 Thumbs up, ❤️ Heart, 😂 Laughing, 🎉 Celebrate, 😮 Surprised, 😢 Sad. They're what the member sends, so they're the one place an emoji is content. One each: choosing another replaces it, and choosing the same one takes it back.
+- **Six reactions** in a row of 44px buttons (32px on desktop): 👍 Thumbs up, ❤️ Heart, 😂 Laughing, 🎉 Celebrate, 😮 Surprised, 😢 Sad. They're what the member sends, so they're the one place an emoji is content. One each: choosing another replaces it, and choosing the same one takes it back.
 - **Reactions show** as 24px pills under the message, each with its count; yours has an `accent-emphasis` border and `accent-muted` fill. Hover, focus or the open options say who.
 - **Then,** on one line: the time, Edit (yours, for 5 minutes), Copy, and Delete (yours) or Report (someone else's).
 - **Editing** happens in the box: "Editing your message" with "Cancel" above it, and a `check` button to save. The message then says "Edited" after its time. If the 5 minutes run out first, the text stays in the box and the line reads "It's been more than 5 minutes, so that message can't be changed. You can send this as a new one."
@@ -4066,6 +4066,10 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **One person:** "Next" opens the conversation. Nothing is sent, and they see nothing, until the first message.
 - **Two or more:** a "Group name" field appears (optional, up to 60 characters; its placeholder is the first names it would show), and the button is "Start group". The others see the group once someone writes in it.
 - **Errors,** under the chips: "Maya Chen can't be added to this group." (whatever the reason, so it never says who blocked whom), "You blocked Maya Chen. Unblock them to add them.", "A group can have 20 people, you included."
+- **One person who can't be messaged,** under the chip: "Maya Chen can't get messages right now.", whatever the reason. Someone you blocked: "You blocked Maya Chen. Unblock them to message them."
+- **More than 20 new conversations in an hour:** "You've started a lot of conversations. Wait an hour and try again."
+- **While sending is turned off for you,** the dialog holds only "Sending messages is turned off for you. Talk to the executive board if you have questions." and "Close".
+- **The "Message" button on a profile** always opens the conversation. If they can't be messaged, the same lines take the box's place there. Trying again would change nothing, so none of these offers it.
 - Nobody matches: "No members match "{search}"." Failed: the toast "Couldn't start the conversation. Try again."
 
 **Group details** (a dialog; a sheet on phones)
@@ -4097,6 +4101,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Turn off sending** (danger outline): "Turn off sending for Ryan Cooper?", "Ryan can't write messages, react or start conversations until someone turns it back on. Ryan sees that sending is off and is asked to talk to the executive board.", "Ryan can still read messages and use the rest of HQ." Afterwards the box says since when, with "Turn on sending".
 - **The member it happens to** sees, in place of the box: "Sending messages is turned off for you. Talk to the executive board if you have questions."
 - **Nobody opens a report about themselves.** It isn't in their list, they aren't notified, and its address says "This report doesn't exist or was deleted.", as for one that isn't there.
+- **In the audit log,** opening, closing and reopening read "**Grace Liu** opened a message report.", "closed a message report." and "reopened a message report.": no name of anyone in it, and no link. The person a report is about doesn't see those entries in the log or its download, so nothing there tells them. Turning sending off or on does name them ("turned off sending messages for Ryan Cooper"), since they're told.
 
 **The bar and window** (desktop only)
 - **The bar** sits at the bottom right of every page except Messages, 24px from the right: 288 × 40px, `canvas-subtle`, 1px `border-default`, 12px top corners, the overlay shadow. It holds `message-square`, "Messages", the badge and a chevron. Clicking it opens the list above it, 440px tall, with "New message" and "See all" at the bottom.
@@ -4104,6 +4109,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - It stays open from page to page in that tab. Escape closes it when focus is inside.
 - **Dialogs, sheets and the details panel cover it.** Toasts sit above it. Pages keep 64px of space under their last row, so the bar never hides anything for good.
 - It never opens by itself: a new message changes the badge and nothing else.
+- Loading, failed, empty, offline and paused look as they do on the page, inside the list or the window. The badge is hidden until the count is known.
 - A member can turn it off in Settings › Privacy.
 
 **Settings**
@@ -4118,7 +4124,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 **Loading and failing** follow Components › Loading and Error states: 7 skeleton rows for the list, 4 skeleton bubbles for a conversation, "Still loading…" after 10 seconds, then "Couldn't load your messages." or "Couldn't load this conversation." with "Try again". Failed actions use a toast: "Couldn't delete the message. Try again.", "Couldn't save your change. Try again.", "Couldn't add your reaction. Try again.", "Couldn't leave the group. Try again.", "Couldn't block Jordan. Try again.", "Couldn't send the report. Try again."
 
 **Accessibility**
-- The messages are a `role="log"` region, so a new one is read out politely as "Jordan Lee: Yep, bringing the good camera." Seen and typing aren't announced.
+- The messages are a `role="log"` region, so a new one is read out politely as "Jordan Lee: Yep, bringing the good camera." Seen and typing aren't announced: typing sits outside the region, and Seen has `aria-live="off"`.
 - Opening a conversation puts focus in the box on desktop, and on the conversation's name on phones, so the keyboard doesn't cover it.
 - Every message's options can be reached with Tab, and Escape closes them and returns to the message.
 - With reduce motion on, nothing slides or fades.
