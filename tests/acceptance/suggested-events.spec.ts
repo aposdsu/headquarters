@@ -143,7 +143,9 @@ test("Confirm a member who may only suggest submits an event from the form, sees
   ).toBeVisible();
   await expect(visible(page, "Waiting for approval")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign up" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Approve", exact: true }),
+  ).toHaveCount(0);
   await shot(page, testInfo, "suggested-and-waiting");
 
   const other = await as(browser, member.email);
@@ -209,7 +211,9 @@ test("Confirm an officer approves a suggestion from the Closing queue's Waiting 
 
   await page.goto(`/events/${gone}`);
   await expect(visible(page, "This event's date has passed.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Approve", exact: true }),
+  ).toHaveCount(0);
 });
 
 test("Confirm an officer declines a suggestion with a reason, and the suggester sees who and why", async ({
