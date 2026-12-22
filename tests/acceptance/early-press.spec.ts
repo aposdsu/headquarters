@@ -2,12 +2,14 @@
 // held, and the form submits what was typed, once, when they have.
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { sql } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { outbox } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
-import { formHasStarted, pressEarly } from "./early-press-helpers";
+import {
+  formHasStarted,
+  pressEarly,
+  resetPathFor,
+} from "./early-press-helpers";
 import {
   PASSWORD as INVITEE_PASSWORD,
   acceptInvitation,
@@ -49,35 +51,6 @@ const fillSignIn =
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
   };
-
-/** The path of the reset link queued for this account. */
-async function resetPathFor(accountId: string): Promise<string> {
-  let path = "";
-  await expect
-    .poll(
-      async () => {
-        const rows = await getDb()
-          .select({ payload: sql<string>`${outbox.payload}::text` })
-          .from(outbox)
-          .where(sql`${outbox.payload}::text ilike ${"%" + accountId + "%"}`);
-        const link = rows
-          .flatMap(
-            (r) =>
-              r.payload
-                .replace(/\\\//g, "/")
-                .match(/https?:\/\/[^"\s\\<>]+/g) ?? [],
-          )
-          .find((url) => /reset-password|token=/.test(url));
-        if (!link) return false;
-        const url = new URL(link.replace(/&amp;/g, "&"));
-        path = url.pathname + url.search;
-        return true;
-      },
-      { message: "a reset link is queued" },
-    )
-    .toBe(true);
-  return path;
-}
 
 test("Confirm Sign in pressed before the page's scripts load signs the member in once and opens the page they were going to", async ({
   page,

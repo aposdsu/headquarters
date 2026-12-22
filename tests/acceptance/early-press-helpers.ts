@@ -2,6 +2,9 @@
 // slow connection. Specs using this block service workers, which would serve
 // scripts without the page asking the network, so they couldn't be held back.
 import type { Locator, Page, Request } from "@playwright/test";
+import { sql } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { outbox } from "../../server/db/schema.ts";
 import { expect } from "../support/test";
 import { click } from "./shell-helpers";
 
@@ -64,4 +67,33 @@ export async function pressEarly(
     pagePosts: () =>
       posts.filter((request) => request.resourceType() === "document"),
   };
+}
+
+/** The path of the reset link queued for this account. */
+export async function resetPathFor(accountId: string): Promise<string> {
+  let path = "";
+  await expect
+    .poll(
+      async () => {
+        const rows = await getDb()
+          .select({ payload: sql<string>`${outbox.payload}::text` })
+          .from(outbox)
+          .where(sql`${outbox.payload}::text ilike ${"%" + accountId + "%"}`);
+        const link = rows
+          .flatMap(
+            (r) =>
+              r.payload
+                .replace(/\\\//g, "/")
+                .match(/https?:\/\/[^"\s\\<>]+/g) ?? [],
+          )
+          .find((url) => /reset-password|token=/.test(url));
+        if (!link) return false;
+        const url = new URL(link.replace(/&amp;/g, "&"));
+        path = url.pathname + url.search;
+        return true;
+      },
+      { message: "a reset link is queued" },
+    )
+    .toBe(true);
+  return path;
 }
