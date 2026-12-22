@@ -150,9 +150,20 @@ export function MemberMenu({
             </DropdownMenuItem>
           )}
           {signIn && (
-            <DropdownMenuItem onSelect={() => setChanging(true)}>
+            <DropdownMenuItem
+              disabled={signIn.admin}
+              onSelect={() => setChanging(true)}
+            >
               <Mail aria-hidden />
-              Change sign-in email…
+              <span className="flex flex-col">
+                Change sign-in email…
+                {signIn.admin && (
+                  // Placeholder copy, not yet worded by the designer.
+                  <span className={cn("text-fg-muted", TYPE.small)}>
+                    An admin changes their own, in Settings
+                  </span>
+                )}
+              </span>
             </DropdownMenuItem>
           )}
           {forceReset && (remove || deleteAccount) && <DropdownMenuSeparator />}

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, lte, or } from "drizzle-orm";
 import { z } from "zod";
 import { createAuth, RESET_LINK_SECONDS } from "../auth.ts";
 import { now } from "../clock.ts";
@@ -16,6 +16,7 @@ import {
   cancelEmailChange as dropChange,
   findEmailChangeByToken,
   hasGoogleSignIn,
+  matchRecordToSignIn,
   queueChangedEmail,
   resendEmailChange as sendAgain,
   startEmailChange,
@@ -23,6 +24,11 @@ import {
 import { isOn } from "../features/check.ts";
 import { SIGN_IN_PROVIDER } from "../google/sign-in.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
+import {
+  apartSince,
+  emailHeld,
+  givesPermissions,
+} from "../members/sign-in-guard.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
@@ -35,6 +41,8 @@ async function memberWithAccount(tx: Database, memberId: string) {
       ...memberNameColumns,
       accountId: accounts.id,
       email: accounts.email,
+      recordEmail: members.email,
+      twoStepResetAt: accounts.twoStepResetAt,
     })
     .from(members)
     .innerJoin(accounts, eq(accounts.id, members.accountId))
@@ -47,7 +55,9 @@ async function memberWithAccount(tx: Database, memberId: string) {
  * Emails a link to the new address; the sign-in email changes once it's
  * opened. Asks for the password, so a session left open on a shared computer
  * can't move the account. Refused while Google sign-in is connected, since a
- * connected Google account must use the sign-in email.
+ * connected Google account must use the sign-in email, and for a day after
+ * someone else reset their two-step sign-in. The address they already sign in
+ * with needs no link: it only puts a record that differs right.
  */
 export const requestEmailChange = defineAction({
   name: "account.request-email-change",
@@ -64,9 +74,15 @@ export const requestEmailChange = defineAction({
         "To change it, disconnect Google sign-in first.",
       );
     }
-    if (input.email.toLowerCase() === member.email.toLowerCase()) {
+    const same = input.email.toLowerCase() === member.email.toLowerCase();
+    if (
+      same &&
+      member.recordEmail?.toLowerCase() === input.email.toLowerCase()
+    ) {
       throw new InvalidInput("email", "That's already your email.");
     }
+    const held = !same && (await emailHeld(tx, "Your", member.twoStepResetAt));
+    if (held) throw new InvalidInput("email", held);
     if (await addressTaken(tx, input.email, member.id)) {
       throw new InvalidInput("email", "Another HQ account uses that address.");
     }
@@ -91,16 +107,26 @@ export const requestEmailChange = defineAction({
     ) {
       throw new InvalidInput("password", "That's not your password.");
     }
-    await startEmailChange(tx, {
-      memberId: member.id,
+    if (same) await matchRecordToSignIn(tx, member.id, member.email);
+    else {
+      await startEmailChange(tx, {
+        memberId: member.id,
+        email: input.email,
+        byMemberId: actor.memberId,
+      });
+    }
+    return {
+      id: member.id,
+      name: memberName(member),
       email: input.email,
-      byMemberId: actor.memberId,
-    });
-    return { id: member.id, name: memberName(member), email: input.email };
+      waiting: !same,
+    };
   },
   // The member's name only, never the addresses.
   audit: (_input, member) => ({
-    summary: "Asked to change their sign-in email",
+    summary: member.waiting
+      ? "Asked to change their sign-in email"
+      : "Changed their contact email to the one they sign in with",
     recordType: "member",
     recordId: member.id,
     recordName: member.name,
@@ -183,10 +209,32 @@ const confirm = defineAction({
     if (await addressTaken(tx, pending.email, member.id)) {
       throw new NotFound("That link");
     }
-    await tx
+    const byOfficer = pending.requestedByMemberId !== member.id;
+    // Someone given permissions since an officer asked: no longer theirs to change.
+    if (byOfficer && (await givesPermissions(tx, member.id))) {
+      throw new NotFound("That link");
+    }
+    const [changed] = await tx
       .update(accounts)
-      .set({ email: pending.email, emailVerified: true, updatedAt: now() })
-      .where(eq(accounts.id, member.accountId));
+      .set({
+        email: pending.email,
+        emailVerified: true,
+        updatedAt: now(),
+        ...(byOfficer && { emailChangedByOfficerAt: now() }),
+      })
+      .where(
+        and(
+          eq(accounts.id, member.accountId),
+          // Checked as it's written, so a reset at the same moment still holds
+          // it back.
+          or(
+            isNull(accounts.twoStepResetAt),
+            lte(accounts.twoStepResetAt, apartSince()),
+          ),
+        ),
+      )
+      .returning({ id: accounts.id });
+    if (!changed) throw new NotFound("That link");
     await tx
       .update(members)
       .set({ email: pending.email, emailBouncedAt: null })
@@ -225,7 +273,6 @@ const confirm = defineAction({
         });
       }
     }
-    const byOfficer = pending.requestedByMemberId !== member.id;
     await queueChangedEmail(tx, {
       memberId: member.id,
       oldEmail: member.email,

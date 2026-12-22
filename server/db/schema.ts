@@ -134,6 +134,12 @@ export const accounts = pgTable(
     passwordResetForcedAt: timestamp("password_reset_forced_at", {
       withTimezone: true,
     }),
+    // When someone else last reset their two-step sign-in, and when a sign-in
+    // email an officer chose for them took over: the two are kept a day apart.
+    twoStepResetAt: timestamp("two_step_reset_at", { withTimezone: true }),
+    emailChangedByOfficerAt: timestamp("email_changed_by_officer_at", {
+      withTimezone: true,
+    }),
     // Kept here because signing out deletes the session that would have said.
     lastSignedInAt: timestamp("last_signed_in_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })

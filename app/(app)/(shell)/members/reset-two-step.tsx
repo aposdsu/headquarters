@@ -35,12 +35,19 @@ export function ResetTwoStepDialog({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  // Why it can't be done yet, shown above the buttons.
+  const [refused, setRefused] = useState<string>();
 
   async function confirm() {
     if (busy) return;
     setBusy(true);
     try {
       const result = await within15s(reset({ memberId }));
+      if (!result.ok && result.error === "invalid-input") {
+        setRefused(Object.values(result.fieldErrors).flat()[0]);
+        setBusy(false);
+        return;
+      }
       if (!result.ok) throw new Error(result.error);
       toast.success(
         `Two-step sign-in reset.${result.data.emailed ? ` ${name} was emailed.` : ""}`,
@@ -54,7 +61,14 @@ export function ResetTwoStepDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (busy) return;
+        setRefused(undefined);
+        onOpenChange(next);
+      }}
+    >
       <DialogContent
         title={`Reset ${name}'s two-step sign-in?`}
         description={`They're signed out on every device, and their authenticator app and backup codes stop working. ${
@@ -87,6 +101,7 @@ export function ResetTwoStepDialog({
               Tell them yourself.
             </Flash>
           )}
+          {refused && <Flash variant="danger">{refused}</Flash>}
         </div>
       </DialogContent>
     </Dialog>

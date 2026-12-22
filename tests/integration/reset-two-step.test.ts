@@ -5,6 +5,11 @@ import {
   resetAdminTwoStepAsSystemAdmin,
   resetTwoStep,
 } from "@/server/actions/two-step.ts";
+import {
+  confirmEmailChange,
+  requestEmailChange,
+} from "@/server/actions/email-change.ts";
+import { changeMemberEmail } from "@/server/actions/members.ts";
 import { createAuth } from "@/server/auth.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
@@ -27,6 +32,7 @@ import {
   sendTwoStepResetEmail,
   TWO_STEP_RESET_KIND,
 } from "@/server/email/two-step-reset.ts";
+import { CONFIRM_KIND, getPendingEmailChange } from "@/server/email-change.ts";
 import type { Email } from "@/server/email/send.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { totpCode } from "@/server/totp.ts";
@@ -41,6 +47,7 @@ import { createTestDb } from "../support/db.ts";
 const BASE = "http://localhost:3000";
 const PASSWORD = "a-member-password";
 const NOW = new Date("2027-02-10T20:00:00Z");
+const DAY = 24 * 60 * 60 * 1000;
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 let auth: ReturnType<typeof createAuth>;
@@ -357,7 +364,93 @@ it("leaves an admin's to the system admin, whoever else asks", async () => {
   });
 });
 
-it("gives the system admin only admins to reset", async () => {
+it("leaves to the system admin anyone who can change permissions without being an admin", async () => {
+  const lost = await officer("change-permissions");
+  unpinClock();
+  await setUp(lost);
+  pinClock(NOW);
+  const by = await officer();
+  const input = { memberId: lost.id };
+  expect((await twoStepResetOffer(t.db, lost.id))?.admin).toBe(true);
+  expect(await resetTwoStep(t.db, by.actor, input)).toMatchObject({
+    error: "forbidden",
+  });
+  await expectUntouched(lost.accountId);
+  expect(await resetAdminTwoStepAsSystemAdmin(t.db, input)).toMatchObject({
+    ok: true,
+    data: { changed: true },
+  });
+});
+
+it("drops a waiting email change and holds back a new one for 24 hours, whoever asks", async () => {
+  const lost = await member();
+  await setUp(lost);
+  const by = await officer();
+  const change = (email: string) =>
+    changeMemberEmail(t.db, by.actor, { memberId: lost.id, email });
+  expect(await change("before@example.test")).toMatchObject({ ok: true });
+  expect(
+    await resetTwoStep(t.db, by.actor, { memberId: lost.id }),
+  ).toMatchObject({ ok: true });
+  expect(await getPendingEmailChange(t.db, lost.id)).toBeNull();
+
+  const said = /reset in the last 24 hours.*until Thu, Feb 11 at 12:00 PM\.$/;
+  expect(await change("after@example.test")).toMatchObject({
+    fieldErrors: { email: [expect.stringMatching(said)] },
+  });
+  const own = { email: "after@example.test", password: PASSWORD };
+  expect(await requestEmailChange(t.db, lost.actor, own)).toMatchObject({
+    fieldErrors: { email: [expect.stringMatching(said)] },
+  });
+
+  pinClock(new Date(NOW.getTime() + DAY));
+  expect(await change("after@example.test")).toMatchObject({ ok: true });
+});
+
+it("holds back an officer's reset for 24 hours after an officer's new sign-in email, not after the member's own", async () => {
+  const lost = await member();
+  await setUp(lost);
+  const by = await officer();
+  const reset = () => resetTwoStep(t.db, by.actor, { memberId: lost.id });
+  const open = async () => {
+    const rows = await t.db
+      .select()
+      .from(outbox)
+      .where(eq(outbox.kind, CONFIRM_KIND))
+      .orderBy(outbox.createdAt);
+    const { url } = rows.at(-1)!.payload as { url: string };
+    return confirmEmailChange(t.db, url.slice(url.lastIndexOf("/") + 1));
+  };
+  await changeMemberEmail(t.db, by.actor, {
+    memberId: lost.id,
+    email: "chosen@example.test",
+  });
+  expect(await open()).toMatchObject({ ok: true });
+  expect(await reset()).toMatchObject({
+    fieldErrors: {
+      memberId: [
+        expect.stringMatching(
+          /^An officer changed Jordan's sign-in email in the last 24 hours\..*until Thu, Feb 11 at 12:00 PM\.$/,
+        ),
+      ],
+    },
+  });
+  const [account] = await t.db
+    .select()
+    .from(accounts)
+    .where(eq(accounts.id, lost.accountId));
+  expect(account!.twoFactorEnabled).toBe(true);
+
+  pinClock(new Date(NOW.getTime() + DAY));
+  await requestEmailChange(t.db, lost.actor, {
+    email: "own@example.test",
+    password: PASSWORD,
+  });
+  expect(await open()).toMatchObject({ ok: true });
+  expect(await reset()).toMatchObject({ ok: true, data: { changed: true } });
+});
+
+it("gives the system admin only people who can change permissions to reset", async () => {
   const lost = await member();
   await setUp(lost);
   expect(

@@ -40,7 +40,8 @@ export function ChangeEmailForm() {
     try {
       const result = await within15s(requestNewEmail(fields));
       if (result.ok) {
-        toast.success("Link sent.");
+        // Placeholder copy, not yet worded by the designer.
+        toast.success(result.data.waiting ? "Link sent." : "Email saved.");
         router.push(BACK);
         return;
       }

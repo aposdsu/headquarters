@@ -21,6 +21,10 @@ import {
 export type SignInEmail = {
   /** The address they sign in with now. */
   current: string;
+  /** The address on their record, when it isn't the one they sign in with. */
+  record: string | null;
+  /** They can change permissions, so no officer changes it for them. */
+  admin: boolean;
   /** Google sign-in is connected; opening the link disconnects it. */
   google: boolean;
   /** A change waiting to be confirmed, and the day its link was sent ("Mar 15"). */
@@ -72,7 +76,10 @@ export function ChangeSignInEmailDialog({
         return;
       }
       if (!result.ok) throw new Error(result.error);
-      toast.success(`Link sent to ${email.trim()}.`);
+      // Placeholder copy, not yet worded by the designer.
+      toast.success(
+        result.data.waiting ? `Link sent to ${email.trim()}.` : "Email saved.",
+      );
       setBusy(false);
       setEmail("");
       setError(undefined);
@@ -106,6 +113,10 @@ export function ChangeSignInEmailDialog({
   }
 
   const { waiting } = signIn;
+  // The address they already sign in with needs no link.
+  const same =
+    signIn.record !== null &&
+    email.trim().toLowerCase() === signIn.current.toLowerCase();
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent
@@ -124,7 +135,13 @@ export function ChangeSignInEmailDialog({
               disabled={Boolean(waiting) && !email.trim()}
               onClick={send}
             >
-              {busy ? "Sending…" : "Send link"}
+              {same
+                ? busy
+                  ? "Saving…"
+                  : "Save"
+                : busy
+                  ? "Sending…"
+                  : "Send link"}
             </Button>
           </>
         }
@@ -166,6 +183,13 @@ export function ChangeSignInEmailDialog({
                   Cancel the change
                 </button>
               </p>
+            </Flash>
+          )}
+          {/* Placeholder copy, not yet worded by the designer. */}
+          {signIn.record && (
+            <Flash variant="attention">
+              {firstName}&apos;s profile shows {signIn.record}, but {firstName}{" "}
+              signs in with {signIn.current}. To keep that one, enter it here.
             </Flash>
           )}
           {signIn.google && (

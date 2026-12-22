@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   higher,
   TWO_STEP_DEFAULTS,
@@ -16,6 +16,7 @@ import {
 } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
 import { memberNameColumns, shownFirstName } from "./members/name.ts";
+import { givesPermissions } from "./members/sign-in-guard.ts";
 import { loadAccess } from "./permissions/check.ts";
 
 // Members' two-step sign-in: the system admin's rules, and what they mean for
@@ -155,7 +156,7 @@ export async function hasAuthenticatorApp(db: Database, accountId: string) {
 
 export type TwoStepResetOffer = {
   firstName: string;
-  /** They're an admin, so only the system admin can reset it. */
+  /** They can change permissions, so only the system admin can reset it. */
   admin: boolean;
   /** They must set it up again at their next sign-in. */
   required: boolean;
@@ -177,17 +178,21 @@ export async function twoStepResetOffer(
       accountId: accounts.id,
       email: accounts.email,
       bouncedAt: members.emailBouncedAt,
-      admin: admins.memberId,
     })
     .from(members)
     .innerJoin(accounts, eq(accounts.id, members.accountId))
-    .leftJoin(admins, eq(admins.memberId, members.id))
-    .where(and(eq(members.id, memberId), eq(accounts.twoFactorEnabled, true)));
+    .where(
+      and(
+        eq(members.id, memberId),
+        isNull(members.removedAt),
+        eq(accounts.twoFactorEnabled, true),
+      ),
+    );
   if (!member) return null;
   const rule = await twoStepRule(db, member.accountId);
   return {
     firstName: shownFirstName(member),
-    admin: member.admin !== null,
+    admin: await givesPermissions(db, memberId),
     required: rule?.level === "required",
     bouncing: member.bouncedAt ? member.email : null,
   };

@@ -13,7 +13,9 @@ import {
   readBirthday,
   readDate,
 } from "./member-file.ts";
-import { memberName, memberNameColumns } from "./name.ts";
+import { memberName, memberNameColumns, shownFirstName } from "./name.ts";
+import { holdersOf } from "../permissions/last-admin.ts";
+import { emailHeld } from "./sign-in-guard.ts";
 import { loadOfficerTable } from "./table.ts";
 import { shownValue, type Column, type TableMember } from "./table-view.ts";
 
@@ -159,6 +161,10 @@ export async function planMemberUpdate(
     can(access, "force-a-password-reset") &&
     (await isOn(db, "force-password-reset", access));
   const corrects = can(access, "edit-member-details");
+  // Whose sign-in email no officer changes.
+  const givers = resets
+    ? await holdersOf(db, "change-permissions")
+    : new Set<string>();
 
   // Which column of the file goes where.
   const byLabel = new Map(table.columns.map((c) => [squash(c.label), c]));
@@ -201,7 +207,11 @@ export async function planMemberUpdate(
     })
     .from(members);
   const accountRows = await db
-    .select({ id: accounts.id, email: accounts.email })
+    .select({
+      id: accounts.id,
+      email: accounts.email,
+      twoStepResetAt: accounts.twoStepResetAt,
+    })
     .from(accounts);
   // The sign-in email changes still waiting on their link.
   const pendingChanges = await db
@@ -236,6 +246,13 @@ export async function planMemberUpdate(
   const record = new Map(records.map((r) => [r.id, r]));
   const onTable = new Map(table.members.map((m) => [m.id, m]));
   const accountEmail = new Map(accountRows.map((a) => [a.id, a.email]));
+  const emailHeldFor = new Map<string, string>();
+  const resetAt = new Map(accountRows.map((a) => [a.id, a.twoStepResetAt]));
+  for (const r of records) {
+    const at = r.accountId && resetAt.get(r.accountId);
+    const why = at && (await emailHeld(db, `${shownFirstName(r)}'s`, at));
+    if (why) emailHeldFor.set(r.id, why);
+  }
   const waiting = new Map(
     pendingChanges.map((p) => [
       p.identifier.slice("email-change:".length),
@@ -373,6 +390,16 @@ export async function planMemberUpdate(
                 ? "Change your own sign-in email under Settings."
                 : `Changing ${first}'s sign-in email needs Force a password reset.`,
           );
+          continue;
+        }
+        const held =
+          signIn &&
+          (givers.has(id)
+            ? // Placeholder copy, not yet worded by the designer.
+              `${first} can change permissions, so only ${first} can change this, in Settings.`
+            : emailHeldFor.get(id));
+        if (held) {
+          refused.push(held);
           continue;
         }
         claimed = address;

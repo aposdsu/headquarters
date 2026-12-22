@@ -7,12 +7,17 @@ import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { loadSwitchAdmins } from "@/server/features/switches";
 import { pickerMembers } from "@/server/groups";
-import { whoCanChangePermissions } from "@/server/permissions/last-admin";
+import { loadMemberNames } from "@/server/members/name";
+import {
+  holdersOf,
+  whoCanChangePermissions,
+} from "@/server/permissions/last-admin";
 import { listAdmins } from "@/server/roles";
 import { twoStepResetOffer } from "@/server/two-step";
 import { AddAdmin, AdminsBox } from "../../(shell)/permissions/admins";
 import { Page } from "../../_shell/page-frame";
 import { dropAdmin, makeAdmin, resetTwoStep } from "./actions";
+import { OtherResets } from "./others";
 import { SwitchAdmins } from "./switch-admins";
 import { requireSystemPage } from "@/server/system-page-access";
 
@@ -50,19 +55,25 @@ export default async function AdminsPage() {
       loadSwitchAdmins(db),
     ],
   );
-  const canReset = await isOn(db, "force-password-reset", null);
+  const ids = new Set(admins.map((a) => a.memberId));
+  // Whose two-step sign-in only the system admin can reset: the admins, and
+  // anyone else who can change permissions.
+  const holders = (await isOn(db, "force-password-reset", null))
+    ? [...(await holdersOf(db, "change-permissions"))]
+    : [];
+  const names = await loadMemberNames(db, holders);
   const offers = new Map(
     await Promise.all(
-      admins.map(
-        async (a) =>
-          [
-            a.memberId,
-            canReset ? await twoStepResetOffer(db, a.memberId) : null,
-          ] as const,
-      ),
+      holders.map(async (id) => [id, await twoStepResetOffer(db, id)] as const),
     ),
   );
-  const ids = new Set(admins.map((a) => a.memberId));
+  const others = holders.flatMap((memberId) => {
+    const offer = offers.get(memberId);
+    const person = names.get(memberId);
+    return offer && person && !ids.has(memberId)
+      ? [{ memberId, name: person.name, initials: person.initials, offer }]
+      : [];
+  });
   const people = everyone.filter((m) => !ids.has(m.id));
   const add = (phone: boolean) => (
     <AddAdmin
@@ -103,6 +114,7 @@ export default async function AdminsPage() {
         remove={dropAdmin}
         resetTwoStep={resetTwoStep}
       />
+      <OtherResets people={others} />
       <SwitchAdmins
         chosen={switchAdmins}
         admins={admins

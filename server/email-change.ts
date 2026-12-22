@@ -116,6 +116,23 @@ export async function addressTaken(
   return Boolean(account);
 }
 
+/**
+ * Puts the address a member signs in with back on their record, when the two
+ * have come apart. It was confirmed when they joined or changed it, so it
+ * needs no link. Drops a change waiting on one.
+ */
+export async function matchRecordToSignIn(
+  tx: Database,
+  memberId: string,
+  email: string,
+) {
+  await cancelEmailChange(tx, memberId);
+  await tx
+    .update(members)
+    .set({ email, emailBouncedAt: null })
+    .where(eq(members.id, memberId));
+}
+
 /** Whether the member's account has Google sign-in connected. */
 export async function hasGoogleSignIn(
   db: Database,

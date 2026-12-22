@@ -1,4 +1,7 @@
 import type { Page } from "@playwright/test";
+import { eq, sql } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { accounts, members, outbox } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { tag } from "./roster-helpers";
@@ -201,4 +204,61 @@ test("Confirm Edit profile shows the contact email read only: on their own the h
   await page.goto(`/members/${m.id}/edit`);
   await expect(page.getByLabel("Email")).toBeDisabled();
   await expect(page.getByText(/^Pat also signs in with this/)).toBeVisible();
+});
+
+test("Confirm when a profile shows a different email from the one the member signs in with, an officer can save the sign-in address to it without sending a link", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeChanger(t);
+  const m = await makeWithPassword(`Differs${t}`);
+  const shown = newAddress();
+  await getDb()
+    .update(members)
+    .set({ email: shown })
+    .where(eq(members.id, m.id));
+  const queued = async () =>
+    (
+      await getDb()
+        .select({ id: outbox.id })
+        .from(outbox)
+        .where(
+          sql`${outbox.payload}::text ilike ${"%" + m.email + "%"} or ${outbox.payload}::text ilike ${"%" + shown + "%"} or ${outbox.payload}::text ilike ${"%" + m.accountId + "%"}`,
+        )
+    ).length;
+  const before = await queued();
+
+  await signIn(context, officer.email);
+  await page.goto(`/members/${m.id}`);
+  await click(page.getByRole("button", { name: "More actions" }));
+  await click(page.getByRole("menuitem", { name: "Change sign-in email…" }));
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByText(
+      `Pat's profile shows ${shown}, but Pat signs in with ${m.email}. To keep that one, enter it here.`,
+    ),
+  ).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Send link" })).toBeVisible();
+
+  await dialog.getByLabel("New email").fill(m.email);
+  await expect(dialog.getByRole("button", { name: "Send link" })).toHaveCount(
+    0,
+  );
+  await shot(page, testInfo, "keep-sign-in-email");
+  await click(dialog.getByRole("button", { name: "Save", exact: true }));
+  await expect(page.getByText("Email saved.")).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  const [record] = await getDb()
+    .select({ email: members.email })
+    .from(members)
+    .where(eq(members.id, m.id));
+  expect(record!.email).toBe(m.email);
+  const [account] = await getDb()
+    .select({ email: accounts.email })
+    .from(accounts)
+    .where(eq(accounts.id, m.accountId));
+  expect(account!.email).toBe(m.email);
+  expect(await queued()).toBe(before);
 });

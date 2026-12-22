@@ -8,14 +8,23 @@ import {
 import type { Database } from "../db/index.ts";
 import {
   accounts,
-  admins,
   members,
   sessions,
   twoFactors,
   verifications,
 } from "../db/schema.ts";
+import { now } from "../clock.ts";
+import { cancelEmailChange } from "../email-change.ts";
 import { queueTwoStepResetEmail } from "../email/two-step-reset.ts";
-import { memberName, memberNameColumns } from "../members/name.ts";
+import {
+  memberName,
+  memberNameColumns,
+  shownFirstName,
+} from "../members/name.ts";
+import {
+  givesPermissions,
+  twoStepResetHeld,
+} from "../members/sign-in-guard.ts";
 import { forgetDevices } from "../notifications/devices.ts";
 import { changeKey } from "../two-step-auth.ts";
 import { saveTwoStepSettings } from "../two-step.ts";
@@ -23,6 +32,7 @@ import {
   defineAction,
   defineSystemAction,
   Forbidden,
+  InvalidInput,
   NotFound,
   type AuditEntry,
 } from "./define.ts";
@@ -72,18 +82,12 @@ type Reset = {
 
 const resetInput = z.object({ memberId: z.uuid() });
 
-async function isAdmin(tx: Database, memberId: string) {
-  const [admin] = await tx
-    .select({ memberId: admins.memberId })
-    .from(admins)
-    .where(eq(admins.memberId, memberId));
-  return Boolean(admin);
-}
-
 /**
  * Takes away the authenticator app or emailed codes, the backup codes and any
  * remembered device, signs them out everywhere, and emails them. From then on
- * the password alone signs them in, until they set it up again.
+ * the password alone signs them in, until they set it up again. A sign-in email
+ * change waiting on its link is dropped, and an officer can't reset it within a
+ * day of changing the email.
  */
 async function clearTwoStep(
   tx: Database,
@@ -97,6 +101,7 @@ async function clearTwoStep(
       email: accounts.email,
       setUp: accounts.twoFactorEnabled,
       bouncedAt: members.emailBouncedAt,
+      emailChangedAt: accounts.emailChangedByOfficerAt,
     })
     .from(members)
     .innerJoin(accounts, eq(accounts.id, members.accountId))
@@ -107,12 +112,21 @@ async function clearTwoStep(
   const { accountId } = member;
   const reset = { id: memberId, name: memberName(member) };
   if (!member.setUp) return { ...reset, changed: false, emailed: false };
+  const held =
+    byMemberId &&
+    (await twoStepResetHeld(
+      tx,
+      `${shownFirstName(member)}'s`,
+      member.emailChangedAt,
+    ));
+  if (held) throw new InvalidInput("memberId", held);
 
   await tx.delete(twoFactors).where(eq(twoFactors.userId, accountId));
   await tx
     .update(accounts)
-    .set({ twoFactorEnabled: false })
+    .set({ twoFactorEnabled: false, twoStepResetAt: now() })
     .where(eq(accounts.id, accountId));
+  await cancelEmailChange(tx, memberId);
   // Better Auth keeps remembered devices and sign-ins waiting for their code
   // here, as well as things a reset leaves alone, such as password links.
   await tx
@@ -150,9 +164,8 @@ const resetAudit = (_input: unknown, member: Reset): AuditEntry | null =>
     : null;
 
 /**
- * An officer resetting a member's. Never an admin's: an admin can change every
- * permission, so an officer who could reset theirs would be one password away
- * from all of it. Never their own: someone at a computer left signed in could
+ * An officer resetting a member's. Never that of someone who can change
+ * permissions, and never their own: someone at a computer left signed in could
  * use that to drop the code.
  */
 export const resetTwoStep = defineAction({
@@ -162,18 +175,23 @@ export const resetTwoStep = defineAction({
   feature: "force-password-reset",
   run: async ({ tx, actor, input }) => {
     if (input.memberId === actor.memberId) throw new Forbidden();
-    if (await isAdmin(tx, input.memberId)) throw new Forbidden();
+    if (await givesPermissions(tx, input.memberId)) throw new Forbidden();
     return clearTwoStep(tx, input.memberId, actor.memberId);
   },
   audit: resetAudit,
 });
 
-/** The system admin resetting an admin's. Members' are the officers' to reset. */
+/**
+ * The system admin resetting that of someone who can change permissions, an
+ * admin or not. Everyone else's are the officers' to reset.
+ */
 export const resetAdminTwoStepAsSystemAdmin = defineSystemAction({
   name: "members.reset-two-step",
   input: resetInput,
   run: async ({ tx, input }) => {
-    if (!(await isAdmin(tx, input.memberId))) throw new NotFound("That admin");
+    if (!(await givesPermissions(tx, input.memberId))) {
+      throw new NotFound("That admin");
+    }
     return clearTwoStep(tx, input.memberId, null);
   },
   audit: resetAudit,
