@@ -27,9 +27,10 @@
 //     log); invitations, there is one.
 //     While no term includes today and one is still to start, officers'
 //     permissions haven't started: `startsLater` is the next to start,
-//     whichever term is marked current. When the term marked current is the one
-//     ahead, the terms step, still done, has a `note` saying so. Once a term
-//     includes today, `startsLater` is null and there's no `note`.
+//     whichever term is marked current. The terms step, still done, then has a
+//     `note` saying when: it calls that term "this term" when it's the marked
+//     one, and by its name when the marked one is over. Once a term includes
+//     today, `startsLater` is null and there's no `note`.
 //
 //   server/actions/setup.ts, called as action(db, { memberId }, input), both
 //   needing "change-permissions" and behind the "chapter-setup" switch (off:
@@ -788,6 +789,10 @@ describe("finishing", () => {
     expect((await w.progress()).startsLater).toEqual({
       name: "Spring 2027",
       startsOn: "2027-01-19",
+    });
+    expect(await w.step("terms")).toMatchObject({
+      done: true,
+      note: "Officers can't use their permissions until Jan 19, when Spring 2027 starts. If it has already started, change its first day.",
     });
 
     await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
