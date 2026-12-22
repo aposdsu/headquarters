@@ -8,6 +8,7 @@ import {
   restoreBlogVersion,
   saveBlogDraft,
   sendBackBlogPost,
+  unpublishBlogPost,
 } from "../../server/actions/blog.ts";
 import {
   findBlogPosts,
@@ -330,5 +331,21 @@ describe("one post open on two devices", () => {
       await publishBlogPost(w.db, as, { id, base, fields: start.fields }),
     ).toMatchObject({ ok: false, error: "not-found" });
     expect(await w.rows("select id from blog_posts")).toEqual([]);
+  });
+});
+
+describe("telling members about a post", () => {
+  it("happens once, however often it's unpublished and published", async () => {
+    const w = await world();
+    const exec = await w.publisher();
+    await w.member("Riley", "Reader");
+    const id = randomUUID();
+    const told = async () => {
+      const { data } = await w.ok(w.publish(exec, id));
+      return data;
+    };
+    expect(await told()).toMatchObject({ state: "published", told: true });
+    await w.ok(unpublishBlogPost(w.db, { memberId: exec.id }, { postId: id }));
+    expect(await told()).toMatchObject({ state: "published", told: false });
   });
 });

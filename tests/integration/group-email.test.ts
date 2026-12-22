@@ -16,7 +16,11 @@ import {
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { getGroupEmail, groupEmailPreview } from "@/server/group-email.ts";
+import {
+  audienceLines,
+  getGroupEmail,
+  groupEmailPreview,
+} from "@/server/group-email.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -200,6 +204,23 @@ it("keeps who was skipped when the email went out", async () => {
     [noah, "noah@example.test", "bounces", "bounces"],
     [zoe, null, "no-email", "no-email"],
   ]);
+});
+
+it("names the account types a chosen one brings, for the page, the list and the footer", async () => {
+  await active("Ada", "ada@example.test");
+  await t.db.insert(accountTypes).values([
+    {
+      name: "Half active",
+      pluralName: "Half actives",
+      sortOrder: 9,
+      buildsOnId: typeId,
+    },
+  ]);
+  const id = randomUUID();
+  await send({ id });
+  const line = "Actives, Half actives";
+  expect((await pageOf(id)).to).toBe(line);
+  expect((await audienceLines(t.db, [id])).get(id)).toBe(line);
 });
 
 it("lists nobody for an email sent before who was skipped was kept", async () => {

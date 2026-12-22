@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
+import { TZ, daysAhead } from "./announcements-helpers";
 import { loseAnswer } from "./lost-answer-helpers";
 import { officerWith, query } from "./officer-table-helpers";
 import { option, searchIn } from "./member-filters-helpers";
@@ -784,4 +785,157 @@ test("Confirm the picker says one saved filter at a time, and choosing a second 
   await expect.poll(() => ticked(late)).toBe(true);
   await expect.poll(() => ticked(early)).toBe(false);
   await shot(page, testInfo, "group-email-one-saved-filter");
+});
+
+/** A type with two members, and another that builds on it with one. */
+async function makeBuiltOnTypes(t: string) {
+  const base = await makeType(`Stem${t}`);
+  const built = await makeType(`Branch${t}`);
+  await query("update account_types set builds_on_id = $2 where id = $1", [
+    built.id,
+    base.id,
+  ]);
+  await typeMembers(base.id, 2, `Stem${t}`);
+  await typeMembers(built.id, 1, `Branch${t}`);
+  return { base, built };
+}
+
+test("Confirm choosing an account type for an email includes the types that build on it, and says so in the picker, the question before sending, the preview, the email's page and the list", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  await giveChapterSendingAddress();
+  const sender = await makeSender();
+  const { base, built } = await makeBuiltOnTypes(t);
+  const names = `${base.name}, ${built.name}`;
+  const subject = `Both kinds ${t}`;
+
+  await startEmail(page, sender);
+  await chooseTo(page, base.name);
+  await expect(
+    page.getByText(new RegExp(`^Includes ${built.name}$`)),
+  ).toBeVisible();
+  await expect(main(page)).toContainText(
+    "To leave a type out, choose groups or positions instead.",
+  );
+
+  await searchIn(page, page.getByRole("combobox", { name: /^To/ }), built.name);
+  const included = page.getByRole("option", {
+    name: new RegExp(`^${built.name}`),
+  });
+  await expect(included).toBeDisabled();
+  await expect(included).toContainText(`Included with ${base.name}`);
+  await expect.poll(() => ticked(included)).toBe(true);
+  await shot(page, testInfo, "group-email-included-type");
+  const done = page.getByRole("button", { name: "Done", exact: true });
+  if (await done.isVisible()) await click(done);
+  else await page.keyboard.press("Escape");
+  await expect(included).toHaveCount(0);
+
+  await subjectField(page).fill(subject);
+  await click(page.getByRole("button", { name: "Preview" }));
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(`sent this to ${names} through`);
+  await click(dialog.getByRole("button", { name: "Close" }));
+  await expect(dialog).toHaveCount(0);
+
+  await click(sendButton(page));
+  await expect(dialog).toContainText(
+    `${base.name} · 3 members · includes ${built.name}`,
+  );
+  await click(sendEmailButton(page));
+  await expect(emailHeading(page, subject)).toBeVisible();
+  await expect(main(page)).toContainText(`To ${names}`);
+
+  await page.goto("/group-email");
+  await expect(main(page)).toContainText(subject);
+  await expect(main(page)).toContainText(names);
+  await shot(page, testInfo, "group-email-list-included-types");
+});
+
+test("Confirm the preview says nobody chosen can get the email, shows the officer only as the reply address and names no audience in its footer", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  await giveChapterSendingAddress();
+  const sender = await makeSender();
+  const type = await makeType(`Unreachable${t}`);
+  const [only] = await typeMembers(type.id, 1, `Gone${t}`);
+  await query("update members set email_bounced_at = now() where id = $1", [
+    only!.id,
+  ]);
+
+  await startEmail(page, sender);
+  await chooseTo(page, type.name);
+  await click(page.getByRole("button", { name: "Preview" }));
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(
+    "Nobody chosen can get this email, so this shows your own name.",
+  );
+  await expect(dialog).toContainText("(nobody)");
+  await expect(dialog).not.toContainText("will get it");
+  await expect(dialog).toContainText("sent this through");
+  await expect(dialog).not.toContainText("sent this to");
+  await expect(dialog).not.toContainText(type.name);
+  // Once, beside Reply to: a second time would be in the To row.
+  await expect
+    .poll(async () => (await dialog.innerText()).split(sender.email).length - 1)
+    .toBe(1);
+  await shot(page, testInfo, "group-email-preview-nobody");
+});
+
+test("Confirm an email held by Gmail's daily limit says how many are left and the day and time HQ sends them, never tomorrow", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  const sender = await makeSender();
+  const type = await makeType(`Mailed${t}`);
+  const id = await plantEmail(sender.id, `Over the limit ${t}`, {
+    typeId: type.id,
+    recipients: 3,
+  });
+  const key = `group-email:${id}`;
+  // Tomorrow in the afternoon UTC: still ahead whenever the test runs.
+  const until = daysAhead(1);
+  until.setUTCHours(15);
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...options })
+      .format(until)
+      .replace(/\s/g, " ");
+  const day = part({ weekday: "short", month: "short", day: "numeric" });
+  const time = part({ hour: "numeric", minute: "2-digit" });
+
+  try {
+    // Specs share the database and some run its queued work. A row claimed by
+    // another delivery is left alone, so this one is claimed for a year.
+    await query(
+      `insert into outbox (key, kind, payload, claimed_until)
+         values ($1, 'group-email', '{}'::jsonb, now() + interval '1 year')`,
+      [key],
+    );
+    // One copy went days ago, so it counts toward no day's sending now; one is
+    // held, and the third hasn't been tried.
+    await query(
+      `insert into email_sends (job_key, address, kind, sent_at, held_until)
+         values ($1, $2, 'group-email', now() - interval '3 days', null),
+                ($1, $3, 'group-email', null, $4)`,
+      [
+        key,
+        `sent-${t}@example.test`,
+        `held-${t}@example.test`,
+        until.toISOString(),
+      ],
+    );
+
+    await open(page, sender, `/group-email/${id}`);
+    await expect(main(page)).toContainText("Gmail's daily limit was reached.");
+    await expect(main(page)).toContainText(
+      `HQ sends the other 2 on ${day} from ${time}. Nobody gets a second copy.`,
+    );
+    await expect(main(page)).not.toContainText(/tomorrow/i);
+    await shot(page, testInfo, "group-email-daily-limit");
+  } finally {
+    await query("delete from email_sends where job_key = $1", [key]);
+    await query("delete from outbox where key = $1", [key]);
+  }
 });

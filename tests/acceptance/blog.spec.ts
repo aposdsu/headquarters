@@ -3190,3 +3190,31 @@ test("Confirm the audit log calls an unpublished post A blog draft and a publish
   await expect(page.getByText(unread)).toHaveCount(0);
   await shot(page, testInfo, "audit-log-blog-titles");
 });
+
+test("Confirm publishing a post says members were notified, and publishing it again after unpublishing says only that it's published", async ({
+  context,
+  page,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const title = `Told once ${tag()}`;
+  const id = await seedPost(publisher, title, "draft");
+  await signIn(context, publisher.email);
+
+  await page.goto(`/blog/${id}/edit`);
+  await click(button(page, "Publish"));
+  await expect(
+    page.getByText("Published. Members were notified.", { exact: true }),
+  ).toBeVisible();
+
+  await fromMore(page, "Unpublish…");
+  const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await click(confirm.getByRole("button", { name: "Unpublish", exact: true }));
+  await expect(page.getByText(/^Unpublished\. It's in /)).toBeVisible();
+
+  // A fresh page, so the first toast can't be taken for the second.
+  await page.goto(`/blog/${id}/edit`);
+  await click(button(page, "Publish"));
+  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/members were notified/i)).toHaveCount(0);
+  await shot(page, testInfo, "published-a-second-time");
+});

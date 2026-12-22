@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  bringsOthers,
   builtOn,
   includedWith,
   listed,
-  reachedTypes,
+  pickedTypes,
+  reachedLine,
 } from "../../lib/included-types";
 
 // Actives build on PNMs; half actives and members on leave build on actives.
@@ -38,17 +40,39 @@ describe("the account types a chosen one brings with it", () => {
     expect(with_(["pnm"], "pnm")).toEqual([]);
   });
 
-  it("come after the chosen ones, even when they were ticked too", () => {
-    const reached = {
-      chosen: ["PNMs"],
-      brought: ["Actives", "Half actives", "Leave of absence"],
-    };
-    expect(reachedTypes(types, ["pnm"])).toEqual(reached);
-    expect(reachedTypes(types, ["active", "pnm"])).toEqual(reached);
-    expect(reachedTypes(types, ["alumni"])).toEqual({
-      chosen: ["Alumni"],
-      brought: [],
+  it("come after everything chosen, even when they were ticked too", () => {
+    const line = "PNMs, Actives, Half actives and 1 more";
+    expect(reachedLine(types, ["pnm"])).toBe(line);
+    expect(reachedLine(types, ["active", "pnm"])).toBe(line);
+    expect(reachedLine(types, ["alumni"])).toBe("Alumni");
+    expect(reachedLine(types, ["half", "alumni"], ["Service"])).toBe(
+      "Half actives, Alumni, Service",
+    );
+    expect(reachedLine(types, ["pnm"], ["Executive Board"])).toBe(
+      "PNMs, Executive Board, Actives and 2 more",
+    );
+    expect(reachedLine(types, [])).toBe("");
+  });
+
+  it("are said by a picker, and locked once another choice brings them", () => {
+    const counted = types.map((t) => ({ ...t, count: 2 }));
+    const options = [
+      { id: "active", detail: "" },
+      { id: "alumni", detail: "" },
+      { id: "service", detail: "Group · 6 members" },
+    ];
+    const [active, alumni, service] = pickedTypes(options, counted, ["pnm"]);
+    expect(active).toMatchObject({
+      detail: "Account type · 2 members",
+      found: "2 members · includes Half actives and 1 more",
+      note: "Includes Half actives and Leave of absence",
+      included: "Included with PNMs",
     });
+    expect(alumni).toMatchObject({ found: "2 members" });
+    expect(alumni!.included).toBeUndefined();
+    expect(service).toEqual(options[2]);
+    expect(bringsOthers(types, ["pnm"])).toBe(true);
+    expect(bringsOthers(types, ["alumni"])).toBe(false);
   });
 
   it("are named up to three, then counted", () => {
