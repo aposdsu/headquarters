@@ -12,6 +12,7 @@ export type Scan = {
 
 export type Scanned = {
   outcome: ScanOutcome;
+  /** When they checked in, or when check-in closed. */
   at?: string;
   distanceMeters?: number;
 };

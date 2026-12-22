@@ -219,17 +219,26 @@ export const scanCheckIn = defineAction({
     tx,
     actor,
     input,
-  }): Promise<{
-    id: string;
-    title: string;
-    outcome: ScanOutcome;
-    at?: Date;
-    distanceMeters?: number;
-  }> => {
+  }): Promise<
+    | { outcome: "expired" }
+    | {
+        id: string;
+        title: string;
+        outcome: ScanOutcome;
+        at?: Date;
+        distanceMeters?: number;
+      }
+  > => {
     const settings = await getCheckInSettings(tx);
     if (!settings.qr) throw new NotFound("QR check-in");
     const row = await checkInRow(tx, input.eventId);
-    if (!row) throw new NotFound("That event");
+    const at = now();
+    const pass = row
+      ? checkPass(input.pass, row.id, actor.memberId, row.key, at)
+      : "forged";
+    // A pass HQ never gave this member says nothing about the event, not even
+    // whether there is one: they may not be allowed to see it.
+    if (!row || pass === "forged") return { outcome: "expired" };
     const result = (outcome: ScanOutcome, more = {}) => ({
       id: row.id,
       title: row.title,
@@ -240,12 +249,7 @@ export const scanCheckIn = defineAction({
     // even once their scan has expired or check-in has closed.
     const done = await checkedInAt(tx, row.id, actor.memberId);
     if (done) return result("already", { at: done });
-    const at = now();
-    if (
-      checkPass(input.pass, row.id, actor.memberId, row.key, at) !== "valid"
-    ) {
-      return result("expired");
-    }
+    if (pass !== "valid") return result("expired");
     const window = windowOf(row, at);
     // A pass from just before closing finds it closed, and so does a cancelled event's.
     if (row.cancelledAt || window.state !== "open") {
@@ -287,7 +291,7 @@ export const scanCheckIn = defineAction({
     return result(signedUp ? "checked-in" : "added", { at });
   },
   audit: (_input, scan) =>
-    scan.outcome === "checked-in" || scan.outcome === "added"
+    "id" in scan && (scan.outcome === "checked-in" || scan.outcome === "added")
       ? {
           summary: "Checked in to an event",
           recordType: "event",
