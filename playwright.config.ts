@@ -40,7 +40,16 @@ import {
 // - the fake web on LINK_PORT that pasted links are read from
 //   (tests/acceptance/fake-link-server.ts): with APP_TEST_PAGES=1 the app
 //   connects every host ending in .test to LINK_TEST_ADDRESS.
+//
+// Two settings for a run with the switches set as they'll be at launch, both
+// worked out by scripts/launch-switches.ts:
+// - E2E_SWITCHES: the main app's APP_SWITCHES, such as "on except store";
+// - E2E_IGNORE: spec files to leave out, separated by commas.
 const ci = Boolean(process.env.CI);
+const ignored = (process.env.E2E_IGNORE ?? "")
+  .split(",")
+  .filter(Boolean)
+  .map((file) => `**/${file}`);
 
 // Made-up values for the e2e server only; the sign-in helper in
 // tests/support/auth.ts signs cookies with the same secret. The database comes
@@ -57,8 +66,9 @@ const E2E_ENV = {
 // must not see these, or their switch and Google tests change.
 const vapid = generateVAPIDKeys();
 const SERVER_ENV = {
-  // Test-only: every feature switch on, so the suite tests unfinished features.
-  APP_SWITCHES: "on",
+  // Test-only: every feature switch on, so the suite tests unfinished features,
+  // unless the run says otherwise.
+  APP_SWITCHES: process.env.E2E_SWITCHES || "on",
   GOOGLE_TEST_URL: googleURL,
   // The fake GitHub, with the key pair it checks signatures against.
   GITHUB_TEST_URL: githubURL,
@@ -101,6 +111,7 @@ Object.assign(process.env, E2E_ENV);
 // so no test sees another's change. CI gives each of their projects a runner,
 // and a database, of its own.
 const ALONE = /\.alone(\.switches-off)?\.spec\.ts$/;
+const NOT_BESIDE_OTHERS = ignored.length > 0 ? [ALONE, ...ignored] : ALONE;
 
 // Phones are designed at 390px wide.
 const phone = {
@@ -130,13 +141,14 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "phone", testIgnore: ALONE, use: phone },
-    { name: "desktop", testIgnore: ALONE, use: desktop },
+    { name: "phone", testIgnore: NOT_BESIDE_OTHERS, use: phone },
+    { name: "desktop", testIgnore: NOT_BESIDE_OTHERS, use: desktop },
     // The dependencies keep a full local run, which has one database, from
     // starting these beside the specs above or beside each other.
     {
       name: "phone-alone",
       testMatch: ALONE,
+      testIgnore: ignored,
       workers: 1,
       dependencies: ["phone", "desktop"],
       use: phone,
@@ -144,6 +156,7 @@ export default defineConfig({
     {
       name: "desktop-alone",
       testMatch: ALONE,
+      testIgnore: ignored,
       workers: 1,
       dependencies: ["phone", "desktop", "phone-alone"],
       use: desktop,

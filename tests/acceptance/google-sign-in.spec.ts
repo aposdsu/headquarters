@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { symmetricDecrypt } from "better-auth/crypto";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { baseURL } from "../support/ports";
 import { expect, test } from "../support/test";
 import { connect, connectionRows, fakeGet } from "./calendar-helpers";
@@ -359,10 +360,14 @@ test("Confirm Google sign-in and Google Calendar are separate: disconnecting sig
   expect(await connectionRows(m.userId)).toBe(1);
   expect(await googleRows(m.userId)).toHaveLength(1);
 
-  // The calendar page still shows its own Google account, not the sign-in one.
-  await page.goto("/settings/google-calendar");
-  await expect(page.getByText(calendarAddress)).toBeVisible();
-  await expect(page.getByText(m.address)).toHaveCount(0);
+  // The calendar page, there only with calendar reading on, still shows its own
+  // Google account, not the sign-in one.
+  const calendarPage = switchOn("calendar-reading");
+  if (calendarPage) {
+    await page.goto("/settings/google-calendar");
+    await expect(page.getByText(calendarAddress)).toBeVisible();
+    await expect(page.getByText(m.address)).toHaveCount(0);
+  }
 
   await page.goto(ACCOUNT);
   await click(button(googleBox(page), "Disconnect…"));
@@ -376,11 +381,13 @@ test("Confirm Google sign-in and Google Calendar are separate: disconnecting sig
 
   expect(await googleRows(m.userId)).toHaveLength(0);
   expect(await connectionRows(m.userId)).toBe(1);
-  await page.goto("/settings/google-calendar");
-  await expect(page.getByText(calendarAddress)).toBeVisible();
-  await expect(page.getByText("Google Calendar isn't connected")).toHaveCount(
-    0,
-  );
+  if (calendarPage) {
+    await page.goto("/settings/google-calendar");
+    await expect(page.getByText(calendarAddress)).toBeVisible();
+    await expect(page.getByText("Google Calendar isn't connected")).toHaveCount(
+      0,
+    );
+  }
 });
 
 test("Confirm Better Auth's Google link and sign-in endpoints answer when Google sign-in is on", async ({
