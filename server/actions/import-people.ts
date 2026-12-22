@@ -200,8 +200,10 @@ const nameKey = (first: string, last: string) =>
 
 /**
  * For each row that would make a member, a warning when someone else has the
- * same name, in HQ or in the file: nothing but their name shows that a second
- * APOonline account, or someone invited by hand, is the same person.
+ * same name, in HQ or in the file. Nothing but their name shows that a second
+ * APOonline account, someone invited by hand, or a row without an email from a
+ * file that was already imported is the same person. Two people can share a
+ * name, so the officer decides.
  */
 async function sameNameWarnings(
   db: Database,
@@ -283,39 +285,28 @@ export const previewPeopleImport = defineRead({
     const reader = people.some((p) => p.apoonline)
       ? await exportReader(db)
       : null;
-    const sameName = reader ? await sameNameWarnings(db, people, results) : [];
+    const sameName = await sameNameWarnings(db, people, results);
     const noEmail = results.filter((r) => r === "no-email").length;
     const ready = results.filter(importable).length;
     const existing = results.filter((r) => r === "existing").length;
-    const wontImport = results.length - ready - existing;
-    const invitationsFrom = await heldUntil(db);
-    if (!reader) {
-      return {
-        rows: results.map((result) => ({ result })),
-        ready,
-        noEmail,
-        wontImport,
-        invitationsFrom,
-      };
-    }
     return {
       rows: results.map((result, i) => {
         const row = people[i].apoonline;
         // What of the row HQ can't keep, for a row it imports or updates.
-        const warnings =
-          row && (importable(result) || result === "existing")
-            ? [
-                ...(sameName[i] ? [sameName[i]] : []),
-                ...reader.read(row).dropped,
-              ]
+        const dropped =
+          reader && row && (importable(result) || result === "existing")
+            ? reader.read(row).dropped
             : [];
-        return { result, warnings };
+        return {
+          result,
+          warnings: [...(sameName[i] ? [sameName[i]] : []), ...dropped],
+        };
       }),
       ready,
       noEmail,
       existing,
-      wontImport,
-      invitationsFrom,
+      wontImport: results.length - ready - existing,
+      invitationsFrom: await heldUntil(db),
     };
   },
 });

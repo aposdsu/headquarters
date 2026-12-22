@@ -63,7 +63,7 @@ type Result =
 type Previewed = {
   /** One id for this import, so a double submit or a retry imports once. */
   importId: string;
-  /** Each row's result, and what of an APOonline row HQ can't keep. */
+  /** Each row's result, and what the officer should check about it. */
   rows: { result: Result; warnings: string[] }[];
   ready: number;
   /** How many of the ready have no email, so nobody contacts them. */
@@ -221,14 +221,7 @@ export function ImportFlow({
         { read: true },
       );
       if (!result.ok) throw new Error(result.error);
-      // A plain file has no members already in HQ and nothing to warn of.
-      const { rows, ...counts } = result.data;
-      setChecked({
-        importId: crypto.randomUUID(),
-        existing: 0,
-        ...counts,
-        rows: rows.map((r) => ({ warnings: [], ...r })),
-      });
+      setChecked({ importId: crypto.randomUUID(), ...result.data });
       setTab("all");
       go(3);
     } catch {
