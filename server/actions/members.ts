@@ -22,7 +22,7 @@ import {
 import { forgetStoppedDriver } from "../carpools.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
-import { newInvitationToken, sendAgain } from "../invitations.ts";
+import { replaceSentLink, sendAgain } from "../invitations.ts";
 import {
   removeStoredFile,
   removeStoredFileAfterCommit,
@@ -408,7 +408,11 @@ export const changeMemberEmail = defineAction({
     // officer who has invitations switched on: the switch is what stops HQ
     // emailing real people before launch.
     const [pending] = await tx
-      .select({ id: invitations.id, sentAt: invitations.sentAt })
+      .select({
+        id: invitations.id,
+        sentAt: invitations.sentAt,
+        tokenHash: invitations.tokenHash,
+      })
       .from(invitations)
       .where(
         and(
@@ -429,16 +433,11 @@ export const changeMemberEmail = defineAction({
         },
         newEmail: input.email,
       });
-      // A link sent to the old address never works for the new one, even when
-      // no new invitation goes out.
       if (invited) await sendAgain(tx, pending.id, actor.memberId);
       else if (
         target.recordEmail?.toLowerCase() !== input.email.toLowerCase()
       ) {
-        await tx
-          .update(invitations)
-          .set({ tokenHash: newInvitationToken().tokenHash })
-          .where(eq(invitations.id, pending.id));
+        await replaceSentLink(tx, pending);
       }
     }
     return {

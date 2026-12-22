@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, isNotNull, isNull, like, ne, or, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, like, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { maskEmail } from "../lib/sign-in.ts";
 import { appName, getChapterSettings } from "./chapter-settings.ts";
@@ -17,7 +17,7 @@ import {
 } from "./db/schema.ts";
 import { escapeHtml, link, sendEmails, type Email } from "./email/send.ts";
 import { SIGN_IN_PROVIDER } from "./google/sign-in.ts";
-import { INVITE_BATCH_KIND, INVITE_EMAIL_KIND } from "./invitations.ts";
+import { hasInvitation, INVITE_EMAIL_KIND } from "./invitations.ts";
 import { queueSideEffect, Waiting, type Handler } from "./jobs/outbox.ts";
 import { appUrl } from "./jobs/qstash.ts";
 import {
@@ -78,15 +78,17 @@ function read(row: { value: string; expiresAt: Date }): PendingEmailChange {
   };
 }
 
-/** The change waiting for the member to confirm, while its link still works. */
+/** The change waiting for the member to confirm, while its link still works. `lock` holds it for the caller's transaction. */
 export async function getPendingEmailChange(
   db: Database,
   memberId: string,
+  { lock = false } = {},
 ): Promise<PendingEmailChange | null> {
-  const [row] = await db
+  const query = db
     .select({ value: verifications.value, expiresAt: verifications.expiresAt })
     .from(verifications)
     .where(eq(verifications.identifier, PREFIX + memberId));
+  const [row] = await (lock ? query.for("update") : query);
   return row && row.expiresAt > now() ? read(row) : null;
 }
 
@@ -222,16 +224,16 @@ const expiryFrom = (sentAt: Date) =>
   new Date(sentAt.getTime() + EMAIL_CHANGE_DAYS * 24 * 60 * 60 * 1000);
 
 /**
- * Sends the link again with a new token and a fresh 7 days, so the earlier
- * link stops working. `byMemberId` is who the change belongs to from now on.
+ * Sends a waiting change's link again with a new token and a fresh 7 days, so
+ * the earlier link stops working. `pending` is the change as the caller locked
+ * it, and `byMemberId` who it belongs to from now on.
  */
 export async function resendEmailChange(
   tx: Database,
   memberId: string,
+  pending: PendingEmailChange,
   byMemberId: string,
-): Promise<PendingEmailChange | null> {
-  const pending = await getPendingEmailChange(tx, memberId);
-  if (!pending) return null;
+): Promise<PendingEmailChange> {
   const token = randomBytes(32).toString("base64url");
   const sentAt = now();
   await tx
@@ -447,12 +449,12 @@ export function sendNoticeEmail(send = sendEmails): Handler {
 }
 
 /**
- * Whether an invitation reached this address: one was sent to it, or none is
- * still waiting in the outbox.
+ * Whether an invitation reached this address: one was sent to it, or its time
+ * has come and none is still waiting in the outbox.
  */
 async function invitationWentTo(
   db: Database,
-  invitationId: string,
+  invitation: { id: string; sentAt: Date },
   address: string,
 ) {
   const [sent] = await db
@@ -467,25 +469,11 @@ async function invitationWentTo(
     )
     .limit(1);
   if (sent) return true;
+  if (invitation.sentAt > now()) return false;
   const [waiting] = await db
     .select({ id: outbox.id })
     .from(outbox)
-    .where(
-      and(
-        isNull(outbox.doneAt),
-        or(
-          and(
-            eq(outbox.kind, INVITE_EMAIL_KIND),
-            sql`${outbox.payload}->>'invitationId' = ${invitationId}`,
-          ),
-          // An import's invitations go out many to one row.
-          and(
-            eq(outbox.kind, INVITE_BATCH_KIND),
-            sql`${outbox.payload}->'invitations' @> ${JSON.stringify([{ invitationId }])}::jsonb`,
-          ),
-        ),
-      ),
-    )
+    .where(and(isNull(outbox.doneAt), hasInvitation(invitation.id)))
     .limit(1);
   return !waiting;
 }
@@ -509,9 +497,12 @@ export async function queueInvitationMoved(
   if (
     !from.email ||
     from.bouncedAt ||
-    from.sentAt > now() ||
     from.email.toLowerCase() === newEmail.toLowerCase() ||
-    !(await invitationWentTo(tx, move.invitationId, from.email))
+    !(await invitationWentTo(
+      tx,
+      { id: move.invitationId, sentAt: from.sentAt },
+      from.email,
+    ))
   ) {
     return;
   }
@@ -525,21 +516,25 @@ export async function queueInvitationMoved(
 
 /**
  * Tells the old address when the new invitation goes out, so one held until HQ
- * opens holds this too. Placeholder copy, not yet worded by the designer.
+ * opens holds this too, and says where it goes by then: nothing, when it's back
+ * at the old address. Placeholder copy, not yet worded by the designer.
  */
 export function sendInvitationMovedEmail(send = sendEmails): Handler {
   return async ({ payload, db }) => {
     const { memberId, sendId, byMemberId, oldEmail, newEmail } =
       Notice.parse(payload);
     const [invitation] = await db
-      .select({ sentAt: invitations.sentAt })
+      .select({ sentAt: invitations.sentAt, address: members.email })
       .from(invitations)
+      .innerJoin(members, eq(members.id, invitations.memberId))
       .where(eq(invitations.memberId, memberId));
     if (invitation && invitation.sentAt > now()) {
       throw new Waiting(
         `Invitations wait until ${invitation.sentAt.toISOString()}.`,
       );
     }
+    const address = invitation?.address ?? newEmail;
+    if (address.toLowerCase() === oldEmail?.toLowerCase()) return;
     const member = await recipient(db, memberId);
     if (!oldEmail || !member) return;
     const app = appName(await getChapterSettings(db));
@@ -547,7 +542,7 @@ export function sendInvitationMovedEmail(send = sendEmails): Handler {
       (await recipient(db, byMemberId))?.name ?? "A chapter officer";
     const lines = [
       `Hi ${member.first},`,
-      `${officer} changed the address your invitation to join ${app} goes to, to ${maskEmail(newEmail)}. The link sent to this address no longer works.`,
+      `${officer} changed the address your invitation to join ${app} goes to, to ${maskEmail(address)}. The link sent to this address no longer works.`,
       "If you didn't expect this, talk to an officer.",
     ];
     await send({

@@ -208,7 +208,9 @@ export const resendEmailChange = defineAction({
   run: async ({ tx, actor, input }) => {
     await officerSwitchOn(tx, actor.memberId, input.memberId);
     const member = await memberWithAccount(tx, input.memberId);
-    const waiting = await getPendingEmailChange(tx, input.memberId);
+    const waiting = await getPendingEmailChange(tx, input.memberId, {
+      lock: true,
+    });
     if (!waiting) throw new NotFound("That change");
     const own = waiting.requestedByMemberId === input.memberId;
     const by =
@@ -218,9 +220,8 @@ export const resendEmailChange = defineAction({
     if (!own && !(await stillTheirs(tx, by, input.memberId))) {
       throw new NotFound("That change");
     }
-    const pending = await sendAgain(tx, input.memberId, by);
-    if (!pending) throw new NotFound("That change");
-    return { id: member.id, name: memberName(member), email: pending.email };
+    await sendAgain(tx, input.memberId, waiting, by);
+    return { id: member.id, name: memberName(member), email: waiting.email };
   },
   audit: (_input, member) => ({
     summary: "Sent a sign-in email change's link again",
