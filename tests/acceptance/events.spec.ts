@@ -141,6 +141,10 @@ async function pickPerson(page: Page, picker: string, name: string) {
 }
 
 const openNew = async (page: Page) => {
+  // The form offers "Create event" only to someone who can edit a calendar,
+  // and "Submit for approval" otherwise. A fresh database gives the seeded
+  // officer none, so make a requirement, whose calendar they then edit.
+  await makeRequirementNamed(`Editable ${tag()}`);
   await page.goto("/events");
   // With no view in the address the page replaces it with the member's
   // remembered one, and a click before that lands is undone by it, so the
@@ -1243,7 +1247,7 @@ const close = (eventId: string) => {
     .where(eq(events.id, eventId));
 };
 
-test("Confirm a member on an ended event's list submits a short summary, sees it waiting for approval, and can edit it", async ({
+test("Confirm a member on an ended event's list submits a short summary, sees it waiting for approval, and can edit it, in a box that grows to show every line", async ({
   browser,
 }, testInfo) => {
   const ev = await makeEndedEvent();
@@ -1266,6 +1270,16 @@ test("Confirm a member on an ended event's list submits a short summary, sees it
       "placeholder",
       "For example, came at 10 and sorted cans until noon.",
     );
+    // The box grows with the text, so six lines show without scrolling in it.
+    await what.fill("One\nTwo\nThree\nFour\nFive\nSix");
+    const heights = await what.evaluate(({ scrollHeight, clientHeight }) => ({
+      scrollHeight,
+      clientHeight,
+    }));
+    expect(
+      heights.scrollHeight,
+      `6 lines take ${heights.scrollHeight}px and the box shows ${heights.clientHeight}px`,
+    ).toBeLessThanOrEqual(heights.clientHeight);
     await what.fill("Came at 2 and sorted cans");
     await expect(sheet.getByRole("button", { name: "Cancel" })).toBeVisible();
     await click(sheet.getByRole("button", { name: "Submit attendance" }));

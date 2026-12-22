@@ -330,18 +330,30 @@ test("Confirm a field the chapter decides has no select on Edit profile and says
   ).toBeVisible();
 });
 
-test("Confirm a member edits a field they may edit and it is saved and audited, while a field only officers edit is disabled for them and open to an officer who manages the roster", async ({
+test("Confirm a member edits a field they may edit and it is saved and audited, while a field only officers edit is disabled for them and open to an officer who manages the roster, and a long-text field shows all 3 of its lines", async ({
   context,
   page,
 }) => {
   const t = tag();
   const free = await makeField("Free");
   const locked = await makeField("Locked", { whoEdits: "only-officers" });
+  const long = await makeField("Story", { kind: "paragraph" });
   const me = await makeMember({ lastName: `Editor${t}`, signIn: true });
   const roster = await makeOfficer(`Keeper${t}`);
 
   await signIn(context, me.email);
   await page.goto(editPath(me.id));
+  const box = page.getByRole("textbox", { name: long.name, exact: true });
+  // Every line shows, with nothing to scroll inside the box.
+  await box.fill("One\nTwo\nThree");
+  const heights = await box.evaluate(({ scrollHeight, clientHeight }) => ({
+    scrollHeight,
+    clientHeight,
+  }));
+  expect(
+    heights.scrollHeight,
+    `3 lines take ${heights.scrollHeight}px and the box shows ${heights.clientHeight}px`,
+  ).toBeLessThanOrEqual(heights.clientHeight);
   await page
     .getByRole("textbox", { name: free.name, exact: true })
     .fill(`edited-${t}`);
