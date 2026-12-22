@@ -2,7 +2,7 @@
 
 import { ChevronDown, Ellipsis, History, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { ScheduleDialog } from "@/components/schedule-dialog";
@@ -25,10 +25,12 @@ import {
   type BlogFields,
   type Readers,
 } from "@/lib/blog";
+import { dropNewPost, keepNewPost, takeNewPost } from "@/lib/blog-words";
 import { chapterWhen, wall, whenLabel } from "@/lib/chapter-when";
 import { PHOTO_ACCEPT } from "@/lib/open-photo";
 import { prepareUpload } from "@/lib/prepare-upload";
 import { richTextFileIds, withImageLinks } from "@/lib/rich-text";
+import { onSaveAnswers } from "@/lib/signed-out";
 import { cn, saved, within15s } from "@/lib/utils";
 import type { EditorPost } from "@/server/blog/read";
 import { Page } from "../../../_shell/page-frame";
@@ -129,8 +131,9 @@ export function PostEditor(props: Props) {
 function NewPost(props: Props) {
   const member = props.data.memberId;
   const [id, setId] = useState(() => crypto.randomUUID());
+  // Before anything can be typed, or it would be saved as a second post.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- every time, since the app can write the entry again without the id
-  useEffect(() => {
+  useLayoutEffect(() => {
     const entry = window.history.state as {
       blogPost?: { member: string; id: string };
     } | null;
@@ -138,9 +141,22 @@ function NewPost(props: Props) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- the browser's history can't be read while the page renders on the server
       setId(entry.blogPost.id);
     } else {
-      window.history.replaceState({ ...entry, blogPost: { member, id } }, "");
+      const post = takeNewPost(member) ?? id;
+      window.history.replaceState(
+        { ...entry, blogPost: { member, id: post } },
+        "",
+      );
+      setId(post);
     }
   });
+  useEffect(
+    () =>
+      onSaveAnswers({
+        signedOut: () => keepNewPost(member, id),
+        saved: () => dropNewPost(member),
+      }),
+    [member, id],
+  );
   return <Editor key={id} id={id} {...props} />;
 }
 
@@ -215,7 +231,7 @@ function Editor({ data, post, id }: Props & { id: string }) {
   useEffect(() => {
     if (!unlinked || !savedAt) return;
     let gone = false;
-    void within15s(savedImages(id)).then(
+    void within15s(savedImages(id), { background: true }).then(
       (links) => {
         if (gone) return;
         setImages((all) => ({ ...all, ...links }));

@@ -67,6 +67,37 @@ export function wordsLanded(
   keepWords(member, post, words);
 }
 
+const newPost = (member: string) => key(member, "new");
+
+/**
+ * The new post being written when the member turned out to be signed out.
+ * Signing in opens the page afresh, and the next new post takes this one up.
+ */
+export function keepNewPost(member: string, post: string) {
+  try {
+    sessionStorage.setItem(newPost(member), post);
+  } catch {
+    // No storage: what was saved is in their drafts.
+  }
+}
+
+/** It was saved after all, so the next new post is a new one. */
+export function dropNewPost(member: string) {
+  try {
+    sessionStorage.removeItem(newPost(member));
+  } catch {}
+}
+
+export function takeNewPost(member: string): string | null {
+  try {
+    const post = sessionStorage.getItem(newPost(member));
+    dropNewPost(member);
+    return post;
+  } catch {
+    return null;
+  }
+}
+
 /** Leaves nothing for the next person to sign in here. */
 export function forgetWords() {
   try {

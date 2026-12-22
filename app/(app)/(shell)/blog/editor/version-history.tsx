@@ -35,7 +35,7 @@ export function VersionHistory({
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let wanted = true;
-    within15s(loadVersions(postId)).then(
+    within15s(loadVersions(postId), { read: true }).then(
       (all) => wanted && setVersions(all),
       () => wanted && setVersions("failed"),
     );

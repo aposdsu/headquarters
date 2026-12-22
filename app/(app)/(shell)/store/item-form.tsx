@@ -169,6 +169,7 @@ function Form({
           belongsToType: "store-item",
           belongsToId: id,
         }),
+        { read: true },
       );
       if (!link.ok) {
         const reason =

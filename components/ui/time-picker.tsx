@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { formatTime, parseTime } from "@/lib/times";
 import { cn } from "@/lib/utils";
 import { fieldClass } from "./field";
@@ -45,6 +46,13 @@ export function TimePicker({
   const [active, setActive] = useState(-1);
   const listId = useId();
   const list = useRef<HTMLUListElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  useKeptControl(field, {
+    get: () => value,
+    set: (kept) => {
+      if (typeof kept === "number") onChange(kept);
+    },
+  });
 
   const show = () => {
     setOpen(true);
@@ -86,6 +94,7 @@ export function TimePicker({
   return (
     <div className={cn("relative", className)}>
       <input
+        ref={field}
         id={id}
         role="combobox"
         aria-label={label}

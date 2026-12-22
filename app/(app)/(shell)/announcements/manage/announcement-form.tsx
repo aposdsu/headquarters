@@ -261,6 +261,7 @@ export function AnnouncementForm({
           belongsToType: "announcement",
           belongsToId: id,
         }),
+        { read: true },
       );
       if (!link.ok) {
         return refuse(
@@ -278,6 +279,7 @@ export function AnnouncementForm({
       if (!put.ok) return refuse(failed);
       const done = await within15s(
         finishImageUpload({ fileId: link.data.fileId }),
+        { read: true },
       );
       if (!done.ok) return refuse(failed);
       setImage({

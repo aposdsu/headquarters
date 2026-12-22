@@ -81,6 +81,7 @@ export function PhotoField({
               belongsToType: `member-photo-${pixels}`,
               belongsToId: memberId,
             }),
+            { read: true },
           );
           if (!link.ok) throw new Error(link.error);
           const put = await fetch(link.data.url, {
@@ -99,6 +100,7 @@ export function PhotoField({
           largeFileId: copies[0],
           smallFileId: copies[1],
         }),
+        { read: true },
       );
       if (!result.ok) throw new Error(result.error);
       setOpen(false);
@@ -113,7 +115,7 @@ export function PhotoField({
   async function remove() {
     setRemoving(true);
     try {
-      const result = await within15s(removePhoto({ memberId }));
+      const result = await within15s(removePhoto({ memberId }), { read: true });
       if (!result.ok) throw new Error(result.error);
       setConfirmRemove(false);
       toast.success("Photo removed.");

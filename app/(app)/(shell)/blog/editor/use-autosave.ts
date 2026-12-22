@@ -3,7 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BlogFields } from "@/lib/blog";
-import { keepWords, readWords, wordsLanded, type Base } from "@/lib/blog-words";
+import {
+  dropNewPost,
+  keepNewPost,
+  keepWords,
+  readWords,
+  wordsLanded,
+  type Base,
+} from "@/lib/blog-words";
+import { isSignedOut, reportSignedOut } from "@/lib/signed-out";
 import type { EditorPost } from "@/server/blog/read";
 
 /** How long after the last change a draft saves by itself. */
@@ -125,6 +133,7 @@ export function useAutosave(
           confirmed.current = savedAt;
           setState({ savedAt, now: "idle" });
         }
+        if (!startSavedAt) dropNewPost(member);
         wordsLanded(member, id, {
           fields: words,
           landed: savedAt,
@@ -132,20 +141,24 @@ export function useAutosave(
           saveId,
         });
       }
+      if (!startSavedAt && isSignedOut(result)) keepNewPost(member, id);
       return result;
     },
-    [base, id, member],
+    [base, id, member, startSavedAt],
   );
 
   /** Saves the fields, or switches to the newer copy the server has. */
   const save = useCallback(
-    async (first: string, leaving = false): Promise<Outcome | "refused"> => {
+    async (
+      first: string,
+      leaving = false,
+    ): Promise<Outcome | "refused" | "signed-out"> => {
       let fields = first;
       for (;;) {
         const sent = unanswered.current.length;
         const result = await send(fields, leaving);
         if (!result) return "failed";
-        if (!result.ok) return "refused";
+        if (!result.ok) return isSignedOut(result) ? "signed-out" : "refused";
         if (!("post" in result)) return "saved";
         const newer = result.post;
         if (!newer) return "refused";
@@ -200,6 +213,8 @@ export function useAutosave(
         ...s,
         now: outcome === "failed" ? "retrying" : "refused",
       }));
+      // Only for a save the member asked for: one after a pause just says so.
+      if (always && outcome === "signed-out") reportSignedOut();
       return "failed";
     },
     [save],
@@ -222,7 +237,7 @@ export function useAutosave(
       if (fields === (before ?? untouched.current)) return;
       kept.current = fields;
       const sent = save(fields, true).then((outcome) => {
-        if (outcome !== "failed" && outcome !== "refused") return;
+        if (outcome === "saved" || outcome === "newer") return;
         // Unless something else was saved meanwhile.
         if (kept.current === fields) kept.current = before;
         setState((s) => ({
