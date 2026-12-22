@@ -196,7 +196,7 @@ window.DATA = (function () {
       { id: 'n-blog', icon: 'newspaper', html: 'New blog post: <b>Beach cleanup recap</b> by Jordan Lee.', when: 'Sat, Mar 13', day: 'Older', unread: false, go: 'blog-post:b1' },
       { id: 'n-blog2', icon: 'newspaper', html: '<b>Zoe Martinez</b> submitted <b>My first service project</b> for approval.', when: 'Sat, Mar 13', day: 'Older', unread: false, go: 'blog-post:b7' },
       { id: 'n-overdue', icon: 'circle-alert', html: '<b>Sign up for a spring interview slot</b> was due Fri, Mar 12.', when: 'Sat, Mar 13', day: 'Older', unread: false, go: 'tasks', action: 'task', task: 't-int' },
-      { id: 'n-dues', icon: 'wallet', html: '<b>Spring 2027 dues</b> are due Fri, Mar 19. You have $40.00 left to pay.', when: 'Fri, Mar 12', day: 'Older', unread: false, go: 'owe' },
+      { id: 'n-dues', icon: 'wallet', html: 'You owe $40.00 for <b>Spring 2027 dues</b>, due Fri, Mar 19.', when: 'Fri, Mar 12', day: 'Older', unread: false, go: 'owe' },
       { id: 'n-att', icon: 'circle-check', html: 'Your attendance at <b>Coffee social</b> was approved: Fellowship 1.', when: 'Thu, Mar 11', day: 'Older', unread: false, go: 'event:p2' }
     ],
 
