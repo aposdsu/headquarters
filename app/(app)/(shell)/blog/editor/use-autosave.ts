@@ -265,18 +265,22 @@ export function useAutosave(
      */
     takeBack: useCallback(() => {
       const words = readWords(member, id);
-      if (!words || !confirmed.current) return null;
+      if (!words) return null;
       if (words.landed) {
         const { refused = false } = words;
         if (refused) keepWords(member, id, { ...words, refused: false });
-        const older = confirmed.current < words.landed;
+        const older = !confirmed.current || confirmed.current < words.landed;
         if (older) adopt(words.fields, words.landed);
         return { fields: older ? words.fields : null, refused };
       }
       const fields = JSON.stringify(words.fields);
       if (fields === JSON.stringify(latest.current)) {
         // The page has them already, unless this editor is still sending them.
-        if (fields === kept.current && unanswered.current.length === 0) {
+        if (
+          confirmed.current &&
+          fields === kept.current &&
+          unanswered.current.length === 0
+        ) {
           adopt(latest.current, confirmed.current);
         }
         return null;

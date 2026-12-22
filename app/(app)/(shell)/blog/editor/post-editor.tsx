@@ -2,7 +2,7 @@
 
 import { ChevronDown, Ellipsis, History, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { ScheduleDialog } from "@/components/schedule-dialog";
@@ -75,25 +75,25 @@ const READERS = [
   },
 ];
 
-/** Where each problem's field is, in the form's order. */
+/** Where each problem's field is, in the form's order; `at` makes the id. */
 const PLACES: Record<string, { id: string; label: string }> = {
-  title: { id: "blog-title", label: "Title" },
-  coverFileId: { id: "blog-cover", label: "Cover image" },
+  title: { id: "title", label: "Title" },
+  coverFileId: { id: "cover", label: "Cover image" },
   coverDescription: {
-    id: "blog-cover-description",
+    id: "cover-description",
     label: "Cover description",
   },
-  categoryIds: { id: "blog-categories", label: "Categories" },
-  tags: { id: "blog-tags", label: "Tags" },
-  body: { id: "blog-body", label: "Post" },
-  excerpt: { id: "blog-excerpt", label: "Excerpt" },
-  slug: { id: "blog-slug", label: "Address" },
+  categoryIds: { id: "categories", label: "Categories" },
+  tags: { id: "tags", label: "Tags" },
+  body: { id: "body", label: "Post" },
+  excerpt: { id: "excerpt", label: "Excerpt" },
+  slug: { id: "slug", label: "Address" },
   metaDescription: {
-    id: "blog-meta",
+    id: "meta",
     label: "Description for search and sharing",
   },
-  sharingImageFileId: { id: "blog-sharing-image", label: "Sharing image" },
-  publishAt: { id: "blog-publish", label: "Time" },
+  sharingImageFileId: { id: "sharing-image", label: "Sharing image" },
+  publishAt: { id: "publish", label: "Time" },
 };
 
 const barButton = "max-lg:h-11 max-lg:font-semibold";
@@ -106,13 +106,43 @@ type Props = { data: EditorData; post?: EditorPost };
  * Going back still finds the words where they were.
  */
 export function PostEditor(props: Props) {
-  return <Editor key={useRouter().bfcacheId} {...props} />;
+  const { bfcacheId } = useRouter();
+  return props.post ? (
+    <Editor key={bfcacheId} id={props.post.id} {...props} />
+  ) : (
+    <NewPost key={bfcacheId} {...props} />
+  );
 }
 
-function Editor({ data, post }: Props) {
+/**
+ * A new post's id stays with its place in the browser's history. Reloading, or
+ * going back to an editor the app has thrown away, builds a new one, which
+ * finds the words by that id even when no save has reached the server.
+ */
+function NewPost(props: Props) {
+  const member = props.data.memberId;
+  const [id, setId] = useState(() => crypto.randomUUID());
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- every time, since the app can write the entry again without the id
+  useEffect(() => {
+    const entry = window.history.state as {
+      blogPost?: { member: string; id: string };
+    } | null;
+    if (entry?.blogPost?.member === member) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the browser's history can't be read while the page renders on the server
+      setId(entry.blogPost.id);
+    } else {
+      window.history.replaceState({ ...entry, blogPost: { member, id } }, "");
+    }
+  });
+  return <Editor key={id} id={id} {...props} />;
+}
+
+function Editor({ data, post, id }: Props & { id: string }) {
   const router = useRouter();
+  // Another editor may be on the page too, left and kept out of sight.
+  const uid = useId();
+  const at = (field: string) => `${uid}-${field}`;
   const { publisher, timeZone } = data;
-  const [id] = useState(() => post?.id ?? crypto.randomUUID());
   const state = post?.state ?? "draft";
   const live = state === "published";
   const [fields, setFields] = useState(post?.fields ?? EMPTY);
@@ -133,6 +163,7 @@ function Editor({ data, post }: Props) {
   >(null);
   /** The post was changed somewhere else; `stopped` is what that prevented. */
   const [elsewhere, setElsewhere] = useState<{ stopped?: string } | null>(null);
+  const historyOpener = useRef<HTMLElement>(null);
   const elsewhereFlash = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!elsewhere) return;
@@ -145,7 +176,8 @@ function Editor({ data, post }: Props) {
   }, [elsewhere]);
   function closeElsewhere() {
     setElsewhere(null);
-    window.setTimeout(() => document.getElementById(PLACES.title!.id)?.focus());
+    historyOpener.current = null;
+    window.setTimeout(() => document.getElementById(at("title"))?.focus());
   }
   const [open, setOpen] = useState<"schedule" | "history" | "delete" | null>(
     null,
@@ -208,7 +240,7 @@ function Editor({ data, post }: Props) {
 
   const cover = useImageCrop({
     postId: id,
-    inputId: PLACES.coverFileId!.id,
+    inputId: at("cover"),
     onSaved: ({ fileId, url, name }) => {
       addImage(fileId, url);
       setCoverName(name);
@@ -356,6 +388,7 @@ function Editor({ data, post }: Props) {
     );
 
   async function openHistory() {
+    historyOpener.current = document.activeElement as HTMLElement | null;
     await autosave.saveNow();
     setOpen("history");
   }
@@ -479,10 +512,10 @@ function Editor({ data, post }: Props) {
                 .map(([key, place]) => (
                   <li key={key}>
                     <a
-                      href={`#${place.id}`}
+                      href={`#${at(place.id)}`}
                       onClick={(e) => {
                         e.preventDefault();
-                        document.getElementById(place.id)?.focus();
+                        document.getElementById(at(place.id))?.focus();
                       }}
                       className="inline-block py-0.5 text-link underline max-lg:py-3"
                     >
@@ -500,7 +533,7 @@ function Editor({ data, post }: Props) {
         noValidate
         className="flex flex-col gap-6"
       >
-        <Field id="blog-title" label="Title" error={errors.title}>
+        <Field id={at("title")} label="Title" error={errors.title}>
           {(props) => (
             <input
               {...props}
@@ -517,7 +550,7 @@ function Editor({ data, post }: Props) {
             <span className="font-normal text-fg-muted"> (Optional)</span>
           </p>
           <FileUploadField
-            id="blog-cover"
+            id={at("cover")}
             label="Cover image"
             hint="JPG, PNG, HEIC or WebP, up to 20 MB."
             accept={PHOTO_ACCEPT}
@@ -539,7 +572,7 @@ function Editor({ data, post }: Props) {
         </div>
         {fields.coverFileId && (
           <Field
-            id="blog-cover-description"
+            id={at("cover-description")}
             label="Cover description"
             hint="For members who use a screen reader."
             error={errors.coverDescription}
@@ -557,7 +590,7 @@ function Editor({ data, post }: Props) {
         )}
         {data.categories.length > 0 && (
           <CategoriesField
-            id="blog-categories"
+            id={at("categories")}
             categories={data.categories}
             value={fields.categoryIds}
             error={errors.categoryIds}
@@ -565,17 +598,17 @@ function Editor({ data, post }: Props) {
           />
         )}
         <TagsField
-          id="blog-tags"
+          id={at("tags")}
           used={data.tags}
           value={fields.tags}
           error={errors.tags}
           onChange={(tags) => change({ tags })}
         />
-        <Field id="blog-body" label="Post" error={errors.body}>
+        <Field id={at("body")} label="Post" error={errors.body}>
           {() => (
             <RichTextEditor
               key={bodyVersion}
-              id="blog-body"
+              id={at("body")}
               label="Post"
               initialHtml={withImageLinks(
                 fields.body,
@@ -590,7 +623,7 @@ function Editor({ data, post }: Props) {
           )}
         </Field>
         <Field
-          id="blog-excerpt"
+          id={at("excerpt")}
           label="Excerpt"
           optional
           hint="Leave it empty and HQ uses the post's first 30 words."
@@ -608,7 +641,7 @@ function Editor({ data, post }: Props) {
           )}
         </Field>
         <Field
-          id="blog-readers"
+          id={at("readers")}
           label="Who can read it"
           below={READERS.find((r) => r.value === fields.readers)!.description}
         >
@@ -624,6 +657,7 @@ function Editor({ data, post }: Props) {
         </Field>
         {fields.readers === "public" && (
           <WebsiteFields
+            at={at}
             postId={id}
             fields={fields}
             images={images}
@@ -638,7 +672,7 @@ function Editor({ data, post }: Props) {
         <div data-bottom-bar className={cn("flex gap-2", actionBar)}>
           <div className="flex min-w-0 max-lg:flex-1 md:max-lg:flex-none">
             <Button
-              id="blog-publish"
+              id={at("publish")}
               variant="primary"
               busy={busy === "publish"}
               disabled={busy !== null}
@@ -712,6 +746,7 @@ function Editor({ data, post }: Props) {
       )}
       {open === "history" && (
         <VersionHistory
+          opener={historyOpener}
           postId={id}
           timeZone={timeZone}
           busy={busy === "restore"}
