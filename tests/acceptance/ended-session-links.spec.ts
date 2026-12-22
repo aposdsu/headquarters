@@ -17,6 +17,7 @@ import {
   invitePerson,
   test as onboardingTest,
 } from "./onboarding-helpers";
+import { makeAudienceEvent } from "./events-helpers";
 import { THIS_TERM } from "./roster-helpers";
 import {
   click,
@@ -157,6 +158,12 @@ async function signInAndLand(
   expect(redirects, "requests to /session-ended").toBeGreaterThan(0);
   expect(redirects, "requests to /session-ended").toBeLessThanOrEqual(5);
 
+  await signInTo(page, member, path);
+  expect(ended.count, "nothing sends a signed-in member away").toBe(redirects);
+}
+
+/** Signs in on the sign-in screen and lands on `path`, with its content. */
+async function signInTo(page: Page, member: Member, path: Path) {
   await page.getByLabel("Email").fill(member.email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await click(page.getByRole("button", { name: "Sign in", exact: true }));
@@ -164,7 +171,6 @@ async function signInAndLand(
   await expect(page).toHaveURL((url) => url.pathname === path);
   await expectContent(page, path);
   expect(page.url()).not.toContain("_rsc");
-  expect(ended.count, "nothing sends a signed-in member away").toBe(redirects);
 }
 
 for (const { from, to, name } of [
@@ -330,12 +336,57 @@ test("Confirm a member whose session is fine is never sent to sign-in by followi
   expect(ended.count, "requests to /session-ended").toBe(0);
 });
 
+// /calendar is in the app shell but not in the menu; it forwards to Events.
+for (const { when, cookieKept } of [
+  { when: "after the session ended", cookieKept: true },
+  { when: "with no session cookie", cookieKept: false },
+]) {
+  test(`Confirm opening /calendar ${when} shows sign-in, and signing in lands on Events`, async ({
+    context,
+    page,
+  }) => {
+    const member = await makeMember();
+    if (cookieKept) {
+      await startSession(context, member);
+      await endSession(context, member);
+    }
+
+    await page.goto("/calendar");
+    await expectSignIn(page);
+    await signInTo(page, member, "/events");
+  });
+}
+
+test("Confirm an event's calendar file is refused after the session ended, without a redirect that would save the sign-in page as the file", async ({
+  context,
+}) => {
+  const member = await makeMember();
+  const id = await makeAudienceEvent({
+    title: `Calendar file ${randomUUID().slice(0, 8)}`,
+  });
+  // The download link in Add to calendar, asked for as a browser may.
+  const download = () =>
+    context.request.get(`/events/${id}/calendar.ics`, {
+      headers: { accept: "text/html,*/*" },
+      maxRedirects: 0,
+    });
+  await startSession(context, member);
+  const file = await download();
+  expect(file.status()).toBe(200);
+  expect(file.headers()["content-type"]).toContain("text/calendar");
+
+  await endSession(context, member);
+  const refused = await download();
+  expect(refused.status()).toBe(401);
+  expect(refused.headers()["location"]).toBeUndefined();
+});
+
 test("Confirm the system admin who opens a chapter page's address goes to the system pages and stays signed in", async ({
   page,
 }) => {
   const ended = countSessionEnded(page);
   await asSystemAdmin(page, async () => {
-    for (const path of ["/events", "/members", "/tasks/new"]) {
+    for (const path of ["/events", "/members", "/tasks/new", "/calendar"]) {
       await page.goto(path);
       await expect(page, path).toHaveURL(/\/system$/);
       await expect(signInHeading(page)).toHaveCount(0);
