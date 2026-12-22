@@ -770,10 +770,21 @@
     var items = [];
     if (withProfile) items.push({ t: 'View profile', icon: 'user', go: 'profile:' + id }, '-');
     items.push(o.google ? { t: 'Force password reset…', icon: 'key-round', disabled: true, note: 'Signs in with Google only' } : { t: 'Force password reset…', icon: 'key-round', act: 'rs:profile:overlay:reset' });
+    // Two-step sign-in, for a member who has set it up; an admin's is the system admin's to reset.
+    if (o.admin) items.push({ t: 'Reset two-step sign-in…', icon: 'shield-off', disabled: true, note: 'Only the system admin can reset an admin’s' });
+    else if (id === 'jl') items.push({ t: 'Reset two-step sign-in…', icon: 'shield-off', act: 'rs:profile:overlay:reset2' });
     if (OT_EMAIL[id] === '') items.push({ t: 'Add email…', icon: 'mail', act: 'rsm:members:overlay=add|who=' }, '-'); // never signed in: the invitation's Add email
     else items.push({ t: 'Change sign-in email…', icon: 'mail', act: 'rs:profile:overlay:' + (o.google ? 'email-google' : 'email') }, '-');
     items.push({ t: 'Remove from chapter…', icon: 'user-minus', danger: true, act: 'rs:profile:overlay:remove' }, { t: 'Delete account…', icon: 'trash-2', danger: true, act: 'rs:profile:overlay:delete' });
     return items;
+  }
+  // Reset two-step sign-in: the same dialog here and on the system admin's Admins page.
+  function reset2(ctx, mm, bounce, act, required) {
+    return { title: 'Reset ' + U.name(mm) + '’s two-step sign-in?',
+      body: '<p>They’re signed out on every device, and their authenticator app and backup codes stop working. ' + (required ? 'They set it up again the next time they sign in.' : 'They sign in without a code until they set it up again.') + '</p><div style="margin-top:16px">' +
+        U.flash('attention', 'Check it’s really ' + esc(mm.first) + ' first. Talk to them in person or call: someone who has their password could be the one asking.') + '</div>' +
+        (bounce ? '<div style="margin-top:8px">' + U.flash('attention', 'Emails to ' + esc(mm.email) + ' bounce, so HQ can’t tell them. Tell them yourself.') + '</div>' : ''),
+      foot: foot(ctx, dangerBtn('Reset two-step sign-in', act + 'Two-step sign-in reset.' + (bounce ? '' : ' ' + U.name(mm) + ' was emailed.'))) };
   }
   function lastAdmin(ctx, who, verb) {
     var body = '<p>They’re the chapter’s only admin, and someone has to be able to change permissions. Make another member an admin in <a href="#" data-go="permissions">Permissions</a> first.</p>';
@@ -876,9 +887,9 @@
     var plain = !officer && !own;
     if (st.deleted) return deletedProfile(ctx, st);
     var labels = '<div class="labels mb-labels">' + (st.removed ? U.lbl('', 'Removed') : '') + U.lbl('', mm.type === 'Alum' ? 'Alumni' : mm.type) + (mm.positions ? mm.positions.map(function (x) { return U.lbl('', x[0]); }).join('') : mm.pos ? U.lbl('', mm.pos) : '') + '</div>';
-    var canMore = officer && !own && !st.removed, menuOpen = st.overlay === 'menu' || st.overlay === 'menu-google';
+    var canMore = officer && !own && !st.removed, menuOpen = st.overlay === 'menu' || st.overlay === 'menu-google' || st.overlay === 'menu-admin';
     var edit = (own || officer) && !st.removed ? '<div class="mb-edit">' + U.btn('Edit profile', { icon: 'pencil', go: own ? 'profile-edit' : 'mprofile-edit', size: d ? 'md' : 'lg', cls: 'grow' }) + (canMore ? '<span class="sel-anchor mb-anchor">' + U.btn('', { icon: 'ellipsis', aria: 'More for ' + U.name(mm), size: d ? 'md' : 'lg', cls: 'sq', act: 'rs:profile:overlay:' + (menuOpen ? '' : 'menu') }) +
-      (menuOpen ? menuPop(ctx, rowMenu(ctx, mm.id, false, { google: st.overlay === 'menu-google' }), 'right:0;top:calc(100% + 4px)') : '') + '</span>' : '') + '</div>' : '';
+      (menuOpen ? menuPop(ctx, rowMenu(ctx, mm.id, false, { google: st.overlay === 'menu-google', admin: st.overlay === 'menu-admin' }), 'right:0;top:calc(100% + 4px)') : '') + '</span>' : '') + '</div>' : '';
     var icoBtn = function (aria) { return U.btn('', { v: 'icon', icon: 'copy', aria: aria, act: 'toast:Copied.', size: d ? 'md' : 'lg' }); };
     // st.asPnm: the profile as a PNM sees it (Membership › What PNMs see, Kingsley 2026-12-09). With lines hidden, no family tree
     // fact (bigs, littles, line); with families hidden too, no family name. Nothing says anything is hidden.
@@ -938,7 +949,7 @@
   function profileOverlay(ctx, st, mm) {
     var ov = st.overlay, name = U.name(mm), d = isD(ctx);
     if (!ov) return '';
-    if (ov === 'menu' || ov === 'menu-google') return ''; // drawn under its button (S.memberProfile)
+    if (ov === 'menu' || ov === 'menu-google' || ov === 'menu-admin') return ''; // drawn under its button (S.memberProfile)
     if (ov === 'remove' || ov === 'remove-none' || ov === 'remove-nomoney') {
       var rows = ov === 'remove-none' ? U.emptyRow('No positions, upcoming sign-ups or open tasks.') :
         U.fact('briefcase', 'Leaves 1 position', 'Historian, Spring 2027') + U.fact('map-pin', 'Comes off 3 upcoming sign-ups', 'Beach cleanup at Mission Bay, Thu, Mar 18, and 2 more') + U.fact('list-checks', '2 open tasks no longer apply', 'Spring transcript, Sign the risk waiver') + (ov === 'remove-nomoney' ? '' : U.fact('wallet', 'Still owes $55.00', 'Leaves Who owes what. It comes back if they’re restored.'));
@@ -958,6 +969,7 @@
       return modal(ctx, { title: 'Reset ' + name + '’s password?', body: '<p>They’re signed out on every device, and HQ emails them a link to set a new one. Their current password stops working.</p>' + bounce,
         foot: foot(ctx, dangerBtn('Reset password', 'rsx:profile:overlay::Password reset. ' + name + ' was emailed a link.')) });
     }
+    if (/^reset2/.test(ov)) return modal(ctx, reset2(ctx, mm, ov === 'reset2-bounce', 'rsx:profile:overlay::', ov === 'reset2-bounce'));
     if (ov === 'lastadmin') return lastAdmin(ctx, name, 'removed');
     if (ov === 'lastadmin-delete') return lastAdmin(ctx, name, 'deleted');
     if (ov === 'restore') return modal(ctx, { title: 'Restore ' + name + '?', body: '<p>They can sign in again. Their old positions, sign-ups and tasks don’t come back.</p>', foot: foot(ctx, greenBtn('Restore', 'rsx:profile:removed:false:Restored. Jordan Lee can sign in again.')) });
@@ -1074,7 +1086,7 @@
     return '<div class="form-section"><h2 class="t-section">Graduation order</h2><p class="f-hint" style="margin-top:8px">The order Graduate members moves people along, like Potential New Member to Active to Alumni.</p>' +
       '<div class="mb-stage-box" style="margin-top:12px">' + U.box({ title: 'Graduation order', counter: order.length, body: rows }) + '</div>' + addBtn + '</div>';
   }
-  window.MB = { stagesSection: stagesSection, saveBar: saveBar };
+  window.MB = { stagesSection: stagesSection, saveBar: saveBar, reset2: function (ctx, mm, act) { return modal(ctx, reset2(ctx, mm, false, act)); } };
 
   // The list row's line: the kind, who sees it, who decides that, and who edits it.
   function fieldMeta(f) { return f.kind + ' · ' + SEE_META[f.see] + ' · ' + (f.who === 'chapter' ? 'The chapter decides' : 'Each member chooses') + ' · ' + (f.edit === 'officers' ? 'Only officers edit it' : 'The member and officers edit it'); }

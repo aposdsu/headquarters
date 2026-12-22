@@ -649,7 +649,7 @@
     var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Admins</h1><div class="ph-sub">Admins can change every permission in HQ. They don’t need a position, and their role has no term.</div></div>' + act + '</div>';
     var box1 = st.empty ? U.box({ title: 'Admins', body: U.empty({ icon: 'shield', title: 'No admins yet', text: 'Add the first admin. They set up the chapter from there.' }) })
       : U.box({ head: '<h2 class="t-section">Admins</h2>' + U.counter(list.length), cls: 'ad-relbox' + (st.overlay === 'menu' ? ' ad-open' : ''), body: list.map(function (a, i) {
-        return '<div class="row ad-row">' + U.av(who(a[0]), d ? 32 : 40) + '<div class="row-main"><div class="row-title">' + esc(nm(a[0])) + '</div><div class="row-meta">' + esc(a[1]) + '</div></div>' + anchoredMenu(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + nm(a[0]), size: d ? 'md' : 'lg', act: st.overlay === 'menu' && (st.who || 'pr') === a[0] ? 'rs:admins:overlay:' : 'rsm:admins:overlay=menu|who=' + a[0] }), 'More for ' + nm(a[0]), [['Remove admin role…', st.one ? 'rs:admins:overlay:last' : 'rs:admins:overlay:remove', true]], st.overlay === 'menu' && (st.who || 'pr') === a[0]) + '</div>';
+        return '<div class="row ad-row">' + U.av(who(a[0]), d ? 32 : 40) + '<div class="row-main"><div class="row-title">' + esc(nm(a[0])) + '</div><div class="row-meta">' + esc(a[1]) + '</div></div>' + anchoredMenu(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + nm(a[0]), size: d ? 'md' : 'lg', act: st.overlay === 'menu' && (st.who || 'pr') === a[0] ? 'rs:admins:overlay:' : 'rsm:admins:overlay=menu|who=' + a[0] }), 'More for ' + nm(a[0]), [['Reset two-step sign-in…', 'rs:admins:overlay:reset2'], ['Remove admin role…', st.one ? 'rs:admins:overlay:last' : 'rs:admins:overlay:remove', true]], st.overlay === 'menu' && (st.who || 'pr') === a[0]) + '</div>';
       }).join('') });
     var box2 = st.empty ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Who can see the System page', body: '<div class="row" style="display:block"><p class="t-small muted" style="margin-bottom:12px">These admins find System in their Admin menu. They see the numbers but can’t change these settings.</p><div class="ad-w640">' + U.input({ icon: 'search', ph: 'Add an admin' }) + '</div></div>' +
       // Its x takes them off at once (adding and removing save at once), with "Saved."
@@ -666,6 +666,7 @@
     }
     var wn = nm(st.who || 'pr');
     if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove ' + wn + '’s admin role?', text: wn + ' can no longer change permissions. Roles that come from positions stay.', go: 'Remove admin role', act: 'toast:Removed.' });
+    if (st.overlay === 'reset2') overlay = MB.reset2(ctx, who(st.who || 'pr'), 'rsx:admins:overlay::');
     if (st.overlay === 'last') overlay = refuse(ctx, 'Priya Raman is the only admin', '<p>HQ needs someone who can change permissions. Add another admin first.</p>');
     return { sys: true, nav: 'admins', body: head + box1 + box2 + box3, overlay: overlay, toast: st.toast };
   };
