@@ -4098,8 +4098,8 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
   - `lock`, "Only some people can sign up", or `lock`, "Sign-ups are locked";
   - ended, closed or not: "This event is over";
   - cancelled: a danger "Cancelled" label by the title, and no line.
-- When more than one is true, the first of these wins: cancelled, over, only some people, not open yet, signed up, locked, held, waiting, full. An event someone suggested that isn't approved yet has no card for anyone.
-- **It's close to what's true now,** not what was true when the message was sent. It's read when it comes on screen, when the member comes back to the tab after 5 minutes or more, and after they try to sign up. It never refreshes on its own, so the spots can be a little behind. Signing up always checks again.
+- When more than one is true, the first of these wins: cancelled, over, only some people (unless they're signed up, because they keep their spot), not open yet, signed up, locked, held, waiting, full. An event someone suggested that isn't approved yet has no card for anyone.
+- **It's close to what's true now,** not what was true when the message was sent. It's read when it comes on screen, or when the member comes back to the tab, if the last reading is 5 minutes old or more, and after they try to sign up. It never refreshes on its own, so the spots can be a little behind. Signing up always checks again.
 - **Someone who can't see the event,** or whose card can't be read, gets only the link, as for one that was deleted. Nothing says why.
 - It appears a moment after the message, without moving your place. Failed to sign up: a toast with the event page's own reason ("This event is full."), or "Couldn't sign you up. Check your connection and try again."
 
