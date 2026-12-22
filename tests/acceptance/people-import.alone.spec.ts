@@ -9,6 +9,8 @@ import {
   csvFile,
   expectStep,
   holdImportLock,
+  IMPORT,
+  main,
   matchColumn,
   next,
   openImport,
@@ -163,4 +165,98 @@ test("Confirm going Back during an import and choosing another file leaves that 
     page.getByText("1 person imported", { exact: true }),
   ).toBeVisible();
   expect(await memberRow(fall.email)).toHaveLength(1);
+});
+
+test("Confirm a preview that answers after the officer has gone Back, removed the file or changed a match leaves them where they are", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.slow();
+  const t = tag();
+  const officer = await makeInviter(`Waiter${t}`);
+  const name = `late-${t}.csv`;
+  const person = `Late Preview${t}`;
+  const file = csvFile(
+    csv([
+      ["Name", "Email"],
+      [person, `late-preview-${t}@example.test`],
+    ]),
+    name,
+  );
+  const toColumns = async () => {
+    await openImport(page);
+    await chooseFile(page, file);
+    await next(page, "Match columns");
+    await expectStep(page, 2, "Match columns");
+  };
+  // Presses "Preview import" while an import is still saving, so it isn't
+  // answered until the returned function is called, which waits for the answer.
+  // The server gives up after a while: nothing slow may happen in between.
+  const askForPreview = async () => {
+    const release = await hold();
+    const answer = page.waitForResponse(
+      (r) =>
+        r.request().method() === "POST" && new URL(r.url()).pathname === IMPORT,
+    );
+    answer.catch(() => {});
+    await next(page, "Preview import");
+    await expect(button(page, "Checking…")).toBeVisible();
+    return async () => {
+      await release();
+      await (await answer).finished();
+      // The page reads the answer just after it arrives. Nothing on screen
+      // says when, so let it draw twice before looking.
+      await page.evaluate(
+        () =>
+          new Promise((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(done)),
+          ),
+      );
+    };
+  };
+  // Directly, without the checks a page.goBack runs, which take a while.
+  const goBack = async () => {
+    await page.evaluate(() => window.history.back());
+    await expectStep(page, 1, "Choose a file");
+  };
+  await signIn(context, officer.email);
+
+  // Back to the first step while it's being checked.
+  await toColumns();
+  let answered = await askForPreview();
+  await goBack();
+  await answered();
+  await expectStep(page, 1, "Choose a file");
+  await expect(main(page).getByText(name)).toBeVisible();
+  await next(page, "Match columns");
+  await expect(button(page, "Preview import")).toBeEnabled();
+  await expectStep(page, 2, "Match columns");
+
+  // A column's match changed while it's being checked.
+  await toColumns();
+  answered = await askForPreview();
+  await matchColumn(page, "Email", "Don't import");
+  await answered();
+  await expect(button(page, "Preview import")).toBeEnabled();
+  await expectStep(page, 2, "Match columns");
+  await settledLabel(columnSelect(page, "Email")).toBe("Don't import");
+  await shot(page, testInfo, "late-preview-dropped");
+  await next(page, "Preview import");
+  await expectStep(page, 3, "Check the preview");
+  await expect(
+    previewRow(page, person).getByText("No email", { exact: true }),
+  ).toBeVisible();
+
+  // The file removed after going Back.
+  await toColumns();
+  answered = await askForPreview();
+  await goBack();
+  await click(button(page, `Remove ${name}`));
+  await answered();
+  await expectStep(page, 1, "Choose a file");
+  await expect(main(page).getByText(name)).toHaveCount(0);
+  // A new file starts as usual, on a page that hasn't moved.
+  await chooseFile(page, file);
+  await next(page, "Match columns");
+  await expectStep(page, 2, "Match columns");
 });

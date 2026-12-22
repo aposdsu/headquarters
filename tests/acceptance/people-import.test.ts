@@ -54,7 +54,8 @@
 //                          would add someone now has the name of a member in HQ
 //                          and wasn't sent with `nameInHq: true`, or a row sent
 //                          with `wouldImport: true` would now neither add nor
-//                          update anyone. The data also has `madeBefore`, how
+//                          update anyone, or a row sent with `wouldImport:
+//                          false` would now be added. The data also has `madeBefore`, how
 //                          many of the sent rows an earlier try of the same rows
 //                          already made: they never count as a change, and
 //                          `imported` is only what this call added.
@@ -708,6 +709,30 @@ describe("Previewing a spreadsheet before anything is saved", () => {
       firstName: "Nia",
       lastName: "Nobody",
     });
+
+    // The other way round: a row the preview said wouldn't import could be
+    // added by the time it's saved, because its address has been freed.
+    const freed = withIds([
+      { name: "Dee Freed", email: "jordan.lee@example.test" },
+    ]);
+    const old = await w.preview(freed);
+    expect(results(old)).toEqual(["duplicate"]);
+    await w.client.query("update members set email = $2 where id = $1", [
+      w.jordan.id,
+      "jordan.moved@example.test",
+    ]);
+    const untouched = await w.snapshot();
+    expect(await w.importIt(asShown(freed, old))).toMatchObject({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: { changed: [expect.any(String)] },
+    });
+    expect(await w.snapshot()).toEqual(untouched);
+
+    const fresh = await w.preview(freed);
+    expect(results(fresh)).toEqual(["ready"]);
+    const added = await w.importIt(asShown(freed, fresh));
+    expect(added.data, JSON.stringify(added)).toMatchObject({ imported: 1 });
   });
 
   it("Confirm a name shared only between rows of the file never refuses the import, and a retry of an import that saved succeeds, adds nobody and says how many it had made", async () => {
@@ -737,6 +762,22 @@ describe("Previewing a spreadsheet before anything is saved", () => {
       data: { imported: 0, madeBefore: 3 },
     });
     expect((await w.snapshot()).members).toBe(before.members);
+
+    // A row that wouldn't import, because an earlier row of the same file has
+    // its address, still wouldn't once that row has been saved.
+    const twice = withIds([
+      { name: "Uma Once", email: "uma@example.test", wouldImport: true },
+      { name: "Uma Again", email: "uma@example.test", wouldImport: false },
+    ]);
+    const id = randomUUID();
+    expect((await w.importIt(twice, { id })).data).toMatchObject({
+      imported: 1,
+      skipped: 1,
+    });
+    expect(await w.importIt(twice, { id })).toMatchObject({
+      ok: true,
+      data: { imported: 0, madeBefore: 1 },
+    });
   });
 
   it("Confirm the preview saves nothing, queues nothing and writes no audit entry", async () => {

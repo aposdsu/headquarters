@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
@@ -806,6 +807,46 @@ test("Confirm importing after HQ changed since the preview saves nothing, says s
   ).toHaveCount(0);
   expect(await memberWithName("Quin", quin.last)).toHaveLength(0);
   await shot(page, testInfo, "nothing-left-to-import");
+
+  // A row the preview said wouldn't import now would: its address is freed.
+  const dee = { name: `Dee Freed${t}`, email: `dee-${t}@example.test` };
+  const eli = { name: `Eli New${t}`, email: `eli-${t}@example.test` };
+  const holder = await makeRosterMember({
+    lastName: `Holder${t}`,
+    email: dee.email,
+  });
+  await openImport(page);
+  await toPreview(
+    page,
+    csvFile(
+      csv([
+        ["Name", "Email"],
+        [dee.name, dee.email],
+        [eli.name, eli.email],
+      ]),
+    ),
+  );
+  const deeSays = (label: string) =>
+    expect(
+      previewRow(page, dee.name).getByText(label, { exact: true }),
+    ).toBeVisible();
+  await deeSays("Duplicate");
+  await getDb().$client.query("update members set email = $2 where id = $1", [
+    holder.id,
+    `moved-${t}@example.test`,
+  ]);
+  await next(page, "Import 1 person");
+
+  await expectFlash("Look through Ready, then import again.");
+  await expect(tab(/^Ready/)).toHaveAttribute("aria-selected", "true");
+  await expect(summary(page)).toContainText("2 ready");
+  await deeSays("Ready");
+  expect(await memberRow(eli.email), "nothing was saved").toHaveLength(0);
+  expect(await memberRow(dee.email), "nothing was saved").toHaveLength(0);
+
+  await next(page, "Import 2 people");
+  await expect(page.getByText("2 people imported")).toBeVisible();
+  expect(await memberRow(dee.email)).toHaveLength(1);
 });
 
 test("Confirm a file over 1,000 rows, a file that isn't a CSV and an empty file each show an error on the first step and don't move on", async ({
