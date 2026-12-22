@@ -341,8 +341,8 @@ function SignedUpEvents({
             </Button>
           }
         >
-          You&apos;re signed up for {events(offer.count)} this term that
-          aren&apos;t in your Google Calendar.
+          You&apos;re signed up for {events(offer.count)} this term that{" "}
+          {offer.count === 1 ? "isn't" : "aren't"} in your Google Calendar.
         </Flash>
       )}
       <div>
