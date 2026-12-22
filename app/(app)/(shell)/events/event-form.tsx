@@ -27,6 +27,7 @@ import {
   RichTextEditor,
   type UploadImage,
 } from "@/components/rich-text-editor";
+import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -47,6 +48,12 @@ import {
   type Audience,
   type Reach,
 } from "@/lib/audience";
+import {
+  CHANGED_SINCE,
+  changedParts,
+  EVENT_PARTS,
+  type EventPart,
+} from "@/lib/event-changes";
 import {
   REMINDER_CHOICES,
   reminderLine,
@@ -289,6 +296,76 @@ function endOptions(start: When, end: When): TimeOption[] {
   return options;
 }
 
+/** The values each part of the form is made of. */
+const VALUES_OF: Record<EventPart, readonly (keyof EventValues)[]> = {
+  title: ["title"],
+  times: ["start", "end", "allDay"],
+  locations: ["locations"],
+  description: ["description"],
+  attendCredit: ["attendCredit"],
+  driverCredit: ["driverCredit"],
+  organiser: ["organiserId"],
+  chairs: ["chairIds", "chairCredits"],
+  volunteerChairs: ["volunteerChairs"],
+  attendanceLimit: ["attendanceLimit"],
+  signUps: ["signUpsOpen", "signUpsLock"],
+  audience: ["calendar", "whoCanSee", "whoCanSignUp"],
+  checkIn: ["checkInOpens", "checkInCloses"],
+  typedCode: ["offersTypedCode"],
+  reminder: ["reminder"],
+};
+
+/** What the form showed when it opened, and when that was. */
+type Loaded = { values: EventValues; at: number };
+
+/** One set of values with a part taken from another. */
+function withPart(
+  into: EventValues,
+  from: EventValues,
+  part: EventPart,
+): EventValues {
+  const taken = VALUES_OF[part].map((key) => [key, from[key]]);
+  return { ...into, ...Object.fromEntries(taken) };
+}
+
+const samePart = (a: EventValues, b: EventValues, part: EventPart) =>
+  VALUES_OF[part].every(
+    (key) => JSON.stringify(a[key]) === JSON.stringify(b[key]),
+  );
+
+const idsOf = (a: Audience | string) =>
+  typeof a === "string"
+    ? []
+    : [...a.accountTypeIds, ...a.groupIds, ...a.positionIds];
+
+/** The choices as the audience they make, leaving out any deleted since. */
+function audienceOf(choices: AudienceChoice[], ids: string[]): Audience {
+  const a: Audience = { accountTypeIds: [], groupIds: [], positionIds: [] };
+  for (const id of ids) {
+    const c = choices.find((x) => x.id === id);
+    if (c) a[KEY_OF[c.kind]].push(id);
+  }
+  return a;
+}
+
+/** A saved event's values as the form shows them, to compare with its own. */
+function asShown(v: EventValues, choices: AudienceChoice[]): EventValues {
+  const shown = (a: Audience) => audienceOf(choices, idsOf(a));
+  return {
+    ...v,
+    whoCanSee: v.whoCanSee === "everyone" ? v.whoCanSee : shown(v.whoCanSee),
+    whoCanSignUp:
+      v.whoCanSignUp === "everyone-who-can-see"
+        ? v.whoCanSignUp
+        : shown(v.whoCanSignUp),
+  };
+}
+
+const newRow = (l: { text: string; note: string }) => ({
+  ...l,
+  key: crypto.randomUUID(),
+});
+
 function check(v: {
   title: string;
   start: When;
@@ -436,6 +513,58 @@ type FormProps = {
   } | null;
 };
 
+/** Values as they're sent: the form's own, and what it opened with. */
+export function asSent(
+  v: EventValues,
+  {
+    chairCredit,
+    checkIn,
+    typedCodeAllowed,
+  }: Pick<FormProps, "chairCredit" | "checkIn" | "typedCodeAllowed">,
+) {
+  return {
+    title: v.title,
+    starts: wall(v.allDay ? { ...v.start, time: 0 } : v.start),
+    ends: wall(v.allDay ? { ...v.end, time: 0 } : v.end),
+    allDay: v.allDay,
+    locations: v.locations.map((l) => ({
+      text: l.text,
+      note: l.note || undefined,
+    })),
+    description: v.description,
+    attendCredit: v.attendCredit,
+    driverCredit: v.driverCredit,
+    organiserId: v.organiserId || undefined,
+    chairIds: v.chairIds,
+    ...(chairCredit && {
+      chairCredits: v.chairCredits.map((r) => ({
+        memberId: r.memberId,
+        requirementId: r.requirementId,
+        amount: chairAmount(
+          chairCredit.requirements.find((q) => q.id === r.requirementId)?.kind,
+          r.credit,
+        )!,
+      })),
+    }),
+    volunteerChairs: v.volunteerChairs,
+    attendanceLimit: v.attendanceLimit,
+    signUpsOpen: v.signUpsOpen && wall(v.signUpsOpen),
+    signUpsLock: v.signUpsLock && wall(v.signUpsLock),
+    calendarId: v.calendar === "main" ? null : v.calendar,
+    whoCanSee: v.whoCanSee,
+    whoCanSignUp: v.whoCanSignUp,
+    ...(checkIn && {
+      checkInOpens: v.checkInOpens,
+      checkInCloses: v.checkInCloses ?? undefined,
+    }),
+    reminder: v.reminder,
+    ...(checkIn &&
+      typedCodeAllowed && {
+        offersTypedCode: v.offersTypedCode ?? undefined,
+      }),
+  };
+}
+
 /**
  * The form, started again after each save: HQ keeps a page's state when the
  * member navigates away and back, and a fresh form gets a fresh id, so the
@@ -475,6 +604,7 @@ function FormBody({
   onSaved,
 }: FormProps & { onSaved: () => void }) {
   const router = useRouter();
+  const offers = { chairCredit, checkIn, typedCodeAllowed };
   // Sent with a new event, so a double submit makes one.
   const [newId] = useState(() => crypto.randomUUID());
   const eventId = saved?.id ?? newId;
@@ -493,11 +623,14 @@ function FormBody({
   const [end, setEnd] = useState(initial.end);
   const [allDay, setAllDay] = useState(initial.allDay);
   const [locations, setLocations] = useState<LocationValue[]>(() =>
-    initial.locations.length
-      ? initial.locations.map((l) => ({ ...l, key: crypto.randomUUID() }))
-      : [newLocation()],
+    initial.locations.length ? initial.locations.map(newRow) : [newLocation()],
   );
   const [description, setDescription] = useState(initial.description);
+  // The editor reads its text once, so taking someone else's starts it again.
+  const [descriptionStart, setDescriptionStart] = useState({
+    html: initial.description,
+    round: 0,
+  });
   const [lists, setLists] = useState<Record<ListKey, Row[]>>(() => ({
     attendCredit: opened.attendCredit,
     driverCredit: opened.driverCredit,
@@ -522,10 +655,6 @@ function FormBody({
   const [signUpsLock, setSignUpsLock] = useState<When>(
     initial.signUpsLock ?? { date: "", time: null },
   );
-  const idsOf = (a: Audience | string) =>
-    typeof a === "string"
-      ? []
-      : [...a.accountTypeIds, ...a.groupIds, ...a.positionIds];
   const [calendar, setCalendar] = useState(initial.calendar);
   const [seeSome, setSeeSome] = useState(initial.whoCanSee !== "everyone");
   const [seeIds, setSeeIds] = useState(() => idsOf(initial.whoCanSee));
@@ -544,12 +673,29 @@ function FormBody({
   const [applyTo, setApplyTo] = useState<"this" | "following" | "all">("this");
   const [typos, setTypos] = useState<Set<string>>(new Set());
   const [refused, setRefused] = useState<Errors>({});
+  const [loaded, setLoaded] = useState<Loaded>(() => ({
+    values: asShown(initial, audienceChoices),
+    at: reminderClock.now,
+  }));
+  // Parts someone else changed too, each until the member picks one.
+  const [clash, setClash] = useState<{
+    parts: { part: EventPart; said: string }[];
+    theirs: Loaded;
+  } | null>(null);
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [changed, setChanged] = useState(false);
   const [tab, setTab] = useState<"details" | "find">("details");
   const toFocus = useRef<string | null>(null);
+  // Comes back with what was typed after signing in again: what's typed was
+  // changed from this, not from the event as it is by then.
+  const loadedRef = useRef<HTMLSpanElement>(null);
+  useKeptControl(loadedRef, {
+    label: "What the event showed",
+    get: () => loaded,
+    set: (kept) => setLoaded(kept as Loaded),
+  });
 
   // Any edit counts as a change to ask about before leaving.
   const edit =
@@ -591,14 +737,7 @@ function FormBody({
     [reachData],
   );
   const choiceById = new Map(audienceChoices.map((c) => [c.id, c]));
-  const toAudience = (ids: string[]): Audience => {
-    const a: Audience = { accountTypeIds: [], groupIds: [], positionIds: [] };
-    for (const id of ids) {
-      const c = choiceById.get(id);
-      if (c) a[KEY_OF[c.kind]].push(id);
-    }
-    return a;
-  };
+  const toAudience = (ids: string[]) => audienceOf(audienceChoices, ids);
   const whoCanSee = seeSome ? toAudience(seeIds) : ("everyone" as const);
   const whoCanSignUp = signSome
     ? toAudience(signIds)
@@ -667,7 +806,7 @@ function FormBody({
     (c) => c.requirementId && c.requirementId === mainRequirement?.id,
   );
   const offerMain =
-    initial.calendar === "main" || calendars.some((c) => c.requirementId);
+    loaded.values.calendar === "main" || calendars.some((c) => c.requirementId);
   // The requirements whose calendars they can add events to.
   const postable = new Set(calendars.flatMap((c) => c.requirementId ?? []));
   const calendarOptions = [
@@ -695,8 +834,8 @@ function FormBody({
   // saved event stays where it is.
   const staysPut =
     saved &&
-    calendar === initial.calendar &&
-    mainRequirement?.id === initial.attendCredit[0]?.requirementId;
+    calendar === loaded.values.calendar &&
+    mainRequirement?.id === loaded.values.attendCredit[0]?.requirementId;
   const calendarError =
     calendar === "main" && mainRequirement && !mainCalendar && !staysPut
       ? `You can't add events to the ${mainRequirement.name} calendar. Choose another calendar, or a main requirement whose calendar you can edit.`
@@ -725,8 +864,9 @@ function FormBody({
     volunteerChairs,
     attendanceLimit,
     typos,
-    seeEmpty: seeSome && seeIds.length === 0,
-    signEmpty: signSome && signIds.length === 0,
+    // Only deleted choices left counts as none.
+    seeEmpty: seeSome && audienceKeys(toAudience(seeIds)).length === 0,
+    signEmpty: signSome && audienceKeys(toAudience(signIds)).length === 0,
     outside: Object.values(outside)[0],
     repeatError: "error" in built ? built.error : null,
     calendarError,
@@ -882,7 +1022,7 @@ function FormBody({
       const keys = new Set(audienceKeys(audience));
       return (p: SignedUp) => p.keys.some((k) => keys.has(k));
     };
-    const before = who(initial.whoCanSee, initial.whoCanSignUp);
+    const before = who(loaded.values.whoCanSee, loaded.values.whoCanSignUp);
     const after = who(whoCanSee, whoCanSignUp);
     return signedUp.filter(
       (p) =>
@@ -949,60 +1089,163 @@ function FormBody({
     return null;
   }
 
-  async function send(scope: "this" | "following" | "all" | undefined) {
-    if (saving) return;
-    setSaving(true);
+  /** The form as it is now, in the shape it opened with. */
+  function valuesNow(): EventValues {
     const credit = (rows: Row[]) =>
       rows.map((r) => ({
         requirementId: r.requirementId,
         credit: r.credit.trim(),
       }));
-    const fields = {
+    return {
       title: title.trim(),
-      starts: wall(allDay ? { ...start, time: 0 } : start),
-      ends: wall(allDay ? { ...end, time: 0 } : end),
+      start,
+      end,
       allDay,
       locations: locations
         .filter((l) => l.text.trim())
-        .map((l) => ({
-          text: l.text.trim(),
-          note: l.note.trim() || undefined,
-        })),
+        .map((l) => ({ text: l.text.trim(), note: l.note.trim() })),
       description,
       attendCredit: credit(lists.attendCredit),
       driverCredit: credit(lists.driverCredit),
-      organiserId: organiserId ?? undefined,
+      organiserId: organiserId ?? "",
       chairIds,
-      ...(chairCredit && {
-        chairCredits: chairRows.map((r) => ({
-          memberId: r.memberId,
-          requirementId: r.requirementId,
-          amount: chairAmount(
-            chairCredit.requirements.find((q) => q.id === r.requirementId)
-              ?.kind,
-            r.credit,
-          )!,
-        })),
-      }),
+      chairCredits: chairRows.map((r) => ({
+        memberId: r.memberId,
+        requirementId: r.requirementId,
+        credit: r.credit.trim(),
+      })),
       volunteerChairs: volunteer ? Number(volunteerChairs) : null,
       attendanceLimit: attendanceLimit.trim() ? Number(attendanceLimit) : null,
-      signUpsOpen: signUpsOpen.date ? wall(signUpsOpen) : null,
-      signUpsLock: signUpsLock.date ? wall(signUpsLock) : null,
-      calendarId: calendar === "main" ? null : calendar,
+      signUpsOpen: signUpsOpen.date ? signUpsOpen : null,
+      signUpsLock: signUpsLock.date ? signUpsLock : null,
+      calendar,
       whoCanSee,
       whoCanSignUp,
-      ...(checkIn && { checkInOpens, checkInCloses }),
+      checkInOpens,
+      checkInCloses,
       reminder,
-      ...(checkIn && typedCodeAllowed && { offersTypedCode: offersTyped }),
-      files: newFiles,
+      offersTypedCode: offersTyped,
     };
+  }
+
+  /** Puts a part of the event as someone else left it into the form. */
+  function show(v: EventValues, part: EventPart) {
+    switch (part) {
+      case "title":
+        return setTitle(v.title);
+      case "times":
+        setStart(v.start);
+        setEnd(v.end);
+        setTypos(
+          (all) => new Set([...all].filter((t) => !t.match(/start|end/))),
+        );
+        return setAllDay(v.allDay);
+      case "locations":
+        return setLocations(
+          v.locations.length ? v.locations.map(newRow) : [newLocation()],
+        );
+      case "description":
+        setDescription(v.description);
+        return setDescriptionStart((d) => ({
+          html: v.description,
+          round: d.round + 1,
+        }));
+      case "attendCredit":
+      case "driverCredit":
+        return setLists((all) => ({
+          ...all,
+          [part]: keySaved(v[part], creditName),
+        }));
+      case "organiser":
+        return setOrganiserId(v.organiserId);
+      case "chairs":
+        setChairIds(v.chairIds);
+        setGoneChairs([]);
+        return setChairRows(keySaved(v.chairCredits, chairCreditName));
+      case "volunteerChairs":
+        setVolunteer(v.volunteerChairs !== null);
+        return setVolunteerChairs(String(v.volunteerChairs ?? 2));
+      case "attendanceLimit":
+        return setAttendanceLimit(String(v.attendanceLimit ?? ""));
+      case "signUps":
+        setSignUpsOpen(v.signUpsOpen ?? { date: "", time: null });
+        return setSignUpsLock(v.signUpsLock ?? { date: "", time: null });
+      case "audience":
+        setCalendar(v.calendar);
+        setSeeSome(v.whoCanSee !== "everyone");
+        setSeeIds(idsOf(v.whoCanSee));
+        setSignSome(v.whoCanSignUp !== "everyone-who-can-see");
+        return setSignIds(idsOf(v.whoCanSignUp));
+      case "checkIn":
+        setCheckInOpens(v.checkInOpens);
+        return setChosenCloses(v.checkInCloses);
+      case "typedCode":
+        return setChosenTyped(v.offersTypedCode);
+      case "reminder":
+        return setReminder(v.reminder);
+    }
+  }
+
+  /**
+   * After a refusal: what this member hasn't touched shows as it now is, and
+   * each part both people changed waits for a choice.
+   */
+  function sayClash(
+    parts: { part: EventPart; said: string }[],
+    now: { values: EventValues; at: number },
+  ) {
+    const mine = valuesNow();
+    const theirs = asShown(now.values, audienceChoices);
+    let values = loaded.values;
+    for (const part of EVENT_PARTS) {
+      if (!samePart(mine, loaded.values, part)) continue;
+      if (!samePart(theirs, loaded.values, part)) show(theirs, part);
+      values = withPart(values, theirs, part);
+    }
+    setLoaded({ values, at: loaded.at });
+    setClash({ parts, theirs: { values: theirs, at: now.at } });
+    requestAnimationFrame(() =>
+      document.getElementById("event-clash")?.focus(),
+    );
+  }
+
+  /** Settles a part both changed. Either way the member has now seen theirs. */
+  function settle(part: EventPart, keep: "mine" | "theirs") {
+    if (!clash) return;
+    const { theirs } = clash;
+    if (keep === "theirs") show(theirs.values, part);
+    const parts = clash.parts.filter((p) => p.part !== part);
+    setLoaded((l) => ({
+      values: withPart(l.values, theirs.values, part),
+      // Until every part is settled, a save has to say who changed the rest.
+      at: parts.length ? l.at : theirs.at,
+    }));
+    setClash(parts.length ? { ...clash, parts } : null);
+    // The buttons go with the part.
+    requestAnimationFrame(() =>
+      document
+        .getElementById(parts.length ? "event-clash" : "event-title")
+        ?.focus(),
+    );
+  }
+
+  async function send(scope: "this" | "following" | "all" | undefined) {
+    if (saving) return;
+    setSaving(true);
+    const fields = { ...asSent(valuesNow(), offers), files: newFiles };
     try {
       const request: Promise<
-        ActionResult<{ id: string; suggested?: boolean; resubmitted?: boolean }>
+        ActionResult<{
+          id: string;
+          suggested?: boolean;
+          resubmitted?: boolean;
+          keptOwn?: number;
+        }> & { now?: Loaded | null }
       > = saved
         ? update({
             id: saved.id,
             ...fields,
+            loaded: { ...asSent(loaded.values, offers), at: loaded.at },
             ...(scope && { applyTo: scope }),
           })
         : create({
@@ -1018,13 +1261,16 @@ function FormBody({
         setChanged(false);
         if (linksFailed) toast.error(linksFailed);
         else {
-          const { suggested, resubmitted } = result.data;
+          const { suggested, resubmitted, keptOwn = 0 } = result.data;
           toast.success(
             suggested || resubmitted
               ? "Submitted for approval."
-              : saved
-                ? "Saved."
-                : "Event created.",
+              : keptOwn > 0
+                ? // Placeholder copy, not yet worded by the designer.
+                  `Saved. ${keptOwn} ${keptOwn === 1 ? "date keeps its" : "dates keep their"} own, narrower choice of who can see it.`
+                : saved
+                  ? "Saved."
+                  : "Event created.",
           );
         }
         router.push(`/events/${result.data.id}`);
@@ -1033,6 +1279,12 @@ function FormBody({
       }
       if (result.error !== "invalid-input") throw new Error(result.error);
       setChecked(false);
+      const parts = changedParts(result.fieldErrors);
+      if (parts.length && result.now) {
+        sayClash(parts, result.now);
+        setSaving(false);
+        return;
+      }
       setRefused(
         Object.fromEntries(
           Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]!]),
@@ -1128,6 +1380,49 @@ function FormBody({
         {errors[""] && (
           <Flash variant="danger" className="mb-4">
             {errors[""]}
+          </Flash>
+        )}
+        <span ref={loadedRef} hidden />
+        {clash && (
+          <Flash variant="danger" className="mb-4">
+            {/* Placeholder copy, not yet worded by the designer, except the
+                first sentence. */}
+            <span
+              id="event-clash"
+              tabIndex={-1}
+              className="block font-semibold"
+            >
+              {CHANGED_SINCE}
+            </span>
+            <span className="block">
+              What you typed is still here. Choose which to keep, then save
+              again.
+            </span>
+            <ul className="mt-2 flex flex-col gap-3">
+              {clash.parts.map(({ part, said }) => (
+                <li key={part} className="flex flex-col gap-2">
+                  <span id={`event-clash-${part}`} className="wrap-anywhere">
+                    {said}
+                  </span>
+                  <span className="flex flex-wrap gap-2">
+                    <Button
+                      size="small"
+                      aria-describedby={`event-clash-${part}`}
+                      onClick={() => settle(part, "theirs")}
+                    >
+                      Use theirs
+                    </Button>
+                    <Button
+                      size="small"
+                      aria-describedby={`event-clash-${part}`}
+                      onClick={() => settle(part, "mine")}
+                    >
+                      Keep mine
+                    </Button>
+                  </span>
+                </li>
+              ))}
+            </ul>
           </Flash>
         )}
 
@@ -1297,9 +1592,10 @@ function FormBody({
                 </p>
                 <div className="mt-2">
                   <RichTextEditor
+                    key={descriptionStart.round}
                     id="event-description"
                     label="Description"
-                    initialHtml={initial.description}
+                    initialHtml={descriptionStart.html}
                     onChange={edit(setDescription)}
                     placeholder="What to bring, where to meet, who to ask."
                     uploadImage={uploadImage}

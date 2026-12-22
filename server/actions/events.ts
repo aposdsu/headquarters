@@ -25,6 +25,7 @@ import {
 } from "../../lib/check-in-times.ts";
 import { onlineOnly } from "../../lib/locations.ts";
 import { parseDuration } from "../../lib/duration.ts";
+import { CHANGED_SINCE, RELOAD_TO_SEE } from "../../lib/event-changes.ts";
 import { EVENT_REMINDERS } from "../../lib/event-reminder.ts";
 import {
   addDays,
@@ -97,6 +98,12 @@ import {
   queueEventChanged,
   timesAndPlaces,
 } from "../notifications/event-changed.ts";
+import {
+  audienceDiffers,
+  changedBy,
+  mergeEdit,
+  opensUp,
+} from "../event-edits.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { loadMemberNames } from "../members/name.ts";
 import {
@@ -984,6 +991,22 @@ async function datesInScope(
   return { event, dates };
 }
 
+/**
+ * What the form showed when it opened, and when that was. Null from a tab
+ * opened before the form sent it.
+ */
+const loadedFields = eventFields
+  .omit({ repeat: true })
+  .extend({
+    at: z.int(),
+    // Left out while the chapter doesn't give chair credit.
+    chairCredits: eventFields.shape.chairCredits.unwrap().optional(),
+  })
+  .nullish();
+
+/** How far back an old tab may be undoing someone's change without knowing. */
+const OLD_TAB_MS = 24 * 60 * 60 * 1000;
+
 export const updateEvent = withCheckedLinks(
   defineAction({
     name: "events.update",
@@ -991,6 +1014,10 @@ export const updateEvent = withCheckedLinks(
       .omit({ repeat: true })
       .extend({
         id: z.uuid(),
+        // With it, only what the person changed from it is saved, and a part
+        // someone else changed meanwhile is refused. Left out, a save
+        // replaces every field.
+        loaded: loadedFields,
         // Ignored for an event that doesn't repeat.
         applyTo,
         files: newEventFiles.default([]),
@@ -1000,21 +1027,75 @@ export const updateEvent = withCheckedLinks(
     // against the event in `run`.
     permission: "any-member",
     feature: FEATURE,
-    run: async ({ tx, actor, input }) => {
-      await lockSeries(tx, input.id);
-      const event = await forEditing(tx, actor, input.id);
+    run: async ({ tx, actor, input: sent }) => {
+      await lockSeries(tx, sent.id);
+      const event = await forEditing(tx, actor, sent.id);
+      const { timeZone } = await getChapterSettings(tx);
+      // An old tab can't say what it showed. It may be undoing someone's
+      // change, and must never open the event to more people.
+      if (
+        sent.loaded === null &&
+        ((await audienceDiffers(tx, event, sent, timeZone)) ||
+          (
+            await changedBy(
+              tx,
+              event,
+              new Date(now().getTime() - OLD_TAB_MS),
+              actor.memberId,
+            )
+          ).length > 0)
+      ) {
+        throw new InvalidInput("", RELOAD_TO_SEE);
+      }
+      const merged = sent.loaded
+        ? await mergeEdit(tx, {
+            event,
+            sent,
+            loaded: sent.loaded,
+            actorId: actor.memberId,
+            timeZone,
+          })
+        : null;
+      const refused = Object.keys(merged?.refused ?? {});
+      if (merged && refused.length) {
+        throw new InvalidInput(refused[0]!, CHANGED_SINCE, merged.refused);
+      }
+      const input = { ...sent, ...merged?.fields };
       const organiserId =
         input.organiserId ?? event.organiserId ?? actor.memberId;
-      const { timeZone } = await getChapterSettings(tx);
       const parts = await prepareParts(tx, input, organiserId);
-      const submitted = columns(timeZone, input, organiserId, event);
+      const submitted = {
+        ...columns(timeZone, input, organiserId, event),
+        // To the letter, rather than read back from what the form shows.
+        ...(merged &&
+          !merged.changed.has("times") && {
+            startsAt: event.starts,
+            endsAt: event.ends,
+          }),
+        ...(merged &&
+          !merged.changed.has("description") && {
+            description: event.descriptionHtml,
+          }),
+      };
       const chairCredits = await checkChairCredits(
         tx,
         input.chairCredits,
         parts.chairIds,
         submitted.startsAt,
       );
-      const audience = await audiences(tx, input);
+      // One nobody touched stays exactly as it is, even naming a group deleted
+      // since: checking it would make them choose again to change the title.
+      const audience =
+        merged && !merged.changedWho
+          ? {
+              whoCanSee:
+                event.whoCanSee === "everyone" ? null : event.whoCanSee,
+              whoCanSignUp:
+                event.whoCanSignUp === "everyone-who-can-see"
+                  ? null
+                  : event.whoCanSignUp,
+            }
+          : await audiences(tx, input);
       const [{ calendarId: ownCalendar }] = await tx
         .select({ calendarId: events.calendarId })
         .from(events)
@@ -1103,9 +1184,8 @@ export const updateEvent = withCheckedLinks(
         chairCredits:
           chairCredits !== null &&
           chairCreditKey(chairCredits) !== chairCreditKey(event.chairCredits),
-        audience:
-          !sameAudience(audience.whoCanSee, event.whoCanSee) ||
-          !sameAudience(audience.whoCanSignUp, event.whoCanSignUp),
+        whoCanSee: !sameAudience(audience.whoCanSee, event.whoCanSee),
+        whoCanSignUp: !sameAudience(audience.whoCanSignUp, event.whoCanSignUp),
         checkIn:
           submitted.checkInOpens !== event.checkInOpens ||
           submitted.checkInCloses !== event.checkInCloses,
@@ -1134,12 +1214,21 @@ export const updateEvent = withCheckedLinks(
       await writeChairs(tx, [input.id], parts.chairIds);
       if (chairCredits) await writeChairCredits(tx, [input.id], chairCredits);
 
+      let keptOwn = 0;
       if (others.length && anyChange) {
         const ids = others.map((o) => o.id);
+        if (changed.calendar || changed.whoCanSee || changed.whoCanSignUp) {
+          keptOwn = await spreadAudience(tx, event, ids, {
+            ...(changed.calendar && { calendarId: picked }),
+            // Who can sign up is some of who can see it, so they go together.
+            ...(changed.whoCanSee && audience),
+            ...(changed.whoCanSignUp && {
+              whoCanSignUp: audience.whoCanSignUp,
+            }),
+          });
+        }
         const common = {
           updatedAt: submitted.updatedAt,
-          ...(changed.calendar && { calendarId: picked }),
-          ...(changed.audience && audience),
           ...(changed.title && { title: submitted.title }),
           ...(changed.description && { description: submitted.description }),
           ...(changed.locations && { locations: submitted.locations }),
@@ -1277,6 +1366,8 @@ export const updateEvent = withCheckedLinks(
         title: input.title,
         events: 1 + (anyChange ? others.length : 0),
         resubmitted: resubmits,
+        /** Other dates whose own audience the change would have opened up. */
+        keptOwn,
       };
       if (event.suggestion) {
         // Moved to another calendar, it waits for that one's editors.
@@ -1340,6 +1431,61 @@ export const updateEvent = withCheckedLinks(
     }),
   }),
 );
+
+/**
+ * Changes who can see and sign up for the event's other dates, or their
+ * calendar. A date with an audience of its own keeps it when the change would
+ * let more people in: nobody opens a date by editing another one. Returns how
+ * many kept theirs.
+ */
+async function spreadAudience(
+  tx: Database,
+  event: EventDetail,
+  ids: string[],
+  change: Partial<
+    Pick<
+      typeof events.$inferSelect,
+      "calendarId" | "whoCanSee" | "whoCanSignUp"
+    >
+  >,
+): Promise<number> {
+  const dates = await tx
+    .select({
+      id: events.id,
+      calendarId: events.calendarId,
+      whoCanSee: events.whoCanSee,
+      whoCanSignUp: events.whoCanSignUp,
+    })
+    .from(events)
+    .where(inArray(events.id, ids));
+  const calendarRows = await loadCalendarAudiences(tx);
+  const reach = await loadReach(tx, (await termForToday(tx))?.id ?? null);
+  const who = (d: Omit<(typeof dates)[number], "id">) => ({
+    whoCanSee: d.whoCanSee,
+    whoCanSignUp: d.whoCanSignUp,
+    // A requirement's own calendar is for everyone.
+    calendar: whoCanSeeCalendar(calendarRows, d.calendarId),
+  });
+  const takes = dates.filter((d) => {
+    const own =
+      d.calendarId !== event.pickedCalendarId ||
+      !sameAudience(d.whoCanSee, event.whoCanSee) ||
+      !sameAudience(d.whoCanSignUp, event.whoCanSignUp);
+    return !own || !opensUp(reach, who(d), who({ ...d, ...change }));
+  });
+  if (takes.length) {
+    await tx
+      .update(events)
+      .set(change)
+      .where(
+        inArray(
+          events.id,
+          takes.map((d) => d.id),
+        ),
+      );
+  }
+  return dates.length - takes.length;
+}
 
 /** Chair credit as a value to compare, whatever order it came in. */
 const chairCreditKey = (

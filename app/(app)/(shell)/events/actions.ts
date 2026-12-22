@@ -34,11 +34,14 @@ import {
   setCalendarColor,
   setCalendarHidden,
 } from "@/server/actions/calendar-view";
+import { changedParts } from "@/lib/event-changes";
 import { getDb } from "@/server/db";
+import { getEvent } from "@/server/events";
 import { getFreeTime } from "@/server/free-time";
 import { previewLink } from "@/server/links/previews";
-import { getRequestActor } from "@/server/request";
+import { getRequestAccess, getRequestActor } from "@/server/request";
 import type { Action } from "@/server/actions/define";
+import { loadFormData } from "./form-data";
 
 /** Runs a change made on an event's page for the signed-in member; the page's fresh data comes back with the answer. */
 async function changeEvent<T>(action: Action<T>, input: unknown) {
@@ -100,9 +103,27 @@ export async function create(input: unknown) {
   return createEvent(getDb(), await getRequestActor(), input);
 }
 
-/** Saves the event form's changes. */
-export async function update(input: unknown) {
-  return updateEvent(getDb(), await getRequestActor(), input);
+/**
+ * Saves the event form's changes. When someone else changed a part of it too,
+ * the answer comes with the event as it now is, for the form to offer.
+ */
+export async function update(input: { id: string; loaded?: unknown }) {
+  const db = getDb();
+  const result = await updateEvent(db, await getRequestActor(), {
+    ...input,
+    // A tab opened before the form said what it showed.
+    loaded: input.loaded ?? null,
+  });
+  const clashed =
+    !result.ok &&
+    result.error === "invalid-input" &&
+    changedParts(result.fieldErrors).length > 0;
+  if (!clashed) return { ...result, now: null };
+  const access = await getRequestAccess();
+  const event = await getEvent(db, input.id);
+  if (!access || !event) return { ...result, now: null };
+  const { initial, reminderClock } = await loadFormData(db, access, event);
+  return { ...result, now: { values: initial, at: reminderClock.now } };
 }
 
 /** Links events into a set, or adds them to one, from the event form. */

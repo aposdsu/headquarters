@@ -1,0 +1,543 @@
+import { and, eq, gte, inArray, ne } from "drizzle-orm";
+import {
+  audienceKeys,
+  outsideWhoCanSee,
+  type Audience,
+  type Reach,
+} from "../lib/audience.ts";
+import { CLOSES_LABELS, OPENS_LABELS } from "../lib/check-in-times.ts";
+import { formatDuration, parseDuration } from "../lib/duration.ts";
+import {
+  changedKey,
+  EVENT_PARTS,
+  type EventPart,
+} from "../lib/event-changes.ts";
+import { REMINDER_CHOICES } from "../lib/event-reminder.ts";
+import { sanitizeRichText } from "../lib/rich-text.ts";
+import type { AudienceRow } from "./audience.ts";
+import { formatChapterTime } from "./chapter-time.ts";
+import type { Database } from "./db/index.ts";
+import {
+  accountTypes,
+  auditLog,
+  calendars,
+  events,
+  groups,
+  positions,
+  requirements,
+} from "./db/schema.ts";
+import type { EventDetail } from "./events.ts";
+import { loadMemberNames } from "./members/name.ts";
+
+// Saving the event form when the event may have changed since it opened. The
+// form says what it showed then, so only what the person changed is saved.
+// A part someone else changed meanwhile is refused, saying who and to what.
+
+const DAY = 24 * 60 * 60 * 1000;
+
+type CreditRow = { requirementId: string; credit: string };
+
+/** The form's fields, as it sends them. */
+export type EventFields = {
+  title: string;
+  starts: string;
+  ends: string;
+  allDay: boolean;
+  locations: { text: string; note?: string }[];
+  description: string;
+  attendCredit: CreditRow[];
+  runCredit: CreditRow[];
+  driverCredit: CreditRow[];
+  organiserId?: string;
+  chairIds: string[];
+  chairCredits: { memberId: string; requirementId: string; amount: number }[];
+  volunteerChairs: number | null;
+  attendanceLimit: number | null;
+  signUpsOpen: string | null;
+  signUpsLock: string | null;
+  whoCanSee: "everyone" | Audience;
+  whoCanSignUp: "everyone-who-can-see" | Audience;
+  checkInOpens?: EventDetail["checkInOpens"];
+  checkInCloses?: EventDetail["checkInCloses"];
+  offersTypedCode?: boolean;
+  calendarId?: string | null;
+  reminder?: EventDetail["reminder"];
+};
+
+/** The event as it is now, in the fields the form sends. */
+async function fieldsOf(
+  tx: Database,
+  event: EventDetail,
+  timeZone: string,
+): Promise<EventFields> {
+  const kinds = await kindsOf(tx, event);
+  const wall = (at: Date) =>
+    formatChapterTime(at, timeZone, "yyyy-MM-dd'T'HH:mm");
+  const credit = (rows: EventDetail["attendCredit"]) =>
+    rows.map((r) => ({
+      requirementId: r.requirementId,
+      credit:
+        kinds.get(r.requirementId) === "hours"
+          ? formatDuration(r.amount)
+          : String(r.amount),
+    }));
+  return {
+    title: event.title,
+    starts: wall(event.starts),
+    // An all-day event ends at midnight after its last date.
+    ends: wall(new Date(event.ends.getTime() - (event.allDay ? DAY : 0))),
+    allDay: event.allDay,
+    locations: event.locations.map((l) => ({
+      text: l.text,
+      note: l.note ?? undefined,
+    })),
+    description: event.descriptionHtml,
+    attendCredit: credit(event.attendCredit),
+    runCredit: credit(event.runCredit),
+    driverCredit: credit(event.driverCredit),
+    organiserId: event.organiserId ?? undefined,
+    chairIds: event.chairIds,
+    chairCredits: event.chairCredits,
+    volunteerChairs: event.volunteerChairs,
+    attendanceLimit: event.attendanceLimit,
+    signUpsOpen: event.signUpsOpenAt && wall(event.signUpsOpenAt),
+    signUpsLock: event.signUpsLockAt && wall(event.signUpsLockAt),
+    whoCanSee: event.whoCanSee,
+    whoCanSignUp: event.whoCanSignUp,
+    checkInOpens: event.checkInOpens,
+    checkInCloses: event.checkInCloses,
+    offersTypedCode: event.offersTypedCode,
+    calendarId: event.pickedCalendarId,
+    reminder: event.reminder,
+  };
+}
+
+async function kindsOf(tx: Database, event: EventDetail) {
+  const ids = [
+    ...event.attendCredit,
+    ...event.runCredit,
+    ...event.driverCredit,
+  ].map((c) => c.requirementId);
+  if (!ids.length) return new Map<string, string>();
+  const rows = await tx
+    .select({ id: requirements.id, kind: requirements.kind })
+    .from(requirements)
+    .where(inArray(requirements.id, ids));
+  return new Map(rows.map((r) => [r.id, r.kind]));
+}
+
+const audienceKey = (a: string | Audience) =>
+  typeof a === "string" ? a : audienceKeys(a).sort().join();
+
+/** Each part as a value to compare, whatever order its choices came in. */
+function partsOf(f: EventFields): Record<EventPart, string> {
+  // "1h 30m" and "1:30" are the same credit.
+  const credit = (rows: CreditRow[]) =>
+    rows.map((r) => [r.requirementId, parseDuration(r.credit) ?? r.credit]);
+  const day = (wall: string) => wall.slice(0, 10);
+  const values: Record<EventPart, unknown> = {
+    title: f.title,
+    times: f.allDay ? [day(f.starts), day(f.ends)] : [f.starts, f.ends, "at"],
+    locations: f.locations.map((l) => [l.text, l.note || null]),
+    description: sanitizeRichText(f.description),
+    attendCredit: credit(f.attendCredit),
+    driverCredit: credit(f.driverCredit),
+    organiser: f.organiserId,
+    chairs: [
+      [...f.chairIds].sort(),
+      f.chairCredits
+        .map((c) => `${c.memberId}:${c.requirementId}:${c.amount}`)
+        .sort(),
+    ],
+    volunteerChairs: f.volunteerChairs,
+    attendanceLimit: f.attendanceLimit,
+    signUps: [f.signUpsOpen, f.signUpsLock],
+    audience: [
+      calendarKey(f),
+      audienceKey(f.whoCanSee),
+      audienceKey(f.whoCanSignUp),
+    ],
+    checkIn: [f.checkInOpens, f.checkInCloses],
+    typedCode: f.offersTypedCode,
+    reminder: f.reminder,
+  };
+  return Object.fromEntries(
+    EVENT_PARTS.map((p) => [p, JSON.stringify(values[p]) ?? ""]),
+  ) as Record<EventPart, string>;
+}
+
+/** The calendar it goes on: the one picked, or its main requirement's. */
+const calendarKey = (f: EventFields) =>
+  f.calendarId ?? `main:${f.attendCredit[0]?.requirementId}`;
+
+export type MergedEdit = {
+  /** The fields to save: what the person changed, the rest as it is now. */
+  fields: EventFields;
+  changed: ReadonlySet<EventPart>;
+  /** Whether they changed who can see it or who can sign up themselves. */
+  changedWho: boolean;
+  /** Each part someone else changed too, under its error key. */
+  refused: Record<string, string[]>;
+};
+
+/**
+ * What the person changed on the form, compared with what it showed when it
+ * opened, laid over the event as it is now.
+ */
+export async function mergeEdit(
+  tx: Database,
+  {
+    event,
+    sent,
+    loaded,
+    actorId,
+    timeZone,
+  }: {
+    event: EventDetail;
+    sent: EventFields;
+    loaded: Omit<EventFields, "chairCredits"> &
+      Partial<Pick<EventFields, "chairCredits">> & { at: number };
+    actorId: string;
+    timeZone: string;
+  },
+): Promise<MergedEdit> {
+  const now = await fieldsOf(tx, event, timeZone);
+  const mine = partsOf(sent);
+  const then = partsOf({ ...loaded, chairCredits: loaded.chairCredits ?? [] });
+  // The form leaves out what this member can't set, and shows itself as the
+  // organiser of an event with none.
+  const current = partsOf({
+    ...now,
+    organiserId: now.organiserId ?? loaded.organiserId,
+    chairCredits: loaded.chairCredits ? now.chairCredits : [],
+    ...(loaded.checkInOpens === undefined && {
+      checkInOpens: undefined,
+      checkInCloses: undefined,
+    }),
+    ...(loaded.offersTypedCode === undefined && { offersTypedCode: undefined }),
+    ...(loaded.reminder === undefined && { reminder: undefined }),
+  });
+  const changed = new Set(EVENT_PARTS.filter((p) => mine[p] !== then[p]));
+  const clashing = [...changed].filter(
+    (p) => then[p] !== current[p] && mine[p] !== current[p],
+  );
+
+  const take = <T>(part: EventPart, theirs: T, ours: T) =>
+    changed.has(part) ? theirs : ours;
+  const changedWho =
+    audienceKey(sent.whoCanSee) !== audienceKey(loaded.whoCanSee) ||
+    audienceKey(sent.whoCanSignUp) !== audienceKey(loaded.whoCanSignUp);
+  const times = changed.has("times") ? sent : now;
+  const chairs = changed.has("chairs") ? sent : now;
+  const signUps = changed.has("signUps") ? sent : now;
+  const who = changedWho ? sent : now;
+  const checkIn = changed.has("checkIn") ? sent : null;
+  return {
+    fields: {
+      title: take("title", sent.title, now.title),
+      starts: times.starts,
+      ends: times.ends,
+      allDay: times.allDay,
+      locations: take("locations", sent.locations, now.locations),
+      description: take("description", sent.description, now.description),
+      attendCredit: take("attendCredit", sent.attendCredit, now.attendCredit),
+      // The form doesn't show it, so it's never theirs to change.
+      runCredit: now.runCredit,
+      driverCredit: take("driverCredit", sent.driverCredit, now.driverCredit),
+      // Left out, each of these stays as it is.
+      organiserId: take("organiser", sent.organiserId, undefined),
+      chairIds: chairs.chairIds,
+      chairCredits: chairs.chairCredits,
+      volunteerChairs: take(
+        "volunteerChairs",
+        sent.volunteerChairs,
+        now.volunteerChairs,
+      ),
+      attendanceLimit: take(
+        "attendanceLimit",
+        sent.attendanceLimit,
+        now.attendanceLimit,
+      ),
+      signUpsOpen: signUps.signUpsOpen,
+      signUpsLock: signUps.signUpsLock,
+      whoCanSee: who.whoCanSee,
+      whoCanSignUp: who.whoCanSignUp,
+      checkInOpens: checkIn?.checkInOpens,
+      checkInCloses: checkIn?.checkInCloses,
+      offersTypedCode: take("typedCode", sent.offersTypedCode, undefined),
+      calendarId:
+        sent.calendarId === loaded.calendarId ? undefined : sent.calendarId,
+      reminder: take("reminder", sent.reminder, undefined),
+    },
+    changed,
+    changedWho,
+    refused: clashing.length
+      ? await whatChanged(tx, event, clashing, {
+          actorId,
+          since: new Date(loaded.at),
+          timeZone,
+        })
+      : {},
+  };
+}
+
+/** Whether who can see it, who can sign up or its calendar isn't what's sent. */
+export async function audienceDiffers(
+  tx: Database,
+  event: EventDetail,
+  sent: EventFields,
+  timeZone: string,
+): Promise<boolean> {
+  const now = await fieldsOf(tx, event, timeZone);
+  return (
+    audienceKey(sent.whoCanSee) !== audienceKey(now.whoCanSee) ||
+    audienceKey(sent.whoCanSignUp) !== audienceKey(now.whoCanSignUp) ||
+    (sent.calendarId !== undefined && calendarKey(sent) !== calendarKey(now))
+  );
+}
+
+/** The actions that change what the event form shows. */
+const FORM_CHANGES = ["events.update", "events.volunteer-to-chair"];
+
+/**
+ * Who changed the event since then, each once. A change made from another
+ * date of a repeating event can reach this one, so those count.
+ */
+export async function changedBy(
+  tx: Database,
+  event: EventDetail,
+  since: Date,
+  except?: string,
+): Promise<string[]> {
+  const ids = event.seriesId
+    ? (
+        await tx
+          .select({ id: events.id })
+          .from(events)
+          .where(eq(events.seriesId, event.seriesId))
+      ).map((e) => e.id)
+    : [event.id];
+  const rows = await tx
+    .selectDistinct({ memberId: auditLog.actorMemberId })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.recordType, "event"),
+        inArray(auditLog.recordId, ids),
+        inArray(auditLog.action, FORM_CHANGES),
+        gte(auditLog.at, since),
+        except ? ne(auditLog.actorMemberId, except) : undefined,
+      ),
+    );
+  return rows.flatMap((r) => r.memberId ?? []);
+}
+
+/** A sentence for each part: who changed it, and what it is now. */
+async function whatChanged(
+  tx: Database,
+  event: EventDetail,
+  parts: EventPart[],
+  {
+    actorId,
+    since,
+    timeZone,
+  }: { actorId: string; since: Date; timeZone: string },
+): Promise<Record<string, string[]>> {
+  // The log says who saved the event, not which part, so with more than one
+  // person there's no telling whose this was.
+  const [by, ...others] = await changedBy(tx, event, since);
+  const names = await loadMemberNames(tx, [
+    ...(by ? [by] : []),
+    ...(event.organiserId ? [event.organiserId] : []),
+    ...event.chairIds,
+  ]);
+  const nameOf = (id: string | null) => (id && names.get(id)?.name) || null;
+  const who =
+    !by || others.length
+      ? "Someone else"
+      : by === actorId
+        ? "You"
+        : (nameOf(by) ?? "Someone else");
+  const out: Record<string, string[]> = {};
+  for (const part of parts) {
+    out[changedKey(part)] = [
+      `${who} ${await changeWords(tx, event, part, timeZone, nameOf)}`,
+    ];
+  }
+  return out;
+}
+
+// Placeholder copy, not yet worded by the designer: every sentence below.
+async function changeWords(
+  tx: Database,
+  event: EventDetail,
+  part: EventPart,
+  timeZone: string,
+  nameOf: (id: string | null) => string | null,
+): Promise<string> {
+  const at = (d: Date) => formatChapterTime(d, timeZone, "EEE, MMM d, h:mm a");
+  switch (part) {
+    case "title":
+      return `changed the title to ${event.title}.`;
+    case "times":
+      return `changed the date and time to ${timesInWords(event, timeZone)}.`;
+    case "locations":
+      return event.locations.length
+        ? `changed the location to ${event.locations.map((l) => (l.note ? `${l.text} (${l.note})` : l.text)).join(", ")}.`
+        : "took off the location.";
+    case "description":
+      return event.descriptionHtml
+        ? "changed the description."
+        : "took off the description.";
+    case "attendCredit":
+      return `changed the credit for attending to ${await creditInWords(tx, event, event.attendCredit)}.`;
+    case "driverCredit":
+      return event.driverCredit.length
+        ? `changed the credit for drivers to ${await creditInWords(tx, event, event.driverCredit)}.`
+        : "took off the credit for drivers.";
+    case "organiser":
+      return `changed the organiser to ${nameOf(event.organiserId) ?? "nobody"}.`;
+    case "chairs":
+      return event.chairIds.length
+        ? `changed the event chairs or their credit. The chairs are now ${event.chairIds.map((id) => nameOf(id) ?? "").join(", ")}.`
+        : "took off the event chairs.";
+    case "volunteerChairs":
+      return event.volunteerChairs === null
+        ? "turned off volunteering to chair."
+        : `changed how many members can volunteer to chair to ${event.volunteerChairs}.`;
+    case "attendanceLimit":
+      return event.attendanceLimit === null
+        ? "took off the attendance limit."
+        : `changed the attendance limit to ${event.attendanceLimit}.`;
+    case "signUps":
+      return `changed when sign-ups open and lock. They open ${
+        event.signUpsOpenAt ? at(event.signUpsOpenAt) : "at once"
+      } and lock ${
+        event.signUpsLockAt ? at(event.signUpsLockAt) : "when the event ends"
+      }.`;
+    case "audience": {
+      const [see, sign, calendar] = await audienceInWords(tx, event);
+      return `changed who can see it, who can sign up or its calendar. Who can see it: ${see}. Who can sign up: ${sign}. Calendar: ${calendar}.`;
+    }
+    case "checkIn":
+      return `changed check-in. It opens ${lower(OPENS_LABELS[event.checkInOpens])} and closes ${lower(CLOSES_LABELS[event.checkInCloses])}.`;
+    case "typedCode":
+      return `turned the typed check-in code ${event.offersTypedCode ? "on" : "off"}.`;
+    case "reminder":
+      return `changed the reminder to ${lower(REMINDER_CHOICES.find((c) => c.value === event.reminder)!.label)}.`;
+  }
+}
+
+const lower = (words: string) => words[0]!.toLowerCase() + words.slice(1);
+
+/** "Tue, Mar 2, 7:00–9:30 PM", or the dates of an all-day event. */
+function timesInWords(event: EventDetail, timeZone: string): string {
+  const at = (d: Date, pattern: string) =>
+    formatChapterTime(d, timeZone, pattern);
+  const last = new Date(event.ends.getTime() - (event.allDay ? DAY : 0));
+  const sameDay = at(event.starts, "yyyy-MM-dd") === at(last, "yyyy-MM-dd");
+  const first = at(event.starts, "EEE, MMM d");
+  if (event.allDay) {
+    return sameDay ? first : `${first} – ${at(last, "EEE, MMM d")}`;
+  }
+  if (!sameDay) {
+    return `${first}, ${at(event.starts, "h:mm a")} – ${at(last, "EEE, MMM d, h:mm a")}`;
+  }
+  // The am or pm once, at the end, when both ends share it.
+  const shared = at(event.starts, "a") === at(last, "a");
+  return `${first}, ${at(event.starts, shared ? "h:mm" : "h:mm a")}–${at(last, "h:mm a")}`;
+}
+
+async function creditInWords(
+  tx: Database,
+  event: EventDetail,
+  rows: EventDetail["attendCredit"],
+): Promise<string> {
+  if (!rows.length) return "nothing";
+  const kinds = await kindsOf(tx, event);
+  const named = new Map(
+    (
+      await tx
+        .select({ id: requirements.id, name: requirements.name })
+        .from(requirements)
+        .where(
+          inArray(
+            requirements.id,
+            rows.map((r) => r.requirementId),
+          ),
+        )
+    ).map((r) => [r.id, r.name]),
+  );
+  return rows
+    .map((r) => {
+      const hours = kinds.get(r.requirementId) === "hours";
+      return `${named.get(r.requirementId)} ${hours ? formatDuration(r.amount) : r.amount}`;
+    })
+    .join(", ");
+}
+
+/** Who can see it, who can sign up, and its calendar's name. */
+async function audienceInWords(tx: Database, event: EventDetail) {
+  // One after another: inside a transaction they share one connection.
+  const names = async (a: Audience) => {
+    const found: string[] = [];
+    for (const [table, ids] of [
+      [accountTypes, a.accountTypeIds],
+      [groups, a.groupIds],
+      [positions, a.positionIds],
+    ] as const) {
+      if (!ids.length) continue;
+      const rows = await tx
+        .select({ name: table.name })
+        .from(table)
+        .where(inArray(table.id, ids));
+      found.push(...rows.map((r) => r.name));
+    }
+    return found.join(", ");
+  };
+  const [calendar] = event.calendarId
+    ? await tx
+        .select({ name: calendars.name })
+        .from(calendars)
+        .where(eq(calendars.id, event.calendarId))
+    : [];
+  return [
+    event.whoCanSee === "everyone"
+      ? "everyone in the chapter"
+      : await names(event.whoCanSee),
+    event.whoCanSignUp === "everyone-who-can-see"
+      ? "everyone who can see it"
+      : await names(event.whoCanSignUp),
+    calendar?.name ?? "none",
+  ] as const;
+}
+
+type Who = {
+  whoCanSee: Audience | null;
+  whoCanSignUp: Audience | null;
+  /** Who can see the calendar it's on. */
+  calendar: "everyone" | AudienceRow[];
+};
+
+/**
+ * Whether going from one audience to another could let anyone see the event,
+ * or sign up for it, who couldn't before. Judged by what's chosen and who it
+ * reaches today, so a type nobody has yet still counts.
+ */
+export function opensUp(reach: Reach, from: Who, to: Who): boolean {
+  const wider = (a: Audience | null, b: Audience | null) =>
+    a !== null && (b === null || outsideWhoCanSee(reach, a, b).length > 0);
+  const idsOf = (rows: AudienceRow[]) =>
+    rows.map((r) => r.accountTypeId ?? r.groupId ?? r.positionId ?? r.memberId);
+  const calendarWider =
+    from.calendar !== "everyone" &&
+    (to.calendar === "everyone" ||
+      idsOf(to.calendar).some(
+        (id) => !idsOf(from.calendar as AudienceRow[]).includes(id),
+      ));
+  return (
+    calendarWider ||
+    wider(from.whoCanSee, to.whoCanSee) ||
+    wider(from.whoCanSignUp ?? from.whoCanSee, to.whoCanSignUp ?? to.whoCanSee)
+  );
+}
