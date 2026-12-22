@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Page, Response } from "@playwright/test";
 import { and, eq, like, sql } from "drizzle-orm";
 import { sessionCookies, signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -476,18 +476,27 @@ test("Confirm changing the password with the right current password signs the me
   try {
     await other.addCookies(await freshSession(m.email));
     const otherPage = await other.newPage();
-    const picture = otherPage.waitForResponse(
-      (r) =>
+    let picture: Response | undefined;
+    otherPage.on("response", (r) => {
+      if (
         r.url().includes("/api/shared-files/picture") &&
-        r.url().includes(file.id),
-    );
+        r.url().includes(file.id)
+      )
+        picture ??= r;
+    });
     await otherPage.goto("/");
     await expectHome(otherPage);
-    // The picture loads only once its row is near the screen.
-    await otherPage
-      .getByRole("link", { name: new RegExp(escapeRegExp(file.name)) })
-      .scrollIntoViewIfNeeded();
-    expect((await picture).status()).toBe(200);
+    // The picture loads only once its row is near the screen. A phone redraws
+    // Home's blocks as one list once the page's script runs, so the row can be
+    // replaced while it is being scrolled to, or move after: scroll to it again
+    // until its picture has been answered.
+    const row = otherPage.getByRole("link", {
+      name: new RegExp(escapeRegExp(file.name)),
+    });
+    await expect(async () => {
+      await row.scrollIntoViewIfNeeded({ timeout: 2_000 });
+      expect(picture?.status(), "the file's picture on Home").toBe(200);
+    }).toPass({ timeout: 15_000 });
 
     await page.goto("/settings/account");
     await click(page.getByRole("link", { name: /^Password/ }));
