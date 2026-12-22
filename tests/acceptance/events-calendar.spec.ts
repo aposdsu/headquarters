@@ -2176,8 +2176,8 @@ async function weeksStayApart(page: Page) {
 }
 
 /**
- * A phone's day: titles shown whole, then "+N" for all the ones that aren't,
- * with nothing half shown or outside the cell.
+ * A day drawn as on a phone: titles shown whole, then "+N" for all the ones
+ * that aren't, with nothing half shown or outside the cell.
  */
 async function phoneDayCountsTheRest(page: Page, atLeast: number) {
   const button = theTenth(page).getByRole("button", {
@@ -2246,10 +2246,10 @@ test("Confirm with the browser's text size at 200% a phone's full Month day stay
   }
 });
 
-test("Confirm with the page's text at 200% on a 1024px screen a full Month day keeps its three entries and 2 more inside its cell", async ({}, testInfo) => {
+test("Confirm with the page's text at 200% on a 1024px screen a narrow Month day shows titles and +N, and the whole day opens Day view", async ({}, testInfo) => {
   test.skip(onPhone(), "Sets its own screen size, so it runs once");
   test.setTimeout(120_000);
-  const titles = await fillTheTenth(5);
+  const titles = await fillTheTenth(8);
   const { context, close } = await largeTextBrowser("page", {
     viewport: { width: 1024, height: 800 },
   });
@@ -2260,15 +2260,139 @@ test("Confirm with the page's text at 200% on a 1024px screen a full Month day k
     await expect(theTenth(page)).toBeAttached();
     await enlarge(page, "page");
     await theTenth(page).scrollIntoViewIfNeeded();
-    await shot(page, testInfo, "large-text-month-desktop");
+    await shot(page, testInfo, "large-text-month-narrow");
+    expect(
+      (await theTenth(page).boundingBox())!.width,
+      "the day is a narrow one",
+    ).toBeLessThan(128);
+    await phoneDayCountsTheRest(page, 8);
+    const { text } = await drawn(theTenth(page));
+    expect(
+      text
+        .filter((t) => t.shown !== "none" && !/^(10|\+\d+)$/.test(t.words))
+        .filter((t) => !titles.includes(t.words))
+        .map((t) => t.words),
+      "anything but titles in the day",
+    ).toEqual([]);
+
+    // The whole day is the one thing to tap or click.
+    await expect(theTenth(page).getByRole("button")).toHaveCount(1);
+    await expect(theTenth(page).getByRole("link")).toHaveCount(0);
+    await clickReady(theTenth(page).getByRole("button"));
+    await expect(page).toHaveURL(/view=day/);
+    await expect(page).toHaveURL(new RegExp(`date=${testMonth()}-10`));
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  } finally {
+    await close();
+  }
+});
+
+test("Confirm with the page's text at 200% a Month day at least 128px wide shows each entry's dot, time and title, then 2 more", async ({}, testInfo) => {
+  test.skip(onPhone(), "Sets its own screen size, so it runs once");
+  test.setTimeout(120_000);
+  const titles = await fillTheTenth(5);
+  const { context, close } = await largeTextBrowser("page", {
+    viewport: { width: 2400, height: 1200 },
+  });
+  try {
+    await signIn(context, SEEDED.exec);
+    const page = await context.newPage();
+    await open(page, "month");
+    await expect(theTenth(page)).toBeAttached();
+    await enlarge(page, "page");
+    await theTenth(page).scrollIntoViewIfNeeded();
+    await shot(page, testInfo, "large-text-month-wide");
+    expect(
+      (await theTenth(page).boundingBox())!.width,
+      "the day is a wide one",
+    ).toBeGreaterThanOrEqual(128);
+    const times = ["8 AM", "9 AM", "10 AM"];
     await expect(async () => {
       const { spills, text } = await drawn(theTenth(page));
       expect(spills, "what leaves the day's cell").toEqual([]);
       const whole = text.filter((t) => t.shown === "whole").map((t) => t.words);
-      for (const title of titles.slice(0, 3)) expect(whole).toContain(title);
-      expect(whole).toContain("2 more");
+      for (const words of [...titles.slice(0, 3), ...times, "2 more"]) {
+        expect(whole).toContain(words);
+      }
     }).toPass({ timeout: 15_000 });
+    for (const [i, time] of times.entries()) {
+      const line = theTenth(page).getByRole("button", {
+        name: new RegExp(titles[i]!),
+      });
+      expect(
+        await cutShort(line.getByText(time, { exact: true })),
+        `${time} is cut off`,
+      ).toEqual([]);
+      // The calendar's dot: a small round mark with no words.
+      const dots = await line.evaluate(
+        (el) =>
+          [...el.querySelectorAll("span")].filter((mark) => {
+            const box = mark.getBoundingClientRect();
+            return (
+              !mark.textContent &&
+              box.width >= 4 &&
+              Math.abs(box.width - box.height) < 1 &&
+              parseFloat(getComputedStyle(mark).borderTopLeftRadius) > 0
+            );
+          }).length,
+      );
+      expect(dots, `the dot of the ${time} event`).toBe(1);
+    }
+    expect(
+      await cutShort(theTenth(page).getByText("2 more", { exact: true })),
+      "2 more is cut off",
+    ).toEqual([]);
     await weeksStayApart(page);
+  } finally {
+    await close();
+  }
+});
+
+test("Confirm Month's weekday row shows first letters when the names don't fit and whole names apart when they do, each column still named for its day", async ({}, testInfo) => {
+  test.skip(onPhone(), "Sets its own screen size, so it runs once");
+  test.setTimeout(120_000);
+  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const { context, close } = await largeTextBrowser("page", {
+    viewport: { width: 1024, height: 800 },
+  });
+  try {
+    await signIn(context, SEEDED.exec);
+    const page = await context.newPage();
+    await open(page, "month");
+    const headers = page.getByRole("grid").getByRole("columnheader");
+    await expect(headers).toHaveCount(7);
+    await enlarge(page, "page");
+    for (const { width, shows } of [
+      { width: 1024, shows: days.map((d) => d[0]!) },
+      { width: 2400, shows: days },
+    ]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(async () => {
+        const words: string[] = [];
+        for (const header of await headers.all()) {
+          const { spills, text } = await drawn(header);
+          expect(spills, `what leaves its column at ${width}px`).toEqual([]);
+          words.push(
+            text
+              .filter((t) => t.shown !== "none")
+              .map((t) => t.words)
+              .join(""),
+          );
+        }
+        expect(words, `the weekday row at ${width}px`).toEqual(shows);
+      }).toPass({ timeout: 15_000 });
+      for (const [i, day] of days.entries()) {
+        const header = headers.nth(i);
+        await expect(header).toHaveAccessibleName(day);
+        const box = await boxOf(header);
+        const word = (await seen(header, "text"))!;
+        expect(
+          Math.min(word.left - box.left, box.right - word.right),
+          `room beside ${day} at ${width}px`,
+        ).toBeGreaterThanOrEqual(1.5);
+      }
+      await shot(page, testInfo, `weekday-row-${width}`);
+    }
   } finally {
     await close();
   }
