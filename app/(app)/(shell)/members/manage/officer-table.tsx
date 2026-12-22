@@ -733,7 +733,9 @@ export function OfficerTableView({
                       key={c.id}
                       scope="col"
                       aria-sort={ariaSort(c.id)}
-                      className="h-9 px-3 font-semibold lg:px-4"
+                      // On phones, a heading reached by keyboard stops clear of
+                      // the 240px Name column that stays at the left.
+                      className="h-9 px-3 font-semibold max-md:*:scroll-ml-60 lg:px-4"
                     >
                       {header(c)}
                     </th>
