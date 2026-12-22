@@ -1,16 +1,25 @@
+import { createECDH, randomBytes } from "node:crypto";
+import { EventEmitter } from "node:events";
+import https from "node:https";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { generateVAPIDKeys } from "web-push";
 import { postScheduled } from "@/server/actions/announcements.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   announcements,
   events,
   eventSignUps,
+  eventWaitlist,
   members,
   outbox,
   pushSubscriptions,
 } from "@/server/db/schema.ts";
 import { sendEventCancelledEmails } from "@/server/email/event-cancelled.ts";
 import { sendEventChangedNotices } from "@/server/notifications/event-changed.ts";
+import { createPushHandler } from "@/server/notifications/push.ts";
+import { sendNotification } from "@/server/notifications/send.ts";
+import { removeFromChapter } from "@/server/members/removal.ts";
 import type { Handler } from "@/server/jobs/outbox.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -46,6 +55,7 @@ afterEach(async () => {
   unpinClock();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   await t.close();
 });
 
@@ -127,3 +137,114 @@ for (const [name, job] of Object.entries(jobs)) {
     expect(asked).not.toHaveBeenCalled();
   });
 }
+
+async function notify(kind: "event-moved" | "spot-opened", href: string) {
+  const { id } = await sendNotification(t.db, {
+    key: "k",
+    memberId: ana,
+    category: "events",
+    kind,
+    icon: "clock",
+    text: [{ text: "Something happened." }],
+    href,
+  });
+  return id;
+}
+
+it("drops a push that is two days old", async () => {
+  await phone();
+  const notificationId = await notify("event-moved", "/events");
+  const send = vi.fn(async () => {});
+  pinClock(new Date("2027-02-12T19:59:00Z"));
+  await run(createPushHandler(send), { notificationId });
+  expect(send).toHaveBeenCalledTimes(1);
+  pinClock(new Date("2027-02-12T20:01:00Z"));
+  await run(createPushHandler(send), { notificationId });
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("pushes a held spot only while it's held and its event is on", async () => {
+  await phone();
+  const eventId = await signedUpEvent(false);
+  await t.db.insert(eventWaitlist).values({
+    eventId,
+    memberId: ana,
+    askFirst: true,
+    offeredAt: new Date("2027-02-10T20:00:00Z"),
+    holdUntil: new Date("2027-02-10T23:00:00Z"),
+  });
+  const notificationId = await notify("spot-opened", `/events/${eventId}`);
+  const send = vi.fn(async () => {});
+  await run(createPushHandler(send), { notificationId });
+  expect(send).toHaveBeenCalledTimes(1);
+
+  await t.db
+    .update(events)
+    .set({ cancelledAt: new Date("2027-02-10T20:00:00Z") })
+    .where(eq(events.id, eventId));
+  await run(createPushHandler(send), { notificationId });
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("forgets a member's devices when they're removed from the chapter", async () => {
+  await phone();
+  await t.db.transaction((tx) =>
+    removeFromChapter(tx, { id: ana, accountId: null }, null),
+  );
+  expect(await t.db.select().from(pushSubscriptions)).toEqual([]);
+});
+
+/** The push service answers `status`; the requests HQ makes are returned. */
+function pushServiceAnswers(status: number) {
+  const sent: https.RequestOptions[] = [];
+  vi.spyOn(https, "request").mockImplementation(((
+    options: https.RequestOptions,
+    answered: (response: unknown) => void,
+  ) => {
+    sent.push(options);
+    const response = Object.assign(new EventEmitter(), { statusCode: status });
+    return Object.assign(new EventEmitter(), {
+      write: () => true,
+      end: () => {
+        answered(response);
+        response.emit("end");
+      },
+    });
+  }) as unknown as typeof https.request);
+  return sent;
+}
+
+it("sends a signed, encrypted message to the push service, and removes a device it says is gone", async () => {
+  const keys = generateVAPIDKeys();
+  vi.stubEnv("VAPID_PUBLIC_KEY", keys.publicKey);
+  vi.stubEnv("VAPID_PRIVATE_KEY", keys.privateKey);
+  vi.stubEnv("CHAPTER_CONTACT_EMAIL", "contact@example.org");
+  const browser = createECDH("prime256v1");
+  browser.generateKeys();
+  await t.db.insert(pushSubscriptions).values({
+    memberId: ana,
+    endpoint: "https://fcm.googleapis.com/fcm/send/ana",
+    p256dh: browser.getPublicKey("base64url"),
+    auth: randomBytes(16).toString("base64url"),
+  });
+  const notificationId = await notify("event-moved", "/events");
+
+  const sent = pushServiceAnswers(201);
+  await run(createPushHandler(), { notificationId });
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({
+    hostname: "fcm.googleapis.com",
+    method: "POST",
+    headers: {
+      Urgency: "normal",
+      "Content-Encoding": "aes128gcm",
+      Authorization: expect.stringMatching(/^vapid t=/),
+    },
+  });
+  const [device] = await t.db.select().from(pushSubscriptions);
+  expect(device!.lastUsedAt).not.toBeNull();
+
+  pushServiceAnswers(410);
+  await run(createPushHandler(), { notificationId });
+  expect(await t.db.select().from(pushSubscriptions)).toEqual([]);
+});

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { z } from "zod";
 import {
   isWakingWindow,
@@ -465,6 +465,29 @@ export async function takeHeldSpot(
     await settleOffer(tx, eventId, memberId, entry.offeredAt!, "accept-spot");
   }
   return true;
+}
+
+/** Whether the spot a notification offered the member is still theirs to take. */
+export async function offerStands(
+  db: Database,
+  href: string | null,
+  memberId: string,
+): Promise<boolean> {
+  const eventId = eventOfOffer(href);
+  if (!eventId) return false;
+  const [held] = await db
+    .select({ eventId: events.id })
+    .from(eventWaitlist)
+    .innerJoin(events, eq(events.id, eventWaitlist.eventId))
+    .where(
+      and(
+        eq(eventWaitlist.eventId, eventId),
+        eq(eventWaitlist.memberId, memberId),
+        gt(eventWaitlist.holdUntil, now()),
+        isNull(events.cancelledAt),
+      ),
+    );
+  return held !== undefined;
 }
 
 /**

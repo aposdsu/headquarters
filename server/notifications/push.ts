@@ -8,6 +8,7 @@ import { notifications, pushSubscriptions } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
 import type { Handler } from "../jobs/outbox.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { offerStands } from "../waitlist.ts";
 import { plainText, type TextPart } from "./model.ts";
 import { wants } from "./preferences.ts";
 
@@ -15,6 +16,10 @@ import { wants } from "./preferences.ts";
 // row, sent to every device the member turned push on for.
 
 const Payload = z.object({ notificationId: z.uuid() });
+
+// Old news isn't worth a buzz. Long enough for a push to wait for waking
+// hours and then be retried for a day.
+const STALE_MS = 2 * 24 * 60 * 60 * 1000;
 
 // Push services refuse a message over 4 KB, and phones show far less.
 const BODY_MAX = 500;
@@ -51,10 +56,16 @@ export function createPushHandler(send: SendPush = sendWebPush): Handler {
       .select()
       .from(notifications)
       .where(eq(notifications.id, notificationId));
-    // Deleted or answered in HQ since.
-    if (!row || row.actionDone) return;
-    // A spot offer that ended loses its buttons.
-    if (row.kind === "spot-opened" && row.actions.length === 0) return;
+    // Deleted since.
+    if (!row) return;
+    if (now().getTime() - row.createdAt.getTime() > STALE_MS) return;
+    // Answered, passed on or cancelled while it waited for the morning.
+    if (
+      row.kind === "spot-opened" &&
+      !(await offerStands(db, row.href, row.memberId))
+    ) {
+      return;
+    }
     const urgent = row.bannerTone === "urgent";
     if (!urgent && !(await wants(db, row.memberId, row.kind, "push"))) return;
     if (!(await pushIsOn(db, row.memberId))) return;
