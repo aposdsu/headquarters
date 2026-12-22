@@ -19,6 +19,7 @@ import {
 } from "@/server/db/schema.ts";
 import { deleteTerm } from "@/server/actions/terms.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import { memberProgress } from "@/server/progress.ts";
 import { listRequirements } from "@/server/requirements.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -170,13 +171,59 @@ it("refuses to change how a requirement is counted once members have credit for 
   expect((await listRequirements(t.db))[0].kind).toBe("hours");
 });
 
-it("keeps no cap when hand entry is blocked, and none for a percentage", async () => {
+it("starts with no cap when a new requirement blocks hand entry, and none for a percentage", async () => {
   await make({ name: "Meetings", kind: "percentage", cap: "5" });
   await make({ name: "Service", blockHandCredit: true, cap: "5h" });
   expect((await listRequirements(t.db)).map((r) => r.cap)).toEqual([
     null,
     null,
   ]);
+});
+
+it("keeps the cap when hand entry is blocked, so credit already added doesn't start counting in full", async () => {
+  const id = await make({ cap: "5h" });
+  const m = await member("A");
+  await credit(id, m, 480);
+  const counted = async () =>
+    (await memberProgress(t.db, { memberId: m, termId }))[0]!.term;
+  expect(await counted()).toBe(300);
+
+  // The form hides the cap field while the box is ticked, and sends none.
+  const save = async (input: Record<string, unknown>) => {
+    const r = await updateRequirement(t.db, actor, {
+      id,
+      name: "Service",
+      kind: "hours",
+      ...input,
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    return (await listRequirements(t.db))[0]!;
+  };
+  expect(await save({ blockHandCredit: true, cap: null })).toMatchObject({
+    blockHandCredit: true,
+    cap: 300,
+  });
+  expect(await counted()).toBe(300);
+  // Changing it while blocked isn't possible, and unticking brings it back.
+  expect((await save({ blockHandCredit: true, cap: "9h" })).cap).toBe(300);
+  expect((await save({ blockHandCredit: false, cap: "5h" })).cap).toBe(300);
+  // Emptying the field while it's there still removes it.
+  expect((await save({ blockHandCredit: false, cap: null })).cap).toBeNull();
+});
+
+it("drops the cap when how it's counted changes while hand entry is blocked", async () => {
+  // 5h is stored as 300 minutes, which would read as a count of 300.
+  const id = await make({ cap: "5h" });
+  for (const kind of ["count", "percentage"]) {
+    const r = await updateRequirement(t.db, actor, {
+      id,
+      name: "Service",
+      kind,
+      blockHandCredit: true,
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect((await listRequirements(t.db))[0]!.cap).toBeNull();
+  }
 });
 
 it("hands out colors evenly once all eight are used", async () => {
