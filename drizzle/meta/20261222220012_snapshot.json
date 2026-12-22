@@ -1,5 +1,5 @@
 {
-  "id": "04ab8cf7-c512-488b-a8f6-07e61f6dc1c8",
+  "id": "67b27eaa-1532-4fac-8c61-49d96f0fc155",
   "prevId": "5a639864-4d36-403a-a6ba-f3d13d16cb34",
   "version": "7",
   "dialect": "postgresql",
@@ -5526,6 +5526,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
+        },
+        "skipped_no_email": {
+          "name": "skipped_no_email",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {},

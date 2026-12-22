@@ -56,6 +56,7 @@ export default async function GroupEmailDetailPage({
 
   const sending = email.sending;
   const stillBounces = email.skipped.some((m) => m.now === "bounces");
+  const gone = email.skippedCount - email.skipped.length;
   const left = Math.max(0, email.recipients - email.sent);
   const sentAt = formatChapterTime(
     email.sentAt,
@@ -223,6 +224,15 @@ export default async function GroupEmailDetailPage({
                     </div>
                   </li>
                 ))}
+                {gone > 0 && (
+                  <MutedRow>
+                    <span className={TYPE.small}>
+                      {/* Placeholder copy, not yet worded by the designer. */}
+                      {gone} more {gone === 1 ? "has" : "have"} left the
+                      chapter.
+                    </span>
+                  </MutedRow>
+                )}
                 {can(access, "manage-the-roster") && stillBounces && (
                   <li className="border-t border-border-muted">
                     <Link

@@ -3234,15 +3234,17 @@ export const groupEmails = pgTable("group_emails", {
     .defaultNow()
     .$defaultFn(now),
   recipientCount: integer("recipient_count").notNull(),
-  // Members left out because email to them bounced. Those with no email at all
-  // are only in group_email_skipped.
+  // Members left out because email to them bounced, and because they had none.
+  // Counts of their own, since who they were goes when an account is deleted.
   skippedBounced: integer("skipped_bounced").notNull(),
+  skippedNoEmail: integer("skipped_no_email").notNull().default(0),
 });
 
 /**
  * A member a group email left out when it was sent, and why. Kept because
  * correcting their address takes them off any list worked out later, and the
- * officer still has to write to them. Emails sent before this table have none.
+ * officer still has to write to them. Deleting an account deletes its rows.
+ * Emails sent before this table have none.
  */
 export const groupEmailSkipped = pgTable(
   "group_email_skipped",

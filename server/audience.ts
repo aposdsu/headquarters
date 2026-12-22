@@ -134,7 +134,7 @@ export function canSeeCalendar(
  */
 export async function typesInOrder(
   db: Database,
-): Promise<(OfferedType & { name: string; deleted: boolean })[]> {
+): Promise<(OfferedType & { name: string })[]> {
   const types = await db
     .select()
     .from(accountTypes)

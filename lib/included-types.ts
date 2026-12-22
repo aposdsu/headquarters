@@ -9,6 +9,8 @@ export type OfferedType = {
   plural: string;
   /** The types it builds on, nearest first. */
   chain: string[];
+  /** Deleted since: it names an audience it was chosen for, and is never brought. */
+  deleted?: boolean;
 };
 
 /** "A, B and C", or "A, B, C and 2 more" past three. */
@@ -95,7 +97,8 @@ export function reachedLine(
   chosen: readonly string[],
   others: readonly string[] = [],
 ): string {
-  const brought = (t: OfferedType) => t.chain.some((id) => chosen.includes(id));
+  const brought = (t: OfferedType) =>
+    !t.deleted && t.chain.some((id) => chosen.includes(id));
   return namesLine([
     ...types
       .filter((t) => chosen.includes(t.id) && !brought(t))

@@ -329,22 +329,6 @@ async function sentCounts(db: Database, emailIds: string[]) {
   );
 }
 
-/** How many members each email left out for having no email, by email id. */
-async function noEmailCounts(db: Database, emailIds: string[]) {
-  if (emailIds.length === 0) return new Map<string, number>();
-  const rows = await db
-    .select({ id: groupEmailSkipped.groupEmailId, skipped: count() })
-    .from(groupEmailSkipped)
-    .where(
-      and(
-        inArray(groupEmailSkipped.groupEmailId, emailIds),
-        eq(groupEmailSkipped.reason, "no-email"),
-      ),
-    )
-    .groupBy(groupEmailSkipped.groupEmailId);
-  return new Map(rows.map((r) => [r.id, r.skipped]));
-}
-
 export type SentEmail = {
   id: string;
   subject: string;
@@ -381,7 +365,7 @@ async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
       subject: groupEmails.subject,
       sentAt: groupEmails.sentAt,
       recipients: groupEmails.recipientCount,
-      bounced: groupEmails.skippedBounced,
+      skipped: sql<number>`${groupEmails.skippedBounced} + ${groupEmails.skippedNoEmail}`,
       firstName: members.firstName,
       preferredFirstName: members.preferredFirstName,
       lastName: members.lastName,
@@ -397,10 +381,9 @@ async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
     .where(id ? eq(groupEmails.id, id) : undefined)
     .orderBy(desc(groupEmails.sentAt), desc(groupEmails.id));
   const emailIds = rows.map((r) => r.id);
-  const [to, sent, noEmail] = await Promise.all([
+  const [to, sent] = await Promise.all([
     audienceLines(db, emailIds),
     sentCounts(db, emailIds),
-    noEmailCounts(db, emailIds),
   ]);
   return rows.map((r) => {
     // Empty when the sender's account was deleted.
@@ -420,7 +403,7 @@ async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
       recipients: r.recipients,
       sent: sent.get(r.id) ?? 0,
       sending: r.queued !== null && r.doneAt === null,
-      skippedCount: r.bounced + (noEmail.get(r.id) ?? 0),
+      skippedCount: r.skipped,
     };
   });
 }
@@ -439,7 +422,10 @@ export type GroupEmailPage = SentEmail & {
   heldUntil: Date | null;
   /** The sending account's Google connection is broken. */
   cantSend: boolean;
-  /** Who was left out when it was sent, whatever has changed since. */
+  /**
+   * Who was left out when it was sent, except anyone who has left the chapter
+   * since, so it can hold fewer than `skippedCount`.
+   */
   skipped: {
     memberId: string;
     name: string;
@@ -483,7 +469,9 @@ export async function getGroupEmail(
     })
     .from(groupEmailSkipped)
     .innerJoin(members, eq(members.id, groupEmailSkipped.memberId))
-    .where(eq(groupEmailSkipped.groupEmailId, id));
+    .where(
+      and(eq(groupEmailSkipped.groupEmailId, id), isNull(members.removedAt)),
+    );
   const [held] = await db
     .select({ until: emailSends.heldUntil })
     .from(emailSends)

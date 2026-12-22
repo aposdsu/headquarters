@@ -14,6 +14,7 @@ import {
   groupAudience,
   groupEmailKey,
   whoGetsIt,
+  type SkipReason,
 } from "../group-email.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { listSavedFilters } from "../members/saved-filters.ts";
@@ -135,15 +136,28 @@ export const sendGroupEmail = defineAction({
     });
     const { to, skipped } = whoGetsIt(covered);
     if (!to.length) throw new InvalidInput("audience", NOBODY);
-    await tx.insert(groupEmails).values({
-      id: input.id,
-      sentByMemberId: actor.memberId,
-      subject: input.subject,
-      body: sanitizeRichText(input.body),
-      savedFilterId: input.savedFilterId ?? null,
-      recipientCount: to.length,
-      skippedBounced: skipped.filter((m) => m.reason === "bounces").length,
-    });
+    const left = (reason: SkipReason) =>
+      skipped.filter((m) => m.reason === reason).length;
+    const [saved] = await tx
+      .insert(groupEmails)
+      .values({
+        id: input.id,
+        sentByMemberId: actor.memberId,
+        subject: input.subject,
+        body: sanitizeRichText(input.body),
+        savedFilterId: input.savedFilterId ?? null,
+        recipientCount: to.length,
+        skippedBounced: left("bounces"),
+        skippedNoEmail: left("no-email"),
+      })
+      // Another try with this form's id got in while this one was working.
+      .onConflictDoNothing()
+      .returning({ id: groupEmails.id });
+    if (!saved) {
+      const first = (await alreadySent(tx, actor, input))!;
+      repeats.add(first);
+      return first;
+    }
     if (skipped.length) {
       await tx.insert(groupEmailSkipped).values(
         skipped.map((m) => ({
