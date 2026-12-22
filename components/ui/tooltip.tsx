@@ -28,7 +28,15 @@ export function Tooltip({
 }) {
   return (
     <TooltipPrimitive.Root>
-      <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
+      <TooltipPrimitive.Trigger
+        asChild
+        // Only the keyboard's focus opens it, not focus moved here after a tap.
+        onFocus={(e) => {
+          if (!e.target.matches(":focus-visible")) e.preventDefault();
+        }}
+      >
+        {children}
+      </TooltipPrimitive.Trigger>
       {label && (
         <TooltipPrimitive.Portal>
           <TooltipPrimitive.Content
