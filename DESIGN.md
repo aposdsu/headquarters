@@ -511,7 +511,7 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Progress fill danger (UI) | Progress track | 4.14 | 4.19 |
 | Focus ring (UI) | Canvas | 5.19 | 4.08 |
 | Focus ring (UI), inside a hovered or current item, or an unselected segment | Control hover | 4.62 | 3.03 |
-| Focus ring (UI), inside a selected segment, lowest of its colored backgrounds | Its own muted fill | 4.53 | 3.43 |
+| Focus ring (UI), inside a selected segment or a tinted row, lowest of the tints | Its own muted fill | 4.53 | 3.43 |
 | Backup codes running low (`attention-fg`, small 600) | Canvas | 4.87 | 7.50 |
 | Clash icon (`attention-fg`, UI) on a signed-up calendar block | Accent muted | 4.28 | 6.70 |
 | Signed-up calendar block border (`accent-emphasis`, UI) | Accent muted | 4.56 | 3.65 |
@@ -633,7 +633,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
 ### The shell
 
 **Phone (under 768px)**
-- **App bar** (Kingsley, 2026-12-09): 56px, sticky at the top, `canvas-subtle` with a bottom border, 6px padding on the left and 12px on the right. A back button's chevron is 20px and 4px from its text, and starts 4px left of the page's padding edge, so the arrow's point lines up with the page text.
+- **App bar** (Kingsley, 2026-12-09): 56px, sticky at the top, `canvas-subtle` with a bottom border, 6px padding on the left and 12px on the right. A back button's chevron is 20px and 4px from its text, and starts 4px left of the page's padding edge (12px from the screen's edge on phones), so the arrow's point lines up with the page text and its focus ring has room.
   - **Left:** the **menu button**, an invisible 44px icon button holding a 20px `panel-left` icon in `fg-default` (`aria-label` "Open menu"). It opens the menu drawer (below). On a detail page the left side is a back button instead: chevron-left plus the parent's name ("Events"), in link blue, with a 44px tap area. The drawer is one Back away there.
   - **Centre:** the logo mark alone (28px), centred on the bar whatever the sides hold, linking home (`aria-label` "APO HQ, home"). The app's name moves into the drawer's header. A detail page has no centred mark, so a long parent name never runs into it.
   - **Right,** 8px apart: the bell (see Components; the same invisible icon button as in the desktop sidebar, its count in a badge over its corner; it opens the notifications page) and the member's avatar (32px, opens the account menu: Your profile, Settings and Sign out; see Settings). There's no Search button here: Search is at the top of the drawer, and `/` or Ctrl+K still opens it with a keyboard. Lists keep their own search fields, which narrow the list in front of the member; Search finds things anywhere in HQ.
@@ -4109,7 +4109,10 @@ Flat. Surfaces are told apart by borders and the subtle canvas, never by shadows
 
 Built with shadcn/ui on Tailwind 4, restyled with the tokens above. **Touch sizes and mouse sizes:** where a component gives a phone size and a desktop size, the phone size is the touch size, and tablets use it too (Layout › Touch targets, Tablets). A touch screen 1024px or wider (`pointer: coarse`) keeps the touch sizes while its layout follows the width. Each component below names its tablet size. Icons come from `lucide-react` (already approved), with stroke width 1.75: 16px inline, 20px in the app bar, 24px in the tab bar. Every interactive element shows the focus ring on keyboard focus: a 2px `focus-ring` outline with a 2px offset, following the element's radius. Hover changes only the background, so nothing moves. How things move is in Motion, next.
 
-**Where the focus ring sits:** outside the control, unless something would cut it off. A component whose box scrolls or clips, or whose items touch each other (rows in a box, the items and buttons in the sidebar and rail, underline tabs, segments), draws the ring inside its edge (offset −2px), at every size and everywhere it's used, so it never changes from page to page. Inside, the ring must measure at least 3:1 on the background in each of the control's states, and never cover the mark that says it's current. A filled button (green or red) always keeps the ring outside; if its box clips, the box gets 4px of padding.
+**Where the focus ring sits:** outside the control, unless something would cut it off. A component whose box scrolls or clips, or whose items touch each other (rows in a box, items in the sidebar's and rail's lists, the account button, underline tabs, segments), draws the ring inside its edge (offset −2px), at every size and everywhere it's used, so it never changes from page to page. Inside, the ring must measure at least 3:1 on the background in each of the control's states, and never cover the mark that says it's current. A filled button (green or red) always keeps the ring outside; if its box clips, the box gets 4px of padding.
+
+- **In a box,** only a link or unfilled button that fills its row draws the ring inside. Anything smaller in the row ("Remove", "See all", a "…" button) keeps it outside: nothing clips it there, and on a text link an inside ring would cover the letters. The box's rounded corners trim the ring in its first and last rows, which needs nothing more: the ring stays unbroken.
+- **A control scrolled into view** stops 4px clear of a fixed bar or the window's edge, so its whole ring shows.
 
 ### Motion
 (Kingsley, 2026-12-09: "when and how to use different types of motion and transitions".) HQ is opened between classes to do one thing, so motion is there only to say where something came from or went. It never decorates, never makes anyone wait, and never runs when the page first loads.
@@ -4782,7 +4785,7 @@ Search finds things; it never does them (Kingsley, 2026-12-07: "searching is for
 Decided 2026-12-06 (Kingsley: "the notifications button should just lead to the notifications page directly, no notifications dropdown"). It works the way LinkedIn's does: the bell counts what's new, the page shows everything, and each notification opens what it's about.
 
 - **Where the bell sits:** in the app bar on phones and tablets (right side, before the avatar; after Search on tablets), and in the sidebar's top row on desktop, between Search and Settings (see Layout › The shell › Desktop).
-- **In the sidebar's top row** the bell is an invisible 32px icon button like its neighbours, and its badge sits over the button's top right corner, 2px in from it: 16px tall, at least 16px wide, 4px side padding, `accent-emphasis` with white 12px 600 numbers, and a 2px `canvas` ring so it stays clear of the icon. In the collapsed strip the badge is an 8px dot instead.
+- **In the sidebar's top row** the bell is an invisible 32px icon button like its neighbours, and its badge sits over the button's top right corner, 2px in from it: 16px tall, at least 16px wide, 4px side padding, `accent-emphasis` with white 12px 600 numbers, and a 2px `canvas` ring so it stays clear of the icon. In the collapsed strip the badge is an 8px dot instead. The focus ring goes outside the bell and the buttons beside it, so the badge never covers it.
 - **The bell (app bar)** matches the sidebar's (Kingsley, 2026-12-09): an invisible 32px icon button with a 44px tap area, a 16px bell icon in `fg-muted`, and the same 16px badge over its top right corner, with a 2px `canvas-subtle` ring (the app bar's colour). Its `aria-label` says the count ("Notifications, 3 new").
 - **The badge:** full radius, `accent-emphasis` with white numbers. More than 99 shows "99+". Nothing new: no badge.
 - **What the bell does:** opens the notifications page. No menu, no popover, no sheet.
