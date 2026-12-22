@@ -14,6 +14,7 @@ import { getWhatIOwe, unpaid } from "@/server/dues";
 import { isOn } from "@/server/features/check";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { getVenmoAccount, listUnpaidOrders } from "@/server/store";
+import { reportBlockError } from "@/server/home-block-errors";
 import {
   chargeMeta,
   DueLabel,
@@ -78,7 +79,8 @@ async function Owed() {
       listUnpaidOrders(db, actor, actor.memberId),
       getVenmoAccount(db),
     ]);
-  } catch {
+  } catch (error) {
+    reportBlockError(error);
     // Only this box failed: the rest of Home still works.
     return box(
       <li className="p-4">

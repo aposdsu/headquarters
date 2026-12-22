@@ -15,6 +15,7 @@ import {
   type HomeEventList,
 } from "@/server/home-events";
 import { getRequestAccess } from "@/server/request";
+import { reportBlockError } from "@/server/home-block-errors";
 import { Box, MutedRow } from "../groups/parts";
 import { TryAgain } from "../requirements/try-again";
 
@@ -81,7 +82,8 @@ async function EventsBox({
   let loaded: Awaited<ReturnType<typeof loadEvents>>;
   try {
     loaded = await loadEvents();
-  } catch {
+  } catch (error) {
+    reportBlockError(error);
     // Only this box failed: the rest of Home still works.
     return (
       <Box title={title}>
