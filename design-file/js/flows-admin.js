@@ -213,7 +213,7 @@
       intro: 'Adding next term’s holders puts a hand-over task on both terms’ holders’ lists. The incoming holder takes over the position account first; when both sides tick it off, the permissions move.',
       lanes: [
         { label: 'The incoming holder', steps: [
-          st('handover', { who: 'incoming', steps: 2 }, 'Account steps half done', 'Tick off my part waits: “Finish the account steps first.”', 'Taps <b>Done</b> on each step', 'Done', { role: 'member', scroll: 360 }),
+          st('handover', { who: 'incoming', steps: 2 }, 'Account steps half done', 'Tick off my part waits: “Finish the account steps first.”', 'Ticks each step as it’s done (not ringed: they’re checkboxes)', null, { role: 'member', scroll: 360 }),
           st('handover', { who: 'incoming', steps: 4, out: true }, 'Steps done, outgoing ticked', null, 'Taps <b>Tick off my part</b>', 'Tick off my part', M),
           st('handover', { who: 'incoming', done: true }, 'Hand-over done', 'Grace Liu has Treasurer’s permissions now. Maya Chen’s have ended.', null, null, M)] },
         { label: 'The outgoing holder ticks first', steps: [st('handover', { who: 'outgoing', mine: true }, 'Waiting', '“You ticked it off. Waiting for Grace Liu.”', null, null, M)] },
@@ -243,7 +243,7 @@
         { label: 'Changing a role', steps: [
           st('permissions', { tab: 'roles' }, 'Roles', 'The built-in Admin role first.', 'Taps <b>Event organiser</b>', 'Event organiser', d('rl')),
           st('role', { id: 'organiser' }, 'Event organiser', 'Name, the permissions by heading, and who it’s granted to.', 'Changes permissions, taps <b>Save changes</b>', 'Save changes', { size: 'desktop', id: 'ro', scroll: 1000 }),
-          st('role', { id: 'organiser', overlay: 'save' }, 'Save changes to Event organiser?', 'Granted 3 times, covering 14 people. Lists what it adds and takes away.', 'Taps <b>Save changes</b>', 'Save changes', end(DL, '“Saved Event organiser.”'))] },
+          st('role', { id: 'organiser', overlay: 'save' }, 'Save changes to Event organiser?', 'Granted 3 times this term, covering 10 people. Lists what it adds and takes away.', 'Taps <b>Save changes</b>', 'Save changes', end(DL, '“Saved Event organiser.”'))] },
         { label: 'A new role', from: 'rl', act: 'Taps <b>New role</b>', steps: [
           st('role', { id: 'new' }, 'New role', 'A name, and at least one permission.', 'Fills it in, taps <b>Create role</b>', 'Create role', end({ size: 'desktop', id: 'rn', scroll: 600 }, 'The role is created.'))] },
         { label: 'Saved empty', from: 'rn', act: 'Taps <b>Create role</b> with nothing filled in', steps: [st('role', { id: 'new', errors: true }, 'Refused', '“Give the role a name.” “Choose at least one permission.”', null, null, D)] },

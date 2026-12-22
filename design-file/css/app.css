@@ -1104,6 +1104,7 @@
 .app-ui .dlg-f .pm-left { margin-right: auto; }
 .app-ui .pm-pick-one { gap: 8px; }
 .app-ui .pm-chose { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.app-ui .pm-chose > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* one line in a one-line field */
 .app-ui .pm-pick-list { margin-top: 8px; }
 .app-ui .pm-pick-list .pick-row + .pick-row { border-top: 1px solid var(--border-muted); }
 .app-ui.sz-desktop .pm-pick-list .pick-row { height: 40px; }
@@ -1127,6 +1128,7 @@
 .app-ui .box-h + .pm-step, .app-ui .pm-pad + .pm-step { border-top: 0; }
 .app-ui .pm-step > .i { flex: none; color: var(--fg-muted); margin-top: 2px; }
 .app-ui .pm-step.ok > .i { color: var(--done-fg); }
+.app-ui .pm-step > .cb { flex: none; margin: 3px 2px 0; } /* the 16px box, centred where the 20px circle sits */
 .app-ui .pm-step > .btn { flex: none; align-self: center; }
 .app-ui .pm-why { align-self: center; }
 .app-ui.sz-desktop .pm-why { align-self: flex-start; }

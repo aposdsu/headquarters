@@ -83,7 +83,7 @@ window.SPEC = (function () {
       cell('Outgoing, ticked off: waiting for the other side', row('Due Fri, May 14 · Waiting for Grace Liu'), 420),
       cell('Incoming, ticked off: either outgoing holder can tick', row('Due Fri, May 14 · Waiting for Maya Chen or Sam Rivera'), 420),
       cell('Holds it in both terms: never ticks it off', row('Due Fri, May 14 · You keep Treasurer in both terms'), 420),
-      cell('Done, for everyone in it', row('Done Sun, Mar 21', 'done'), 420),
+      cell('Done, for everyone in it', row('Done Fri, Mar 12', 'done'), 420),
       cell('The term ended first', row('Closed Fri, May 14', 'closed'), 420)]);
   };
 
