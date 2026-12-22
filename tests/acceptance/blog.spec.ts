@@ -6,6 +6,7 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { members } from "../../server/db/schema.ts";
+import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
@@ -31,6 +32,7 @@ import {
   openFeed,
   pickCategory,
   postField,
+  saveLine,
   searchPosts,
   seedPost,
   tab,
@@ -980,4 +982,109 @@ test.describe("leaving the editor while its last save is still on the way", () =
     await page.goto("/blog?tab=drafts");
     await expect(MAIN(page).getByRole("link", { name: after })).toBeVisible();
   });
+});
+
+// Writing one post after another through HQ's own links, with no page loaded in
+// between. A page that was left may stay in the document, hidden, so what's
+// looked for here has to be on screen.
+async function throughBlogLink(page: Page) {
+  await click(
+    page
+      .getByRole("link", { name: "Blog", exact: true })
+      .filter({ visible: true })
+      .first(),
+  );
+  // Until the address changes, going Back would skip past the editor.
+  await expect(page).toHaveURL(/\/blog$/);
+}
+
+async function openNewPost(page: Page) {
+  await click(
+    page
+      .getByRole("link", { name: "New post" })
+      .or(page.getByRole("button", { name: "New post" }))
+      .filter({ visible: true })
+      .first(),
+  );
+  await expect(page.getByRole("heading", { name: "New post" })).toBeVisible();
+}
+
+async function expectEmptyEditor(page: Page) {
+  await expect(titleField(page)).toHaveValue("");
+  await expect(postField(page)).toHaveText("");
+  await expect(button(page, "Submit for approval")).toBeEnabled();
+}
+
+async function writePost(page: Page, title: string, words: string) {
+  await titleField(page).fill(title);
+  await pickCategory(page, "Recap");
+  await postField(page).fill(words);
+}
+
+const savedLine = (page: Page) => saveLine(page).filter({ visible: true });
+
+/** Each title is a draft of its own. */
+async function expectDrafts(page: Page, titles: string[], state: string) {
+  await click(tab(page, /Your drafts/));
+  for (const title of titles) {
+    const row = MAIN(page).getByRole("link", { name: title });
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText(state);
+  }
+}
+
+test("Confirm after leaving a saved post, Back shows its words and New post starts an empty one that doesn't write over it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const writer = await makeWriter();
+  const first = `Tide pools ${tag()}`;
+  const second = `Food bank ${tag()}`;
+  await signIn(context, writer.email);
+  await page.goto("/blog");
+  // A page load from here on would lose this mark.
+  await page.evaluate(() => Object.assign(window, { stayed: true }));
+
+  await openNewPost(page);
+  await writePost(page, first, "We counted sea stars.");
+  await expect(savedLine(page)).toBeVisible({ timeout: 15_000 });
+  await throughBlogLink(page);
+
+  await page.goBack();
+  await expect(titleField(page)).toHaveValue(first);
+  await expect(postField(page)).toHaveText("We counted sea stars.");
+  await expect(button(page, "Submit for approval")).toBeEnabled();
+
+  await throughBlogLink(page);
+  await openNewPost(page);
+  await expectEmptyEditor(page);
+  await writePost(page, second, "We sorted cans.");
+  await expect(savedLine(page)).toBeVisible({ timeout: 15_000 });
+  await throughBlogLink(page);
+  await expectDrafts(page, [first, second], "Draft");
+  expect(await page.evaluate(() => "stayed" in window)).toBe(true);
+  await shot(page, testInfo, "two-drafts");
+});
+
+test("Confirm after submitting a post, New post starts an empty one that can be submitted too, leaving two posts", async ({
+  context,
+  page,
+}, testInfo) => {
+  const writer = await makeWriter();
+  const first = `Trail day ${tag()}`;
+  const second = `Pancake night ${tag()}`;
+  await signIn(context, writer.email);
+  await page.goto("/blog");
+  await page.evaluate(() => Object.assign(window, { stayed: true }));
+
+  for (const title of [first, second]) {
+    await openNewPost(page);
+    await expectEmptyEditor(page);
+    await writePost(page, title, `All about ${title}.`);
+    await click(button(page, "Submit for approval"));
+    await expect(MAIN(page).getByRole("link", { name: title })).toBeVisible();
+  }
+  await expectDrafts(page, [first, second], "Waiting for approval");
+  expect(await page.evaluate(() => "stayed" in window)).toBe(true);
+  await shot(page, testInfo, "two-submitted");
 });
