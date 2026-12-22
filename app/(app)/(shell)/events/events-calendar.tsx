@@ -376,7 +376,7 @@ export function EventsCalendar(props: Props) {
   const column = months && !phone && !summaryHidden;
 
   // Until the browser has opened the member's last view, nothing to read.
-  if (chooseView) return <div aria-busy className="min-h-40" />;
+  if (chooseView) return <div aria-busy className="min-h-40 noscript:hidden" />;
 
   // The toolbar and the view are one region; desktop's column sits beside
   // them, level with the toolbar.
