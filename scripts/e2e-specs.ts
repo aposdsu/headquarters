@@ -15,8 +15,9 @@ import { dirname } from "node:path";
 const MAP = ".github/e2e-map.json";
 const SPECS = "tests/acceptance";
 
-// A runner gets through about 29 tests a minute, so 300 take 10 minutes on top
-// of the 3 to set up and build: well inside the job's time limit.
+// A runner gets through about 29 tests a minute in the slowest specs, so 300
+// take about 10 minutes at most, on top of the 3 to set up and build: well
+// inside the job's time limit.
 const TESTS_PER_SHARD = 300;
 // The account runs 20 jobs at once, shared by every pull request and the queue.
 const MAX_SHARDS = 4;
@@ -70,7 +71,8 @@ export function planSpecs({
 }): { specs: string[]; shards: number; left: string[] } {
   const all = sorted([...own, ...mapped, ...importers]);
   for (const specs of [all, sorted([...own, ...mapped]), sorted(own)]) {
-    // Specs that run alone run one at a time, others two at a time.
+    // Specs that run alone run one test at a time, so each test counts as two
+    // of the others, which run several at a time.
     const load = specs.reduce(
       (sum, spec) =>
         sum + (tests[spec] ?? 0) * (spec.includes(".alone.") ? 2 : 1),
