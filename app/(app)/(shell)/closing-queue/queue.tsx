@@ -33,6 +33,14 @@ type ToApprove = {
   credit: CreditLabel[];
 };
 
+type Suggested = {
+  id: string;
+  title: string;
+  /** "Fri, Mar 26 · 7:00 PM · Suggested by Jordan Lee 2 days ago" */
+  line: string;
+  credit: CreditLabel[];
+};
+
 const closePage = (id: string) => `/events/${id}/close`;
 const days = (n: number) =>
   // Placeholder copy, not yet worded by the designer: under a day.
@@ -192,9 +200,12 @@ function WaitingToClose({ rows }: { rows: ToClose[] }) {
 
 export function ClosingQueue({
   tabs,
+  suggestions,
   toClose,
   toApprove,
 }: {
+  /** Suggested events this member can approve. */
+  suggestions: Suggested[];
   /** Can close any event, so Mine and All split the list. */
   tabs: boolean;
   toClose: ToClose[];
@@ -204,6 +215,21 @@ export function ClosingQueue({
   const mine = toClose.filter((e) => e.mine);
   return (
     <div className="flex flex-col gap-6">
+      {suggestions.length > 0 && (
+        <Box title="Waiting for approval" count={suggestions.length}>
+          <ul className="divide-y divide-border-muted">
+            {suggestions.map((e) => (
+              <LinkRow
+                key={e.id}
+                href={`/events/${e.id}`}
+                title={e.title}
+                line={e.line}
+                labels={<Labels credit={e.credit} />}
+              />
+            ))}
+          </ul>
+        </Box>
+      )}
       {toApprove.length > 0 && (
         <Box title="Closed events to approve" count={toApprove.length}>
           <ul className="divide-y divide-border-muted">

@@ -35,7 +35,7 @@ import {
   loadCalendarAudiences,
   whoCanSeeCalendar,
 } from "./calendars.ts";
-import { canSeeEvent } from "./events.ts";
+import { canSeeEvent, suggestionColumns, suggestionOf } from "./events.ts";
 import { FEATURES, type Feature } from "./features/list.ts";
 import { seesAnyBudget } from "./budgets.ts";
 import { buildMenu, type MenuIcon } from "./menu.ts";
@@ -341,6 +341,7 @@ async function findEvents(
         allDay: events.allDay,
         whoCanSee: events.whoCanSee,
         organiserId: events.organiserMemberId,
+        ...suggestionColumns,
       })
       .from(events)
       .where(
@@ -442,6 +443,7 @@ async function findEvents(
         ),
         signedUpIds: theirs.has(r.id) ? [access.memberId] : [],
         organiserId: r.organiserId,
+        suggestion: suggestionOf(r),
         chairIds: chairs
           .filter((c) => c.eventId === r.id)
           .map((c) => c.memberId),
