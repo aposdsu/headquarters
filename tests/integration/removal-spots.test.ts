@@ -1,12 +1,14 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { addFee, recordPayment, setDues } from "@/server/actions/dues.ts";
+import { signUpForEvent, volunteerToChair } from "@/server/actions/events.ts";
 import {
   deleteAccount,
   describeRemoval,
   removeMember,
   restoreMember,
 } from "@/server/actions/members.ts";
+import { joinWaitlist } from "@/server/actions/waitlist.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accountTypes,
@@ -186,7 +188,7 @@ it("says there's nothing only after finding no positions, sign-ups or tasks", as
   expect(await describe()).toEqual({
     positions: [],
     events: { count: 0, first: null },
-    tasks: [],
+    tasks: { count: 0, titles: [] },
     owedCents: "hidden",
   });
 });
@@ -259,10 +261,29 @@ it("lists open tasks, never a done or closed one or the dues task", async () => 
   const done = await task("Meet your big", jordan);
   await t.db.insert(taskCompletions).values({ taskId: done, memberId: jordan });
   await task("Someone else's", officer.memberId);
-  expect((await describe()).tasks).toEqual([
-    "Spring transcript",
-    "Sign the risk waiver",
-  ]);
+  expect((await describe()).tasks).toEqual({
+    count: 2,
+    titles: ["Spring transcript", "Sign the risk waiver"],
+  });
+});
+
+it("counts a task for a past event the officer can't see without naming the event", async () => {
+  // They were on its list and never checked in, so HQ asks for their attendance.
+  await event("Exec retreat", "2027-02-03", [jordan], {
+    whoCanSee: { accountTypeIds: [], groupIds: [service], positionIds: [] },
+  });
+  // They run this one, so HQ asks them to close it.
+  await event("Exec dinner", "2027-02-04", [], {
+    organiserMemberId: jordan,
+    whoCanSee: { accountTypeIds: [], groupIds: [service], positionIds: [] },
+  });
+  await event("Beach cleanup", "2027-02-05", [jordan]);
+  const impact = await describe();
+  expect(impact.tasks).toEqual({
+    count: 3,
+    titles: ["Submit attendance for Beach cleanup"],
+  });
+  expect(JSON.stringify(impact)).not.toContain("Exec");
 });
 
 it("says what they still owe only to an officer who manages dues, and tells the others it's hidden whether or not they owe", async () => {
@@ -409,4 +430,81 @@ it("deleting an account frees their spots too", async () => {
   const r = await deleteAccount(t.db, deleter, { memberId: jordan });
   expect(r.ok, JSON.stringify(r)).toBe(true);
   expect(await onList(full)).toEqual([noa]);
+});
+
+it("doesn't name a driver whose account is deleted to their riders", async () => {
+  const deleter = { memberId: await person("Ava", "delete-an-account") };
+  const noa = await person("Noa");
+  const id = await event("Beach cleanup", "2027-03-02", [jordan, noa]);
+  await t.db
+    .insert(eventCars)
+    .values({ eventId: id, driverId: jordan, seats: 3 });
+  await t.db
+    .insert(eventCarRiders)
+    .values({ eventId: id, memberId: noa, driverId: jordan });
+  await deleteAccount(t.db, deleter, { memberId: jordan });
+  const [told] = await t.db.select().from(notifications);
+  expect(JSON.stringify(told)).toContain("Your driver");
+  expect(JSON.stringify(told)).not.toContain("Jordan");
+});
+
+/** Marks someone removed without giving up their places, as removing did before. */
+const removedEarlier = (memberId: string) =>
+  t.db.update(members).set({ removedAt: NOW }).where(eq(members.id, memberId));
+
+it("never gives a freed spot to someone removed who is still on the waiting list, or keeps one held for them", async () => {
+  const gone = await person("Gone");
+  const held = await person("Held");
+  const noa = await person("Noa");
+  const kai = await person("Kai");
+  const full = await event("Full house", "2027-03-02", [jordan], {
+    attendanceLimit: 2,
+  });
+  await wait(full, held, 0);
+  await t.db
+    .update(eventWaitlist)
+    .set({ offeredAt: NOW, holdUntil: new Date("2027-02-11T20:00:00Z") })
+    .where(eq(eventWaitlist.memberId, held));
+  await wait(full, gone, 1);
+  await wait(full, noa, 2);
+  await wait(full, kai, 3);
+  await removedEarlier(gone);
+  await removedEarlier(held);
+
+  await remove();
+
+  expect((await onList(full)).sort()).toEqual([noa, kai].sort());
+  expect(await t.db.select().from(eventWaitlist)).toEqual([]);
+});
+
+it("deleting the account of someone already removed frees the places they still had", async () => {
+  const deleter = { memberId: await person("Ava", "delete-an-account") };
+  const noa = await person("Noa");
+  const full = await event("Full house", "2027-03-02", [jordan], {
+    attendanceLimit: 1,
+  });
+  await wait(full, noa);
+  await wait(await event("Also full", "2027-03-09", []), jordan);
+  await removedEarlier(jordan);
+  const r = await deleteAccount(t.db, deleter, { memberId: jordan });
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  expect(await onList(full)).toEqual([noa]);
+  expect(await t.db.select().from(eventWaitlist)).toEqual([]);
+});
+
+it("refuses a sign-up, a volunteer to chair and a place in line from someone who has been removed", async () => {
+  const open = await event("Beach cleanup", "2027-03-02", [], {
+    volunteerChairs: 2,
+  });
+  const full = await event("Full house", "2027-03-09", [officer.memberId], {
+    attendanceLimit: 1,
+  });
+  await removedEarlier(jordan);
+  const as = { memberId: jordan };
+  const refused = { ok: false, error: "forbidden" };
+  expect(await signUpForEvent(t.db, as, { id: open })).toEqual(refused);
+  expect(await volunteerToChair(t.db, as, { id: open })).toEqual(refused);
+  expect(await joinWaitlist(t.db, as, { eventId: full })).toEqual(refused);
+  expect(await onList(open)).toEqual([]);
+  expect(await t.db.select().from(eventWaitlist)).toEqual([]);
 });

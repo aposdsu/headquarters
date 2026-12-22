@@ -88,14 +88,16 @@ export async function loadTree(
     photoUrl: null,
     status: null,
     pnmClass: null,
+    // For their place among the others, worked out below and never sent.
     classStart: startOf(classOf!(m.id).pnmClass),
     gone: { deleted: m.deleted, profile: mayOpen! && !m.deleted },
   }));
-  // Ordered here by who everyone is, so the browser needs neither the name nor
-  // the class of someone whose account was deleted to keep them in place.
+  // Ordered here by who everyone is, so the browser needs neither the class of
+  // someone who's gone nor the name of a deleted account to keep them in place.
   const people = [...here, ...left].sort(byClassThenName).map((p, order) => ({
     ...p,
-    ...(p.gone?.deleted ? { ...formerMember(p.id), classStart: null } : {}),
+    ...(p.gone && { classStart: null }),
+    ...(p.gone?.deleted && formerMember(p.id)),
     order,
   }));
   return {

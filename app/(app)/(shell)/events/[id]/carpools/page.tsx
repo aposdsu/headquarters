@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatTime } from "@/lib/times";
-import { droppedBy, listCars, standingOf } from "@/server/carpools";
+import {
+  droppedBy,
+  listCars,
+  standingOf,
+  stoppedDriverName,
+} from "@/server/carpools";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
@@ -36,10 +41,7 @@ export default async function CarpoolsPage({
     droppedBy(db, id, viewer),
     getChapterSettings(db),
   ]);
-  const people = [
-    ...cars.flatMap((c) => [c.driverId, ...c.riderIds]),
-    ...(dropper ? [dropper] : []),
-  ];
+  const people = cars.flatMap((c) => [c.driverId, ...c.riderIds]);
   const [names, photos] = await Promise.all([
     loadMemberNames(db, people),
     loadPhotoUrls(db, people, "small"),
@@ -93,7 +95,9 @@ export default async function CarpoolsPage({
         signedUp={signedUp}
         canOffer={canOffer}
         droppedBy={
-          standing.kind === "dropped" && dropper ? person(dropper).name : null
+          standing.kind === "dropped" && dropper
+            ? await stoppedDriverName(db, dropper)
+            : null
         }
         cars={views}
       />

@@ -133,13 +133,18 @@ it("keeps the line and its family whole when the member it starts with, or one i
 it("sends only a removed member's name and initials, and leaves them out of the counts", async () => {
   await removed(priya);
   const tree = await treeFor();
-  expect(tree.people.get(priya)).toMatchObject({
+  // Every field, so nothing else about them is sent without this noticing.
+  expect(tree.people.get(priya)).toEqual({
+    id: priya,
     name: "Priya Test",
+    firstName: "Priya",
     initials: "PT",
     pronouns: null,
     photoUrl: null,
     status: null,
     pnmClass: null,
+    classStart: null,
+    order: expect.any(Number),
     gone: { deleted: false, profile: false },
   });
   expect(tree.people.get(ben)!.gone).toBeUndefined();

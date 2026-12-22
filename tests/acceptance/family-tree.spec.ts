@@ -596,3 +596,47 @@ test("Confirm removing a big from the chapter keeps their line and family whole,
     await expect(match(grandbig)).toHaveCount(0);
   }
 });
+
+test("Confirm a deleted account is shown as Former member in their line, its name nowhere in the tree and no profile offered", async ({
+  page,
+}, testInfo) => {
+  const w = await world();
+  const family = await w.family("Redwood");
+  const grandbig = await w.person("Gwen");
+  const big = await w.person("Priya");
+  const little = await w.person("Alex");
+  await lineIn(grandbig, family);
+  await bigOf(grandbig, big);
+  await bigOf(big, little);
+  await getDb()
+    .update(members)
+    .set({ removedAt: new Date(), deletedAt: new Date() })
+    .where(eq(members.id, grandbig.id));
+  await signInAs(page, w);
+
+  const former = card(page, { ...grandbig, name: "Former member" });
+  const expectNameNowhere = async () => {
+    await expect(page.locator("body")).not.toContainText(grandbig.last);
+    const html = await page.content();
+    expect(html).not.toContain(grandbig.name);
+    expect(html).not.toContain(grandbig.last);
+  };
+
+  await page.goto(`${TREE}?family=${family.id}`);
+  await expectBelow(former, card(page, big));
+  await expectBelow(card(page, big), card(page, little));
+  await expect(former).toContainText("Not in the chapter");
+  await expectNameNowhere();
+  await shot(page, testInfo, "deleted-big-in-line");
+
+  await click(former);
+  await expect(
+    page.getByRole("region", { name: "Former member", exact: true }),
+  ).toContainText("Not in the chapter");
+  await expect(control(page, "View profile")).toHaveCount(0);
+  await expectNameNowhere();
+  await shot(page, testInfo, "deleted-big-card");
+
+  await page.goto(`/members/${big.id}`);
+  await expect(page.getByRole("main")).toContainText("Big: Former member");
+});
