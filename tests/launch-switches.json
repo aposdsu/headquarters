@@ -7,13 +7,12 @@
         "clash-and-suggestions",
         "feature-switches",
         "find-a-time",
-        "free-time",
-        "member-calendar-copies"
+        "free-time"
       ]
     },
     "calendar-adding": {
       "why": "Waits for Google's second review, which approves adding events to members' calendars.",
-      "specs": ["member-calendar-copies"]
+      "specs": []
     }
   }
 }

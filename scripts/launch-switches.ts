@@ -48,7 +48,7 @@ if (import.meta.main) {
   try {
     const run = launchRun(
       list,
-      names.length === 0 ? undefined : names[0] === "none" ? [] : names,
+      names.length === 0 ? undefined : names.join() === "none" ? [] : names,
     );
     const lines = `switches=${run.switches}\nignore=${run.ignore.join(",")}\n`;
     process.stdout.write(lines);
