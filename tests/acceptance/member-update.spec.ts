@@ -24,6 +24,8 @@ needsDatabase();
 const UPDATE = "/members/update";
 const NEW_PEOPLE = "New people from a spreadsheet";
 const FROM_LIST = "Update members from HQ's list";
+// The whole name, so members called "Importer" something are never matched.
+const IMPORT = /^Import$/;
 
 async function officerWith(...permissions: string[]) {
   const officer = await makeMember({
@@ -129,7 +131,7 @@ test("Confirm Membership's Import asks which kind for someone who may do both", 
   await signIn(context, officer.email);
   await page.goto(TABLE);
 
-  await click(control(main(page), "Import"));
+  await click(control(main(page), IMPORT));
   const choice = (name: string) =>
     page
       .getByRole("menuitem", { name })
@@ -159,7 +161,7 @@ test("Confirm someone without Manage the roster is refused Update members from H
 
   // With only the other kind of import, the button goes straight there.
   await page.goto(TABLE);
-  await click(control(main(page), "Import"));
+  await click(control(main(page), IMPORT));
   await expect(page).toHaveURL(/\/members\/import$/);
 });
 
