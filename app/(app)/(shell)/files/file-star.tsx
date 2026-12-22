@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { StatusLabel } from "@/components/ui/status-label";
 import { Tooltip } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 import type { Starred } from "@/server/shared-files/starred";
 import { star, starForEveryone } from "./actions";
 import { FAILED, GONE } from "./file-actions";
@@ -32,7 +32,8 @@ type Saved = Awaited<ReturnType<typeof star | typeof starForEveryone>>;
 
 /** Saves a star, and says so when it can't; answers whether it did. */
 async function saved(type: StarredItem["type"], saving: Promise<Saved>) {
-  const result = await saving.catch(() => null);
+  // Not a form: a form open on the page still holds what was typed in it.
+  const result = await within15s(saving, { read: true }).catch(() => null);
   if (result?.ok) return true;
   toast.error(result?.error === "not-found" ? GONE[type] : FAILED);
   return false;
@@ -54,10 +55,12 @@ const filled = "size-4 shrink-0 fill-current text-attention-fg";
 
 /** The star of something starred for everyone, where it can't be pressed. */
 export function EveryoneStar({
+  id,
   by,
   focusable = false,
   className,
 }: {
+  id?: string;
   by: string | null;
   /** So the keyboard can open its tooltip; not inside a link. */
   focusable?: boolean;
@@ -70,6 +73,7 @@ export function EveryoneStar({
         role="img"
         aria-label={words}
         tabIndex={focusable ? 0 : undefined}
+        data-star={id}
         className={cn("inline-flex shrink-0", className)}
       >
         <Star aria-hidden className={filled} />
@@ -116,6 +120,7 @@ export function StarButton({
   if (everyone && !canStarForEveryone) {
     return (
       <EveryoneStar
+        id={item.id}
         by={everyone.by}
         focusable
         className={cn(
@@ -143,6 +148,7 @@ export function StarButton({
       type="button"
       aria-label={`Star ${item.name}`}
       aria-pressed={on}
+      data-star={item.id}
       onClick={canStarForEveryone ? undefined : starForMe}
       className={cn(button, className)}
     >

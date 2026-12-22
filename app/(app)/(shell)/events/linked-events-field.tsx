@@ -1,7 +1,9 @@
 "use client";
 
 import { Plus, X } from "lucide-react";
+import { useRef } from "react";
 import { PickFromButton } from "@/components/member-picker";
+import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
@@ -29,13 +31,18 @@ export type LinkedValue = {
   changeable: boolean;
 };
 
+const keyed = (parts: Part[]) => parts.map((p) => ({ ...p, key: p.id }));
+
 export function LinkedEventsField({
   value,
+  saved,
   title,
   choices,
   onChange,
 }: {
   value: LinkedValue;
+  /** The parts as they're saved; empty while the event isn't linked. */
+  saved: Part[];
   /** This event's title as typed. */
   title: string;
   choices: LinkChoice[];
@@ -43,6 +50,23 @@ export function LinkedEventsField({
 }) {
   const { here, parts } = value;
   const chosen = new Set(parts.map((p) => p.id));
+  const box = useRef<HTMLElement>(null);
+  useKeptRows(box, {
+    label: "Linked events",
+    rows: keyed(parts),
+    saved: keyed(saved),
+    nameOf: () => "",
+    onRestore: (rows) => {
+      // An event kept may be gone, or can't be linked any more.
+      const known = [here, ...saved, ...choices];
+      const left = known.filter(
+        (p, i) =>
+          rows.some((r) => r.id === p.id) &&
+          known.findIndex((k) => k.id === p.id) === i,
+      );
+      onChange(left.length > 1 ? left.sort((a, b) => a.at - b.at) : []);
+    },
+  });
   const add = (id: string) => {
     const picked = choices.find((c) => c.id === id);
     if (!picked) return;
@@ -55,7 +79,7 @@ export function LinkedEventsField({
     onChange(left.length > 1 ? left : []);
   };
   return (
-    <section className="flex flex-col gap-4">
+    <section ref={box} className="flex flex-col gap-4">
       <h2 className={TYPE.sectionTitle}>Linked events</h2>
       <div>
         <p className={cn("text-fg-muted", TYPE.small)}>

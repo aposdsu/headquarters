@@ -23,6 +23,7 @@ import {
   type PickerSetup,
   type PickResult,
 } from "@/lib/google-picker";
+import { isSignedOut } from "@/lib/signed-out";
 import { cn, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import { KIND_WORDS, type FileKind } from "@/server/shared-files/kinds";
@@ -90,6 +91,10 @@ export function useLinkCheck<R extends { status: string }>({
         show({ state: "done", result: result.data });
       } else if (result.error === "invalid-input") {
         show({ state: "done", result: { status: "not-a-link" } });
+      } else if (isSignedOut(result)) {
+        // Unchecked again, so leaving the field checks it once they're back.
+        checked.current = "";
+        show({ state: "idle" });
       } else {
         show({ state: "cant" });
       }
@@ -136,7 +141,7 @@ export function useLinkCheck<R extends { status: string }>({
       if (result.ok) {
         onFound?.(result.data);
         setShown({ state: "done", result: result.data });
-      } else {
+      } else if (!isSignedOut(result)) {
         setShown({ state: "cant" });
       }
     } catch {

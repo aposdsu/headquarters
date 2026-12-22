@@ -30,6 +30,7 @@ import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { pickMinutes, type PickerSetup } from "@/lib/google-picker";
+import { isSignedOut } from "@/lib/signed-out";
 import { cn, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import type { MinutesCheck } from "@/server/actions/event-minutes";
@@ -449,7 +450,8 @@ export function LinkMinutesDialog({
         await field.again();
       } else {
         linked.show = false;
-        field.cant();
+        // Signed out, the form stays, to come back to.
+        if (!isSignedOut(saved)) field.cant();
       }
     } catch {
       linked.show = false;

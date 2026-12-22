@@ -163,3 +163,22 @@ export async function goToSignIn(page: Page) {
   ).toBeVisible();
   await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
 }
+
+/**
+ * Presses a save that is refused, signs in from "You're signed out" and lands
+ * back on the same page. `whileSignedOut` runs before signing in.
+ */
+export async function saveRefusedThenSignIn(
+  page: Page,
+  member: Member,
+  save: Locator,
+  whileSignedOut?: () => Promise<unknown>,
+) {
+  const path = new URL(page.url()).pathname;
+  await click(save);
+  await expectSignedOut(page);
+  await goToSignIn(page);
+  await whileSignedOut?.();
+  await fillSignIn(page, member);
+  await expect(page).toHaveURL((url) => url.pathname === path);
+}

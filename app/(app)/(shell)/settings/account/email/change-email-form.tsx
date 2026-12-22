@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { EarlyForm } from "@/components/early-form";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
@@ -83,12 +84,7 @@ export function ChangeEmailForm() {
   );
 
   return (
-    <form
-      method="post"
-      onSubmit={submit}
-      noValidate
-      className="pb-[69px] lg:pb-0"
-    >
+    <EarlyForm onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
       <p className={cn("-mt-2 text-fg-muted", TYPE.small)}>
         You sign in with this address. It changes once you open the link we send
         to the new one.
@@ -132,6 +128,6 @@ export function ChangeEmailForm() {
       >
         {buttons(true)}
       </div>
-    </form>
+    </EarlyForm>
   );
 }

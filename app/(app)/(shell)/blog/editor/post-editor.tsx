@@ -33,6 +33,7 @@ import {
   takeNewPost,
 } from "@/lib/blog-words";
 import { chapterWhen, wall, whenLabel } from "@/lib/chapter-when";
+import { focusField } from "@/lib/focus-field";
 import { PHOTO_ACCEPT } from "@/lib/open-photo";
 import { prepareUpload } from "@/lib/prepare-upload";
 import { richTextFileIds, withImageLinks } from "@/lib/rich-text";
@@ -610,7 +611,7 @@ function Editor({ data, post, id }: Props & { id: string }) {
                       href={`#${at(place.id)}`}
                       onClick={(e) => {
                         e.preventDefault();
-                        document.getElementById(at(place.id))?.focus();
+                        focusField(at(place.id));
                       }}
                       className="inline-block py-0.5 text-link underline max-lg:py-3"
                     >

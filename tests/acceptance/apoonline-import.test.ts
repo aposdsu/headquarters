@@ -550,6 +550,65 @@ describe("Importing again", () => {
   });
 });
 
+describe("Saving an export from an out-of-date preview", () => {
+  /** The rows as the page saves them: ids of their own, and what was promised. */
+  const promised = (rows: any[]) =>
+    rows.map((r) => ({ id: randomUUID(), wouldImport: true, ...r }));
+
+  it("Confirm saving an export again from a preview made before it was first saved isn't refused, since its people are found by APOonline ID and updated", async () => {
+    const w = await world();
+    const rows = [
+      person({ "Login Email": "Hidden", "Contact Email": "" }),
+      person(),
+    ];
+    const old = await w.preview(rows);
+    expect(old.data.rows.map((r: any) => r.nameInHq)).toEqual([false, false]);
+    expect((await w.importIt(promised(rows))).ok).toBe(true);
+
+    const again = await w.importIt(promised(rows));
+    expect(again, JSON.stringify(again)).toMatchObject({
+      ok: true,
+      data: { imported: 0, updated: 2, madeBefore: 0 },
+    });
+    // Already in HQ, so there is nobody to add under a name that's taken.
+    const fresh = await w.preview(rows);
+    expect(fresh.data.rows.map((r: any) => r.nameInHq)).toEqual([false, false]);
+    expect(fresh.data.rows.map((r: any) => r.toCheck)).toEqual([false, false]);
+  });
+
+  it("Confirm saving is refused and changes nothing when a member the preview promised to update has since been removed", async () => {
+    const w = await world();
+    const rows = [person(), person()];
+    expect((await w.importIt(rows)).ok).toBe(true);
+    const shown = await w.preview(rows);
+    expect(shown.data.rows.map((r: any) => r.result)).toEqual([
+      "existing",
+      "existing",
+    ]);
+    await w.q("update members set removed_at = $2 where apoonline_id = $1", [
+      rows[0]!.apoonline["APOonline ID"],
+      PINNED.toISOString(),
+    ]);
+
+    const before = await w.counts();
+    expect(await w.importIt(promised(rows))).toMatchObject({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: { changed: [expect.any(String)] },
+    });
+    expect(await w.counts()).toEqual(before);
+  });
+
+  it("Confirm a warning about something other than a name doesn't put a row among those to check", async () => {
+    const w = await world();
+    const p = await w.preview([
+      person({ "Potential New Member Class": "Fall 1987" }),
+    ]);
+    expect(p.data.rows[0].warnings).toHaveLength(1);
+    expect(p.data.rows[0].toCheck).toBe(false);
+  });
+});
+
 describe("What an import never makes", () => {
   it("Confirm no credit, position, grant or other history is made, only the members, their account types and invitations, and one audit entry", async () => {
     const w = await world();

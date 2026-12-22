@@ -549,8 +549,7 @@ function LogoField({
         type="file"
         accept="image/png"
         aria-label="Logo file"
-        tabIndex={-1}
-        className="sr-only"
+        className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";

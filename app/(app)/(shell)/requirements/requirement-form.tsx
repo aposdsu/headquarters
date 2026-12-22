@@ -2,11 +2,12 @@
 
 import { Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ColorField } from "@/components/color-field";
 import { DurationField } from "@/components/duration-field";
 import { RequirementLabel } from "@/components/requirement-label";
+import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -77,6 +78,8 @@ const COUNT_ERROR = "Enter a whole number, like 6.";
 const HOURS_ERROR = "Enter a length of time, like 1:30 or 1h 30m.";
 
 type Part = { key: string; id?: string; name: string };
+
+const partName = (part: Part) => part.name.trim().toLowerCase();
 type Errors = {
   name?: string;
   cap?: string;
@@ -116,18 +119,28 @@ function check(
   return errors;
 }
 
-export function RequirementForm({
-  saved,
-  newColor,
-  types,
-}: {
+type Props = {
   /** The requirement being edited; none for a new one. */
   saved?: Saved;
   /** A new requirement's color: the first one nothing else uses. */
   newColor: RequirementColor;
   /** The chapter's account types, in its order. */
   types: FormAccountType[];
-}) {
+};
+
+export function RequirementForm(props: Props) {
+  // The page is kept for when the member comes back, so after a requirement is
+  // created an empty form, with a new id, waits for the next one.
+  const [round, setRound] = useState(0);
+  return <Form key={round} {...props} created={() => setRound((r) => r + 1)} />;
+}
+
+function Form({
+  saved,
+  newColor,
+  types,
+  created,
+}: Props & { created: () => void }) {
   const router = useRouter();
   // Sent with a new requirement, so a double submit makes one.
   const [newId] = useState(() => crypto.randomUUID());
@@ -135,9 +148,16 @@ export function RequirementForm({
   const [name, setName] = useState(saved?.name ?? "");
   const [color, setColor] = useState(saved?.color ?? newColor);
   const [kind, setKind] = useState<Kind>(saved?.kind ?? "hours");
-  const [parts, setParts] = useState<Part[]>(
-    () => saved?.parts.map((p) => ({ key: p.id, ...p })) ?? [],
-  );
+  const savedParts = saved?.parts.map((p) => ({ key: p.id, ...p })) ?? [];
+  const [parts, setParts] = useState<Part[]>(savedParts);
+  const partsBox = useRef<HTMLDivElement>(null);
+  useKeptRows<Part>(partsBox, {
+    label: "Parts",
+    rows: parts,
+    saved: savedParts,
+    nameOf: partName,
+    onRestore: setParts,
+  });
   const [blocked, setBlocked] = useState(saved?.blockHandCredit ?? false);
   const [cap, setCap] = useState(saved?.cap ?? "");
   const [targets, setTargets] = useState<Record<string, string>>(
@@ -272,7 +292,11 @@ export function RequirementForm({
       if (result.ok) {
         setAffects(null);
         toast.success("Saved.");
-        router.push(`/requirements/${result.data.id}`);
+        startTransition(() => {
+          if (saved) setSaving(false);
+          else created();
+          router.push(`/requirements/${result.data.id}`);
+        });
         return;
       }
       if (result.error === "invalid-input") {
@@ -435,7 +459,7 @@ export function RequirementForm({
         />
       )}
 
-      <div className="mt-8">
+      <div ref={partsBox} className="mt-8">
         <p className="font-semibold">
           Parts <span className="font-normal text-fg-muted">Optional</span>
         </p>

@@ -3,7 +3,7 @@
 import { Check, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ClipboardEvent, type FormEvent } from "react";
+import { useRef, useState, type ClipboardEvent, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   EditableLinkPreviewCard,
@@ -107,6 +107,9 @@ export function AnnouncementForm({
       : null,
   );
   const [imageError, setImageError] = useState<string>();
+  /** The upload under way, until another image is chosen or it's removed. */
+  const imageUpload = useRef<object>(null);
+  const uploading = image !== null && !image.fileId;
   const [description, setDescription] = useState(
     draft?.image?.description ?? "",
   );
@@ -242,17 +245,24 @@ export function AnnouncementForm({
   };
 
   const chooseImage = async (file: File) => {
+    const upload = {};
+    imageUpload.current = upload;
     setImageError(undefined);
     setImage({ fileId: null, name: file.name, detail: "Uploading…" });
     // Placeholder copy, not yet worded by the designer.
     const failed = "Couldn't add the image. Try again.";
     const refuse = (reason: string) => {
+      if (imageUpload.current !== upload) return;
       setImage(null);
       setImageError(reason);
     };
-    const prepared = await prepareUpload(file, "graphic", data.uploadSettings);
-    if (!prepared.ok) return refuse(prepared.reason);
     try {
+      const prepared = await prepareUpload(
+        file,
+        "graphic",
+        data.uploadSettings,
+      );
+      if (!prepared.ok) return refuse(prepared.reason);
       const link = await within15s(
         startImageUpload({
           kind: "announcement-image",
@@ -277,11 +287,14 @@ export function AnnouncementForm({
         signal: AbortSignal.timeout(15_000),
       });
       if (!put.ok) return refuse(failed);
+      // Left unfinished, a file nobody wants is deleted by the daily sweep.
+      if (imageUpload.current !== upload) return;
       const done = await within15s(
         finishImageUpload({ fileId: link.data.fileId }),
         { read: true },
       );
       if (!done.ok) return refuse(failed);
+      if (imageUpload.current !== upload) return;
       setImage({
         fileId: link.data.fileId,
         name: file.name,
@@ -294,7 +307,7 @@ export function AnnouncementForm({
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (saving) return;
+    if (saving || uploading) return;
     const chosenAudience = audience();
     const found: Record<string, string> = {};
     if (!text.trim()) found.text = "Write the announcement before posting it.";
@@ -460,7 +473,10 @@ export function AnnouncementForm({
             file={image}
             error={imageError ?? errors.imageFileId}
             onChoose={(f) => void chooseImage(f)}
-            onRemove={() => setImage(null)}
+            onRemove={() => {
+              imageUpload.current = null;
+              setImage(null);
+            }}
           />
         </div>
         {image && (
@@ -624,8 +640,13 @@ export function AnnouncementForm({
 
         <div className="flex flex-wrap gap-2">
           {draft?.posted ? (
-            <Button type="submit" variant="primary" busy={saving}>
-              {saving ? "Saving…" : "Save changes"}
+            <Button
+              type="submit"
+              variant="primary"
+              busy={saving}
+              disabled={uploading}
+            >
+              {saving ? "Saving…" : uploading ? "Uploading…" : "Save changes"}
             </Button>
           ) : (
             <div className="flex">
@@ -633,9 +654,14 @@ export function AnnouncementForm({
                 type="submit"
                 variant="primary"
                 busy={saving}
+                disabled={uploading}
                 className="rounded-r-none"
               >
-                {postAt ? `Schedule for ${whenLabel(postAt)}` : "Post"}
+                {uploading
+                  ? "Uploading…"
+                  : postAt
+                    ? `Schedule for ${whenLabel(postAt)}`
+                    : "Post"}
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild disabled={saving}>
