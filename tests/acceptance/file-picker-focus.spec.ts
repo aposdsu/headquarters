@@ -1,12 +1,16 @@
-import type { Browser, Locator, Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import type { Browser, Locator, Page, Request } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
+import { r2URL } from "../support/ports";
 import { test, expect } from "../support/test";
 import { makePhoto, makePoster, openForm } from "./announcements-helpers";
 import { button, expectSaved, makeWriter, titleField } from "./blog-helpers";
+import { grantOnly } from "./invitations-helpers";
+import { csv, csvFile } from "./people-import-helpers";
 import { THIS_TERM, makeMember, tag } from "./roster-helpers";
-import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Choosing a file with a keyboard. Each picker is a real file input, kept out of
 // sight, beside a button that opens it. Only the button may take the keyboard:
@@ -92,13 +96,46 @@ test("Confirm Tab reaches each file field once, on the button in sight, which En
 test.describe("on screens with the chapter's data", () => {
   needsDatabase();
 
+  /** Chooses a file the way a keyboard user does: Enter on the focused button. */
+  async function chooseByKeyboard(
+    page: Page,
+    target: Locator,
+    file: { name: string; mimeType: string; buffer: Buffer },
+  ) {
+    await target.focus();
+    const chooser = page.waitForEvent("filechooser");
+    await page.keyboard.press("Enter");
+    await (await chooser).setFiles(file);
+  }
+
+  /** Counts the calls to the server that haven't finished. */
+  function serverCalls(page: Page) {
+    const open = new Set<Request>();
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.headers()["next-action"]) open.add(r);
+    });
+    page.on("requestfinished", (r) => void open.delete(r));
+    page.on("requestfailed", (r) => void open.delete(r));
+    return () => open.size;
+  }
+
+  /** Lets the page act on what it has just received. */
+  const painted = (page: Page) =>
+    page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+
   const photo = (browser: Browser) => makePhoto(browser, 800, 600, "flyer.jpg");
 
-  test("Confirm after a file is chosen or removed by keyboard, the focus is on a button in sight in the field", async ({
+  test("Confirm the announcement image field keeps the focus on a button in sight when an image is refused, chosen or removed by keyboard, and one removed while uploading stays removed", async ({
     browser,
     context,
     page,
   }, testInfo) => {
+    const calls = serverCalls(page);
     const poster = await makePoster();
     await signIn(context, poster.email);
     await openForm(page);
@@ -114,13 +151,30 @@ test.describe("on screens with the chapter's data", () => {
     const focused = field.locator("button:focus");
     const replace = field.getByRole("button", { name: "Replace", exact: true });
     const remove = field.getByRole("button", { name: /^Remove / });
+    const uploadedSize = field.getByText(/\d+ KB/);
     const file = await photo(browser);
 
-    await choose.focus();
-    const chooser = page.waitForEvent("filechooser");
-    await page.keyboard.press("Enter");
-    await (await chooser).setFiles(file);
-    await expect(remove).toBeVisible();
+    await chooseByKeyboard(page, choose, {
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Not a picture."),
+    });
+    const reason = field.getByRole("alert");
+    await expect(reason).toHaveText(/\S/);
+    await expect(choose).toBeVisible();
+    await expect(focused).toBeVisible();
+    await expect(choose).toHaveAccessibleDescription(
+      new RegExp(
+        (await reason.innerText())
+          .trim()
+          .replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+      ),
+    );
+    await shot(page, testInfo, "image-refused-focus");
+
+    await chooseByKeyboard(page, choose, file);
+    // The row shows the size once the upload is done.
+    await expect(uploadedSize).toBeVisible();
     await expect(focused).toBeVisible();
 
     await replace.focus();
@@ -136,6 +190,73 @@ test.describe("on screens with the chapter's data", () => {
     await expect(choose).toBeVisible();
     await expect(focused).toBeVisible();
     await shot(page, testInfo, "file-removed-by-keyboard");
+
+    // The upload is held until the image has been removed.
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route(`${r2URL}/**`, async (route) => {
+      if (route.request().method() === "PUT") await released;
+      await route.continue();
+    });
+    const sent = page.waitForRequest(
+      (r) => r.method() === "PUT" && r.url().startsWith(r2URL),
+    );
+    await chooseByKeyboard(page, choose, file);
+    const upload = await sent;
+    await remove.focus();
+    await page.keyboard.press("Enter");
+    await expect(choose).toBeVisible();
+    await expect(focused).toBeVisible();
+
+    release();
+    await (await upload.response())!.finished();
+    // Whatever the page asks the server next about that upload, let it end.
+    await painted(page);
+    await expect.poll(calls).toBe(0);
+    await painted(page);
+    await expect(remove).toHaveCount(0);
+    await expect(choose).toBeVisible();
+    await expect(focused).toBeVisible();
+  });
+
+  test("Confirm replacing the file by keyboard on Update members leaves the focus on a button in sight in the field once the new file is listed", async ({
+    context,
+    page,
+  }, testInfo) => {
+    const officer = await makeMember({
+      lastName: `Updater${tag()}`,
+      signIn: true,
+    });
+    await grantOnly(officer.id, "manage-the-roster");
+    await signIn(context, officer.email);
+    await page.goto("/members/update");
+    const field = page
+      .locator("div")
+      .filter({ has: page.locator("#update-file") })
+      .last();
+    const rows = csv([
+      ["HQ ID", "Name"],
+      [randomUUID(), "Nobody"],
+    ]);
+
+    await chooseByKeyboard(
+      page,
+      field.getByRole("button", {
+        name: isPhone(page) ? "Choose file" : "choose a file",
+        exact: true,
+      }),
+      csvFile(rows, "first.csv"),
+    );
+    await expect(field.getByText("first.csv")).toBeVisible();
+
+    await chooseByKeyboard(
+      page,
+      field.getByRole("button", { name: "Replace", exact: true }),
+      csvFile(rows, "second.csv"),
+    );
+    await expect(field.getByText("second.csv")).toBeVisible();
+    await expect(field.locator("button:focus")).toBeVisible();
+    await shot(page, testInfo, "file-replaced-by-keyboard");
   });
 
   /** A member who can add events and manage the store, this term. */
@@ -159,7 +280,7 @@ test.describe("on screens with the chapter's data", () => {
     return officer;
   }
 
-  test("Confirm Tab reaches an event's Add file dialog picker and a store item's photo picker once, on the button in sight, which Enter and Space use to open the file chooser", async ({
+  test("Confirm Tab reaches an event's Add file dialog picker and a store item's photo picker once, on the button in sight, which Enter and Space use to open the file chooser, and the profile photo and chapter logo pickers are offered only as their buttons", async ({
     context,
     page,
   }, testInfo) => {
@@ -189,6 +310,21 @@ test.describe("on screens with the chapter's data", () => {
     await expectOneTabStop(page, add);
     await shot(page, testInfo, "store-photo-keyboard");
     await expectKeysOpenChooser(page, add);
+
+    // A file input in sight of a screen reader is a second control for one job.
+    await page.goto(`/members/${officer.id}/edit`);
+    await expect(
+      page.getByRole("button", { name: "Add photo", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Photo file")).toBeHidden();
+
+    await context.clearCookies();
+    await signIn(context, SEEDED.admin);
+    await page.goto("/settings/chapter/general");
+    await expect(
+      page.getByRole("button", { name: "Upload logo" }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Logo file")).toBeHidden();
   });
 
   test("Confirm choosing the cover image's line in a post's list of problems puts the focus on the cover's button in sight", async ({
