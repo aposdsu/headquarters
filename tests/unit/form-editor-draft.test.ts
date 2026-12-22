@@ -5,6 +5,7 @@ import {
   newQuestion,
   newSection,
   NEXT,
+  previewOf,
   withoutSection,
   type Item,
 } from "../../app/(app)/(shell)/tasks/[id]/form/draft.ts";
@@ -82,4 +83,30 @@ it("keeps a deleted section's questions in the one before, and points what went 
   const saved = formOf(items);
   expect(saved.sections.map((s) => s.id)).toEqual(["a", "b"]);
   expect(saved.questions.map((q) => q.sectionId)).toEqual(["a", "b"]);
+});
+
+it("previews the boxes as they would be saved, with a new question named by its box", () => {
+  const added = {
+    ...newQuestion(),
+    kind: "dropdown" as const,
+    label: " Year ",
+    options: [
+      { key: "1", label: " First ", goTo: NEXT },
+      { key: "2", label: "", goTo: NEXT },
+      { key: "3", label: "First", goTo: NEXT },
+    ],
+  };
+  const seen = previewOf([newSection(), added]);
+  expect(seen.sections).toEqual([]);
+  expect(seen.questions).toEqual([
+    {
+      id: added.key,
+      sectionId: null,
+      kind: "dropdown",
+      label: "Year",
+      help: "",
+      required: false,
+      options: [{ label: "First" }, { label: "Option 2", unfilled: true }],
+    },
+  ]);
 });

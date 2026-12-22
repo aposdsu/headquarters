@@ -13,6 +13,15 @@ import {
   readSubmissions,
   type Person,
 } from "./task-forms-helpers";
+import {
+  END,
+  FIRST_LINE,
+  closePreview,
+  footerButton,
+  left,
+  openFormPreview,
+  serverActions,
+} from "./task-forms-preview-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
   WAYS,
@@ -492,6 +501,191 @@ test("Confirm a member reads a section's description under its title, keeping it
   await expect(title(page, "Finish")).toBeVisible();
   await under(third, "Finish", "Signature");
   await expect(first).toHaveCount(0);
+});
+
+// ---- previewing from the editor --------------------------------------------------
+
+test("Confirm answering in the editor's preview goes to the same sections a member would, following branches saved or not and asking for required answers", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t);
+  const before = await readSections(task.id);
+  await signIn(context, officer.email);
+  const calls = serverActions(page);
+  await page.goto(`/tasks/${task.id}/form`);
+
+  let dialog = await openFormPreview(page);
+  const nextTo = (name: string) =>
+    dialog.getByRole("button", { name: `Next: ${name}`, exact: true });
+  const radio = (name: string) =>
+    dialog.getByRole("radio", { name, exact: true });
+  const onSection = async (name: string, n: number, of: number) => {
+    await expect(dialog.getByText(name, { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByText(`Section ${n} of ${of}`, { exact: true }),
+    ).toBeVisible();
+  };
+
+  await onSection("About you", 1, 3);
+  await click(nextTo("Tax forms"));
+  await expect(dialog.getByText("Answer this question.")).toHaveCount(2);
+  await onSection("About you", 1, 3);
+
+  await dialog.getByLabel("Full name").fill("Alex Kim");
+  await click(radio("No"));
+  await click(nextTo("Tax forms"));
+  await onSection("Tax forms", 2, 3);
+  await expect(footerButton(dialog, "Close")).toHaveCount(0);
+  await click(dialog.getByRole("button", { name: "Back", exact: true }));
+  await onSection("About you", 1, 3);
+  await expect(dialog.getByLabel("Full name")).toHaveValue("Alex Kim");
+
+  await click(radio("Yes"));
+  await click(nextTo("Finish"));
+  await onSection("Finish", 2, 2);
+  await expect(dialog.getByLabel("Tax ID")).toHaveCount(0);
+  await shot(page, testInfo, "form-preview-branch");
+  // One Back closes it, however far through the form it is.
+  await closePreview(page, "Back");
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/form$`));
+
+  // Not saved: the tax forms now end the form instead of going on to the last.
+  await page
+    .getByRole("combobox", { name: "After this section" })
+    .nth(1)
+    .selectOption({ label: "Submit form" });
+  dialog = await openFormPreview(page);
+  await onSection("About you", 1, 2);
+  await dialog.getByLabel("Full name").fill("Alex Kim");
+  await click(radio("No"));
+  await click(nextTo("Tax forms"));
+  await onSection("Tax forms", 2, 2);
+  await expect(
+    dialog.getByRole("button", { name: "Send answers", exact: true }),
+  ).toBeVisible();
+  await closePreview(page, "Escape");
+
+  expect(calls).toEqual([]);
+  expect(await readSections(task.id)).toEqual(before);
+});
+
+test("Confirm Send answers at the end of the preview sends nothing and says so, Start again clears the answers, and the editor and the member's own form are untouched", async ({
+  context,
+  page,
+}, testInfo) => {
+  // The officer is one of the task's members, so sending would be accepted.
+  const officer = await makeOfficer();
+  const { t } = await newAudience();
+  const task = await makeSectionedTask(officer, officer, t);
+  await signIn(context, officer.email);
+  const calls = serverActions(page);
+  await page.goto(`/tasks/${task.id}/form`);
+  const titles = page.getByRole("textbox", { name: "Section title" });
+  await titles.nth(2).fill("Sign off");
+
+  const dialog = await openFormPreview(page);
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const send = button("Send answers");
+  await dialog.getByLabel("Full name").fill("Alex Kim");
+  await click(dialog.getByRole("radio", { name: "No", exact: true }));
+  await click(button("Next: Tax forms"));
+  await dialog.getByLabel("Tax ID").fill("123");
+  await click(button("Next: Sign off"));
+  await click(send);
+  await expect(dialog.getByText("Answer this question.")).toBeVisible();
+  await expect(dialog.getByText(END, { exact: true })).toHaveCount(0);
+  await dialog.getByLabel("Signature").fill("AK");
+  await click(send);
+
+  await expect(dialog.getByText(END, { exact: true })).toBeVisible();
+  await expect(dialog.locator(":focus")).toHaveText(END);
+  await expect(dialog.getByText(FIRST_LINE)).toHaveCount(0);
+  await expect(dialog.getByText(/Section \d of \d/)).toHaveCount(0);
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await expect(send).toHaveCount(0);
+  await expect(page.getByText("Sent.", { exact: true })).toHaveCount(0);
+  const again = button("Start again");
+  const close = footerButton(dialog, "Close");
+  if (isPhone(page)) {
+    expect(await top(close)).toBeLessThan(await top(again));
+  } else {
+    expect(await left(close)).toBeGreaterThan(await left(again));
+  }
+  await shot(page, testInfo, "form-preview-end");
+
+  await click(again);
+  await expect(
+    dialog.getByText("Section 1 of 3", { exact: true }),
+  ).toBeVisible();
+  await expect(dialog.getByLabel("Full name")).toHaveValue("");
+  await expect(
+    dialog.getByRole("radio", { name: "No", exact: true }),
+  ).not.toBeChecked();
+  await closePreview(page, "Close");
+
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/form$`));
+  await expect(titles).toHaveCount(3);
+  await expect(titles.nth(2)).toHaveValue("Sign off");
+  expect(calls).toEqual([]);
+  expect(await readSubmissions(task.id)).toEqual([]);
+
+  // Their own form starts at the beginning with nothing filled in.
+  await page.goto(`/tasks/${task.id}/answer`);
+  await expect(title(page, "About you")).toBeVisible();
+  await expect(page.getByLabel("Full name")).toHaveValue("");
+  await expect(
+    page.getByRole("radio", { name: "No", exact: true }),
+  ).not.toBeChecked();
+});
+
+test("Confirm a section with no title reads Untitled section in the preview, and the button before it just Next", async ({
+  context,
+  page,
+}) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t);
+  await signIn(context, officer.email);
+  await page.goto(`/tasks/${task.id}/form`);
+  await page.getByRole("textbox", { name: "Section title" }).nth(1).fill("");
+
+  const dialog = await openFormPreview(page);
+  await dialog.getByLabel("Full name").fill("Alex Kim");
+  await click(dialog.getByRole("radio", { name: "No", exact: true }));
+  await click(dialog.getByRole("button", { name: "Next", exact: true }));
+  await expect(
+    dialog.getByText("Untitled section", { exact: true }),
+  ).toBeVisible();
+  await expect(dialog.getByLabel("Tax ID")).toBeVisible();
+});
+
+test("Confirm Preview doesn't open while sections loop, and the editor says which, as saving does", async ({
+  context,
+  page,
+}) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t);
+  await signIn(context, officer.email);
+  const calls = serverActions(page);
+  await page.goto(`/tasks/${task.id}/form`);
+  await page
+    .getByRole("combobox", { name: "After this section" })
+    .nth(2)
+    .selectOption({ label: "Go to section 1: About you" });
+
+  await click(control(page, /^Preview$/));
+  await expect(
+    page.getByText(
+      "Section 3 can't go back to section 1. Choose a later section or Submit form.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(calls).toEqual([]);
 });
 
 for (const way of WAYS) {

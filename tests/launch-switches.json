@@ -13,6 +13,10 @@
     "calendar-adding": {
       "why": "Waits for Google's second review, which approves adding events to members' calendars.",
       "specs": []
+    },
+    "blog": {
+      "why": "Waits until the chapter is ready to use it.",
+      "specs": ["blog"]
     }
   }
 }
