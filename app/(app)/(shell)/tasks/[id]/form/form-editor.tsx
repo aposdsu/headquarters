@@ -426,7 +426,8 @@ export function FormEditor({
               e.preventDefault();
               previewLink.current?.focus();
             }}
-            className="md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]"
+            // Clipped, so the pinned buttons keep the rounded corners.
+            className="overflow-hidden md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]"
           >
             <PreviewForm
               taskTitle={taskTitle}
