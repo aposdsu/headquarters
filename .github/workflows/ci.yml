@@ -269,9 +269,10 @@ jobs:
     runs-on: ubuntu-24.04
     # A shard should finish in under two thirds of this, so a slow runner or a
     # retried test doesn't drop a pull request whose tests all pass. With about
-    # 1,080 tests at each width, a shard took 12 to 13 minutes running two tests
-    # at a time; it now runs three. Add a shard to a width when its shards pass
-    # 16, and the same one in launch-check.yml.
+    # 1,400 tests at each width, run two at a time, desktop shards took 13 to 15
+    # minutes and phone shards 18 to 19; they now run three at a time. Add a
+    # shard to a width when its shards pass 16, and the same one in
+    # launch-check.yml.
     timeout-minutes: 25
     strategy:
       fail-fast: false
