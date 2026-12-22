@@ -1432,7 +1432,7 @@ function ListRow({
       ) : entry.kind === "chapter" ? (
         <Link
           href={`/events/${entry.eventId}`}
-          className="flex gap-2 px-4 py-3 hover:bg-control-hover"
+          className="flex gap-2 px-4 py-3 focus-inside hover:bg-control-hover"
         >
           {body}
         </Link>
@@ -1440,7 +1440,7 @@ function ListRow({
         <button
           type="button"
           onClick={(e) => onOpen(entry.key, e.currentTarget)}
-          className="flex w-full gap-2 px-4 py-3 text-left hover:bg-control-hover"
+          className="flex w-full gap-2 px-4 py-3 text-left focus-inside hover:bg-control-hover"
         >
           {body}
         </button>
@@ -2174,7 +2174,7 @@ function SummaryBox({
                 >
                   <Link
                     href={`/events/${e.eventId}`}
-                    className="flex gap-2 px-4 py-3 hover:bg-control-hover"
+                    className="flex gap-2 px-4 py-3 focus-inside hover:bg-control-hover"
                   >
                     <span className="mt-1.5 flex">
                       <Dot entry={e} />

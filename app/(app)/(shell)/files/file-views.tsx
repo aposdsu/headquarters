@@ -219,7 +219,7 @@ export function Rows(props: ViewProps) {
       <Link
         href={folderHref(folder.slug)}
         prefetch={false}
-        className={cn(row, "hover:bg-control-hover")}
+        className={cn(row, "focus-inside hover:bg-control-hover")}
       >
         <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-canvas-subtle outline outline-1 -outline-offset-1 outline-border-muted">
           <Folder aria-hidden className="size-4 text-fg-muted" />
@@ -318,7 +318,7 @@ export function Rows(props: ViewProps) {
           <OpenLink
             {...props}
             file={file}
-            className={cn(row, "hover:bg-control-hover")}
+            className={cn(row, "focus-inside hover:bg-control-hover")}
           >
             {body}
           </OpenLink>
@@ -641,7 +641,7 @@ function FolderTiles({
           <Link
             href={folderHref(folder.slug)}
             prefetch={false}
-            className="flex h-full flex-col px-3 pb-2 hover:bg-control-hover"
+            className="flex h-full flex-col px-3 pb-2 focus-inside hover:bg-control-hover"
           >
             {/* With only the name, the tile is 48px tall. */}
             <span className="-mb-2 flex h-[46px] items-center gap-2 pr-8">
@@ -757,7 +757,12 @@ function FileTiles(props: ViewProps) {
                 {text}
               </div>
             ) : (
-              <OpenLink {...props} file={file} saysKind className="group block">
+              <OpenLink
+                {...props}
+                file={file}
+                saysKind
+                className="group block focus-inside"
+              >
                 {picture}
                 {text}
               </OpenLink>

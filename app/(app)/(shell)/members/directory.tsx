@@ -362,7 +362,7 @@ export function Rows({
         <li key={m.id}>
           <Link
             href={`/members/${m.id}`}
-            className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover"
+            className="flex min-h-14 items-center gap-3 px-4 py-3 focus-inside hover:bg-control-hover"
           >
             <MemberAvatar
               initials={m.initials}

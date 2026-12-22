@@ -115,7 +115,7 @@ async function EventsBox({
           <Link
             href="/events"
             className={cn(
-              "flex items-center justify-between px-4 py-2.5 text-link hover:bg-control-hover",
+              "flex items-center justify-between px-4 py-2.5 text-link focus-inside hover:bg-control-hover",
               TYPE.body,
             )}
           >
@@ -153,7 +153,7 @@ export function EventRow({
       <Link
         href={`/events/${event.id}`}
         prefetch={false}
-        className="flex items-start gap-2 px-4 py-3 hover:bg-control-hover"
+        className="flex items-start gap-2 px-4 py-3 focus-inside hover:bg-control-hover"
       >
         <span className="min-w-0 flex-1 wrap-anywhere">
           <span className={cn("block", TYPE.itemTitle)}>{event.title}</span>

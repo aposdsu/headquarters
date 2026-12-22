@@ -87,7 +87,7 @@ export function ChecklistRow({
         <Link
           href={href}
           prefetch={false}
-          className={cn(row, "hover:bg-control-hover")}
+          className={cn(row, "focus-inside hover:bg-control-hover")}
         >
           {body}
           <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />

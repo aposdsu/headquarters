@@ -76,7 +76,7 @@ export async function DuesAndFees({ term }: { term: MoneyTerm }) {
       <section className="overflow-hidden rounded-md border border-border-default bg-canvas">
         <Link
           href="/money/late-fees"
-          className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover"
+          className="flex min-h-14 items-center gap-3 px-4 py-3 focus-inside hover:bg-control-hover"
         >
           <span className="min-w-0 flex-1">
             <span className={cn("block", TYPE.itemTitle)}>Late fees</span>

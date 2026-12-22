@@ -343,7 +343,9 @@
    keyboard or by a link, stops below it. */
 :root {
   --app-bar: 0px;
-  scroll-padding-top: var(--app-bar);
+  /* 4px more, for the focus ring of what stops there. */
+  --top-room: calc(var(--app-bar) + 4px);
+  scroll-padding-top: var(--top-room);
 }
 @media (max-width: 1023px) and (min-height: 500px) {
   :root:has([data-app-bar]) {
@@ -353,7 +355,7 @@
 /* The bar's own controls are always in view, inside that room: without this,
    reaching one by keyboard scrolls the page to its top. */
 [data-app-bar] * {
-  scroll-margin-top: calc(-1 * var(--app-bar));
+  scroll-margin-top: calc(-1 * var(--top-room));
 }
 
 body {
@@ -480,7 +482,7 @@ body {
    link stops clear of the app bar, and on phones "On this page" is a box of
    44px link rows, so neighbouring links never overlap under a finger. */
 .help-text h2 {
-  scroll-margin-top: calc(72px - var(--app-bar));
+  scroll-margin-top: calc(72px - var(--top-room));
 }
 @media (max-width: 767px) {
   .help-text > ul:first-of-type {
@@ -498,6 +500,9 @@ body {
     align-items: center;
     min-height: 44px;
     padding: 0 16px;
+  }
+  .help-text > ul:first-of-type a:focus-visible {
+    outline-offset: -2px;
   }
 }
 
@@ -521,6 +526,14 @@ body {
 }
 .reading-small a {
   color: inherit;
+}
+
+/* For a link or plain button that fills its row in a box: the box cuts off a
+   focus ring drawn outside it. */
+@utility focus-inside {
+  &:focus-visible {
+    outline-offset: -2px;
+  }
 }
 
 /* A pause that screen readers speak and nobody sees: between two figures

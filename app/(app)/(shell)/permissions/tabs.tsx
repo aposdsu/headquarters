@@ -167,7 +167,7 @@ export function GrantsTab({
                 <button
                   type="button"
                   onClick={() => setOpened(g)}
-                  className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left hover:bg-control-hover"
+                  className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left focus-inside hover:bg-control-hover"
                 >
                   <HolderAvatar holder={g.holder} />
                   <span className="min-w-0 flex-1">
