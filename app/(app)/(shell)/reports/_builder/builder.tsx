@@ -674,8 +674,15 @@ function ChartSelects({
         })),
       );
   const showsLabel = bar ? "Bars show" : "The line shows";
+  // "Week (Next due)" is too long for half a phone's width.
+  const stacked = !bar && dates.some((c) => c.key !== "date");
   return (
-    <div className="flex flex-wrap gap-2 px-4 pt-3">
+    <div
+      className={cn(
+        "flex gap-2 px-4 pt-3",
+        stacked ? "flex-col md:flex-row" : "flex-wrap",
+      )}
+    >
       <label className="flex min-w-0 flex-1 flex-col gap-1 md:flex-none">
         <span className="font-semibold">{showsLabel}</span>
         <Select
