@@ -831,6 +831,30 @@ describe("Waiting-list places and held spots", () => {
     await check("hidden");
   });
 
+  it("Confirm the calendar offers accept for a held spot and leave for a waiting-list place, beside sign up and cancel", async () => {
+    const w = await waitingWorld();
+    const m = await w.member();
+    const holder = await w.member();
+    const signedUp = await w.event("Signed up for", 20);
+    const waiting = await w.event("Waiting for", 21, { attendanceLimit: 1 });
+    const held = await w.event("Held for me", 22, { attendanceLimit: 1 });
+    await w.event("Open to all", 23);
+    await w.signUp(signedUp, m.id);
+    await w.signUp(waiting, holder.id);
+    await w.wait(waiting, m.id);
+    await w.wait(held, m.id, {
+      holdUntil: new Date("2027-02-10T23:00:00Z"),
+    });
+
+    const all = await w.look(m);
+    expect(all.entries.map((e) => [e.title, e.action])).toEqual([
+      ["Signed up for", "cancel"],
+      ["Waiting for", "leave"],
+      ["Held for me", "accept"],
+      ["Open to all", "sign-up"],
+    ]);
+  });
+
   it("Confirm a hold that has run out, a cancelled event and a waiting list that has closed aren't listed with the member's sign-ups", async () => {
     const w = await waitingWorld();
     const m = await w.member();

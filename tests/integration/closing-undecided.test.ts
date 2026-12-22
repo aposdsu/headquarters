@@ -14,8 +14,9 @@ import {
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { createTestDb } from "../support/db.ts";
 
-// "Approve everyone who checked in" saves with `onlyUndecided`, because the
-// page can be minutes old: a decision another officer made meanwhile stays.
+// The Close event page can be minutes old, so a change that isn't a new
+// decision ("Approve everyone who checked in", Drove, a changed credit) is sent
+// with the decision the page showed. One another officer made meanwhile stays.
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 let savedSwitches: string | undefined;
@@ -61,8 +62,12 @@ async function world() {
     .insert(eventSignUps)
     .values([ana, ben].map((m) => ({ eventId: event.id, memberId: m.id })));
   const save = async (
-    decisions: { memberId: string; decision: Decision; drove?: boolean }[],
-    more = {},
+    decisions: {
+      memberId: string;
+      decision: Decision;
+      drove?: boolean;
+      seen?: Decision | null;
+    }[],
   ) => {
     const result = await saveDecisions(
       t.db,
@@ -70,7 +75,6 @@ async function world() {
       {
         eventId: event.id,
         decisions: decisions.map((d) => ({ drove: false, ...d })),
-        ...more,
       },
     );
     if (!result.ok) throw new Error(JSON.stringify(result));
@@ -98,31 +102,68 @@ it.each(["rejected", "excused"] as const)(
       [w.ana, w.ben].map((m) => ({
         memberId: m.id,
         decision: "approved" as const,
+        seen: null,
       })),
-      { onlyUndecided: true },
     );
     expect(await w.saved()).toEqual({
       [w.ana.id]: decision,
       [w.ben.id]: "approved",
     });
     expect(data.kept).toEqual([
-      { memberId: w.ana.id, decision, amounts: null, drove: true },
+      {
+        memberId: w.ana.id,
+        standing: { decision, amounts: null, drove: true },
+      },
     ]);
   },
 );
 
-it("writes no audit entry when everyone already had a decision", async () => {
+it("keeps a decision changed since the page showed Approved", async () => {
+  const w = await world();
+  await w.save([{ memberId: w.ana.id, decision: "approved" }]);
+  await w.save([{ memberId: w.ana.id, decision: "rejected" }]);
+  const data = await w.save([
+    { memberId: w.ana.id, decision: "approved", drove: true, seen: "approved" },
+  ]);
+  expect(await w.saved()).toEqual({ [w.ana.id]: "rejected" });
+  expect(data.kept).toEqual([
+    {
+      memberId: w.ana.id,
+      standing: { decision: "rejected", amounts: null, drove: false },
+    },
+  ]);
+});
+
+it("saves while the decision is still the one the page showed", async () => {
+  const w = await world();
+  await w.save([{ memberId: w.ana.id, decision: "excused" }]);
+  const data = await w.save([
+    { memberId: w.ana.id, decision: "excused", drove: true, seen: "excused" },
+  ]);
+  expect(data.kept).toEqual([]);
+  const [row] = await t.db.select().from(eventAttendanceDecisions);
+  expect(row).toMatchObject({ decision: "excused", drove: true });
+});
+
+it("leaves someone undecided when the decision the page showed never saved", async () => {
+  const w = await world();
+  const data = await w.save([
+    { memberId: w.ana.id, decision: "approved", seen: "approved" },
+  ]);
+  expect(await w.saved()).toEqual({});
+  expect(data.kept).toEqual([{ memberId: w.ana.id, standing: null }]);
+});
+
+it("writes no audit entry when every decision stood", async () => {
   const w = await world();
   await w.save([{ memberId: w.ana.id, decision: "rejected" }]);
   const before = await w.audited();
-  await w.save([{ memberId: w.ana.id, decision: "approved" }], {
-    onlyUndecided: true,
-  });
+  await w.save([{ memberId: w.ana.id, decision: "approved", seen: null }]);
   expect(await w.saved()).toEqual({ [w.ana.id]: "rejected" });
   expect(await w.audited()).toBe(before);
 });
 
-it("still lets an officer change one person's decision", async () => {
+it("still lets an officer choose a new decision over any other", async () => {
   const w = await world();
   await w.save([{ memberId: w.ana.id, decision: "rejected" }]);
   const data = await w.save([{ memberId: w.ana.id, decision: "approved" }]);

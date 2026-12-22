@@ -741,3 +741,123 @@ test("Confirm when the first of two overlapping saves succeeds and the second fa
     [ev.reject.id]: "approved",
   });
 });
+
+test("Confirm ticking Drove or changing credit on a row shown Approved leaves another officer's later Rejected, saves when nobody changed it, and choosing a decision still replaces it", async ({
+  browser,
+}, testInfo) => {
+  test.slow();
+  const organiser = await officer(`Org${tag()}`);
+  const second = await officer(`Second${tag()}`, "close-events");
+  const ev = await endedEvent(organiser.id);
+  const db = getDb();
+  const fourth = await makeMember({
+    firstName: "Fourth",
+    lastName: `Closing${ev.t}`,
+    signIn: false,
+  });
+  await db.insert(eventSignUps).values({ eventId: ev.id, memberId: fourth.id });
+  const credited = { ...fourth, name: `Fourth Closing${ev.t}` };
+  await db.insert(eventCredits).values({
+    eventId: ev.id,
+    kind: "driving",
+    position: 0,
+    requirementId: ev.service.id,
+    amount: 60,
+  });
+  await db.insert(eventCars).values(
+    [ev.approve, ev.reject].map((p) => ({
+      eventId: ev.id,
+      driverId: p.id,
+      seats: 3,
+    })),
+  );
+  /** Another officer, or the closer before the page loaded, saves these. */
+  const decide = async (
+    by: { id: string },
+    decision: "approved" | "rejected" | "excused",
+    people: { id: string }[],
+  ) => {
+    const saved = await saveDecisions(
+      db,
+      { memberId: by.id },
+      {
+        eventId: ev.id,
+        decisions: people.map((p) => ({
+          memberId: p.id,
+          decision,
+          drove: p.id === ev.approve.id || p.id === ev.reject.id,
+        })),
+      },
+    );
+    expect(saved.ok, JSON.stringify(saved)).toBe(true);
+  };
+  const savedFor = async (who: { id: string }) => {
+    const rows = await db
+      .select()
+      .from(eventAttendanceDecisions)
+      .where(eq(eventAttendanceDecisions.eventId, ev.id));
+    return rows.find((r) => r.memberId === who.id)!;
+  };
+  await decide(organiser, "approved", [
+    ev.approve,
+    ev.reject,
+    ev.excuse,
+    credited,
+  ]);
+
+  const page = await sessionFor(browser, organiser.email);
+  await page.goto(`/events/${ev.id}/close`);
+  await listLoaded(page);
+  const row = (who: { name: string }) => personRow(page, who.name).first();
+  const choice = (who: { name: string }, name: string) =>
+    row(who).getByRole("radio", { name });
+  const drove = (who: { name: string }) =>
+    row(who).getByRole("checkbox", { name: /^Drove/ });
+  const changeCredit = async (who: { name: string }) => {
+    await click(row(who).getByRole("button", { name: "More actions" }));
+    await click(
+      page
+        .locator('[role="menu"][data-state="open"]')
+        .getByRole("menuitem", { name: "Change credit…" }),
+    );
+    const sheet = page.getByRole("dialog", { name: "Change credit" });
+    await sheet.getByLabel(ev.service.name).fill("2");
+    await click(sheet.getByRole("button", { name: "Save credit" }));
+    await expect(sheet).toBeHidden();
+  };
+  await expect(choice(ev.approve, "Approved")).toBeChecked();
+
+  // Another officer rejects two of them after this page loaded.
+  await decide(second, "rejected", [ev.approve, ev.excuse]);
+  await click(drove(ev.approve));
+  await expect(choice(ev.approve, "Rejected")).toBeChecked();
+  await changeCredit(ev.excuse);
+  await expect(choice(ev.excuse, "Rejected")).toBeChecked();
+  expect((await savedFor(ev.approve)).decision).toBe("rejected");
+  expect((await savedFor(ev.excuse)).decision).toBe("rejected");
+  await shot(page, testInfo, "approved-rows-since-rejected");
+
+  // Nobody has changed these two, so the tick and the credit are saved.
+  await click(drove(ev.reject));
+  await expect.poll(async () => (await savedFor(ev.reject)).drove).toBe(false);
+  await changeCredit(credited);
+  await expect
+    .poll(async () => Object.values((await savedFor(credited)).amounts ?? {}))
+    .toContain(120);
+  expect((await savedFor(ev.reject)).decision).toBe("approved");
+  expect((await savedFor(credited)).decision).toBe("approved");
+
+  // Choosing a decision replaces whatever is saved, seen on this page or not.
+  await decide(second, "excused", [ev.approve, ev.reject]);
+  await decide(second, "rejected", [credited]);
+  await click(choice(ev.approve, "Approved"));
+  await click(choice(ev.reject, "Rejected"));
+  await click(choice(credited, "Excused"));
+  await expect
+    .poll(async () => [
+      (await savedFor(ev.approve)).decision,
+      (await savedFor(ev.reject)).decision,
+      (await savedFor(credited)).decision,
+    ])
+    .toEqual(["approved", "rejected", "excused"]);
+});
