@@ -67,7 +67,9 @@ export function CheckInScreen({
 
   const refresh = useCallback(async () => {
     try {
-      const result = await within15s(readScreen({ eventId }));
+      const result = await within15s(readScreen({ eventId }), {
+        background: true,
+      });
       if (result.ok) {
         // Each member's photo link as first seen: a fresh link every
         // refresh would load the photo again.
