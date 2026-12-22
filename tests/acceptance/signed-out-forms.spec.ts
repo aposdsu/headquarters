@@ -14,7 +14,11 @@ import { sessionCookies } from "../support/auth";
 import { test, expect } from "../support/test";
 import { THIS_TERM } from "./roster-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
-import { makeFormTask, makeOfficer } from "./task-forms-helpers";
+import {
+  makeFormTask,
+  makeOfficer,
+  readSubmissions,
+} from "./task-forms-helpers";
 import { onePagePdf } from "./test-files";
 
 // A member whose session ends while a form is open: the save opens "You're
@@ -22,7 +26,8 @@ import { onePagePdf } from "./test-files";
 // again. Checked on a few forms that stand for the rest: Edit profile (text
 // fields, selects, a visibility menu), New role (checkboxes), Change email and
 // Change password (passwords), and the typed-code page at /check-in. A task's
-// form with a file question covers an upload, which doesn't save the form.
+// form with a file question covers an upload, which doesn't save the form, and
+// a chosen file, which comes back with what was typed.
 //
 // Each test makes its own member, so parallel tests share nothing.
 needsDatabase();
@@ -548,7 +553,7 @@ for (const ending of ENDINGS) {
   });
 }
 
-test("Confirm a member who signed back in to a task's form still has their typed answer after uploading a file and reloading before sending", async ({
+test("Confirm a task's form keeps a typed answer through a file upload and a reload, and signing in again brings back both the answer and the file to send", async ({
   context,
   page,
 }, testInfo) => {
@@ -566,6 +571,23 @@ test("Confirm a member who signed back in to a task's form still has their typed
   page.on("dialog", (dialog) => void dialog.accept());
   const name = page.getByLabel("Full name");
   const typed = `Alex ${tag()}`;
+  const uploaded = page.getByRole("button", { name: "Remove transcript.pdf" });
+  const chooseFile = async () => {
+    const chooser = page.waitForEvent("filechooser");
+    await click(
+      page
+        .getByRole("button", { name: /^choose (a )?files?$/i })
+        .filter({ visible: true }),
+    );
+    await (
+      await chooser
+    ).setFiles({
+      name: "transcript.pdf",
+      mimeType: "application/pdf",
+      buffer: onePagePdf("Transcript"),
+    });
+    await expect(uploaded).toBeVisible();
+  };
   try {
     await startSession(context, member);
     await page.goto(`/tasks/${task.id}/answer`);
@@ -582,28 +604,35 @@ test("Confirm a member who signed back in to a task's form still has their typed
     await page.reload();
     await expect(name).toHaveValue(typed);
 
-    const chooser = page.waitForEvent("filechooser");
-    await click(
-      page
-        .getByRole("button", { name: /^choose (a )?files?$/i })
-        .filter({ visible: true }),
-    );
-    await (
-      await chooser
-    ).setFiles({
-      name: "transcript.pdf",
-      mimeType: "application/pdf",
-      buffer: onePagePdf("Transcript"),
-    });
-    const uploaded = page.getByRole("button", {
-      name: "Remove transcript.pdf",
-    });
-    await expect(uploaded).toBeVisible();
+    await chooseFile();
     await expect(name).toHaveValue(typed);
     await shot(page, testInfo, "restored form after an upload");
 
     await page.reload();
     await expect(name).toHaveValue(typed);
+
+    // Signed out with a file chosen: it comes back too, so it isn't left off.
+    await chooseFile();
+    await COOKIE_GONE.end(context, member);
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expectSignedOut(page);
+    await goToSignIn(page);
+    await fillSignIn(page, member);
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/answer$`));
+    await expect(name).toHaveValue(typed);
+    await expect(uploaded).toBeVisible();
+    await shot(page, testInfo, "answer and file restored");
+    expect(await readSubmissions(task.id)).toEqual([]);
+
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+    const [fullName, transcript] = task.questions;
+    await expect
+      .poll(async () => (await readSubmissions(task.id))[0]?.answers)
+      .toMatchObject({
+        [fullName!.id]: typed,
+        [transcript!.id]: { name: "transcript.pdf" },
+      });
   } finally {
     // Upload records show on a page every test shares.
     await getDb().$client.query(
