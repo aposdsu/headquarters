@@ -2561,6 +2561,7 @@ Kingsley, 2026-12-09, replacing the developers-only rule of 2026-12-08: **featur
   | `roles-and-grants` | Roles and grants | Permissions: roles, and giving them to people for a term |
   | `requirements` | Requirements | Manage requirements: what members owe each term |
   | `subscribed-calendars` | Subscribed calendars | Adding calendars other chapters share, and their events on Events |
+  | `minutes` | Meeting minutes | The Minutes box on an event's page, and linking a Google Doc to it |
 
   A switch added later gets its line here in the same PR that designs its feature.
 - **Loading:** the header row and 5 skeleton rows (phones: 3). **Empty:** "No feature switches. Every feature is out for everyone." **Failed:** the page failed flash.
@@ -3867,6 +3868,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **The owner's address never shows,** to anyone: whoever pastes a link may not know its owner, and the address doesn't help fix it.
 - Buttons: green "Link minutes" and default "Cancel". While it saves: "Linking…".
 - **Linked:** the toast "Minutes linked. 52 members were notified.", and the Minutes box appears.
+- **Counts:** for one, "1 member who can see this event gets a notification." and "Minutes linked. 1 member was notified." For none, no line under the checks, and the toast is "Minutes linked." Changing follows the same rule.
 - **It didn't save:** a danger flash at the top of the dialog, "Couldn't link the minutes. Try again." The link stays in the field.
 - **They can't link minutes anymore** (their position or permission changed since the page loaded): the danger flash "You can't link minutes right now.", second line "Ask an admin if you think you should.", and only a "Close" button. Changing and unlinking say the same, with "change" or "unlink" in place of "link".
 
