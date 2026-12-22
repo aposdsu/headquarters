@@ -6,6 +6,7 @@ import {
   isNotNull,
   isNull,
   ne,
+  notExists,
   or,
   sql,
 } from "drizzle-orm";
@@ -33,6 +34,7 @@ import {
   eventWaitlist,
   featureSwitchAudience,
   groupEmailAudiences,
+  groupEmails,
   hiddenChapterCalendars,
   invitations,
   linkReads,
@@ -206,7 +208,6 @@ async function forgetOwnThings(tx: Database, member: Leaving) {
     notificationSeen,
     memberPreferences,
     officerTableViews,
-    savedFilters,
     memberCalendarViews,
     hiddenChapterCalendars,
     sharedFileStars,
@@ -219,6 +220,21 @@ async function forgetOwnThings(tx: Database, member: Leaving) {
   ]) {
     await tx.delete(table).where(eq(table.memberId, member.id));
   }
+  // A filter an email was sent to stays with that email, which shows it as who
+  // the email went to. Nobody else is ever shown whose filter it was.
+  await tx
+    .delete(savedFilters)
+    .where(
+      and(
+        eq(savedFilters.memberId, member.id),
+        notExists(
+          tx
+            .select({ id: groupEmails.id })
+            .from(groupEmails)
+            .where(eq(groupEmails.savedFilterId, savedFilters.id)),
+        ),
+      ),
+    );
   // A report shared with the officers is theirs too, so it stays, unnamed.
   await tx
     .delete(savedReports)

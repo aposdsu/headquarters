@@ -72,7 +72,8 @@ const COLUMNS: Record<string, string> = {
   "member_preferences.value": "Goes with the row.",
   "officer_table_views.member_id": CLEARED,
   "officer_table_views.columns": nobody,
-  "saved_filters.member_id": CLEARED,
+  "saved_filters.member_id":
+    "Only a filter a group email was sent to stays, so the email still says who it went to. The rest go.",
   "saved_filters.filter": "Other officers' own filters: no member is picked.",
   "saved_reports.member_id":
     "Only a report they shared stays, as Former member's. Private ones go.",
@@ -797,6 +798,38 @@ describe("deleting an account", () => {
     expect(work.get("alert")).toMatchObject({
       emails: [{ address: "maya@example.test" }],
     });
+  });
+
+  it("keeps who a group email went to when that was one of their saved filters, and deletes their other filters", async () => {
+    const filter = (name: string) =>
+      add(s.savedFilters, {
+        memberId: jordan,
+        name,
+        filter: { status: ["Active"] },
+      });
+    const used = await filter("Actives behind");
+    await filter("Never used");
+    await add(s.groupEmails, {
+      id: crypto.randomUUID(),
+      sentByMemberId: jordan,
+      subject: "Hello",
+      body: "<p>Hi</p>",
+      savedFilterId: used.id,
+      recipientCount: 2,
+      skippedBounced: 0,
+    });
+    await remove();
+    // The email's page reads the filter's name through this.
+    expect(await t.db.select().from(s.groupEmails)).toMatchObject([
+      { savedFilterId: used.id },
+    ]);
+    expect(await t.db.select().from(s.savedFilters)).toMatchObject([
+      {
+        id: used.id,
+        name: "Actives behind",
+        filter: { status: ["Active"] },
+      },
+    ]);
   });
 
   it("deletes answers that weren't approved, and every file sent with a form through the queue", async () => {
