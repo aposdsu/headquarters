@@ -330,33 +330,50 @@ test.describe("following a link right after typing on the Search page", () => {
   });
 
   /**
-   * Turns Pages off and returns once the page has asked for that and is still
-   * waiting. `stillLoading` says whether it has had no answer yet, so a test
-   * can't pass by making its next choice after the first one arrived.
+   * Does `act`, which asks the server for the address `matches` picks out, and
+   * returns once the page has asked and is still waiting. `stillLoading` says
+   * whether it has had no answer yet, so a test can't pass by looking, or
+   * making its next choice, after the answer arrived. `arrived` waits for it.
    */
-  async function turnPagesOff(page: Page) {
-    await ready(page, queryField(page));
-    const without = "members,groups,events";
-    const hold = await holdNavigation(
-      page,
-      (url) => url.searchParams.get("types") === without,
-    );
+  async function whileLoading(
+    page: Page,
+    matches: (url: URL) => boolean,
+    act: () => Promise<void>,
+  ) {
+    const hold = await holdNavigation(page, matches);
     const asked = page.waitForRequest((request) => {
       const headers = request.headers();
       return (
-        new URL(request.url()).searchParams.get("types") === without &&
+        matches(new URL(request.url())) &&
         !!headers["rsc"] &&
         !headers["next-router-prefetch"] &&
         !headers["next-router-segment-prefetch"]
       );
     });
-    await click(typeChoice(page, "Pages"));
+    await act();
     const first = await asked;
     let answered = false;
     page.on("response", (response) => {
       if (response.request() === first) answered = true;
     });
-    return { hold, stillLoading: () => !answered };
+    return {
+      hold,
+      stillLoading: () => !answered,
+      async arrived() {
+        await hold.passed();
+        await (await first.response())?.finished();
+      },
+    };
+  }
+
+  /** Turns Pages off and returns while the answer to that is still to come. */
+  async function turnPagesOff(page: Page) {
+    await ready(page, queryField(page));
+    return whileLoading(
+      page,
+      (url) => url.searchParams.get("types") === "members,groups,events",
+      () => click(typeChoice(page, "Pages")),
+    );
   }
 
   const typeChoice = (page: Page, label: string) =>
@@ -398,6 +415,119 @@ test.describe("following a link right after typing on the Search page", () => {
         url.searchParams.get("q") === `Followed ${t}` &&
         url.searchParams.get("types") === "members,groups,events",
     );
+  });
+
+  test("Confirm a type turned off on the Search page shows off while it's still loading, and choosing it again turns it back on", async ({
+    context,
+    page,
+  }) => {
+    test.skip(isPhone(page), "The type choices work the same at any width.");
+    await onResults(context, page);
+    const pages = typeChoice(page, "Pages");
+    const { stillLoading, arrived } = await turnPagesOff(page);
+
+    await expect(pages).toHaveAttribute("aria-pressed", "false", {
+      timeout: 1_000,
+    });
+    expect(stillLoading(), "the choice had no answer yet").toBe(true);
+
+    await click(pages);
+    await arrived();
+    // Nothing on the page is still waiting for an answer.
+    await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+    await expect(pages).toHaveAttribute("aria-pressed", "true");
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get("types") === ALL,
+    );
+  });
+
+  test("Confirm a sort chosen on the Search page shows on the Sort button while it's still loading", async ({
+    context,
+    page,
+  }) => {
+    test.skip(isPhone(page), "The Sort button works the same at any width.");
+    await onResults(context, page);
+    await ready(page, queryField(page));
+    await click(page.getByRole("button", { name: /^Sort/ }));
+    const { stillLoading } = await whileLoading(
+      page,
+      (url) => url.searchParams.get("sort") === "newest",
+      () => click(page.getByRole("menuitemradio", { name: "Newest" })),
+    );
+
+    await expect(
+      page.getByRole("button", { name: "Sort: Newest" }),
+    ).toBeVisible({ timeout: 1_000 });
+    expect(stillLoading(), "the choice had no answer yet").toBe(true);
+  });
+
+  /**
+   * Back on the Search page: the field, the address and the results are all of
+   * `words`, which find `shows` and no longer `gone`.
+   */
+  async function expectSearched(
+    page: Page,
+    words: string,
+    shows: string,
+    gone: string,
+  ) {
+    const results = page.getByRole("main");
+    await expect(queryField(page)).toHaveValue(words);
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === "/search" && url.searchParams.get("q") === words,
+    );
+    await expect(
+      results.getByRole("link", { name: new RegExp(shows) }),
+    ).toBeVisible();
+    await expect(
+      results.getByRole("link", { name: new RegExp(gone) }),
+    ).toHaveCount(0);
+  }
+
+  test("Confirm Back to the Search page, after a result is followed right after typing, shows the typed words with their results", async ({
+    context,
+    page,
+  }) => {
+    test.skip(isPhone(page), "Back works the same at any width.");
+    const { t, found, profile } = await onResults(context, page);
+    await makeMember({ lastName: `Other${t}` });
+    await ready(page, queryField(page));
+
+    await typeAndClick(queryField(page), `Other${t}`, found);
+    await expect(page).toHaveURL((url) => url.pathname === profile);
+    await expect(
+      page.getByRole("heading", { name: new RegExp(`Followed${t}`) }),
+    ).toBeVisible();
+    await page.goBack();
+
+    await expectSearched(page, `Other${t}`, `Other${t}`, `Followed${t}`);
+  });
+
+  test("Confirm Back to the Search page, after a link is followed right after typing while the search is loading, shows the typed words with their results", async ({
+    context,
+    page,
+  }) => {
+    test.skip(isPhone(page), "Back works the same at any width.");
+    const { t } = await onResults(context, page);
+    await makeMember({ lastName: `Other${t}` });
+    // The menu's link: the results make way for placeholders while they load.
+    const { href, link } = menuLink(page);
+    await ready(page, queryField(page));
+    const { stillLoading, arrived } = await whileLoading(
+      page,
+      (url) => url.searchParams.get("q") === `Other${t}`,
+      () => queryField(page).fill(`Other${t}`),
+    );
+
+    expect(stillLoading(), "the search had no answer yet").toBe(true);
+    await click(link);
+    await expect(page).toHaveURL((url) => url.pathname === href);
+    await arrived();
+    await expect(page).toHaveURL((url) => url.pathname === href);
+    await page.goBack();
+
+    await expectSearched(page, `Other${t}`, `Other${t}`, `Followed${t}`);
   });
 
   test("Confirm a Ctrl-click right after typing on the Search page opens the result elsewhere and the search still runs", async ({
