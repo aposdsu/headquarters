@@ -99,11 +99,13 @@ export const ringsShowing = (page: Page) =>
         fixed = s.position === "fixed";
       }
       const { clientWidth, clientHeight } = document.documentElement;
+      // A box taller than the window runs off it however it's scrolled, which
+      // is not something cutting its ring.
       check(
         "the window",
         { left: 0, top: 0, right: clientWidth, bottom: clientHeight },
         true,
-        true,
+        ring.bottom - ring.top <= clientHeight,
       );
       return cut;
     };

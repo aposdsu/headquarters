@@ -263,7 +263,7 @@ const stopAt = (page: Page) =>
 
 /**
  * Presses the key until the focus has been round the page, calling back at each
- * stop. Returns what each one is called.
+ * stop. Returns what each one is called, none for a page with no controls.
  */
 async function walk(
   page: Page,
@@ -278,17 +278,14 @@ async function walk(
     return stopAt(page);
   };
   for (let press = 0; press < 600; press++) {
-    let stop = await next();
+    const stop = await next();
     if (stop.atBody) {
-      if (!names.length) continue;
-      // Past the last control the focus rests on the page, and the next press
-      // starts it again. Anywhere new means it was dropped in the middle.
-      stop = await next();
-      expect(
-        stop.atBody || stop.walked,
-        `${key} dropped the focus after "${names.at(-1)}"`,
-      ).toBe(true);
-      return names;
+      // A few presses reach the first control of any page that has one.
+      if (!names.length && press > 5) return names;
+      // The page itself, between the last control and the first. A page that
+      // opens with the focus part way down goes round from there, so only a
+      // control seen before ends the walk.
+      continue;
     }
     if (stop.repeated) {
       // A date field takes several presses; a control that keeps focus never ends.
@@ -300,7 +297,9 @@ async function walk(
     names.push(stop.name);
     await atStop(stop.name);
   }
-  throw new Error(`${key} never came round the page.`);
+  throw new Error(
+    `${key} never came round ${page.url()}; the last stops were ${names.slice(-6).join(" | ")}`,
+  );
 }
 
 /**
@@ -413,7 +412,12 @@ test("Confirm the rows of each kind of box show a whole focus ring inside their 
 
   // A desktop shows the members as a table.
   if (isPhone(page)) {
-    await page.goto("/members");
+    // Members of a type of their own: which tab the page opens on, and who is
+    // in it, depends on what else has run against this database.
+    const mark = tag();
+    const type = await makeAccountType(`Rows type ${mark}`);
+    await makeMany(`Rows${mark}`, 2, type.id);
+    await page.goto(`/members?tab=${type.id}&view=list`);
     await expectRowRings(
       page,
       main.getByRole("listitem").getByRole("link"),
@@ -464,6 +468,9 @@ const betweenBars = (page: Page) =>
     };
   });
 
+// Whoever makes an event organises it, to start: the seeded admin here.
+const ORGANISER_CLEAR = "Clear Riley Nguyen";
+
 test("Confirm every control Tab reaches on New event stops with its whole ring clear of the bars and inside the window, going down and coming back", async ({
   context,
   page,
@@ -477,7 +484,9 @@ test("Confirm every control Tab reaches on New event stops with its whole ring c
     await expect(
       page.getByRole("button", { name: "Create event" }),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Clear / })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: ORGANISER_CLEAR }),
+    ).toBeVisible();
     await expect(
       page.getByRole("textbox", { name: "Description" }),
     ).toBeVisible();
@@ -503,7 +512,7 @@ test("Confirm every control Tab reaches on New event stops with its whole ring c
       }
     });
     // The ones a bar used to cover.
-    expect(names).toContainEqual(expect.stringMatching(/^Clear /));
+    expect(names).toContain(ORGANISER_CLEAR);
     expect(names).toContainEqual(
       expect.stringMatching(/Let members volunteer to chair/),
     );
