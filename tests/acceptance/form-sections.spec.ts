@@ -1,0 +1,324 @@
+import { randomUUID } from "node:crypto";
+import type { Page } from "@playwright/test";
+import { asc, eq } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { taskFormSections } from "../../server/db/schema.ts";
+import { signIn } from "../support/auth";
+import { test, expect } from "../support/test";
+import {
+  makeFormTask,
+  makeOfficer,
+  newAudience,
+  readQuestions,
+  readSubmissions,
+  type Person,
+} from "./task-forms-helpers";
+import { click, control, needsDatabase, shot } from "./shell-helpers";
+
+// Sections and branching in task forms, screens: building them in the form editor
+// (/tasks/{id}/form) and filling the form in (/tasks/{id}/answer). The rules
+// (what is refused, what is required) are in form-sections.test.ts.
+//
+// What the tests expect on screen (the words come from the design):
+// - filling in: "Section 1 of 3" above the title, the section's title as the page
+//   title, a button naming the next section ("Next: Tax forms"), "Back" from the
+//   second section on, and "Send answers" on the last. A branch that skips a
+//   section leaves it out of the count. Unsent answers survive a reload;
+// - the editor: "Add section" beside "Add question"; each section box is headed
+//   "Section 2 of 3" and has a "Section title" field and an "After this section"
+//   select ("Go to the next section", "Go to section 3: Finish", "Submit form");
+//   a multiple choice question in a form with sections has the switch "Go to a
+//   section based on the answer", which gives each option a select ("Next
+//   section", "Section 2: Tax forms", "Submit form");
+// - a loop is refused with "Section 3 can't go back to section 1. Choose a later
+//   section or Submit form.".
+
+needsDatabase();
+
+const TITLES = ["About you", "Tax forms", "Finish"] as const;
+
+const title = (page: Page, name: string) =>
+  page.getByRole("heading", { name, level: 1, exact: true });
+const count = (page: Page, n: number, of: number) =>
+  page.getByText(`Section ${n} of ${of}`, { exact: true });
+const next = (page: Page, name: string) =>
+  page.getByRole("button", { name: `Next: ${name}`, exact: true });
+const back = (page: Page) => control(page, /^Back$/);
+const send = (page: Page) =>
+  page.getByRole("button", { name: "Send answers", exact: true });
+
+/** A three-section form; "Yes" to the transfer question skips the tax forms. */
+async function makeSectionedTask(officer: Person, member: Person, t: string) {
+  const task = await makeFormTask({
+    officer,
+    members: [member],
+    questions: [],
+    title: `Transcript ${t}`,
+  });
+  const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
+  const { saveForm } = await import("../../server/actions/tasks.ts");
+  const saved = await saveForm(
+    getDb(),
+    { memberId: officer.id },
+    {
+      taskId: task.id,
+      sections: [
+        { id: a, title: TITLES[0], nextSectionId: b },
+        { id: b, title: TITLES[1], nextSectionId: c },
+        { id: c, title: TITLES[2], nextSectionId: null },
+      ],
+      questions: [
+        { sectionId: a, kind: "short", label: "Full name", required: true },
+        {
+          sectionId: a,
+          kind: "choice",
+          label: "Transfer student",
+          required: true,
+          options: [{ label: "Yes", goTo: c }, { label: "No" }],
+        },
+        { sectionId: b, kind: "short", label: "Tax ID", required: true },
+        { sectionId: c, kind: "short", label: "Signature", required: true },
+      ],
+    },
+  );
+  if (!saved.ok) throw new Error(`saveForm: ${JSON.stringify(saved)}`);
+  return { id: task.id, title: task.title };
+}
+
+/** The saved sections in order. */
+const readSections = (taskId: string) =>
+  getDb()
+    .select({
+      id: taskFormSections.id,
+      title: taskFormSections.title,
+      next: taskFormSections.nextSectionId,
+    })
+    .from(taskFormSections)
+    .where(eq(taskFormSections.taskId, taskId))
+    .orderBy(asc(taskFormSections.position));
+
+/** The answers sent, by question label. */
+async function sentAnswers(taskId: string) {
+  const questions = await readQuestions(taskId);
+  const [row] = await readSubmissions(taskId);
+  if (!row) return null;
+  return Object.fromEntries(
+    Object.entries(row.answers as Record<string, string>).map(([id, value]) => [
+      questions.find((q) => q.id === id)!.label,
+      value,
+    ]),
+  );
+}
+
+test("Confirm a member fills in a form section by section, with the count, Back, and their unsent answers kept through a reload", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t);
+  await signIn(context, a.member.email);
+  await page.goto(`/tasks/${task.id}/answer`);
+
+  await expect(title(page, "About you")).toBeVisible();
+  await expect(count(page, 1, 3)).toBeVisible();
+  await expect(page.getByLabel("Tax ID")).toBeHidden();
+  await expect(send(page)).toHaveCount(0);
+  await page.getByLabel("Full name").fill("Alex Kim");
+  await click(page.getByRole("radio", { name: "No", exact: true }));
+  await click(next(page, "Tax forms"));
+
+  await expect(title(page, "Tax forms")).toBeVisible();
+  await expect(count(page, 2, 3)).toBeVisible();
+  await expect(page.getByLabel("Full name")).toBeHidden();
+  await page.getByLabel("Tax ID").fill("123");
+  await shot(page, testInfo, "form-section-two");
+  await click(back(page));
+
+  await expect(title(page, "About you")).toBeVisible();
+  await expect(page.getByLabel("Full name")).toHaveValue("Alex Kim");
+  await expect(
+    page.getByRole("radio", { name: "No", exact: true }),
+  ).toBeChecked();
+
+  // Leave for the task and come back, then reload: nothing sent yet, all kept.
+  await page.goto(`/tasks/${task.id}`);
+  await page.goto(`/tasks/${task.id}/answer`);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  if (await title(page, "Tax forms").isVisible()) await click(back(page));
+  await expect(page.getByLabel("Full name")).toHaveValue("Alex Kim");
+  await expect(
+    page.getByRole("radio", { name: "No", exact: true }),
+  ).toBeChecked();
+  await click(next(page, "Tax forms"));
+  await expect(page.getByLabel("Tax ID")).toHaveValue("123");
+  expect(await readSubmissions(task.id)).toEqual([]);
+
+  await click(next(page, "Finish"));
+  await expect(title(page, "Finish")).toBeVisible();
+  await expect(count(page, 3, 3)).toBeVisible();
+  await page.getByLabel("Signature").fill("AK");
+  await click(send(page));
+
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  await expect
+    .poll(() => sentAnswers(task.id))
+    .toEqual({
+      "Full name": "Alex Kim",
+      "Transfer student": "No",
+      "Tax ID": "123",
+      Signature: "AK",
+    });
+});
+
+test("Confirm picking an answer that goes to a section takes the member there, leaving the skipped section out of the count and not requiring its questions", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t);
+  await signIn(context, a.member.email);
+  await page.goto(`/tasks/${task.id}/answer`);
+
+  await page.getByLabel("Full name").fill("Alex Kim");
+  await click(page.getByRole("radio", { name: "Yes", exact: true }));
+  await click(next(page, "Finish"));
+
+  await expect(title(page, "Finish")).toBeVisible();
+  await expect(count(page, 2, 2)).toBeVisible();
+  await expect(page.getByLabel("Tax ID")).toBeHidden();
+  await shot(page, testInfo, "form-branch-skips-section");
+
+  // Back goes to the section they came from, not the skipped one.
+  await click(back(page));
+  await expect(title(page, "About you")).toBeVisible();
+  await click(next(page, "Finish"));
+  await page.getByLabel("Signature").fill("AK");
+  await click(send(page));
+
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  await expect
+    .poll(() => sentAnswers(task.id))
+    .toEqual({
+      "Full name": "Alex Kim",
+      "Transfer student": "Yes",
+      Signature: "AK",
+    });
+});
+
+/** Adds a short answer, or a multiple choice question when options are given. */
+async function addQuestion(page: Page, label: string, options?: string[]) {
+  await click(page.getByRole("button", { name: "Add question" }));
+  const field = page.getByRole("textbox", { name: "Question", exact: true });
+  await expect(field).toHaveValue("");
+  await field.fill(label);
+  if (!options) return;
+  await page
+    .getByRole("combobox", { name: "Type", exact: true })
+    .selectOption({ label: "Multiple choice" });
+  for (const option of options) {
+    await click(page.getByRole("button", { name: "Add option" }));
+    await page
+      .getByRole("textbox", { name: /^Option \d+$/ })
+      .last()
+      .fill(option);
+  }
+}
+
+test("Confirm an officer builds sections and sends an answer to a later section, and a member filling in the saved form goes there", async ({
+  browser,
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeFormTask({
+    officer,
+    members: [a.member],
+    questions: [],
+    title: `Transcript ${a.t}`,
+  });
+  await signIn(context, officer.email);
+  await page.goto(`/tasks/${task.id}/form`);
+
+  const addSection = page.getByRole("button", { name: "Add section" });
+  await addQuestion(page, "Transfer student", ["Yes", "No"]);
+  await click(addSection);
+  await addQuestion(page, "Tax ID");
+  await click(addSection);
+  await addQuestion(page, "Signature");
+
+  const titles = page.getByRole("textbox", { name: "Section title" });
+  await expect(titles).toHaveCount(3);
+  for (const [i, name] of TITLES.entries()) await titles.nth(i).fill(name);
+  for (const n of [1, 2, 3]) {
+    await expect(
+      page.getByText(`Section ${n} of 3`, { exact: true }),
+    ).toBeVisible();
+  }
+
+  await click(control(page, /1\. Transfer student/).first());
+  await click(
+    page.getByRole("switch", { name: "Go to a section based on the answer" }),
+  );
+  const branches = page.getByRole("combobox").filter({
+    has: page.getByRole("option", { name: "Next section", exact: true }),
+  });
+  await expect(branches).toHaveCount(2);
+  await branches.first().selectOption({ label: "Section 3: Finish" });
+  await shot(page, testInfo, "form-editor-sections");
+  await click(page.getByRole("button", { name: "Save form" }));
+
+  await expect
+    .poll(async () => (await readSections(task.id)).map((s) => s.title))
+    .toEqual([...TITLES]);
+  const [first, second, third] = await readSections(task.id);
+  expect([first!.next, second!.next, third!.next]).toEqual([
+    second!.id,
+    third!.id,
+    null,
+  ]);
+
+  const memberContext = await browser.newContext(testInfo.project.use);
+  try {
+    const mp = await memberContext.newPage();
+    await signIn(memberContext, a.member.email);
+    await mp.goto(`/tasks/${task.id}/answer`);
+    await expect(title(mp, "About you")).toBeVisible();
+    await click(mp.getByRole("radio", { name: "Yes", exact: true }));
+    await click(next(mp, "Finish"));
+    await expect(mp.getByLabel("Signature")).toBeVisible();
+    await expect(mp.getByLabel("Tax ID")).toBeHidden();
+  } finally {
+    await memberContext.close();
+  }
+});
+
+test("Confirm saving a section that goes back to an earlier one is refused in the editor, saying which, and nothing changes", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t);
+  const before = await readSections(task.id);
+  expect(before).toHaveLength(3);
+  await signIn(context, officer.email);
+  await page.goto(`/tasks/${task.id}/form`);
+
+  await page
+    .getByRole("combobox", { name: "After this section" })
+    .nth(2)
+    .selectOption({ label: "Go to section 1: About you" });
+  await click(page.getByRole("button", { name: "Save form" }));
+
+  await expect(
+    page.getByText(
+      "Section 3 can't go back to section 1. Choose a later section or Submit form.",
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "form-loop-refused");
+  expect(await readSections(task.id)).toEqual(before);
+});

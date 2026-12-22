@@ -108,7 +108,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
     if (!sheet || checking) return;
     setChecking(true);
     try {
-      const result = await within15s(check(sheet));
+      const result = await within15s(check(sheet), { read: true });
       if (!result.ok) {
         if (result.error !== "invalid-input") throw new Error(result.error);
         setFileError(Object.values(result.fieldErrors).flat()[0]);

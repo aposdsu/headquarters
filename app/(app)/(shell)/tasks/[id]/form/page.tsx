@@ -11,7 +11,7 @@ import { NoPermission } from "../../../settings/frame";
 import { NeedsJavaScript } from "../../needs-javascript";
 import { FormEditor } from "./form-editor";
 
-// The questions of a task done by a form, for people with "Create tasks".
+// The sections and questions of a task done by a form, for people with "Create tasks".
 export const instant = false;
 
 export default async function TaskFormPage({
@@ -50,7 +50,7 @@ export default async function TaskFormPage({
       }
     >
       <NeedsJavaScript />
-      <FormEditor taskId={id} questions={form.questions} answered={answered} />
+      <FormEditor taskId={id} form={form} answered={answered} />
     </Page>
   );
 }

@@ -2,13 +2,14 @@ import { inArray } from "drizzle-orm";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import { chapterSettings } from "../../server/db/schema.ts";
+import { keepEventsSettings } from "./chapter-settings-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
 import { officer, sessionFor, tag } from "./closing-helpers";
 import { pastEvent } from "./hq-tasks-helpers";
 
 // "Who gets the Close task" on Chapter settings › Events, and the Close task's line
 // while closing needs a second approval. Both settings are the whole chapter's, so
-// this runs alone and puts them back.
+// this runs alone and puts back every setting the page saves.
 
 needsDatabase();
 
@@ -18,10 +19,7 @@ test("Confirm an officer chooses who gets the Close task, it's saved, and the ta
   browser,
 }, testInfo) => {
   const db = getDb();
-  const kept = await db
-    .select()
-    .from(chapterSettings)
-    .where(inArray(chapterSettings.name, NAMES));
+  const restore = await keepEventsSettings();
   const clear = () =>
     db.delete(chapterSettings).where(inArray(chapterSettings.name, NAMES));
   try {
@@ -86,7 +84,6 @@ test("Confirm an officer chooses who gets the Close task, it's saved, and the ta
       "Added by HQ · Ticks off when it's closed. Someone else then approves it.",
     );
   } finally {
-    await clear();
-    if (kept.length) await db.insert(chapterSettings).values(kept);
+    await restore();
   }
 });

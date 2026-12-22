@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { cn } from "@/lib/utils";
 
 // A combobox with search that chooses several, for a long or growing list
@@ -37,6 +38,16 @@ export function MultiCombobox({
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  useKeptControl(root, {
+    label,
+    get: () => value,
+    set: (kept) =>
+      onChange(
+        options
+          .filter((o) => (kept as string[]).includes(o.value))
+          .map((o) => o.value),
+      ),
+  });
 
   const words = search.trim().toLowerCase();
   const shown = words
