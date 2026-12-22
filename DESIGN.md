@@ -764,7 +764,15 @@ Designed 2026-12-22. Text can be enlarged to 200% (in the browser's own settings
 - **App bar, phones:** the logo stays centred while there's room. Otherwise it moves left just enough to stay 8px clear of the bell. If that isn't enough, the bar's side padding and gaps shrink, then the logo.
 - **Page header, every size:** the title is never cut short or pushed out. When it and what shares its row (the actions, and on desktop the tabs and the search) don't fit on one row, the search and actions go to a second line, 8px under the first and on the left, wrapping there if they must. A title still too long for the first line wraps between words.
 - **Search rows, phones and tablets:** the search field is never narrower than 128px at normal text size (256px at 200%). When it would be, it takes the full line and the buttons beside it go under it, 8px below and on the left, wrapping there if they must.
-- **Tablet pages with a fixed side column** (256px, or the store item's 296px photo): when the main column would be under 240px at normal text size (480px at 200%), the page becomes one column in the phone's order. Controls keep their tablet sizes, and the primary action stays in the sticky action bar. At 768px and normal text size this never happens. Settings' sub-navigation isn't one of these columns.
+- **Tablet pages with a fixed side column** (256px, or the store item's 296px photo): when the main column would be under 240px at normal text size (480px at 200%), the page becomes one column in the phone's order. Controls keep their tablet sizes, and the primary action stays in the sticky action bar. At 768px and normal text size this never happens.
+- **Home, tablet and desktop:** when a column would be under 240px at normal text size (480px at 200%), Home becomes one column in the phone's order.
+- **Settings, tablet and desktop:** when the group's page beside the sub-navigation would be under 240px at normal text size (480px at 200%), Settings works as on phones: `/settings` is the list of groups, and a group's page takes the whole width with the way back to Settings (the back button on tablets, the header row's link on desktop). Controls keep their own size's heights.
+- **Dates and times** never wrap or get cut inside their field ("Tue, Dec 22", "6:00 PM"): the field is at least as wide as its longest value.
+  - **The event form's time line, tablet and desktop:** when it doesn't fit on one row, it takes the phone's two rows, "Starts" and "Ends".
+  - **Those two rows:** when one doesn't fit, its label goes above its fields. If the date and the time still don't fit side by side, the time goes under the date, 8px apart, both as wide as the row. Starts and Ends always change together.
+  - **Any other date and time side by side:** the time goes under the date in the same way.
+- **Notifications' Push and Email checkboxes:** when the two columns don't fit beside the words, each row's checkboxes go under its words, side by side, 16px apart, each with its label ("Push", "Email") drawn after it. The column header row isn't drawn then. Every row changes together, and the accessible names stay the same.
+- **List rows with words on the right** (a search result's "Active"): when the name and those words don't fit on one line, the words go under the name, so the name isn't cut to make room for them.
 - **Events toolbar, tablet and desktop:** when it doesn't fit on one row, the segmented control and Filter go to a second line, 8px under the first and on the left, pinned with it. The toolbar never runs under the side column.
 - **Events header row, phones:** first Previous, Next and the filter button narrow to 44px. If the period still doesn't fit beside them in full, it takes its own line above the controls, wrapping if it must. The controls stay on one row under it.
 - **Calendar time grid:**
@@ -777,7 +785,7 @@ Designed 2026-12-22. Text can be enlarged to 200% (in the browser's own settings
 - **The 296px side column** (Summary column, detail pages): its width grows with the text, but never past 29% of the window.
   - **On Events,** each of its boxes is at least tall enough for its header, two rows and its last row. When both don't fit the screen's height, the column scrolls.
 - **Buttons:** a button wider than the box it's in takes the box's width, wraps its label between words, centred, and gets taller. A label is never cut.
-- **Email addresses** in a facts list or a profile's contact rows are never cut short, at any text size: they wrap, breaking anywhere, with the row's icon and copy button level with the first line. A cut address can't be read or checked.
+- **Email addresses** in a facts list, a profile's contact rows or Settings' Email row are never cut short, at any text size: they wrap, breaking anywhere, with the row's icon and copy button level with the first line. A cut address can't be read or checked.
 
 ### Page patterns
 
