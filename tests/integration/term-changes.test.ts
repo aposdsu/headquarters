@@ -22,9 +22,11 @@ import {
   groups,
   lateFees,
   memberAccountTypeChanges,
+  memberAccountTypes,
   memberDues,
   members,
   positionHolders,
+  positionOverrides,
   positions,
   positionTransitions,
   rolePermissions,
@@ -34,6 +36,7 @@ import {
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { can, loadAccess } from "@/server/permissions/check.ts";
+import { defaultPermissions, PERMISSIONS } from "@/server/permissions/list.ts";
 import { finishSetup } from "@/server/actions/setup.ts";
 import { FINISHED_ROW, setupProgress, TREASURER_ROW } from "@/server/setup.ts";
 import { createTestDb } from "../support/db.ts";
@@ -346,6 +349,35 @@ describe("finishing setup", () => {
     ),
   ];
 
+  const starting = {
+    board: defaultPermissions("executive-board"),
+    treasurer: defaultPermissions("treasurer"),
+  };
+  const allOf = (who: keyof typeof starting) => ({
+    who,
+    all: true,
+    permissions: PERMISSIONS.filter((p) => starting[who].includes(p.name)).map(
+      (p) => p.label,
+    ),
+  });
+  const gaps = async () => (await setupProgress(t.db)).gaps;
+  let given = 0;
+  async function give(
+    who: keyof typeof starting,
+    to: Omit<typeof grants.$inferInsert, "roleId">,
+  ) {
+    const [role] = await t.db
+      .insert(roles)
+      .values({ name: `Given ${++given}` })
+      .returning();
+    await t.db
+      .insert(rolePermissions)
+      .values(
+        starting[who].map((permission) => ({ roleId: role.id, permission })),
+      );
+    await t.db.insert(grants).values({ roleId: role.id, ...to });
+  }
+
   it("in a break gives the next term's officers their permissions, from midnight on its first day in the chapter's time zone", async () => {
     await ready();
     // Fall is over but still marked current, and Spring starts on January 1.
@@ -388,16 +420,23 @@ describe("finishing setup", () => {
     pinClock(new Date("2027-05-20T20:00:00Z"));
     const progress = await setupProgress(t.db);
     expect(progress.startsLater).toBeNull();
-    // Roles are given a term at a time, and nobody has given Summer's.
-    expect(progress.noRoles?.name).toBe("Summer 2027");
+    // Roles and holders are given a term at a time, and Summer has neither.
+    expect(progress.gaps).toEqual([
+      {
+        id: expect.any(String),
+        name: "Summer 2027",
+        nobody: ["board", "treasurer"],
+        missing: [allOf("board"), allOf("treasurer")],
+      },
+    ]);
   });
 
   it("names the term that was given the starting roles, not one added since that starts sooner", async () => {
     await ready();
     pinClock(new Date("2027-01-02T20:00:00Z"));
-    expect((await setupProgress(t.db)).noRoles).toBeNull();
+    expect(await gaps()).toEqual([]);
     await finishSetup(t.db, actor(), {});
-    expect((await setupProgress(t.db)).noRoles).toBeNull();
+    expect(await gaps()).toEqual([]);
     const [winter] = await t.db
       .insert(terms)
       .values({
@@ -409,36 +448,144 @@ describe("finishing setup", () => {
 
     expect(await setupProgress(t.db)).toMatchObject({
       startsLater: { name: "Spring 2027", startsOn: "2027-01-19" },
-      noRoles: { id: winter.id, name: "Winter 2027" },
+      gaps: [{ id: winter.id, missing: [allOf("board"), allOf("treasurer")] }],
     });
   });
 
-  it("promises nothing to a chapter whose starting roles went to a term that's over, and says the next one has none until someone gives them", async () => {
+  /** As finishing in a break used to leave it: every role is Fall's. */
+  async function finishedForFall() {
     await ready();
-    const db = t.db;
-    // As finishing in a break used to leave it: Fall has the roles.
-    await db.delete(grants);
-    const [role] = await db
-      .insert(roles)
-      .values({ name: "Executive board" })
-      .returning();
-    const give = (termId: string) =>
-      db.insert(grants).values({ roleId: role.id, termId, groupId: ids.group });
-    await give(ids.fall);
-    await db
+    await t.db.delete(grants);
+    await t.db
       .insert(chapterSettings)
       .values({ name: FINISHED_ROW, value: "2026-12-22T20:00:00.000Z" });
     pinClock(new Date("2026-12-23T20:00:00Z"));
-    expect(await setupProgress(db)).toMatchObject({
+    await give("board", { termId: ids.fall, groupId: ids.group });
+    await give("treasurer", { termId: ids.fall, positionId: ids.position });
+  }
+
+  it("names whoever has none of their starting permissions next term, one by one, whatever else is given", async () => {
+    await finishedForFall();
+    const spring = { id: ids.spring, name: "Spring 2027", nobody: [] };
+    expect(await setupProgress(t.db)).toMatchObject({
       startsLater: null,
-      noRoles: { id: ids.spring, name: "Spring 2027" },
+      gaps: [{ ...spring, missing: [allOf("board"), allOf("treasurer")] }],
     });
 
-    await give(ids.spring);
-    expect(await setupProgress(db)).toMatchObject({
-      startsLater: { name: "Spring 2027", startsOn: "2027-01-19" },
-      noRoles: null,
+    // The Treasurer is on the board, so its role reaches them too, but it
+    // gives them nothing to do with money.
+    await give("board", { termId: ids.spring, groupId: ids.group });
+    expect(await gaps()).toEqual([
+      { ...spring, missing: [{ ...allOf("treasurer"), all: false }] },
+    ]);
+    await give("treasurer", { termId: ids.spring, positionId: ids.position });
+    expect(await gaps()).toEqual([]);
+  });
+
+  it("counts a permission however it reaches them: by name, by account type or by an override", async () => {
+    const db = t.db;
+    await finishedForFall();
+    await give("board", { termId: ids.spring, groupId: ids.group });
+    const treasurerIsNamed = async () =>
+      (await gaps()).some((g) => g.missing.some((m) => m.who === "treasurer"));
+    const undo = () => db.delete(grants).where(eq(grants.termId, ids.spring));
+
+    await give("treasurer", { termId: ids.spring, memberId: ids.officer });
+    expect(await treasurerIsNamed()).toBe(false);
+    await undo();
+
+    const [type] = await db.select().from(accountTypes);
+    await db.insert(memberAccountTypes).values({
+      memberId: ids.officer,
+      termId: ids.spring,
+      accountTypeId: type.id,
     });
+    await give("treasurer", { termId: ids.spring, accountTypeId: type.id });
+    expect(await treasurerIsNamed()).toBe(false);
+    await undo();
+    expect(await treasurerIsNamed()).toBe(true);
+
+    await db.insert(positionOverrides).values(
+      defaultPermissions("treasurer").map((permission) => ({
+        positionId: ids.position,
+        permission,
+        effect: "add" as const,
+      })),
+    );
+    expect(await treasurerIsNamed()).toBe(false);
+  });
+
+  it("names what's missing before a term starts, and once it runs only someone left with nothing", async () => {
+    await finishedForFall();
+    await give("board", { termId: ids.spring, groupId: ids.group });
+    await give("treasurer", { termId: ids.spring, positionId: ids.position });
+    // Taking away beats the role.
+    await t.db.insert(positionOverrides).values({
+      positionId: ids.position,
+      permission: "manage-dues-and-fees",
+      effect: "take-away",
+    });
+    const missing = async () => (await gaps()).flatMap((g) => g.missing);
+    expect(await missing()).toEqual([
+      { who: "treasurer", all: false, permissions: ["Manage dues and fees"] },
+    ]);
+
+    pinClock(new Date("2027-02-10T20:00:00Z"));
+    expect(await missing()).toEqual([]);
+    await t.db.delete(grants).where(eq(grants.termId, ids.spring));
+    expect((await missing()).map((m) => [m.who, m.all])).toEqual([
+      ["board", true],
+      ["treasurer", true],
+    ]);
+  });
+
+  it("looks at the next term from 30 days before it starts, or once it's marked current", async () => {
+    await finishedForFall();
+    await give("board", { termId: ids.spring, groupId: ids.group });
+    await give("treasurer", { termId: ids.spring, positionId: ids.position });
+    await t.db.insert(terms).values({
+      name: "Summer 2027",
+      startsOn: "2027-05-20",
+      endsOn: "2027-08-14",
+    });
+    const named = async () => (await gaps()).map((g) => g.name);
+    pinClock(new Date("2027-04-19T20:00:00Z"));
+    expect(await named()).toEqual([]);
+    pinClock(new Date("2027-04-20T20:00:00Z"));
+    expect(await named()).toEqual(["Summer 2027"]);
+    pinClock(new Date("2027-02-10T20:00:00Z"));
+    expect(await named()).toEqual([]);
+    await t.db.update(terms).set({ isCurrent: false });
+    await t.db
+      .update(terms)
+      .set({ isCurrent: true })
+      .where(eq(terms.name, "Summer 2027"));
+    expect(await named()).toEqual(["Summer 2027"]);
+  });
+
+  it("leaves out what someone can do only as an admin, and people removed from the chapter", async () => {
+    const db = t.db;
+    await finishedForFall();
+    const hold = (memberId: string) =>
+      db.insert(positionHolders).values({
+        positionId: ids.position,
+        memberId,
+        termId: ids.spring,
+      });
+    // Diego is an admin, so he can do everything; Maya still can't.
+    await hold(ids.admin);
+    expect((await gaps())[0].missing).toHaveLength(2);
+
+    await db
+      .update(members)
+      .set({ removedAt: new Date() })
+      .where(eq(members.id, ids.officer));
+    expect(await gaps()).toEqual([]);
+
+    await db.delete(admins);
+    await db.delete(positionHolders);
+    await hold(ids.officer);
+    expect((await gaps())[0].nobody).toEqual(["board", "treasurer"]);
   });
 
   it("is refused while every term is over, and can be finished later", async () => {

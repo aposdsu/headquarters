@@ -4,11 +4,13 @@ import { z } from "zod";
 import { now } from "../clock.ts";
 import { deleteRefusal, memberCounts } from "../account-types.ts";
 import { buildsOnChange } from "../builds-on-change.ts";
+import { getChapterSettings } from "../chapter-settings.ts";
+import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import { accountTypes, featureSwitchAudience, grants } from "../db/schema.ts";
 import { followBuildsOn } from "../dues-tasks.ts";
 import { loadAccess } from "../permissions/check.ts";
-import { currentTerm } from "../requirements.ts";
+import { listTerms } from "../terms.ts";
 import { defineAction, defineRead, InvalidInput, NotFound } from "./define.ts";
 
 // Chapter settings › Account types: the kinds of member the chapter has,
@@ -249,12 +251,16 @@ export const deleteAccountType = defineAction({
       const memberCount = (await memberCounts(tx, termId)).get(type.id) ?? 0;
       return deleteRefusal({ ...type, memberCount }, types, when);
     };
-    // The term marked current can be the next one, with its account types
-    // already given: deleting one would leave those members without a type.
-    const marked = await currentTerm(tx);
-    const why =
-      (await refusal()) ??
-      (marked && (await refusal(marked.id, `in ${marked.name}`)));
+    let why = await refusal();
+    // A term that hasn't ended can have its account types already: deleting
+    // one would leave those members without a type when it starts.
+    const today = chapterToday((await getChapterSettings(tx)).timeZone);
+    for (const term of (await listTerms(tx)).reverse()) {
+      if (why) break;
+      if (term.endsOn >= today) {
+        why = await refusal(term.id, `in ${term.name}`);
+      }
+    }
     if (why) throw new InvalidInput("id", why);
 
     await tx

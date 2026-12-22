@@ -1,5 +1,6 @@
 import { monthDay } from "@/lib/term-changes";
 import type { SetupProgress, SetupStep, StepKey } from "@/server/setup";
+import type { Gap } from "@/server/setup-gaps";
 
 // The checklist's words and where each step is done, shared by the page and
 // the home page's box.
@@ -77,6 +78,47 @@ export const startsLine = (
   { name, startsOn }: NonNullable<SetupProgress["startsLater"]>,
 ) =>
   `${what} start on ${monthDay(startsOn)}, the first day of ${name}. Until then, only admins can do them.`;
+
+/** How many missing permissions are named before the rest are counted. */
+const NAMED = 3;
+
+/**
+ * What a term's officers are missing, a sentence each. All but the one about
+ * having no roles is placeholder copy, not yet worded by the designer.
+ */
+export function gapLines({ name, nobody, missing }: Gap): string[] {
+  const held = {
+    board: "a position on the executive board",
+    treasurer: "Treasurer",
+  };
+  const called = { board: "the executive board", treasurer: "the Treasurer" };
+  const none = missing.filter((m) => m.all).map((m) => called[m.who]);
+  const lines: string[] = [];
+  if (nobody.length) {
+    const what = nobody.map((who) => held[who]).join(" or ");
+    lines.push(`Nobody holds ${what} in ${name} yet.`);
+  }
+  if (none.length) {
+    const who = none.join(" and ");
+    lines.push(
+      `${who[0]!.toUpperCase()}${who.slice(1)} ${none.length > 1 ? "have" : "has"} no roles for ${name}, so they can't do what officers do in it.`,
+    );
+  }
+  for (const { who, all, permissions } of missing) {
+    if (all) continue;
+    const does = permissions.map((p) => p[0]!.toLowerCase() + p.slice(1));
+    const what =
+      does.length > NAMED
+        ? `${does.slice(0, NAMED).join(", ")} and ${does.length - NAMED} more`
+        : new Intl.ListFormat("en", { type: "disjunction" }).format(does);
+    lines.push(
+      who === "board"
+        ? `Nobody on the executive board can ${what} in ${name}.`
+        : `The Treasurer can't ${what} in ${name}.`,
+    );
+  }
+  return lines;
+}
 
 export const FINISH_HINT =
   "Finishing gives your executive board, Treasurer and admins their starting permissions.";

@@ -1,5 +1,5 @@
 import { addDays, format, parseISO } from "date-fns";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -107,6 +107,43 @@ async function peopleIn(
 export function sideOf(people: People, memberId: string): Side | null {
   if (people.incoming.includes(memberId)) return "incoming";
   return people.outgoing.includes(memberId) ? "outgoing" : null;
+}
+
+/**
+ * Next term's holders of each position whose hand-over from this term is
+ * finished: they have its permissions now, in place of this term's.
+ */
+export async function handedOverTo(
+  db: Database,
+  termId: string,
+): Promise<Record<string, string[]>> {
+  const rows = await db
+    .select({
+      positionId: positionTransitions.positionId,
+      memberId: positionHolders.memberId,
+    })
+    .from(positionTransitions)
+    .leftJoin(
+      positionHolders,
+      and(
+        eq(positionHolders.positionId, positionTransitions.positionId),
+        eq(positionHolders.termId, positionTransitions.toTermId),
+      ),
+    )
+    .where(
+      and(
+        eq(positionTransitions.fromTermId, termId),
+        isNotNull(positionTransitions.completedAt),
+      ),
+    );
+  const to: Record<string, string[]> = {};
+  for (const { positionId, memberId } of rows) {
+    to[positionId] = [
+      ...(to[positionId] ?? []),
+      ...(memberId ? [memberId] : []),
+    ];
+  }
+  return to;
 }
 
 /**

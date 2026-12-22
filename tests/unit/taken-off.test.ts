@@ -56,3 +56,27 @@ it("says it once for someone taken off two", () => {
     ["diego", "Treasurer", false],
   ]);
 });
+
+it("goes by who has the position since a finished hand-over: this term's holder has already lost it", () => {
+  const rows = (
+    chosen: Partial<typeof saved>,
+    handedOver: Record<string, string[]>,
+  ) =>
+    takenOff(groups, saved, { ...saved, ...chosen }, handedOver).map((o) => [
+      o.memberId,
+      o.position,
+      o.stopsBeingOfficer,
+      o.handedOver,
+    ]);
+  // Maya stopped being an officer when it was handed to Grace.
+  expect(rows({ treasurer: ["diego"] }, { treasurer: ["grace"] })).toEqual([
+    ["maya", "Treasurer", false, true],
+  ]);
+  // Diego leaves the board, but he's next term's Treasurer and has it now.
+  expect(
+    rows({ president: [], treasurer: ["maya"] }, { treasurer: ["diego"] }),
+  ).toEqual([
+    ["diego", "President", false, false],
+    ["diego", "Treasurer", false, true],
+  ]);
+});

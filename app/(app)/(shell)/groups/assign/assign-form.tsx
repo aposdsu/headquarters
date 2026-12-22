@@ -19,18 +19,25 @@ import { takenOff } from "./taken-off";
 
 // Assign positions: a box per group and a picker per position, all saved
 // with one "Save positions". Only the positions that changed are sent, so
-// someone else's changes to the others stay. Taking someone off this term
-// asks first, since it takes away what the position gives them now.
+// someone else's changes to the others stay. Taking someone off a term that
+// has begun asks first, since it changes their record.
 
 export function AssignForm({
   term,
-  isThisTerm,
+  started,
+  running,
+  handedOver,
   terms,
   groups,
   members,
 }: {
   term: { id: string; name: string };
-  isThisTerm: boolean;
+  /** The term has begun, so holding a position in it is on someone's record. */
+  started: boolean;
+  /** Today is in the term, so its positions give their holders something now. */
+  running: boolean;
+  /** Next term's holders of each position whose hand-over is finished. */
+  handedOver: Record<string, string[]>;
   terms: { id: string; name: string }[];
   groups: GroupRow[];
   members: PickableMember[];
@@ -72,11 +79,14 @@ export function AssignForm({
   /** Goes there, asking first when it would drop unsaved choices. */
   const go = (href: string) => (unsaved ? setLeaving(href) : router.push(href));
 
-  const off = isThisTerm ? takenOff(groups, saved, holders) : [];
+  const off = started ? takenOff(groups, saved, holders, handedOver) : [];
+  // In a past term, between terms, or after a finished hand-over, there's
+  // nothing to lose now.
+  const losing = running ? off.filter((o) => !o.handedOver) : [];
+  const everyoneLoses = losing.length === off.length;
   const nameOf = (id: string) =>
-    // Placeholder copy for someone the page no longer knows, not yet worded
-    // by the designer.
-    members.find((m) => m.id === id)?.name ?? "Someone";
+    members.find((m) => m.id === id)?.name ??
+    "Someone who has left the chapter";
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -189,7 +199,11 @@ export function AssignForm({
       >
         <DialogContent
           title="Save positions?"
-          description={`They lose what the position gives them now, and their profile no longer shows they held it in ${term.name}.`}
+          description={
+            everyoneLoses
+              ? `They lose what the position gives them now, and their profile no longer shows they held it in ${term.name}.`
+              : `Their profile no longer shows they held it in ${term.name}.${losing.length ? "" : " What they can do now doesn't change."}`
+          }
           footer={
             <>
               <DialogClose asChild>
@@ -211,7 +225,13 @@ export function AssignForm({
               label: (
                 <>
                   {nameOf(o.memberId)} comes off {o.position}
-                  {o.stopsBeingOfficer && (
+                  {!everyoneLoses && losing.includes(o) && (
+                    // Placeholder copy, not yet worded by the designer.
+                    <span className={cn("block text-fg-muted", TYPE.small)}>
+                      Loses what {o.position} gives them now
+                    </span>
+                  )}
+                  {running && o.stopsBeingOfficer && (
                     <span className={cn("block text-fg-muted", TYPE.small)}>
                       Stops being an officer
                     </span>

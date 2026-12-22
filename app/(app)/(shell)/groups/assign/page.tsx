@@ -1,10 +1,13 @@
+import { getChapterSettings } from "@/server/chapter-settings";
+import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { listGroups, pickerMembers } from "@/server/groups";
 import { can } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { getRequestAccess } from "@/server/request";
-import { listTerms, termForToday } from "@/server/terms";
+import { listTerms, termForToday, termIncludingToday } from "@/server/terms";
+import { handedOverTo } from "@/server/transitions";
 import { Page } from "../../../_shell/page-frame";
 import { NoPermission } from "../../settings/frame";
 import { AssignForm } from "./assign-form";
@@ -25,16 +28,19 @@ export default async function AssignPage({ searchParams }: Props) {
     );
   }
   const db = getDb();
-  const [{ term: asked }, terms, today] = await Promise.all([
+  const day = chapterToday((await getChapterSettings(db)).timeZone);
+  const [{ term: asked }, terms, today, running] = await Promise.all([
     searchParams,
     listTerms(db),
     termForToday(db),
+    termIncludingToday(db),
   ]);
   const term =
     terms.find((t) => t.id === asked) ?? terms.find((t) => t.id === today?.id);
-  const [groups, members] = await Promise.all([
+  const [groups, members, handedOver] = await Promise.all([
     term ? listGroups(db, term.id) : [],
     profileViewer(db, access).then((viewer) => pickerMembers(db, viewer)),
+    term ? handedOverTo(db, term.id) : {},
   ]);
   return (
     <Page title="Assign positions" width="form">
@@ -43,7 +49,9 @@ export default async function AssignPage({ searchParams }: Props) {
           // A new term starts the form again from what's saved.
           key={term.id}
           term={{ id: term.id, name: term.name }}
-          isThisTerm={term.id === today?.id}
+          started={term.startsOn <= day}
+          running={term.id === running?.id}
+          handedOver={handedOver}
           terms={terms.map((t) => ({ id: t.id, name: t.name }))}
           groups={groups.filter((g) => g.positions.length > 0)}
           members={members}

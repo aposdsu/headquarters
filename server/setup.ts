@@ -17,6 +17,7 @@ import {
   PERMISSIONS,
   type Permission,
 } from "./permissions/list.ts";
+import { setupGaps, type Gap } from "./setup-gaps.ts";
 import { listTerms } from "./terms.ts";
 import { noPermissionsToday, officersTerm } from "../lib/term-changes.ts";
 import { timeZoneSummary } from "../lib/time-zones.ts";
@@ -66,10 +67,10 @@ export type SetupProgress = {
    */
   startsLater: null | { name: string; startsOn: string };
   /**
-   * Once setup is finished: today's term, or else the next to start, while
-   * nobody has given the executive board or the Treasurer a role for it.
+   * Once setup is finished: what the executive board and the Treasurer can't
+   * do in this term and the next, for each term with something missing.
    */
-  noRoles: null | Named;
+  gaps: Gap[];
 };
 
 export type Named = { id: string; name: string };
@@ -230,20 +231,28 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
       terms.filter((t) => t !== term),
       today,
     );
-  const officersIn = officersTerm(terms, today);
   // Before finishing, the term it would be for. After, the grants say which
   // term has the roles: terms and their dates can have changed since.
-  let starting = officersIn;
-  let noRoles: Named | null = null;
+  let starting = officersTerm(terms, today);
+  let gaps: Gap[] = [];
   if (finishedAt !== undefined) {
     const withRoles = await termsWithRoles(
       db,
       groups.find((g) => g.isExecutiveBoard),
       treasurer?.id,
     );
-    if (officersIn && !withRoles.has(officersIn.id)) {
-      noRoles = { id: officersIn.id, name: officersIn.name };
-    }
+    const startingFor = (to: "board" | "treasurer") =>
+      STARTING_ROLES.filter((r) => r.to === to).flatMap((r) => r.permissions);
+    gaps = await setupGaps(db, {
+      terms,
+      today,
+      groups,
+      treasurerId: treasurer?.id,
+      starting: {
+        board: startingFor("board"),
+        treasurer: startingFor("treasurer"),
+      },
+    });
     const finishedOn = formatChapterTime(
       new Date(finishedAt),
       settings.timeZone,
@@ -312,7 +321,7 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
   ];
 
   if (finishedAt === undefined) {
-    return { steps, finished: null, startsLater, noRoles };
+    return { steps, finished: null, startsLater, gaps };
   }
   const [entry] = await db
     .select({ memberId: auditLog.actorMemberId })
@@ -327,7 +336,7 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
     steps,
     finished: { at: new Date(finishedAt), by: by ?? null },
     startsLater,
-    noRoles,
+    gaps,
   };
 }
 

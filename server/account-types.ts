@@ -1,6 +1,6 @@
-import { asc, count, eq, isNull } from "drizzle-orm";
+import { and, asc, count, eq, isNull } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
-import { accountTypes, memberAccountTypes } from "./db/schema.ts";
+import { accountTypes, memberAccountTypes, members } from "./db/schema.ts";
 import { termForToday } from "./terms.ts";
 
 // The chapter's account types (Chapter settings › Account types): their
@@ -19,7 +19,8 @@ export type AccountTypeRow = {
 /**
  * How many members have each account type in a term, by account type id: this
  * term when left out. One term only, since someone can have one type this term
- * and another next term, and would count under both.
+ * and another next term, and would count under both. Members removed from the
+ * chapter aren't counted, as they aren't on the Members list.
  */
 export async function memberCounts(
   db: Database,
@@ -30,7 +31,8 @@ export async function memberCounts(
   const rows = await db
     .select({ id: memberAccountTypes.accountTypeId, count: count() })
     .from(memberAccountTypes)
-    .where(eq(memberAccountTypes.termId, term))
+    .innerJoin(members, eq(members.id, memberAccountTypes.memberId))
+    .where(and(eq(memberAccountTypes.termId, term), isNull(members.removedAt)))
     .groupBy(memberAccountTypes.accountTypeId);
   return new Map(rows.map((r) => [r.id, r.count]));
 }
@@ -104,7 +106,7 @@ export function deleteRefusal(
   }
   if (type.memberCount > 0) {
     const n = type.memberCount;
-    return `${n} ${n === 1 ? "member has" : "members have"} it ${when}. Give them another account type first.`;
+    return `${n} ${n === 1 ? "member has" : "members have"} it ${when}. Give them another status first.`;
   }
   return null;
 }
