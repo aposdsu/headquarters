@@ -4,7 +4,7 @@ import { CircleAlert, Users } from "lucide-react";
 import Link from "next/link";
 import { ImportNeedsJavaScript } from "../import-needs-javascript";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { buttonClass } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import {
   FileUploadField,
   type ChosenFile,
 } from "@/components/ui/file-upload-field";
+import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { StatusLabel } from "@/components/ui/status-label";
 import { StepIndicator } from "@/components/ui/step-indicator";
@@ -64,7 +65,13 @@ type Previewed = {
   /** One id for this import, so a double submit or a retry imports once. */
   importId: string;
   /** Each row's result, and what the officer should check about it. */
-  rows: { result: Result; warnings: string[] }[];
+  rows: {
+    result: Result;
+    warnings: string[];
+    /** Someone else has their name, so the officer should look. */
+    toCheck: boolean;
+    nameInHq: boolean;
+  }[];
   ready: number;
   /** How many of the ready have no email, so nobody contacts them. */
   noEmail: number;
@@ -77,7 +84,7 @@ type Done = {
   updated: number;
   invitationsOn: string | null;
 };
-type Tab = "all" | "ready" | "wont";
+type Tab = "all" | "check" | "ready" | "wont";
 
 const TITLE = [
   "Choose a file",
@@ -123,6 +130,14 @@ const wont = (r: Result) =>
 /** An Account Type value as its select's name: a blank one has none. */
 const kindName = (kind: string) => kind || "No account type";
 
+/** A server refusal that has its own words on this page. */
+const refusedFor = (
+  answer: { ok: boolean; fieldErrors?: Record<string, string[]> },
+  reason: "saving" | "changed",
+) => !answer.ok && !!answer.fieldErrors?.[reason];
+
+const STILL_SAVING = "An import is still saving. Try again in a minute.";
+
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 export function ImportFlow({
@@ -155,11 +170,21 @@ export function ImportFlow({
     setChecked((c) => c && { ...c, invitationsFrom }),
   );
   const [done, setDone] = useState<Done | null>(null);
-  const [step, go] = useSteps("/members/import", (n) =>
-    n === 4 ? !!done : !!sheet && (n === 2 || (n === 3 && !!checked)),
+  // HQ's members changed after the preview, so nothing was imported.
+  const [changed, setChanged] = useState(false);
+  const [step, go] = useSteps(
+    "/members/import",
+    (n) => (n === 4 ? !!done : !!sheet && (n === 2 || (n === 3 && !!checked))),
+    () => setChanged(false),
   );
+  // Counts the files chosen, so an answer about an earlier one is recognised.
+  const chosenFile = useRef(0);
 
   async function choose(chosen: File) {
+    // An answer still on its way is about the file before this one.
+    chosenFile.current++;
+    setChecking(false);
+    setImporting(false);
     setFileError(undefined);
     const read = await readFile(chosen);
     if ("error" in read) {
@@ -211,24 +236,36 @@ export function ImportFlow({
       );
       return;
     }
+    const asked = chosenFile.current;
     setChecking(true);
     try {
-      const result = await within15s(
-        preview({
-          rows: mappedRows(sheet, mapping, isExport),
-          ...kindsInput(),
-        }),
-        { read: true },
-      );
-      if (!result.ok) throw new Error(result.error);
-      setChecked({ importId: crypto.randomUUID(), ...result.data });
+      const fresh = await loadPreview(sheet);
+      if (chosenFile.current !== asked) return;
+      if (!fresh) {
+        toast.error(STILL_SAVING);
+        return;
+      }
+      setChecked(fresh);
       setTab("all");
       go(3);
     } catch {
-      toast.error("Couldn't check the file. Try again.");
+      if (chosenFile.current === asked) {
+        toast.error("Couldn't check the file. Try again.");
+      }
     } finally {
-      setChecking(false);
+      if (chosenFile.current === asked) setChecking(false);
     }
+  }
+
+  /** The rows as HQ sees them now, or null while another import is saving. */
+  async function loadPreview(from: Sheet): Promise<Previewed | null> {
+    const result = await within15s(
+      preview({ rows: mappedRows(from, mapping, isExport), ...kindsInput() }),
+      { read: true },
+    );
+    if (refusedFor(result, "saving")) return null;
+    if (!result.ok) throw new Error(result.error);
+    return { importId: crypto.randomUUID(), ...result.data };
   }
 
   const kindValues = sheet && isExport ? accountTypeValues(sheet, mapping) : [];
@@ -251,11 +288,16 @@ export function ImportFlow({
   async function save() {
     if (!sheet || !checked || importing) return;
     if (!isExport && !accountTypeId) return;
+    const asked = chosenFile.current;
+    const name = file?.name;
+    setChanged(false);
     setImporting(true);
     try {
       const rows = mappedRows(sheet, mapping, isExport).map((r, i) => ({
         id: sheet.ids[i],
         ...r,
+        wouldImport: !wont(checked.rows[i].result),
+        nameInHq: checked.rows[i].nameInHq,
       }));
       const result = await within15s(
         runImport({
@@ -264,24 +306,66 @@ export function ImportFlow({
           ...(isExport ? kindsInput() : { accountTypeId }),
         }),
       );
+      const another = chosenFile.current !== asked;
+      if (!another && refusedFor(result, "saving")) {
+        toast.error(STILL_SAVING);
+        return;
+      }
+      if (!another && refusedFor(result, "changed")) {
+        await showChanged(sheet, asked);
+        return;
+      }
       if (!result.ok) throw new Error(result.error);
-      // Nothing new: an earlier try that timed out had already imported
-      // everyone who could be.
-      const { imported, updated, invitationsOn } = result.data;
-      setDone({
-        imported: imported === 0 ? checked.ready : imported,
-        updated: updated ?? 0,
-        invitationsOn,
-      });
+      const { madeBefore, updated = 0, invitationsOn } = result.data;
+      // An earlier try that timed out may have made them.
+      const imported = result.data.imported + madeBefore;
+      if (another) {
+        toast.success(
+          imported === 0
+            ? `${people(updated)} updated from ${name}.`
+            : `${people(imported)} imported from ${name}.`,
+        );
+        return;
+      }
+      chosenFile.current++;
+      setDone({ imported, updated, invitationsOn });
+      // Going back to change a match had cleared it, and Done names the day.
+      setChecked((c) => c ?? checked);
       // Nothing of the file stays once it's imported.
+      setChecking(false);
+      setImporting(false);
       setFile(null);
       setSheet(null);
       go(4);
     } catch {
-      toast.error("Couldn't import the file. Try again.");
+      toast.error(
+        chosenFile.current === asked
+          ? "Couldn't import the file. Try again."
+          : `Couldn't confirm the import of ${name}. Choose that file again to see who's missing.`,
+      );
     } finally {
-      setImporting(false);
+      if (chosenFile.current === asked) setImporting(false);
     }
+  }
+
+  /** Loads the preview again and says why nothing was imported. */
+  async function showChanged(from: Sheet, asked: number) {
+    const fresh = await loadPreview(from);
+    if (chosenFile.current !== asked) throw new Error("Another file.");
+    if (!fresh) {
+      toast.error(STILL_SAVING);
+      return;
+    }
+    // They went back to an earlier step meanwhile, where the flash isn't.
+    if (window.location.hash !== "#step-3") throw new Error("Not imported.");
+    setChecked(fresh);
+    setChanged(true);
+    setTab(fresh.rows.some((r) => r.toCheck) ? "check" : "wont");
+    requestAnimationFrame(() => {
+      const flash = document.getElementById("import-changed");
+      flash?.scrollIntoView({ block: "center" });
+      flash?.focus({ preventScroll: true });
+    });
   }
 
   const rows = useMemo(
@@ -292,15 +376,20 @@ export function ImportFlow({
             pnmClass: r.apoonline ? readExportRow(r.apoonline).pnmClass : "",
             result: checked.rows[i].result,
             warnings: checked.rows[i].warnings,
+            toCheck: checked.rows[i].toCheck,
           }))
         : [],
     [sheet, checked, mapping, isExport],
   );
   const showPnm = isExport && mapping.includes("Potential New Member Class");
-  const shown = rows.filter(
-    (r) =>
-      tab === "all" || (tab === "ready" ? !wont(r.result) : wont(r.result)),
-  );
+  const inTab: Record<Tab, (r: (typeof rows)[number]) => boolean> = {
+    all: () => true,
+    check: (r) => r.toCheck,
+    ready: (r) => !wont(r.result),
+    wont: (r) => wont(r.result),
+  };
+  const shown = rows.filter(inTab[tab]);
+  const toCheck = rows.filter(inTab.check).length;
 
   const stepNote = (
     <StepIndicator step={step} steps={4} className="mt-4 mb-3" />
@@ -473,12 +562,35 @@ export function ImportFlow({
 
         {step === 3 && checked && (
           <div className="mt-4">
-            <p className="text-fg-muted">
-              Nothing is saved until you import, and HQ doesn&apos;t keep the
-              file.
-            </p>
+            {changed ? (
+              <div id="import-changed" tabIndex={-1} className="max-w-[640px]">
+                <Flash variant="attention">
+                  <strong>Nothing was imported.</strong> HQ&apos;s members
+                  changed after you opened this preview.
+                  <br />
+                  {toCheck > 0
+                    ? "Look through To check, then import again."
+                    : checked.ready + checked.existing > 0
+                      ? "Look through Won't import, then import again."
+                      : "Everyone in this file is already in HQ or can't be imported."}
+                </Flash>
+              </div>
+            ) : (
+              <p className="text-fg-muted">
+                Nothing is saved until you import, and HQ doesn&apos;t keep the
+                file.
+              </p>
+            )}
             <p className="mt-3">
               <strong>{checked.ready}</strong> ready
+              {toCheck > 0 && (
+                <>
+                  ,{" "}
+                  <span className="font-semibold text-attention-fg">
+                    {toCheck} to check
+                  </span>
+                </>
+              )}
               {checked.existing > 0 && (
                 <span> · {checked.existing} already in HQ</span>
               )}
@@ -500,6 +612,15 @@ export function ImportFlow({
               label="Rows"
               tabs={[
                 { value: "all", label: "All", count: rows.length },
+                ...(toCheck > 0
+                  ? [
+                      {
+                        value: "check" as const,
+                        label: "To check",
+                        count: toCheck,
+                      },
+                    ]
+                  : []),
                 // Members already in HQ are updated, so they count here too.
                 {
                   value: "ready",
@@ -516,6 +637,12 @@ export function ImportFlow({
               onChange={setTab}
               className="mt-2 border-b border-border-default max-md:-mx-4 max-md:px-4"
             />
+            {tab === "check" && (
+              <p className={cn("mt-4 max-w-[640px] text-fg-muted", TYPE.small)}>
+                These import too. To leave someone out, delete their row from
+                the file and choose it again.
+              </p>
+            )}
             {/* Phones: rows in a box, so a warning is never squeezed into a column. */}
             <ul
               aria-label="People in the file"

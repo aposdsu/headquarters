@@ -20,9 +20,14 @@ const addressOf = (path: string, step: number) =>
  * `hasStep` says whether a step after the first has anything to show. The
  * browser still remembers the addresses of steps whose file is gone, after a
  * reload or once the file is used, so Back or Forward to one of those lands on
- * the nearest earlier step that has something.
+ * the nearest earlier step that has something. `onBack` runs when either
+ * button is used.
  */
-export function useSteps(path: string, hasStep: (step: number) => boolean) {
+export function useSteps(
+  path: string,
+  hasStep: (step: number) => boolean,
+  onBack?: () => void,
+) {
   const [step, setStep] = useState(1);
   // The step comes from the address, not the history entry's own data:
   // Next's router rewrites that data whenever it finishes a navigation, so
@@ -35,6 +40,7 @@ export function useSteps(path: string, hasStep: (step: number) => boolean) {
       window.history.replaceState(null, "", addressOf(path, next));
     }
     setStep(next);
+    onBack?.();
   });
   useEffect(() => {
     // A reload on a later step lands on step 1: the file is gone.
