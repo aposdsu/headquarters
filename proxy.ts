@@ -43,6 +43,17 @@ async function route(request: NextRequest): Promise<Response> {
     return response;
   }
 
+  // An action checks who's signed in itself and answers "not-signed-in", which
+  // the page needs to ask the member to sign in again. Sent to sign in here,
+  // its answer would be lost, and what they typed with it.
+  if (
+    request.method === "POST" &&
+    request.headers.has("next-action") &&
+    !getSessionCookie(request)
+  ) {
+    return NextResponse.next({ request: { headers: withPath(request) } });
+  }
+
   // Signed-in pages send a visitor with no session cookie to sign in (`/`),
   // remembering the page. Only the cookie is checked here, never the
   // database; the page itself checks the session.

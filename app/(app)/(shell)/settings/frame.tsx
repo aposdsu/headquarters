@@ -27,6 +27,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { SettingsGroup } from "./groups";
+import { PushSummary } from "./notifications/push-device";
 
 // On phones `/settings` lists the groups and each group is its own page; on
 // tablet and desktop the page is "Settings" with the sub-navigation beside
@@ -59,7 +60,7 @@ const GROUP_ICONS = {
  */
 export type FrameGroup = Pick<
   SettingsGroup,
-  "label" | "href" | "summary" | "tone"
+  "label" | "href" | "summary" | "tone" | "pushEndpoints"
 > & {
   slug: string;
   section?: SettingsGroup["section"];
@@ -239,7 +240,11 @@ export function SettingsList({
                               : "text-fg-muted",
                         )}
                       >
-                        {g.summary}
+                        {g.pushEndpoints ? (
+                          <PushSummary endpoints={g.pushEndpoints} />
+                        ) : (
+                          g.summary
+                        )}
                       </span>
                     </span>
                     <ChevronRight
