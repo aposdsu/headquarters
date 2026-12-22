@@ -120,7 +120,9 @@ async function loadItems(
       description: storeItems.description,
       hidden: storeItems.hidden,
       photoFileId: storeItems.photoFileId,
-      hasOrders: sql<boolean>`exists (select 1 from ${storeOrders} where ${storeOrders.itemId} = ${storeItems.id})`,
+      // `eq` keeps the table names, which Drizzle drops from a bare column when
+      // a query has one table; without them this compares the wrong ids.
+      hasOrders: sql<boolean>`exists (select 1 from ${storeOrders} where ${eq(storeOrders.itemId, storeItems.id)})`,
     })
     .from(storeItems)
     .where(where)
