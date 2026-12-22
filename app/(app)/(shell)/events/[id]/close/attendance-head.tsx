@@ -1,5 +1,13 @@
 import { TYPE } from "@/components/ui/type";
 
+/** Around the list: its width, not the window's, decides rows or table. */
+export const ATTENDANCE_BOX =
+  "@container relative overflow-hidden rounded-md border border-border-default bg-canvas";
+// The table needs about 770px, which a small desktop window with the sidebar
+// open doesn't leave it.
+export const ROWS_ONLY = "lg:@min-[780px]:hidden";
+export const TABLE_ONLY = "hidden w-full lg:@min-[780px]:table";
+
 /** The desktop attendance table's column headers, loading or loaded. */
 export function AttendanceHead() {
   return (

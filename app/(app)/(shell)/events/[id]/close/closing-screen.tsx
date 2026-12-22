@@ -39,7 +39,12 @@ import type {
 } from "@/server/closing";
 import { Page } from "../../../../_shell/page-frame";
 import { approve, close, decide } from "./actions";
-import { AttendanceHead } from "./attendance-head";
+import {
+  ATTENDANCE_BOX,
+  AttendanceHead,
+  ROWS_ONLY,
+  TABLE_ONLY,
+} from "./attendance-head";
 import { ReopenEvent } from "./reopen-event";
 
 // The Close event page: one list of everyone signed up or checked in, each
@@ -641,7 +646,7 @@ function Attendance({
   );
 
   return (
-    <section className="overflow-hidden rounded-md border border-border-default bg-canvas">
+    <section className={ATTENDANCE_BOX}>
       <div className="flex min-h-12 flex-wrap items-center gap-x-2 gap-y-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
         <h2 className={TYPE.sectionTitle}>Attendance</h2>
         <Counter>{rows.length}</Counter>
@@ -662,7 +667,7 @@ function Attendance({
         </p>
       ) : (
         <>
-          <ul className="lg:hidden">
+          <ul className={ROWS_ONLY}>
             {editable && anyCheckedIn && (
               <li className="px-4 py-3 md:hidden">
                 {approveAll("w-full", "control")}
@@ -696,7 +701,7 @@ function Attendance({
               </li>
             ))}
           </ul>
-          <table className="hidden w-full lg:table">
+          <table className={TABLE_ONLY}>
             <AttendanceHead />
             <tbody>
               {rows.map((row) => (

@@ -1,7 +1,12 @@
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { Page } from "../../../../_shell/page-frame";
-import { AttendanceHead } from "./attendance-head";
+import {
+  ATTENDANCE_BOX,
+  AttendanceHead,
+  ROWS_ONLY,
+  TABLE_ONLY,
+} from "./attendance-head";
 
 const PULSE =
   "animate-pulse bg-canvas-subtle motion-reduce:animate-none dark:bg-control-hover";
@@ -24,17 +29,11 @@ export default function CloseEventLoading() {
         </span>
       }
     >
-      <section
-        aria-busy
-        className={cn(
-          "overflow-hidden rounded-md border border-border-default bg-canvas",
-          AFTER_300MS,
-        )}
-      >
+      <section aria-busy className={cn(ATTENDANCE_BOX, AFTER_300MS)}>
         <div className="flex min-h-12 items-center border-b border-border-default bg-canvas-subtle px-4 py-3">
           <h2 className={TYPE.sectionTitle}>Attendance</h2>
         </div>
-        <ul aria-hidden className="lg:hidden">
+        <ul aria-hidden className={ROWS_ONLY}>
           {[0, 1, 2].map((i) => (
             <li
               key={i}
@@ -50,13 +49,13 @@ export default function CloseEventLoading() {
               <div
                 className={cn(
                   PULSE,
-                  "h-10 w-full rounded-md md:w-[300px] md:shrink-0",
+                  "h-10 w-full rounded-md md:w-[300px] md:shrink-0 lg:h-8",
                 )}
               />
             </li>
           ))}
         </ul>
-        <table className="hidden w-full lg:table">
+        <table className={TABLE_ONLY}>
           <AttendanceHead />
           <tbody aria-hidden>
             {[0, 1, 2, 3, 4].map((i) => (
