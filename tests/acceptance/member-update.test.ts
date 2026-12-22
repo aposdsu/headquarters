@@ -18,14 +18,18 @@
 //       signsInWith? }] }], skipped: [{ row, name, label, reason }],
 //       leftOut: [{ column, reason }], unchanged }. Saves nothing.
 //     updateMembers(db, actor, { id, columns, rows }) -> { updated,
-//       invitations, links }; action "members.update-from-list", one audit
-//       entry, none when nothing changes.
+//       invitations, links, invitationsOn }; action "members.update-from-list",
+//       one audit entry, none when nothing changes. invitationsOn is
+//       "2027-01-01" on every run on the production site before that day in
+//       the chapter's time zone, even one that makes no invitations, and null
+//       otherwise; the invitations it makes then are held until that day.
 //
 // Every person below is made up.
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import Papa from "papaparse";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createFakeGoogle } from "./fake-google.ts";
 
 async function load(specifier: string): Promise<any> {
   const target = specifier.startsWith("@root/")
@@ -48,16 +52,22 @@ let saved: Record<string, string | undefined> = {};
 beforeEach(() => {
   saved = {
     APP_SWITCHES: process.env.APP_SWITCHES,
+    VERCEL_ENV: process.env.VERCEL_ENV,
+    GOOGLE_TOKEN_ENCRYPTION_KEY: process.env.GOOGLE_TOKEN_ENCRYPTION_KEY,
+    GOOGLE_INTERNAL_CLIENT_ID: process.env.GOOGLE_INTERNAL_CLIENT_ID,
+    GOOGLE_INTERNAL_CLIENT_SECRET: process.env.GOOGLE_INTERNAL_CLIENT_SECRET,
     BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
     BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
   };
   delete process.env.APP_SWITCHES;
+  delete process.env.VERCEL_ENV;
   process.env.BETTER_AUTH_SECRET = "test-secret-0123456789-abcdefghijklmnop";
   process.env.BETTER_AUTH_URL = "https://hq.example.test";
 });
 
 const open: { close: () => Promise<void> }[] = [];
 afterEach(async () => {
+  vi.unstubAllGlobals();
   for (const [k, v] of Object.entries(saved)) {
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;
@@ -447,6 +457,7 @@ describe("importing the member list back", () => {
         updated: 0,
         invitations: 0,
         links: 0,
+        invitationsOn: null,
       });
       expect(await w.snapshot()).toEqual(before);
     },
@@ -553,6 +564,7 @@ describe("importing the member list back", () => {
         updated: 2,
         invitations: 0,
         links: 0,
+        invitationsOn: null,
       });
       expect(await w.record(ana)).toMatchObject({
         email: "ana.new@example.test",
@@ -592,6 +604,7 @@ describe("importing the member list back", () => {
         updated: 1,
         invitations: 0,
         links: 1,
+        invitationsOn: null,
       });
       expect((await w.record(jo)).email).toBe(jo.email);
       const links = (await w.rowsOf("outbox")).filter(
@@ -607,6 +620,7 @@ describe("importing the member list back", () => {
         updated: 0,
         invitations: 0,
         links: 0,
+        invitationsOn: null,
       });
       expect(await w.snapshot()).toEqual(before);
     },
@@ -932,6 +946,7 @@ describe("importing the member list back", () => {
         updated: 4,
         invitations: 3,
         links: 0,
+        invitationsOn: null,
       });
       for (const m of [never, waiting, invited]) {
         expect(await w.invitationsOf(m)).toHaveLength(1);
@@ -984,6 +999,7 @@ describe("importing the member list back", () => {
         updated: 0,
         invitations: 0,
         links: 0,
+        invitationsOn: null,
       });
       expect(await w.snapshot()).toEqual(after);
     },
@@ -1018,6 +1034,134 @@ describe("importing the member list back", () => {
         expect(result).toEqual({ ok: false, error: "not-found" });
       }
       expect(await w.snapshot()).toEqual(before);
+    },
+    BIG,
+  );
+});
+
+/** Connects a made-up sending account, and lists who Gmail is asked to email. */
+async function mailbox(w: Awaited<ReturnType<typeof world>>) {
+  process.env.GOOGLE_TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString(
+    "base64",
+  );
+  process.env.GOOGLE_INTERNAL_CLIENT_ID = "internal-client-id";
+  process.env.GOOGLE_INTERNAL_CLIENT_SECRET = "internal-client-secret";
+  const tokens = await load("@root/server/google/tokens.ts");
+  const settings = await load("@root/server/actions/chapter-settings.ts");
+  const outbox = await load("@root/server/jobs/outbox.ts");
+  const { handlers } = await load("@root/server/jobs/handlers.ts");
+  const admin = await w.member({ first: "Ad", last: "Min" });
+  await w.db.insert(w.s.admins).values({ memberId: admin.id });
+  const changed = await settings.changeChapterSettings(
+    w.db,
+    { memberId: admin.id },
+    { sendingEmail: "notifications@example.test" },
+  );
+  expect(changed.ok, JSON.stringify(changed)).toBe(true);
+  // Saved straight to the table: changing it through the action also queues
+  // other work that these tests have no queue service to deliver.
+  await w.db
+    .insert(w.s.chapterSettings)
+    .values({ name: "timeZone", value: "America/Los_Angeles" });
+  await tokens.saveGoogleConnection(
+    w.db,
+    {
+      account: "sending",
+      email: "notifications@example.test",
+      refreshToken: "1//0g-refresh-token",
+      scopes: ["https://www.googleapis.com/auth/gmail.send"],
+    },
+    process.env,
+  );
+  const send = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
+  const google = createFakeGoogle();
+  google.respond(send, { status: 200, json: { id: "m-1", threadId: "t-1" } });
+  vi.stubGlobal("fetch", google.fetch);
+  const sentTo = () =>
+    google.calls
+      .filter((c: any) => c.url === send)
+      .map((c: any) => {
+        const raw = Buffer.from(JSON.parse(c.body).raw, "base64url");
+        const to = /^To: (.*)$/m.exec(raw.toString("utf8"))?.[1] ?? "";
+        return /[^\s<>"]+@[^\s<>"]+/.exec(to)?.[0];
+      })
+      .sort();
+  return { sentTo, deliver: () => outbox.processOutbox(w.db, handlers) };
+}
+
+describe("Holding the update's invitations until launch", () => {
+  it(
+    "Confirm a production update in December holds every invitation it makes or renews until January 1, and then emails each person once",
+    async () => {
+      const w = await world();
+      const mail = await mailbox(w);
+      const december = new Date("2026-12-22T20:00:00Z");
+      const launch = new Date("2027-01-01T08:00:00Z");
+      const clock = await load("@root/server/clock.ts");
+      const nia = await w.member({ first: "Nia", last: "Park", email: null });
+      const ivy = await w.member({
+        first: "Ivy",
+        last: "Stone",
+        invited: true,
+      });
+      const noa = await w.member({ first: "Noa", last: "Reed" });
+      // Ivy's first invitation went out before this update.
+      await w.db
+        .update(w.s.invitations)
+        .set({ sentAt: december, expiresAt: launch })
+        .where(eq(w.s.invitations.memberId, ivy.id));
+      // December falls between terms, when a term's roles give no permissions.
+      await w.db.insert(w.s.admins).values({ memberId: w.lister.memberId });
+      // Production: only the switch table decides, and the update's are on.
+      process.env.VERCEL_ENV = "production";
+      clock.pinClock(december);
+
+      const headings = ["HQ ID", "Email", "Phone"];
+      // Nobody to invite, but the officer is still told the day.
+      const phoneOnly = w.file(headings, {
+        "HQ ID": await w.hqId(noa),
+        Email: noa.email!,
+        Phone: "(619) 555-0155",
+      });
+      expect(await w.apply(w.lister, phoneOnly)).toMatchObject({
+        updated: 1,
+        invitations: 0,
+        invitationsOn: "2027-01-01",
+      });
+
+      const input = w.file(
+        headings,
+        { "HQ ID": await w.hqId(nia), Email: "nia@example.test" },
+        { "HQ ID": await w.hqId(ivy), Email: "ivy.new@example.test" },
+      );
+      expect(await w.apply(w.lister, input)).toEqual({
+        updated: 2,
+        invitations: 2,
+        links: 0,
+        invitationsOn: "2027-01-01",
+      });
+      for (const m of [nia, ivy]) {
+        expect(await w.invitationsOf(m)).toMatchObject([
+          { sent_at: launch, expires_at: new Date("2027-01-08T08:00:00Z") },
+        ]);
+      }
+
+      clock.pinClock(new Date(launch.getTime() - 1000));
+      expect(await mail.deliver()).toMatchObject({ failed: 0 });
+      expect(mail.sentTo()).toEqual([]);
+      for (const m of [nia, ivy]) {
+        expect(await w.inviteMailFor(m)).toMatchObject([
+          { done_at: null, attempts: 0 },
+        ]);
+      }
+
+      clock.pinClock(launch);
+      expect(await mail.deliver()).toMatchObject({ failed: 0 });
+      await mail.deliver();
+      expect(mail.sentTo()).toEqual([
+        "ivy.new@example.test",
+        "nia@example.test",
+      ]);
     },
     BIG,
   );
