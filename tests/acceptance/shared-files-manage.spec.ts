@@ -72,7 +72,7 @@ async function officerIn(context: Parameters<typeof signIn>[0], mark: string) {
 
 // ---- who gets the "…" ---------------------------------------------------------------
 
-test("Confirm each file's row and tile on Manage shared files has a More for <name> button whose menu holds Rename… and Remove…, and Shared files has none, for an officer or anyone else", async ({
+test("Confirm each file's row and tile on Manage shared files has a More for <name> button whose menu holds Move to…, Rename… and Remove…, and Shared files has none, for an officer or anyone else", async ({
   context,
   page,
 }, testInfo) => {
@@ -86,6 +86,7 @@ test("Confirm each file's row and tile on Manage shared files has a More for <na
 
   const menu = await openRowMenu(page, doc.name);
   expect(await itemNames(menu)).toEqual([
+    `Move to${ELLIPSIS}`,
     `Rename${ELLIPSIS}`,
     `Remove${ELLIPSIS}`,
   ]);
@@ -424,6 +425,7 @@ test("Confirm on Manage shared files a file that no longer opens says why and wh
   const driveMenu = await openRowMenu(page, drive.name);
   expect(await itemNames(driveMenu)).toEqual([
     "Open in Google Drive",
+    `Move to${ELLIPSIS}`,
     `Rename${ELLIPSIS}`,
     `Remove${ELLIPSIS}`,
   ]);

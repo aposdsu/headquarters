@@ -3,8 +3,12 @@
 import { refresh } from "next/cache";
 import {
   addSharedFile,
+  createSharedFolder,
+  moveSharedItem,
   removeSharedFile,
+  removeSharedFolder,
   renameSharedFile,
+  renameSharedFolder,
   turnOnLinkSharing,
 } from "@/server/actions/shared-files";
 import { savePreference } from "@/server/actions/preferences";
@@ -50,6 +54,42 @@ export async function removeFile(input: unknown) {
     await getRequestActor(),
     input,
   );
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function createFolder(input: unknown) {
+  const result = await createSharedFolder(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function renameFolder(input: unknown) {
+  const result = await renameSharedFolder(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function removeFolder(input: unknown) {
+  const result = await removeSharedFolder(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function moveItem(input: unknown) {
+  const result = await moveSharedItem(getDb(), await getRequestActor(), input);
   if (result.ok) refresh();
   return result;
 }

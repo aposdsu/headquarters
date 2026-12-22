@@ -99,7 +99,11 @@ export function PageFrame({
 }) {
   const back = parent && (
     <span className="hidden items-center gap-2 text-xs leading-[18px] lg:flex">
-      <Link href={parent.href} className="flex items-center text-link">
+      <Link
+        href={parent.href}
+        data-way-back=""
+        className="flex items-center rounded-sm text-link data-[drop-over]:bg-accent-muted data-[drop-over]:outline data-[drop-over]:outline-accent-emphasis"
+      >
         <ChevronLeft aria-hidden className="size-4" />
         {parent.label}
       </Link>
