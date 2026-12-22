@@ -66,6 +66,24 @@ async function openFilter(page: Page) {
   await click(page.getByRole("button", { name: /^Filter/ }));
 }
 
+/** Presses Save changes on a saved report and waits until it has saved. */
+async function saveChanges(page: Page, path: string) {
+  // A save reads the page again from the server; wait for that answer too.
+  const refreshed = page.waitForResponse((response) => {
+    const request = response.request();
+    const headers = request.headers();
+    return (
+      new URL(response.url()).pathname === path &&
+      request.method() === "GET" &&
+      headers["rsc"] === "1" &&
+      !headers["next-router-prefetch"]
+    );
+  });
+  await click(button(page, "Save changes"));
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await (await refreshed).finished();
+}
+
 async function reportWhere(by: { name: string } | { id: string }) {
   const [report] = await getDb()
     .select()
@@ -353,20 +371,7 @@ test("Confirm a filter changed back after a save, then refused Save changes, is 
   await page.goto(path);
   await expect(rows(page, `Old${t}`)).toHaveCount(1);
   await changeFilter(`New${t}`);
-  // A save reads the page again from the server; wait for that answer too.
-  const refreshed = page.waitForResponse((response) => {
-    const request = response.request();
-    const headers = request.headers();
-    return (
-      new URL(response.url()).pathname === path &&
-      request.method() === "GET" &&
-      headers["rsc"] === "1" &&
-      !headers["next-router-prefetch"]
-    );
-  });
-  await click(button(page, "Save changes"));
-  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
-  await (await refreshed).finished();
+  await saveChanges(page, path);
   expect(await search()).toEqual([`New${t}`]);
   await changeFilter(`Old${t}`);
 
@@ -384,6 +389,44 @@ test("Confirm a filter changed back after a save, then refused Save changes, is 
 
   await click(button(page, "Save changes"));
   await expect.poll(search).toEqual([`Old${t}`]);
+});
+
+test("Confirm a filter added and saved, then changed by another officer, shows the officer's version after signing in from a refused download", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeMember("view-reports", "download-csvs");
+  await makeRow({ lastName: `Aa${t}` });
+  await makeRow({ lastName: `Bb${t}` });
+  const id = await savedReport(officer, { name: `Theirs ${t}`, search: t });
+  const path = `/reports/${id}`;
+
+  await startSession(context, officer);
+  await page.goto(path);
+  await expect(rows(page, t)).toHaveCount(2);
+  await addFilter(page, "Name", `Aa${t}`);
+  await expect(rows(page, t)).toHaveCount(1);
+  await saveChanges(page, path);
+  await getDb()
+    .update(savedReports)
+    .set({
+      filters: {
+        rows: [{ column: "name", condition: "contains", value: `Bb${t}` }],
+      },
+    })
+    .where(eq(savedReports.id, id));
+
+  await ENDED_ON_SERVER.end(context, officer);
+  await click(button(page, "Download CSV"));
+  await expectSignedOut(page, DOWNLOAD_REFUSED_TEXT);
+  await goToSignIn(page);
+  await fillSignIn(page, officer);
+  await expect(page).toHaveURL((url) => url.pathname === path);
+  await expect(filterChip(page, `Bb${t}`)).toBeVisible();
+  await expect(filterChip(page, `Aa${t}`)).toHaveCount(0);
+  await expect(rows(page, `Bb${t}`)).toHaveCount(1);
+  await expect(rows(page, `Aa${t}`)).toHaveCount(0);
 });
 
 test("Confirm a different member who signs in on the same tab gets the report builder without the first member's filter, and the kept copy is gone", async ({

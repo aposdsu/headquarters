@@ -121,3 +121,46 @@ test("Confirm a graduation order with a type moved down, one removed and one add
     graduatingTypeId: grad.id,
   });
 });
+
+test("Confirm a type added to the graduation order, saved, then removed is still removed after signing in, and Save changes stores the order without it", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const pledge = await makeAccountType(`Pledge${t}`);
+  const brother = await makeAccountType(`Brother${t}`);
+  const grad = await makeAccountType(`Grad${t}`);
+  const start = {
+    accountTypeIds: [pledge.id, brother.id],
+    graduatingTypeId: brother.id,
+  };
+  await setOrder(start);
+  const member = await makeMember("change-chapter-settings");
+  const without = [pledge.name, brother.name];
+  const save = page.getByRole("button", { name: "Save changes" });
+
+  await startSession(context, member);
+  await page.goto("/settings/chapter/account-types");
+  await expect.poll(() => listed(page)).toEqual(without);
+  await click(page.getByRole("button", { name: "Add an account type" }));
+  await click(page.getByRole("menuitem", { name: grad.name }));
+  await click(save);
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect.poll(savedOrder).toEqual({
+    accountTypeIds: [pledge.id, brother.id, grad.id],
+    graduatingTypeId: grad.id,
+  });
+  await click(
+    page.getByRole("button", {
+      name: `Remove ${grad.name} from the graduation order`,
+    }),
+  );
+  await expect.poll(() => listed(page)).toEqual(without);
+  await ENDED_ON_SERVER.end(context, member);
+
+  await saveRefusedThenSignIn(page, member, save);
+  await expect.poll(() => listed(page)).toEqual(without);
+
+  await click(save);
+  await expect.poll(savedOrder).toEqual(start);
+});
