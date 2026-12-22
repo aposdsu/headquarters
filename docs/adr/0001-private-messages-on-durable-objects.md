@@ -10,7 +10,9 @@ Members will be able to send each other private messages inside HQ, much like Li
 
 Messages are kept in Cloudflare, separate from HQ's main database, so the main database's 1 GB free limit and its limited awake hours stay for chapter records. HQ still decides who may message whom.
 
-Any two members can message each other, and members can make groups, as big as the whole chapter unless the system admin sets a lower limit. Groups of more than 20 people work a little more simply, with no "Seen" or "Typing…", because telling everyone everything would use up the free allowance. Only the people in a conversation can read it. If someone reports a message, that message and up to 10 before it go to the executive board and the admins. Messages are deleted after 12 months, and a deleted account's messages are deleted straight away.
+Any two members can message each other, and members can make groups, as big as the whole chapter unless the system admin sets a lower limit. Groups of more than 20 people work a little more simply, with no "Seen" or "Typing…", because telling everyone everything would use up the free allowance. Messages can hold any emoji, photos and files (up to 10 MB each), and a link shows a card with the page's title and picture. Members can react with any emoji, reply to one message, mention someone in a group, search inside a conversation and pin one message at its top.
+
+Only the people in a conversation can read it. If someone reports a message, that message and up to 10 before it go to the executive board and the admins. Messages are deleted after 12 months, and a deleted account's messages are deleted straight away. Their photos and files go with them.
 
 ## Context
 
@@ -18,6 +20,7 @@ Any two members can message each other, and members can make groups, as big as t
 - HQ runs on Vercel Hobby. Its functions stop after at most 300 seconds, so they can't hold a connection open all day.
 - HQ's database is Neon Free: 1 GB, and about 13 awake hours a day (0004). Every message touching it would use up both. 0004 also rules out browsers calling HQ on a timer and outside services waking the database.
 - About 150 members. Most will message one to one or in small groups.
+- HQ already keeps files in Cloudflare R2, which is free up to 10 GB for the whole account, then billed (about 2 cents a GB a month). HQ's own route for files checks the database each time.
 - The screens add what the first version of this record didn't count: a Messages bar on every desktop page, so nearly every open tab holds a connection; "Seen"; "Typing…"; reactions; and editing for 5 minutes.
 
 Cloudflare's free plan, checked 2026-12-21:
@@ -37,6 +40,7 @@ Cloudflare's free plan, checked 2026-12-21:
 - **One Worker, `app-messages`,** in `workers/messages/`, in TypeScript. It's a package of its own, which Vercel's install leaves out, so HQ's own builds don't grow. What passes between browser, HQ and Worker is one set of zod schemas both sides import: `lib/messages/protocol.ts`.
 - **One Durable Object per conversation** (`Conversation`): who's in it, its name, its messages, reactions, how far each person has read, and which people have it on screen (their `Inbox` says when that starts and stops). One object handles one request at a time, so messages have one order.
 - **One Durable Object per member** (`Inbox`): their list of conversations with the last message and unread count of each, what they muted, their push devices, and their open connections.
+- **One small object for the whole service** (`Space`), which knows how much space photos and files take up and the limit. The files are in R2; see "Photos and files".
 - **One connection per tab,** from the browser to that member's own `Inbox`, using the WebSocket Hibernation API. Everything the member does in Messages goes over it, and the `Inbox` calls the `Conversation`. The browser never talks to a `Conversation`. (The first version of this record said both; this is the one to build.)
 - The Worker keeps member ids and each member's display name (for push text). It has no email addresses, phone numbers or roles. The browser gets everyone's names, photos and positions from HQ once per tab (`GET /api/messages/people`, kept for an hour), so a list of conversations never queries the database.
 
@@ -64,18 +68,21 @@ What each part costs is its share of the free plan's daily requests on a busy da
 | Reactions, editing for 5 minutes, deleting | About 1% |
 | The small window on computers | About 1%, for the extra connections |
 | Push, and an optional email each morning | Under 1%, and at most one email a day for each member who turned it on |
+| Photos and files | Under 1%, and about 3 GB of R2 a year |
+| Link previews, any emoji, replies, mentions, search in a conversation, one pinned message | About 2% together |
 
 | Later, if members ask | Why not now |
 |---|---|
-| Replying to one message | More to design and test. Nothing in this plan stops it |
-| Photos and files | Need storage in R2, checks on what's uploaded, and a way to report a picture |
-| Link previews | Loading one tells the site that a member shared it |
-| Searching inside messages | Reads every conversation's messages, which uses the daily allowance |
+| Voice notes and video | Much bigger files, and something to play them |
+| GIF search | Needs another service, which would see what members search for |
+| Polls | HQ's forms and events cover most of it |
+| Searching every conversation at once | Has to wake and read each conversation, which uses the daily allowance |
 | Archiving, and marking as unread | Small, and the list is short at 150 members |
 
 | Left out | Why |
 |---|---|
-| Calls and voice notes | A different kind of service |
+| Calls | A different kind of service |
+| Mentioning everyone | In a chapter-wide group it would be a push to 150 people each time. Announcements do that |
 | Forwarding | Makes a private message easy to spread |
 | Showing who's online | Members didn't ask to be watched. "Typing…" is the only sign |
 | Channels | Not part of private messages |
@@ -144,11 +151,47 @@ There's no Cloudflare limit on a group's size. What matters is the daily allowan
 
 ### Reactions, editing, deleting, Seen and typing
 
-- **Reactions:** one per person per message, from six fixed ones.
+- **Reactions:** one per person per message, any emoji. The `Conversation` accepts exactly one emoji (`^\p{RGI_Emoji}$` with the `v` flag), so a reaction can't carry text.
 - **Editing:** the `Conversation` allows it for 5 minutes by its own clock. It keeps earlier wording for reports only.
 - **Deleting:** at any time. The text goes from every list and screen at once. The `Conversation` keeps it for 14 days for reports only, then erases it. Without this, someone could threaten a person and delete it before it could be reported.
 - **Seen:** the `Conversation` keeps how far each person has read. When someone reads, it tells only the people whose own last message was just read, if they have the conversation on screen, because Seen shows only under your own last message. A tab reports reading at most once every 3 seconds. One preference turns off Seen and typing, both ways, and it's the `Conversation` that leaves them out, not the browser.
 - **Typing:** never stored. Sent at most every 8 seconds, only to people who have the conversation open, and forgotten after 12.
+
+### Photos and files
+
+They're in a private R2 bucket of their own, `hq-messages` (`hq-messages-dev` for previews), which only the Worker can reach. HQ's own bucket needs a `stored_files` row for every object, which would wake the database for every photo, and the system admin's Stored files page can open what's in it. So this bucket is an exception to that rule, as backups are: the `Conversation` keeps the record.
+
+1. **Asking.** The browser makes photos smaller first, as HQ does everywhere, which also removes their location. It sends `attach` with an id, name, type and size. The `Inbox` checks that the member may send and is under 30 a day. The `Conversation` checks they're in it and that it takes messages, then asks `Space` for room. `Space` is one small object for the whole service that knows the total kept and the limit.
+2. **Uploading.** The answer is a signed address for that one file, good for 10 minutes. The browser sends the file to the Worker, which checks the signature and that the size is exact, reads the first bytes to check they fit the type, and passes the rest straight to R2 without holding it in memory. An address can't replace a file that's already there.
+3. **Sending.** `send` names the files. The `Conversation` checks that they're this sender's, not used yet, and really in R2.
+4. **Looking.** Each message arrives with signed addresses for its files. They work for 12 to 24 hours, ending at fixed times so the browser's cache is used. Looking involves neither HQ nor an object. An address is like the picture itself: someone who copies one can pass it on, as they could a screenshot. Browsers ask for new ones when theirs run out.
+
+- **What's allowed:** photos as WebP or JPEG, 5 MB after they're made smaller; PDF, `.docx`, `.xlsx` and `.pptx` up to 10 MB; 10 in a message. Older Office files and the kinds that hold macros are refused, and so are SVG, HTML and video. Everything except photos is sent as a download, with `nosniff`. Files aren't checked for viruses, and the screens say so.
+- **The space limit** is a system setting, 5 GB to start. When it's used up, `attach` is refused and text goes on. HQ sends the limit to `Space`, and once a day asks for the real total, which the Worker gets by listing the bucket. That corrects `Space`, and is added to HQ's own file storage meter, because both share the 10 GB.
+- **Deleting a message** moves its files at once to a place no address points to, for the same 14 days, then erases them. Files also go with their message at 12 months and with a deleted account. An upload that was never sent goes after a day. The `Conversation` removes the file from R2 first and its record second, so a failure is tried again.
+- **Reports:** the files in the reported message and the 10 before it are copied for the report, from the `Conversation`'s alarm, 20 at a time. None of them is erased until it's copied. HQ asks the Worker for addresses when someone opens the report, and has the copies deleted with it.
+- **Strays:** when the daily check reaches a conversation, the `Conversation` lists its files in R2 and deletes any older than a day with no record. The daily total also lists the reports that have copies, and HQ deletes those of reports it doesn't have.
+- **R2 can't go back in time.** A conversation restored to an earlier moment says "This photo is no longer available." where a file has gone since.
+
+### Link previews
+
+After it has answered the sender, the `Conversation` reads the first web address in the message, saves the page's title, site, description and a copy of its picture (in the bucket above, and counted there), and sends the card to people with the conversation on screen, like a reaction. If it can't, there's no card and nobody is told. It isn't tried again.
+
+- **Privacy:** the site sees one visit from Cloudflare, with nothing that names HQ, the member or the conversation. Nobody's browser loads anything from it.
+- **Safety:** the same rules as HQ's own reader (`server/links/`): `http` and `https` on their usual ports, no addresses given as numbers, none of HQ's or the Worker's own, 3 redirects with each one checked, 5 seconds, the first 1 MB of the page, and a picture of up to 2 MB that is really a JPEG, PNG or WebP. A Worker can't reach a private network. The page is read with `HTMLRewriter`, which is part of Workers, so there's no package.
+- HQ's reader isn't used, because it would mean a call to HQ and its database for each link.
+
+### Emoji
+
+The picker on computers, and for reactions, is `frimousse`: 0 dependencies, MIT, no styles of its own. It normally loads its list of emoji from another company's address, so HQ serves its own copy of the two English files (from `emojibase-data`, MIT, copied and not installed). They load only when the picker opens. Phones use their own keyboard for writing.
+
+### Replies, mentions, search and the pinned message
+
+- **Replies:** a message keeps the number of the one it answers, never a copy of its words, so deleting the original empties every quote. What the quote says is worked out for each person: someone added later gets "An earlier message", not words from before they were in the group. The `Inbox` hides a quote from someone the member blocked.
+- **Mentions,** in groups: `send` lists the members named and where. The `Conversation` keeps only people in the group, 10 at most. A mention gets past the two waits other messages have: the 5 minutes between pushes, and the 3 hours between `tell`s in a large group. Muting and blocking still stop it. In a large group that means one extra `tell` for each person named, and it counts towards the sender's limit.
+- **Search:** the `Conversation` looks through its own messages and file names, the newest 20,000 of them, for the words typed. No index: rows read are the one allowance with lots of room (5 million a day), and an index would write more rows for every message. It answers with the newest 50, never deleted messages or ones from before the member was added, and says how many rows it read. A member can read 300,000 a day this way, 6% of the allowance, so one person can't use it up.
+- **Going to a message** (from a quote, a result or the pinned message) loads 25 messages on each side of it, then more in either direction.
+- **Pinned message:** one number in the `Conversation`'s state. Anyone in the conversation can change it; in a group of more than 20, only the person who can remove people, whom HQ already names in the state it sends. It isn't sent to someone added after it was written.
 
 ### Notifications
 
@@ -165,10 +208,11 @@ HQ's `sendNotification` isn't used for each message: it writes to the database, 
 
 1. The browser calls an HQ action with the conversation, the message, a reason and a note.
 2. HQ asks the Worker for the message and up to 10 before it. The `Conversation` answers only if the reporter is in it, and only with messages the reporter could see.
-3. HQ saves the copy, with earlier wording of edited messages, and notifies the executive board and admins, except the person reported. If the Worker can't be reached, nothing is saved and the reporter is told to try again.
+3. HQ saves the copy, with earlier wording of edited messages and the names of any photos and files (see "Photos and files" for the files themselves), and notifies the executive board and admins, except the person reported. If the Worker can't be reached, nothing is saved and the reporter is told to try again.
 
 - Only the executive board and admins open reports, never one about themselves, and the audit log records each opening. Those entries name nobody in the report and link to nothing, and the person it's about doesn't see them, in the log or its download.
-- They can **turn off sending** for a member: that member can read but not write, react, edit or start conversations.
+- A photo in a report stays hidden until the person reading chooses to see it.
+- They can **turn off sending** for a member: that member can read but not write, attach, react, edit, pin or start conversations.
 - Reports are deleted 12 months after they're made. They're the one copy that outlives a deleted account or message.
 
 ### What HQ records about messaging
@@ -180,7 +224,7 @@ Message text is never logged, by HQ or the Worker, and session recordings mask e
 ### Deleting after 12 months, and deleted accounts
 
 - Each `Conversation` has one alarm, set for the earliest thing it has to do: a message turning 12 months old, a deleted message turning 14 days old, or a delivery to retry. An empty conversation tells its Inboxes to drop it.
-- **A deleted account:** an outbox job tells each conversation they were ever in to erase their messages, reactions and earlier wording, then erases their `Inbox`. It retries until every one has answered. In HQ their rows say "Former member".
+- **A deleted account:** an outbox job tells each conversation they were ever in to erase their messages, files, reactions and earlier wording, then erases their `Inbox`. It retries until every one has answered. In HQ their rows say "Former member".
 - **A daily check** in the 6:00 am sweep covers a seventh of conversations a day: it compares versions, sends HQ's state again where they differ, and deletes conversations that have been empty for 12 months from both sides. It also sends every member's push devices and choices again, so a missed change lasts a day at most.
 
 ### Limits against abuse and mistakes
@@ -188,7 +232,12 @@ Message text is never logged, by HQ or the Worker, and session recordings mask e
 | Limit | Value | Kept by |
 |---|---|---|
 | Messages a member can send | 30 a minute, 500 a day | `Inbox` |
-| Reactions, edits and deletions | 30 a minute, 500 a day | `Inbox` |
+| Reactions, edits, deletions and pins | 30 a minute, 500 a day | `Inbox` |
+| Photos and files | 10 in a message, 30 a day, 10 MB each | `Inbox`, `Conversation` |
+| Space for all photos and files | the system setting, 5 GB to start | `Space` |
+| Link previews | 100 a day | `Inbox` |
+| Mentions | 10 in a message | `Conversation` |
+| Searching | 200 searches or 300,000 rows read a day, whichever comes first | `Inbox`; the `Conversation` answers with how many it read |
 | People reached by anything a member does (messages, changes, Seen, typing), added up | past 2,500 a day typing and Seen stop; everything stops at 5,000 a day (250 messages in a group of 20, or 33 in a group of 150 with everyone looking) | `Inbox`; the `Conversation` answers with how many it reached |
 | What one conversation uses, over everyone in it | a quarter of the day's requests or of its rows written, 25,000 of either, whichever comes first. That's about 380 messages in a group of 20 (65 rows each), about 160 in a group of 150 with everyone looking, and far more when few are. Then nobody can write there until 00:00 UTC, and everything else goes on | `Conversation`, which counts its own rows and 3 for each delivery or 7 for each `tell` |
 | Length of a message | 2,000 characters | Browser, `Inbox` |
@@ -217,18 +266,23 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 | Alarms for push and clean-up | 800 | 800 |
 | HQ's calls and the daily check | 600 | 400 |
 | Deleting messages after 12 months | few | 4,800 |
+| Photos and files (40), link previews (50) | 250 | 900 |
+| Mentions (100), searches and going to a message (150) | 250 | 700 |
 | The group of 150 | 5,900 | 10,300 |
-| **Total** | **about 25,000 (25%)** | **about 46,000 (46%)** |
+| **Total** | **about 25,000 (25%)** | **about 48,000 (48%)** |
 
 - **Rows for one message,** about 12: 4 in the `Conversation` (the message, its two indexes, the revision), 3 in each of 2.5 inboxes (the conversation's row, its index, the revision), and 1 for the sender's count.
 
 - **The group of 150:** 100 messages sent (100 requests, 500 rows); 2,000 passed to people looking; each person told about 6 times (900 requests, 900 more for push alarms, 7 rows each); 500 visits (1,000 requests, 5 rows each); 1,000 alarms that check a tab is still there (1 row each). A second group as busy adds the same again, so about 4 more fit.
-- Rows read: about 200,000 (4%). Run time: under 5%, at about 50 ms a request.
-- The Worker itself: about 2,500 requests a day (3%).
+- **Photos and files, in R2:** about 9 MB on an ordinary day, so about 3.3 GB after a year, when the oldest start to go. That's 30 photos of 250 KB and 10 files of 1 MB on a busy day, and half that on others. Reads and writes stay under 1% of what's free each month.
+- Rows read: about 500,000 (10%), searches included. Run time: under 5%, at about 50 ms a request.
+- The Worker itself: about 3,500 requests a day (4%), uploading and looking at photos included.
 - Stored: about 300 MB a year with every conversation's and inbox's own overhead (6% of 5 GB). It stops growing after 12 months.
 - Typing is the largest avoidable part, so it's the first thing to drop if the numbers turn out higher. A load test before switching on replaces these estimates with measured ones.
 
 **Watching it:** the 6:00 am sweep reads the day before's usage from Cloudflare's GraphQL Analytics API and shows it on the System page with the other meters, under the name "Messages". The alert starts on, at 50% and 80% of any limit, to the system admin and the advisor. Cloudflare's numbers arrive late and are sampled, so this warns of a trend; it doesn't catch a sudden spike.
+
+**If the free plan stops being enough:** Cloudflare's paid plan is $5 a month for the account and has no daily cut-off. It includes 1 million requests and 50 million rows written a month. Our busy day, every day, would be about 750,000 and 1.5 million, so the bill should stay at about $5. More requests are $0.15 a million. R2 is billed apart on either plan: 10 GB free, then $0.0185 a GB a month from 2027. Moving is a choice in Cloudflare's dashboard, not a change to the code, and it's the client's to make.
 
 **Past a limit:** the Worker treats a refused operation as paused, and the browser shows when messages come back, in the chapter's time zone. A browser that can't connect asks the Worker's `/v1/status`, because a failed WebSocket doesn't say why. To answer, the Worker makes one small write in one fixed object, at most once a minute. The limits ticket finds the exact error by using up a day on the preview copy, before anyone uses messages; until the Worker recognises an error as the limit, members see "Couldn't load your messages." The rest of HQ is unaffected.
 
@@ -236,7 +290,7 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 
 - **Local:** `wrangler dev` runs the Worker and both objects on the engineer's computer, with no Cloudflare account and nothing counted against the limits. HQ finds it through `MESSAGES_URL`.
 - **Tests:** the Worker's own tests run in Cloudflare's runtime with `@cloudflare/vitest-plugin`, which can also run an alarm on demand and put an object to sleep. End-to-end tests run HQ against `wrangler dev` with two browsers. Both run in CI only when messages code changed, plus in the merge queue.
-- **Two copies:** `app-messages` for production and `app-messages-dev` for previews, each with its own secrets and data. They share the account's daily limits, so load tests run locally, never on either. The one exception is finding the limit's error, once, before members have messages. The preview copy sends no push, because it can't tell which preview to call; push is tested locally and in production by the testers.
+- **Two copies:** `app-messages` for production and `app-messages-dev` for previews, each with its own secrets and data. Each has its own bucket. They share the account's daily limits, so load tests run locally, never on either. The one exception is finding the limit's error, once, before members have messages. The preview copy sends no push, because it can't tell which preview to call; push is tested locally and in production by the testers.
 - **Deploying:** a GitHub Actions job runs on `main` when `workers/messages/` or the shared schemas change. The Worker goes first and accepts what the current HQ sends, so a change to what they say to each other is added first and removed in a later release.
 - **Changing a class** (adding, renaming or deleting one) is deployed on its own, because Cloudflare can't roll back across it.
 - **Changing an object's tables:** each object brings its own tables up to date when it wakes, inside `blockConcurrencyWhile`. Changes only add, so old code still works after a rollback.
@@ -255,16 +309,17 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 
 ### Other choices
 
-- **Text and links only** in the first version. No link previews: fetching one would tell the site a member shared it.
+- **HQ's content security policy** lets pages load photos from the Worker's address and upload to it.
 - **Not end-to-end encrypted.** Cloudflare encrypts stored data, but whoever runs the Worker could read messages. End-to-end encryption would rule out reports, and it's a lot of work for a student-run app. The privacy notice says this plainly.
 - **Leaving Cloudflare:** Cloudflare's own tool exports an object's database. HQ doesn't get a button that exports everyone's messages, because nobody should be able to read them.
 
 ## Consequences
 
-- Students maintain a second, small app in this repo, with its own deploy. `wrangler` and `@cloudflare/vitest-plugin` are new development packages and need the client's approval.
+- Students maintain a second, small app in this repo, with its own deploy. `wrangler` and `@cloudflare/vitest-plugin` are new development packages, and `frimousse` is a new package in HQ itself. All three need the client's approval.
 - Two places hold data about conversations. HQ is in charge, the Worker follows, and the daily check repairs differences.
 - Every table and flow in Messages has to answer "does this wake the database?". Reading and writing messages never does. Starting a conversation, adding people, blocking and reporting do, and they're rare.
 - On a very bad day, messages can be paused until 4 or 5 pm Pacific.
+- HQ holds files it can't open or list by member, on purpose. A question about one goes through a report.
 - The unread count appears a moment after a page loads, once its connection is open.
 
 ## Alternatives considered
@@ -276,6 +331,11 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 - **Erasing a deleted message at once, for reports too.** Simpler to explain. Rejected because it lets someone delete a threat before it's reported.
 - **Delivering to large groups the same way as small ones.** Simpler, with Seen and the last message in the list. Rejected because about 220 messages a day in one chapter-wide group would pause messages for everyone.
 - **Keeping groups at 20.** Rejected by the client, who wants the whole chapter to fit.
+- **Photos and files in HQ's own bucket.** One place, and pages that already exist. Rejected because every photo would wake the database, and because the system admin's page could open private ones.
+- **Uploading straight to R2 with its own signed links.** Skips the Worker. Rejected because it needs another set of keys, and nothing would check the file before it's stored.
+- **Reading a link in the sender's or the reader's browser.** Other sites don't allow it, and it would tell them who looked.
+- **An index for search** (SQLite's FTS5). Faster on very long conversations. Rejected because each message would write several more rows, the allowance we're closest to.
+- **Our own emoji picker.** No package. Rejected because keyboard use, skin tones and search are all work that `frimousse` has done.
 - **Ably or Pusher for live delivery.** Also $0, with fewer moving parts. Rejected by the client in favour of Durable Objects.
 - **Vercel WebSockets.** Rejected: connections close after 300 seconds on Hobby.
 
@@ -293,8 +353,11 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 5. **In the first version:** Seen, reactions, "Typing…", and editing a message, "maybe within 5 minutes".
 6. **Email about unread messages:** off unless a member turns it on.
 7. **How big a group can be:** "do the whole chapter, then have the group limit as a system setting". This replaces the limit of 20.
+8. **Emoji, photos and files:** "can we also have emoji support and reactions? like imessage?" and "can we also send photos and files in the messages as well?". This replaces six fixed reactions, and text and links only.
+9. **Link previews:** asked for, with HQ's service reading the page once.
+10. **Also in the first version:** replies, mentions, search inside a conversation, and a pinned message.
 
-**Waiting for the client's agreement with this plan:** groups of more than 20 people have no Seen or "Typing…", and the list says "New messages" and not the words; the executive board and admins can turn off a member's sending; a deleted message is kept out of sight for 14 days for reports; and the two new packages. Erased messages also stay in Cloudflare's own recovery history for up to 30 days, which HQ can't turn off.
+**Waiting for the client's agreement with this plan:** groups of more than 20 people have no Seen or "Typing…", and the list says "New messages" and not the words; the executive board and admins can turn off a member's sending; a deleted message is kept out of sight for 14 days for reports; the three new packages; and the limits on photos and files (10 MB each, 5 GB in all to start, not checked for viruses). Erased messages also stay in Cloudflare's own recovery history for up to 30 days, which HQ can't turn off.
 
 ## Sources
 
@@ -307,6 +370,8 @@ Checked 2026-12-21:
 - [Error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/)
 - [Changing classes](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) and [how code updates reach objects](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/)
 - [SQLite storage and 30-day restore](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)
+- [R2 from a Worker](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/), [R2 pricing](https://developers.cloudflare.com/r2/pricing/) and [HTMLRewriter](https://developers.cloudflare.com/workers/runtime-apis/html-rewriter/)
+- [frimousse](https://github.com/liveblocks/frimousse) and [emojibase](https://emojibase.dev/docs/datasets/)
 - [Testing Durable Objects](https://developers.cloudflare.com/durable-objects/examples/testing-with-durable-objects/)
 - [Usage numbers](https://developers.cloudflare.com/durable-objects/observability/metrics-and-analytics/)
 - `docs/services.md` for Ably, Pusher and Vercel WebSockets

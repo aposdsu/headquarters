@@ -183,8 +183,15 @@ _Avoid_: Channel, room
 **Block**:
 A **Member** stopping another from messaging them or adding them to a **Group conversation**. The one blocked isn't told.
 
+**Mention**:
+Naming someone in a **Group conversation** with @, which notifies them at once.
+_Avoid_: Tag
+
+**Pinned message**:
+The one message a **Conversation** keeps at its top.
+
 **Message report**:
-A message someone in the **Conversation** reported, with up to 10 messages before it. Only the executive board and admins open one.
+A message someone in the **Conversation** reported, with up to 10 messages before it and their photos and files. Only the executive board and admins open one.
 _Avoid_: Flag, complaint
 
 **Turn off sending**:

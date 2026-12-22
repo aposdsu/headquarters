@@ -27,7 +27,7 @@ erDiagram
 
 **`message_blocks`** (#610): who blocked whom. Primary key (`blocker_member_id`, `blocked_member_id`). Delete: hard, on unblocking; cascades with either member.
 
-**`message_reports`** (#612): a reported message with a copy of it and up to 10 before it (`messages`, jsonb: number, sender, text, earlier wording, time, whether it was deleted). Key: `reporter_member_id`, `reported_member_id`, `reason`, `note`, `closed_at`, `closed_by_member_id`, `closing_note`. Read only by the executive board and admins, never by the member it's about. Delete: hard, by the daily sweep, 12 months after it was made. It's the one place HQ holds message text.
+**`message_reports`** (#612): a reported message with a copy of it and up to 10 before it (`messages`, jsonb: number, sender, text, earlier wording, time, whether it was deleted, and each photo's or file's id, name, type and size). Key: `reporter_member_id`, `reported_member_id`, `reason`, `note`, `closed_at`, `closed_by_member_id`, `closing_note`. Read only by the executive board and admins, never by the member it's about. Delete: hard, by the daily sweep, 12 months after it was made. It's the one place HQ holds message text. The photos and files themselves are copied in the messages bucket, under the report's id, and deleted with it.
 
 **`message_sending_off`** (#612): members who can't write messages for now. Primary key `member_id`, `turned_off_at`, `turned_off_by_member_id`, `report_id`. Delete: hard, on turning sending back on.
 
@@ -37,7 +37,7 @@ erDiagram
 
 - **Preference** `messages` (`member_preferences`): `{ showSeen, showBar }`.
 - **Notification choices:** kinds `message` (push on, email off) and `message-reported`.
-- **Chapter settings:** `alert:messages`, `usage:messages`, and `messages:group-limit` (the most people in a group; no row means everyone in the chapter).
+- **Chapter settings:** `alert:messages`, `usage:messages`, `messages:group-limit` (the most people in a group; no row means everyone in the chapter), and `messages:space` (gigabytes for photos and files; no row means 5).
 
 ### Actions
 
@@ -48,6 +48,10 @@ All in feature `messages`.
 
 - **message settings** (`message-settings.ts`): `message-settings.save` · the system admin only. It writes an audit entry.
 
+### Photos and files
+
+They're in the private bucket `hq-messages`, which only the Worker reaches, and have **no `stored_files` row**: like backups, they're an exception to "every object in R2 has a row". The `Conversation` holds the record. Their total size is added to HQ's file storage meter once a day.
+
 ### In the Worker
 
-`Conversation` and `Inbox` objects each have their own SQLite tables, described with the ticket that adds them: #604, #607, #609, #610, #613, #615 and #628.
+`Conversation` and `Inbox` objects each have their own SQLite tables, described with the ticket that adds them: #604, #607, #609, #610, #613, #615, #628, #656, #657, #659 and #661. `Space`, a single object, holds the total size of photos and files and the limit (#656).
