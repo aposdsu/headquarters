@@ -15,6 +15,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { DownloadCsvButton } from "@/components/download-csv-button";
+import { KeptState } from "@/components/signed-out/kept-state";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { fieldClass } from "@/components/ui/field";
@@ -66,6 +67,9 @@ export type Saved = {
   ownerName: string;
   savedOn: string;
 };
+
+/** What signing in again brings back. */
+type SetUp = { definition: Definition; sort: Sort | null; leftOut: number };
 
 const defaultsFor = (subject: Subject, data: ReportData) =>
   DEFAULT_COLUMNS[subject].filter((k) => data.columns.some((c) => c.key === k));
@@ -135,7 +139,9 @@ export function Builder({
       : (terms.find((t) => t.value === definition.term)?.label ?? "");
   const termOptions = [...terms, { value: "all", label: "All terms" }];
 
-  function read(next: Definition, fresh: boolean) {
+  /** Reads another kind or term. A report with no columns gets the kind's usual ones. */
+  function read(next: Definition) {
+    const fresh = next.columns.length === 0;
     setFailed(false);
     setDefinition(next);
     startLoading(async () => {
@@ -160,19 +166,27 @@ export function Builder({
     });
   }
 
+  /** Puts back what was set up before the member had to sign in again. */
+  function restore(kept: SetUp) {
+    setSort(kept.sort);
+    setLeftOut(kept.leftOut);
+    const next = kept.definition;
+    const loaded = next.subject === subject && next.term === definition.term;
+    if (loaded && next.columns.length > 0) {
+      setDefinition(offered(next, data));
+    } else read(next);
+  }
+
   const reset = (to: Subject) => {
     setStartOver(null);
-    read(
-      {
-        ...definition,
-        subject: to,
-        columns: [],
-        filters: { rows: [] },
-        view: "table",
-        chart: undefined,
-      },
-      true,
-    );
+    read({
+      ...definition,
+      subject: to,
+      columns: [],
+      filters: { rows: [] },
+      view: "table",
+      chart: undefined,
+    });
   };
   function pickSubject(value: string) {
     const to = value as Subject;
@@ -204,7 +218,7 @@ export function Builder({
         <Select
           aria-label="Term"
           value={definition.term}
-          onChange={(term) => read({ ...definition, term }, false)}
+          onChange={(term) => read({ ...definition, term })}
           options={termOptions}
           className="md:w-48"
         />
@@ -387,6 +401,12 @@ export function Builder({
 
   return (
     <Page title={from ?? "New report"} width="full" actions={wide && actions}>
+      <KeptState<SetUp>
+        name="report"
+        start={{ definition: initial, sort: null, leftOut: initialLeftOut }}
+        value={{ definition, sort, leftOut }}
+        onRestore={restore}
+      />
       {saved && (
         <p
           className={cn(
@@ -453,7 +473,7 @@ export function Builder({
             title="Report settings"
             footer={<Button onClick={() => setPanel(null)}>Done</Button>}
           >
-            <div className="flex flex-col gap-3">
+            <div data-kept-with-page className="flex flex-col gap-3">
               {settings}
               {columnsPanel}
               <div className="[&>button]:w-full">{filterPanel}</div>
@@ -512,11 +532,7 @@ export function Builder({
         <div className="mt-4">
           <Flash
             variant="danger"
-            action={
-              <Button onClick={() => read(definition, columns.length === 0)}>
-                Try again
-              </Button>
-            }
+            action={<Button onClick={() => read(definition)}>Try again</Button>}
           >
             HQ couldn&rsquo;t load this page. Check your connection and try
             again.
@@ -619,7 +635,13 @@ export function Builder({
               </>
             }
           >
-            <div className="flex flex-col gap-4">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!busy) write(saving.name, saving.shared === "everyone");
+              }}
+              className="flex flex-col gap-4"
+            >
               <label className="flex flex-col gap-1">
                 <span className="font-semibold">Name</span>
                 <input
@@ -654,7 +676,7 @@ export function Builder({
                   },
                 ]}
               />
-            </div>
+            </form>
           </DialogContent>
         )}
       </Dialog>

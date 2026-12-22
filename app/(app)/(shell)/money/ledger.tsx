@@ -113,7 +113,6 @@ export function Ledger({
       URL.revokeObjectURL(url);
       toast.success(`Downloaded ${r.data.fileName}.`);
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't download the ledger. Try again.");
     }
     setDownloading(false);
