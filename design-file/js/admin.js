@@ -78,7 +78,7 @@
   }
 
   /* ================= Chapter settings ================= */
-  var CH_SUM = { general: 'APO HQ · Pacific time', menu: '9 pages · 3 links', terms: 'Spring 2027 is current', types: 'Potential New Member, Active, Alumni', fields: '10 fields' /* as the Profile fields page lists: 7 built in, 3 the chapter's */, checkin: 'QR code, photo, typed code', events: 'Nothing extra turned on', positions: 'Treasurer · No President chosen', money: 'Venmo @apo-sdsu', google: 'Both accounts connected' };
+  var CH_SUM = { general: 'APO HQ · Pacific time', menu: '9 pages · 3 links', terms: 'Spring 2027 is current', types: 'Potential New Member, Active, Alumni', fields: '10 fields' /* as the Profile fields page lists: 7 built in, 3 the chapter's */, checkin: 'QR code, photo, typed code', events: 'Nothing extra turned on', positions: 'Treasurer · No President chosen', money: 'Venmo @apo-sdsu', google: 'All three accounts connected' };
   window.CH_SUM = CH_SUM; // settings.js lists the Chapter group on phones with these
   // /chapter and /chapter/... redirect to /settings and /settings/chapter/... : on phones, the Settings list (You, then Chapter).
   S.chapterSettings = function (ctx, st) {

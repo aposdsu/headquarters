@@ -555,9 +555,11 @@ body {
     line-height: 22px;
 
     @media (min-width: 768px) {
+      margin-right: 24px;
       margin-left: 120px;
     }
     @media (min-width: 1024px) {
+      margin-right: 16px;
       margin-left: 296px;
       font-size: 14px;
       line-height: 20px;

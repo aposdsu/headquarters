@@ -351,7 +351,7 @@ export function Table({
       </td>
     );
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full border-collapse">
         <thead className="bg-canvas-subtle">
           <tr className="border-b border-border-default">

@@ -1,6 +1,10 @@
-import type { Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import type { Locator, Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { TREE, bigOf, card, signInAs, world } from "./family-tree-helpers";
+import { sidewaysScroll } from "./layout-helpers";
 import { holdSetupState } from "./setup-checklist-helpers";
 import {
   SEEDED,
@@ -337,6 +341,191 @@ test("Confirm a collapsed sidebar's first button is Expand sidebar, and choosing
     page.getByRole("button", { name: "Collapse sidebar" }),
   ).toBeVisible();
   expect((await strip.boundingBox())!.width).toBeGreaterThan(200);
+});
+
+/** The window's width without any scrollbar. */
+const clientWidth = (page: Page) =>
+  page.evaluate(() => document.documentElement.clientWidth);
+
+/**
+ * Where the header of a page starts, and how far it ends from the window's
+ * right edge. On a page that uses the full width, the header spans it.
+ * Without JavaScript the content that streams in is not inside `main`, so
+ * then it is looked for in the whole page.
+ */
+async function pageEdges(
+  page: Page,
+  scope: Page | Locator = page.getByRole("main"),
+) {
+  // A loading screen shows the page's title too, and is swapped for the page
+  // after it has loaded, so measuring waits until it has gone.
+  await expect(
+    page.locator('[aria-busy="true"]').filter({ visible: true }),
+  ).toHaveCount(0);
+  const title = scope.getByRole("heading", { level: 1 });
+  await expect(title).toBeVisible();
+  const box = (await title.locator("..").boundingBox())!;
+  return {
+    left: box.x,
+    right: (await clientWidth(page)) - (box.x + box.width),
+  };
+}
+
+/** A page that uses the full width. */
+const FULL_WIDTH = "/admin/audit";
+
+test("Confirm a tablet page has 24px between it and the rail, and 24px on its right", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own widths");
+  await signIn(context, SEEDED.admin);
+  for (const width of [768, 1023]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(FULL_WIDTH);
+    const rail = page.getByRole("navigation", { name: "Main pages" });
+    const { left, right } = await pageEdges(page);
+    const railBox = (await rail.boundingBox())!;
+    expect
+      .soft(
+        { left: left - (railBox.x + railBox.width), right },
+        `padding at ${width}px`,
+      )
+      .toEqual({ left: 24, right: 24 });
+    await shot(page, testInfo, `tablet-page-padding-${width}`);
+  }
+});
+
+test("Confirm a phone page has 16px on each side, and a desktop page 16px on its right", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own widths");
+  await signIn(context, SEEDED.admin);
+
+  await page.setViewportSize({ width: 767, height: 900 });
+  await page.goto(FULL_WIDTH);
+  expect(await pageEdges(page)).toEqual({ left: 16, right: 16 });
+  await shot(page, testInfo, "phone-page-padding");
+
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto(FULL_WIDTH);
+  expect((await pageEdges(page)).right).toBe(16);
+  await shot(page, testInfo, "desktop-page-padding");
+});
+
+test("Confirm a tablet's family tree runs from the rail to the window's right edge, with no sideways scrolling", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own widths");
+  const w = await world();
+  const big = await w.person("Big");
+  const little = await w.person("Lil");
+  await bigOf(big, little);
+  await signInAs(page, w);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto(`${TREE}?member=${little.id}`);
+  await expect(card(page, little)).toBeVisible();
+
+  const rail = page.getByRole("navigation", { name: "Main pages" });
+  const railBox = (await rail.boundingBox())!;
+  const tree = page.getByRole("group", { name: "Family tree diagram" });
+  const box = (await tree.boundingBox())!;
+  const width = await clientWidth(page);
+  expect
+    .soft(
+      { left: box.x, right: box.x + box.width },
+      "the tree's left and right edges",
+    )
+    .toEqual({ left: railBox.x + railBox.width, right: width });
+  expect
+    .soft(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      "the page's scroll width",
+    )
+    .toBeLessThanOrEqual(width);
+  await shot(page, testInfo, "tablet-family-tree-edges");
+});
+
+/** A group with a position nobody holds, so Groups and positions warns of it. */
+async function emptyPosition() {
+  const t = randomUUID().slice(0, 8);
+  const { $client } = getDb();
+  const group = (
+    await $client.query("insert into groups (name) values ($1) returning id", [
+      `Edges ${t}`,
+    ])
+  ).rows[0].id as string;
+  await $client.query(
+    "insert into positions (group_id, name) values ($1, $2)",
+    [group, `Edge lead ${t}`],
+  );
+  return async () => {
+    await $client.query("delete from positions where group_id = $1", [group]);
+    await $client.query("delete from groups where id = $1", [group]);
+  };
+}
+
+test("Confirm a page ends 16px from the window's right edge on a phone and a desktop, and 24px on a tablet, with and without JavaScript", async ({
+  browser,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own widths");
+  const remove = await emptyPosition();
+  try {
+    // Without JavaScript first, since that is what differs. Their own contexts:
+    // the shared page is checked with axe, which can't run where scripts are off.
+    for (const javaScriptEnabled of [false, true]) {
+      const context = await browser.newContext({ javaScriptEnabled });
+      try {
+        await signIn(context, SEEDED.admin);
+        const own = await context.newPage();
+        const how = javaScriptEnabled
+          ? "with JavaScript"
+          : "without JavaScript";
+        for (const [width, padding] of [
+          [390, 16],
+          [768, 24],
+          [1024, 16],
+        ] as const) {
+          await own.setViewportSize({ width, height: 900 });
+          for (const path of [FULL_WIDTH, "/groups"]) {
+            const at = `on ${path} at ${width}px ${how}`;
+            await own.goto(path);
+            const banner = own
+              .getByRole("status")
+              .filter({ hasText: "nobody this term" })
+              .first();
+            if (path === "/groups") await expect(banner).toBeVisible();
+            expect
+              .soft(
+                (await pageEdges(own, own)).right,
+                `space on the right ${at}`,
+              )
+              .toBe(padding);
+            expect
+              .soft(await sidewaysScroll(own), `sideways scroll ${at}`)
+              .toBeLessThanOrEqual(0);
+            if (path === "/groups" && width === 768) {
+              const box = (await banner.boundingBox())!;
+              expect
+                .soft(box.x + box.width, `the banner's right edge ${at}`)
+                .toBe(await clientWidth(own));
+            }
+            await shot(
+              own,
+              testInfo,
+              `page-end ${path.slice(1).replace("/", " ")} ${width} ${how}`,
+            );
+          }
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await remove();
+  }
 });
 
 test("Confirm going Back closes the phone's menu drawer and the tablet's More", async ({
