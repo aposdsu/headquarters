@@ -98,7 +98,7 @@
 
   /* ================= Setup checklist ================= */
   var STEPS = [
-    ['Chapter details', 'Your chapter’s name, timezone, color and logo, in Settings.', 'Alpha Phi Omega, San Diego State · Pacific time', 'Open Settings'],
+    ['Chapter details', 'Your chapter’s name, time zone, color and logo, in Settings.', 'APO · Pacific time', 'Open Settings'],
     ['Terms', 'Add the current term with its start and end dates.', 'Spring 2027 · current', 'Add a term'],
     ['Account types', 'The kinds of member you have, such as Potential New Member, Active and Alumni.', 'Potential New Member, Active, Alumni', 'Add account types'],
     ['Groups and positions', 'Your executive board, committees and the positions in each.', '6 groups · 24 positions', 'Add groups'],
@@ -108,18 +108,19 @@
   ];
   // Where each step's row and button go (the steps table's Opens column).
   var STEP_GO = ['ch-general', 'ch-terms', 'ch-types', 'groups', 'setup-exec', 'permissions', 'members'];
-  function steps(ctx, done) {
+  // noCurrent: there's a term, but none is marked current, so the Terms step stays open and says what's left.
+  function steps(ctx, done, noCurrent) {
     var next = -1;
     STEPS.forEach(function (s, i) { if (next < 0 && !s[5] && done.indexOf(i) < 0) next = i; });
     var all = done.length === STEPS.length;
     return U.box({ title: 'Steps', aside: all ? 'All done' : '', body: STEPS.map(function (s, i) {
       var isDone = done.indexOf(i) >= 0, waiting = !isDone && s[4] != null && done.indexOf(s[4]) < 0, isNext = i === next && !waiting;
-      var inner = I(isDone ? 'circle-check' : 'circle', 20, isDone ? 'su-done' : 'su-todo') + '<div class="row-main"><div class="row-title su-t">' + esc(s[0]) + (s[5] ? U.lbl('', 'Optional') : '') + '</div><div class="row-meta">' + esc(isDone ? s[2] : s[1]) + '</div>' +
-        (waiting ? '<div class="row-meta su-wait">' + I('lock', 16) + 'Add groups and positions first.</div>' : '') + (isNext ? '<div style="margin-top:12px">' + U.btn(s[3], { v: 'primary', size: isD(ctx) ? 'md' : 'lg', go: STEP_GO[i] }) + '</div>' : '') + '</div>';
+      var inner = I(isDone ? 'circle-check' : 'circle', 20, isDone ? 'su-done' : 'su-todo') + '<div class="row-main"><div class="row-title su-t">' + esc(s[0]) + (s[5] ? U.lbl('', 'Optional') : '') + '</div><div class="row-meta">' + esc(isDone ? s[2] : i === 1 && noCurrent ? 'Open Spring 2027 and make it current.' : s[1]) + '</div>' +
+        (waiting ? '<div class="row-meta su-wait">' + I('lock', 16) + 'Add groups and positions first.</div>' : '') + (isNext ? '<div style="margin-top:12px">' + U.btn(i === 1 && noCurrent ? 'Open Spring 2027' : s[3], { v: 'primary', size: isD(ctx) ? 'md' : 'lg', go: i === 1 && noCurrent ? 'ch-term' : STEP_GO[i] }) + '</div>' : '') + '</div>';
       return (isNext || waiting) ? '<div class="row su-row">' + inner + '</div>' : '<a class="row row-link su-row" href="#" data-go="' + STEP_GO[i] + '">' + inner + I('chevron-right', 16, 'chev') + '</a>';
     }).join('') });
   }
-  var GRANTS = [['Executive board', 'Group', 'Delete an account, set requirements, create tasks, edit all calendars, manage shared files, download CSVs'], ['Event organiser', 'Starting role', 'Close events, and edits every calendar'], ['Treasurer', 'Position', 'Manage dues and fees (setting dues and fees, recording payments, changing one member’s dues), manage the ledger, manage the store'], ['Admins', 'Everyone with the admin role', 'Share calendars, add menu links']];
+  var GRANTS = [['Executive board', 'Group', 'Delete an account, set requirements, create tasks, edit all calendars, manage shared files, download CSVs'], ['Treasurer', 'Position', 'Manage dues and fees (setting dues and fees, recording payments, changing one member’s dues), manage the ledger, manage the store']];
   var grantRows = function () { return GRANTS.map(function (g) { return '<div class="row"><div class="row-main"><div class="row-title">' + esc(g[0]) + ' <span class="t-small muted" style="font-weight:400">' + esc(g[1]) + '</span></div><div class="row-meta">' + esc(g[2]) + '</div></div></div>'; }).join(''); };
   function progress(n) { return '<p class="t-small muted su-prog"><b>' + n + ' of 5</b> required steps done</p><div class="pbar meter" role="progressbar" aria-label="' + n + ' of 5 required steps done"><i style="width:' + n * 20 + '%"></i></div>'; }
 
@@ -127,28 +128,31 @@
   S.setup = function (ctx, st) {
     st = st || {};
     var s = st.state || 'progress', d = isD(ctx), four = s === 'four';
-    if (four) s = 'progress';
-    var done = four ? [0, 1, 2, 3] : s === 'progress' ? [0, 1, 2] : s === 'ready' ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5, 6], n = four ? 4 : s === 'progress' ? 3 : 5;
+    var noTerm = s === 'noterm'; // the chapter's name and account types are done; a term is there, but it isn't current
+    if (four || noTerm) s = 'progress';
+    var done = four ? [0, 1, 2, 3] : noTerm ? [0, 2] : s === 'progress' ? [0, 1, 2] : s === 'ready' ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5, 6], n = four ? 4 : noTerm ? 2 : s === 'progress' ? 3 : 5;
     var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Set up APO HQ</h1><div class="ph-sub">Get APO HQ ready before you invite members. You can come back to any step.</div></div></div>';
     if (s === 'loading') return { nav: 'setup', body: head + '<span class="skel" style="width:60%;margin-bottom:24px"></span>' + U.box({ title: 'Steps', body: U.skelRows(7) }) };
         var finishBtn = U.btn('Finish setup', { v: s === 'ready' ? 'primary' : 'default', size: d ? 'md' : 'lg', full: true, disabled: s === 'progress', act: s === 'ready' ? 'rs:setup:overlay:confirm' : null });
-    var finishLine = four ? 'Finish the 1 required step left first.' : s === 'progress' ? 'Finish the 2 required steps left first.' : '';
+    var finishLine = four ? 'Finish the 1 required step left first.' : noTerm ? 'Finish the 3 required steps left first.' : s === 'progress' ? 'Finish the 2 required steps left first.' : '';
     var main, side = '', bar = null;
+    // st.early: setup finished before the current term starts, so nothing it gives works yet.
+    var early = st.early ? '<p class="t-small muted" style="margin-top:8px">These start on Jan 26, the first day of Spring 2027. Until then, only admins can do them.</p>' : '';
     if (s === 'done') {
-      main = U.flash('success', '<b>Setup is finished.</b>', 'Kingsley Ramos finished it on Thu, Dec 10. Starting permissions were given then.') + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>' +
+      main = U.flash('success', '<b>Setup is finished.</b>', 'Kingsley Ramos finished it on Thu, Dec 10. Starting permissions were given then.' + (st.early ? ' They start on Jan 26, the first day of Spring 2027. Until then, only admins can do them.' : '')) + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>' +
         '<p class="t-small muted" style="margin-top:8px">Changing a step later doesn’t change anyone’s permissions, but the Treasurer and President decide who sees every budget. Change permissions in <a href="#" style="text-decoration:underline" data-go="permissions">Permissions</a>.</p>';
     } else {
-      main = progress(n) + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>';
-      if (d) side = U.box({ title: 'Finishing gives', body: grantRows() }) + '<div style="margin-top:16px">' + finishBtn + '</div>' + (finishLine ? '<p class="t-small muted" style="margin-top:8px">' + finishLine + ' You can change these permissions later in Permissions.</p>' : '');
+      main = progress(n) + '<div style="margin-top:16px">' + steps(ctx, done, noTerm) + '</div>';
+      if (d) side = U.box({ title: 'Finishing gives', body: grantRows() }) + early + '<div style="margin-top:16px">' + finishBtn + '</div>' + (finishLine ? '<p class="t-small muted" style="margin-top:8px">' + finishLine + ' You can change these permissions later in Permissions.</p>' : '');
       else {
         // Phones and tablets: Finish setup lives in the sticky action bar, disabled with the steps left beside it until they're done.
-        var left = four ? '1 required step left' : s === 'progress' ? '2 required steps left' : '';
+        var left = four ? '1 required step left' : noTerm ? '3 required steps left' : s === 'progress' ? '2 required steps left' : '';
         bar = (left ? '<span class="note">' + left + '</span>' : '') + U.btn('Finish setup', { v: s === 'ready' ? 'primary' : 'default', size: 'bar', cls: 'grow', disabled: s === 'progress', act: s === 'ready' ? 'rs:setup:overlay:confirm' : null });
-        if (ctx.size === 'tablet') side = U.box({ title: 'Finishing gives', body: grantRows() });
-        else main += '<h2 class="t-section" style="margin-top:24px">Finish setup</h2><p class="t-small muted" style="margin:4px 0 0">Finishing gives your executive board, Treasurer and admins their starting permissions.' + (s === 'ready' ? ' Roles and invitations can wait until after.' : '') + '</p>';
+        if (ctx.size === 'tablet') side = U.box({ title: 'Finishing gives', body: grantRows() }) + early;
+        else main += '<h2 class="t-section" style="margin-top:24px">Finish setup</h2><p class="t-small muted" style="margin:4px 0 0">Finishing gives your executive board and Treasurer their starting permissions.' + (s === 'ready' ? ' Roles and invitations can wait until after.' : '') + '</p>' + early;
       }
     }
-    var overlay = st.overlay === 'confirm' ? SCR.modal(ctx, { title: 'Finish setup?', stack: !d, body: '<p>HQ gives these starting permissions. You can change any of them later in Permissions.</p><div class="box" style="margin-top:12px">' + grantRows() + '</div>',
+    var overlay = st.overlay === 'confirm' ? SCR.modal(ctx, { title: 'Finish setup?', stack: !d, body: '<p>HQ gives these starting permissions. You can change any of them later in Permissions.</p><div class="box" style="margin-top:12px">' + grantRows() + '</div>' + early,
       foot: d ? U.btn('Cancel', { act: 'close-overlay' }) + U.btn('Finish setup', { v: 'primary', act: 'toast:Setup finished.' }) : U.btn('Finish setup', { v: 'primary', size: 'lg', act: 'toast:Setup finished.' }) + U.btn('Cancel', { size: 'lg', act: 'close-overlay' }) }) : '';
     return { nav: 'setup', body: side ? head + '<div class="detail"><div>' + main + '</div><div class="side">' + side + '</div></div>' : head + main, actionBar: bar, overlay: overlay, toast: st.toast };
   };

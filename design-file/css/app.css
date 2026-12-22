@@ -298,6 +298,8 @@
 .app-ui .prog-bot { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 12px; font-size: var(--fs-small); line-height: var(--lh-small); font-variant-numeric: tabular-nums; }
 .app-ui .prog-bot .need { color: var(--fg-muted); text-align: right; white-space: nowrap; margin-left: auto; } /* Progress row: too long for one line, the need moves to its own line whole */
 .app-ui .prog-bot .need.bad { color: var(--danger-fg); font-weight: 600; }
+.app-ui.sz-desktop .ad-form > .ad-why { margin: 0 0 0 24px; }
+.app-ui .ad-form > .ad-why { margin: -16px 0 0 24px; } /* why the checkbox above is disabled, lined up with its label */
 .app-ui .prog-bot .need a { position: relative; }
 .app-ui .prog-bot .need.bad a { color: inherit; text-decoration: underline; }
 :where(.app-ui.sz-phone, .app-ui.sz-tablet) .prog-bot .need a::after { content: ""; position: absolute; inset: -13px 0; } /* a 44px tap area */
@@ -1325,7 +1327,7 @@
 .app-ui .ad-levels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .app-ui .ad-levels .field, .app-ui .ad-dates .field { margin-top: 0; }
 .app-ui .ad-dates { display: grid; grid-template-columns: 1fr; gap: 16px; }
-.app-ui.sz-tablet .ad-dates, .app-ui.sz-desktop .ad-dates { grid-template-columns: 200px 200px; align-items: start; }
+.app-ui.sz-tablet .ad-dates, .app-ui.sz-desktop .ad-dates { grid-template-columns: repeat(2, minmax(0, 200px)); align-items: start; }
 .app-ui .ad-num { width: 96px; } .app-ui .ad-num.w { width: 120px; }
 .app-ui .ad-row { align-items: center; }
 .app-ui .ad-row > .btn.icon { flex: none; }

@@ -1275,7 +1275,7 @@ The checklist walks a new chapter's admins through setup. Each step links to the
   - Page title "Set up APO HQ". Under it, as its sub line (small `fg-muted`; Kingsley, 2026-12-09), with the header's line under that: "Get APO HQ ready before you invite members. You can come back to any step."
   - The progress, 16px below: "**3 of 5** required steps done" in small `fg-muted` (the figures `fg-default` 600), then an 8px bar (`progress-track` filled with `accent-emphasis`, full radius), with 16px under it. The fill is blue, not green, because finishing setup isn't "on pace" or "behind": blue is for things that fill without being good or bad.
   - The steps box: header "Steps" (aside "All done" once finished), one row per step (see Checklist row in Components).
-  - The "Finish setup" section under the box: section title "Finish setup" and the hint "Finishing gives your executive board, Treasurer and admins their starting permissions."
+  - The "Finish setup" section under the box: section title "Finish setup" and the hint "Finishing gives your executive board and Treasurer their starting permissions."
   - The "Finish setup" button is in the sticky action bar, so it stays in thumb reach under a long page. Until the required steps are done it's a disabled default button with "2 required steps left" in small `fg-muted` beside it, so the bar never appears and disappears. Once they're done it's the green button, full width.
 - **The page, tablet:** the detail page layout at tablet sizes: the steps in the main column, the "Finishing gives" box in the 256px right column, and "Finish setup" in the sticky action bar at its natural width, with the line about the steps left on the bar's left.
 - **The page, desktop:** the page header (title and sub line) across the page, then the detail page layout (Kingsley, 2026-12-09).
@@ -1285,8 +1285,8 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 
 | Step | While not done | Once done (example) | Button on the next step | Opens |
 |---|---|---|---|---|
-| Chapter details | Your chapter's name, timezone, color and logo, in Settings. | Alpha Phi Omega, San Diego State · Pacific time | Open Settings | Settings › Chapter › General |
-| Terms | Add the current term with its start and end dates. | Spring 2027 · current | Add a term | Terms |
+| Chapter details | Your chapter's name, time zone, color and logo, in Settings. | APO · Pacific time | Open Settings | Settings › Chapter › General |
+| Terms | Add the current term with its start and end dates. With a term that isn't marked current: "Open Spring 2027 and make it current." | Spring 2027 · current (only once a term is marked current) | Add a term, or "Open Spring 2027" | Terms, or that term |
 | Account types | The kinds of member you have, such as Potential New Member, Active and Alumni. | Potential New Member, Active, Alumni | Add account types | Account types |
 | Groups and positions | Your executive board, committees and the positions in each. | 6 groups · 24 positions | Add groups | Groups and positions |
 | Executive board and Treasurer | Choose which group is your executive board, and which position is the Treasurer. | Executive board · Treasurer | Choose them | A form page with three selects: "Executive board" (groups, hint "Members holding a position in this group are officers."), "Treasurer" (positions, hint "Whoever holds it this term is who members pay, and sees every budget.") and "President" (Optional; positions, hint "Whoever holds it this term sees every budget and can change who sees each one.") |
@@ -1304,14 +1304,14 @@ The checklist walks a new chapter's admins through setup. Each step links to the
   - Title "Finish setup?", then "HQ gives these starting permissions. You can change any of them later in Permissions."
   - A box with one row per grant: the name in item title type, its kind after it in small `fg-muted`, and what it can do on the line under it:
     - "**Executive board** Group": "Delete an account, set requirements, create tasks, edit all calendars, manage shared files, download CSVs".
-    - "**Event organiser** Starting role": "Close events, and edits every calendar"
     - "**Treasurer** Position": "Manage dues and fees (setting dues and fees, recording payments, changing one member's dues), manage the ledger, manage the store".
-    - "**Admins** Everyone with the admin role": "Share calendars, change the menu".
+    Only what finishing gives: admins already have everything, and the Event organiser role is given to nobody here.
+  - **When the current term hasn't started,** small `fg-muted` under the box: "These start on Jan 26, the first day of Spring 2027. Until then, only admins can do them." The same line is under "Finishing gives" on tablet and desktop, and after the hint on phones.
   - The group and position names are the ones chosen in step 5.
   - Buttons: green "Finish setup" and default "Cancel". On phones they're stacked full width with the green one on top. On desktop they're right-aligned, Cancel then Finish setup.
   - While saving: "Finishing…". Failed: the error toast "Couldn't finish setup. Nothing was changed. Try again." Done: the toast "Setup finished."
 - **Finished:**
-  - A success flash at the top of the page: "**Setup is finished.**", and on its second line "Kingsley Ramos finished it on Thu, Dec 10. Starting permissions were given then."
+  - A success flash at the top of the page: "**Setup is finished.**", and on its second line "Kingsley Ramos finished it on Thu, Dec 10. Starting permissions were given then." While the term is still ahead, it goes on: "They start on Jan 26, the first day of Spring 2027. Until then, only admins can do them."
   - Every step shows its check and summary, and still opens its page.
   - The Finish section is replaced by one line in small `fg-muted`: "Changing a step later doesn't change anyone's permissions, but the Treasurer and President decide who sees every budget. Change permissions in Permissions." (the last word a link).
   - The home page box is gone.
@@ -2438,7 +2438,7 @@ A group added later goes before Google connection. There is no group for renamin
 - **Saving:** groups with fields save with a green "Save changes" (the sticky action bar on phones and tablets; under the form on desktop, with "Cancel"), then the toast "Saved." Groups that are lists (Menu, Terms, Account types) have no save button; each change saves on its own.
 
 **General**. A form:
-- **"Name"**, a text field ("APO"). Hint, which updates as it's typed: "HQ calls itself "APO HQ" in the app bar, on the sign-in page and in emails. Keep it short so it fits the app bar." Empty: "Enter the chapter's name." More than 24 characters: "Keep the name to 24 characters or fewer."
+- **"Name"**, a text field ("APO"). Hint, which updates as it's typed: "HQ calls itself "APO HQ" in the app bar and in emails. Keep it short so it fits the app bar. The sign-in page changes the next time HQ is updated." (the sign-in, invitation and reading pages are made in advance, so they open without waking the database; the logo follows on them the same way) Empty: "Enter the chapter's name." More than 24 characters: "Keep the name to 24 characters or fewer."
 - **"Time zone"**, a select: the US zones first ("Pacific time (Los Angeles)", "Mountain time (Denver)", "Mountain time, no daylight saving (Phoenix)", "Central time (Chicago)", "Eastern time (New York)", "Alaska time", "Hawaii time"), a divider, then every other zone by its city. Hint: "Event times, due dates and the audit log use it."
 - **"Logo"** and **"Chapter color"**: the Logo and color fields from Components. The upload uses the File upload field's states (uploading, "Upload failed." with "Try again"), with these messages:
   - not a PNG: "Choose a PNG file. PNGs keep the logo's transparent background.";
@@ -2473,20 +2473,21 @@ A group added later goes before Google connection. There is no group for renamin
 **Terms**
 - **The box:** "Terms" with a counter, newest first. Each row is a link to the term: the name in item title type, the dates in small `fg-muted` ("Jan 26 – May 14, 2027"), and an accent "Current" label on the current term.
 - **Adding:** a "New term" default button (`plus` icon) placed as the Menu group's "Add link". It opens the term form.
-- **No current term:** an attention flash above the box: "No term is current. Open the term you're in and make it current, so home pages and requirements know which term it is."
+- **No current term:** an attention flash above the box: "No term is current, so requirements are empty. Open the term you're in and make it current."
 - **Empty:** the page empty state in the box: `calendar-range` icon, "No terms yet", "Add the term you're in now, then make it current.", and a default "New term" button.
 - **The term form** (form page): the page title "New term" or the term's name.
   - "Name", placeholder "Spring 2027". Taken: "There's already a term called Spring 2027."
-  - "First day" and "Last day", date fields side by side on tablet and desktop (each 200px, 16px apart), stacked on phones. Under both, 8px below, a hint in small `fg-muted`: "Position permissions end on the last day, unless a transition ends them sooner." Last before first: "Enter a last day after the first day." Overlapping another term: "These dates overlap Fall 2026 (Aug 24 – Dec 18, 2026). Choose dates outside it." (on both date fields, the message under Last day).
-  - A checkbox, "This is the current term", hint "Only one term is current. Home pages, requirements and the roster use it."
+  - "First day" and "Last day", date fields side by side on tablet and desktop (each up to 200px, 16px apart, sharing the row on tablets), stacked on phones. Under both, 8px below, a hint in small `fg-muted`: "Officers have their permissions from the first day to the end of the last, unless a hand-over moves them sooner. Between terms, only admins have theirs." Last before first: "Enter a last day after the first day." Overlapping another term: "These dates overlap Fall 2026 (Aug 24 – Dec 18, 2026). Choose dates outside it." (on both date fields, the message under Last day).
+  - A checkbox, "This is the current term", hint "Only one term is current. Requirements use it, and so does everything else between terms." It starts ticked on a new term while no term is current. **On the current term it's ticked and disabled,** with "To change it, open another term and make that one current." under it in small `fg-muted`, not dimmed with the box, since a chapter always has a current term once it has had one.
   - Someone with "Change term dates" but not "Change chapter settings" sees the name and checkbox disabled, and the line "You can change this term's dates." in small `fg-muted` under the title.
   - Buttons: green "Create term" or "Save changes" ("Creating…", "Saving…") and "Cancel".
-- **Confirming a change that reaches everyone:** both use the confirmation pattern, with a green button because nothing is lost:
-  - making a term current when another is: "Make Spring 2027 the current term?", "Fall 2026 stops being current. Home pages, requirements and the roster switch to Spring 2027.", green "Make current";
-  - changing the current term's last day: "Change Spring 2027's last day to May 8?", "Officers whose position has no transition lose its permissions at the end of May 8, not May 14.", green "Change last day".
+- **Confirming a change that reaches everyone:** the confirmation pattern:
+  - making a term current when another is: "Make Summer 2027 the current term?". While another term's dates include today: "Spring 2027 stops being current. Requirements switch to Summer 2027 now. Everything else follows the dates, so it switches on Jun 1." Between terms: "Spring 2027 stops being current. HQ switches to Summer 2027 now, and officers get their permissions on Jun 1, its first day." Green "Make current";
+  - changing the last day of the term that includes today, current or not: "Change Spring 2027's last day to May 8?", "Officers whose position has no hand-over lose their permissions at the end of May 8, not May 14. After that, only admins have theirs until Summer 2027 starts on Jun 1." (with no later term: "until a term includes that day"). A later last day: "Officers keep their permissions until the end of May 20, not May 14." Green "Change last day";
+  - changing its dates so that today is outside them, by the first day or the last: "Spring 2027 won't include today", "Officers lose their permissions as soon as you save. Only admins have theirs until a term includes today.", danger "Change dates", since it takes something away at once.
 - **Deleting:** a danger outline "Delete term…" at the bottom of the form, under the buttons, 32px above.
   - Nothing uses it: "Delete Summer 2027?", "It has no records yet.", danger "Delete term".
-  - Records use it: a dialog that refuses instead, titled "Spring 2027 can't be deleted", with "These records belong to it:" and a box of rows with counts ("52 members' account types", "14 positions held", "38 events"), and one default "Close" button.
+  - Records use it: a dialog that refuses instead, titled "Spring 2027 can't be deleted", with "These records belong to it:" and a box with a row for everything that names the term: "52 members' account types", "14 positions held", "9 roles given", "5 requirements", "214 credits", "12 tasks", "Dues amounts", "8 fees", "6 budgets", "3 hand-overs", leaving out any with none, and one default "Close" button. Events belong to a term by their date, so they aren't in the list and never stop it.
   - The current term has no "Delete term…". A small `fg-muted` line in its place: "The current term can't be deleted."
 
 **Account types** (drawn in full in the design file on 2026-12-06, after Kingsley couldn't find how to add, change or delete one)
@@ -5244,7 +5245,7 @@ The family tree's Tree view (see Screens designed so far › Family tree). Laid 
 | Favicon | 32 | Chapter color | Monogram 68%, or the logo fitted in 86% | 6/28 of the size |
 | Favicon | 16 | Chapter color | The 16px drawing, or the logo fitted in 86% | 3px |
 
-- **With the chapter's uploaded logo:** it replaces the monogram everywhere, the in-app mark included. HQ never has a chapter's logo in its code.
+- **With the chapter's uploaded logo:** it replaces the monogram everywhere, the in-app mark included (on the sign-in, invitation and reading pages, the next time HQ is updated). HQ never has a chapter's logo in its code.
   - The background becomes white `#FFFFFF` in every icon and in the in-app mark, because chapter logos are made to sit on white and often contain the chapter color themselves.
   - The logo keeps its proportions, centred in the square sizes in the table. It's never stretched or recolored.
   - The monochrome icon is the logo's shape (its transparent background cut away), in white. A logo with no transparent background can't be cut out, so the monochrome icon falls back to the monogram.

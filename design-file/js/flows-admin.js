@@ -52,7 +52,7 @@
         { label: 'No links yet', steps: [st('ch-menu', { empty: true }, 'No links yet', 'The menu has no Links group while there are none.', 'Taps <b>Add link</b>', 'Add link', { size: 'desktop', scroll: 860 }), st('ch-menu', { empty: true, overlay: 'add' }, 'Add a link', null, null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-term-new', title: 'Adding a term and making it current', who: ['Admin'], ref: 'Chapter settings › Terms',
-      intro: 'One term is current. Home pages, requirements and the roster use it, and position permissions end on its last day unless a transition ends them sooner.',
+      intro: 'One term is current. Requirements use it, and so does everything else between terms. Officers have their permissions from a term’s first day to its last, unless a hand-over moves them sooner.',
       lanes: [
         { label: 'The usual way', steps: [
           st('ch-terms', { noSummer: true }, 'Terms', 'Newest first. The current term has the Current label.', 'Taps <b>New term</b>', 'New term', D),
@@ -72,7 +72,8 @@
         { label: 'Moving the current term’s last day', steps: [
           st('ch-terms', {}, 'Terms', null, 'Taps <b>Spring 2027</b>', 'Spring 2027', D),
           st('ch-term', { cur: true }, 'Spring 2027', 'No Delete term…: “The current term can’t be deleted.”', 'Changes the last day, taps <b>Save changes</b>', 'Save changes', D),
-          st('ch-term', { cur: true, overlay: 'lastday' }, 'Change Spring 2027’s last day to May 8?', 'Officers whose position has no transition lose its permissions at the end of May 8.', 'Taps <b>Change last day</b>', 'Change last day', D)] },
+          st('ch-term', { cur: true, overlay: 'lastday' }, 'Change Spring 2027’s last day to May 8?', 'When officers’ permissions end, and that only admins have theirs until the next term starts.', 'Taps <b>Change last day</b>', 'Change last day', D)] },
+        { label: 'Dates that leave today out', steps: [st('ch-term', { cur: true, overlay: 'outside' }, 'Spring 2027 won’t include today', 'Officers lose their permissions as soon as it’s saved.', null, 'Change dates', D)] },
         { label: 'Someone who can change only the dates', steps: [st('ch-term', { cur: true, datesOnly: true, only: ['Terms'] }, 'Dates only', 'An officer with only “Change term dates”: Chapter settings shows them just Terms, and the name and the current checkbox are disabled.', null, null, { size: 'desktop', role: 'officer-only' })] },
         { label: 'Deleting a term nobody used', steps: [
           st('ch-term', {}, 'Summer 2027', null, 'Taps <b>Delete term…</b>', 'Delete term…', d('del')),

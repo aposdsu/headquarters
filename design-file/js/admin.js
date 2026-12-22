@@ -93,7 +93,7 @@
     var logo = st.logo || 'placeholder', d = isD(ctx);
     var nameV = st.nameErr === 'long' ? 'Alpha Phi Omega San Diego' : st.nameErr === 'empty' ? '' : 'APO';
     var nameErr = st.nameErr === 'long' ? 'Keep the name to 24 characters or fewer.' : st.nameErr === 'empty' ? 'Enter the chapter’s name.' : null;
-    var name = U.field({ label: 'Name', hint: 'HQ calls itself “' + esc(nameV || 'APO') + ' HQ” in the app bar, on the sign-in page and in emails. Keep it short so it fits the app bar.', inp: { value: nameV, state: nameErr ? 'error' : '' }, err: nameErr });
+    var name = U.field({ label: 'Name', hint: 'HQ calls itself “' + esc(nameV || 'APO') + ' HQ” in the app bar and in emails. Keep it short so it fits the app bar. The sign-in page changes the next time HQ is updated.', inp: { value: nameV, state: nameErr ? 'error' : '' }, err: nameErr });
     var tz = U.field({ label: 'Time zone', hint: 'Event times, due dates and the audit log use it.', inp: { value: 'Pacific time (Los Angeles)', select: true } });
     var prev = logo === 'uploaded' || logo === 'notsquare' ? '<span class="logo-prev ad-logo">' + I('image', 24) + '</span>' : '<span class="logo-prev">' + U.mark(48) + '</span>';
     var under = { placeholder: 'Using the placeholder mark', uploaded: 'apo-logo.png', notsquare: 'apo-wide-logo.png' }[logo];
@@ -290,7 +290,7 @@
       : U.box({ head: '<h2 class="t-section">Terms</h2>' + U.counter(TERMS.length), aside: !isP(ctx) ? addBtnHead('New term', 'rs:ch-term:mode:new') : '', body: TERMS.map(function (t) {
         return U.row({ title: esc(t[0]), meta: esc(t[1]), right: t[2] && !st.nocurrent ? U.lbl('accent', 'Current') : '', link: true, act: t[2] ? 'rs:ch-term:mode:current' : 'rs:ch-term:mode:edit' });
       }).join('') }) + addBtnBelow(ctx, 'New term', 'rs:ch-term:mode:new');
-    var flash = st.nocurrent ? U.flash('attention', 'No term is current. Open the term you’re in and make it current, so home pages and requirements know which term it is.') : null;
+    var flash = st.nocurrent ? U.flash('attention', 'No term is current, so requirements are empty. Open the term you’re in and make it current.') : null;
     return frame(ctx, CH, 'terms', 'Terms', body, { flash: flash, toast: st.toast, only: st.only });
   };
 
@@ -299,7 +299,7 @@
     st = st || {};
     var isNew = st.mode === 'new', cur = !!st.cur || st.mode === 'current', e = st.err, dis = st.datesOnly ? 'disabled' : '';
     var title = isNew ? 'New term' : cur ? 'Spring 2027' : 'Summer 2027';
-    var first = isNew ? (e ? 'Jun 1, 2027' : '') : cur ? 'Jan 26, 2027' : 'Jun 1, 2027';
+    var first = isNew ? (e ? 'Jun 1, 2027' : '') : cur ? (st.overlay === 'outside' ? 'Mar 22, 2027' : 'Jan 26, 2027') : 'Jun 1, 2027';
     var last = isNew ? (e === 'dates' ? 'May 30, 2027' : e === 'overlap' ? 'Aug 13, 2027' : e ? 'Aug 13, 2027' : '') : cur ? (st.overlay === 'lastday' ? 'May 8, 2027' : 'May 14, 2027') : 'Aug 13, 2027';
     if (e === 'overlap') first = 'May 10, 2027';
     var lastErr = e === 'dates' ? 'Enter a last day after the first day.' : e === 'overlap' ? 'These dates overlap Spring 2027 (Jan 26 – May 14, 2027). Choose dates outside it.' : null;
@@ -307,15 +307,18 @@
     var form = (st.datesOnly ? '<p class="set-lead ad-lead">You can change this term’s dates.</p>' : '') +
       U.field({ label: 'Name', inp: { value: isNew ? (e === 'name' ? 'Spring 2027' : e ? 'Summer 2027' : '') : title, ph: 'Spring 2027', state: e === 'name' ? 'error' : dis }, err: e === 'name' ? 'There’s already a term called Spring 2027.' : null }) +
       '<div class="ad-dates">' + U.field({ label: 'First day', inp: { value: first, ph: 'mm/dd/yyyy', state: e === 'overlap' ? 'error' : '' } }) +
-      U.field({ label: 'Last day', inp: { value: last, ph: 'mm/dd/yyyy', state: lastErr ? 'error' : '' }, err: lastErr }) + '</div><div class="f-hint ad-under">Position permissions end on the last day, unless a transition ends them sooner.</div>' +
-      '<div class="field' + (st.datesOnly ? ' ad-dis' : '') + '">' + U.check(cur || st.overlay === 'current', 'This is the current term', 'Only one term is current. Home pages, requirements and the roster use it.', st.datesOnly ? null : 'rs:ch-term:overlay:current') + '</div>';
+      U.field({ label: 'Last day', inp: { value: last, ph: 'mm/dd/yyyy', state: lastErr ? 'error' : '' }, err: lastErr }) + '</div><div class="f-hint ad-under">Officers have their permissions from the first day to the end of the last, unless a hand-over moves them sooner. Between terms, only admins have theirs.</div>' +
+      '<div class="field' + (st.datesOnly || cur ? ' ad-dis' : '') + '">' + U.check(cur || st.overlay === 'current' || !!st.first, 'This is the current term', cur && !st.datesOnly ? null : 'Only one term is current. Requirements use it, and so does everything else between terms.', st.datesOnly || cur ? null : 'rs:ch-term:overlay:current') + '</div>' +
+      (cur && !st.datesOnly ? '<p class="t-small muted ad-why">To change it, open another term and make that one current.</p>' : ''); // under the box, not dimmed with it
     var b = saveBtns(ctx, isNew ? 'Create term' : 'Save changes', isNew ? 'Creating…' : 'Saving…', false, 'ch-terms', isNew ? 'rs:ch-term:err:dates' : cur ? 'rs:ch-term:overlay:lastday' : 'toast:Saved.');
     var del = isNew || st.datesOnly ? '' : cur ? '<p class="t-small muted ad-del">The current term can’t be deleted.</p>' : '<div class="ad-del">' + U.btn('Delete term…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:ch-term:overlay:refuse' }) + '</div>';
     var overlay = '';
-    if (st.overlay === 'current') overlay = confirmIt(ctx, { title: 'Make Summer 2027 the current term?', text: 'Spring 2027 stops being current. Home pages, requirements and the roster switch to Summer 2027.', go: 'Make current', green: true, act: 'toast:Saved.' });
-    if (st.overlay === 'lastday') overlay = confirmIt(ctx, { title: 'Change Spring 2027’s last day to May 8?', text: 'Officers whose position has no transition lose its permissions at the end of May 8, not May 14.', go: 'Change last day', green: true, act: 'toast:Saved.' });
+    if (st.overlay === 'current') overlay = confirmIt(ctx, { title: 'Make Summer 2027 the current term?', text: 'Spring 2027 stops being current. Requirements switch to Summer 2027 now. Everything else follows the dates, so it switches on Jun 1.', go: 'Make current', green: true, act: 'toast:Saved.' });
+    if (st.overlay === 'lastday') overlay = confirmIt(ctx, { title: 'Change Spring 2027’s last day to May 8?', text: 'Officers whose position has no hand-over lose their permissions at the end of May 8, not May 14. After that, only admins have theirs until Summer 2027 starts on Jun 1.', go: 'Change last day', green: true, act: 'toast:Saved.' });
+    // Dates that leave today out take every officer's permissions away at once, so the button is red.
+    if (st.overlay === 'outside') overlay = confirmIt(ctx, { title: 'Spring 2027 won’t include today', text: 'Officers lose their permissions as soon as you save. Only admins have theirs until a term includes today.', go: 'Change dates', act: 'toast:Saved.' });
     if (st.overlay === 'delete') overlay = confirmIt(ctx, { title: 'Delete Summer 2027?', text: 'It has no records yet.', go: 'Delete term', act: 'toast:Deleted.' });
-    if (st.overlay === 'refuse') overlay = refuse(ctx, 'Summer 2027 can’t be deleted', '<p>These records belong to it:</p><div style="margin-top:16px">' + U.box({ body: U.row({ title: '18 members’ account types' }) + U.row({ title: '14 positions held' }) + U.row({ title: '6 events' }) }) + '</div>');
+    if (st.overlay === 'refuse') overlay = refuse(ctx, 'Summer 2027 can’t be deleted', '<p>These records belong to it:</p><div style="margin-top:16px">' + U.box({ body: U.row({ title: '18 members’ account types' }) + U.row({ title: '14 positions held' }) + U.row({ title: 'Dues amounts' }) + U.row({ title: '3 hand-overs' }) }) + '</div>');
     var page = frame(ctx, CH, 'terms', title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Terms', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast, only: st.only });
     return page;
   };
