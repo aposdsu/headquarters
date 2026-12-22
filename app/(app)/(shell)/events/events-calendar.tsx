@@ -1448,6 +1448,9 @@ function ListRow({
 
 // ---- Month --------------------------------------------------------------------
 
+/** A phone's week in rem, at its shortest: the day's number and one line. */
+const PHONE_WEEK = 2.75;
+
 function MonthView({
   entries,
   days,
@@ -1472,6 +1475,44 @@ function MonthView({
     list.sort((a, b) => rank(a) - rank(b) || a.start.localeCompare(b.start));
   const weeks: string[][] = [];
   for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
+  const grid = useRef<HTMLDivElement>(null);
+  // How many lines a phone's day has room for under its number.
+  const [lines, setLines] = useState(3);
+  const [scrolls, setScrolls] = useState(false);
+  useLayoutEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    const measure = () => {
+      setScrolls(el.scrollHeight > el.clientHeight + 1);
+      if (!phone) return;
+      const rem = parseFloat(
+        getComputedStyle(document.documentElement).fontSize,
+      );
+      const week = Math.max(el.clientHeight / weeks.length, PHONE_WEEK * rem);
+      // Less the week's line, the day's padding and its number. Each line is
+      // 0.875rem and the 1px above it.
+      const room = week - 1 - (0.25 + 1.375) * rem;
+      setLines(Math.max(1, Math.floor(room / (0.875 * rem + 1))));
+    };
+    const resized = new ResizeObserver(measure);
+    resized.observe(el);
+    return () => resized.disconnect();
+  }, [phone, weeks.length, entries]);
+  // A month opens at its first week, or far enough down to show today's.
+  const shownWeek = today.startsWith(month)
+    ? Math.floor(days.indexOf(today) / 7)
+    : 0;
+  useLayoutEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    const week = el.children[shownWeek];
+    if (!week) return;
+    el.scrollTop = Math.max(
+      0,
+      week.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
+    );
+  }, [month, shownWeek]);
   return (
     <div
       role="grid"
@@ -1489,15 +1530,27 @@ function MonthView({
           </div>
         ))}
       </div>
-      <div className="grid min-h-0 flex-1 auto-rows-fr overflow-y-auto">
+      {/* The weeks share the height. When they don't fit, the grid scrolls. */}
+      <div
+        ref={grid}
+        role="rowgroup"
+        // Focusable while it scrolls, so it scrolls with the keyboard.
+        tabIndex={scrolls ? 0 : undefined}
+        className="grid min-h-0 flex-1 overflow-y-auto md:auto-rows-[minmax(min-content,1fr)]"
+        style={
+          phone ? { gridAutoRows: `minmax(${PHONE_WEEK}rem, 1fr)` } : undefined
+        }
+      >
         {weeks.map((week) => (
           <div
             key={week[0]}
             role="row"
-            className="grid grid-cols-7 border-t border-border-muted md:min-h-24"
+            className="grid grid-cols-7 border-t border-border-muted max-md:grid-rows-[minmax(0,1fr)] md:min-h-24"
           >
             {week.map((d) => {
               const list = onDayOf.get(d) ?? [];
+              const shown =
+                list.length > lines ? list.slice(0, lines - 1) : list;
               const inMonth = d.startsWith(month);
               const number = (
                 <span
@@ -1527,11 +1580,11 @@ function MonthView({
                     <Spoken>{`${name}, open in Day view`}</Spoken>
                     <span aria-hidden className="contents">
                       {number}
-                      {list.map((e) => (
+                      {shown.map((e) => (
                         <span
                           key={e.key}
                           className={cn(
-                            "w-full truncate border-l-2 pl-0.5 text-left text-[0.625rem] leading-3.5",
+                            "w-full shrink-0 truncate border-l-2 pl-0.5 text-left text-[0.625rem] leading-3.5",
                             e.kind === "google"
                               ? "border-fg-muted bg-canvas-subtle font-normal text-fg-muted"
                               : e.suggestion
@@ -1555,6 +1608,11 @@ function MonthView({
                           {e.title}
                         </span>
                       ))}
+                      {shown.length < list.length && (
+                        <span className="w-full shrink-0 pl-1 text-left text-[0.625rem] leading-3.5 text-fg-muted">
+                          +{list.length - shown.length}
+                        </span>
+                      )}
                     </span>
                   </button>
                 </div>
