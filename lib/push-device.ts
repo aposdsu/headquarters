@@ -29,7 +29,11 @@ export async function pushDeviceHeader(): Promise<Record<string, string>> {
   return current ? { [PUSH_DEVICE_HEADER]: current.endpoint } : {};
 }
 
-/** Lets go of this browser's subscription, once nobody is signed in to use it. */
+/**
+ * Lets go of this browser's subscription, once nobody is signed in to use it.
+ * Whoever turned it on: on a shared device, one left by a member whose session
+ * ran out would show their news to the next person.
+ */
 export async function dropPushSubscription(): Promise<void> {
   await soon(currentSubscription().then((current) => current?.unsubscribe()));
 }

@@ -120,13 +120,15 @@ export async function endPasswordOnlySessions(db: Database, ctx: HookContext) {
   if (!made || !ctx.headers || !getSessionCookie(ctx.headers)) return;
   // A wrong code can still renew the session, which looks like a new one.
   if (ctx.context.returned instanceof APIError) return;
-  await db
-    .delete(sessions)
-    .where(
-      and(
-        eq(sessions.userId, made.user.id),
-        ne(sessions.token, made.session.token),
-      ),
-    );
-  await forgetOtherDevices(db, ctx, made.user.id);
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(sessions)
+      .where(
+        and(
+          eq(sessions.userId, made.user.id),
+          ne(sessions.token, made.session.token),
+        ),
+      );
+    await forgetOtherDevices(tx, ctx, made.user.id);
+  });
 }
