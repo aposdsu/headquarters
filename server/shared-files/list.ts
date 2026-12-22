@@ -171,10 +171,14 @@ async function inPlace(
   );
 }
 
-/** The shared files in the query's place that match its search and filters, in the sort's order. */
+/**
+ * The shared files in the query's place that match its search and filters, in
+ * the sort's order: all of them, or the first `limit`.
+ */
 export async function listSharedFiles(
   db: Database,
   query: FilesQuery,
+  limit?: number,
 ): Promise<SharedFileRow[]> {
   const { timeZone } = await getChapterSettings(db);
   const where: (SQL | undefined)[] = [
@@ -191,9 +195,10 @@ export async function listSharedFiles(
     query.status === "opens" ? isNull(sharedFiles.unavailableAt) : undefined,
     query.status === "gone" ? isNotNull(sharedFiles.unavailableAt) : undefined,
   ];
-  const rows = await selectRows(db)
+  const matching = selectRows(db)
     .where(and(...where))
     .orderBy(...order(query));
+  const rows = await (limit === undefined ? matching : matching.limit(limit));
   return rows.map((r) => toRow(r, timeZone));
 }
 
