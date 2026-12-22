@@ -7,6 +7,8 @@ import type { KeyboardEvent } from "react";
  * back with the window, and that mustn't move the page.
  */
 export function showWholeRing(event: KeyboardEvent, box: string) {
-  if (event.key !== "Tab") return;
+  // With one of these held, Tab changed the browser tab or the window.
+  const switched = event.ctrlKey || event.altKey || event.metaKey;
+  if (event.key !== "Tab" || switched) return;
   event.currentTarget.closest(box)?.scrollIntoView({ block: "nearest" });
 }
