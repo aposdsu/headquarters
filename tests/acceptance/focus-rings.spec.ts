@@ -369,6 +369,11 @@ async function walk(
     stuck = 0;
     if (stop.walked) {
       await expectLastBeforeFirst(page, key, names);
+      // Left focused, a control such as the skip link stays drawn over the
+      // page, where the accessibility check at the test's end would find it.
+      await page.evaluate(() =>
+        (document.activeElement as HTMLElement | null)?.blur(),
+      );
       return names;
     }
     await page.evaluate((first) => {
@@ -927,7 +932,11 @@ test("Confirm on a phone each card of the blog feed stops with its whole ring cl
   // comes back to the tab: the window's blur and the link's focus again.
   await page.goto(`/blog?q=${mark}`);
   await expect(MAIN(page).getByRole("article")).toHaveCount(titles.length);
-  const card = MAIN(page).getByRole("link", { name: titles[0]!, exact: true });
+  // The newest is first in the feed, at the top, with room to scroll away.
+  const card = MAIN(page).getByRole("link", {
+    name: titles.at(-1)!,
+    exact: true,
+  });
   await reachByKeyboard(page, card);
   await settle(page);
   const scrolled = () => page.evaluate(() => window.scrollY);
@@ -941,6 +950,10 @@ test("Confirm on a phone each card of the blog feed stops with its whole ring cl
     link.dispatchEvent(new FocusEvent("focus"));
     link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
   });
+  await settle(page);
+  expect(await scrolled()).toBe(away);
+  // Ctrl+Tab changes the browser tab, and its release reaches the link too.
+  await card.dispatchEvent("keyup", { key: "Tab", ctrlKey: true });
   await settle(page);
   expect(await scrolled()).toBe(away);
 });
