@@ -750,6 +750,7 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
   - The two-step step of signing in, under its heading: "Two-step sign-in needs JavaScript. Turn it on in your browser to enter your code."
   - The event form, a new event's or an edited one's, and Volunteer to chair: "Events need JavaScript. Turn it on in your browser to create, change or chair an event."
   - Close event, under the title: "Closing an event needs JavaScript. Turn it on in your browser to decide who attended."
+- **A page that can't be filled in without JavaScript** (2026-12-22): HQ sends the loading screen first, then finds that what it's for is gone or hidden from this member, that the page leads somewhere else, or that loading failed. The same note box takes the content's place, under the app bar or beside the menu, with no skeleton: "HQ can't show this page without JavaScript. Turn it on in your browser and open the page again, or go to Home." with "go to Home" a link. One wording covers all three, and it never says which, because the page can't tell. On Home itself it ends "…and open the page again."
 
 ### Page patterns
 
