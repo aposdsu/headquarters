@@ -10,7 +10,7 @@ Members will be able to send each other private messages inside HQ, much like Li
 
 Messages are kept in Cloudflare, separate from HQ's main database, so the main database's 1 GB free limit and its limited awake hours stay for chapter records. HQ still decides who may message whom.
 
-Any two members can message each other, and members can make groups, as big as the whole chapter unless the system admin sets a lower limit. Groups of more than 20 people work a little more simply, with no "Seen" or "Typing…", because telling everyone everything would use up the free allowance. Messages can hold any emoji, photos and files (up to 10 MB each), and a link shows a card with the page's title and picture. Members can react with any emoji, reply to one message, mention someone in a group, search inside a conversation and pin one message at its top.
+Any two members can message each other, and members can make groups, as big as the whole chapter unless the system admin sets a lower limit. Groups of more than 20 people work a little more simply, with no "Seen" or "Typing…", because telling everyone everything would use up the free allowance. Messages can hold any emoji, photos and files (up to 10 MB each), and a link shows a card with the page's title and picture. Members can react with any emoji, reply to one message, mention someone in a group, search inside a conversation and pin one message at its top. They can ask a quick poll, and an HQ event's link shows a card people can sign up from.
 
 Only the people in a conversation can read it. If someone reports a message, that message and up to 10 before it go to the executive board and the admins. Messages are deleted after 12 months, and a deleted account's messages are deleted straight away. Their photos and files go with them.
 
@@ -68,7 +68,9 @@ What each part costs is its share of the free plan's daily requests on a busy da
 | "Typing…" | About 5%, the first thing to drop if usage runs high |
 | Reactions, editing for 5 minutes, deleting | About 1% |
 | The green dot for who's online | About 5% (4% of rows written) |
-| Pinning a conversation to the top | Nothing to speak of |
+| Polls | About 1% |
+| Event cards | Nothing here; a card on screen asks HQ's database |
+| Pinning a conversation to the top, and muting it for a while | Nothing to speak of |
 | The small window on computers | About 1%, for the extra connections |
 | Push, and an optional email each morning | Under 1%, and at most one email a day for each member who turned it on |
 | Photos and files | Under 1%, and about 4 GB of R2 once a year's worth is kept, link pictures included |
@@ -78,7 +80,6 @@ What each part costs is its share of the free plan's daily requests on a busy da
 |---|---|
 | Voice notes and video | Much bigger files, and something to play them |
 | GIF search | Needs another service, which would see what members search for |
-| Polls | HQ's forms and events cover most of it |
 | Searching every conversation at once | Has to wake and read each conversation, which uses the daily allowance |
 | Archiving, and marking as unread | Small, and the list is short at 150 members |
 
@@ -199,6 +200,22 @@ After it has answered the sender, the `Conversation` reads the first web address
 
 The picker on computers, and for reactions, is `frimousse`: 0 dependencies, MIT, no styles of its own. It normally loads its list of emoji from another company's address, so HQ serves its own copy of the two English files (from `emojibase-data`, MIT, copied and not installed). They load only when the picker opens. Phones use their own keyboard for writing.
 
+### Event cards
+
+A message with an HQ event's address holds only the address. The browser sees that it's an event's and asks HQ about it (`GET /api/messages/events`), and HQ answers with what that member may see now. So the Worker never learns about events, a card is never out of date for long, and someone who can't see the event gets nothing but the link.
+
+- **This is an exception to "reading messages never wakes the database".** It's asked only while a card is on a member's screen: all the cards on screen in one request, and again after 5 minutes. The alternative, a copy of the event kept in the message, would show old times and spots, and would show it to people who may not see it.
+- Signing up is the event page's own action, with all its checks.
+
+### Polls
+
+A poll is a message whose text is the question, with its options beside it.
+
+- **Votes** are rows in the `Conversation`, one for each option a person chose. A vote sends everything the member now chooses, not a change, so one that's repeated or arrives late does no harm.
+- **Who sees them:** everyone in the conversation, names included, and the screen for making a poll says so. A secret vote would still be readable by whoever runs the Worker, so HQ doesn't offer one.
+- **Delivery** is like a reaction's: only to people with the conversation on screen. In a group of more than 20 people, votes are passed on together, at most once every 5 seconds, from the alarm. Otherwise 100 votes with 20 people looking would take 2,000 calls.
+- A poll and its votes are deleted with the message, and a person's votes with their account. A report has the question and options, not the votes.
+
 ### Replies, mentions, search and the pinned message
 
 - **Replies:** a message keeps the number of the one it answers, never a copy of its words, so deleting the original empties every quote. What the quote says is worked out for each person: someone added later gets "An earlier message", not words from before they were in the group. The `Inbox` hides a quote from someone the member blocked.
@@ -208,6 +225,8 @@ The picker on computers, and for reactions, is `frimousse`: 0 dependencies, MIT,
 - **Pinned message:** one number in the `Conversation`'s state. Anyone in the conversation can change it; in a group of more than 20, only the person who can remove people, whom HQ already names in the state it sends. It isn't sent to someone added after it was written.
 
 ### Notifications
+
+**Muting** is a time in the member's `Inbox` (or "for good"), compared with the clock when a message arrives. Nothing has to run when it ends. "Until tomorrow" is 8:00 AM in the chapter's time zone, worked out by the browser with HQ's own date functions.
 
 HQ's `sendNotification` isn't used for each message: it writes to the database, so every message would wake it (0004), and messages have their own list and count.
 
@@ -237,7 +256,7 @@ Message text is never logged, by HQ or the Worker, and session recordings mask e
 
 ### Deleting after 12 months, and deleted accounts
 
-- Each `Conversation` has one alarm, set for the earliest thing it has to do: a message turning 12 months old, a deleted message turning 14 days old, a link's picture turning 90 days old, an upload not sent within a day, a report's files to copy, or a delivery to retry. An empty conversation tells its Inboxes to drop it.
+- Each `Conversation` has one alarm, set for the earliest thing it has to do: a message turning 12 months old, a deleted message turning 14 days old, a link's picture turning 90 days old, an upload not sent within a day, a report's files to copy, votes to pass on, or a delivery to retry. An empty conversation tells its Inboxes to drop it.
 - **A deleted account:** an outbox job tells each conversation they were ever in to erase their messages, files, reactions and earlier wording, then erases their `Inbox`. It retries until every one has answered. In HQ their rows say "Former member".
 - **A daily check** in the 6:00 am sweep covers a seventh of conversations a day: it compares versions, sends HQ's state again where they differ, and deletes conversations that have been empty for 12 months from both sides. It also sends every member's push devices and choices again, so a missed change lasts a day at most.
 
@@ -246,11 +265,12 @@ Message text is never logged, by HQ or the Worker, and session recordings mask e
 | Limit | Value | Kept by |
 |---|---|---|
 | Messages a member can send | 30 a minute, 500 a day | `Inbox` |
-| Reactions, edits, deletions and pins | 30 a minute, 500 a day | `Inbox` |
+| Reactions, votes, edits, deletions and pins | 30 a minute, 500 a day | `Inbox` |
 | Photos and files | 10 in a message, 30 a day, 10 MB each | `Inbox`, `Conversation` |
 | Space for all photos and files | the system setting, 5 GB to start | `Space` |
 | Link previews | 100 a day | `Inbox` |
 | Mentions | 10 in a message | `Conversation` |
+| A poll | 10 options of 80 characters, a question of 200 | Browser, `Conversation` |
 | Searching | 200 searches or 300,000 rows read a day, whichever comes first | `Inbox`; the `Conversation` answers with how many it read |
 | People reached by anything a member does (messages, changes, Seen, typing), added up | past 2,500 a day typing, Seen and who's online stop; everything stops at 5,000 a day (250 messages in a group of 20, or 33 in a group of 150 with everyone looking) | `Inbox`; the `Conversation` answers with how many it reached |
 | What one conversation uses, over everyone in it | a quarter of the day's requests or of its rows written, 25,000 of either, whichever comes first. That's about 380 messages in a group of 20 (65 rows each), about 160 in a group of 150 with everyone looking, and far more when few are. Then nobody can write there until 00:00 UTC, and everything else goes on | `Conversation`, which counts its own rows and 3 for each delivery or 7 for each `tell` |
@@ -284,10 +304,12 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 | Deleting messages after 12 months | few | 4,800 |
 | Photos and files (40), link previews (50) | 250 | 900 |
 | Mentions (100), searches and going to a message (150) | 250 | 700 |
+| Polls (3, one of them in the group of 150 with 100 votes) | 1,000 | 500 |
 | The group of 150 | 5,900 | 10,300 |
-| **Total** | **about 30,000 (30%)** | **about 52,000 (52%)** |
+| **Total** | **about 31,000 (31%)** | **about 52,000 (52%)** |
 
 - **Who's online:** 1,500 visits, each told twice (3,000 requests and rows), half of them still there after 10 minutes (750 of each), and 100 members with Messages on screen for 10 minutes, asking once a minute (1,000 requests).
+- **Polls:** 100 votes over several minutes take 100 requests and, passed on together about 40 times to 20 people, 840 more. Each vote writes about 4 rows, and each time they're passed on, 1.
 - **Rows for one message,** about 12: 4 in the `Conversation` (the message, its two indexes, the revision), 3 in each of 2.5 inboxes (the conversation's row, its index, the revision), and 1 for the sender's count.
 
 - **The group of 150:** 100 messages sent (100 requests, 500 rows); 2,000 passed to people looking; each person told about 6 times (900 requests, 900 more for push alarms, 7 rows each); 500 visits (1,000 requests, 5 rows each); 1,000 alarms that check a tab is still there (1 row each). A second group as busy adds the same again, so about 4 more fit.
@@ -299,7 +321,7 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 
 **Watching it:** the 6:00 am sweep reads the day before's usage from Cloudflare's GraphQL Analytics API and shows it on the System page with the other meters, under the name "Messages". The alert starts on, at 60% and 80% of any limit (a busy day is expected to pass 50%), to the system admin and the advisor. Cloudflare's numbers arrive late and are sampled, so this warns of a trend; it doesn't catch a sudden spike.
 
-**If the free plan stops being enough:** Cloudflare's paid plan is $5 a month for the account and has no daily cut-off. It includes 1 million requests and 50 million rows written a month. Our busy day, every day, would be about 900,000 and 1.6 million, so the bill should stay at about $5. More requests are $0.15 a million. R2 is billed apart on either plan: 10 GB free, then $0.0185 a GB a month from 2027. Moving is a choice in Cloudflare's dashboard, not a change to the code, and it's the client's to make.
+**If the free plan stops being enough:** Cloudflare's paid plan is $5 a month for the account and has no daily cut-off. It includes 1 million requests and 50 million rows written a month. Our busy day, every day, would be about 930,000 and 1.6 million, so the bill should stay at about $5. More requests are $0.15 a million. R2 is billed apart on either plan: 10 GB free, then $0.0185 a GB a month from 2027. Moving is a choice in Cloudflare's dashboard, not a change to the code, and it's the client's to make.
 
 **Past a limit:** the Worker treats a refused operation as paused, and the browser shows when messages come back, in the chapter's time zone. A browser that can't connect asks the Worker's `/v1/status`, because a failed WebSocket doesn't say why. To answer, the Worker makes one small write in one fixed object, at most once a minute. The limits ticket finds the exact error by using up a day on the preview copy, before anyone uses messages; until the Worker recognises an error as the limit, members see "Couldn't load your messages." The rest of HQ is unaffected.
 
@@ -334,7 +356,7 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 
 - Students maintain a second, small app in this repo, with its own deploy. `wrangler` and `@cloudflare/vitest-plugin` are new development packages, and `frimousse` is a new package in HQ itself. All three need the client's approval.
 - Two places hold data about conversations. HQ is in charge, the Worker follows, and the daily check repairs differences.
-- Every table and flow in Messages has to answer "does this wake the database?". Reading and writing messages never does. Starting a conversation, adding people, blocking and reporting do, and they're rare.
+- Every table and flow in Messages has to answer "does this wake the database?". Reading and writing messages never does, except an event card on a member's screen. Starting a conversation, adding people, blocking and reporting do, and they're rare.
 - On a very bad day, messages can be paused until 4 or 5 pm Pacific.
 - HQ holds files it can't open or list by member, on purpose. A question about one goes through a report.
 - The unread count appears a moment after a page loads, once its connection is open.
@@ -379,6 +401,8 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 11. **When it's built:** "we can do private messaging developement as soon as we have capacity and all designs and features are ready". This replaces waiting for a milestone 4 that's on schedule, or Spring.
 12. **Who's online:** "lets put in the green dot for now. that is useful to see who is online or not" (question 61). This replaces leaving it out.
 13. **Pinning a conversation** to the top of your own list: asked for the same day.
+14. **Event cards, polls, and muting for a while** (question 62): yes to all three. Polls had been left for later.
+15. **On phones,** Messages is a tab at the bottom: "Chat should be added to the bottom nav for mobile". This replaces an icon in the app bar.
 
 **Waiting for the client's agreement with this plan:** groups of more than 20 people have no Seen or "Typing…", and the list says "New messages" and not the words; the executive board and admins can turn off a member's sending; a deleted message is kept out of sight for 14 days for reports; the three new packages; and the limits on photos and files (10 MB each, 5 GB in all to start, not checked for viruses). Erased messages also stay in Cloudflare's own recovery history for up to 30 days, which HQ can't turn off.
 
