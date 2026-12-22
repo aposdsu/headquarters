@@ -66,9 +66,6 @@ export function AuthorField({
                 e.preventDefault();
                 choose(choices[active].id);
               } else if (e.key === "Escape" && open) {
-                // Closes the list and leaves the panel open.
-                e.stopPropagation();
-                e.nativeEvent.stopImmediatePropagation();
                 setText(null);
               }
             }}
