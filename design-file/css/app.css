@@ -3434,6 +3434,36 @@
 .app-ui a.ms-row.cur { background: var(--control-hover); }
 .app-ui a.ms-row:focus-visible, .app-ui .ms-b:focus-visible, .app-ui .ms-hl:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .app-ui .ms-rm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+/* The Messages tab's count */
+.app-ui .tb-ic { position: relative; display: inline-flex; }
+.app-ui .tb-ic .badge { position: absolute; left: 14px; top: -6px; }
+/* An HQ event in a message, and a poll */
+.app-ui .ms-evc, .app-ui .ms-poll { width: 360px; max-width: 100%; padding: 12px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--canvas); font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
+.app-ui .ms-evc .t { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: var(--fs-item); line-height: var(--lh-item); font-weight: 600; }
+.app-ui .ms-evc .t a { color: var(--fg-default); }
+.app-ui .ms-evc .ln, .app-ui .ms-evc .st { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.app-ui .ms-evc .ln .i, .app-ui .ms-evc .st .i { flex: none; }
+.app-ui .ms-evc .st { margin-top: 12px; font-weight: 600; color: var(--fg-default); }
+.app-ui .ms-evc .st.in svg { color: var(--success-fg); }
+.app-ui .ms-evc .st.line svg { color: var(--attention-fg); }
+.app-ui .ms-evc .btn { margin-top: 12px; }
+.app-ui .ms-poll { width: 320px; border-radius: 12px; }
+.app-ui .ms-poll .q { font-size: var(--fs-item); line-height: var(--lh-item); font-weight: 600; color: var(--fg-default); cursor: pointer; }
+.app-ui .ms-poll .k { margin-bottom: 4px; }
+.app-ui .ms-poll .po { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; column-gap: 8px; row-gap: 4px; width: 100%; min-height: 44px; padding: 6px 0; border: 0; background: none; font: inherit; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--fg-default); text-align: left; cursor: pointer; }
+.app-ui .ms-poll .po:disabled { cursor: default; }
+.app-ui .ms-poll .po.won { font-weight: 600; }
+.app-ui .ms-poll .po .w { min-width: 0; overflow-wrap: anywhere; }
+.app-ui .ms-poll .po .n { color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.app-ui .ms-poll .po .pbar { grid-column: 2 / -1; height: 4px; margin: 0; }
+.app-ui .ms-poll .po .rb, .app-ui .ms-poll .po .cb { margin: 0; }
+.app-ui .ms-poll .po:focus-visible, .app-ui .ms-mr:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.app-ui .ms-poll .f { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.app-ui .ms-plus { position: absolute; left: 16px; right: auto; top: auto; bottom: calc(100% - 4px); }
+.app-ui .ms-mr { display: flex; flex-direction: column; justify-content: center; width: 100%; min-height: 48px; padding: 8px 16px; border: 0; background: none; color: var(--fg-default); font: inherit; text-align: left; cursor: pointer; }
+.app-ui .ms-mr + .ms-mr { border-top: 1px solid var(--border-muted); }
+.app-ui .ms-mr:hover { background: var(--canvas-subtle); }
+.app-ui .ms-pos { display: grid; gap: 12px; margin: 16px 0 12px; }
 /* Has HQ open now */
 .app-ui .ms-on { position: relative; flex: none; display: inline-flex; }
 .app-ui .ms-on::after { content: ""; position: absolute; right: -2px; bottom: -2px; box-sizing: content-box; width: 10px; height: 10px; border: 2px solid var(--canvas); border-radius: 9999px; background: var(--success-fg); }
@@ -3519,8 +3549,6 @@
 .app-ui .ms-ul { margin: 0; padding-left: 20px; list-style: disc; display: grid; gap: 4px; }
 .app-ui .ms-q { margin: 0; padding: 8px 12px; border: 1px solid var(--border-muted); border-radius: 6px; background: var(--canvas-subtle); display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .app-ui .ms-fine { margin-top: 16px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
-/* The Messages button beside the bell in the phone and tablet app bar */
-.app-ui .appbar .ms-ab .badge { left: auto; }
 .app-ui .ms-typ { min-height: calc(var(--lh-small) + 8px); padding-top: 8px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 /* Reactions: small pills under a message; yours has the accent border. The six to choose from sit under an opened message. */
 .app-ui .ms-re { position: relative; display: flex; flex-wrap: wrap; gap: 4px; margin: -8px 8px 2px; }
