@@ -1,0 +1,19 @@
+{
+  "off": {
+    "calendar-reading": {
+      "why": "Waits for Google to approve reading members' calendars.",
+      "specs": [
+        "calendar-connection",
+        "clash-and-suggestions",
+        "feature-switches",
+        "find-a-time",
+        "free-time",
+        "member-calendar-copies"
+      ]
+    },
+    "calendar-adding": {
+      "why": "Waits for Google's second review, which approves adding events to members' calendars.",
+      "specs": ["member-calendar-copies"]
+    }
+  }
+}

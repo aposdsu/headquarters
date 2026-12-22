@@ -43,6 +43,11 @@ As a Workspace admin, in the Google Admin console:
    1. **R2 › Create bucket**. Name `<slug>-backups`, location **Automatic**, storage class **Standard**. Leave public access and the `r2.dev` address off: the bucket stays private.
    2. In the bucket, open **Settings › Object lifecycle rules › Add rule**. Name it `Delete after 30 days`, apply it to every object (no prefix), and set it to delete objects 30 days after upload. Save. Keep the default rule that ends unfinished uploads after 7 days.
    3. **R2 › Manage API tokens › Create Account API token**. Name it `<slug>-backups`, with permission **Object Read & Write**, **Apply to specific buckets only**: `<slug>-backups`, and no expiry. Copy the **Access Key ID** and **Secret Access Key** straight into the GitHub secrets in section 10: the secret is shown once. This token is separate from the app's own, so the app can never read or delete backups, and the backup can't touch the files buckets.
+9. **The files buckets.** The app keeps its files in `<slug>-files` for the live site and `<slug>-files-dev` for previews:
+   1. **R2 › Create bucket** for each, with location **Automatic** and storage class **Standard**. Leave public access and the `r2.dev` address off: the app shares files through links that expire.
+   2. Make the app's token as in step 7, with permission **Object Read & Write** on these two buckets only. Its keys go into Vercel (section 10).
+   3. Browsers may upload to a bucket only from an address it allows. In `<slug>-files`, open **Settings › CORS Policy › Add CORS policy › JSON**, replace what's there with the contents of `server/storage/cors.json`, and click **Save**. Its address must be the live site's exactly, with no slash at the end. If the live address changes, change it in that file and here.
+   4. Don't use that file on `<slug>-files-dev`: it allows only the live site. To try uploads from a preview or your own computer, give that bucket a rule of its own with that address.
 
 ## 3. Neon (the database)
 
@@ -137,7 +142,7 @@ What your computer needs, and when:
 - **PostHog:** none.
 - **HQ's Google accounts:** none. Tests use a fake Google (`tests/acceptance/fake-google.ts`).
 
-In production the app refuses to start unless `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEON_API_KEY`, `NEON_PROJECT_ID` and the four `QSTASH_*` variables are all set, and it refuses `APP_SWITCHES`, a test-only setting (`server/features/startup.ts`). A failed start shows in the deployment's logs with the missing names.
+In production the app refuses to start unless `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEON_API_KEY`, `NEON_PROJECT_ID` and the four `QSTASH_*` variables are all set, and it refuses the test-only settings, such as `APP_SWITCHES` and `APP_TEST_PAGES` (`server/features/startup.ts`). A failed start shows in the deployment's logs with the missing names.
 
 The names, decided 2026-12-09 so keys can go in before the code that reads them. They're each provider's usual names. Code reads these names and no others; a ticket that needs a new one adds it here and to `.env.example` in the same pull request.
 

@@ -1,0 +1,8 @@
+[
+  {
+    "AllowedOrigins": ["https://app.aposdsu.org"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["content-type"],
+    "MaxAgeSeconds": 3600
+  }
+]
