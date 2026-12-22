@@ -1,22 +1,26 @@
 import { asc, count, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import { members, sharedFileFolders, sharedFiles } from "../db/schema.ts";
 import { memberInitials, memberName } from "../members/name.ts";
 import type { FilesAddress } from "./address.ts";
+import { everyoneStar, starredBy, type Starred } from "./starred.ts";
 
 // The folders that group shared files. They're HQ's own: nothing here reads or
 // changes Google Drive. A chapter has tens of folders, so a page reads them
 // all at once and works out paths, counts and what's inside what from that.
 
 /** One folder as the list shows it. Dates are already worded in the chapter's time zone. */
-export type SharedFolderRow = {
+export type SharedFolderRow = Starred & {
   id: string;
   /** What the address names it: /files/<slug>. */
   slug: string;
   name: string;
+  /** The folder it's in; null at the top level. */
   parentId: string | null;
+  folderName: string | null;
   /** What's directly in it, as opening it shows. */
   fileCount: number;
   folderCount: number;
@@ -43,9 +47,13 @@ export type FolderTree = {
 
 const newest = (a: Date | null, b: Date | null) => (!a || (b && b > a) ? b : a);
 
-/** Every folder, with its counts and newest change. */
-export async function loadFolderTree(db: Database): Promise<FolderTree> {
+/** Every folder, with its counts and newest change, and this member's own stars. */
+export async function loadFolderTree(
+  db: Database,
+  memberId?: string,
+): Promise<FolderTree> {
   const { timeZone } = await getChapterSettings(db);
+  const starrer = alias(members, "starrer");
   const [folders, held] = await Promise.all([
     db
       .select({
@@ -59,9 +67,20 @@ export async function loadFolderTree(db: Database): Promise<FolderTree> {
           preferredFirstName: members.preferredFirstName,
           lastName: members.lastName,
         },
+        starred: starredBy(memberId, { folderId: sharedFileFolders.id }),
+        everyoneAt: sharedFileFolders.starredForEveryoneAt,
+        starrer: {
+          firstName: starrer.firstName,
+          preferredFirstName: starrer.preferredFirstName,
+          lastName: starrer.lastName,
+        },
       })
       .from(sharedFileFolders)
       .leftJoin(members, eq(members.id, sharedFileFolders.createdByMemberId))
+      .leftJoin(
+        starrer,
+        eq(starrer.id, sharedFileFolders.starredForEveryoneByMemberId),
+      )
       .orderBy(
         asc(sql`lower(${sharedFileFolders.name})`),
         asc(sharedFileFolders.id),
@@ -81,6 +100,7 @@ export async function loadFolderTree(db: Database): Promise<FolderTree> {
   ]);
   const inFolder = new Map(held.map((h) => [h.folderId, h]));
 
+  const names = new Map(folders.map((f) => [f.id, f.name]));
   const tree: FolderTree = { byId: new Map(), children: new Map() };
   for (const f of folders) {
     const own = inFolder.get(f.id);
@@ -89,6 +109,9 @@ export async function loadFolderTree(db: Database): Promise<FolderTree> {
       slug: f.slug,
       name: f.name,
       parentId: f.parentId,
+      folderName: f.parentId ? (names.get(f.parentId) ?? null) : null,
+      starred: f.starred,
+      starredForEveryone: everyoneStar(f),
       fileCount: own?.files ?? 0,
       folderCount: 0,
       allFiles: own?.files ?? 0,

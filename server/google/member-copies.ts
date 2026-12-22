@@ -396,6 +396,7 @@ async function signedUpThisTerm(
       and(
         eq(eventSignUps.memberId, memberId),
         isNull(eventSignUps.cancelledAt),
+        isNull(events.cancelledAt),
         gte(events.startsAt, from),
         lt(events.startsAt, to),
       ),
@@ -504,6 +505,7 @@ async function syncCopy(
   const signedUp = Boolean(signUp && !signUp.cancelledAt);
   const wanted =
     Boolean(event) &&
+    !event?.cancelledAt &&
     signedUp &&
     (Boolean(copy) || add || (adding?.on ?? true));
   if (!wanted && !copy) return;

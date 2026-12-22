@@ -14,6 +14,7 @@ import {
   deleteAccountType,
   editAccountType,
   moveAccountType,
+  readBuildsOnChange,
 } from "@/server/actions/account-types";
 import { setGraduationOrder } from "@/server/actions/graduation";
 import {
@@ -184,6 +185,9 @@ export const addAccountType = async (input: unknown) =>
   run(createAccountType, input);
 export const changeAccountType = async (input: unknown) =>
   run(editAccountType, input);
+/** What the form's confirmation lists. Nothing is saved, so nothing refreshes. */
+export const previewBuildsOn = async (input: unknown) =>
+  readBuildsOnChange(getDb(), await getRequestActor(), input);
 export const moveType = async (input: unknown) => run(moveAccountType, input);
 export const saveGraduationOrder = async (input: unknown) =>
   run(setGraduationOrder, input);

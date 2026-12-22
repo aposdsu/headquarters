@@ -643,7 +643,8 @@
     var credit = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px"><span class="muted">Credit</span>' + e.credit.map(function (c) { return U.reqLbl(c); }).join('') + '</div>';
     var sugBy = esc(U.name(orgM));
     var cancelledFlash = sug === 'declined' ? U.flash('attention', '<b>Diego Flores</b> declined this event on Tue, Mar 16.', (st.noReason ? '' : '“We already have a social that night. Could it move to Saturday?” ') + 'Edit it and submit it again, or delete it.')
-      : appr ? U.flash('attention', '<b>' + sugBy + '</b> suggested this event on Mon, Mar 15.', 'It isn’t on the calendar, and only officers who approve events can see it, until you approve it.')
+      : appr ? U.flash('attention', '<b>' + sugBy + '</b> suggested this event on Mon, Mar 15.', 'It isn’t on the calendar, and only officers who approve events can see it' + (st.passed ? '.' : ', until you approve it.'))
+      : sug && st.passed ? U.flash('attention', 'This event’s date has passed, so it can’t be approved.', 'Change the date, or delete it.')
       : sug ? U.flash('info', 'It isn’t on the calendar yet, and nobody can sign up.', 'You’ll get a notification when an officer approves or declines it.')
       : my === 'cancelled' ? U.flash('info', '<b>Priya Raman</b> cancelled this event on Mon, Mar 15.', '“High surf warning for Thursday. We’ll pick a new date soon.”') : '';
     var lock = past || my === 'cancelled' ? 'Sign-ups locked' : 'Sign-ups lock ' + e.lock;
@@ -714,7 +715,11 @@
       case 'cancelled': break;
       // A suggested event: the approver gets Approve and Decline…; the person who suggested it, where it stands and Edit.
       case 'sug':
-        if (appr) {
+        if (appr && st.passed) {
+          var gone = '<div class="t-small muted">This event’s date has passed.</div>';
+          bar = gone + '<span class="grow"></span>' + U.btn('Decline…', { size: sz, act: 'ev:ov:decline' });
+          top = SCR.myStatus('clock', 'attention', 'Waiting for approval', 'Suggested by ' + U.name(orgM) + ' · Mon, Mar 15', { box: '<div style="display:flex;flex-direction:column;gap:8px">' + gone + U.btn('Decline…', { size: 'lg', full: true, act: 'ev:ov:decline' }) + '</div>' });
+        } else if (appr) {
           bar = U.btn('Approve', { v: 'primary', size: sz, cls: 'grow', act: 'ev:toast:Approved. It’s on the calendar.' }) + U.btn('Decline…', { size: sz, act: 'ev:ov:decline' });
           top = SCR.myStatus('clock', 'attention', 'Waiting for approval', 'Suggested by ' + U.name(orgM) + ' · Mon, Mar 15', { box: '<div style="display:flex;flex-direction:column;gap:8px">' + U.btn('Approve', { v: 'primary', size: 'lg', full: true, act: 'ev:toast:Approved. It’s on the calendar.' }) + U.btn('Decline…', { size: 'lg', full: true, act: 'ev:ov:decline' }) + '</div>' });
         } else if (sug === 'declined') {
@@ -959,8 +964,22 @@
 
   /* ================= Close event page: name the event; Change credit ================= */
   var baseClose = S.close;
+  // While it loads: the real title, a bar where the date and credit go, then the box in the shape of what's coming, with no button to close it.
+  function closeLoading(ctx) {
+    var d = isD(ctx), p = ctx.size === 'phone', s = '';
+    var bar = function (w) { return '<span class="skel" style="width:' + w + '"></span>'; };
+    var circle = '<span class="skel" style="flex:none;width:32px;height:32px"></span>';
+    var block = function (w, h) { return '<span class="skel" style="flex:none;width:' + w + ';height:' + h + 'px;border-radius:6px"></span>'; };
+    for (var i = 0; i < (d ? 5 : 3); i++) {
+      s += d ? '<tr><td><div style="display:flex;align-items:center;gap:8px">' + circle + bar('120px') + '</div></td><td>' + bar('70%') + '</td><td>' + bar('48px') + '</td><td>' + block('300px', 32) + '</td></tr>'
+        : '<div class="row" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px' + (p ? '' : ';min-height:64px') + '">' + circle + '<div style="flex:1;min-width:0;display:grid;gap:8px">' + bar('55%') + bar('35%') + '</div>' + block(p ? '100%' : '300px', 40) + '</div>';
+    }
+    return { nav: 'closing', back: 'Event', width: d ? 'wide' : '', body: '<div class="ph c"><div style="flex:1;min-width:0"><h1 class="t-page">Close event</h1><div class="ph-sub" style="padding:4px 0">' + bar('240px') + '</div></div></div>' +
+      U.box({ title: 'Attendance', body: d ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Member</th><th>What happened</th><th>Credit</th><th>Decision</th></tr></thead><tbody>' + s + '</tbody></table></div>' : s }) };
+  }
   S.close = function (ctx, st) {
     st = st || {};
+    if (st.loading) return closeLoading(ctx);
     var r = baseClose(ctx, st), e = findEvent(st.id || 'p1');
     if (st.overlay === 'credit') {
       r.overlay = SCR.modal(ctx, { title: 'Change credit', body: '<p class="t-small muted" style="margin-bottom:16px">For Marcus Brown at ' + esc(e.title) + '.</p>' +

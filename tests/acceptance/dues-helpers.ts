@@ -2,6 +2,7 @@
 // and Treasurer in the e2e database, with names no other test uses, so
 // parallel tests never share anything. Dues are arranged through the actions,
 // so only the test about setting dues drives that form.
+import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { addFee, setDues } from "../../server/actions/dues.ts";
 import {
@@ -9,6 +10,7 @@ import {
   grants,
   rolePermissions,
   roles,
+  tasks,
 } from "../../server/db/schema.ts";
 import { THIS_TERM, makeAccountType, makeMember, tag } from "./roster-helpers";
 
@@ -73,4 +75,17 @@ export async function makeNamedType(
     .values({ name, pluralName: plural, buildsOnId })
     .returning({ id: accountTypes.id });
   return { id: row!.id, name, plural };
+}
+
+/**
+ * This term's one dues task, which saving any type's dues creates or updates.
+ * The whole database shares it, so no test asserts its counts.
+ */
+export async function duesTaskId() {
+  const [task] = await getDb()
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(eq(tasks.duesTermId, THIS_TERM));
+  if (!task) throw new Error("This term has no dues task; set dues first.");
+  return task.id;
 }

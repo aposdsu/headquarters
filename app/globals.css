@@ -265,6 +265,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --animate-pulse: pulse 1.5s ease-in-out infinite;
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -335,6 +336,24 @@
   --font-mono:
     ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono",
     monospace;
+}
+
+/* The app bar covers the top of the window while it's sticky: on phones and
+   tablets, unless the window is short. A control scrolled into view, by the
+   keyboard or by a link, stops below it. */
+:root {
+  --app-bar: 0px;
+  scroll-padding-top: var(--app-bar);
+}
+@media (max-width: 1023px) and (min-height: 500px) {
+  :root:has([data-app-bar]) {
+    --app-bar: 3.5rem;
+  }
+}
+/* The bar's own controls are always in view, inside that room: without this,
+   reaching one by keyboard scrolls the page to its top. */
+[data-app-bar] * {
+  scroll-margin-top: calc(-1 * var(--app-bar));
 }
 
 body {
@@ -459,7 +478,7 @@ body {
    link stops clear of the app bar, and on phones "On this page" is a box of
    44px link rows, so neighbouring links never overlap under a finger. */
 .help-text h2 {
-  scroll-margin-top: 72px;
+  scroll-margin-top: calc(72px - var(--app-bar));
 }
 @media (max-width: 767px) {
   .help-text > ul:first-of-type {
@@ -518,6 +537,15 @@ body {
   }
 }
 
+/* Hidden until the animation ends, so `animate-[appear_10s_step-end]` shows
+   an element after 10 seconds. A loading screen can't use a timer, since its
+   scripts don't run until the page has arrived. */
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+
 /* Without JavaScript, a page that streams would stay on its loading screen:
    its content arrives after it, hidden, at the end of <body>, and only a
    script moves it into place. So hide each loading screen (the one element
@@ -528,7 +556,10 @@ body {
 @layer theme {
   @media (scripting: none) {
     template[id^="B:"] + [aria-busy="true"],
-    template[id^="B:"] + :has([aria-busy="true"]) {
+    template[id^="B:"] + :has([aria-busy="true"]),
+    /* One whose content failed before it was sent is never replaced. */
+    template[data-dgst]:not([data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"]) + [aria-busy="true"],
+    template[data-dgst]:not([data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"]) + :has([aria-busy="true"]) {
       display: none !important;
     }
 
@@ -564,9 +595,11 @@ body {
     line-height: 22px;
 
     @media (min-width: 768px) {
+      margin-right: 24px;
       margin-left: 120px;
     }
     @media (min-width: 1024px) {
+      margin-right: 16px;
       margin-left: 296px;
       font-size: 14px;
       line-height: 20px;

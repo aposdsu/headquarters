@@ -300,3 +300,59 @@ test("Confirm a member without Manage the ledger has no Ledger tab and sees no e
   await expect(page.getByRole("button", { name: "Add entry" })).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText(secret);
 });
+
+test("Confirm a tablet's ledger filters share one line with Download CSV at the page's right edge", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own widths");
+  const keeper = await makeLedgerKeeper(`Keeper${tag()}`);
+  await signIn(context, keeper.email);
+  const scope = main(page);
+  const category = scope.getByRole("combobox", { name: "Category" });
+  const download = scope.getByRole("button", {
+    name: "Download CSV",
+    exact: true,
+  });
+
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto(LEDGER);
+  await expect(download).toBeVisible();
+  const middle = async (target: typeof category) => {
+    const box = (await target.boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  const line = await middle(category);
+  for (const [name, target] of [
+    ["From", scope.getByLabel("From")],
+    ["To", scope.getByLabel("To")],
+    ["Download CSV", download],
+  ] as const) {
+    expect
+      .soft(
+        Math.abs((await middle(target)) - line),
+        `${name} on Category's line`,
+      )
+      .toBeLessThanOrEqual(4);
+  }
+  const edge = await scope.evaluate(
+    (el) =>
+      el.getBoundingClientRect().right -
+      parseFloat(getComputedStyle(el).paddingRight),
+  );
+  const button = (await download.boundingBox())!;
+  expect
+    .soft(
+      Math.abs(button.x + button.width - edge),
+      "Download CSV ends at the page's right edge",
+    )
+    .toBeLessThanOrEqual(1);
+  expect((await category.boundingBox())!.width).toBeLessThan(200);
+  await shot(page, testInfo, "tablet-ledger-filters-768");
+
+  await page.setViewportSize({ width: 1023, height: 900 });
+  await page.goto(LEDGER);
+  await expect(download).toBeVisible();
+  expect((await category.boundingBox())!.width).toBe(200);
+  await shot(page, testInfo, "tablet-ledger-filters-1023");
+});
