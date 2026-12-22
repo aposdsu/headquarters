@@ -8,7 +8,9 @@ import { getDb } from "../../server/db/index.ts";
 import { eventGuests } from "../../server/db/schema.ts";
 import { officer } from "./closing-helpers";
 import { execMemberId } from "./events-helpers";
-import { makeMember } from "./roster-helpers";
+import { option, searchIn } from "./member-filters-helpers";
+import { officerWith, query } from "./officer-table-helpers";
+import { THIS_TERM, makeAccountType, makeMember } from "./roster-helpers";
 import {
   SEEDED,
   click,
@@ -458,4 +460,68 @@ test("Confirm closing Search opened from the phone's menu puts focus back on the
   await expect(field).toBeHidden();
   await expect(menuButton).toBeFocused();
   await shot(page, testInfo, "focus-back-on-open-menu");
+});
+
+/** An officer who may email a group, and an account type with one member to email. */
+async function makeGroupEmail() {
+  const t = tag();
+  const officer = await officerWith("email-a-group");
+  const name = `Focus type ${t}`;
+  const type = await makeAccountType(name);
+  // The picker offers account types by their plural names.
+  await query("update account_types set plural_name = $2 where id = $1", [
+    type.id,
+    name,
+  ]);
+  await makeMember({
+    lastName: `Mailed${t}`,
+    typeId: type.id,
+    termId: THIS_TERM,
+  });
+  // New email and its Preview show the chapter's sending address, which the
+  // e2e chapter lacks. Left in place, as the Group email specs leave it.
+  await query(
+    "insert into chapter_settings (name, value) values ('sendingEmail', 'notifications@example.test') on conflict (name) do nothing",
+  );
+  return { officer, to: name };
+}
+
+test("Confirm closing a dialog whose button was busy before it opened puts focus back on that button", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { officer: sender, to } = await makeGroupEmail();
+  await signIn(context, sender.email);
+  await page.goto("/group-email/new");
+
+  await searchIn(page, page.getByRole("combobox", { name: /^To/ }), to);
+  await click(option(page, to));
+  const done = page.getByRole("button", { name: "Done", exact: true });
+  if (await done.isVisible()) await click(done);
+  else await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByText("Covers 1 member", { exact: true }),
+  ).toBeVisible();
+
+  // Preview is disabled while it counts who the email covers, and only then
+  // opens its dialog. Holding the count makes sure the button was disabled.
+  const preview = page.getByRole("button", { name: "Preview", exact: true });
+  const dialog = dialogNamed(page, "Preview");
+  const release = await holdSaves(page);
+  await preview.press("Enter");
+  await expect(preview).toBeDisabled();
+  release();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(preview).toBeFocused();
+  await shot(page, testInfo, "focus-back-on-preview");
+
+  // Looking at the preview sends nothing.
+  const sent = await query(
+    "select 1 from group_emails where sent_by_member_id = $1",
+    [sender.id],
+  );
+  expect(sent).toHaveLength(0);
 });
