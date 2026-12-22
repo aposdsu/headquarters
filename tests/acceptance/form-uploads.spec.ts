@@ -278,9 +278,12 @@ test("Confirm a member uploads a transcript photo, which is made small before it
     expect(stored.status()).toBe(200);
     const longest = await page.evaluate(
       async ({ data, type }) => {
-        const blob = await (await fetch(`data:${type};base64,${data}`)).blob();
-        const image = await createImageBitmap(blob);
-        return Math.max(image.width, image.height);
+        // Loaded as a picture: the page's content security policy lets it
+        // show a data: image but not fetch one.
+        const image = new Image();
+        image.src = `data:${type};base64,${data}`;
+        await image.decode();
+        return Math.max(image.naturalWidth, image.naturalHeight);
       },
       {
         data: (await stored.body()).toString("base64"),

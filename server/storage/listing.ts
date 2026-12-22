@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
@@ -112,7 +112,7 @@ export async function listStoredFiles(
   const memberIds = files
     .filter((f) => f.belongsToType.startsWith("member-photo-"))
     .map((f) => f.belongsToId);
-  const uuid = /^[0-9a-f-]{36}$/i;
+  const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   const sharedIds = files
     .filter((f) => f.belongsToType === "shared-file")
     .map((f) => f.belongsToId);
@@ -192,7 +192,8 @@ export async function listStoredFiles(
             })
             .from(tasks)
             .leftJoin(taskSubmissions, eq(taskSubmissions.taskId, tasks.id))
-            .where(inArray(tasks.id, [...new Set(taskIds)]))
+            // As text, so one odd id can't fail the whole list.
+            .where(inArray(sql`${tasks.id}::text`, [...new Set(taskIds)]))
         : [],
     ]);
   const sharedById = new Map(sharedRows.map((r) => [r.id, r]));

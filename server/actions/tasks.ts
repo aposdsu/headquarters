@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   members,
+  storedFiles,
   taskAudiences,
   taskCompletions,
   taskFormSections,
@@ -84,7 +85,7 @@ import {
   InvalidInput,
   NotFound,
 } from "./define.ts";
-import { requestUpload } from "./files.ts";
+import { requestTaskUpload } from "./files.ts";
 
 // Tasks officers set for members, and members ticking them off. Only people
 // with "Create tasks" make, change or delete them; a member ticks off their
@@ -865,7 +866,9 @@ export const saveForm = defineAction({
           answers: taskSubmissions.answers,
         })
         .from(taskSubmissions)
-        .where(eq(taskSubmissions.taskId, task.id));
+        .where(eq(taskSubmissions.taskId, task.id))
+        // Answers sent meanwhile aren't written over with older ones.
+        .for("update");
       for (const s of submissions) {
         const answers = s.answers as Answers;
         const kept = Object.fromEntries(
@@ -960,7 +963,7 @@ export const startTaskUpload = defineAction({
         ),
       );
     if (sent?.state === "approved") throw new Closed("Those answers");
-    const link = await requestUpload(tx, actor, {
+    const link = await requestTaskUpload(tx, actor, {
       kind: "task-upload",
       contentType: input.contentType,
       size: input.size,
@@ -977,6 +980,68 @@ export const startTaskUpload = defineAction({
   },
   // Starting the upload writes its own entry.
   audit: () => null,
+});
+
+/** Holds one member's answers to a task, and their uploads, until the end. */
+const lockAnswers = (tx: Database, uploads: string) =>
+  tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${`task-answers:${uploads}`}))`,
+  );
+
+/**
+ * Deletes a member's own upload that isn't in the answers they sent. One that
+ * is goes only when they send again without it.
+ */
+export const discardTaskUpload = defineAction({
+  name: "tasks.discard-upload",
+  input: z.object({ fileId: z.uuid() }),
+  // Their own uploads only; checked in `run`.
+  permission: "any-member",
+  feature: "form-builder",
+  run: async ({ tx, actor, input }) => {
+    const [file] = await tx
+      .select({ belongsToId: storedFiles.belongsToId })
+      .from(storedFiles)
+      .where(
+        and(
+          eq(storedFiles.id, input.fileId),
+          eq(storedFiles.uploadedBy, actor.memberId),
+          eq(storedFiles.belongsToType, TASK_SUBMISSION),
+          isNull(storedFiles.deletedAt),
+        ),
+      );
+    if (!file) throw new NotFound("That upload");
+    await lockAnswers(tx, file.belongsToId);
+    const sent = await tx
+      .select({ answers: taskSubmissions.answers })
+      .from(taskSubmissions)
+      .where(
+        and(
+          eq(taskSubmissions.memberId, actor.memberId),
+          eq(
+            sql`${taskSubmissions.taskId}::text`,
+            file.belongsToId.split(":")[0],
+          ),
+        ),
+      );
+    const kept = sent.flatMap((s) => fileAnswersOf(s.answers as Answers));
+    if (kept.some((f) => f.fileId === input.fileId)) {
+      throw new Closed("That file");
+    }
+    await deleteUploads(
+      tx,
+      [input.fileId],
+      actor.memberId,
+      UPLOAD_DELETED.unused,
+    );
+    return { fileId: input.fileId };
+  },
+  audit: (_input, file) => ({
+    summary: "Deleted an upload not sent with a form",
+    recordType: "stored_file",
+    recordId: file.fileId,
+    recordName: "task-upload",
+  }),
 });
 
 export const submitForm = defineAction({
@@ -1003,9 +1068,7 @@ export const submitForm = defineAction({
     const task = await forAnswering(tx, input.taskId, actor.memberId);
     const owner = { taskId: task.id, memberId: actor.memberId };
     // Sends from two tabs take turns, so neither keeps a file the other deletes.
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtext(${`task-answers:${task.id}:${actor.memberId}`}))`,
-    );
+    await lockAnswers(tx, uploadsOf(task.id, actor.memberId));
 
     const form = await loadForm(tx, task.id);
     const given: Answers = {};

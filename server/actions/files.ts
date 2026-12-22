@@ -29,73 +29,90 @@ import {
 const fileId = z.object({ fileId: z.uuid() });
 
 const uploadInput = z.object({
-  kind: z.enum(STORED_FILE_KINDS).exclude(["blog-public"]),
+  // A task's uploads have their own way in, which checks the task, and only
+  // HQ itself puts a file in the public blog.
+  kind: z.enum(STORED_FILE_KINDS).exclude(["blog-public", "task-upload"]),
   contentType: z.enum(UPLOAD_TYPES),
   size: z.int().positive(),
   belongsToType: z.string().trim().min(1).max(40),
-  // A record's id, or for a task's upload the task's and the member's.
-  belongsToId: z.string().regex(/^[0-9a-f-]{36}(:[0-9a-f-]{36})?$/i),
+  belongsToId: z.uuid(),
 });
 
-const signUploadLink = defineAction({
-  name: "files.request-upload",
-  // Anyone signed in can upload; the action that uses the file checks its own
-  // permission.
-  input: uploadInput,
-  permission: "any-member",
-  run: async ({ tx, actor, input }) => {
-    const id = randomUUID();
-    const key = `${input.kind}/${id}`;
-    const { url, bucket } = await signUpload(
-      key,
-      input.size,
-      input.contentType,
-    );
-    await tx.insert(storedFiles).values({
-      id,
-      key,
-      bucket,
-      kind: input.kind,
-      size: input.size,
-      contentType: input.contentType,
-      uploadedBy: actor.memberId,
-      belongsToType: input.belongsToType,
-      belongsToId: input.belongsToId,
-    });
-    return { fileId: id, url };
-  },
-  audit: (input, { fileId }) => ({
-    summary: "Started an upload",
-    recordType: "stored_file",
-    recordId: fileId,
-    recordName: input.kind,
+const taskUploadInput = uploadInput.extend({
+  kind: z.literal("task-upload"),
+  // The task's id and the member's.
+  belongsToId: z.string().refine((id) => {
+    const ids = id.split(":");
+    return ids.length === 2 && ids.every((x) => z.uuid().safeParse(x).success);
   }),
 });
+
+type UploadInput =
+  z.output<typeof uploadInput> | z.output<typeof taskUploadInput>;
 
 /**
  * A link to upload one file of an exact size and type, and its record. Files
  * over the system admin's caps are refused like any invalid input, so nobody
  * skips making an image small; videos and other types fail the schema.
  */
-export const requestUpload: Action<{ fileId: string; url: string }> = async (
-  db,
-  actor,
-  raw,
-) => {
-  const parsed = actor && uploadInput.safeParse(raw);
-  if (parsed?.success) {
-    const { contentType, size } = parsed.data;
-    const reason = refusal(contentType, size, await getUploadSettings(db));
-    if (reason) {
-      return {
-        ok: false,
-        error: "invalid-input",
-        fieldErrors: { size: [reason] },
-      };
+function uploadLink(
+  schema: z.ZodType<UploadInput>,
+): Action<{ fileId: string; url: string }> {
+  const sign = defineAction({
+    name: "files.request-upload",
+    // Anyone signed in can upload; the action that uses the file checks its
+    // own permission.
+    input: schema,
+    permission: "any-member",
+    run: async ({ tx, actor, input }) => {
+      const id = randomUUID();
+      const key = `${input.kind}/${id}`;
+      const { url, bucket } = await signUpload(
+        key,
+        input.size,
+        input.contentType,
+      );
+      await tx.insert(storedFiles).values({
+        id,
+        key,
+        bucket,
+        kind: input.kind,
+        size: input.size,
+        contentType: input.contentType,
+        uploadedBy: actor.memberId,
+        belongsToType: input.belongsToType,
+        belongsToId: input.belongsToId,
+      });
+      return { fileId: id, url };
+    },
+    audit: (input, { fileId }) => ({
+      summary: "Started an upload",
+      recordType: "stored_file",
+      recordId: fileId,
+      recordName: input.kind,
+    }),
+  });
+  return async (db, actor, raw) => {
+    const parsed = actor && schema.safeParse(raw);
+    if (parsed?.success) {
+      const { contentType, size } = parsed.data;
+      const reason = refusal(contentType, size, await getUploadSettings(db));
+      if (reason) {
+        return {
+          ok: false,
+          error: "invalid-input",
+          fieldErrors: { size: [reason] },
+        };
+      }
     }
-  }
-  return signUploadLink(db, actor, raw);
-};
+    return sign(db, actor, raw);
+  };
+}
+
+export const requestUpload = uploadLink(uploadInput);
+
+/** For the action that has checked the task takes a file from this member. */
+export const requestTaskUpload = uploadLink(taskUploadInput);
 
 export const confirmUpload = defineAction({
   name: "files.confirm-upload",

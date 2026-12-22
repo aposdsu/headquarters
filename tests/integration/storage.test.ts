@@ -4,6 +4,7 @@ import {
   confirmUpload,
   deleteFile,
   getDownloadLink,
+  requestTaskUpload,
   requestUpload,
 } from "@/server/actions/files.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
@@ -89,7 +90,26 @@ it("keeps task uploads to the uploader and admins", async () => {
     await w.member(),
     await w.member(true),
   ];
-  const fileId = await w.upload(owner, "task-upload");
+  const asked = {
+    contentType: "image/webp",
+    size: 500,
+    belongsToType: "task-submission",
+    kind: "task-upload",
+    belongsToId: `5d1c0a52-3c1f-4b57-9c52-4d0b2a1f7a10:${owner.memberId}`,
+  };
+  // Only the action that checks the task can start one.
+  expect(await requestUpload(w.db, owner, asked)).toMatchObject({
+    ok: false,
+    error: "invalid-input",
+  });
+  const odd = { ...asked, belongsToId: "-".repeat(36) };
+  expect(await requestTaskUpload(w.db, owner, odd)).toMatchObject({
+    ok: false,
+    error: "invalid-input",
+  });
+  const link = await requestTaskUpload(w.db, owner, asked);
+  if (!link.ok) throw new Error(link.error);
+  const { fileId } = link.data;
   const open = (actor: { memberId: string }) =>
     getDownloadLink(w.db, actor, { fileId });
   expect((await open(owner)).ok).toBe(true);
