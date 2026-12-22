@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { POPUPS_SHOWN_KEY } from "@/lib/announcements";
+import { dropKept } from "@/lib/kept-forms";
 import {
   localPath,
   looksLikeEmail,
@@ -41,6 +42,12 @@ export function SignInForm() {
 
   // Signing in starts a visit, so the news window may open on its first page.
   useEffect(() => sessionStorage.removeItem(POPUPS_SHOWN_KEY), []);
+  // What was typed before being signed out is only for the page signing in
+  // goes back to.
+  useEffect(() => {
+    const next = new URLSearchParams(window.location.search).get("next");
+    dropKept(sessionStorage, localPath(next));
+  }, []);
 
   async function signIn(event: React.FormEvent) {
     event.preventDefault();
