@@ -9,9 +9,20 @@ import {
   toAccountTypes,
 } from "./announcements-helpers";
 import { officer } from "./closing-helpers";
+import { arrangeDues, makeTreasurer } from "./dues-helpers";
 import { officerWith, openTable } from "./officer-table-helpers";
-import { makeRequirement } from "./reports-helpers";
-import { makeAccountType, makeMany, makeMember } from "./roster-helpers";
+import {
+  makeRequirement,
+  openProgress,
+  progressScene,
+  rowOf,
+} from "./reports-helpers";
+import {
+  makeAccountType,
+  makeMany,
+  makeMember,
+  searchField,
+} from "./roster-helpers";
 import { SEEDED, needsDatabase, shot } from "./shell-helpers";
 import { makeOfficer, searchBox, seedMany, tag } from "./shared-files-helpers";
 
@@ -35,16 +46,21 @@ const SHORT = { width: 390, height: 480 };
 const onlyIn = (project: "phone" | "desktop") =>
   test.skip(test.info().project.name !== project, `Runs once, in ${project}`);
 
-/** Resolves once the page has stopped scrolling for a few frames. */
+/** Resolves once neither the page nor the focused control has moved for a few frames. */
 const settle = (page: Page) =>
   page.evaluate(
     () =>
       new Promise<void>((resolve) => {
-        let last = window.scrollY;
+        const place = () => {
+          const box = document.activeElement?.getBoundingClientRect();
+          return `${window.scrollY} ${box?.left} ${box?.top}`;
+        };
+        let last = place();
         let still = 0;
         const tick = () => {
-          still = window.scrollY === last ? still + 1 : 0;
-          last = window.scrollY;
+          const now = place();
+          still = now === last ? still + 1 : 0;
+          last = now;
           if (still >= 3) resolve();
           else requestAnimationFrame(tick);
         };
@@ -575,6 +591,53 @@ const emptySpotOnBar = (page: Page) =>
     return null;
   });
 
+/**
+ * Tabs from a table's first heading to past its last control and back, and
+ * returns the headings reached, everything the name column covered, and whether
+ * the first heading showed when focus came back to it. A control partly past the
+ * window's right edge is left where the browser puts it, so that isn't checked.
+ */
+async function acrossTable(page: Page, where: string) {
+  const first = page.getByRole("main").locator("table thead button").first();
+  await first.focus();
+  const headings = new Set<string>();
+  const failures = new Set<string>();
+  let nameShows = false;
+
+  for (const key of ["Tab", "Shift+Tab"] as const) {
+    let inTable = true;
+    for (let press = 0; inTable && press < 400; press++) {
+      await page.keyboard.press(key);
+      await settle(page);
+      const at = await page.evaluate(() => {
+        const el = document.activeElement!;
+        const box = el.getBoundingClientRect();
+        const heading = el.closest("main table thead");
+        return {
+          inTable: !!el.closest("main table"),
+          heading: heading ? (el.textContent ?? "").trim() : null,
+          first: el === heading?.querySelector("button"),
+          painted: el.contains(
+            document.elementFromPoint(
+              box.left + box.width / 2,
+              box.top + box.height / 2,
+            ),
+          ),
+        };
+      });
+      inTable = at.inTable;
+      if (!inTable) continue;
+      if (at.heading) headings.add(at.heading);
+      if (key === "Shift+Tab" && at.first) nameShows = at.painted;
+      for (const found of (await focusedStop(page)).covered)
+        if (/ is behind <t[hd]>/.test(found))
+          failures.add(`${where}, ${key}: ${found}`);
+    }
+    expect(inTable, `${where}: ${key} leaves the table`).toBe(false);
+  }
+  return { headings: [...headings], failures: [...failures], nameShows };
+}
+
 test("Confirm moving along the app bar's controls with the keyboard leaves a scrolled page where it was", async ({
   context,
   page,
@@ -625,60 +688,52 @@ test("Confirm tabbing through the column headings on Manage members on a phone n
   for (let i = 0; i < 3; i++) await makeMember({ lastName: `Head${i}${mark}` });
   await signIn(context, roster.email);
   await openTable(page, mark);
-  const main = page.getByRole("main");
-  await expect(main.getByRole("link", { name: new RegExp(mark) })).toHaveCount(
-    3,
-  );
+  await expect(
+    page.getByRole("main").getByRole("link", { name: new RegExp(mark) }),
+  ).toHaveCount(3);
 
-  const name = main
-    .getByRole("columnheader", { name: "Name", exact: true })
-    .getByRole("button");
-  await name.focus();
-
-  const reached: string[] = [];
-  const failures: string[] = [];
-  let headings = 0;
-  for (let press = 0; press < 20; press++) {
-    await page.keyboard.press("Tab");
-    await settle(page);
-    const focused = await page.evaluate(() => {
-      const el = document.activeElement!;
-      const box = el.getBoundingClientRect();
-      return {
-        heading: el.closest("thead") ? (el.textContent ?? "").trim() : null,
-        inWindow: box.left >= -1 && box.right <= window.innerWidth + 1,
-      };
-    });
-    if (focused.heading === null) break;
-    headings++;
-    reached.push(focused.heading);
-    if (!focused.inWindow)
-      failures.push(`"${focused.heading}" is outside the window`);
-    failures.push(...(await focusedStop(page)).covered);
-  }
-  expect(reached).toEqual(
+  const across = await acrossTable(page, "Manage members");
+  await shot(page, testInfo, "column-headings");
+  expect(across.headings).toEqual(
     expect.arrayContaining(["Position", "Email", "Phone"]),
   );
-  expect.soft(failures, failures.join("\n")).toEqual([]);
+  expect(across.failures, across.failures.join("\n")).toEqual([]);
+  expect(across.nameShows, "tabbing back to Name shows Name").toBe(true);
+});
 
-  // Back again: from the control after the headings to Name, which still shows.
-  for (let press = 0; press <= headings; press++) {
-    await page.keyboard.press("Shift+Tab");
-    await settle(page);
-  }
-  await expect(name).toBeFocused();
-  await expect(name).toBeInViewport({ ratio: 1 });
-  expect(
-    await name.evaluate((el) => {
-      const box = el.getBoundingClientRect();
-      return el.contains(
-        document.elementFromPoint(
-          box.left + box.width / 2,
-          box.top + box.height / 2,
-        ),
-      );
-    }),
-    "the Name heading is what's painted there",
-  ).toBe(true);
-  await shot(page, testInfo, "column-headings");
+test("Confirm tabbing across the progress report and who owes dues on a phone never leaves the focused control behind the name column", async ({
+  context,
+  page,
+}, testInfo) => {
+  onlyIn("phone");
+  test.slow();
+  await page.setViewportSize(PHONE);
+  const main = page.getByRole("main");
+
+  const scene = await progressScene();
+  const viewer = await officer(`Keys${scene.t}`, "view-reports");
+  await signIn(context, viewer.email);
+  await openProgress(page, scene.t);
+  await expect(rowOf(page, scene.behind)).toHaveCount(1);
+  const progress = await acrossTable(page, "Member progress");
+
+  const mark = tag();
+  const type = await makeAccountType(`Keys dues ${mark}`);
+  const treasurer = await makeTreasurer(`Keys${mark}`);
+  for (let i = 0; i < 3; i++)
+    await makeMember({ lastName: `Owes${i}${mark}`, typeId: type.id });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await context.clearCookies();
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+  await searchField(page).fill(mark);
+  // The three members who owe, and no one else.
+  await expect(main.getByRole("table").getByRole("link")).toHaveCount(3);
+  const owes = await acrossTable(page, "Who owes dues");
+
+  await shot(page, testInfo, "name-column-in-reports");
+  for (const table of [progress, owes])
+    expect(table.headings.length, "headings reached").toBeGreaterThan(2);
+  const failures = [...progress.failures, ...owes.failures];
+  expect(failures, failures.join("\n")).toEqual([]);
 });

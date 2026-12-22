@@ -2983,3 +2983,18 @@ test("Confirm on a phone an open time list is wholly inside the window and the p
   expect(box.y, "the list's top").toBeGreaterThanOrEqual(0);
   expect(box.y + box.height, "the list's bottom").toBeLessThanOrEqual(height);
 });
+
+test("Confirm after a typed time, Down and then Enter steps on from the time the field now holds", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  await openNew(page);
+  const start = page.getByLabel("Start time");
+  await start.fill("5pm");
+  await start.press("Enter");
+  await expect(start).toHaveValue("5:00 PM");
+  await start.press("ArrowDown");
+  await start.press("Enter");
+  await expect(start).toHaveValue("5:15 PM");
+});
