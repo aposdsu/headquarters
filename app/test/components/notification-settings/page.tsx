@@ -24,6 +24,7 @@ export default async function NotificationSettingsExamplePage() {
       <NotificationChoices
         choices={CHOICES}
         kinds={SETTING_KINDS.map((k) => k.id)}
+        push={null}
       />
     </main>
   );
