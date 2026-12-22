@@ -1,4 +1,4 @@
-import { inArray, sql, type SQL } from "drizzle-orm";
+import { and, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import { members } from "../db/schema.ts";
 
@@ -95,6 +95,38 @@ export async function loadMemberNames(
     .from(members)
     .where(inArray(members.id, ids));
   return new Map(rows.map((r) => [r.id, toMemberName(r)]));
+}
+
+/** Someone whose account was deleted, where HQ doesn't keep the name. */
+export const formerMember = (id: string) => ({
+  id,
+  name: FORMER_MEMBER,
+  firstName: FORMER_MEMBER,
+  initials: "",
+});
+
+/**
+ * The names of these members for the places that don't keep a deleted
+ * account's, such as the family tree: "Former member" for those.
+ */
+export async function loadNamesOrFormer(
+  db: Database,
+  memberIds: readonly string[],
+): Promise<
+  Map<string, Pick<MemberName, "id" | "name" | "firstName" | "initials">>
+> {
+  const names = await loadMemberNames(db, memberIds);
+  if (names.size === 0) return names;
+  const deleted = await db
+    .select({ id: members.id })
+    .from(members)
+    .where(
+      and(inArray(members.id, [...names.keys()]), isNotNull(members.deletedAt)),
+    );
+  return new Map([
+    ...names,
+    ...deleted.map(({ id }) => [id, formerMember(id)] as const),
+  ]);
 }
 
 /** SQL for the shown first name, for ordering and searching. */

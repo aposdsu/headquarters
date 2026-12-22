@@ -1,4 +1,15 @@
-import { and, asc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -177,13 +188,28 @@ async function rowsFor(tx: Database, a: Choice): Promise<AudienceRow[]> {
     }
     case "account-types":
       return a.accountTypeIds.map((accountTypeId) => row({ accountTypeId }));
-    case "custom":
-      return [
+    case "custom": {
+      const rows = [
         ...a.accountTypeIds.map((accountTypeId) => row({ accountTypeId })),
         ...a.groupIds.map((groupId) => row({ groupId })),
         ...a.positionIds.map((positionId) => row({ positionId })),
-        ...[...new Set(a.memberIds)].map((memberId) => row({ memberId })),
       ];
+      const people = [...new Set(a.memberIds)];
+      // A deleted account stays chosen only while it's all that keeps the
+      // calendar from being everyone's.
+      const deleted = people.length
+        ? await tx
+            .select({ id: members.id })
+            .from(members)
+            .where(
+              and(inArray(members.id, people), isNotNull(members.deletedAt)),
+            )
+        : [];
+      const gone = new Set(deleted.map((d) => d.id));
+      const current = people.filter((id) => !gone.has(id));
+      const kept = rows.length || current.length ? current : people;
+      return [...rows, ...kept.map((memberId) => row({ memberId }))];
+    }
   }
 }
 

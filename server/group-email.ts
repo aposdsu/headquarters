@@ -37,7 +37,7 @@ import { termForToday } from "./terms.ts";
 // was sent and to whom it couldn't go. Sending is in actions/group-email.ts,
 // and each copy in email/group-email.ts.
 
-const GROUP_EMAIL_KEY = "group-email:";
+export const GROUP_EMAIL_KEY = "group-email:";
 export const groupEmailKey = (id: string) => GROUP_EMAIL_KEY + id;
 
 const ids = z.array(z.uuid()).max(200).default([]);

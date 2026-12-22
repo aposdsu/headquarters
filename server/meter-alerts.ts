@@ -65,6 +65,22 @@ export async function storeAlert(db: Database, meter: Meter, alert: Alert) {
     .onConflictDoUpdate({ target: chapterSettings.name, set: { value } });
 }
 
+/**
+ * Takes a member off every alert that chose them. One that was for them alone
+ * goes to the system admin, since an alert that's on always reaches someone.
+ */
+export async function dropFromAlerts(tx: Database, memberId: string) {
+  for (const [meter, alert] of Object.entries(await getAlertSettings(tx))) {
+    if (!alert.memberIds.includes(memberId)) continue;
+    const memberIds = alert.memberIds.filter((id) => id !== memberId);
+    await storeAlert(tx, meter as Meter, {
+      ...alert,
+      memberIds,
+      me: alert.me || (!alert.advisor && memberIds.length === 0),
+    });
+  }
+}
+
 /** The addresses the system admin and the advisor get email at. */
 export async function ownerAddresses(db: Database) {
   const [admins, advisor] = await Promise.all([

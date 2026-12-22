@@ -26,6 +26,7 @@ import {
   readExportRow,
   type ExportPerson,
 } from "../members/apoonline-export.ts";
+import { deletedApoonlineId } from "../members/apoonline-id.ts";
 import { lockMembers } from "../members/lock.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { listProfileFields } from "../profile-fields.ts";
@@ -181,6 +182,8 @@ async function apoonlineMembers(db: Database, people: Person[]) {
   if (ids.length === 0) {
     return new Map<string, { id: string; removed: boolean }>();
   }
+  // A deleted account keeps only a mark of its ID.
+  const deletedIds = new Map(ids.map((id) => [deletedApoonlineId(id), id]));
   const found = await db
     .select({
       id: members.id,
@@ -188,10 +191,10 @@ async function apoonlineMembers(db: Database, people: Person[]) {
       removedAt: members.removedAt,
     })
     .from(members)
-    .where(inArray(members.apoonlineId, ids));
+    .where(inArray(members.apoonlineId, [...ids, ...deletedIds.keys()]));
   return new Map(
     found.map((f) => [
-      f.apoonlineId!,
+      deletedIds.get(f.apoonlineId!) ?? f.apoonlineId!,
       { id: f.id, removed: f.removedAt !== null },
     ]),
   );

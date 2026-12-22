@@ -3,7 +3,7 @@ import type { AudienceRow } from "@/server/audience";
 import type { CalendarAudience } from "@/server/calendars";
 import type { Database } from "@/server/db";
 import { accountTypes, groups, positions } from "@/server/db/schema";
-import { loadMemberNames } from "@/server/members/name";
+import { loadNamesOrFormer } from "@/server/members/name";
 
 // Who can see a calendar, in words: "Everyone in the chapter", "Executive
 // board", or the names of what its audience chooses.
@@ -48,7 +48,7 @@ async function audienceNames(db: Database, rows: AudienceRow[]) {
       .where(inArray(positions.id, positionIds)))
       named.set(p.id, p.name);
   }
-  for (const [id, m] of await loadMemberNames(db, ids("memberId")))
+  for (const [id, m] of await loadNamesOrFormer(db, ids("memberId")))
     named.set(id, m.name);
   return named;
 }

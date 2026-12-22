@@ -38,6 +38,7 @@ import { countsTowardProgress } from "./events.ts";
 import { isOn } from "./features/check.ts";
 import { loadMemberDetails } from "./members/details.ts";
 import {
+  FORMER_MEMBER,
   loadMemberNames,
   memberName,
   memberNameColumns,
@@ -476,7 +477,10 @@ export async function listSavedReports(
   if (!can(access, "view-reports")) throw new Forbidden();
   const [rows, { timeZone }, withMoney] = await Promise.all([
     db
-      .select({ report: savedReports, owner: memberNameColumns })
+      .select({
+        report: savedReports,
+        owner: { ...memberNameColumns, deletedAt: members.deletedAt },
+      })
       .from(savedReports)
       .innerJoin(members, eq(members.id, savedReports.memberId))
       .where(
@@ -508,7 +512,7 @@ export async function listSavedReports(
         shared: report.shared,
         mine,
         canChange: mine || access.isAdmin,
-        ownerName: memberName(owner),
+        ownerName: owner.deletedAt ? FORMER_MEMBER : memberName(owner),
         savedOn: formatChapterTime(report.createdAt, timeZone, "yyyy-MM-dd"),
       };
     });

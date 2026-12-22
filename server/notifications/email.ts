@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
-import { notifications, members } from "../db/schema.ts";
+import { notifications, members, outbox } from "../db/schema.ts";
 import { sendEmails, type Email } from "../email/send.ts";
 import { isOn } from "../features/check.ts";
 import type { GoogleDeps } from "../google/client.ts";
@@ -17,7 +17,8 @@ import { unsubscribeUrls } from "./unsubscribe.ts";
 
 const payload = z.object({
   notificationId: z.uuid(),
-  subject: z.string().min(1).max(200),
+  // Gone from the row once the email is sent.
+  subject: z.string().min(1).max(200).optional(),
   details: z.array(z.string().min(1).max(500)).max(4).optional(),
 });
 
@@ -25,6 +26,7 @@ const payload = z.object({
 export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
   return async ({ payload: raw, db }) => {
     const { notificationId, subject, details = [] } = payload.parse(raw);
+    if (!subject) return;
     const [row] = await db
       .select({
         memberId: notifications.memberId,
@@ -70,6 +72,11 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
       },
       deps,
     );
+    // The subject can name someone, and nothing reads it again.
+    await db
+      .update(outbox)
+      .set({ payload: { notificationId } })
+      .where(eq(outbox.key, `notification-email:${notificationId}`));
   };
 }
 

@@ -20,6 +20,7 @@ import {
   accountTypes,
   groups,
   memberAccountTypes,
+  members,
   positionHolders,
   positions,
   taskAudiences,
@@ -694,6 +695,8 @@ export type Submission = OwnSubmission & {
   decidedByMemberId: string | null;
   /** What became of each file in the answers, by its id. */
   files: Record<string, UploadInfo>;
+  /** Their account was deleted, and the answers with it. */
+  accountDeleted: boolean;
 };
 
 /** Submissions with their names filled in, by the sender's last name. */
@@ -701,7 +704,12 @@ async function readSubmissions(
   db: Database,
   where: SQL | undefined,
 ): Promise<Submission[]> {
-  const rows = await db.select().from(taskSubmissions).where(where);
+  const found = await db
+    .select({ row: taskSubmissions, deletedAt: members.deletedAt })
+    .from(taskSubmissions)
+    .innerJoin(members, eq(members.id, taskSubmissions.memberId))
+    .where(where);
+  const rows = found.map(({ row, deletedAt }) => ({ ...row, deletedAt }));
   const [names, uploads] = await Promise.all([
     loadMemberNames(db, [
       ...new Set(
@@ -733,6 +741,7 @@ async function readSubmissions(
           return info ? [[fileId, info]] : [];
         }),
       ),
+      accountDeleted: r.deletedAt !== null,
     }))
     .sort(
       (a, b) =>

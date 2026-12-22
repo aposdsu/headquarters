@@ -33,6 +33,7 @@ import {
   memberNameColumns,
   shownFirstName,
 } from "../members/name.ts";
+import { forgetMember } from "../members/forget.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
 import { removalImpact } from "../members/removal-impact.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
@@ -564,8 +565,9 @@ export const restoreMember = defineAction({
  * Deletes a member's account: they're removed from the chapter (unless they
  * already are), their sign-in account goes, and every personal detail with it
  * (contact details, birthday, pronouns, profile answers, photo, Google
- * connection). Only the name as shown stays, so past events and credit still
- * say who it was. It can't be undone.
+ * connection), what they wrote, and every setting that chose them
+ * (server/members/forget.ts). Only the name as shown stays, so past events and
+ * credit still say who it was. It can't be undone.
  */
 export const deleteAccount = defineAction({
   name: "members.delete-account",
@@ -583,6 +585,7 @@ export const deleteAccount = defineAction({
         ...memberNameColumns,
         accountId: members.accountId,
         removedAt: members.removedAt,
+        apoonlineId: members.apoonlineId,
         deletedAt: members.deletedAt,
       })
       .from(members)
@@ -594,6 +597,7 @@ export const deleteAccount = defineAction({
     if (member.deletedAt) return { id: member.id, name, changed: false };
     if (!member.removedAt) await removeFromChapter(tx, member, actor.memberId);
     await forgetStoppedDriver(tx, member.id);
+    await forgetMember(tx, member, actor.memberId);
     await forgetGoogleCalendar(tx, member);
     // The last-admin check can still refuse after this, so the photo's
     // objects go only once the deletion commits.

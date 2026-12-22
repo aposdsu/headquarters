@@ -1227,10 +1227,12 @@ async function lockSubmission(
       termEndsOn: terms.endsOn,
       state: taskSubmissions.state,
       submittedAt: taskSubmissions.submittedAt,
+      accountDeletedAt: members.deletedAt,
     })
     .from(taskSubmissions)
     .innerJoin(tasks, eq(tasks.id, taskSubmissions.taskId))
     .innerJoin(terms, eq(terms.id, tasks.termId))
+    .innerJoin(members, eq(members.id, taskSubmissions.memberId))
     .where(
       and(
         eq(taskSubmissions.taskId, taskId),
@@ -1239,6 +1241,8 @@ async function lockSubmission(
     )
     .for("update", { of: taskSubmissions });
   if (!found) throw new NotFound("Those answers");
+  // The answers went with the account, so there's nothing left to decide on.
+  if (found.accountDeletedAt) throw new Closed("Those answers");
   const names = await loadMemberNames(tx, [memberId]);
   return { ...found, memberName: names.get(memberId)?.name ?? "a member" };
 }
