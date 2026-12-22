@@ -143,6 +143,7 @@
   "app/(app)/(shell)/requirements": [
     "credit",
     "delete-account",
+    "form-review",
     "percentage-progress",
     "progress-details",
     "requirement-progress",
@@ -233,6 +234,7 @@
   "app/(app)/(shell)/setup": ["chapter-settings", "setup-checklist"],
   "app/(app)/(shell)/store": ["store"],
   "app/(app)/(shell)/tasks": [
+    "form-review",
     "form-sections",
     "hq-tasks",
     "member-progress",
