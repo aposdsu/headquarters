@@ -25,6 +25,7 @@ export function WebsiteFields({
   fields,
   images,
   address,
+  liveSlug,
   errors,
   onChange,
   onImage,
@@ -34,6 +35,8 @@ export function WebsiteFields({
   images: Record<string, string>;
   /** What comes before a post's address on the website. */
   address: string;
+  /** The published post's own address, its default from then on. */
+  liveSlug: string | null;
   errors: Record<string, string>;
   onChange: (change: Partial<BlogFields>) => void;
   /** An image was stored: a link that shows it here. */
@@ -90,7 +93,7 @@ export function WebsiteFields({
                 value={
                   emptied === "slug"
                     ? ""
-                    : (fields.slug ?? slugFrom(fields.title))
+                    : (fields.slug ?? liveSlug ?? slugFrom(fields.title))
                 }
                 onChange={(e) => type("slug", e.target.value)}
                 onBlur={() => setEmptied(undefined)}

@@ -799,6 +799,8 @@ export type EditorPost = {
   /** A link for each stored image the fields show. */
   images: Record<string, string>;
   state: BlogPost["state"];
+  /** A published post's address, which it keeps until another is chosen. */
+  liveSlug: string | null;
   savedAt: string;
   publishAt: string | null;
   sentBack: { by: string; at: string; note: string } | null;
@@ -831,6 +833,7 @@ export async function getEditorPost(
       ]),
     ),
     state: post.state,
+    liveSlug: post.state === "published" ? post.slug : null,
     savedAt: post.savedAt.toISOString(),
     publishAt: post.publishAt?.toISOString() ?? null,
     sentBack:

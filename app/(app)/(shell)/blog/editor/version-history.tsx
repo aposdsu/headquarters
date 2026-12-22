@@ -8,6 +8,7 @@ import { SkeletonRows } from "@/components/ui/skeleton";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
+import { now } from "@/server/clock";
 import { versions as loadVersions } from "../actions";
 import { versionTime } from "../when";
 
@@ -74,8 +75,7 @@ export function VersionHistory({
                 <span
                   className={cn("min-w-0 flex-1 tabular-nums", TYPE.itemTitle)}
                 >
-                  {versionTime(v.at, timeZone, new Date().toISOString())} ·{" "}
-                  {v.by}
+                  {versionTime(v.at, timeZone, now().toISOString())} · {v.by}
                 </span>
                 {i === 0 ? (
                   <StatusLabel variant="accent">Current</StatusLabel>

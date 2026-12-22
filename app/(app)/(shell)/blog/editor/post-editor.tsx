@@ -509,6 +509,7 @@ export function PostEditor({
             fields={fields}
             images={images}
             address={data.address}
+            liveSlug={post?.liveSlug ?? null}
             errors={errors}
             onChange={change}
             onImage={addImage}
