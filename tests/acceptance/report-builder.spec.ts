@@ -1183,20 +1183,70 @@ test("Confirm a money report's line chart names Next due in its week and month c
   await shot(page, testInfo, "no dates to chart");
 });
 
-test("Confirm a report with no number column can't be shown as a chart, and says what to add", async ({
+test("Confirm a report with no number column says which to add, or that its kind has none", async ({
   context,
   page,
 }, testInfo) => {
-  const viewer = await officer(`View${tag()}`, "view-reports");
-  await signIn(context, viewer.email);
+  const t = tag();
+  const treasurer = await officer(
+    `Money${t}`,
+    "view-reports",
+    "manage-dues-and-fees",
+  );
+  await signIn(context, treasurer.email);
+  // Every line under "View" about a chart or line chart that can't be chosen.
+  const why = main(page).getByText(
+    /to see a (line )?chart\.|there's no (line )?chart\./,
+  );
+  /** Neither chart can be chosen, and only this line says why. */
+  const noChart = async (line: string) => {
+    await expect(why).toHaveText([line]);
+    await expect(view(page, "Table")).toBeChecked();
+    await expect(view(page, "Bar")).toBeDisabled();
+    await expect(view(page, "Line")).toBeDisabled();
+  };
+
+  for (const { subject, columns, add, then } of [
+    {
+      subject: "credit",
+      columns: ["member", "requirement"],
+      add: "Hours",
+      then: "Credit reports have no dates, so there's no line chart.",
+    },
+    {
+      subject: "events",
+      columns: ["event"],
+      add: "Attended",
+      then: "Add the Date column to see a line chart.",
+    },
+    {
+      subject: "money",
+      columns: ["member"],
+      add: "Owes",
+      then: "Add the Next due column to see a line chart.",
+    },
+  ]) {
+    const id = await savedReport(treasurer, {
+      name: `${subject} ${t}`,
+      search: t,
+      columns,
+      more: { subject, filters: { rows: [] } },
+    });
+    await page.goto(`/reports/${id}`);
+    await noChart(`Add the ${add} column to see a chart.`);
+    await shot(page, testInfo, `${subject} without a number column`);
+    await showColumns(page, add);
+    await expect(view(page, "Bar")).toBeEnabled();
+    await expect(why).toHaveText([then]);
+  }
+
+  // A new report is about members until another kind is picked.
   await page.goto(NEW);
-  await expect(view(page, "Table")).toBeChecked();
-  await expect(view(page, "Bar")).toBeDisabled();
-  await expect(view(page, "Line")).toBeDisabled();
-  await expect(
-    main(page).getByText("Add a number column, like Hours, to see a chart."),
-  ).toBeVisible();
-  await shot(page, testInfo, "no number column");
+  await noChart("Members reports have no numbers, so there's no chart.");
+  await shot(page, testInfo, "members have no chart");
+  await pickSetting(page, "Report on", "Attendance");
+  await noChart("Attendance reports have no numbers, so there's no chart.");
+  await shot(page, testInfo, "attendance has no chart");
 });
 
 test("Confirm a report with no date column shown says which column to add for a line chart", async ({
@@ -1251,9 +1301,7 @@ test("Confirm a report with no date column shown says which column to add for a 
 
   // With no number column either, only that line shows: one thing at a time.
   await page.goto(`/reports/${bare}`);
-  await expect(
-    says("Add a number column, like Hours, to see a chart."),
-  ).toBeVisible();
+  await expect(says("Add the Attended column to see a chart.")).toBeVisible();
   await expect(lineMessage).toHaveCount(0);
 });
 

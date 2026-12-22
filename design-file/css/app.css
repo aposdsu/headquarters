@@ -373,16 +373,21 @@
 
 /* ---------- Flash ---------- */
 .app-ui .flash { display: flex; gap: 8px; align-items: flex-start; padding: 12px 16px; border-radius: 6px; border: 1px solid var(--flash-info-border); background: var(--accent-muted); color: var(--fg-default); }
-.app-ui .flash > .i { margin-top: calc((var(--lh-body) - 16px) / 2); color: var(--link); }
+.app-ui .flash > .i, .app-ui .flash .f-txt > .i { margin-top: calc((var(--lh-body) - 16px) / 2); color: var(--link); }
 .app-ui .flash .f-main { flex: 1; min-width: 0; }
+.app-ui .flash.has-act { padding-left: 40px; }
+.app-ui .flash.has-act .f-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.app-ui .flash .f-txt { position: relative; flex: 1 1 240px; min-width: 0; }
+.app-ui .flash .f-txt > .i { position: absolute; left: -24px; top: 0; }
+.app-ui .flash .f-act { flex: none; display: flex; gap: 8px; }
 .app-ui .flash .f-2nd { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 .app-ui .flash.attention { border-color: var(--flash-attention-border); background: var(--attention-muted); }
-.app-ui .flash.attention > .i { color: var(--attention-fg); }
+.app-ui .flash.attention > .i, .app-ui .flash.attention .f-txt > .i { color: var(--attention-fg); }
 .app-ui .flash.attention .f-2nd { color: var(--flash-attention-2nd); }
 .app-ui .flash.danger { border-color: var(--flash-danger-border); background: var(--danger-muted); }
-.app-ui .flash.danger > .i { color: var(--danger-fg); }
+.app-ui .flash.danger > .i, .app-ui .flash.danger .f-txt > .i { color: var(--danger-fg); }
 .app-ui .flash.success { border-color: var(--flash-success-border); background: var(--success-muted); }
-.app-ui .flash.success > .i { color: var(--success-fg); }
+.app-ui .flash.success > .i, .app-ui .flash.success .f-txt > .i { color: var(--success-fg); }
 .app-ui .flash .btn.icon { margin: -8px -12px -8px 0; }
 .app-ui .flash a { text-decoration: underline; }
 .app-ui .flash ul { margin-top: 4px; }
@@ -1910,8 +1915,6 @@
 .app-ui .cm-msgbox.error { border-color: var(--danger-fg); }
 .app-ui .cm-msgbox > .ta.cm-ta { border: 0; border-radius: 0; }
 .app-ui .cm-tb { display: flex; align-items: center; height: 40px; padding: 0 6px; border-top: 1px solid var(--border-muted); background: var(--canvas-subtle); }
-.app-ui .flash.cm-draft { align-items: center; }
-.app-ui .flash .btn.cm-fbtn { flex: none; margin: -4px -8px -4px 0; }
 /* The audience picker on tablet and desktop: a popover under the field, its live count pinned to its bottom */
 .app-ui .cm-pick { display: flex; flex-direction: column; overflow: hidden; }
 .app-ui.sz-tablet .cm-pick { max-height: 400px; }

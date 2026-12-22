@@ -154,8 +154,8 @@
     var sendAct = blank ? 'rs:email-new:errors:true' : 'rs:email-new:overlay:confirm';
     var errs = st.errors ? ['Choose who gets this email.', 'Add a subject.'] : [];
     // The draft flash: a small default "Discard draft" on its right. It empties the form at once; the toast offers Undo.
-    var discard = U.btn('Discard draft', { size: 'sm', cls: 'cm-fbtn', act: 'rsm:email-new:discarded=true|draft=' });
-    var flashes = (st.draft ? '<div class="flash info cm-draft" role="status">' + I('info', 16) + '<div class="f-main"><div>Picking up where you left off.</div></div>' + discard + '</div><div style="height:16px"></div>' : '') +
+    var discard = U.btn('Discard draft', { size: 'sm', act: 'rsm:email-new:discarded=true|draft=' });
+    var flashes = (st.draft ? U.flash('info', 'Picking up where you left off.', null, { extra: '<div style="margin-top:8px">' + discard + '</div>' }) + '<div style="height:16px"></div>' : '') +
       (errs.length > 1 ? U.flash('danger', 'Fix ' + errs.length + ' problems before sending.', '<a href="#" class="ul">Choose who gets this email.</a><br><a href="#" class="ul">Add a subject.</a>') + '<div style="height:16px"></div>' : '');
     var to = '<div class="field"><div class="f-label"><span>To</span></div><div class="f-hint">Saved filters are counted again when you send.</div><div class="cm-to" data-act="rs:email-new:overlay:' + (st.overlay === 'picker' ? '' : 'picker') + '">' +
       U.input({ icon: 'search', ph: 'Search saved filters, account types, groups and positions', state: st.overlay === 'picker' ? 'focus' : (st.errors ? 'error' : '') }) + (st.overlay === 'picker' && ctx.size !== 'phone' ? audPicker(ctx) : '') + '</div>' +
@@ -293,13 +293,12 @@
     var act = FX.canAll ? 'rsm:files:starm=' + (open ? '' : id) : 'rsm:files:mine=' + listWith(FX.mine, id, !mine);
     var b = '<button type="button" class="btn icon ' + sz + ' cm-more cm-star" aria-label="' + (mine ? 'Starred by you: ' : all ? 'Starred for everyone: ' : 'Star ') + esc(name) + '" aria-pressed="' + mine + '"' +
       (FX.canAll ? ' aria-haspopup="menu" aria-expanded="' + open + '"' : '') + ' title="' + (all ? 'Starred for everyone' : mine ? 'Starred by you' : 'Star') + '" data-act="' + act + '">' + (on ? starOn() : I('star', 16)) + '</button>';
-    return open && ctx.size !== 'phone' ? anchor(b, starMenu(ctx, id)) : b;
+    return open ? anchor(b, starMenu(ctx, id)) : b;
   }
   function starMenu(ctx, id) {
     var mine = isMine(id), all = isAll(id);
     var items = '<a href="#" class="menu-item" role="menuitem" data-act="rsm:files:starm=|mine=' + listWith(FX.mine, id, !mine) + '">' + I('star', 16) + (mine ? 'Unstar for you' : 'Star for you') + '</a>' +
       '<a href="#" class="menu-item" role="menuitem" data-act="rsm:files:starm=|all=' + listWith(FX.all, id, !all) + '|toast=' + (all ? 'Unstarred for everyone.' : 'Starred for everyone.') + '">' + I('users', 16) + (all ? 'Unstar for everyone' : 'Star for everyone') + '</a>';
-    if (ctx.size === 'phone') return SCR.sheet(ctx, { title: nameOf(id), body: '<div class="more-list">' + items + '</div>' });
     return pop(items, { right: true });
   }
   // Manage shared files: each row's "…" (a file's is rowMenu below; a folder's is this).
@@ -309,15 +308,14 @@
       '<a href="#" class="menu-item" data-act="rsm:files:fmenu=|overlay=renamef|mvid=' + fo.id + '">' + I('pencil', 16) + 'Rename…</a>' +
       '<a href="#" class="menu-item" data-act="rsm:files:fmenu=|all=' + listWith(FX.all, fo.id, !all) + '|toast=' + (all ? 'Unstarred for everyone.' : 'Starred for everyone.') + '">' + I('star', 16) + (all ? 'Unstar for everyone' : 'Star for everyone') + '</a>' +
       '<div class="menu-div"></div><a href="#" class="menu-item danger" data-act="rsm:files:fmenu=|overlay=removef|mvid=' + fo.id + '">' + I('trash-2', 16) + 'Remove folder…</a>';
-    if (ctx.size === 'phone') return SCR.sheet(ctx, { title: fo.name, body: '<div class="more-list">' + items + '</div>' });
     return pop(items, { right: true });
   }
   function folderMore(ctx, fo) {
     var open = FX.fmenu === fo.id;
     var b = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + fo.name, size: isD(ctx) ? 'md' : 'lg', act: 'rsm:files:fmenu=' + (open ? '' : fo.id), cls: 'cm-more' });
-    return open && ctx.size !== 'phone' ? anchor(b, folderMenu(ctx, fo)) : b;
+    return open ? anchor(b, folderMenu(ctx, fo)) : b;
   }
-  function menuOpen(ctx, f) { return ctx.size !== 'phone' && (FX.fmenu === f.id || (OPEN === 'rowmenu' && f.name === 'Rush week schedule') || (OPEN === 'gonemenu' && f.gone) || (OPEN === 'upmenu' && f.uploaded) || (OPEN === 'linkmenu' && f.id === 'f8')); }
+  function menuOpen(ctx, f) { return (FX.fmenu === f.id || (OPEN === 'rowmenu' && f.name === 'Rush week schedule') || (OPEN === 'gonemenu' && f.gone) || (OPEN === 'upmenu' && f.uploaded) || (OPEN === 'linkmenu' && f.id === 'f8')); }
   function more(ctx, f) {
     var b = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f.name, size: isD(ctx) ? 'md' : 'lg', act: 'rsm:files:fmenu=' + (FX.fmenu === f.id ? '' : f.id), cls: 'cm-more' });
     return menuOpen(ctx, f) ? anchor(b, rowMenu(ctx, !!f.gone, !!f.uploaded, false, !!f.site, f), { cls: 'cm-more' }) : b;
@@ -329,7 +327,7 @@
   // The chip that follows the pointer while dragging (drawn beside the folder it's over, in the demo's still frame).
   function dragChip() { var f = FX.drag && (fdr(FX.drag) || filesAll().filter(function (x) { return x.id === FX.drag; })[0]); return f ? '<span class="cm-dragchip" aria-hidden="true">' + I(f.kind ? KIND[f.kind][1] : 'folder', 16) + '<span>' + esc(f.name) + '</span></span>' : ''; }
   function folderRow(ctx, fo, files) {
-    var tag = FX.fmenu === fo.id && ctx.size !== 'phone' ? 'div' : 'a';
+    var tag = FX.fmenu === fo.id || FX.starm === fo.id ? 'div' : 'a';
     return '<' + tag + ' class="row row-link' + dragOver(fo.id) + dragged(fo.id) + '"' + (tag === 'a' ? ' href="#" data-go="files:' + fo.id + '"' : '') + ' data-fdrop="' + fo.id + '">' + '<span class="thumb">' + I('folder', 16) + '</span>' +
       '<div class="row-main"><div class="row-title cm-2l cm-tl">' + esc(fo.name) + allLbl(fo.id) + '</div><div class="row-meta">' + fMeta(fo, files) + '</div></div>' + endOf(ctx, fo, true) + (FX.over === fo.id ? dragChip() : '') + '</' + tag + '>';
   }
@@ -338,7 +336,7 @@
     var meta = f.gone ? '<div class="row-meta cm-gone">' + U.lbl('danger', 'No longer available') + '<span>Added by ' + who(f.by) + ', ' + esc(f.added) + '</span></div>' + (manage ? '<div class="row-meta">' + GONE_LINE + '</div>' : '')
       : '<div class="row-meta">' + kindLine(f) + (f.site ? '' : ' · Updated ' + esc(f.updated)) + '</div><div class="row-meta">Added by ' + who(f.by) + ', ' + esc(f.added) + '</div>';
     if (wl) meta += '<div class="row-meta">' + wl + '</div>';
-    var tag = f.gone || menuOpen(ctx, f) || (!manage && FX.starm === f.id && ctx.size !== 'phone') ? 'div' : 'a'; // no link inside a link while a menu is open
+    var tag = f.gone || menuOpen(ctx, f) || (!manage && FX.starm === f.id) ? 'div' : 'a'; // no link inside a link while a menu is open
     // The row opens the preview in HQ, so it ends with its star or "…": no external-link glyph (Shared files › List view).
     return '<' + tag + ' class="row' + (f.gone ? '' : ' row-link') + dragged(f.id) + '"' + (f.gone ? '' : ' href="#" aria-label="' + esc(f.name) + ', ' + KIND[f.kind][0] + ', opens a preview"' + pvAct(f)) + '>' + sq(f.kind, 40, f.gone, f.th) +
       '<div class="row-main"><div class="row-title cm-2l cm-tl">' + esc(f.name) + allLbl(f.id) + '</div>' + meta + '</div>' + endOf(ctx, f) + '</' + tag + '>';
@@ -671,7 +669,6 @@
   // link: a link from outside Drive (removing it says the page at the link isn't changed, 2026-12-08).
   // Manage shared files' menu for a file (Kingsley, 2026-12-09: Move to… and Star for everyone join it). f: the file, when known.
   function rowMenu(ctx, gone, up, inPreview, link, f) {
-    var name = f ? f.name : gone ? 'Service partner contacts' : up ? 'Spring formal flyer' : link ? 'Service project ideas' : 'Rush week schedule';
     var id = f ? f.id : gone ? 'f5' : up ? 'fu' : link ? 'f8' : 'f1', all = isAll(id);
     // An uploaded file's menu starts with "Upload a new version…": the file chooser (the demo skips it), then the upload dialog.
     var items = (gone ? '<a href="#" class="menu-item"' + DRIVE + '>' + I('external-link', 16) + 'Open in Google Drive</a><div class="menu-div"></div>' : '') +
@@ -680,8 +677,7 @@
       '<a href="#" class="menu-item" data-act="rsm:files:fmenu=|overlay=' + (up ? 'renameup' : link ? 'renamelink' : 'rename') + '">' + I('pencil', 16) + 'Rename…</a>' +
       '<a href="#" class="menu-item" data-act="rsm:files:fmenu=|pvm=|all=' + listWith(FX.all, id, !all) + '|toast=' + (all ? 'Unstarred for everyone.' : 'Starred for everyone.') + '">' + I('star', 16) + (all ? 'Unstar for everyone' : 'Star for everyone') + '</a>' +
       '<div class="menu-div"></div><a href="#" class="menu-item danger" data-act="rsm:files:fmenu=|overlay=' + (up ? 'removeup' : link ? 'removelink' : 'remove') + '">' + I('trash-2', 16) + 'Remove…</a>';
-    // Inside the preview it's a popover under its button at every size: a choice inside a dialog never opens another sheet.
-    if (ctx.size === 'phone' && !inPreview) return SCR.sheet(ctx, { title: name, body: '<div class="more-list">' + items + '</div>' });
+    // A short menu, so it opens under its button at every size, phones too.
     return pop(items, { right: true });
   }
   function filterSheet(ctx) {
@@ -778,7 +774,7 @@
     else if (noMatch) inner = U.empty({ icon: 'search', title: 'No files match “' + esc(st.q || 'minutes') + '”.', btn: U.btn('Clear search', { size: bsz(ctx), act: 'rsm:files:nomatch=false|q=' }) });
     else if (!shownFolders.length && !files.length) inner = U.emptyRow(manage && d ? 'This folder is empty. Add a file, or drag one here.' : 'This folder is empty.');
     else inner = listOf(shownFolders, files, flat);
-    var menuUp = inl && (st.fmenu || st.starm || st.overlay === 'rowmenu' || st.overlay === 'gonemenu' || st.overlay === 'upmenu' || st.overlay === 'linkmenu');
+    var menuUp = (st.fmenu || st.starm || st.overlay === 'rowmenu' || st.overlay === 'gonemenu' || st.overlay === 'upmenu' || st.overlay === 'linkmenu');
     var count = st.loading ? '–' : noMatch || fEmpty ? 0 : shownFolders.length + files.length;
     var box = U.box({ cls: menuUp || FX.over ? 'cm-open' : '', head: '<h2 class="t-section">' + (here && !flat ? 'In this folder' : 'Files') + '</h2>' + U.counter(count), aside: '<span>Date added</span>' + sw, body: inner });
     // The Starred box: the top level of Shared files only, what's starred for everyone first, then the member's own (Stars).
@@ -919,13 +915,9 @@
       case 'move': return moveDialog(ctx, st);
       case 'newfolder': return newFolderDialog(ctx, st);
       case 'renamef': case 'removef': return folderDialogs(ctx, st);
-      case 'rowmenu': return ctx.size === 'phone' ? rowMenu(ctx, false) : '';
-      case 'upmenu': return ctx.size === 'phone' ? rowMenu(ctx, false, true) : '';
-      case 'linkmenu': return ctx.size === 'phone' ? rowMenu(ctx, false, false, false, true) : '';
       case 'upload': return uploadDialog(ctx, st);
       case 'renameup': return renameDialog(ctx, st, 'Spring formal flyer', 'Spring formal flyer.pdf');
       case 'removeup': return confirm(ctx, { title: 'Remove Spring formal flyer?', text: 'Members won’t see it in HQ anymore. The file stays in HQ shared files in the chapter’s Drive, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|uploaded=false|newver=false|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
-      case 'gonemenu': return ctx.size === 'phone' ? rowMenu(ctx, true) : '';
       case 'rename': return renameDialog(ctx, st, st.rnName || 'Rush week schedule', st.rnName ? st.rnDrive || null : 'Rush_schedule_FINAL_v3'); // rnName: another file's (the QA page's Edge case)
       case 'renamelink': return renameDialog(ctx, st, 'Service project ideas', null); // a link has no name in Drive
       case 'remove': return confirm(ctx, { title: 'Remove Rush week schedule?', text: 'Members won’t see it in HQ anymore. The file stays in Google Drive, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
@@ -933,9 +925,6 @@
       case 'filter': return ctx.size === 'phone' ? filterSheet(ctx) : '';
       case 'sort': return ctx.size === 'phone' ? sortMenu(ctx) : '';
     }
-    // Phones: a star's menu and a row's "…" are sheets.
-    if (ctx.size === 'phone' && FX.starm) return starMenu(ctx, FX.starm);
-    if (ctx.size === 'phone' && FX.fmenu) { var mf = fdr(FX.fmenu); if (mf) return folderMenu(ctx, mf); var ff = filesAll().concat(st.uploaded ? [upFile(st)] : []).filter(function (x) { return x.id === FX.fmenu; })[0]; if (ff) return rowMenu(ctx, !!ff.gone, !!ff.uploaded, false, !!ff.site, ff); }
     return '';
   }
 
