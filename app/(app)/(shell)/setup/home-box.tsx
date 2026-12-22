@@ -10,7 +10,7 @@ import { isOn } from "@/server/features/check";
 import { getRequestAccess } from "@/server/request";
 import { setupFinished, setupProgress } from "@/server/setup";
 import { Box } from "../groups/parts";
-import { FINISH_HINT, requiredSteps, STEPS } from "./steps";
+import { FINISH_HINT, requiredSteps, stepWords } from "./steps";
 
 /** The first box on an admin's home page until setup is finished; nothing for anyone else. */
 export async function SetupBox() {
@@ -41,10 +41,10 @@ export async function SetupBox() {
         <Circle aria-hidden className="size-5 shrink-0 text-fg-muted" />
         <span className="min-w-0 flex-1">
           <span className={cn("block", TYPE.itemTitle)}>
-            Next: {next ? STEPS[next.key].title : "Finish setup"}
+            Next: {next ? stepWords(next).title : "Finish setup"}
           </span>
           <span className={cn("block text-fg-muted", TYPE.small)}>
-            {next ? STEPS[next.key].description : FINISH_HINT}
+            {next ? stepWords(next).description : FINISH_HINT}
           </span>
         </span>
       </LinkRow>

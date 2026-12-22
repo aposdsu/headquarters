@@ -45,6 +45,7 @@ import {
   untick,
   signedInPage,
 } from "./events-calendar-helpers";
+import { clickMenu } from "./held-navigation-helpers";
 import { execMemberId } from "./events-helpers";
 
 // The Events page's calendar views, screens (Playwright, phone and desktop).
@@ -1541,7 +1542,7 @@ test("Confirm on a small desktop with the sidebar and sign-ups column showing, t
         page.getByRole("button", { name: "Collapse sidebar" }),
       ).toBeVisible();
       await expect(
-        page.getByRole("button", { name: "Hide sign-ups and free time" }),
+        page.getByRole("button", { name: `Hide ${column()}` }),
       ).toBeVisible();
       await expect(period(page)).toHaveText("September 2026");
       await page.evaluate(() => document.fonts.ready);
@@ -1693,6 +1694,27 @@ test("Confirm a Day block's time and place that don't fit end in an ellipsis", a
     expect(line!.flex).toBe(false);
     expect(line!.over).toBeGreaterThan(0);
     await shot(page, testInfo, "day-block-ellipsis");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm Events opened with no view or date puts the member's view and today's date in the address, from a link and from the menu", async ({
+  browser,
+}) => {
+  const { context, page } = await asNewMember(browser, "Address");
+  try {
+    const view = isPhone(page) ? "list" : "month";
+    const added = async () => {
+      await expect(page).toHaveURL(new RegExp(`[?&]view=${view}(&|$)`));
+      await expect(page).toHaveURL(/[?&]date=\d{4}-\d{2}-\d{2}(&|$)/);
+      await expect(main(page)).toBeVisible();
+    };
+    await page.goto("/events");
+    await added();
+    await page.goto("/");
+    await clickMenu(page, "Events");
+    await added();
   } finally {
     await closeContext(context);
   }

@@ -8,12 +8,6 @@ import { cn } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import type { AddressToCheck } from "@/server/members/address-check";
 
-/** What an action refused with, for a form to say instead of "Try again". */
-export const refusalText = (result: ActionResult<unknown>) =>
-  !result.ok && result.error === "invalid-input"
-    ? result.fieldErrors[""]?.[0]
-    : undefined;
-
 type Question = {
   people: AddressToCheck[];
   answer: (checked: boolean) => void;

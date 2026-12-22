@@ -5,13 +5,14 @@ import { Mail, Pencil, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { refusalText, useAddressCheck } from "@/components/address-check";
+import { useAddressCheck } from "@/components/address-check";
 import {
   MemberSearch,
   PickerFooter,
   type PickableMember,
 } from "@/components/member-picker";
 import { MemberAvatar } from "@/components/ui/avatar";
+import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -41,6 +42,7 @@ export function Holders({
   holders,
   members,
   note,
+  removed,
   editable = true,
 }: {
   positionId: string;
@@ -53,6 +55,8 @@ export function Holders({
   members: PickableMember[];
   /** One muted line above the rows, such as when next term's holders start. */
   note?: string;
+  /** What someone taken off it loses, for the confirmation. */
+  removed: string;
   /** False for someone who can see the position but not change it. */
   editable?: boolean;
 }) {
@@ -60,6 +64,8 @@ export function Holders({
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
+  // Why HQ refused the change the open dialog asked for.
+  const [refused, setRefused] = useState<string | null>(null);
   const held = new Set(holders.map((h) => h.id));
   const addable = members.filter((m) => !held.has(m.id));
 
@@ -67,6 +73,7 @@ export function Holders({
 
   async function remove(h: Holder) {
     setSaving(true);
+    setRefused(null);
     // Placeholder copy, not yet worded by the designer.
     const failed = "Couldn't remove them. Try again.";
     try {
@@ -77,7 +84,8 @@ export function Holders({
         // Placeholder copy, not yet worded by the designer.
         toast.success("Removed.");
         setRemoving(null);
-      } else toast.error(refusalText(result) ?? failed);
+      } else if (refusalOf(result)) setRefused(refusalOf(result));
+      else toast.error(failed);
     } catch {
       toast.error(failed);
     } finally {
@@ -87,6 +95,7 @@ export function Holders({
 
   async function add() {
     setSaving(true);
+    setRefused(null);
     // Placeholder copy, not yet worded by the designer.
     const failed = "Couldn't add them. Try again.";
     try {
@@ -111,7 +120,8 @@ export function Holders({
         );
         setAdding(false);
         setChosen([]);
-      } else toast.error(refusalText(result) ?? failed);
+      } else if (refusalOf(result)) setRefused(refusalOf(result));
+      else toast.error(failed);
     } catch {
       toast.error(failed);
     } finally {
@@ -150,7 +160,10 @@ export function Holders({
                 variant="invisible"
                 size="icon"
                 aria-label={`Remove ${h.name}`}
-                onClick={() => setRemoving(h)}
+                onClick={() => {
+                  setRefused(null);
+                  setRemoving(h);
+                }}
                 className="-mr-2"
               >
                 <X aria-hidden className="text-fg-muted" />
@@ -162,7 +175,10 @@ export function Holders({
           <li className="border-t border-border-muted">
             <button
               type="button"
-              onClick={() => setAdding(true)}
+              onClick={() => {
+                setRefused(null);
+                setAdding(true);
+              }}
               className="flex min-h-11 w-full items-center gap-2 px-4 text-link hover:bg-control-hover"
             >
               <Plus aria-hidden className="size-4" />
@@ -179,7 +195,7 @@ export function Holders({
         {removing && (
           <DialogContent
             title={`Remove ${removing.name} from ${positionName}?`}
-            description={`They lose what ${positionName} gives them now. Past records keep that they held it in ${term.name}.`}
+            description={removed}
             footer={
               <>
                 <DialogClose asChild>
@@ -194,7 +210,9 @@ export function Holders({
                 </Button>
               </>
             }
-          />
+          >
+            {refused && <RefusalFlash>{refused}</RefusalFlash>}
+          </DialogContent>
         )}
       </Dialog>
 
@@ -239,6 +257,7 @@ export function Holders({
             noMatchHint="Someone new joins through Membership first."
             autoFocus
           />
+          <RefusalFlash className="mt-3">{refused}</RefusalFlash>
         </DialogContent>
       </Dialog>
     </>
@@ -358,9 +377,16 @@ export function DeletePosition({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+
+  function toggle(next: boolean) {
+    setRefused(null);
+    setOpen(next);
+  }
 
   async function remove() {
     setSaving(true);
+    setRefused(null);
     // Placeholder copy, not yet worded by the designer.
     const failed = "Couldn't delete the position. Try again.";
     try {
@@ -372,7 +398,8 @@ export function DeletePosition({
         toast.success("Position deleted.");
         setOpen(false);
         router.push(`/groups/${groupId}`);
-      } else toast.error(failed);
+      } else if (refusalOf(result)) setRefused(refusalOf(result));
+      else toast.error(failed);
     } catch {
       toast.error(failed);
     } finally {
@@ -385,10 +412,10 @@ export function DeletePosition({
 
   return (
     <>
-      <Button variant="danger-outline" onClick={() => setOpen(true)}>
+      <Button variant="danger-outline" onClick={() => toggle(true)}>
         Delete position…
       </Button>
-      <Dialog open={open} onOpenChange={(next) => !saving && setOpen(next)}>
+      <Dialog open={open} onOpenChange={(next) => !saving && toggle(next)}>
         <DialogContent
           title={`Delete ${position.name}?`}
           description={`Its holders lose what ${position.name} gives them now, and its grants and overrides go. Past terms' records keep the position.`}
@@ -414,6 +441,7 @@ export function DeletePosition({
               { label: plural(overrides, "override") },
             ]}
           />
+          <RefusalFlash className="mt-3">{refused}</RefusalFlash>
         </DialogContent>
       </Dialog>
     </>

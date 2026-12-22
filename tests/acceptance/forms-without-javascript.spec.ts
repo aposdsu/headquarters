@@ -151,7 +151,7 @@ test("Confirm with JavaScript /sign-in shows no note and signs the member in", a
   await page.getByLabel("Email").fill(member.email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await click(signInButton(page));
-  await expect(page).toHaveURL(/\/events$/);
+  await expect(page).toHaveURL(/\/events(\?.*)?$/);
 });
 
 test("Confirm with JavaScript /system/sign-in shows no note and still answers a wrong password", async ({

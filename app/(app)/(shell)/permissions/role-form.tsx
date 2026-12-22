@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { RefusalFlash, refusalOf, toastRefusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -61,6 +62,7 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   // One id for this form, so a double submit or a retry makes one role.
   const [id] = useState(() => crypto.randomUUID());
 
@@ -85,8 +87,10 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
     setChecked(true);
     setErrors(found);
     if (found.name || found.permissions) return showFirst(found);
-    if (role && role.grantCount > 0) setConfirming(true);
-    else void save();
+    if (role && role.grantCount > 0) {
+      setRefused(null);
+      setConfirming(true);
+    } else void save();
   }
 
   async function save() {
@@ -105,7 +109,11 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
         router.push("/permissions");
         return;
       }
-      if (result.error === "invalid-input") {
+      if (refusalOf(result)) {
+        // The confirmation stays open to show it; without one, a toast does.
+        if (confirming) setRefused(refusalOf(result));
+        else toastRefusal(result, "");
+      } else if (result.error === "invalid-input") {
         setConfirming(false);
         const found = {
           name: result.fieldErrors.name?.[0],
@@ -240,6 +248,7 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
                 ]}
               />
             )}
+            <RefusalFlash className="mt-3">{refused}</RefusalFlash>
           </DialogContent>
         </Dialog>
       )}
@@ -263,9 +272,16 @@ export function DeleteRole({ role }: { role: RoleFormRole }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+
+  function toggle(next: boolean) {
+    setRefused(null);
+    setOpen(next);
+  }
 
   async function remove() {
     setSaving(true);
+    setRefused(null);
     // Placeholder copy, not yet worded by the designer.
     const failed = "Couldn't delete the role. Try again.";
     try {
@@ -275,6 +291,8 @@ export function DeleteRole({ role }: { role: RoleFormRole }) {
         toast.success("Role deleted.");
         setOpen(false);
         router.push("/permissions");
+      } else if (refusalOf(result)) {
+        setRefused(refusalOf(result));
       } else {
         toast.error(failed);
       }
@@ -297,10 +315,10 @@ export function DeleteRole({ role }: { role: RoleFormRole }) {
 
   return (
     <>
-      <Button variant="danger-outline" onClick={() => setOpen(true)}>
+      <Button variant="danger-outline" onClick={() => toggle(true)}>
         Delete role…
       </Button>
-      <Dialog open={open} onOpenChange={(next) => !saving && setOpen(next)}>
+      <Dialog open={open} onOpenChange={(next) => !saving && toggle(next)}>
         <DialogContent
           title={`Delete ${role.name}?`}
           description={description}
@@ -318,7 +336,9 @@ export function DeleteRole({ role }: { role: RoleFormRole }) {
               </Button>
             </>
           }
-        />
+        >
+          {refused && <RefusalFlash>{refused}</RefusalFlash>}
+        </DialogContent>
       </Dialog>
     </>
   );

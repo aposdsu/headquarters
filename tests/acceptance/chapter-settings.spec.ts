@@ -149,7 +149,11 @@ test("Confirm General shows the name, time zone, logo and chapter color fields, 
   ).toBeVisible();
 
   await name.fill("Delta");
-  await expect(page.getByText(/"Delta HQ"/)).toBeVisible();
+  await expect(
+    page.getByText(
+      'HQ calls itself "Delta HQ" in the app bar and in emails. Keep it short so it fits the app bar. The sign-in page changes the next time HQ is updated.',
+    ),
+  ).toBeVisible();
   await shot(page, testInfo, "settings-general");
 });
 

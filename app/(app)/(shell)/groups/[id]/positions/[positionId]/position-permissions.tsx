@@ -4,6 +4,7 @@ import { ChevronRight, Minus, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { toastRefusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -37,18 +38,6 @@ const EFFECTS = [
   { value: "add", label: "Add it" },
   { value: "take-away", label: "Take it away" },
 ] as const;
-
-/** An error toast: the last-admin refusal in its two lines, or `failed`. */
-function refused(
-  result: { error: string; fieldErrors?: Record<string, string[]> },
-  failed: string,
-) {
-  toast.error(
-    <span className="whitespace-pre-line">
-      {result.fieldErrors?.[""]?.[0] ?? failed}
-    </span>,
-  );
-}
 
 export function PositionPermissions({
   positionId,
@@ -124,7 +113,7 @@ export function PositionPermissions({
       const result = await within15s(
         addOverride({ positionId, permission: o.permission, effect: o.effect }),
       );
-      if (!result.ok) refused(result, failed);
+      if (!result.ok) toastRefusal(result, failed);
     } catch {
       toast.error(failed);
     }
@@ -145,7 +134,7 @@ export function PositionPermissions({
               void undo(o, "Couldn't put the override back. Try again."),
           },
         });
-      } else refused(result, failed);
+      } else toastRefusal(result, failed);
     } catch {
       toast.error(failed);
     } finally {

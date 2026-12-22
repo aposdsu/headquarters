@@ -6,8 +6,11 @@ import {
 } from "../../server/actions/dues.ts";
 import { setMemberStatus } from "../../server/actions/officer-table.ts";
 import { createStoreItem, placeOrder } from "../../server/actions/store.ts";
+import { getChapterSettings } from "../../server/chapter-settings.ts";
+import { chapterToday } from "../../server/chapter-time.ts";
 import { getDb } from "../../server/db/index.ts";
 import { seedTerms } from "../../server/db/seed.ts";
+import { dayDate } from "../../lib/term-dates.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
@@ -196,6 +199,303 @@ test("Confirm Who owes what lists every member with a balance and the amount, an
   await expect(row).toContainText("$85.00");
   await expect(main(page).getByText(`Settled${t}`)).toHaveCount(0);
   await shot(page, testInfo, "who owes what");
+});
+
+test("Confirm What I owe shows what is owed in dues and fees, how to pay it and when each is due, above To pay on phones and tablets and beside it on desktop, and not when nothing is owed", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Pay type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const owes = await makeMember({
+    lastName: `Owes${t}`,
+    signIn: true,
+    typeId: type.id,
+  });
+  const settled = await makeMember({
+    lastName: `Settled${t}`,
+    signIn: true,
+    typeId: type.id,
+  });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await payFor(treasurer, settled.id, "85.00");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+
+  await signIn(context, owes.email);
+  await page.goto("/owe");
+
+  const details = main(page).getByRole("complementary", {
+    name: "Payment details",
+  });
+  const box = details.getByRole("region", { name: "How to pay" });
+  const dates = details.getByRole("region", { name: "Due dates" });
+  const toPay = main(page)
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", { name: "To pay", exact: true }),
+    });
+  const copy = box.getByRole("button", { name: "Copy Venmo account" });
+  const sayWhat = "Say what each payment is for.";
+  const recorded = "Payments show here once they're recorded.";
+  const expectBox = async (amount: string, smallText: string) => {
+    await expect(
+      box.getByRole("heading", { name: "How to pay" }),
+    ).toBeVisible();
+    await expect(box.getByText("Dues and fees", { exact: true })).toBeVisible();
+    await expect(box.getByText(amount, { exact: true })).toBeVisible();
+    await expect(box.getByText("Pay to", { exact: true })).toBeVisible();
+    await expect(box.getByText("Venmo", { exact: true })).toBeVisible();
+    // The seeded chapter's account.
+    await expect(
+      box.getByRole("code").filter({ hasText: "@chapter-store" }),
+    ).toBeVisible();
+    await expect(copy).toBeVisible();
+    await expect(box.getByText(smallText, { exact: true })).toBeVisible();
+    await expect(main(page)).not.toContainText("Pay dues and fees to the");
+  };
+  const place = async (part: typeof box) => (await part.boundingBox())!;
+  /**
+   * Desktop has a right column, one box under the other. Narrower screens have
+   * both above To pay: stacked on a phone, side by side on a tablet.
+   */
+  const expectPlace = async () => {
+    const width = page.viewportSize()!.width;
+    await expect(dates).toBeVisible();
+    await expect
+      .poll(async () => {
+        const how = await place(box);
+        const due = await place(dates);
+        const list = await place(toPay);
+        if (width >= 1024) {
+          return (
+            how.x >= list.x + list.width &&
+            Math.abs(due.x - how.x) < 2 &&
+            how.y + how.height <= due.y
+          );
+        }
+        const above =
+          how.y + how.height <= list.y && due.y + due.height <= list.y;
+        return width >= 768
+          ? above && how.x + how.width <= due.x && Math.abs(due.y - how.y) < 2
+          : above && how.y + how.height <= due.y;
+      })
+      .toBe(true);
+  };
+
+  await expectBox("$85.00", `${sayWhat} ${recorded}`);
+  await expectPlace();
+  expect(await copyWith(page, copy)).toEqual(["@chapter-store"]);
+
+  // More to pay: a fee long past due, one with no date added today and one
+  // added on an earlier day, one due later, one already paid, a late fee and a
+  // store order.
+  await addFeeFor(treasurer, [owes.id], `Formal ${t}`, "15.00");
+  await arrangeFee(treasurer, {
+    name: `Old ${t}`,
+    amount: "5.00",
+    dueOn: "2020-01-15",
+    memberIds: [owes.id],
+  });
+  const { timeZone } = await getChapterSettings(getDb());
+  const addedOn = chapterToday(timeZone);
+  await arrangeFee(treasurer, {
+    name: `Raffle ${t}`,
+    amount: "6.00",
+    memberIds: [owes.id],
+  });
+  const staleFee = await arrangeFee(treasurer, {
+    name: `Stale ${t}`,
+    amount: "4.00",
+    memberIds: [owes.id],
+  });
+  // Noon on the chapter's Monday, November 9.
+  await query(
+    "update fees set created_at = '2026-11-09T20:00:00Z' where id = $1",
+    [staleFee],
+  );
+  const paidFee = await arrangeFee(treasurer, {
+    name: `Shirt ${t}`,
+    amount: "7.00",
+    memberIds: [owes.id],
+  });
+  const paid = await recordPayment(
+    getDb(),
+    { memberId: treasurer.id },
+    {
+      memberId: owes.id,
+      charge: { kind: "fee", feeId: paidFee },
+      amount: "7.00",
+      paidOn: "2026-12-01",
+    },
+  );
+  expect(paid.ok, JSON.stringify(paid)).toBe(true);
+  await query(
+    "insert into late_fees (member_id, term_id, cents, due_on, unpaid_by) values ($1, $2, 1000, '2026-11-16', '2026-11-15')",
+    [owes.id, THIS_TERM],
+  );
+  const manager = await officerWith("manage-the-store");
+  const item = await createStoreItem(
+    getDb(),
+    { memberId: manager.id },
+    { name: `Hoodie ${t}`, sizes: [{ size: "M", price: "35.00" }] },
+  );
+  if (!item.ok) throw new Error(`createStoreItem: ${JSON.stringify(item)}`);
+  const placed = await placeOrder(
+    getDb(),
+    { memberId: owes.id },
+    { itemId: item.data.id, size: "M", quantity: 1 },
+  );
+  if (!placed.ok) throw new Error(`placeOrder: ${JSON.stringify(placed)}`);
+  await page.reload();
+
+  // The box has the dues and fees only; To pay's total has the order too.
+  const everything = `${sayWhat} A late fee is paid on its own: paying the dues doesn't cover it. ${recorded} Pay for a store order from its own page.`;
+  await expectBox("$125.00", everything);
+  await expect(toPay.getByText("$160.00").first()).toBeVisible();
+  // One row each, in To pay's order. Other tests set this term's one dues
+  // date, to one of two days.
+  const duesDate = `(${dayDate("2099-03-19")}|${dayDate("2099-03-20")})`;
+  // A fee with no date is due the day it's added, and overdue from the next,
+  // so a run that passes midnight may already see that.
+  const stillAddedDay = chapterToday(timeZone) === addedOn;
+  await expect(dates).toHaveText(
+    new RegExp(
+      [
+        "^\\s*Due dates",
+        `Old ${t}`,
+        "Overdue",
+        `Stale ${t}`,
+        "Overdue",
+        `Late fee, ${seedTerms.fall2026.name}`,
+        "Overdue",
+        `Raffle ${t}`,
+        stillAddedDay ? "Now" : "(Now|Overdue)",
+        `${seedTerms.fall2026.name} dues`,
+        duesDate,
+        `Formal ${t}`,
+        `${dayDate("2099-04-01")}\\s*$`,
+      ].join("\\s*"),
+    ),
+  );
+  const toPayRow = (name: string) =>
+    toPay.getByRole("listitem").filter({ hasText: name });
+  await expect(toPayRow(`Stale ${t}`)).toContainText("Overdue");
+  await expect(toPayRow(`Stale ${t}`)).toContainText(
+    `Due ${dayDate("2026-11-09")}`,
+  );
+  if (chapterToday(timeZone) === addedOn) {
+    await expect(toPayRow(`Raffle ${t}`)).toContainText("Due soon");
+    await expect(toPayRow(`Raffle ${t}`)).toContainText("Due now");
+  }
+  await expectPlace();
+  await shot(page, testInfo, "how to pay and due dates on what I owe");
+
+  // A tablet, between the phone and desktop widths the suite runs at.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expectBox("$125.00", everything);
+  await expectPlace();
+
+  await context.clearCookies();
+  await signIn(context, settled.email);
+  await page.goto("/owe");
+  await expect(
+    main(page).getByRole("heading", { name: "To pay", exact: true }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("region", { name: "How to pay" }),
+  ).toHaveCount(0);
+  await expect(
+    main(page).getByRole("region", { name: "Due dates" }),
+  ).toHaveCount(0);
+
+  // The Treasurer sees the fee with no date as overdue too.
+  await context.clearCookies();
+  await signIn(context, treasurer.email);
+  await page.goto(`/money/members/${owes.id}`);
+  await expect(
+    main(page)
+      .getByRole("listitem")
+      .filter({ hasText: `Stale ${t}` })
+      .first(),
+  ).toContainText("Overdue");
+});
+
+test("Confirm the Who owes what heading and rows follow the Show select, and Paid up and Everyone leave out members who were never charged", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Show type ${t}`);
+  // No dues are ever set for this one.
+  const noDues = await makeAccountType(`No dues type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = (lastName: string, typeId = type.id) =>
+    makeMember({ lastName, typeId });
+  const oneOwes = await member(`One${t}Owes`);
+  const twoOwes = await member(`Two${t}Owes`);
+  const onePaid = await member(`One${t}Paid`);
+  const twoPaid = await member(`Two${t}Paid`);
+  const never = await member(`One${t}Never`, noDues.id);
+  await arrangeDues(treasurer, type.id, "85.00");
+  await payFor(treasurer, onePaid.id, "85.00");
+  await payFor(treasurer, twoPaid.id, "85.00");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+  const show = main(page).getByRole("combobox", { name: "Show" });
+  const choose = async (option: "Owe" | "Paid up" | "Everyone") => {
+    await click(show);
+    await click(
+      page.getByRole("option", { name: new RegExp(`^${option} \\(`) }),
+    );
+  };
+  const heading = (name: string | RegExp) =>
+    main(page).getByRole("heading", { name, exact: true });
+
+  await searchBox(page).fill(t);
+  await expect(heading("2 members owe $170.00")).toBeVisible();
+  await searchBox(page).fill(`One${t}`);
+  await expect(heading("1 member owes $85.00")).toBeVisible();
+
+  await choose("Paid up");
+  await expect(heading("1 member paid up")).toBeVisible();
+  await searchBox(page).fill(t);
+  await expect(heading("2 members paid up")).toBeVisible();
+
+  await choose("Everyone");
+  await expect(heading("4 members, 2 owe $170.00")).toBeVisible();
+  await expect(main(page).getByText(never.lastName)).toHaveCount(0);
+  await shot(page, testInfo, "who owes what showing everyone");
+  const copied = await copyWith(page, copyEmails(page).first());
+  expect([...copied].sort()).toEqual(
+    [oneOwes, twoOwes, onePaid, twoPaid].map((m) => m.email).sort(),
+  );
+  await searchBox(page).fill(`One${t}`);
+  await expect(heading("2 members, 1 owes $85.00")).toBeVisible();
+  await searchBox(page).fill(`${t}Paid`);
+  await expect(heading("2 members, nobody owes")).toBeVisible();
+
+  // With no search, each count in Show is the number of members that view
+  // lists. Other tests add members, so the numbers are read off the page.
+  await searchBox(page).fill("");
+  // Besides the members: the header row, and a Total row unless the view is
+  // Paid up, where there is nothing to add.
+  for (const [option, pattern, otherRows] of [
+    ["Everyone", /^(\d+) members, /, 2],
+    ["Paid up", /^(\d+) members paid up$/, 1],
+  ] as const) {
+    await choose(option);
+    const title = heading(pattern);
+    await expect(title).toBeVisible();
+    const count = pattern.exec((await title.textContent())!.trim())![1]!;
+    await expect(show).toContainText(`${option} (${count})`);
+    await expect(main(page).getByRole("row")).toHaveCount(
+      Number(count) + otherRows,
+    );
+    await expect(main(page).getByText(never.lastName)).toHaveCount(0);
+  }
 });
 
 test("Confirm What I owe shows a member their own dues, fees and payments and nobody else's", async ({
@@ -633,7 +933,7 @@ const downloadButton = (page: Page) =>
 const searchBox = (page: Page) =>
   page.getByRole("searchbox", { name: /Search members/ });
 
-test("Confirm the Treasurer downloads Who owes what as a CSV of what the list shows, with each member's dues, fees, late fees, payments and changed dues with its note, and each row still opens the member's account", async ({
+test("Confirm the Treasurer downloads Who owes what as a CSV of what the list shows, with each member's dues, fees, late fees, payments and changed dues but not the note on them, and each row still opens the member's account", async ({
   context,
   page,
 }, testInfo) => {
@@ -696,7 +996,6 @@ test("Confirm the Treasurer downloads Who owes what as a CSV of what the list sh
     "Store",
     "Payments",
     "Changed dues",
-    "Note",
   ]);
   // Only what the search left: two members, none paid up.
   expect(f.rows).toHaveLength(2);
@@ -708,7 +1007,6 @@ test("Confirm the Treasurer downloads Who owes what as a CSV of what the list sh
     "Late fees": "10.00",
     Store: "0.00",
     "Changed dues": "",
-    Note: "",
   });
   expect(f.row(owes.lastName)!.Payments).toContain(
     `${seedTerms.fall2026.name} dues`,
@@ -719,7 +1017,8 @@ test("Confirm the Treasurer downloads Who owes what as a CSV of what the list sh
   for (const part of ["85.00", "45.00"]) {
     expect(row2["Changed dues"]).toContain(part);
   }
-  expect(row2.Note).toBe(NOTE(t));
+  // The reason is private, and a file gets forwarded.
+  expect(f.csv).not.toContain(NOTE(t));
 
   const audited = await auditedDownloads(
     "money.download-who-owes",

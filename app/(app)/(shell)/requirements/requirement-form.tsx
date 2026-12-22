@@ -49,6 +49,8 @@ export type Saved = {
   blockHandCredit: boolean;
   /** As the field shows it: "5h", "6", or empty. */
   cap: string;
+  /** Someone has credit for it that was added by hand. */
+  hasHandCredit: boolean;
   /** Each account type's own amount as its field shows it, by account type id. */
   targets: Record<string, string>;
 };
@@ -537,6 +539,12 @@ function Form({
               className={cn("block text-fg-muted", TYPE.small)}
             >
               Credit for it then comes only from events.
+              {blocked &&
+                saved?.hasHandCredit &&
+                kind === saved.kind &&
+                (saved.cap && kind !== "percentage"
+                  ? ` Credit already added by hand stays, and still counts up to ${saved.cap} a member.`
+                  : " Credit already added by hand stays.")}
             </span>
           </span>
         </label>

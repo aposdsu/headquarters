@@ -165,9 +165,15 @@ export function EventRow({
               {credit}
             </span>
           )}
-          {!withSpots && (
+          {event.standing && (
             <span className="mt-1 flex">
-              <StatusLabel variant="accent">Signed up</StatusLabel>
+              {event.standing === "signed-up" ? (
+                <StatusLabel variant="accent">Signed up</StatusLabel>
+              ) : (
+                <StatusLabel variant="attention">
+                  {event.standing === "held" ? "Spot held" : "Waiting list"}
+                </StatusLabel>
+              )}
             </span>
           )}
         </span>

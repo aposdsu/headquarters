@@ -33,20 +33,26 @@ import { Flash } from "@/components/ui/flash";
 import { RICH_TEXT } from "@/components/rich-text-style";
 import { stepsFrom } from "@/lib/calendar-steps";
 import { SHOW_COOKIE, setCookie } from "@/lib/events-cookies";
+import { ordinal } from "@/lib/leaderboard";
+import { mayCorrectAddress, onRestored } from "@/lib/navigation";
 import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
 import { useReturnFocus } from "@/components/ui/return-focus";
-import { cn, saved } from "@/lib/utils";
+import { cn, saved, within15s } from "@/lib/utils";
+import type { ActionResult } from "@/server/actions/define";
 import type { ViewEntry, ViewName } from "@/server/calendar-period";
 import type { Show } from "@/server/calendar-view";
 import type { GoogleCalendar } from "@/server/google/member-calendar";
 import {
+  acceptHeldSpot,
   cancelSignUp,
+  leaveWaitingList,
   saveView,
   setColor,
   setHidden,
   showGoogleCalendar,
   signUp,
 } from "./actions";
+import { JoinDialog } from "./join-dialog";
 import { ShareCalendar } from "./share-calendar";
 import { useSummary } from "./summary-toggle";
 
@@ -109,11 +115,19 @@ type Props = {
   lists: { signedUp: ViewEntry[]; fits: ViewEntry[] | null };
   /** The requirement the suggestions lead with, when there is one. */
   fitsFirst: string | null;
+  /** What "Ask me first" means, while members joining a waiting list may choose it. */
+  askFirstHint: string | null;
   calendars: CalendarRow[];
   google: "ok" | "not-connected" | "failed" | "access-ended";
   googleCalendars: GoogleCalendar[];
   counts: { signedUp: number; fits: number | null };
 };
+
+/** Connected, but Google failed or its access ended: nothing can be checked. */
+const cantRead = (google: Props["google"]) =>
+  google === "failed" || google === "access-ended";
+const CANT_TELL =
+  "HQ can't tell what fits until it can read your Google Calendar.";
 
 const whyLine = (requirement: string) =>
   `You're behind on ${requirement}, so ${requirement} events come first.`;
@@ -201,7 +215,10 @@ function daysOf(entry: ViewEntry): string[] {
 }
 
 /** The order a day's entries show in: signed up first, then the chapter's, then the member's own. */
-const rank = (e: ViewEntry) => (e.kind === "google" ? 2 : e.signedUp ? 0 : 1);
+const rank = (e: ViewEntry) => (e.kind === "google" ? 2 : hasSpot(e) ? 0 : 1);
+
+/** Signed up, or a spot held for them: both are drawn as theirs. */
+const hasSpot = (e: ViewEntry) => e.signedUp || e.waiting?.kind === "held";
 
 /** Words only screen readers get, around an entry's visible text. */
 const Spoken = ({ children }: { children: ReactNode }) => (
@@ -225,6 +242,8 @@ const STRUCK = "text-fg-muted line-through";
 function spokenAfter(e: ViewEntry) {
   const words = [
     e.signedUp ? ", signed up" : "",
+    e.waiting?.kind === "held" ? ", spot held for you" : "",
+    e.waiting?.kind === "waiting" ? ", on the waiting list" : "",
     e.suggestion === "waiting" ? ", waiting for approval" : "",
     e.suggestion === "declined" ? ", declined" : "",
     e.clash ? ". Clashes with your calendar" : "",
@@ -246,6 +265,7 @@ export function EventsCalendar(props: Props) {
     entries,
     lists,
     fitsFirst,
+    askFirstHint,
     calendars,
     google,
     googleCalendars,
@@ -258,13 +278,20 @@ export function EventsCalendar(props: Props) {
     id: string;
     anchor: HTMLElement;
   } | null>(null);
+  // The full event whose waiting list they're joining from its popover.
+  const [joining, setJoining] = useState<ViewEntry | null>(null);
 
   // The address has no view: open the one the member used last here.
   useEffect(() => {
     if (!chooseView) return;
-    const mobile = window.matchMedia("(max-width: 767px)").matches;
-    const want = mobile ? chooseView.phone : chooseView.large;
-    router.replace(href(want === "week" && mobile ? "day" : want, date, show));
+    const correct = () => {
+      const mobile = window.matchMedia("(max-width: 767px)").matches;
+      const want = mobile ? chooseView.phone : chooseView.large;
+      const to = href(want === "week" && mobile ? "day" : want, date, show);
+      if (mayCorrectAddress(to)) router.replace(to);
+    };
+    correct();
+    return onRestored(correct);
   }, [chooseView, date, show, router]);
 
   // The picked view, Show and period count at once, while the page for them
@@ -463,7 +490,7 @@ export function EventsCalendar(props: Props) {
                 e.preventDefault();
                 showAll();
               }}
-              className="text-link"
+              className="text-link underline"
             >
               Show all
             </a>
@@ -496,7 +523,8 @@ export function EventsCalendar(props: Props) {
                   : null
               }
               why={fitsFirst && whyLine(fitsFirst)}
-              invite={show === "fits" && google !== "ok"}
+              invite={show === "fits" && google === "not-connected"}
+              cantTell={show === "fits" && cantRead(google)}
             />
           ) : view === "month" ? (
             <MonthView
@@ -533,10 +561,16 @@ export function EventsCalendar(props: Props) {
           {view !== "list" &&
             chapterCount === 0 &&
             show === "fits" &&
-            google !== "ok" && (
+            cantRead(google) && (
+              <p className={cn(SMALL, "pt-2 text-fg-muted")}>{CANT_TELL}</p>
+            )}
+          {view !== "list" &&
+            chapterCount === 0 &&
+            show === "fits" &&
+            google === "not-connected" && (
               <p className={cn(SMALL, "pt-2 text-fg-muted")}>
                 Connect Google Calendar to see events that fit your free time.{" "}
-                <Link href={SETTINGS} className="text-link">
+                <Link href={SETTINGS} className="text-link underline">
                   Connect Google Calendar
                 </Link>
               </p>
@@ -550,6 +584,7 @@ export function EventsCalendar(props: Props) {
           why={fitsFirst && whyLine(fitsFirst)}
           show={shownShow}
           reading={reading}
+          cantTell={cantRead(google)}
           onShow={choose}
         />
       )}
@@ -568,6 +603,21 @@ export function EventsCalendar(props: Props) {
           entry={opened}
           anchor={open.anchor}
           onClose={() => setOpen(null)}
+          onJoin={() => {
+            // The dialog takes the popover's place, and closing it goes back
+            // to the event on the calendar.
+            open.anchor.focus();
+            setOpen(null);
+            setJoining(opened);
+          }}
+        />
+      )}
+      {joining && (
+        <JoinDialog
+          id={joining.eventId!}
+          place={joining.waitingCount + 1}
+          askFirstHint={askFirstHint}
+          onClose={() => setJoining(null)}
         />
       )}
     </div>
@@ -1152,6 +1202,10 @@ function SuggestionLabel({ entry }: { entry: ViewEntry }) {
 
 const CancelledLabel = () => <Label tone="danger">Cancelled</Label>;
 
+const WaitingLabel = ({ held }: { held: boolean }) => (
+  <Label tone="attention">{held ? "Spot held" : "Waiting list"}</Label>
+);
+
 function Labels({ entry }: { entry: ViewEntry }) {
   const attendance = entry.attendance && ATTENDANCE[entry.attendance];
   const labels = [
@@ -1168,6 +1222,9 @@ function Labels({ entry }: { entry: ViewEntry }) {
           Signed up
         </Label>
       )
+    ),
+    entry.waiting && (
+      <WaitingLabel key="l" held={entry.waiting.kind === "held"} />
     ),
     entry.clash && (
       <Label key="x" tone="attention">
@@ -1206,6 +1263,7 @@ function ListView({
   fitsOrder,
   why,
   invite,
+  cantTell,
   onOpen,
 }: {
   onOpen: (id: string, anchor: HTMLElement) => void;
@@ -1223,6 +1281,8 @@ function ListView({
   why: string | null;
   /** Not connected: the empty state invites them to connect. */
   invite: boolean;
+  /** Their Google Calendar can't be read: the flash above says what to do. */
+  cantTell: boolean;
 }) {
   const [earlier, setEarlier] = useState(false);
   const current = date.slice(0, 7) === today.slice(0, 7);
@@ -1263,13 +1323,15 @@ function ListView({
           <h3 className={SECTION_TITLE}>
             {invite
               ? "Connect Google Calendar to see events that fit your free time."
-              : show === "signed-up"
-                ? `You're not signed up for anything in ${month}.`
-                : show === "fits"
-                  ? `Nothing fits your free time in ${month}.`
-                  : hiddenCount > 0
-                    ? "No events in the calendars you're showing."
-                    : `No events in ${month}.`}
+              : cantTell
+                ? CANT_TELL
+                : show === "signed-up"
+                  ? `You're not signed up for anything in ${month}.`
+                  : show === "fits"
+                    ? `Nothing fits your free time in ${month}.`
+                    : hiddenCount > 0
+                      ? "No events in the calendars you're showing."
+                      : `No events in ${month}.`}
           </h3>
           {invite ? (
             <Link
@@ -1278,7 +1340,7 @@ function ListView({
             >
               Connect Google Calendar
             </Link>
-          ) : show !== "all" ? (
+          ) : cantTell ? null : show !== "all" ? (
             <Button className="mt-2" onClick={onShowAllEvents}>
               Show all events
             </Button>
@@ -1550,7 +1612,7 @@ function MonthView({
                                   borderColor: `var(--cal-${e.color})`,
                                   backgroundColor: e.suggestion
                                     ? "var(--color-canvas)"
-                                    : e.signedUp
+                                    : hasSpot(e)
                                       ? `var(--cal-${e.color}-muted)`
                                       : `color-mix(in srgb, var(--cal-${e.color}) 12%, transparent)`,
                                 }
@@ -1616,7 +1678,7 @@ function MonthLine({
       <span
         className={cn(
           "truncate",
-          entry.signedUp && "font-semibold",
+          hasSpot(entry) && "font-semibold",
           entry.cancelled && STRUCK,
         )}
       >
@@ -1640,7 +1702,7 @@ function MonthLine({
         entry.suggestion && "border border-dashed bg-canvas",
       )}
       style={
-        entry.signedUp
+        hasSpot(entry)
           ? { backgroundColor: `var(--cal-${entry.color}-muted)` }
           : entry.suggestion
             ? { borderColor: `var(--cal-${entry.color})` }
@@ -1963,7 +2025,7 @@ function Block({
     entry.kind !== "google"
       ? {
           borderColor: `var(--cal-${entry.color})`,
-          backgroundColor: entry.signedUp
+          backgroundColor: hasSpot(entry)
             ? `var(--cal-${entry.color}-muted)`
             : "var(--color-canvas)",
         }
@@ -2064,6 +2126,7 @@ function SummaryColumn({
   why,
   show,
   reading,
+  cantTell,
   onShow,
 }: {
   lists: Props["lists"];
@@ -2071,6 +2134,7 @@ function SummaryColumn({
   why: string | null;
   show: Show;
   reading: boolean;
+  cantTell: boolean;
   onShow: (show: Show) => void;
 }) {
   return (
@@ -2090,9 +2154,11 @@ function SummaryColumn({
         <SummaryBox
           title="Fits your free time"
           count={counts.fits}
-          rows={lists.fits}
+          rows={cantTell ? [] : lists.fits}
           why={why}
-          empty="Nothing coming up fits your free time."
+          empty={
+            cantTell ? CANT_TELL : "Nothing coming up fits your free time."
+          }
           chosen={show === "fits"}
           onShow={() => onShow(show === "fits" ? "all" : "fits")}
         />
@@ -2187,6 +2253,11 @@ function SummaryBox({
                       {e.cancelled && (
                         <span className="mt-1 flex">
                           <CancelledLabel />
+                        </span>
+                      )}
+                      {e.waiting && (
+                        <span className="mt-1 flex">
+                          <WaitingLabel held={e.waiting.kind === "held"} />
                         </span>
                       )}
                     </span>
@@ -2325,22 +2396,75 @@ function SubscribedPopover({
   );
 }
 
+/**
+ * The popover's button for each thing the member can do at once, as on the
+ * event page. Joining a waiting list asks first, in its own dialog.
+ */
+const ACTIONS: Record<
+  "sign-up" | "cancel" | "accept" | "leave",
+  {
+    words: string;
+    run: (eventId: string) => Promise<ActionResult<unknown>>;
+    done?: string;
+    failed: string;
+  }
+> = {
+  "sign-up": {
+    words: "Sign up",
+    run: (id: string) => signUp({ id }),
+    failed: "Couldn't save. Try again.",
+  },
+  cancel: {
+    words: "Cancel sign-up",
+    run: (id: string) => cancelSignUp({ id }),
+    failed: "Couldn't save. Try again.",
+  },
+  accept: {
+    words: "Accept spot",
+    run: (id: string) => acceptHeldSpot({ eventId: id }),
+    done: "You're signed up.",
+    // Placeholder copy, not yet worded by the designer.
+    failed: "Couldn't accept the spot. Check your connection and try again.",
+  },
+  leave: {
+    words: "Leave waiting list",
+    run: (id: string) => leaveWaitingList({ eventId: id }),
+    // Placeholder copy, not yet worded by the designer.
+    failed:
+      "Couldn't take you off the waiting list. Check your connection and try again.",
+  },
+};
+
 function EventPopover({
   entry,
   anchor,
   onClose,
+  onJoin,
 }: {
   entry: ViewEntry;
   anchor: HTMLElement;
   onClose: () => void;
+  onJoin: () => void;
 }) {
   const [busy, start] = useTransition();
+  const router = useRouter();
+  const action =
+    entry.action && entry.action !== "join" ? ACTIONS[entry.action] : null;
   const act = () =>
+    action &&
     start(async () => {
-      const result = await (entry.action === "cancel" ? cancelSignUp : signUp)({
-        id: entry.eventId,
-      });
-      if (!result.ok) toast.error("Couldn't save. Try again.");
+      let result: ActionResult<unknown> | null = null;
+      try {
+        result = await within15s(action.run(entry.eventId!));
+      } catch {
+        // A dropped or slow request: trying again is safe.
+      }
+      if (!result?.ok) {
+        const refused = result?.error === "invalid-input" ? result : null;
+        toast.error(refused?.fieldErrors[""]?.[0] ?? action.failed);
+        // Something changed since the page loaded: show where they stand now.
+        if (refused) router.refresh();
+      } else if (action.done) toast.success(action.done);
     });
   const status = entry.suggestion
     ? entry.suggestion === "waiting"
@@ -2350,12 +2474,18 @@ function EventPopover({
       ? "Cancelled."
       : entry.signedUp
         ? "You're signed up."
-        : entry.window === "locked"
-          ? "Sign-ups are locked."
-          : entry.attendanceLimit !== null
-            ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
-            : // Placeholder copy, not yet worded by the designer.
-              `${entry.spotsTaken} signed up.`;
+        : entry.waiting?.kind === "held"
+          ? `A spot is held for you until ${entry.waiting.until}.`
+          : entry.waiting
+            ? `You're ${ordinal(entry.waiting.place)} on the waiting list.`
+            : entry.action === "join" && entry.waitingCount > 0
+              ? `Full. ${entry.waitingCount} ${entry.waitingCount === 1 ? "person is" : "people are"} waiting.`
+              : entry.window === "locked"
+                ? "Sign-ups are locked."
+                : entry.attendanceLimit !== null
+                  ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
+                  : // Placeholder copy, not yet worded by the designer.
+                    `${entry.spotsTaken} signed up.`;
   return (
     <Popover.Root open onOpenChange={(open) => !open && onClose()}>
       <Popover.Anchor virtualRef={{ current: anchor }} />
@@ -2409,10 +2539,13 @@ function EventPopover({
             >
               Open event
             </Link>
-            {entry.action && (
+            {action && (
               <Button busy={busy} onClick={act}>
-                {entry.action === "cancel" ? "Cancel sign-up" : "Sign up"}
+                {action.words}
               </Button>
+            )}
+            {entry.action === "join" && (
+              <Button onClick={onJoin}>Join waiting list</Button>
             )}
           </div>
         </Popover.Content>

@@ -632,6 +632,10 @@ it("tells the old address only once a held invitation goes out", async () => {
     sendInvitationMovedEmail(async ({ emails }) => {
       sent.push(...emails);
     })({ payload, db: t.db, step: async (_name, run) => run() });
+  await t.db
+    .update(members)
+    .set({ email: payload.newEmail })
+    .where(eq(members.id, pat.id));
   await expect(deliver()).rejects.toThrow(Waiting);
   expect(sent).toHaveLength(0);
   pinClock(new Date(NOW + DAY));

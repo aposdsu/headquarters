@@ -404,6 +404,65 @@ describe("Joining the waiting list", () => {
   });
 });
 
+describe("Leaving a list the member isn't on the way they think", () => {
+  it("Confirm leaving after being moved in is refused and keeps the sign-up, while leaving a list already left succeeds quietly", async () => {
+    const w = await world();
+    const id = await w.makeEvent({ attendanceLimit: 1 });
+    const [holder] = await w.fill(id, 1);
+    const r = await w.actions.leaveWaitlist(w.db, holder!.actor, {
+      eventId: id,
+    });
+    expect(r, text(r)).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        "": ["You already have a spot. Cancel your sign-up if you can't come."],
+      },
+    });
+    expect(await w.signedUp(id)).toEqual([holder!.id]);
+
+    const [waiter] = await w.join(id, [false]);
+    for (let i = 0; i < 2; i++) {
+      const left = await w.actions.leaveWaitlist(w.db, waiter!.actor, {
+        eventId: id,
+      });
+      expect(left.ok, text(left)).toBe(true);
+    }
+  });
+
+  it("Confirm leaving answers not found for an event the member can't see and isn't waiting for, and never carries its title", async () => {
+    const w = await world();
+    const id = await w.makeEvent({ attendanceLimit: 1 });
+    await w.fill(id, 1);
+    const [waiter] = await w.join(id, [false]);
+    const stranger = await w.person();
+    const [type] = await w.db
+      .insert(w.s.accountTypes)
+      .values({ name: "Officer", pluralName: "Officers", sortOrder: 9 })
+      .returning();
+    w.at(NOON.toISOString());
+    const changed = await w.actions.updateEvent(w.db, w.actor, {
+      id,
+      ...w.base({
+        attendanceLimit: 1,
+        whoCanSee: { accountTypeIds: [type!.id] },
+      }),
+    });
+    expect(changed.ok, text(changed)).toBe(true);
+    expect(await w.waitingIds(id)).toEqual([waiter!.id]);
+
+    expect(
+      await w.actions.leaveWaitlist(w.db, stranger.actor, { eventId: id }),
+    ).toEqual({ ok: false, error: "not-found" });
+
+    const left = await w.actions.leaveWaitlist(w.db, waiter!.actor, {
+      eventId: id,
+    });
+    expect(left.ok, text(left)).toBe(true);
+    expect(JSON.stringify(left)).not.toContain("Beach cleanup");
+    expect(await w.waitingIds(id)).toEqual([]);
+  });
+});
+
 describe("A spot opens", () => {
   it("Confirm a spot that opens goes straight to the next member waiting, who leaves the list and is told at once, and the event stays at its limit", async () => {
     const w = await world();

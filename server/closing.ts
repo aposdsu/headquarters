@@ -265,6 +265,48 @@ export type ClosingKind = (typeof CLOSING_KINDS)[number];
 export const creditKey = (kind: string, position: number) =>
   `${kind}:${position}`;
 
+type EventCredit = {
+  kind: string;
+  position: number;
+  requirementId: string;
+  amount: number;
+};
+
+/**
+ * A closer's own amounts after the event's credits change. They're kept by
+ * each credit's place in its list, and saving the event numbers the lists
+ * again, so each amount moves to its requirement's new place. One whose
+ * requirement is gone goes too, and so does one that was only the event's own
+ * amount, which follows the event. Null when none of theirs is left.
+ */
+export function movedAmounts(
+  amounts: Record<string, number>,
+  before: EventCredit[],
+  after: EventCredit[],
+): Record<string, number> | null {
+  // A requirement listed twice keeps its order.
+  const byRequirement = (rows: EventCredit[]) => {
+    const seen = new Map<string, number>();
+    return [...rows]
+      .sort((a, b) => a.position - b.position)
+      .map((r) => {
+        const credit = `${r.kind}:${r.requirementId}`;
+        const nth = seen.get(credit) ?? 0;
+        seen.set(credit, nth + 1);
+        return [`${credit}:${nth}`, r] as const;
+      });
+  };
+  const now = new Map(byRequirement(after));
+  const moved = byRequirement(before).flatMap(([credit, was]) => {
+    const amount = amounts[creditKey(was.kind, was.position)];
+    const to = now.get(credit);
+    return to && amount !== undefined && amount !== was.amount
+      ? [[creditKey(to.kind, to.position), amount] as const]
+      : [];
+  });
+  return moved.length ? Object.fromEntries(moved) : null;
+}
+
 /**
  * Where a closed event stands: open (not closed yet), waiting (closed, the
  * second approval still to come) or closed (approved, so credit is given).

@@ -10,6 +10,7 @@ import {
   accounts,
   admins,
   grants,
+  groupEmailSkipped,
   invitations,
   memberAccountTypes,
   members,
@@ -681,6 +682,10 @@ export const deleteAccount = defineAction({
       .delete(profileAnswers)
       .where(eq(profileAnswers.memberId, member.id));
     await tx.delete(invitations).where(eq(invitations.memberId, member.id));
+    // Which group emails couldn't reach them; each email keeps its counts.
+    await tx
+      .delete(groupEmailSkipped)
+      .where(eq(groupEmailSkipped.memberId, member.id));
     // They can never use a permission again, so none stays listed: the admin
     // role, what the system admin gave them, and roles given to them alone
     // in terms that haven't ended.
