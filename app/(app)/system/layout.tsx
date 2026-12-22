@@ -10,7 +10,7 @@ import {
   type SystemVisit,
 } from "@/server/system-page-access";
 import { loadShell, loadSystemShell } from "../_shell/load";
-import { PATH_HEADER } from "../_shell/path-header";
+import { PATH_HEADER } from "@/server/path-header";
 import { AppShell } from "../_shell/shell";
 
 // The system admin's pages, in its own shell. Only the system admin with
