@@ -5,6 +5,7 @@ import {
   DAY,
   END_MESSAGE,
   dayLabel,
+  earlierToday,
   earlyInWeek,
   iconColor,
   itemRows,
@@ -48,7 +49,10 @@ test("Confirm all of the member's notifications show newest first under Today, Y
 }, info) => {
   const m = await makeMember();
   const recent = twoHoursAgoIsToday();
-  await note(m, { text: "Today one.", ago: recent ? 2 * 60 * 60_000 : 60_000 });
+  await note(m, {
+    text: "Today one.",
+    ...(recent ? { ago: 2 * 60 * 60_000 } : { createdAt: earlierToday(1) }),
+  });
   await note(m, { text: "Yesterday one.", createdAt: middayAgo(1) });
   await note(m, { text: "Two days one.", createdAt: middayAgo(2) });
   const forty = middayAgo(40);

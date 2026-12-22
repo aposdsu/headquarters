@@ -14,6 +14,7 @@ import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { accounts, members } from "../../server/db/schema.ts";
 import { markNotificationsRead } from "../../server/actions/notifications.ts";
+import { fromWallClock } from "../../server/events.ts";
 import {
   sendNotification,
   type NewNotification,
@@ -142,6 +143,18 @@ export function middayAgo(days: number): Date {
   const d = new Date(`${ymd(new Date())}T20:00:00Z`);
   d.setUTCDate(d.getUTCDate() - days);
   return d;
+}
+
+/**
+ * `minutes` ago (under an hour), but never before today began in the chapter.
+ * Just after midnight the times that would be yesterday's sit a few
+ * milliseconds into today instead, a longer `minutes` still the earlier.
+ */
+export function earlierToday(minutes: number): Date {
+  const midnight = fromWallClock(`${ymd(new Date())}T00:00`, TZ).getTime();
+  return new Date(
+    Math.max(Date.now() - minutes * 60_000, midnight + 60 - minutes),
+  );
 }
 
 /** True when "2 hours ago" is still today in the chapter's time zone. */

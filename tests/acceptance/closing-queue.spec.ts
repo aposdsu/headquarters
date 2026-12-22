@@ -18,6 +18,7 @@ import { createEvent } from "../../server/actions/events.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { formatChapterTime } from "../../server/chapter-time.ts";
+import { fromWallClock } from "../../server/events.ts";
 import { isPhone, needsDatabase, shot } from "./shell-helpers";
 import { THIS_TERM, makeMember } from "./roster-helpers";
 import { execMemberId } from "./events-helpers";
@@ -612,4 +613,36 @@ test("Confirm an approved or reopened event is gone from the Closed events to ap
     page.getByRole("heading", { name: /Closed events to approve/ }),
   ).toHaveCount(0);
   await shot(page, testInfo, "queue-approved-gone");
+});
+
+test("Confirm an event that ended at exactly midnight shows the day it was on, not the next day, in Waiting to be closed", async ({
+  browser,
+}, testInfo) => {
+  const t = tag();
+  const owner = await person(`Owner${t}`);
+  const { timeZone } = await getChapterSettings(getDb());
+  const someDayAgo = formatChapterTime(
+    new Date(Date.now() - 3 * DAY),
+    timeZone,
+    "yyyy-MM-dd",
+  );
+  const midnight = fromWallClock(`${someDayAgo}T00:00`, timeZone);
+  const event = await makeEvent({
+    title: `Queue ${t} midnight`,
+    // A second past, so it can't round down into the day before; the form's
+    // times are to the minute, so it still ends at 12:00 AM.
+    endedDaysAgo: (Date.now() - midnight.getTime() - 1000) / DAY,
+    organiserId: owner.id,
+  });
+  const dayOfIt = day(new Date(midnight.getTime() - 1), timeZone);
+
+  const page = await asMember(browser, owner);
+  const row = rowOf(page, event.title);
+  if (isPhone(page)) {
+    await expect(row).toContainText(`Ended ${dayOfIt} ·`);
+  } else {
+    await expect(row.getByRole("cell", { name: dayOfIt })).toBeVisible();
+  }
+  await expect(row).not.toContainText(day(midnight, timeZone));
+  await shot(page, testInfo, "queue-ended-at-midnight");
 });
