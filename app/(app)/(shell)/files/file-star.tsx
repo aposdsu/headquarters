@@ -90,7 +90,7 @@ export function ForEveryone({ className }: { className?: string }) {
 }
 
 const button = cn(
-  "relative flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-control-hover data-[state=open]:bg-control-hover lg:size-8",
+  "relative flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-control-hover aria-expanded:bg-control-hover lg:size-8",
   // A 44px tap area around the 40px button.
   "before:absolute before:-inset-0.5 lg:before:hidden",
 );
