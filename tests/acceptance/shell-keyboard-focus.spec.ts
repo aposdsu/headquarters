@@ -226,7 +226,8 @@ test("Confirm tabbing through the notification settings on a phone and a tablet 
   await signIn(context, officer.email);
 
   const failures: string[] = [];
-  for (const size of [PHONE, TABLET]) {
+  // In a short window the heading row sticks to the very top instead.
+  for (const size of [PHONE, TABLET, SHORT]) {
     await page.setViewportSize(size);
     await page.goto("/settings/notifications");
     await expect(
@@ -248,7 +249,8 @@ test("Confirm tabbing through the new event form on a phone and a tablet never l
   await signIn(context, SEEDED.exec);
 
   const failures: string[] = [];
-  for (const size of [PHONE, TABLET]) {
+  // A short window leaves the least room above the bars at the bottom.
+  for (const size of [PHONE, TABLET, SHORT]) {
     await page.setViewportSize(size);
     await page.goto("/events/new");
     await expect(
@@ -310,14 +312,19 @@ test("Confirm tabbing through a long report on a phone never leaves the focused 
   const report = await membersReport(viewer, listed);
   await signIn(context, viewer.email);
 
-  await page.setViewportSize(PHONE);
-  await page.goto(`/reports/${report}`);
-  await expect(
-    page.getByRole("main").getByRole("link", { name: new RegExp(listed) }),
-  ).toHaveCount(30);
-  expect(await scrolls(page), "the report is long").toBeGreaterThan(500);
-  const where = `A members report at ${PHONE.width}x${PHONE.height}`;
-  const failures = await thereAndBack(page, where, 30);
+  const failures: string[] = [];
+  // In a short window the app bar scrolls away, and the report's own rows
+  // stick at other heights.
+  for (const size of [PHONE, SHORT]) {
+    await page.setViewportSize(size);
+    await page.goto(`/reports/${report}`);
+    await expect(
+      page.getByRole("main").getByRole("link", { name: new RegExp(listed) }),
+    ).toHaveCount(30);
+    expect(await scrolls(page), "the report is long").toBeGreaterThan(500);
+    const where = `A members report at ${size.width}x${size.height}`;
+    failures.push(...(await thereAndBack(page, where, 30)));
+  }
   await shot(page, testInfo, "focus-report");
   expect(failures, failures.join("\n")).toEqual([]);
 });
