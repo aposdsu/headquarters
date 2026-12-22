@@ -6,7 +6,12 @@ import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { makePoster, tab } from "./announcements-helpers";
 import { query } from "./officer-table-helpers";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import {
+  click,
+  needsDatabase,
+  requireLocalDatabase,
+  shot,
+} from "./shell-helpers";
 
 needsDatabase();
 
@@ -14,6 +19,7 @@ test("Confirm an empty Scheduled tab says 'Nothing scheduled.'", async ({
   context,
   page,
 }, testInfo) => {
+  requireLocalDatabase();
   const poster = await makePoster();
   await query("delete from announcements where posted_at is null");
 

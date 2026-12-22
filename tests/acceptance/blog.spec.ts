@@ -3220,3 +3220,43 @@ test("Confirm publishing a post says members were notified, and publishing it ag
   await expect(page.getByText(/members were notified/i)).toHaveCount(0);
   await shot(page, testInfo, "published-a-second-time");
 });
+
+test("Confirm approving a post that was published before says only its author was notified", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const writer = await makeWriter();
+  const publisher = await makePublisher();
+  const title = `Approved again ${tag()}`;
+  const id = await seedPost(writer, title, "submitted");
+  const shown = (text: string | RegExp) =>
+    page.getByText(text).filter({ visible: true });
+  await signIn(context, publisher.email);
+
+  await page.goto(`/blog/${id}`);
+  await click(button(page, "Approve and publish"));
+  await expect(
+    shown(`Published. ${writer.name} and members were notified.`),
+  ).toBeVisible();
+
+  await fromMore(page, "Unpublish…");
+  const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await click(confirm.getByRole("button", { name: "Unpublish", exact: true }));
+  await expect(shown(/^Unpublished\. It's in /)).toBeVisible();
+
+  const author = await openAs(browser, writer.email, `/blog/${id}/edit`);
+  try {
+    await click(button(author.page, "Submit for approval"));
+    await expect(author.page.getByText("Sent for approval.")).toBeVisible();
+  } finally {
+    await author.context.close();
+  }
+
+  // A fresh page, so the first toast can't be taken for the second.
+  await page.goto(`/blog/${id}`);
+  await click(button(page, "Approve and publish"));
+  await expect(shown(`Published. ${writer.name} was notified.`)).toBeVisible();
+  await expect(shown(/members were notified/i)).toHaveCount(0);
+  await shot(page, testInfo, "approved-a-second-time");
+});
