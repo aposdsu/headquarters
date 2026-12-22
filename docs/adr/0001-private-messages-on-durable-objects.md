@@ -6,7 +6,7 @@
 
 ## In plain English
 
-Members will be able to send each other private messages inside HQ, much like LinkedIn or Messenger. Messages arrive instantly when the other person has HQ open, and as a push notification when they don't. It runs on Cloudflare's free plan, so it costs $0. On a busy day we expect to use a little under half of the free daily allowance.
+Members will be able to send each other private messages inside HQ, much like LinkedIn or Messenger. Messages arrive instantly when the other person has HQ open, and as a push notification when they don't. It runs on Cloudflare's free plan, so it costs $0. On a busy day we expect to use about half of the free daily allowance.
 
 Messages are kept in Cloudflare, separate from HQ's main database, so the main database's 1 GB free limit and its limited awake hours stay for chapter records. HQ still decides who may message whom.
 
@@ -41,6 +41,7 @@ Cloudflare's free plan, checked 2026-12-21:
 - **One Durable Object per conversation** (`Conversation`): who's in it, its name, its messages, reactions, how far each person has read, and which people have it on screen (their `Inbox` says when that starts and stops). One object handles one request at a time, so messages have one order.
 - **One Durable Object per member** (`Inbox`): their list of conversations with the last message and unread count of each, what they muted, their push devices, and their open connections.
 - **One small object for the whole service** (`Space`), which knows how much space photos and files take up and the limit. The files are in R2; see "Photos and files".
+- **One more small object** (`Presence`), which knows who has HQ open right now; see "Who's online".
 - **One connection per tab,** from the browser to that member's own `Inbox`, using the WebSocket Hibernation API. Everything the member does in Messages goes over it, and the `Inbox` calls the `Conversation`. The browser never talks to a `Conversation`. (The first version of this record said both; this is the one to build.)
 - The Worker keeps member ids and each member's display name (for push text). It has no email addresses, phone numbers or roles. The browser gets everyone's names, photos and positions from HQ once per tab (`GET /api/messages/people`, kept for an hour), so a list of conversations never queries the database.
 
@@ -66,6 +67,8 @@ What each part costs is its share of the free plan's daily requests on a busy da
 | Seen | About 6%, together with opening conversations |
 | "Typing…" | About 5%, the first thing to drop if usage runs high |
 | Reactions, editing for 5 minutes, deleting | About 1% |
+| The green dot for who's online | About 5% (4% of rows written) |
+| Pinning a conversation to the top | Nothing to speak of |
 | The small window on computers | About 1%, for the extra connections |
 | Push, and an optional email each morning | Under 1%, and at most one email a day for each member who turned it on |
 | Photos and files | Under 1%, and about 4 GB of R2 once a year's worth is kept, link pictures included |
@@ -84,7 +87,7 @@ What each part costs is its share of the free plan's daily requests on a busy da
 | Calls | A different kind of service |
 | Mentioning everyone | In a chapter-wide group it would be a push to 150 people each time. Announcements do that |
 | Forwarding | Makes a private message easy to spread |
-| Showing who's online | Members didn't ask to be watched. "Typing…" is the only sign |
+| "Last active" times | The dot says who's here now. A history of when people use HQ would feel like being watched |
 | Channels | Not part of private messages |
 | Accepting requests from strangers, as LinkedIn has | Everyone is in the same chapter. Blocking covers the rest |
 
@@ -144,7 +147,7 @@ There's no Cloudflare limit on a group's size. What matters is the daily allowan
 - **HQ is in charge of who is in a conversation.** Starting one, adding, removing, leaving, renaming and blocking are HQ actions. HQ's database keeps each conversation's people, never its messages.
 - An action saves its change, then tells the Worker straight away, with a 5-second timeout. The same change is also queued in the outbox, so it still arrives if that call fails. Ending access and a member's state are sent the same two ways. Previews have no QStash, so there only the first way works.
 - HQ always sends the conversation's whole current state with a version number. The Worker ignores a version it already has or an older one, so calls can repeat or arrive out of order.
-- **A member's state** works the same way: whether they may use messages and may send, whom they blocked, their Seen choice, push devices, push choice and the app's name (a push's title; a new name arrives with the daily check). It has no version column of its own. The job takes the next number from a database sequence first, then reads the current state, then sends both. Every change queues its own job, so the newest state always has the highest number, and a late retry can't undo a block or turn sending back on.
+- **A member's state** works the same way: whether they may use messages and may send, whom they blocked, their Seen and online choices, push devices, push choice and the app's name (a push's title; a new name arrives with the daily check). It has no version column of its own. The job takes the next number from a database sequence first, then reads the current state, then sends both. Every change queues its own job, so the newest state always has the highest number, and a late retry can't undo a block or turn sending back on.
 - **Blocking.** A one-to-one with a block either way takes no messages. The one blocked gets the same answer as for anyone who can't get messages. They may still guess, as in any messaging app; HQ never confirms it. In a shared group nothing changes for the others: the blocker's own `Inbox` marks those messages hidden and sends no push for them.
 - **Removed from the chapter:** they leave their groups, and their one-to-ones take no messages. The change raises the version of each of those conversations in the same transaction, and the job sends every one's new state. Restoring them reopens the one-to-ones the same way.
 - **People who don't have the switch** (while it's on for some people) or can't sign in can't be added.
@@ -156,6 +159,16 @@ There's no Cloudflare limit on a group's size. What matters is the daily allowan
 - **Deleting:** at any time. The text goes from every list and screen at once. The `Conversation` keeps it for 14 days for reports only, then erases it. Without this, someone could threaten a person and delete it before it could be reported.
 - **Seen:** the `Conversation` keeps how far each person has read. When someone reads, it tells only the people whose own last message was just read, if they have the conversation on screen, because Seen shows only under your own last message. A tab reports reading at most once every 3 seconds. One preference turns off Seen and typing, both ways, and it's the `Conversation` that leaves them out, not the browser.
 - **Typing:** never stored. Sent at most every 8 seconds, only to people who have the conversation open, and forgotten after 12.
+
+### Who's online
+
+A member is online while HQ is open in a tab that's on their screen, on any page.
+
+- **Knowing it:** the `Inbox` already knows which tabs are visible. It tells `Presence` when the first one appears and when the last one goes. Each visible tab says it's still there every 10 minutes, and `Presence` leaves out anyone not confirmed for 15, so a phone that lost its signal doesn't stay green. There's no timer or alarm, so everything can sleep.
+- **Showing it:** nobody is sent a change. The browser asks when Messages or its window opens, then once a minute while it's visible. So the cost follows the people looking, not the number of people times their friends, and a dot can be a minute behind.
+- **Who can see it:** any member with Messages, because any two can message each other. Never between two people when either blocked the other, and one setting turns it off both ways, as with Seen. Groups of more than 20 don't show it.
+- **Nothing is kept:** `Presence` holds only who's online now, and the row goes when they leave (a dropped connection's row is cleared the next time anyone asks). No history, and none of it in logs or reports.
+- **If it fails,** there are no dots and everything else works. On a very busy day it stops with typing and Seen.
 
 ### Photos and files
 
@@ -239,13 +252,14 @@ Message text is never logged, by HQ or the Worker, and session recordings mask e
 | Link previews | 100 a day | `Inbox` |
 | Mentions | 10 in a message | `Conversation` |
 | Searching | 200 searches or 300,000 rows read a day, whichever comes first | `Inbox`; the `Conversation` answers with how many it read |
-| People reached by anything a member does (messages, changes, Seen, typing), added up | past 2,500 a day typing and Seen stop; everything stops at 5,000 a day (250 messages in a group of 20, or 33 in a group of 150 with everyone looking) | `Inbox`; the `Conversation` answers with how many it reached |
+| People reached by anything a member does (messages, changes, Seen, typing), added up | past 2,500 a day typing, Seen and who's online stop; everything stops at 5,000 a day (250 messages in a group of 20, or 33 in a group of 150 with everyone looking) | `Inbox`; the `Conversation` answers with how many it reached |
 | What one conversation uses, over everyone in it | a quarter of the day's requests or of its rows written, 25,000 of either, whichever comes first. That's about 380 messages in a group of 20 (65 rows each), about 160 in a group of 150 with everyone looking, and far more when few are. Then nobody can write there until 00:00 UTC, and everything else goes on | `Conversation`, which counts its own rows and 3 for each delivery or 7 for each `tell` |
 | Length of a message | 2,000 characters | Browser, `Inbox` |
 | Size of anything sent over the connection | 16 KB | `Inbox`, which closes the connection |
 | Anything sent over the connection | 120 a minute, then it's closed | `Inbox` |
-| Calls one member's `Inbox` makes to conversations | past 2,000 a day it drops typing and Seen; past 4,000 it stops until 00:00 UTC | `Inbox` |
+| Calls one member's `Inbox` makes to conversations and `Presence` | past 2,000 a day it drops typing, Seen and who's online; past 4,000 it stops until 00:00 UTC | `Inbox` |
 | Connections per member | 10; the oldest is closed | `Inbox` |
+| Conversations pinned to the top | 5 | `Inbox` |
 | New conversations a member can start | 20 an hour | HQ |
 | People in a group | the system setting, 500 at most; checked with the conversation's row locked | HQ |
 
@@ -263,6 +277,7 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 | Messages, each reaching everyone (1 + 1.5 calls) | 3,800 | 19,000 |
 | Opening and leaving conversations, reading and Seen | 6,000 | 9,000 |
 | Typing | 4,600 | 0 |
+| Who's online | 4,800 | 3,800 |
 | Reactions, edits and deletions (500) | 1,300 | 2,000 |
 | Alarms for push and clean-up | 800 | 800 |
 | HQ's calls and the daily check | 600 | 400 |
@@ -270,8 +285,9 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 | Photos and files (40), link previews (50) | 250 | 900 |
 | Mentions (100), searches and going to a message (150) | 250 | 700 |
 | The group of 150 | 5,900 | 10,300 |
-| **Total** | **about 25,000 (25%)** | **about 48,000 (48%)** |
+| **Total** | **about 30,000 (30%)** | **about 52,000 (52%)** |
 
+- **Who's online:** 1,500 visits, each told twice (3,000 requests and rows), half of them still there after 10 minutes (750 of each), and 100 members with Messages on screen for 10 minutes, asking once a minute (1,000 requests).
 - **Rows for one message,** about 12: 4 in the `Conversation` (the message, its two indexes, the revision), 3 in each of 2.5 inboxes (the conversation's row, its index, the revision), and 1 for the sender's count.
 
 - **The group of 150:** 100 messages sent (100 requests, 500 rows); 2,000 passed to people looking; each person told about 6 times (900 requests, 900 more for push alarms, 7 rows each); 500 visits (1,000 requests, 5 rows each); 1,000 alarms that check a tab is still there (1 row each). A second group as busy adds the same again, so about 4 more fit.
@@ -281,15 +297,15 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 - Stored: about 300 MB a year with every conversation's and inbox's own overhead (6% of 5 GB). It stops growing after 12 months.
 - Typing is the largest avoidable part, so it's the first thing to drop if the numbers turn out higher. A load test before switching on replaces these estimates with measured ones.
 
-**Watching it:** the 6:00 am sweep reads the day before's usage from Cloudflare's GraphQL Analytics API and shows it on the System page with the other meters, under the name "Messages". The alert starts on, at 50% and 80% of any limit, to the system admin and the advisor. Cloudflare's numbers arrive late and are sampled, so this warns of a trend; it doesn't catch a sudden spike.
+**Watching it:** the 6:00 am sweep reads the day before's usage from Cloudflare's GraphQL Analytics API and shows it on the System page with the other meters, under the name "Messages". The alert starts on, at 60% and 80% of any limit (a busy day is expected to pass 50%), to the system admin and the advisor. Cloudflare's numbers arrive late and are sampled, so this warns of a trend; it doesn't catch a sudden spike.
 
-**If the free plan stops being enough:** Cloudflare's paid plan is $5 a month for the account and has no daily cut-off. It includes 1 million requests and 50 million rows written a month. Our busy day, every day, would be about 750,000 and 1.5 million, so the bill should stay at about $5. More requests are $0.15 a million. R2 is billed apart on either plan: 10 GB free, then $0.0185 a GB a month from 2027. Moving is a choice in Cloudflare's dashboard, not a change to the code, and it's the client's to make.
+**If the free plan stops being enough:** Cloudflare's paid plan is $5 a month for the account and has no daily cut-off. It includes 1 million requests and 50 million rows written a month. Our busy day, every day, would be about 900,000 and 1.6 million, so the bill should stay at about $5. More requests are $0.15 a million. R2 is billed apart on either plan: 10 GB free, then $0.0185 a GB a month from 2027. Moving is a choice in Cloudflare's dashboard, not a change to the code, and it's the client's to make.
 
 **Past a limit:** the Worker treats a refused operation as paused, and the browser shows when messages come back, in the chapter's time zone. A browser that can't connect asks the Worker's `/v1/status`, because a failed WebSocket doesn't say why. To answer, the Worker makes one small write in one fixed object, at most once a minute. The limits ticket finds the exact error by using up a day on the preview copy, before anyone uses messages; until the Worker recognises an error as the limit, members see "Couldn't load your messages." The rest of HQ is unaffected.
 
 ### Running it
 
-- **Local:** `wrangler dev` runs the Worker and both objects on the engineer's computer, with no Cloudflare account and nothing counted against the limits. HQ finds it through `MESSAGES_URL`.
+- **Local:** `wrangler dev` runs the Worker and its objects on the engineer's computer, with no Cloudflare account and nothing counted against the limits. HQ finds it through `MESSAGES_URL`.
 - **Tests:** the Worker's own tests run in Cloudflare's runtime with `@cloudflare/vitest-plugin`, which can also run an alarm on demand and put an object to sleep. End-to-end tests run HQ against `wrangler dev` with two browsers. Both run in CI only when messages code changed, plus in the merge queue.
 - **Two copies:** `app-messages` for production and `app-messages-dev` for previews, each with its own secrets and data. Each has its own bucket. They share the account's daily limits, so load tests run locally, never on either. The one exception is finding the limit's error, once, before members have messages. The preview copy sends no push, because it can't tell which preview to call; push is tested locally and in production by the testers.
 - **Deploying:** a GitHub Actions job runs on `main` when `workers/messages/` or the shared schemas change. The Worker goes first and accepts what the current HQ sends, so a change to what they say to each other is added first and removed in a later release.
@@ -361,6 +377,8 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 **2026-12-22:**
 
 11. **When it's built:** "we can do private messaging developement as soon as we have capacity and all designs and features are ready". This replaces waiting for a milestone 4 that's on schedule, or Spring.
+12. **Who's online:** "lets put in the green dot for now. that is useful to see who is online or not" (question 61). This replaces leaving it out.
+13. **Pinning a conversation** to the top of your own list: asked for the same day.
 
 **Waiting for the client's agreement with this plan:** groups of more than 20 people have no Seen or "Typing…", and the list says "New messages" and not the words; the executive board and admins can turn off a member's sending; a deleted message is kept out of sight for 14 days for reports; the three new packages; and the limits on photos and files (10 MB each, 5 GB in all to start, not checked for viruses). Erased messages also stay in Cloudflare's own recovery history for up to 30 days, which HQ can't turn off.
 

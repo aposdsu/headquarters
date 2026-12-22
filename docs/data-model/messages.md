@@ -35,7 +35,7 @@ erDiagram
 
 ### Kept in other tables
 
-- **Preference** `messages` (`member_preferences`): `{ showSeen, showBar }`.
+- **Preference** `messages` (`member_preferences`): `{ showSeen, showOnline, showBar }`.
 - **Notification choices:** kinds `message` (push on, email off) and `message-reported`.
 - **Chapter settings:** `alert:messages`, `usage:messages`, `messages:group-limit` (the most people in a group; no row means everyone in the chapter), and `messages:space` (gigabytes for photos and files; no row means 5).
 
@@ -54,4 +54,4 @@ They're in the private bucket `hq-messages`, which only the Worker reaches, and 
 
 ### In the Worker
 
-`Conversation` and `Inbox` objects each have their own SQLite tables, described with the ticket that adds them: #604, #607, #609, #610, #613, #615, #628, #656, #657, #659 and #661. `Space`, a single object, holds the total size of photos and files and the limit (#656).
+`Conversation` and `Inbox` objects each have their own SQLite tables, described with the ticket that adds them: #604, #607, #609, #610, #613, #615, #628, #656, #657, #659, #661 and #665. `Space`, a single object, holds the total size of photos and files and the limit (#656). `Presence`, another, holds who has HQ open right now and no history (#665).
