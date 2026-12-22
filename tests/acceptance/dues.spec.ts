@@ -4,6 +4,7 @@ import {
   changeDues,
   recordPayment,
 } from "../../server/actions/dues.ts";
+import { setMemberStatus } from "../../server/actions/officer-table.ts";
 import { createStoreItem, placeOrder } from "../../server/actions/store.ts";
 import { getDb } from "../../server/db/index.ts";
 import { seedTerms } from "../../server/db/seed.ts";
@@ -888,4 +889,73 @@ test("Confirm Copy emails on Who owes what copies every member who owes past a p
     expect(email).toMatch(new RegExp(`^${prefix.toLowerCase()}-\\d+@`));
   }
   await expect(page.getByText("Copied 60 emails.")).toBeVisible();
+});
+
+test("Confirm a member's account says they've paid more than they owe after a status change, and stops once the change is undone or the payment is changed", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const full = await makeAccountType(`Full type ${t}`);
+  const half = await makeAccountType(`Half type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const officer = await officerWith("change-a-members-status");
+  const member = await makeMember({
+    firstName: "Jordan",
+    lastName: `Over${t}`,
+    typeId: full.id,
+  });
+  await arrangeDues(treasurer, full.id, "95.00");
+  await arrangeDues(treasurer, half.id, "60.00");
+  const paid = await recordPayment(
+    getDb(),
+    { memberId: treasurer.id },
+    {
+      memberId: member.id,
+      charge: { kind: "dues", termId: THIS_TERM },
+      amount: "95.00",
+      paidOn: "2026-09-01",
+    },
+  );
+  if (!paid.ok) throw new Error(`Payment failed: ${JSON.stringify(paid)}`);
+  const setType = async (accountTypeId: string) => {
+    const r = await setMemberStatus(
+      getDb(),
+      { memberId: officer.id },
+      { memberId: member.id, accountTypeId },
+    );
+    if (!r.ok) throw new Error(`Status change failed: ${JSON.stringify(r)}`);
+  };
+  const flash = main(page).getByText(
+    `Jordan Over${t} has paid $35.00 more toward Fall 2026 dues than they owe. Give it back outside HQ, then change their payments to match.`,
+  );
+  const openAccount = async () => {
+    await page.goto(`/money/members/${member.id}`);
+    await expect(
+      page.getByRole("heading", { name: `Jordan Over${t}`, level: 1 }),
+    ).toBeVisible();
+  };
+
+  await setType(half.id);
+  await signIn(context, treasurer.email);
+  await openAccount();
+  await expect(flash).toBeVisible();
+  await shot(page, testInfo, "account says they paid more than they owe");
+
+  await setType(full.id);
+  await openAccount();
+  await expect(flash).toBeHidden();
+
+  await setType(half.id);
+  await openAccount();
+  await expect(flash).toBeVisible();
+  await click(
+    page.getByRole("button", { name: "More for this payment" }).first(),
+  );
+  await click(page.getByRole("menuitem", { name: "Edit payment" }));
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Amount" }).fill("60.00");
+  await click(dialog.getByRole("button", { name: "Save payment" }));
+  await expect(dialog).toBeHidden();
+  await expect(flash).toBeHidden();
 });

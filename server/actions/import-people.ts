@@ -10,6 +10,7 @@ import {
   profileAnswers,
   terms as chapterTerms,
 } from "../db/schema.ts";
+import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
 import {
   INVITE_BATCH_KIND,
@@ -24,6 +25,7 @@ import {
   readExportRow,
   type ExportPerson,
 } from "../members/apoonline-export.ts";
+import { lockMembers } from "../members/lock.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { listProfileFields } from "../profile-fields.ts";
 import { termForToday } from "../terms.ts";
@@ -354,6 +356,10 @@ export const importPeople = defineAction({
     }
 
     if (matched.length > 0) {
+      await lockMembers(
+        tx,
+        matched.map((m) => m.memberId),
+      );
       // One statement each, so a second import of a whole export stays quick.
       const read = matched.map((m) => ({ person: m, ...reader.read(m) }));
       const excluded = (column: { name: string }) =>
@@ -405,6 +411,11 @@ export const importPeople = defineAction({
           });
       }
     }
+
+    await followAccountTypes(tx, [
+      ...people.map((p) => p.id),
+      ...matched.map((m) => m.memberId),
+    ]);
 
     if (people.length > 0) {
       const sentAt = now();
