@@ -22,6 +22,12 @@ import {
   setPicker,
   tag,
 } from "./shared-files-helpers";
+import {
+  COOKIE_GONE,
+  expectSignedOut,
+  makeMember,
+  startSession,
+} from "./signed-out-helpers";
 
 // An event's minutes, screens: "Link minutes", the dialog's check, the Minutes
 // box on the event page, changing and unlinking. The server rules, the
@@ -482,6 +488,41 @@ test("Confirm a save that fails keeps the link and says so in the dialog, and so
   // The last one: the dialog's own button, after any close icon in its header.
   await click(dialog.getByRole("button", { name: "Close" }).last());
   await expect(dialog).toBeHidden();
+  expect(await minutesDoc(eventId)).toBeNull();
+});
+
+test("Confirm Link minutes, pressed while signed out, asks to sign in, and Not now leaves its form with the link still in it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const manager = await makeMember("manage-shared-files");
+  const eventId = await makeAudienceEvent({ title: `Open meeting ${tag()}` });
+  const doc = await driveDoc();
+  await startSession(context, manager);
+  await page.goto(`/events/${eventId}`);
+  await click(linkButton(page));
+  const dialog = dialogNamed(page, "Link minutes");
+  const submit = dialog.getByRole("button", {
+    name: "Link minutes",
+    exact: true,
+  });
+  await enter(dialog, doc.url);
+  await expect(submit).toBeEnabled();
+
+  await COOKIE_GONE.end(context, manager);
+  await click(submit);
+  const signedOut = await expectSignedOut(page);
+  await shot(page, testInfo, "link-minutes-signed-out");
+  await click(signedOut.getByRole("button", { name: "Not now", exact: true }));
+  await expect(signedOut).toHaveCount(0);
+
+  await expect(
+    dialog.getByRole("textbox", { name: "Link", exact: true }),
+  ).toHaveValue(doc.url);
+  await expect(submit).toBeEnabled();
+  await expect(page.getByText("You can't link minutes right now.")).toHaveCount(
+    0,
+  );
   expect(await minutesDoc(eventId)).toBeNull();
 });
 
