@@ -1,6 +1,7 @@
 import { deflateSync } from "node:zlib";
 import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import { textContrast } from "./contrast-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -254,7 +255,7 @@ test("Confirm Menu has a box per group with Home always first, three phone tabs 
     "Announcements",
     "Store",
     "Closing queue",
-    "Free time",
+    ...(switchOn("calendar-reading") ? ["Free time"] : []),
     "Manage requirements",
     "Money",
     "Reports",
