@@ -11,15 +11,14 @@ export type PushSetup = {
   endpoints: string[];
 };
 
-/** Null while push is switched off for them, or has no keys to send with. */
+/** Null while push is switched off for them, or either key to send with is missing. */
 export async function loadPushSetup(
   db: Database,
   access: Access,
 ): Promise<PushSetup | null> {
   const publicKey = process.env.VAPID_PUBLIC_KEY;
-  if (!publicKey || !(await isOn(db, "push-notifications", access))) {
-    return null;
-  }
+  if (!publicKey || !process.env.VAPID_PRIVATE_KEY) return null;
+  if (!(await isOn(db, "push-notifications", access))) return null;
   const devices = await db
     .select({ endpoint: pushSubscriptions.endpoint })
     .from(pushSubscriptions)

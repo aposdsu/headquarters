@@ -19,8 +19,10 @@ import {
 import { sendEventCancelledEmails } from "@/server/email/event-cancelled.ts";
 import { sendEventChangedNotices } from "@/server/notifications/event-changed.ts";
 import { createPushHandler } from "@/server/notifications/push.ts";
+import { loadPushSetup } from "@/server/notifications/push-setup.ts";
 import { sendNotification } from "@/server/notifications/send.ts";
 import { removeFromChapter } from "@/server/members/removal.ts";
+import { loadAccess } from "@/server/permissions/check.ts";
 import type { Handler } from "@/server/jobs/outbox.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -260,4 +262,16 @@ it("sends a signed, encrypted message to the push service, and removes a device 
   pushServiceAnswers(410);
   await run(createPushHandler(), { notificationId });
   expect(await t.db.select().from(pushSubscriptions)).toEqual([]);
+});
+
+it("offers push only once both keys are set", async () => {
+  const access = await loadAccess(t.db, ana);
+  vi.stubEnv("VAPID_PUBLIC_KEY", "public");
+  vi.stubEnv("VAPID_PRIVATE_KEY", "");
+  expect(await loadPushSetup(t.db, access)).toBeNull();
+  vi.stubEnv("VAPID_PRIVATE_KEY", "private");
+  expect(await loadPushSetup(t.db, access)).toEqual({
+    publicKey: "public",
+    endpoints: [],
+  });
 });
