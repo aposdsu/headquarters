@@ -325,15 +325,24 @@ function SignedUpEvents({
         <Flash
           variant="info"
           action={
-            <Button size="small" busy={addingAll} onClick={addEvents}>
-              {addingAll
-                ? "Adding…"
-                : `Add ${events(offer.count)} to ${offer.calendarName}`}
+            // The name comes from Google and is often an email address, so a
+            // long one is cut short instead of running past the flash.
+            <Button
+              size="small"
+              busy={addingAll}
+              onClick={addEvents}
+              className="min-w-0 shrink"
+            >
+              <span className="truncate">
+                {addingAll
+                  ? "Adding…"
+                  : `Add ${events(offer.count)} to ${offer.calendarName}`}
+              </span>
             </Button>
           }
         >
-          You&apos;re signed up for {events(offer.count)} this term that
-          aren&apos;t in your Google Calendar.
+          You&apos;re signed up for {events(offer.count)} this term that{" "}
+          {offer.count === 1 ? "isn't" : "aren't"} in your Google Calendar.
         </Flash>
       )}
       <div>

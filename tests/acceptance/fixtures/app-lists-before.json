@@ -89,7 +89,7 @@
     {
       "name": "push-notifications",
       "label": "Push notifications",
-      "covers": "Turning on push for a phone or computer, and the notifications HQ pushes to it",
+      "covers": "Notifications on a phone or computer, even while HQ is closed",
       "paths": []
     },
     {
