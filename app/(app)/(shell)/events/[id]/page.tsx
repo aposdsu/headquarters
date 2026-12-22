@@ -7,6 +7,7 @@ import {
   Pencil,
   Users,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { PickableMember } from "@/components/member-picker";
