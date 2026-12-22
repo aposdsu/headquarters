@@ -1,6 +1,5 @@
 // The event form, its editor and Volunteer to chair need JavaScript, so say
 // so instead of letting a save do nothing or lose what was typed.
-// Placeholder copy, after Manage requirements' notice.
 export function NeedsJavaScript() {
   return (
     <noscript>
