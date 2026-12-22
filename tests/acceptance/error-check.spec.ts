@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import type { Page, Request } from "@playwright/test";
+import type { ElementHandle, Page, Request, Route } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { accounts } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
@@ -21,6 +21,13 @@ import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 //   browser", "Throw in a page", "Throw in a form action", "Throw in a route
 //   handler" and "Throw in the background". After every one but the page's, a
 //   status line reads: Thrown. Look for "Error check: <kind>" in PostHog.
+//   The last three ask the server. While one waits, its button is busy
+//   (aria-busy) and all three are disabled. "Thrown." shows only when the error
+//   really happened: the action fails on the server, the route answers 500, the
+//   background one 202. Any other answer, a refusal, a lost connection or 15
+//   seconds without an answer shows an alert starting "Couldn't cause the
+//   error" instead, and the page raises no uncaught error of its own.
+//   Without JavaScript a line starting "These buttons need JavaScript." shows.
 //   /system/error-check/page throws while rendering, after checking access, and
 //   shows an error flash with a link "Back to Error check".
 //   POST /api/error-check { kind: "route" } throws (500); { kind: "background" }
@@ -89,7 +96,7 @@ async function setTwoStepDone(done: boolean) {
 
 test.beforeEach(() => {
   // Each test may wait its turn for the one system admin login.
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
 });
 
 test("Confirm the system admin opens Error check, with five ways to throw, in the system admin's shell, and no system page links to it", async ({
@@ -364,6 +371,227 @@ test("Confirm the form action refuses a replay of the system admin's request by 
     } finally {
       await signedOut.close();
       await asMember.close();
+    }
+  });
+});
+
+/** The buttons whose error happens on the server. */
+const SERVER_BUTTONS = [
+  {
+    name: "Throw in a form action",
+    kind: "form action",
+    path: PATH,
+    // Answers that aren't the error this button asks for.
+    wrong: [404],
+  },
+  {
+    name: "Throw in a route handler",
+    kind: "route handler",
+    path: API,
+    wrong: [404, 200],
+  },
+  {
+    name: "Throw in the background",
+    kind: "background failure",
+    path: API,
+    wrong: [404, 200],
+  },
+] as const;
+
+/** Answers the button's POSTs in the browser's place. */
+const onPost = (page: Page, path: string, answer: (route: Route) => unknown) =>
+  page.route(`**${path}`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await answer(route);
+  });
+
+/** Keeps the button's POSTs waiting; `first` is the first one sent. */
+async function hold(page: Page, path: string) {
+  const sent: Route[] = [];
+  let arrived: (route: Route) => void;
+  const first = new Promise<Route>((resolve) => (arrived = resolve));
+  await onPost(page, path, (route) => {
+    sent.push(route);
+    arrived(route);
+  });
+  return { first, sent };
+}
+
+// Found while nothing is running, and kept, since a busy button may be worded
+// differently.
+const serverButtons = (page: Page) =>
+  Promise.all(
+    SERVER_BUTTONS.map(
+      async ({ name }) => (await button(page, name).elementHandle())!,
+    ),
+  );
+
+const states = (handles: ElementHandle[]) =>
+  Promise.all(
+    handles.map(async (handle) => ({
+      busy: (await handle.getAttribute("aria-busy")) === "true",
+      disabled: await handle.isDisabled(),
+    })),
+  );
+
+/** The pressed button is busy, and none of the three can be pressed. */
+const expectWaiting = (handles: ElementHandle[], pressed: string) =>
+  expect
+    .poll(() => states(handles))
+    .toEqual(
+      SERVER_BUTTONS.map(({ name }) => ({
+        busy: name === pressed,
+        disabled: true,
+      })),
+    );
+
+const expectIdle = (handles: ElementHandle[]) =>
+  expect
+    .poll(() => states(handles))
+    .toEqual(SERVER_BUTTONS.map(() => ({ busy: false, disabled: false })));
+
+const failure = (page: Page) =>
+  page
+    .getByRole("main")
+    .getByRole("alert")
+    .filter({ hasText: /^Couldn['’]t cause the error/ });
+
+const thrownStatus = (page: Page) =>
+  page.getByRole("status").filter({ hasText: "Thrown." });
+
+/** The page says it couldn't, claims nothing, and can be tried again. */
+async function expectCouldNot(
+  page: Page,
+  handles: ElementHandle[],
+  what: string,
+) {
+  await expect(failure(page), what).toBeVisible();
+  await expect(thrownStatus(page), what).toHaveCount(0);
+  await expectIdle(handles);
+}
+
+/** The errors nothing on the page caught, from here on. */
+function uncaught(page: Page) {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  return errors;
+}
+
+for (const { name, kind, path, wrong } of SERVER_BUTTONS) {
+  test(`Confirm ${name} is busy, with all three server buttons disabled, until the answer comes`, async ({
+    page,
+  }, testInfo) => {
+    await onErrorCheck(page, async () => {
+      const errors = uncaught(page);
+      const handles = await serverButtons(page);
+      await expectIdle(handles);
+      const held = await hold(page, path);
+
+      await click(button(page, name));
+      const request = await held.first;
+      await expectWaiting(handles, name);
+      await expect(thrownStatus(page)).toHaveCount(0);
+      await shot(page, testInfo, `error-check-waiting-${kind}`);
+      expect(held.sent).toHaveLength(1);
+
+      await request.continue();
+      await thrown(page, kind);
+      await expectIdle(handles);
+      await expect(failure(page)).toHaveCount(0);
+      expect(errors).toEqual([]);
+    });
+  });
+
+  test(`Confirm ${name} says it couldn't cause the error, and not Thrown, on another answer, a lost connection or 15 seconds of silence`, async ({
+    page,
+  }, testInfo) => {
+    // Lets the test move the page's time on instead of waiting it out.
+    await page.clock.install();
+    await onErrorCheck(page, async () => {
+      const errors = uncaught(page);
+      const faults: [string, (route: Route) => unknown][] = [
+        ...wrong.map((status): [string, (route: Route) => unknown] => [
+          `answered ${status}`,
+          (route) =>
+            route.fulfill({
+              status,
+              contentType: "text/plain",
+              body: "Not what was asked for",
+            }),
+        ]),
+        ["connection lost", (route) => route.abort("connectionfailed")],
+      ];
+      for (const [what, answer] of faults) {
+        await page.goto(PATH);
+        const handles = await serverButtons(page);
+        await onPost(page, path, answer);
+        await click(button(page, name));
+        await expectCouldNot(page, handles, what);
+        await page.unroute(`**${path}`);
+      }
+      await shot(page, testInfo, `error-check-failed-${kind}`);
+
+      await page.goto(PATH);
+      const handles = await serverButtons(page);
+      const held = await hold(page, path);
+      await click(button(page, name));
+      await held.first;
+      await page.clock.fastForward(10_000);
+      await expectWaiting(handles, name);
+      await expect(failure(page)).toHaveCount(0);
+      await page.clock.fastForward(6_000);
+      await expectCouldNot(page, handles, "no answer in 15 seconds");
+      expect(errors).toEqual([]);
+      await page.unroute(`**${path}`);
+    });
+  });
+}
+
+test("Confirm a form action the server refuses says it couldn't cause the error and takes the earlier Thrown away", async ({
+  page,
+}, testInfo) => {
+  await onErrorCheck(page, async () => {
+    const errors = uncaught(page);
+    const handles = await serverButtons(page);
+    await click(button(page, "Throw in a form action"));
+    await thrown(page, "form action");
+    await expectIdle(handles);
+
+    // The page is still open, but the system admin is now back in setup, so
+    // the action does nothing.
+    await setTwoStepDone(false);
+    try {
+      const answered = page.waitForResponse((r) => actionPost(r.request()));
+      await click(button(page, "Throw in a form action"));
+      expect((await answered).status()).toBeLessThan(500);
+      await expectCouldNot(page, handles, "refused");
+      await shot(page, testInfo, "error-check-refused");
+      expect(errors).toEqual([]);
+    } finally {
+      await setTwoStepDone(true);
+    }
+  });
+});
+
+test("Confirm Error check says its buttons need JavaScript when it is off", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await onErrorCheck(page, async () => {
+    const context = await browser.newContext({
+      baseURL,
+      javaScriptEnabled: false,
+    });
+    try {
+      await context.addCookies(await page.context().cookies());
+      const plain = await context.newPage();
+      await plain.goto(PATH);
+      await expect(
+        plain.getByText(/^These buttons need JavaScript\./),
+      ).toBeVisible();
+      await shot(plain, testInfo, "error-check-no-javascript");
+    } finally {
+      await context.close();
     }
   });
 });
