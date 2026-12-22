@@ -405,7 +405,18 @@ test("Confirm a filter added and saved, then changed by another officer, shows t
   await startSession(context, officer);
   await page.goto(path);
   await expect(rows(page, t)).toHaveCount(2);
-  await addFilter(page, "Name", `Aa${t}`);
+  // A second filter beside the saved one, so the last of each field is its own.
+  await openFilter(page);
+  await click(button(page, "Add a filter"));
+  for (const [field, option] of [
+    ["Column", "Name"],
+    ["Condition", "contains"],
+  ] as const) {
+    await click(page.getByRole("combobox", { name: field }).last());
+    await click(page.getByRole("option", { name: option, exact: true }));
+  }
+  await page.getByRole("textbox", { name: "Value" }).last().fill(`Aa${t}`);
+  await closePanels(page);
   await expect(rows(page, t)).toHaveCount(1);
   await saveChanges(page, path);
   await getDb()
