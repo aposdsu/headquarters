@@ -5,15 +5,19 @@ import { CHANGED_KIND, CONFIRM_KIND, NOTICE_KIND } from "../email-change.ts";
 import { GROUP_EMAIL_KEY } from "../group-email.ts";
 import { INVITE_BATCH_KIND, INVITE_EMAIL_KIND } from "../invitations.ts";
 import { oldestKept } from "../notifications/retention.ts";
+import { GROUP_EMAIL_KIND } from "./group-email.ts";
 import { RESET_EMAIL_KIND } from "./password-reset.ts";
 import { TWO_STEP_CODE_KIND } from "./two-step-code.ts";
 
-// Finished work whose row says who an email was to, or quotes its subject.
+// Finished work whose row says who an email was to, or quotes its subject. A
+// group email's holds the ids of everyone it went to; its page only asks
+// whether it's still sending, and one with no row isn't.
 const EMAIL_WORK = [
   "notification-email",
   "backup-overdue-email",
   "database-hours-alert",
   "usage-alert",
+  GROUP_EMAIL_KIND,
   INVITE_EMAIL_KIND,
   INVITE_BATCH_KIND,
   RESET_EMAIL_KIND,

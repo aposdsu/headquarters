@@ -64,6 +64,8 @@ it("deletes the finished work that sent old emails, and nothing waiting or of an
     .values([
       work("old", "notification-email", OLD),
       work("recent", "notification-email", RECENT),
+      work("group-old", "group-email", OLD),
+      work("group-recent", "group-email", RECENT),
       work("waiting", "notification-email", null),
       work("event", "google-event", OLD),
       work("share", "calendar-share", OLD),
@@ -72,6 +74,7 @@ it("deletes the finished work that sent old emails, and nothing waiting or of an
   const left = await t.db.select().from(outbox);
   expect(left.map((o) => o.key).sort()).toEqual([
     "event",
+    "group-recent",
     "recent",
     "share",
     "waiting",
