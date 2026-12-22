@@ -40,6 +40,9 @@ export type InvitationRow = {
   name: string;
   email: string | null;
   state: InvitationState;
+  /** When this person was invited or imported. */
+  createdAt: Date;
+  /** When the email goes or went out, which an import can set ahead. */
   sentAt: Date;
   expiresAt: Date;
   acceptedAt: Date | null;
@@ -133,6 +136,7 @@ export async function listInvitations(db: Database): Promise<InvitationRow[]> {
       lastName: members.lastName,
       email: members.email,
       bouncedAt: members.emailBouncedAt,
+      createdAt: invitations.createdAt,
       sentAt: invitations.sentAt,
       expiresAt: invitations.expiresAt,
       acceptedAt: invitations.acceptedAt,
@@ -149,6 +153,7 @@ export async function listInvitations(db: Database): Promise<InvitationRow[]> {
       name: memberName(r),
       email: r.email,
       state: stateOf(r),
+      createdAt: r.createdAt,
       sentAt: r.sentAt,
       expiresAt: r.expiresAt,
       acceptedAt: r.acceptedAt,

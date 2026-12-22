@@ -26,7 +26,11 @@ import {
   sendInvitationEmail,
 } from "@/server/email/invite.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { INVITE_BATCH_KIND, INVITE_EMAIL_KIND } from "@/server/invitations.ts";
+import {
+  INVITE_BATCH_KIND,
+  INVITE_EMAIL_KIND,
+  listInvitations,
+} from "@/server/invitations.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { KINDS, madeUpExport, ODD } from "../../scripts/made-up-export.ts";
 import { createTestDb } from "../support/db.ts";
@@ -266,6 +270,18 @@ it("emails nobody before January 1, then everyone with an email once, including 
   expect(sent).not.toContain(removed!.email);
   await deliver();
   expect(sent).toHaveLength(invited);
+  await c.close();
+});
+
+it("dates someone without an email by the day they were imported, not the day invitations go out", async () => {
+  const c = await chapter();
+  await c.importExport(madeUpExport());
+  const list = await listInvitations(c.db);
+  const without = list.filter((r) => r.state === "no-email");
+  expect(without.length).toBeGreaterThan(0);
+  expect(new Set(without.map((r) => r.createdAt.toISOString()))).toEqual(
+    new Set(["2026-12-28T20:00:00.000Z"]),
+  );
   await c.close();
 });
 
