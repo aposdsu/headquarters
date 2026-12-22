@@ -406,10 +406,7 @@ export async function loadAccounts(
           y.recordedAt.getTime() - x.recordedAt.getTime(),
       );
       const charges = applyPayments(a.charges, payments);
-      const left = charges.reduce(
-        (s, c) => s + Math.max(0, c.amountCents - c.paidCents),
-        0,
-      );
+      const left = charges.reduce((s, c) => s + leftOn(c), 0);
       // Payments from before payments had a charge count toward all of them.
       const unassigned = payments
         .filter((p) => !p.charge)
@@ -494,6 +491,10 @@ export function duesOverpaid(
     return cents > 0 ? [{ termId, name, cents }] : [];
   });
 }
+
+/** What's still to pay on a charge: never below zero when it's overpaid. */
+export const leftOn = (c: Pick<Charge, "amountCents" | "paidCents">) =>
+  Math.max(0, c.amountCents - c.paidCents);
 
 /** Charges with something still to pay, oldest due first. */
 export const unpaid = (a: Account) =>
@@ -764,7 +765,7 @@ export async function whoOwesReport(
             name: c.name,
             amountCents: c.amountCents,
             paidCents: c.paidCents,
-            leftCents: Math.max(0, c.amountCents - c.paidCents),
+            leftCents: leftOn(c),
             dueOn: c.dueOn,
             payments: toward[i]!,
           })),

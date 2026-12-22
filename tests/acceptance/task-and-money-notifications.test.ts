@@ -43,8 +43,9 @@
 //     The handler is registered as "dues-reminder" in `handlers` (server/jobs/handlers.ts).
 //       Each member who still owes that term's dues gets one notification: key
 //       `dues:<termId>:<dueOn>:<memberId>`, category "money", kind "dues", icon
-//       "wallet", href "/owe", text bold "<Term name> dues" + " of $85.00 are due
-//       Fri, Mar 19." (the member's own dues amount), email subject
+//       "wallet", href "/owe", text "You owe $85.00 for <Term name> dues, due Fri,
+//       Mar 19." (what the member has left to pay; only "<Term name> dues" is
+//       bold), email subject
 //       "<Term name> dues are due Fri, Mar 19". "Still owes" is `loadAccounts`
 //       (server/dues.ts): a charge of kind "dues" for that term with paidCents <
 //       amountCents. Removed members and members with no dues amount get
@@ -602,7 +603,7 @@ describe("Scheduling the dues reminder", { timeout: 90_000 }, () => {
     expect(rest).toEqual([]);
     expect(notice.key).toBe(`dues:${w.term.id}:2027-03-26:${jordan.id}`);
     expect(textOf(notice)).toBe(
-      "Spring 2027 dues of $85.00 are due Fri, Mar 26.",
+      "You owe $85.00 for Spring 2027 dues, due Fri, Mar 26.",
     );
   });
 });
@@ -623,6 +624,7 @@ describe(
       const wes = await w.member({ type: w.actives }); // dues lowered to nothing
       const gone = await w.member({ type: w.actives, removed: true });
       const alum = await w.member({ type: w.alumni }); // pays no dues
+      const sam = await w.member({ type: w.actives }); // paid part of the dues
 
       must(await w.setDues());
       for (const [m, amount] of [
@@ -650,6 +652,7 @@ describe(
         }),
       );
       await w.payDues(dana);
+      await w.payDues(sam, 4500);
       // The fee is due before the dues, and the payment covers it and no more.
       const formal = randomUUID();
       must(
@@ -675,7 +678,7 @@ describe(
       const run = await w.deliver(REMINDER_AT, w.jobKey());
       expect(run.failed).toBe(false);
 
-      const told = [jordan, casey, pat];
+      const told = [jordan, casey, pat, sam];
       const notices = await w.notices();
       expect(notices.map((x) => x.memberId).sort()).toEqual(
         told.map((m) => m.id).sort(),
@@ -693,13 +696,16 @@ describe(
       const amountFor = async (m: Person) =>
         textOf((await w.noticesFor(m, "dues"))[0]);
       expect(await amountFor(jordan)).toBe(
-        "Spring 2027 dues of $85.00 are due Fri, Mar 19.",
+        "You owe $85.00 for Spring 2027 dues, due Fri, Mar 19.",
       );
       expect(await amountFor(casey)).toBe(
-        "Spring 2027 dues of $60.00 are due Fri, Mar 19.",
+        "You owe $60.00 for Spring 2027 dues, due Fri, Mar 19.",
       );
       expect(await amountFor(pat)).toBe(
-        "Spring 2027 dues of $85.00 are due Fri, Mar 19.",
+        "You owe $85.00 for Spring 2027 dues, due Fri, Mar 19.",
+      );
+      expect(await amountFor(sam)).toBe(
+        "You owe $40.00 for Spring 2027 dues, due Fri, Mar 19.",
       );
       for (const left of [riley, dana, wes, gone, alum]) {
         expect(await w.noticesFor(left)).toEqual([]);
