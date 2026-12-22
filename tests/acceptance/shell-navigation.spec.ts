@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import { TREE, bigOf, card, signInAs, world } from "./family-tree-helpers";
 import { sidewaysScroll } from "./layout-helpers";
@@ -140,7 +141,7 @@ test("Confirm an administrator's menu lists every Officer page, then the Admin p
       link("Store"),
       heading("Officer"),
       link("Closing queue"),
-      link("Free time"),
+      ...(switchOn("calendar-reading") ? [link("Free time")] : []),
       link("Manage requirements"),
       link("Money"),
       link("Reports"),
