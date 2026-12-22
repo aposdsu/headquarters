@@ -39,7 +39,13 @@ import {
   type FormQuestion,
   type FormSection,
   type QuestionKind,
+  fileAnswersOf,
 } from "./task-form-model.ts";
+import {
+  readUploads,
+  type DeleteUploads,
+  type UploadInfo,
+} from "./task-uploads.ts";
 
 // Tasks: what officers ask members to do in a term. Who a task is for and
 // whether it has closed are worked out when it's read, never stored, so a
@@ -269,6 +275,8 @@ export type Task = {
   closesOn: string;
   termEndsOn: string;
   createdByMemberId: string | null;
+  /** When members' uploaded files go; any left go once the task closes. */
+  deleteUploads: DeleteUploads;
   /** Who is told of each submission to a form task. */
   approverMemberId: string | null;
 };
@@ -286,13 +294,18 @@ export async function getTask(db: Database, id: string): Promise<Task | null> {
       dueOn: tasks.dueOn,
       termEndsOn: terms.endsOn,
       createdByMemberId: tasks.createdByMemberId,
+      deleteUploads: tasks.deleteUploads,
       approverMemberId: tasks.approverMemberId,
     })
     .from(tasks)
     .innerJoin(terms, eq(terms.id, tasks.termId))
     .where(eq(tasks.id, id));
   if (!row) return null;
-  return { ...row, closesOn: closesOn(row.dueOn, row.termEndsOn) };
+  return {
+    ...row,
+    deleteUploads: row.deleteUploads as DeleteUploads,
+    closesOn: closesOn(row.dueOn, row.termEndsOn),
+  };
 }
 
 /** When this member marked the task done, or null. */
@@ -671,6 +684,8 @@ export type Submission = OwnSubmission & {
   memberId: string;
   name: string;
   decidedByMemberId: string | null;
+  /** What became of each file in the answers, by its id. */
+  files: Record<string, UploadInfo>;
 };
 
 /** Submissions with their names filled in, by the sender's last name. */
@@ -679,9 +694,15 @@ async function readSubmissions(
   where: SQL | undefined,
 ): Promise<Submission[]> {
   const rows = await db.select().from(taskSubmissions).where(where);
-  const names = await loadMemberNames(db, [
-    ...new Set(
-      rows.flatMap((r) => [r.memberId, r.decidedByMemberId ?? r.memberId]),
+  const [names, uploads] = await Promise.all([
+    loadMemberNames(db, [
+      ...new Set(
+        rows.flatMap((r) => [r.memberId, r.decidedByMemberId ?? r.memberId]),
+      ),
+    ]),
+    readUploads(
+      db,
+      rows.map((r) => r.answers as Answers),
     ),
   ]);
   const sorting = (id: string) => names.get(id)?.lastName ?? "";
@@ -698,6 +719,12 @@ async function readSubmissions(
         ? (names.get(r.decidedByMemberId)?.name ?? null)
         : null,
       decidedAt: r.decidedAt,
+      files: Object.fromEntries(
+        fileAnswersOf(r.answers as Answers).flatMap(({ fileId }) => {
+          const info = uploads.get(fileId);
+          return info ? [[fileId, info]] : [];
+        }),
+      ),
     }))
     .sort(
       (a, b) =>

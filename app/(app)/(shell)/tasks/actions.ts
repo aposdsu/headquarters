@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { sortOwnProgress } from "@/server/actions/progress";
+import { confirmUpload, deleteFile } from "@/server/actions/files";
 import {
   approveSubmission,
   countAudience,
@@ -15,6 +16,7 @@ import {
   reopenSubmission,
   saveForm,
   sendBackSubmission,
+  startTaskUpload,
   submitForm,
   updateTask,
 } from "@/server/actions/tasks";
@@ -23,6 +25,7 @@ import {
   markTransitionStep,
   tickOffTransition,
 } from "@/server/actions/transitions";
+import type { Action } from "@/server/actions/define";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -73,6 +76,24 @@ export async function sendAnswers(input: unknown) {
   return submitForm(getDb(), await getRequestActor(), input);
 }
 
+/** A link to upload a file for one of a form's questions. */
+export async function startUpload(input: unknown) {
+  return startTaskUpload(getDb(), await getRequestActor(), input);
+}
+
+/** Marks a file's upload as finished. */
+export async function finishUpload(fileId: string) {
+  return confirmUpload(getDb(), await getRequestActor(), { fileId });
+}
+
+/** Deletes an upload that never joined the answers. */
+export async function discardUpload(fileId: string) {
+  return deleteFile(getDb(), await getRequestActor(), {
+    fileId,
+    reason: "Not sent with the answers",
+  });
+}
+
 export async function describeChange(input: unknown) {
   return describeAudienceChange(getDb(), await getRequestActor(), input);
 }
@@ -111,7 +132,7 @@ export async function completeForThem(input: unknown) {
  * A refusal because the answers changed refreshes too, so the reviewer sees
  * what's there now.
  */
-async function decision(action: typeof approveSubmission, input: unknown) {
+async function decision<T>(action: Action<T>, input: unknown) {
   const result = await action(getDb(), await getRequestActor(), input);
   if (result.ok || result.error === "closed") refresh();
   return result;

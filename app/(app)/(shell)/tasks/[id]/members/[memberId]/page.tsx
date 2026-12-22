@@ -107,6 +107,7 @@ export default async function SubmissionPage({
             sections={form.sections}
             questions={form.questions}
             answers={sent.answers}
+            files={{ taskId: task.id, info: sent.files, timeZone }}
           />
         }
         remove={

@@ -1,4 +1,4 @@
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
@@ -9,9 +9,13 @@ import {
   members,
   sharedFiles,
   storedFiles,
+  tasks,
+  taskSubmissions,
   unrecordedFiles,
 } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
+import { fileAnswersOf, type Answers } from "../task-form-model.ts";
+import { TASK_SUBMISSION } from "../task-uploads.ts";
 import { getStorageUsed } from "./check.ts";
 import { STORED_FILE_KINDS, SYSTEM_ADMIN_DELETE_REASON } from "./files.ts";
 
@@ -106,7 +110,10 @@ export async function listStoredFiles(
   const sharedIds = files
     .filter((f) => f.belongsToType === "shared-file")
     .map((f) => f.belongsToId);
-  const [eventRows, attached, memberRows, uploaders, sharedRows] =
+  const taskIds = files
+    .filter((f) => f.belongsToType === TASK_SUBMISSION)
+    .map((f) => f.belongsToId.split(":")[0]!);
+  const [eventRows, attached, memberRows, uploaders, sharedRows, sentRows] =
     await Promise.all([
       eventIds.length
         ? db
@@ -165,12 +172,33 @@ export async function listStoredFiles(
               ),
             )
         : [],
+      taskIds.length
+        ? db
+            .select({
+              taskId: tasks.id,
+              title: tasks.title,
+              memberId: taskSubmissions.memberId,
+              answers: taskSubmissions.answers,
+            })
+            .from(tasks)
+            .leftJoin(taskSubmissions, eq(taskSubmissions.taskId, tasks.id))
+            .where(inArray(tasks.id, [...new Set(taskIds)]))
+        : [],
     ]);
   const sharedById = new Map(sharedRows.map((r) => [r.id, r]));
   const eventsById = new Map(eventRows.map((e) => [e.id, e]));
   const attachedNames = new Map(
     attached.flatMap((a) =>
       a.storedFileId ? [[a.storedFileId, a.name] as const] : [],
+    ),
+  );
+  const taskTitles = new Map(sentRows.map((r) => [r.taskId, r.title]));
+  // The name each file has in the answers that hold it.
+  const answerNames = new Map(
+    sentRows.flatMap((r) =>
+      fileAnswersOf((r.answers ?? {}) as Answers).map(
+        (f) => [f.fileId, f.name] as const,
+      ),
     ),
   );
   const memberExists = new Set(memberRows.map((m) => m.id));
@@ -213,6 +241,17 @@ export async function listStoredFiles(
         };
         inUse = shared.thumbnailFileId === f.id;
       }
+    } else if (f.belongsToType === TASK_SUBMISSION) {
+      const [taskId = "", memberId = ""] = f.belongsToId.split(":");
+      const title = taskTitles.get(taskId);
+      if (title) {
+        const sender = nameOf(memberId);
+        belongsTo = {
+          label: sender ? `${title}, ${sender}` : title,
+          href: `/tasks/${taskId}/members`,
+        };
+        inUse = answerNames.has(f.id);
+      }
     } else if (f.belongsToType === "chapter-settings") {
       belongsTo = {
         label: "Chapter settings",
@@ -227,7 +266,8 @@ export async function listStoredFiles(
     }
     rows.push({
       id: f.id,
-      name: attachedNames.get(f.id) ?? label(f.kind).one,
+      name:
+        attachedNames.get(f.id) ?? answerNames.get(f.id) ?? label(f.kind).one,
       kind: f.kind,
       kindLabel: label(f.kind).one,
       belongsTo,

@@ -6,7 +6,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { admins, eventChairs, events, storedFiles } from "../db/schema.ts";
 import { canCloseEvent } from "../closing.ts";
-import { loadAccess } from "../permissions/check.ts";
+import { can, loadAccess } from "../permissions/check.ts";
 import { objectSize, signDownload, signUpload } from "../storage/client.ts";
 import {
   getUploadSettings,
@@ -33,7 +33,8 @@ const uploadInput = z.object({
   contentType: z.enum(UPLOAD_TYPES),
   size: z.int().positive(),
   belongsToType: z.string().trim().min(1).max(40),
-  belongsToId: z.uuid(),
+  // A record's id, or for a task's upload the task's and the member's.
+  belongsToId: z.string().regex(/^[0-9a-f-]{36}(:[0-9a-f-]{36})?$/i),
 });
 
 const signUploadLink = defineAction({
@@ -224,8 +225,7 @@ async function closesEvent(db: Database, memberId: string, eventId: string) {
 }
 
 // Who can open what. Task uploads are private to the member and whoever
-// approves the task.
-// ponytail: approvers join when tasks are built; until then, admins.
+// approves form answers.
 async function canSee(
   db: Database,
   actor: Actor,
@@ -245,7 +245,10 @@ async function canSee(
     );
   }
   if (file.kind === "task-upload") {
-    return file.uploadedBy === actor.memberId || isAdmin(db, actor);
+    return (
+      file.uploadedBy === actor.memberId ||
+      can(await loadAccess(db, actor.memberId), "approve-form-answers")
+    );
   }
   return true;
 }

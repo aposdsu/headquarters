@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, ne, notInArray } from "drizzle-orm";
+import { and, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -19,6 +19,7 @@ import {
   STATE_WORD,
   WHO_TABS,
 } from "../../lib/whos-done.ts";
+import { UPLOAD_TYPES } from "../../lib/uploads.ts";
 import { reachedMembers } from "../audience.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "../chapter-time.ts";
@@ -33,8 +34,11 @@ import {
   askedQuestions,
   canBranch,
   cleanAnswer,
+  fileAnswersOf,
   findLoops,
   hasOptions,
+  isFileAnswer,
+  MAX_FILE_NAME,
   MAX_OPTIONS,
   MAX_PARAGRAPH,
   MAX_QUESTIONS,
@@ -46,6 +50,16 @@ import {
 } from "../task-form-model.ts";
 import { notifyTaskAdded } from "../task-notices.ts";
 import { timeTaskReminders } from "../task-reminders.ts";
+import {
+  DELETE_UPLOADS,
+  deleteTaskUploads,
+  deleteUploads,
+  deleteUploadsOf,
+  TASK_SUBMISSION,
+  UPLOAD_DELETED,
+  uploadsOf,
+  usableUploads,
+} from "../task-uploads.ts";
 import { transitionsOn } from "../transitions.ts";
 import {
   closesOn,
@@ -70,6 +84,7 @@ import {
   InvalidInput,
   NotFound,
 } from "./define.ts";
+import { requestUpload } from "./files.ts";
 
 // Tasks officers set for members, and members ticking them off. Only people
 // with "Create tasks" make, change or delete them; a member ticks off their
@@ -298,7 +313,7 @@ export const deleteTask = defineAction({
   input: z.object({ id: z.uuid() }),
   permission: "create-tasks",
   feature: FEATURE,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     await refuseDuesTask(tx, input.id);
     // Its audience and who did it go with it.
     const [task] = await tx
@@ -306,6 +321,7 @@ export const deleteTask = defineAction({
       .where(and(eq(tasks.id, input.id), ne(tasks.how, "transition")))
       .returning({ id: tasks.id, title: tasks.title });
     if (!task) throw new NotFound("That task");
+    await deleteTaskUploads(tx, task.id, actor.memberId);
     return task;
   },
   audit: (_input, task) => ({
@@ -572,6 +588,8 @@ export const describeAudienceChange = defineRead({
 const TOO_LONG = "Keep it under 500 characters.";
 // Placeholder copy, not yet worded by the designer.
 const TOO_LONG_TITLE = "Keep the title under 200 characters.";
+// Placeholder copy, not yet worded by the designer.
+const UPLOAD_AGAIN = "HQ no longer has this file. Choose it again.";
 
 const sectionInput = z.object({
   // Chosen by the editor, so questions and branches can name a new section.
@@ -691,10 +709,12 @@ export const saveForm = defineAction({
     taskId: z.uuid(),
     sections: z.array(sectionInput).max(MAX_SECTIONS).default([]),
     questions: z.array(questionInput).max(MAX_QUESTIONS),
+    // Left as it is when it isn't sent.
+    deleteUploads: z.enum(DELETE_UPLOADS).optional(),
   }),
   permission: "create-tasks",
   feature: "form-builder",
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const [task] = await tx
       .select({ id: tasks.id, title: tasks.title, how: tasks.how })
       .from(tasks)
@@ -745,6 +765,13 @@ export const saveForm = defineAction({
       };
     });
 
+    if (input.deleteUploads) {
+      await tx
+        .update(tasks)
+        .set({ deleteUploads: input.deleteUploads })
+        .where(eq(tasks.id, task.id));
+    }
+
     await saveSections(tx, task.id, input.sections);
 
     const removed = saved.filter((q) => !used.has(q.id)).map((q) => q.id);
@@ -781,6 +808,7 @@ export const saveForm = defineAction({
 
     // Answers go with a removed question, and with a question whose kind now
     // wants a different shape of answer (text becoming checkboxes or a date).
+    // So do the files that answered it.
     const gone = new Set(removed);
     const reshaped = new Set(
       rows
@@ -815,6 +843,15 @@ export const saveForm = defineAction({
               eq(taskSubmissions.memberId, s.memberId),
             ),
           );
+        const still = new Set(fileAnswersOf(kept).map((f) => f.fileId));
+        await deleteUploads(
+          tx,
+          fileAnswersOf(answers)
+            .map((f) => f.fileId)
+            .filter((id) => !still.has(id)),
+          actor.memberId,
+          UPLOAD_DELETED.unused,
+        );
       }
     }
     return { id: task.id, title: task.title };
@@ -827,6 +864,81 @@ export const saveForm = defineAction({
   }),
 });
 
+/** The form task a member is filling in, refusing one it isn't for or that has closed. */
+async function forAnswering(tx: Database, taskId: string, memberId: string) {
+  const [task] = await tx
+    .select({
+      id: tasks.id,
+      title: tasks.title,
+      how: tasks.how,
+      approverMemberId: tasks.approverMemberId,
+      dueOn: tasks.dueOn,
+      endsOn: terms.endsOn,
+    })
+    .from(tasks)
+    .innerJoin(terms, eq(terms.id, tasks.termId))
+    .where(eq(tasks.id, taskId));
+  if (task?.how !== "form") throw new NotFound("That form");
+  if (!(await isTaskFor(tx, task.id, memberId))) throw new Forbidden();
+  if ((await taskToday(tx)) > closesOn(task.dueOn, task.endsOn)) {
+    throw new Closed("That task");
+  }
+  return task;
+}
+
+/**
+ * A link to upload one file for a form's File upload question. The file joins
+ * the answers when they're sent; until then nothing points to it.
+ */
+export const startTaskUpload = defineAction({
+  name: "tasks.start-upload",
+  input: z.object({
+    taskId: z.uuid(),
+    contentType: z.enum(UPLOAD_TYPES),
+    size: z.int().positive(),
+  }),
+  // A member the task is for; checked against the task in `run`.
+  permission: "any-member",
+  feature: "form-builder",
+  run: async ({ tx, actor, input }) => {
+    const task = await forAnswering(tx, input.taskId, actor.memberId);
+    const [asks] = await tx
+      .select({ id: taskQuestions.id })
+      .from(taskQuestions)
+      .where(
+        and(eq(taskQuestions.taskId, task.id), eq(taskQuestions.kind, "file")),
+      )
+      .limit(1);
+    if (!asks) throw new NotFound("That question");
+    const [sent] = await tx
+      .select({ state: taskSubmissions.state })
+      .from(taskSubmissions)
+      .where(
+        and(
+          eq(taskSubmissions.taskId, task.id),
+          eq(taskSubmissions.memberId, actor.memberId),
+        ),
+      );
+    if (sent?.state === "approved") throw new Closed("Those answers");
+    const link = await requestUpload(tx, actor, {
+      kind: "task-upload",
+      contentType: input.contentType,
+      size: input.size,
+      belongsToType: TASK_SUBMISSION,
+      belongsToId: uploadsOf(task.id, actor.memberId),
+    });
+    if (link.ok) return link.data;
+    if (link.error !== "invalid-input") throw new Forbidden();
+    throw new InvalidInput(
+      "size",
+      link.fieldErrors.size?.[0] ?? "",
+      link.fieldErrors,
+    );
+  },
+  // Starting the upload writes its own entry.
+  audit: () => null,
+});
+
 export const submitForm = defineAction({
   name: "tasks.submit-form",
   input: z.object({
@@ -837,6 +949,10 @@ export const submitForm = defineAction({
       z.union([
         z.string().max(MAX_PARAGRAPH),
         z.array(z.string().max(500)).max(MAX_OPTIONS),
+        z.object({
+          fileId: z.uuid(),
+          name: z.string().trim().min(1).max(MAX_FILE_NAME),
+        }),
       ]),
     ),
   }),
@@ -844,23 +960,12 @@ export const submitForm = defineAction({
   permission: "any-member",
   feature: "form-builder",
   run: async ({ tx, actor, input }) => {
-    const [task] = await tx
-      .select({
-        id: tasks.id,
-        title: tasks.title,
-        how: tasks.how,
-        approverMemberId: tasks.approverMemberId,
-        dueOn: tasks.dueOn,
-        endsOn: terms.endsOn,
-      })
-      .from(tasks)
-      .innerJoin(terms, eq(terms.id, tasks.termId))
-      .where(eq(tasks.id, input.taskId));
-    if (task?.how !== "form") throw new NotFound("That form");
-    if (!(await isTaskFor(tx, task.id, actor.memberId))) throw new Forbidden();
-    if ((await taskToday(tx)) > closesOn(task.dueOn, task.endsOn)) {
-      throw new Closed("That task");
-    }
+    const task = await forAnswering(tx, input.taskId, actor.memberId);
+    const owner = { taskId: task.id, memberId: actor.memberId };
+    // Sends from two tabs take turns, so neither keeps a file the other deletes.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`task-answers:${task.id}:${actor.memberId}`}))`,
+    );
 
     const form = await loadForm(tx, task.id);
     const given: Answers = {};
@@ -886,6 +991,7 @@ export const submitForm = defineAction({
       .select({
         state: taskSubmissions.state,
         submittedAt: taskSubmissions.submittedAt,
+        answers: taskSubmissions.answers,
       })
       .from(taskSubmissions)
       .where(
@@ -894,6 +1000,31 @@ export const submitForm = defineAction({
           eq(taskSubmissions.memberId, actor.memberId),
         ),
       );
+    if (before?.state === "approved") throw new Closed("Those answers");
+    // A file already sent can be sent again, even once it's been deleted: the
+    // record of it stays. Any other has to be one they've just uploaded.
+    const had = new Map(
+      fileAnswersOf((before?.answers ?? {}) as Answers).map((f) => [
+        f.fileId,
+        f,
+      ]),
+    );
+    const usable = await usableUploads(
+      tx,
+      owner,
+      fileAnswersOf(answers).map((f) => f.fileId),
+    );
+    const unusable: Record<string, string[]> = {};
+    for (const [id, answer] of Object.entries(answers)) {
+      if (!isFileAnswer(answer)) continue;
+      const sentBefore = had.get(answer.fileId);
+      if (sentBefore) answers[id] = sentBefore;
+      else if (!usable.has(answer.fileId)) unusable[id] = [UPLOAD_AGAIN];
+    }
+    const [firstUnusable] = Object.keys(unusable);
+    if (firstUnusable) {
+      throw new InvalidInput(firstUnusable, UPLOAD_AGAIN, unusable);
+    }
     const at = now();
     // One submission a member: sending again replaces it, unless it's approved.
     const [sent] = await tx
@@ -919,6 +1050,14 @@ export const submitForm = defineAction({
       })
       .returning({ memberId: taskSubmissions.memberId });
     if (!sent) throw new Closed("Those answers");
+    // Replaced files, and any the answers no longer lead to.
+    await deleteUploadsOf(
+      tx,
+      owner,
+      actor.memberId,
+      UPLOAD_DELETED.unused,
+      fileAnswersOf(answers).map((f) => f.fileId),
+    );
 
     // The approver is told of each new submission, not of every edit made
     // while it waits.
@@ -979,6 +1118,7 @@ async function lockSubmission(
       taskId: tasks.id,
       memberId: taskSubmissions.memberId,
       title: tasks.title,
+      deleteUploads: tasks.deleteUploads,
       termEndsOn: terms.endsOn,
       state: taskSubmissions.state,
       submittedAt: taskSubmissions.submittedAt,
@@ -1043,6 +1183,15 @@ export const approveSubmission = defineAction({
       .insert(taskCompletions)
       .values({ taskId: sent.taskId, memberId: sent.memberId })
       .onConflictDoNothing();
+    const filesDeleted =
+      sent.deleteUploads === "after-approval"
+        ? await deleteUploadsOf(
+            tx,
+            sent,
+            actor.memberId,
+            UPLOAD_DELETED.approved,
+          )
+        : 0;
     if (sent.memberId !== actor.memberId) {
       await sendNotification(tx, {
         key: `form-approved:${sent.taskId}:${sent.memberId}:${sent.decidedAt.getTime()}`,
@@ -1059,7 +1208,7 @@ export const approveSubmission = defineAction({
         email: { subject: `${sent.title} approved` },
       });
     }
-    return { id: sent.taskId, title: sent.title };
+    return { id: sent.taskId, title: sent.title, filesDeleted };
   },
   audit: (_input, task) => ({
     summary: "Approved answers to a form",
@@ -1183,9 +1332,12 @@ export const downloadSubmissions = defineAction({
     return whosDoneFile(tx, task, input.filter, {
       columns: questions.map((q) => q.label),
       cells: (memberId) =>
-        questions.map((q) =>
-          [sent.get(memberId)?.answers[q.id] ?? []].flat().join(", "),
-        ),
+        questions.map((q) => {
+          const answer = sent.get(memberId)?.answers[q.id] ?? [];
+          return isFileAnswer(answer)
+            ? answer.name
+            : [answer].flat().join(", ");
+        }),
     });
   },
   audit: (input, r) => ({

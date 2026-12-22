@@ -1,0 +1,309 @@
+"use client";
+
+import { Camera, Trash2, Upload as UploadIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { putFile, UploadRow, type Upload } from "@/components/add-file-dialog";
+import { FileRow, FileRows } from "@/components/file-row";
+import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field";
+import { TYPE } from "@/components/ui/type";
+import { uploadDetail } from "@/lib/file-detail";
+import { prepareUpload } from "@/lib/prepare-upload";
+import type { UploadSettings } from "@/lib/uploads";
+import { cn, within15s } from "@/lib/utils";
+import type { FileAnswer, FormQuestion } from "@/server/task-form-model";
+import { discardUpload, finishUpload, startUpload } from "../../actions";
+
+// A File upload question: one image or PDF, uploaded as soon as it's chosen.
+// The answer changes only once the upload is done, and a file already sent
+// stays in HQ until the answers are sent without it, so Cancel keeps it.
+
+const ACCEPT = "image/png,image/jpeg,application/pdf";
+const FAILED = "Upload failed.";
+
+/** A file in the form, with what its row says while the page is open. */
+export type HeldFile = FileAnswer & {
+  contentType?: string;
+  size?: number;
+  /** Already deleted from HQ; only its name is left. */
+  deleted?: boolean;
+};
+
+export function FileQuestion({
+  q,
+  taskId,
+  value,
+  sent,
+  settings,
+  error,
+  onChange,
+  onBusy,
+}: {
+  q: FormQuestion;
+  taskId: string;
+  value: HeldFile | null;
+  /** The file already in the answers sent, which only sending again deletes. */
+  sent: string | null;
+  settings: UploadSettings;
+  error?: string;
+  onChange: (file: HeldFile | null) => void;
+  onBusy: (busy: boolean) => void;
+}) {
+  const id = `q-${q.id}`;
+  const chooser = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const [row, setRow] = useState<Upload | null>(null);
+  // The upload going on now; an older one's answers are ignored.
+  const current = useRef<{ key: string; abort?: () => void } | null>(null);
+
+  useEffect(
+    () => () => {
+      current.current?.abort?.();
+      current.current = null;
+    },
+    [],
+  );
+
+  const discard = (fileId?: string) => {
+    if (fileId && fileId !== sent) {
+      void discardUpload(fileId).catch(() => undefined);
+    }
+  };
+
+  function stop() {
+    current.current?.abort?.();
+    current.current = null;
+    discard(row?.fileId);
+    setRow(null);
+    onBusy(false);
+  }
+
+  async function upload(file?: File) {
+    if (!file) return;
+    if (current.current) stop();
+    const key = crypto.randomUUID();
+    const mine: { key: string; abort?: () => void } = { key };
+    current.current = mine;
+    const live = () => current.current === mine;
+    const patch = (part: Partial<Upload>) => {
+      if (live()) setRow((r) => (r ? { ...r, ...part } : r));
+    };
+    const fail = (problem: string, retry?: File) => {
+      if (!live()) return;
+      patch({ state: "failed", problem, retry, fileId: undefined });
+      current.current = null;
+      onBusy(false);
+    };
+    setRow({
+      key,
+      name: file.name,
+      state: "uploading",
+      loaded: 0,
+      total: file.size,
+      contentType: file.type,
+      thumbnail: null,
+    });
+    onBusy(true);
+    let fileId: string | undefined;
+    try {
+      const prepared = await prepareUpload(file, "graphic", settings);
+      if (!live()) return;
+      if (!prepared.ok) return fail(prepared.reason);
+      const { blob, type } = prepared;
+      patch({ total: blob.size, contentType: type });
+      const link = await within15s(
+        startUpload({ taskId, contentType: type, size: blob.size }),
+      );
+      if (link.ok) fileId = link.data.fileId;
+      if (!live()) return discard(fileId);
+      if (!link.ok) {
+        const reason =
+          link.error === "invalid-input" ? link.fieldErrors.size?.[0] : null;
+        return fail(reason ?? FAILED, reason ? undefined : file);
+      }
+      patch({ fileId });
+      const put = await putFile(
+        link.data.url,
+        blob,
+        type,
+        (loaded) => patch({ loaded }),
+        (abort) => {
+          mine.abort = abort;
+        },
+      );
+      if (!live()) return;
+      const done = put && (await within15s(finishUpload(link.data.fileId)));
+      if (!live()) return;
+      if (!done || !done.ok) {
+        discard(fileId);
+        return fail(FAILED, file);
+      }
+      discard(value?.fileId);
+      current.current = null;
+      setRow(null);
+      onBusy(false);
+      onChange({
+        fileId: link.data.fileId,
+        name: file.name.slice(0, 200),
+        contentType: type,
+        size: blob.size,
+      });
+    } catch {
+      discard(fileId);
+      fail(FAILED, file);
+    }
+  }
+
+  const chosen = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    void upload(file);
+  };
+  const describedBy = `${id}-hint${error ? ` ${id}-error` : ""}`;
+  const pick = () => chooser.current?.click();
+
+  return (
+    <div>
+      <p id={`${id}-label`} className="font-semibold">
+        {q.label}
+        {!q.required && (
+          <span className="font-normal text-fg-muted"> (Optional)</span>
+        )}
+      </p>
+      <p id={`${id}-hint`} className={cn("mt-1 text-fg-muted", TYPE.small)}>
+        {q.help && <span className="block">{q.help}</span>}
+        {/* Placeholder copy, not yet worded by the designer. */}
+        One image or PDF up to 10 MB. Only you and the people who approve this
+        task can see it.
+      </p>
+      <input
+        ref={chooser}
+        id={id}
+        type="file"
+        accept={ACCEPT}
+        aria-labelledby={`${id}-label`}
+        aria-describedby={describedBy}
+        className="sr-only"
+        onChange={chosen}
+      />
+      <input
+        ref={camera}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        aria-label="Take a photo"
+        tabIndex={-1}
+        className="sr-only"
+        onChange={chosen}
+      />
+      {!row && !value && (
+        <div className="mt-2">
+          <div className="flex gap-2 md:hidden">
+            <Button className="flex-1" onClick={() => camera.current?.click()}>
+              <Camera aria-hidden />
+              Take a photo
+            </Button>
+            <Button className="flex-1" onClick={pick}>
+              <UploadIcon aria-hidden />
+              Choose file
+            </Button>
+          </div>
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setOver(true);
+            }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setOver(false);
+              void upload(e.dataTransfer.files[0]);
+            }}
+            className={cn(
+              "hidden flex-col items-center gap-2 rounded-md border p-6 text-center md:flex",
+              over
+                ? "border-accent-emphasis bg-accent-muted"
+                : "border-dashed border-border-field bg-canvas-subtle",
+            )}
+          >
+            <UploadIcon aria-hidden className="size-6 text-fg-muted" />
+            <p>
+              {over ? (
+                "Drop to upload"
+              ) : (
+                <>
+                  Drag a file here or{" "}
+                  <button type="button" onClick={pick} className="text-link">
+                    choose a file
+                  </button>
+                </>
+              )}
+            </p>
+          </div>
+        </div>
+      )}
+      {(row || value) && (
+        <div className="mt-2">
+          <FileRows>
+            {row ? (
+              <UploadRow
+                row={row}
+                onRemove={stop}
+                onRetry={() => void upload(row.retry)}
+              />
+            ) : (
+              value && (
+                <FileRow
+                  kind={
+                    value.contentType?.startsWith("image/")
+                      ? "image"
+                      : "document"
+                  }
+                  name={value.name}
+                  thumbnail={
+                    !value.deleted && value.contentType?.startsWith("image/")
+                      ? `/tasks/${taskId}/files/${value.fileId}`
+                      : null
+                  }
+                  // Placeholder copy, not yet worded by the designer.
+                  detail={
+                    value.deleted
+                      ? "Deleted"
+                      : value.contentType && value.size
+                        ? uploadDetail(value.contentType, value.size)
+                        : null
+                  }
+                  href={
+                    value.deleted
+                      ? undefined
+                      : `/tasks/${taskId}/files/${value.fileId}`
+                  }
+                  actions={
+                    <>
+                      <Button size="small" onClick={pick}>
+                        Replace
+                      </Button>
+                      <Button
+                        variant="invisible"
+                        size="icon"
+                        aria-label={`Remove ${value.name}`}
+                        onClick={() => {
+                          discard(value.fileId);
+                          onChange(null);
+                        }}
+                      >
+                        <Trash2 aria-hidden className="text-fg-muted" />
+                      </Button>
+                    </>
+                  }
+                />
+              )
+            )}
+          </FileRows>
+        </div>
+      )}
+      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+    </div>
+  );
+}
