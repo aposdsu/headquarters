@@ -29,7 +29,8 @@
 //       "<subject>-<today>.csv". The file never has the "Dues change note" column, even for a
 //       money officer who sees it on screen, because a file can be forwarded to people who may
 //       not see the note. When that is the only column chosen there is nothing to put in a file:
-//       { ok: false, error: "invalid-input" }
+//       { ok: false, error: "invalid-input" } with, under fieldErrors.columns,
+//       "Nothing in this report can go in a CSV. Add another column."
 //   server/report-builder.ts
 //     REPORT_COLUMNS, runReport(db, access, definition) (throws for a column
 //     the viewer can't see), listSavedReports(db, access) (each with id, name,
@@ -660,7 +661,15 @@ describe("Report builder: columns a viewer may not see", () => {
 
     expect(
       await w.download(treasurer, definition("money", ["dues-change-note"])),
-    ).toMatchObject({ ok: false, error: "invalid-input" });
+    ).toMatchObject({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: {
+        columns: [
+          "Nothing in this report can go in a CSV. Add another column.",
+        ],
+      },
+    });
   });
 });
 

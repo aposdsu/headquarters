@@ -473,31 +473,44 @@ test("Confirm a money report shows the note on changed dues on screen and leaves
     { memberId: member.id, termId: THIS_TERM, amount: "45.00", note },
   );
   expect(changed.ok, JSON.stringify(changed)).toBe(true);
-  const id = await savedReport(downloader, {
-    name: `Notes ${t}`,
-    search: `Noted${t}`,
-    shared: true,
-    columns: ["member", "dues-change-note"],
-    more: {
-      subject: "money",
-      filters: {
-        rows: [{ column: "member", condition: "contains", value: `Noted${t}` }],
+  const report = (name: string, columns: string[]) =>
+    savedReport(downloader, {
+      name,
+      search: `Noted${t}`,
+      shared: true,
+      columns,
+      more: {
+        subject: "money",
+        filters: {
+          rows: [
+            { column: "member", condition: "contains", value: `Noted${t}` },
+          ],
+        },
       },
-    },
-  });
+    });
+  const id = await report(`Notes ${t}`, ["member", "dues-change-note"]);
+  const noteOnly = await report(`Note only ${t}`, ["dues-change-note"]);
   const leftOut = main(page).getByText(
-    "1 column is left out of the CSV because a file can be forwarded.",
+    "Dues change note isn't in the CSV, because a file can be forwarded.",
   );
+  const noFile = main(page).getByText(
+    "There's no CSV for this report. The dues change note stays on screen, because a file can be forwarded.",
+  );
+  const downloadCsv = page.getByRole("button", {
+    name: "Download CSV",
+    exact: true,
+  });
 
   await signIn(context, downloader.email);
   await page.goto(`/reports/${id}`);
   await expect(columnHeader(page, "Dues change note")).toBeVisible();
   await expect(rows(page, `Noted${t}`)).toContainText(note);
   await expect(leftOut).toBeVisible();
+  await expect(noFile).toHaveCount(0);
   await shot(page, testInfo, "note left out of the CSV");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    click(page.getByRole("button", { name: "Download CSV", exact: true })),
+    click(downloadCsv),
   ]);
   const csv = await readFile(await download.path(), "utf8");
   expect(csv).toContain("Member");
@@ -505,14 +518,23 @@ test("Confirm a money report shows the note on changed dues on screen and leaves
   expect(csv).not.toContain("Dues change note");
   expect(csv).not.toContain(note);
 
-  // With no file to download there is nothing to say about one.
-  await signInAs(context, plain.email);
-  await page.goto(`/reports/${id}`);
-  await expect(rows(page, `Noted${t}`)).toContainText(note);
-  await expect(page.getByRole("button", { name: "Download CSV" })).toHaveCount(
-    0,
-  );
+  // With the note as the only column there is nothing to put in a file.
+  await page.goto(`/reports/${noteOnly}`);
+  await expect(rows(page, note)).toHaveCount(1);
+  await expect(noFile).toBeVisible();
   await expect(leftOut).toHaveCount(0);
+  await expect(downloadCsv).toHaveCount(0);
+  await shot(page, testInfo, "no CSV for the note alone");
+
+  // Someone who can't download is told nothing about a file.
+  await signInAs(context, plain.email);
+  for (const reportId of [id, noteOnly]) {
+    await page.goto(`/reports/${reportId}`);
+    await expect(rows(page, note)).toHaveCount(1);
+    await expect(downloadCsv).toHaveCount(0);
+    await expect(leftOut).toHaveCount(0);
+    await expect(noFile).toHaveCount(0);
+  }
 });
 
 test("Confirm columns an officer may not see are not offered, and a shared report opens without them", async ({

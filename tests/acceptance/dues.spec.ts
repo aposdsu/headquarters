@@ -6,6 +6,8 @@ import {
 } from "../../server/actions/dues.ts";
 import { setMemberStatus } from "../../server/actions/officer-table.ts";
 import { createStoreItem, placeOrder } from "../../server/actions/store.ts";
+import { getChapterSettings } from "../../server/chapter-settings.ts";
+import { chapterToday } from "../../server/chapter-time.ts";
 import { getDb } from "../../server/db/index.ts";
 import { seedTerms } from "../../server/db/seed.ts";
 import { dayDate } from "../../lib/term-dates.ts";
@@ -285,8 +287,9 @@ test("Confirm What I owe shows what is owed in dues and fees, how to pay it and 
   await expectPlace();
   expect(await copyWith(page, copy)).toEqual(["@chapter-store"]);
 
-  // More to pay: a fee long past due, one with no date, one due later, one
-  // already paid, a late fee and a store order.
+  // More to pay: a fee long past due, one with no date added today and one
+  // added on an earlier day, one due later, one already paid, a late fee and a
+  // store order.
   await addFeeFor(treasurer, [owes.id], `Formal ${t}`, "15.00");
   await arrangeFee(treasurer, {
     name: `Old ${t}`,
@@ -294,11 +297,23 @@ test("Confirm What I owe shows what is owed in dues and fees, how to pay it and 
     dueOn: "2020-01-15",
     memberIds: [owes.id],
   });
+  const { timeZone } = await getChapterSettings(getDb());
+  const addedOn = chapterToday(timeZone);
   await arrangeFee(treasurer, {
     name: `Raffle ${t}`,
     amount: "6.00",
     memberIds: [owes.id],
   });
+  const staleFee = await arrangeFee(treasurer, {
+    name: `Stale ${t}`,
+    amount: "4.00",
+    memberIds: [owes.id],
+  });
+  // Noon on the chapter's Monday, November 9.
+  await query(
+    "update fees set created_at = '2026-11-09T20:00:00Z' where id = $1",
+    [staleFee],
+  );
   const paidFee = await arrangeFee(treasurer, {
     name: `Shirt ${t}`,
     amount: "7.00",
@@ -316,7 +331,7 @@ test("Confirm What I owe shows what is owed in dues and fees, how to pay it and 
   );
   expect(paid.ok, JSON.stringify(paid)).toBe(true);
   await query(
-    "insert into late_fees (member_id, term_id, cents, due_on, unpaid_by) values ($1, $2, 1000, '2099-04-10', '2099-04-09')",
+    "insert into late_fees (member_id, term_id, cents, due_on, unpaid_by) values ($1, $2, 1000, '2026-11-16', '2026-11-15')",
     [owes.id, THIS_TERM],
   );
   const manager = await officerWith("manage-the-store");
@@ -336,34 +351,49 @@ test("Confirm What I owe shows what is owed in dues and fees, how to pay it and 
 
   // The box has the dues and fees only; To pay's total has the order too.
   const everything = `${sayWhat} A late fee is paid on its own: paying the dues doesn't cover it. ${recorded} Pay for a store order from its own page.`;
-  await expectBox("$121.00", everything);
-  await expect(toPay.getByText("$156.00").first()).toBeVisible();
+  await expectBox("$125.00", everything);
+  await expect(toPay.getByText("$160.00").first()).toBeVisible();
   // One row each, in To pay's order. Other tests set this term's one dues
   // date, to one of two days.
   const duesDate = `(${dayDate("2099-03-19")}|${dayDate("2099-03-20")})`;
+  // A fee with no date is due the day it's added, and overdue from the next,
+  // so a run that passes midnight may already see that.
+  const stillAddedDay = chapterToday(timeZone) === addedOn;
   await expect(dates).toHaveText(
     new RegExp(
       [
         "^\\s*Due dates",
         `Old ${t}`,
         "Overdue",
+        `Stale ${t}`,
+        "Overdue",
+        `Late fee, ${seedTerms.fall2026.name}`,
+        "Overdue",
         `Raffle ${t}`,
-        "Now",
+        stillAddedDay ? "Now" : "(Now|Overdue)",
         `${seedTerms.fall2026.name} dues`,
         duesDate,
         `Formal ${t}`,
-        dayDate("2099-04-01"),
-        "Late fee",
-        `${dayDate("2099-04-10")}\\s*$`,
+        `${dayDate("2099-04-01")}\\s*$`,
       ].join("\\s*"),
     ),
   );
+  const toPayRow = (name: string) =>
+    toPay.getByRole("listitem").filter({ hasText: name });
+  await expect(toPayRow(`Stale ${t}`)).toContainText("Overdue");
+  await expect(toPayRow(`Stale ${t}`)).toContainText(
+    `Due ${dayDate("2026-11-09")}`,
+  );
+  if (chapterToday(timeZone) === addedOn) {
+    await expect(toPayRow(`Raffle ${t}`)).toContainText("Due soon");
+    await expect(toPayRow(`Raffle ${t}`)).toContainText("Due now");
+  }
   await expectPlace();
   await shot(page, testInfo, "how to pay and due dates on what I owe");
 
   // A tablet, between the phone and desktop widths the suite runs at.
   await page.setViewportSize({ width: 768, height: 1024 });
-  await expectBox("$121.00", everything);
+  await expectBox("$125.00", everything);
   await expectPlace();
 
   await context.clearCookies();
@@ -378,6 +408,17 @@ test("Confirm What I owe shows what is owed in dues and fees, how to pay it and 
   await expect(
     main(page).getByRole("region", { name: "Due dates" }),
   ).toHaveCount(0);
+
+  // The Treasurer sees the fee with no date as overdue too.
+  await context.clearCookies();
+  await signIn(context, treasurer.email);
+  await page.goto(`/money/members/${owes.id}`);
+  await expect(
+    main(page)
+      .getByRole("listitem")
+      .filter({ hasText: `Stale ${t}` })
+      .first(),
+  ).toContainText("Overdue");
 });
 
 test("Confirm the Who owes what heading and rows follow the Show select, and Paid up and Everyone leave out members who were never charged", async ({
