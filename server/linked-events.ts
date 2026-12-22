@@ -11,7 +11,12 @@ import {
   requirements,
 } from "./db/schema.ts";
 import { eventsWithCalendar } from "./calendars.ts";
-import { canEditEvent, canSeeEvent, getEvent } from "./events.ts";
+import {
+  canEditEvent,
+  canSeeEvent,
+  countsTowardProgress,
+  getEvent,
+} from "./events.ts";
 import type { Access } from "./permissions/check.ts";
 import type { Kind } from "./requirements.ts";
 
@@ -150,7 +155,7 @@ export async function linkChoices(
     .where(
       and(
         ne(events.id, eventId),
-        isNull(events.cancelledAt),
+        countsTowardProgress,
         isNull(events.closedAt),
         isNull(events.linkId),
       ),
@@ -178,6 +183,7 @@ export async function linkChoices(
     canEditEvent(access, {
       calendarId: calendarOf.get(r.id) ?? null,
       organiserId: r.organiserId,
+      suggestion: null,
       chairIds: chairs.filter((c) => c.eventId === r.id).map((c) => c.memberId),
     }),
   );

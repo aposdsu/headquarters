@@ -37,7 +37,12 @@ import {
   storedFiles,
 } from "../db/schema.ts";
 import { linkKind } from "../../lib/locations.ts";
-import { canSeeEvent, getEvent, mayJoinEvent } from "../events.ts";
+import {
+  canSeeEvent,
+  getEvent,
+  mayJoinEvent,
+  notSuggested,
+} from "../events.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { loadPhotoUrls } from "../members/photos.ts";
@@ -72,7 +77,7 @@ async function forRunning(tx: Database, actor: Actor, eventId: string) {
       cancelledAt: events.cancelledAt,
     })
     .from(events)
-    .where(eq(events.id, eventId));
+    .where(and(eq(events.id, eventId), notSuggested));
   if (!event) throw new NotFound("That event");
   // Placeholder copy, not yet worded by the designer.
   if (event.cancelledAt)
