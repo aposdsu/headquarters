@@ -409,8 +409,9 @@ export function EventsCalendar(props: Props) {
           )}
         </div>
 
-        {/* Tablet and desktop: the toolbar, one row. */}
-        <div className="hidden items-center gap-2 md:flex">
+        {/* Tablet and desktop: the toolbar, one row. Where it can't hold
+            everything, the view switch and Filter take a second. */}
+        <div className="hidden flex-wrap items-center gap-2 md:flex">
           <Button className="lg:h-8" onClick={() => go(today)}>
             Today
           </Button>
@@ -420,15 +421,17 @@ export function EventsCalendar(props: Props) {
           <IconNav label="Next" onClick={() => go(steps.next)}>
             <ChevronRight aria-hidden />
           </IconNav>
-          <h2 className={cn(SECTION_TITLE, "min-w-0 flex-1 truncate")}>
+          <h2 className={cn(SECTION_TITLE, "shrink-0 grow whitespace-nowrap")}>
             <ToolbarTitle period={period} />
           </h2>
-          {months && (
-            <ViewSwitch views={views} view={shownView} onChange={pick} />
-          )}
-          {filterable && (
-            <FilterPopover count={filters}>{panel(false)}</FilterPopover>
-          )}
+          <div className="flex shrink-0 gap-2">
+            {months && (
+              <ViewSwitch views={views} view={shownView} onChange={pick} />
+            )}
+            {filterable && (
+              <FilterPopover count={filters}>{panel(false)}</FilterPopover>
+            )}
+          </div>
         </div>
 
         {shownShow !== "all" && (
@@ -590,17 +593,15 @@ function IconNav({
 
 /** The segmented control: List, Day, Week, Month. */
 /**
- * The period in the toolbar. A week across two months, "Sep 27 – Oct 3, 2026",
- * is too long for tablets, where its year is only read aloud.
+ * The period in the toolbar. A week, "Sep 27 – Oct 3, 2026", is too long for
+ * tablets, where its year is only read aloud.
  */
 function ToolbarTitle({
   period: { title, days },
 }: {
   period: { title: string; days: string[] };
 }) {
-  const twoMonths =
-    days.length === 7 && days[0]!.slice(0, 7) !== days[6]!.slice(0, 7);
-  if (!twoMonths) return title;
+  if (days.length !== 7) return title;
   const year = title.lastIndexOf(", ");
   return (
     <>
