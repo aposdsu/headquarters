@@ -427,3 +427,38 @@ test("Confirm deleting a term with only a fee is refused, saying '1 fee' belongs
     await $client.query("delete from terms where id = $1", [termId]);
   }
 });
+
+test("Confirm typing a first day still ahead for the current term says, before saving, that officers can't use their permissions until then", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { fall2026 } = await seededTerms();
+  const { timeZone } = await getChapterSettings(getDb());
+  // Still ahead if the run passes midnight, and before the term's last day.
+  const ahead = addDays(chapterToday(timeZone), 3);
+  await signIn(context, SEEDED.admin);
+  await openTerm(page, "Fall 2026");
+  const current = page.getByRole("checkbox", {
+    name: "This is the current term",
+  });
+  await expect(current).toBeChecked();
+  const warning = main(page).getByText(
+    /Officers can't use their permissions until/,
+  );
+  await expect(warning).toHaveCount(0);
+
+  await page.getByLabel("First day").fill(ahead);
+  await expect(warning).toHaveText(
+    `Officers can't use their permissions until ${monthDay(ahead)}, when this term starts. If it has already started, change its first day.`,
+  );
+  expect((await warning.boundingBox())!.y).toBeGreaterThan(
+    (await current.boundingBox())!.y,
+  );
+  await shot(page, testInfo, "terms-current-term-starts-later");
+
+  // Nothing was saved.
+  await page.goto(TERMS);
+  await expect(row(page, "Fall 2026")).toContainText(
+    termRange(fall2026.startsOn, fall2026.endsOn),
+  );
+});

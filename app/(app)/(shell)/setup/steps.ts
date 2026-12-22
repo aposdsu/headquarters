@@ -1,4 +1,5 @@
-import type { SetupStep, StepKey } from "@/server/setup";
+import { monthDay } from "@/lib/term-changes";
+import type { SetupProgress, SetupStep, StepKey } from "@/server/setup";
 
 // The checklist's words and where each step is done, shared by the page and
 // the home page's box.
@@ -69,6 +70,13 @@ export function stepWords({ key, unmarked }: SetupStep) {
     href: `/settings/chapter/terms/${unmarked.id}`,
   };
 }
+
+/** "These start on Jan 26, …", while the current term is still ahead. */
+export const startsLine = (
+  what: "These" | "They",
+  { name, startsOn }: NonNullable<SetupProgress["startsLater"]>,
+) =>
+  `${what} start on ${monthDay(startsOn)}, the first day of ${name}. Until then, only admins can do them.`;
 
 export const FINISH_HINT =
   "Finishing gives your executive board, Treasurer and admins their starting permissions.";

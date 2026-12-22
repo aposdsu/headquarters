@@ -11,8 +11,8 @@ import {
   PERMISSIONS,
   type Permission,
 } from "./permissions/list.ts";
-import { currentTerm } from "./requirements.ts";
 import { listTerms } from "./terms.ts";
+import { includesDay, noPermissionsToday } from "../lib/term-changes.ts";
 import { timeZoneSummary } from "../lib/time-zones.ts";
 
 // The setup checklist (/setup): what a new chapter still has to set up, and
@@ -46,12 +46,19 @@ export type SetupStep = {
   summary: string | null;
   /** The Terms step's term to open and make current, while none is. */
   unmarked?: Named;
+  /** Something to know about a done step, such as when it takes effect. */
+  note?: string;
 };
 
 export type SetupProgress = {
   steps: SetupStep[];
   /** `by` is the name of whoever finished, when HQ knows it. */
   finished: null | { at: Date; by: string | null };
+  /**
+   * The current term, while it's still ahead and no other includes today: the
+   * starting permissions wait for its first day.
+   */
+  startsLater: null | { name: string; startsOn: string };
 };
 
 export type Named = { id: string; name: string };
@@ -117,20 +124,6 @@ export async function leaders(
   };
 }
 
-/**
- * The term to make current while none is: the one that includes today, then
- * the next to start, then the last one. None while there are no terms.
- */
-async function termToMark(
-  db: Database,
-  timeZone: string,
-): Promise<Named | undefined> {
-  const today = chapterToday(timeZone);
-  const all = await listTerms(db); // newest first
-  const term = all.filter((t) => t.endsOn >= today).at(-1) ?? all[0];
-  return term && { id: term.id, name: term.name };
-}
-
 /** Changes that count as an admin having looked over the roles. */
 const ROLE_CHANGES = [
   "roles.create",
@@ -145,7 +138,7 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
     settings,
     savedName,
     finishedAt,
-    term,
+    terms,
     types,
     groups,
     [invited],
@@ -155,7 +148,7 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
     getChapterSettings(db),
     row(db, "name"),
     row(db, FINISHED_ROW),
-    currentTerm(db),
+    listTerms(db),
     listAccountTypes(db),
     listGroups(db, null),
     db.select({ n: count() }).from(invitations),
@@ -171,7 +164,24 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
   const own = groups.filter((g) => !g.isTesters || g.positions.length > 0);
   const positions = groups.reduce((n, g) => n + g.positions.length, 0);
 
-  const unmarked = term ? undefined : await termToMark(db, settings.timeZone);
+  const today = chapterToday(settings.timeZone);
+  const term = terms.find((t) => t.isCurrent);
+  // The term to make current while none is: the one that includes today, then
+  // the next to start, then the last one (the list is newest first).
+  const toMark = term
+    ? undefined
+    : (terms.filter((t) => t.endsOn >= today).at(-1) ?? terms[0]);
+  const note =
+    term &&
+    noPermissionsToday(
+      term,
+      terms.filter((t) => t !== term),
+      today,
+    );
+  const startsLater =
+    term && term.startsOn > today && !terms.some((t) => includesDay(t, today))
+      ? { name: term.name, startsOn: term.startsOn }
+      : null;
 
   const step = (
     key: StepKey,
@@ -195,7 +205,8 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
     // The mark, not the dates: requirements are empty until a term has it.
     {
       ...step("terms", term ? `${term.name} · current` : null),
-      ...(unmarked && { unmarked }),
+      ...(toMark && { unmarked: { id: toMark.id, name: toMark.name } }),
+      ...(note && { note }),
     },
     step(
       "account-types",
@@ -222,7 +233,7 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
     }),
   ];
 
-  if (finishedAt === undefined) return { steps, finished: null };
+  if (finishedAt === undefined) return { steps, finished: null, startsLater };
   const [entry] = await db
     .select({ memberId: auditLog.actorMemberId })
     .from(auditLog)
@@ -232,7 +243,11 @@ export async function setupProgress(db: Database): Promise<SetupProgress> {
   const by = entry?.memberId
     ? (await loadMemberNames(db, [entry.memberId])).get(entry.memberId)?.name
     : undefined;
-  return { steps, finished: { at: new Date(finishedAt), by: by ?? null } };
+  return {
+    steps,
+    finished: { at: new Date(finishedAt), by: by ?? null },
+    startsLater,
+  };
 }
 
 /**

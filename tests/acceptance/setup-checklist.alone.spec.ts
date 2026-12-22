@@ -1,6 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { checkAccessibility, test, expect } from "../support/test";
+import { addDays, shortDate } from "../../lib/term-dates.ts";
+import { getChapterSettings } from "../../server/chapter-settings.ts";
+import { chapterToday } from "../../server/chapter-time.ts";
 import { getDb } from "../../server/db/index.ts";
 import { seedTerms } from "../../server/db/seed.ts";
 import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
@@ -32,8 +35,9 @@ import {
 // test's own that nobody holds), then puts everything back. The executive board
 // chosen is always the seeded one, so it never changes for other specs. While
 // setup is unfinished every admin's menu and home page change, so this file also
-// runs apart from all other specs. One test also takes the current mark off
-// the terms, which is put back the same way.
+// runs apart from all other specs. Some tests also take the current mark off
+// the terms, or move the current term's first day, which are put back the same
+// way.
 //
 // Manual check (every spec shares groups and positions, so it can't be shown
 // here): in a chapter with no positions, the Executive board and Treasurer row
@@ -45,6 +49,8 @@ let release: (() => Promise<void>) | undefined;
 let chapter: Unfinished | undefined;
 /** The term whose current mark a test took off. */
 let unmarkedTerm: string | undefined;
+/** The current term's first day as it was before a test moved it. */
+let movedFirstDay: string | undefined;
 
 test.beforeEach(async ({}, testInfo) => {
   if (!process.env.DATABASE_URL) return;
@@ -59,6 +65,13 @@ test.afterEach(async () => {
         [unmarkedTerm],
       );
       unmarkedTerm = undefined;
+    }
+    if (movedFirstDay) {
+      await getDb().$client.query(
+        "update terms set starts_on = $2 where id = $1",
+        [seedTerms.fall2026.id, movedFirstDay],
+      );
+      movedFirstDay = undefined;
     }
     await chapter?.restore();
   } finally {
@@ -460,4 +473,89 @@ test("Confirm with no term marked current the checklist says to make Fall 2026 c
   await expect(page).toHaveURL(
     new RegExp(`/settings/chapter/terms/${seedTerms.fall2026.id}$`),
   );
+});
+
+/**
+ * Puts Fall 2026's first day a few days ahead, so no term includes today;
+ * returns that day as the screens write it, such as "May 8".
+ */
+async function startCurrentTermLater() {
+  const { $client } = getDb();
+  const { timeZone } = await getChapterSettings(getDb());
+  const { rows } = await $client.query(
+    "select starts_on::text as day from terms where id = $1",
+    [seedTerms.fall2026.id],
+  );
+  movedFirstDay = (rows as { day: string }[])[0]!.day;
+  // Still ahead if the run passes midnight, and before the term's last day.
+  const ahead = addDays(chapterToday(timeZone), 3);
+  await $client.query("update terms set starts_on = $2 where id = $1", [
+    seedTerms.fall2026.id,
+    ahead,
+  ]);
+  return shortDate(ahead).replace(/, \d+$/, "");
+}
+
+const top = async (target: Locator) => (await target.boundingBox())!.y;
+
+test("Confirm with the current term still ahead, the checklist and the finish confirmation say when officers get their permissions", async ({
+  context,
+  page,
+}, testInfo) => {
+  const day = await startCurrentTermLater();
+  await chooseTreasurer(chapter!.position.id);
+  await signIn(context, SEEDED.admin);
+  await page.goto("/setup");
+
+  const note = shown(
+    page,
+    `Officers can't use their permissions until ${day}, when this term starts. If it has already started, change its first day.`,
+  );
+  await expect(note).toBeVisible();
+  const title = (name: string) =>
+    main(page).getByText(name, { exact: true }).first();
+  expect(await top(note)).toBeGreaterThan(await top(title("Terms")));
+  expect(await top(note)).toBeLessThan(await top(title("Account types")));
+
+  const later = `These start on ${day}, the first day of Fall 2026. Until then, only admins can do them.`;
+  const sentence = shown(page, later);
+  await expect(sentence).toBeVisible();
+  const above = isPhone(page)
+    ? shown(page, /Roles and invitations can wait until after\./)
+    : shown(page, "Finishing gives");
+  await expect(above).toBeVisible();
+  expect(await top(sentence)).toBeGreaterThan(await top(above));
+  await shot(page, testInfo, "setup-term-starts-later");
+
+  await press(finishButton(page));
+  const confirm = dialog(page);
+  await expect(confirm).toContainText(later);
+  await shot(page, testInfo, "finish-confirmation-term-starts-later");
+  await press(confirm.getByRole("button", { name: "Cancel" }));
+  await expect(confirm).toBeHidden();
+});
+
+test("Confirm finishing setup with the current term still ahead says the permissions start on its first day", async ({
+  context,
+  page,
+}, testInfo) => {
+  const day = await startCurrentTermLater();
+  await chooseTreasurer(chapter!.position.id);
+  await signIn(context, SEEDED.admin);
+  await page.goto("/setup");
+  await press(finishButton(page));
+  await press(finishButton(dialog(page)));
+  await expect(dialog(page)).toBeHidden();
+
+  await expect(
+    page
+      .getByText(
+        new RegExp(
+          `They start on ${day}, the first day of Fall 2026\\. Until then, only admins can do them\\.$`,
+        ),
+      )
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await shot(page, testInfo, "setup-finished-term-starts-later");
 });

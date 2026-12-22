@@ -15,7 +15,7 @@ export const leavesToday = (from: Dates, to: Dates, today: string) =>
   includesDay(from, today) && !includesDay(to, today);
 
 /** "May 8". */
-const monthDay = (iso: string) => shortDate(iso).replace(/, \d+$/, "");
+export const monthDay = (iso: string) => shortDate(iso).replace(/, \d+$/, "");
 
 export type TermQuestion = {
   title: string;
@@ -115,6 +115,27 @@ export function termQuestions({
     asks.push(changeLastDay(saved, next.endsOn, others));
   }
   return asks;
+}
+
+/**
+ * What to say about a term marked current while no term includes today: the
+ * mark gives nobody permissions, so only admins have theirs. Null when one
+ * does, or while the term's dates aren't filled in.
+ */
+export function noPermissionsToday(
+  term: Dates,
+  others: NamedDates[],
+  today: string,
+): string | null {
+  if (!term.startsOn || !term.endsOn) return null;
+  if ([term, ...others].some((t) => includesDay(t, today))) return null;
+  const [next] = [{ ...term, name: "this term" }, ...others]
+    .filter((t) => t.startsOn > today)
+    .sort((a, b) => a.startsOn.localeCompare(b.startsOn));
+  // Placeholder copy, not yet worded by the designer.
+  return next
+    ? `Officers can't use their permissions until ${monthDay(next.startsOn)}, when ${next.name} starts. If it has already started, change its first day.`
+    : "Officers can't use their permissions, because no term includes today. Add the term you're in, or change this one's dates.";
 }
 
 /** A kind of record a term has; no count for one it has or hasn't. */

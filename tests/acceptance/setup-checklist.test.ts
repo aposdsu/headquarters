@@ -9,9 +9,14 @@
 //
 //   server/setup.ts
 //     setupProgress(db) -> {
-//       steps: { key, done, optional, locked, summary, unmarked? }[],
+//       steps: { key, done, optional, locked, summary, unmarked?, note? }[],
 //       finished: null | { at: Date, by: string | null },
+//       startsLater: null | { name, startsOn },
 //     }
+//     While the term marked current is still ahead and no term includes today,
+//     officers' permissions haven't started: `startsLater` is that term, and
+//     the terms step, still done, has a `note` saying so. Otherwise
+//     `startsLater` is null and there's no `note`.
 //     Step keys in order: "chapter", "terms", "account-types", "groups",
 //     "leaders", "roles", "invitations"; the last two are optional. `summary`
 //     is what was set up, read here only for done steps. `by` is the name of
@@ -118,6 +123,7 @@ type Step = {
   locked: boolean;
   summary: string | null;
   unmarked?: { id: string; name: string };
+  note?: string;
 };
 
 /** A new chapter: an empty, migrated database, its switches on and one admin. */
@@ -166,6 +172,7 @@ async function world() {
     setup.setupProgress(db) as Promise<{
       steps: Step[];
       finished: null | { at: Date; by: string | null };
+      startsLater: null | { name: string; startsOn: string };
     }>;
   const step = async (key: string) =>
     (await progress()).steps.find((x) => x.key === key)!;
@@ -431,6 +438,47 @@ describe("the steps", () => {
     expect(marked.done).toBe(true);
     expect(marked.summary).toMatch(/Spring 2027.*current/);
     expect(marked.unmarked).toBeUndefined();
+  });
+
+  it("Confirm a current term still ahead, with no term including today, ticks Terms off but says when officers can use their permissions", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const clock = await load("@root/server/clock.ts");
+    await w.insert(w.s.terms, {
+      name: "Spring 2027",
+      startsOn: "2027-01-19",
+      endsOn: "2027-05-14",
+      isCurrent: true,
+    });
+    const started = async () => {
+      expect((await w.step("terms")).done).toBe(true);
+      expect((await w.step("terms")).note).toBeUndefined();
+      expect((await w.progress()).startsLater).toBeNull();
+    };
+
+    clock.pinClock(new Date("2027-01-05T20:00:00Z"));
+    expect(await w.step("terms")).toMatchObject({
+      done: true,
+      note: "Officers can't use their permissions until Jan 19, when this term starts. If it has already started, change its first day.",
+    });
+    expect((await w.progress()).startsLater).toEqual({
+      name: "Spring 2027",
+      startsOn: "2027-01-19",
+    });
+
+    // Another term includes today, so officers have their permissions.
+    const fall = await w.insert(w.s.terms, {
+      name: "Fall 2026",
+      startsOn: "2026-08-24",
+      endsOn: "2027-01-10",
+      isCurrent: false,
+    });
+    await started();
+    await w.db.delete(w.s.terms).where(eq(w.s.terms.id, fall.id));
+
+    // The current term's own first day.
+    clock.pinClock(new Date("2027-01-19T20:00:00Z"));
+    await started();
   });
 
   it("Confirm a step is no longer done when what it rested on is gone", async () => {

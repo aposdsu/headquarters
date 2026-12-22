@@ -241,6 +241,22 @@ describe("setup's Terms step", () => {
     expect((await step()).unmarked?.name).toBe("Fall 2026");
   });
 
+  it("says officers wait for the first day of a current term that's still ahead, and nothing once it starts", async () => {
+    pinClock(new Date("2027-01-05T20:00:00Z"));
+    expect(await officerSeesReports()).toBe(false);
+    expect((await step()).note).toBe(
+      "Officers can't use their permissions until Jan 19, when this term starts. If it has already started, change its first day.",
+    );
+    expect((await setupProgress(t.db)).startsLater).toEqual({
+      name: "Spring 2027",
+      startsOn: "2027-01-19",
+    });
+    pinClock(new Date("2027-01-19T20:00:00Z"));
+    expect(await officerSeesReports()).toBe(true);
+    expect((await step()).note).toBeUndefined();
+    expect((await setupProgress(t.db)).startsLater).toBeNull();
+  });
+
   it("asks for a term while there are none", async () => {
     await t.db.delete(grants);
     await t.db.delete(positionHolders);

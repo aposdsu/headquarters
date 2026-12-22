@@ -5,8 +5,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Flash } from "@/components/ui/flash";
 import { refusalOf, toastRefusal } from "@/components/refusal";
 import {
+  noPermissionsToday,
   outsideToday,
   recordsText,
   termQuestions,
@@ -194,6 +196,9 @@ export function TermForm({
   const overlapping = errors.endsOn?.startsWith("These dates overlap");
   const create = term === null;
   const question = asking?.questions[asking.at];
+  // Being current doesn't give officers their permissions: the dates do.
+  const noPermissions =
+    fields.isCurrent && noPermissionsToday(fields, others, today);
   const datesLocked = !canChangeDates;
   const namesLocked = !canRename;
 
@@ -281,6 +286,11 @@ export function TermForm({
               ? "To change it, open another term and make that one current."
               : "Only one term is current. Requirements use it, and so does everything else between terms."}
           </p>
+          {noPermissions && (
+            <Flash variant="attention" className="mt-3">
+              {noPermissions}
+            </Flash>
+          )}
         </div>
       </div>
 

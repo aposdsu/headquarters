@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { termQuestions } from "@/lib/term-changes.ts";
+import { noPermissionsToday, termQuestions } from "@/lib/term-changes.ts";
 
 const spring = {
   name: "Spring 2027",
@@ -97,4 +97,21 @@ it("asks nothing when no term was current, and asks both when one save makes a t
       { ...summer, isCurrent: true },
     ]).map((q) => q[2]),
   ).toEqual(["Make current", "Change dates"]);
+});
+
+it("says when officers can use their permissions while no term includes today", () => {
+  const note = (today: string, others = [summer], term = spring) =>
+    noPermissionsToday(term, others, today);
+  expect(note("2027-01-10")).toBe(
+    "Officers can't use their permissions until Jan 26, when this term starts. If it has already started, change its first day.",
+  );
+  // Another term starts sooner than this one would again.
+  expect(note("2027-05-20")).toMatch(/until Jun 1, when Summer 2027 starts\./);
+  expect(note("2027-08-15")).toBe(
+    "Officers can't use their permissions, because no term includes today. Add the term you're in, or change this one's dates.",
+  );
+  // Today is in this term, or in another one: officers have theirs.
+  expect(note("2027-01-26")).toBeNull();
+  expect(note("2027-06-01")).toBeNull();
+  expect(note("2027-01-10", [], { ...spring, startsOn: "" })).toBeNull();
 });

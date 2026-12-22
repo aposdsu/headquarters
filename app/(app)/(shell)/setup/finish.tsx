@@ -29,9 +29,12 @@ export function StartingGrants({ grants }: { grants: StartingGrant[] }) {
 export function FinishSetup({
   ready,
   grants,
+  starts,
 }: {
   ready: boolean;
   grants: StartingGrant[];
+  /** When they start, while the current term is still ahead. */
+  starts: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -82,6 +85,9 @@ export function FinishSetup({
           <ul className="overflow-hidden rounded-md border border-border-default">
             <StartingGrants grants={grants} />
           </ul>
+          {starts && (
+            <p className={cn("mt-2 text-fg-muted", TYPE.small)}>{starts}</p>
+          )}
         </DialogContent>
       </Dialog>
     </>
