@@ -110,7 +110,7 @@ export function SuggestionActions({
                       "Couldn't approve the event. Check your connection and try again.",
                     )
                   }
-                  className="order-2 flex-1 lg:order-1 lg:h-10 lg:w-full lg:font-medium"
+                  className="order-2 flex-1 lg:order-1 lg:h-10 lg:w-full lg:flex-none lg:font-medium"
                 >
                   {busy === "approve" ? "Approving…" : "Approve"}
                 </Button>
