@@ -15,7 +15,17 @@ import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { grantOnly } from "./invitations-helpers";
 import { openTable, TABLE } from "./officer-table-helpers";
-import { csv, csvFile, main, next } from "./people-import-helpers";
+import {
+  csv,
+  csvFile,
+  expectSameDocument,
+  holdPageFetches,
+  main,
+  markDocument,
+  next,
+  pressAndAwaitReply,
+  pressRenewingSession,
+} from "./people-import-helpers";
 import { makeMember, tag } from "./roster-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 
@@ -118,6 +128,48 @@ test("Confirm an officer downloads the member list, imports it changed, sees eve
   await expect(control(main(page), "Back to Membership")).toBeVisible();
   await shot(page, testInfo, "update members done");
   expect(await phoneOf(member.id)).toBe("(619) 555-0142");
+});
+
+test("Confirm Back pressed on the changes while HQ is fetching the page again returns to choosing a file with the chosen file still there", async ({
+  context,
+  page,
+}, testInfo) => {
+  const member = await makeMember({ lastName: `Returned${tag()}` });
+  const officer = await officerWith("manage-the-roster");
+  const fileName = `members-${tag()}.csv`;
+  await signIn(context, officer.email);
+  await page.goto(UPDATE);
+  await expectStep(page, 1, "Choose a file");
+  await page.locator('input[type="file"]').setInputFiles(
+    csvFile(
+      csv([
+        ["HQ ID", "Phone"],
+        [member.id, "(619) 555-0143"],
+      ]),
+      fileName,
+    ),
+  );
+  await expect(main(page).getByText(fileName)).toBeVisible();
+
+  await markDocument(page);
+  const release = await holdPageFetches(page, UPDATE);
+  await pressRenewingSession(page, UPDATE, "Check changes");
+  await expectStep(page, 2, "Check changes");
+  await next(page, "Back");
+  await release();
+
+  await expectStep(page, 1, "Choose a file");
+  // The page can still go wrong just after the held fetch is answered, so go
+  // round to the server once more: a reloaded page has no file to send.
+  await pressAndAwaitReply(page, UPDATE, "Check changes");
+  await expectStep(page, 2, "Check changes");
+  await expect(main(page)).toContainText("(619) 555-0143");
+  await expectSameDocument(page);
+  await next(page, "Back");
+  await expectStep(page, 1, "Choose a file");
+  await expect(main(page).getByText(fileName)).toBeVisible();
+  await shot(page, testInfo, "update members file kept");
+  expect(await phoneOf(member.id)).toBeNull();
 });
 
 test("Confirm Membership's Import asks which kind for someone who may do both", async ({
