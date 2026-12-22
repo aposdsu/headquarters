@@ -2057,8 +2057,11 @@ async function fillTheTenth(count: number) {
 }
 
 const theTenth = (page: Page) =>
+  page.getByRole("grid").locator(tenthCell(page));
+
+// Without the grid in front, so that it can also be looked for inside a week.
+const tenthCell = (page: Page) =>
   page
-    .getByRole("grid")
     .getByRole("gridcell")
     .filter({ hasText: `${dayLabel(testMonth(), 10)}, ` });
 
@@ -2165,7 +2168,7 @@ async function weeksStayApart(page: Page) {
       `week ${i + 1} runs into the next`,
     ).toBeLessThanOrEqual(row.top + 1);
   });
-  const week = rows.filter({ has: theTenth(page) });
+  const week = rows.filter({ has: tenthCell(page) });
   expect(
     (await boxOf(theTenth(page))).bottom,
     "the day runs past its week",
@@ -2509,11 +2512,12 @@ test("Confirm with the page's text at 200% in a window shorter than a week Month
     // The server's clock can't be set from here, so this holds on any date.
     const today = chapterToday("America/Los_Angeles");
     const number = Number(today.slice(8));
-    const cell = page
-      .getByRole("grid")
+    // Without the grid in front, so that it can also be looked for in a week.
+    const day = page
       .getByRole("gridcell")
       .filter({ hasText: `${dayLabel(today.slice(0, 7), number)}, ` });
-    const week = page.getByRole("grid").getByRole("row").filter({ has: cell });
+    const cell = page.getByRole("grid").locator(day);
+    const week = page.getByRole("grid").getByRole("row").filter({ has: day });
     const load = async () => {
       await page.goto("/events?view=month");
       await ready(page);
