@@ -29,7 +29,12 @@
 //     createOnRequestError({ client, env }) -> (error, request, context) => Promise<void>
 //       reports through client.captureException(error, distinctId?, properties?)
 //       only when env.VERCEL_ENV === "production"; sends no body, headers,
-//       cookies, query string, or member identity.
+//       cookies, query string, or member identity. The one thing read from a
+//       cookie is the visit's session id, from PostHog's own browser cookie
+//       (ph_<NEXT_PUBLIC_POSTHOG_KEY>_posthog, URL-encoded JSON with
+//       "$sesid": [lastActivityMs, sessionId, startMs]), sent as
+//       properties.$session_id, which links the error to the recording. It's
+//       left out unless the id is a UUID used in the last 30 minutes.
 //     watchBackgroundFailures(client, emitter = process): reports
 //       "unhandledRejection" and "uncaughtException" through the client.
 //   instrumentation.ts exports register and onRequestError.
@@ -385,6 +390,86 @@ describe("Errors reach PostHog without personal data", () => {
     expect(typeof instrumentation.onRequestError).toBe("function");
     expect(typeof instrumentation.register).toBe("function");
   });
+});
+
+describe("A server error is linked to the visit's recording", () => {
+  const SESSION = "0192f3a4-5b6c-7d8e-9f10-112233445566";
+  const DISTINCT = "distinct-id-of-this-browser";
+  const MINUTE = 60_000;
+
+  function phCookie(
+    state: unknown = {
+      distinct_id: DISTINCT,
+      $sesid: [Date.now() - MINUTE, SESSION, Date.now() - 10 * MINUTE],
+    },
+    key = KEY,
+  ) {
+    return `ph_${key}_posthog=${encodeURIComponent(JSON.stringify(state))}`;
+  }
+  const used = (minutesAgo: number, id: unknown = SESSION) =>
+    phCookie({
+      distinct_id: DISTINCT,
+      $sesid: [
+        Date.now() - minutesAgo * MINUTE,
+        id,
+        Date.now() - (minutesAgo + 5) * MINUTE,
+      ],
+    });
+  const OTHERS = "better-auth.session_token=cookie-secret-456; theme=dark";
+
+  /** What the client is given for an error on a request with this cookie header. */
+  async function report(cookie: string | string[] | undefined) {
+    const { createOnRequestError } = await load("@root/server/errors.ts");
+    const client = { captureException: vi.fn() };
+    const error = new Error("Could not save the event");
+    await createOnRequestError({ client, env: LIVE })(
+      error,
+      { ...REQUEST, headers: cookie === undefined ? {} : { cookie } },
+      CONTEXT,
+    );
+    expect(client.captureException).toHaveBeenCalledTimes(1);
+    const [sent, ...rest] = client.captureException.mock.calls[0];
+    expect(sent).toBe(error);
+    const everything = JSON.stringify(rest);
+    for (const secret of [DISTINCT, "cookie-secret-456", "theme=dark", "ph_"])
+      expect(everything).not.toContain(secret);
+    const { properties } = rest.at(-1) as {
+      properties: Record<string, unknown>;
+    };
+    expect(properties.route).toBe(CONTEXT.routePath);
+    return properties;
+  }
+
+  it.each([
+    ["among other cookies", () => `${OTHERS}; ${phCookie()}; a=b`],
+    ["in a list of cookie headers", () => [OTHERS, phCookie()]],
+    ["last used 29 minutes ago", () => used(29)],
+  ])(
+    "Confirm a server error carries the visit's session id when PostHog's cookie is %s",
+    async (_, cookie) => {
+      expect((await report(cookie())).$session_id).toBe(SESSION);
+    },
+  );
+
+  it.each([
+    ["there are no cookies", () => undefined],
+    ["PostHog's cookie is missing", () => OTHERS],
+    [
+      "only another project has a PostHog cookie",
+      () => phCookie(undefined, "phc_anotherproject"),
+    ],
+    ["the cookie isn't JSON", () => `ph_${KEY}_posthog=%7Bnot-json`],
+    ["the cookie isn't URL-encoded right", () => `ph_${KEY}_posthog=%E0%A4%A`],
+    ["the cookie holds null", () => phCookie(null)],
+    ["the cookie has no session", () => phCookie({ distinct_id: DISTINCT })],
+    ["the session id isn't a UUID", () => used(1, "pat@example.org")],
+    ["the session was last used over 30 minutes ago", () => used(31)],
+  ])(
+    "Confirm a server error is still sent, without a session id, when %s",
+    async (_, cookie) => {
+      expect(await report(cookie())).not.toHaveProperty("$session_id");
+    },
+  );
 });
 
 describe("Content security policy", () => {
