@@ -143,31 +143,39 @@ window.DATA = (function () {
 
     events: [
       { id: 'e7', title: 'Library book sale setup', date: 'Tue, Mar 16', time: '3:00–5:00 PM', week: 'This week', credit: ['Service 2h'], signed: 8, cap: 10, lock: 'Mon, Mar 15 at 12:00 PM', locked: true, my: 'signed', org: 'pr', chair: 'jl', place: 'Love Library, Room 430', address: '5500 Campanile Dr, San Diego', cal: 'Service calendar' },
-      { id: 'e1', title: 'Beach cleanup at Mission Bay', date: 'Thu, Mar 18', time: '2:00–5:00 PM', week: 'This week', credit: ['Service 3h', 'Fellowship 1'], signed: 14, cap: 20, lock: 'Wed, Mar 17 at 5:00 PM', my: 'none', org: 'pr', chair: 'jl', place: 'De Anza Cove, Mission Bay', address: '3000 N Mission Bay Dr, San Diego', cal: 'Service calendar', clash: 'CS 210 lab, 4:00–5:50 PM', carpools: '3 carpools · 9 seats free', ciAt: '1:58 PM',
+      { id: 'e1', title: 'Beach cleanup at Mission Bay', date: 'Thu, Mar 18', time: '2:00–5:00 PM', week: 'This week', credit: ['Service 3h', 'Fellowship 1'], signed: 14, cap: 20, lock: 'Wed, Mar 17 at 5:00 PM', my: 'none', org: 'pr', chair: 'jl', place: 'De Anza Cove, Mission Bay', address: '3000 N Mission Bay Dr, San Diego', cal: 'Service calendar', clash: 'CS 210 lab, 4:00–5:50 PM', carpools: '3 carpools · 9 seats free', drive: 'Service 1h', ciAt: '1:58 PM',
         about: 'We’ll pick up litter along the shore with the Mission Bay conservancy. Gloves, bags and grabbers are provided. Wear closed-toe shoes and bring water and sunscreen.',
         aboutLinks: [{ url: 'https://missionbayconservancy.org/volunteer' }, 'Sign the waiver before you come:', { url: 'https://drive.google.com/file/d/waiver/view' }] }, // link preview cards (Components › Link preview card)
-      { id: 'e3', title: 'Trivia night', date: 'Fri, Mar 19', time: '7:00–8:30 PM', week: 'This week', credit: ['Fellowship 1'], signed: 11, cap: 12, lock: 'Fri, Mar 19 at 12:00 PM', my: 'held', heldUntil: '10:00 AM Thu, Mar 18', org: 'hp', chair: 'gl', place: 'Aztec Student Union, Room 220', address: '6075 Aztec Walk, San Diego', cal: 'Fellowship calendar' },
-      { id: 'e2', title: 'Food bank sorting shift', date: 'Sat, Mar 20', time: '9:00 AM–12:00 PM', week: 'This week', credit: ['Service 3h'], signed: 20, cap: 20, waiting: 3, heldUntil: '10:00 AM Thu, Mar 18', lock: 'Thu, Mar 18 at 5:00 PM', my: 'none', org: 'pr', chair: 'nw', place: 'San Diego Food Bank', address: '9850 Distribution Ave, San Diego', cal: 'Service calendar' },
-      { id: 'e4', title: 'Chapter meeting', date: 'Sun, Mar 21', time: '6:00–7:30 PM', week: 'This week', credit: ['Chapter meetings 1'], signed: 41, cap: 80, lock: 'Sun, Mar 21 at 12:00 PM', my: 'signed', org: 'df', chair: 'ak', place: 'Aztec Student Union, Room 220', address: '6075 Aztec Walk, San Diego', cal: 'Chapter meetings calendar' },
-      { id: 'e5', title: 'Leadership workshop', date: 'Wed, Mar 24', time: '7:00–8:30 PM', week: 'Next week', credit: ['Leadership 1'], signed: 15, cap: 15, waiting: 5, lock: 'Tue, Mar 23 at 5:00 PM', my: 'waiting', line: '4th', org: 'am', chair: 'mb', place: 'Arts and Letters, Room 101', address: '5500 Campanile Dr, San Diego', cal: 'Leadership calendar' },
-      { id: 'e6', title: 'Trail restoration at Mission Trails', date: 'Sat, Mar 27', time: '8:00 AM–12:00 PM', week: 'Next week', credit: ['Service 4h'], signed: 9, cap: 16, lock: 'Thu, Mar 25 at 5:00 PM', my: 'none', org: 'pr', chair: 'sg', place: 'Mission Trails Regional Park', address: '1 Father Junipero Serra Trail, San Diego', cal: 'Service calendar',
+      { id: 'e3', title: 'Trivia night', date: 'Fri, Mar 19', time: '7:00–8:30 PM', week: 'This week', credit: ['Fellowship 1'], signed: 11, cap: 12, lock: 'Fri, Mar 19 at 12:00 PM', my: 'held', heldUntil: '6:15 PM Mon, Mar 15', org: 'hp', chair: 'gl', place: 'Aztec Student Union, Room 220', address: '6075 Aztec Walk, San Diego', cal: 'Fellowship calendar', about: 'Teams of four, made at the door. Six rounds, with snacks after the third.' },
+      { id: 'e2', title: 'Food bank sorting shift', date: 'Sat, Mar 20', time: '9:00 AM–12:00 PM', week: 'This week', credit: ['Service 3h'], signed: 20, cap: 20, waiting: 3, heldUntil: '6:15 PM Mon, Mar 15', lock: 'Thu, Mar 18 at 5:00 PM', my: 'none', org: 'pr', chair: 'nw', place: 'San Diego Food Bank', address: '9850 Distribution Ave, San Diego', cal: 'Service calendar' },
+      { id: 'e4', title: 'Chapter meeting', date: 'Sun, Mar 21', time: '6:00–7:30 PM', week: 'This week', credit: ['Chapter meetings 1'], signed: 41, cap: 80, lock: 'Sun, Mar 21 at 12:00 PM', my: 'signed', org: 'df', chair: 'ak', place: 'Aztec Student Union, Room 220', address: '6075 Aztec Walk, San Diego', cal: 'Chapter meetings calendar', ciAt: '5:52 PM', about: 'Committee reports, then the vote on the spring retreat budget.' },
+      { id: 'e5', title: 'Leadership workshop', date: 'Wed, Mar 24', time: '7:00–8:30 PM', week: 'Next week', credit: ['Leadership 1'], signed: 15, cap: 15, waiting: 5, lock: 'Tue, Mar 23 at 5:00 PM', my: 'waiting', line: '4th', org: 'am', chair: 'mb', place: 'Arts and Letters, Room 101', address: '5500 Campanile Dr, San Diego', cal: 'Leadership calendar', about: 'How to run a meeting that ends on time: agendas, votes and who does what next.' },
+      { id: 'e6', title: 'Trail restoration at Mission Trails', date: 'Sat, Mar 27', time: '8:00 AM–12:00 PM', week: 'Next week', credit: ['Service 4h'], signed: 9, cap: 16, lock: 'Thu, Mar 25 at 5:00 PM', my: 'none', org: 'pr', chair: 'sg', place: 'Mission Trails Regional Park', address: '1 Father Junipero Serra Trail, San Diego', cal: 'Service calendar', about: 'Clear and rebuild the Oak Canyon trail with the park’s rangers. Tools are provided; bring water and a hat.',
         linked: { part: 1, of: 3, parts: [['Trail restoration at Mission Trails', 'Sat, Mar 27'], ['Trail restoration, part 2', 'Sat, Apr 10'], ['Trail restoration, part 3', 'Sat, Apr 24']] } },
       { id: 'e8', title: 'Canyon cleanup', date: 'Sat, Apr 3', time: '9:00 AM–12:00 PM', week: 'April', credit: ['Service 3h'], signed: 4, cap: 20, lock: 'Thu, Apr 1 at 5:00 PM', my: 'none', org: 'pr', chair: 'en', place: 'Tecolote Canyon', address: '5180 Tecolote Rd, San Diego', cal: 'Service calendar' }
     ],
     past: [
-      { id: 'p1', title: 'Blood drive volunteers', date: 'Sat, Mar 13', time: '9:00 AM–1:00 PM', credit: ['Service 3h', 'Fellowship 1'], signed: 8, cap: 10, state: 'to-close', org: 'pr', chair: 'ak' },
-      { id: 'p2', title: 'Coffee social', date: 'Wed, Mar 10', time: '10:00–11:00 AM', credit: ['Fellowship 1'], signed: 12, cap: 20, state: 'closed', approved: 11, org: 'hp', chair: 'gl' },
-      { id: 'p3', title: 'Park cleanup at Balboa', date: 'Sat, Mar 6', time: '9:00 AM–12:00 PM', credit: ['Service 3h'], signed: 15, cap: 15, state: 'closed', org: 'pr', chair: 'jl' }
+      { id: 'p1', title: 'Blood drive volunteers', date: 'Sat, Mar 13', time: '9:00 AM–1:00 PM', credit: ['Service 3h', 'Fellowship 1'], signed: 9, cap: 10, state: 'to-close', org: 'pr', chair: 'ak', mine: true, place: 'Aztec Student Union', address: '6075 Aztec Walk, San Diego', cal: 'Service calendar', about: 'Check donors in, hand out snacks and keep the line moving for the San Diego Blood Bank.' },
+      { id: 'p2', title: 'Coffee social', date: 'Wed, Mar 10', time: '10:00–11:00 AM', credit: ['Fellowship 1'], signed: 12, cap: 20, state: 'closed', approved: 11, org: 'hp', chair: 'gl', place: 'Starbucks, Aztec Walk', address: '5140 College Ave, San Diego', cal: 'Socials calendar' },
+      { id: 'p3', title: 'Park cleanup at Balboa', date: 'Sat, Mar 6', time: '9:00 AM–12:00 PM', credit: ['Service 3h'], signed: 15, cap: 15, state: 'closed', org: 'pr', chair: 'jl', place: 'Balboa Park', address: '1549 El Prado, San Diego', cal: 'Service calendar' }
+    ],
+    // On the calendar only: Home's lists leave these out, and their own pages open from the calendar.
+    calOnly: [
+      { id: 'c1', title: 'Exec board meeting', date: 'Thu, Mar 18', time: '8:00–9:00 PM', credit: [], signed: 9, cap: 12, lock: 'Thu, Mar 18 at 12:00 PM', my: 'none', org: 'df', chair: 'ak', place: 'Aztec Student Union, Room 210', address: '6075 Aztec Walk, San Diego', cal: 'Exec board calendar' },
+      { id: 'c2', title: 'Bowling social', date: 'Thu, Mar 25', time: '8:00–10:00 PM', credit: [], signed: 0, cap: 24, lock: 'Thu, Mar 25 at 12:00 PM', my: 'none', cancelled: true, org: 'hp', chair: 'gl', place: 'Kearny Mesa Bowl', address: '7585 Clairemont Mesa Blvd, San Diego', cal: 'Socials calendar' },
+      { id: 'c3', title: 'Potential New Member study hall', date: 'Wed, Mar 17', time: '6:00–7:00 PM', credit: [], signed: 6, cap: 20, lock: 'Wed, Mar 17 at 12:00 PM', my: 'none', org: 'am', chair: 'nw', place: 'Love Library, 2nd floor', address: '5500 Campanile Dr, San Diego', cal: 'Potential New Member program calendar' },
+      { id: 'c4', title: 'Meeting minutes workshop', date: 'Tue, Mar 30', time: '6:00–7:00 PM', credit: ['Chapter meetings 1'], signed: 12, cap: 30, lock: 'Mon, Mar 29 at 5:00 PM', my: 'none', org: 'df', chair: 'nw', place: 'Aztec Student Union, Room 210', address: '6075 Aztec Walk, San Diego', cal: 'Chapter meetings calendar' }
     ],
     attendance: [
       { id: 'nw', what: 'Checked in 9:02 AM', d: 'ok' },
       { id: 'gl', what: 'Checked in 9:05 AM', d: 'ok' },
-      { id: 'sg', what: 'Signed up, didn’t check in', d: null },
+      { id: 'sg', what: 'Checked in 8:58 AM', d: null },
       { id: 'en', what: 'Sent attendance: “Came at 10”', d: null },
       { id: 'mb', what: 'Checked in 9:15 AM', d: 'ok', changed: 'Service 2h' },
       { id: 'hp', what: 'Signed up, didn’t check in', d: 'ex' },
-      { id: 'lp', what: 'Checked in 9:00 AM', d: null },
-      { id: 'zm', what: 'Checked in 11:48 AM', d: 'no' }
+      { id: 'lp', what: 'Sent a photo 9:00 AM', photo: true, d: null },
+      { id: 'zm', what: 'Checked in 11:48 AM', d: 'no' },
+      { id: 'ak', what: 'Signed up, didn’t check in', d: null }
     ],
 
     announcements: [
@@ -182,7 +190,7 @@ window.DATA = (function () {
       // Newest first, today being Mon, Mar 15 (DESIGN.md › Bell and notifications; wording from Notification wording).
       // go: what the row opens; action: 'spot' (Accept spot, Decline) or 'task' (Mark as done, for a task the member ticks off); task: its id.
       { id: 'n-behind', icon: 'circle-alert', html: 'You’re behind on <b>Chapter meetings</b>: 2 of the 3 needed by now.', when: '20m ago', day: 'Today', unread: true, go: 'home' },
-      { id: 'n-spot', icon: 'clock', html: 'A spot opened for you at <b>Trivia night</b>. Accept it by 10:00 AM Thu, Mar 18.', when: '1h ago', day: 'Today', unread: true, go: 'event:e3', action: 'spot', event: 'e3' },
+      { id: 'n-spot', icon: 'clock', html: 'A spot opened for you at <b>Trivia night</b>. Accept it by 6:15 PM Mon, Mar 15.', when: '1h ago', day: 'Today', unread: true, go: 'event:e3', action: 'spot', event: 'e3' },
       // prio: an announcement's priority, which styles its row (Kingsley, 2026-12-08): urgent (danger), important (attention), standard (none).
       { id: 'n-ann', icon: 'megaphone', html: '<b>Diego Flores</b> posted an urgent announcement: Sunday’s chapter meeting moves to Room 220.', when: '2h ago', day: 'Today', unread: true, go: 'announcements', prio: 'urgent' },
       { id: 'n-task', icon: 'list-checks', html: 'New task: <b>Read the chapter bylaws</b>, due Fri, Apr 2.', when: '5h ago', day: 'Today', unread: true, go: 'task', action: 'task', task: 't-bylaws' },
@@ -274,16 +282,17 @@ window.DATA = (function () {
       { d: 13, s: 9, e: 13, k: 's', t: 'Blood drive volunteers', id: 'p1', cal: 'Service', place: 'Student union' },
       { d: 14, s: 18, e: 19.5, k: 's', t: 'Chapter meeting', id: 'e4', cal: 'Chapter meetings', place: 'Student union, Room 220' },
       { d: 16, s: 15, e: 17, k: 's', t: 'Library book sale setup', id: 'e7', cal: 'Service', place: 'Love Library, Room 430' },
-      { d: 17, s: 18, e: 19, k: 'c', t: 'Potential New Member study hall', id: 'e8', cal: 'Potential New Member program', place: 'Love Library, 2nd floor' },
+      { d: 17, s: 18, e: 19, k: 'c', t: 'Potential New Member study hall', id: 'c3', cal: 'Potential New Member program', place: 'Love Library, 2nd floor' },
       { d: 18, s: 14, e: 17, k: 'c', t: 'Beach cleanup at Mission Bay', id: 'e1', cal: 'Service', place: 'De Anza Cove, Mission Bay', clash: true },
-      { d: 18, s: 20, e: 21, k: 'c', t: 'Exec board meeting', id: 'e4', cal: 'Exec board', place: 'Student union, Room 210' },
+      { d: 18, s: 20, e: 21, k: 'c', t: 'Exec board meeting', id: 'c1', cal: 'Exec board', place: 'Student union, Room 210' },
       { d: 19, s: 19, e: 20.5, k: 's', t: 'Trivia night', id: 'e3', cal: 'Fellowship', place: 'Student union, Room 220', held: true },
       { d: 20, s: 9, e: 12, k: 'c', t: 'Food bank sorting shift', id: 'e2', cal: 'Service', place: 'San Diego Food Bank', full: true },
       { d: 21, s: 18, e: 19.5, k: 's', t: 'Chapter meeting', id: 'e4', cal: 'Chapter meetings', place: 'Student union, Room 220' },
       { d: 24, s: 19, e: 20.5, k: 'c', t: 'Leadership workshop', id: 'e5', cal: 'Leadership', place: 'Arts and Letters, Room 101', waiting: true },
-      { d: 25, s: 20, e: 22, k: 'c', t: 'Bowling social', id: 'e3', cal: 'Socials', place: 'Kearny Mesa Bowl', cancelled: true },
+      { d: 25, s: 20, e: 22, k: 'c', t: 'Bowling social', id: 'c2', cal: 'Socials', place: 'Kearny Mesa Bowl', cancelled: true },
       { d: 27, s: 8, e: 12, k: 'c', t: 'Trail restoration at Mission Trails', id: 'e6', cal: 'Service', place: 'Mission Trails Regional Park' },
       { d: 28, s: 18, e: 19.5, k: 's', t: 'Chapter meeting', id: 'e4', cal: 'Chapter meetings', place: 'Student union, Room 220' },
+      { d: 30, s: 18, e: 19, k: 'c', t: 'Meeting minutes workshop', id: 'c4', cal: 'Chapter meetings', place: 'Student union, Room 210' },
       { d: 34, s: 9, e: 12, k: 'c', t: 'Canyon cleanup', id: 'e8', cal: 'Service', place: 'Tecolote Canyon' }
     ],
     googleEvents: [
@@ -293,7 +302,7 @@ window.DATA = (function () {
       { days: [13, 27], s: 13, e: 17, t: 'Work shift', cal: 'Personal' },
       { days: [31], allDay: true, t: 'César Chávez Day', cal: 'Holidays in United States' },
       // A copy of a chapter event the member saved to Google themselves. HQ hides it and marks the chapter event instead.
-      { days: [17], s: 18, e: 19, t: 'Potential New Member study hall', cal: 'Personal', copyOf: 'e8' }
+      { days: [17], s: 18, e: 19, t: 'Potential New Member study hall', cal: 'Personal', copyOf: 'c3' }
     ],
 
     // 2026-12-08: announcement channels (refined the same day). More announcements, shown in date order among the ones above
@@ -302,7 +311,7 @@ window.DATA = (function () {
     annMore: [
       { key: 'exec', who: 'pr', when: '5h ago', aud: 'Executive board', exec: true, banner: 'warning', after: 0, text: 'Tonight’s exec meeting moves to 8:00 PM, on Zoom. The link is in the exec chat.' },
       { key: 'pop2', who: 'pr', when: '7h ago', aud: 'Everyone', important: true, popup: 'Only pay dues on What I owe', after: 0, text: 'The chapter’s bank card was reported lost. Don’t pay anyone who asks for dues outside HQ: dues are only paid on What I owe.' },
-      { key: 'notice', who: 'am', when: 'Sun, Mar 14, 8:45 PM', aud: 'PNMs, Actives, Associates and 3 more', banner: 'notice', after: 1, text: 'Leadership workshop sign-ups close Thursday. Six spots left.' },
+      { key: 'notice', who: 'am', when: 'Sun, Mar 14, 8:45 PM', aud: 'PNMs, Actives, Associates and 3 more', banner: 'notice', after: 1, text: 'Leadership workshop sign-ups lock Tue, Mar 23. It’s full, so join the waiting list if you want in.' },
       { key: 'pop1', who: 'df', when: 'Sun, Mar 14, 8:30 PM', aud: 'Everyone', popup: 'License and insurance by Fri, Mar 19', after: 1, text: 'Everyone driving to a service event needs their license and insurance on file by Fri, Mar 19. Add them on your profile, or you can’t drive in a carpool after that.', img: { h: 180, alt: 'A driver’s license and an insurance card on a table' } }
     ],
     // Scheduled announcements (the Scheduled tab, for people with Post announcements).

@@ -84,9 +84,9 @@
   var CREDIT = [
     { id: 'jl', amt: '2h', part: 'Community', from: 'Added by Priya Raman', date: 'Mar 15', note: 'Tutoring at Hoover High, Mar 12', hand: true },
     { id: 'en', amt: '3h', part: 'Community', from: 'Added by Priya Raman', date: 'Mar 14', note: 'Habitat for Humanity build, Mar 13', hand: true, over: '1h counts · over the 5h cap' },
-    { id: 'ak', amt: '3h', part: 'Campus', from: 'Blood drive volunteers', date: 'Mar 13' },
-    { id: 'gl', amt: '3h', part: 'Campus', from: 'Blood drive volunteers', date: 'Mar 13' },
     { id: 'mc', amt: '1h 30m', part: 'Campus', from: 'Added by Priya Raman', date: 'Mar 10', note: 'Shelving at Love Library, Mar 9', hand: true },
+    { id: 'ak', amt: '3h', part: 'Community', from: 'Park cleanup at Balboa', date: 'Mar 6' },
+    { id: 'gl', amt: '3h', part: 'Community', from: 'Park cleanup at Balboa', date: 'Mar 6' },
     { id: 'sg', amt: '4h', part: 'Community', from: 'Park cleanup at Balboa', date: 'Mar 6' }
   ];
   var BOARD = [['hp', 1, '16h 30m'], ['pr', 2, '15h'], ['df', 2, '15h'], ['mc', 4, '12h'], ['ak', 5, '9h 30m'], ['gl', 6, '6h'], ['sg', 7, '5h'], ['lp', 7, '5h'], ['jl', 9, '4h 30m'], ['en', 10, '3h 30m'], ['rc', 11, '2h 45m'], ['nw', 12, '2h'], ['kt', 13, '1h 30m'], ['ed', 14, '0h'], ['lr', 14, '0h'], ['zm', 14, '0h']];

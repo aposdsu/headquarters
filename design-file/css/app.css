@@ -684,6 +684,9 @@
 .app-ui.sz-phone .cal-wd > span { text-align: center; padding: 0; }
 .app-ui .cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .app-ui .cal-week + .cal-week { border-top: 1px solid var(--border-muted); }
+/* A desktop day under 120px wide (a 1280px window with the sign-ups column) leaves out the time, as tablets do, so a title keeps 10 letters */
+.app-ui.sz-desktop .cal-month .cal-day { container-type: inline-size; }
+@container (max-width: 119px) { .app-ui.sz-desktop .cal-month .cal-line .tm { display: none; } }
 .app-ui .cal-day { min-height: 120px; padding: 4px; min-width: 0; border-left: 1px solid var(--border-muted); display: flex; flex-direction: column; gap: 2px; }
 .app-ui .cal-day:first-child { border-left: 0; }
 .app-ui .cal-day.tap { cursor: pointer; } /* Calendar month grid › Tablets: the cell is the tap target */
@@ -784,13 +787,14 @@
 .app-ui .g-line .i { vertical-align: -3px; margin-right: 4px; }
 .app-ui .float-tip { position: absolute; z-index: 60; pointer-events: none; white-space: nowrap; }
 .app-ui .cal-blk .tm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-ui .cal-skb { position: absolute; left: 2px; right: 2px; border-radius: 6px; }
 .app-ui .cal-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--accent-emphasis); z-index: 2; pointer-events: none; }
 .app-ui .cal-now::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 9999px; background: var(--accent-emphasis); }
 /* list */
 .app-ui .cal-lrow { display: flex; gap: 12px; align-items: flex-start; padding: var(--row-py) 16px; border-top: 1px solid var(--border-muted); color: inherit; text-decoration: none; }
 .app-ui .box-h + .cal-lrow { border-top: 0; }
 .app-ui a.cal-lrow:hover { background: var(--control-hover); text-decoration: none; }
-.app-ui .cal-lrow .when { width: 72px; flex: none; font-size: var(--fs-small); line-height: var(--lh-item); color: var(--fg-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app-ui .cal-lrow .when { width: 120px; flex: none; font-size: var(--fs-small); line-height: var(--lh-item); color: var(--fg-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .app-ui .cal-lrow.g .row-title { color: var(--fg-muted); font-weight: 400; }
 /* popover and calendar list */
 .app-ui .cal-pop { width: 320px; padding: 16px; }
@@ -1668,6 +1672,11 @@
 .app-ui .ev-head.lines + .cal-note, .app-ui .ev-bar.lines + .cal-note { margin-top: 0; }
 .app-ui .ev-head.lines ~ .cal-view, .app-ui .ev-bar.lines ~ .cal-view { margin-top: 8px; }
 .app-ui .ev-flash { margin-top: 16px; }
+.app-ui.sz-phone .ev-page.fill .ev-flash { margin: 16px 16px 8px; }
+/* The period is never cut short: on tablets, when it doesn't fit, the view switch and Filter drop to a second line */
+.app-ui.sz-tablet .ev-bar-row { flex-wrap: wrap; }
+.app-ui.sz-tablet .ev-bar-l { flex: 1 0 auto; }
+.app-ui.sz-tablet .ev-bar-l .ev-period { overflow: visible; }
 .app-ui .ev-more { text-align: center; margin-top: 16px; }
 .app-ui .cal-daybox { margin-top: 16px; }
 .app-ui .ev-page.fill.v-month .cal-daybox { flex: 1; min-height: 0; overflow-y: auto; } /* phone Month: the grid stays put, the day box scrolls under it */
@@ -2151,6 +2160,7 @@
 /* APOonline features 2026-12-06 */
 /* Event form › People: "Up to [2] chairs." on one line under the checkbox, lined up with its label */
 .app-ui .inp.ev-num.w64 { width: 64px; }
+.app-ui .xc-limit .xc-line1 { flex: 1 0 100%; }
 .app-ui .xc-limit { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 0 24px; }
 /* The closing list: "Chair · +1h", "Drove · +1h" under a name */
 .app-ui .xc-line { display: block; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); font-weight: 400; }
@@ -2333,6 +2343,11 @@
 /* Event page: the action box says where the member stands (no floating label); the sticky bar starts with the same line */
 .app-ui .ev-act { border: 1px solid var(--border-default); border-radius: 6px; background: var(--canvas); padding: 16px; }
 .app-ui .ev-act-b { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.app-ui .ev-result { display: flex; align-items: center; gap: 8px; }
+.app-ui.sz-phone .ev-result { flex-direction: column; align-items: flex-start; gap: 4px; }
+.app-ui.sz-tablet .actionbar > .ev-result { margin-right: auto; }
+.app-ui .cl-photo { width: 40px; height: 40px; flex: none; padding: 0; border: 0; cursor: pointer; color: var(--fg-muted); }
+.app-ui .cl-what { display: inline-flex; align-items: center; gap: 8px; }
 .app-ui .ev-stat { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .app-ui .ev-stat-i { flex: none; display: inline-flex; margin-top: 4px; }
 .app-ui .ev-stat-i.success { color: var(--success-fg); } .app-ui .ev-stat-i.attention { color: var(--attention-fg); } .app-ui .ev-stat-i.muted { color: var(--fg-muted); } .app-ui .ev-stat-i.danger { color: var(--danger-fg); }
@@ -2429,7 +2444,7 @@
 /* Extra credit for chairs, the typed code and the reminder on the event form */
 .app-ui .evf-crrow > .sel-anchor.evf-ccchair { flex: none; width: 160px; }
 .app-ui .evf-ccrow { display: flex; flex-direction: column; gap: 8px; }
-.app-ui.sz-phone .evf-ccs { gap: 16px; }
+.app-ui.sz-phone .evf-crs:has(> .evf-ccrow) { gap: 16px; }
 .app-ui.sz-phone .evf-ccrow > .sel-anchor.evf-ccchair { width: 100%; }
 .app-ui .evf-ccgone, .app-ui .evf-ccnone { margin: 8px 0 0; }
 .app-ui .evf-code { margin-top: 16px; }

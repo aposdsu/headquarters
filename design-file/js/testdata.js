@@ -284,7 +284,7 @@ window.TD = (function () {
       ['x2', 16, 16, 18, 'Tutoring at Crawford High', 'waiting', { clash: 'CS 210 lab, 4:00–5:50 PM', line: '12th', credit: ['Service 2h'], waiting: 12, cal: 'Service', calFlags: { clash: true, waiting: true } }],
       ['x3', 17, 18, 20, 'Service fair: in person and online', 'none', { locs: [{ place: 'Aztec Student Union, Room 220', address: '6075 Aztec Walk, San Diego', note: 'Meet at the second-floor doors' }, { link: 'https://zoom.us/j/8812345678', kind: 'Zoom', note: 'For people joining online' }] }],
       ['x4', 18, 9, 12, 'Food bank sorting shift', 'none', { signed: 20, cap: 20, waiting: 12, calFlags: { full: true } }],
-      ['x5', 18, 19, 20.5, 'Trivia night', 'held', { heldUntil: '10:00 AM Thu, Mar 18', calFlags: { held: true } }],
+      ['x5', 18, 19, 20.5, 'Trivia night', 'held', { heldUntil: '6:15 PM Mon, Mar 15', calFlags: { held: true } }],
       ['x6', 19, 18, 19.5, 'Chapter meeting', 'signed', { credit: ['Chapter meetings 1'], signed: 100, cap: 120, cal: 'Chapter meetings' }],
       ['x7', 15, 8, 10, 'Coffee with alumni', 'checkedin', { ciAt: '8:02 AM', credit: ['Fellowship 1'], cal: 'Fellowship' }],
       ['x8', 20, 20, 22, 'Bowling social', 'none', { cancelled: true, credit: ['Fellowship 1'], cal: 'Socials', calFlags: { cancelled: true } }],
@@ -313,7 +313,7 @@ window.TD = (function () {
   define('edge', 'notifications', function () {
     var N = [
       { id: 'nx-del', kind: 'events', icon: 'trash-2', html: '<b>Beach cleanup at Mission Bay</b> on Thu, Mar 18 was deleted. You’re no longer signed up.', when: '10m ago', day: 'Today', unread: true, nolink: true },
-      { id: 'nx-spot', kind: 'events', icon: 'clock', html: 'A spot opened for you at <b>Trivia night</b>. Accept it by 10:00 AM Thu, Mar 18.', when: '1h ago', day: 'Today', unread: true, go: 'event:x5', action: 'spot', event: 'x5' },
+      { id: 'nx-spot', kind: 'events', icon: 'clock', html: 'A spot opened for you at <b>Trivia night</b>. Accept it by 6:15 PM Mon, Mar 15.', when: '1h ago', day: 'Today', unread: true, go: 'event:x5', action: 'spot', event: 'x5' },
       { id: 'nx-long', kind: 'ann', icon: 'megaphone', html: '<b>Priya Lakshmi Raman-Subramanian</b> posted an important announcement: Everyone driving to a service event this term needs their license, insurance and the signed carpool waiver on file by Friday.', when: '2h ago', day: 'Today', unread: true, go: 'announcements', prio: 'important', popup: true },
       { id: 'nx-title', kind: 'events', icon: 'circle-check', html: 'You’re signed up for <b>Mission Bay shoreline cleanup, native dune replanting, and a picnic with a bay conservancy</b> on Tue, Mar 16.', when: '3h ago', day: 'Today', unread: true, go: 'event:x1' },
       { id: 'nx-task', kind: 'tasks', icon: 'list-checks', html: 'New task: <b>Read the chapter bylaws</b>, due Fri, Apr 2.', when: '5h ago', day: 'Today', unread: true, go: 'tasks', action: 'task', task: 't-bylaws' },

@@ -65,7 +65,7 @@ window.SPEC = (function () {
   };
 
   C.box = function (ctx) {
-    var rows = U.row({ title: 'Beach cleanup at Mission Bay', meta: 'Thu, Mar 18 · 2:00–5:00 PM · 14 of 20 spots', link: true }) + U.row({ title: 'Trivia night', meta: 'Fri, Mar 19 · 7:00–8:30 PM · 11 of 12 spots', link: true, cls: 'is-hover' });
+    var rows = U.row({ title: 'Beach cleanup at Mission Bay', meta: 'Thu, Mar 18 · 2:00–5:00 PM · 6 spots left', link: true }) + U.row({ title: 'Trivia night', meta: 'Fri, Mar 19 · 7:00–8:30 PM · 1 spot left', link: true, cls: 'is-hover' });
     return grid([cell('Header with counter and aside; link rows (second row hovered)', U.box({ title: 'My upcoming events', counter: 2, aside: '<a href="#">See all</a>', body: rows }), 420),
       cell('Loading: header shows, rows are skeleton bars', U.box({ title: 'My tasks', body: U.skelRows(3) }), 420),
       cell('Empty', U.box({ title: 'My tasks', counter: 0, body: U.emptyRow('No tasks right now.') }), 420),
@@ -291,14 +291,15 @@ window.SPEC = (function () {
 
   C.actionbar = function (ctx) {
     var b = function (h) { return '<div class="actionbar" style="border:1px solid var(--border-default);border-radius:6px">' + h + '</div>'; };
+    var W = ctx.size === 'tablet' ? 624 : 360, icon = ctx.size !== 'tablet'; // desktops have no sticky bar, so their sheet shows the phone's
     return '<p class="spec-note">' + (ctx.size === 'tablet' ? 'Tablet: at the bottom of the content column; the label on the left, buttons at their natural width on the right, the primary last.' : 'Phone and tablet. Fixed above the tab bar; the page gets matching bottom padding.') + '</p>' + grid([
-      cell('Open', b(U.btn('Sign up', { v: 'primary', size: 'bar', cls: 'grow' }) + U.btn('Add a note', { size: 'bar' })), 360),
-      cell('Signing up', b(U.btn('Sign up', { v: 'primary', size: 'bar', cls: 'grow', loading: true, loadingText: 'Signing up…' }) + U.btn('Add a note', { size: 'bar', disabled: true })), 360),
-      cell(ctx.size === 'phone' ? 'Already signed up: Edit note is an icon button, so it fits 320px' : 'Already signed up', b(SCR.myStatus('circle-check', 'success', 'You’re signed up') + '<span class="grow"></span>' + (ctx.size === 'phone' ? U.btn('', { v: 'icon', icon: 'sticky-note', aria: 'Edit note', size: 'lg' }) : U.btn('Edit note', { size: 'bar' })) + U.btn('Cancel sign-up', { size: 'bar' })), 360),
-      cell('Full', b(U.btn('Join waiting list', { size: 'bar', cls: 'grow' })), 360),
-      cell('On the waiting list', b(SCR.myStatus('clock', 'attention', 'You’re 4th in line') + '<span class="grow"></span>' + U.btn('Leave waiting list', { size: 'bar' })), 360),
-      cell('A spot held for you', b(U.btn('Accept spot', { v: 'primary', size: 'bar', cls: 'grow' }) + U.btn('Decline', { size: 'bar' })), 360),
-      cell('After sign-ups lock', b(SCR.myStatus('lock', 'muted', 'Sign-ups are locked')), 360)]);
+      cell('Open', b(U.btn('Sign up', { v: 'primary', size: 'bar', cls: 'grow' }) + U.btn('Add a note', { size: 'bar' })), W),
+      cell('Signing up', b(U.btn('Sign up', { v: 'primary', size: 'bar', cls: 'grow', loading: true, loadingText: 'Signing up…' }) + U.btn('Add a note', { size: 'bar', disabled: true })), W),
+      cell(icon ? 'Already signed up: Edit note is an icon button, so it fits 320px' : 'Already signed up', b(SCR.myStatus('circle-check', 'success', 'You’re signed up') + '<span class="grow"></span>' + (icon ? U.btn('', { v: 'icon', icon: 'sticky-note', aria: 'Edit note', size: 'lg' }) : U.btn('Edit note', { size: 'bar' })) + U.btn('Cancel sign-up', { size: 'bar' })), W),
+      cell('Full', b(U.btn('Join waiting list', { size: 'bar', cls: 'grow' })), W),
+      cell('On the waiting list', b(SCR.myStatus('clock', 'attention', 'You’re 4th in line') + '<span class="grow"></span>' + U.btn('Leave waiting list', { size: 'bar' })), W),
+      cell('A spot held for you', b(U.btn('Accept spot', { v: 'primary', size: 'bar', cls: 'grow' }) + U.btn('Decline', { size: 'bar' })), W),
+      cell('After sign-ups lock', b(SCR.myStatus('lock', 'muted', 'Sign-ups are locked')), W)]);
   };
 
   C.empty = function (ctx) {

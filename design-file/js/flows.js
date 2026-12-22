@@ -144,7 +144,7 @@
           st('event', { id: 'e2' }, 'Full', null, 'Taps <b>Join waiting list</b>', 'Join waiting list', M),
           st('event', { id: 'e2', overlay: 'waitsheet', choose: true, ask: true }, 'Join the waiting list', '“Ask me first” chosen, so a spot that opens is held for them.', 'Taps <b>Join waiting list</b>', 'Join waiting list', { role: 'member', hitLast: true }),
           st('event', { id: 'e2', my: 'waiting' }, 'On the waiting list', '4th in line, so 4 are waiting now.', 'Moves up the line; a spot opens and they’re notified', null, M),
-          st('event', { id: 'e2', my: 'held' }, 'Spot held for them', 'The spot that opened. Held until 10:00 AM Thu, Mar 18, before sign-ups lock at 5:00 PM.', 'Taps <b>Accept spot</b>', 'Accept spot', M),
+          st('event', { id: 'e2', my: 'held' }, 'Spot held for them', 'The spot that opened. Held for 3 hours, until 6:15 PM Mon, Mar 15.', 'Taps <b>Accept spot</b>', 'Accept spot', M),
           st('event', { id: 'e2', my: 'signed', calPR: true, gcal: 'auto' }, 'Signed up', null, null, null, M)] },
         { label: 'Sign-ups have locked', from: 'ev', act: 'Opens it after the lock', steps: [st('event', { id: 'e1', my: 'locked' }, 'Sign-ups locked', 'After Wed, Mar 17 at 5:00 PM. No buttons.', null, null, M)] }
       ] },
@@ -181,7 +181,7 @@
           st('events', {}, 'Events', null, 'Taps <b>New event</b>', 'New event', { size: 'desktop' }),
           st('event-form', { title: 'Food bank shift' }, 'New event', 'Empty but for today, the next whole hour, everyone and the last calendar used. The title, a place, the credit.', 'Opens <b>Find a time</b>', 'Find a time', { size: 'desktop' }),
           st('event-heat', {}, 'Find a time', 'The heat map for who can sign up, the event’s time outlined. Dragging across it picks the time, and the time line above follows.', 'Taps <b>Create event</b>', 'Create event', { size: 'desktop', id: 'cf' }),
-          st('ev-org', { id: 'e2', fresh: { title: 'Food bank shift', date: 'Thu, Mar 25', time: '7:00–9:00 PM', lock: 'Wed, Mar 24 at 5:00 PM' }, files: 'none', guests: false, toast: T('Event created.') }, 'The event page', 'The organiser’s view, with Edit event, Share, Add guests and More actions. Nobody has signed up yet. Published to its Google calendar.', null, null, { size: 'desktop' })] },
+          st('ev-org', { id: 'e2', fresh: { title: 'Food bank shift', date: 'Thu, Mar 25', time: '7:00–9:00 PM', lock: 'Wed, Mar 24 at 5:00 PM' }, files: 'none', guests: false, toast: T('Event created.') }, 'The event page', 'The organiser’s view, with Edit event, Share and More actions. Nobody has signed up yet. Published to its Google calendar.', null, null, { size: 'desktop' })] },
         { label: 'Something’s missing', from: 'cf', act: 'Taps <b>Create event</b>', steps: [st('event-form', { errors: true }, 'Fix 2 problems', 'A flash lists them; each field says what to fix.', null, null, { size: 'desktop' })] },
         { label: 'Check-in window too short', from: 'cf', act: 'Sets check-in times', steps: [st('event-form', { checkErr: true }, 'At least 30 minutes', 'Check-in has to stay open for 30 minutes or more; the close time shows the error.', null, null, { size: 'desktop', scroll: 2200 })] }
       ] },
@@ -190,7 +190,7 @@
       lanes: [
         { label: 'From the closing queue', steps: [
           st('closing', {}, 'Closing queue', 'Events waiting to be closed.', 'Taps an event', 'Blood drive volunteers', { size: 'desktop' }),
-          st('close', {}, 'Attendance to decide', 'Checked in, sent attendance, or neither. 3 have no decision yet.', 'Decides the other 3, taps <b>Close event</b>', 'Close event', { size: 'desktop', id: 'cl' }),
+          st('close', {}, 'Attendance to decide', 'Checked in, sent attendance, or neither. 4 have no decision yet.', 'Decides the other 4, taps <b>Close event</b>', 'Close event', { size: 'desktop', id: 'cl' }),
           st('close', { overlay: 'confirm', decisions: ['ok', 'ok', 'no', 'ok', 'ok', 'ex', 'ok', 'no'] }, 'Close the event?', 'Everyone has a decision: 5 approved, 2 rejected, 1 excused. Says the credit it gives.', 'Taps <b>Close event</b>', 'Close event', { size: 'desktop', hitLast: true }),
           st('event', { id: 'p1', my: 'closed' }, 'Closed', 'The 5 approved members are notified of their credit.', null, null, { size: 'desktop', id: 'closed' })] },
         { label: 'A member who didn’t check in', steps: [

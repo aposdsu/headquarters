@@ -182,7 +182,7 @@
           st('ev-org', { overlay: 'guestmenu' }, 'A guest’s menu', 'Changing the answer saves at once: “Saved. Google Calendar was updated.”', 'Taps <b>Remove guest…</b>', 'Remove guest…', { scroll: GUEST_LIST }),
           st('ev-org', { overlay: 'removeguest' }, 'Remove Sam Rivera?', 'Google tells them they’re no longer invited.', 'Taps <b>Remove guest</b>', 'Remove guest')] },
         { label: 'On a laptop', steps: [
-          st('ev-org', { guests: false }, 'The organiser’s event page', 'Add guests sits in the right column.', 'Clicks <b>Add guests</b>', 'Add guests', DK),
+          st('ev-org', { guests: false, overlay: 'more' }, 'The organiser’s event page', 'More actions holds Add guests.', 'Clicks <b>Add guests</b>', 'Add guests', DK),
           st('ev-org', { guests: false, overlay: 'guests' }, 'Add guests', 'A 480px dialog.', null, null, DK)] }
       ] },
 

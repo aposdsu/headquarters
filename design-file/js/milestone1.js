@@ -80,7 +80,7 @@
     else if (s === 'error') box = U.flash('danger', 'Couldn’t load free time.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'sm' }) + '</div>' });
     else box = mapBox({ wk: st.wk == null || st.wk === '' ? 1 : +st.wk });
     var cov = s === 'map' ? coverage() : s === 'loading' ? '<p class="hm-cover"><span class="skel" style="width:240px;display:inline-block"></span></p>' : '';
-    var note = s === 'map' ? '<p class="t-small muted" style="margin-top:8px">Shows 7:00 AM to 11:00 PM. HQ looks 8 weeks ahead.</p>' : '';
+    var note = s === 'map' ? '<p class="t-small muted" style="margin-top:8px">Shows 7:00 AM to 11:00 PM. HQ looks 8 weeks ahead.</p><div style="margin-top:16px">' + U.btn('New event', { icon: 'plus', size: d ? 'md' : 'lg', full: isP(ctx), act: 'ev:new' }) + '</div>' : '';
     // Phones: the coverage line moves under the map, so the map starts in the first view.
     // The picker sheet the phone's Who button opens (Components › Picker): the search at the top, what's chosen under it, Done.
     var whoSheet = st.overlay === 'who' ? SCR.sheet(ctx, { title: null, cls: 'tall', body: U.input({ icon: 'search', ph: 'Search account types, groups and positions', state: 'focus' }) + (list.length ? chosenList(list) : ''), foot: '<span class="muted" style="align-self:center">' + list.length + ' chosen</span><span style="flex:1"></span>' + U.btn('Done', { v: 'primary', size: 'lg', act: 'close-overlay' }) }) : '';

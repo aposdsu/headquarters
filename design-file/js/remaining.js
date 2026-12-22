@@ -31,17 +31,17 @@
     if (mode === 'full') return { bare: true, body: '<div class="ci-full">' + U.btn('Close', { size: 'md', cls: 'ci-close', act: 'rs:checkin-screen:mode:live' }) + code + '</div>' };
     var times = ['1:58 PM', '1:55 PM', '1:51 PM', '1:47 PM', '1:44 PM', '1:40 PM'];
     var rows = people(6).map(function (m, i) {
-      if (i === 1 && !online) return U.row({ lead: U.av(m, 32), title: esc(U.name(m)), meta: 'Sent a photo', right: U.lbl('attention', 'To review') });
-      if (i === 0 && mode === 'closed') return U.row({ lead: U.av(m, 32), title: esc(U.name(m)), meta: 'By hand', right: '<span class="t-small muted tnum">5:12 PM</span>' });
+      if (i === 1 && !online) return U.row({ lead: U.av(m, 32), title: esc(U.name(m)), meta: 'Sent a photo · reviewed when the event closes', right: '<span class="t-small muted tnum">' + times[i] + '</span>' });
+      if (i === 0 && mode === 'closed') return U.row({ lead: U.av(m, 32), title: esc(U.name(m)), meta: 'By hand', right: '<span class="t-small muted tnum">3:41 PM</span>' });
       return U.row({ lead: U.av(m, 32), title: esc(U.name(m)), right: '<span class="t-small muted tnum">' + times[i] + '</span>' });
     }).join('');
     var byHand = U.btn('Check someone in', { icon: 'user-plus', size: bsz(ctx), act: 'rs:checkin-screen:overlay:manual' });
-    var codeBox = mode === 'closed' ? U.box({ body: U.empty({ icon: 'qr-code', title: 'Check-in has closed', text: 'It closed at 5:00 PM. You can still check people in by hand.', btn: '<div style="margin-top:16px">' + byHand + '</div>' }) }) : code;
+    var codeBox = mode === 'closed' ? U.box({ body: U.empty({ icon: 'qr-code', title: 'Check-in has closed', text: 'It closed at 3:30 PM. You can still check people in by hand.', btn: '<div style="margin-top:16px">' + byHand + '</div>' }) }) : code;
     var noCall = online && !typed && mode !== 'closed' ? U.flash('attention', 'Nobody can scan this over a call. Turn on the typed code in Edit event, or check people in by hand.', null, { extra: '<div style="margin-top:8px">' + U.btn('Edit event', { size: 'sm', act: 'ev:edit' }) + '</div>' }) + '<div style="height:16px"></div>' : '';
     var codeCol = noCall + codeBox + (mode === 'closed' ? '' : '<div class="btn-row" style="margin-top:12px">' + U.btn('Full screen', { icon: 'maximize', size: bsz(ctx), act: 'rs:checkin-screen:mode:full' }) + byHand + '</div>');
     var listBox = U.box({ title: 'Checked in', counter: 6, aside: '14 of 20 signed up', body: rows });
     // Desktop: two columns under the header, the code box at its own width and the checked-in list filling the rest.
-    var body = head(ctx, online ? ONLINE : EVENT, (mode === 'closed' ? 'Check-in closed at 5:00 PM' : 'Check-in closes at 5:00 PM')) +
+    var body = head(ctx, online ? ONLINE : EVENT, (mode === 'closed' ? 'Check-in closed at 3:30 PM' : 'Check-in closes at 3:30 PM')) +
       (isD(ctx) ? '<div class="ci-cols"><div>' + codeCol + '</div>' + listBox + '</div>' : codeCol + '<div style="margin-top:24px">' + listBox + '</div>');
     var overlay = '';
     if (st.overlay === 'manual') {
@@ -66,9 +66,9 @@
       body = '<p>Type the code from the organiser’s screen.</p><div style="margin-top:16px">' + field + '</div>';
       foot = isD(ctx) ? close('Cancel') + checkBtn() : checkBtn() + close('Cancel');
     } else {
-      body = '<p>Scan the code on the organiser’s phone with your camera.</p><div class="ci-scan">' + I('qr-code', 64) + '</div>' +
+      body = '<p>Scan the code on the organiser’s phone with your ' + (isD(ctx) ? 'phone’s ' : '') + 'camera.</p>' +
         (typed ? '<div class="set-div"></div><p class="t-item ci-typedh">Can’t scan it, or on the call?</p><p class="t-small muted" style="margin-bottom:8px">Type the code from the organiser’s screen.</p>' + field + '<div style="margin-top:12px">' + checkBtn(true) + '</div>' : '') +
-        '<div class="set-div"></div><p class="t-small muted" style="margin-bottom:8px">Can’t scan it?</p>' + U.btn('Send a photo instead', { icon: 'camera', full: true, size: 'lg', go: 'checkin-photo' });
+        '<div class="set-div"></div><p class="t-item ci-typedh">' + (typed ? 'No code to scan or type?' : 'Can’t scan it?') + '</p>' + U.btn('Send a photo instead', { icon: 'camera', full: true, size: 'lg', go: 'checkin-photo' });
     }
     return SCR.modal(ctx, { title: 'Check in', body: body, foot: foot, stack: true });
   }
@@ -97,7 +97,7 @@
       case 'failed': inner = result('circle-alert', 'bad', 'Couldn’t check you in', 'Try again. If it keeps failing, ask the organiser to check you in.', U.btn('Try again', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:checking' })); break;
       case 'early': inner = result('clock', 'muted', 'Check-in hasn’t opened', 'It opens at 1:30 PM. Scan the code again then.', back); break;
       case 'notsigned': inner = result('circle-alert', 'bad', 'You’re not signed up for this event', 'Ask the organiser to add you to the list.', back); break;
-      case 'closed': inner = result('clock', 'muted', 'Check-in has closed', 'It closed at 5:00 PM. Ask the organiser to check you in.', back); break;
+      case 'closed': inner = result('clock', 'muted', 'Check-in has closed', 'It closed at 3:30 PM. Ask the organiser to check you in.', back); break;
       case 'code': case 'codebad':
         inner = U.mark(48) + '<h1>Check in to ' + ONLINE + '</h1><p class="ci-line">Type the code from the organiser’s screen.</p><div class="ci-act">' +
           U.field({ label: 'Code', inp: { mono: true, value: s === 'codebad' ? 'K7Q2XA' : '', ph: '6 letters and numbers', state: s === 'codebad' ? 'error' : '' }, err: s === 'codebad' ? 'That code has expired. Type the one on the organiser’s screen now.' : null }) +

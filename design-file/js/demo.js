@@ -38,7 +38,7 @@ window.DEMO = (function () {
     var keep = { size: S.size, theme: S.theme, role: S.role, route: S.route, params: S.params, stack: S.stack, navMini: S.navMini };
     S = fresh(); for (var k in keep) S[k] = keep[k];
     S.my = {}; D.events.forEach(function (e) { S.my[e.id] = e.my; });
-    D.events.concat(D.past).forEach(function (e) { knowTarget('event:' + e.id); }); // the set's events and links can be opened by address
+    D.events.concat(D.past).forEach(function (e) { knowTarget('event:' + e.id); }); (D.calOnly || []).forEach(function (e) { knowTarget('event:' + e.id); }); // the set's events and links can be opened by address
     D.links.forEach(function (l, i) { knowTarget('link' + i); });
     S.unread = window.TD ? TD.get('unread', 3) : 3;
     if (D.unread != null) S.unread = D.unread;
@@ -78,6 +78,7 @@ window.DEMO = (function () {
     var e = D.events.filter(function (x) { return x.id === id; })[0];
     var p = D.past.filter(function (x) { return x.id === id; })[0];
     if (p) return id === 'p1' ? (S.closed ? 'closed' : 'to-close') : 'closed';
+    if (!e && (D.calOnly || []).some(function (x) { return x.id === id; })) return 'none';
     if (!e) return null; // not in this test data set: the event page says it doesn't exist
     var my = S.my[id];
     if (S.loading === id) return 'loading';
@@ -96,7 +97,7 @@ window.DEMO = (function () {
       case 'home': st = evMerge({ order: S.hc.order, hidden: S.hc.hidden, hcMenu: S.hc.menu, picked: S.hc.picked, overlay: ov === 'customize' ? 'customize' : null }, S.rs.home); break; // + My progress's sort (S.rs.home.psort, pmenu)
       case 'events': st = { view: S.cal.view, show: S.cal.show, early: S.cal.early, sumHidden: S.cal.sumHidden, date: S.cal.date, sel: S.cal.sel, hidden: S.cal.hidden, over: S.cal.over, pop: S.cal.pop, dayPop: S.cal.dayPop, overlay: ov === 'cals' || ov === 'color' || ov === 'calmine' || ov === 'calfits' ? ov : null, colorCal: S.cal.colorCal, gc: S.gc === 'none' ? false : true, gAuto: S.gcAuto, sug: S.cal.sug, gives: p.id || null }; break;
       case 'event': st = { id: p.id, my: eventMy(p.id), overlay: ov === 'waitsheet' || ov === 'linked' || ov === 'reopen' || ov === 'addcal' ? ov : ov && ov.indexOf('ev-') === 0 ? ov.slice(3) : null, ask: S.waitAsk, attended: false, calPR: true, gcal: S.gc === 'none' ? 'none' : S.gcAuto ? 'auto' : 'manual', gAdded: !!(S.gAdded && S.gAdded[p.id]) }; evMerge(st, S.rs['ev-' + p.id]);
-        var evd = D.events.filter(function (x) { return x.id === p.id; })[0]; if (evd && evd.cancelled) st.cancelled = true; // an event's own state (test data: Edge cases)
+        var evd = D.events.concat(D.calOnly || []).filter(function (x) { return x.id === p.id; })[0]; if (evd && evd.cancelled) st.cancelled = true; // an event's own state (test data: Edge cases)
         break;
       case 'gcal': st = { state: S.gc === 'none' ? 'none' : S.gcState, auto: S.gcAuto, overlay: ov === 'disconnect' ? 'disconnect' : null }; break;
       case 'settings': st = { tf: S.set.tf, push: S.set.push, gc: S.gc !== 'none', rec: S.set.rec, google: S.set.google, flash: S.set.flash }; break;
