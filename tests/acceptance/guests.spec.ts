@@ -33,11 +33,13 @@ import {
 // on the event's sign-up list. Server rules are in guests.test.ts; with every
 // switch off, guests.switches-off.spec.ts.
 //
+// Only an event's organiser and chairs get "Add guests" on its page.
+//
 // SHARED STATE: every test makes its own event, members and guests (the seeded
-// executive board member is only the person who can edit them), with names no
-// other test uses. Guests that a test only needs to see are inserted straight
-// into the event_guests table, so the list and menu tests don't depend on the
-// add action.
+// executive board member makes the events, and organises them unless a test
+// names someone else), with names no other test uses. Guests that a test only
+// needs to see are inserted straight into the event_guests table, so the list
+// and menu tests don't depend on the add action.
 //
 // What the tests expect that the design gives no exact accessible name for:
 // - on a phone "Add guests" is an item of the "More actions" menu; on a tablet
@@ -409,14 +411,14 @@ test("Confirm a member who can't edit the event sees its guests with a Guest lab
 const COULD_NOT_ADD = "Couldn't add the guests. Try again.";
 
 /**
- * A member who signs in with a password and can edit the event, on its Add
- * guests dialog with one guest listed by email, one by name only, and a third
- * name half typed.
+ * The event's organiser, who signs in with a password, on its Add guests
+ * dialog with one guest listed by email, one by name only, and a third name
+ * half typed.
  */
 async function listTwoGuests(context: BrowserContext, page: Page) {
   await ownSignInAddress(context);
-  const member = await makeSigningMember("edit-all-calendars");
-  const ev = await makeEvent();
+  const member = await makeSigningMember();
+  const ev = await makeEvent({ organiserId: member.id });
   const path = `/events/${ev.id}`;
   const email = `sam.${ev.t}@example.test`;
   const name = `Alex Chen ${ev.t}`;
