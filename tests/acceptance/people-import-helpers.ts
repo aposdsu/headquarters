@@ -186,6 +186,43 @@ export const expectSameDocument = (page: Page) =>
     "yes",
   );
 
+/** Waits until React has taken over an element, so that using it reaches the page. */
+export async function expectHydrated(target: Locator) {
+  await expect
+    .poll(
+      () =>
+        target.evaluate((el) =>
+          Object.keys(el).some((key) => key.startsWith("__reactProps$")),
+        ),
+      { message: "the page has hydrated the control" },
+    )
+    .toBe(true);
+}
+
+/**
+ * The first step with nothing chosen: its own address, a file field, no file
+ * that was chosen before, a submit button that can be pressed and no button
+ * that would save. Soft, so a test goes on to show what else is wrong.
+ */
+export async function expectEmptyFirstStep(
+  page: Page,
+  {
+    path,
+    steps,
+    submit,
+    oldFile,
+  }: { path: string; steps: number; submit: string; oldFile: string },
+) {
+  await expect.soft(page.getByText(`Step 1 of ${steps}`)).toBeVisible();
+  await expect.soft(page).toHaveURL(new RegExp(`${path}$`));
+  await expect.soft(page.getByLabel("Choose a file")).toHaveCount(1);
+  await expect.soft(main(page).getByText(oldFile)).toHaveCount(0);
+  await expect.soft(page.getByRole("button", { name: submit })).toBeEnabled();
+  await expect
+    .soft(page.getByRole("button", { name: /^(Import|Update) \d/ }))
+    .toHaveCount(0);
+}
+
 /**
  * A preview row, found by text it holds: the person's name, or their email.
  * A table row on tablet and desktop, a list item on phones.

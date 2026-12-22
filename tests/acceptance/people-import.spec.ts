@@ -20,6 +20,8 @@ import {
   columnSelect,
   csv,
   csvFile,
+  expectEmptyFirstStep,
+  expectHydrated,
   expectSameDocument,
   expectStep,
   holdPageFetches,
@@ -543,6 +545,153 @@ test("Confirm Back pressed on the preview while HQ is fetching the page again re
   await next(page, "Back");
   await expectStep(page, 1, "Choose a file");
   await expect(main(page).getByText(fileName)).toBeVisible();
+});
+
+test("Confirm Back after an import shows an empty first step, and a second file imported in the same visit emails its people too", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.slow();
+  const t = tag();
+  const officer = await makeInviter(`Importer${t}`);
+  const fileFor = (which: string) => {
+    const email = `${which}-${t}@example.test`;
+    const name = `${which}-${t}.csv`;
+    const text = csv([
+      ["Name", "Email"],
+      [`${which} Person${t}`, email],
+    ]);
+    return { name, email, file: csvFile(text, name) };
+  };
+  const first = fileFor("First");
+  const second = fileFor("Second");
+  const importChosen = async (file: ReturnType<typeof csvFile>) => {
+    await chooseFile(page, file);
+    await next(page, "Match columns");
+    await expectStep(page, 2, "Match columns");
+    await next(page, "Preview import");
+    await expectStep(page, 3, "Check the preview");
+    await next(page, "Import 1 person");
+    await expect(page.getByText("1 person imported")).toBeVisible();
+  };
+  const expectEmailed = async (email: string) => {
+    const [made] = await memberRow(email);
+    expect(made, `${email} was imported`).toBeTruthy();
+    expect(
+      await queuedKindsFor(made!.id),
+      `${email}'s invitation is queued to be emailed`,
+    ).toEqual(["invite-email-batch"]);
+  };
+
+  await signIn(context, officer.email);
+  await openImport(page);
+  await importChosen(first.file);
+  await expectEmailed(first.email);
+
+  const empty = {
+    path: IMPORT,
+    steps: 4,
+    submit: "Match columns",
+    oldFile: first.name,
+  };
+  await page.goBack();
+  await expectEmptyFirstStep(page, empty);
+  await shot(page, testInfo, "back-after-import");
+  await page.goBack();
+  await expectEmptyFirstStep(page, empty);
+
+  // A page still showing an old step has no file field; one more Back reaches
+  // it, so the check of the second file's emails still runs.
+  if ((await page.getByLabel("Choose a file").count()) === 0) {
+    await page.goBack();
+  }
+  await importChosen(second.file);
+  await expectEmailed(second.email);
+});
+
+test("Confirm Back or Forward to a later step of an import after a refresh shows the first step, ready for a file", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.slow();
+  const t = tag();
+  const officer = await makeInviter(`Returner${t}`);
+  const fileName = `people-${t}.csv`;
+  const file = csvFile(
+    csv([
+      ["Name", "Email"],
+      [`After Refresh${t}`, `refresh-${t}@example.test`],
+    ]),
+    fileName,
+  );
+  const empty = {
+    path: IMPORT,
+    steps: 4,
+    submit: "Match columns",
+    oldFile: fileName,
+  };
+  const refresh = async () => {
+    await page.reload();
+    await expectStep(page, 1, "Choose a file");
+    await expect(page).toHaveURL(new RegExp(`${IMPORT}$`));
+    await expectHydrated(page.getByRole("button", { name: "Match columns" }));
+  };
+  await signIn(context, officer.email);
+
+  // On the preview: refresh, then Back.
+  await openImport(page);
+  await toPreview(page, file);
+  await refresh();
+  await page.goBack();
+  await expectEmptyFirstStep(page, empty);
+  await shot(page, testInfo, "back-after-refresh");
+
+  // On the preview: Back, refresh, then Forward.
+  await openImport(page);
+  await toPreview(page, file);
+  await next(page, "Back");
+  await expectStep(page, 2, "Match columns");
+  await refresh();
+  await page.goForward();
+  await expectEmptyFirstStep(page, empty);
+});
+
+test("Confirm Forward to a preview that a changed column match has made out of date stays on the columns with the file and matches kept", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeInviter(`Returner${t}`);
+  await signIn(context, officer.email);
+  await openImport(page);
+  await toPreview(
+    page,
+    csvFile(
+      csv([
+        ["Name", "Email"],
+        [`Changed Match${t}`, `changed-${t}@example.test`],
+      ]),
+    ),
+  );
+  await next(page, "Back");
+  await expectStep(page, 2, "Match columns");
+  await matchColumn(page, "Email", "Don't import");
+
+  await page.goForward();
+  await expectStep(page, 2, "Match columns");
+  await expect(page).toHaveURL(new RegExp(`${IMPORT}#step-2$`));
+  await settledLabel(columnSelect(page, "Name")).toBe("Name");
+  await settledLabel(columnSelect(page, "Email")).toBe("Don't import");
+  await shot(page, testInfo, "forward-to-old-preview");
+
+  // The file is still held: it can be previewed again with the new match.
+  await next(page, "Preview import");
+  await expectStep(page, 3, "Check the preview");
+  await expect(
+    previewRow(page, `Changed Match${t}`).getByText("No email", {
+      exact: true,
+    }),
+  ).toBeVisible();
 });
 
 test("Confirm a file over 1,000 rows, a file that isn't a CSV and an empty file each show an error on the first step and don't move on", async ({
