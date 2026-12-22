@@ -57,7 +57,8 @@
     "shared-files-folders",
     "shared-files-list",
     "shared-files-manage",
-    "shared-files-preview"
+    "shared-files-preview",
+    "shared-files-upload"
   ],
   "app/(app)/(shell)/free-time": ["find-a-time", "free-time"],
   "app/(app)/(shell)/group-email": ["group-email", "loading-screens"],
@@ -255,6 +256,7 @@
   "app/(app)/system": [
     "feature-switches-page",
     "loading-screens",
+    "shared-files-upload",
     "stored-files",
     "system-admin-login",
     "system-page",
