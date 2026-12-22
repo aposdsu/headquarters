@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
-import { getWhatIOwe, unpaid } from "@/server/dues";
+import { getWhatIOwe, leftOn, unpaid } from "@/server/dues";
 import { isOn } from "@/server/features/check";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { getVenmoAccount, listUnpaidOrders } from "@/server/store";
@@ -107,7 +107,7 @@ async function Owed() {
               : `Added ${dayDate(c.addedOn)}`}
         </>
       ),
-      amountCents: c.amountCents - c.paidCents,
+      amountCents: leftOn(c),
       href: "/owe",
     })),
     ...others.map((r) => ({ ...r, href: r.href ?? "/owe" })),
