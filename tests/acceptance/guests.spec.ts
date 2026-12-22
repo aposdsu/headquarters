@@ -483,9 +483,10 @@ test("Confirm signing in again brings the listed guests and the half-typed name 
   await goToSignIn(page);
   await fillSignIn(page, typed.member);
   await expect(page).toHaveURL((url) => url.pathname === typed.path);
-  // The page's buttons are there before looking for the one that opens Add guests.
+  // Wait for the page's buttons: "Add guests" itself, or the menu that holds it.
   await expect(
-    control(page, isPhone(page) ? "More actions" : "Add guests")
+    control(page, "Add guests")
+      .or(control(page, "More actions"))
       .filter({ visible: true })
       .first(),
   ).toBeVisible();
