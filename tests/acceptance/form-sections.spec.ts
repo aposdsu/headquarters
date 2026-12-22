@@ -29,6 +29,7 @@ import {
   signOut,
   storedInBrowser,
 } from "./sign-out-helpers";
+import { asksBeforeLeaving, recordDialogs } from "./sign-out-helpers";
 
 // Sections and branching in task forms, screens: building them in the form editor
 // (/tasks/{id}/form) and filling the form in (/tasks/{id}/answer). The rules
@@ -725,3 +726,46 @@ for (const way of WAYS) {
     expect(await readSubmissions(task.id)).toEqual([]);
   });
 }
+
+test("Confirm a form with sections brings everything typed back on the section the member left, after Cancel, a reload or closing the tab, and leaving never asks", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t);
+  const answer = `/tasks/${task.id}/answer`;
+  await signIn(context, a.member.email);
+  await page.goto(answer);
+  const asked = recordDialogs(page);
+  const stillHere = (p: Page) =>
+    p.getByText(/^Your answers from \w{3}, \w{3} \d{1,2} are still here\.$/);
+
+  await page.getByLabel("Full name").fill("Alex Kim");
+  await click(page.getByRole("radio", { name: "No", exact: true }));
+  await click(next(page, "Tax forms"));
+  // Typed and left at once, on the second section.
+  await page.getByLabel("Tax ID").pressSequentially("123-45");
+  expect(await asksBeforeLeaving(page)).toBe(false);
+
+  const expectSecond = async (p: Page) => {
+    await expect(title(p, "Tax forms")).toBeVisible();
+    await expect(p.getByLabel("Tax ID")).toHaveValue("123-45");
+    await expect(stillHere(p)).toBeVisible();
+  };
+  await click(control(page, /^Cancel$/).first());
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  await page.goto(answer);
+  await expectSecond(page);
+  await page.reload();
+  await expectSecond(page);
+  await shot(page, testInfo, "section-answers-still-here");
+
+  await page.close();
+  const again = await context.newPage();
+  await again.goto(answer);
+  await expectSecond(again);
+  await click(back(again));
+  await expect(again.getByLabel("Full name")).toHaveValue("Alex Kim");
+  expect(asked, "the browser asked before leaving").toEqual([]);
+});

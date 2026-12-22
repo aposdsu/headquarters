@@ -19,6 +19,7 @@ import {
 } from "./task-forms-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
 import { onePagePdf } from "./test-files";
+import { LAST_TERM } from "./roster-helpers";
 
 // File upload questions, screens and the download route: building one in the
 // form editor with the setting for when files are deleted, uploading from the
@@ -407,7 +408,7 @@ test("Confirm a replacement that fails to upload shows as failed beside the file
   }
 });
 
-test("Confirm a file in a form's saved draft is still there to send after it's removed or replaced and the page is reloaded", async ({
+test("Confirm a form's kept draft has a file removed or replaced as the member left it after a reload, and sends that", async ({
   context,
   page,
 }, testInfo) => {
@@ -490,8 +491,8 @@ test("Confirm a file in a form's saved draft is still there to send after it's r
     await expect.poll(() => pending.size).toBe(0);
 
     await page.reload();
-    await expect(button(transcript, "Remove transcript.pdf")).toBeVisible();
-    await expect(button(resume, "Remove resume.pdf")).toBeVisible();
+    await expect(button(resume, "Remove newer.pdf")).toBeVisible();
+    await expect(button(transcript, "Remove transcript.pdf")).toHaveCount(0);
     await shot(page, testInfo, "draft files after a reload");
     await click(next);
     await click(page.getByRole("button", { name: "Send answers" }));
@@ -499,10 +500,10 @@ test("Confirm a file in a form's saved draft is still there to send after it's r
     const [one, two] = await readQuestions(task.id);
     await expect
       .poll(async () => (await readSubmissions(task.id))[0]?.answers)
-      .toMatchObject({
-        [one!.id]: { name: "transcript.pdf" },
-        [two!.id]: { name: "resume.pdf" },
-      });
+      .toMatchObject({ [two!.id]: { name: "newer.pdf" } });
+    expect((await readSubmissions(task.id))[0]!.answers).not.toHaveProperty(
+      one!.id,
+    );
   } finally {
     await tidyUploads(task.id);
   }
@@ -674,5 +675,81 @@ test("Confirm approving a task whose files go when it closes keeps the file open
     expect(upload!.deletedAt).toBeNull();
   } finally {
     await tidyUploads(s.task.id);
+  }
+});
+
+test("Confirm an uploaded file is still in the form after a reload before sending, and shows as not sent if the task closes first", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { task, question } = await answering(context, page);
+  try {
+    const pick = question
+      .getByRole("button", { name: /^choose (a )?file$/i })
+      .filter({ visible: true });
+    await choose(page, () => click(pick), "kept.pdf");
+    const remove = question.getByRole("button", {
+      name: "Remove kept.pdf",
+      exact: true,
+    });
+    await expect(remove).toBeVisible();
+    await page.reload();
+    await expect(remove).toBeVisible();
+    await expect(page.getByLabel("Full name")).toHaveValue("Fran");
+
+    await getDb().$client.query(
+      "update tasks set term_id = $2, due_on = '2026-03-01' where id = $1",
+      [task.id, LAST_TERM],
+    );
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+    await expect(
+      main(page).getByRole("heading", { name: "What you typed" }),
+    ).toBeVisible();
+    await expect(main(page).getByText("kept.pdf")).toBeVisible();
+    await expect(
+      main(page).getByText("Not sent", { exact: true }),
+    ).toBeVisible();
+    await shot(page, testInfo, "file not sent");
+  } finally {
+    await tidyUploads(task.id);
+  }
+});
+
+test("Confirm removing an answered file question asks with its count of answers and files, and reopening after approval deleted a file says it doesn't come back", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await sentTranscript("when-task-closes");
+  const kept = await sentTranscript();
+  try {
+    await signIn(context, s.officer.email);
+    await page.goto(`/tasks/${s.task.id}/form`);
+    await click(
+      page
+        .getByRole("link", { name: /2\. Transcript/ })
+        .or(page.getByRole("button", { name: /2\. Transcript/ }))
+        .first(),
+    );
+    await click(page.getByRole("button", { name: "More", exact: true }));
+    await click(page.getByRole("menuitem", { name: "Delete" }));
+    await click(page.getByRole("button", { name: "Save form" }));
+    const ask = page.getByRole("dialog").or(page.getByRole("alertdialog"));
+    await expect(ask).toContainText("Removed · 1 answer and 1 file");
+    await click(ask.getByRole("button", { name: "Cancel" }));
+
+    await context.clearCookies();
+    await signIn(context, kept.officer.email);
+    await page.goto(kept.submissionPath);
+    await click(page.getByRole("button", { name: "Approve", exact: true }));
+    await expect(answerRow(page, kept.name)).toContainText(DELETED);
+    await click(page.getByRole("button", { name: /^Reopen/ }));
+    await expect(ask).toContainText(
+      "The file they sent was deleted when it was approved, and it doesn't come back. If you need it again, send the answers back after you reopen them.",
+    );
+    await shot(page, testInfo, "reopen after a deleted file");
+  } finally {
+    await tidyUploads(s.task.id);
+    await tidyUploads(kept.task.id);
   }
 });

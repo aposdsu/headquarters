@@ -824,11 +824,14 @@ describe("Saying what changing a task to a form would untick", () => {
     };
     await tick(w.ana);
     await tick(w.ben);
-    const ticks = async (how?: "tick" | "form") => {
+    const ticks = async (
+      how?: "tick" | "form",
+      memberIds = fields.audience.memberIds,
+    ) => {
       const r = await w.actions.describeAudienceChange(w.db, w.who(w.maker), {
         id: taskId,
         termId: w.term.id,
-        audience: fields.audience,
+        audience: { memberIds },
         how,
       });
       expect(r.ok, messages(r)).toBe(true);
@@ -853,6 +856,8 @@ describe("Saying what changing a task to a form would untick", () => {
     expect(await t.ticks("form")).toBe(2);
     expect(await t.ticks("tick")).toBe(0);
     expect(await t.ticks()).toBe(0);
+    // Ben leaving in the same save loses his tick too.
+    expect(await t.ticks("form", [t.w.ana.id, t.w.cy.id])).toBe(2);
 
     expect(await t.w.completions(t.task)).toHaveLength(2);
     expect(await t.w.audits()).toBe(before);
