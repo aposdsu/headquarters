@@ -53,6 +53,14 @@ export async function submit(input: unknown) {
   return { ok: true as const, newer };
 }
 
+/** Links to a post's images, as it was last saved; none for one they can't edit. */
+export async function savedImages(postId: string) {
+  const access = await getRequestAccess();
+  const db = getDb();
+  if (!access || !(await isOn(db, "blog", access))) return {};
+  return (await getEditorPost(db, access, postId))?.images ?? {};
+}
+
 /** A draft's saved versions, the newest first; none for a post they can't read. */
 export async function versions(postId: string) {
   const access = await getRequestAccess();

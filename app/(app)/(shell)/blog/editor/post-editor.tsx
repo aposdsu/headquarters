@@ -28,12 +28,19 @@ import {
 import { chapterWhen, wall, whenLabel } from "@/lib/chapter-when";
 import { PHOTO_ACCEPT } from "@/lib/open-photo";
 import { prepareUpload } from "@/lib/prepare-upload";
-import { withImageLinks } from "@/lib/rich-text";
+import { richTextFileIds, withImageLinks } from "@/lib/rich-text";
 import { cn, saved, within15s } from "@/lib/utils";
 import type { EditorPost } from "@/server/blog/read";
 import { Page } from "../../../_shell/page-frame";
 import { actionBar } from "../../groups/parts";
-import { linkPreview, publish, removePost, restore, submit } from "../actions";
+import {
+  linkPreview,
+  publish,
+  removePost,
+  restore,
+  savedImages,
+  submit,
+} from "../actions";
 import { ConfirmDialog } from "../confirm-dialog";
 import { CoverThumb } from "../post-parts";
 import { clock, weekday } from "../when";
@@ -189,6 +196,8 @@ function Editor({ data, post, id }: Props & { id: string }) {
   });
   // The text area keeps its own copy, so a restored version opens a new one.
   const [bodyVersion, setBodyVersion] = useState(0);
+  /** Words this tab brought back, until their images have links. */
+  const [unlinked, setUnlinked] = useState<BlogFields | null>(null);
   const { takeBack } = autosave;
   useEffect(() => {
     const words = takeBack();
@@ -197,7 +206,38 @@ function Editor({ data, post, id }: Props & { id: string }) {
     if (!words?.fields) return;
     setFields(words.fields);
     setBodyVersion((n) => n + 1);
+    setUnlinked(words.fields);
   }, [takeBack]);
+  // The tab keeps only the ids of a taken-back post's images. The server gives
+  // their links once it has the words, so each save asks until all are here.
+  const { savedAt } = autosave.state;
+  const bodyId = at("body");
+  useEffect(() => {
+    if (!unlinked || !savedAt) return;
+    let gone = false;
+    void within15s(savedImages(id)).then(
+      (links) => {
+        if (gone) return;
+        setImages((all) => ({ ...all, ...links }));
+        // The text area keeps its own copy, with the cursor in it.
+        document
+          .getElementById(bodyId)
+          ?.querySelectorAll<HTMLImageElement>("img[data-file-id]")
+          .forEach((image) => {
+            const link = links[image.dataset.fileId!];
+            if (link) image.src = link;
+          });
+        const { coverFileId, sharingImageFileId, body } = unlinked;
+        const all = [coverFileId, sharingImageFileId, ...richTextFileIds(body)];
+        if (all.every((file) => !file || links[file])) setUnlinked(null);
+      },
+      // The next save asks again.
+      () => {},
+    );
+    return () => {
+      gone = true;
+    };
+  }, [unlinked, savedAt, id, bodyId]);
   const planned =
     !live && post?.publishAt && post.publishAt > data.nowIso
       ? chapterWhen(post.publishAt, timeZone)
