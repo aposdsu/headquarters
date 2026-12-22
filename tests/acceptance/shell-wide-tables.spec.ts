@@ -119,8 +119,9 @@ async function eventsInOneMonth(mark: string, count: number) {
 }
 
 /**
- * The pages with wide tables, at one width. `alwaysWide` are the ones with too
- * many columns even for a tablet; the rest must only scroll on a phone.
+ * The pages with wide tables, at one width. `scrolls` is true where the table
+ * has too many columns to fit: on every page on a phone, and on a tablet too on
+ * the ones with the most columns. The page itself is checked either way.
  */
 function wideTables(page: Page, size: Wide["size"]): Wide[] {
   const context = page.context();
