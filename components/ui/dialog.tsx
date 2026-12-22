@@ -20,12 +20,15 @@ export function DialogContent({
   children,
   className,
   hideX = false,
+  bodyClassName,
   onCloseAutoFocus: own,
   ...props
 }: Omit<ComponentProps<typeof DialogPrimitive.Content>, "title"> & {
   title: string;
   /** Leaves out the corner X, for a dialog whose one button is "Close". */
   hideX?: boolean;
+  /** For a body that ends in its own pinned buttons, say. */
+  bodyClassName?: string;
   description?: ReactNode;
   /** The buttons; null for a sheet the x closes. */
   footer: ReactNode;
@@ -70,7 +73,12 @@ export function DialogContent({
           )}
         </div>
         {children && (
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          <div
+            className={cn(
+              "min-h-0 flex-1 overflow-y-auto px-4 pb-4",
+              bodyClassName,
+            )}
+          >
             {children}
           </div>
         )}

@@ -164,6 +164,46 @@ export function formOf(items: Item[]) {
   };
 }
 
+export type PreviewOption = FormOption & { unfilled?: boolean };
+
+/**
+ * The boxes as members would see the form once saved: text trimmed and repeated
+ * options left out. An option not filled in yet is named by its place, and a
+ * question not saved yet goes by its box's key.
+ */
+export function previewOf(items: Item[]): {
+  sections: FormSection[];
+  questions: FormQuestion[];
+} {
+  const form = formOf(items);
+  const keys = questionsOf(items).map((q) => q.key);
+  return {
+    sections: form.sections.map((s) => ({
+      ...s,
+      title: s.title.trim(),
+      description: s.description.trim(),
+    })),
+    questions: form.questions.map((q, i) => ({
+      ...q,
+      id: keys[i]!,
+      label: q.label.trim(),
+      help: q.help.trim(),
+      options: [
+        ...new Map(
+          q.options
+            .map((o, at): PreviewOption => {
+              const label = o.label.trim();
+              return label
+                ? { ...o, label }
+                : { ...o, label: `Option ${at + 1}`, unfilled: true };
+            })
+            .map((o) => [o.label, o]),
+        ).values(),
+      ],
+    })),
+  };
+}
+
 /** Takes a section out: what went to it goes to the next section instead. */
 export function withoutSection(items: Item[], key: string): Item[] {
   const moved = (choice: string) => (choice === key ? NEXT : choice);

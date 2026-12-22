@@ -56,7 +56,8 @@ export function FileQuestion({
   sent: string | null;
   /** Whether the draft saved in this browser names the file: a reload lists it. */
   inDraft: (fileId: string) => boolean;
-  settings: UploadSettings;
+  /** Null shows the question without letting anything upload. */
+  settings: UploadSettings | null;
   error?: string;
   onChange: (file: HeldFile | null) => void;
   onBusy: (busy: boolean) => void;
@@ -118,7 +119,7 @@ export function FileQuestion({
   }
 
   async function upload(file?: File) {
-    if (!file) return;
+    if (!file || !settings) return;
     used.current = true;
     if (current.current) stop();
     const key = crypto.randomUUID();
@@ -203,7 +204,13 @@ export function FileQuestion({
     e.target.value = "";
     void upload(file);
   };
-  const describedBy = `${id}-hint${error ? ` ${id}-error` : ""}`;
+  const describedBy = [
+    `${id}-hint`,
+    !settings && `${id}-off`,
+    error && `${id}-error`,
+  ]
+    .filter(Boolean)
+    .join(" ");
   const pick = () => chooser.current?.click();
 
   return (
@@ -215,7 +222,7 @@ export function FileQuestion({
       aria-describedby={describedBy}
     >
       <p id={`${id}-label`} className="font-semibold">
-        {q.label}
+        {q.label || <span className="text-fg-muted">Untitled question</span>}
         {!q.required && (
           <span className="font-normal text-fg-muted"> (Optional)</span>
         )}
@@ -247,6 +254,7 @@ export function FileQuestion({
           <div className="flex gap-2 md:hidden">
             <Button
               className="flex-1"
+              disabled={!settings}
               aria-describedby={describedBy}
               onClick={() => camera.current?.click()}
             >
@@ -255,6 +263,7 @@ export function FileQuestion({
             </Button>
             <Button
               className="flex-1"
+              disabled={!settings}
               aria-describedby={describedBy}
               onClick={pick}
             >
@@ -265,7 +274,7 @@ export function FileQuestion({
           <div
             onDragOver={(e) => {
               e.preventDefault();
-              setOver(true);
+              setOver(settings !== null);
             }}
             onDragLeave={() => setOver(false)}
             onDrop={(e) => {
@@ -289,9 +298,10 @@ export function FileQuestion({
                   Drag a file here or{" "}
                   <button
                     type="button"
+                    disabled={!settings}
                     aria-describedby={describedBy}
                     onClick={pick}
-                    className="text-link"
+                    className="text-link disabled:text-fg-muted"
                   >
                     choose a file
                   </button>
@@ -367,6 +377,11 @@ export function FileQuestion({
             )}
           </FileRows>
         </div>
+      )}
+      {!settings && (
+        <p id={`${id}-off`} className={cn("mt-1 text-fg-muted", TYPE.small)}>
+          Uploading is off in the preview.
+        </p>
       )}
       {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
     </div>
