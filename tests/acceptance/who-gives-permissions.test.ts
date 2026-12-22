@@ -247,6 +247,34 @@ describe("Who else can change permissions", () => {
     expect(await graduate(w.admin, [sam])).toMatchObject({ ok: true });
   });
 
+  it("Confirm swapping a status, or adding a position, that changes permissions for someone who already can takes someone who can", async () => {
+    // Each way of having it can end without the other.
+    const [other] = await t.db
+      .insert(accountTypes)
+      .values({ name: "Warden", pluralName: "Wardens", sortOrder: 50 })
+      .returning();
+    await t.db.insert(grants).values([
+      { roleId: w.giving, termId: w.spring, accountTypeId: other!.id },
+      { roleId: w.giving, termId: w.spring, positionId: w.chair },
+    ]);
+    const sam = await withStatus("Sam", w.steward);
+    const hana = await holding("Hana");
+    const swap = (by: { memberId: string }) =>
+      setMemberStatus(t.db, by, { memberId: sam, accountTypeId: other!.id });
+    const second = (by: { memberId: string }) =>
+      setMemberPositions(t.db, by, {
+        memberId: hana,
+        positionIds: [w.head, w.chair],
+      });
+    const before = await decides();
+
+    expect(await swap(w.officer)).toEqual(refused);
+    expect(await second(w.officer)).toEqual(refused);
+    expect(await decides()).toEqual(before);
+    expect(await swap(w.admin)).toMatchObject({ ok: true });
+    expect(await second(w.admin)).toMatchObject({ ok: true });
+  });
+
   it("Confirm changes that leave who can change permissions as it was go through for someone who can't", async () => {
     const hana = await holding("Hana");
     const sam = await withStatus("Sam", w.steward);
