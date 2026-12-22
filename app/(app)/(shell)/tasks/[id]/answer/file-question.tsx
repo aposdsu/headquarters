@@ -43,7 +43,6 @@ export function FileQuestion({
   taskId,
   value,
   sent,
-  inDraft,
   settings,
   error,
   onChange,
@@ -54,8 +53,6 @@ export function FileQuestion({
   value: HeldFile | null;
   /** The file already in the answers sent, which only sending again deletes. */
   sent: string | null;
-  /** Whether the draft saved in this browser names the file: a reload lists it. */
-  inDraft: (fileId: string) => boolean;
   /** Null shows the question without letting anything upload. */
   settings: UploadSettings | null;
   error?: string;
@@ -100,12 +97,7 @@ export function FileQuestion({
   }, [row?.state, value?.fileId]);
 
   const discard = (fileId?: string) => {
-    if (
-      fileId &&
-      fileId !== sent &&
-      fileId !== restored.current &&
-      !inDraft(fileId)
-    ) {
+    if (fileId && fileId !== sent && fileId !== restored.current) {
       void discardUpload(fileId).catch(() => undefined);
     }
   };

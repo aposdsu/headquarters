@@ -10,7 +10,6 @@ import { Flash } from "@/components/ui/flash";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { StepIndicator } from "@/components/ui/step-indicator";
 import { TYPE } from "@/components/ui/type";
-import { draftKey } from "@/lib/drafts";
 import { useHydrated } from "@/lib/use-media";
 import type { UploadSettings } from "@/lib/uploads";
 import { cn, within15s } from "@/lib/utils";
@@ -27,13 +26,15 @@ import {
 } from "@/server/task-form-model";
 import { FormButtons } from "../../../members/form-buttons";
 import { sendAnswers } from "../../actions";
+import { doneDay } from "../../words";
+import { differs, readUnsent, unsentKey, writeUnsent } from "../unsent";
 import type { PreviewOption } from "../form/draft";
 import { FileQuestion, focusControl } from "./file-question";
 
 // The form a member fills in for a task: each question a field of its own
 // kind, "Send answers" at the end. Sending again replaces what they sent. A form
-// with sections shows one at a time, along the path the answers lead through,
-// and keeps unsent answers on this device as the member moves between them.
+// with sections shows one at a time, along the path the answers lead through.
+// Answers are kept on this device as they're typed, until they're sent.
 // The editor's preview is this same form, which keeps and sends nothing.
 
 // Placeholder copy, not yet worded by the designer.
@@ -57,35 +58,6 @@ function valuesFor(questions: FormQuestion[], sent: Answers): Answers {
   );
 }
 
-/** Answers not sent yet, and the section the member had reached. */
-type Draft = {
-  values: Answers;
-  at: string;
-  /** When the answers it started from were sent, or null for the first time. */
-  sentAt: number | null;
-};
-
-function readDraft(key: string, sentAt: number | null): Draft | null {
-  try {
-    const d = JSON.parse(localStorage.getItem(key) ?? "null");
-    // Answers sent since, from another device say, replace the draft.
-    return d && typeof d.values === "object" && d.values && d.sentAt === sentAt
-      ? d
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeDraft(key: string, draft: Draft | null) {
-  try {
-    if (draft) localStorage.setItem(key, JSON.stringify(draft));
-    else localStorage.removeItem(key);
-  } catch {
-    // Storage is full or blocked: the answers still live in the page.
-  }
-}
-
 type Props = {
   taskId: string;
   memberId: string;
@@ -99,13 +71,12 @@ type Props = {
   uploadSettings: UploadSettings | null;
   /** When they sent it, or null when they haven't. */
   sentAt: number | null;
+  timeZone: string;
 };
 
-/** A form with sections waits for the browser, which alone holds the draft. */
+/** The form waits for the browser, which alone holds unsent answers. */
 export function AnswerForm(props: Props) {
-  const hydrated = useHydrated();
-  if (props.sections.length > 0 && !hydrated) return null;
-  return <Form {...props} />;
+  return useHydrated() ? <Form {...props} /> : null;
 }
 
 /** The form as a member first meets it, for the editor to try out. */
@@ -123,6 +94,7 @@ export function PreviewForm({
       initial={{}}
       uploadSettings={null}
       sentAt={null}
+      timeZone=""
       onClosePreview={onClose}
     />
   );
@@ -137,17 +109,15 @@ function Form({
   initial,
   uploadSettings,
   sentAt,
+  timeZone,
   onClosePreview,
 }: Props & { onClosePreview?: () => void }) {
   const router = useRouter();
-  const sectioned = sections.length > 0;
   const preview = onClosePreview !== undefined;
   // The preview's title can't share the id of the page's behind it.
   const titleId = preview ? "preview-title" : "page-title";
-  const key = draftKey("task-form-draft", memberId, taskId);
-  const [draft] = useState(() =>
-    sectioned && !preview ? readDraft(key, sentAt) : null,
-  );
+  const key = unsentKey(memberId, taskId);
+  const [draft] = useState(() => (preview ? null : readUnsent(key, sentAt)));
   const [values, setValues] = useState<Answers>(() =>
     valuesFor(questions, draft?.values ?? initial),
   );
@@ -166,6 +136,33 @@ function Form({
     return () => clearTimeout(timer);
   }, [resting]);
 
+  // Kept as they're typed, and as the member moves between sections.
+  const unkept = useRef(false);
+  useEffect(() => {
+    if (!unkept.current) return;
+    unkept.current = false;
+    writeUnsent(key, { values, at, sentAt });
+  }, [key, values, at, sentAt]);
+
+  /** When the answers on the page were kept, if they aren't the ones sent. */
+  const keptAt = () => {
+    const kept = preview ? null : readUnsent(key, sentAt);
+    return kept && differs(questions, kept.values, initial)
+      ? kept.savedAt
+      : null;
+  };
+  const [stillHere, setStillHere] = useState(keptAt);
+  // The page stays in the document, hidden, after the member leaves it, so
+  // this says what it shows if they come back.
+  const left = useRef(() => {});
+  useLayoutEffect(() => {
+    left.current = () => {
+      setStillHere(keptAt());
+      setSending(false);
+    };
+  });
+  useLayoutEffect(() => () => left.current(), []);
+
   // Once sent, the page stays in the document, hidden, after the member leaves
   // it, so clear what's typed there: the task page shows the answers. If the
   // hidden page comes back (the browser's Back), fetch the saved answers; the
@@ -182,7 +179,6 @@ function Form({
       sentOk.current = false;
       cleared.current = true;
       setValues(valuesFor(questions, {}));
-      setSending(false);
     };
   }, [questions, router]);
 
@@ -212,7 +208,7 @@ function Form({
 
   /** Opens a section, keeping the answers so far on this device. */
   function goTo(id: string) {
-    if (!preview) writeDraft(key, { values, at: id, sentAt });
+    unkept.current = !preview;
     setAt(id);
     setErrors({});
     // Leaving a section stops its uploads.
@@ -222,6 +218,7 @@ function Form({
   }
 
   const set = (id: string, value: Answer) => {
+    unkept.current = !preview;
     setValues((v) => ({ ...v, [id]: value }));
     setErrors((e) =>
       Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)),
@@ -269,13 +266,11 @@ function Form({
       return;
     }
     setSending(true);
-    // The last section's answers survive a send that fails, too.
-    if (section) writeDraft(key, { values, at: section.id, sentAt });
     try {
       const result = await within15s(sendAnswers({ taskId, answers: values }));
       if (result.ok) {
         toast.success("Sent.");
-        writeDraft(key, null);
+        writeUnsent(key, null);
         sentOk.current = true;
         router.push(`/tasks/${taskId}`);
         return;
@@ -289,9 +284,15 @@ function Form({
           return;
         }
       }
-      // The task closed, or the answers were approved, while this was open.
+      // The task closed, or the answers were approved, while this was open. The
+      // task's page says which, and still has what was typed.
       if (result.error === "closed") {
-        writeDraft(key, null);
+        writeUnsent(key, {
+          values,
+          at,
+          sentAt,
+          refused: differs(questions, values, initial),
+        });
         router.push(`/tasks/${taskId}`);
         return;
       }
@@ -331,10 +332,6 @@ function Form({
               taskId={taskId}
               value={isFileAnswer(value) ? value : null}
               sent={isFileAnswer(before) ? before.fileId : null}
-              inDraft={(fileId) => {
-                const saved = sectioned && readDraft(key, sentAt)?.values[q.id];
-                return isFileAnswer(saved) && saved.fileId === fileId;
-              }}
               settings={uploadSettings}
               error={errors[q.id]}
               onChange={(file) => set(q.id, file ?? "")}
@@ -451,7 +448,19 @@ function Form({
     );
   }
 
-  if (!section) return form;
+  const kept = stillHere !== null && (
+    <p className={cn("mb-4 text-fg-muted", TYPE.small)}>
+      Your answers from {doneDay(new Date(stillHere), timeZone)} are still here.
+    </p>
+  );
+  if (!section) {
+    return (
+      <>
+        {kept}
+        {form}
+      </>
+    );
+  }
   return (
     <>
       <StepIndicator
@@ -465,11 +474,12 @@ function Form({
         tabIndex={-1}
         className={cn(
           "text-xl leading-7 font-semibold lg:text-2xl lg:leading-8",
-          section.description ? "mb-1" : "mb-4",
+          section.description || kept ? "mb-1" : "mb-4",
         )}
       >
         {section.title || taskTitle}
       </h1>
+      {kept}
       {section.description && <Description text={section.description} />}
       {form}
     </>

@@ -87,10 +87,13 @@ export function TaskForm({
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
   const [covers, setCovers] = useState<number | null>(task?.covers ?? null);
+  // What saving would change, and which question about it is on screen.
   const [change, setChange] = useState<{
     gain: string[];
     lose: string[];
+    ticks: number;
   } | null>(null);
+  const [asking, setAsking] = useState<"audience" | "ticks" | null>(null);
   // The form's idempotency key, so a double submit makes one task.
   const [key] = useState(() => crypto.randomUUID());
 
@@ -153,11 +156,13 @@ export function TaskForm({
     event.preventDefault();
     if (saving || !check()) return;
     if (task) {
-      // A change to who it's for is confirmed first.
+      // A change to who it's for is confirmed first, and so is one to a form,
+      // which removes the ticks.
       const saved = initial.chosen.slice().sort().join(",");
       if (
         saved !== values.chosen.slice().sort().join(",") ||
-        initial.termId !== values.termId
+        initial.termId !== values.termId ||
+        initial.how !== values.how
       ) {
         setSaving(true);
         try {
@@ -166,12 +171,20 @@ export function TaskForm({
               id: task.id,
               termId: values.termId,
               audience: audienceOf(values.chosen),
+              how: values.how,
             }),
             { read: true },
           );
           if (!r.ok) throw new Error(r.error);
-          if (r.data.gain.length || r.data.lose.length) {
+          const first =
+            r.data.gain.length || r.data.lose.length
+              ? "audience"
+              : r.data.ticks
+                ? "ticks"
+                : null;
+          if (first) {
             setChange(r.data);
+            setAsking(first);
             setSaving(false);
             return;
           }
@@ -214,7 +227,7 @@ export function TaskForm({
           approver: f.approverMemberId?.[0],
           audience: f.audience?.[0] ?? f[""]?.[0],
         });
-        setChange(null);
+        setAsking(null);
       } else {
         throw new Error(result.error);
       }
@@ -365,8 +378,8 @@ export function TaskForm({
       )}
 
       <Dialog
-        open={change !== null}
-        onOpenChange={(o) => !o && !saving && setChange(null)}
+        open={asking === "audience"}
+        onOpenChange={(o) => !o && !saving && setAsking(null)}
       >
         {change && (
           <DialogContent
@@ -379,7 +392,9 @@ export function TaskForm({
                 <Button
                   variant="primary"
                   busy={saving}
-                  onClick={() => void save()}
+                  onClick={() =>
+                    change.ticks ? setAsking("ticks") : void save()
+                  }
                 >
                   Save changes
                 </Button>
@@ -417,6 +432,36 @@ export function TaskForm({
                   : []),
               ]}
             />
+          </DialogContent>
+        )}
+      </Dialog>
+      <Dialog
+        open={asking === "ticks"}
+        onOpenChange={(o) => !o && !saving && setAsking(null)}
+      >
+        {change && (
+          <DialogContent
+            title="Make this task a form?"
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button disabled={saving}>Cancel</Button>
+                </DialogClose>
+                <Button
+                  variant="danger"
+                  busy={saving}
+                  onClick={() => void save()}
+                >
+                  Make it a form
+                </Button>
+              </>
+            }
+          >
+            <p>
+              {change.ticks === 1
+                ? "1 member has ticked it off. Their tick is removed, and they fill in the form instead. Changing it back later doesn't bring the tick back."
+                : `${change.ticks} members have ticked it off. Their ticks are removed, and they fill in the form instead. Changing it back later doesn't bring the ticks back.`}
+            </p>
           </DialogContent>
         )}
       </Dialog>

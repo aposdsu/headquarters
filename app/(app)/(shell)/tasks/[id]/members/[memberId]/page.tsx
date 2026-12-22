@@ -10,11 +10,13 @@ import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { UPLOAD_DELETED } from "@/server/task-uploads";
 import { getSubmission, getTask, loadForm, taskToday } from "@/server/tasks";
 import { Page } from "../../../../../_shell/page-frame";
 import { DetailGrid } from "../../../../groups/parts";
 import { NoPermission } from "../../../../settings/frame";
 import { NeedsJavaScript } from "../../../needs-javascript";
+import { ANSWERS_LABEL } from "../../../state-label";
 import { decidedLine } from "../../../words";
 import { AnswersBox } from "../../answers-box";
 import { Decide, Reopen } from "./decide";
@@ -24,12 +26,6 @@ import { Decide, Reopen } from "./decide";
 export const instant = false;
 
 const UUID = /^[0-9a-f-]{36}$/i;
-
-const LABEL = {
-  submitted: { variant: "attention", text: "Waiting for approval" },
-  approved: { variant: "success", text: "Approved" },
-  "sent-back": { variant: "danger", text: "Sent back" },
-} as const;
 
 export default async function SubmissionPage({
   params,
@@ -57,7 +53,7 @@ export default async function SubmissionPage({
     taskToday(db),
     getChapterSettings(db),
   ]);
-  const label = LABEL[sent.state];
+  const label = ANSWERS_LABEL[sent.state];
   const target = { taskId: task.id, memberId: sent.memberId };
   return (
     <Page title={sent.name} width="list" backLabel={task.title}>
@@ -115,7 +111,15 @@ export default async function SubmissionPage({
         }
         remove={
           sent.state === "approved" &&
-          today <= task.termEndsOn && <Reopen {...target} />
+          today <= task.termEndsOn && (
+            <Reopen
+              {...target}
+              name={sent.name}
+              fileDeleted={Object.values(sent.files).some(
+                (f) => f.deleteReason === UPLOAD_DELETED.approved,
+              )}
+            />
+          )
         }
       />
     </Page>

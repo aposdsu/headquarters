@@ -16,7 +16,7 @@ import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -45,7 +45,8 @@ import type { DeleteUploads } from "@/server/task-uploads";
 import type { TaskForm } from "@/server/tasks";
 import { Page } from "../../../../_shell/page-frame";
 import { FormButtons } from "../../../members/form-buttons";
-import { saveTaskForm } from "../../actions";
+import { Affected, plural } from "../../../groups/parts";
+import { describeForm, saveTaskForm } from "../../actions";
 import {
   formOf,
   itemName,
@@ -79,6 +80,11 @@ type Problems = {
 const FAILED = "Couldn't save the form. Try again.";
 // Placeholder copy, not yet worded by the designer.
 const UNTITLED = "Untitled question";
+
+type Removed = Extract<
+  Awaited<ReturnType<typeof describeForm>>,
+  { ok: true }
+>["data"]["removed"];
 
 const LOOP = "Choose a later section or Submit form.";
 
@@ -122,6 +128,8 @@ export function FormEditor({
   const [deleteUploads, setDeleteUploads] = useState(savedDeleteUploads);
   const [problems, setProblems] = useState<Record<string, Problems>>({});
   const [saving, setSaving] = useState(false);
+  // The questions whose answers this save would remove, while it asks.
+  const [removed, setRemoved] = useState<Removed | null>(null);
   // The element to focus once the screen has redrawn.
   const focusAfter = useRef<string | null>(null);
   const setFocus = (id: string) => {
@@ -256,21 +264,31 @@ export function FormEditor({
     else showPreview();
   }
 
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
-    if (saving || show(check())) return;
+  async function save(removesAnswers: boolean) {
     setSaving(true);
     try {
+      const form = { taskId, ...formOf(items) };
       const result = await within15s(
-        saveTaskForm({ taskId, ...formOf(items), deleteUploads }),
+        saveTaskForm({ ...form, deleteUploads, removesAnswers }),
       );
       if (result.ok) {
         toast.success("Saved.");
         // The page is kept for when the member comes back, ready to save again.
         startTransition(() => {
           setSaving(false);
+          setRemoved(null);
           router.push(`/tasks/${taskId}`);
         });
+        return;
+      }
+      if (
+        result.error === "invalid-input" &&
+        result.fieldErrors.removesAnswers
+      ) {
+        const change = await within15s(describeForm(form), { read: true });
+        if (!change.ok) throw new Error(change.error);
+        setRemoved(change.data.removed);
+        setSaving(false);
         return;
       }
       if (result.error === "invalid-input") {
@@ -283,6 +301,7 @@ export function FormEditor({
           found[q.key] = { ...found[q.key], [part]: messages[0] };
         }
         if (show(found)) {
+          setRemoved(null);
           setSaving(false);
           return;
         }
@@ -334,7 +353,14 @@ export function FormEditor({
       }
     >
       {children}
-      <form onSubmit={save} noValidate className="pb-[69px] lg:pb-0">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!saving && !show(check())) void save(false);
+        }}
+        noValidate
+        className="pb-[69px] lg:pb-0"
+      >
         <div className="flex flex-col gap-4">
           <div ref={box} className="flex flex-col gap-4">
             {loops.map((message) => (
@@ -345,8 +371,8 @@ export function FormEditor({
             {answered > 0 && (
               <Flash variant="attention">
                 {answered === 1 ? "1 member has" : `${answered} members have`}{" "}
-                sent answers. Changing a question changes it for them too, and
-                removing one removes their answers to it.
+                sent answers. Removing a question, or changing its type, removes
+                their answers to it, files included.
               </Flash>
             )}
             {items.map((x, i) =>
@@ -435,6 +461,53 @@ export function FormEditor({
           onCancel={() => router.push(`/tasks/${taskId}`)}
         />
       </form>
+      <Dialog
+        open={removed !== null}
+        onOpenChange={(o) => !o && !saving && setRemoved(null)}
+      >
+        {removed && (
+          <DialogContent
+            title="Save this form?"
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button disabled={saving}>Cancel</Button>
+                </DialogClose>
+                <Button
+                  variant="danger"
+                  busy={saving}
+                  onClick={() => void save(true)}
+                >
+                  Save and remove answers
+                </Button>
+              </>
+            }
+          >
+            <p>
+              Answers members sent to these questions are removed, approved ones
+              included. This can&apos;t be undone.
+            </p>
+            <Affected
+              rows={removed.map((q, i) => ({
+                key: String(i),
+                label: (
+                  <>
+                    <span className="block break-words">{q.label}</span>
+                    <span className={cn("block text-fg-muted", TYPE.small)}>
+                      {q.change === "removed" ? "Removed" : "Type changed"} ·{" "}
+                      {plural(q.answers, "answer")}
+                      {q.files > 0 && ` and ${plural(q.files, "file")}`}
+                    </span>
+                  </>
+                ),
+              }))}
+            />
+            <p className={cn("mt-3 text-fg-muted", TYPE.small)}>
+              Nobody is asked to answer again.
+            </p>
+          </DialogContent>
+        )}
+      </Dialog>
       {/* Outside the editor's form, so nothing in the preview can save it. */}
       <Dialog open={previewing} onOpenChange={(on) => !on && closePreview()}>
         {seen && (
