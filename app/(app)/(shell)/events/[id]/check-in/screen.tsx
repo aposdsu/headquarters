@@ -277,7 +277,7 @@ export function CheckInScreen({
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[386px_minmax(0,1fr)]">
+    <div className="grid gap-6 lg:grid-cols-[386px_minmax(0,1fr)] noscript:block">
       {/* A code that can't change stops working, so none shows without
           JavaScript. */}
       <div className="flex min-w-0 flex-col gap-4 noscript:hidden">
