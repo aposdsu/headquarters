@@ -473,18 +473,37 @@ export function SignUpActions({
   // Once the event ends, its organiser and chairs close it from here.
   if (closing === "close") {
     noteButton = false;
-    main = (
+    const close = (
       <Link
         href={`/events/${id}/close`}
         className={buttonClass(
           "primary",
           "bar",
-          "order-2 flex-1 md:flex-none lg:h-10 lg:w-full lg:font-medium",
+          "order-2 flex-1 md:flex-none lg:order-1 lg:h-10 lg:w-full lg:font-medium",
         )}
       >
         Close event
       </Link>
     );
+    if (attendance && !attendance.sent) {
+      // A phone's bar has room for two buttons with words, or one and where
+      // they stand.
+      status = <div className="hidden md:contents">{status}</div>;
+      main = (
+        <div className="contents lg:flex lg:flex-col lg:gap-2">
+          {close}
+          <Button
+            size="bar"
+            onClick={() => setSheet(attendance)}
+            className="order-1 max-[359px]:px-2 lg:order-2 lg:h-10 lg:w-full lg:font-medium"
+          >
+            Submit attendance
+          </Button>
+        </div>
+      );
+    } else {
+      main = close;
+    }
   }
 
   return (
