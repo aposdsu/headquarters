@@ -42,6 +42,7 @@ import type { EditorData } from "./load-editor";
 import { SaveLine } from "./save-line";
 import { TagsField } from "./tags-field";
 import { uploadBlogImage } from "./upload-image";
+import { useOnLeave } from "../use-on-leave";
 import { useAutosave } from "./use-autosave";
 import { useImageCrop } from "./use-image-crop";
 import { VersionHistory } from "./version-history";
@@ -127,14 +128,10 @@ function Editor({ data, post }: Props) {
   const [open, setOpen] = useState<"schedule" | "history" | "delete" | null>(
     null,
   );
-  // Going back shows the editor as it was left, ready to use again.
-  useEffect(
-    () => () => {
-      setBusy(null);
-      setOpen(null);
-    },
-    [],
-  );
+  useOnLeave(() => {
+    setBusy(null);
+    setOpen(null);
+  });
   // The text area keeps its own copy, so a restored version opens a new one.
   const [bodyVersion, setBodyVersion] = useState(0);
   const planned =
@@ -206,7 +203,8 @@ function Editor({ data, post }: Props) {
                   "Your changes are published."
                 : "Published. Members were notified.",
         );
-        router.push(publisher && !when ? `/blog/${id}` : "/blog?tab=drafts");
+        // Going back must not find this post as the draft it no longer is.
+        router.replace(publisher && !when ? `/blog/${id}` : "/blog?tab=drafts");
         return;
       }
       if (result.error !== "invalid-input") throw new Error(result.error);
@@ -241,9 +239,9 @@ function Editor({ data, post }: Props) {
     setBusy("delete");
     // A save on its way would make the draft again.
     autosave.settled(fields);
-    if (await saved(removePost({ postId: id }))) {
+    if (await saved(removePost({ postId: id, draft: true }))) {
       toast.success("Draft deleted.");
-      router.push("/blog");
+      router.replace("/blog");
       return;
     }
     setBusy(null);
