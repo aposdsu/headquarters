@@ -138,7 +138,11 @@ export function CategoriesBox({ categories }: { categories: Category[] }) {
                     <Ellipsis aria-hidden className="text-fg-muted" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-48">
+                <DropdownMenuContent
+                  aria-labelledby={`more-${c.id}`}
+                  align="end"
+                  className="min-w-48"
+                >
                   <DropdownMenuItem
                     onSelect={() => setOpen({ ask: "name", category: c })}
                   >

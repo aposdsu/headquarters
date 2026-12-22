@@ -2,37 +2,66 @@
 
 import { Check } from "lucide-react";
 import { DropdownMenu as MenuPrimitive } from "radix-ui";
-import { useRef, type ComponentProps } from "react";
+import {
+  createContext,
+  useContext,
+  useRef,
+  type ComponentProps,
+  type RefObject,
+} from "react";
 import { cn } from "@/lib/utils";
 import { returnFocusIfNone } from "./return-focus";
 
 // shadcn/ui's DropdownMenu: fades in and moves 8px from its button.
 
-export const DropdownMenu = MenuPrimitive.Root;
-export const DropdownMenuTrigger = MenuPrimitive.Trigger;
+/** The menu's own button, once it has been pressed. */
+const Pressed = createContext<RefObject<HTMLElement | null>>({ current: null });
+
+export function DropdownMenu(props: ComponentProps<typeof MenuPrimitive.Root>) {
+  const pressedRef = useRef<HTMLElement>(null);
+  return (
+    <Pressed value={pressedRef}>
+      <MenuPrimitive.Root {...props} />
+    </Pressed>
+  );
+}
+
+export function DropdownMenuTrigger({
+  onPointerDown,
+  ...props
+}: ComponentProps<typeof MenuPrimitive.Trigger>) {
+  const pressedRef = useContext(Pressed);
+  return (
+    <MenuPrimitive.Trigger
+      onPointerDown={(event) => {
+        pressedRef.current = event.currentTarget;
+        onPointerDown?.(event);
+      }}
+      {...props}
+    />
+  );
+}
+
 export const DropdownMenuRadioGroup = MenuPrimitive.RadioGroup;
 
 export function DropdownMenuContent({
   className,
   sideOffset = 4,
   onCloseAutoFocus,
-  onPointerDownOutside,
+  onInteractOutside,
   ...props
-}: Omit<ComponentProps<typeof MenuPrimitive.Content>, "ref">) {
-  const menu = useRef<HTMLDivElement>(null);
+}: ComponentProps<typeof MenuPrimitive.Content>) {
+  const pressedRef = useContext(Pressed);
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Content
-        ref={menu}
         sideOffset={sideOffset}
         onCloseAutoFocus={returnFocusIfNone(onCloseAutoFocus)}
         // Its own button opens and closes it. Counted as a press outside too, one
         // that reopens a menu still fading out would close it again.
-        onPointerDownOutside={(event) => {
-          onPointerDownOutside?.(event);
-          const id = menu.current?.getAttribute("aria-labelledby");
-          const button = id && document.getElementById(id);
-          if (button && button.contains(event.target as Node))
+        onInteractOutside={(event) => {
+          onInteractOutside?.(event);
+          if (pressedRef.current?.contains(event.target as Node))
             event.preventDefault();
         }}
         className={cn(
