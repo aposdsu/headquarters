@@ -232,7 +232,8 @@ export async function checkLinkedFile(
   // A picked file is one the member can reach, so Google not finding it
   // means it's gone. The API key sees only files anyone can open, so for it
   // "not found" can also be a private file: opening the link decides which.
-  if (token && found === "not-found") {
+  // A file in the trash may still open for a while, but it's on its way out.
+  if (found === "trashed" || (token && found === "not-found")) {
     return { opens: "no", why: "not-found", file: null };
   }
   const details = typeof found === "object" ? found : null;
@@ -287,6 +288,70 @@ export async function checkLinkedFile(
     preview,
     file: file(details?.name ?? read?.title ?? "Drive file"),
   };
+}
+
+export type LinkRecheck =
+  | {
+      opens: "yes";
+      /** When a Drive file last changed; null for any other link. */
+      modifiedAt: Date | null;
+    }
+  | { opens: "no" }
+  /** Nothing is known, so nothing should change. */
+  | {
+      opens: "unknown";
+      why:
+        | "no-api-key"
+        | "no-answer"
+        /** The API says there's no such file, yet its page opens for anyone. */
+        | "answers-disagree";
+    };
+
+/**
+ * Whether a file HQ already keeps still opens for anyone, for the daily
+ * check. Google's API answers for a Drive file, asked with the API key and
+ * the file's resource key; any other link is opened as a stranger. Never
+ * throws.
+ */
+export async function recheckLinkedFile(file: {
+  url: string;
+  driveFileId: string | null;
+  resourceKey: string | null;
+}): Promise<LinkRecheck> {
+  const page = () => checkLinkOpens(file.url);
+  if (!file.driveFileId) {
+    const opens = await page();
+    if (opens === "public") return { opens: "yes", modifiedAt: null };
+    return opens === "unreachable"
+      ? { opens: "unknown", why: "no-answer" }
+      : { opens: "no" };
+  }
+  const key = process.env.GOOGLE_API_KEY;
+  if (!key) return { opens: "unknown", why: "no-api-key" };
+  const found = await readDriveFile(
+    file.driveFileId,
+    { key },
+    file.resourceKey,
+  );
+  switch (found) {
+    case "trashed":
+      return { opens: "no" };
+    case "unavailable":
+      return { opens: "unknown", why: "no-answer" };
+    case "not-found": {
+      // A key that can't see the file gets the same answer as a file that's
+      // gone, and would mark every file. The file's own page tells them apart.
+      const opens = await page();
+      if (opens === "public") {
+        return { opens: "unknown", why: "answers-disagree" };
+      }
+      return opens === "unreachable"
+        ? { opens: "unknown", why: "no-answer" }
+        : { opens: "no" };
+    }
+    default:
+      return { opens: "yes", modifiedAt: found.modifiedAt };
+  }
 }
 
 /** Why a link doesn't open, as the Add file dialogs say it: what HQ couldn't read is "unreachable". */

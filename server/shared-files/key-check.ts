@@ -91,7 +91,7 @@ export async function checkDriveKey(
   );
   if (status === null) lines.push("Google didn't answer.");
   const reading =
-    file === "not-found"
+    file === "not-found" || file === "trashed"
       ? "not found"
       : file === "unavailable"
         ? "Google didn't say"

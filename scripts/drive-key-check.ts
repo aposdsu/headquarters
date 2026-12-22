@@ -1,6 +1,7 @@
 // Asks Google Drive for a file anyone with the link can open, with the API key
 // alone, and says what Google answered. Run it on a file while it's shared,
-// then in the trash, then private. What it prints is safe to post publicly.
+// then in the trash, then private. What it prints is safe to post publicly, but
+// not the line pnpm prints above it, which repeats the link.
 // Usage: pnpm drive:check "<link to the file>"
 
 import { checkDriveKey } from "../server/shared-files/key-check.ts";
