@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte } from "drizzle-orm";
 import {
   checkInWindow,
   type CheckInCloses,
@@ -11,6 +11,7 @@ import { checkCode, makeCode, makePass, readCode } from "./check-in/codes.ts";
 import type { Database } from "./db/index.ts";
 import { chapterSettings, eventCheckIns, events } from "./db/schema.ts";
 import { canCloseEvent } from "./closing.ts";
+import { countsTowardProgress, notSuggested } from "./events.ts";
 import type { Access } from "./permissions/check.ts";
 
 // Reading check-in: the chapter's settings, who has checked in, and what a
@@ -181,7 +182,7 @@ export async function openTypedEvents(
     .where(
       and(
         eq(events.offersTypedCode, true),
-        isNull(events.cancelledAt),
+        countsTowardProgress,
         lte(events.startsAt, new Date(at.getTime() + 30 * 60_000)),
         gte(events.endsAt, at),
       ),
@@ -190,12 +191,18 @@ export async function openTypedEvents(
   return rows.map(asRow).filter((row) => windowOf(row, at).state === "open");
 }
 
-/** What check-in needs of an event, its secret key included. Server only. */
+/**
+ * What check-in needs of an event, its secret key included; null for one
+ * that's only suggested. Server only.
+ */
 export async function checkInRow(
   db: Database,
   eventId: string,
 ): Promise<CheckInRow | null> {
-  const [row] = await db.select(ROW).from(events).where(eq(events.id, eventId));
+  const [row] = await db
+    .select(ROW)
+    .from(events)
+    .where(and(eq(events.id, eventId), notSuggested));
   return row ? asRow(row) : null;
 }
 
