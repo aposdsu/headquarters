@@ -807,9 +807,9 @@ describe("Deleting account types", () => {
     });
   });
 
-  it("Confirm 'this term' is the term today is in, whichever is marked current, and a type members have in the marked term is still refused, naming it", async () => {
+  it("Confirm 'this term' is the term today is in, whichever is marked current, and a type members have in a marked term still to come is refused, naming it", async () => {
     // Today is 2027-02-10. A term that includes today but isn't current, and
-    // a current term that doesn't include today: only the first is counted.
+    // a current term still to start: only the first is counted.
     const w = await world();
     const sql = (text: string, values: unknown[] = []) =>
       w.client.query(text, values);
@@ -822,9 +822,14 @@ describe("Deleting account types", () => {
     const m3 = await w.member();
     // Spring 2027 includes today but isn't current now.
     await w.give(m1.id, w.spring.id, a.id);
-    // Fall 2026 is over but is made the current term.
-    await sql("update terms set is_current = true where id = $1", [w.fall.id]);
-    await w.give(m2.id, w.fall.id, b.id);
+    // Fall 2027 is still to come but is made the current term.
+    const later = await w.insert(w.s.terms, {
+      name: "Fall 2027",
+      startsOn: "2027-08-23",
+      endsOn: "2027-12-17",
+      isCurrent: true,
+    });
+    await w.give(m2.id, later.id, b.id);
     // A term that is neither.
     const old = await w.insert(w.s.terms, {
       name: "Fall 2025",
@@ -844,7 +849,7 @@ describe("Deleting account types", () => {
       id: b.id,
     });
     expect(second.fieldErrors?.id).toEqual([
-      "1 member has it in Fall 2026. Give them another account type first.",
+      "1 member has it in Fall 2027. Give them another account type first.",
     ]);
     expect(
       (await w.actions.deleteAccountType(w.db, w.actor, { id: c.id })).ok,
@@ -853,6 +858,74 @@ describe("Deleting account types", () => {
       (await w.list()).map((t) => [t.name, t.memberCount]),
     );
     expect(counts).toEqual({ "Includes today": 1, "Marked current": 0 });
+  });
+
+  it("Confirm a type members have in a term still to come is refused, naming the soonest one, marked current or not", async () => {
+    const w = await chain();
+    const fall = await w.insert(w.s.terms, {
+      name: "Fall 2027",
+      startsOn: "2027-08-23",
+      endsOn: "2027-12-17",
+      isCurrent: false,
+    });
+    const summer = await w.insert(w.s.terms, {
+      name: "Summer 2027",
+      startsOn: "2027-06-01",
+      endsOn: "2027-07-30",
+      isCurrent: false,
+    });
+    const m = await w.member();
+    await w.give(m.id, fall.id, w.alumni.id);
+    await w.give(m.id, summer.id, w.alumni.id);
+    const audit = (await w.auditRows()).length;
+
+    const r = await w.actions.deleteAccountType(w.db, w.actor, {
+      id: w.alumni.id,
+    });
+    expect(r.error).toBe("invalid-input");
+    expect(r.fieldErrors.id).toEqual([
+      "1 member has it in Summer 2027. Give them another account type first.",
+    ]);
+    expect(await w.deletedAt(w.alumni.id)).toBeNull();
+    expect(await w.auditRows()).toHaveLength(audit);
+  });
+
+  it("Confirm removed members are left out of a type's count, and don't stop it being deleted", async () => {
+    const w = await chain();
+    const next = await w.insert(w.s.terms, {
+      name: "Fall 2027",
+      startsOn: "2027-08-23",
+      endsOn: "2027-12-17",
+      isCurrent: false,
+    });
+    const stays = await w.member();
+    const gone = await w.member();
+    await w.give(stays.id, w.spring.id, w.alumni.id);
+    await w.give(gone.id, w.spring.id, w.alumni.id);
+    await w.give(gone.id, next.id, w.alumni.id);
+    await w.client.query(
+      "update members set removed_at = '2027-02-01T20:00:00Z' where id = $1",
+      [gone.id],
+    );
+    const count = async () =>
+      (await w.list()).find((t) => t.name === "Alumni")!.memberCount;
+    expect(await count()).toBe(1);
+    const refused = await w.actions.deleteAccountType(w.db, w.actor, {
+      id: w.alumni.id,
+    });
+    expect(refused.fieldErrors?.id).toEqual([
+      "1 member has it this term. Give them another account type first.",
+    ]);
+
+    await w.client.query(
+      "update member_account_types set account_type_id = $1 where member_id = $2 and term_id = $3",
+      [w.active.id, stays.id, w.spring.id],
+    );
+    expect(await count()).toBe(0);
+    const r = await w.actions.deleteAccountType(w.db, w.actor, {
+      id: w.alumni.id,
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
   });
 
   it("Confirm 'today' is the day in the chapter's time zone: a term that ended yesterday in Los Angeles still counts late that evening", async () => {

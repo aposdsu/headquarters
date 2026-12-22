@@ -12,7 +12,8 @@
 //       steps: { key, done, optional, locked, summary, unmarked?, note? }[],
 //       finished: null | { at: Date, by: string | null },
 //       startsLater: null | { name, startsOn },
-//       noRoles: null | { id, name },
+//       gaps: { id, name, nobody: Who[],
+//         missing: { who: Who, all, permissions: string[] }[] }[],
 //     }
 //     Step keys in order: "chapter", "terms", "account-types", "groups",
 //     "leaders", "roles", "invitations"; the last two are optional. `summary`
@@ -37,9 +38,16 @@
 //     the Treasurer position. `startsLater` is then the term with roles that
 //     the day setup was finished falls in, or else the first one to start after
 //     that day, and only while that term is still ahead of today: what was
-//     given at once, or has since started, isn't waiting. `noRoles` is today's
-//     term, else the next to start, when it has no roles; before setup is
-//     finished it's always null.
+//     given at once, or has since started, isn't waiting.
+//     `gaps` is what each term's officers lack, by what their holders can do in
+//     that term by any route; Who is "board" or "treasurer". `nobody`: no one
+//     holds a position on the board, or Treasurer. `missing`: the permissions
+//     finishing would give them that they don't have, as the Permissions page
+//     writes them; `all` when they have none. Only terms with something to say,
+//     soonest first: the term today is in (there `missing` only when `all`),
+//     the next to start when no term includes today, or it starts within 30
+//     days, or it's marked current, and any later term marked current. Before
+//     setup is finished it's always [].
 //
 //   server/actions/setup.ts, called as action(db, { memberId }, input), both
 //   needing "change-permissions" and behind the "chapter-setup" switch (off:
@@ -141,6 +149,58 @@ type Step = {
   note?: string;
 };
 
+type Who = "board" | "treasurer";
+type Gap = {
+  id: string;
+  name: string;
+  nobody: Who[];
+  missing: { who: Who; all: boolean; permissions: string[] }[];
+};
+
+/** What finishing gives the board, as the Permissions page writes them. */
+const BOARD_LABELS = [
+  "Approve form answers",
+  "Change a member's status",
+  "Create tasks",
+  "Delete an account",
+  "Download CSVs",
+  "Edit all calendars",
+  "Edit the family tree",
+  "Manage calendars",
+  "Manage families",
+  "Manage shared files",
+  "Post announcements",
+  "Publish blog posts",
+  "Set requirements",
+  "View reports",
+];
+const TREASURER_PERMISSIONS = [
+  "manage-dues-and-fees",
+  "manage-the-ledger",
+  "manage-the-store",
+];
+const TREASURER_LABELS = [
+  "Manage dues and fees",
+  "Manage the ledger",
+  "Manage the store",
+];
+const BOARD_PERMISSIONS = [...EXEC_PERMISSIONS, "post-announcements"];
+
+/** Gaps with their lists in a settled order, to compare whole. */
+const settled = (gaps: Gap[]) =>
+  gaps.map((g) => ({
+    ...g,
+    nobody: [...g.nobody].sort(),
+    missing: g.missing
+      .map((m) => ({ ...m, permissions: [...m.permissions].sort() }))
+      .sort((a, b) => a.who.localeCompare(b.who)),
+  }));
+const lacksAll = (who: Who) => ({
+  who,
+  all: true,
+  permissions: [...(who === "board" ? BOARD_LABELS : TREASURER_LABELS)].sort(),
+});
+
 /** A new chapter: an empty, migrated database, its switches on and one admin. */
 async function world() {
   const { createTestDb } = await load("@root/tests/support/db.ts");
@@ -188,7 +248,7 @@ async function world() {
       steps: Step[];
       finished: null | { at: Date; by: string | null };
       startsLater: null | { name: string; startsOn: string };
-      noRoles: null | { id: string; name: string };
+      gaps: Gap[];
     }>;
   const step = async (key: string) =>
     (await progress()).steps.find((x) => x.key === key)!;
@@ -300,6 +360,257 @@ async function world() {
 }
 
 // ---------------------------------------------------------------------------
+
+describe("what a term's officers lack once setup is finished", () => {
+  /**
+   * Spring 2027 is running with its officers and everything they start with.
+   * Summer 2027 starts June 1, 30 days after the day the clock is pinned to,
+   * with a holder for both positions and nothing given.
+   */
+  async function officers() {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const clock = await load("@root/server/clock.ts");
+    const { term: spring, board, president, money } = await w.ready();
+    const summer = await w.insert(w.s.terms, {
+      name: "Summer 2027",
+      startsOn: "2027-06-01",
+      endsOn: "2027-07-30",
+      isCurrent: false,
+    });
+    const on = (day: string) => clock.pinClock(new Date(`${day}T20:00:00Z`));
+    on("2027-05-02");
+
+    let roles = 0;
+    const give = async (
+      termId: string,
+      permissions: string[],
+      to: Record<string, string>,
+    ) => {
+      const role = await w.insert(w.s.roles, { name: `Role ${++roles}` });
+      for (const permission of permissions) {
+        await w.insert(w.s.rolePermissions, { roleId: role.id, permission });
+      }
+      await w.insert(w.s.grants, { roleId: role.id, termId, ...to });
+    };
+    const staff = async (termId: string) => ({
+      chair: await w.hold(president.id, termId),
+      keeper: await w.hold(money.id, termId),
+    });
+    const boards = (termId: string, permissions = BOARD_PERMISSIONS) =>
+      give(termId, permissions, { groupId: board.id });
+    const treasurers = (termId: string, permissions = TREASURER_PERMISSIONS) =>
+      give(termId, permissions, { positionId: money.id });
+
+    await staff(spring.id);
+    await boards(spring.id);
+    await treasurers(spring.id);
+    const next = await staff(summer.id);
+
+    const finish = () =>
+      w.insert(w.s.chapterSettings, {
+        name: "setupFinishedAt",
+        value: "2027-01-20T20:00:00.000Z",
+      });
+    const gaps = async () => settled((await w.progress()).gaps);
+    const remove = (memberId: string) =>
+      w.db
+        .update(w.s.members)
+        .set({ removedAt: new Date("2027-03-01T20:00:00Z") })
+        .where(eq(w.s.members.id, memberId));
+    const inSummer = (missing: Gap["missing"], nobody: Who[] = []): Gap => ({
+      id: summer.id,
+      name: "Summer 2027",
+      nobody,
+      missing,
+    });
+
+    return {
+      ...w,
+      eq,
+      on,
+      spring,
+      summer,
+      board,
+      president,
+      money,
+      next,
+      give,
+      staff,
+      boards,
+      treasurers,
+      finish,
+      gaps,
+      remove,
+      inSummer,
+    };
+  }
+
+  it("Confirm nothing is said before setup is finished, and afterwards only the Treasurer is named when only the board's permissions are given for next term", async () => {
+    const w = await officers();
+    await w.boards(w.summer.id);
+    expect(await w.gaps()).toEqual([]);
+
+    await w.finish();
+    expect(await w.gaps()).toEqual([w.inSummer([lacksAll("treasurer")])]);
+  });
+
+  for (const route of [
+    "their position",
+    "their group",
+    "their name",
+    "their account type",
+    "overrides on their position",
+  ]) {
+    it(`Confirm the Treasurer's permissions given by ${route} leave nothing to say`, async () => {
+      const w = await officers();
+      await w.finish();
+      await w.boards(w.summer.id);
+      expect(await w.gaps()).toEqual([w.inSummer([lacksAll("treasurer")])]);
+
+      const holder = w.next.keeper.id;
+      if (route === "their position") {
+        await w.treasurers(w.summer.id);
+      } else if (route === "their group") {
+        await w.give(w.summer.id, TREASURER_PERMISSIONS, {
+          groupId: w.board.id,
+        });
+      } else if (route === "their name") {
+        await w.give(w.summer.id, TREASURER_PERMISSIONS, { memberId: holder });
+      } else if (route === "their account type") {
+        const type = await w.insert(w.s.accountTypes, {
+          name: "Keeper",
+          pluralName: "Keepers",
+        });
+        await w.insert(w.s.memberAccountTypes, {
+          memberId: holder,
+          termId: w.summer.id,
+          accountTypeId: type.id,
+        });
+        await w.give(w.summer.id, TREASURER_PERMISSIONS, {
+          accountTypeId: type.id,
+        });
+      } else {
+        for (const permission of TREASURER_PERMISSIONS) {
+          await w.insert(w.s.positionOverrides, {
+            positionId: w.money.id,
+            permission,
+            effect: "add",
+          });
+        }
+      }
+      expect(await w.gaps()).toEqual([]);
+    });
+  }
+
+  it("Confirm one permission the board lacks is named for next term, and not for the term running now", async () => {
+    const w = await officers();
+    await w.finish();
+    const without = BOARD_PERMISSIONS.filter((p) => p !== "set-requirements");
+    await w.boards(w.summer.id, without);
+    await w.treasurers(w.summer.id);
+    // The same permission gone from the running term too.
+    await w.db.delete(w.s.grants).where(w.eq(w.s.grants.termId, w.spring.id));
+    await w.boards(w.spring.id, without);
+    await w.treasurers(w.spring.id, ["manage-the-ledger"]);
+
+    expect(await w.gaps()).toEqual([
+      w.inSummer([
+        { who: "board", all: false, permissions: ["Set requirements"] },
+      ]),
+    ]);
+  });
+
+  it("Confirm the term running now is named when the board or the Treasurer has none of their permissions", async () => {
+    const w = await officers();
+    await w.finish();
+    await w.boards(w.summer.id);
+    await w.treasurers(w.summer.id);
+    await w.db.delete(w.s.grants).where(w.eq(w.s.grants.termId, w.spring.id));
+
+    expect(await w.gaps()).toEqual([
+      {
+        id: w.spring.id,
+        name: "Spring 2027",
+        nobody: [],
+        missing: [lacksAll("board"), lacksAll("treasurer")],
+      },
+    ]);
+  });
+
+  it("Confirm next term is named from 30 days before it starts, or earlier once it's marked current", async () => {
+    const w = await officers();
+    await w.finish();
+    const lacking = w.inSummer([lacksAll("board"), lacksAll("treasurer")]);
+    w.on("2027-05-01");
+    expect(await w.gaps()).toEqual([]);
+    w.on("2027-05-02");
+    expect(await w.gaps()).toEqual([lacking]);
+
+    w.on("2027-02-10");
+    expect(await w.gaps()).toEqual([]);
+    await w.db
+      .update(w.s.terms)
+      .set({ isCurrent: false })
+      .where(w.eq(w.s.terms.id, w.spring.id));
+    await w.db
+      .update(w.s.terms)
+      .set({ isCurrent: true })
+      .where(w.eq(w.s.terms.id, w.summer.id));
+    expect(await w.gaps()).toEqual([lacking]);
+  });
+
+  it("Confirm a later term marked current is named after the next to start, soonest first", async () => {
+    const w = await officers();
+    await w.finish();
+    await w.db.update(w.s.terms).set({ isCurrent: false });
+    const fall = await w.insert(w.s.terms, {
+      name: "Fall 2027",
+      startsOn: "2027-08-23",
+      endsOn: "2027-12-17",
+      isCurrent: true,
+    });
+    expect((await w.gaps()).map((g) => g.id)).toEqual([w.summer.id, fall.id]);
+  });
+
+  it("Confirm in a break the next term to start is named however far off it is", async () => {
+    const w = await officers();
+    await w.finish();
+    await w.db
+      .update(w.s.terms)
+      .set({ startsOn: "2027-08-23", endsOn: "2027-12-17" })
+      .where(w.eq(w.s.terms.id, w.summer.id));
+    w.on("2027-05-20");
+    expect((await w.gaps()).map((g) => g.id)).toEqual([w.summer.id]);
+  });
+
+  it("Confirm a term where nobody holds Treasurer says so, and judges the Treasurer by what the position would give", async () => {
+    const w = await officers();
+    await w.finish();
+    await w.boards(w.summer.id);
+    // A removed member holds nothing.
+    await w.remove(w.next.keeper.id);
+    expect(await w.gaps()).toEqual([
+      w.inSummer([lacksAll("treasurer")], ["treasurer"]),
+    ]);
+
+    await w.treasurers(w.summer.id);
+    expect(await w.gaps()).toEqual([w.inSummer([], ["treasurer"])]);
+  });
+
+  it("Confirm what an admin has only as an admin doesn't count, unless everyone holding those positions is an admin", async () => {
+    const w = await officers();
+    await w.finish();
+    await w.insert(w.s.admins, { memberId: w.next.chair.id });
+    // One board holder isn't an admin, so the admin's reach counts for nothing.
+    expect(await w.gaps()).toEqual([
+      w.inSummer([lacksAll("board"), lacksAll("treasurer")]),
+    ]);
+
+    await w.insert(w.s.admins, { memberId: w.next.keeper.id });
+    expect(await w.gaps()).toEqual([]);
+  });
+});
 
 describe("the steps", () => {
   it("Confirm a new chapter's checklist lists the seven steps in order, none done, with Roles and Invite members optional and the leaders step waiting for a position", async () => {
@@ -817,10 +1128,10 @@ describe("finishing", () => {
     expect(await w.grantedTo(over.id)).toEqual([]);
   });
 
-  it("Confirm a chapter that finished setup with roles only for a term now over is told the next term has none, until the executive board is given one", async () => {
+  it("Confirm a chapter that finished setup with roles only for a term now over is told what the next term lacks, until the board and the Treasurer are given it", async () => {
     const w = await world();
     const { eq } = await load("drizzle-orm");
-    const { term: spring, board } = await w.ready();
+    const { term: spring, board, money } = await w.ready();
     await w.db
       .update(w.s.terms)
       .set({ isCurrent: false })
@@ -831,41 +1142,60 @@ describe("finishing", () => {
       endsOn: "2026-12-18",
       isCurrent: true,
     });
-    const role = await w.insert(w.s.roles, { name: "Board duties" });
-    const give = (termId: string, groupId: string) =>
-      w.insert(w.s.grants, { roleId: role.id, termId, groupId });
-    await give(fall.id, board.id);
+    const giving = async (name: string, permissions: string[]) => {
+      const role = await w.insert(w.s.roles, { name });
+      for (const permission of permissions) {
+        await w.insert(w.s.rolePermissions, { roleId: role.id, permission });
+      }
+      return (
+        termId: string,
+        to: { groupId: string } | { positionId: string },
+      ) => w.insert(w.s.grants, { roleId: role.id, termId, ...to });
+    };
+    const boards = await giving("Board duties", BOARD_PERMISSIONS);
+    const treasurers = await giving("Money duties", TREASURER_PERMISSIONS);
+    await boards(fall.id, { groupId: board.id });
     // Between the two terms.
     (await load("@root/server/clock.ts")).pinClock(
       new Date("2027-01-05T20:00:00Z"),
     );
-    expect((await w.progress()).noRoles).toBeNull();
+    expect((await w.progress()).gaps).toEqual([]);
 
     await w.insert(w.s.chapterSettings, {
       name: "setupFinishedAt",
       value: "2026-09-01T20:00:00.000Z",
     });
-    const next = { id: spring.id, name: "Spring 2027" };
-    expect(await w.progress()).toMatchObject({
-      startsLater: null,
-      noRoles: next,
-    });
+    const next = {
+      id: spring.id,
+      name: "Spring 2027",
+      nobody: ["board", "treasurer"],
+    };
+    const nothing = [
+      { ...next, missing: [lacksAll("board"), lacksAll("treasurer")] },
+    ];
+    expect((await w.progress()).startsLater).toBeNull();
+    expect(settled((await w.progress()).gaps)).toEqual(nothing);
 
     // A role for another group is none of the board's or the Treasurer's.
     const others = await w.group("Service");
-    await give(spring.id, others.id);
-    expect((await w.progress()).noRoles).toEqual(next);
+    await boards(spring.id, { groupId: others.id });
+    expect(settled((await w.progress()).gaps)).toEqual(nothing);
 
     // Setup was finished during Fall 2026, so what it gave started at once:
     // a role given since for Spring 2027 isn't what's waiting.
-    await give(spring.id, board.id);
-    expect(await w.progress()).toMatchObject({
-      startsLater: null,
-      noRoles: null,
-    });
+    await boards(spring.id, { groupId: board.id });
+    expect((await w.progress()).startsLater).toBeNull();
+    expect(settled((await w.progress()).gaps)).toEqual([
+      { ...next, missing: [lacksAll("treasurer")] },
+    ]);
+
+    await treasurers(spring.id, { positionId: money.id });
+    expect(settled((await w.progress()).gaps)).toEqual([
+      { ...next, missing: [] },
+    ]);
   });
 
-  it("Confirm a term added after finishing in a break, starting before the one that got the roles, is told it has none while the permissions still start with that one", async () => {
+  it("Confirm a term added after finishing in a break, starting before the one that got the roles, is told what it lacks while the permissions still start with that one", async () => {
     const w = await world();
     const { eq } = await load("drizzle-orm");
     const clock = await load("@root/server/clock.ts");
@@ -883,10 +1213,12 @@ describe("finishing", () => {
     clock.pinClock(new Date("2027-01-05T20:00:00Z"));
     await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
     const starts = { name: "Spring 2027", startsOn: "2027-01-19" };
-    expect(await w.progress()).toMatchObject({
-      startsLater: starts,
-      noRoles: null,
-    });
+    const unheld = { nobody: ["board", "treasurer"], missing: [] };
+    const gaps = async () => settled((await w.progress()).gaps);
+    expect((await w.progress()).startsLater).toEqual(starts);
+    expect(await gaps()).toEqual([
+      { id: spring.id, name: "Spring 2027", ...unheld },
+    ]);
 
     const sooner = await w.insert(w.s.terms, {
       name: "Winter 2027",
@@ -894,17 +1226,22 @@ describe("finishing", () => {
       endsOn: "2027-01-17",
       isCurrent: false,
     });
-    expect(await w.progress()).toMatchObject({
-      startsLater: starts,
-      noRoles: { id: sooner.id, name: "Winter 2027" },
-    });
+    expect((await w.progress()).startsLater).toEqual(starts);
+    expect(await gaps()).toEqual([
+      {
+        id: sooner.id,
+        name: "Winter 2027",
+        nobody: ["board", "treasurer"],
+        missing: [lacksAll("board"), lacksAll("treasurer")],
+      },
+    ]);
 
     // The term with the roles has started.
     clock.pinClock(new Date("2027-01-19T20:00:00Z"));
-    expect(await w.progress()).toMatchObject({
-      startsLater: null,
-      noRoles: null,
-    });
+    expect((await w.progress()).startsLater).toBeNull();
+    expect(await gaps()).toEqual([
+      { id: spring.id, name: "Spring 2027", ...unheld },
+    ]);
   });
 
   it("Confirm with every term over, finishing is refused, nothing is given and setup stays unfinished", async () => {
