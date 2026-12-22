@@ -60,7 +60,8 @@ const date = (value: string | undefined) => {
 export type DriveAccess = { token: string } | { key: string };
 
 /**
- * A file's details. "not-found" when it's gone or in the trash;
+ * A file's details. "not-found" when Google says there's none, which for the
+ * API key can also be a private file; "trashed" when it's in the trash;
  * "unavailable" when Google didn't give them (no access, no answer, or an
  * answer HQ doesn't understand), which doesn't say the file is missing.
  */
@@ -69,7 +70,7 @@ export async function readDriveFile(
   access: DriveAccess,
   resourceKey?: string | null,
   fetcher: typeof fetch = fetch,
-): Promise<DriveFile | "not-found" | "unavailable"> {
+): Promise<DriveFile | "not-found" | "trashed" | "unavailable"> {
   const url = new URL(googleUrl(`${DRIVE}/${encodeURIComponent(id)}`));
   url.searchParams.set(
     "fields",
@@ -91,7 +92,7 @@ export async function readDriveFile(
     const parsed = File.safeParse(await response.json());
     if (!parsed.success) return "unavailable";
     const file = parsed.data;
-    if (file.trashed) return "not-found";
+    if (file.trashed) return "trashed";
     return {
       name: file.name,
       mimeType: file.mimeType,

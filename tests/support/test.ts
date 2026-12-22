@@ -88,6 +88,27 @@ async function runAxe(page: Page): Promise<void> {
     throw new AccessibilityProblems(report(page.url(), violations));
 }
 
+/**
+ * Checks the page scrolled to its top, then puts the scroll back. A test's own
+ * scrolling, which a reload, back or forward keeps, can leave a control partly
+ * under a fixed bar, where it measures as too small to tap though nobody taps
+ * it there.
+ */
+async function checkFromTop(page: Page): Promise<void> {
+  const top = await page.evaluate(() => {
+    const y = window.scrollY;
+    window.scrollTo({ top: 0, behavior: "instant" });
+    return y;
+  });
+  await checkAccessibility(page);
+  if (top > 0) {
+    await page.evaluate(
+      (y) => window.scrollTo({ top: y, behavior: "instant" }),
+      top,
+    );
+  }
+}
+
 // Pages in the middle of a navigation the test started, which checks them itself.
 const inGoto = new WeakSet<Page>();
 // Checks started by a page's load events. A navigation the test starts waits
@@ -126,7 +147,7 @@ export const test = base.extend({
       inGoto.add(page);
       try {
         const response = await run();
-        await checkAccessibility(page);
+        await checkFromTop(page);
         return response;
       } finally {
         inGoto.delete(page);
@@ -149,9 +170,7 @@ export const test = base.extend({
       // A click just before the end may have started a load check. Let it see
       // the page before the scroll below.
       await Promise.all(loadChecks.get(page) ?? []);
-      // Controls the test's scroll left under the fixed top bar aren't a tap problem.
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await checkAccessibility(page);
+      await checkFromTop(page);
     }
   },
 });

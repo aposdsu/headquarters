@@ -9,7 +9,6 @@ import { requireFeature } from "@/server/features/page";
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../../../../_shell/page-frame";
 import { NoPermission } from "../../../settings/frame";
-import { NeedsJavaScript } from "../../needs-javascript";
 import { ClosingScreen } from "./closing-screen";
 
 // Closing an event: the closer decides who attended, one list for everyone
@@ -54,49 +53,46 @@ export default async function CloseEventPage({
         ? `Closed ${day(event.closedAt)}`
         : null;
   return (
-    <>
-      <NeedsJavaScript />
-      <ClosingScreen
-        // A fresh start whenever the event closes, waits or reopens.
-        key={`${event.state}:${event.closedAt?.getTime() ?? ""}`}
-        data={{
-          eventId: event.id,
-          title: event.title,
-          state: event.state,
-          dateLine: credit
-            ? `${day(event.starts)} · Credit: ${credit}`
-            : day(event.starts),
-          closedLine:
-            closed && event.approvedAt && event.approvedByName
-              ? `${closed} · Approved ${day(event.approvedAt)} by ${event.approvedByName}`
-              : closed,
-          closedBy:
-            event.closedAt && event.closedByName
-              ? { name: event.closedByName, day: day(event.closedAt) }
-              : null,
-          credited,
-          needsApproval: closeNeedsApproval,
-          canClose: list.canClose && !event.cancelled,
-          canApprove: list.canApprove,
-          credits: list.credits,
-          mainRequirementId: list.mainRequirementId,
-          requirements: list.requirements,
-          rows: list.rows.map((r) => ({
-            memberId: r.memberId,
-            name: r.name,
-            initials: r.initials,
-            photoUrl: r.photoUrl,
-            happened: r.happened,
-            checkedIn: r.checkIn !== null,
-            checkInPhotoUrl: r.checkInPhotoUrl,
-            decision: r.decision,
-            amounts: r.amounts,
-            drove: r.drove,
-            offeredToDrive: r.offeredToDrive,
-            chairCredit: r.chairCredit,
-          })),
-        }}
-      />
-    </>
+    <ClosingScreen
+      // A fresh start whenever the event closes, waits or reopens.
+      key={`${event.state}:${event.closedAt?.getTime() ?? ""}`}
+      data={{
+        eventId: event.id,
+        title: event.title,
+        state: event.state,
+        dateLine: credit
+          ? `${day(event.starts)} · Credit: ${credit}`
+          : day(event.starts),
+        closedLine:
+          closed && event.approvedAt && event.approvedByName
+            ? `${closed} · Approved ${day(event.approvedAt)} by ${event.approvedByName}`
+            : closed,
+        closedBy:
+          event.closedAt && event.closedByName
+            ? { name: event.closedByName, day: day(event.closedAt) }
+            : null,
+        credited,
+        needsApproval: closeNeedsApproval,
+        canClose: list.canClose && !event.cancelled,
+        canApprove: list.canApprove,
+        credits: list.credits,
+        mainRequirementId: list.mainRequirementId,
+        requirements: list.requirements,
+        rows: list.rows.map((r) => ({
+          memberId: r.memberId,
+          name: r.name,
+          initials: r.initials,
+          photoUrl: r.photoUrl,
+          happened: r.happened,
+          checkedIn: r.checkIn !== null,
+          checkInPhotoUrl: r.checkInPhotoUrl,
+          decision: r.decision,
+          amounts: r.amounts,
+          drove: r.drove,
+          offeredToDrive: r.offeredToDrive,
+          chairCredit: r.chairCredit,
+        })),
+      }}
+    />
   );
 }

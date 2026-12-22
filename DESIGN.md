@@ -810,6 +810,7 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
   - The right column holds the facts box, then the secondary actions as invisible 40px buttons with icons, full width and left-aligned. The phone's row of default buttons under the title isn't there.
   - The primary action stays in the sticky action bar, at its natural width (see Sticky action bar).
   - A page with no facts and no secondary actions keeps one column.
+  - **The event page keeps one column on tablets too** (2026-12-22), a suggested event's included. Beside a 256px column its sign-up list, files and photos would have about 344px at 768px. Its secondary actions are the row of default buttons under the title, as on phones (The event page for organisers).
 - **Desktop:** a main column filling the page width and a 296px right column, 24px apart.
   - The right column holds the primary action (full-width green button), then the facts box, then secondary actions as invisible buttons with icons, full width and left-aligned. 16px between those three parts, 8px between buttons stacked in the same part.
   - The main column holds the title, labels, flash, About and lists.
@@ -1123,8 +1124,8 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
 - **In your Google Calendar** (decided 2026-12-04): whenever the event is in the member's Google Calendar, whether HQ added it or they did, the facts box's calendar row gets a second line naming the calendar: "In your Google Calendar (Personal)". It can show before signing up too, if they saved the event from its public link.
 - **After signing up**, when Google Calendar is connected:
   - with "Add events I sign up for to Google Calendar" on, HQ adds the event and the row's second line appears;
-  - with it off, and the event not already there, a default "Add to Google Calendar" button joins "Share" (phone), or an invisible "Add to Google Calendar" button with the `calendar` icon joins the right column (desktop). It adds the event to the chosen calendar, with the toast "Added to Google Calendar.", and the button gives way to the row's second line.
-- **After signing up, not connected** (decided 2026-12-04): HQ adds nothing and sends no invitation. A default "Add to calendar" button with the `calendar-plus` icon joins "Share" (phone), or an invisible one joins the right column (desktop). It opens a menu:
+  - with it off, and the event not already there, a default "Add to Google Calendar" button joins "Share" (phones and tablets), or an invisible "Add to Google Calendar" button with the `calendar` icon joins the right column (desktop). It adds the event to the chosen calendar, with the toast "Added to Google Calendar.", and the button gives way to the row's second line.
+- **After signing up, not connected** (decided 2026-12-04): HQ adds nothing and sends no invitation. A default "Add to calendar" button with the `calendar-plus` icon joins "Share" (phones and tablets), or an invisible one joins the right column (desktop). It opens a menu:
   - "Google Calendar" (`external-link` icon): opens Google Calendar's new-event page in a new tab, with the event filled in, for the member to save;
   - "Apple, Outlook or another app" (`download` icon): downloads the event as a file their calendar app opens;
   - a divider, then "Connect Google Calendar" (`calendar` icon), which opens Google Calendar settings. Shown only while `calendar-reading` is on.
@@ -1364,9 +1365,19 @@ The checklist walks a new chapter's admins through setup. Each step links to the
      - **A warning** says what HQ will keep as written or leave out of a row it imports or updates, in small `fg-muted`, 4px under the row's Result label, one paragraph each. It never changes the label, whichever it is. A PNM class that names none of HQ's terms: "PNM class “Fall 1987” isn't one of HQ's terms. It's kept as written."
      - **Phones:** rows in a box, not a table, so a warning is never squeezed into a column. Each row, 12px 16px: the name in item title type ("—" when there's none) with the Result label on the right, level with the name's first line; under it, in small `fg-muted`, the email and the other matched values joined by " · " (a PNM class as "Fall 1987 PNM class"), wrapping anywhere when an address is long, and left out when there are none; then any warnings, 4px below, across the row's full width, under the label too.
      - **Tablet and desktop:** the table. When a row has a warning, the Result column is at least 240px wide, its padding included, so the warning wraps into a few readable lines. Too wide for the page, the table scrolls sideways, Name sticky.
+     - **A warning about a name** (2026-12-22), worded as the others: "Same name as someone already in HQ. Check they aren't the same person." and "Same name as another row. Check they aren't the same person."
+     - **When invitations wait** (2026-12-22): see When invitations wait for January 1, below.
   4. **Done:** an empty-state box: "197 people imported", "Invitations go out over the next few minutes.", and a "See invitations" button.
 - **One column on every step:** the step indicator, the title and the step's fields stay in the 640px form column on every step, so nothing jumps between steps. Only step 3's tabs and table take the page's full width.
 - **The way back** reads "Membership" on every step (the app bar on phones and tablets, the link line on desktop).
+
+**When invitations wait for January 1** (2026-12-22): in production, invitations an import or an update makes before January 1, 2027 wait until that day begins in the chapter's time zone. The officer sees when before pressing the green button, because a wrong time zone would email everyone early.
+- **Where:** on step 3 of Import a spreadsheet and step 2 of Update members from HQ's list, 12px under the summary lines and above the tabs. Not beside the green button: on phones and tablets that button is always on screen, so a line at the end of a long list would be missed.
+- **This device agrees** (its clock reads the same date and time at that moment): one line of body text, "Invitations go out on January 1, 2027 at 12:00 AM, Pacific time (Los Angeles)." The zone is named as Chapter settings › General names it, so the two can be matched; UTC is "UTC".
+- **This device doesn't agree:** an attention flash (Forms) in the line's place, "**Check the chapter's time zone.** Invitations go out on January 1, 2027 at 12:00 AM, UTC. That's December 31, 2026 at 4:00 PM on this device." Then, for someone who can change it, the link "Change the time zone", which opens Chapter settings › General in a new tab, so the import isn't lost; for anyone else, "If the time zone is wrong, ask an admin to change it before you import." ("before you update" on Update members). It never blocks the green button: an officer who's travelling sees it too. Coming back to this tab reads the time zone again and redraws the line.
+- **Left out** when no invitation would go out, and when none wait (from January 1 on, and outside production).
+- **The other words that name the time,** while invitations wait: "Their invitation goes out on January 1." and "A new invitation goes to this address on January 1." under a change, and "2 invitations go out on January 1, and 1 member gets a link…" in "Update 5 members?".
+- **Done,** on both: the same line in place of "Invitations go out over the next few minutes." When this device doesn't agree, it's followed by "That's December 31, 2026 at 4:00 PM on this device. If the time zone is wrong, change it before then, and the invitations move with it."
 
 **Update members from HQ's list** (Kingsley, 2026-12-17: an admin or exec member downloads HQ's member list, fixes emails or other details in a spreadsheet, and imports it back)
 - **Who:** people with manage the roster, from Membership's "Import" menu. Without it, `/members/update` shows the No permission state. It only changes members HQ already has: it never adds anyone.
@@ -1573,7 +1584,7 @@ Designed 2026-12-04 as its own page: the **You** group, for a member's own accou
   - **Columns:** each channel column is 52px on phones and tablets (each checkbox keeps a 44px tap target) and 72px on desktop. The kind takes the rest. It fits from 360px wide. Narrower, it scrolls sideways with the kind column sticky, as tables do.
   - **Saving:** each checkbox saves when it changes, like a switch. One toast, "Saved.", which restarts its 4 seconds while changes keep coming. Failure: the checkbox goes back, with the error toast "Couldn't save. Try again."
   - **Every push and email checkbox is the member's choice,** with one exception: an announcement with an Urgent banner always comes as push to installed phones, whatever they chose (the brief: urgent announcements always go to phones). Its row says so in small `fg-muted`: "Urgent banners always come as push."
-  - **For officers** shows only the kinds the member's permissions can receive. So does "A file you shared stopped opening", only for people who add shared files.
+  - **For officers** shows only the kinds the member's permissions can receive. "A file you shared stopped opening" shows only to people who add shared files and to anyone whose linked minutes are on an event now, so everyone who can get it can turn it off.
 - **The kinds and their starting values** (Push, Email):
 
   | Group | Kind | Second line | Push | Email |
@@ -2576,6 +2587,7 @@ Kingsley, 2026-12-09, replacing the developers-only rule of 2026-12-08: **featur
   | `requirements` | Requirements | Manage requirements: what members owe each term |
   | `push-notifications` | Push notifications | Notifications on a phone or computer, even while HQ is closed |
   | `subscribed-calendars` | Subscribed calendars | Adding calendars other chapters share, and their events on Events |
+  | `minutes` | Meeting minutes | The Minutes box on an event's page, and linking a Google Doc to it |
 
   A switch added later gets its line here in the same PR that designs its feature.
 - **Loading:** the header row and 5 skeleton rows (phones: 3). **Empty:** "No feature switches. Every feature is out for everyone." **Failed:** the page failed flash.
@@ -2717,6 +2729,20 @@ Designed 2026-12-08 (Kingsley: "we still need to log each file in R2, because we
 **Don't**
 - Don't delete files in Cloudflare's dashboard: HQ's records would point at nothing. Delete them here.
 - Don't offer to delete a profile photo in use or the logo from this page.
+
+### Error check (system admin)
+
+Designed 2026-12-22. A page that causes one error of each kind on purpose, to check that PostHog receives them all from the live site.
+
+- **Where it is:** `/system/error-check`, reached by its address only. Nothing in HQ links to it, and only the system admin can open it. The way back: "System".
+- **Header:** "Error check".
+- **The text under it:** "Each button causes one error on purpose, to check that PostHog receives it. Nothing in HQ changes. Errors reach PostHog only from the live site, within a few minutes."
+- **Without JavaScript,** the note for a page whose controls need it, above the buttons: "Causing an error needs JavaScript. Turn it on in your browser to check that errors reach PostHog."
+- **The buttons:** default buttons in a column, 16px apart, each as wide as its words: "Cause a browser error", "Cause a page error", "Cause a form action error", "Cause a route handler error", "Cause a background error". While one waits for the server it reads "Causing…" and the others are disabled.
+- **The result,** a flash between the text and the buttons, replaced by the next one:
+  - caused, info: "Error caused. In PostHog, look for “Error check: browser”." (the error's own name: "browser", "form action", "route handler" or "background failure");
+  - not caused, or no answer in 15 seconds, danger: "Couldn't cause the error. Check your connection and that you're still signed in, then try again."
+- **The page that fails** (from "Cause a page error"): title "Error check", then a danger flash, "This page failed on purpose. In PostHog, look for “Error check: page”.", with a default "Back to Error check".
 
 ### System admin: Admins and Settings
 
@@ -3155,7 +3181,7 @@ Designed 2026-12-04; rebuilt after Google Calendar's own form on 2026-12-08 (Kin
   2. **Organiser and chairs**
      - "Organiser": a picker choosing one member, starting on the person creating the event.
      - "Event chairs" (Optional): a picker choosing several members, with its chosen list. Hint: "Chairs run check-in, add guests and close the event." While the chapter's "Chairs can edit their events" is on: "Chairs can edit the event, run check-in, add guests and close it."
-     - A checkbox under it, "Let members volunteer to chair" (decided 2026-12-06), with "Members who can sign up see a Volunteer to chair button." under it; while it's ticked, a line "Up to", a 64px number field ("2") and "chairs." follows. On the event page, a member who can sign up sees a "Volunteer to chair" button: a default button next to Share (phone), an invisible one with the `hand` icon under Share in the right column (tablet, where the page's secondary actions sit), or a default button in the right column (desktop) while there's room. It signs them up too and adds them as a chair, with the toast "You're a chair for Beach cleanup." The organiser can remove a volunteer from the chairs like any chair.
+     - A checkbox under it, "Let members volunteer to chair" (decided 2026-12-06), with "Members who can sign up see a Volunteer to chair button." under it; while it's ticked, a line "Up to", a 64px number field ("2") and "chairs." follows. On the event page, a member who can sign up sees a "Volunteer to chair" button: a default button next to Share (phones and tablets) or in the right column (desktop) while there's room. It signs them up too and adds them as a chair, with the toast "You're a chair for Beach cleanup." The organiser can remove a volunteer from the chairs like any chair.
   3. **Sign-up limit and lock**
      - "Attendance limit" (Optional): a 136px number field with "people", placeholder "No limit", hint "Guests count toward it. When it's full, members join the waiting list."
      - "Sign-ups open" (Optional): a date field filling the row and a 112px time field, 8px apart, hint "Leave it empty to open them as soon as you save."
@@ -3207,11 +3233,11 @@ Creating events belongs to each calendar's editors (Groups, positions and permis
   - an info flash above the facts: "It isn't on the calendar yet, and nobody can sign up.", second line "You'll get a notification when an officer approves or declines it.";
   - no sign-up list, no Files or Photos boxes, no Share and no Add guests; the spots row reads "Up to 40 people" with "Sign-ups open once it's approved" under it (or "No limit");
   - where it stands is the status line (Event page › Where the member stands): `clock` in `attention-fg`, "Waiting for approval" (desktop: "Submitted Mon, Mar 15" under it), then a default "Edit event": in the action box on desktop, the sticky bar on phones and tablets. No label under the title says it again;
-  - "More actions" (`ellipsis`, under the title on phones, in the right column on tablet and desktop) holds "Delete event…", which confirms without the affected box: "Delete this event?", "This can't be undone. Nobody else was told about it.", a danger "Delete event".
+  - "More actions" (`ellipsis`, under the title on phones and tablets, in the right column on desktop) holds "Delete event…", which confirms without the affected box: "Delete this event?", "This can't be undone. Nobody else was told about it.", a danger "Delete event".
 - **The event page, for an officer who can approve:**
   - an attention flash above the facts: "**Jordan Lee** suggested this event on Mon, Mar 15.", second line "It isn't on the calendar, and only officers who approve events can see it, until you approve it.";
   - a facts row with `calendar-x` for each chapter event at the same time, "Same time as Board games night" with "Fri, Mar 26, 7:00–9:00 PM · Fellowship calendar" under it, so a clash shows before it's approved;
-  - the status line `clock` "Waiting for approval", "Suggested by Jordan Lee · Mon, Mar 15", then a green "Approve" ("Approving…") and a default "Decline…": stacked full width in the desktop action box, side by side in the sticky bar on phones and tablets (Approve filling the rest), without the status line, which the flash above already says and which doesn't fit beside them. "Edit event" stays where an organiser's is (the row under the title on phones, the right column elsewhere);
+  - the status line `clock` "Waiting for approval", "Suggested by Jordan Lee · Mon, Mar 15", then a green "Approve" ("Approving…") and a default "Decline…": stacked full width in the desktop action box, side by side in the sticky bar on phones and tablets (Approve filling the rest), without the status line, which the flash above already says and which doesn't fit beside them. "Edit event" stays where an organiser's is (the row under the title on phones and tablets, the right column on desktop);
   - the way back is "Closing queue".
 - **Approve:** the event goes on its calendar for everyone it's for, sign-ups open as its form says, and HQ adds it to Google Calendar like any event. Toast "Approved. It's on the calendar.", or for a repeating one, which is approved for every date still to come, "Approved. 8 dates are on the calendar." (the first wording again when only one date was approved) The person who suggested it gets a notification. Afterwards it's an ordinary event, and they organise it as any organiser does.
 - **Decline…:** a sheet (phone) or 480px dialog, "Decline Movie night on the lawn?", "Jordan Lee gets a notification. The event stays off the calendar, and Jordan can change it and submit it again.", "Reason" (Optional, a textarea, placeholder "For example, we already have a social that night.", hint "Jordan sees it on the event and in the notification."), a green "Decline" (nothing is deleted, Page patterns › Confirmation) and a default "Cancel". Toast "Declined. Jordan Lee was told." A repeating suggestion is decided as one, so its text starts "This declines every date still waiting.", before the rest. When some of its dates are on calendars the officer can't edit, which keep waiting, it starts "This declines every date still waiting on calendars you can edit."
@@ -3229,11 +3255,11 @@ Creating events belongs to each calendar's editors (Groups, positions and permis
 The organiser, the event's chairs and admins see the member's event page (Layout › Event page) plus these. A member sees none of them.
 
 - **Who gets which** (Kingsley, 2026-12-17: edit access is per calendar). Editing actions ("Edit", "Cancel event…", "Delete event…") show only to whoever can edit the event: its calendar's editors, people with Edit all calendars, and its organiser and chairs while the chapter's "Chairs can edit their events" is on. An editor who isn't the organiser or a chair gets only those, beside the member's own page. The organiser and chairs always get the rest (Open check-in, Add guests, the Files box's Add file, Close event).
-- **Organiser or chair without edit access:** phones lose the "Edit" button under the title, so the row reads "Share" and "More actions", and More actions holds "Add guests" alone; tablet and desktop leave "Edit event" out of the right column and the danger items out of More actions. Nothing says why on the page itself: the action isn't offered.
+- **Organiser or chair without edit access:** phones lose the "Edit" button under the title, so the row reads "Share" and "More actions", and More actions holds "Add guests" alone; tablets leave "Edit event" out of the same row, and desktop out of the right column. Nothing says why on the page itself: the action isn't offered.
 - **A link to the edit page** (`/events/{id}/edit`) opened by someone who can't edit the event: the page empty state in the form's place, `lock`, "You can't edit this event", "Only people who can edit the Service calendar change its events.", and a default "Back to the event". On desktop the way back is the event's name, as on the form.
 
-- **Actions, phone:** the default buttons under the title become "Edit" (`pencil`), "Share" (`share`) and a "More actions" icon button (`ellipsis`). More actions opens a menu: "Add guests" (`user-plus`, while the `guests` switch is on), a divider, then "Cancel event…" (`calendar-x`) and "Delete event…" (`trash-2`), both `danger-fg`. A cancelled event's menu has only "Delete event…".
-- **Actions, tablet and desktop:** the right column's invisible buttons (40px on tablets) are "Edit event", "Share", "Add guests", then "More actions" (`ellipsis`) with the two danger items. On desktop the member's own "Add a note" stays above them while the organiser can still sign up; on tablets it's in the sticky bar, as on the member's page.
+- **Actions, phones and tablets:** a row of default buttons under the title, each as wide as its words, 8px apart, wrapping onto a second line when they don't fit. On phones they're "Edit" (`pencil`), "Share" (`share`) and a "More actions" icon button (`ellipsis`); on tablets the first reads "Edit event" and the last has its words, "More actions". On phones their accessible names are still "Edit event" and "More actions". More actions opens a menu, the same at every size: "Add guests" (`user-plus`, while the `guests` switch is on), a divider, then "Cancel event…" (`calendar-x`) and "Delete event…" (`trash-2`), both `danger-fg`. A cancelled event's menu has only "Delete event…".
+- **Actions, desktop:** the right column's invisible buttons are "Edit event", "Share", then "More actions" (`ellipsis`), which opens that menu. The member's own "Add a note" stays above them while the organiser can still sign up; on phones and tablets it's in the sticky bar, as on the member's page.
 - **The primary action** (sticky bar on phone and tablet, the right column's full-width button on desktop), in this order:
   - before the event: the organiser's own sign-up, as any member's ("Sign up", "Signed up" and so on);
   - from when check-in opens until the event ends: "Open check-in" (see Check-in). After check-in closes, that page still lets organisers check someone in by hand;
@@ -3842,6 +3868,7 @@ HQ uses lucide icons for these, never Google's product icons. A link to a file e
 | A file stopped opening | `circle-alert` | **Rush week schedule** stopped opening. Fix its sharing in Drive, or remove it. | Rush week schedule stopped opening | Shared files, filtered to files that no longer open |
 | Minutes were linked | `file-text` | Minutes for **Chapter meeting** on Sun, Mar 14 are posted. | Minutes are posted: Chapter meeting, Sun, Mar 14 | The event page |
 | Minutes changed in Drive | `file-text` | Minutes for **Chapter meeting** on Sun, Mar 14 were updated. | Minutes were updated: Chapter meeting, Sun, Mar 14 | The event page |
+| Minutes stopped opening (to whoever linked them; once that person has left or can't link that event's minutes anymore, to the people who manage shared files and can see the event) | `circle-alert` | **Chapter meeting minutes, Mar 14** stopped opening. Fix its sharing in Drive, or change the minutes. | Chapter meeting minutes, Mar 14 stopped opening | The event page |
 
 **Don't**
 - Don't add a link HQ hasn't checked (Kingsley, 2026-12-08: this replaces "Don't offer a field for pasting a link"). Links are welcome, but "Add file" waits until anyone can open it.
@@ -3855,37 +3882,46 @@ HQ uses lucide icons for these, never Google's product icons. A link to a file e
 
 ### Meeting minutes
 
-Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from the chapter's Drive, linked on the event's page. They're picked with the same Google picker and checked by the same rules as shared files. There's no "meeting" kind of event: any event can have minutes.
+Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from the chapter's Drive, linked on the event's page. They're linked the way a shared file is, by pasting a link or choosing from Google Drive, and checked the same way, except that they must be in the chapter's Drive. There's no "meeting" kind of event: any event can have minutes.
 
-**Who can link them:** the event's organiser, its chairs, and anyone with "manage shared files", while the `minutes` switch is on.
+**Who can link them:** the event's organiser, its chairs, anyone who can edit the event, and anyone with "manage shared files", while the `minutes` switch is on.
 
 **Before minutes are linked**
 - Members see nothing about minutes.
 - People who can link them get a secondary action, "Link minutes" (`file-text` icon):
   - **Someone who manages shared files but doesn't run the event:** on phones and tablets a default button after "Share" in the row under the title (the row wraps, 8px apart); on desktop an invisible button after "Share" in the right column.
-  - **The organiser and chairs,** whose page has the organiser's actions (Edit, Share, More actions; see The event page for organisers): on phones and tablets "Link minutes" is the first item of the More actions menu, above "Add guests"; on desktop it's an invisible button after "Share" in the right column. Once minutes are linked, the item goes and the Minutes box's "…" takes over.
+  - **The organiser, chairs and anyone else who can edit the event,** whose page has the organiser's actions (Edit, Share, More actions; see The event page for organisers): on phones and tablets "Link minutes" is the first item of the More actions menu, above "Add guests"; on desktop it's an invisible button after "Share" in the right column. When their page has no More actions menu (they can't edit the event, and guests are off), phones and tablets show the default "Link minutes" button after "Share" instead, never a menu with one item. Once minutes are linked, the item or button goes and the Minutes box's "…" takes over.
 
 **Linked** (everyone who can see the event)
 - **Where:** a box titled "Minutes", 16px under the facts box on phones and tablets. On desktop, at the top of the main column's content: after the title, labels and any flash, before About.
-- **The row:** the 40px preview square with `file-text` (32px on desktop), the Doc's name in item title type, then two small `fg-muted` lines: "Google Doc · Updated Mon, Mar 15 at 9:40 AM" (on phones "Google Doc · Updated Mar 15"; a date and its time never break apart) and "Linked by Jordan Lee". It ends with the 16px `external-link` icon (left out when the row has a "…") and opens the Doc in Google in a new tab.
+- **The row:** the 40px preview square with `file-text` (32px on desktop), the Doc's name in item title type, then two small `fg-muted` lines: "Google Doc · Updated Mon, Mar 15 at 9:40 AM" (on phones "Google Doc · Updated Mar 15"; a date and its time never break apart) and "Linked by Jordan Lee". It ends with the 16px `external-link` icon (left out when the row has a "…") and opens the Doc in Google in a new tab. The name wraps in full at every width and is never cut short, a word longer than the line breaking (2026-12-22): it's the only row in the box, and a Doc's name often ends with the date that tells one meeting from the next. The square, the "…" and the `external-link` icon stay centred on the row.
 - **"…" for people who can link minutes:** "Change minutes…", then a divider and "Unlink…" in `danger-fg`.
 - **No longer opens:** the row is drawn as a shared file that no longer opens: the danger square, the name as plain text, and a danger "No longer available" label. People who can link minutes also see "Google can't open it anymore. Fix its sharing in Drive, or change the minutes."
 
-**Linking** (the same steps as adding a shared file)
-- Google's picker shows only Google Docs, titled "Choose the minutes".
-- The dialog is titled "Link minutes". Its checks:
-  - "A Google Doc" (failed: "Minutes have to be a Google Doc." / "Pick a Doc, or make one from this file in Google Drive.");
-  - "Owned by aposdsu.org", or "In the Exec board shared drive". Minutes must live in the chapter's Drive, because HQ watches the Doc for changes (2026-12-08: unlike shared files, there's no warning-only case). Failed: "Owned by marcus.brown@gmail.com, outside aposdsu.org" with "Minutes must be in the chapter's Drive. Move the Doc to a chapter shared drive, or make a copy in your position account's Drive, then pick that.";
-  - "Anyone with the link can open it" (failed: as for shared files).
-- No name field: HQ shows the Doc's own name.
-- Under the checks, in small `fg-muted`: "52 members who can see this event get a notification."
+**Linking** (as the Link side of Shared files › Adding a file; 2026-12-22)
+- "Link minutes" opens a dialog, 480px on tablet and desktop, a sheet on phones, titled "Link minutes", with no Upload | Link switch. It never opens Google first: nobody needs a position account to link minutes (client decision, 2026-12-17).
+- **The field "Link",** as there, with the placeholder "Paste a link to a Google Doc", focused. **"Choose from Google Drive"** under it, only for people who hold a position account: Google's picker shows only Google Docs, titled "Choose the minutes", and choosing one fills the field and checks it at once.
+- **The check** runs and shows as there ("Checking the link…", 12px under the field). "Link minutes" stays disabled until everything passes.
+- **Passed:** the Doc as a row (its name, "Google Doc · docs.google.com"), then three check rows: "A Google Doc", "In the chapter's Drive" and "Anyone can open it". One wording covers a Doc in someone's chapter Drive and one in a shared drive. Then, in small `fg-muted`: "52 members who can see this event get a notification." No name field: HQ shows the Doc's own name.
+- **Failed:** only the first thing that's wrong shows, as one `danger-fg` row, with no file row and no notification line:
+
+  | What HQ found | First line | Second line |
+  |---|---|---|
+  | Anything but a Google Doc | Minutes have to be a Google Doc. | Paste a link to a Doc, or make one from this file in Google Drive. |
+  | A Doc outside the chapter's Drive, whether or not Google names its owner | This Doc isn't in the chapter's Drive. | HQ watches minutes for changes, so they have to be there. Move the Doc to a chapter shared drive, or ask someone with a chapter Google account to copy it there. |
+  | The Doc this event already has | These are already this event's minutes. | Paste a link to a different Doc. |
+
+  A link that asks people to sign in, isn't shared, doesn't exist, doesn't answer or isn't a link: the words in Shared files' table, "Turn on link sharing" included, for a Doc the person picked or owns.
+- **The owner's address never shows,** to anyone: whoever pastes a link may not know its owner, and the address doesn't help fix it.
 - Buttons: green "Link minutes" and default "Cancel". While it saves: "Linking…".
 - **Linked:** the toast "Minutes linked. 52 members were notified.", and the Minutes box appears.
-- Failed checks (HQ's "Turn on link sharing" included), Google not answering and a blocked window: as for shared files.
+- **Counts:** for one, "1 member who can see this event gets a notification." and "Minutes linked. 1 member was notified." For none, no line under the checks, and the toast is "Minutes linked." Changing follows the same rule.
+- **It didn't save:** a danger flash at the top of the dialog, "Couldn't link the minutes. Try again." The link stays in the field.
+- **They can't link minutes anymore** (their position or permission changed since the page loaded): the danger flash "You can't link minutes right now.", second line "Ask an admin if you think you should.", and only a "Close" button. Changing and unlinking say the same, with "change" or "unlink" in place of "link".
 
-**Changing:** "Change minutes…" opens Google's picker again. The dialog is titled "Change minutes", its button "Link these minutes", and under the checks a small `fg-muted` line naming what goes, "Replaces Chapter meeting minutes, Mar 14.", before the line "52 members who can see this event get a notification." Done: the toast "Minutes changed. 52 members were notified."
+**Changing:** "Change minutes…" opens the same dialog with the field empty, titled "Change minutes", its button "Link these minutes". Once the check passes, a small `fg-muted` line names what goes, "Replaces Chapter meeting minutes, Mar 14.", before the line "52 members who can see this event get a notification." Done: the toast "Minutes changed. 52 members were notified." If it fails: "Couldn't change the minutes. Try again."
 
-**Unlinking:** the confirmation pattern, without the affected box: "Unlink the minutes?", "They leave this event's page. The Doc stays in Google Drive, and nobody is notified.", red "Unlink". Done: the toast "Minutes unlinked."
+**Unlinking:** the confirmation pattern, without the affected box: "Unlink the minutes?", "They leave this event's page. The Doc stays in Google Drive, and nobody is notified.", red "Unlink" ("Unlinking…" while it saves). Done: the toast "Minutes unlinked." If it fails, a danger flash in the dialog: "Couldn't unlink the minutes. Try again."
 
 **Updated in Drive:** the daily check reads the Doc's last change. When it's newer, the "Updated" line changes and the people who can see the event are notified (see Shared files › Notifications).
 
@@ -4702,7 +4738,7 @@ Search finds things; it never does them (Kingsley, 2026-12-07: "searching is for
   - **On a page with a toolbar instead of a search row** (Events, Kingsley, 2026-12-08), Filter sits at the toolbar's right end, at the toolbar's height. A choice of which items a view shows, where each choice carries its own count ("Signed up 20"), is a group of three menu radio rows (a check on the chosen one, the counter at the right end) at the panel's top instead of a select, so the counts stay visible. The panel there has no Saved filters. See Events and the calendar › Filter.
   - **Phone footer:** an invisible "Clear all" button and a green "Show 14 members" with the live count, side by side (the one sheet footer that doesn't stack; see Dialog and sheet). On tablet and desktop the filters apply as they change, and "Clear all" is a link at the bottom of the popover.
 - **Filter chips:** under the search row, one for each filter that's on. 32px tall, full radius, `button-default` background, 1px `border-default`, small type: the filter in `fg-muted` and its value in `fg-default` 600 ("Behind on **Service**"), then an x icon. The whole chip is a button that removes the filter (`aria-label` "Remove filter: PNM class Spring 2027"). Chips wrap 8px apart across and 12px between lines. On phones and tablets each chip's own tap area is 44px tall (6px beyond it above and below), so it never depends on the gaps. Inside a chip, the x sits 4px after the words, with 12px padding on the left and 10px on the right. The chip rows start 12px under the search row and leave 16px before the list. A "Clear filters" link follows the last chip.
-- **Copying contacts** (Kingsley, 2026-12-09): where a filtered list of members is the point, small default "Copy emails" and "Copy phones" (`copy`) copy every member the list shows, search and filters applied, not just the page: Reports' Who's behind and Member progress, and Money › Who owes what (emails only). Never on the Members directory (Kingsley, 2026-12-08: it's a directory). The toast says how many: "Copied 14 emails." A field the viewer may not see gets no button.
+- **Copying contacts** (Kingsley, 2026-12-09): where a filtered list of members is the point, small default "Copy emails" and "Copy phones" (`copy`) copy every member the list shows, search and filters applied, not just the page: Reports' Who's behind and Member progress, and Money › Who owes what (emails only). Never on the Members directory (Kingsley, 2026-12-08: it's a directory). The toast says how many: "Copied 14 emails." When it fails: "Couldn't copy. Try again." When nobody in the list has one: "No emails to copy." or "No phones to copy.", since trying again wouldn't help. A field the viewer may not see gets no button.
 - **Saved filters elsewhere:** audience pickers offer them as their first group, so a saved filter can be a group email's audience.
 
 ### Bell and notifications
@@ -4932,7 +4968,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
   - **In one box** (a home block, a box on a page): the box shows "Couldn't load your tasks." with "Try again", as when it fails to load.
   - **In a page:** the page's content becomes a danger flash, "Something went wrong on this page. Reload it to try again.", with a default "Reload page". The app bar, tab bar, sidebar and menu still work, so the member can go elsewhere.
   - **In HQ itself** (the frame around every page): a plain page with no app bar or menu, the chapter's 48px logo mark, "Something went wrong" (as the sign-in page's heading), "Reload HQ to try again. If it keeps happening, tell an officer." in `fg-muted`, and a full-width default "Reload HQ".
-- **Signed out while working** (the session ended, the password was changed on another device, or an admin signed them out): the next thing that saves doesn't fail silently and doesn't throw away what was typed. A dialog (a sheet on phones), "You're signed out", says "Your session ended, so this wasn't saved. Sign in again and HQ brings you back here with what you typed." with a green "Sign in" and a default "Not now". Signing in returns to the same page with the form filled in as it was; then the member presses Save again. "Not now" leaves the page as it is, and the next save asks again. Passwords are never kept this way.
+- **Signed out while working** (the session ended, the password was changed on another device, or an admin signed them out): the next thing that saves doesn't fail silently and doesn't throw away what was typed. A dialog (a sheet on phones), "You're signed out", says "Your session ended, so this wasn't saved. Sign in again and HQ brings you back here with what you typed." with a green "Sign in" and a default "Not now". Signing in returns to the same page with the form filled in as it was; then the member presses Save again. "Not now" leaves the page as it is, and the next save asks again. Passwords are never kept this way. **A download** ("Download CSV" and any other file a button makes) opens the same dialog with "Your session ended, so the file didn't download. Sign in again and HQ brings you back here to download it." Signing in returns to the same page, and the member presses the button again: nothing downloads by itself. Anything typed on the page is still kept, though the dialog doesn't mention it (2026-12-22). **A copy button** that asks HQ for what it copies ("Copy emails", "Copy phones") works the same way, with "Your session ended, so nothing was copied. Sign in again and HQ brings you back here to try again."
 
 ### Family tree diagram
 The family tree's Tree view (see Screens designed so far › Family tree). Laid out the way family trees are drawn on paper and on APOonline: top to bottom, one generation per level.

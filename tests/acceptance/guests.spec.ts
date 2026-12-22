@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Locator, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -17,16 +17,29 @@ import {
   needsDatabase,
   shot,
 } from "./shell-helpers";
+import {
+  COOKIE_GONE,
+  ENDED_ON_SERVER,
+  expectSignedOut,
+  fillSignIn,
+  goToSignIn,
+  makeMember as makeSigningMember,
+  signedOutDialog,
+  startSession,
+  useOwnClientAddress,
+} from "./signed-out-helpers";
 
 // Guests, screens: the "Add guests" dialog on the event page, and the guests
 // on the event's sign-up list. Server rules are in guests.test.ts; with every
 // switch off, guests.switches-off.spec.ts.
 //
+// Only an event's organiser and chairs get "Add guests" on its page.
+//
 // SHARED STATE: every test makes its own event, members and guests (the seeded
-// executive board member is only the person who can edit them), with names no
-// other test uses. Guests that a test only needs to see are inserted straight
-// into the event_guests table, so the list and menu tests don't depend on the
-// add action.
+// executive board member makes the events, and organises them unless a test
+// names someone else), with names no other test uses. Guests that a test only
+// needs to see are inserted straight into the event_guests table, so the list
+// and menu tests don't depend on the add action.
 //
 // What the tests expect that the design gives no exact accessible name for:
 // - on a phone "Add guests" is an item of the "More actions" menu; on a tablet
@@ -393,4 +406,199 @@ test("Confirm a member who can't edit the event sees its guests with a Guest lab
   await expect(page.getByText(email)).toHaveCount(0);
   await expect(control(page, "Add guests")).toHaveCount(0);
   await shot(page, testInfo, "member-sees-guests");
+});
+
+const COULD_NOT_ADD = "Couldn't add the guests. Try again.";
+
+/** The event's organiser, who signs in with a password, on its empty Add guests dialog. */
+async function openAsOrganiser(context: BrowserContext, page: Page) {
+  await useOwnClientAddress(context);
+  const member = await makeSigningMember();
+  const ev = await makeEvent({ organiserId: member.id });
+  const path = `/events/${ev.id}`;
+  await startSession(context, member);
+  await page.goto(path);
+  await openAddGuests(page);
+  return { member, ev, path };
+}
+
+/**
+ * The organiser's Add guests dialog with one guest listed by email, one by name
+ * only, and a third name half typed.
+ */
+async function listTwoGuests(context: BrowserContext, page: Page) {
+  const { member, ev, path } = await openAsOrganiser(context, page);
+  const email = `sam.${ev.t}@example.test`;
+  const name = `Alex Chen ${ev.t}`;
+  const halfTyped = `Jo Par${ev.t}`;
+
+  const d = dialog(page);
+  await d.getByRole("textbox").first().fill(email);
+  await click(d.getByRole("button", { name: "Add", exact: true }));
+  await expect(d.getByText(email)).toBeVisible();
+  await click(segment(d, "By name only"));
+  await addNamed(page, name);
+  await d.getByLabel("Name", { exact: true }).fill(halfTyped);
+  return { member, ev, path, email, name, halfTyped };
+}
+
+/** From "You're signed out" through signing in, back to the event's Add guests dialog. */
+async function signInAndReopen(
+  page: Page,
+  typed: { member: Parameters<typeof fillSignIn>[1]; path: string },
+) {
+  await goToSignIn(page);
+  await fillSignIn(page, typed.member);
+  await expect(page).toHaveURL((url) => url.pathname === typed.path);
+  // Wait for the page's buttons: "Add guests" itself, or the menu that holds it.
+  await expect(
+    control(page, "Add guests")
+      .or(control(page, "More actions"))
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await openAddGuests(page);
+}
+
+/** Both guests are on the list, and the name side holds what was half typed. */
+async function expectAsTyped(
+  page: Page,
+  typed: { email: string; name: string; halfTyped: string },
+) {
+  const d = dialog(page);
+  await expect(d.getByText(typed.email)).toBeVisible();
+  await expect(d.getByText(typed.name)).toBeVisible();
+  await expect(d.getByLabel("Name", { exact: true })).toHaveValue(
+    typed.halfTyped,
+  );
+  await expect(d.getByRole("button", { name: "Add 2 guests" })).toBeEnabled();
+}
+
+test("Confirm Add after the session has ended asks to sign in and adds nobody, and Not now leaves the list as it was with no error", async ({
+  context,
+  page,
+}, testInfo) => {
+  const typed = await listTwoGuests(context, page);
+  await COOKIE_GONE.end(context, typed.member);
+  await click(dialog(page).getByRole("button", { name: "Add 2 guests" }));
+  const signedOut = await expectSignedOut(page);
+  expect(await guestsOn(typed.ev)).toHaveLength(0);
+
+  await click(control(signedOut, "Not now"));
+  await expect(signedOutDialog(page)).toHaveCount(0);
+  await expectAsTyped(page, typed);
+  await expect(dialog(page).getByText(COULD_NOT_ADD)).toHaveCount(0);
+  await shot(page, testInfo, "guests-kept-after-not-now");
+  expect(await guestsOn(typed.ev)).toHaveLength(0);
+  expect(await attendeeRows(typed.ev)).toHaveLength(0);
+});
+
+test("Confirm signing in again brings the listed guests and the half-typed name back to Add guests, and Add adds each guest once", async ({
+  context,
+  page,
+}, testInfo) => {
+  const typed = await listTwoGuests(context, page);
+  await ENDED_ON_SERVER.end(context, typed.member);
+  await click(dialog(page).getByRole("button", { name: "Add 2 guests" }));
+  await expectSignedOut(page);
+  expect(await guestsOn(typed.ev)).toHaveLength(0);
+
+  await signInAndReopen(page, typed);
+  await expectAsTyped(page, typed);
+  await shot(page, testInfo, "guests-restored");
+  // Signing in alone adds nobody: the member presses Add again.
+  expect(await guestsOn(typed.ev)).toHaveLength(0);
+
+  await click(dialog(page).getByRole("button", { name: "Add 2 guests" }));
+  await expect(page.getByText("Added 2 guests.")).toBeVisible();
+  await expect(dialog(page)).toBeHidden();
+  expect(
+    (await guestsOn(typed.ev)).map((g) => g.email ?? g.name).sort(),
+  ).toEqual([typed.email, typed.name].sort());
+});
+
+test("Confirm addresses pasted before anything is typed come back to Add guests after signing in again", async ({
+  context,
+  page,
+}, testInfo) => {
+  const opened = await openAsOrganiser(context, page);
+  const emails = ["sam", "alex", "jo"].map(
+    (who) => `${who}.${opened.ev.t}@example.test`,
+  );
+  // A paste as the very first input: no key is pressed and nothing is filled.
+  await dialog(page)
+    .getByRole("textbox")
+    .first()
+    .evaluate((field, text) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", text);
+      field.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }, emails.join(", "));
+  for (const email of emails) {
+    await expect(dialog(page).getByText(email)).toBeVisible();
+  }
+
+  await ENDED_ON_SERVER.end(context, opened.member);
+  await click(dialog(page).getByRole("button", { name: "Add 3 guests" }));
+  await expectSignedOut(page);
+  expect(await guestsOn(opened.ev)).toHaveLength(0);
+
+  await signInAndReopen(page, opened);
+  for (const email of emails) {
+    await expect(dialog(page).getByText(email)).toBeVisible();
+  }
+  await expect(
+    dialog(page).getByRole("button", { name: "Add 3 guests" }),
+  ).toBeEnabled();
+  await shot(page, testInfo, "pasted-guests-restored");
+});
+
+test("Confirm a session that ends after the first guest is added brings back only the second, and each guest ends up on the event once", async ({
+  context,
+  page,
+}, testInfo) => {
+  const typed = await listTwoGuests(context, page);
+  // Guests are sent one at a time. The first one's answer is held back until
+  // the session has ended, so the second can only be sent without one.
+  let ended = false;
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (
+      ended ||
+      !request.headers()["next-action"] ||
+      !request.postData()?.includes(typed.email)
+    ) {
+      await route.fallback();
+      return;
+    }
+    ended = true;
+    const response = await route.fetch();
+    await ENDED_ON_SERVER.end(context, typed.member);
+    // A cookie set by this answer would bring the cached session back.
+    const headers = response.headers();
+    delete headers["set-cookie"];
+    await route.fulfill({ response, headers });
+  });
+
+  await click(dialog(page).getByRole("button", { name: "Add 2 guests" }));
+  await expectSignedOut(page);
+  expect((await guestsOn(typed.ev)).map((g) => g.email)).toEqual([typed.email]);
+
+  await signInAndReopen(page, typed);
+  const d = dialog(page);
+  await expect(d.getByText(typed.name)).toBeVisible();
+  await expect(d.getByText(typed.email)).toHaveCount(0);
+  await shot(page, testInfo, "only-the-unsent-guest");
+  await click(d.getByRole("button", { name: "Add 1 guest" }));
+  await expect(page.getByText("Added 1 guest.")).toBeVisible();
+  await expect(d).toBeHidden();
+  expect(
+    (await guestsOn(typed.ev)).map((g) => g.email ?? g.name).sort(),
+  ).toEqual([typed.email, typed.name].sort());
 });

@@ -75,6 +75,15 @@ async function expectNoAccess(page: Page, path: string) {
 const own = (testInfo: { project: { name: string } }, what: string) =>
   `E2E ${what} ${testInfo.project.name} ${Date.now().toString(36)}`;
 
+/**
+ * A type's own row (a list item on phones), found by its button: other specs
+ * make types whose names start like the seeded ones, or build on them.
+ */
+const rowOf = (page: Page, name: string) =>
+  main(page)
+    .getByRole(isPhone(page) ? "listitem" : "row")
+    .filter({ has: more(page, name) });
+
 async function fillForm(page: Page, name: string, plural: string) {
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel("Name for more than one").fill(plural);
@@ -174,11 +183,12 @@ test("Confirm the list shows each account type with what it builds on and its me
       m.getByText(name, { exact: true }).filter({ visible: true }).first(),
       name,
     ).toBeVisible();
+    await expect(more(page, name), name).toBeVisible();
   }
   if (isPhone(page)) {
-    await expect(
-      m.getByText(/Builds on Potential New Member · \d+ members? this term/),
-    ).toBeVisible();
+    await expect(rowOf(page, "Active")).toContainText(
+      /Builds on Potential New Member · \d+ members? this term/,
+    );
   } else {
     await expect(
       m.getByRole("columnheader", { name: "Builds on" }),
@@ -186,9 +196,7 @@ test("Confirm the list shows each account type with what it builds on and its me
     await expect(
       m.getByRole("columnheader", { name: "Members this term" }),
     ).toBeVisible();
-    await expect(m.getByRole("row", { name: /Active/ }).first()).toContainText(
-      "Potential New Member",
-    );
+    await expect(rowOf(page, "Active")).toContainText("Potential New Member");
   }
   await expect(
     m.getByRole("link", { name: "New account type" }).first(),
@@ -287,20 +295,31 @@ test("Confirm the form refuses a name that's already an account type, and saves 
   await expect(main(page).getByText("Actives again")).toHaveCount(0);
 });
 
-test("Confirm the form refuses a loop with the screen's message, and the type is unchanged", async ({
+test("Confirm the form refuses a loop with the screen's message and the type is unchanged, and a choice that would loop lists nothing the type also gets", async ({
   context,
   page,
 }, testInfo) => {
   await signIn(context, SEEDED.admin);
   // Active builds on Potential New Member, so Potential New Member can't build on Active.
   await page.goto(`${LIST}/${PNM_ID}`);
-  await page.getByLabel("Builds on").selectOption("Active");
+  const builds = page.getByLabel("Builds on");
+  const alsoGets = page.getByText(/^Also gets /);
+  // A choice that isn't a loop says what comes with it.
+  await builds.selectOption("Alumni");
+  await expect(
+    page.getByText(
+      "Also gets everything set for Alumni: its roles, required amounts, dues amounts, and what's meant for it, like announcements, tasks, events and calendars.",
+    ),
+  ).toBeVisible();
+  await builds.selectOption("Active");
+  await expect(alsoGets).toHaveCount(0);
   await click(page.getByRole("button", { name: "Save changes" }));
   await expect(
     page.getByText(
       "Active builds on Potential New Member already, so Potential New Member can't build on Active. Choose another type.",
     ),
   ).toBeVisible({ timeout: 15_000 });
+  await expect(alsoGets).toHaveCount(0);
   await shot(page, testInfo, "account-types-loop");
   await page.goto(`${LIST}/${PNM_ID}`);
   await expect(
@@ -335,6 +354,7 @@ test("Confirm deleting a type members have this term is refused, with how many h
       .filter({ visible: true })
       .first(),
   ).toBeVisible();
+  await expect(more(page, "Active")).toBeVisible();
 });
 
 test("Confirm deleting a type nobody has this term asks first, and Cancel keeps it", async ({
@@ -364,6 +384,7 @@ test("Confirm deleting a type nobody has this term asks first, and Cancel keeps 
       .filter({ visible: true })
       .first(),
   ).toBeVisible();
+  await expect(more(page, "Associate")).toBeVisible();
 });
 
 test("Confirm a new account type can be created, shows in the list with what it builds on, and can be deleted from its form", async ({
@@ -376,9 +397,9 @@ test("Confirm a new account type can be created, shows in the list with what it 
 
   // In the list, with what it builds on.
   if (isPhone(page)) {
-    await expect(
-      main(page).getByText(/Builds on Active · 0 members this term/),
-    ).toBeVisible();
+    await expect(rowOf(page, name)).toContainText(
+      /Builds on Active · 0 members this term/,
+    );
   } else {
     await expect(
       main(page).getByRole("row", { name: new RegExp(name) }),

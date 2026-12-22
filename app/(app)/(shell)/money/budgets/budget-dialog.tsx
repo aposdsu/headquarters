@@ -17,6 +17,7 @@ import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import { moneyText, readMoney } from "@/lib/money";
+import { useOnOpen } from "@/lib/use-on-open";
 import { cn, within15s } from "@/lib/utils";
 import { createBudget, setBudgetAudience, updateBudget } from "../actions";
 import { FAILED, refusals, WIDE } from "../dialogs";
@@ -96,9 +97,10 @@ export function BudgetDialog({
   );
   const holderError = errors.groupId ?? errors.positionId ?? errors.holder;
 
+  useOnOpen(open, () => setF(start()));
+
   function close() {
     onOpenChange(false);
-    setF(start());
     setErrors({});
   }
 

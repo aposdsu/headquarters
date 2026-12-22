@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  guestAnswersAreFresh,
   guestInitials,
   guestNameShown,
   isEmailAddress,
@@ -35,4 +36,12 @@ it("shows a guest known only by their address to the organisers alone", () => {
   expect(guestNameShown(byEmail, false)).toBe("Guest");
   const named = { name: "Sam Rivera", email: "sam@x.org" };
   expect(guestNameShown(named, false)).toBe("Sam Rivera");
+});
+
+it("counts answers read under 10 minutes ago as fresh, and none as old", () => {
+  const at = new Date("2027-02-10T20:00:00Z");
+  const ago = (minutes: number) => new Date(at.getTime() - minutes * 60_000);
+  expect(guestAnswersAreFresh(ago(9), at)).toBe(true);
+  expect(guestAnswersAreFresh(ago(10), at)).toBe(false);
+  expect(guestAnswersAreFresh(null, at)).toBe(false);
 });

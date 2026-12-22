@@ -55,6 +55,12 @@
 //   account type) is the plain import's. Nothing about credit, events, positions
 //   or history is made.
 //
+//   A row whose APOonline ID belongs to a member who was removed from the
+//     chapter, including one whose account was deleted, is "not-imported", and
+//     nothing about that member changes.
+//   On the production site before January 1, 2027 the invitations are held
+//     until then, as for the plain import (people-import.test.ts).
+//
 // Terms: current term 2027-01-19 .. 2027-05-14; "today" is 2027-02-10.
 // Every row below is made up.
 import { randomBytes, randomUUID } from "node:crypto";
@@ -134,14 +140,19 @@ const person = (cells: Record<string, string> = {}) => {
 
 const open: { close: () => Promise<void> }[] = [];
 let savedSwitches: string | undefined;
+let savedVercelEnv: string | undefined;
 beforeEach(() => {
   savedSwitches = process.env.APP_SWITCHES;
   delete process.env.APP_SWITCHES;
+  savedVercelEnv = process.env.VERCEL_ENV;
+  delete process.env.VERCEL_ENV;
   process.env.BETTER_AUTH_URL = "https://hq.example.test";
 });
 afterEach(async () => {
   if (savedSwitches === undefined) delete process.env.APP_SWITCHES;
   else process.env.APP_SWITCHES = savedSwitches;
+  if (savedVercelEnv === undefined) delete process.env.VERCEL_ENV;
+  else process.env.VERCEL_ENV = savedVercelEnv;
   try {
     (await load("@root/server/clock.ts")).unpinClock();
     (await load("@root/server/features/check.ts")).clearSwitchCache();
@@ -771,6 +782,145 @@ describe("The apoonline-import switch", () => {
     ).toMatchObject({
       ok: true,
       data: { imported: 1 },
+    });
+  });
+});
+
+describe("Members who have left", () => {
+  it("Confirm importing the export again leaves a removed member and a deleted account exactly as they are, and says their rows won't be imported", async () => {
+    const w = await world();
+    const members = await load("@root/server/actions/members.ts");
+    await w.insert(w.s.admins, { memberId: w.inviter.id });
+    const rows = [person(), person(), person()];
+    const [removed, deleted, staying] = rows;
+    expect(await w.importIt(rows)).toMatchObject({ data: { imported: 3 } });
+    const idOf = async (r: any) =>
+      (await w.member(r.apoonline["APOonline ID"])).id as string;
+    const gone = [await idOf(removed), await idOf(deleted)];
+    for (const [action, memberId] of [
+      [members.removeMember, gone[0]],
+      [members.deleteAccount, gone[1]],
+    ]) {
+      const r = await action(w.db, { memberId: w.inviter.id }, { memberId });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    }
+
+    // A new term, so an import would have an account type to write.
+    await w.q("update terms set is_current = false");
+    await w.insert(w.s.terms, {
+      name: "Fall 2027",
+      startsOn: "2027-08-23",
+      endsOn: "2027-12-17",
+      isCurrent: true,
+    });
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-09-10T20:00:00Z"),
+    );
+    // The export again, with details HQ didn't have the first time.
+    const again = rows.map((r) => ({
+      ...r,
+      apoonline: {
+        ...r.apoonline,
+        "Middle Name": "Jo",
+        "Preferred First Name": "Annie",
+        "Phone Number": "555-0142",
+        Birthday: "2004-03-09",
+        Nickname: "Ace",
+        "Maiden Name": "Larkspur",
+        "Potential New Member Class": "Fall 1987",
+        "Date Last Logged In": "2027-09-01",
+      },
+    }));
+
+    const everythingAbout = async (id: string) => ({
+      member: await w.q("select * from members where id = $1", [id]),
+      answers: await w.q(
+        "select * from profile_answers where member_id = $1 order by field_id",
+        [id],
+      ),
+      types: await w.q(
+        "select * from member_account_types where member_id = $1",
+        [id],
+      ),
+      invitations: await w.q("select * from invitations where member_id = $1", [
+        id,
+      ]),
+    });
+    const before = await Promise.all(gone.map(everythingAbout));
+    const counted = await w.counts();
+
+    const p = await w.preview(again);
+    expect(p.data.rows.map((x: any) => x.result)).toEqual([
+      "not-imported",
+      "not-imported",
+      "existing",
+    ]);
+    expect(p.data).toMatchObject({ ready: 0, existing: 1, wontImport: 2 });
+    expect(await w.importIt(again)).toMatchObject({
+      ok: true,
+      data: { imported: 0, updated: 1, skipped: 2 },
+    });
+
+    expect(await Promise.all(gone.map(everythingAbout))).toEqual(before);
+    const after = await w.counts();
+    expect([after.members, after.invitations, after.outbox]).toEqual([
+      counted.members,
+      counted.invitations,
+      counted.outbox,
+    ]);
+    // The one still in the chapter is filled in as before.
+    expect((await w.member(staying!.apoonline["APOonline ID"])).phone).toBe(
+      "555-0142",
+    );
+  });
+});
+
+describe("Holding the invitations until launch", () => {
+  it("Confirm an APOonline import on the production site in December holds its invitations until January 1, and importing the same file again still names that day", async () => {
+    const w = await world();
+    const settings = await load("@root/server/actions/chapter-settings.ts");
+    await w.insert(w.s.admins, { memberId: w.inviter.id });
+    const zone = await settings.changeChapterSettings(
+      w.db,
+      { memberId: w.inviter.id },
+      { timeZone: "America/Los_Angeles" },
+    );
+    expect(zone.ok, JSON.stringify(zone)).toBe(true);
+    // Production has every feature off until it's switched on.
+    process.env.VERCEL_ENV = "production";
+    for (const name of ["invitations", "apoonline-import"]) {
+      await w.insert(w.s.featureSwitches, { name, state: "everyone" });
+    }
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2026-12-22T20:00:00Z"),
+    );
+
+    const rows = [person(), person()];
+    // The preview of an export says when they'll go, before anything is saved.
+    expect(await w.preview(rows)).toMatchObject({
+      ok: true,
+      data: {
+        invitationsFrom: {
+          at: "2027-01-01T08:00:00.000Z",
+          timeZone: "America/Los_Angeles",
+        },
+      },
+    });
+    expect(await w.importIt(rows)).toMatchObject({
+      ok: true,
+      data: { imported: 2, invitationsOn: "2027-01-01" },
+    });
+    const dates = await w.q("select sent_at, expires_at from invitations");
+    expect(dates).toEqual(
+      Array(2).fill({
+        sent_at: new Date("2027-01-01T08:00:00Z"),
+        expires_at: new Date("2027-01-08T08:00:00Z"),
+      }),
+    );
+    expect(await w.importIt(rows)).toMatchObject({
+      ok: true,
+      data: { imported: 0, updated: 2, invitationsOn: "2027-01-01" },
     });
   });
 });

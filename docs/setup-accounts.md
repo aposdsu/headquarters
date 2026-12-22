@@ -77,6 +77,7 @@ As a Workspace admin, in the Google Admin console:
    - **Organization › Members**: invite the maintainer's own login as Admin, and anyone else who should watch recordings as Member.
    - **Personal API keys** (under your account's settings): create one named `<slug>-sourcemaps`, scoped to this project, with only **Error tracking: Write**. It goes into Vercel as `POSTHOG_API_KEY`, and the project's number from **Settings › Project** as `POSTHOG_PROJECT_ID`, both for Production. Each production build uses them to upload source maps, so errors point to the right line of code.
 9. Later, once the site is live: pick the 3 heat map pages, and the channel for error alerts.
+10. Then check that errors arrive: signed in as the system admin on the live site, open `/system/error-check` and press each button. Each one causes one error on purpose and changes nothing. It should show in PostHog under **Error tracking** within a few minutes, named "Error check: ...".
 
 ## 5. Upstash (background jobs)
 
