@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { createEvent } from "../../server/actions/events.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
@@ -114,6 +114,47 @@ async function expectColumn(page: Page, controls: Locator[]) {
   }
 }
 
+/**
+ * Opens the button's menu and checks where it lands: on a phone clear of both
+ * sides of the window and below the button, on desktop directly under the
+ * button and inside its two edges. Takes a picture if named, then closes it.
+ */
+async function expectMenuPlaced(
+  page: Page,
+  testInfo: TestInfo,
+  button: Locator,
+  picture?: string,
+) {
+  // Measured first: an open menu hides the page behind it from role queries.
+  const under = (await button.boundingBox())!;
+  const bottom = under.y + under.height;
+  await button.click();
+  const menu = page.getByRole("menu");
+  // It's drawn off screen until it has been placed, and then animates in.
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await menu.evaluate((element) =>
+    Promise.all(
+      element.getAnimations({ subtree: true }).map((a) => a.finished),
+    ),
+  );
+  const open = (await menu.boundingBox())!;
+  // Under a pixel is rounding.
+  expect(open.y).toBeGreaterThan(bottom - 1);
+  if (isPhone(page)) {
+    const width = page.viewportSize()!.width;
+    expect(open.x).toBeGreaterThan(16 - 1);
+    expect(open.x + open.width).toBeLessThan(width - 16 + 1);
+  } else {
+    // A small gap between the two is still directly under.
+    expect(open.y).toBeLessThanOrEqual(bottom + 8);
+    expect(open.x).toBeGreaterThan(under.x - 1);
+    expect(open.x + open.width).toBeLessThan(under.x + under.width + 1);
+  }
+  if (picture) await shot(page, testInfo, picture);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+}
+
 const expectNoSidewaysScroll = async (page: Page, width: number) =>
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
@@ -157,6 +198,7 @@ test("Confirm an organiser's Edit, Share and More actions share one line on phon
     expect(await dress(edit)).toEqual(plain);
     expect(await dress(more)).toEqual(plain);
     await shot(page, testInfo, "event-actions-organiser");
+    await expectMenuPlaced(page, testInfo, more, "event-menu-organiser");
     return;
   }
 
@@ -178,6 +220,14 @@ test("Confirm an organiser's Edit, Share and More actions share one line on phon
     expect((await drawn(more)).words).toBe(tablet ? "More actions" : "");
     await expectNoSidewaysScroll(page, width);
     await shot(page, testInfo, `event-actions-organiser-${width}`);
+    if (!tablet) {
+      await expectMenuPlaced(
+        page,
+        testInfo,
+        more,
+        width === 390 ? "event-menu-organiser-390" : undefined,
+      );
+    }
   }
 });
 
@@ -282,6 +332,7 @@ test("Confirm a suggested event's Edit and More actions share one line on phones
       expect(iconAt).toBe(Math.round(parseFloat(paddingLeft)));
     }
     await shot(page, testInfo, "event-actions-suggested");
+    await expectMenuPlaced(page, testInfo, more, "event-menu-suggested");
     return;
   }
 
@@ -294,5 +345,11 @@ test("Confirm a suggested event's Edit and More actions share one line on phones
     expect((await drawn(more)).words).toBe("");
     await expectNoSidewaysScroll(page, width);
     await shot(page, testInfo, `event-actions-suggested-${width}`);
+    await expectMenuPlaced(
+      page,
+      testInfo,
+      more,
+      width === 390 ? "event-menu-suggested-390" : undefined,
+    );
   }
 });

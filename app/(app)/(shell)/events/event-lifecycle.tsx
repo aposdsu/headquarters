@@ -445,7 +445,9 @@ export function MoreActions({
             <span className="max-md:sr-only">More actions</span>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        {/* On phones the button is near the left edge, so the menu is moved
+            in to line up with the page. */}
+        <DropdownMenuContent align="end" collisionPadding={16}>
           {minutes && (
             <>
               <DropdownMenuItem
