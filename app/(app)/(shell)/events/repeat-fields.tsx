@@ -178,7 +178,7 @@ export function RepeatFields({
         onChange={() => {}}
         options={[{ value: "locked", label: locked }]}
         disabled
-        className="md:w-[300px]"
+        className="max-w-full md:w-75"
       />
     );
   }
@@ -195,7 +195,7 @@ export function RepeatFields({
         }}
         options={options}
         error={error}
-        className="md:w-[300px]"
+        className="max-w-full md:w-75"
       />
       {value.choice !== "none" && (
         <div className="mt-4 w-full md:basis-full">
@@ -280,7 +280,7 @@ function EndsField({
             value={value.date}
             onChange={(date) => onChange({ ...value, kind: "on", date })}
             today={today}
-            className="w-[136px]"
+            className="w-34"
           />
         </div>
         <div className="flex items-center gap-2">
@@ -302,7 +302,7 @@ function EndsField({
             inputMode="numeric"
             autoComplete="off"
             maxLength={4}
-            className={cn(fieldClass(), "w-[72px] px-2")}
+            className={cn(fieldClass(), "w-18 px-2")}
           />
           <span>events</span>
         </div>
@@ -379,7 +379,7 @@ function CustomRepeat({
                 inputMode="numeric"
                 autoComplete="off"
                 maxLength={2}
-                className={cn(fieldClass(), "w-[72px] px-2")}
+                className={cn(fieldClass(), "w-18 px-2")}
               />
               <Select
                 aria-label="Repeat unit"
@@ -391,7 +391,7 @@ function CustomRepeat({
                   value: unit,
                   label: unitWords(unit, every),
                 }))}
-                className="w-[140px]"
+                className="w-35"
               />
             </div>
           </div>

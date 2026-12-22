@@ -153,7 +153,7 @@ export function TimePicker({
           ref={list}
           id={listId}
           role="listbox"
-          className="absolute top-full left-0 z-50 mt-1 max-h-[264px] w-[200px] overflow-y-auto rounded-md border border-border-default bg-popover p-1 text-popover-foreground shadow-overlay"
+          className="absolute top-full left-0 z-50 mt-1 max-h-[264px] w-50 overflow-y-auto rounded-md border border-border-default bg-popover p-1 text-popover-foreground shadow-overlay"
         >
           {options.map((o, i) => (
             <li

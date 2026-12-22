@@ -1068,6 +1068,7 @@ function FormBody({
   );
 
   const timeError = errors.times ?? errors.ends;
+  const line = allDay ? DAYS_LINE : TIMES_LINE;
   const sentence =
     "dates" in built
       ? seriesSentence(built.repeat, built.dates, start.date)
@@ -1150,55 +1151,58 @@ function FormBody({
             <FieldError id="event-title-error">{errors.title}</FieldError>
           )}
 
-          <div className="mt-4 flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
-            <TimeRow label="Starts">
-              <DatePicker
-                label="Start"
-                value={start.date}
-                onChange={(d) => d && moveStart({ ...start, date: d })}
-                today={today}
-                className="md:w-[136px]"
-              />
-              {!allDay && (
-                <TimePicker
-                  label="Start time"
-                  value={start.time}
-                  onChange={(m) => moveStart({ ...start, time: m })}
-                  onTypo={typo("start")}
-                  error={typos.has("start")}
-                  className="w-[112px] shrink-0"
+          <div className="@container mt-4">
+            <div className={cn("flex flex-col gap-2", line.row)}>
+              <TimeRow label="Starts" line={line}>
+                <DatePicker
+                  label="Start"
+                  value={start.date}
+                  onChange={(d) => d && moveStart({ ...start, date: d })}
+                  today={today}
+                  className={line.date}
                 />
-              )}
-            </TimeRow>
-            <span className="hidden text-fg-muted md:block">to</span>
-            <TimeRow label="Ends" reverse>
-              {!allDay && (
-                <div className="shrink-0">
+                {!allDay && (
                   <TimePicker
-                    id="event-end-time"
-                    label="End time"
-                    value={end.time}
-                    onChange={(m) => edit(setEnd)({ ...end, time: m })}
-                    onTypo={typo("end")}
-                    options={endOptions(start, end)}
-                    error={typos.has("end") || errors.ends === END_BEFORE_START}
-                    className="w-[112px]"
+                    label="Start time"
+                    value={start.time}
+                    onChange={(m) => moveStart({ ...start, time: m })}
+                    onTypo={typo("start")}
+                    error={typos.has("start")}
+                    className={TIME_WIDTH}
                   />
-                </div>
-              )}
-              <DatePicker
-                label="End"
-                value={end.date}
-                onChange={(d) => d && edit(setEnd)({ ...end, date: d })}
-                today={today}
-                className={cn(
-                  "md:w-[136px]",
-                  errors.ends &&
-                    errors.ends !== END_BEFORE_START &&
-                    "border-danger-fg",
                 )}
-              />
-            </TimeRow>
+              </TimeRow>
+              <span className={cn("hidden text-fg-muted", line.to)}>to</span>
+              <TimeRow label="Ends" line={line} reverse>
+                {!allDay && (
+                  <div className={TIME_WIDTH}>
+                    <TimePicker
+                      id="event-end-time"
+                      label="End time"
+                      value={end.time}
+                      onChange={(m) => edit(setEnd)({ ...end, time: m })}
+                      onTypo={typo("end")}
+                      options={endOptions(start, end)}
+                      error={
+                        typos.has("end") || errors.ends === END_BEFORE_START
+                      }
+                    />
+                  </div>
+                )}
+                <DatePicker
+                  label="End"
+                  value={end.date}
+                  onChange={(d) => d && edit(setEnd)({ ...end, date: d })}
+                  today={today}
+                  className={cn(
+                    line.date,
+                    errors.ends &&
+                      errors.ends !== END_BEFORE_START &&
+                      "border-danger-fg",
+                  )}
+                />
+              </TimeRow>
+            </div>
           </div>
           {timeError && (
             <FieldError id="event-time-error">{timeError}</FieldError>
@@ -1837,37 +1841,81 @@ function FormBody({
   );
 }
 
-/** One half of the time line: on phones a row with its "Starts" or "Ends" label. */
+/** The time line's classes. */
+type Line = {
+  row: string;
+  to: string;
+  label: string;
+  fields: string;
+  date: string;
+};
+
+/** On one row, on tablets and desktop, while both dates and times fit. */
+const TIMES_LINE: Line = {
+  row: "md:@min-[34rem]:flex-row md:@min-[34rem]:items-center",
+  to: "md:@min-[34rem]:block",
+  label: "md:@min-[34rem]:hidden",
+  fields: "md:@min-[34rem]:flex-row",
+  date: "md:@min-[34rem]:w-34",
+};
+
+/** An all-day event's, which has only the dates to fit. */
+const DAYS_LINE: Line = {
+  row: "md:@min-[19.5rem]:flex-row md:@min-[19.5rem]:items-center",
+  to: "md:@min-[19.5rem]:block",
+  label: "md:@min-[19.5rem]:hidden",
+  fields: "md:@min-[19.5rem]:flex-row",
+  date: "md:@min-[19.5rem]:w-34",
+};
+
+const TIME_WIDTH = "w-28 shrink-0 @max-[14.75rem]:w-full";
+
+/**
+ * One half of the time line. Until the line fits on one row, it's a row with
+ * its "Starts" or "Ends" label; with too little room the label goes above the
+ * fields, then the time under the date.
+ */
 function TimeRow({
   label,
+  line,
   reverse = false,
   children,
 }: {
   label: string;
+  line: Line;
   /**
-   * The end's fields are time first ("to 3:00 PM, Thu, Mar 18"); phones show
-   * the date first, as the start's row does.
+   * The end's fields are time first ("to 3:00 PM, Thu, Mar 18"); on two rows
+   * the date is first, as in the start's.
    */
   reverse?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <span className={cn("w-11 shrink-0 text-fg-muted md:hidden", TYPE.small)}>
+    <div className="flex items-center gap-2 @max-[18rem]:flex-col @max-[18rem]:items-stretch @max-[18rem]:gap-1">
+      <span
+        className={cn("w-11 shrink-0 text-fg-muted", line.label, TYPE.small)}
+      >
         {label}
       </span>
       {reverse ? (
-        <div className="flex min-w-0 flex-1 flex-row-reverse items-center gap-2 md:flex-row">
+        <div
+          className={cn(
+            "flex min-w-0 flex-1 flex-row-reverse items-center gap-2 @max-[14.75rem]:flex-col-reverse @max-[14.75rem]:items-stretch",
+            line.fields,
+          )}
+        >
           {children}
         </div>
       ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-2">{children}</div>
+        <div className="flex min-w-0 flex-1 items-center gap-2 @max-[14.75rem]:flex-col @max-[14.75rem]:items-stretch">
+          {children}
+        </div>
       )}
     </div>
   );
 }
 
-/** A date field filling the row and a 112px time field, for sign-ups opening and locking. */
+/** A date field filling the row and a time field, under it when both don't fit, for sign-ups opening and locking. */
 function DateAndTime({
   label,
   optional = false,
@@ -1903,7 +1951,7 @@ function DateAndTime({
       <p id={hintId} className={cn("mt-1 text-fg-muted", TYPE.small)}>
         {hint}
       </p>
-      <div className="mt-2 flex items-center gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <DatePicker
           label={label}
           value={value.date}
@@ -1915,7 +1963,7 @@ function DateAndTime({
             )
           }
           today={today}
-          className="min-w-0 flex-1"
+          className="min-w-29 flex-1 grow-9999"
         />
         <TimePicker
           label={`${label} time`}
@@ -1923,7 +1971,7 @@ function DateAndTime({
           onChange={(time) => onChange({ date: value.date || today, time })}
           onTypo={onTypo}
           error={bad}
-          className="w-[112px] shrink-0"
+          className="w-28 shrink-0 grow"
         />
       </div>
       {bad && <FieldError id={`${hintId}-error`}>{TIME_TYPO}</FieldError>}

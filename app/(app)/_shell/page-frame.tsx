@@ -81,6 +81,41 @@ export function Page(props: FrameProps) {
   );
 }
 
+/** Desktop's way back, at the start of the header row. */
+export function WayBack({
+  parent,
+  slash = true,
+  className,
+}: {
+  parent: NonNullable<ReturnType<typeof parentOf>>;
+  /** The "/" between it and the title. */
+  slash?: boolean;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "hidden shrink-0 items-center gap-2 text-xs leading-4.5 lg:flex",
+        className,
+      )}
+    >
+      <Link
+        href={parent.href}
+        data-way-back=""
+        className="flex items-center rounded-sm text-link data-[drop-over]:bg-accent-muted data-[drop-over]:outline data-[drop-over]:outline-accent-emphasis"
+      >
+        <ChevronLeft aria-hidden className="size-4" />
+        {parent.label}
+      </Link>
+      {slash && (
+        <span aria-hidden className="text-fg-muted">
+          /
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** The page frame's drawing, which needs nothing from the shell. */
 export function PageFrame({
   title,
@@ -97,23 +132,7 @@ export function PageFrame({
   parent?: ReturnType<typeof parentOf>;
   testing?: boolean;
 }) {
-  const back = parent && (
-    <span className="hidden shrink-0 items-center gap-2 text-xs leading-4.5 lg:flex">
-      <Link
-        href={parent.href}
-        data-way-back=""
-        className="flex items-center rounded-sm text-link data-[drop-over]:bg-accent-muted data-[drop-over]:outline data-[drop-over]:outline-accent-emphasis"
-      >
-        <ChevronLeft aria-hidden className="size-4" />
-        {parent.label}
-      </Link>
-      {!titleInContent && (
-        <span aria-hidden className="text-fg-muted">
-          /
-        </span>
-      )}
-    </span>
-  );
+  const back = parent && <WayBack parent={parent} slash={!titleInContent} />;
   return (
     <div className={cn("w-full", WIDTH[width])}>
       {titleInContent ? (

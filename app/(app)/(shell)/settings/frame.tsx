@@ -25,12 +25,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { parentOf } from "@/server/menu";
+import { useShell } from "../../_shell/nav";
+import { WayBack } from "../../_shell/page-frame";
 import type { SettingsGroup } from "./groups";
 import { PushSummary } from "./notifications/push-device";
 
 // On phones `/settings` lists the groups and each group is its own page; on
 // tablet and desktop the page is "Settings" with the sub-navigation beside
-// the group, whose name is an h2.
+// the group, whose name is an h2, unless larger text leaves the group too
+// little room.
 
 const GROUP_ICONS = {
   shield: Shield,
@@ -109,26 +113,28 @@ export function SettingsFrame({
     : groups.find(
         (g) => pathname === g.href || pathname.startsWith(`${g.href}/`),
       );
+  const parent = parentOf(pathname, useShell().menu);
   const title = FORM_PAGES[pathname] ?? current?.label;
   return (
     <div className="w-full max-w-[1280px]">
-      <header className="flex min-h-12 items-center border-b border-border-default py-2 lg:mt-1">
+      <header className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default py-2 lg:mt-1">
+        {parent && <WayBack parent={parent} className="settings-menu:hidden" />}
         <h1
           id="page-title"
           tabIndex={-1}
-          className="truncate text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
+          className="min-w-0 text-xl leading-7 font-semibold wrap-anywhere lg:text-2xl lg:leading-8"
         >
-          <span className="md:hidden">
+          <span className="settings-menu:hidden">
             {onList ? "Settings" : (title ?? "Settings")}
           </span>
-          <span className="hidden md:inline">Settings</span>
+          <span className="hidden settings-menu:inline">Settings</span>
         </h1>
       </header>
-      <div className="pt-4 md:flex md:gap-6">
+      <div className="pt-4 settings-menu:flex settings-menu:gap-6">
         {groups.length > 0 && (
           <nav
             aria-label="Settings"
-            className="hidden shrink-0 md:block md:w-[200px] lg:w-[220px]"
+            className="hidden shrink-0 md:w-50 lg:w-55 settings-menu:block"
           >
             {bySection(groups).map(({ section, groups }, i) => (
               <div key={section ?? ""} className={cn(i > 0 && "mt-4")}>
@@ -151,8 +157,13 @@ export function SettingsFrame({
                             isCurrent && "bg-control-hover font-semibold",
                           )}
                         >
-                          <Icon aria-hidden className="size-4 text-fg-muted" />
-                          {g.label}
+                          <Icon
+                            aria-hidden
+                            className="size-4 shrink-0 text-fg-muted"
+                          />
+                          <span className="min-w-0 wrap-anywhere">
+                            {g.label}
+                          </span>
                         </Link>
                       </li>
                     );
@@ -164,7 +175,7 @@ export function SettingsFrame({
         )}
         <div className="min-w-0 flex-1 md:max-w-[640px]">
           {title && (
-            <h2 className="mb-4 hidden border-b border-border-muted pb-2 text-base leading-6 font-semibold md:block">
+            <h2 className="mb-4 hidden border-b border-border-muted pb-2 text-base leading-6 font-semibold settings-menu:block">
               {title}
             </h2>
           )}
@@ -193,7 +204,12 @@ export function SettingsList({
   everyWidth?: boolean;
 }) {
   return (
-    <div className={cn("flex flex-col gap-6", !everyWidth && "md:hidden")}>
+    <div
+      className={cn(
+        "flex flex-col gap-6",
+        !everyWidth && "settings-menu:hidden",
+      )}
+    >
       {bySection(all).map(({ section, groups }) => (
         <section
           key={section ?? ""}

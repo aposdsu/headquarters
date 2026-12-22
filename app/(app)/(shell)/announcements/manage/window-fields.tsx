@@ -182,7 +182,7 @@ function Window({
     <div className="flex flex-col gap-4">
       <fieldset>
         <legend className="font-semibold">Show from</legend>
-        <div className="mt-1 flex flex-col gap-2 md:flex-row">
+        <div className="mt-1 flex flex-col gap-2 md:flex-row md:flex-wrap">
           <DatePicker
             label="Show from"
             value={window.from.date}
@@ -190,7 +190,7 @@ function Window({
               onChange({ ...window, from: { ...window.from, date } })
             }
             today={today}
-            className="md:flex-1"
+            className="md:min-w-29 md:flex-1 md:grow-9999"
           />
           <QuarterHours
             label="Show from time"
@@ -199,7 +199,7 @@ function Window({
             onChange={(time) =>
               onChange({ ...window, from: { ...window.from, time } })
             }
-            className="md:w-[112px] md:shrink-0"
+            className="md:w-28 md:shrink-0 md:grow"
           />
         </div>
       </fieldset>
@@ -207,7 +207,7 @@ function Window({
         aria-describedby={untilError ? `${idBase}-until-error` : undefined}
       >
         <legend className="font-semibold">Until</legend>
-        <div className="mt-1 flex flex-col gap-2 md:flex-row">
+        <div className="mt-1 flex flex-col gap-2 md:flex-row md:flex-wrap">
           <DatePicker
             label="Until"
             value={window.until?.date ?? ""}
@@ -218,7 +218,7 @@ function Window({
               })
             }
             today={today}
-            className="md:flex-1"
+            className="md:min-w-29 md:flex-1 md:grow-9999"
           />
           <QuarterHours
             label="Until time"
@@ -231,7 +231,7 @@ function Window({
                 until: { date: window.until?.date ?? today, time },
               })
             }
-            className="md:w-[112px] md:shrink-0"
+            className="md:w-28 md:shrink-0 md:grow"
           />
         </div>
         {untilError && (

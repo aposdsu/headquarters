@@ -98,6 +98,7 @@ export default async function AccountPage({ searchParams }: Props) {
           <Row
             icon={<Mail aria-hidden />}
             title="Email"
+            wraps
             line={
               waiting
                 ? `Changing to ${waiting.email}, waiting for you to confirm`
@@ -159,12 +160,15 @@ function Row({
   icon,
   title,
   line,
+  wraps = false,
   more,
   href,
 }: {
   icon: ReactNode;
   title: string;
   line: string;
+  /** Shown in full, on as many lines as it needs. */
+  wraps?: boolean;
   /** A third line, such as why the row isn't a link. */
   more?: string;
   href?: string;
@@ -176,7 +180,13 @@ function Row({
       </span>
       <span className="min-w-0 flex-1">
         <span className={cn("block", TYPE.itemTitle)}>{title}</span>
-        <span className={cn("block truncate text-fg-muted", TYPE.small)}>
+        <span
+          className={cn(
+            "block text-fg-muted",
+            wraps ? "wrap-anywhere" : "truncate",
+            TYPE.small,
+          )}
+        >
           {line}
         </span>
         {more && (

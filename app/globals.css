@@ -26,6 +26,15 @@
   }
 }
 
+/* Settings with its menu beside the group's page, on tablets and desktop. */
+@custom-variant settings-menu {
+  @media (width >= 48rem) {
+    :where(html:not([data-no-settings-menu])) & {
+      @slot;
+    }
+  }
+}
+
 /* Color tokens: light here, dark below, so HQ follows the device. The shadcn
    variables, then HQ's own tokens. Only the tokens a built screen uses so far;
    add the rest as screens need them. */

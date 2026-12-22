@@ -180,7 +180,7 @@ export function AttendanceView({
             value={fields.requirement || ALL}
             onChange={pick}
             options={options}
-            className="w-[200px]"
+            className="w-50"
           />
         </div>
         {/* The phone's sheet says it itself, so it's only ever on screen once. */}

@@ -44,7 +44,7 @@ export default async function SettingsPage() {
   return (
     <>
       <SettingsList groups={groups} />
-      <div className="hidden md:block">
+      <div className="hidden settings-menu:block">
         <First />
       </div>
     </>
