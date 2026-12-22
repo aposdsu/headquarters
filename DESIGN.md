@@ -750,6 +750,13 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
   - The two-step step of signing in, under its heading: "Two-step sign-in needs JavaScript. Turn it on in your browser to enter your code."
   - The event form, a new event's or an edited one's, and Volunteer to chair: "Events need JavaScript. Turn it on in your browser to create, change or chair an event."
   - Close event, under the title: "Closing an event needs JavaScript. Turn it on in your browser to decide who attended."
+  - The signed-out forms (2026-12-22), each in the 340px column, between the heading (or the line under it) and the form's box, 16px from each. One note covers everything under it that needs JavaScript, so the Google button has none of its own. A result without a form, such as "This link has expired", has no note.
+    - Sign in (`/sign-in`) and the system admin's sign-in (`/system/sign-in`): "Signing in needs JavaScript. Turn it on in your browser to continue."
+    - Reset your password (`/forgot-password`): "Resetting your password needs JavaScript. Turn it on in your browser to get a link by email."
+    - Set a new password (`/reset-password`): "Setting a new password needs JavaScript. Turn it on in your browser to choose one."
+    - Accepting an invitation (`/invite/{token}`): "Creating your account needs JavaScript. Turn it on in your browser to set a password."
+    - Setting up two-step sign-in when an account needs it (`/two-step/setup`): "Setting up two-step sign-in needs JavaScript. Turn it on in your browser to continue."
+  - Onboarding (`/welcome`), on every step, between the step's title and its first field: "Joining HQ needs JavaScript. Turn it on in your browser to continue."
 
 ### Page patterns
 
