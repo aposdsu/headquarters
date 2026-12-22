@@ -788,10 +788,14 @@ async function request(reads: Record<string, () => unknown> = {}) {
     const html = await new Response(stream).text();
     // A block that throws takes more than its own box down.
     expect(errors, `${name} failed instead of showing its message`).toEqual([]);
+    // Read in one pass: a comment joins the text on either side of it (React
+    // puts them between pieces of one sentence), and a tag separates words.
     const words = (part: string) =>
-      part
-        .replace(/<!--[\s\S]*?-->/g, "")
-        .replace(/<[^>]*>/g, " ")
+      Array.from(part.matchAll(/<!--[\s\S]*?-->|<[^>]*>|[^<]+/g), ([token]) => {
+        if (token.startsWith("<!--")) return "";
+        return token.startsWith("<") ? " " : token;
+      })
+        .join("")
         .replace(/&#x27;|\u2019/g, "'")
         .replace(/\s+/g, " ")
         .trim();
