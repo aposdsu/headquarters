@@ -808,7 +808,9 @@
 .app-ui .box .row.is-focus, .app-ui .box .row-link:focus-visible, .app-ui .box .fact.is-focus { outline-offset: -2px; }
 .app-ui .tabs .tab.is-focus, .app-ui .tabs .tab:focus-visible { outline: none; }
 .app-ui .tabs .tab.is-focus .tab-in, .app-ui .tabs .tab:focus-visible .tab-in { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.app-ui .nav-item:focus-visible, .app-ui .seg:focus-visible { outline-offset: -2px; }
+.app-ui .nav-item:focus-visible, .app-ui .seg:focus-visible, .app-ui .rail-item:focus-visible, .app-ui .acct-btn:focus-visible, .app-ui .sbm-item:focus-visible, .app-ui .sbm-acct:focus-visible, .app-ui :is(.sb-tools, .sbm-tools) :is(.ibtn, .bell):focus-visible { outline-offset: -2px; }
+.app-ui .tb-item { border-radius: 10px; }
+.app-ui .tb-item:focus-visible { outline-offset: -6px; } /* 4px in, clear of the current tab's line; 10px here draws 6px corners */
 /* A search field shares its row and can shrink */
 .app-ui .searchrow .inp { min-width: 0; }
 /* Image placeholder: icon and caption together, centred */
@@ -2071,7 +2073,7 @@
 .app-ui .ibtn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fg-muted); cursor: pointer; transition: background-color 80ms; }
 .app-ui .ibtn:hover, .app-ui .ibtn.is-hover, .app-ui .ibtn.cur { background: var(--control-hover); }
 .app-ui .ibtn.cur .i { color: var(--fg-default); }
-.app-ui .ibtn:focus-visible, .app-ui .sq-btn:focus-visible, .app-ui .sbm-item:focus-visible, .app-ui .sbm-acct:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.app-ui .ibtn:focus-visible, .app-ui .sq-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 /* The bell in the top row: an invisible 32px icon button; its badge sits over the top right corner (Bell and notifications) */
 .app-ui .sb-tools .bell, .app-ui .sbm-tools .bell { width: 32px; min-width: 32px; padding: 0; justify-content: center; border-color: transparent; background: transparent; }
 .app-ui .sb-tools .bell:hover, .app-ui .sbm-tools .bell:hover, .app-ui .sb-tools .bell.cur, .app-ui .sbm-tools .bell.cur { background: var(--control-hover); }
