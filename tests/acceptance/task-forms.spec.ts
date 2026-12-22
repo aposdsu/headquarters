@@ -679,12 +679,6 @@ test("Confirm Preview in the form editor's header opens the form as a member see
   await expect(send).toBeVisible();
   await expect(close).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toHaveCount(0);
-  // The green button is last in the row, or on top where they're stacked.
-  if (isPhone(page)) {
-    expect(await top(send)).toBeLessThan(await top(close));
-  } else {
-    expect(await left(send)).toBeGreaterThan(await left(close));
-  }
   // The member's view has none of the editor's controls.
   await expect(
     dialog.getByRole("button", { name: "Add question" }),
@@ -708,6 +702,14 @@ test("Confirm Preview in the form editor's header opens the form as a member see
     await expect
       .poll(async () => Math.round((await dialog.boundingBox())!.width))
       .toBe(640);
+  }
+  // The green button is last in the row, or on top where they're stacked. Read
+  // once the sheet is in place: it slides up as it opens, so two buttons
+  // measured one after the other on the way are at two different moments.
+  if (isPhone(page)) {
+    expect(await top(send)).toBeLessThan(await top(close));
+  } else {
+    expect(await left(send)).toBeGreaterThan(await left(close));
   }
   await checkAccessibility(page);
   await shot(page, testInfo, "form-preview");
