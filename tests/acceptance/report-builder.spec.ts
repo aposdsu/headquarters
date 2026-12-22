@@ -15,6 +15,19 @@ import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday } from "../../server/chapter-time.ts";
 import { officer, tag } from "./closing-helpers";
 import { arrangeDues, makeTreasurer } from "./dues-helpers";
+import {
+  NEW,
+  SAVED_URL,
+  addFilter,
+  closePanels,
+  columnHeader,
+  main,
+  openSettings,
+  pickSetting,
+  rows,
+  savedReport,
+  showColumns,
+} from "./report-builder-helpers";
 import { cleanUpFields, makeField } from "./profile-fields-helpers";
 import { addCredit, makeRequirement } from "./reports-helpers";
 import {
@@ -70,115 +83,6 @@ test.afterEach(async () => {
 });
 
 const CUSTOM = "/reports/custom";
-const NEW = "/reports/new";
-const SAVED_URL = /\/reports\/[0-9a-f]{8}-[0-9a-f-]{27}$/;
-
-const main = (page: Page) => page.getByRole("main");
-const rows = (page: Page, text: string) =>
-  main(page).getByRole("table").getByRole("row").filter({ hasText: text });
-const columnHeader = (page: Page, name: string) =>
-  main(page).getByRole("columnheader", { name: new RegExp(`^${name}`) });
-
-/** Closes whatever panels and sheets are open over the report. */
-async function closePanels(page: Page) {
-  await expect(async () => {
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 500 });
-  }).toPass();
-}
-
-/** Where "Report on" and "Term" are: the page, or the sheet on a phone. */
-async function openSettings(page: Page) {
-  if (!isPhone(page)) return;
-  await click(page.getByRole("button", { name: "Edit", exact: true }));
-  await expect(
-    page.getByRole("dialog", { name: "Report settings" }),
-  ).toBeVisible();
-}
-
-async function pickSetting(
-  page: Page,
-  field: "Report on" | "Term",
-  option: string,
-) {
-  await openSettings(page);
-  await choose(page, field, option);
-  if (isPhone(page)) await closePanels(page);
-}
-
-async function showColumns(page: Page, ...names: string[]) {
-  let panel: Locator;
-  if (isPhone(page)) {
-    await openSettings(page);
-    panel = page.getByRole("dialog", { name: "Report settings" });
-  } else {
-    await click(page.getByRole("button", { name: /^Columns/ }));
-    panel = page.getByRole("dialog");
-  }
-  for (const name of names) {
-    await panel.getByRole("checkbox", { name, exact: true }).check();
-  }
-  await closePanels(page);
-}
-
-/** Adds the filter "<column> contains <value>". */
-async function addFilter(page: Page, column: string, value: string) {
-  await openSettings(page);
-  await click(page.getByRole("button", { name: /^Filter/ }));
-  await click(page.getByRole("button", { name: "Add a filter" }));
-  await choose(page, "Column", column);
-  await choose(page, "Condition", "contains");
-  await page.getByRole("textbox", { name: "Value" }).fill(value);
-  await closePanels(page);
-}
-
-/** A report saved through the action, as `by`; returns its id. */
-async function savedReport(
-  by: { id: string },
-  report: {
-    name: string;
-    search: string;
-    shared?: boolean;
-    columns?: string[];
-    /** Anything else about the definition, over the members defaults. */
-    more?: Record<string, unknown>;
-  },
-) {
-  const actions: Record<string, unknown> = await import(
-    /* @vite-ignore */ "../../server/actions/reports.ts"
-  );
-  const saveReport = actions.saveReport as (
-    ...args: unknown[]
-  ) => Promise<{ ok: boolean; data: { id: string } }>;
-  const before = process.env.APP_SWITCHES;
-  process.env.APP_SWITCHES = "on";
-  try {
-    const r = await saveReport(
-      getDb(),
-      { memberId: by.id },
-      {
-        name: report.name,
-        subject: "members",
-        term: "current",
-        columns: report.columns ?? ["name", "email"],
-        filters: {
-          rows: [
-            { column: "name", condition: "contains", value: report.search },
-          ],
-        },
-        view: "table",
-        shared: report.shared ?? false,
-        ...report.more,
-      },
-    );
-    expect(r.ok, JSON.stringify(r)).toBe(true);
-    return r.data.id;
-  } finally {
-    if (before === undefined) delete process.env.APP_SWITCHES;
-    else process.env.APP_SWITCHES = before;
-  }
-}
-
 const savedBox = (page: Page) =>
   main(page).getByRole("region", { name: /^Saved reports/ });
 const savedRow = (page: Page, name: string) =>
