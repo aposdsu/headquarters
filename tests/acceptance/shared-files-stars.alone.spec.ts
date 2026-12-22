@@ -1,9 +1,10 @@
 // Stars for everyone and the Starred box, on screen. A star for everyone shows
 // on every member's Shared files, and "no Starred box" is only true while there
 // are none, so these run apart and take every one off before and after.
+import type { Locator } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
   MAIN,
   aheadOfTheRest,
@@ -23,6 +24,7 @@ import {
   searchFor,
   seedFile,
   seedFolder,
+  seedMany,
   seedStar,
   seedStarForEveryone,
   showView,
@@ -516,3 +518,70 @@ test("Confirm a member's own star is kept while the file is starred for everyone
   await expect.poll(() => ownStars(reader.id)).toEqual([]);
   await expect(starredBox(page)).toHaveCount(0);
 });
+
+for (const view of ["list", "icons"] as const)
+  test(`Confirm an officer who takes stars off by tap or mouse click in the box, in ${view} view, has focus where the keyboard would leave it, with the page not scrolled while the box shows`, async ({
+    context,
+    page,
+  }) => {
+    const t = tag();
+    const officer = await makeOfficer(`Officer${t}`);
+    const files = [];
+    for (const word of ["Alpha", "Bravo", "Charlie", "Delta"]) {
+      const file = await seedFile({
+        name: `${word} ${t}`,
+        addedBy: officer.id,
+        addedAt: aheadOfTheRest(),
+      });
+      await seedStar(officer.id, { fileId: file.id });
+      files.push(file);
+    }
+    const [alpha, bravo, charlie, delta] = files.map((f) => f.name) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    // Enough below them that the page can be scrolled.
+    await seedMany(30, officer.id, "Minutes", t);
+    await signIn(context, officer.email);
+    await page.goto("/files");
+    if (view === "icons") await showView(page, "icons");
+    const box = starredBox(page);
+    const inBox = (name: string) => starButton(boxEntry(box, name, view), name);
+    await expect(boxEntry(box, t, view)).toHaveCount(4);
+
+    // As a finger or a mouse does it, which needn't focus what it presses.
+    const press = (target: Locator) =>
+      isPhone(page) ? target.tap() : target.click();
+    const unstar = async (name: string) => {
+      await press(inBox(name));
+      await press(
+        page.getByRole("menuitem", { name: "Unstar for you", exact: true }),
+      );
+    };
+    const scrolled = () => page.evaluate(() => window.scrollY);
+
+    // The first, one from the middle, then the last.
+    for (const [gone, next, left] of [
+      [alpha, bravo, 3],
+      [charlie, delta, 2],
+      [delta, bravo, 1],
+    ] as const) {
+      await page.evaluate(() =>
+        window.scrollTo({ top: 100, behavior: "instant" }),
+      );
+      await unstar(gone);
+      await expect(boxEntry(box, t, view)).toHaveCount(left);
+      await expect(inBox(next), `after ${gone}`).toBeFocused();
+      expect(await scrolled(), `after ${gone}`).toBe(100);
+    }
+
+    // The only one: the box goes with it.
+    await unstar(bravo);
+    await expect(box).toHaveCount(0);
+    await expect(
+      starButton(boxEntry(mainBox(page), bravo, view), bravo),
+    ).toBeFocused();
+    await expect.poll(() => ownStars(officer.id)).toEqual([]);
+  });
