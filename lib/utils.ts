@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import { reportAnswer } from "./signed-out";
+import { reportAnswer, type RequestKind } from "./signed-out";
 
 /** Joins class names, later Tailwind classes winning (shadcn/ui's helper). */
 export function cn(...inputs: ClassValue[]) {
@@ -16,7 +16,7 @@ export function cn(...inputs: ClassValue[]) {
  */
 export function within15s<T>(
   request: Promise<T>,
-  { background = false, read }: { background?: boolean; read?: boolean } = {},
+  { background = false, ...kind }: { background?: boolean } & RequestKind = {},
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
@@ -25,7 +25,7 @@ export function within15s<T>(
   return Promise.race([request, late])
     .finally(() => clearTimeout(timer))
     .then((answer) => {
-      if (!background) reportAnswer(answer, { read });
+      if (!background) reportAnswer(answer, kind);
       return answer;
     });
 }

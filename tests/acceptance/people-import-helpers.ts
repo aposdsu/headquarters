@@ -16,7 +16,7 @@
 //   row, with the tabs "All", "Ready" and "Won't import": a table on tablet
 //   and desktop, a list of rows in a box on phones.
 import { randomUUID } from "node:crypto";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { expect } from "../support/test";
 import { click } from "./shell-helpers";
@@ -97,6 +97,94 @@ export async function matchColumn(page: Page, column: string, field: string) {
   await click(control);
   await click(page.getByRole("option", { name: field, exact: true }));
 }
+
+/** Presses a button and waits for the reply to the action it sends from `path`. */
+export async function pressAndAwaitReply(
+  page: Page,
+  path: string,
+  name: string,
+) {
+  // Fails at once, naming the button, if the page isn't on the step that has it.
+  await expect(page.getByRole("button", { name })).toBeVisible();
+  const [reply] = await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.request().method() === "POST" && new URL(r.url()).pathname === path,
+    ),
+    next(page, name),
+  ]);
+  return reply;
+}
+
+/**
+ * Presses a button whose action has to renew the cookie that caches the signed
+ * in session, as the first action does once that cookie has run out (it lasts a
+ * few minutes). Next's router then fetches the page again.
+ */
+export async function pressRenewingSession(
+  page: Page,
+  path: string,
+  name: string,
+) {
+  await page.context().clearCookies({ name: /session_data/ });
+  const reply = await pressAndAwaitReply(page, path, name);
+  expect(
+    await reply.headerValue("set-cookie"),
+    "the action renewed the session's cached cookie",
+  ).toContain("session_data");
+}
+
+/**
+ * Holds every fetch the page at `path` makes of itself, so it is certainly
+ * still unanswered while the test goes on. Returns a function that lets them
+ * through and waits until each is over: answered, failed, or dropped because
+ * the page started loading a new document.
+ */
+export async function holdPageFetches(page: Page, path: string) {
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  const held: Promise<void>[] = [];
+  await page.route(
+    (url) => url.pathname === path && url.searchParams.has("_rsc"),
+    async (route) => {
+      // Listened for from the start: a fetch can be dropped while it is held,
+      // and then its response never arrives and never fails either.
+      const fetched = route.request();
+      held.push(
+        new Promise<void>((resolve) => {
+          const ended = (r: Request) => {
+            if (r === fetched) resolve();
+          };
+          page.on("requestfinished", ended);
+          page.on("requestfailed", ended);
+          page.on("request", (r) => {
+            if (r.isNavigationRequest() && r.frame() === page.mainFrame())
+              resolve();
+          });
+        }),
+      );
+      await gate;
+      await route.continue();
+    },
+  );
+  return async () => {
+    open();
+    await Promise.all(held);
+  };
+}
+
+/** Marks the document that is open now, to tell it from a reloaded one. */
+export async function markDocument(page: Page) {
+  await page.evaluate(() => {
+    document.documentElement.dataset.sameDocument = "yes";
+  });
+}
+
+export const expectSameDocument = (page: Page) =>
+  expect(page.locator("html"), "the page wasn't reloaded").toHaveAttribute(
+    "data-same-document",
+    "yes",
+  );
 
 /**
  * A preview row, found by text it holds: the person's name, or their email.

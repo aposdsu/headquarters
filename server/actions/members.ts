@@ -18,6 +18,7 @@ import {
   storedFiles,
   systemGrants,
 } from "../db/schema.ts";
+import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
 import { sendAgain } from "../invitations.ts";
 import {
@@ -32,6 +33,7 @@ import {
 } from "../members/name.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
+import { forgetDevices } from "../notifications/devices.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import {
   canEdit,
@@ -114,6 +116,7 @@ export async function insertMember(
     termId: term.id,
     accountTypeId: type.id,
   });
+  await followAccountTypes(tx, [input.id]);
   return member;
 }
 
@@ -419,6 +422,7 @@ export const forcePasswordReset = defineAction({
       throw new InvalidInput("memberId", "They sign in with Google only.");
     }
     await tx.delete(sessions).where(eq(sessions.userId, member.accountId));
+    await forgetDevices(tx, member.accountId);
     await tx
       .update(accounts)
       .set({ passwordResetForcedAt: now() })
@@ -620,13 +624,15 @@ export const deleteAccount = defineAction({
       : null,
 });
 
-export const answerText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .nullable()
-    .transform((v) => v || null);
+/**
+ * One answer as sent. `checkAnswer` limits its length by the field's kind, so
+ * the message lands on that field: a limit here would name only the whole list.
+ */
+export const answerText = z
+  .string()
+  .trim()
+  .nullable()
+  .transform((v) => v || null);
 
 /** What an answer to each kind of field may be; a message for the form when it isn't. */
 export function checkAnswer(field: ProfileField, value: string): string | null {
@@ -700,7 +706,7 @@ export const saveProfileAnswers = defineAction({
       50,
       "Keep the preferred first name to 50 characters or fewer.",
     ).optional(),
-    answers: z.record(z.uuid(), answerText(2000)).optional(),
+    answers: z.record(z.uuid(), answerText).optional(),
     visibility: z
       .record(z.uuid(), z.enum(["everyone", "some", "officers", "only-me"]))
       .optional(),

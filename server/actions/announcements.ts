@@ -31,7 +31,7 @@ import {
   storedFiles,
 } from "../db/schema.ts";
 import { fromWallClock } from "../events.ts";
-import type { Handler } from "../jobs/outbox.ts";
+import { deliverSoon, queuedWorkIn, type Handler } from "../jobs/outbox.ts";
 import { getQStash } from "../jobs/qstash.ts";
 import { rescheduleJob, scheduleJob } from "../jobs/schedule.ts";
 import { loadMemberNames } from "../members/name.ts";
@@ -421,7 +421,12 @@ export const postScheduled: Handler = async ({ payload, db }) => {
   const { announcementId } = z
     .object({ announcementId: z.uuid() })
     .parse(payload);
-  await db.transaction((tx) => publish(tx, announcementId).then(() => {}));
+  const queued = await db.transaction(async (tx) => {
+    await publish(tx, announcementId);
+    return queuedWorkIn(tx);
+  });
+  // Its pushes and emails are rows of their own, for a delivery after this one.
+  if (queued) await deliverSoon();
 };
 
 /** Takes away the notifications of people an announcement no longer reaches. */

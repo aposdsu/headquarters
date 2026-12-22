@@ -72,7 +72,7 @@ async function whoCanEdit(
 /** Tells the calendar's editors that a suggestion waits for them. */
 export async function tellEditors(
   tx: Database,
-  event: { id: string; title: string; startsAt: Date },
+  event: { id: string; title: string; startsAt: Date; repeats: boolean },
   calendarId: string | null,
   suggesterId: string,
 ): Promise<void> {
@@ -98,7 +98,8 @@ export async function tellEditors(
         text: ` on ${formatChapterTime(event.startsAt, timeZone, "EEE, MMM d")}.`,
       },
     ],
-    href: `/events/${event.id}`,
+    // By the time a repeating one is opened, this date may have passed.
+    href: `/events/${event.id}${event.repeats ? "?suggestion=next" : ""}`,
     email: {
       subject: `${suggester} suggested an event: ${event.title}`.slice(
         0,
@@ -106,6 +107,69 @@ export async function tellEditors(
       ),
     },
   });
+}
+
+/**
+ * The date of a repeating suggestion to decide on in place of this one: null
+ * unless this one waits and has passed, or when none this member can approve
+ * is still to come.
+ */
+export async function nextWaitingDate(
+  db: Database,
+  access: Access,
+  event: Pick<EventDetail, "seriesId" | "ends" | "suggestion">,
+): Promise<string | null> {
+  if (event.suggestion?.state !== "waiting") return null;
+  if (!event.seriesId || event.ends > now()) return null;
+  const later = await eventsWithCalendar(db)
+    .where(
+      and(
+        eq(events.seriesId, event.seriesId),
+        eq(events.suggestionState, "waiting"),
+        gt(events.endsAt, now()),
+      ),
+    )
+    .orderBy(asc(events.startsAt));
+  return (
+    later.find((d) => canEditCalendar(access, d.calendarId))?.eventId ?? null
+  );
+}
+
+/**
+ * Whether a repeating suggestion has waiting dates on calendars this member
+ * can't edit, which stay waiting whatever they decide.
+ */
+export async function waitsForOthers(
+  db: Database,
+  access: Access,
+  event: Pick<EventDetail, "seriesId">,
+): Promise<boolean> {
+  if (!event.seriesId) return false;
+  const waiting = await eventsWithCalendar(db).where(
+    and(
+      eq(events.seriesId, event.seriesId),
+      eq(events.suggestionState, "waiting"),
+    ),
+  );
+  return waiting.some((d) => !canEditCalendar(access, d.calendarId));
+}
+
+/**
+ * Who hears what was decided on a suggestion: whoever suggested it, unless
+ * they're the one deciding or have left the chapter. A deleted account counts
+ * as having left.
+ */
+export async function suggesterToTell(
+  db: Database,
+  suggestedById: string | null,
+  decidingId: string,
+): Promise<string | null> {
+  if (!suggestedById || suggestedById === decidingId) return null;
+  const [member] = await db
+    .select({ id: members.id })
+    .from(members)
+    .where(and(eq(members.id, suggestedById), isNull(members.removedAt)));
+  return member?.id ?? null;
 }
 
 /** A suggested event waiting for approval, for the closing queue. */
@@ -192,7 +256,7 @@ export async function listSuggestions(
     startsAt: e.startsAt,
     allDay: e.allDay,
     suggestedAt: e.suggestedAt,
-    suggestedBy: (byId && names.get(byId)?.name) ?? "",
+    suggestedBy: (byId && names.get(byId)?.name) ?? "A former member",
     credit: credits.flatMap((c) => {
       const r = c.eventId === e.id && requirementsOf.get(c.requirementId);
       if (!r) return [];

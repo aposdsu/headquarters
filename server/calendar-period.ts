@@ -118,6 +118,7 @@ export type ViewEntry = {
   signedUp: boolean;
   cancelled: boolean;
   suggestion: ChapterEntry["suggestion"];
+  suggestedByMe: boolean;
   attendance: ChapterEntry["attendance"];
   inGoogleCalendar: boolean;
   clash: boolean;
@@ -179,6 +180,7 @@ export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
       signedUp: chapter?.signedUp ?? false,
       cancelled: !!chapter?.cancelledAt,
       suggestion: chapter?.suggestion ?? null,
+      suggestedByMe: chapter?.suggestedByMe ?? false,
       attendance: chapter?.attendance ?? null,
       inGoogleCalendar: chapter?.inGoogleCalendar ?? false,
       clash: chapter?.clash ?? false,

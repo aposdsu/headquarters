@@ -12,7 +12,9 @@ import {
   positionHolders,
   positions,
 } from "../db/schema.ts";
+import { followAccountTypes } from "../dues-tasks.ts";
 import { deliverSoon } from "../jobs/outbox.ts";
+import { lockMembers } from "../members/lock.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { getTerm, termForToday } from "../terms.ts";
@@ -20,6 +22,7 @@ import { syncTransitions } from "../transitions.ts";
 import {
   defineAction,
   InvalidInput,
+  lockLastAdminCheck,
   NotFound,
   type ActionResult,
   type Actor,
@@ -45,13 +48,18 @@ async function currentTerm(tx: Database) {
   return term;
 }
 
-/** Records a member's status for the current term, and the day it changed. */
+/**
+ * Records a member's status for the current term, and the day it changed.
+ * Answers whether it changed: the caller then brings their dues in step with
+ * `followAccountTypes`, once for everyone it changed.
+ */
 export async function recordStatus(
   tx: Database,
   memberId: string,
   accountTypeId: string,
-) {
+): Promise<boolean> {
   const term = await currentTerm(tx);
+  await lockMembers(tx, [memberId]);
   const [before] = await tx
     .select({ accountTypeId: memberAccountTypes.accountTypeId })
     .from(memberAccountTypes)
@@ -90,6 +98,7 @@ export async function recordStatus(
         set: { changedOn: today },
       });
   }
+  return before?.accountTypeId !== accountTypeId;
 }
 
 /** Sets a member's status (their account type) for the current term. */
@@ -111,7 +120,9 @@ export const setMemberStatus = defineAction({
         ),
       );
     if (!type) throw new NotFound("That account type");
-    await recordStatus(tx, member.id, type.id);
+    if (await recordStatus(tx, member.id, type.id)) {
+      await followAccountTypes(tx, [member.id]);
+    }
     return member;
   },
   audit: (_input, member) => ({
@@ -304,6 +315,16 @@ export async function saveMemberRows(
     linked: [],
   };
   await db.transaction(async (tx) => {
+    // A status or positions change takes it, maybe after an earlier row has
+    // locked its member.
+    if (rows.data.some((r) => r.status || r.positionIds)) {
+      await lockLastAdminCheck(tx);
+    }
+    // Together and in one order, so this can't deadlock with a change to dues.
+    await lockMembers(
+      tx,
+      rows.data.filter((r) => r.status).map((r) => r.memberId),
+    );
     for (const row of rows.data) {
       try {
         const sent = await tx.transaction((one) =>
@@ -318,8 +339,15 @@ export async function saveMemberRows(
       }
     }
   });
-  // The actions above asked for delivery before this commit, so ask again.
-  if (result.invited.length || result.linked.length) await deliverSoon();
+  // The actions above asked for delivery before this commit, so ask again. A
+  // status change can tell money officers about a member's dues.
+  if (
+    result.invited.length ||
+    result.linked.length ||
+    rows.data.some((r) => r.status)
+  ) {
+    await deliverSoon();
+  }
   return result;
 }
 

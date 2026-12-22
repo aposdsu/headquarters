@@ -63,6 +63,7 @@
   "app/(app)/(shell)/members": [
     "delete-account",
     "family-tree",
+    "flash",
     "graduation",
     "groups-and-positions",
     "invitations",
@@ -157,7 +158,9 @@
     "terms"
   ],
   "app/(app)/(shell)/settings/account": [
+    "flash",
     "google-sign-in",
+    "push-notifications",
     "sign-in",
     "sign-in-email-change",
     "two-step-sign-in"
@@ -194,14 +197,17 @@
   "app/(app)/(shell)/settings/chapter/terms": ["terms"],
   "app/(app)/(shell)/settings/google-calendar": [
     "calendar-connection",
+    "flash",
     "free-time",
     "google-sign-in",
     "member-calendar-copies"
   ],
   "app/(app)/(shell)/settings/notifications": [
+    "flash",
     "notifications",
     "notifications-settings",
-    "notifications-unsubscribe"
+    "notifications-unsubscribe",
+    "push-notifications"
   ],
   "app/(app)/(shell)/settings/privacy": [
     "delete-account",
@@ -221,8 +227,14 @@
     "whos-done"
   ],
   "app/(app)/.": ["onboarding", "shell-navigation", "two-step-sign-in"],
-  "app/(app)/_shell": ["bug-reports", "search", "shell-navigation"],
+  "app/(app)/_shell": [
+    "bug-reports",
+    "push-notifications",
+    "search",
+    "shell-navigation"
+  ],
   "app/(app)/system": [
+    "error-check",
     "feature-switches-page",
     "stored-files",
     "system-admin-login",
@@ -235,8 +247,10 @@
   "app/about": ["about-privacy", "help-page", "installable-app"],
   "app/announcements": ["announcements"],
   "app/api/auth": ["google-sign-in", "sign-in"],
+  "app/api/error-check": ["error-check"],
   "app/api/google": ["calendar-connection", "google-connection"],
   "app/api/google-sign-in": ["google-sign-in"],
+  "app/api/invitations-from": ["member-update", "people-import"],
   "app/api/jobs": [],
   "app/api/link-preview": ["link-previews"],
   "app/api/notifications": ["notifications-live"],
@@ -268,6 +282,6 @@
     "uploads",
     "waits-for-switch"
   ],
-  "app/two-step": ["two-step-sign-in"],
+  "app/two-step": ["push-notifications", "two-step-sign-in"],
   "app/unsubscribe": ["notifications", "notifications-unsubscribe"]
 }

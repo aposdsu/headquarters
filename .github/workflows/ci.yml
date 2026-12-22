@@ -101,7 +101,10 @@ jobs:
           POSTGRES_DB: app
         ports:
           - 5432:5432
+        # Its files are in memory: every save waits for the disk, so a runner
+        # whose disk pauses for a few seconds would fail whichever test is saving.
         options: >-
+          --tmpfs /var/lib/postgresql/data
           --health-cmd "pg_isready -U app"
           --health-interval 5s
           --health-timeout 5s
@@ -265,7 +268,7 @@ jobs:
     # A shard should finish in under two thirds of this, so a slow runner or a
     # retried test doesn't drop a pull request whose tests all pass. With about
     # 1,080 tests at each width, that's 12 to 13 minutes. Add a shard to a width
-    # when its shards pass 16.
+    # when its shards pass 16, and the same one in launch-check.yml.
     timeout-minutes: 25
     strategy:
       fail-fast: false

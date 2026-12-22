@@ -17,9 +17,17 @@ import { Status } from "./status-line";
 // event's page, it's the action box on desktop and the sticky bar on phones
 // and tablets.
 
-type Result =
-  | { ok: true }
+type Result<T> =
+  | { ok: true; data: T }
   | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
+
+/** What declining takes in, before the rest of the dialog's text. */
+const DECLINES = {
+  one: "",
+  all: "This declines every date still waiting. ",
+  editable:
+    "This declines every date still waiting on calendars you can edit. ",
+};
 
 export function SuggestionActions({
   id,
@@ -34,24 +42,30 @@ export function SuggestionActions({
   /** Who and when, under the status on desktop. */
   under: string;
   /**
-   * For an officer who can approve it: who suggested it, or that its date
-   * has passed. Null for everyone else, who gets "Edit event".
+   * For an officer who can decide: whether its date has passed, so it can only
+   * be declined; who hears of it, if anyone; and whether declining takes in
+   * just this date, all the waiting ones, or those the officer can edit. Null
+   * for everyone else, who gets "Edit event".
    */
-  decide: { name: string; firstName: string } | "passed" | null;
+  decide: {
+    passed: boolean;
+    tells: { name: string; firstName: string } | null;
+    dates: "one" | "all" | "editable";
+  } | null;
 }) {
   const [busy, setBusy] = useState<"approve" | "decline" | null>(null);
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState("");
 
-  async function run(
+  async function run<T>(
     which: "approve" | "decline",
-    action: () => Promise<Result>,
-    done: string,
+    action: () => Promise<Result<T>>,
+    done: (data: T) => string,
     fallback: string,
   ) {
     if (busy) return;
     setBusy(which);
-    let result: Result | null = null;
+    let result: Result<T> | null = null;
     try {
       result = await within15s(action());
     } catch {
@@ -60,7 +74,7 @@ export function SuggestionActions({
     setBusy(null);
     if (result?.ok) {
       setDeclining(false);
-      toast.success(done);
+      toast.success(done(result.data));
       return;
     }
     toast.error(
@@ -91,12 +105,19 @@ export function SuggestionActions({
         className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:justify-end md:px-6 lg:contents"
       >
         <div className="contents lg:order-1 lg:flex lg:flex-col lg:gap-3 lg:rounded-md lg:border lg:border-border-default lg:bg-canvas lg:p-4">
-          {decide && decide !== "passed" ? (
-            <>
-              {/* The flash above says it on phones and tablets, where the
-                  buttons need the room. */}
-              <div className="hidden lg:contents">{status}</div>
-              <div className="contents lg:flex lg:flex-col lg:gap-2">
+          {/* The flash above says it on phones and tablets, where the
+              buttons need the room. */}
+          <div className={decide ? "hidden lg:contents" : "contents"}>
+            {status}
+          </div>
+          {decide?.passed && (
+            <p className={cn("text-fg-muted max-lg:flex-1", TYPE.small)}>
+              This event&apos;s date has passed.
+            </p>
+          )}
+          {decide ? (
+            <div className="contents lg:flex lg:flex-col lg:gap-2">
+              {!decide.passed && (
                 <Button
                   variant="primary"
                   size="bar"
@@ -105,8 +126,10 @@ export function SuggestionActions({
                     run(
                       "approve",
                       () => approveSuggested({ eventId: id }),
-                      "Approved. It's on the calendar.",
-                      // Placeholder copy, not yet worded by the designer.
+                      ({ dates }) =>
+                        dates > 1
+                          ? `Approved. ${dates} dates are on the calendar.`
+                          : "Approved. It's on the calendar.",
                       "Couldn't approve the event. Check your connection and try again.",
                     )
                   }
@@ -114,43 +137,41 @@ export function SuggestionActions({
                 >
                   {busy === "approve" ? "Approving…" : "Approve"}
                 </Button>
-                <Button
-                  size="bar"
-                  onClick={() => setDeclining(true)}
-                  className="order-1 lg:order-2 lg:h-10 lg:w-full lg:font-medium"
-                >
-                  Decline…
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              {status}
-              {decide === "passed" ? (
-                <p className={cn("text-fg-muted", TYPE.small)}>
-                  This event&apos;s date has passed.
-                </p>
-              ) : (
-                <Link
-                  href={`/events/${id}/edit`}
-                  className={buttonClass(
-                    "default",
-                    "bar",
-                    "order-2 lg:h-10 lg:w-full lg:font-medium",
-                  )}
-                >
-                  Edit event
-                </Link>
               )}
-            </>
+              <Button
+                size="bar"
+                onClick={() => setDeclining(true)}
+                className={cn(
+                  "lg:order-2 lg:h-10 lg:w-full lg:font-medium",
+                  !decide.passed && "order-1",
+                )}
+              >
+                Decline…
+              </Button>
+            </div>
+          ) : (
+            <Link
+              href={`/events/${id}/edit`}
+              className={buttonClass(
+                "default",
+                "bar",
+                "order-2 lg:h-10 lg:w-full lg:font-medium",
+              )}
+            >
+              Edit event
+            </Link>
           )}
         </div>
       </div>
-      {decide && decide !== "passed" && (
+      {decide && (
         <Dialog open={declining} onOpenChange={setDeclining}>
           <DialogContent
             title={`Decline ${title}?`}
-            description={`${decide.name} gets a notification. The event stays off the calendar, and ${decide.firstName} can change it and submit it again.`}
+            description={`${DECLINES[decide.dates]}${
+              decide.tells
+                ? `${decide.tells.name} gets a notification. The event stays off the calendar, and ${decide.tells.firstName} can change it and submit it again.`
+                : "The event stays off the calendar."
+            }`}
             footer={
               <>
                 <DialogClose asChild>
@@ -167,8 +188,10 @@ export function SuggestionActions({
                           eventId: id,
                           ...(reason.trim() && { reason }),
                         }),
-                      `Declined. ${decide.name} was told.`,
-                      // Placeholder copy, not yet worded by the designer.
+                      () =>
+                        decide.tells
+                          ? `Declined. ${decide.tells.name} was told.`
+                          : "Declined.",
                       "Couldn't decline the event. Check your connection and try again.",
                     )
                   }
@@ -182,7 +205,11 @@ export function SuggestionActions({
               id="decline-reason"
               label="Reason"
               optional
-              hint={`${decide.firstName} sees it on the event and in the notification.`}
+              hint={
+                decide.tells
+                  ? `${decide.tells.firstName} sees it on the event and in the notification.`
+                  : "It's kept with the event."
+              }
             >
               {(props) => (
                 <textarea

@@ -1,9 +1,8 @@
 import type { Page } from "@playwright/test";
 import { shortDate, termRange } from "../../lib/term-dates.ts";
-import { seedTermsOn } from "../../server/db/seed.ts";
-import { chapterToday } from "../../server/chapter-time.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { seededTerms } from "./seeded-terms-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Terms, screens. Making a term current, saving a new last day and the permission
@@ -22,16 +21,7 @@ import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
 
-// The seed moves the current term's last day (and, once it has to, next term) so
-// that term covers today.
-const seeded = seedTermsOn(chapterToday("America/Los_Angeles"));
 const monthDay = (iso: string) => shortDate(iso).replace(/, \d+$/, "");
-const { fall2026, spring2027 } = seeded;
-const fallRange = termRange(fall2026.startsOn, fall2026.endsOn);
-// A week before the current term's last day.
-const earlierEnd = new Date(Date.parse(fall2026.endsOn) - 7 * 86_400_000)
-  .toISOString()
-  .slice(0, 10);
 
 const TERMS = "/settings/chapter/terms";
 const main = (page: Page) => page.getByRole("main");
@@ -62,6 +52,7 @@ test("Confirm the Terms list shows the seeded terms newest first with their date
   context,
   page,
 }, testInfo) => {
+  const { fall2026, spring2027 } = await seededTerms();
   await signIn(context, SEEDED.admin);
   await page.goto(TERMS);
   await expect(
@@ -69,7 +60,7 @@ test("Confirm the Terms list shows the seeded terms newest first with their date
   ).toBeVisible();
   const m = main(page);
   await expect(m.getByRole("link", { name: /Fall 2026/ })).toContainText(
-    fallRange,
+    termRange(fall2026.startsOn, fall2026.endsOn),
   );
   await expect(m.getByRole("link", { name: /Spring 2027/ })).toContainText(
     termRange(spring2027.startsOn, spring2027.endsOn),
@@ -184,6 +175,8 @@ test("Confirm the term form refuses a last day before the first, dates that over
   context,
   page,
 }, testInfo) => {
+  const { fall2026 } = await seededTerms();
+  const fallRange = termRange(fall2026.startsOn, fall2026.endsOn);
   await signIn(context, SEEDED.admin);
   await page.goto(`${TERMS}/new`);
   const create = page.getByRole("button", { name: "Create term" });
@@ -267,6 +260,12 @@ test("Confirm changing the current term's last day asks first, saying officers l
   context,
   page,
 }, testInfo) => {
+  const { fall2026 } = await seededTerms();
+  const fallRange = termRange(fall2026.startsOn, fall2026.endsOn);
+  // A week before the current term's last day.
+  const earlierEnd = new Date(Date.parse(fall2026.endsOn) - 7 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
   await signIn(context, SEEDED.admin);
   await openTerm(page, "Fall 2026");
   await expect(page.getByLabel("First day")).toHaveValue("2026-08-24");
