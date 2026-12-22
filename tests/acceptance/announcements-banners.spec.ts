@@ -1,7 +1,6 @@
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
-import { optionTexts } from "./select-helpers";
 import { openNotifications, row, rows } from "./notifications-helpers";
 import {
   MAIN,
@@ -190,11 +189,13 @@ test("Confirm Show a banner has Banner text starting as the announcement's first
   await shot(page, testInfo, "banner-fields");
 
   // The time lists quarter hours only.
-  const listed = await optionTexts(
-    windowField(page, "banner", "Until", "time"),
+  await click(windowField(page, "banner", "Until", "time"));
+  const listed = (await page.getByRole("option").allInnerTexts()).map((o) =>
+    o.trim(),
   );
   expect(listed.length).toBeGreaterThan(0);
   for (const o of listed) expect(o).toMatch(/^\d{1,2}:(00|15|30|45) [AP]M$/);
+  await page.keyboard.press("Escape");
 
   // Until is required, and a banner can't run for more than 30 days.
   await click(postButton(page));

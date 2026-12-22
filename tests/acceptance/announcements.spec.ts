@@ -1,7 +1,6 @@
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { SEEDED, click, needsDatabase, openMenu, shot } from "./shell-helpers";
-import { optionTexts } from "./select-helpers";
 import { choice, openSearch, result } from "./search-helpers";
 import { openNotifications, row } from "./notifications-helpers";
 import { makeMember } from "./roster-helpers";
@@ -242,12 +241,15 @@ test("Confirm Who it's for starts on Everyone with its line, offers Executive bo
   await expect(field).toContainText("Everyone");
   await expect(page.getByText(/^Covers all [\d,]+ members\.$/)).toBeVisible();
 
-  expect(await optionTexts(field)).toEqual([
+  await click(field);
+  const options = await page.getByRole("option").allInnerTexts();
+  expect(options.map((o) => o.trim())).toEqual([
     "Everyone",
     "Executive board",
     "Some account types",
     "Something else…",
   ]);
+  await page.keyboard.press("Escape");
 
   await choose(field, "Executive board");
   await expect(
@@ -507,7 +509,11 @@ test("Confirm Priority offers Standard to start and Important with a description
       "Shows in Announcements and on home, and members are notified as they chose.",
     ),
   ).toBeVisible();
-  expect(await optionTexts(field)).toEqual(["Standard", "Important"]);
+  await click(field);
+  expect(
+    (await page.getByRole("option").allInnerTexts()).map((o) => o.trim()),
+  ).toEqual(["Standard", "Important"]);
+  await page.keyboard.press("Escape");
   await choose(field, "Important");
   await expect(
     page.getByText(
@@ -636,7 +642,10 @@ test("Confirm Schedule… asks for a date and a quarter-hour time without past t
 
   // Quarter hours only: today's list holds :00, :15, :30 and :45 and nothing past.
   const time = dialog.getByLabel("Time", { exact: true });
-  const listed = await optionTexts(time);
+  await click(time);
+  const listed = (await page.getByRole("option").allInnerTexts()).map((o) =>
+    o.trim(),
+  );
   expect(listed.length).toBeGreaterThan(0);
   for (const o of listed) expect(o).toMatch(/^\d{1,2}:(00|15|30|45) [AP]M$/);
   const nowLA = new Intl.DateTimeFormat("en-US", {
@@ -651,6 +660,7 @@ test("Confirm Schedule… asks for a date and a quarter-hour time without past t
   expect(Math.min(...listed.map(minutes))).toBeGreaterThanOrEqual(
     minutes(nowLA) - 14,
   );
+  await page.keyboard.press("Escape");
   await click(dialog.getByRole("button", { name: "Cancel" }));
   await expect(dialog).toBeHidden();
 
