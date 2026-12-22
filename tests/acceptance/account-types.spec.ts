@@ -1,7 +1,33 @@
 import type { Page } from "@playwright/test";
+import { eq, inArray } from "drizzle-orm";
+import { recordPayment } from "../../server/actions/dues.ts";
+import { getDb } from "../../server/db/index.ts";
+import {
+  accountTypes,
+  announcements,
+  calendarAudiences,
+  calendars,
+  grants,
+  members,
+  requirementTargets,
+  requirementTerms,
+  requirements,
+  roles,
+} from "../../server/db/schema.ts";
+import { seedTerms } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import {
+  THIS_TERM,
+  arrangeDues,
+  makeMember,
+  makeNamedType,
+  makeTreasurer,
+  tag,
+} from "./dues-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { sidewaysScroll } from "./layout-helpers";
+import { makeAccountType } from "./roster-helpers";
 
 // Account types, screens. What the actions do (create, edit, move, delete,
 // loops, the member count, permissions) is in account-types.test.ts
@@ -10,8 +36,8 @@ import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 // SHARED STATE: every spec runs in parallel, at phone and desktop width,
 // against one seeded database. The seeded types (Potential New Member, Active,
 // Associate, Alumni) are only looked at and refused: nothing here renames,
-// moves or deletes one. The two tests that save create types with a name of
-// their own (per project and run) and delete them again.
+// moves or deletes one. Tests that save make types, members and whatever
+// belongs to them with names of their own.
 //
 // Assumed on the screens, because no wording is approved for them: each row's "…"
 // button is named "More for <type>" (as the Menu group's "More for Discord");
@@ -31,8 +57,9 @@ const PNM_ID = "00000002-0000-4000-8000-000000000001";
 const ACTIVE_ID = "00000002-0000-4000-8000-000000000002";
 
 const main = (page: Page) => page.getByRole("main");
+// Exact, because other tests' types stay in the list.
 const more = (page: Page, name: string) =>
-  page.getByRole("button", { name: `More for ${name}` });
+  page.getByRole("button", { name: `More for ${name}`, exact: true });
 
 async function expectNoAccess(page: Page, path: string) {
   const res = await page.goto(path);
@@ -47,6 +74,15 @@ async function expectNoAccess(page: Page, path: string) {
 /** A name of this test's own, so parallel tests and reruns never meet. */
 const own = (testInfo: { project: { name: string } }, what: string) =>
   `E2E ${what} ${testInfo.project.name} ${Date.now().toString(36)}`;
+
+/**
+ * A type's own row (a list item on phones), found by its button: other specs
+ * make types whose names start like the seeded ones, or build on them.
+ */
+const rowOf = (page: Page, name: string) =>
+  main(page)
+    .getByRole(isPhone(page) ? "listitem" : "row")
+    .filter({ has: more(page, name) });
 
 async function fillForm(page: Page, name: string, plural: string) {
   await page.getByLabel("Name", { exact: true }).fill(name);
@@ -147,11 +183,12 @@ test("Confirm the list shows each account type with what it builds on and its me
       m.getByText(name, { exact: true }).filter({ visible: true }).first(),
       name,
     ).toBeVisible();
+    await expect(more(page, name), name).toBeVisible();
   }
   if (isPhone(page)) {
-    await expect(
-      m.getByText(/Builds on Potential New Member · \d+ members? this term/),
-    ).toBeVisible();
+    await expect(rowOf(page, "Active")).toContainText(
+      /Builds on Potential New Member · \d+ members? this term/,
+    );
   } else {
     await expect(
       m.getByRole("columnheader", { name: "Builds on" }),
@@ -159,9 +196,7 @@ test("Confirm the list shows each account type with what it builds on and its me
     await expect(
       m.getByRole("columnheader", { name: "Members this term" }),
     ).toBeVisible();
-    await expect(m.getByRole("row", { name: /Active/ }).first()).toContainText(
-      "Potential New Member",
-    );
+    await expect(rowOf(page, "Active")).toContainText("Potential New Member");
   }
   await expect(
     m.getByRole("link", { name: "New account type" }).first(),
@@ -211,7 +246,7 @@ test("Confirm the form has Name, Name for more than one and Builds on starting w
   await expect(builds.locator("option").first()).toHaveText("Nothing");
   await expect(
     page.getByText(
-      "Members of this type also get every role given to the type it builds on.",
+      "Gets everything the type it builds on has. You can change an amount for this type, but nothing can be taken away.",
     ),
   ).toBeVisible();
   await expect(
@@ -222,16 +257,25 @@ test("Confirm the form has Name, Name for more than one and Builds on starting w
       .getByRole("link", { name: "Cancel" })
       .or(page.getByRole("button", { name: "Cancel" })),
   ).toBeVisible();
-  await expect(page.getByText(/^Also gets roles given to/)).toHaveCount(0);
+  await expect(page.getByText(/^Also gets /)).toHaveCount(0);
 
   // Active builds on Potential New Member, so building on Active also gets both.
   await builds.selectOption("Active");
   await expect(
-    page.getByText("Also gets roles given to Active and Potential New Member."),
+    page.getByText(
+      "Also gets everything set for Active and Potential New Member: their roles, required amounts, dues amounts, and what's meant for them, like announcements, tasks, events and calendars.",
+    ),
   ).toBeVisible();
   await shot(page, testInfo, "account-types-form");
+  // A chain of one type reads in the singular.
+  await builds.selectOption("Potential New Member");
+  await expect(
+    page.getByText(
+      "Also gets everything set for Potential New Member: its roles, required amounts, dues amounts, and what's meant for it, like announcements, tasks, events and calendars.",
+    ),
+  ).toBeVisible();
   await builds.selectOption("Nothing");
-  await expect(page.getByText(/^Also gets roles given to/)).toHaveCount(0);
+  await expect(page.getByText(/^Also gets /)).toHaveCount(0);
 });
 
 test("Confirm the form refuses a name that's already an account type, and saves nothing", async ({
@@ -251,20 +295,31 @@ test("Confirm the form refuses a name that's already an account type, and saves 
   await expect(main(page).getByText("Actives again")).toHaveCount(0);
 });
 
-test("Confirm the form refuses a loop with the screen's message, and the type is unchanged", async ({
+test("Confirm the form refuses a loop with the screen's message and the type is unchanged, and a choice that would loop lists nothing the type also gets", async ({
   context,
   page,
 }, testInfo) => {
   await signIn(context, SEEDED.admin);
   // Active builds on Potential New Member, so Potential New Member can't build on Active.
   await page.goto(`${LIST}/${PNM_ID}`);
-  await page.getByLabel("Builds on").selectOption("Active");
+  const builds = page.getByLabel("Builds on");
+  const alsoGets = page.getByText(/^Also gets /);
+  // A choice that isn't a loop says what comes with it.
+  await builds.selectOption("Alumni");
+  await expect(
+    page.getByText(
+      "Also gets everything set for Alumni: its roles, required amounts, dues amounts, and what's meant for it, like announcements, tasks, events and calendars.",
+    ),
+  ).toBeVisible();
+  await builds.selectOption("Active");
+  await expect(alsoGets).toHaveCount(0);
   await click(page.getByRole("button", { name: "Save changes" }));
   await expect(
     page.getByText(
       "Active builds on Potential New Member already, so Potential New Member can't build on Active. Choose another type.",
     ),
   ).toBeVisible({ timeout: 15_000 });
+  await expect(alsoGets).toHaveCount(0);
   await shot(page, testInfo, "account-types-loop");
   await page.goto(`${LIST}/${PNM_ID}`);
   await expect(
@@ -299,6 +354,7 @@ test("Confirm deleting a type members have this term is refused, with how many h
       .filter({ visible: true })
       .first(),
   ).toBeVisible();
+  await expect(more(page, "Active")).toBeVisible();
 });
 
 test("Confirm deleting a type nobody has this term asks first, and Cancel keeps it", async ({
@@ -328,6 +384,7 @@ test("Confirm deleting a type nobody has this term asks first, and Cancel keeps 
       .filter({ visible: true })
       .first(),
   ).toBeVisible();
+  await expect(more(page, "Associate")).toBeVisible();
 });
 
 test("Confirm a new account type can be created, shows in the list with what it builds on, and can be deleted from its form", async ({
@@ -340,9 +397,9 @@ test("Confirm a new account type can be created, shows in the list with what it 
 
   // In the list, with what it builds on.
   if (isPhone(page)) {
-    await expect(
-      main(page).getByText(/Builds on Active · 0 members this term/),
-    ).toBeVisible();
+    await expect(rowOf(page, name)).toContainText(
+      /Builds on Active · 0 members this term/,
+    );
   } else {
     await expect(
       main(page).getByRole("row", { name: new RegExp(name) }),
@@ -444,4 +501,285 @@ test("Confirm the list, the new form and a type's form pass the accessibility ch
   await expect(
     page.getByRole("dialog", { name: "Active can't be deleted" }),
   ).toBeVisible();
+});
+
+// ---- changing what a saved type builds on ----------------------------------
+
+// The types and members these tests leave behind are named so that no search
+// for a seeded type or person, such as "Associate" or "Nguyen", also finds them.
+
+/**
+ * A type of this test's own that builds on one of its own, with another to
+ * change to. The two it can build on have this term's dues when given.
+ */
+async function movingType(duesAmounts?: { from: string; to: string }) {
+  const t = tag();
+  const from = await makeNamedType(`Zqbase ${t}`, `Zqbases ${t}`);
+  const to = await makeNamedType(`Zqtarget ${t}`, `Zqtargets ${t}`);
+  const type = await makeNamedType(`Zqmover ${t}`, `Zqmovers ${t}`, from.id);
+  const treasurer = await makeTreasurer(`Zqpayee${t}`);
+  if (duesAmounts) {
+    await arrangeDues(treasurer, from.id, duesAmounts.from);
+    await arrangeDues(treasurer, to.id, duesAmounts.to);
+  }
+  return { t, from, to, type, treasurer };
+}
+
+async function seededAdminId() {
+  const [row] = await getDb()
+    .select({ id: members.id })
+    .from(members)
+    .where(eq(members.email, SEEDED.admin));
+  return row!.id;
+}
+
+async function buildsOnOf(id: string) {
+  const [row] = await getDb()
+    .select({ buildsOnId: accountTypes.buildsOnId })
+    .from(accountTypes)
+    .where(eq(accountTypes.id, id));
+  return row!.buildsOnId;
+}
+
+/** Chooses what the type builds on in its form and presses the form's save. */
+async function changeBuildsOn(page: Page, typeId: string, to: string) {
+  await page.goto(`${LIST}/${typeId}`);
+  await page.getByLabel("Builds on").selectOption(to);
+  await click(page.getByRole("button", { name: "Save changes" }));
+}
+
+/** A member of the type who has paid this much toward this term's dues. */
+async function paidMember(
+  treasurer: { id: string },
+  typeId: string,
+  lastName: string,
+  amount: string,
+) {
+  const member = await makeMember({ firstName: "Zed", lastName, typeId });
+  const yesterday = new Date(Date.now() - 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const r = await recordPayment(
+    getDb(),
+    { memberId: treasurer.id },
+    {
+      memberId: member.id,
+      charge: { kind: "dues", termId: THIS_TERM },
+      amount,
+      paidOn: yesterday,
+    },
+  );
+  if (!r.ok) throw new Error(`Recording failed: ${JSON.stringify(r)}`);
+}
+
+test("Confirm changing what a type with members builds on lists what changes for them, and nothing is saved until Save changes in the dialog", async ({
+  context,
+  page,
+}, testInfo) => {
+  const db = getDb();
+  const { t, from, to, type } = await movingType({ from: "120", to: "85" });
+  for (const n of [1, 2, 3]) {
+    await makeMember({ lastName: `Zqheld${n}${t}`, typeId: type.id });
+  }
+
+  const [service] = await db
+    .insert(requirements)
+    .values({ name: `Service ${t}`, kind: "hours", color: "blue" })
+    .returning({ id: requirements.id });
+  await db
+    .insert(requirementTerms)
+    .values({ requirementId: service!.id, termId: THIS_TERM });
+  await db.insert(requirementTargets).values(
+    [
+      { accountTypeId: from.id, amount: 600 },
+      { accountTypeId: to.id, amount: 900 },
+    ].map((a) => ({ ...a, requirementId: service!.id, termId: THIS_TERM })),
+  );
+  const made = await db
+    .insert(roles)
+    .values([{ name: `Lost ${t}` }, { name: `Gained ${t}` }])
+    .returning({ id: roles.id, name: roles.name });
+  await db.insert(grants).values(
+    made.map((r) => ({
+      roleId: r.id,
+      termId: THIS_TERM,
+      accountTypeId: r.name.startsWith("Lost") ? from.id : to.id,
+    })),
+  );
+  const postedBy = await seededAdminId();
+  const news = await db
+    .insert(announcements)
+    .values(
+      [from, to].map((picked) => ({
+        postedBy,
+        text: `News ${picked.name}`,
+        audience: {
+          kind: "account-types" as const,
+          accountTypeIds: [picked.id],
+        },
+        postedAt: new Date(),
+      })),
+    )
+    .returning({ id: announcements.id });
+  const chapterCalendars = await db
+    .insert(calendars)
+    .values(
+      ["First", "Second"].map((n) => ({ name: `${n} ${t}`, color: "blue" })),
+    )
+    .returning({ id: calendars.id });
+  await db
+    .insert(calendarAudiences)
+    .values(
+      chapterCalendars.map((c) => ({ calendarId: c.id, accountTypeId: to.id })),
+    );
+
+  try {
+    await signIn(context, SEEDED.admin);
+    await changeBuildsOn(page, type.id, to.name);
+
+    const dialog = page.getByRole("dialog", {
+      name: `Change what ${type.name} builds on?`,
+    });
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    await expect(dialog).toContainText(
+      `Its 3 members get what ${to.name} has instead of what ${from.name} has. Amounts set for ${type.name} itself stay.`,
+    );
+    await expect(dialog).toContainText(
+      new RegExp(`Required amounts:?\\s*Service ${t} 10h → 15h`),
+    );
+    await expect(dialog).toContainText(/Dues:?\s*\$120\.00 → \$85\.00/);
+    await expect(dialog).toContainText(/Roles:?\s*1 added, 1 no longer given/);
+    await expect(dialog).toContainText(
+      /What.s meant for them:?\s*2 announcements, 2 calendars/,
+    );
+    await expect(dialog).not.toContainText("paid");
+    await shot(page, testInfo, "account-types-builds-on-confirm");
+
+    await click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect(dialog).toBeHidden();
+    expect(await buildsOnOf(type.id)).toBe(from.id);
+
+    await click(page.getByRole("button", { name: "Save changes" }));
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    expect(await buildsOnOf(type.id)).toBe(from.id);
+    await click(dialog.getByRole("button", { name: "Save changes" }));
+    await expect(page).toHaveURL(new RegExp(`${LIST}$`), { timeout: 15_000 });
+    expect(await buildsOnOf(type.id)).toBe(to.id);
+  } finally {
+    // These show up outside this type, so they don't stay in the database.
+    await db.delete(calendars).where(
+      inArray(
+        calendars.id,
+        chapterCalendars.map((c) => c.id),
+      ),
+    );
+    await db.delete(announcements).where(
+      inArray(
+        announcements.id,
+        news.map((a) => a.id),
+      ),
+    );
+    await db.delete(roles).where(
+      inArray(
+        roles.id,
+        made.map((r) => r.id),
+      ),
+    );
+    await db.delete(requirements).where(eq(requirements.id, service!.id));
+  }
+});
+
+test("Confirm the confirmation says when a member has paid more dues than they'll owe, and still saves", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { t, to, type, treasurer } = await movingType({
+    from: "120",
+    to: "85",
+  });
+  await paidMember(treasurer, type.id, `Zqover${t}`, "120.00");
+
+  await signIn(context, SEEDED.admin);
+  await changeBuildsOn(page, type.id, to.name);
+  const dialog = page.getByRole("dialog", {
+    name: `Change what ${type.name} builds on?`,
+  });
+  await expect(dialog).toContainText(
+    `Zed Zqover${t} has paid $120.00 toward ${seedTerms.fall2026.name} dues, $35.00 more than they'll owe. It still saves, and their dues show as paid in full. The Treasurer can give back the $35.00 outside HQ and change the payment to match.`,
+    { timeout: 15_000 },
+  );
+  await shot(page, testInfo, "account-types-builds-on-overpaid");
+  await click(dialog.getByRole("button", { name: "Save changes" }));
+  await expect(page).toHaveURL(new RegExp(`${LIST}$`), { timeout: 15_000 });
+  expect(await buildsOnOf(type.id)).toBe(to.id);
+});
+
+test("Confirm the confirmation sums up several members who have paid more dues than they'll owe", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { t, to, type, treasurer } = await movingType({
+    from: "120",
+    to: "85",
+  });
+  await paidMember(treasurer, type.id, `Zqmost${t}`, "120.00");
+  await paidMember(treasurer, type.id, `Zqless${t}`, "100.00");
+
+  await signIn(context, SEEDED.admin);
+  await changeBuildsOn(page, type.id, to.name);
+  const dialog = page.getByRole("dialog", {
+    name: `Change what ${type.name} builds on?`,
+  });
+  // The type's name for more than one, in whatever case the sentence gives it.
+  await expect(dialog).toContainText(
+    new RegExp(
+      `2 ${type.plural} have paid more toward ${seedTerms.fall2026.name} dues than they.ll owe, up to \\$35\\.00 more\\. It still saves, and their dues show as paid in full\\. The Treasurer can give back the difference outside HQ and change those payments to match\\.`,
+      "i",
+    ),
+    { timeout: 15_000 },
+  );
+  await shot(page, testInfo, "account-types-builds-on-overpaid-several");
+});
+
+test("Confirm a type nobody has this term, a new type, and a change that leaves Builds on alone all save without asking", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { t, from, to, type } = await movingType();
+  await signIn(context, SEEDED.admin);
+
+  // Nobody has it.
+  await changeBuildsOn(page, type.id, to.name);
+  await expect(page).toHaveURL(new RegExp(`${LIST}$`), { timeout: 15_000 });
+  expect(await buildsOnOf(type.id)).toBe(to.id);
+
+  // A new type that builds on another.
+  await createType(page, `Zqfresh ${t}`, `Zqfreshes ${t}`, from.name);
+
+  // Members have it, but only its name changes.
+  await makeMember({ lastName: `Zqkept${t}`, typeId: type.id });
+  await page.goto(`${LIST}/${type.id}`);
+  await page.getByLabel("Name", { exact: true }).fill(`Zqrenamed ${t}`);
+  await click(page.getByRole("button", { name: "Save changes" }));
+  await expect(page).toHaveURL(new RegExp(`${LIST}$`), { timeout: 15_000 });
+  await shot(page, testInfo, "account-types-saved-without-asking");
+});
+
+test("Confirm a tablet's account types table scrolls inside its box, never the whole page", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const name = `Featherstonehaughvanderbiltworthington ${Date.now().toString(36)}`;
+  const type = await makeAccountType(name);
+  try {
+    await signIn(context, SEEDED.admin);
+    await page.setViewportSize({ width: 768, height: 900 });
+    await page.goto(LIST);
+    await expect(main(page).getByRole("table")).toContainText(name);
+    expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+    await shot(page, testInfo, "tablet-account-types");
+  } finally {
+    await getDb().delete(accountTypes).where(eq(accountTypes.id, type.id));
+  }
 });

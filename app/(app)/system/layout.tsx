@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { NeverArrived } from "@/components/never-arrived";
 import { SignedOut } from "@/components/signed-out/signed-out";
 import { getDb } from "@/server/db";
 import {
@@ -9,7 +10,7 @@ import {
   type SystemVisit,
 } from "@/server/system-page-access";
 import { loadShell, loadSystemShell } from "../_shell/load";
-import { PATH_HEADER } from "../_shell/path-header";
+import { PATH_HEADER } from "@/server/path-header";
 import { AppShell } from "../_shell/shell";
 
 // The system admin's pages, in its own shell. Only the system admin with
@@ -27,6 +28,7 @@ export default async function SystemLayout({
   if (visit.status !== "ready" || !visit.email) redirect("/system/sign-in");
   return (
     <AppShell shell={await loadSystemShell(visit.email)}>
+      <NeverArrived />
       {children}
       <SignedOut owner="system-admin" signIn="/system/sign-in" />
     </AppShell>
@@ -52,6 +54,7 @@ async function ChapterAdminVisit({
   if (!shell) notFound();
   return (
     <AppShell shell={shell}>
+      <NeverArrived />
       {children}
       {visit.memberId && <SignedOut owner={visit.memberId} />}
     </AppShell>

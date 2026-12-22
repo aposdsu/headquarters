@@ -50,6 +50,40 @@ export function TaskTabs({
   tasks: Record<TabValue, TaskRowView[]>;
 }) {
   const [tab, setTab] = useState<TabValue>("todo");
+  return (
+    <>
+      <UnderlineTabs
+        label="Tasks"
+        tabs={[
+          { value: "todo", label: "To do", count: tasks.todo.length },
+          { value: "done", label: "Done", count: tasks.done.length },
+          { value: "closed", label: "Closed", count: tasks.closed.length },
+        ]}
+        value={tab}
+        onChange={setTab}
+        className="mb-4 border-b border-border-default"
+      />
+      <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
+        <TaskItems rows={tasks[tab]} empty={EMPTY[tab]} />
+      </ul>
+    </>
+  );
+}
+
+/**
+ * A list's task rows, or its one empty row. A row's checkbox ticks the task
+ * off or reopens it.
+ */
+export function TaskItems({
+  rows,
+  empty = EMPTY.todo,
+  halfWidth,
+}: {
+  rows: TaskRowView[];
+  empty?: string;
+  /** In one of two columns, where a tablet's is as narrow as a phone. */
+  halfWidth?: boolean;
+}) {
   // A tick shows at once; the page's fresh lists replace it once it's saved.
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
 
@@ -78,51 +112,35 @@ export function TaskTabs({
     });
   }
 
-  const rows = tasks[tab];
-  return (
-    <>
-      <UnderlineTabs
-        label="Tasks"
-        tabs={[
-          { value: "todo", label: "To do", count: tasks.todo.length },
-          { value: "done", label: "Done", count: tasks.done.length },
-          { value: "closed", label: "Closed", count: tasks.closed.length },
-        ]}
-        value={tab}
-        onChange={setTab}
-        className="mb-4 border-b border-border-default"
-      />
-      <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
-        {rows.length === 0 ? (
-          <li className="flex min-h-11 items-center px-4 py-3 text-fg-muted">
-            {EMPTY[tab]}
-          </li>
+  if (rows.length === 0) {
+    return (
+      <li className="flex min-h-11 items-center px-4 py-3 text-fg-muted">
+        {empty}
+      </li>
+    );
+  }
+  return rows.map((t) => (
+    <TaskRow
+      key={t.id}
+      task={t}
+      href={t.href}
+      halfWidth={halfWidth}
+      lead={
+        t.auto ? (
+          <AutoLead done={t.state === "done"} />
+        ) : t.handOver ? (
+          <HandOverLead done={t.state === "done"} />
         ) : (
-          rows.map((t) => (
-            <TaskRow
-              key={t.id}
-              task={t}
-              href={t.href}
-              lead={
-                t.auto ? (
-                  <AutoLead done={t.state === "done"} />
-                ) : t.handOver ? (
-                  <HandOverLead done={t.state === "done"} />
-                ) : (
-                  <Checkbox
-                    label={t.title}
-                    checked={ticked[t.id] ?? t.state === "done"}
-                    onCheckedChange={(done) => void change(t, done)}
-                    disabled={t.state === "closed"}
-                  />
-                )
-              }
-            />
-          ))
-        )}
-      </ul>
-    </>
-  );
+          <Checkbox
+            label={t.title}
+            checked={ticked[t.id] ?? t.state === "done"}
+            onCheckedChange={(done) => void change(t, done)}
+            disabled={t.state === "closed"}
+          />
+        )
+      }
+    />
+  ));
 }
 
 /** A task done automatically: its mark, or a check once it's done. */
@@ -155,10 +173,13 @@ export function TaskRow({
   task,
   lead,
   href = `/tasks/${task.id}`,
+  halfWidth,
 }: {
   task: TaskRowView;
   lead: React.ReactNode;
   href?: string;
+  /** In one of two columns, where a tablet's is as narrow as a phone. */
+  halfWidth?: boolean;
 }) {
   const label = STATE_LABEL[task.state];
   const leadBox = (
@@ -166,10 +187,14 @@ export function TaskRow({
       {lead}
     </span>
   );
-  const grid =
-    "grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-3 pr-4 md:grid-cols-[minmax(0,1fr)_auto_auto]";
-  // One status label: on its own line under the metadata on phones, on the
-  // right from tablets up.
+  const grid = cn(
+    "grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-3 pr-4",
+    halfWidth
+      ? "lg:grid-cols-[minmax(0,1fr)_auto_auto]"
+      : "md:grid-cols-[minmax(0,1fr)_auto_auto]",
+  );
+  // One status label: on its own line under the metadata where the row is
+  // narrow, otherwise on the right.
   const body = (
     <>
       <span className="col-start-1 row-start-1 min-w-0">
@@ -181,14 +206,24 @@ export function TaskRow({
       {label && (
         <StatusLabel
           variant={label.variant}
-          className="col-start-1 row-start-2 mt-2 justify-self-start md:col-start-2 md:row-start-1 md:mt-0"
+          className={cn(
+            "col-start-1 row-start-2 mt-2 justify-self-start",
+            halfWidth
+              ? "lg:col-start-2 lg:row-start-1 lg:mt-0"
+              : "md:col-start-2 md:row-start-1 md:mt-0",
+          )}
         >
           {label.text}
         </StatusLabel>
       )}
       <ChevronRight
         aria-hidden
-        className="col-start-2 row-span-2 row-start-1 size-4 text-fg-muted md:col-start-3 md:row-span-1"
+        className={cn(
+          "col-start-2 row-span-2 row-start-1 size-4 text-fg-muted",
+          halfWidth
+            ? "lg:col-start-3 lg:row-span-1"
+            : "md:col-start-3 md:row-span-1",
+        )}
       />
     </>
   );

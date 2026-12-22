@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
+  useOptimistic,
   useRef,
   useState,
   useTransition,
@@ -19,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Flash } from "@/components/ui/flash";
+import { useLeaving } from "@/lib/use-leaving";
 import { cn } from "@/lib/utils";
 import type { SearchGroup, SearchType, Sort } from "@/server/search";
 import {
@@ -87,21 +89,24 @@ export function SearchResults({
   const slow = useAfter(pending, 300);
   const desktop = useMedia("(min-width: 1024px)");
 
-  const go = (
-    changes: Partial<Filters & { q: string; sort: Sort }> & {
-      types?: SearchType[];
-    },
-  ) => {
-    const next = { q, sort, ...filters, ...changes };
-    const params = new URLSearchParams({ q: next.q });
-    params.set("types", (changes.types ?? types).join(","));
+  // The choices asked for so far, shown and built on at once while the results
+  // load, so one made before the last has arrived keeps it.
+  const [asked, ask] = useOptimistic({ types, sort, ...filters });
+
+  /** Searches for what's typed, even before its pause is over, with the choices changed. */
+  const go = (changes: Partial<typeof asked>) => {
+    const next = { ...asked, ...changes };
+    const params = new URLSearchParams({ q: text });
+    params.set("types", next.types.join(","));
     if (next.sort !== "best") params.set("sort", next.sort);
     for (const key of ["status", "date", "calendar"] as const) {
       if (next[key]) params.set(key, next[key]);
     }
-    startTransition(() =>
-      router.replace(`/search?${params}`, { scroll: false }),
-    );
+    setSent(text);
+    startTransition(() => {
+      ask(next);
+      router.replace(`/search?${params}`, { scroll: false });
+    });
   };
 
   // The field searches again 300ms after typing stops. A query that arrives
@@ -115,17 +120,18 @@ export function SearchResults({
   }
   useEffect(() => {
     if (text === sent) return;
-    const timer = setTimeout(() => {
-      setSent(text);
-      go({ q: text });
-    }, 300);
+    const timer = setTimeout(() => go({}), 300);
     return () => clearTimeout(timer);
   });
+  // Nothing is left to send once the member goes to another page. Back brings
+  // this page up as it was left, so what's typed is searched for then.
+  useLeaving(() => setSent(text));
+  useEffect(() => setSent(q), [q]);
 
   const fields = filterFields(statuses, calendars).filter((f) =>
-    f.types.some((t) => types.includes(t)),
+    f.types.some((t) => asked.types.includes(t)),
   );
-  const chosen = fields.filter((f) => filters[f.key]);
+  const chosen = fields.filter((f) => asked[f.key]);
   const clear = () => go({ status: "", date: "", calendar: "" });
 
   const on = groups.filter((g) => types.includes(g.type));
@@ -133,10 +139,10 @@ export function SearchResults({
   const withResults = on.filter((g) => g.total > 0);
   const toggle = (type: SearchType) =>
     go({
-      types: types.includes(type)
-        ? types.filter((t) => t !== type)
+      types: asked.types.includes(type)
+        ? asked.types.filter((t) => t !== type)
         : TYPES.map((t) => t.type).filter(
-            (t) => t === type || types.includes(t),
+            (t) => t === type || asked.types.includes(t),
           ),
     });
 
@@ -176,7 +182,7 @@ export function SearchResults({
   }
 
   const filterPanel = (
-    <FilterFields fields={fields} filters={filters} onChange={go} />
+    <FilterFields fields={fields} filters={asked} onChange={go} />
   );
 
   return (
@@ -187,8 +193,7 @@ export function SearchResults({
         action="/search"
         onSubmit={(e) => {
           e.preventDefault();
-          setSent(text);
-          go({ q: text });
+          go({});
         }}
       >
         <input type="hidden" name="types" value={types.join(",")} />
@@ -245,13 +250,13 @@ export function SearchResults({
             key={type}
             label={label}
             count={groups.find((g) => g.type === type)?.total ?? 0}
-            on={types.includes(type)}
+            on={asked.types.includes(type)}
             onToggle={() => toggle(type)}
           />
         ))}
       </div>
       <div className="flex items-center gap-2">
-        <SortMenu sort={sort} onChange={(s) => go({ sort: s })} />
+        <SortMenu sort={asked.sort} onChange={(s) => go({ sort: s })} />
         {fields.length > 0 && !desktop && (
           <Popover.Root>
             <Popover.Trigger className={CONTROL}>
@@ -276,7 +281,7 @@ export function SearchResults({
       {chosen.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
           {chosen.map((f) => {
-            const value = f.options.find(([v]) => v === filters[f.key])?.[1];
+            const value = f.options.find(([v]) => v === asked[f.key])?.[1];
             return (
               <button
                 key={f.key}
