@@ -285,20 +285,31 @@ test("Confirm the form refuses a name that's already an account type, and saves 
   await expect(main(page).getByText("Actives again")).toHaveCount(0);
 });
 
-test("Confirm the form refuses a loop with the screen's message, and the type is unchanged", async ({
+test("Confirm the form refuses a loop with the screen's message and the type is unchanged, and a choice that would loop lists nothing the type also gets", async ({
   context,
   page,
 }, testInfo) => {
   await signIn(context, SEEDED.admin);
   // Active builds on Potential New Member, so Potential New Member can't build on Active.
   await page.goto(`${LIST}/${PNM_ID}`);
-  await page.getByLabel("Builds on").selectOption("Active");
+  const builds = page.getByLabel("Builds on");
+  const alsoGets = page.getByText(/^Also gets /);
+  // A choice that isn't a loop says what comes with it.
+  await builds.selectOption("Alumni");
+  await expect(
+    page.getByText(
+      "Also gets everything set for Alumni: its roles, required amounts, dues amounts, and what's meant for it, like announcements, tasks, events and calendars.",
+    ),
+  ).toBeVisible();
+  await builds.selectOption("Active");
+  await expect(alsoGets).toHaveCount(0);
   await click(page.getByRole("button", { name: "Save changes" }));
   await expect(
     page.getByText(
       "Active builds on Potential New Member already, so Potential New Member can't build on Active. Choose another type.",
     ),
   ).toBeVisible({ timeout: 15_000 });
+  await expect(alsoGets).toHaveCount(0);
   await shot(page, testInfo, "account-types-loop");
   await page.goto(`${LIST}/${PNM_ID}`);
   await expect(

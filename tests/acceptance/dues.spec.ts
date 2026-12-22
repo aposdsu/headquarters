@@ -992,7 +992,7 @@ async function recordInDialog(page: Page, amount: string, chargeName?: string) {
   await expect(dialog).toBeHidden();
 }
 
-test("Confirm the toast says the dues task is done when a payment pays the dues in full, and not for a part payment or a fee", async ({
+test("Confirm the toast says the dues task is done when a payment pays the dues in full, and not for a part payment or a fee, and Undo says the task is open again only after the payment that finished the dues", async ({
   context,
   page,
 }, testInfo) => {
@@ -1031,9 +1031,20 @@ test("Confirm the toast says the dues task is done when a payment pays the dues 
     ),
   ).toBeVisible();
   await shot(page, testInfo, "toast says the dues task is done");
+  await click(page.getByRole("button", { name: "Undo" }));
+  await expect(
+    page.getByText("Removed. Their dues task is open again.", { exact: true }),
+  ).toBeVisible();
+  await shot(page, testInfo, "undo says the dues task is open again");
+
+  // A part payment never finished the dues, so undoing it moves nothing.
+  await page.reload();
+  await recordInDialog(page, "10.00");
+  await click(page.getByRole("button", { name: "Undo" }));
+  await expect(page.getByText("Removed.", { exact: true })).toBeVisible();
 });
 
-test("Confirm Remove payment says the dues task opens again for the payment that finished the dues, and not for a part payment", async ({
+test("Confirm Remove payment says the dues task opens again for the payment that finished the dues, not for a part payment, and that nothing more will be owed when they've paid more than they owe", async ({
   context,
   page,
 }, testInfo) => {
@@ -1042,11 +1053,32 @@ test("Confirm Remove payment says the dues task opens again for the payment that
   await payFor(finished.treasurer, finished.member.id, "85.00");
   const part = await jordanOwes(tag());
   await payFor(part.treasurer, part.member.id, "30.00");
+  // Paid $85.00, then moved to a type that pays $40.00: $45.00 more than they
+  // owe, which is more than the whole $30.00 payment.
+  const over = await jordanOwes(tag());
+  await payFor(over.treasurer, over.member.id, "55.00");
+  await payFor(over.treasurer, over.member.id, "30.00");
+  const cheaper = await makeAccountType(`Task cheaper ${tag()}`);
+  await arrangeDues(over.treasurer, cheaper.id, "40.00");
+  const officer = await officerWith("change-a-members-status");
+  const moved = await setMemberStatus(
+    getDb(),
+    { memberId: officer.id },
+    { memberId: over.member.id, accountTypeId: cheaper.id },
+  );
+  expect(moved.ok, JSON.stringify(moved)).toBe(true);
 
-  const openRemove = async (memberId: string) => {
+  const openRemove = async (memberId: string, amount?: string) => {
     await page.goto(`/money/members/${memberId}`);
+    const scope = amount
+      ? page.getByRole("listitem", {
+          name: new RegExp(
+            `^Payment toward Fall 2026 dues, .*\\$${amount.replace(".", "\\.")}$`,
+          ),
+        })
+      : page;
     await click(
-      page.getByRole("button", { name: "More for this payment" }).first(),
+      scope.getByRole("button", { name: "More for this payment" }).first(),
     );
     await click(page.getByRole("menuitem", { name: "Remove payment…" }));
     return page.getByRole("dialog");
@@ -1071,6 +1103,86 @@ test("Confirm Remove payment says the dues task opens again for the payment that
       { exact: true },
     ),
   ).toBeVisible();
+
+  const overDialog = await openRemove(over.member.id, "30.00");
+  await expect(
+    overDialog.getByText(
+      `${over.name} won't owe any more on Fall 2026 dues, because they've paid more than they owe. The audit log keeps a record.`,
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(overDialog).not.toContainText("$0.00 more");
+  await shot(page, testInfo, "remove payment on dues paid past what's owed");
+});
+
+test("Confirm Edit payment says when the new amount ticks off or opens the member's dues task, and says nothing when it doesn't move the task or the payment is toward a fee", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const { treasurer, member } = await jordanOwes(t);
+  const feeName = `Banquet fee ${t}`;
+  const feeId = await arrangeFee(treasurer, {
+    name: feeName,
+    amount: "20.00",
+    memberIds: [member.id],
+  });
+  await payFor(treasurer, member.id, "30.00");
+  const feePaid = await recordPayment(
+    getDb(),
+    { memberId: treasurer.id },
+    {
+      memberId: member.id,
+      charge: { kind: "fee", feeId },
+      amount: "10.00",
+      paidOn: "2026-12-01",
+    },
+  );
+  expect(feePaid.ok, JSON.stringify(feePaid)).toBe(true);
+
+  const openEdit = async (toward: string) => {
+    await page.goto(`/money/members/${member.id}`);
+    const payment = page.getByRole("listitem", {
+      name: new RegExp(`^Payment toward ${toward}, `),
+    });
+    await click(payment.getByRole("button", { name: "More for this payment" }));
+    await click(page.getByRole("menuitem", { name: "Edit payment" }));
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    return dialog;
+  };
+  const save = async (dialog: ReturnType<Page["getByRole"]>) => {
+    await click(dialog.getByRole("button", { name: "Save payment" }));
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  };
+  const ticksOff = "This also ticks off Jordan's dues task.";
+  const opens = "This also opens Jordan's dues task again.";
+
+  await signIn(context, treasurer.email);
+  let dialog = await openEdit("Fall 2026 dues");
+  let amount = dialog.getByRole("textbox", { name: "Amount" });
+  await expect(dialog.getByText(/dues task/)).toHaveCount(0);
+  await amount.fill("50.00");
+  await expect(dialog.getByText(/dues task/)).toHaveCount(0);
+  await amount.fill("85.00");
+  await expect(dialog.getByText(ticksOff, { exact: true })).toBeVisible();
+  await shot(page, testInfo, "edit payment says it ticks off the dues task");
+  await save(dialog);
+
+  // Paid in full now, so the task is done.
+  dialog = await openEdit("Fall 2026 dues");
+  amount = dialog.getByRole("textbox", { name: "Amount" });
+  await expect(dialog.getByText(/dues task/)).toHaveCount(0);
+  await amount.fill("30.00");
+  await expect(dialog.getByText(opens, { exact: true })).toBeVisible();
+  await shot(page, testInfo, "edit payment says it opens the dues task");
+
+  // Paying off a fee leaves the dues task alone.
+  dialog = await openEdit(feeName);
+  await dialog.getByRole("textbox", { name: "Amount" }).fill("20.00");
+  await expect(dialog.getByText(/dues task/)).toHaveCount(0);
+  await save(dialog);
 });
 
 test("Confirm the dues task is on Manage requirements for an officer who didn't set the dues, and its row opens Who's done", async ({
