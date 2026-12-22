@@ -128,7 +128,7 @@ test("Confirm an officer imports an APOonline export: its columns are recognised
 }, testInfo) => {
   const t = tag();
   const officer = await makeInviter(`Importer${t}`);
-  const alumType = await makeAccountType(`Former ${t}`);
+  const alumType = await makeAccountType(`Alumni ${t}`);
   const activeType = await makeAccountType(`Importing ${t}`);
   const campus = `1 Campus Row ${t}`;
   const rows = {
