@@ -1,7 +1,13 @@
 import type { Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
 import { createStoreItem, placeOrder } from "../../server/actions/store.ts";
 import { getDb } from "../../server/db/index.ts";
-import { eventCredits, events, eventSignUps } from "../../server/db/schema.ts";
+import {
+  eventCredits,
+  events,
+  eventSignUps,
+  members,
+} from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { officer } from "./closing-helpers";
@@ -275,4 +281,36 @@ test("Confirm on a tablet a wide table scrolls sideways and never takes the page
   onlyIn("desktop");
   test.slow();
   await walkPages(page, wideTables(page, TABLET));
+});
+
+test("Confirm the removed members table, at the narrowest width it's a table, scrolls sideways and never takes the page with it", async ({
+  page,
+}) => {
+  onlyIn("desktop");
+  await walkPages(page, [
+    {
+      name: "Removed members",
+      size: { width: 1024, height: 900 },
+      scrolls: true,
+      open: async () => {
+        // Names that can't wrap, the remover's too, so the table can't fit.
+        const mark = tag();
+        const long = "Featherstonehaughvanderbiltworthington";
+        const remover = await officer(`${long}${mark}`, "remove-members");
+        const gone = await makeMember({ lastName: `Gone${long}${mark}` });
+        await getDb()
+          .update(members)
+          .set({ removedAt: new Date(), removedByMemberId: remover.id })
+          .where(eq(members.id, gone.id));
+        await signIn(page.context(), remover.email);
+        await page.goto("/members/removed");
+        await expect(
+          page
+            .getByRole("main")
+            .getByRole("row")
+            .filter({ hasText: `Gone${long}${mark}` }),
+        ).toBeVisible();
+      },
+    },
+  ]);
 });
