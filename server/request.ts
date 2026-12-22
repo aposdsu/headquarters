@@ -50,8 +50,15 @@ export async function leaveShell(): Promise<never> {
   const requestHeaders = await headers();
   const { status } = await systemAdminVisit(requestHeaders, getDb(), getAuth());
   if (status === "ready" || status === "setup") redirect("/system");
-  const path = requestHeaders.get(PATH_HEADER) ?? "/";
-  redirect(`/session-ended?next=${encodeURIComponent(path)}`);
+  const params = new URLSearchParams({
+    next: requestHeaders.get(PATH_HEADER) ?? "/",
+  });
+  // Only a page the browser itself loads asks for HTML; Next's router doesn't.
+  // Such a page is the first in its tab's memory, so there are none to clear.
+  if (requestHeaders.get("accept")?.includes("text/html")) {
+    params.set("opened", "1");
+  }
+  redirect(`/session-ended?${params}`);
 }
 
 /** The signed-in member's permissions and positions for this request, or null. */
