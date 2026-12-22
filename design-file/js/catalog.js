@@ -419,6 +419,9 @@ window.CATALOG = (function () {
         sr('A group', 'messages', { id: 'formal' }, { viewport: true }),
         sr('A group of more than 20 people: no Seen, no typing', 'messages', { id: 'chapter' }, { viewport: true }),
         sr('New messages since your last visit', 'messages', { id: 'formal', fresh: 2 }, { viewport: true }),
+        sr('With “Show when I’m online” off: no dots', 'messages', { id: 'jl', nodots: true }, { viewport: true }),
+        sr('Pinning a sixth conversation', 'messages', { id: 'jl', toast: 'You can pin up to 5. Unpin one first.', toastKind: 'error' }, { viewport: true }),
+        sr('Pinning a conversation failed', 'messages', { id: 'jl', toast: 'Couldn’t pin the conversation. Try again.', toastKind: 'error' }, { viewport: true }),
         sr('Seen, under your last message', 'messages', { id: 'pr' }, { viewport: true }),
         sr('Seen in a group', 'messages', { id: 'formal', extra: [['me', 'Eight left now.', '2:20 PM']], seen: 'Seen by 3' }, { viewport: true }),
         sr('Who has seen it', 'messages', { id: 'formal', extra: [['me', 'Eight left now.', '2:20 PM']], seen: 'Seen by 3', seenby: true }, { viewport: true }),
@@ -549,6 +552,7 @@ window.CATALOG = (function () {
       g('Messages elsewhere in HQ', 'Layout › Messages › Where it shows', [sr('Home: the count in the menu or app bar', 'home', {}, { viewport: true, ctx: { msgs: true } }),
         sr('A profile: Message', 'profile', { id: 'jl' }, { viewport: true, ctx: { msgs: true, role: 'member' } }),
         sr('Settings › Privacy', 'set-privacy', {}, { ctx: { msgs: true } }),
+        sr('Settings › Privacy: online off', 'set-privacy', { msgs: 'nodots' }, { ctx: { msgs: true } }),
         sr('Settings › Privacy: Seen off, nobody blocked', 'set-privacy', { msgs: 'off' }, { ctx: { msgs: true } }),
         sr('Settings › Notifications', 'set-notifications', { push: 'on' }, { ctx: { msgs: true } })])] },
     { id: 'remaining', title: 'Check-in, forms, store, reports', icon: 'qr-code', groups: [
