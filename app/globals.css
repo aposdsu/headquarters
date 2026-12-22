@@ -346,6 +346,8 @@
   /* 4px more, for the focus ring of what stops there. */
   --top-room: calc(var(--app-bar) + 4px);
   scroll-padding-top: var(--top-room);
+  /* The same 4px. A page with bars at the bottom sets more (useBottomBars). */
+  scroll-padding-bottom: 4px;
 }
 @media (max-width: 1023px) and (min-height: 500px) {
   :root:has([data-app-bar]) {
@@ -534,6 +536,19 @@ body {
   &:focus-visible {
     outline-offset: -2px;
   }
+}
+
+/* A table that scrolls sideways takes the keyboard. Its box shows the ring for
+   it: the box would cut off the table's own, and a column that stays put would
+   cover one drawn inside. */
+:is(.overflow-hidden, .overflow-clip).rounded-md:has(
+    .overflow-x-auto:focus-visible
+  ) {
+  outline: 2px solid var(--focus-ring);
+}
+:is(.overflow-hidden, .overflow-clip).rounded-md
+  .overflow-x-auto:focus-visible {
+  outline: none;
 }
 
 /* A pause that screen readers speak and nobody sees: between two figures

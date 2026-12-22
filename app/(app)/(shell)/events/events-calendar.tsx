@@ -1527,7 +1527,7 @@ function MonthView({
                   <button
                     type="button"
                     onClick={() => onDay(d)}
-                    className="flex h-full w-full flex-col items-center gap-px overflow-hidden px-px py-0.5"
+                    className="flex h-full w-full flex-col items-center gap-px overflow-hidden px-px py-0.5 focus-inside"
                   >
                     <Spoken>{`${name}, open in Day view`}</Spoken>
                     <span aria-hidden className="contents">
@@ -1788,7 +1788,7 @@ function TimeGrid({
                 key={d}
                 type="button"
                 onClick={() => onDay(d)}
-                className="flex h-8 flex-1 items-center justify-center gap-1 text-xs leading-[18px] hover:bg-control-hover"
+                className="flex h-8 flex-1 items-center justify-center gap-1 text-xs leading-[18px] focus-inside hover:bg-control-hover"
               >
                 {label}
                 <Spoken>, open in Day view</Spoken>
@@ -2164,7 +2164,7 @@ function SummaryBox({
             tabIndex={0}
             role="region"
             aria-label={`${title}, ${rows.length}`}
-            className="min-h-0 flex-1 overflow-y-auto"
+            className="min-h-0 flex-1 overflow-y-auto focus-inside"
           >
             <ul>
               {rows.map((e) => (
