@@ -239,6 +239,7 @@
   "app/api/error-check": ["error-check"],
   "app/api/google": ["calendar-connection", "google-connection"],
   "app/api/google-sign-in": ["google-sign-in"],
+  "app/api/invitations-from": ["member-update", "people-import"],
   "app/api/jobs": [],
   "app/api/link-preview": ["link-previews"],
   "app/api/notifications": ["notifications-live"],
