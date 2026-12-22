@@ -22,8 +22,6 @@
       "Bash(gh api *protection*)"
     ],
     "ask": [
-      "Bash(gh pr merge *)",
-      "Edit(/.github/**)",
       "Bash(npm install *)",
       "Bash(npm i *)",
       "Bash(pnpm add *)",
