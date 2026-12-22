@@ -49,6 +49,7 @@ import {
   defineAction,
   defineRead,
   Forbidden,
+  InvalidInput,
   NotFound,
 } from "./define.ts";
 
@@ -460,7 +461,10 @@ export const deleteReport = defineAction({
   audit: (_input, report) => reportEntry("Deleted a report", report),
 });
 
-/** A built report as a CSV file, saved or not. */
+/**
+ * A built report as a CSV file, saved or not. A column that stays on screen
+ * isn't in it.
+ */
 export const downloadCustomReport = defineAction({
   name: "reports.download-custom",
   input: z.object({
@@ -473,6 +477,13 @@ export const downloadCustomReport = defineAction({
     const definition: Definition = input.definition;
     const access = await loadAccess(tx, actor.memberId);
     const report = await runReport(tx, access, definition);
+    const columns = report.columns.filter((c) => !c.screenOnly);
+    if (columns.length === 0) {
+      throw new InvalidInput(
+        "columns",
+        "Nothing in this report can go in a CSV. Add another column.",
+      );
+    }
     const { timeZone } = await getChapterSettings(tx);
     // Only a report the actor may open lends the file's entry its name.
     const [saved] = input.reportId
@@ -481,9 +492,9 @@ export const downloadCustomReport = defineAction({
     return {
       fileName: `${definition.subject}-${chapterToday(timeZone)}.csv`,
       csv: toCsv([
-        report.columns.map((c) => c.label),
+        columns.map((c) => c.label),
         ...report.rows.map((row) =>
-          report.columns.map((c) => row.cells[c.key]?.text ?? ""),
+          columns.map((c) => row.cells[c.key]?.text ?? ""),
         ),
       ]),
       saved: saved && { id: saved.id, name: saved.name },

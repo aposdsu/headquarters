@@ -860,7 +860,6 @@ export function OfficerTableView({
         <GraduateDialog
           members={table.members.filter((m) => selected.has(m.id))}
           graduation={table.graduation}
-          statuses={byId.get("status")?.options ?? []}
           onClose={() => setGraduating(false)}
           onDone={() => {
             setGraduating(false);

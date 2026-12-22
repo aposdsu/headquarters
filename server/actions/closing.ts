@@ -176,6 +176,11 @@ export const saveDecisions = defineAction({
           amounts: z
             .record(z.string().max(40), z.number().int().min(0).max(MAX_AMOUNT))
             .nullish(),
+          /**
+           * The requirement each changed credit was for on the page, by the
+           * same keys, since a page can be older than the event's credits.
+           */
+          requirements: z.record(z.string().max(40), z.uuid()).optional(),
           drove: z.boolean().optional(),
           /**
            * The decision the page showed, null for none, when this isn't a
@@ -212,6 +217,21 @@ export const saveDecisions = defineAction({
     const amountsOf = new Map(
       rows.map((r) => [creditKey(r.kind, r.position), r.amount]),
     );
+    const requirementOf = new Map(
+      rows.map((r) => [creditKey(r.kind, r.position), r.requirementId]),
+    );
+    if (
+      input.decisions.some((d) =>
+        Object.entries(d.requirements ?? {}).some(
+          ([key, id]) => requirementOf.get(key) !== id,
+        ),
+      )
+    ) {
+      throw new InvalidInput(
+        "",
+        "This has changed since you opened it. Reload the page to see it.",
+      );
+    }
     // The event is locked, so nobody changes these before they're saved.
     const before = new Map(
       (

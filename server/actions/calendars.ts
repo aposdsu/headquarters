@@ -661,8 +661,9 @@ export const setCalendarEditors = defineAction({
           memberId: r.memberId ?? undefined,
         })),
       );
-      // The page doesn't list a deleted group or position or a removed member,
-      // so nobody could take them off.
+      // The page doesn't list a deleted group or position, so nobody could
+      // take one off. A removed member is listed, but can't edit anything
+      // anymore, so they go with the next change too.
       const live = await stillInHq(tx, [...current.values()]);
       for (const [key, e] of current) {
         if (!e.roleId && !live.has(key)) current.delete(key);
