@@ -10,6 +10,7 @@ import { dayDate } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
 import {
   chargeKey,
+  leftOn,
   unpaid,
   type Account,
   type Charge,
@@ -238,7 +239,7 @@ export function ToPayBox({
               title={c.name}
               label={<DueLabel dueOn={c.dueOn} today={today} />}
               meta={chargeMeta(c)}
-              amount={money(c.amountCents - c.paidCents)}
+              amount={money(leftOn(c))}
               menu={c.kind === "fee" ? menu?.(c) : undefined}
             />
           ))}
