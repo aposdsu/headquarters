@@ -14,12 +14,15 @@ import { sessionCookies } from "../support/auth";
 import { test, expect } from "../support/test";
 import { THIS_TERM } from "./roster-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { makeFormTask, makeOfficer } from "./task-forms-helpers";
+import { onePagePdf } from "./test-files";
 
 // A member whose session ends while a form is open: the save opens "You're
 // signed out", signing in brings them back with what they typed, and they save
 // again. Checked on a few forms that stand for the rest: Edit profile (text
 // fields, selects, a visibility menu), New role (checkboxes), Change email and
-// Change password (passwords), and the typed-code page at /check-in.
+// Change password (passwords), and the typed-code page at /check-in. A task's
+// form with a file question covers an upload, which doesn't save the form.
 //
 // Each test makes its own member, so parallel tests share nothing.
 needsDatabase();
@@ -69,7 +72,7 @@ async function makeMember(...permissions: string[]) {
       .insert(grants)
       .values({ roleId, termId: THIS_TERM, memberId: member!.id });
   }
-  return { id: member!.id, accountId, email, roleId };
+  return { id: member!.id, lastName: t, accountId, email, roleId };
 }
 
 type Member = Awaited<ReturnType<typeof makeMember>>;
@@ -544,3 +547,68 @@ for (const ending of ENDINGS) {
     await expect(signedOutDialog(page)).toHaveCount(0);
   });
 }
+
+test("Confirm a member who signed back in to a task's form still has their typed answer after uploading a file and reloading before sending", async ({
+  context,
+  page,
+}, testInfo) => {
+  const member = await makeMember();
+  // No sections: a form with sections keeps its own draft in the browser.
+  const task = await makeFormTask({
+    officer: await makeOfficer(),
+    members: [member],
+    questions: [
+      { kind: "short", label: "Full name", required: true },
+      { kind: "file", label: "Transcript" },
+    ],
+  });
+  // A reload with unsent answers may ask first.
+  page.on("dialog", (dialog) => void dialog.accept());
+  const name = page.getByLabel("Full name");
+  const typed = `Alex ${tag()}`;
+  try {
+    await startSession(context, member);
+    await page.goto(`/tasks/${task.id}/answer`);
+    await name.fill(typed);
+    await COOKIE_GONE.end(context, member);
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expectSignedOut(page);
+    await goToSignIn(page);
+    await fillSignIn(page, member);
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/answer$`));
+    await expect(name).toHaveValue(typed);
+
+    // Until something else happens, a reload brings the answer back.
+    await page.reload();
+    await expect(name).toHaveValue(typed);
+
+    const chooser = page.waitForEvent("filechooser");
+    await click(
+      page
+        .getByRole("button", { name: /^choose (a )?files?$/i })
+        .filter({ visible: true }),
+    );
+    await (
+      await chooser
+    ).setFiles({
+      name: "transcript.pdf",
+      mimeType: "application/pdf",
+      buffer: onePagePdf("Transcript"),
+    });
+    const uploaded = page.getByRole("button", {
+      name: "Remove transcript.pdf",
+    });
+    await expect(uploaded).toBeVisible();
+    await expect(name).toHaveValue(typed);
+    await shot(page, testInfo, "restored form after an upload");
+
+    await page.reload();
+    await expect(name).toHaveValue(typed);
+  } finally {
+    // Upload records show on a page every test shares.
+    await getDb().$client.query(
+      "delete from stored_files where belongs_to_type = 'task-submission' and belongs_to_id like $1",
+      [`${task.id}:%`],
+    );
+  }
+});
