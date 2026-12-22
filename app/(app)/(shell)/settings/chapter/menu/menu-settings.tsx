@@ -41,9 +41,9 @@ import {
 type Result = { ok: true } | { ok: false; error: string };
 
 const small =
-  "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
+  "text-[0.8125rem] leading-4.5 md:text-sm md:leading-5 lg:text-xs lg:leading-4.5";
 const itemTitle =
-  "text-[15px] leading-5 font-semibold md:leading-[22px] lg:text-sm lg:leading-5";
+  "text-[0.9375rem] leading-5 font-semibold md:leading-5.5 lg:text-sm lg:leading-5";
 
 // Placeholder copy, not yet worded by the designer.
 const FAILED = "Couldn't save the menu. Try again.";
@@ -110,7 +110,7 @@ function Box({
         <h3 id={id} className="text-base leading-6 font-semibold">
           {title}
         </h3>
-        <span className="min-w-[22px] rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
+        <span className="min-w-5.5 rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
           {count}
         </span>
         {aside && <div className="ml-auto">{aside}</div>}

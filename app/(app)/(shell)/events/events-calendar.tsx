@@ -62,7 +62,7 @@ const SECTION_TITLE = "text-base leading-6 font-semibold";
 const GROUP_HEADING =
   "px-2 pt-2 pb-1 text-xs leading-4.5 font-semibold text-fg-muted";
 const COUNTER =
-  "inline-flex h-5 min-w-[22px] items-center justify-center rounded-full bg-counter-bg px-[7px] text-xs leading-4.5 font-medium tabular-nums";
+  "inline-flex h-5 min-w-5.5 items-center justify-center rounded-full bg-counter-bg px-[7px] text-xs leading-4.5 font-medium tabular-nums";
 const SETTINGS = "/settings/google-calendar";
 // 48px at normal text size; it grows with the text, so an hour always fits its
 // label and a block its words.

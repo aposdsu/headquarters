@@ -83,7 +83,7 @@ export function GraduationOrderSection({
           <h3 id="graduation-order-box" className={TYPE.sectionTitle}>
             Graduation order
           </h3>
-          <span className="min-w-[22px] rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
+          <span className="min-w-5.5 rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
             {order.length}
           </span>
         </div>

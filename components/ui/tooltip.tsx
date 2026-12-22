@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 
 /** The tooltip's look, shared with the info button's, which keeps its own tooltip. */
 export const TOOLTIP_CLASS =
-  "z-50 max-w-[250px] rounded-md bg-fg-default px-2 py-1 text-xs leading-[18px] text-canvas duration-80 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 motion-reduce:animate-none";
+  "z-50 max-w-[250px] rounded-md bg-fg-default px-2 py-1 text-xs leading-4.5 text-canvas duration-80 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 motion-reduce:animate-none";
 
 export const TooltipProvider = ({ children }: { children: ReactNode }) => (
   <TooltipPrimitive.Provider delayDuration={400}>

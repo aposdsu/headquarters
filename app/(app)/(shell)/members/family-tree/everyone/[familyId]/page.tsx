@@ -100,13 +100,13 @@ export default async function EveryonePage({
                       <li key={p.id} className="border-b border-border-muted">
                         <Link
                           href={`/members/${p.id}`}
-                          className="flex min-h-[60px] items-center gap-3 px-4 py-2 hover:bg-control-hover lg:min-h-[52px]"
+                          className="flex min-h-15 items-center gap-3 px-4 py-2 hover:bg-control-hover lg:min-h-13"
                         >
                           <MemberAvatar
                             initials={p.initials}
                             size={40}
                             photoUrl={p.photoUrl}
-                            className="lg:size-8 lg:text-[13px]"
+                            className="lg:size-8 lg:text-[0.8125rem]"
                           />
                           <span className="min-w-0">
                             <span className={cn("block", TYPE.itemTitle)}>

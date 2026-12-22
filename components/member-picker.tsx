@@ -103,7 +103,7 @@ function PickAvatar({
 
 const MAX_SHOWN = 50;
 const CHOSEN_SHOWN = 10;
-const PHONE = "(max-width: 767px)";
+const PHONE = "(max-width: 47.9375rem)";
 
 /** The search field and its results, for the picker's popover, its phone sheet, or a dialog. */
 export function MemberSearch({

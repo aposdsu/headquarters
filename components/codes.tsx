@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 // Codes people type or compare: the authenticator key and backup codes, in
 // mono 13/20 with tabular figures.
 
-const MONO = "font-mono text-[13px] leading-5 tabular-nums";
+const MONO = "font-mono text-[0.8125rem] leading-5 tabular-nums";
 
 function copy(text: string) {
   navigator.clipboard.writeText(text).then(

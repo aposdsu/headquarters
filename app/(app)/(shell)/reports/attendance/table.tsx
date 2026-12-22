@@ -63,7 +63,7 @@ export function AttendanceTable({
     const headings = head.current;
     if (!box || !headings) return;
     const place = () => {
-      const bar = window.matchMedia("(min-width: 1024px)").matches ? 0 : 56;
+      const bar = window.matchMedia("(min-width: 64rem)").matches ? 0 : 56;
       const { top, height } = box.getBoundingClientRect();
       const offset = Math.max(
         0,

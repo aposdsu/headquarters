@@ -30,7 +30,7 @@ export type FilterCounts = {
 };
 
 const SMALL =
-  "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
+  "text-[0.8125rem] leading-4.5 md:text-sm md:leading-5 lg:text-xs lg:leading-4.5";
 
 export function FilterPanel({
   filters,

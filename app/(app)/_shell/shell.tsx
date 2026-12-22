@@ -96,7 +96,7 @@ export function AppShell({
               <main
                 data-collapsed={collapsed || undefined}
                 className={cn(
-                  "flex-1 px-4 pb-[calc(48px+env(safe-area-inset-bottom))] text-[15px] leading-[22px] min-[480px]:pb-[calc(56px+env(safe-area-inset-bottom))] md:pr-6 md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
+                  "flex-1 px-4 pb-[calc(3rem+env(safe-area-inset-bottom))] text-[0.9375rem] leading-5.5 min-[30rem]:pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pr-6 md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
                   collapsed
                     ? "lg:pl-18"
                     : "lg:pl-[calc(var(--sidebar-width)+1rem)]",
@@ -785,7 +785,7 @@ function MenuDrawer({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
-        className="text-[15px] leading-[22px]"
+        className="text-[0.9375rem] leading-5.5"
         onCloseAutoFocus={(e) => {
           if (toSearch.current) e.preventDefault();
           toSearch.current = false;
@@ -831,7 +831,7 @@ function MenuDrawer({
 }
 
 const railItem =
-  "mx-1 flex min-h-16 flex-col items-center justify-center gap-1 rounded-md px-1 text-center text-[13px] leading-5 font-medium text-fg-muted hover:bg-control-hover";
+  "mx-1 flex min-h-16 flex-col items-center justify-center gap-1 rounded-md px-1 text-center text-[0.8125rem] leading-5 font-medium text-fg-muted hover:bg-control-hover";
 
 /** Tablets: the 96px rail with the top group and More. */
 function Rail() {
@@ -883,7 +883,7 @@ function Rail() {
         </MenuPageLink>
       )}
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-        <SheetContent className="text-[15px] leading-[22px]">
+        <SheetContent className="text-[0.9375rem] leading-5.5">
           <div className="flex shrink-0 items-center justify-between p-4">
             <SheetTitle className="text-base font-semibold">More</SheetTitle>
             <SheetClose
@@ -931,15 +931,15 @@ function TabBar() {
             aria-label={item.label}
             aria-current={isCurrent ? "page" : undefined}
             className={cn(
-              "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 text-fg-muted min-[480px]:min-h-14",
+              "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 text-fg-muted min-[30rem]:min-h-14",
               isCurrent &&
                 "text-fg-default before:absolute before:inset-x-0 before:top-[-1px] before:h-0.5 before:bg-tab-indicator",
             )}
           >
-            <Icon aria-hidden className="size-6 min-[480px]:size-5" />
+            <Icon aria-hidden className="size-6 min-[30rem]:size-5" />
             <span
               className={cn(
-                "hidden text-xs leading-[18px] font-medium min-[480px]:block",
+                "hidden text-xs leading-4.5 font-medium min-[30rem]:block",
                 isCurrent && "font-semibold",
               )}
             >

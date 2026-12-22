@@ -129,7 +129,7 @@ async function FreeTimeBody({ searchParams }: Props) {
           ) : (
             <>
               <HeatMap data={data} weekHref={weekHref} label="Free time" />
-              <div className="flex flex-col gap-2 text-[13px] leading-[18px] text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]">
+              <div className="flex flex-col gap-2 text-[0.8125rem] leading-4.5 text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5">
                 <p className="flex items-start gap-2">
                   <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
                   <span>

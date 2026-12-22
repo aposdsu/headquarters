@@ -558,7 +558,7 @@ export default async function EventPage({
         </div>
       </div>
       {/* The sticky bar's room at the end of the page. */}
-      {!event.cancelled && <div aria-hidden className="h-[69px] lg:hidden" />}
+      {!event.cancelled && <div aria-hidden className="h-17.25 lg:hidden" />}
     </Page>
   );
 }

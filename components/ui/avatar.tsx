@@ -8,10 +8,10 @@ import { cn } from "@/lib/utils";
 
 const SIZE = {
   24: "size-6 text-xs",
-  32: "size-8 text-[13px]",
+  32: "size-8 text-[0.8125rem]",
   40: "size-10 text-sm",
-  96: "size-24 text-[32px]",
-  128: "size-32 text-[40px]",
+  96: "size-24 text-[2rem]",
+  128: "size-32 text-[2.5rem]",
 } as const;
 
 export type AvatarSize = keyof typeof SIZE;

@@ -17,7 +17,7 @@ export function ChartContainer({
   return (
     <div
       className={cn(
-        "w-full text-xs leading-[18px] tabular-nums [&_.recharts-surface]:outline-hidden",
+        "w-full text-xs leading-4.5 tabular-nums [&_.recharts-surface]:outline-hidden",
         className,
       )}
     >

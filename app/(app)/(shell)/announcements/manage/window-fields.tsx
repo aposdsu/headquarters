@@ -430,7 +430,7 @@ export function PopupSection({
         untilError={error}
       />
       <Preview className="flex justify-center p-4">
-        <div className="w-80 max-w-full rounded-lg border border-border-default bg-canvas text-[15px] leading-[22px] shadow-overlay lg:text-sm lg:leading-5">
+        <div className="w-80 max-w-full rounded-lg border border-border-default bg-canvas text-[0.9375rem] leading-5.5 shadow-overlay lg:text-sm lg:leading-5">
           <PopupHeader
             title="News from the chapter"
             close={<PopupCloseMark />}

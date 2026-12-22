@@ -55,7 +55,7 @@ export const searchPageHref = (q: string, types: readonly SearchType[]) =>
 
 // Small text: 13px on phones, 14px on tablets, 12px on desktop.
 export const SMALL =
-  "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
+  "text-[0.8125rem] leading-4.5 md:text-sm md:leading-5 lg:text-xs lg:leading-4.5";
 const INPUT = "text-base leading-6 lg:text-sm lg:leading-5";
 
 const OpenSearch = createContext<() => void>(() => {});
@@ -105,7 +105,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Whether a media query matches, such as "(min-width: 768px)" for a tablet or wider. */
+/** Whether a media query matches, such as "(min-width: 48rem)" for a tablet or wider. */
 export function useMedia(query: string): boolean {
   return useSyncExternalStore(
     (onChange) => {
@@ -194,7 +194,7 @@ export function ResultIcon({ icon }: { icon: SearchRow["icon"] }) {
     return (
       <span
         aria-hidden
-        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-avatar-bg text-[13px] font-semibold text-fg-muted shadow-[inset_0_0_0_1px_var(--logo-outline)] lg:size-6 lg:text-xs"
+        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-avatar-bg text-[0.8125rem] font-semibold text-fg-muted shadow-[inset_0_0_0_1px_var(--logo-outline)] lg:size-6 lg:text-xs"
       >
         {icon.initials}
       </span>
@@ -222,7 +222,7 @@ export function TypeChip({
       aria-pressed={on}
       onClick={onToggle}
       // A 44px tap area on phones and tablets around the 32px chip.
-      className="relative flex h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-[13px] leading-[18px] whitespace-nowrap before:absolute before:inset-x-0 before:-inset-y-1.5 aria-pressed:border-accent-emphasis aria-pressed:bg-accent-muted aria-pressed:text-fg-default aria-[pressed=false]:border-border-default aria-[pressed=false]:bg-button-default aria-[pressed=false]:text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-[18px] lg:before:hidden"
+      className="relative flex h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-[0.8125rem] leading-4.5 whitespace-nowrap before:absolute before:inset-x-0 before:-inset-y-1.5 aria-pressed:border-accent-emphasis aria-pressed:bg-accent-muted aria-pressed:text-fg-default aria-[pressed=false]:border-border-default aria-[pressed=false]:bg-button-default aria-[pressed=false]:text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5 lg:before:hidden"
     >
       {on && <Check aria-hidden className="size-3" />}
       {label}
@@ -242,7 +242,7 @@ const cut = (text: string) =>
 /** What's inside the dialog. A new one each time Search opens, so its choices reset. */
 function SearchBox({ onDone }: { onDone: () => void }) {
   const router = useRouter();
-  const isWide = useMedia("(min-width: 768px)");
+  const isWide = useMedia("(min-width: 48rem)");
   const listId = useId();
   const field = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
@@ -369,7 +369,7 @@ function SearchBox({ onDone }: { onDone: () => void }) {
               <li
                 role="presentation"
                 id={`${listId}-${g.type}`}
-                className="px-2 pt-3 pb-1 text-xs leading-[18px] font-semibold text-fg-muted first:pt-2 md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]"
+                className="px-2 pt-3 pb-1 text-xs leading-4.5 font-semibold text-fg-muted first:pt-2 md:text-sm md:leading-5 lg:text-xs lg:leading-4.5"
               >
                 {typeLabel(g.type)}
               </li>

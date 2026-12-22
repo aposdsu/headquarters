@@ -20,7 +20,7 @@ const VARIANT = {
 
 const SIZE = {
   control: "h-9 px-3 md:h-10 md:px-4 lg:h-8 lg:px-3",
-  small: "h-7 px-2 text-xs leading-[18px] md:text-sm lg:text-xs",
+  small: "h-7 px-2 text-xs leading-4.5 md:text-sm lg:text-xs",
   bar: "h-11 px-4 font-semibold",
   /** A square icon button: 40px on phones and tablets, 32px on desktop. */
   icon: "size-10 lg:size-8",

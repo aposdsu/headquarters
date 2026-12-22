@@ -256,7 +256,7 @@ export function MemberRows({
             </>
           );
           const rowClass =
-            "relative flex min-h-[60px] items-center gap-3 py-2.5 pr-3 lg:min-h-[52px]";
+            "relative flex min-h-15 items-center gap-3 py-2.5 pr-3 lg:min-h-13";
           const style = { paddingLeft: 16 + 28 * row.level };
           return (
             <li
@@ -338,7 +338,7 @@ export function FamilyLines({
             >
               <a
                 {...goTo(go, { member: line.rootId })}
-                className="flex min-h-[60px] items-center gap-3 px-4 py-2 hover:bg-control-hover"
+                className="flex min-h-15 items-center gap-3 px-4 py-2 hover:bg-control-hover"
               >
                 <MemberAvatar
                   initials={p.initials}
@@ -384,7 +384,7 @@ export function Families({ index, go }: { index: TreeIndex; go: Go }) {
           >
             <a
               {...goTo(go, { family: scope })}
-              className="flex min-h-[60px] items-center gap-3 px-4 py-2 hover:bg-control-hover"
+              className="flex min-h-15 items-center gap-3 px-4 py-2 hover:bg-control-hover"
             >
               <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-avatar-bg text-fg-muted">
                 <Network aria-hidden className="size-4" />

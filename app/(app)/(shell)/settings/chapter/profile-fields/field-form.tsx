@@ -317,7 +317,7 @@ export function FieldForm({
       <div className="mt-6 hidden gap-2 lg:flex">{buttons(false)}</div>
       <div
         data-bottom-bar
-        className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
+        className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
       >
         {buttons(true)}
       </div>
@@ -496,7 +496,7 @@ function AudiencePicker({
           {picked.map((i) => (
             <li
               key={`${i.kind}:${i.id}`}
-              className="flex items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 py-0.5 text-xs leading-[18px] font-semibold"
+              className="flex items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 py-0.5 text-xs leading-4.5 font-semibold"
             >
               {i.label}
             </li>
@@ -560,7 +560,7 @@ function AudiencePicker({
 function Group({ legend, children }: { legend: string; children: ReactNode }) {
   return (
     <fieldset className="flex flex-col pb-2">
-      <legend className="py-1 text-xs leading-[18px] font-semibold text-fg-muted">
+      <legend className="py-1 text-xs leading-4.5 font-semibold text-fg-muted">
         {legend}
       </legend>
       {children}

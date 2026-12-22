@@ -44,7 +44,7 @@ export default async function FamiliesPage() {
           <li key={f.id} className="border-b border-border-muted">
             <Link
               href={`/members/family-tree/families/${f.id}`}
-              className="flex min-h-[60px] items-center gap-3 px-4 py-2 hover:bg-control-hover"
+              className="flex min-h-15 items-center gap-3 px-4 py-2 hover:bg-control-hover"
             >
               <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-avatar-bg text-fg-muted">
                 <Network aria-hidden className="size-4" />

@@ -256,7 +256,7 @@ export function MemberProfile({
             initials={p.initials}
             size={96}
             photoUrl={p.photoUrl}
-            className="lg:size-32 lg:text-[40px]"
+            className="lg:size-32 lg:text-[2.5rem]"
           />
           <h1
             id="page-title"
@@ -371,7 +371,7 @@ export function DeletedProfile({
           initials={initials}
           size={96}
           photoUrl={null}
-          className="lg:size-32 lg:text-[40px]"
+          className="lg:size-32 lg:text-[2.5rem]"
         />
         <h1
           id="page-title"

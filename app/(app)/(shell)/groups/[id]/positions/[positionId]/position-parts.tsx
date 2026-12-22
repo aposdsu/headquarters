@@ -410,7 +410,7 @@ export function DeletePosition({
   );
 }
 
-const MONO = "font-mono text-[13px] leading-5 lg:text-xs lg:leading-[18px]";
+const MONO = "font-mono text-[0.8125rem] leading-5 lg:text-xs lg:leading-4.5";
 
 /** The position's own chapter Google account: set, changed and removed by admins, read only for holders. */
 export function PositionAccount({

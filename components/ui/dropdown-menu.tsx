@@ -33,7 +33,7 @@ export function DropdownMenuContent({
 }
 
 const item =
-  "flex min-h-11 cursor-default items-center gap-2 rounded-md px-2 text-[15px] leading-[22px] outline-none select-none data-[highlighted]:bg-control-hover md:text-sm md:leading-5 lg:min-h-8 pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-muted";
+  "flex min-h-11 cursor-default items-center gap-2 rounded-md px-2 text-[0.9375rem] leading-5.5 outline-none select-none data-[highlighted]:bg-control-hover md:text-sm md:leading-5 lg:min-h-8 pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-muted";
 
 /** One choice of several, with a check on the chosen one (a Sort menu). */
 export function DropdownMenuRadioItem({

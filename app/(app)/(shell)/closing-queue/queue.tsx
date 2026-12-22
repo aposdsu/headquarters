@@ -148,7 +148,7 @@ function WaitingToClose({ rows }: { rows: ToClose[] }) {
       </ul>
       {/* Desktop: a table, each row opening the Close event page. */}
       <table className="hidden w-full text-sm leading-5 lg:table">
-        <thead className="bg-canvas-subtle text-xs leading-[18px] text-fg-muted">
+        <thead className="bg-canvas-subtle text-xs leading-4.5 text-fg-muted">
           <tr className="h-9 text-left">
             <th className={cn(cell, "font-semibold")}>Event</th>
             <th className={cn(cell, "font-semibold")}>Ended</th>

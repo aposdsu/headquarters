@@ -111,7 +111,7 @@ export function WhosDone({
         className="overflow-x-auto rounded-md border border-border-default bg-canvas"
       >
         <table className="w-full text-sm leading-5">
-          <thead className="bg-canvas-subtle text-xs leading-[18px] font-semibold text-fg-muted">
+          <thead className="bg-canvas-subtle text-xs leading-4.5 font-semibold text-fg-muted">
             <tr className="h-9 text-left">
               <th className="sticky left-0 bg-canvas-subtle px-4 font-semibold">
                 Member

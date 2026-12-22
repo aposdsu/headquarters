@@ -131,7 +131,7 @@ export function NavGroups({
         ) : (
           <h2
             className={cn(
-              "px-2 pb-1 text-xs leading-[18px] font-semibold text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]",
+              "px-2 pb-1 text-xs leading-4.5 font-semibold text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5",
               i > 0 && "pt-4",
             )}
           >

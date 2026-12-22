@@ -86,7 +86,7 @@ export function AnnouncementExamples() {
       <section
         data-testid="announcement-popup-window"
         aria-label="Pop-up window with several pop-ups"
-        className="flex flex-col overflow-hidden rounded-lg border border-border-default bg-canvas text-[15px] leading-[22px] shadow-overlay md:max-w-[560px] lg:text-sm lg:leading-5"
+        className="flex flex-col overflow-hidden rounded-lg border border-border-default bg-canvas text-[0.9375rem] leading-5.5 shadow-overlay md:max-w-[560px] lg:text-sm lg:leading-5"
       >
         <PopupHeader title="News from the chapter" close={<PopupCloseMark />} />
         <div className="px-4 pb-4">

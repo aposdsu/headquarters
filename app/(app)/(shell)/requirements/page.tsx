@@ -218,7 +218,7 @@ async function List({
         ))}
       </ul>
       <table className="hidden w-full text-sm leading-5 lg:table">
-        <thead className="bg-canvas-subtle text-xs leading-[18px] font-semibold text-fg-muted">
+        <thead className="bg-canvas-subtle text-xs leading-4.5 font-semibold text-fg-muted">
           <tr className="h-9 text-left">
             <th className="px-4 font-semibold">Requirement</th>
             <th className="px-4 font-semibold">Kind</th>
@@ -273,7 +273,7 @@ async function List({
 function OutsideCredit({ r }: { r: Requirement }) {
   if (r.blockHandCredit) {
     return (
-      <span className="inline-flex h-[22px] items-center rounded-full border border-border-default px-2 text-xs leading-[18px] font-medium text-fg-muted">
+      <span className="inline-flex h-5.5 items-center rounded-full border border-border-default px-2 text-xs leading-4.5 font-medium text-fg-muted">
         Hand entry off
       </span>
     );

@@ -24,7 +24,7 @@ import { CustomizeHome } from "./customize-home";
 // left and right, and stack in one on phones. A change in Customize home
 // shows here at once and is saved to the member's account.
 
-const WIDE = "(min-width: 768px)";
+const WIDE = "(min-width: 48rem)";
 
 /** Whether the screen is a tablet or wider. The server draws the wide layout. */
 function useWide() {

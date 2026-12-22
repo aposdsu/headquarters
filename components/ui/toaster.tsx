@@ -22,7 +22,7 @@ function useBottomBars() {
         "[data-sonner-toast][data-front=true]",
       );
       document.body.style.paddingBottom =
-        toast && window.matchMedia("(max-width: 1023px)").matches
+        toast && window.matchMedia("(max-width: 63.9375rem)").matches
           ? `${toast.offsetHeight + 8}px`
           : "";
     };
@@ -62,7 +62,7 @@ export function Toaster() {
         closeButtonAriaLabel: "Dismiss",
         classNames: {
           toast:
-            "flex w-full items-center gap-2 rounded-md border border-border-default bg-canvas px-4 py-3 text-[15px] leading-[22px] text-fg-default shadow-overlay md:w-auto md:max-w-[400px] lg:text-sm lg:leading-5 dark:bg-canvas-subtle",
+            "flex w-full items-center gap-2 rounded-md border border-border-default bg-canvas px-4 py-3 text-[0.9375rem] leading-5.5 text-fg-default shadow-overlay md:w-auto md:max-w-[400px] lg:text-sm lg:leading-5 dark:bg-canvas-subtle",
           // Drawn first by the library, shown last.
           closeButton:
             "order-last ml-auto flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover pointer-coarse:-my-3 pointer-coarse:size-11",

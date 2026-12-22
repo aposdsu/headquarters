@@ -112,7 +112,7 @@ export function GraduateDialog({
               <h3 id="who-changes" className={TYPE.sectionTitle}>
                 Who changes
               </h3>
-              <span className="min-w-[22px] rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
+              <span className="min-w-5.5 rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
                 {changing.length}
               </span>
             </div>

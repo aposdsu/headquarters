@@ -83,7 +83,7 @@ export function SearchResults({
   const offered = useSearchTypes();
   const [pending, startTransition] = useTransition();
   const slow = useAfter(pending, 300);
-  const desktop = useMedia("(min-width: 1024px)");
+  const desktop = useMedia("(min-width: 64rem)");
 
   const go = (
     changes: Partial<Filters & { q: string; sort: Sort }> & {
@@ -442,7 +442,7 @@ function SortMenu({
 
 function Counter({ children }: { children: ReactNode }) {
   return (
-    <span className="ml-2 inline-flex h-5 min-w-[22px] items-center justify-center rounded-full bg-counter-bg px-[7px] text-xs leading-[18px] font-medium text-fg-default tabular-nums md:text-[13px] md:leading-5 lg:text-xs lg:leading-[18px]">
+    <span className="ml-2 inline-flex h-5 min-w-5.5 items-center justify-center rounded-full bg-counter-bg px-[7px] text-xs leading-4.5 font-medium text-fg-default tabular-nums md:text-[0.8125rem] md:leading-5 lg:text-xs lg:leading-4.5">
       {children}
     </span>
   );

@@ -84,7 +84,7 @@ export function NotificationChoices({
 
   // Clipped rather than hidden, so the header row can still stick.
   const table = (
-    <div className="overflow-clip rounded-md border border-border-default bg-canvas max-[359px]:overflow-x-auto">
+    <div className="overflow-clip rounded-md border border-border-default bg-canvas max-[22.4375rem]:overflow-x-auto">
       <table className="w-full min-w-[326px] border-separate border-spacing-0 text-left">
         <thead className={TYPE.small}>
           <tr>
@@ -129,7 +129,7 @@ export function NotificationChoices({
                 >
                   <th
                     scope="row"
-                    className="bg-canvas px-4 py-3 font-normal max-[359px]:sticky max-[359px]:left-0"
+                    className="bg-canvas px-4 py-3 font-normal max-[22.4375rem]:sticky max-[22.4375rem]:left-0"
                   >
                     {row.label}
                     {row.detail && (

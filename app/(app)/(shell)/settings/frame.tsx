@@ -133,7 +133,7 @@ export function SettingsFrame({
             {bySection(groups).map(({ section, groups }, i) => (
               <div key={section ?? ""} className={cn(i > 0 && "mt-4")}>
                 {section && (
-                  <h2 className="px-2 pb-1 text-sm leading-5 font-semibold text-fg-muted lg:text-xs lg:leading-[18px]">
+                  <h2 className="px-2 pb-1 text-sm leading-5 font-semibold text-fg-muted lg:text-xs lg:leading-4.5">
                     {section}
                   </h2>
                 )}
@@ -203,7 +203,7 @@ export function SettingsList({
           {section && (
             <h2
               id={`settings-${section}`}
-              className="mt-2 mb-2 text-[13px] leading-[18px] font-semibold text-fg-muted"
+              className="mt-2 mb-2 text-[0.8125rem] leading-4.5 font-semibold text-fg-muted"
             >
               {section}
             </h2>
@@ -225,12 +225,12 @@ export function SettingsList({
                       className="size-4 shrink-0 text-fg-muted"
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] leading-5 font-semibold">
+                      <span className="block text-[0.9375rem] leading-5 font-semibold">
                         {g.label}
                       </span>
                       <span
                         className={cn(
-                          "block truncate text-[13px] leading-[18px]",
+                          "block truncate text-[0.8125rem] leading-4.5",
                           g.tone === "danger"
                             ? "font-semibold text-danger-fg"
                             : g.tone === "attention"
