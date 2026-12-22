@@ -141,6 +141,10 @@ async function pickPerson(page: Page, picker: string, name: string) {
 }
 
 const openNew = async (page: Page) => {
+  // The form offers "Create event" only to someone who can edit a calendar,
+  // and "Submit for approval" otherwise. A fresh database gives the seeded
+  // officer none, so make a requirement, whose calendar they then edit.
+  await makeRequirementNamed(`Editable ${tag()}`);
   await page.goto("/events");
   // With no view in the address the page replaces it with the member's
   // remembered one, and a click before that lands is undone by it, so the
