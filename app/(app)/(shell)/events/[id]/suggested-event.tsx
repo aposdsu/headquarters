@@ -19,7 +19,11 @@ import {
 import { keptPreviews } from "@/server/links/previews";
 import { loadMemberNames } from "@/server/members/name";
 import { canEditCalendar, type Access } from "@/server/permissions/check";
-import { eventsAtSameTime } from "@/server/suggestions";
+import {
+  eventsAtSameTime,
+  suggesterToTell,
+  waitsForOthers,
+} from "@/server/suggestions";
 import { Page } from "../../../_shell/page-frame";
 import { MoreActions } from "../event-lifecycle";
 import { NeedsJavaScript } from "../needs-javascript";
@@ -63,6 +67,8 @@ export async function SuggestedEvent({
     series,
     calendar,
     sameTime,
+    toTell,
+    othersWait,
   ] = await Promise.all([
     getChapterSettings(db),
     loadMemberNames(db, [
@@ -83,17 +89,17 @@ export async function SuggestedEvent({
     event.seriesId ? seriesSummary(db, event.seriesId) : null,
     event.calendarId ? getCalendar(db, event.calendarId) : null,
     deciding ? eventsAtSameTime(db, access, event) : [],
+    deciding ? suggesterToTell(db, suggestion.byId, access.memberId) : null,
+    deciding && waitsForOthers(db, access, event),
   ]);
   const day = (d: Date) => formatChapterTime(d, timeZone, "EEE, MMM d");
   const nameOf = (id: string | null) => (id ? names.get(id) : undefined);
   const suggester = nameOf(suggestion.byId);
-  // Placeholder copy, not yet worded by the designer: whoever it was has been
-  // deleted since.
-  const suggestedBy = suggester?.name ?? "A member";
-  const decidedBy = nameOf(suggestion.decidedById)?.name ?? "An officer";
+  const suggestedBy = suggester?.name ?? "A former member";
+  const decidedBy = nameOf(suggestion.decidedById)?.name ?? "A former member";
+  const passed = event.ends <= now();
   const suggestedOn = day(event.createdAt);
   const decidedOn = suggestion.decidedAt && day(suggestion.decidedAt);
-  const passed = event.ends <= now();
   const repeats = repeatsWords(event, series, timeZone);
 
   return (
@@ -155,8 +161,15 @@ export async function SuggestedEvent({
               </span>
               <span className="block">
                 It isn&apos;t on the calendar, and only officers who approve
-                events can see it, until you approve it.
+                events can see it{!passed && ", until you approve it"}.
               </span>
+            </Flash>
+          ) : passed ? (
+            <Flash variant="attention">
+              <span className="block">
+                This event&apos;s date has passed, so it can&apos;t be approved.
+              </span>
+              <span className="block">Change the date, or delete it.</span>
             </Flash>
           ) : (
             <Flash variant="info">
@@ -181,14 +194,17 @@ export async function SuggestedEvent({
                   : `Submitted ${suggestedOn}`
             }
             decide={
-              !deciding
-                ? null
-                : passed
-                  ? "passed"
-                  : {
-                      name: suggestedBy,
-                      firstName: suggester?.firstName ?? suggestedBy,
-                    }
+              deciding
+                ? {
+                    passed,
+                    tells: nameOf(toTell) ?? null,
+                    dates: !event.seriesId
+                      ? "one"
+                      : othersWait
+                        ? "editable"
+                        : "all",
+                  }
+                : null
             }
           />
           {(deciding || mine) && (

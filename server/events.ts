@@ -134,7 +134,6 @@ export const suggestionColumns = {
  */
 export const notSuggested = isNull(events.suggestionState);
 
-// Placeholder copy, not yet worded by the designer.
 /** Refuses what only an event on the calendar can have: sign-ups, guests, closing. */
 export const NOT_ON_CALENDAR = "This event isn't on the calendar yet.";
 
