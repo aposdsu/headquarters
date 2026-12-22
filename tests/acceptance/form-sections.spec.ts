@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { taskFormSections } from "../../server/db/schema.ts";
@@ -31,7 +31,11 @@ import { click, control, needsDatabase, shot } from "./shell-helpers";
 //   section based on the answer", which gives each option a select ("Next
 //   section", "Section 2: Tax forms", "Submit form");
 // - a loop is refused with "Section 3 can't go back to section 1. Choose a later
-//   section or Submit form.".
+//   section or Submit form.";
+// - a section's description: the editor's "Description (Optional)" field in each
+//   section box, between "Section title" and "After this section", and on the
+//   member's form under the section's title, keeping its line breaks. A section
+//   without one adds no element there.
 
 needsDatabase();
 
@@ -48,7 +52,12 @@ const send = (page: Page) =>
   page.getByRole("button", { name: "Send answers", exact: true });
 
 /** A three-section form; "Yes" to the transfer question skips the tax forms. */
-async function makeSectionedTask(officer: Person, member: Person, t: string) {
+async function makeSectionedTask(
+  officer: Person,
+  member: Person,
+  t: string,
+  descriptions: (string | undefined)[] = [],
+) {
   const task = await makeFormTask({
     officer,
     members: [member],
@@ -63,9 +72,24 @@ async function makeSectionedTask(officer: Person, member: Person, t: string) {
     {
       taskId: task.id,
       sections: [
-        { id: a, title: TITLES[0], nextSectionId: b },
-        { id: b, title: TITLES[1], nextSectionId: c },
-        { id: c, title: TITLES[2], nextSectionId: null },
+        {
+          id: a,
+          title: TITLES[0],
+          description: descriptions[0],
+          nextSectionId: b,
+        },
+        {
+          id: b,
+          title: TITLES[1],
+          description: descriptions[1],
+          nextSectionId: c,
+        },
+        {
+          id: c,
+          title: TITLES[2],
+          description: descriptions[2],
+          nextSectionId: null,
+        },
       ],
       questions: [
         { sectionId: a, kind: "short", label: "Full name", required: true },
@@ -92,6 +116,7 @@ const readSections = (taskId: string) =>
       id: taskFormSections.id,
       title: taskFormSections.title,
       next: taskFormSections.nextSectionId,
+      description: taskFormSections.description,
     })
     .from(taskFormSections)
     .where(eq(taskFormSections.taskId, taskId))
@@ -321,4 +346,136 @@ test("Confirm saving a section that goes back to an earlier one is refused in th
   ).toBeVisible();
   await shot(page, testInfo, "form-loop-refused");
   expect(await readSections(task.id)).toEqual(before);
+});
+
+/**
+ * The editor's box for one section: the smallest element holding both its
+ * heading and its title field, so nothing is read from another section's box.
+ */
+const sectionBox = (page: Page, n: number) =>
+  page
+    .locator("div, section, fieldset, li")
+    .filter({ has: page.getByText(`Section ${n} of 3`, { exact: true }) })
+    .filter({ has: page.getByRole("textbox", { name: "Section title" }) })
+    .last();
+const descriptionField = (page: Page, n: number) =>
+  sectionBox(page, n).getByRole("textbox", {
+    name: /^Description\s*\(?Optional\)?$/,
+  });
+
+const top = async (target: Locator) => (await target.boundingBox())!.y;
+
+test("Confirm each section's box has an optional Description field, and what an officer saves there is still there when the form is opened again, until they remove it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t);
+  await signIn(context, officer.email);
+  await page.goto(`/tasks/${task.id}/form`);
+
+  for (const n of [1, 2, 3]) {
+    const box = sectionBox(page, n);
+    const field = descriptionField(page, n);
+    await expect(field).toHaveValue("");
+    await expect(box.getByText("Optional")).toBeVisible();
+    const sectionTitle = box.getByRole("textbox", { name: "Section title" });
+    const after = box.getByRole("combobox", { name: "After this section" });
+    expect(await top(field)).toBeGreaterThan(await top(sectionTitle));
+    expect(await top(field)).toBeLessThan(await top(after));
+  }
+
+  const first = "Bring your passport.\nCopies are fine.";
+  const third = "Sign with your full name.";
+  await descriptionField(page, 1).fill(first);
+  await descriptionField(page, 3).fill(third);
+  await shot(page, testInfo, "form-editor-section-description");
+  const stored = async () =>
+    (await readSections(task.id)).map((s) => s.description);
+  await click(page.getByRole("button", { name: "Save form" }));
+  await expect.poll(stored).toEqual([first, null, third]);
+
+  await page.reload();
+  await expect(descriptionField(page, 1)).toHaveValue(first);
+  await expect(descriptionField(page, 2)).toHaveValue("");
+  await expect(descriptionField(page, 3)).toHaveValue(third);
+
+  await descriptionField(page, 3).fill("");
+  await click(page.getByRole("button", { name: "Save form" }));
+  await expect.poll(stored).toEqual([first, null, null]);
+
+  await page.reload();
+  await expect(descriptionField(page, 1)).toHaveValue(first);
+  await expect(descriptionField(page, 3)).toHaveValue("");
+});
+
+/** Empty elements between a page's title and a field, which would leave a gap. */
+async function emptyElementsBetween(heading: Locator, field: Locator) {
+  return heading.evaluate(
+    (h, f) =>
+      [...document.querySelectorAll("p, div, span, section")]
+        .filter(
+          (el) =>
+            h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING &&
+            el.compareDocumentPosition(f!) & Node.DOCUMENT_POSITION_FOLLOWING &&
+            !h.contains(el) &&
+            !el.contains(f) &&
+            !el.firstElementChild &&
+            !el.textContent!.trim() &&
+            getComputedStyle(el).position === "static" &&
+            getComputedStyle(el).display !== "none",
+        )
+        .map((el) => el.outerHTML),
+    await field.elementHandle(),
+  );
+}
+
+test("Confirm a member reads a section's description under its title, keeping its line breaks, and a section without one has no space for it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t, [
+    "Bring your passport.\nCopies are fine.",
+    undefined,
+    "Sign with your full name.",
+  ]);
+  await signIn(context, a.member.email);
+  await page.goto(`/tasks/${task.id}/answer`);
+  const main = page.getByRole("main");
+  const first = main.getByText(/Bring your passport\.\s*Copies are fine\./);
+  const third = main.getByText("Sign with your full name.", { exact: true });
+  /** The description sits between the section's title and its first question. */
+  const under = async (text: Locator, name: string, field: string) => {
+    await expect(text).toBeVisible();
+    expect(await top(text)).toBeGreaterThan(await top(title(page, name)));
+    expect(await top(text)).toBeLessThan(await top(page.getByLabel(field)));
+  };
+
+  await expect(title(page, "About you")).toBeVisible();
+  await under(first, "About you", "Full name");
+  expect(await first.innerText()).toMatch(/passport\.\n+Copies/);
+  await expect(third).toHaveCount(0);
+  await shot(page, testInfo, "form-section-description");
+  await page.getByLabel("Full name").fill("Alex Kim");
+  await click(page.getByRole("radio", { name: "No", exact: true }));
+  await click(next(page, "Tax forms"));
+
+  await expect(title(page, "Tax forms")).toBeVisible();
+  await expect(first).toHaveCount(0);
+  await expect(third).toHaveCount(0);
+  expect(
+    await emptyElementsBetween(
+      title(page, "Tax forms"),
+      page.getByLabel("Tax ID"),
+    ),
+  ).toEqual([]);
+  await page.getByLabel("Tax ID").fill("123");
+  await click(next(page, "Finish"));
+
+  await expect(title(page, "Finish")).toBeVisible();
+  await under(third, "Finish", "Signature");
+  await expect(first).toHaveCount(0);
 });
