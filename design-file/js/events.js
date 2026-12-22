@@ -377,7 +377,7 @@
     return '<div class="field">' + U.check(on, 'Let members volunteer to chair', null, 'ev:set:volunteer:' + (on ? 'off' : 'on')) +
       (on ? '<div class="xc-limit"><span class="t-small muted xc-line1">Members who can sign up see a Volunteer to chair button.</span><span class="t-small muted">Up to</span>' + liveIn('chairLimit', st.chairLimit || '2', { w: 64, cls: 'ev-num', aria: 'Most chairs', num: true }) + '<span class="t-small muted">chairs</span></div>' : '') + '</div>';
   }
-  var AUD = [['users', 'Actives', 'Account type · 63 members'], ['users', 'Service committee', 'Group · 6 members']];
+  var AUD = [['users', 'Actives', 'Account type · 63 members', 'Includes ' + U.atNames(U.atInclude('act'), 3)], ['users', 'Service committee', 'Group · 6 members']];
 
   // st: mode new|edit; tab details|find; open (the control whose list is open); mon (the month calendar's offset); hw (Find a
   // time's week offset); allHours; the form's values (formDefaults); errors; seriesErr; checkErr; audErr; changed (a date of a
@@ -440,7 +440,7 @@
     var sec = function (t, inner, id) { return '<div class="form-section"' + (id ? ' id="' + id + '"' : '') + '><h2 class="t-section">' + esc(t) + '</h2>' + inner + '</div>'; };
     var pickerSheet = st.overlay === 'picker' && phone ? SCR.sheet(ctx, { body: U.input({ icon: 'search', ph: 'Search events', state: 'focus' }) + '<div style="margin:12px -16px 0"><div class="pick-h">Events</div>' + pickRows + '</div>', cls: 'tall' }) : '';
     if (st.focus === 'linked') {
-      return { nav: 'events', back: back, body: head + top + sec('Linked events', linked), overlay: pickerSheet, toast: st.toast, actionBar: bar };
+      return { nav: 'events', back: back, body: head + top + sec('Linked events', linked), overlay: pickerSheet, toast: st.toast, form: true, actionBar: bar };
     }
 
     // Event details
@@ -455,12 +455,13 @@
     var CLOSE = [['start', 'At the start', f.s], ['10a', '10 minutes after the start', f.s + 1 / 6], ['20a', '20 minutes after the start', f.s + 1 / 3], ['30a', '30 minutes after the start', f.s + 0.5], ['60a', '1 hour after the start', f.s + 1], ['half', 'Halfway through', (f.s + f.e) / 2], ['60b', '1 hour before the end', f.e - 1], ['30b', '30 minutes before the end', f.e - 0.5], ['10b', '10 minutes before the end', f.e - 1 / 6], ['end', 'At the end', f.e]];
     // In time order, one choice a time: Halfway through, the one it starts on, when it's one of them.
     var seen = {}, closeItems = CLOSE.slice().sort(function (a, b) { return a[2] - b[2] || (b[0] === 'half') - (a[0] === 'half'); }).filter(function (c) { var k = c[2].toFixed(3); if (c[2] < f.s || c[2] > f.e || c[2] - open0 < 0.5 || seen[k]) return false; seen[k] = 1; return true; }).map(function (c) { return [c[1] + ' (' + tLbl(c[2]) + ')', c[0]]; });
-    var closesCur = cerr ? '20a' : f.closes;
+    var closesCur = cerr ? '20a' : f.closes, badEnd = f.ds === f.de && f.e <= f.s; // the end isn't after the start: no clock times to work out yet
+    if (badEnd) closeItems = CLOSE.map(function (c) { return [c[1], c[0]]; });
     if (cerr) closeItems = [['20 minutes after the start (' + tLbl(f.s + 1 / 3) + ')', '20a']].concat(closeItems);
     var closeAt = (CLOSE.filter(function (c) { return c[0] === closesCur; })[0] || CLOSE[5])[2];
     var checkin = fld('Check-in opens', selCtl(ctx, st, 'opens', [['30 minutes before the start (' + tLbl(f.s - 0.5) + ')', 'before'], ['At the start (' + tLbl(f.s) + ')', 'start']], cerr ? 'start' : f.opens, { aria: 'Check-in opens' })) +
       fld('Check-in closes', selCtl(ctx, st, 'closes', closeItems, closesCur, { aria: 'Check-in closes', err: cerr, act: phone ? 'ev:ov:closes' : null }), { id: 'ev-checkin', err: cerr ? 'Check-in has to be open for at least 30 minutes. Choose a later time.' : null }) +
-      (cerr ? '' : '<div class="t-small muted">Members can check in from ' + tLbl(open0) + ' to ' + tLbl(closeAt) + '. You can check people in by hand at any time, even after it closes.</div>');
+      (cerr || badEnd ? '' : '<div class="t-small muted">Members can check in from ' + tLbl(open0) + ' to ' + tLbl(closeAt) + '. You can check people in by hand at any time, even after it closes.</div>');
     // The typed code (Kingsley, 2026-12-17): ticked to start when every location is a call link; the organiser decides for a hybrid event.
     var kinds = f.locs.map(function (l, i) { return linkKind(typed('loc' + i, l.v)); }), filled = f.locs.filter(function (l, i) { return String(typed('loc' + i, l.v)).trim(); }).length;
     var calls = kinds.filter(function (k) { return k && k[1] === 'video'; }).length, onlineOnly = filled > 0 && calls === filled, hybrid = calls > 0 && calls < filled;
@@ -489,9 +490,9 @@
     // The right column on desktop (after the details on phones and tablets)
     var someSee = f.see === 'some', someSign = f.signup === 'some';
     var picker = function (chosen, covers) {
-      return '<div class="ev-sub">' + U.input({ icon: 'search', ph: 'Search account types, groups and positions' }) + (chosen.length ? '<div class="box" style="margin-top:8px">' + chosen.map(function (c) { return U.chosen({ lead: U.av(null, d ? 24 : 32, { icon: c[0] }), name: c[1], meta: c[2] }); }).join('') + '</div>' : '') + (covers ? '<div class="t-small muted" style="margin-top:8px">' + covers + '</div>' : '') + '</div>';
+      return '<div class="ev-sub">' + U.input({ icon: 'search', ph: 'Search account types, groups and positions' }) + (chosen.length ? '<div class="box" style="margin-top:8px">' + chosen.map(function (c) { return U.chosen({ lead: U.av(null, d ? 24 : 32, { icon: c[0] }), name: c[1], meta: c[2], meta2: c[3] }); }).join('') + '</div>' : '') + (covers ? '<div class="t-small muted" style="margin-top:8px">' + covers + '</div>' : '') + '</div>';
     };
-    var signPick = !someSign ? '' : st.audErr ? '<div class="ev-sub">' + U.input({ icon: 'search', ph: 'Search account types, groups and positions', state: 'error' }) + '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, d ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: 'Account type · 63 members' }) + U.chosen({ lead: '<span class="av sq s' + (d ? 24 : 32) + ' ev-bad" aria-hidden="true">' + I('circle-alert', 16) + '</span>', name: 'PNMs', meta: 'Account type · 84 members', err: 'PNMs can’t see this event. Add them to who can see it first.' }) + '</div></div>' : picker([AUD[0]], 'Covers 63 members');
+    var signPick = !someSign ? '' : st.audErr ? '<div class="ev-sub">' + U.input({ icon: 'search', ph: 'Search account types, groups and positions', state: 'error' }) + '<div class="box" style="margin-top:8px">' + U.chosen({ lead: U.av(null, d ? 24 : 32, { icon: 'users' }), name: 'Actives', meta: AUD[0][2], meta2: AUD[0][3] }) + U.chosen({ lead: '<span class="av sq s' + (d ? 24 : 32) + ' ev-bad" aria-hidden="true">' + I('circle-alert', 16) + '</span>', name: 'PNMs', meta: 'Account type · 84 members', meta2: 'Includes ' + U.atNames(U.atInclude('pnm'), 3), err: 'PNMs can’t see this event. Add them to who can see it first.' }) + '</div></div>' : picker([AUD[0]], 'Covers 63 members');
     var org = D.member(f.organiser);
     var side = sec('Who can see and sign up', calCtl + fld('Who can see it', selCtl(ctx, st, 'see', [[calLimit ? 'Everyone who can see ' + f.cal : 'Everyone in the chapter', 'all'], ['Only some people', 'some']], f.see, { aria: 'Who can see it', help: someSee ? (calLimit ? 'Only the people you choose from the executive board.' : 'Only the account types, groups and positions you choose.') : calLimit ? 'Covers 11 members.' : 'Every member can see it and its details.' })) + (someSee ? picker(AUD, 'Covers 66 members') : '') +
         fld('Who can sign up', selCtl(ctx, st, 'signup', [['Everyone who can see it', 'all'], ['Only some people', 'some']], f.signup, { aria: 'Who can sign up', help: someSign ? 'Others can see the event but can’t sign up.' : 'Anyone who can see it can sign up. Covers ' + (calLimit ? '11' : 'all 615') + ' members.' })) + signPick) +
@@ -702,7 +703,7 @@
     // Everyone on the list, never "Show more" (Kingsley, 2026-12-08): see SCR.signupList.
     var mine = my === 'signed' || my === 'ended' || my === 'sent';
     var people = SCR.signupPeople(signedN - (mine ? 1 : 0));
-    if (e.id === 'p1' && D.attendance) people = D.attendance.map(function (a) { return D.member(a.id); }); // the closing page's list
+    if (e.id === 'p1' && D.attendance) people = D.attendance.map(function (a) { return D.member(a.id); }).sort(function (a, b) { return (b.id === D.me) - (a.id === D.me); }); // the closing page's list, the viewer first
     if (mine) people = [D.member(D.me)].concat(people);
     // Who sees a note is the writer's choice: 'org' (the organiser and chairs, the default) or 'all' (everyone signed up).
     var notes = { jl: ['I’ll bring extra gloves and the grabbers.', 'org'] };
@@ -713,7 +714,7 @@
     var listRows = guests.map(function (g, i) { return guestRow(ctx, g, org, i, st.overlay === 'guestmenu' && i === 0); }).join('') + (st.gStale ? '<div class="row"><span class="t-small muted" role="status">Couldn’t check Google for guests’ answers. ' + (st.gStale === 'never' ? 'They’ll show here once HQ reads them.' : 'Last checked 8:15 PM Sat, Mar 13.') + '</span></div>' : '') + people.map(function (x) {
       var nt = notes[x.id], n = nt && (org || x.id === D.me || (nt[1] === 'all' && mine)) ? '<div class="row-meta ev-notel">“' + esc(nt[0]) + '”</div>' : '';
       var you = x.id === D.me ? U.lbl('accent', 'You') : '';
-      var more = canList ? anchor(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(x), size: d ? 'md' : 'lg', act: 'ev:ov:membermenu' }), st.overlay === 'membermenu' && x.id === 'jl', [{ t: 'Take off the list…', danger: true, act: 'ev:ov:takeoff' }]) : '';
+      var more = canList ? anchor(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(x), size: d ? 'md' : 'lg', act: 'ev:ov:membermenu' }), st.overlay === 'membermenu' && x.id === 'jl', [{ t: 'Take off the list…', danger: true, act: 'ev:ov:takeoff' }], true) : '';
       return U.row({ lead: U.av(x, d ? 32 : 40), title: esc(U.name(x)) + ' <span class="t-small muted" style="font-weight:400">' + esc(x.pronouns) + '</span>', extra: n, right: more ? '<span class="ev-right">' + you + more + '</span>' : you });
     }).join('');
     var addBtn = canList ? (big ? U.btn('Add people', { icon: 'user-plus', size: 'sm', act: 'ev:ov:addpeople' }) : '') : '';
@@ -866,8 +867,8 @@
       }
       // Add people (Kingsley, 2026-12-17): members only, several at once. st.overlay addpeople | addpeople-picked | addpeople-over.
       case 'addpeople': case 'addpeople-picked': case 'addpeople-over': {
-        var picked = ov !== 'addpeople', pk = ['gl', 'en'];
-        var results = picked ? '' : '<div class="box cl-pick">' + ['gl', 'en', 'lp', 'zm'].map(function (id) {
+        var picked = ov !== 'addpeople', pk = ['ar', 'tk']; // people who aren't on the list yet
+        var results = picked ? '' : '<div class="box cl-pick">' + ['ar', 'tk', 'ny', 'im'].map(function (id) {
           var m = D.member(id);
           return U.row({ lead: U.av(m, 32), title: esc(U.name(m)), meta: esc(m.cls), link: false, act: 'ev:ov:addpeople-picked' });
         }).join('') + '</div>';
@@ -879,9 +880,9 @@
       case 'takeoff':
         return confirmBox(ctx, { title: 'Take Jordan Lee off the list?', text: 'They’re told, and their spot is open again.', danger: dangerB('Take off list', 'ev:toast:Jordan Lee is off the list.'), cancel: cancelBtn() });
       case 'cancel': {
-        var told = mlist(['jl', 'nw', 'gl']);
-        var aff = U.box({ title: (e.signed + guests.length || 16) + ' people are told', body: told.map(function (m) { return U.row({ lead: U.av(m, 32), title: esc(U.name(m)) }); }).join('') +
-          U.row({ lead: U.av(null, 32, { icon: 'mail' }), title: 'Sam Rivera', meta: 'Guest. Google sends their update.' }) + '<a href="#" class="row row-link"><div class="row-main" style="color:var(--link)">Show 12 more</div></a>' });
+        var total = e.signed + guests.length || 16, told = mlist(guests.length ? ['jl', 'nw', 'gl'] : ['nw', 'gl', 'sg', 'en']);
+        var aff = U.box({ title: total + ' people are told', body: told.map(function (m) { return U.row({ lead: U.av(m, 32), title: esc(U.name(m)) }); }).join('') +
+          (guests.length ? U.row({ lead: U.av(null, 32, { icon: 'mail' }), title: 'Sam Rivera', meta: 'Guest. Google sends their update.' }) : '') + (total > 4 ? '<a href="#" class="row row-link"><div class="row-main" style="color:var(--link)">Show ' + (total - 4) + ' more</div></a>' : '') });
         return confirmBox(ctx, { title: 'Cancel this event?', text: 'It stays in HQ, marked cancelled, and never counts toward anyone’s progress. Everyone signed up is told in HQ, and by email unless they’ve turned that email off.' +
             (st.lateCancel ? '</p><p style="margin-top:12px">It has already started, so the credit it gave is taken back: ' + e.signed + ' members lose ' + e.credit.join(' and ') + '.' : ''),
           extra: '<div style="margin-top:16px">' + U.field({ label: 'Message', opt: true, hint: 'Added to the email, and shown on the event page.', input: ta(st.lateCancel ? 'The blood bank had to leave early. We’ll find another day with them.' : 'High surf warning for Thursday. We’ll pick a new date soon.') }) + '</div>' +
@@ -1261,8 +1262,8 @@
   S['ev-approve'] = function (ctx, st) { return evPage(ctx, mix({ id: 'e1', suggested: 'waiting', approver: true }, st)); };
   S['ev-suggested'] = function (ctx, st) { return evPage(ctx, mix({ id: 'e1', suggested: 'waiting' }, st)); };
   var NT_MAIL = {
-    reminder: ['Tomorrow: Beach cleanup at Mission Bay, 2:00 PM', '<b>Beach cleanup at Mission Bay</b> is tomorrow at 2:00 PM, at De Anza Cove.', 'An event you signed up for is coming up', 'Sent Wed, Mar 17 at 6:00 PM, the evening before.', 'event:e1'],
-    soon: ['In 2 hours: Library book sale setup, 3:00 PM', '<b>Library book sale setup</b> starts at 3:00 PM, in 2 hours, at Love Library.', 'An event you signed up for is coming up', 'Sent Tue, Mar 16 at 1:00 PM, 2 hours before.', 'event:e7'],
+    reminder: ['Tomorrow: Beach cleanup at Mission Bay, 2:00 PM', '<b>Beach cleanup at Mission Bay</b> is tomorrow at 2:00 PM, at De Anza Cove.', 'An event you signed up for is coming up', 'Goes out Wed, Mar 17 at 6:00 PM, the evening before.', 'event:e1'],
+    soon: ['In 2 hours: Library book sale setup, 3:00 PM', '<b>Library book sale setup</b> starts at 3:00 PM, in 2 hours, at Love Library.', 'An event you signed up for is coming up', 'Goes out Tue, Mar 16 at 1:00 PM, 2 hours before.', 'event:e7'],
     approve: ['Approve the close: Blood drive volunteers', '<b>Priya Raman</b> closed <b>Blood drive volunteers</b>. It’s waiting for your approval.', 'A closed event is waiting for your approval', 'Sent when Priya Raman closed it, while closing needs a second approval.', 'close:p1'],
     movedin: ['You’re in: Leadership workshop, Wed, Mar 24', 'A spot opened at <b>Leadership workshop</b> on Wed, Mar 24, so you’re signed up.', 'Your sign-up is confirmed, or a spot opens for you', 'Sent when a spot opened and the member was next on the waiting list.', 'event:e5'],
     added: ['You’re signed up for Chapter meeting, Sun, Mar 21', '<b>Diego Flores</b> signed you up for <b>Chapter meeting</b> on Sun, Mar 21.', 'Your sign-up is confirmed, or a spot opens for you', 'Sent when someone who can edit the event added them with Add people.', 'event:e4'] };

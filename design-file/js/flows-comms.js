@@ -80,7 +80,7 @@
       intro: 'Search looks in members, groups, events and pages to start. Announcements and blog posts are searched on their own pages, or when turned on.',
       lanes: [
         { label: 'Looking further', steps: [
-          st('searchOpen', { q: 'bank card' }, 'Nothing matches', 'But an announcement would: “1 announcement matches. Include announcements”.', 'Taps <b>Include announcements</b>', 'Include announcements', M),
+          st('searchOpen', { q: 'spring' }, 'Nothing matches', 'But announcements and blog posts would: “2 announcements match. Include announcements”.', 'Taps <b>Include announcements</b>', 'Include announcements', M),
           st('searchOpen', { q: 'spring', types: ['members', 'groups', 'events', 'pages', 'ann'] }, 'Announcements on', 'Their own group. The last row opens every result.', 'Taps <b>See all results</b>', 'See all results', M),
           st('search', { q: 'spring', types: 'members,groups,events,pages,ann' }, 'Search results', 'Grouped, 5 a group, with filters and sorting.', null, null, M)] }
       ] },
@@ -228,7 +228,7 @@
           st('files', { role: 'member', overlay: 'preview', pv: 'f3' }, 'A full-screen sheet', 'Previous, the open button and Next sit at the bottom.', null, null, { role: 'member', size: 'phone' })] },
         { label: 'With “manage shared files”', steps: [
           st('files-manage', { overlay: 'preview', pv: 'f2', pvm: true }, 'The preview’s … (Manage shared files)', 'The row’s menu, as a popover under the button.', 'Taps <b>Rename…</b>', 'Rename'),
-          st('files-manage', { overlay: 'rename' }, 'Rename file', null)] },
+          st('files-manage', { folder: 'rush', overlay: 'rename' }, 'Rename file', null)] },
         { label: 'No preview', from: 'pn', act: 'Opens Bylaws, which has no preview', steps: [
           st('files', { role: 'member', overlay: 'preview', pv: 'f6' }, 'There’s no preview of this file.', 'The open button is the empty state’s button. Next is disabled on the last file.', null, null, M)] }
       ] },
@@ -238,20 +238,20 @@
       intro: 'Renaming and removing change only HQ’s list. The file in Drive stays as it is. A daily check marks files that Google can’t open anymore.',
       lanes: [
         { label: 'Renaming a file', steps: [
-          st('files-manage', { overlay: 'rowmenu' }, 'A file’s menu', 'From the file’s “…”.', 'Taps <b>Rename…</b>', 'Rename', { id: 'rm' }),
-          st('files-manage', { overlay: 'rename' }, 'Rename file', 'The name in Drive doesn’t change.', 'Taps <b>Save</b>', 'Save', { id: 'rn', next: 'Toast: “Renamed.”' })] },
+          st('files-manage', { folder: 'rush', overlay: 'rowmenu' }, 'A file’s menu', 'From the file’s “…”.', 'Taps <b>Rename…</b>', 'Rename', { id: 'rm' }),
+          st('files-manage', { folder: 'rush', overlay: 'rename' }, 'Rename file', 'The name in Drive doesn’t change.', 'Taps <b>Save</b>', 'Save', { id: 'rn', next: 'Toast: “Renamed.”' })] },
         { label: 'The name is left empty', from: 'rn', act: 'Empties the name, taps <b>Save</b>', steps: [
-          st('files-manage', { overlay: 'rename', renameErr: true }, 'Give the file a name')] },
+          st('files-manage', { folder: 'rush', overlay: 'rename', renameErr: true }, 'Give the file a name')] },
         { label: 'Removing a file', from: 'rm', act: 'Taps <b>Remove…</b>', steps: [
-          st('files-manage', { overlay: 'remove' }, 'Remove Rush week schedule?', 'It stays in Google Drive, where anyone with its link can still open it.', 'Taps <b>Remove file</b>', 'Remove file', { next: 'Toast: “Removed from the list.”' })] },
+          st('files-manage', { folder: 'rush', overlay: 'remove' }, 'Remove Rush week schedule?', 'It stays in Google Drive, where anyone with its link can still open it.', 'Taps <b>Remove file</b>', 'Remove file', { next: 'Toast: “Removed from the list.”' })] },
         { label: 'A file stops opening', steps: [
           st('files-manage', { filter: true }, 'Files that no longer open', 'From the notification, or the filter.', 'Taps the file’s “…”', 'More for Service partner contacts'),
-          st('files-manage', { overlay: 'gonemenu' }, 'Its menu', '“Open in Google Drive” comes first, to fix its sharing.', 'Taps <b>Open in Google Drive</b>', 'Open in Google Drive', { next: 'Once it opens again, the next check clears the mark. Or “Remove…” takes it off the list.' })] },
+          st('files-manage', { folder: 'service', overlay: 'gonemenu' }, 'Its menu', '“Open in Google Drive” comes first, to fix its sharing.', 'Taps <b>Open in Google Drive</b>', 'Open in Google Drive', { next: 'Once it opens again, the next check clears the mark. Or “Remove…” takes it off the list.' })] },
         { label: 'Finding a file', steps: [
           st('files', { overlay: 'sort' }, 'Sort', 'Date added, newest first, to start.', 'Closes it, searches “minutes”'),
           st('files', { q: 'minutes', nomatch: true }, 'No files match', null, 'Taps <b>Clear search</b>', 'Clear search')] },
         { label: 'Filters that find nothing', steps: [
-          st('files', { filterEmpty: true }, 'Nothing matches these filters', null, 'Taps <b>Clear filters</b>', 'Clear filters')] },
+          st('files', { fkind: 7 }, 'Nothing matches these filters', null, 'Taps <b>Clear filters</b>', 'Clear filters')] },
         { label: 'Large icons', steps: [
           st('files', { view: 'grid' }, 'Large icons', 'Each member’s choice of view is kept.')] },
         { label: 'A member opens a file', steps: [
@@ -494,7 +494,7 @@
           st('money', { tab: 'ledger', filtered: true }, 'Filtered by category', null, 'Taps <b>Download CSV</b>', 'Download CSV', DK),
           st('money', { tab: 'ledger', filtered: true, toast: U.toast('Downloaded ledger-2027-01-26-to-2027-05-14.csv.') }, 'Downloaded', 'Every entry that matches, not only the page shown.', null, null, DK)] },
         { label: 'Nothing matches', steps: [
-          st('money', { tab: 'ledger', nomatch: true }, 'Nothing matches these filters', null, 'Taps <b>Clear filters</b>', 'Clear filters', DK)] },
+          st('money', { tab: 'ledger', filtered: true, cat: 'Supplies', dates: true }, 'Nothing matches these filters', null, 'Taps <b>Clear filters</b>', 'Clear filters', DK)] },
         { label: 'Nothing recorded yet', steps: [
           st('money', { tab: 'ledger', empty: true }, 'Nothing in the ledger yet', null, null, null, DK)] }
       ] },

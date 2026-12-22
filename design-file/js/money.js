@@ -156,7 +156,7 @@
   function homeBlock(ctx, st) {
     st = st || {};
     var tdItems = window.TD && !st.owe ? TD.get('owe.items', null) : null; // a test data set's own (js/testdata.js)
-    var s = st.owe || (st.empty || (tdItems && !tdItems.length) ? 'none' : st.loading ? 'loading' : 'default');
+    var s = st.owe || (st.empty || st.owesNothing || (tdItems && !tdItems.length) ? 'none' : st.loading ? 'loading' : 'default');
     var see = '<a href="#" data-go="owe">See all</a>', body;
     if (s === 'loading') body = U.skelRows(2);
     else if (s === 'failed') body = '<div style="padding:12px 16px">' + U.flash('danger', 'Couldn’t load what you owe.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'md', act: 'toast:Loaded.' }) + '</div>' }) + '</div>';
@@ -222,7 +222,9 @@
     var rows = owesRows(f), mc = td('money.counts', null); // a test data set's own (js/testdata.js)
     // An earlier term (st.past: Fall 2026) shows only what's still owed from that term.
     if (st.past) rows = [['nw', 'Active', 85, 10, 0, 'Fri, Oct 16, 2026', 'danger']];
-    if (nOn && !rows.length) st.nomatch = true;
+    // st.recorded: Jordan's $55.00 toward his dues was just recorded, so the ticket and the store order are what's left.
+    if (st.recorded) rows = rows.map(function (r) { return r[0] === 'jl' ? ['jl', r[1], 0, r[3], r[4], 'Fri, Mar 26', ''] : r; }).sort(function (a, b) { return b[2] + b[3] + b[4] - a[2] - a[3] - a[4]; });
+    var nomatch = nOn > 0 && !rows.length;
     if (!nOn && !rows.length) st.nobody = true;
     // Every member who owes, on one page at every width (DESIGN.md › Who owes what › Rows; How a list loads more, rule A)
     var shownRows = rows;
@@ -239,17 +241,17 @@
     var total = sum(2) + sum(3) + sum(4);
     var tcell = function (v) { return '<td class="r strong">' + (v ? money(v) : DASH) + '</td>'; };
     var showSel = U.input({ value: { owe: 'Owe (' + (st.nobody ? 0 : rows.length) + ')', paid: 'Paid up (' + (mc ? mc.paid : 76) + ')', all: 'Everyone (' + (mc ? mc.all : 84) + ')' }[sel], select: true, cls: 'mn-show', aria: 'Show' });
-    var aside = (ctx.size !== 'phone' && !st.nobody ? U.btn('Copy emails', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + rows.length + ' emails.' }) : '') + '<span class="t-small muted">Show</span>' + showSel;
+    var aside = (ctx.size !== 'phone' && rows.length && !st.nobody ? U.btn('Copy emails', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + rows.length + ' emails.' }) : '') + '<span class="t-small muted">Show</span>' + showSel;
     var heads = '<th class="r">Owes</th><th>Next due</th><th class="r">Dues</th><th class="r">Fees</th><th class="r">Store</th><th>Status</th>';
     var table;
     if (st.failed) table = U.flash('danger', 'Couldn’t load who owes what.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rs:money:failed:' }) + '</div>' });
     else if (st.loading) table = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Member</th>' + heads + '</tr></thead></table></div>' + U.skelRows(5);
     else if (st.nobody) table = U.emptyRow('Nobody owes anything.');
-    else if (st.nomatch) table = U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: MN_CLEAR }) });
+    else if (nomatch) table = U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: MN_CLEAR }) });
     else table = (ctx.size === 'phone' ? '<div class="row mn-copy">' + U.btn('Copy emails', { size: 'lg', icon: 'copy', full: true, act: 'toast:Copied ' + rows.length + ' emails.' }) + '</div>' : '') +
       '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="sticky-col"><button class="sort" type="button">Member ' + I('arrow-up-down', 16) + '</button></th><th class="r"><button class="sort on" type="button">Owes ' + I('arrow-down', 16) + '</button></th><th>Next due</th><th class="r">Dues</th><th class="r">Fees</th><th class="r">Store</th><th>Status</th></tr></thead><tbody>' + tr +
       (sel === 'paid' ? '' : '<tr class="tot"><td class="sticky-col strong">Total</td>' + tcell(total) + '<td></td>' + tcell(sum(2)) + tcell(sum(3)) + tcell(sum(4)) + '<td></td></tr>') + '</tbody></table>' + '<span class="fade-edge"></span>' + '</div>';
-    var title = st.loading || st.failed ? 'Members who owe' : st.past ? '1 member still owes $95.00 from Fall 2026' : st.nobody ? 'Nobody owes' : sel === 'paid' ? (mc ? mc.paid : 76) + ' members paid up' : sel === 'all' ? (mc ? mc.all : 84) + ' members, ' + rows.length + ' owe ' + money(total) : rows.length === 1 ? '1 member owes ' + money(total) : rows.length + ' members owe ' + money(total);
+    var title = st.loading || st.failed ? 'Members who owe' : st.past ? '1 member still owes $95.00 from Fall 2026' : st.nobody ? 'Nobody owes' : nomatch ? '0 members' : sel === 'paid' ? (mc ? mc.paid : 76) + ' members paid up' : sel === 'all' ? (mc ? mc.all : 84) + ' members, ' + rows.length + ' owe ' + money(total) : rows.length === 1 ? '1 member owes ' + money(total) : rows.length + ' members owe ' + money(total);
     var chip = function (k, v, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc((k ? k + ' ' : '') + v) + '" data-act="' + act + '">' + (k ? esc(k) + ' ' : '') + '<b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
     var chips = (f.status ? chip('Status', f.status, 'rsm:money:fStatus=') : '') + (f.overdue ? chip('', 'Overdue only', 'rsm:money:overdue=false|filtered=false') : '');
     var fOpen = st.overlay === 'filter';
@@ -319,19 +321,20 @@
       '<tr class="tot"><td class="sticky-col strong">Total</td><td></td><td></td><td></td><td class="r strong">' + money(inS) + '</td><td class="r strong">' + money(outS) + '</td>' + (d ? '<td></td>' : '') + '</tr></tbody></table>' + (d ? '' : '<span class="fade-edge"></span>') + '</div>' };
   }
   function ledgerTab(ctx, st) {
-    // st.dates: From and To changed to Feb 1 and Feb 28, so the title drops its term. st.long: more entries than one page holds.
-    var d = isD(ctx), rows = LEDGER.filter(function (r) { return (!st.filtered || r[2] === 'Fundraising') && (!st.dates || r[0].indexOf('Feb') === 0); });
-    var from = st.dates ? 'Mon, Feb 1' : 'Tue, Jan 26', to = st.dates ? 'Sun, Feb 28' : 'Fri, May 14', clear = 'rsm:money:filtered=false|dates=false';
+    // st.dates: From and To changed to Feb 1 and Feb 28, so the title drops its term. st.filtered: a category chosen (st.cat, or
+    // Fundraising). st.long: more entries than one page holds.
+    var cat = st.cat || 'Fundraising', d = isD(ctx), rows = LEDGER.filter(function (r) { return (!st.filtered || r[2] === cat) && (!st.dates || r[0].indexOf('Feb') === 0); });
+    var from = st.dates ? 'Mon, Feb 1' : 'Tue, Jan 26', to = st.dates ? 'Sun, Feb 28' : 'Fri, May 14', clear = 'rsm:money:filtered=false|dates=false|cat=', nomatch = (st.filtered || st.dates) && !rows.length;
     var dlAct = 'toast:Downloaded ledger-' + (st.dates ? '2027-02-01-to-2027-02-28' : '2027-01-26-to-2027-05-14') + '.csv.';
     // Tablet and desktop: the inline filter row; phones: Filter filling the row and Download CSV as an icon button.
-    var dl = st.empty || st.nomatch ? '' : ctx.size === 'phone' ? U.btn('', { v: 'icon', icon: 'download', aria: 'Download CSV', size: 'lg', cls: 'mn-dl', act: dlAct }) : U.btn('Download CSV', { icon: 'download', size: d ? 'md' : 'lg', act: dlAct });
-    var tools = ctx.size !== 'phone' ? '<div class="mn-ltools">' + U.field({ label: 'From', inp: { value: from } }) + U.field({ label: 'To', inp: { value: to } }) + U.field({ label: 'Category', inp: { value: st.filtered ? 'Fundraising' : 'All categories', select: true } }) + (d && (st.dates || st.filtered) ? '<a href="#" class="mn-lclear" data-act="' + clear + '">Clear filters</a>' : '') + '<span class="grow"></span>' + dl + '</div>' + (!d && (st.dates || st.filtered) ? '<div class="chips"><a href="#" data-act="' + clear + '">Clear filters</a></div>' : '')
+    var dl = st.empty || nomatch ? '' : ctx.size === 'phone' ? U.btn('', { v: 'icon', icon: 'download', aria: 'Download CSV', size: 'lg', cls: 'mn-dl', act: dlAct }) : U.btn('Download CSV', { icon: 'download', size: d ? 'md' : 'lg', act: dlAct });
+    var tools = ctx.size !== 'phone' ? '<div class="mn-ltools">' + U.field({ label: 'From', inp: { value: from } }) + U.field({ label: 'To', inp: { value: to } }) + U.field({ label: 'Category', inp: { value: st.filtered ? cat : 'All categories', select: true } }) + (d && (st.dates || st.filtered) ? '<a href="#" class="mn-lclear" data-act="' + clear + '">Clear filters</a>' : '') + '<span class="grow"></span>' + dl + '</div>' + (!d && (st.dates || st.filtered) ? '<div class="chips"><a href="#" data-act="' + clear + '">Clear filters</a></div>' : '')
       : '<div class="mn-ptools"><button type="button" class="btn lg" data-act="rs:money:overlay:lfilter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (st.filtered || st.dates ? U.counter((st.filtered ? 1 : 0) + (st.dates ? 1 : 0)) : '') + '</button>' + dl + '</div>' +
-        (st.filtered || st.dates ? '<div class="chips">' + (st.dates ? '<button type="button" class="chip" aria-label="Remove filter: Dates Feb 1 – Feb 28" data-act="rs:money:dates:false">Dates <b>Feb 1 – Feb 28</b>' + I('x', 16) + '</button>' : '') + (st.filtered ? '<button type="button" class="chip" aria-label="Remove filter: Category Fundraising" data-act="rs:money:filtered:false">Category <b>Fundraising</b>' + I('x', 16) + '</button>' : '') + '<a href="#" data-act="' + clear + '">Clear filters</a></div>' : '');
+        (st.filtered || st.dates ? '<div class="chips">' + (st.dates ? '<button type="button" class="chip" aria-label="Remove filter: Dates Feb 1 – Feb 28" data-act="rs:money:dates:false">Dates <b>Feb 1 – Feb 28</b>' + I('x', 16) + '</button>' : '') + (st.filtered ? '<button type="button" class="chip" aria-label="Remove filter: Category ' + cat + '" data-act="rs:money:filtered:false">Category <b>' + cat + '</b>' + I('x', 16) + '</button>' : '') + '<a href="#" data-act="' + clear + '">Clear filters</a></div>' : '');
     var box;
     if (st.loading) box = U.box({ head: '<h2 class="t-section">Entries</h2>', body: '<div class="tbl-wrap"><table class="tbl"><thead><tr>' + (d ? '<th>Date</th><th>What</th><th>Category</th><th>Budget</th><th class="r">In</th><th class="r">Out</th>' : '<th>Date</th><th>What</th><th class="r">Amount</th><th>Category</th><th>Budget</th>') + '</tr></thead></table></div>' + U.skelRows(5) });
     else if (st.empty) box = U.box({ body: U.empty({ icon: 'book-open', title: 'Nothing in the ledger yet', text: 'Record money in and out, like fundraising or supplies. Dues payments aren’t added here automatically.' }) });
-    else if (st.nomatch) box = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: 'rsm:money:filtered=false|dates=false|nomatch=' }) }) });
+    else if (nomatch) box = U.box({ body: U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: clear }) }) });
     else {
       var t = ledgerTable(ctx, rows, { panel: st.panel, sums: st.long ? [6480, 5275.5] : null }), net = t.inS - t.outS, all = st.long ? 138 : rows.length;
       box = U.box({ head: '<h2 class="t-section">' + all + ' entries</h2>', aside: '<span class="t-small muted">Net <b class="tnum">' + (net < 0 ? MINUS : '') + money(Math.abs(net)) + '</b></span>', body: t.html }) +
@@ -502,7 +505,7 @@
     var wide = tab === 'owes' || tab === 'ledger';
     var under = st.role === 'viewer' ? '' : underAction(ctx, a[0], a[2]);
     // Summary column (DESIGN.md › Page patterns › Summary column) on Who owes what and Dues and fees; "Hide totals" is remembered.
-    var sumTab = (tab === 'owes' || tab === 'dues') && st.role !== 'viewer', hid = !!st.sumHidden;
+    var sumTab = (tab === 'owes' || tab === 'dues') && st.role !== 'viewer' && !st.failed, hid = !!st.sumHidden;
     if (sumTab) inner = SCR.summaryCols(ctx, inner, tab === 'owes' ? owesSummary(ctx, st) : duesSummary(ctx, st), hid);
     // Rows on the ledger open the details panel on tablet and desktop (st.panel: the entry's index).
     if (tab === 'ledger' && st.panel != null && ctx.size !== 'phone') ov = ledgerPanel(ctx, +st.panel);
@@ -522,7 +525,7 @@
     if (st.loading || st.failed) return st.failed ? [] : [U.box({ title: 'Spring 2027', body: U.skelRows(2) }), U.box({ title: 'Due dates', body: U.skelRows(2) })];
     if (st.past) return [sumBox('Fall 2026', [['Billed', '$7,120.00'], ['Paid', '$7,025.00'], ['Still owed', '$95.00', 'strong']], csv.replace('spring-2027', 'fall-2026')), sumBox('Due dates', [['Dues', 'Fri, Oct 16, 2026']]), sumBox('Overdue', [['Members', '1'], ['Owed', '$95.00', 'strong']])];
     // The term's own dues and fees, then what else the table counts, so "Owed in all" is the table's total.
-    return [sumBox('Spring 2027', [['Billed', '$8,665.00'], ['Paid', st.nobody ? '$8,665.00' : '$7,975.00'], ['Still owed', st.nobody ? '$0.00' : '$690.00']].concat(st.nobody ? [] : [['Earlier terms', '$95.00'], ['Store orders', '$118.00'], ['Owed in all', '$903.00', 'strong']]), csv),
+    return [sumBox('Spring 2027', [['Billed', '$8,665.00'], ['Paid', st.nobody ? '$8,665.00' : st.recorded ? '$8,030.00' : '$7,975.00'], ['Still owed', st.nobody ? '$0.00' : st.recorded ? '$635.00' : '$690.00']].concat(st.nobody ? [] : [['Earlier terms', '$95.00'], ['Store orders', '$118.00'], ['Owed in all', st.recorded ? '$848.00' : '$903.00', 'strong']]), csv),
       sumBox('Due dates', [['Dues', 'Fri, Mar 19'], ['Spring formal ticket', 'Fri, Mar 26'], ['Retreat bus fee', 'Fri, Apr 2']])].concat(st.nobody ? [] : [sumBox('Overdue', [['Members', '1'], ['Owed', '$95.00', 'strong']])]);
   }
   function duesSummary(ctx, st) {

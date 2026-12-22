@@ -268,8 +268,8 @@
   var FOLDERS = [
     { id: 'rush', name: 'Rush week', by: 'pr', added: 'Mar 1', updated: 'Mar 14' },
     { id: 'flyers', name: 'Flyers', parent: 'rush', by: 'hp', added: 'Mar 4', updated: 'Mar 5' },
-    { id: 'policies', name: 'Bylaws and handbooks', by: 'df', added: 'Jan 18', updated: 'Feb 2' },
-    { id: 'service', name: 'Service', by: 'hp', added: 'Jan 30', updated: 'Mar 10' }
+    { id: 'service', name: 'Service', by: 'hp', added: 'Jan 30', updated: 'Mar 10' },
+    { id: 'policies', name: 'Bylaws and handbooks', by: 'df', added: 'Jan 18', updated: 'Feb 2' }
   ];
   var IN0 = { f1: 'rush', f7: 'flyers', f3: 'policies', f6: 'policies', f8: 'service', f5: 'service' }; // which folder each file is in ('' the top level)
   var FX = { manage: false, canAll: true, mine: [], all: [], par: {}, inMap: {}, folders: FOLDERS, folder: '' };
@@ -292,11 +292,13 @@
   function listWith(list, id, on) { var l = list.filter(function (x) { return x !== id; }); return (on ? l.concat([id]) : l).join(','); }
   // The star button (Stars): a plain toggle for members; for people with "manage shared files" it opens Star for you / Star for everyone.
   // Starred for everyone, for members: a plain icon they can't unstar.
+  // An item can be in the Starred box and the list at once; its menu opens only where it was pressed (FX.top: drawing the Starred box).
+  function starOpen(id) { return FX.starm === (FX.top ? 'top.' : '') + id; }
   function starBtn(ctx, id, name) {
     var all = isAll(id), mine = isMine(id), on = all || mine, sz = isD(ctx) ? 'md' : 'lg';
     if (all && !FX.canAll) return '<span class="cm-more cm-starfix" role="img" aria-label="Starred for everyone" title="Starred for everyone by Priya Raman">' + starOn() + '</span>';
-    var open = FX.canAll && FX.starm === id;
-    var act = FX.canAll ? 'rsm:files:starm=' + (open ? '' : id) : 'rsm:files:mine=' + listWith(FX.mine, id, !mine);
+    var open = FX.canAll && starOpen(id);
+    var act = FX.canAll ? 'rsm:files:starm=' + (open ? '' : (FX.top ? 'top.' : '') + id) : 'rsm:files:mine=' + listWith(FX.mine, id, !mine);
     var b = '<button type="button" class="btn icon ' + sz + ' cm-more cm-star" aria-label="' + (mine ? 'Starred by you: ' : all ? 'Starred for everyone: ' : 'Star ') + esc(name) + '" aria-pressed="' + mine + '"' +
       (FX.canAll ? ' aria-haspopup="menu" aria-expanded="' + open + '"' : '') + ' title="' + (all ? 'Starred for everyone' : mine ? 'Starred by you' : 'Star') + '" data-act="' + act + '">' + (on ? starOn() : I('star', 16)) + '</button>';
     return open ? anchor(b, starMenu(ctx, id)) : b;
@@ -333,7 +335,7 @@
   // The chip that follows the pointer while dragging (drawn beside the folder it's over, in the demo's still frame).
   function dragChip() { var f = FX.drag && (fdr(FX.drag) || filesAll().filter(function (x) { return x.id === FX.drag; })[0]); return f ? '<span class="cm-dragchip" aria-hidden="true">' + I(f.kind ? KIND[f.kind][1] : 'folder', 16) + '<span>' + esc(f.name) + '</span></span>' : ''; }
   function folderRow(ctx, fo, files) {
-    var tag = FX.fmenu === fo.id || FX.starm === fo.id ? 'div' : 'a';
+    var tag = FX.fmenu === fo.id || starOpen(fo.id) ? 'div' : 'a';
     return '<' + tag + ' class="row row-link' + dragOver(fo.id) + dragged(fo.id) + '"' + (tag === 'a' ? ' href="#" data-go="files:' + fo.id + '"' : '') + ' data-fdrop="' + fo.id + '">' + '<span class="thumb">' + I('folder', 16) + '</span>' +
       '<div class="row-main"><div class="row-title cm-2l cm-tl">' + esc(fo.name) + allLbl(fo.id) + '</div><div class="row-meta">' + fMeta(fo, files) + '</div></div>' + endOf(ctx, fo, true) + (FX.over === fo.id ? dragChip() : '') + '</' + tag + '>';
   }
@@ -342,7 +344,7 @@
     var meta = f.gone ? '<div class="row-meta cm-gone">' + U.lbl('danger', 'No longer available') + '<span>Added by ' + who(f.by) + ', ' + esc(f.added) + '</span></div>' + (manage ? '<div class="row-meta">' + GONE_LINE + '</div>' : '')
       : '<div class="row-meta">' + kindLine(f) + (f.site ? '' : ' · Updated ' + esc(f.updated)) + '</div><div class="row-meta">Added by ' + who(f.by) + ', ' + esc(f.added) + '</div>';
     if (wl) meta += '<div class="row-meta">' + wl + '</div>';
-    var tag = f.gone || menuOpen(ctx, f) || (!manage && FX.starm === f.id) ? 'div' : 'a'; // no link inside a link while a menu is open
+    var tag = f.gone || menuOpen(ctx, f) || (!manage && starOpen(f.id)) ? 'div' : 'a'; // no link inside a link while a menu is open
     // The row opens the preview in HQ, so it ends with its star or "…": no external-link glyph (Shared files › List view).
     return '<' + tag + ' class="row' + (f.gone ? '' : ' row-link') + dragged(f.id) + '"' + (f.gone ? '' : ' href="#" aria-label="' + esc(f.name) + ', ' + KIND[f.kind][0] + ', opens a preview"' + pvAct(f)) + '>' + sq(f.kind, 40, f.gone, f.th) +
       '<div class="row-main"><div class="row-title cm-2l cm-tl">' + esc(f.name) + allLbl(f.id) + '</div>' + meta + '</div>' + endOf(ctx, f) + '</' + tag + '>';
@@ -362,7 +364,7 @@
   }
   function fileTiles(ctx, folders, files, flat) {
     var ft = folders.length ? '<div class="grid-tiles cm-ftiles">' + folders.map(function (fo) {
-      var open = FX.fmenu === fo.id || FX.starm === fo.id;
+      var open = FX.fmenu === fo.id || starOpen(fo.id);
       return '<div class="cm-ftile' + dragOver(fo.id) + dragged(fo.id) + '"' + (open ? '' : ' role="link" tabindex="0" data-go="files:' + fo.id + '"') + ' data-fdrop="' + fo.id + '" aria-label="' + esc(fo.name) + ', folder">' + I('folder', 20, 'muted') + '<span class="cm-fnm"><span class="nm">' + esc(fo.name) + '</span>' + allLbl(fo.id) + '</span>' + endOf(ctx, fo, true) + '</div>';
     }).join('') + '</div>' : '';
     return ft + (files.length ? '<div class="grid-tiles' + (ft ? ' cm-after' : '') + '">' + files.map(function (f) {
@@ -720,7 +722,7 @@
     // A link just added (Shared files › Adding a file › Link): at the top, with its kind and site.
     var fa = st.added ? FOUND[st.added] || FOUND.doc : null;
     if (fa && !stGone && (!fk || KIND_AT[fk] === fa.kind) && (!fb || DD.fby[fb] === U.name(ME()))) files = [{ id: 'fn', name: fa.name, kind: fa.kind, site: fa.site, th: fa.th, added: 'Mar 15', by: D.me, desc: fa.kind === 'web' ? 'Tickets for the spring formal, designed in Canva.' : null }].concat(files);
-    if (st.uploaded && !stGone && (!fk || fk === 4) && (!fb || DD.fby[fb] === U.name(ME()))) files = [upFile(st)].concat(files); // newest first
+    if (st.uploaded && !stGone && (!fk || fk === 4) && (!fb || DD.fby[fb] === U.name(ME()))) { var ui = st.uploaded === 'earlier' ? files.map(function (f) { return f.id; }).indexOf('f4') : 0; files.splice(Math.max(0, ui), 0, upFile(st)); } // newest first: an earlier one keeps its place by date
     var allFiles = files;
     var shownFolders = flat ? [] : kidFolders(cur);
     if (flat) files = files.filter(function (f) { return (!q || f.name.toLowerCase().indexOf(q) >= 0) && (!cur || under(where(f), cur)); });
@@ -733,9 +735,10 @@
       var b = '<button type="button" class="btn" aria-haspopup="listbox" aria-expanded="' + open + '" data-act="rs:files:dd:' + (open ? '' : k) + '"><span class="lt">' + esc(t) + '</span>' + (on ? U.counter(1) : '') + I('chevron-down', 16) + '</button>';
       return '<span class="sel-anchor">' + b + (open ? '<div class="popover menu open-in sel-menu" role="listbox" aria-label="' + esc(t) + '">' + U.selectItems({ options: DD[k], cur: DD[k][cur2], pick: 'rsm:files:dd=|' + (k === 'fst' ? 'filter=false|fst=' : k + '=') }) + '</div>' : '') + '</span>';
     };
+    var chipN = (fk ? 1 : 0) + (fb ? 1 : 0) + (stAt ? 1 : 0);
     var search = U.input({ icon: 'search', ph: here ? 'Search ' + here.name : 'Search files', value: st.q || '', clear: !!st.q });
     var row = '<div class="searchrow' + (d ? ' cm-sr' : '') + '">' + search + (d ? dd('Kind', 'fkind') + dd('Added by', 'fby') + (manage ? dd('Status', 'fst') : '') : '') + (function () { var ph = ctx.size === 'phone', sb = U.btn(ph ? '' : 'Sort', { icon: 'arrow-up-down', v: ph ? 'icon' : null, aria: ph ? 'Sort' : null, size: d ? null : 'lg', cls: ph ? 'cm-ib' : '', act: 'rs:files:overlay:sort' }); return inl && st.overlay === 'sort' ? anchor(sb, sortMenu(ctx)) : sb; })() +
-      (d ? '' : (function () { var fb2 = '<button type="button" class="btn lg" data-act="rs:files:overlay:filter">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (st.filter ? U.counter(1) : '') + '</button>'; return inl && st.overlay === 'filter' ? anchor(fb2, filterSheet(ctx, st, manage)) : fb2; })()) + '</div>';
+      (d ? '' : (function () { var fb2 = '<button type="button" class="btn lg" data-act="rs:files:overlay:filter">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (chipN ? U.counter(chipN) : '') + '</button>'; return inl && st.overlay === 'filter' ? anchor(fb2, filterSheet(ctx, st, manage)) : fb2; })()) + '</div>';
     var CLEAR = 'rsm:files:filter=false|filterEmpty=false|fst=|fkind=|fby=|dd=';
     var chipB = function (k, label, val, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + label + ' is ' + esc(val) + '" data-act="' + act + '">' + label + ' <b>' + esc(val) + '</b>' + I('x', 16) + '</button>'; };
     var chipL = (fk ? chipB('fkind', 'Kind', DD.fkind[fk], 'rsm:files:fkind=|filterEmpty=false') : '') + (fb ? chipB('fby', 'Added by', DD.fby[fb], 'rsm:files:fby=|filterEmpty=false') : '') + (stAt || st.filterEmpty ? chipB('fst', 'Status', DD.fst[stAt || 2], 'rsm:files:filter=false|fst=|filterEmpty=false') : '');
@@ -767,7 +770,9 @@
       var sIds = FX.all.concat(FX.mine.filter(function (x) { return FX.all.indexOf(x) < 0; }));
       var sFo = [];
       sIds.forEach(function (id) { var fo = fdr(id); if (fo) sFo.push(fo); else { var f = allFiles.filter(function (x) { return x.id === id; })[0]; if (f) sF.push(f); } });
+      FX.top = true;
       if (sFo.length + sF.length) starred = U.box({ cls: menuUp ? 'cm-open' : '', head: '<h2 class="t-section">Starred</h2>' + U.counter(sFo.length + sF.length), body: listOf(sFo, sF, true).replace(/data-fdrop="[^"]*"/g, '') }) + '<div style="height:' + (d ? 24 : 16) + 'px"></div>';
+      FX.top = false;
     }
     // What Previous and Next move through: the list as shown; opened from the Starred box, the starred files; from a notification or a
     // link, the files of its own folder.
@@ -881,7 +886,8 @@
     var go = function (k) { return 'rsm:files:pv=' + list[k].id + '|pvm=|pvs=|pvx=true'; };
     var prev = U.btn('', { v: phone ? null : 'invisible', icon: 'chevron-left', aria: 'Previous file', size: bs, act: go(Math.max(0, i - 1)), disabled: i === 0, attrs: { 'data-pv': 'prev' } });
     var next = U.btn('', { v: phone ? null : 'invisible', icon: 'chevron-right', aria: 'Next file', size: bs, act: go(Math.min(list.length - 1, i + 1)), disabled: i === list.length - 1, attrs: { 'data-pv': 'next' } });
-    var open = U.btn(other ? 'Open link' : 'Open in Google Drive', { icon: 'external-link', size: bs, full: phone, cls: phone ? 'grow' : '', act: other ? 'toast:Opens in a new tab.' : 'toast:Opens in Google Drive.' });
+    var openT = other ? 'Open link' : 'Open in Google Drive', tab = ctx.size === 'tablet'; // tablets: "Open", so the name keeps its room
+    var open = U.btn(tab ? 'Open' : openT, { aria: tab ? openT : null, icon: 'external-link', size: bs, full: phone, cls: phone ? 'grow' : '', act: other ? 'toast:Opens in a new tab.' : 'toast:Opens in Google Drive.' });
     var mb = manage ? U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f.name, size: bs, act: 'rsm:files:pvm=' + (st.pvm ? '' : 'true') }) : '';
     if (mb && st.pvm) mb = anchor(mb, rowMenu(ctx, false, !!f.uploaded, true, !!f.site, f));
     var close = U.btn('', { v: 'icon', icon: 'x', aria: 'Close', size: bs, act: 'close-overlay' });
@@ -1010,7 +1016,7 @@
   // The four notification kinds this area adds, on the notifications page (the bell opens the page; there's no bell menu).
   var NOTIFS = [
     { icon: 'file-text', html: 'Minutes for <b>Chapter meeting</b> on Sun, Mar 14 are posted.', when: '5h ago', unread: true },
-    { icon: 'circle-alert', html: '<b>Service partner contacts</b> stopped opening. Fix its sharing in Drive, or remove it.', when: 'Yesterday', unread: true },
+    { icon: 'circle-alert', html: '<b>Service partner contacts</b> stopped opening. Fix its sharing in Drive, or remove it.', when: 'Sun, Mar 14', day: 'Yesterday', unread: true },
     { icon: 'folder', html: '<b>Priya Raman</b> added <b>Rush week schedule</b> to shared files.', when: 'Fri, Mar 12', unread: true },
     { icon: 'file-text', html: 'Minutes for <b>Chapter meeting</b> on Sun, Mar 7 were updated.', when: 'Mon, Mar 8', unread: false }
   ];

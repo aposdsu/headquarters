@@ -34,7 +34,7 @@
     return SCR.modal(ctx, { title: title, body: body, foot: foot(ctx, button), stack: true });
   }
   function linkRow(text, icon, act) { return '<a href="#" class="row row-link pm-add"' + (act ? ' data-act="' + act + '"' : '') + '>' + I(icon || 'plus', 16) + '<div class="row-main"><div class="row-title">' + esc(text) + '</div></div></a>'; }
-  function lastAdminFlash() { return U.flash('danger', 'HQ can’t do this. Diego Flores is the only person who can change permissions.', 'Make someone else an admin first.'); }
+  function lastAdminFlash(who) { return U.flash('danger', 'HQ can’t do this. ' + (who || 'Diego Flores') + ' is the only person who can change permissions.', 'Make someone else an admin first.'); }
   function pickerField(label, ph, o) {
     o = o || {};
     return U.field({ label: label, hint: o.hint, input: (o.chosen ? '<div class="inp pm-pick-one">' + o.chosen + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear', size: 'md', cls: 'clear', act: o.clearAct }) + '</div>' : U.input({ icon: 'search', ph: ph, state: o.err ? 'error' : '' })) + (o.after || ''), err: o.err });
@@ -114,7 +114,8 @@
     var a = listAction(ctx, 'New group', { icon: 'plus', act: rs('groups', 'overlay', 'group-form') });
     // Assign positions (decided 2026-12-06): a default button in the header (phones: full width under it, as the header has no room).
     var assign = U.btn('Assign positions', { icon: 'users', size: 'lg', go: 'groups-assign' });
-    var body = head(ctx, 'Groups and positions', null, isD(ctx) ? '<div class="btn-row">' + assign + a.head + '</div>' : a.head) + a.under +
+    // No groups yet: only the empty state's own New group, since there's no position to fill and no holder to show.
+    var body = st.empty ? head(ctx, 'Groups and positions') : head(ctx, 'Groups and positions', null, isD(ctx) ? '<div class="btn-row">' + assign + a.head + '</div>' : a.head) + a.under +
       (isD(ctx) ? '' : U.btn('Assign positions', { icon: 'users', size: 'lg', full: true, go: 'groups-assign', attrs: { style: 'margin:-4px 0 16px' } })) +
       '<p class="t-small muted pm-term"><b class="strong">' + TERM + '</b> · holders shown for this term</p>';
     // While any position has nobody this term, admins see the empty-positions flash, with "Fill them".
@@ -236,10 +237,10 @@
       var more = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + p[0], size: d ? 'md' : 'lg', act: 'rsm:groups-assign:open=|pmenu=' + (mOpen ? '' : key) });
       if (mOpen && ctx.size !== 'phone') more = '<span class="menu-anchor">' + more + '<div class="popover menu open-in pm-pmenu" role="menu"><a href="#" class="menu-item" role="menuitem" data-act="rsm:groups-assign:pmenu=|overlay=move|mvp=' + key + '|mvto=">' + I('folder-input', 16) + 'Move to another group…</a></div></span>';
       var grip = d ? '<span class="pm-grip" draggable="true" data-pmdrag="' + esc(key) + '" aria-hidden="true" title="Drag to another group">' + I('grip-vertical', 16) + '</span>' : '';
-      var chip = st.drag === key ? '<span class="cm-dragchip pm-chip">' + I('grip-vertical', 16) + '<span>' + esc(p[0]) + '</span></span>' : '';
-      return '<div class="row pm-asg-row' + (st.drag === key ? ' cm-dragged' : '') + '"><div class="row-title pm-asg-name">' + grip + '<span class="pm-asg-nm">' + esc(p[0]) + '</span>' + more + chip + '</div><div class="pm-asg-pick">' + input + (chosen ? '<div class="box" style="margin-top:8px">' + chosen + '</div>' : '') + '</div></div>';
+      return '<div class="row pm-asg-row' + (st.drag === key ? ' cm-dragged' : '') + '"><div class="row-title pm-asg-name">' + grip + '<span class="pm-asg-nm">' + esc(p[0]) + '</span>' + more + '</div><div class="pm-asg-pick">' + input + (chosen ? '<div class="box" style="margin-top:8px">' + chosen + '</div>' : '') + '</div></div>';
     };
-    var boxes = groupsMoved(st.moved).map(function (g) { return '<div data-pmdrop="' + g.id + '">' + U.box({ title: g.name, body: g.pos.length ? g.pos.map(function (p) { return picker(g, p); }).join('') : U.emptyRow('No positions.'), cls: (g.pos.some(function (p) { return st.open === g.id + ':' + p[0] || st.pmenu === g.id + ':' + p[0]; }) ? 'pm-asg-openbox cm-open' : '') + (st.over === g.id ? ' cm-drop' : '') }) + '</div>'; }).join('<div style="height:' + (d ? 24 : 16) + 'px"></div>');
+    var boxes = groupsMoved(st.moved).map(function (g) { var chip = st.drag && st.over === g.id ? '<span class="cm-dragchip pm-chip">' + I('grip-vertical', 16) + '<span>' + esc(st.drag.split(':').slice(1).join(':')) + '</span></span>' : ''; // under the pointer, over the group it would land in
+      return '<div data-pmdrop="' + g.id + '"' + (chip ? ' style="position:relative"' : '') + '>' + chip + U.box({ title: g.name, body: g.pos.length ? g.pos.map(function (p) { return picker(g, p); }).join('') : U.emptyRow('No positions.'), cls: (g.pos.some(function (p) { return st.open === g.id + ':' + p[0] || st.pmenu === g.id + ':' + p[0]; }) ? 'pm-asg-openbox cm-open' : '') + (st.over === g.id ? ' cm-drop' : '') }) + '</div>'; }).join('<div style="height:' + (d ? 24 : 16) + 'px"></div>');
     var save = function (size, cls) { return U.btn(st.saving ? 'Saving…' : 'Save positions', { v: 'primary', size: size, cls: cls, loading: !!st.saving, loadingText: 'Saving…', act: st.off ? 'rs:groups-assign:overlay:save' : 'rsm:groups-assign:open=|toast=Saved.' }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'groups', disabled: !!st.saving }); };
     var body = head(ctx, 'Assign positions') + '<div class="form">' + termField + '</div><div style="height:24px"></div>' + boxes +
@@ -326,7 +327,7 @@
         '<div class="field"><div class="f-label">What it does</div>' + U.segs([['Add it', 'plus'], ['Take it away', 'minus']], chosen ? 1 : -1, { alwaysIcon: true, aria: 'What it does' }) +
         (o === 'override-err' ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose whether it adds or takes away.</span></div>' : '') + '</div>' +
         (chosen && !last ? '<p class="t-small muted" style="margin-top:8px">Treasurer’s 2 holders won’t be able to close events, even though Executive Board’s role gives it. This stays for whoever holds Treasurer next, until someone removes it.</p>' : '') +
-        (last ? lastAdminFlash() : '');
+        (last ? '<div style="margin-top:16px">' + lastAdminFlash('Maya Chen') + '</div>' : ''); // the one this position's holders would lose
       return SCR.modal(ctx, { title: 'Add an override', body: '<div class="form">' + b + '</div>', foot: foot(ctx, function (sz) { return U.btn('Add override', { v: 'primary', size: sz, act: o === 'override' ? rs('position', 'overlay', 'override-err') : o === 'override-err' ? rs('position', 'overlay', 'override-chosen') : 'toast:Override added.', disabled: last }); }), stack: true });
     }
     if (o === 'picker' || o === 'picker-next') {
@@ -418,7 +419,7 @@
       U.field({ label: 'Role', input: U.input({ value: errs ? '' : 'Event organiser', ph: 'Choose a role', select: true, state: errs ? 'error' : '' }) + (errs ? '' : '<div class="t-small muted pm-covers">Edit all calendars, Close events</div>'), err: errs ? 'Choose a role.' : null }) +
       pickerField('Give it to', 'Search people, groups and positions', { clearAct: rs('grant-form', 'errors', 'cleared'), chosen: errs || st.errors === 'cleared' ? null : chose(U.av(null, 24, { icon: 'briefcase' }), to[0] + ' · ' + to[1]), err: errs ? 'Choose who gets it.' : null, after: errs || st.errors === 'cleared' ? '' : '<div class="t-small muted pm-covers">Covers 1 member</div>' }) +
       U.field({ label: 'Term', hint: 'The grant ends with the term.', inp: { value: TERM, select: true } }) +
-      (st.dup ? U.flash('danger', 'Event organiser is already granted to Service Chair for ' + TERM + '.') : '') + '</div>';
+      (st.dup ? '<div style="margin-top:16px">' + U.flash('danger', 'Event organiser is already granted to Service Chair for ' + TERM + '.') + '</div>' : '') + '</div>';
     var green = function (sz, cls) { return U.btn('Grant role', { v: 'primary', size: sz, cls: cls, act: 'toast:Granted Event organiser to ' + to[0] + ' for ' + TERM + '.' }); };
     var footBtns = d ? '<div class="btn-row" style="margin-top:24px">' + green('md') + U.btn('Cancel', { v: 'invisible', go: 'permissions' }) + '</div>' : '';
     return { nav: 'permissions', back: 'Permissions', width: 'form', body: '<h1 class="t-page set-h1">Grant a role</h1>' + form + footBtns, actionBar: d ? null : green('bar', 'grow') + U.btn('Cancel', { v: 'invisible', size: 'bar', go: 'permissions' }), toast: st.toast };

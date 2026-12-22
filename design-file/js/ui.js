@@ -86,9 +86,14 @@ window.U = (function () {
   var STATUS = {
     pace: ['success', 'On pace'], behind: ['danger', 'Behind'], met: ['done', 'Met'], cant: ['danger', 'Can’t meet']
   };
+  // " · Adjusted" and its info button, on the top line so the bottom line keeps both figures on one row. p.adjTip: open; p.adjAct: what the button does.
+  function adjMark(p) {
+    return !p.adjusted ? '' : '<span class="muted" style="font-weight:400"> · Adjusted</span><span class="rq-adj">' + btn('', { v: 'icon', icon: 'info', aria: 'About Adjusted', size: 'sm', act: p.adjAct }) +
+      (p.adjTip ? '<span class="tip rq-tip" role="tooltip">An officer changed this amount for this term.</span>' : '') + '</span>';
+  }
   function progRow(p) {
     var st = STATUS[p.status];
-    var top = '<div class="prog-top"><span class="row-title">' + esc(p.name) + '</span>' + (st ? lbl(st[0], st[1], p.status === 'met' ? 'check' : null) : '') + '</div>';
+    var top = '<div class="prog-top"><span class="row-title">' + esc(p.name) + adjMark(p) + '</span>' + (st ? lbl(st[0], st[1], p.status === 'met' ? 'check' : null) : '') + '</div>';
     // This calendar year and all time: plain totals, since a required amount is set for a term. Spelled as whole
     // phrases so a line too long for the row breaks between them.
     // The sample term is the year's first, so "This year" is the term's figure. A row with no all-time sample has only ever had this term.

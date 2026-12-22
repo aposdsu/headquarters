@@ -248,7 +248,7 @@ window.SPEC = (function () {
   };
 
   C.flash = function (ctx) {
-    return grid([cell('Info', U.flash('info', 'Sign-ups for spring events open Mon, Jan 25.'), 420),
+    return grid([cell('Info', U.flash('info', 'Sign-ups for April events open Mon, Mar 22.'), 420),
       cell('Attention, with a second line', U.flash('attention', 'Clashes with CS 210 lab, 4:00–5:50 PM', 'From your Google Calendar'), 420),
       cell('Danger', U.flash('danger', 'Incorrect email or password.'), 420),
       cell('Success (rare; prefer a toast)', U.flash('success', 'Your calendar is connected.'), 420),
@@ -263,8 +263,8 @@ window.SPEC = (function () {
 
   C.overlays = function (ctx) {
     var d = isD(ctx);
-    var dlg = '<div class="dialog-static"><div class="dlg-h"><h2 class="t-section">Delete this event?</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', size: 'md' }) + '</div><div class="dlg-b"><p>Everyone signed up loses their spot.</p><div class="box" style="margin-top:16px"><div class="box-h"><h2 class="t-section">14 members lose their sign-up</h2></div>' + U.row({ title: 'Priya Raman' }) + U.row({ title: '<a href="#">Show 13 more</a>' }) + '</div></div><div class="dlg-f">' + U.btn('Cancel') + U.btn('Delete event', { v: 'danger' }) + '</div></div>';
-    var sh = '<div class="sheet-static"><div class="grab"></div><div class="dlg-h"><h2 class="t-section">Delete this event?</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close' }) + '</div><div class="dlg-b"><p>Everyone signed up loses their spot.</p></div><div class="dlg-f stack-btns" style="flex-direction:column">' + U.btn('Delete event', { v: 'danger', size: 'lg', full: true }) + U.btn('Cancel', { size: 'lg', full: true }) + '</div></div>';
+    var dlg = '<div class="dialog-static"><div class="dlg-h"><h2 class="t-section">Delete this event?</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close', size: 'md' }) + '</div><div class="dlg-b"><p>This can’t be undone. HQ deletes its sign-up list, files and check-ins. Members signed up get a notification.</p><div class="box" style="margin-top:16px">' + U.fact('users', '14 members and 2 guests lose their spot') + U.fact('paperclip', '2 files and 4 photos are deleted') + '</div></div><div class="dlg-f">' + U.btn('Cancel') + U.btn('Delete event', { v: 'danger' }) + '</div></div>';
+    var sh = '<div class="sheet-static"><div class="grab"></div><div class="dlg-h"><h2 class="t-section">Delete this event?</h2>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Close' }) + '</div><div class="dlg-b"><p>This can’t be undone. HQ deletes its sign-up list, files and check-ins. Members signed up get a notification.</p></div><div class="dlg-f stack-btns" style="flex-direction:column">' + U.btn('Delete event', { v: 'danger', size: 'lg', full: true }) + U.btn('Cancel', { size: 'lg', full: true }) + '</div></div>';
     var menu = '<div class="menu" style="width:220px"><div class="menu-item">' + I('pencil', 16) + 'Rename</div><div class="menu-item is-hover">' + I('copy', 16) + 'Copy link</div><div class="menu-div"></div><div class="menu-item danger">' + I('trash-2', 16) + 'Remove</div></div>';
     return grid([cell(d ? 'Desktop dialog, 480px (confirmation)' : 'Tablet and desktop dialog, 480px (confirmation; 40px buttons on tablets)', dlg, 480), cell('Phone sheet (confirmation, buttons stacked)', sh, 360), cell('Menu: item, hovered item, divider, destructive', menu, 240),
       cell('Backdrop', '<div style="height:80px;border-radius:6px;background:var(--backdrop)"></div>', 200)]);

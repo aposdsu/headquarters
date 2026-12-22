@@ -578,7 +578,8 @@
   function otOverlay(ctx, st) {
     var ov = st.overlay, p = isP(ctx);
     if (ov === 'filter' && p) {
-      var n = otFiltered(st).length, flagged = nOn(st) || st.q;
+      // Typical's whole count for one everyday filter, as the table's own header gives it
+      var n = (OT !== BASE.table || st.q || nOn(st) !== 1 ? 0 : st.qNoEmail ? 9 : { Active: 52, 'Potential New Member': 18, Alumni: 531 }[st.fStatus]) || otFiltered(st).length, flagged = nOn(st) || st.q;
       return SCR.sheet(ctx, { title: 'Filter members', body: filterBody(ctx, st), cls: 'tall', foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: CLEAR }) + U.btn('Show ' + (flagged ? n : OT_TOTAL) + ' members', { v: 'primary', size: 'lg', cls: 'grow', act: 'rsm:members:overlay=|fo=', attrs: { style: 'flex:1' } }) });
     }
     if (ov === 'cols' && p) return SCR.sheet(ctx, { title: 'Columns', body: colsBody(ctx, st), cls: 'tall' });
@@ -735,7 +736,7 @@
       var err = ov === 'invite-member' ? 'This email belongs to Jordan Lee. <a href="#" data-go="profile:jl">View profile</a>' : ov === 'invite-waiting' ? 'This email already has an invitation. Resend it from <a href="#" data-act="rs:members:tab:invitations">the invitation list</a>.' : null;
       // st.newPerson: someone not on the roster yet (Olivia Wong); otherwise Liam Patel, as before
       var np = !err && st.newPerson, inv = np ? NEW_PERSON : M('lp');
-      var names = '<div class="mb-names">' + U.field({ label: 'First name', inp: { value: err ? 'Jordan' : inv.first, state: err ? '' : 'focus' } }) + U.field({ label: 'Last name', inp: { value: err ? 'Lee' : inv.last } }) + '</div>';
+      var names = '<div class="mb-names">' + U.field({ label: 'First name', inp: { value: err ? (ov === 'invite-member' ? 'Jordan' : 'Lucia') : inv.first, state: err ? '' : 'focus' } }) + U.field({ label: 'Last name', inp: { value: err ? (ov === 'invite-member' ? 'Lee' : 'Romero') : inv.last } }) + '</div>';
       var body = names + emailField({ value: err ? (ov === 'invite-member' ? 'jordan.lee@example.edu' : 'lucia.romero@example.edu') : inv.email, err: err }) +
         U.field({ label: 'Status', hint: 'For Spring 2027.', inp: { value: 'Potential New Member', select: true } });
       return modal(ctx, { title: 'Invite someone', cls: 'wide', body: body, foot: foot(ctx, greenBtn('Send invitation', err ? 'rs:members:overlay:invite' : 'rsx:members:tab,sent:invitations,true:Invitation sent to ' + U.name(inv) + '.')) });
@@ -922,12 +923,12 @@
     var famFact = !FTm ? '' : pLines ? FTm.profileFact(ctx, mm) : pFam && FTm.famOf(mm.id) !== 'No family' ? U.fact('network', esc(FTm.famOf(mm.id)) + ' family') : '';
     var bday = mm.birthday && canSee('birthday', id, v) ? U.fact('calendar', esc(mm.birthday) + seeEye(seeText('birthday', mm, v)), 'Birthday') : '';
     var contact = U.fact('phone', '<a href="#">' + esc(mm.phone) + '</a>', null, { tail: icoBtn('Copy phone number') }) +
-      U.fact('mail', '<a href="#">' + esc(mm.email).replace('@', '<wbr>@') + '</a>', officer && st.emailPending ? 'Changing to jordan.lee@gmail.com, waiting for ' + esc(mm.first) + ' to confirm' : null, { tail: icoBtn('Copy email') }) +
+      (mm.email ? U.fact('mail', '<a href="#">' + esc(mm.email).replace('@', '<wbr>@') + '</a>', officer && st.emailPending ? 'Changing to jordan.lee@gmail.com, waiting for ' + esc(mm.first) + ' to confirm' : null, { tail: icoBtn('Copy email') }) : '') +
       bday + famFact;
     // mm.positions (test data): [[position, its group]] for a member who holds several.
     var positions = st.removed || !(mm.positions || mm.pos) ? '' : U.box({ title: 'Positions', counter: mm.positions ? mm.positions.length : null, body: mm.positions ? mm.positions.map(function (x) { return U.row({ title: esc(x[0]), meta: esc(x[1]) + ' · Spring 2027' }); }).join('') : U.row({ title: esc(mm.pos), meta: 'Executive board · Spring 2027' }) });
     // No Stage row (Kingsley, 2026-12-08): the account type is the label under the name.
-    var fl = function (k, val, line) { return '<div class="fact-l"><span class="k">' + k + '</span><span class="mb-fv"><span>' + val + seeEye(line) + '</span></span></div>'; };
+    var fl = function (k, val, line) { return '<div class="fact-l"><span class="k">' + k + '</span><span class="mb-fv"><span>' + (seeEye(line) && val.indexOf('<') < 0 ? val.replace(/(\S+)$/, '<span style="white-space:nowrap">$1' + seeEye(line) + '</span>') : val + seeEye(line)) + '</span></span></div>'; }; // the eye never wraps onto a line of its own
     // About: the chapter's own fields, then the private built-ins, each only for those it shows to.
     var aboutRows = (mm.fullFirst && mm.fullFirst !== mm.first && (own || officer) ? fl('Full first name', esc(mm.fullFirst), own ? ONLY_YOU : '') : '');
     [['major', 'Major'], ['cls', 'PNM class'], ['hometown', 'Hometown'], ['birthyear', 'Birth year'], ['address', 'Home address'], ['natid', 'National ID'], ['grad', 'Graduation class']].forEach(function (p) {
@@ -939,7 +940,7 @@
     // What a member owes follows their account type: alumni owe nothing, so their profile has no Progress box.
     // Your own profile matches your home page; members whose figures show elsewhere have their own; other Actives the sample.
     var owed = (D.progressBy || {})[id] ? D.progressBy[id] : own ? D.progress : mm.type === 'Alum' ? [] : D.progressActive || D.progressOther.slice(0, 3);
-    var prog = owed.length && !plain && !st.removed ? U.box({ title: 'Progress', body: owed.map(U.progRow).join('') }) : '';
+    var prog = owed.length && !plain && !st.removed ? U.box({ title: 'Progress', body: owed.map(function (p) { return U.progRow(!p.adjusted ? p : Object.assign({}, p, { adjTip: st.adjTip, adjAct: st.adjAct || 'rs:profile:adjTip:' + !st.adjTip })); }).join('') }) : '';
     var tl = timelineBox(ctx, { officer: officer, loading: st.tlLoading, noteGone: st.noteGone, type: mm.type, id: mm.id });
     var flash = st.removed ? U.flash('info', 'Removed from the chapter Mar 15 by Diego Flores.', null, { extra: '<div style="margin-top:8px">' + U.btn('Restore…', { icon: 'undo-2', size: 'sm', act: 'rs:profile:overlay:restore' }) + '</div>' })
       : st.missing ? U.flash('attention', 'Add your major. Your chapter asks every member for it. <a href="#" data-go="profile-edit">Edit profile</a>') : '';
@@ -977,7 +978,7 @@
     if (ov === 'menu' || ov === 'menu-google' || ov === 'menu-admin') return ''; // drawn under its button (S.memberProfile)
     if (ov === 'remove' || ov === 'remove-none' || ov === 'remove-nomoney') {
       var rows = ov === 'remove-none' ? U.emptyRow('No positions, upcoming sign-ups or open tasks.') :
-        U.fact('briefcase', 'Leaves 1 position', 'Historian, Spring 2027') + U.fact('map-pin', 'Comes off 3 upcoming sign-ups', 'Beach cleanup at Mission Bay, Thu, Mar 18, and 2 more') + U.fact('list-checks', '2 open tasks no longer apply', 'Spring transcript, Sign the risk waiver') + (ov === 'remove-nomoney' ? '' : U.fact('wallet', 'Still owes $123.00', 'Leaves Who owes what. It comes back if they’re restored.'));
+        U.fact('briefcase', 'Leaves 1 position', 'Historian, Spring 2027') + U.fact('map-pin', 'Comes off 3 upcoming sign-ups', 'Beach cleanup at Mission Bay, Thu, Mar 18, and 2 more') + U.fact('list-checks', '2 open tasks no longer apply', 'Spring transcript, Read the chapter bylaws') + (ov === 'remove-nomoney' ? '' : U.fact('wallet', 'Still owes $123.00', 'Leaves Who owes what. It comes back if they’re restored.'));
       return modal(ctx, { title: 'Remove ' + name + ' from the chapter?', body: '<p>They’re signed out and can’t sign in. Their history and their place in the family tree stay, and you can restore them later.</p><div style="margin-top:16px">' + whatChanges(rows) + '</div>' + (ov === 'remove-nomoney' ? '<p class="t-small muted" style="margin-top:8px">You can’t see what they owe. Check with the Treasurer first.</p>' : ''),
         foot: foot(ctx, dangerBtn('Remove from chapter', 'rsx:profile:removed:true:Removed. Jordan Lee can’t sign in.')) });
     }

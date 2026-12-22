@@ -102,7 +102,8 @@ window.DATA = (function () {
       rows.push({ name: name, status: st, pct: pct, all: act ? all : f(done), done: f(done) + ' of ' + f(of) + (hrs ? '' : ' events'),
         need: st === 'met' ? 'Done for this term' : st === 'pace' ? (hrs ? hm(Math.ceil(even * 60) / 60) : Math.ceil(even)) + ' needed by now' : 'Needs ' + short + (hrs ? '' : ' more') + ' to be on pace', aria: pct + '%, ' + { met: 'met', pace: 'on pace', behind: 'behind' }[st] });
     };
-    row('Service', s[0], id === 'jl' ? 8 : act ? 15 : 10, 'h', '61h'); // Jordan's amount is adjusted to 8h
+    row('Service', s[0], id === 'jl' ? 8 : act ? 15 : 10, 'h', '61h');
+    if (id === 'jl') { rows[0].adjusted = true; rows[0].aria += ', adjusted for this term'; } // Jordan's amount is adjusted to 8h
     row('Fellowship', s[1], act ? 6 : 4, '', '22');
     if (act) row('Leadership', s[2], 2, '', '6');
     var n = s[3], cant = n === 0, mst = cant ? 'cant' : 9 - n > 4 ? 'behind' : 'pace', // behind: needs more than half of the 8 left
@@ -216,13 +217,14 @@ window.DATA = (function () {
       { id: 'n-spot', icon: 'clock', html: 'A spot opened for you at <b>Trivia night</b>. Accept it by 6:15 PM Mon, Mar 15.', when: '1h ago', day: 'Today', unread: true, go: 'event:e3', action: 'spot', event: 'e3' },
       // prio: an announcement's priority, which styles its row (Kingsley, 2026-12-08): urgent (danger), important (attention), standard (none).
       { id: 'n-ann', icon: 'megaphone', html: '<b>Diego Flores</b> posted an urgent announcement: Sunday’s chapter meeting moves to Room 220.', when: '2h ago', day: 'Today', unread: true, go: 'announcements', prio: 'urgent' },
-      { id: 'n-task', icon: 'list-checks', html: 'New task: <b>Read the chapter bylaws</b>, due Fri, Apr 2.', when: '5h ago', day: 'Today', unread: true, go: 'task', action: 'task', task: 't-bylaws' },
+      { id: 'n-task', icon: 'list-checks', html: 'New task: <b>Read the chapter bylaws</b>, due Fri, Apr 2.', when: '5h ago', day: 'Today', unread: false, go: 'task', action: 'task', task: 't-bylaws' },
+      // One for the executive board only, with a Warning banner (styled by its tone), and an Important one.
+      { id: 'n-exec', icon: 'megaphone', html: '<b>Priya Raman</b> posted an announcement: Tonight’s exec meeting moves to 8:00 PM, on Zoom.', when: '5h ago', day: 'Today', unread: false, go: 'announcements', tone: 'warning', exec: true },
+      { id: 'n-ann3', icon: 'megaphone', html: '<b>Priya Raman</b> posted an important announcement: Someone is asking members for dues by text.', when: '7h ago', day: 'Today', unread: false, go: 'announcements', prio: 'important', popup: true },
       { id: 'n-close', icon: 'inbox', html: '<b>Blood drive volunteers</b> is waiting for you to close it.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'closing' },
-      { id: 'n-ann2', icon: 'megaphone', html: '<b>Hannah Park</b> posted an important announcement: Spring formal tickets are on sale until Fri, Mar 26.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements', prio: 'important' },
-      { id: 'n-ann3', icon: 'megaphone', html: '<b>Priya Raman</b> posted an announcement: The new PNM handbook is in Shared files.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements' },
-      // 2026-12-08: one with a pop-up ("Pop-up" label), and one for the executive board only with a Warning banner (styled by its tone).
+      { id: 'n-ann2', icon: 'megaphone', html: '<b>Hannah Park</b> posted an announcement: Spring formal tickets are on sale until Fri, Mar 26.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements' },
+      // One with a pop-up.
       { id: 'n-must', icon: 'megaphone', html: '<b>Diego Flores</b> posted an announcement: Everyone driving to a service event needs their license on file by Fri, Mar 19.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements', popup: true },
-      { id: 'n-exec', icon: 'megaphone', html: '<b>Priya Raman</b> posted an announcement: Tonight’s exec meeting moves to 8:00 PM, on Zoom.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'announcements', tone: 'warning', exec: true },
       { id: 'n-signed', icon: 'circle-check', html: 'You’re signed up for <b>Chapter meeting</b> on Sun, Mar 21.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'event:e4' },
       // The chapter blog (built in milestone 4): a new post, and one waiting for this officer's approval.
       { id: 'n-blog', icon: 'newspaper', html: 'New blog post: <b>Beach cleanup recap</b> by Jordan Lee.', when: 'Sat, Mar 13', day: 'Older', unread: false, go: 'blog-post:b1' },

@@ -22,7 +22,7 @@ window.SCR = (function () {
     var item = function (g) { var on = g[1] === cur || g[3] === cur || g[0] === cur, w = warn && warn[g[0]]; return '<a href="#" class="nav-item' + (on ? ' cur' : '') + '" data-go="' + g[3] + '"' + (on ? ' aria-current="page"' : '') + '>' + I(g[2], 16) + '<span>' + esc(g[1]) + '</span>' + (w ? '<span class="set-mark ' + w[0] + '" title="' + esc(w[1]) + '">' + I('circle-alert', 16) + '<span class="sr-only">' + esc(w[1]) + '</span></span>' : '') + '</a>'; };
     var chg = ch || window.CH_GROUPS || [];
     return '<nav class="set-sub" aria-label="Settings"><div class="set-gh">You</div>' + YOU_GROUPS.map(item).join('') +
-      (canChapter(ctx) ? '<div class="set-gh">Chapter</div>' + chg.map(item).join('') : '') +
+      (canChapter(ctx) || ctx.role === 'officer-only' && ch && ch.length === 1 ? '<div class="set-gh">Chapter</div>' + chg.map(item).join('') : '') +
       '<p class="set-prof">Your name, pronouns and photo are on your profile. <a href="#" data-go="profile-edit">Edit profile</a></p></nav>';
   }
   var TABS = MEMBER_NAV.slice(0, 4).concat([['more', 'More', 'menu']]);
@@ -409,7 +409,11 @@ window.SCR = (function () {
   var MORE_FIRST = ['Ava', 'Noah', 'Mia', 'Ethan', 'Zoe', 'Lucas', 'Chloe', 'Mateo', 'Ivy', 'Owen', 'Nora', 'Leo', 'Ruby', 'Kai', 'Elena', 'Sam', 'Iris', 'Theo', 'Lena', 'Max'];
   var MORE_LAST = ['Nguyen', 'Garcia', 'Patel', 'Lopez', 'Wong', 'Rivera', 'Singh', 'Hernandez', 'Tran', 'Morales'];
   function signupPeople(n) {
-    var out = D.members.filter(function (x) { return x.id !== D.me && x.type !== 'Alum'; });
+    // The chapter's own people first, so no name shows twice; made-up ones only for a test data set bigger than that.
+    var out = D.members.concat(D.others || []).filter(function (x) { return x.id !== D.me && x.type !== 'Alum'; });
+    // Then the rest of the chapter, so nobody is on a list twice; made-up names only past that.
+    var more = (D.others || []).filter(function (x) { return x && x.type !== 'Alum'; }), qa = function (x) { return /^qa/.test(x.id) ? 0 : 1; };
+    out = out.concat(more.sort(function (a, b) { return qa(a) - qa(b); }));
     for (var i = 0; out.length < n; i++) out.push({ id: 'x' + i, first: MORE_FIRST[i % 20], last: MORE_LAST[(i * 3) % 10], pronouns: ['she/her', 'he/him', 'they/them'][i % 3], cls: ['Fall 2025', 'Spring 2026', 'Fall 2026', 'Spring 2025'][i % 4], type: 'Active' });
     return out.slice(0, Math.max(0, n));
   }
@@ -530,7 +534,7 @@ window.SCR = (function () {
     }
     var me = ME();
     // The viewer's own figures when the sample has them (a member drawn as the viewer), so home matches their profile.
-    var myProg = (D.progressBy || {})[D.me] || D.progress;
+    var myProg = (st.empty && (D.progressBy || {}).gl) || (D.progressBy || {})[D.me] || D.progress; // st.empty: signed up for nothing, so progress without sign-ups
     var behind = myProg.filter(function (p) { return p.status === 'behind' || p.status === 'cant'; }).length; // Met counts as on pace, Can't meet as behind, so the two add up (2026-12-08)
     var pace = myProg.filter(function (p) { return p.status !== 'count'; }).length - behind; // a plain counter (no target) is neither on pace nor behind
     // My progress (Kingsley, 2026-12-08): every requirement, no cap, with what's signed up for; sorted from its "…" menu.
@@ -538,7 +542,7 @@ window.SCR = (function () {
     var open = D.tasks.filter(function (t) { return !t.done; });
     var tasks = st.taskFail
       ? U.box({ title: 'My tasks', body: '<div style="padding:12px 16px">' + U.flash('danger', 'Couldn’t load your tasks.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'md', act: 'toast:Loaded.' }) + '</div>' }) + '</div>' })
-      : U.box({ title: 'My tasks', cls: st.freshTasks ? 'fresh' : '', counter: st.loading ? null : st.empty ? 0 : open.length, body: st.loading ? U.skelRows(3) : st.empty ? U.emptyRow('No tasks right now.') : open.map(taskRow).join('') });
+      : U.box({ title: 'My tasks', cls: st.freshTasks ? 'fresh' : '', counter: st.loading ? null : st.empty || st.owesNothing ? 0 : open.length, body: st.loading ? U.skelRows(3) : st.empty || st.owesNothing ? U.emptyRow('No tasks right now.') : open.map(taskRow).join('') });
     var mine = D.events.filter(function (e) { return e.my === 'signed' || e.my === 'waiting' || e.my === 'held'; });
     var upcoming = U.box({ title: 'My upcoming events', body: st.loading ? U.skelRows(3) : st.empty || !mine.length
       ? '<div class="row-empty">You’re not signed up for anything.<div style="margin-top:8px">' + U.btn('Browse events', { go: 'events', size: 'md' }) + '</div></div>'
@@ -698,9 +702,9 @@ window.SCR = (function () {
     var about = !e.about ? '' : '<h2 class="t-section section-h">About</h2><p class="measure">' + esc(e.about) + '</p>' + (e.aboutLinks ? '<div class="lp-read">' + U.linkText(e.aboutLinks) + '</div>' : ''); // its links' preview cards (Components › Link preview card)
     // Everyone signed up, with no "Show more" (Kingsley, 2026-12-08): the whole list in the page at every width (2026-12-09; signupList).
     var signedN = my === 'signed' && e.my === 'none' ? Math.min(e.signed + 1, e.cap) : e.signed;
-    var onIt = my === 'signed' || going || !!RESULT, people = signupPeople(signedN - (onIt ? 1 : 0));
+    var onIt = my === 'signed' || my === 'checkin' || my === 'checkedin' || going || !!RESULT, people = signupPeople(signedN - (onIt ? 1 : 0));
     // The event being closed: its sign-up list is the closing page's attendance list.
-    if (e.id === 'p1' && D.attendance) people = D.attendance.map(function (a) { return D.member(a.id); }).slice(0, signedN);
+    if (e.id === 'p1' && D.attendance) people = D.attendance.map(function (a) { return D.member(a.id); }).slice(0, signedN).sort(function (a, b) { return (b.id === D.me) - (a.id === D.me); }); // the viewer first, as on every list
     if (onIt) people = [ME()].concat(people);
     // Nobody yet (2026-12-08, found with the Busy and Edge test data): one muted row (the organiser's page, events.js, adds Share event).
     var list = !people.length ? U.box({ title: 'Sign-up list', counter: 0, body: U.emptyRow('No one has signed up yet.') }) : signupList(ctx, { title: 'Sign-up list', counter: signedN, body: people.map(function (x) {
@@ -1030,7 +1034,7 @@ window.SCR = (function () {
       if (sch) return del;
       var pinAct = 'rsm:ann-manage:amenu=|pins=' + (pinned ? ANN_PINS.filter(function (x) { return x !== k; }) : ANN_PINS.concat([k])).join(',') + '|toast=' + (pinned ? 'Unpinned.' : 'Pinned.');
       return '<a href="#" class="menu-item" role="menuitem" data-act="rsm:announcement-form:overlay=|edit=' + k + '">' + I('pencil', 16) + 'Edit…</a>' +
-        (full ? '<div class="menu-item disabled" role="menuitem" aria-disabled="true">' + I('pin', 16) + '<span>Pin to top<span class="t-small muted" style="display:block;font-weight:400">Up to 3 can be pinned. Unpin one first.</span></span></div>'
+        (full ? '<div class="menu-item mb-dis" role="menuitem" aria-disabled="true">' + I('pin', 16) + '<span><span class="mb-dis-t">Pin to top</span><span class="row-meta">Up to 3 can be pinned. Unpin one first.</span></span></div>'
           : '<a href="#" class="menu-item" role="menuitem" data-act="' + pinAct + '">' + I('pin', 16) + (pinned ? 'Unpin' : 'Pin to top') + '</a>') +
         '<div class="menu-div"></div>' + del;
     };
@@ -1110,7 +1114,7 @@ window.SCR = (function () {
     if (st.errs) return '<div class="field has-err"><div class="f-label"><span>Text</span></div><textarea class="ta lp-ta error" id="ann-text" data-lp-ta aria-label="Text" aria-invalid="true" rows="3"></textarea>' +
       '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Write the announcement before posting it.</span></div></div>';
     var A = annLinks(ctx, st);
-    return '<div class="field"><div class="f-label"><span>Text</span></div><textarea class="ta lp-ta" id="ann-text" data-lp-ta aria-label="Text" rows="' + Math.max(3, A.text.split('\n').length + 1) + '">' + esc(A.text) + '</textarea>' +
+    return '<div class="field"><div class="f-label"><span>Text</span></div><textarea class="ta lp-ta" id="ann-text" data-lp-ta aria-label="Text" rows="' + Math.min(12, Math.max(3, A.text.split('\n').reduce(function (n, l) { return n + Math.max(1, Math.ceil(l.length / (isD(ctx) ? 96 : ctx.size === 'tablet' ? 76 : 44))); }, 0))) + '">' + esc(A.text) + '</textarea>' +
       '<div class="lp-list">' + U.annCards(A, true) + '</div>' + (A.limit ? '<div class="lp-note">Only the first 3 links get a preview.</div>' : '') + '</div>';
   }
   // Editing fills the form in from the announcement (st.edit: its key). st.isSched: one that hasn't posted yet, which keeps its time.
@@ -1156,7 +1160,7 @@ window.SCR = (function () {
       px.overlay = modal(ctx, { title: 'Leave without saving?', body: '<p>Your changes won’t be saved.</p>', foot: isD(ctx) ? kp('md') + lv('md') : lv('lg') + kp('lg'), stack: true });
     }
     return { nav: 'ann-manage', back: 'Manage announcements', width: 'form', body: pageHead(ctx, ed ? 'Edit announcement' : 'New announcement') + errFlash + edFlash + '<div class="form">' + form + buttons + '</div>', overlay: px.overlay,
-      actionBar: px.bar + (ctx.size === 'phone' ? '' : U.btn('Cancel', { v: 'invisible', size: 'bar', act: LEAVE })) }; // phones: the app bar's back leaves
+      form: true, actionBar: px.bar + (ctx.size === 'phone' ? '' : U.btn('Cancel', { v: 'invisible', size: 'bar', act: LEAVE })) }; // phones: the app bar's back leaves
   };
   // Priority: two levels (Kingsley, 2026-12-08), each described under the select. Banners and pop-ups are the form's optional sections.
   var ANN_PRIO = [['standard', 'Standard', 'Shows in Announcements and on home, and members are notified as they chose.'], ['important', 'Important', 'Marked Important in Announcements and in members’ notifications.']];
@@ -1170,10 +1174,10 @@ window.SCR = (function () {
   var NT_DAYS = ['Today', 'Yesterday', 'Earlier this week', 'Older'];
   var NT_DONE = { accepted: 'You accepted the spot.', declined: 'You declined the spot.', done: 'Marked as done.' };
   var NT_SPOT2 = { id: 'n-spot2', icon: 'clock', html: 'A spot opened for you at <b>Food bank sorting shift</b>. Accept it by 5:15 PM Mon, Mar 15.', when: '2h ago', unread: true, go: 'event:e2', action: 'spot', event: 'e2' };
-  // st.newKinds: the kinds added 2026-12-17 (event reminders, a close to approve, Sign-up confirmed when moved in or added), at the top.
+  // st.newKinds: the kinds added 2026-12-17 (event reminders, a close to approve, Sign-up confirmed when moved in or added), each at its time.
+  var NT_REMIND = { id: 'n-remind', icon: 'bell', html: '<b>Library book sale setup</b> is tomorrow at 3:00 PM, at Love Library.', when: '1h ago', day: 'Today', unread: true, go: 'event:e7' }; // 24 hours before Tue, Mar 16
+  var NT_REMIND2 = { id: 'n-remind2', icon: 'bell', html: '<b>Food drive at Vons</b> starts at 10:00 AM, in 2 hours, at Vons, College Ave.', when: 'Sun, Mar 14', day: 'Yesterday', unread: false, go: 'event:p4' };
   var NT_NEW = [
-    { id: 'n-remind', icon: 'bell', html: '<b>Beach cleanup at Mission Bay</b> is tomorrow at 2:00 PM, at De Anza Cove.', when: 'Just now', unread: true, go: 'event:e1' },
-    { id: 'n-remind2', icon: 'bell', html: '<b>Library book sale setup</b> starts at 3:00 PM, in 2 hours, at Love Library.', when: '5m ago', unread: true, go: 'event:e7' },
     { id: 'n-approve', icon: 'check-check', html: '<b>Priya Raman</b> closed <b>Blood drive volunteers</b>. It’s waiting for your approval.', when: '10m ago', unread: true, go: 'close:p1' },
     { id: 'n-movedin', icon: 'circle-check', html: 'A spot opened at <b>Leadership workshop</b> on Wed, Mar 24, so you’re signed up.', when: '15m ago', unread: true, go: 'event:e5' },
     { id: 'n-added', icon: 'circle-check', html: '<b>Diego Flores</b> signed you up for <b>Chapter meeting</b> on Sun, Mar 21.', when: '18m ago', unread: true, go: 'event:e4' }];
@@ -1189,7 +1193,11 @@ window.SCR = (function () {
     st = st || {};
     var src = D.notifications.slice();
     if (st.twoSpots) src.splice(3, 0, NT_SPOT2);
-    if (st.newKinds) src = NT_NEW.concat(src);
+    if (st.newKinds) {
+      src = NT_NEW.concat(src);
+      var at = function (id) { return src.map(function (x) { return x.id; }).indexOf(id) + 1; };
+      src.splice(at('n-spot'), 0, NT_REMIND); src.splice(at('n-signed'), 0, NT_REMIND2);
+    }
     if (st.arrived && window.TD) src = TD.get('notifications.incoming', []).slice(0, +st.arrived).concat(src); // arrived while scrolled (test data)
     return src.map(function (n, i) {
       var x = {}; for (var k in n) x[k] = n[k];
@@ -1357,7 +1365,7 @@ window.SCR = (function () {
       return st.overlay === 'menu' && r.a.id === (ctx.size === 'phone' ? 'gl' : 'mb') ? '<span style="position:relative;display:inline-block">' + U.btn('', o) + '<div class="popover menu open-in" style="position:absolute;top:calc(100% + 4px);right:0;text-align:left;font-weight:400" role="menu"><a href="#" class="menu-item" role="menuitem" data-act="credit">' + I('pencil', 16) + 'Change credit…</a><a href="#" class="menu-item" role="menuitem" data-go="profile:mb">' + I('user', 16) + 'View profile</a></div></span>' : U.btn('', o); };
     var what = function (r) { return esc(r.a.what) + (r.a.id === D.me && !r.d && /didn/.test(r.a.what) ? '. Were you there?' : ''); };
     // Extra credit (decided 2026-12-06): with st.extra, the event gives its chair and its drivers 1h on top, named under their names.
-    var XC = st.extra ? { nw: 'Chair · +1h', mb: 'Drove · +1h', gl: 'Drove · +1h' } : {};
+    var XC = st.extra ? { ak: 'Chair · +1h', mb: 'Drove · +1h', gl: 'Drove · +1h' } : {};
     var xc = function (r) { return XC[r.a.id] ? '<span class="xc-line">' + XC[r.a.id] + '</span>' : ''; };
     var undecided = rows.filter(function (r) { return !r.d; }).length;
     var segOpts = [['Approved', 'check', 'ok'], ['Rejected', 'x', 'no'], ['Excused', null, '']];
@@ -1404,8 +1412,8 @@ window.SCR = (function () {
     var body = isD(ctx) ? headD + box : head + box;
     if (wait) {
       // The closer sees where it stands and can't approve it; an approver gets Approve and Reopen…, with a flash saying who closed it.
-      var closedBy = 'Closed Sat, Mar 13 by Priya Raman.', label = '<div class="labels" style="margin-top:8px">' + U.lbl('attention', 'Waiting for approval') + '</div>';
-      var line = wait === 'closer' ? closedBy + ' The organiser or anyone else who can close events approves it.' : closedBy;
+      var closedBy = 'Closed Sat, Mar 13 by ' + U.name(ME()) + '.', label = '<div class="labels" style="margin-top:8px">' + U.lbl('attention', 'Waiting for approval') + '</div>';
+      var line = closedBy + ' The organiser or anyone else who can close events approves it.';
       var approve = function (s, full) { return U.btn('Approve', { v: 'primary', size: s, full: full, cls: s === 'bar' ? 'grow' : '', act: 'rs:close:overlay:approve' }); };
       var reopenB = function (s, full) { return U.btn(wait === 'closer' ? 'Reopen event…' : 'Reopen…', { v: wait === 'closer' ? 'danger-outline' : 'default', size: s, full: full, act: 'rs:close:overlay:reopen' }); };
       var flash = wait === 'approver' ? U.flash('info', '<b>Priya Raman</b> closed this event on Sat, Mar 13.', 'Check the decisions, then approve it. Members get their hours and credit when you do.') + '<div style="height:16px"></div>'
@@ -1413,7 +1421,7 @@ window.SCR = (function () {
       var sub = '<div class="ph-sub"><b class="cl-ev">' + esc(e.title) + '</b> · ' + esc(e.date) + ' · Credit: ' + esc(e.credit.join(', ')) + '</div>';
       if (isD(ctx)) {
         // Desktop: where Close event sits, right of the title: the approver's Approve and Reopen…, or the closer's status line.
-        body = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Close event</h1>' + sub + label + '</div><div class="' + (wait === 'approver' ? 'ph-acts' : 'ph-act') + '"' + (wait === 'closer' ? ' style="max-width:360px"' : '') + '>' +
+        body = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Close event</h1>' + (wait === 'approver' ? sub.replace(/<\/div>$/, label + '</div>') : sub) + '</div><div class="' + (wait === 'approver' ? 'ph-acts' : 'ph-act') + '"' + (wait === 'closer' ? ' style="max-width:360px"' : '') + '>' +
           (wait === 'approver' ? reopenB('lg') + approve('lg') : SCR.myStatus('clock', 'attention', 'Waiting for approval', line)) + '</div></div>' + flash + box + (wait === 'closer' ? '<div style="margin-top:24px">' + reopenB('md') + '</div>' : '');
       } else {
         body = head + label + '<div style="height:16px"></div>' + flash + box + (wait === 'closer' ? '<div style="margin-top:24px">' + reopenB('lg', true) + '</div>' : '');
@@ -1455,7 +1463,7 @@ window.SCR = (function () {
         ? '<div class="drop' + (f === 'over' ? ' over' : '') + '" data-act="choose-file">' + I('upload', 24) + (f === 'over' ? '<div class="lead">Drop to upload</div>' : '<div class="lead">Drag a file here or <a href="#">choose a file</a></div><div class="t-small">A CSV file with a column of names and, if you have them, a column of emails.</div>') + '</div>'
         : U.btn('Choose file', { icon: 'upload', full: true, size: 'lg', act: 'choose-file' });
       var fileBox = f === 'chosen' ? U.box({ body: U.fileRow({ name: 'apoonline-members.csv', meta: 'CSV · 48 KB', icon: 'file-spreadsheet', one: true }) })
-        : f === 'uploading' ? U.box({ body: U.fileRow({ name: 'apoonline-members.csv', uploading: '1.2 of 3.4 MB', pct: 35, icon: 'file-spreadsheet' }) })
+        : f === 'uploading' ? U.box({ body: U.fileRow({ name: 'apoonline-members.csv', uploading: '17 of 48 KB', pct: 35, icon: 'file-spreadsheet' }) })
         : f === 'wrong' ? U.box({ body: U.fileRow({ name: 'members.xlsx', bad: 'HQ can’t use this kind of file. Save your spreadsheet as a CSV, then choose that.' }) }) : '';
       body = '<div class="field"><div class="f-label">Spreadsheet</div>' + (ctx.size !== 'phone' ? '' : '<div class="f-hint">A CSV file with a column of names and, if you have them, a column of emails.</div>') + (f === 'chosen' || f === 'uploading' ? '' : upload) + (fileBox ? '<div style="margin-top:8px">' + fileBox + '</div>' : '') + '</div>';
       next = U.btn(f === 'uploading' ? 'Uploading…' : 'Match columns', { v: 'primary', size: isD(ctx) ? 'md' : 'bar', cls: isD(ctx) ? '' : 'grow', disabled: f !== 'chosen', act: 'import-next' });
@@ -1512,14 +1520,6 @@ window.SCR = (function () {
     if (isD(ctx)) return '<div class="popover menu open-in pick-pop" style="top:277px;left:280px;width:360px;padding:0;overflow:hidden;max-height:360px" role="listbox"><div style="padding:8px">' + U.input({ icon: 'search', ph: 'Search events', state: 'focus' }) + '</div><div class="pick-h">Events</div>' + rows + '</div>';
     return sheet(ctx, { body: U.input({ icon: 'search', ph: 'Search events', state: 'focus' }) + '<div style="margin:12px -16px 0"><div class="pick-h">Events</div>' + rows + '</div>', cls: 'tall' });
   }
-
-  S.confirm = function (ctx, st) {
-    var ev = findEvent('e1');
-    var base = S.event(ctx, { id: 'e1', my: 'none' });
-    var affected = U.box({ title: '14 members lose their sign-up', body: D.members.slice(1, 5).map(function (x) { return U.row({ lead: U.av(x, 32), title: esc(U.name(x)) }); }).join('') + U.row({ title: '<a href="#">Show 10 more</a>' }) });
-    base.overlay = confirmBox(ctx, { title: 'Delete this event?', text: 'Everyone signed up loses their spot, and ' + esc(ev.title) + ' comes off the Service calendar.', affected: affected, danger: U.btn('Delete event', { v: 'danger', size: isD(ctx) ? 'md' : 'lg', act: 'ev:deleted' }) });
-    return base;
-  };
 
   S.system = function (ctx, st) {
     st = st || {};
@@ -1649,7 +1649,7 @@ window.SCR = (function () {
     else if (st.kind === 'signedout') {
       // Signed out while working: the save didn't go through and what was typed is kept for after signing in.
       var rf = S.eventForm(ctx, { mode: 'edit' });
-      rf.overlay = modal(ctx, { title: 'You’re signed out', body: '<p>Your session ended, so this wasn’t saved. Sign in again and HQ brings you back here with what you typed.</p>', foot: U.btn('Sign in', { v: 'primary', size: isD(ctx) ? 'md' : 'lg', go: 'signin' }) + U.btn('Not now', { size: isD(ctx) ? 'md' : 'lg', act: 'close-overlay' }), stack: true });
+      rf.overlay = modal(ctx, { title: 'You’re signed out', body: '<p>Your session ended, so this wasn’t saved. Sign in again and HQ brings you back here with what you typed.</p>', foot: isD(ctx) ? U.btn('Not now', { act: 'close-overlay' }) + U.btn('Sign in', { v: 'primary', go: 'signin' }) : U.btn('Sign in', { v: 'primary', size: 'lg', go: 'signin' }) + U.btn('Not now', { size: 'lg', act: 'close-overlay' }), stack: true });
       return rf;
     }
     else if (st.kind === 'google') {

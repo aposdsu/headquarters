@@ -903,6 +903,7 @@
 .app-ui .pick-pop .pick-row > div { display: flex; gap: 4px; align-items: baseline; white-space: nowrap; overflow: hidden; }
 .app-ui .pick-pop .pick-row .nm { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .app-ui .pick-pop .pick-row .t-small { flex: none; }
+.app-ui:not(.sz-desktop) .pm-asg-pop .pick-row > div { display: block; } /* two lines, so a long account type never squeezes the name */
 .app-ui .bulk-bar b { white-space: nowrap; }
 
 /* ---------- Member settings (DESIGN.md › Layout › Member settings, proposed in the member settings PR) ---------- */
@@ -1772,6 +1773,7 @@
 .app-ui .ad-anchor { display: inline-flex; flex: none; }
 .app-ui .mb-anchor { display: inline-flex; flex: none; } /* the profile's … button, its menu under it */
 .app-ui .ad-amenu { right: 0; top: calc(100% + 4px); min-width: 192px; }
+.app-ui .ad-amenu.up { top: auto; bottom: calc(100% + 4px); }
 .app-ui .box.ad-open { overflow: visible; }
 .app-ui .box.ad-open > .box-h { border-radius: 5px 5px 0 0; }
 .app-ui .box.ad-open .tbl th:first-child { border-top-left-radius: 5px; }
@@ -2229,6 +2231,7 @@
 .app-ui .ph.row1 > .searchrow.in-ph { margin: 0; flex: none; width: auto; --ctl-h: 40px; } /* the header's controls are all 40px */
 .app-ui .ph.row1 > .searchrow.in-ph > .inp:first-child { flex: none; width: 200px; }
 .app-ui .ph.row1 > .btn, .app-ui .ph.row1 > .ph-acts { flex: none; }
+.app-ui .ph.row1 > .ph-act { align-self: flex-start; margin-top: 8px; } /* a button or status with a line under it: its first line level with the title */
 
 /* Banner: a full-width strip under the page header, with a link and an x (admin warnings have no x) */
 .app-ui .banner { display: flex; align-items: center; gap: 8px; margin: 0 calc(var(--page-pad) * -1) 16px; padding: 4px var(--page-pad); min-height: 40px; border-top: 1px solid var(--flash-info-border); border-bottom: 1px solid var(--flash-info-border); background: var(--accent-muted); }
@@ -2974,6 +2977,7 @@
 .app-ui .split.grow > .btn:first-child { flex: 1; }
 .app-ui .ax-pmenu { position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 30; min-width: 192px; }
 .app-ui.sz-desktop .ax-pmenu { top: calc(100% + 4px); bottom: auto; }
+.app-ui.sz-tablet .ax-pmenu { left: auto; right: 0; } /* the split button sits at the bar's right end */
 .app-ui .bl-ck { width: 16px; display: inline-flex; margin-right: 8px; }
 /* Announcement pop-ups: one window, paging and Close */
 .app-ui .dialog.mr-dlg { width: 560px; }
@@ -3295,7 +3299,7 @@
 .app-ui .pm-asg-nm { flex: 1; min-width: 0; }
 .app-ui.sz-desktop .pm-asg-name { margin-top: 2px; }
 .app-ui .pm-asg-name .pm-grip { margin-right: 4px; vertical-align: 0; }
-.app-ui .pm-chip { right: auto; left: 24px; top: 28px; }
+.app-ui .pm-chip { right: auto; left: 200px; top: 28px; }
 .app-ui .pm-mvlist .pm-mvrow { min-height: 40px; cursor: pointer; }
 .app-ui.sz-phone .pm-mvlist .pm-mvrow, .app-ui.sz-tablet .pm-mvlist .pm-mvrow { min-height: 48px; }
 .app-ui .pm-mvlist .pm-mvrow.now { cursor: default; }
@@ -3304,8 +3308,8 @@
    boxes beside it start level with it (Page patterns › Summary column). */
 .app-ui .sumcols > .sum-main > .searchrow:first-child { margin-top: 0; }
 .app-ui .menu-anchor > .popover.pm-pmenu { left: auto; right: 0; min-width: 240px; }
+.app-ui.sz-desktop .menu-anchor > .popover.pm-pmenu { left: 0; right: auto; } /* the "…" sits beside the name: right-aligned, the menu ran over the sidebar */
 .app-ui .menu-anchor > .popover.ann-menu { width: 208px; }
-.app-ui .ann-menu .menu-item.disabled { height: auto; padding: 6px 8px; white-space: normal; align-items: flex-start; }
 /* A list or menu open inside a dialog or sheet is drawn over its edges and footer, never cut off by them (Dialog and sheet) */
 .app-ui :is(.dialog, .sheet):has(.dlg-b :is(.sel-menu, .af-as)), .app-ui :is(.dialog, .sheet):has(.dlg-b :is(.sel-menu, .af-as)) > .dlg-b { overflow: visible; }
 .app-ui .sel-menu.tp-list { left: auto; right: 0; }

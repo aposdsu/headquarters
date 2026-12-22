@@ -208,7 +208,7 @@
     var live = '<span class="sr-only" aria-live="polite">' + (+st.batch >= 2 && !st.more ? 'Loaded ' + (perBatch() || 5) + ' more posts.' : '') + '</span>';
     var overlay = ph && st.overlay === 'filter' ? filterPanel(ctx, st, feedList(ctx, st).length) : ph && st.overlay === 'sort' ? sortMenu(ctx, st) : '';
     // Desktop: the archive by month in a 256px right column (phones and tablets have it as the Filter panel's Month).
-    var arch = isD(ctx) && months().length ? '<aside class="bl-arch">' + U.box({ title: 'Archive', body: months().map(function (m) { var on = st.fmonth === m[0]; return '<a href="#" class="row row-link bl-mo' + (on ? ' cur' : '') + '" data-act="rsm:blog:fmonth=' + (on ? '' : m[0]) + '|batch=2"' + (on ? ' aria-current="true"' : '') + '><div class="row-main"><div class="row-title">' + m[1] + '</div></div>' + U.counter(m[2]) + '</a>'; }).join('') }) + '</aside>' : '';
+    var arch = isD(ctx) && !st.empty && months().length ? '<aside class="bl-arch">' + U.box({ title: 'Archive', body: months().map(function (m) { var on = st.fmonth === m[0]; return '<a href="#" class="row row-link bl-mo' + (on ? ' cur' : '') + '" data-act="rsm:blog:fmonth=' + (on ? '' : m[0]) + '|batch=2"' + (on ? ' aria-current="true"' : '') + '><div class="row-main"><div class="row-title">' + m[1] + '</div></div>' + U.counter(m[2]) + '</a>'; }).join('') }) + '</aside>' : '';
     var feedHtml = '<div class="bl-feed" aria-busy="' + !!st.more + '">' + feed + '</div>';
     return { nav: 'blog', body: head + tabs + row + chips + (arch ? '<div class="bl-cols">' + arch + '<div class="bl-feedcol">' + feedHtml + '</div></div>' : feedHtml) + live, overlay: overlay, toast: st.toast };
   };
@@ -470,7 +470,7 @@
     }
     // Revision history: every autosave is a version; Restore swaps the fields for it (the current one becomes a version too).
     if (st.overlay === 'history') {
-      var VER = [['Today, 9:12 AM', 'Alex Kim', true], ['Today, 8:40 AM', 'Alex Kim'], ['Yesterday, 10:05 PM', 'Alex Kim'], ['Sun, Mar 14, 4:30 PM', 'Diego Flores']];
+      var VER = [['Today, 9:12 AM', 'Alex Kim', true], ['Today, 8:40 AM', 'Alex Kim'], ['Yesterday, 10:05 PM', 'Alex Kim'], ['Sat, Mar 13, 4:30 PM', 'Diego Flores']];
       var hb = '<div class="box bl-vers">' + VER.map(function (v) { return '<div class="row"><div class="row-main"><div class="row-title tnum">' + v[0] + '</div><div class="row-meta">' + v[1] + '</div></div>' + (v[2] ? U.lbl('accent', 'Current') : U.btn('Restore', { size: 'sm', act: 'blog:restore:' + v[0].replace(/^.*, /, '') })) + '</div>'; }).join('') + '</div><p class="t-small muted" style="margin-top:8px">Versions are kept for 90 days after the post is published.</p>';
       overlay = isP(ctx) ? SCR.sheet(ctx, { title: 'Version history', body: hb }) : SCR.dialog(ctx, { title: 'Version history', body: hb });
     }

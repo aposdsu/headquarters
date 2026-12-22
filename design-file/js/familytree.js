@@ -102,7 +102,7 @@
     if (c.Associate) parts.push(plural(c.Associate, 'associate', 'associates'));
     return { n: ids.length, lines: linesOf(fam).length, words: parts.join(', ') };
   }
-  var ALL_N = function () { var seen = {}; FAMS.map(function (f) { return f[0]; }).concat(['No family']).forEach(function (f) { famMembers(f).forEach(function (x) { seen[x] = 1; }); }); return Object.keys(seen).length; };
+  var ALL_N = function () { var seen = {}; FAMS.map(function (f) { return f[0]; }).concat(['No family']).forEach(function (f) { famMembers(f).forEach(function (x) { if (!GONE[x]) seen[x] = 1; }); }); return Object.keys(seen).length; };
   // What the viewer may do (Groups, positions and permissions): "Edit the family tree" (Edit bigs, Edit littles) and
   // "Manage families" (Manage families, New family). st.member: neither; st.perm 'edit': the first only.
   function permsOf(st) { return st.member ? { edit: false, manage: false } : st.perm === 'edit' ? { edit: true, manage: false } : { edit: true, manage: true }; }
@@ -177,8 +177,8 @@
   // The transform that puts canvas point (ax, ay) at the middle of the view, panned by (px, py), at zoom z (25% to 200%).
   function tf(v) { return 'translate(' + v.px + 'px,' + v.py + 'px) scale(' + v.z + ') translate(' + (-v.ax) + 'px,' + (-v.ay) + 'px)'; }
   var VIEW_PX = { phone: [390, 560], tablet: [672, 760], desktop: [960, 640] }; // roughly how big the view is, for the drawn "fit" state
-  // Fitted, but never below 25%: a tree wider than that starts from the person's own line, and the member pans.
-  function fitView(ctx, lay, f) { var p = VIEW_PX[ctx.size]; return { ax: f && lay.w * 0.25 > p[0] ? Math.max(p[0] * 2, Math.min(lay.w - p[0] * 2, f.x + CW / 2)) : lay.w / 2, ay: lay.h / 2, px: 0, py: 0, z: Math.max(0.25, Math.min(2, Math.min(p[0] / lay.w, p[1] / lay.h))) }; }
+  // Fitted, but never below 25%: a tree wider or taller than that starts from the person's own line, and the member pans.
+  function fitView(ctx, lay, f) { var p = VIEW_PX[ctx.size]; return { ax: f && lay.w * 0.25 > p[0] ? Math.max(p[0] * 2, Math.min(lay.w - p[0] * 2, f.x + CW / 2)) : lay.w / 2, ay: f && lay.h * 0.25 > p[1] ? Math.max(p[1] * 2, Math.min(lay.h - p[1] * 2, f.y)) : lay.h / 2, px: 0, py: 0, z: Math.max(0.25, Math.min(2, Math.min(p[0] / lay.w, p[1] / lay.h))) }; }
   var FAR = 0.6; // below 60% a card is its photo alone, and the names are drawn larger
   // o: { fams, titled, sel, focus (the card to centre on), fit, key, box, panel (the details panel's HTML), shift (the panel is open) }
   function diagram(ctx, o) {
@@ -261,8 +261,8 @@
   }
   function pickerItems(value, perms) {
     var item = function (name, n, act) { return '<a href="#" class="menu-item" role="option" aria-selected="' + (name === value) + '" data-act="' + act + '"><span class="ft-ck">' + (name === value ? I('check', 16) : '') + '</span><span style="flex:1">' + esc(name) + '</span>' + U.counter(n) + '</a>'; };
-    return item('All families', ALL_N(), 'rsm:family-tree:view=all|fam=|sel=|overlay=') + FAMS.map(function (f) { return item(f[0], famMembers(f[0]).length, 'rsm:family-tree:view=family|fam=' + f[0] + '|sel=|overlay='); }).join('') +
-      item('No family', famMembers('No family').length, 'rsm:family-tree:view=family|fam=No family|sel=|overlay=') +
+    return item('All families', ALL_N(), 'rsm:family-tree:view=all|fam=|sel=|overlay=') + FAMS.map(function (f) { return item(f[0], famCounts(f[0]).n, 'rsm:family-tree:view=family|fam=' + f[0] + '|sel=|overlay='); }).join('') +
+      item('No family', famCounts('No family').n, 'rsm:family-tree:view=family|fam=No family|sel=|overlay=') +
       (perms.manage ? '<div class="menu-div"></div><a href="#" class="menu-item" data-go="families">' + I('settings', 16) + '<span>Manage families</span></a>' : '');
   }
   // items: [[text, act]]
@@ -292,7 +292,7 @@
     var expand = list ? '' : isP(ctx) ? U.btn('', { icon: 'maximize-2', aria: 'Expand', size: 'lg', cls: 'sq ft-expbtn', act: 'rs:family-tree:expand:true', attrs: { title: 'Expand' } })
       : U.btn('Expand', { icon: 'maximize-2', size: isD(ctx) ? 'md' : 'lg', cls: 'ft-expbtn', act: 'rs:family-tree:expand:true' });
     var sw = isP(ctx) ? '' : U.segs([['Tree'], ['List']], list ? 1 : 0, { act: 'rs:family-tree:mode', aria: 'Show the family tree as', style: 'width:200px;flex:none' });
-    return '<div class="ft-tool">' + picker(ctx, value, st.overlay === 'picker', perms) + U.input({ icon: 'search', ph: 'Find a member', style: isD(ctx) ? 'max-width:320px' : '' }) + sw +
+    return '<div class="ft-tool">' + picker(ctx, value, st.overlay === 'picker', perms) + U.input({ icon: 'search', ph: isD(ctx) || list ? 'Find a member' : 'Search', aria: 'Find a member', style: isD(ctx) ? 'max-width:320px' : '' }) + sw +
       (expand ? '<span class="ft-tgap"></span>' + expand : '') + '</div>';
   }
   function familyFacts(fam, root) {
@@ -479,7 +479,7 @@
     st = st || {};
     var fam = st.fam || (FAMS[0] ? FAMS[0][0] : 'No family'), c = famCounts(fam), d = isD(ctx);
     var boxes = linesOf(fam).map(function (r) {
-      var ids = under(r), by = {};
+      var ids = under(r).filter(function (x) { return !GONE[x]; }), by = {}; // only people still in the chapter, so the boxes add up to the line under the title
       ids.forEach(function (id) { (by[M(id).cls] = by[M(id).cls] || []).push(id); });
       var classes = Object.keys(by).sort(function (a, b) { return termN(b) - termN(a); });
       var rows = classes.map(function (cl) {
@@ -584,7 +584,7 @@
     var k = b.getAttribute('data-ft');
     if (k === 'in') zoomTo(dia, v.z * 1.25);
     else if (k === 'out') zoomTo(dia, v.z / 1.25);
-    else if (k === 'fit') { var W = +dia.getAttribute('data-w'), H = +dia.getAttribute('data-h'), pw = dia.classList.contains('has-panel') ? 320 : 0; v.ax = W / 2; v.ay = H / 2; v.px = -pw / 2; v.py = 0; v.z = Math.max(0.25, Math.min(2, Math.min((dia.clientWidth - pw) / W, dia.clientHeight / H))); if (W * v.z > dia.clientWidth && dia.hasAttribute('data-mex')) v.ax = +dia.getAttribute('data-mex'); apply(dia); }
+    else if (k === 'fit') { var W = +dia.getAttribute('data-w'), H = +dia.getAttribute('data-h'), pw = dia.classList.contains('has-panel') ? 320 : 0; v.ax = W / 2; v.ay = H / 2; v.px = -pw / 2; v.py = 0; v.z = Math.max(0.25, Math.min(2, Math.min((dia.clientWidth - pw) / W, dia.clientHeight / H))); if (W * v.z > dia.clientWidth && dia.hasAttribute('data-mex')) v.ax = +dia.getAttribute('data-mex'); if (H * v.z > dia.clientHeight && dia.hasAttribute('data-mey')) { var hh = dia.clientHeight / v.z / 2; v.ay = Math.max(hh, Math.min(H - hh, +dia.getAttribute('data-mey'))); } apply(dia); }
     else if (k === 'me' && dia.hasAttribute('data-mex')) { v.ax = +dia.getAttribute('data-mex'); v.ay = +dia.getAttribute('data-mey'); v.px = dia.classList.contains('has-panel') ? -160 : 0; v.py = 0; v.z = 1; apply(dia); }
   }, true);
   document.addEventListener('wheel', function (e) {

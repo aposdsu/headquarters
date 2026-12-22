@@ -32,7 +32,7 @@
       intro: 'Which pages everyone’s menu shows, in what order, and the chapter’s own links (decided 2026-12-06; groups, Kingsley 2026-12-08). Pages move and hide within their group: Your pages, Chapter, Officer. Home is always first; on phones it and the next three of its group are the tabs. Each change saves on its own.',
       lanes: [
         { label: 'Hiding a page', steps: [
-          st('ch-menu', {}, 'Menu', 'Your pages, Chapter, Officer, then Links.', 'Turns off <b>Show</b> for Leaderboards', 'Show', d('mn')),
+          st('ch-menu', {}, 'Menu', 'Your pages, Chapter, Officer, then Links.', 'Turns off <b>Show</b> for Leaderboards', 'Show', Object.assign({}, d('mn'), { hitN: 5 })),
           st('ch-menu', { hidden: 'leaderboards', toast: U.toast('Hidden from the menu.') }, 'Hidden', 'Gone from every menu. Its page still opens from a link or a notification.', null, null, D)] },
         { label: 'Moving a page', from: 'mn', act: 'Taps <b>…</b> on What I owe', steps: [
           st('ch-menu', { menu: 'owe' }, 'A page’s menu', 'Dragging the handle moves it too.', 'Taps <b>Move up</b>', 'Move up', D),
@@ -322,9 +322,9 @@
           st('stored-files', { sel: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', overlay: 'delN', busy: true }, 'Deleting…', null, null, null, SA),
           st('stored-files', { gone: 'cd,bs,bfl,cf,cm,bm,bcf,bw,srf,mx,hf,ob', toast: U.toast('Deleted 12 files. 38 MB freed.') }, 'Deleted', '“Deleted 12 files. 38 MB freed.” The meter and By kind shrink; each deletion is in the audit log.', null, null, SA)] },
         { label: 'One file still in use', from: 'sf', act: 'Searches “Beach cleanup”', steps: [
-          st('stored-files', { q: 'Beach cleanup' }, 'Beach cleanup flyer.pdf', 'In use: it belongs to Beach cleanup at Mission Bay.', 'Taps <b>…</b>', 'More for Beach cleanup flyer.pdf', SA),
+          st('stored-files', { q: 'Beach cleanup' }, 'Beach cleanup flyer.png', 'In use: it belongs to Beach cleanup at Mission Bay.', 'Taps <b>…</b>', 'More for Beach cleanup flyer.png', SA),
           st('stored-files', { q: 'Beach cleanup', overlay: 'menu', who: 'bf' }, 'Its … menu', null, 'Taps <b>Delete file…</b>', 'Delete file…', SA),
-          st('stored-files', { q: 'Beach cleanup', overlay: 'del1', who: 'bf' }, 'Delete Beach cleanup flyer.pdf?', '“It disappears from Beach cleanup at Mission Bay, Sat, Mar 20.”', 'Taps <b>Delete file</b>', 'Delete file', SAL),
+          st('stored-files', { q: 'Beach cleanup', overlay: 'del1', who: 'bf' }, 'Delete Beach cleanup flyer.png?', '“It disappears from Beach cleanup at Mission Bay, Thu, Mar 18.”', 'Taps <b>Delete file</b>', 'Delete file', SAL),
           st('ev-org', { freed: 'Beach cleanup flyer.png' }, 'The event page', '“Removed to save space Mar 15” where the file was.', null, null, at(D, 1150))] },
         { label: 'Files HQ has no record of', steps: [
           st('system', {}, 'System', 'The daily check found 3 files in R2 with no record.', 'Taps <b>3 files in R2 that HQ has no record of</b>', '3 files in R2 that HQ has no record of', at(SA, 300)),

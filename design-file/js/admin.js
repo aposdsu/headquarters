@@ -78,7 +78,7 @@
   }
 
   /* ================= Chapter settings ================= */
-  var CH_SUM = { general: 'APO HQ · Pacific time', menu: '20 pages · 3 links', terms: 'Spring 2027 is current', types: 'Potential New Member, Active, Alumni', fields: '10 fields' /* as the Profile fields page lists: 7 built in, 3 the chapter's */, checkin: 'QR code, photo, typed code', events: 'Nothing extra turned on', requirements: 'Over the whole term · email 14 days before', positions: 'Treasurer · No President chosen', money: 'Venmo @apo-sdsu', google: 'All three accounts connected' };
+  var CH_SUM = { general: 'APO HQ · Pacific time', menu: '20 pages · 3 links', terms: 'Spring 2027 is current', types: 'Potential New Member, Active, Alumni', fields: '11 fields' /* as the Profile fields page lists: 9 built in, 2 the chapter's */, checkin: 'QR code, photo, typed code', events: 'Nothing extra turned on', requirements: 'Over the whole term · email 14 days before', positions: 'Treasurer · No President chosen', money: 'Venmo @apo-sdsu', google: 'All three accounts connected' };
   window.CH_SUM = CH_SUM; // settings.js lists the Chapter group on phones with these
   // /chapter and /chapter/... redirect to /settings and /settings/chapter/... : on phones, the Settings list (You, then Chapter).
   S.chapterSettings = function (ctx, st) {
@@ -118,8 +118,8 @@
   };
 
   // A "…" menu anchored to its button, so it sits 4px under it wherever the row is. items: [text, act, danger] or '-'.
-  function anchoredMenu(btn, label, items, open) {
-    return '<span class="sel-anchor ad-anchor">' + btn + (open ? '<div class="popover menu open-in ad-amenu" role="menu" aria-label="' + esc(label) + '">' + items.map(function (it) {
+  function anchoredMenu(btn, label, items, open, up) {
+    return '<span class="sel-anchor ad-anchor">' + btn + (open ? '<div class="popover menu open-in ad-amenu' + (up ? ' up' : '') + '" role="menu" aria-label="' + esc(label) + '">' + items.map(function (it) {
       if (it === '-') return '<div class="menu-div"></div>';
       return '<a href="#" class="menu-item' + (it[2] ? ' danger' : '') + '" role="menuitem" data-act="' + (it[1] || 'close-overlay') + '"><span>' + esc(it[0]) + '</span></a>';
     }).join('') + '</div>' : '') + '</span>';
@@ -180,7 +180,7 @@
       var lopen = st.overlay === 'menu' && l[0] === linkWho;
       var items = [['Edit', 'rs:ch-menu:overlay:edit']].concat(i > 0 ? [['Move up', 'rsm:ch-menu:overlay=|lorder=' + lmove(i, -1) + '|toast=Moved.']] : []).concat(i < LINKS.length - 1 ? [['Move down', 'rsm:ch-menu:overlay=|lorder=' + lmove(i, 1) + '|toast=Moved.']] : []).concat(['-', ['Remove…', 'rs:ch-menu:overlay:remove', true]]);
       var more = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + l[0], size: d ? 'md' : 'lg', act: lopen ? 'rs:ch-menu:overlay:' : 'rsm:ch-menu:overlay=menu|link=' + l[0] });
-      return '<div class="row ad-row">' + U.av(null, 32, { icon: 'external-link' }) + '<div class="row-main"><div class="row-title">' + esc(l[0]) + '</div><div class="row-meta ad-ell">' + esc(l[1]) + '</div></div>' + anchoredMenu(more, 'More for ' + l[0], items, lopen) + '</div>';
+      return '<div class="row ad-row">' + U.av(null, 32, { icon: 'external-link' }) + '<div class="row-main"><div class="row-title">' + esc(l[0]) + '</div><div class="row-meta ad-ell">' + esc(l[1]) + '</div></div>' + anchoredMenu(more, 'More for ' + l[0], items, lopen, true) + '</div>';
     }).join('');
     var linksBox = U.box({ head: '<h2 class="t-section">Links</h2>' + (st.empty ? '' : U.counter(LINKS.length)), aside: !isP(ctx) ? addBtnHead('Add link', 'rs:ch-menu:overlay:add') : '', body: linkRows, cls: 'ad-relbox' + (st.overlay === 'menu' ? ' ad-open' : '') });
     var overlay = '';
@@ -460,7 +460,7 @@
   var FSW = [['calendar-reading', 'Calendar reading', 'Members connecting Google Calendar', 1, 'Testers', 6, 'Mar 12 by Priya Raman'],
     ['check-in', 'Check-in', 'QR check-in at events', 2, '', 0, 'Feb 27 by a developer'],
     ['two-step-sign-in', 'Two-step sign-in', 'Two-step sign-in for admins and members', 1, 'Testers', 6, 'Mar 1 by System admin'],
-    ['reports', 'Reports', 'Reports and charts', 1, 'Testers, VP Service', 7, 'Mar 10 by System admin'],
+    ['reports', 'Reports', 'Reports and charts', 1, 'Testers, VP Service', 6, 'Mar 10 by System admin'],
     ['blog', 'Blog', 'Posts, the Blog page and its chapter settings', 1, 'Testers, Diego Flores', 7, 'Mar 14 by System admin'],
     ['messages', 'Private messages', 'Messages between members', 0, '', 0, 'Never changed'],
     ['suggested-events', 'Suggested events', 'Events suggested from members’ free time', 0, '', 0, 'Never changed'],
@@ -498,7 +498,7 @@
       var people = st.none ? [] : was === 1 ? [['users', 'Testers', 'Group · 6 people']].concat(s[0] === 'reports' ? [['briefcase', 'VP Service', 'Position · Diego Flores']] : s[0] === 'blog' ? [['@df', 'Diego Flores', 'Active']] : []) : [['users', 'Testers', 'Group · 6 people']];
       var n = s[5] || 6;
       radios += '<div class="ad-fsw-who">' + U.input({ icon: 'search', ph: 'Add who sees it', state: st.none ? 'error' : '' }) +
-        (st.none ? '<div class="f-err">Choose at least one person, group, position or account type.</div>' : '<div class="box" style="margin-top:8px">' + people.map(function (p) {
+        (st.none ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose at least one person, group, position or account type.</span></div>' : '<div class="box" style="margin-top:8px">' + people.map(function (p) {
           var lead = p[0].charAt(0) === '@' ? U.av(who(p[0].slice(1)), d ? 24 : 32) : U.av(null, d ? 24 : 32, { icon: p[0] });
           return U.chosen({ lead: lead, name: p[1], meta: p[2] }).replace('aria-label="Remove ' + p[1] + '"', 'aria-label="Remove ' + p[1] + '"' + (people.length === 1 ? ' data-act="rs:fswitch:none:true"' : ''));
         }).join('') + '</div><p class="t-small muted" style="margin-top:8px">' + n + ' people see it. <a href="#" data-act="rs:fswitch:overlay:who">See who</a></p>') + '</div>';
@@ -556,22 +556,23 @@
   // st.filtered ; st.empty ; st.nomatch ; st.loading ; st.overlay: filter | dates ; st.failed
   S.audit = function (ctx, st) {
     st = st || {};
-    var d = isD(ctx), rows = st.filtered ? AUDIT_PR : AUDIT;
+    if (st.nomatch) st = Object.assign({}, st, { filtered: true }); // the filters that leave nothing stay in view
+    var d = isD(ctx), rows = st.filtered ? AUDIT_PR : AUDIT, kindV = st.nomatch ? 'Money' : 'All changes';
     var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Audit log' + (st.testers ? ' ' + U.lbl('', 'Testing') : '') + '</h1><div class="ph-sub">Every change in HQ, newest first. Times are Pacific time.</div></div></div>';
     var filters;
     if (d) {
       var person = st.filtered ? '<div class="inp ad-f1"><span class="v" style="gap:8px">' + U.av(who('pr'), 24) + '<span>Priya Raman</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear person', size: 'md' }) + '</div>' : U.input({ icon: 'search', ph: 'Person', cls: 'ad-f1' });
-      filters = '<div class="ad-filters">' + person + U.input({ value: 'All changes', select: true, cls: 'ad-f2' }) + U.input({ value: st.overlay === 'dates' ? 'Choose dates…' : st.filtered ? 'Last 7 days' : 'Any time', select: true, cls: 'ad-f3', }) + (st.overlay === 'dates' ? U.input({ value: 'Mar 1, 2027', aria: 'From', style: 'width:140px;flex:none' }) + U.input({ value: 'Mar 15, 2027', aria: 'To', style: 'width:140px;flex:none' }) : '') + (st.filtered ? '<a href="#" data-act="rs:audit:filtered:false">Clear filters</a>' : '') + '</div>';
+      filters = '<div class="ad-filters">' + person + U.input({ value: kindV, select: true, cls: 'ad-f2' }) + U.input({ value: st.overlay === 'dates' ? 'Choose dates…' : st.filtered ? 'Last 7 days' : 'Any time', select: true, cls: 'ad-f3', }) + (st.overlay === 'dates' ? U.input({ value: 'Mar 1, 2027', aria: 'From', style: 'width:140px;flex:none' }) + U.input({ value: 'Mar 15, 2027', aria: 'To', style: 'width:140px;flex:none' }) : '') + (st.filtered ? '<a href="#" data-act="rs:audit:filtered:false">Clear filters</a>' : '') + '</div>';
     } else {
-      filters = '<div class="ad-filters">' + '<button type="button" class="btn lg" data-act="rs:audit:overlay:filter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (st.filtered ? U.counter(2) : '') + '</button></div>' +
-        (st.filtered ? '<div class="chips"><button type="button" class="chip">Person <b>Priya Raman</b>' + I('x', 16) + '</button><button type="button" class="chip">Dates <b>Last 7 days</b>' + I('x', 16) + '</button><a href="#" data-act="rs:audit:filtered:false">Clear filters</a></div>' : '');
+      filters = '<div class="ad-filters">' + '<button type="button" class="btn lg" data-act="rs:audit:overlay:filter">' + I('sliders-horizontal', 16) + '<span>Filter</span>' + (st.filtered ? U.counter(st.nomatch ? 3 : 2) : '') + '</button></div>' +
+        (st.filtered ? '<div class="chips"><button type="button" class="chip">Person <b>Priya Raman</b>' + I('x', 16) + '</button>' + (st.nomatch ? '<button type="button" class="chip">Kind of change <b>Money</b>' + I('x', 16) + '</button>' : '') + '<button type="button" class="chip">Dates <b>Last 7 days</b>' + I('x', 16) + '</button><a href="#" data-act="rs:audit:filtered:false">Clear filters</a></div>' : '');
     }
     // A record opens its own page (a member's profile, the event, the term…).
     var recGo = function (a) { var m = (D.members || []).filter(function (x) { return U.name(x) === a[2]; })[0]; return a[3] === 'Member' && m ? 'profile:' + m.id : AUDIT_GO[a[3]] || 'home'; };
     var linkR = function (a) { return a[6] ? '<span>' + esc(a[2]) + '</span>' : '<a href="#" data-go="' + recGo(a) + '">' + esc(a[2]) + '</a>'; };
     var body;
     if (st.failed) body = failFlash(ctx);
-    else if (st.empty || st.nomatch) body = U.box({ body: st.empty ? U.emptyRow('Nothing has been recorded yet.') : U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: '<a href="#" data-act="rs:audit:nomatch:false">Clear filters</a>' }) });
+    else if (st.empty || st.nomatch) body = U.box({ body: st.empty ? U.emptyRow('Nothing has been recorded yet.') : U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: 'rsm:audit:nomatch=|filtered=' }) }) });
     else if (d) {
       var tr = st.loading ? [1, 2, 3, 4, 5].map(function (i) { return '<tr><td><span class="skel" style="width:80%"></span></td><td><span class="skel" style="width:70%"></span></td><td><span class="skel" style="width:' + [85, 60, 75, 55, 70][i - 1] + '%"></span></td><td><span class="skel" style="width:60%"></span></td></tr>'; }).join('')
         : rows.map(function (a) { var w = auditWho(a[0], 24); return '<tr><td class="nw tnum">' + a[4] + '</td><td><span class="who">' + w[0] + '<span class="nw">' + esc(w[1]) + '</span></span></td><td>' + esc(a[1].charAt(0).toUpperCase() + a[1].slice(1)).replace('{r}', esc(a[2])) + '</td><td>' + linkR(a) + '<div class="t-small muted">' + (a[6] ? 'Deleted' : esc(a[3])) + '</div></td></tr>'; }).join('');
@@ -803,7 +804,7 @@
     var val = s === 'empty' || s === 'err' ? '' : long ? text + ' ' + text + ' …' : text;
     var field = '<div class="field"><div class="f-label">What went wrong?</div><div class="f-hint">What you did, what you expected, and what happened instead.</div><div class="ta ad-ta' + (s === 'err' ? ' error' : s === 'empty' ? ' focus' : '') + '"' + (s === 'empty' || s === 'err' ? ' data-act="rs:bug:state:typed"' : '') + '><span class="v">' + (val ? '<span class="vt">' + esc(val) + '</span>' : '') + '</span></div>' +
       (s === 'err' ? '<div class="f-err">' + I('circle-alert', 16) + '<span>Describe what went wrong before sending.</span></div>' : '') + (long ? '<div class="t-small muted tnum ad-count">1,850 of 2,000</div>' : '') + '</div>';
-    var adds = s === 'norec' ? 'HQ adds this page’s address and your device (' + (d ? 'Mac, Chrome' : 'iPhone, Safari') + '). It doesn’t add your name or email.' : 'HQ adds this page’s address, your device (' + (d ? 'Mac, Chrome' : 'iPhone, Safari') + ') and a link to a recording of this visit. It doesn’t add your name or email.';
+    var adds = s === 'norec' ? 'HQ adds this page’s address and your device (' + (d ? 'Mac, Chrome' : isP(ctx) ? 'iPhone, Safari' : 'iPad, Safari') + '). It doesn’t add your name or email.' : 'HQ adds this page’s address, your device (' + (d ? 'Mac, Chrome' : isP(ctx) ? 'iPhone, Safari' : 'iPad, Safari') + ') and a link to a recording of this visit. It doesn’t add your name or email.';
     var body = warn + '<div class="set-gap"></div>' + top + field + '<p class="t-small muted" style="margin-top:12px">' + adds + '</p>';
     var send = U.btn('Send report', { v: 'primary', size: big ? 'lg' : 'md', act: s === 'empty' || s === 'err' ? 'rs:bug:state:err' : 'bugsent', loading: s === 'sending', loadingText: 'Sending…', disabled: s === 'offline' });
     var cancel = U.btn('Cancel', { act: 'close-overlay', size: big ? 'lg' : 'md' });
@@ -857,7 +858,7 @@
     ['bfl', 'Blood drive flyer.png', 'event', SF_P1, 3.9, '2027-03-05', 'pr', 'use'], ['cf', 'Coffee social flyer.png', 'event', SF_P2, 3.4, '2027-03-03', 'hp', 'use'],
     ['ci', 'IMG_4821.jpg', 'checkin', SF_P1, 3.1, '2027-03-13', 'en', 'use'], ['bcf', 'Balboa cleanup flyer.png', 'event', SF_P3, 2.9, '2027-03-01', 'jl', 'use'],
     ['ur2', 'upload-91be04.pdf', 'event', null, 2.7, '2027-03-09', '', 'norec'], ['srf', 'Spring rush flyer.png', 'ann', null, 2.6, '2027-03-02', 'hp', 'unused'],
-    ['bf', 'Beach cleanup flyer.pdf', 'event', SF_E1, 2.4, '2027-03-09', 'pr', 'use'], ['ski', 'Ski trip flyer.pdf', 'event', null, 2.3, '2027-03-01', 'hp', 'unused', ['Mar 10', 'the system admin']],
+    ['bf', 'Beach cleanup flyer.png', 'event', SF_E1, 0.184, '2027-03-09', 'pr', 'use'], ['ski', 'Ski trip flyer.pdf', 'event', null, 2.3, '2027-03-01', 'hp', 'unused', ['Mar 10', 'the system admin']],
     ['mx', 'Mixer flyer.pdf', 'event', null, 2.2, '2027-03-04', 'hp', 'unused'], ['cm', 'Coffee social menu.pdf', 'event', SF_P2, 2.1, '2027-03-03', 'hp', 'use'],
     ['hf', 'Hoodie front.jpg', 'store', null, 1.9, '2027-03-02', 'mc', 'unused'], ['sff', 'Spring formal flyer.png', 'ann', ['Announcement by Hannah Park, Mar 14', 'announcements', 'ann'], 1.6, '2027-03-14', 'hp', 'use'],
     ['cw', 'Crewneck front.jpg', 'store', ['Crewneck sweatshirt in the store', 'store-item', 'store'], 1.4, '2027-03-06', 'mc', 'use'], ['bw', 'Balboa cleanup waiver.pdf', 'event', SF_P3, 1.3, '2027-03-01', 'pr', 'use'],

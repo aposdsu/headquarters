@@ -29,19 +29,21 @@
     var code = '<section class="box ci-code">' + bigQR(qs) + '<div class="ci-timer" style="width:' + qs + 'px" role="progressbar" aria-label="Time until the code changes" aria-valuenow="12" aria-valuemin="0" aria-valuemax="20"><i style="width:60%"></i></div><div class="t-small muted tnum">New code in 12s</div>' +
       (typed ? '<div class="ci-typed t-mono" aria-label="Code K 7 Q 2 X M">K7Q2XM</div><p class="t-small muted ci-help">Share this screen in the call, or read the code out. Members type it at app.aposdsu.org/check-in.</p>' : '') + '</section>';
     if (mode === 'full') return { bare: true, body: '<div class="ci-full">' + U.btn('Close', { size: 'md', cls: 'ci-close', act: 'rs:checkin-screen:mode:live' }) + code + '</div>' };
-    var times = ['1:58 PM', '1:55 PM', '1:51 PM', '1:47 PM', '1:44 PM', '1:40 PM'];
+    // The cleanup starts at 2:00 PM, the online chapter meeting at 6:00 PM; each closes halfway through.
+    var hr = online ? '5' : '1', closes = online ? '6:45 PM' : '3:30 PM';
+    var times = ['58', '55', '51', '47', '44', '40'].map(function (m) { return hr + ':' + m + ' PM'; });
     var rows = people(6).map(function (m, i) {
       if (i === 1 && !online) return U.row({ lead: U.av(m, 32), title: esc(U.name(m)), meta: 'Sent a photo · reviewed when the event closes', right: '<span class="t-small muted tnum">' + times[i] + '</span>' });
       if (i === 0 && mode === 'closed') return U.row({ lead: U.av(m, 32), title: esc(U.name(m)), meta: 'By hand', right: '<span class="t-small muted tnum">3:41 PM</span>' });
       return U.row({ lead: U.av(m, 32), title: esc(U.name(m)), right: '<span class="t-small muted tnum">' + times[i] + '</span>' });
     }).join('');
     var byHand = U.btn('Check someone in', { icon: 'user-plus', size: bsz(ctx), act: 'rs:checkin-screen:overlay:manual' });
-    var codeBox = mode === 'closed' ? U.box({ body: U.empty({ icon: 'qr-code', title: 'Check-in has closed', text: 'It closed at 3:30 PM. You can still check people in by hand.', btn: '<div style="margin-top:16px">' + byHand + '</div>' }) }) : code;
+    var codeBox = mode === 'closed' ? U.box({ body: U.empty({ icon: 'qr-code', title: 'Check-in has closed', text: 'It closed at ' + closes + '. You can still check people in by hand.', btn: '<div style="margin-top:16px">' + byHand + '</div>' }) }) : code;
     var noCall = online && !typed && mode !== 'closed' ? U.flash('attention', 'Nobody can scan this over a call. Turn on the typed code in Edit event, or check people in by hand.', null, { extra: '<div style="margin-top:8px">' + U.btn('Edit event', { size: 'sm', act: 'ev:edit' }) + '</div>' }) + '<div style="height:16px"></div>' : '';
     var codeCol = noCall + codeBox + (mode === 'closed' ? '' : '<div class="btn-row" style="margin-top:12px">' + U.btn('Full screen', { icon: 'maximize', size: bsz(ctx), act: 'rs:checkin-screen:mode:full' }) + byHand + '</div>');
-    var listBox = U.box({ title: 'Checked in', counter: 6, aside: '14 of 20 signed up', body: rows });
+    var listBox = U.box({ title: 'Checked in', counter: 6, aside: online ? '41 of 80 signed up' : '14 of 20 signed up', body: rows });
     // Desktop: two columns under the header, the code box at its own width and the checked-in list filling the rest.
-    var body = head(ctx, online ? ONLINE : EVENT, (mode === 'closed' ? 'Check-in closed at 3:30 PM' : 'Check-in closes at 3:30 PM')) +
+    var body = head(ctx, online ? ONLINE : EVENT, (mode === 'closed' ? 'Check-in closed at ' : 'Check-in closes at ') + closes) +
       (isD(ctx) ? '<div class="ci-cols"><div>' + codeCol + '</div>' + listBox + '</div>' : codeCol + '<div style="margin-top:24px">' + listBox + '</div>');
     var overlay = '';
     if (st.overlay === 'manual') {
@@ -109,7 +111,7 @@
           U.field({ label: 'Code', inp: { mono: true, value: tval, ph: '6 letters and numbers', state: terr ? 'error' : '' }, err: terr || null }) +
           '<div style="margin-top:16px">' + U.btn('Check in', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:typedok', loading: s === 'typedchecking', loadingText: 'Checking…' }) + '</div></div>'; break;
       }
-      case 'typedok': inner = result('circle-check', 'ok', 'You’re checked in', ONLINE + ', 7:04 PM', back); break;
+      case 'typedok': inner = result('circle-check', 'ok', 'You’re checked in', ONLINE + ', 6:04 PM', back); break;
       case 'photo': case 'photochosen':
         inner = U.mark(48) + '<h1>Check in with a photo</h1><p class="ci-line">Take a photo that shows you’re there, like the place or the group. The organiser reviews it, and it’s deleted when the event closes.</p><div class="ci-act">' +
           (s === 'photo' ? U.btn(isD(ctx) ? 'Choose a photo' : 'Take a photo', { icon: 'camera', full: true, size: 'lg', act: 'rs:checkin-photo:state:photochosen' })
@@ -207,7 +209,7 @@
     var green = function (size, cls) { return U.btn('Save form', { v: 'primary', size: size, cls: cls, act: m === 'answered' ? 'rs:form-editor:overlay:save' : 'toast:Saved.' }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'task-form' }); };
     var b = bar2(ctx, green, cancel);
-    var body = head(ctx, 'Form for ' + (st.title || 'Spring transcript'), 'Members fill this in from the task. <a href="#" data-act="rs:form-editor:overlay:preview">Preview</a>' + (isD(ctx) ? ' · <a href="#" data-go="task-form">Back to the task</a>' : '')) + (flash ? flash + '<div class="set-gap"></div>' : '') +
+    var body = head(ctx, 'Form for ' + (st.title || 'Spring transcript'), 'Members fill this in from the task. <a href="#" data-act="rs:form-editor:overlay:preview">Preview</a>') + (flash ? flash + '<div class="set-gap"></div>' : '') +
       '<div class="stack fe-stack">' + boxes.join('') + '</div><div class="btn-row" style="margin-top:16px">' + U.btn('Add question', { icon: 'plus', size: bsz(ctx), act: 'rsm:form-editor:addq=' + ((+st.addq || 0) + 1) + '|open=n' + (+st.addq || 0) + '|qmenu=' }) + U.btn('Add section', { icon: 'plus', size: bsz(ctx), act: 'rsm:form-editor:mode=sections|qmenu=' }) + '</div>' + del + b.foot;
     var ov = /^preview/.test(st.overlay || '') ? fePreview(ctx, qs, m === 'sections', st.overlay) : '';
     // Removing a question, or changing its type, deletes answers members already sent, so saving names each one first.
@@ -281,7 +283,7 @@
     st = st || {};
     var s = st.state || 'todo';
     var lbl = { todo: '', sent: U.lbl('attention', 'Waiting for approval'), sentback: U.lbl('danger', 'Sent back'), approved: U.lbl('success', 'Approved'), closed: U.lbl('done', 'Closed') }[s];
-    var top = head(ctx, 'Spring transcript', 'Due Fri, May 14 · From Priya Raman, VP Service') + '<div class="labels" style="margin:-8px 0 16px">' + lbl + '</div>';
+    var top = head(ctx, 'Spring transcript', (s === 'closed' ? 'Was due' : 'Due') + ' Fri, May 14 · From Priya Raman, VP Service') + '<div class="labels" style="margin:-8px 0 16px">' + lbl + '</div>';
     var instr = '<p class="measure">Upload your spring transcript once grades are out, and tell us which term it’s for.</p>';
     // The detail page pattern, as A task: desktop puts the action in the 296px right column; phones and tablets keep one column
     // with the green button in the sticky action bar.
@@ -738,14 +740,14 @@
     // (st.admin), so anyone else gets "Save as a copy" (Kingsley, 2026-12-17), as a ready-made one does. "Save changes" saves at once.
     var copy = ready || (st.other && !st.admin), saveLbl = st.fresh ? 'Save' : copy ? 'Save as a copy' : 'Save changes', saveAct = st.fresh ? 'rs:report:overlay:save' : copy ? 'rs:report:overlay:copy' : 'rsm:report:changed=|toast=Saved.';
     var save = function (size, cls) { return U.btn(saveLbl, { v: 'primary', size: size, cls: cls, disabled: !st.fresh && !copy && !st.changed, act: saveAct }); };
-    var who = st.fresh || ready ? null : '<span class="rp-who">' + I(st.other || st.shared || ev ? 'users' : 'lock', 16) + '<span>' + (st.other ? 'Shared by Priya Raman · Mar 12' : st.shared || ev ? 'Shared by you · Mar 8' : 'Only you') + '</span></span>';
+    var who = st.fresh || ready ? null : '<span class="rp-who">' + I(st.other || st.shared || ev ? 'users' : 'lock', 16) + '<span>' + (st.other ? 'Shared by Priya Raman · Mar 12' : st.shared || ev ? 'Shared by you · Mar ' + (ev ? 8 : 6) : 'Only you') + '</span></span>';
     var actions = p ? '' : '<div class="btn-row">' + SCR.hideSummaryBtn(ctx, hid, 'rs:report:sumHidden:' + !hid) + (d ? save('lg') : '') + '</div>';
     var term = kind === 'members' ? '' : U.field({ label: 'Term', inp: { value: 'Spring 2027', select: true } });
     var setsF = U.field({ label: 'Report on', inp: { value: K.on, select: true } }) + term;
     // Bar needs a number column, Line a date column too; the reason sits under the control.
     var noNum = st.nonum || kind === 'members', noDate = noNum || kind === 'credit' || st.nodate;
     var viewSeg = U.segs([['Table', 'table'], ['Bar', 'chart-bar', '', noNum], ['Line', 'chart-line', '', noDate]], views.indexOf(view), { act: 'rs:report:view', aria: 'View', alwaysIcon: true });
-    var hide = { Date: st.nodate, Hours: st.nonum, Events: st.nonum && !ev }, cols = K.cols.map(function (c) { return [c[0], c[1] && !hide[c[0]]]; }), nCols = cols.filter(function (c) { return c[1]; }).length;
+    var hide = { Date: st.nodate, Hours: st.nonum, Events: st.nonum && !ev }, chgCol = st.changed && kind === 'credit' ? 'PNM class' : '', cols = K.cols.map(function (c) { return [c[0], (c[1] || c[0] === chgCol) && !hide[c[0]]]; }), nCols = cols.filter(function (c) { return c[1]; }).length;
     var colList = cols.map(function (c, i) { return '<div class="rp-col">' + U.check(c[1], c[0]) + '<span class="grow"></span>' + U.btn('', { v: 'icon', icon: 'arrow-up', aria: 'Move ' + c[0] + ' up', size: d ? 'md' : 'lg', disabled: i === 0 }) + U.btn('', { v: 'icon', icon: 'arrow-down', aria: 'Move ' + c[0] + ' down', size: d ? 'md' : 'lg', disabled: i === cols.length - 1 }) + '</div>'; }).join('') + '<p class="t-small muted" style="margin-top:8px">Only columns you’re allowed to see are listed.</p>';
     // Tablet and desktop: Columns and Filter open 360px popovers under their buttons, with no Done (changes apply as they're made).
     var colsOpen = st.overlay === 'columns' && !p, fOpen = st.overlay === 'filter' && !p, nf = !K.filter || !!st.nofilter, sz2 = d ? '' : ' lg';
@@ -778,7 +780,7 @@
       var hr = hoursRows(), top = hr.slice(0, 8); nRows = 84; sorted = st.nonum ? 'Member' : 'Hours';
       if (st.nonum) top = top.slice().sort(function (a, b) { return U.name(D.member(a[0])) < U.name(D.member(b[0])) ? -1 : 1; });
       T = [['Member', '', top.map(function (r) { return person(D.member(r[0])); })]].concat(p && !nf ? [] : [['Requirement', '', top.map(function () { return U.reqLbl('Service'); })]],
-        st.nonum ? [] : [['Hours', 'r', top.map(function (r) { return fmtH(r[1]); })], ['Events', 'r', [6, 5, 5, 4, 4, 3, 3, 3]]]);
+        st.nonum ? [] : [['Hours', 'r', top.map(function (r) { return fmtH(r[1]); })], ['Events', 'r', [6, 5, 5, 4, 4, 3, 3, 3]]], chgCol ? [['PNM class', 'nw', top.map(function (r) { return D.member(r[0]).cls; })]] : []); // st.changed: the PNM class column was just added
       tot = { Hours: '605h', Events: '214' };
     } else if (ev) {
       nRows = 4; sorted = st.nodate ? 'Attended' : 'Date';

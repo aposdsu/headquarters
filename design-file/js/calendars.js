@@ -85,7 +85,7 @@
   /* ---------- Who can edit (DESIGN.md › Chapter settings › Calendars › Who can edit; Kingsley, 2026-12-17) ---------- */
   // Each calendar's editors: [kind, name or member id, who it reaches this term, made it]. Kinds: pos, grp, role, mem.
   var EDITORS = {
-    exec: [['pos', 'President', 'Position · Diego Flores'], ['pos', 'Secretary', 'Position · Alex Kim'], ['grp', 'Executive board', 'Group · 11 members'], ['mem', 'df', 'Member', true]],
+    exec: [['pos', 'President', 'Position · Diego Flores'], ['pos', 'Secretary', 'Position · Alex Kim'], ['grp', 'Executive Board', 'Group · 9 members'], ['mem', 'df', 'Member', true]],
     socials: [['pos', 'VP Fellowship', 'Position · Hannah Park'], ['grp', 'Social committee', 'Group · 6 members'], ['mem', 'hp', 'Member', true]],
     // A calendar from before edit access was per calendar starts with the roles that could create events.
     pnm: [['pos', 'PNM Educator', 'Position · Nobody this term'], ['role', 'Event organiser', 'Role · Event organiser · 2 people']],
