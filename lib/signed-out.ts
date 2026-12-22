@@ -2,9 +2,12 @@
 // open. Every save goes through within15s (lib/utils.ts), which tells the page
 // here, so no form has to recognise that answer itself.
 
+/** What was refused: a file the member asked for, or anything else. */
+export type Refused = "download" | "save";
+
 type Listener = {
-  /** A save was refused because nobody is signed in. */
-  signedOut?: () => void;
+  /** A request was refused because nobody is signed in. */
+  signedOut?: (refused: Refused) => void;
   /** Something was saved. */
   saved?: () => void;
 };
@@ -18,8 +21,8 @@ export function onSaveAnswers(listener: Listener): () => void {
 }
 
 /** Tells the page nobody is signed in any more. */
-export function reportSignedOut() {
-  for (const listener of [...listeners]) listener.signedOut?.();
+export function reportSignedOut(refused: Refused = "save") {
+  for (const listener of [...listeners]) listener.signedOut?.(refused);
 }
 
 /** Whether an action refused because nobody is signed in. */
@@ -32,14 +35,24 @@ export function isSignedOut(answer: unknown): boolean {
   );
 }
 
-/** Tells the page what a save, or a `read` that doesn't save the form, answered. */
+/** What a request is for, when it doesn't save the form. */
+export type RequestKind = {
+  /** It only reads something, or saves something other than the form. */
+  read?: boolean;
+  /** It makes a file for the member to download. */
+  download?: boolean;
+};
+
+/** Tells the page what a request answered. */
 export function reportAnswer(
   answer: unknown,
-  { read = false }: { read?: boolean } = {},
+  { read = false, download = false }: RequestKind = {},
 ) {
-  if (isSignedOut(answer)) return reportSignedOut();
+  if (isSignedOut(answer))
+    return reportSignedOut(download ? "download" : "save");
   if (
     !read &&
+    !download &&
     typeof answer === "object" &&
     answer !== null &&
     "ok" in answer &&

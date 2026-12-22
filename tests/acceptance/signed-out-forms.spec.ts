@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { BrowserContext, Locator, Page } from "@playwright/test";
+import type { BrowserContext, Download, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { createAccount } from "../../server/accounts.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
@@ -13,6 +13,7 @@ import {
 } from "../../server/db/schema.ts";
 import { sessionCookies } from "../support/auth";
 import { test, expect } from "../support/test";
+import { arrangeFee } from "./dues-helpers";
 import { execMemberId } from "./events-helpers";
 import { THIS_TERM } from "./roster-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -24,6 +25,11 @@ import { asksBeforeLeaving, recordDialogs } from "./sign-out-helpers";
 // fields, selects, a visibility menu), New role (checkboxes), Change email and
 // Change password (passwords), and the typed-code page at /check-in.
 //
+// A file a button makes that is refused for the same reason opens the same
+// window in other words, since nothing typed is waiting to be saved. Checked on
+// Who owes what (the shared Download CSV button) and on the ledger, which has a
+// button of its own.
+//
 // Each test makes its own member, so parallel tests share nothing.
 needsDatabase();
 
@@ -32,6 +38,8 @@ const NEW_PASSWORD = "another-long-made-up-password";
 const SIGNED_OUT = "You're signed out";
 const SIGNED_OUT_TEXT =
   "Your session ended, so this wasn't saved. Sign in again and HQ brings you back here with what you typed.";
+const DOWNLOAD_REFUSED_TEXT =
+  "Your session ended, so the file didn't download. Sign in again and HQ brings you back here to download it.";
 
 const tag = () => randomUUID().replace(/-/g, "").slice(0, 8);
 
@@ -114,10 +122,13 @@ const signedOutDialog = (page: Page) =>
     .or(page.getByRole("alertdialog", { name: SIGNED_OUT }));
 
 /** The dialog, with its words and both buttons; a sheet along the bottom on phones. */
-async function expectSignedOut(page: Page): Promise<Locator> {
+async function expectSignedOut(
+  page: Page,
+  text = SIGNED_OUT_TEXT,
+): Promise<Locator> {
   const dialog = signedOutDialog(page);
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText(SIGNED_OUT_TEXT);
+  await expect(dialog).toContainText(text);
   await expect(control(dialog, "Sign in")).toBeVisible();
   await expect(control(dialog, "Not now")).toBeVisible();
   if (isPhone(page)) {
@@ -595,4 +606,96 @@ test("Confirm Sign in from You're signed out on New event with an unsaved title 
   await expect(page).toHaveURL((url) => url.pathname === "/events/new");
   await expect(titleField).toHaveValue(title);
   await shot(page, testInfo, "new-event-title-restored");
+});
+
+// ---- Downloads ---------------------------------------------------------------
+
+const downloadButton = (page: Page) =>
+  page.getByRole("button", { name: "Download CSV", exact: true });
+
+/** Every file the page hands the browser from here on. */
+function recordDownloads(page: Page) {
+  const downloads: Download[] = [];
+  page.on("download", (download) => downloads.push(download));
+  return downloads;
+}
+
+/** A Treasurer who may download, owing a fee so that Who owes what lists someone. */
+async function makeDownloadingTreasurer() {
+  const treasurer = await makeMember("manage-dues-and-fees", "download-csvs");
+  await arrangeFee(treasurer, {
+    name: `Signed out ${tag()}`,
+    amount: "5",
+    memberIds: [treasurer.id],
+  });
+  return treasurer;
+}
+
+test("Confirm a refused Download CSV says the file didn't download, and after signing in the button has to be pressed again", async ({
+  context,
+  page,
+}, testInfo) => {
+  const treasurer = await makeDownloadingTreasurer();
+  await startSession(context, treasurer);
+  await page.goto("/money");
+  await expect(downloadButton(page)).toBeVisible();
+  const address = page.url();
+  const downloads = recordDownloads(page);
+  await ENDED_ON_SERVER.end(context, treasurer);
+
+  await click(downloadButton(page));
+  await expectSignedOut(page, DOWNLOAD_REFUSED_TEXT);
+  expect(downloads).toHaveLength(0);
+  await shot(page, testInfo, "signed out on a download");
+
+  await goToSignIn(page);
+  await fillSignIn(page, treasurer);
+  await expect(page).toHaveURL(address);
+  await expect(downloadButton(page)).toBeVisible();
+  await expect(signedOutDialog(page)).toBeHidden();
+  expect(downloads, "nothing downloads by itself").toHaveLength(0);
+
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    click(downloadButton(page)),
+  ]);
+  expect(file.suggestedFilename()).toMatch(/\.csv$/);
+  expect(downloads).toHaveLength(1);
+});
+
+test("Confirm a refused ledger download says the file didn't download, and gives no file", async ({
+  context,
+  page,
+}) => {
+  const keeper = await makeMember("manage-the-ledger", "download-csvs");
+  await startSession(context, keeper);
+  await page.goto("/money?tab=ledger");
+  await expect(downloadButton(page)).toBeVisible();
+  const downloads = recordDownloads(page);
+  await COOKIE_GONE.end(context, keeper);
+
+  await click(downloadButton(page));
+  await expectSignedOut(page, DOWNLOAD_REFUSED_TEXT);
+  expect(downloads).toHaveLength(0);
+});
+
+test("Confirm after a refused download and Not now, a refused Copy emails says nothing was saved", async ({
+  context,
+  page,
+}) => {
+  const treasurer = await makeDownloadingTreasurer();
+  await startSession(context, treasurer);
+  await page.goto("/money");
+  const copy = page.getByRole("button", { name: "Copy emails", exact: true });
+  await expect(downloadButton(page)).toBeVisible();
+  await expect(copy).toBeVisible();
+  await ENDED_ON_SERVER.end(context, treasurer);
+
+  await click(downloadButton(page));
+  const dialog = await expectSignedOut(page, DOWNLOAD_REFUSED_TEXT);
+  await click(control(dialog, "Not now"));
+  await expect(dialog).toBeHidden();
+
+  await click(copy);
+  await expectSignedOut(page);
 });
