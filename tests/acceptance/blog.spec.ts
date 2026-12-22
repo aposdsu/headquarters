@@ -18,6 +18,7 @@ import {
   uploads,
   dimensions,
 } from "./announcements-helpers";
+import { clickReady } from "./events-calendar-helpers";
 import { choice, openSearch, result } from "./search-helpers";
 import {
   MAIN,
@@ -782,4 +783,70 @@ test("Confirm a published post that was changed says Edited in its byline", asyn
   await expect(
     MAIN(page).getByText(/· Edited [A-Z][a-z]{2} \d+/),
   ).toBeVisible();
+});
+
+test("Confirm an image's description and caption stay the words typed, in the editor through undo and redo and on the published post", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const title = `Plain words ${tag()}`;
+  const before = "Before the photo.";
+  const description = `"><img src=x onerror=alert(1)> Tom's "A & B" <b>`;
+  const caption = `<script>alert("2")</script> Sam's "dunes" & <surf>`;
+  let alerts = 0;
+  page.on("dialog", async (d) => {
+    alerts += 1;
+    await d.dismiss();
+  });
+  await signIn(context, publisher.email);
+  await page.goto("/blog/new");
+  await clickReady(postField(page));
+  await titleField(page).fill(title);
+  await pickCategory(page, "Recap");
+  await click(postField(page));
+  await postField(page).pressSequentially(before);
+
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    clickReady(
+      page
+        .getByRole("toolbar", { name: "Post formatting" })
+        .getByRole("button", { name: "Image", exact: true }),
+    ),
+  ]);
+  await chooser.setFiles(await makePhoto(browser, 800, 600, "dunes.jpg"));
+  await page
+    .getByRole("textbox", { name: /^Image description/ })
+    .fill(description);
+  await page.getByRole("textbox", { name: /^Caption/ }).fill(caption);
+  await click(button(page, "Add image"));
+
+  const images = postField(page).locator("img");
+  const onlyTheTypedImage = async () => {
+    await expect(images).toHaveCount(1);
+    await expect(images).toHaveAttribute("alt", description);
+    await expect(images).toHaveAttribute("data-caption", caption);
+    await expect(postField(page).locator("script")).toHaveCount(0);
+  };
+  await onlyTheTypedImage();
+  await shot(page, testInfo, "image-words-editor");
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(images).toHaveCount(0);
+  await expect(postField(page)).toContainText(before);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await onlyTheTypedImage();
+
+  await click(button(page, "Publish"));
+  await expect(page).toHaveURL(/\/blog\/[0-9a-f-]{36}$/);
+  const figure = MAIN(page).getByRole("figure");
+  await expect(figure).toHaveCount(1);
+  await expect(figure.locator("img")).toHaveCount(1);
+  await expect(figure.locator("img")).toHaveAttribute("alt", description);
+  await expect(figure.locator("figcaption")).toHaveText(caption);
+  await expect(MAIN(page).locator('img[src="x"]')).toHaveCount(0);
+  expect(alerts, "nothing typed ran as HTML").toBe(0);
+  await shot(page, testInfo, "image-words-post");
 });
