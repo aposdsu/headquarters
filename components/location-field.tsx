@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { StatusLabel } from "@/components/ui/status-label";
 import { locationIcon } from "@/components/location-icon";
+import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { linkKind } from "@/lib/locations";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +35,18 @@ export function LocationField({
   onChange: (value: LocationValue[]) => void;
   describedBy?: string;
 }) {
+  const root = useRef<HTMLDivElement>(null);
+  useKeptControl(root, {
+    label: "Location",
+    get: () => value.map(({ text, note }) => ({ text, note })),
+    set: (kept) =>
+      onChange(
+        (kept as Omit<LocationValue, "key">[]).map((l) => ({
+          ...newLocation(),
+          ...l,
+        })),
+      ),
+  });
   const added = useRef<string | null>(null);
   useEffect(() => {
     if (!added.current) return;
@@ -45,7 +58,7 @@ export function LocationField({
     onChange(value.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={root} className="flex flex-col gap-4">
       {value.map((l, i) => {
         const kind = linkKind(l.text);
         const Icon = locationIcon(kind);

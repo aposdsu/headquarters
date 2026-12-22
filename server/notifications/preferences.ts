@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import { eventChairs, events, notificationChoices } from "../db/schema.ts";
@@ -117,6 +117,8 @@ export async function shownKinds(
     if (k.id === "event-to-close") {
       return runs !== null || editsACalendar(access);
     }
+    // Every editor of a calendar approves what's suggested for it.
+    if (k.id === "event-suggested") return editsACalendar(access);
     return k.id === "event-to-approve" && runs === "organiser";
   }).map((k) => k.id);
 }
@@ -129,7 +131,12 @@ async function organisesOrChairs(
   const [organised] = await db
     .select({ id: events.id })
     .from(events)
-    .where(eq(events.organiserMemberId, memberId))
+    .where(
+      and(
+        eq(events.organiserMemberId, memberId),
+        isNull(events.suggestionState),
+      ),
+    )
     .limit(1);
   if (organised) return "organiser";
   const [chaired] = await db

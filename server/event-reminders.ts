@@ -11,6 +11,7 @@ import { getChapterSettings } from "./chapter-settings.ts";
 import { formatChapterTime } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import { eventSignUps, events, members } from "./db/schema.ts";
+import { notSuggested } from "./events.ts";
 import { deliverSoon, queuedWorkIn, type Handlers } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
 import { timeJob } from "./jobs/schedule.ts";
@@ -31,7 +32,8 @@ const jobKey = (eventId: string) => `${EVENT_REMINDER_KIND}:${eventId}`;
 /**
  * Makes, moves or removes each event's reminder job from what it has saved.
  * Call it inside the action that saves the events. A reminder whose time has
- * passed gets no job, so nothing goes late, and "none" has none.
+ * passed gets no job, so nothing goes late, and "none" has none. A suggested
+ * event gets its job when it's approved.
  */
 export async function timeEventReminders(
   tx: Database,
@@ -47,7 +49,7 @@ export async function timeEventReminders(
       reminder: events.reminder,
     })
     .from(events)
-    .where(inArray(events.id, eventIds));
+    .where(and(inArray(events.id, eventIds), notSuggested));
   for (const row of rows) {
     await timeJob(tx, getQStash(), {
       key: jobKey(row.id),
