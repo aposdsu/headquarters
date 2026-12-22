@@ -897,6 +897,16 @@ describe("Holding the invitations until launch", () => {
     );
 
     const rows = [person(), person()];
+    // The preview of an export says when they'll go, before anything is saved.
+    expect(await w.preview(rows)).toMatchObject({
+      ok: true,
+      data: {
+        invitationsFrom: {
+          at: "2027-01-01T08:00:00.000Z",
+          timeZone: "America/Los_Angeles",
+        },
+      },
+    });
     expect(await w.importIt(rows)).toMatchObject({
       ok: true,
       data: { imported: 2, invitationsOn: "2027-01-01" },

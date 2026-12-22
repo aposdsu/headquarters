@@ -77,6 +77,10 @@
 // importPeople's data gains invitationsOn: "2027-01-01" on every such run,
 // even one that makes no invitations (a retry after a timeout still says the
 // day), and null otherwise. Inviting one person by hand still sends at once.
+// previewPeopleImport's data gains invitationsFrom: { at, timeZone } on every
+// such run, so a wrong time zone is noticed before anyone presses Import: `at`
+// is that moment as an ISO string and `timeZone` the chapter's zone ("UTC"
+// when none is saved). It's null otherwise.
 //
 // Terms (the chapter's time zone is America/Los_Angeles):
 //   current term 2027-01-19 .. 2027-05-14
@@ -1320,14 +1324,22 @@ const BEFORE_LAUNCH = new Date(LAUNCH.getTime() - 1000);
 const DECEMBER = new Date("2026-12-22T20:00:00Z");
 const WEEK_AFTER_LAUNCH = new Date(LAUNCH.getTime() + 7 * DAY);
 
-/** The chapter in its own time zone, on the production site with invitations on. */
-async function productionWorld(at: Date) {
+/**
+ * The chapter in its own time zone, or with none saved, on the production site
+ * with invitations on.
+ */
+async function productionWorld(
+  at: Date,
+  timeZone: string | null = "America/Los_Angeles",
+) {
   const w = await world();
   // Saved straight to the table: changing it through the action also queues
   // other work that these tests have no queue service to deliver.
-  await w.db
-    .insert(w.s.chapterSettings)
-    .values({ name: "timeZone", value: "America/Los_Angeles" });
+  if (timeZone) {
+    await w.db
+      .insert(w.s.chapterSettings)
+      .values({ name: "timeZone", value: timeZone });
+  }
   // December and January 1 fall between terms, when a term's roles give no
   // permissions, so the officers who act here are admins too.
   await w.db
@@ -1510,5 +1522,70 @@ describe("Holding the import's invitations until launch", () => {
       await w.deliver();
       expect(w.delivered.at(-1)).toBe(address);
     }
+  });
+});
+
+describe("Saying when the invitations will go out, before importing", () => {
+  it("Confirm a production preview in December names the moment and time zone the invitations will go out, even with nobody to invite, and the import saves that moment", async () => {
+    const w = await productionWorld(DECEMBER);
+    const from = {
+      at: "2027-01-01T08:00:00.000Z",
+      timeZone: "America/Los_Angeles",
+    };
+    const before = await w.snapshot();
+
+    const nobody = await w.preview([{ name: "Solo", email: "" }]);
+    expect(nobody.data).toMatchObject({ ready: 0, invitationsFrom: from });
+    const rows = withIds(people(2));
+    const shown = await w.preview(
+      rows.map(({ name, email }) => ({ name, email })),
+    );
+    expect(shown.data.invitationsFrom).toEqual(from);
+    expect(await w.snapshot()).toEqual(before);
+
+    expect((await w.importIt(rows)).ok).toBe(true);
+    for (const row of rows) {
+      expect((await w.datesOf(row.id)).sentAt.toISOString()).toBe(
+        shown.data.invitationsFrom.at,
+      );
+    }
+  });
+
+  it("Confirm with no time zone saved the preview says UTC, and that midnight is when the import's invitations are saved to go", async () => {
+    const w = await productionWorld(DECEMBER, null);
+    const rows = withIds(people(1));
+    const shown = await w.preview(
+      rows.map(({ name, email }) => ({ name, email })),
+    );
+    expect(shown.data.invitationsFrom).toEqual({
+      at: "2027-01-01T00:00:00.000Z",
+      timeZone: "UTC",
+    });
+
+    expect((await w.importIt(rows)).ok).toBe(true);
+    expect((await w.datesOf(rows[0]!.id)).sentAt.toISOString()).toBe(
+      shown.data.invitationsFrom.at,
+    );
+  });
+
+  it("Confirm the preview names no date from January 1 in production, or anywhere else", async () => {
+    const w = await productionWorld(BEFORE_LAUNCH);
+    const fromAt = async (at: Date) => {
+      w.clock.pinClock(at);
+      const r = await w.preview([
+        { name: "Ann Archer", email: "ann@example.test" },
+      ]);
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return r.data.invitationsFrom;
+    };
+    expect(await fromAt(BEFORE_LAUNCH)).toMatchObject({
+      at: LAUNCH.toISOString(),
+    });
+    expect(await fromAt(LAUNCH)).toBeNull();
+
+    process.env.VERCEL_ENV = "preview";
+    expect(await fromAt(DECEMBER)).toBeNull();
+    delete process.env.VERCEL_ENV;
+    expect(await fromAt(DECEMBER)).toBeNull();
   });
 });

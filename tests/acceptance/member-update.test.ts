@@ -23,6 +23,10 @@
 //       "2027-01-01" on every run on the production site before that day in
 //       the chapter's time zone, even one that makes no invitations, and null
 //       otherwise; the invitations it makes then are held until that day.
+//       previewMemberUpdate also returns invitationsFrom: { at, timeZone } on
+//       each such run: that midnight as an ISO string and the chapter's zone,
+//       so a wrong zone is noticed before anyone presses Update. Null
+//       otherwise.
 //
 // Every person below is made up.
 import { randomUUID } from "node:crypto";
@@ -1162,6 +1166,62 @@ describe("Holding the update's invitations until launch", () => {
         "ivy.new@example.test",
         "nia@example.test",
       ]);
+    },
+    BIG,
+  );
+});
+
+describe("Saying when the invitations will go out, before updating", () => {
+  it(
+    "Confirm a production preview of an update in December names the moment and time zone its invitations will go out, even when it makes none, and the update saves that moment",
+    async () => {
+      const w = await world();
+      const nia = await w.member({ first: "Nia", last: "Park", email: null });
+      const noa = await w.member({ first: "Noa", last: "Reed" });
+      const headings = ["HQ ID", "Email", "Phone"];
+      const phoneOnly = w.file(headings, {
+        "HQ ID": await w.hqId(noa),
+        Email: noa.email!,
+        Phone: "(619) 555-0155",
+      });
+      const input = w.file(headings, {
+        "HQ ID": await w.hqId(nia),
+        Email: "nia@example.test",
+      });
+      const clock = await load("@root/server/clock.ts");
+      clock.pinClock(new Date("2026-12-22T20:00:00Z"));
+      // December falls between terms, when a term's roles give no permissions.
+      await w.db.insert(w.s.admins).values({ memberId: w.lister.memberId });
+      // Outside production nothing is held.
+      expect(await w.preview(w.lister, input)).toMatchObject({
+        invitationsFrom: null,
+      });
+
+      await w.db
+        .insert(w.s.chapterSettings)
+        .values({ name: "timeZone", value: "America/Los_Angeles" });
+      process.env.VERCEL_ENV = "production";
+      const from = {
+        at: "2027-01-01T08:00:00.000Z",
+        timeZone: "America/Los_Angeles",
+      };
+      const before = await w.snapshot();
+      expect((await w.preview(w.lister, phoneOnly)).invitationsFrom).toEqual(
+        from,
+      );
+      const shown = await w.preview(w.lister, input);
+      expect(shown.invitationsFrom).toEqual(from);
+      expect(await w.snapshot()).toEqual(before);
+
+      await w.apply(w.lister, input);
+      expect((await w.invitationsOf(nia))[0].sent_at.toISOString()).toBe(
+        shown.invitationsFrom.at,
+      );
+
+      clock.pinClock(new Date(from.at));
+      expect(await w.preview(w.lister, phoneOnly)).toMatchObject({
+        invitationsFrom: null,
+      });
     },
     BIG,
   );
