@@ -692,7 +692,7 @@
     if (st.note) notes[D.me] = [st.note, st.noteWho || 'org'];
     // Changing the list (Kingsley, 2026-12-17): anyone with edit access to the event adds people and takes them off, at any time.
     var canList = org && !st.noEdit && !sug && my !== 'cancelled';
-    var listRows = guests.map(function (g, i) { return guestRow(ctx, g, org, i, st.overlay === 'guestmenu' && i === 0); }).join('') + people.map(function (x) {
+    var listRows = guests.map(function (g, i) { return guestRow(ctx, g, org, i, st.overlay === 'guestmenu' && i === 0); }).join('') + (st.gStale ? '<div class="row"><span class="t-small muted" role="status">Couldn’t check Google for guests’ answers. ' + (st.gStale === 'never' ? 'They’ll show here once HQ reads them.' : 'Last checked 8:15 PM Sat, Mar 13.') + '</span></div>' : '') + people.map(function (x) {
       var nt = notes[x.id], n = nt && (org || x.id === D.me || (nt[1] === 'all' && mine)) ? '<div class="row-meta ev-notel">“' + esc(nt[0]) + '”</div>' : '';
       var you = x.id === D.me ? U.lbl('accent', 'You') : '';
       var more = canList ? anchor(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(x), size: d ? 'md' : 'lg', act: 'ev:ov:membermenu' }), st.overlay === 'membermenu' && x.id === 'jl', [{ t: 'Take off the list…', danger: true, act: 'ev:ov:takeoff' }]) : '';
