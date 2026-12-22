@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { r2URL } from "../support/ports";
@@ -25,6 +25,7 @@ import {
   needsDatabase,
   shot,
 } from "./shell-helpers";
+import { openList, optionTexts } from "./select-helpers";
 import { makeMember } from "./roster-helpers";
 import { personRow } from "./closing-helpers";
 
@@ -168,23 +169,15 @@ const closeSelect = (page: Page) =>
 const openSelect = (page: Page) =>
   page.getByRole("combobox", { name: "Check-in opens" });
 
-async function optionNames(select: ReturnType<typeof closeSelect>) {
-  const page = select.page();
-  await click(select);
-  const names = await page.getByRole("option").allInnerTexts();
-  await page.keyboard.press("Escape");
-  return names.map((n) => n.trim());
-}
-
 async function pick(select: ReturnType<typeof closeSelect>, start: string) {
-  const page = select.page();
-  await click(select);
+  const list = await openList(select);
   await click(
-    page
+    list
       .getByRole("option")
       .filter({ hasText: new RegExp("^" + start) })
       .first(),
   );
+  await expect(list).toHaveCount(0);
 }
 
 /** A typed time is committed on Enter, and moving the start moves the end, so set the start first. */
@@ -215,11 +208,11 @@ test("Confirm a new event's form starts with check-in opening 30 minutes before 
 
   await expect(openSelect(page)).toContainText("30 minutes before the start");
   await expect(closeSelect(page)).toContainText("Halfway through (4:00 PM)");
-  expect(await optionNames(openSelect(page))).toEqual([
+  expect(await optionTexts(openSelect(page))).toEqual([
     expect.stringMatching(/^30 minutes before the start/),
     expect.stringMatching(/^At the start/),
   ]);
-  const closes = await optionNames(closeSelect(page));
+  const closes = await optionTexts(closeSelect(page));
   for (const name of [
     "At the start",
     "10 minutes after the start",
@@ -241,7 +234,7 @@ test("Confirm a new event's form starts with check-in opening 30 minutes before 
   // A 1-hour event has no "1 hour before the end" and no "30 minutes before the
   // end" (neither is later than halfway, and one isn't inside the event).
   await setTime(page, "End time", "3:00 PM");
-  const short = await optionNames(closeSelect(page));
+  const short = await optionTexts(closeSelect(page));
   expect(short.some((o) => o.startsWith("1 hour before the end"))).toBe(false);
   expect(short.some((o) => o.startsWith("30 minutes before the end"))).toBe(
     false,
@@ -266,12 +259,12 @@ test("Confirm a closing time that would leave check-in open under 30 minutes is 
     "20 minutes after",
   ]) {
     expect(
-      (await optionNames(closeSelect(page))).some((o) => o.startsWith(name)),
+      (await optionTexts(closeSelect(page))).some((o) => o.startsWith(name)),
       name,
     ).toBe(false);
   }
   expect(
-    (await optionNames(closeSelect(page))).some((o) =>
+    (await optionTexts(closeSelect(page))).some((o) =>
       o.startsWith("30 minutes after"),
     ),
   ).toBe(true);
@@ -282,7 +275,7 @@ test("Confirm a closing time that would leave check-in open under 30 minutes is 
   await pick(closeSelect(page), "At the start");
   await expect(closeSelect(page)).toContainText("At the start");
   await pick(openSelect(page), "At the start");
-  const stillThere = (await optionNames(closeSelect(page))).some((o) =>
+  const stillThere = (await optionTexts(closeSelect(page))).some((o) =>
     o.startsWith("At the start"),
   );
   if (stillThere) {
@@ -319,6 +312,76 @@ test("Confirm the organiser sees a QR code that changes within half a minute, a 
     await expect
       .poll(() => currentPath(page), { timeout: 30_000 })
       .not.toBe(first);
+  } finally {
+    await org.context.close();
+  }
+});
+
+test("Confirm on a narrow phone the QR code shrinks to stay square inside its card, and nothing scrolls sideways", async ({
+  browser,
+}, testInfo) => {
+  const ev = await OPEN();
+  const org = await organiserScreen(browser, ev);
+  try {
+    const { page } = org;
+    const code = page.getByRole("img", { name: "QR code" });
+    await expect(code).toBeVisible();
+
+    for (const width of [320, 360, 390]) {
+      await test.step(`${width}px`, async () => {
+        await page.setViewportSize({ width, height: 844 });
+        await expect(async () => {
+          // The card is the nearest bordered box around the code.
+          const m = await code.evaluate((el) => {
+            let card = el.parentElement!;
+            while (parseFloat(getComputedStyle(card).borderTopWidth) === 0)
+              card = card.parentElement!;
+            const style = getComputedStyle(card);
+            const outer = card.getBoundingClientRect();
+            const box = el.getBoundingClientRect();
+            return {
+              width: box.width,
+              height: box.height,
+              left: box.left,
+              right: box.right,
+              insideLeft:
+                outer.left +
+                parseFloat(style.borderLeftWidth) +
+                parseFloat(style.paddingLeft),
+              insideRight:
+                outer.right -
+                parseFloat(style.borderRightWidth) -
+                parseFloat(style.paddingRight),
+              cardLeft: outer.left,
+              cardRight: outer.right,
+              page: document.documentElement.scrollWidth,
+            };
+          });
+          expect(m.page, "nothing scrolls sideways").toBeLessThanOrEqual(width);
+          // As far from the right edge of the screen as from the left.
+          expect(
+            width - m.cardRight,
+            "the card keeps the page's right margin",
+          ).toBeGreaterThanOrEqual(m.cardLeft - 1);
+          expect(
+            Math.abs(m.width - m.height),
+            `the code is square: ${m.width} by ${m.height}`,
+          ).toBeLessThanOrEqual(1);
+          expect(m.left, "inside the card's padding").toBeGreaterThanOrEqual(
+            m.insideLeft - 1,
+          );
+          expect(m.right, "inside the card's padding").toBeLessThanOrEqual(
+            m.insideRight + 1,
+          );
+          // Where there's room it keeps its full size.
+          if (width === 390)
+            expect(Math.abs(m.width - 288), "288px wide").toBeLessThanOrEqual(
+              1,
+            );
+        }).toPass({ timeout: 5_000 });
+        await shot(page, testInfo, `check-in-code-${width}`);
+      });
+    }
   } finally {
     await org.context.close();
   }
@@ -749,6 +812,222 @@ async function onlineScreen(browser: Browser, ev: { id: string }) {
 const shownCode = (page: Page) => MAIN(page).getByText(/^[A-Z0-9]{6}$/);
 const SHARE_LINE = /Share this screen in the call, or read the code out\./;
 
+// ---- full screen ------------------------------------------------------------
+
+/** Opens the code full screen and returns that view; the normal one stays behind it. */
+async function fullScreen(page: Page) {
+  await click(control(page, "Full screen").first());
+  const view = page.getByRole("dialog", { name: "Full screen" });
+  await expect(view.getByRole("img", { name: "QR code" })).toBeVisible();
+  return view;
+}
+
+/** The countdown's track: the wide, thin box just above "New code in Ns". */
+const barWidth = (view: Locator) =>
+  view.getByText(/^New code in \d+s$/).evaluate((text) => {
+    const top = text.getBoundingClientRect().top;
+    const view = text.closest('[role="dialog"]')!;
+    const widths = [...view.querySelectorAll("div")]
+      .map((el) => el.getBoundingClientRect())
+      .filter(
+        (box) =>
+          box.height > 0 &&
+          box.height <= 8 &&
+          box.bottom <= top + 1 &&
+          box.bottom >= top - 24,
+      )
+      .map((box) => box.width);
+    return Math.max(0, ...widths);
+  });
+
+async function expectInWindow(target: Locator, what: string) {
+  const { width, height } = target.page().viewportSize()!;
+  const box = (await target.boundingBox())!;
+  expect(box, `${what} is shown`).not.toBeNull();
+  expect(box.x, `${what}: left edge`).toBeGreaterThanOrEqual(-1);
+  expect(box.y, `${what}: top edge`).toBeGreaterThanOrEqual(-1);
+  expect(box.x + box.width, `${what}: right edge`).toBeLessThanOrEqual(
+    width + 1,
+  );
+  expect(box.y + box.height, `${what}: bottom edge`).toBeLessThanOrEqual(
+    height + 1,
+  );
+}
+
+/** However small the window, a camera needs this much code. */
+const SMALLEST_CODE = 240;
+
+/** The code is square, big enough to scan, and the countdown is as wide. */
+async function expectCodeShape(view: Locator) {
+  const code = view.getByRole("img", { name: "QR code" });
+  const { width, height } = (await code.boundingBox())!;
+  expect(
+    Math.abs(width - height),
+    `the code is square: ${width} by ${height}`,
+  ).toBeLessThanOrEqual(1);
+  expect(width, "the code's size").toBeGreaterThanOrEqual(SMALLEST_CODE - 1);
+  const bar = await barWidth(view);
+  expect(
+    Math.abs(bar - width),
+    `the countdown bar (${bar}px) is as wide as the code (${width}px)`,
+  ).toBeLessThanOrEqual(1);
+}
+
+async function expectCodeFits(view: Locator) {
+  await expectCodeShape(view);
+  await expectInWindow(
+    view.getByRole("img", { name: "QR code" }),
+    "the QR code",
+  );
+  await expectInWindow(view.getByRole("button", { name: "Close" }), "Close");
+}
+
+/**
+ * Scrolls as a person would, so content that only a script could bring into
+ * view doesn't count.
+ */
+async function wheelUntil(
+  page: Page,
+  distance: number,
+  check: () => Promise<void>,
+) {
+  const { width, height } = page.viewportSize()!;
+  await page.mouse.move(width / 2, height / 2);
+  await expect(async () => {
+    await page.mouse.wheel(0, distance);
+    await check();
+  }).toPass({ timeout: 5_000 });
+}
+
+/**
+ * A window too short for the smallest code: the code keeps that size, nothing
+ * is cut off above it, and Close is a scroll away.
+ */
+async function expectSmallestCode(view: Locator) {
+  const page = view.page();
+  const code = view.getByRole("img", { name: "QR code" });
+  await expect(async () => {
+    await expectCodeShape(view);
+    const box = (await code.boundingBox())!;
+    expect(
+      Math.abs(box.width - SMALLEST_CODE),
+      `the code is ${SMALLEST_CODE}px: ${box.width}`,
+    ).toBeLessThanOrEqual(1);
+  }).toPass({ timeout: 5_000 });
+  await wheelUntil(page, -2_000, async () => {
+    const box = (await code.boundingBox())!;
+    expect(box.y, "the code's top can be seen").toBeGreaterThanOrEqual(-1);
+    expect(box.y, "the code's top can be seen").toBeLessThan(
+      page.viewportSize()!.height,
+    );
+  });
+}
+
+const scrollToClose = (view: Locator) =>
+  wheelUntil(view.page(), 2_000, () =>
+    expectInWindow(view.getByRole("button", { name: "Close" }), "Close"),
+  );
+
+test("Confirm full screen at an online event fits everything where there's room, and where there isn't keeps the QR code 240px with the rest a scroll away", async ({
+  browser,
+}, testInfo) => {
+  const ev = await onlineEvent(true);
+  const org = await onlineScreen(browser, ev);
+  try {
+    const { page } = org;
+    const view = await fullScreen(page);
+    const typed = view.getByText(/^[A-Z0-9]{6}$/);
+    const close = view.getByRole("button", { name: "Close" });
+    for (const [width, height] of [
+      [320, 568],
+      [390, 844],
+      [1280, 800],
+    ] as const) {
+      await test.step(`${width}x${height}`, async () => {
+        await page.setViewportSize({ width, height });
+        await expect(async () => {
+          await expectCodeFits(view);
+          await expectInWindow(typed, "the typed code");
+        }).toPass({ timeout: 5_000 });
+        await shot(page, testInfo, `full-screen-${width}x${height}`);
+      });
+    }
+
+    for (const height of [390, 200]) {
+      await test.step(`844x${height}`, async () => {
+        await page.setViewportSize({ width: 844, height });
+        await expectSmallestCode(view);
+        if (height === 200) {
+          // Without this the step would pass with nothing to scroll.
+          const box = (await close.boundingBox())!;
+          expect(
+            box.y + box.height,
+            "Close starts below the window",
+          ).toBeGreaterThan(height);
+        }
+        await scrollToClose(view);
+        await expectInWindow(typed, "the typed code");
+        await shot(page, testInfo, `full-screen-844x${height}`);
+      });
+    }
+
+    await click(close);
+    await expect(view).toHaveCount(0);
+  } finally {
+    await org.context.close();
+  }
+});
+
+test("Confirm full screen at an in-person event keeps the QR code square, at least 240px and as wide as its countdown bar", async ({
+  browser,
+}) => {
+  const ev = await OPEN();
+  const org = await organiserScreen(browser, ev);
+  try {
+    const { page } = org;
+    const view = await fullScreen(page);
+    for (const [width, height] of [
+      [390, 844],
+      [1280, 800],
+    ] as const) {
+      await test.step(`${width}x${height}`, async () => {
+        await page.setViewportSize({ width, height });
+        await expect(() => expectCodeFits(view)).toPass({ timeout: 5_000 });
+      });
+    }
+    await test.step("844x390", async () => {
+      await page.setViewportSize({ width: 844, height: 390 });
+      await expectSmallestCode(view);
+      await scrollToClose(view);
+    });
+  } finally {
+    await org.context.close();
+  }
+});
+
+test("Confirm the server sends an online event's check-in screen already filled in, before any script runs", async ({
+  browser,
+}) => {
+  const ev = await onlineEvent(true);
+  // Without JavaScript the page holds only what the server rendered; the data
+  // sent along for scripts isn't text on the page.
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    await signIn(context, SEEDED.exec);
+    const page = await context.newPage();
+    await page.goto(`/events/${ev.id}/check-in`);
+    // Hidden counts: a streamed part is only moved into place by a script.
+    await expect(
+      page.getByRole("heading", { name: /^Checked in/, includeHidden: true }),
+    ).toHaveCount(1);
+    await expect(page.getByText(/^[A-Z0-9]{6}$/)).toHaveCount(1);
+  } finally {
+    await context.close();
+  }
+});
+
+// ---- the member's side ------------------------------------------------------
+
 async function openSheet(page: Page, eventId: string) {
   await page.goto(`/events/${eventId}`);
   await click(control(page, "Check in").first());
@@ -767,6 +1046,26 @@ test("Confirm at an online event the organiser's screen shows the code to type, 
     await expect(org.page.getByText(SHARE_LINE)).toBeVisible();
     await expect(shownCode(org.page)).toBeVisible();
     await shot(org.page, testInfo, "organiser-typed-code");
+
+    // Loaded from the server, not reached from the event page, the browser has
+    // to take over the server's page without complaint.
+    const problems: string[] = [];
+    org.page.on("pageerror", (error) => problems.push(error.message));
+    org.page.on("console", (message) => {
+      if (
+        message.type() === "error" &&
+        /hydrat|Minified React error #(418|419|422|423|425)/i.test(
+          message.text(),
+        )
+      )
+        problems.push(message.text());
+    });
+    await org.page.goto(`/events/${ev.id}/check-in`);
+    await expect(org.page.getByRole("img", { name: "QR code" })).toBeVisible();
+    // Only the browser knows the address, so this shows it has taken over.
+    const { host } = new URL(org.page.url());
+    await expect(org.page.getByText(`at ${host}/check-in`)).toBeVisible();
+    expect(problems, "errors while the page loaded").toEqual([]);
 
     const sheet = await openSheet(m.page, ev.id);
     await expect(
@@ -849,6 +1148,13 @@ test("Confirm an online event without the typed code shows no code to type, and 
       org.page.getByText(
         "Nobody can scan this over a call. Turn on the typed code in Edit event, or check people in by hand.",
       ),
+    ).toBeVisible();
+    await expect(
+      org.page
+        .getByRole("status")
+        .filter({ hasText: "Nobody can scan this over a call." })
+        .getByRole("link", { name: "Edit event" }),
+      "the way to turn the code on is in the notice itself",
     ).toBeVisible();
     await expect(org.page.getByText(SHARE_LINE)).toHaveCount(0);
     await expect(shownCode(org.page)).toHaveCount(0);

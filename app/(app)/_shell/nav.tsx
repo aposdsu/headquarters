@@ -18,6 +18,7 @@ import {
   Mail,
   Megaphone,
   Network,
+  Newspaper,
   ScrollText,
   Settings,
   Shield,
@@ -47,6 +48,7 @@ export const ICONS: Record<MenuIcon, LucideIcon> = {
   "list-ordered": ListOrdered,
   folder: Folder,
   megaphone: Megaphone,
+  newspaper: Newspaper,
   "shopping-bag": ShoppingBag,
   inbox: Inbox,
   "calendar-clock": CalendarClock,
@@ -97,7 +99,7 @@ export function useCurrentHref(): string | null {
   // it, not of Members.
   const path =
     all.includes("/members/manage") &&
-    /^\/members\/(invitations|import)(\/|$)/.test(pathname)
+    /^\/members\/(invitations|removed|import|update)(\/|$)/.test(pathname)
       ? "/members/manage"
       : pathname;
   const hrefs = all.filter(

@@ -469,14 +469,14 @@ function MemberRows({
                   {m.rank}
                 </td>
                 <td className="px-4 py-2">
-                  <span className="flex items-center gap-2 whitespace-nowrap">
+                  <span className="flex items-center gap-2">
                     <MemberAvatar initials={m.initials} size={24} />
-                    {m.name}
+                    <span className="min-w-0">{m.name}</span>
                     {m.memberId === viewerId && <You />}
                   </span>
                 </td>
                 <td className="px-4 py-2 whitespace-nowrap">{m.pnmClass}</td>
-                <td className="px-4 py-2 text-right">
+                <td className="px-4 py-2 text-right whitespace-nowrap">
                   <Credit none={m.credit === 0}>{figure(m.credit)}</Credit>
                 </td>
               </tr>
@@ -589,10 +589,10 @@ function GroupedRows({
                 <td className="px-4 py-2 text-right tabular-nums">
                   {g.members}
                 </td>
-                <td className="px-4 py-2 text-right tabular-nums">
+                <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums">
                   {figure(g.average)}
                 </td>
-                <td className="px-4 py-2 text-right">
+                <td className="px-4 py-2 text-right whitespace-nowrap">
                   <Credit none={g.total === 0}>{figure(g.total)}</Credit>
                 </td>
               </tr>
@@ -749,6 +749,9 @@ function ClassCombobox({
         <ul
           id="leaderboard-class-options"
           role="listbox"
+          // A list that scrolls is a Tab stop of its own, and this one closes
+          // when its field loses focus, which would leave focus nowhere.
+          tabIndex={-1}
           aria-label="PNM classes"
           className="mt-1 max-h-48 overflow-auto rounded-md border border-border-default bg-canvas p-1"
         >

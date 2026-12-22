@@ -1,56 +1,130 @@
-// Fails when this branch's database migrations (drizzle/) clash with main's:
-// two migration files with one number, a number main already uses for another
-// migration, or a new migration dated before main's newest. Drizzle applies
-// only migrations dated after the last one a database ran, so such a migration
-// would be skipped, or applied out of order, on the development database every
-// preview migrates (scripts/migrate.ts).
+// Fails when this branch's database migrations (drizzle/) can't land beside
+// the ones from other pull requests. The numbered migrations (0000_…) are listed in
+// drizzle/meta/_journal.json, which never changes again; every later one is
+// named after the UTC moment `pnpm db:generate` made it
+// (YYYYMMDDHHMMSS_name.sql), with its snapshot in drizzle/meta. A database
+// applies every migration it has not yet run, whatever its date
+// (scripts/migrations.ts), so migrations merged in any order all apply.
+//
+// It fails a journal that differs from main's, a migration of main's that was
+// edited, renamed or deleted, a .sql file that is neither in the journal nor
+// timestamped, a migration without its snapshot, two migrations made in the
+// same second, and two migrations that didn't know about each other changing
+// the same part of the schema, or one dropping what the other relies on (it
+// names both). CI
+// runs it, the merge queue too, on the merged result, so such a clash never
+// reaches main; so does Vercel's preview build, before it migrates.
 //
 // Usage: node scripts/check-migrations.ts [ref]
-// Reads main's journal at ref (default origin/main) with git. Where git can't
-// (Vercel's build has no other branches), it reads main's from GitHub instead.
-// CI runs it, and so does Vercel's preview build before it migrates.
+// Compares with the commit where the branch left ref (default origin/main), so
+// a branch behind main passes. Where git can't (Vercel's build has no history),
+// it compares only the journal, which it reads from GitHub.
 
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import {
+  readJournal,
+  schemaState,
+  TIMESTAMPED,
+  type JournalEntry,
+} from "./migrations.ts";
 
 const JOURNAL = "drizzle/meta/_journal.json";
+// The last numbered migration. Every one after it is named after its moment.
+const LAST_NUMBERED = "0068_chapter_blog";
 
-export type Entry = { idx: number; tag: string; when: number };
-
-export function migrationClashes(
-  main: Entry[],
-  branch: Entry[],
-  files: string[],
+export function migrationProblems(
+  folder: string,
+  main: JournalEntry[],
 ): string[] {
   const problems: string[] = [];
+  const journal = readJournal(folder);
+  const line = ({ idx, tag, when }: JournalEntry) => `${idx} ${tag} ${when}`;
+  if (
+    main.some((e, i) => !journal[i] || line(e) !== line(journal[i])) ||
+    journal.findIndex((e) => e.tag === LAST_NUMBERED) !== journal.length - 1
+  )
+    problems.push(
+      `${JOURNAL} differs from main's, or doesn't end at ${LAST_NUMBERED}. It never changes: restore it from main, and make new migrations with \`pnpm db:generate\`, not drizzle-kit directly.`,
+    );
 
-  const byNumber = new Map<string, string>();
-  for (const file of files) {
-    const n = /^(\d+)_.*\.sql$/.exec(file)?.[1];
-    if (!n) continue;
-    const other = byNumber.get(n);
-    if (other) problems.push(`${other} and ${file} share the number ${n}.`);
-    else byNumber.set(n, file);
-  }
-
-  // A branch that's behind main has fewer migrations; only the shared ones
-  // must match.
-  const shared = Math.min(main.length, branch.length);
-  for (let i = 0; i < shared; i++) {
-    if (branch[i].tag !== main[i].tag || branch[i].when !== main[i].when) {
+  const listed = new Set(journal.map((e) => `${e.tag}.sql`));
+  const bySecond = new Map<string, string>();
+  for (const file of readdirSync(folder).filter((f) => f.endsWith(".sql"))) {
+    if (listed.has(file)) continue;
+    if (!TIMESTAMPED.test(file)) {
       problems.push(
-        `Migration ${i} is ${branch[i].tag} here but ${main[i].tag} on main.`,
+        `${file} is neither one of the journal's migrations nor named after its moment (YYYYMMDDHHMMSS_name.sql). Delete it and its snapshot, and run \`pnpm db:generate\` again.`,
       );
+      continue;
     }
+    const second = file.slice(0, 14);
+    const other = bySecond.get(second);
+    if (other)
+      problems.push(
+        `${other} and ${file} were made in the same second, so they share a snapshot and an id. Delete this branch's own one and its snapshot, and run \`pnpm db:generate\` again.`,
+      );
+    bySecond.set(second, file);
+    if (!existsSync(join(folder, "meta", `${second}_snapshot.json`)))
+      problems.push(
+        `${file} has no snapshot (meta/${second}_snapshot.json). Delete it and run \`pnpm db:generate\` again.`,
+      );
   }
+  if (problems.length > 0) return problems;
 
-  const newest = Math.max(0, ...main.map((e) => e.when));
-  for (const e of branch.slice(main.length)) {
-    if (e.when <= newest) {
-      problems.push(`${e.tag} is dated before main's newest migration.`);
-    }
+  try {
+    schemaState(folder);
+  } catch (error) {
+    problems.push(
+      `${(error as Error).message} Update the branch from main, delete this branch's own migration and its snapshot, and run \`pnpm db:generate\` again. Copy any SQL written by hand into the new file.`,
+    );
   }
   return problems;
+}
+
+// The commit where this branch left ref. A shallow checkout can't tell, so CI
+// passes a commit the checkout already contains.
+function branchPoint(ref: string): string {
+  try {
+    return execFileSync("git", ["merge-base", ref, "HEAD"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return ref;
+  }
+}
+
+/** A problem for each of main's migrations or snapshots this branch changed. */
+function changedMigrations(base: string): string[] {
+  let changed: string;
+  try {
+    changed = execFileSync(
+      "git",
+      [
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=MD",
+        base,
+        "--",
+        "drizzle/*.sql",
+        "drizzle/meta/*_snapshot.json",
+      ],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    );
+  } catch {
+    if (process.env.VERCEL) return [];
+    throw new Error(`git can't compare drizzle/ with ${base}. Fetch it first.`);
+  }
+  return changed
+    .split("\n")
+    .filter(Boolean)
+    .map(
+      (file) =>
+        `${file} is on main, so a database may have run it, and this branch changes or deletes it. Restore it from main, and put the change in a new migration with \`pnpm db:generate\`.`,
+    );
 }
 
 async function mainJournal(ref: string): Promise<string> {
@@ -73,21 +147,19 @@ async function mainJournal(ref: string): Promise<string> {
 async function main() {
   // Production deploys main itself, which CI and the merge queue checked.
   if (process.env.VERCEL_ENV === "production") return;
-  const entries = (text: string) =>
-    (JSON.parse(text) as { entries: Entry[] }).entries;
-  const problems = migrationClashes(
-    entries(await mainJournal(process.argv[2] ?? "origin/main")),
-    entries(readFileSync(JOURNAL, "utf8")),
-    readdirSync("drizzle"),
-  );
+  const base = branchPoint(process.argv[2] ?? "origin/main");
+  const problems = [
+    ...changedMigrations(base),
+    ...migrationProblems(
+      "drizzle",
+      JSON.parse(await mainJournal(base)).entries,
+    ),
+  ];
   if (problems.length > 0) {
     for (const p of problems) console.error(p);
-    console.error(
-      "This branch's migrations clash with main's. Update the branch from main, delete its own new migration (the .sql file, its snapshot and its journal entry) and run `pnpm db:generate` again.",
-    );
     process.exit(1);
   }
-  console.log("Migrations follow main's.");
+  console.log("Migrations can land beside other pull requests'.");
 }
 
 if (import.meta.main) await main();

@@ -1,6 +1,12 @@
 "use client";
 
-import { Archive, Trash2, UserMinus, type LucideIcon } from "lucide-react";
+import {
+  Archive,
+  Newspaper,
+  Trash2,
+  UserMinus,
+  type LucideIcon,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +17,7 @@ import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import type { RemovalImpact } from "@/server/members/removal";
+import type { BlogImpact } from "@/server/blog/read";
 import { deleteMemberAccount } from "./actions";
 import { LastAdminDialog } from "./remove-member";
 
@@ -22,6 +29,8 @@ import { LastAdminDialog } from "./remove-member";
 export type DeleteOffer = {
   /** What removing them ends, or null when they're already removed. */
   impact: RemovalImpact | null;
+  /** What they wrote on the blog, while it's on. */
+  blog?: BlogImpact;
   /** They're the only one who can change permissions: the refusal opens instead. */
   lastAdmin: boolean;
 };
@@ -155,6 +164,7 @@ export function DeleteDialog({
               title="Name kept"
               detail="On past events, credit and payments"
             />
+            {offer.blog && <BlogChange {...offer.blog} />}
           </ul>
         </section>
         <form
@@ -190,6 +200,28 @@ export function DeleteDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** What stays of their blog, and the drafts that go; nothing when they wrote none. */
+function BlogChange({ drafts, stays }: BlogImpact) {
+  const gone =
+    drafts > 0 &&
+    `${drafts} ${drafts === 1 ? "draft is" : "drafts are"} deleted.`;
+  if (!stays && !gone) return null;
+  return (
+    <Change
+      icon={Newspaper}
+      title={
+        stays
+          ? "Blog posts and comments stay"
+          : // Placeholder copy, not yet worded by the designer.
+            "Blog drafts deleted"
+      }
+      detail={[stays && "Shown as Former member.", gone]
+        .filter(Boolean)
+        .join(" ")}
+    />
   );
 }
 

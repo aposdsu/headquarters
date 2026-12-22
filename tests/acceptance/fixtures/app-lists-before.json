@@ -81,6 +81,12 @@
       "paths": ["/files"]
     },
     {
+      "name": "minutes",
+      "label": "Meeting minutes",
+      "covers": "The Minutes box on an event's page, and linking a Google Doc to it",
+      "paths": []
+    },
+    {
       "name": "notifications",
       "label": "Notifications",
       "covers": "The bell, the Notifications page, and the notifications HQ sends",
@@ -89,7 +95,7 @@
     {
       "name": "push-notifications",
       "label": "Push notifications",
-      "covers": "Turning on push for a phone or computer, and the notifications HQ pushes to it",
+      "covers": "Notifications on a phone or computer, even while HQ is closed",
       "paths": []
     },
     {
@@ -151,7 +157,12 @@
       "name": "form-builder",
       "label": "Form builder",
       "covers": "Tasks done by a form: building its questions, members filling it in, and sending answers",
-      "paths": ["/tasks/*/form", "/tasks/*/answer", "/tasks/*/members/*"]
+      "paths": [
+        "/tasks/*/form",
+        "/tasks/*/answer",
+        "/tasks/*/members/*",
+        "/tasks/*/files/*"
+      ]
     },
     {
       "name": "events",
@@ -263,6 +274,12 @@
       "paths": ["/announcements"]
     },
     {
+      "name": "blog",
+      "label": "Blog",
+      "covers": "The Blog, writing and approving posts, author pages, Chapter settings › Blog, and blog posts in Search",
+      "paths": ["/blog", "/settings/chapter/blog"]
+    },
+    {
       "name": "dues",
       "label": "Dues",
       "covers": "What I owe, and the Money page's dues, fees and recorded payments",
@@ -340,6 +357,12 @@
           "href": "/announcements",
           "icon": "megaphone",
           "feature": "announcements"
+        },
+        {
+          "label": "Blog",
+          "href": "/blog",
+          "icon": "newspaper",
+          "feature": "blog"
         },
         {
           "label": "Store",
@@ -539,6 +562,11 @@
             "icon": "megaphone"
           },
           {
+            "label": "Blog",
+            "href": "/blog",
+            "icon": "newspaper"
+          },
+          {
             "label": "Store",
             "href": "/store",
             "icon": "shopping-bag"
@@ -674,6 +702,11 @@
             "label": "Announcements",
             "href": "/announcements",
             "icon": "megaphone"
+          },
+          {
+            "label": "Blog",
+            "href": "/blog",
+            "icon": "newspaper"
           },
           {
             "label": "Store",
@@ -818,6 +851,11 @@
             "icon": "megaphone"
           },
           {
+            "label": "Blog",
+            "href": "/blog",
+            "icon": "newspaper"
+          },
+          {
             "label": "Store",
             "href": "/store",
             "icon": "shopping-bag"
@@ -868,6 +906,11 @@
             "label": "Announcements",
             "href": "/announcements",
             "icon": "megaphone"
+          },
+          {
+            "label": "Blog",
+            "href": "/blog",
+            "icon": "newspaper"
           }
         ]
       },
@@ -1011,6 +1054,11 @@
             "label": "Announcements",
             "href": "/announcements",
             "icon": "megaphone"
+          },
+          {
+            "label": "Blog",
+            "href": "/blog",
+            "icon": "newspaper"
           },
           {
             "label": "Store",
@@ -1183,6 +1231,15 @@
             "label": "Announcements",
             "href": "/announcements",
             "icon": "megaphone",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Blog",
+            "href": "/blog",
+            "icon": "newspaper",
             "shown": true,
             "first": false,
             "alwaysShown": false,
@@ -1384,6 +1441,15 @@
             "first": false,
             "alwaysShown": false,
             "phoneTab": false
+          },
+          {
+            "label": "Blog",
+            "href": "/blog",
+            "icon": "newspaper",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
           }
         ]
       },
@@ -1550,6 +1616,15 @@
             "label": "Announcements",
             "href": "/announcements",
             "icon": "megaphone",
+            "shown": true,
+            "first": false,
+            "alwaysShown": false,
+            "phoneTab": false
+          },
+          {
+            "label": "Blog",
+            "href": "/blog",
+            "icon": "newspaper",
             "shown": true,
             "first": false,
             "alwaysShown": false,

@@ -1,7 +1,12 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
-import { eventChairs, events, notificationChoices } from "../db/schema.ts";
+import {
+  eventChairs,
+  eventMinutes,
+  events,
+  notificationChoices,
+} from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
 import { can, editsACalendar, type Access } from "../permissions/check.ts";
 import {
@@ -94,25 +99,34 @@ export async function shownKinds(
   db: Database,
   access: Access,
 ): Promise<SettingKind[]> {
-  const [eventsOn, requirementsOn, subscribedOn, duesOn] = await Promise.all([
-    isOn(db, "events", access),
-    isOn(db, "requirements", access),
-    isOn(db, "subscribed-calendars", access),
-    isOn(db, "dues", access),
-  ]);
+  const [eventsOn, minutesOn, requirementsOn, subscribedOn, blogOn, duesOn] =
+    await Promise.all([
+      isOn(db, "events", access),
+      isOn(db, "minutes", access),
+      isOn(db, "requirements", access),
+      isOn(db, "subscribed-calendars", access),
+      isOn(db, "blog", access),
+      isOn(db, "dues", access),
+    ]);
   const featureOn = {
     events: eventsOn,
+    minutes: minutesOn && eventsOn,
     requirements: requirementsOn,
     "subscribed-calendars": subscribedOn,
+    blog: blogOn,
     dues: duesOn,
   };
   const runs = eventsOn ? await organisesOrChairs(db, access) : null;
+  const linkedMinutes =
+    featureOn.minutes && (await hasLinkedMinutes(db, access));
   // Closes wait for approval only while the chapter asks for a second one.
   const approving = (await getChapterSettings(db)).closeNeedsApproval;
   return SETTING_KINDS.filter((k) => {
     if (k.feature && !featureOn[k.feature]) return false;
     if (k.id === "event-to-approve" && !approving) return false;
     if (!k.permission || can(access, k.permission)) return true;
+    // Also whoever hears that minutes they linked stopped opening.
+    if (k.id === "file-broken") return linkedMinutes;
     // Whoever can close an event: also its organiser and chairs, and anyone
     // who can edit a calendar, since they organise its events. An event's
     // organiser approves its close too, but never a chair.
@@ -123,6 +137,19 @@ export async function shownKinds(
     if (k.id === "event-suggested") return editsACalendar(access);
     return k.id === "event-to-approve" && runs === "organiser";
   }).map((k) => k.id);
+}
+
+/** Whether minutes the member linked are on an event now. */
+async function hasLinkedMinutes(
+  db: Database,
+  { memberId }: Access,
+): Promise<boolean> {
+  const [linked] = await db
+    .select({ eventId: eventMinutes.eventId })
+    .from(eventMinutes)
+    .where(eq(eventMinutes.linkedByMemberId, memberId))
+    .limit(1);
+  return linked !== undefined;
 }
 
 /** Whether the member organises an event, else chairs one, else neither. */

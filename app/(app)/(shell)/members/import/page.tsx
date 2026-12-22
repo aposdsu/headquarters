@@ -24,15 +24,17 @@ export default async function ImportPage() {
     );
   }
   const db = getDb();
-  const [types, apoonline] = await Promise.all([
+  const [types, apoonline, chapterSetup] = await Promise.all([
     loadStatuses(db),
     isOn(db, "apoonline-import", access),
+    isOn(db, "chapter-setup", access),
   ]);
   return (
     <ImportFlow
       accountTypeId={types[0]?.id ?? null}
       accountTypes={types.map((t) => ({ id: t.id, name: t.name }))}
       apoonline={apoonline}
+      canChangeZone={chapterSetup && can(access, "change-chapter-settings")}
     />
   );
 }

@@ -8,7 +8,8 @@ import {
 } from "../../server/actions/store.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { THIS_TERM, makeMember, makeTreasurer, tag } from "./dues-helpers";
-import { click, needsDatabase, openMenu, shot } from "./shell-helpers";
+import { overflowOfBoxes, sidewaysScroll } from "./layout-helpers";
+import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
 
 // The chapter store, in the browser at phone and desktop width. What each
 // action does is in store.test.ts.
@@ -290,4 +291,120 @@ test("Confirm someone with Manage dues and fees but not Manage the store has no 
   await page.goto("/store");
   await expect(page.getByRole("tab", { name: /^Orders/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "New item" })).toHaveCount(0);
+});
+
+test("Confirm a tablet's unpaid orders fit their box, with each row's More button inside it", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const t = tag();
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
+  // The tag is its own word, so it never widens the name's longest one.
+  const last = `Vanderbilt-Featherstonehaugh ${t}`;
+  const member = await makeMember({
+    firstName: "Anastasia-Gabrielle",
+    lastName: last,
+    signIn: true,
+  });
+  const item = await createStoreItem(
+    getDb(),
+    { memberId: treasurer.id },
+    {
+      name: `Embroidered Quarter-Zip Pullover Sweatshirt ${t}`,
+      sizes: [{ size: "XL", price: "1250.00" }],
+    },
+  );
+  if (!item.ok) throw new Error(`createStoreItem: ${JSON.stringify(item)}`);
+  const placed = await placeOrder(
+    getDb(),
+    { memberId: member.id },
+    { itemId: item.data.id, size: "XL", quantity: 1 },
+  );
+  if (!placed.ok) throw new Error(JSON.stringify(placed));
+
+  await signIn(context, treasurer.email);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/store");
+  await click(page.getByRole("tab", { name: /^Orders/ }));
+  await show(page, "not-paid");
+  const own = page.getByRole("row").filter({ hasText: last });
+  await expect(own).toContainText("$1,250.00");
+
+  const table = page.getByRole("main").getByRole("table");
+  expect
+    .soft(await overflowOfBoxes(table), "the table is wider than its box")
+    .toBeLessThanOrEqual(0);
+  const more = own.getByRole("button", { name: /^More for order \d+$/ });
+  const button = (await more.boundingBox())!;
+  // The box's inner right edge, which is what cuts the table off.
+  const edge = await table.evaluate((el) => {
+    const box = el.parentElement!;
+    return box.getBoundingClientRect().left + box.clientLeft + box.clientWidth;
+  });
+  expect
+    .soft(button.x + button.width, "the More button ends inside the box")
+    .toBeLessThanOrEqual(edge);
+  await shot(page, testInfo, "tablet-unpaid-orders");
+});
+
+test("Confirm a phone's orders table scrolls inside its box, never the whole page", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const t = tag();
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
+  const member = await makeMember({
+    firstName: "Anastasia-Gabrielle",
+    lastName: `Featherstonehaughvanderbiltworthington ${t}`,
+    signIn: true,
+  });
+  const itemId = await seedItem(treasurer.id, `Quarter-Zip Sweatshirt ${t}`);
+  const placed = await placeOrder(
+    getDb(),
+    { memberId: member.id },
+    { itemId, size: "XL", quantity: 1 },
+  );
+  if (!placed.ok) throw new Error(JSON.stringify(placed));
+
+  await signIn(context, treasurer.email);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/store");
+  await click(page.getByRole("tab", { name: /^Orders/ }));
+  await expect(page.getByRole("row").filter({ hasText: t })).toBeVisible();
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+  await shot(page, testInfo, "phone-orders-table");
+});
+
+test("Confirm an item with an order says it can't be deleted on its edit page, and one with no orders offers Delete item", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
+  const member = await makeMember({ lastName: `Buyer${t}`, signIn: true });
+  const ordered = await seedItem(treasurer.id, `Ordered hoodie ${t}`);
+  const untouched = await seedItem(treasurer.id, `Untouched hoodie ${t}`);
+  const placed = await placeOrder(
+    getDb(),
+    { memberId: member.id },
+    { itemId: ordered, size: "M", quantity: 1 },
+  );
+  if (!placed.ok) throw new Error(`placeOrder: ${JSON.stringify(placed)}`);
+
+  await signIn(context, treasurer.email);
+  const note = page.getByText(
+    "This item has orders, so it can be hidden but not deleted.",
+  );
+  const remove = page.getByRole("button", { name: "Delete item…" });
+
+  await page.goto(`/store/${ordered}/edit`);
+  await expect(note).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  await shot(page, testInfo, "store-item-with-orders");
+
+  await page.goto(`/store/${untouched}/edit`);
+  await expect(remove).toBeVisible();
+  await expect(note).toHaveCount(0);
 });

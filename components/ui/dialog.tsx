@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { useReturnFocus } from "./return-focus";
 
 // shadcn/ui's Dialog: a sheet from
 // the bottom on phones (12px top corners, a grab handle, at most 90% tall),
@@ -19,15 +20,20 @@ export function DialogContent({
   children,
   className,
   hideX = false,
+  bodyClassName,
+  onCloseAutoFocus: own,
   ...props
 }: Omit<ComponentProps<typeof DialogPrimitive.Content>, "title"> & {
   title: string;
   /** Leaves out the corner X, for a dialog whose one button is "Close". */
   hideX?: boolean;
+  /** For a body that ends in its own pinned buttons, say. */
+  bodyClassName?: string;
   description?: ReactNode;
   /** The buttons; null for a sheet the x closes. */
   footer: ReactNode;
 }) {
+  const { noteOpener, onCloseAutoFocus } = useReturnFocus(own);
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-backdrop data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none" />
@@ -38,8 +44,10 @@ export function DialogContent({
           "md:inset-x-auto md:top-1/2 md:bottom-auto md:left-[calc(50%+48px)] md:w-[min(480px,calc(100vw-96px-48px))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg md:data-[state=closed]:slide-out-to-bottom-2 md:data-[state=open]:slide-in-from-bottom-2 lg:left-1/2 lg:w-[480px] lg:text-sm lg:leading-5",
           className,
         )}
+        onCloseAutoFocus={onCloseAutoFocus}
         {...props}
       >
+        {noteOpener}
         <div
           aria-hidden
           className="mx-auto mt-2 h-1 w-8 shrink-0 rounded-full bg-border-default md:hidden"
@@ -65,7 +73,12 @@ export function DialogContent({
           )}
         </div>
         {children && (
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          <div
+            className={cn(
+              "min-h-0 flex-1 overflow-y-auto px-4 pb-4",
+              bodyClassName,
+            )}
+          >
             {children}
           </div>
         )}

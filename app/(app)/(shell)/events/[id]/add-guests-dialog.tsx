@@ -4,7 +4,7 @@ import { CircleAlert, Mail, X } from "lucide-react";
 import Link from "next/link";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { useKeptRows } from "@/components/signed-out/use-kept-rows";
+import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -13,6 +13,7 @@ import { Flash } from "@/components/ui/flash";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
 import { guestInitials, isEmailAddress, splitAddresses } from "@/lib/guests";
+import { isSignedOut } from "@/lib/signed-out";
 import { cn, within15s } from "@/lib/utils";
 import { addGuestToEvent } from "./guest-actions";
 
@@ -35,27 +36,31 @@ const FULL = "The event is full. Raise the attendance limit to add guests.";
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
-/** Around the list of guests to add, so it comes back after signing in again. */
+type Listed = { side: Side; text: string; chosen: Chosen[] };
+
+/**
+ * Lets the list come back after signing in again. It's inside the dialog
+ * because the dialog's content isn't on the page yet when the dialog itself
+ * first renders. Each guest keeps their id, so adding them again can't add one
+ * twice.
+ */
 function KeptGuests({
-  rows,
+  listed,
   onRestore,
   children,
 }: {
-  rows: Chosen[];
-  onRestore: (rows: Chosen[]) => void;
+  listed: Listed;
+  onRestore: (listed: Listed) => void;
   children: ReactNode;
 }) {
-  const box = useRef<HTMLDivElement>(null);
-  // Each keeps its key, which HQ knows a guest already added by.
-  useKeptRows(box, {
-    label: "Guests to add",
-    rows,
-    saved: [],
-    nameOf: (guest) => guest.value,
-    onRestore,
+  const root = useRef<HTMLDivElement>(null);
+  useKeptControl(root, {
+    label: "Guests",
+    get: () => listed,
+    set: (kept) => onRestore(kept as Listed),
   });
   return (
-    <div ref={box} hidden={rows.length === 0}>
+    <div ref={root} className="flex flex-col gap-4">
       {children}
     </div>
   );
@@ -132,6 +137,7 @@ export function AddGuestsDialog({
     setFailure(null);
     const added = new Set<string>();
     let problem: string | null = null;
+    let signedOut = false;
     // One at a time, so a refusal part-way leaves the rest on the list.
     for (const row of chosen) {
       try {
@@ -147,6 +153,9 @@ export function AddGuestsDialog({
           added.add(row.key);
           continue;
         }
+        // "You're signed out" opens over the dialog and says what happened.
+        signedOut = isSignedOut(result);
+        if (signedOut) break;
         problem =
           result.error === "invalid-input"
             ? (Object.values(result.fieldErrors).flat()[0] ?? FAILED)
@@ -157,7 +166,7 @@ export function AddGuestsDialog({
       break;
     }
     setAdding(false);
-    if (problem) {
+    if (problem || signedOut) {
       setChosen((rows) => rows.filter((r) => !added.has(r.key)));
       setFailure(problem);
       return;
@@ -191,7 +200,14 @@ export function AddGuestsDialog({
           </>
         }
       >
-        <div className="flex flex-col gap-4">
+        <KeptGuests
+          listed={{ side, text, chosen }}
+          onRestore={(kept) => {
+            setSide(kept.side);
+            setText(kept.text);
+            setChosen(kept.chosen);
+          }}
+        >
           {full && (
             <Flash
               variant="attention"
@@ -269,59 +285,53 @@ export function AddGuestsDialog({
               </div>
             )}
           </Field>
-          <KeptGuests rows={chosen} onRestore={setChosen}>
-            {chosen.length > 0 && (
-              <ul
-                aria-label="Guests to add"
-                className="overflow-hidden rounded-md border border-border-default"
-              >
-                {chosen.map((row) => (
-                  <li
-                    key={row.key}
-                    className="flex min-h-14 items-center gap-3 border-t border-border-muted px-3 first:border-0 lg:min-h-11"
-                  >
-                    {row.problem ? (
-                      <SquareAvatar
-                        icon={CircleAlert}
-                        size={32}
-                        className="bg-danger-muted text-danger-fg"
-                      />
-                    ) : row.kind === "email" ? (
-                      <SquareAvatar icon={Mail} size={32} />
-                    ) : (
-                      <MemberAvatar
-                        initials={guestInitials(row.value)}
-                        size={32}
-                      />
+          {chosen.length > 0 && (
+            <ul
+              aria-label="Guests to add"
+              className="overflow-hidden rounded-md border border-border-default"
+            >
+              {chosen.map((row) => (
+                <li
+                  key={row.key}
+                  className="flex min-h-14 items-center gap-3 border-t border-border-muted px-3 first:border-0 lg:min-h-11"
+                >
+                  {row.problem ? (
+                    <SquareAvatar
+                      icon={CircleAlert}
+                      size={32}
+                      className="bg-danger-muted text-danger-fg"
+                    />
+                  ) : row.kind === "email" ? (
+                    <SquareAvatar icon={Mail} size={32} />
+                  ) : (
+                    <MemberAvatar
+                      initials={guestInitials(row.value)}
+                      size={32}
+                    />
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{row.value}</span>
+                    {row.problem && (
+                      <span className={cn("block text-danger-fg", TYPE.small)}>
+                        {row.problem}
+                      </span>
                     )}
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate">{row.value}</span>
-                      {row.problem && (
-                        <span
-                          className={cn("block text-danger-fg", TYPE.small)}
-                        >
-                          {row.problem}
-                        </span>
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${row.value}`}
-                      disabled={adding}
-                      onClick={() =>
-                        setChosen((rows) =>
-                          rows.filter((r) => r.key !== row.key),
-                        )
-                      }
-                      className="flex size-10 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover lg:size-8"
-                    >
-                      <X aria-hidden className="size-4" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </KeptGuests>
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${row.value}`}
+                    disabled={adding}
+                    onClick={() =>
+                      setChosen((rows) => rows.filter((r) => r.key !== row.key))
+                    }
+                    className="flex size-10 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover lg:size-8"
+                  >
+                    <X aria-hidden className="size-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {spotsLeft !== null &&
             !full &&
             (over ? (
@@ -333,7 +343,7 @@ export function AddGuestsDialog({
                 {plural(spotsLeft, "spot", "spots")} left.
               </p>
             ))}
-        </div>
+        </KeptGuests>
       </DialogContent>
     </Dialog>
   );

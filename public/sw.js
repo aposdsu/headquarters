@@ -10,6 +10,12 @@ const CACHE = `offline-${new URL(location.href).searchParams.get("v")}`;
 const OFFLINE = "/offline";
 
 self.addEventListener("install", (event) => {
+  // Saves skip this worker where the browser allows it: one sent as its page
+  // closes is lost when it has to pass through here first.
+  event.addRoutes?.({
+    condition: { requestMethod: "POST", requestMode: "cors" },
+    source: "network",
+  });
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE);

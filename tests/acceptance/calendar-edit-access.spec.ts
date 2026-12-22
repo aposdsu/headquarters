@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 import { THIS_TERM, makeMember } from "./roster-helpers";
 
 // Who can edit a calendar, screens. The rules (who may create, change, cancel
@@ -83,6 +83,47 @@ test("Confirm an editor of a calendar adds a position through Who can edit, and 
   const saved = await $client.query(
     "select 1 from calendar_editors e join positions p on p.id = e.position_id where e.calendar_id = $1 and p.name = $2",
     [calendar, positionName],
+  );
+  expect(saved.rows).toHaveLength(1);
+});
+
+test("Confirm adding one member through Who can edit saves them, closes the dialog and lists them, also after a reload", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = randomUUID().slice(0, 8);
+  const { $client } = getDb();
+  const calendar = (
+    await $client.query(
+      "insert into calendars (name, color) values ($1, 'blue') returning id",
+      [`Member edit ${t}`],
+    )
+  ).rows[0].id as string;
+  // The picker lists only members who have an account.
+  const member = await makeMember({ lastName: `Added${t}`, signIn: true });
+  const name = `Pat Added${t}`;
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/settings/chapter/calendars/${calendar}`);
+  const editors = page.getByRole("region", { name: "Who can edit" });
+  const listed = editors.getByRole("button", { name: `Remove ${name}` });
+
+  await click(
+    editors.getByRole("button", { name: "Add editors", exact: true }),
+  );
+  const dialog = page.getByRole("dialog", { name: "Add editors" });
+  await dialog.getByRole("combobox").fill(name);
+  await click(dialog.getByRole("option", { name: new RegExp(name) }));
+  await click(dialog.getByRole("button", { name: "Add 1 editor" }));
+
+  await expect(dialog).toBeHidden();
+  await expect(listed).toBeVisible();
+  await page.reload();
+  await expect(listed).toBeVisible();
+  await shot(page, testInfo, "member-added-as-editor");
+  const saved = await $client.query(
+    "select 1 from calendar_editors where calendar_id = $1 and member_id = $2",
+    [calendar, member.id],
   );
   expect(saved.rows).toHaveLength(1);
 });

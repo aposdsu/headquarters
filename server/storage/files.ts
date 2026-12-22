@@ -21,6 +21,11 @@ export const STORED_FILE_KINDS = [
   "store-photo",
   "logo",
   "file-thumbnail",
+  // A blog post's cover, sharing image or an image in it, as uploaded.
+  "blog-image",
+  // The blog's files anyone can open: copies of public posts' images, the RSS
+  // feed and the list of public posts. Only HQ makes them.
+  "blog-public",
 ] as const;
 
 export type StoredFileKind = (typeof STORED_FILE_KINDS)[number];

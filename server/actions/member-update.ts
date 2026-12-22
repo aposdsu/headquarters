@@ -5,6 +5,8 @@ import type { Database } from "../db/index.ts";
 import { invitations, members, profileAnswers } from "../db/schema.ts";
 import { startEmailChange } from "../email-change.ts";
 import {
+  heldUntil,
+  importSendTime,
   INVITE_BATCH_KIND,
   INVITE_BATCH_SIZE,
   newLink,
@@ -55,7 +57,7 @@ export const previewMemberUpdate = defineRead({
   feature: "invitations",
   run: async ({ db, actor, input }) => {
     const { writes: _, ...shown } = await plan(db, actor.memberId, input);
-    return shown;
+    return { ...shown, invitationsFrom: await heldUntil(db) };
   },
 });
 
@@ -66,10 +68,11 @@ async function invite(
   updateId: string,
   writes: Write[],
 ) {
+  const { sentAt } = await importSendTime(tx);
   const toEmail: { invitationId: string; sendId: string; token: string }[] = [];
   for (const w of writes) {
     if (!w.invite) continue;
-    const { token, columns } = newLink(actorId);
+    const { token, columns } = newLink(actorId, sentAt);
     let { invitationId } = w.invite;
     if (invitationId) {
       await tx
@@ -163,7 +166,8 @@ export const updateMembers = defineAction({
     }
     await followAccountTypes(tx, moved);
     const sent = await invite(tx, actor.memberId, input.id, writes);
-    return { updated: writes.length, invitations: sent, links };
+    const { invitationsOn } = await importSendTime(tx);
+    return { updated: writes.length, invitations: sent, links, invitationsOn };
   },
   audit: (input, result) =>
     result.updated === 0

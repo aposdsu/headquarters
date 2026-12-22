@@ -13,11 +13,22 @@ import {
   Underline,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 import { toast } from "sonner";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { Button } from "@/components/ui/button";
-import { fieldClass } from "@/components/ui/field";
+import { Field, fieldClass } from "@/components/ui/field";
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+} from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
   htmlWithoutCards,
@@ -26,7 +37,7 @@ import {
 } from "@/components/rich-text-link-cards";
 import { RICH_TEXT } from "@/components/rich-text-style";
 import { TYPE } from "@/components/ui/type";
-import { sanitizeRichText } from "@/lib/rich-text";
+import { CAPTION_MAX, sanitizeRichText } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 
 // Rich-text editor: a toolbar over a text area the browser edits itself
@@ -80,6 +91,7 @@ export function RichTextEditor({
   onChange,
   placeholder,
   uploadImage,
+  describeImages = false,
   readPreview,
   insert,
   tall = false,
@@ -104,13 +116,20 @@ export function RichTextEditor({
   onChange: (html: string) => void;
   placeholder?: string;
   uploadImage: UploadImage;
+  /**
+   * After an image is chosen, asks for its description (required, its alt
+   * text) and a caption (optional, shown under it).
+   */
+  describeImages?: boolean;
   /** Reads a pasted link's preview; without it, pasted links get no card. */
   readPreview?: ReadPreview;
 }) {
   const area = useRef<HTMLDivElement>(null);
   const saved = useRef<Range | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const imageButton = useRef<HTMLButtonElement>(null);
   const [linking, setLinking] = useState(false);
+  const [describing, setDescribing] = useState<File | null>(null);
   const [address, setAddress] = useState("");
   const [empty, setEmpty] = useState(!initialHtml);
 
@@ -164,12 +183,26 @@ export function RichTextEditor({
     changed();
   };
 
-  const openLink = () => {
+  // A field that opens takes the focus, so the cursor's place is kept.
+  const keepPlace = () => {
     inArea();
     const selection = window.getSelection();
     saved.current = selection?.rangeCount
       ? selection.getRangeAt(0).cloneRange()
       : null;
+  };
+  const backToPlace = () => {
+    area.current?.focus();
+    const selection = window.getSelection();
+    if (saved.current) {
+      selection?.removeAllRanges();
+      selection?.addRange(saved.current);
+    }
+    return selection;
+  };
+
+  const openLink = () => {
+    keepPlace();
     setAddress("");
     setLinking(true);
   };
@@ -177,12 +210,7 @@ export function RichTextEditor({
     const typed = address.trim();
     if (!typed) return;
     const href = /^(https?:|mailto:)/i.test(typed) ? typed : `https://${typed}`;
-    area.current?.focus();
-    const selection = window.getSelection();
-    if (saved.current) {
-      selection?.removeAllRanges();
-      selection?.addRange(saved.current);
-    }
+    const selection = backToPlace();
     if (selection?.isCollapsed && selection.rangeCount) {
       // With nothing selected, the address itself becomes the link's words:
       // type it as text, then select what was typed.
@@ -198,17 +226,29 @@ export function RichTextEditor({
     changed();
   };
 
-  const addImage = async (file: File) => {
+  /** Whether it went in. */
+  const addImage = async (file: File, words?: ImageWords) => {
     const result = await uploadImage(file);
     if (!result.ok) {
       toast.error(result.reason);
-      return;
+      return false;
     }
+    if (words) backToPlace();
     const preview = URL.createObjectURL(file);
     exec(
       "insertHTML",
       `<img data-file-id="${result.fileId}" src="${preview}" alt="">`,
     );
+    // The typed words are set on the image itself, so they're never read as HTML.
+    const image = area.current?.querySelector<HTMLImageElement>(
+      `img[data-file-id="${result.fileId}"]`,
+    );
+    if (image && words) {
+      image.alt = words.description;
+      if (words.caption) image.dataset.caption = words.caption;
+      changed();
+    }
+    return true;
   };
 
   const run = (command: CommandName) => {
@@ -291,6 +331,7 @@ export function RichTextEditor({
                       // Keeps the text area's selection.
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => run(c.label)}
+                      ref={c.label === "Image" ? imageButton : undefined}
                     >
                       <c.icon aria-hidden />
                     </Button>
@@ -366,7 +407,13 @@ export function RichTextEditor({
               changed();
             }}
             onMouseDown={links.interrupted}
-            onKeyUp={links.keyUp}
+            onKeyUp={(e) => {
+              links.keyUp(e);
+              // The browser scrolls only the cursor's line into view, so the
+              // rest of the box could stay behind the bars at the bottom.
+              if (e.key === "Tab")
+                e.currentTarget.scrollIntoView({ block: "nearest" });
+            }}
             onKeyDown={(e) => {
               if (links.keyDown(e)) return;
               if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -399,9 +446,21 @@ export function RichTextEditor({
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
-            if (file) void addImage(file);
+            if (!file) return;
+            if (!describeImages) return void addImage(file);
+            keepPlace();
+            setDescribing(file);
           }}
         />
+        {describing && (
+          <ImageWordsPopover
+            button={imageButton}
+            onAdd={async (words) => {
+              if (await addImage(describing, words)) setDescribing(null);
+            }}
+            onClose={() => setDescribing(null)}
+          />
+        )}
       </div>
       {links.portals}
       {links.overLimit && (
@@ -410,5 +469,90 @@ export function RichTextEditor({
         </p>
       )}
     </>
+  );
+}
+
+type ImageWords = { description: string; caption: string };
+
+/** Asks for a chosen image's description and caption, under the Image button. */
+function ImageWordsPopover({
+  button,
+  onAdd,
+  onClose,
+}: {
+  button: RefObject<HTMLButtonElement | null>;
+  onAdd: (words: ImageWords) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [description, setDescription] = useState("");
+  const [caption, setCaption] = useState("");
+  const [error, setError] = useState<string>();
+  const [adding, setAdding] = useState(false);
+  const add = async () => {
+    if (!description.trim()) {
+      // Placeholder copy, not yet worded by the designer.
+      setError("Describe the image for members who use a screen reader.");
+      return;
+    }
+    setAdding(true);
+    await onAdd({ description: description.trim(), caption: caption.trim() });
+    setAdding(false);
+  };
+  // Enter adds the image. The editor sits in a form, so there's no form here.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    if (!adding) void add();
+  };
+  return (
+    <Popover open onOpenChange={(open) => !open && !adding && onClose()}>
+      <PopoverAnchor virtualRef={button as RefObject<HTMLButtonElement>} />
+      <PopoverContent
+        align="start"
+        className="flex w-[360px] max-w-[calc(100vw-32px)] flex-col gap-4"
+      >
+        <Field
+          id="image-description"
+          label="Image description"
+          hint="For members who use a screen reader."
+          error={error}
+        >
+          {(props) => (
+            <input
+              {...props}
+              value={description}
+              maxLength={200}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                setError(undefined);
+              }}
+              onKeyDown={onKeyDown}
+              className={fieldClass(error)}
+            />
+          )}
+        </Field>
+        <Field id="image-caption" label="Caption" optional>
+          {(props) => (
+            <input
+              {...props}
+              value={caption}
+              maxLength={CAPTION_MAX}
+              onChange={(e) => setCaption(e.target.value)}
+              onKeyDown={onKeyDown}
+              className={fieldClass()}
+            />
+          )}
+        </Field>
+        {/* Placeholder copy, not yet worded by the designer. */}
+        <Button
+          variant="primary"
+          busy={adding}
+          onClick={() => void add()}
+          className="self-start"
+        >
+          Add image
+        </Button>
+      </PopoverContent>
+    </Popover>
   );
 }
