@@ -337,6 +337,24 @@
     monospace;
 }
 
+/* The app bar covers the top of the window while it's sticky: on phones and
+   tablets, unless the window is short. A control scrolled into view, by the
+   keyboard or by a link, stops below it. */
+:root {
+  --app-bar: 0px;
+  scroll-padding-top: var(--app-bar);
+}
+@media (max-width: 1023px) and (min-height: 500px) {
+  :root:has([data-app-bar]) {
+    --app-bar: 3.5rem;
+  }
+}
+/* The bar's own controls are always in view, inside that room: without this,
+   reaching one by keyboard scrolls the page to its top. */
+[data-app-bar] * {
+  scroll-margin-top: calc(-1 * var(--app-bar));
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
@@ -459,7 +477,7 @@ body {
    link stops clear of the app bar, and on phones "On this page" is a box of
    44px link rows, so neighbouring links never overlap under a finger. */
 .help-text h2 {
-  scroll-margin-top: 72px;
+  scroll-margin-top: calc(72px - var(--app-bar));
 }
 @media (max-width: 767px) {
   .help-text > ul:first-of-type {

@@ -366,7 +366,13 @@ export function RichTextEditor({
               changed();
             }}
             onMouseDown={links.interrupted}
-            onKeyUp={links.keyUp}
+            onKeyUp={(e) => {
+              links.keyUp(e);
+              // The browser scrolls only the cursor's line into view, so the
+              // rest of the box could stay behind the bars at the bottom.
+              if (e.key === "Tab")
+                e.currentTarget.scrollIntoView({ block: "nearest" });
+            }}
             onKeyDown={(e) => {
               if (links.keyDown(e)) return;
               if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
