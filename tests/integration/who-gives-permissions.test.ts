@@ -281,7 +281,7 @@ const ways: [string, (a: Actor) => Promise<ActionResult<unknown>>][] = [
       importPeople(t.db, a, {
         id: randomUUID(),
         accountTypeId: w.steward,
-        rows: [{ name: "New Person", email: "" }],
+        rows: [{ id: randomUUID(), name: "New Person", email: "" }],
       }),
   ],
   [
