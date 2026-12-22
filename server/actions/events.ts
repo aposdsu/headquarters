@@ -81,6 +81,7 @@ import {
   hasRoomToVolunteer,
   isFull,
   NOT_ON_CALENDAR,
+  notSuggested,
   signUpWindow,
   suggestionColumns,
   suggestionOf,
@@ -115,7 +116,7 @@ import {
   type Actor,
 } from "./define.ts";
 import { withCheckedLinks } from "./event-files.ts";
-import { lockSeries } from "./event-suggestions.ts";
+import { lockSeries, withCalendars } from "./event-suggestions.ts";
 import { takeOffSignUpList } from "./waitlist.ts";
 
 // The waiting list and changing the sign-up list have their own file; they
@@ -875,7 +876,9 @@ type ApplyTo = z.output<typeof applyTo>;
 /**
  * The other dates of the event's series that a change reaches, locked. Each
  * must be one the actor may edit, or the whole change is refused. An event
- * that doesn't repeat, or a change to "this" date, reaches no others.
+ * that doesn't repeat, or a change to "this" date, reaches no others. A
+ * change to a suggested date reaches only those still suggested, and one to a
+ * date on the calendar only those on it.
  */
 async function otherDates(
   tx: Database,
@@ -898,6 +901,7 @@ async function otherDates(
       and(
         eq(events.seriesId, event.seriesId),
         ne(events.id, event.id),
+        event.suggestion ? isNotNull(events.suggestionState) : notSuggested,
         scope === "following" ? gte(events.startsAt, event.starts) : undefined,
       ),
     )
@@ -1224,8 +1228,9 @@ export const updateEvent = withCheckedLinks(
         ]);
       }
       await attachEventFiles(tx, actor, input.id, input.files, null);
+      let submittedAgain: { id: string; startsAt: Date }[] = [];
       if (resubmits) {
-        await tx
+        submittedAgain = await tx
           .update(events)
           .set({
             suggestionState: "waiting",
@@ -1240,7 +1245,8 @@ export const updateEvent = withCheckedLinks(
                 : eq(events.id, event.id),
               eq(events.suggestionState, "declined"),
             ),
-          );
+          )
+          .returning({ id: events.id, startsAt: events.startsAt });
       }
       const saved = {
         id: input.id,
@@ -1252,12 +1258,25 @@ export const updateEvent = withCheckedLinks(
         // Moved to another calendar, it waits for that one's editors.
         const moved = movesTo !== event.calendarId;
         if (theirs && (resubmits || moved)) {
+          const startsAt = submitted.startsAt;
           await tellEditors(
             tx,
-            { ...saved, startsAt: submitted.startsAt },
+            { ...saved, startsAt },
             movesTo,
             actor.memberId,
           );
+          // A date moved on its own is on another calendar than the rest.
+          const told = new Set([movesTo]);
+          for (const date of await withCalendars(tx, submittedAgain)) {
+            if (told.has(date.calendarId)) continue;
+            told.add(date.calendarId);
+            await tellEditors(
+              tx,
+              { ...date, title: input.title },
+              date.calendarId,
+              actor.memberId,
+            );
+          }
         }
         // Nothing else hears of it until it's approved.
         return saved;

@@ -259,3 +259,67 @@ it("refuses to cancel a suggestion or put people on its list", async () => {
   ).toBe(false);
   expect(await w.db.select().from(s.eventSignUps)).toEqual([]);
 });
+
+it("leaves a date on a calendar the officer can't edit waiting for its own editors", async () => {
+  const w = await world();
+  const { id: social } = ok(
+    await createRequirement(w.db, w.setter, { name: "Social", kind: "hours" }),
+  );
+  const id = await w.suggestWeekly();
+  // Whoever creates a requirement edits its calendar, and the one member set
+  // both up, so they're taken off the first.
+  const [service] = await w.db
+    .select({ id: s.calendars.id })
+    .from(s.calendars)
+    .where(eq(s.calendars.name, "Service"));
+  await w.db
+    .delete(s.calendarEditors)
+    .where(eq(s.calendarEditors.calendarId, service!.id));
+  ok(
+    await updateEvent(w.db, w.suggester, {
+      ...w.input,
+      attendCredit: [{ requirementId: social, credit: "2h" }],
+      id,
+    }),
+  );
+  ok(await approveSuggestion(w.db, w.setter, { eventId: id }));
+  expect((await w.dates(id)).map((d) => d.state)).toEqual([
+    null,
+    "waiting",
+    "waiting",
+  ]);
+});
+
+it("changes only the dates still suggested from a suggested one, and only those on the calendar from one on it", async () => {
+  const w = await world();
+  const id = await w.suggestWeekly();
+  pinClock(new Date("2027-03-05T20:00:00Z"));
+  const [passed, next] = await w.dates(id);
+  ok(await approveSuggestion(w.db, w.officer, { eventId: next!.id }));
+  const titles = async () =>
+    Promise.all(
+      (await w.dates(id)).map(async (d) => (await getEvent(w.db, d.id))!.title),
+    );
+
+  ok(
+    await updateEvent(w.db, w.officer, {
+      ...w.input,
+      id: passed!.id,
+      title: "Old one",
+      applyTo: "all",
+    }),
+  );
+  expect(await titles()).toEqual(["Old one", "Movie night", "Movie night"]);
+
+  ok(
+    await updateEvent(w.db, w.officer, {
+      ...w.input,
+      starts: "2027-03-09T19:00",
+      ends: "2027-03-09T21:00",
+      id: next!.id,
+      title: "Live ones",
+      applyTo: "all",
+    }),
+  );
+  expect(await titles()).toEqual(["Old one", "Live ones", "Live ones"]);
+});

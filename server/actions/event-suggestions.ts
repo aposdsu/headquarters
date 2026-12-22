@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { scheduleAttendanceNotices } from "../attendance-notices.ts";
-import { queueEventSync } from "../calendars.ts";
+import { eventsWithCalendar, queueEventSync } from "../calendars.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { events, eventSeries } from "../db/schema.ts";
@@ -43,6 +43,28 @@ export async function lockSeries(tx: Database, eventId: string) {
     .for("update");
 }
 
+/** Each date with the calendar it's on. */
+export async function withCalendars<T extends { id: string }>(
+  tx: Database,
+  dates: T[],
+): Promise<(T & { calendarId: string | null })[]> {
+  if (!dates.length) return [];
+  const calendarOf = new Map(
+    (
+      await eventsWithCalendar(tx).where(
+        inArray(
+          events.id,
+          dates.map((d) => d.id),
+        ),
+      )
+    ).map((r) => [r.eventId, r.calendarId]),
+  );
+  return dates.map((d) => ({
+    ...d,
+    calendarId: calendarOf.get(d.id) ?? null,
+  }));
+}
+
 /** The event, locked, refusing anyone who can't edit its calendar. */
 async function forDeciding(tx: Database, actor: Actor, eventId: string) {
   await lockSeries(tx, eventId);
@@ -56,28 +78,25 @@ async function forDeciding(tx: Database, actor: Actor, eventId: string) {
   const access = await loadAccess(tx, actor.memberId);
   if (!canSeeEvent(access, event)) throw new NotFound("That event");
   if (!canEditCalendar(access, event.calendarId)) throw new Forbidden();
-  return event;
+  return { event, access };
 }
 
 type Deciding = Awaited<ReturnType<typeof forDeciding>>;
 
-/** Saves the decision on every waiting date that hasn't passed; the ids decided. */
+/**
+ * Saves the decision on every waiting date that hasn't passed, less any moved
+ * to a calendar this member can't edit; the ids decided.
+ */
 async function decide(
   tx: Database,
   actor: Actor,
-  event: Deciding,
+  { event, access }: Deciding,
   values: { suggestionState: "declined" | null; reason: string | null },
 ): Promise<string[]> {
   const at = now();
-  const decided = await tx
-    .update(events)
-    .set({
-      suggestionState: values.suggestionState,
-      suggestionDecidedByMemberId: actor.memberId,
-      suggestionDecidedAt: at,
-      suggestionDeclineReason: values.reason,
-      updatedAt: at,
-    })
+  const waiting = await tx
+    .select({ id: events.id })
+    .from(events)
     .where(
       and(
         event.seriesId
@@ -87,15 +106,28 @@ async function decide(
         gt(events.endsAt, at),
       ),
     )
-    .returning({ id: events.id });
-  return decided.map((d) => d.id);
+    .for("update");
+  const ids = (await withCalendars(tx, waiting))
+    .filter((d) => canEditCalendar(access, d.calendarId))
+    .map((d) => d.id);
+  await tx
+    .update(events)
+    .set({
+      suggestionState: values.suggestionState,
+      suggestionDecidedByMemberId: actor.memberId,
+      suggestionDecidedAt: at,
+      suggestionDeclineReason: values.reason,
+      updatedAt: at,
+    })
+    .where(inArray(events.id, ids));
+  return ids;
 }
 
 /** Tells whoever suggested the event, unless they decided it themselves. */
 async function tellSuggester(
   tx: Database,
   actor: Actor,
-  event: Deciding,
+  { event }: Deciding,
   answer: {
     kind: "suggestion-approved" | "suggestion-declined";
     icon: "calendar-check" | "calendar-x";
@@ -150,7 +182,8 @@ export const approveSuggestion = defineAction({
   permission: "any-member",
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
-    const event = await forDeciding(tx, actor, input.eventId);
+    const deciding = await forDeciding(tx, actor, input.eventId);
+    const { event } = deciding;
     const done = { id: event.id, title: event.title };
     // Approved already, or never a suggestion.
     if (!event.suggestion) return { ...done, decided: false };
@@ -161,14 +194,14 @@ export const approveSuggestion = defineAction({
     if (event.ends <= now()) {
       throw new InvalidInput("", "This event's date has passed.");
     }
-    const ids = await decide(tx, actor, event, {
+    const ids = await decide(tx, actor, deciding, {
       suggestionState: null,
       reason: null,
     });
     for (const id of ids) await queueEventSync(tx, id);
     await timeEventReminders(tx, ids);
     await scheduleAttendanceNotices(tx, ids);
-    await tellSuggester(tx, actor, event, {
+    await tellSuggester(tx, actor, deciding, {
       kind: "suggestion-approved",
       icon: "calendar-check",
       after: ". It's on the calendar.",
@@ -193,7 +226,8 @@ export const declineSuggestion = defineAction({
   permission: "any-member",
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
-    const event = await forDeciding(tx, actor, input.eventId);
+    const deciding = await forDeciding(tx, actor, input.eventId);
+    const { event } = deciding;
     const done = { id: event.id, title: event.title };
     if (!event.suggestion) {
       // Placeholder copy, not yet worded by the designer.
@@ -206,8 +240,8 @@ export const declineSuggestion = defineAction({
       throw new InvalidInput("", "This event's date has passed.");
     }
     const reason = input.reason || null;
-    await decide(tx, actor, event, { suggestionState: "declined", reason });
-    await tellSuggester(tx, actor, event, {
+    await decide(tx, actor, deciding, { suggestionState: "declined", reason });
+    await tellSuggester(tx, actor, deciding, {
       kind: "suggestion-declined",
       icon: "calendar-x",
       after: reason ? `: "${reason}"` : ".",
