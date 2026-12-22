@@ -825,3 +825,102 @@ describe("the closing queue's numbers", () => {
     ).toEqual({ [w.event.id]: [2, 1], [second.id]: [0, 2] });
   });
 });
+
+describe("Saving only the part that changed", () => {
+  /** What's saved for a member, with amounts not changed read as the event's own. */
+  async function stored(
+    w: Awaited<ReturnType<typeof world>>,
+    member: { id: string },
+  ) {
+    const rows = (await w.db
+      .select()
+      .from(w.s.eventAttendanceDecisions)) as unknown as {
+      memberId: string;
+      decision: string;
+      drove: boolean;
+      amounts: Record<string, number> | null;
+    }[];
+    const d = rows.find((r) => r.memberId === member.id);
+    return (
+      d && {
+        decision: d.decision,
+        drove: d.drove,
+        main: d.amounts?.["attending:0"] ?? 2 * H,
+        extra: d.amounts?.["attending:1"] ?? H / 2,
+      }
+    );
+  }
+  const saver =
+    (w: Awaited<ReturnType<typeof world>>) =>
+    async (part: Record<string, unknown>) => {
+      const r = await w.actions.saveDecisions(w.db, w.as(w.holder), {
+        eventId: w.event.id,
+        decisions: [part],
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    };
+
+  it("Confirm a decision, a credit or the drove tick left out of a save stays as it was, and only the credits sent change", async () => {
+    const w = await world();
+    const save = saver(w);
+    const memberId = w.a1.id;
+    await save({
+      memberId,
+      decision: "approved",
+      drove: true,
+      amounts: { "attending:0": 3 * H },
+    });
+
+    await save({ memberId, drove: false });
+    expect(await stored(w, w.a1)).toEqual({
+      decision: "approved",
+      drove: false,
+      main: 3 * H,
+      extra: H / 2,
+    });
+    await save({ memberId, amounts: { "attending:1": H } });
+    expect(await stored(w, w.a1)).toEqual({
+      decision: "approved",
+      drove: false,
+      main: 3 * H,
+      extra: H,
+    });
+    await save({ memberId, decision: "rejected" });
+    expect(await stored(w, w.a1)).toEqual({
+      decision: "rejected",
+      drove: false,
+      main: 3 * H,
+      extra: H,
+    });
+    // Back to the event's own amount, the other change still standing.
+    await save({ memberId, amounts: { "attending:0": 2 * H } });
+    expect(await stored(w, w.a1)).toMatchObject({ main: 2 * H, extra: H });
+  });
+
+  it("Confirm with no decision yet, leaving the decision out approves them and leaving drove out uses whether they offered to drive", async () => {
+    const w = await world();
+    const save = saver(w);
+    await w.db
+      .insert(w.s.eventCars)
+      .values({ eventId: w.event.id, driverId: w.a1.id, seats: 3 });
+
+    await save({ memberId: w.a1.id, amounts: { "attending:0": 3 * H } });
+    expect(await stored(w, w.a1)).toMatchObject({
+      decision: "approved",
+      drove: true,
+      main: 3 * H,
+    });
+    await save({ memberId: w.a2.id, amounts: { "attending:0": 3 * H } });
+    expect(await stored(w, w.a2)).toMatchObject({
+      decision: "approved",
+      drove: false,
+    });
+    await save({ memberId: w.a3.id, drove: true });
+    expect(await stored(w, w.a3)).toEqual({
+      decision: "approved",
+      drove: true,
+      main: 2 * H,
+      extra: H / 2,
+    });
+  });
+});

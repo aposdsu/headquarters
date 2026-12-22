@@ -12,6 +12,8 @@ export async function send(input: unknown) {
 /** Who the chosen audience covers now, for the form's count and the preview. */
 export async function cover(audience: GroupAudience) {
   const access = await getRequestAccess();
-  if (!access) return { count: 0, bounced: [], sample: [] };
-  return groupEmailPreview(getDb(), access, audience);
+  // Never a count of nobody, which would read as nobody to write to.
+  if (!access) return { ok: false, error: "not-signed-in" } as const;
+  const data = await groupEmailPreview(getDb(), access, audience);
+  return { ok: true, data } as const;
 }

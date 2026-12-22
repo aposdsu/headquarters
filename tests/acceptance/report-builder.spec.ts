@@ -3,6 +3,7 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
+import { changeDues } from "../../server/actions/dues.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   eventAttendanceDecisions,
@@ -14,7 +15,7 @@ import { seedTerms } from "../../server/db/seed.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday } from "../../server/chapter-time.ts";
 import { officer, tag } from "./closing-helpers";
-import { arrangeDues, makeTreasurer } from "./dues-helpers";
+import { THIS_TERM, arrangeDues, makeTreasurer } from "./dues-helpers";
 import {
   NEW,
   SAVED_URL,
@@ -443,6 +444,97 @@ test("Confirm a report downloads as a CSV of its columns and filters, and only w
   await expect(page.getByRole("button", { name: "Download CSV" })).toHaveCount(
     0,
   );
+});
+
+test("Confirm a money report shows the note on changed dues on screen and leaves it out of the CSV, saying so to those who can download", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const downloader = await officer(
+    `Down${t}`,
+    "view-reports",
+    "download-csvs",
+    "manage-dues-and-fees",
+  );
+  const plain = await officer(
+    `Plain${t}`,
+    "view-reports",
+    "manage-dues-and-fees",
+  );
+  const type = await makeAccountType(`Note type ${t}`);
+  const treasurer = await makeTreasurer(`Setter${t}`);
+  const member = await makeMember({ lastName: `Noted${t}`, typeId: type.id });
+  await arrangeDues(treasurer, type.id, "85.00");
+  const note = `Hardship request form ${t}`;
+  const changed = await changeDues(
+    getDb(),
+    { memberId: treasurer.id },
+    { memberId: member.id, termId: THIS_TERM, amount: "45.00", note },
+  );
+  expect(changed.ok, JSON.stringify(changed)).toBe(true);
+  const report = (name: string, columns: string[]) =>
+    savedReport(downloader, {
+      name,
+      search: `Noted${t}`,
+      shared: true,
+      columns,
+      more: {
+        subject: "money",
+        filters: {
+          rows: [
+            { column: "member", condition: "contains", value: `Noted${t}` },
+          ],
+        },
+      },
+    });
+  const id = await report(`Notes ${t}`, ["member", "dues-change-note"]);
+  const noteOnly = await report(`Note only ${t}`, ["dues-change-note"]);
+  const leftOut = main(page).getByText(
+    "Dues change note isn't in the CSV, because a file can be forwarded.",
+  );
+  const noFile = main(page).getByText(
+    "There's no CSV for this report. The dues change note stays on screen, because a file can be forwarded.",
+  );
+  const downloadCsv = page.getByRole("button", {
+    name: "Download CSV",
+    exact: true,
+  });
+
+  await signIn(context, downloader.email);
+  await page.goto(`/reports/${id}`);
+  await expect(columnHeader(page, "Dues change note")).toBeVisible();
+  await expect(rows(page, `Noted${t}`)).toContainText(note);
+  await expect(leftOut).toBeVisible();
+  await expect(noFile).toHaveCount(0);
+  await shot(page, testInfo, "note left out of the CSV");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    click(downloadCsv),
+  ]);
+  const csv = await readFile(await download.path(), "utf8");
+  expect(csv).toContain("Member");
+  expect(csv).toContain(`Noted${t}`);
+  expect(csv).not.toContain("Dues change note");
+  expect(csv).not.toContain(note);
+
+  // With the note as the only column there is nothing to put in a file.
+  await page.goto(`/reports/${noteOnly}`);
+  await expect(rows(page, note)).toHaveCount(1);
+  await expect(noFile).toBeVisible();
+  await expect(leftOut).toHaveCount(0);
+  await expect(downloadCsv).toHaveCount(0);
+  await shot(page, testInfo, "no CSV for the note alone");
+
+  // Someone who can't download is told nothing about a file.
+  await signInAs(context, plain.email);
+  for (const reportId of [id, noteOnly]) {
+    await page.goto(`/reports/${reportId}`);
+    await expect(rows(page, note)).toHaveCount(1);
+    await expect(downloadCsv).toHaveCount(0);
+    await expect(leftOut).toHaveCount(0);
+    await expect(noFile).toHaveCount(0);
+  }
 });
 
 test("Confirm columns an officer may not see are not offered, and a shared report opens without them", async ({

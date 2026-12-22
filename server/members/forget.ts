@@ -183,7 +183,7 @@ async function forgetWords(tx: Database, memberId: string) {
  * Every setting that chose them by name. A list left with nobody reaches
  * nobody, except a calendar's: with no rows, everyone sees it. So when they
  * were the only one a calendar was for, their row stays to keep it private,
- * shown as "Former member".
+ * and it's listed as having nobody chosen.
  */
 async function forgetPicks(tx: Database, memberId: string) {
   for (const table of [

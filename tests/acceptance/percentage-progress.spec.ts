@@ -1,11 +1,18 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { accountTypes, requirementTargets } from "../../server/db/schema.ts";
+import {
+  accountTypes,
+  eventAttendanceDecisions,
+  eventCredits,
+  events,
+  requirementTargets,
+} from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { removeMeetings, setUpMeetings } from "./percentage-progress-helpers";
 import { makeMember, tag, THIS_TERM } from "./roster-helpers";
-import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
+import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Percentage requirements, screens: the progress rows on Home and Requirements,
 // the officer's progress table, and a required amount of 0%. Which events count
@@ -234,4 +241,73 @@ test("Confirm someone with 'set requirements' saves 0% for a type that builds on
     main.getByRole("img", { name: "100%, met, 0 required" }),
   ).toBeVisible();
   await shot(page, testInfo, "percentage-progress-zero");
+});
+
+/** Sets the table's Pace filter, through the Filter panel on phones. */
+async function choosePace(page: Page, pace: "Behind" | "Can't meet") {
+  let scope: Page | Locator = page;
+  if (isPhone(page)) {
+    await click(page.getByRole("button", { name: "Filter" }));
+    scope = page.getByRole("dialog");
+  }
+  const field = scope.getByRole("combobox", { name: "Pace" });
+  if (await field.evaluate((el) => el.tagName === "SELECT")) {
+    await field.selectOption({ label: pace });
+  } else {
+    await click(field);
+    await click(scope.getByRole("option", { name: pace, exact: true }));
+  }
+  if (isPhone(page)) await page.keyboard.press("Escape");
+}
+
+test("Confirm filtering the progress table by Behind shows everyone the behind count counts, those who can't meet it included, and Can't meet shows only them", async ({
+  context,
+  page,
+}, testInfo) => {
+  // 4 meetings done and 4 left, so 6 are needed. Attending none can't be made
+  // up, 3 means needing 3 of the last 4 (behind), and 4 means needing 2 (not).
+  const s = await setUpMeetings({ missed: 4, left: 4 });
+  const db = getDb();
+  const done = await db
+    .select({ id: events.id })
+    .from(events)
+    .innerJoin(eventCredits, eq(eventCredits.eventId, events.id))
+    .where(
+      and(
+        eq(eventCredits.requirementId, s.requirementId),
+        isNotNull(events.closedAt),
+      ),
+    )
+    .orderBy(asc(events.startsAt));
+  const t = tag();
+  const attending = async (lastName: string, count: number) => {
+    const m = await makeMember({ lastName, typeId: s.type.id });
+    await db.insert(eventAttendanceDecisions).values(
+      done.slice(0, count).map((e) => ({
+        eventId: e.id,
+        memberId: m.id,
+        decision: "approved" as const,
+      })),
+    );
+    return lastName;
+  };
+  const behind = await attending(`Trailing${t}`, 3);
+  const onPace = await attending(`Steady${t}`, 4);
+
+  await signIn(context, SEEDED.exec);
+  await page.goto(`/requirements/${s.requirementId}`);
+  const row = (name: string) =>
+    MAIN(page).getByRole("row").filter({ hasText: name });
+  await expect(MAIN(page).getByText(/3 members.*2 behind/)).toBeVisible();
+
+  await choosePace(page, "Behind");
+  await expect(row(behind)).toBeVisible();
+  await expect(row(s.lastName)).toBeVisible();
+  await expect(row(onPace)).toHaveCount(0);
+  await shot(page, testInfo, "percentage-progress-filter-behind");
+
+  await choosePace(page, "Can't meet");
+  await expect(row(s.lastName)).toBeVisible();
+  await expect(row(behind)).toHaveCount(0);
+  await expect(row(onPace)).toHaveCount(0);
 });

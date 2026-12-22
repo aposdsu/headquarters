@@ -104,6 +104,7 @@ const COLUMNS: Record<string, string> = {
   "task_audiences.member_id": CLEARED,
   "budget_audiences.member_id": CLEARED,
   "group_email_audiences.member_id": CLEARED,
+  "group_email_skipped.member_id": CLEARED,
   "announcements.audience": "Their id is taken out of it.",
   "tasks.approver_member_id": CLEARED,
   "feature_switch.changed_by_member_id": did,
@@ -523,6 +524,11 @@ async function fillEverything() {
     skippedBounced: 0,
   });
   await add(s.groupEmailAudiences, { groupEmailId: groupEmail.id, memberId });
+  await add(s.groupEmailSkipped, {
+    groupEmailId: groupEmail.id,
+    memberId,
+    reason: "bounces",
+  });
   const announcement = await add(s.announcements, {
     postedBy: maya,
     text: "News",

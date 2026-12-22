@@ -301,8 +301,8 @@ export const accountTypes = pgTable(
     ),
     // The place in the graduation order, or null when it isn't in it.
     graduationPlace: integer("graduation_place"),
-    // The type "Graduate members" gives. With none marked, the last in the
-    // order.
+    // No longer read or written: the graduation order alone decides what
+    // graduating does. Kept until no running version of HQ uses it.
     graduatesTo: boolean("graduates_to").notNull().default(false),
     // Deleting a type that past terms used only sets this, so those terms'
     // records keep it. A deleted type is gone from every list, and its
@@ -3234,9 +3234,37 @@ export const groupEmails = pgTable("group_emails", {
     .defaultNow()
     .$defaultFn(now),
   recipientCount: integer("recipient_count").notNull(),
-  // Members left out because email to them bounced.
+  // Members left out because email to them bounced, and because they had none.
+  // Counts of their own, since who they were goes when an account is deleted.
   skippedBounced: integer("skipped_bounced").notNull(),
+  skippedNoEmail: integer("skipped_no_email").notNull().default(0),
 });
+
+/**
+ * A member a group email left out when it was sent, and why. Kept because
+ * correcting their address takes them off any list worked out later, and the
+ * officer still has to write to them. Deleting an account deletes its rows.
+ * Emails sent before this table have none.
+ */
+export const groupEmailSkipped = pgTable(
+  "group_email_skipped",
+  {
+    groupEmailId: uuid("group_email_id")
+      .notNull()
+      .references(() => groupEmails.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupEmailId, t.memberId] }),
+    check(
+      "group_email_skipped_reason",
+      sql`${t.reason} in ('bounces', 'no-email')`,
+    ),
+  ],
+);
 
 /** Who a group email went to: one account type, group, position or member per row. */
 export const groupEmailAudiences = pgTable(

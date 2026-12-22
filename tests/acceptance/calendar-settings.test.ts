@@ -857,3 +857,104 @@ describe("Moving events keeps who can see them", () => {
     expect(await sees(other)).toBe(false);
   });
 });
+
+describe("Changing one part of a calendar", () => {
+  it("Confirm saving takes any of the name, color and audience and leaves what isn't sent", async () => {
+    const w = await world();
+    const id = await w.makeId("Meetings");
+    const save = async (part: Record<string, unknown>) => {
+      const r = await w.cal.updateCalendar(w.db, w.as, {
+        calendarId: id,
+        ...part,
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    };
+    const board = [expect.objectContaining({ groupId: w.board.id })];
+
+    await save({ audience: { kind: "executive-board" } });
+    expect(await w.rowsOf(id)).toEqual(board);
+    expect(await w.listed("Meetings")).toMatchObject({ color: "blue" });
+
+    await save({ name: "Chapter meetings" });
+    expect(await w.rowsOf(id)).toEqual(board);
+    expect(await w.listed("Chapter meetings")).toMatchObject({
+      color: "blue",
+    });
+
+    await save({ color: "red" });
+    expect(await w.rowsOf(id)).toEqual(board);
+    expect(await w.listed("Chapter meetings")).toMatchObject({ color: "red" });
+  });
+});
+
+describe("A calendar's audience naming a deleted group or position", () => {
+  /** A calendar, and a group and a position that have since been deleted. */
+  async function withDeleted() {
+    const w = await world();
+    const id = await w.makeId("Meetings");
+    const insert = async (table: unknown, values: Record<string, unknown>) =>
+      (
+        (await w.db
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          .insert(table as any)
+          .values(values)
+          .returning()) as { id: string }[]
+      )[0]!;
+    const group = await insert(w.s.groups, {
+      name: "Old committee",
+      deletedAt: PINNED,
+    });
+    const position = await insert(w.s.positions, {
+      groupId: group.id,
+      name: "Old chair",
+      deletedAt: PINNED,
+    });
+    const save = (part: Record<string, unknown>) =>
+      w.cal.updateCalendar(w.db, w.as, { calendarId: id, ...part });
+    const custom = (groupIds: string[], positionIds: string[]) => ({
+      kind: "custom",
+      accountTypeIds: [],
+      groupIds,
+      positionIds,
+      memberIds: [],
+    });
+    return { w, id, insert, group, position, save, custom };
+  }
+
+  it("Confirm saving keeps the live choices and leaves the deleted ones out", async () => {
+    const t = await withDeleted();
+    const r = await t.save({
+      audience: t.custom([t.w.board.id, t.group.id], [t.position.id]),
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await t.w.rowsOf(t.id)).toEqual([
+      expect.objectContaining({ groupId: t.w.board.id, positionId: null }),
+    ]);
+  });
+
+  it("Confirm an audience of only deleted choices is refused, so the calendar is never opened to everyone, and a rename alone leaves its choices", async () => {
+    const t = await withDeleted();
+    const limited = await t.save({ audience: { kind: "executive-board" } });
+    expect(limited.ok, JSON.stringify(limited)).toBe(true);
+    const before = await t.w.rowsOf(t.id);
+
+    expect(
+      await t.save({
+        audience: t.custom([t.group.id], [t.position.id]),
+      }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: { audience: ["Choose who can see it."] },
+    });
+    expect(await t.w.rowsOf(t.id)).toEqual(before);
+
+    await t.insert(t.w.s.calendarAudiences, {
+      calendarId: t.id,
+      groupId: t.group.id,
+    });
+    const stored = await t.w.rowsOf(t.id);
+    const renamed = await t.save({ name: "Chapter meetings" });
+    expect(renamed.ok, JSON.stringify(renamed)).toBe(true);
+    expect(await t.w.rowsOf(t.id)).toEqual(stored);
+  });
+});

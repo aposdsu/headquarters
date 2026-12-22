@@ -14,7 +14,7 @@ The project's commands live in `agency.json` under `commands`. Run them with pnp
 | `pnpm format` | Formats the code with Prettier and its Tailwind plugin |
 | `pnpm exec next typegen && pnpm exec tsc --noEmit` | Type checks app, scripts and tests, in strict mode |
 | `pnpm test` | Unit and integration tests (Vitest) in `tests/unit/` and `tests/integration/`, plus acceptance tests for criteria with no screen (`tests/acceptance/*.test.ts`). Database tests run on PGlite, so they need no keys and no Docker |
-| `pnpm e2e` | The end-to-end suite (Playwright) in `tests/acceptance/`, at phone and desktop width, against a production build. Downloads Chromium the first time |
+| `pnpm e2e` | The end-to-end suite (Playwright) in `tests/acceptance/`, at phone and desktop width, against a production build. Downloads Chromium the first time. Like `pnpm test`, it refuses to run when `DATABASE_URL` is a database on another computer |
 | `pnpm build` | Builds the app |
 
 CI runs every one of them on each pull request, and a pull request can't merge until they pass.

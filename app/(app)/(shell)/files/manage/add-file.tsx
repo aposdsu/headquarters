@@ -7,6 +7,7 @@ import {
   Plus,
   Upload,
 } from "lucide-react";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -213,18 +214,6 @@ function AddFileDialog({
   // Nothing left to do but close it.
   const over = cant || upload.state === "not-set-up";
 
-  function showIt(fileId: string) {
-    onClose();
-    // After the dialog is gone, so the list is what scrolls.
-    setTimeout(() => {
-      const row = [
-        document.getElementById(`file-${fileId}`),
-        document.getElementById(`file-row-${fileId}`),
-      ].find((el) => el && el.getClientRects().length > 0);
-      row?.scrollIntoView({ block: "center" });
-    }, 0);
-  }
-
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent
@@ -359,11 +348,7 @@ function AddFileDialog({
               <Field
                 id="file-name"
                 label="Name in HQ"
-                hint={
-                  sending
-                    ? "Its name in Drive starts the same. Renaming it later changes only its name in HQ."
-                    : "Only changes the name in HQ."
-                }
+                hint="Only changes the name in HQ."
                 error={nameError}
               >
                 {(props) => (
@@ -394,15 +379,15 @@ function AddFileDialog({
               icon={CircleAlert}
               tone="danger"
               title="It's already in shared files."
-              detail={`Added by ${result.addedBy} on ${result.addedOn}.`}
+              detail={`Added by ${result.addedBy} on ${result.addedOn}${result.folder ? `, in ${result.folder}` : ""}.`}
             >
-              <button
-                type="button"
-                onClick={() => showIt(result.id)}
-                className={cn("mt-1 text-link", TYPE.small)}
+              <Link
+                href={result.href}
+                onClick={onClose}
+                className={cn("mt-1 inline-block text-link", TYPE.small)}
               >
                 Show it
-              </button>
+              </Link>
             </CheckRow>
           )}
         </form>

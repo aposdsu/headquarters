@@ -18,6 +18,7 @@ const event = (over: Partial<HomeEvent>): HomeEvent => ({
   spotsTaken: 14,
   attendanceLimit: 20,
   credit: "Fellowship 1",
+  standing: null,
   ...over,
 });
 
@@ -111,7 +112,7 @@ export function HomeExamples() {
             "upcoming-events": (
               <Box title="My upcoming events">
                 <EventRow
-                  event={event({})}
+                  event={event({ standing: "signed-up" })}
                   timeZone={TIME_ZONE}
                   withSpots={false}
                 />

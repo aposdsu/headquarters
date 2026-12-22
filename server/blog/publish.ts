@@ -1,4 +1,4 @@
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, like } from "drizzle-orm";
 import { z } from "zod";
 import type { BlogFields } from "../../lib/blog.ts";
 import { audienceMembers } from "../announcements.ts";
@@ -7,6 +7,7 @@ import type { Database } from "../db/index.ts";
 import {
   blogPostCategories,
   blogPosts,
+  notifications,
   outbox,
   scheduledJob,
 } from "../db/schema.ts";
@@ -103,7 +104,7 @@ export async function publishNow(
   tx: Database,
   postId: string,
   by: string | null,
-): Promise<void> {
+): Promise<{ told: boolean }> {
   const post = (await lockPost(tx, postId))!;
   await tx
     .update(blogPosts)
@@ -119,9 +120,10 @@ export async function publishNow(
       sentBackNote: null,
     })
     .where(eq(blogPosts.id, post.id));
-  await tellMembers(tx, post);
+  const told = await tellMembers(tx, post);
   if (by !== post.authorMemberId) await tellAuthorPublished(tx, post);
   await publicChanged(tx, post.id, by, post.readers === "public");
+  return { told };
 }
 
 /** Once a post that is or was public has changed: its image copies, then the website's files. */
@@ -137,7 +139,14 @@ export async function publicChanged(
   await syncPublicImages(tx, postId, by);
 }
 
-async function tellMembers(tx: Database, post: BlogPost): Promise<void> {
+/** Tells every member, the first time a post is published. Answers whether this was it. */
+async function tellMembers(tx: Database, post: BlogPost): Promise<boolean> {
+  const key = `blog-published:${post.id}`;
+  const [before] = await tx
+    .select({ id: notifications.id })
+    .from(notifications)
+    .where(like(notifications.key, `${key}:%`))
+    .limit(1);
   const author = (await loadMemberNames(tx, [post.authorMemberId])).get(
     post.authorMemberId,
   );
@@ -151,7 +160,7 @@ async function tellMembers(tx: Database, post: BlogPost): Promise<void> {
     ),
     {
       // Once for each post, however often it's unpublished and published.
-      key: `blog-published:${post.id}`,
+      key,
       category: "blog",
       kind: "blog-post-published",
       icon: "newspaper",
@@ -164,6 +173,7 @@ async function tellMembers(tx: Database, post: BlogPost): Promise<void> {
       email: { subject: `New blog post: ${post.title}` },
     },
   );
+  return !before;
 }
 
 export async function tellAuthorPublished(

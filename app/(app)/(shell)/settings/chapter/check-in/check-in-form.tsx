@@ -15,6 +15,12 @@ import { saveCheckIn } from "../../actions";
 // the form's "Save changes".
 
 const NEAR: NearMeters[] = [100, 250, 500];
+/** Stored in meters, said in feet. */
+const NEAR_WORDS: Record<NearMeters, string> = {
+  100: "About 300 feet",
+  250: "About 800 feet",
+  500: "About 1,600 feet",
+};
 
 export function CheckInForm({ saved }: { saved: CheckInSettings }) {
   const [fields, setFields] = useState(saved);
@@ -100,14 +106,17 @@ export function CheckInForm({ saved }: { saved: CheckInSettings }) {
         <Field
           id="check-in-near"
           label="How near counts"
-          hint="Phones indoors can be a few hundred meters off."
+          hint="Phones indoors can be up to 1,000 feet off."
         >
           {(props) => (
             <Select
               {...props}
               value={String(fields.nearMeters)}
               onChange={(v) => set("nearMeters", Number(v) as NearMeters)}
-              options={NEAR.map((m) => ({ value: String(m), label: `${m} m` }))}
+              options={NEAR.map((m) => ({
+                value: String(m),
+                label: NEAR_WORDS[m],
+              }))}
               className="md:w-[200px]"
             />
           )}

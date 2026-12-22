@@ -1,13 +1,15 @@
-import { and, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
 import { against, NO_EVENTS, tallies, type Tally } from "./attendance.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterDayStart } from "./chapter-time.ts";
 import { now } from "./clock.ts";
+import { creditKey } from "./closing.ts";
 import { countCredits } from "./credit.ts";
 import type { Database } from "./db/index.ts";
 import {
   credits,
+  eventAttendanceDecisions,
   eventCredits,
   events,
   eventSignUps,
@@ -81,6 +83,11 @@ export type ProgressRow = {
    * over yet: coming, not counted.
    */
   signedUp: number;
+  /**
+   * The same from events that are over and haven't given their credit yet, so
+   * hours done never drop out between an event ending and someone closing it.
+   */
+  waiting: number;
   /** What counts toward it besides events: nothing, or hand credit up to a cap. */
   blockHandCredit: boolean;
   cap: number | null;
@@ -381,6 +388,105 @@ const share = (r: Standing) => {
 };
 
 /**
+ * What attending the term's events they're signed up for would give, by
+ * requirement, for the credit they don't have yet: events still to come, and
+ * ones that are over. An event over is waiting until its close is approved, or
+ * in a linked set until every part's is, unless a closer has already marked
+ * them as not there. Percentage requirements count events instead (tallies).
+ */
+async function signUpCredit(
+  db: Database,
+  w: Window,
+  memberId: string,
+): Promise<Map<string, { signedUp: number; waiting: number }>> {
+  const theirs = and(
+    eq(eventAttendanceDecisions.eventId, events.id),
+    eq(eventAttendanceDecisions.memberId, memberId),
+  );
+  const closing = {
+    linkId: events.linkId,
+    closedAt: events.closedAt,
+    approvedAt: events.closeApprovedAt,
+    decision: eventAttendanceDecisions.decision,
+  };
+  const rows = await db
+    .select({
+      ...closing,
+      endsAt: events.endsAt,
+      amounts: eventAttendanceDecisions.amounts,
+      requirementId: eventCredits.requirementId,
+      position: eventCredits.position,
+      amount: eventCredits.amount,
+    })
+    .from(eventSignUps)
+    .innerJoin(events, eq(events.id, eventSignUps.eventId))
+    .innerJoin(eventCredits, eq(eventCredits.eventId, events.id))
+    .leftJoin(eventAttendanceDecisions, theirs)
+    .where(
+      and(
+        eq(eventSignUps.memberId, memberId),
+        isNull(eventSignUps.cancelledAt),
+        eq(eventCredits.kind, "attending"),
+        countsTowardProgress,
+        gte(events.startsAt, w.start),
+        lt(events.startsAt, w.end),
+      ),
+    );
+  const at = now();
+  const over = rows.filter((r) => r.endsAt <= at);
+  const linkIds = [...new Set(over.flatMap((r) => r.linkId ?? []))];
+  const linked = linkIds.length
+    ? await db
+        .select(closing)
+        .from(events)
+        .leftJoin(eventAttendanceDecisions, theirs)
+        .where(and(inArray(events.linkId, linkIds), countsTowardProgress))
+    : [];
+
+  const found = new Map<string, { signedUp: number; waiting: number }>();
+  for (const r of rows) {
+    const sum = found.get(r.requirementId) ?? { signedUp: 0, waiting: 0 };
+    found.set(r.requirementId, sum);
+    if (r.endsAt > at) {
+      sum.signedUp += r.amount;
+      continue;
+    }
+    const parts = r.linkId ? linked.filter((p) => p.linkId === r.linkId) : [r];
+    const given = parts.every((p) => p.approvedAt);
+    // An excused part counts toward its set, but gives nothing of its own.
+    const missed =
+      (r.closedAt && r.decision !== "approved") ||
+      parts.some(
+        (p) =>
+          p.closedAt && p.decision !== "approved" && p.decision !== "excused",
+      );
+    if (given || missed) continue;
+    // Until the close, a closer's changes to the amount aren't final.
+    const changed =
+      r.closedAt && r.amounts?.[creditKey("attending", r.position)];
+    sum.waiting += changed ?? r.amount;
+  }
+  return found;
+}
+
+/**
+ * Whether a member is behind even once the events waiting to be counted are.
+ * Their row's label goes by what's counted; telling them they're behind goes
+ * by this, so nobody is chased for hours they've put in.
+ */
+export function behindOnceCounted(r: ProgressRow): boolean {
+  if (r.status !== "behind") return false;
+  const a = r.attendance;
+  return a
+    ? against(a.percent, {
+        total: a.total,
+        attended: r.term + r.waiting,
+        left: a.left - r.waiting,
+      }).behind
+    : r.term + r.waiting < (r.neededByNow ?? 0);
+}
+
+/**
  * A member's progress in a term: a row for each requirement set for it that
  * they owe, and for any they owe nothing on but have credit for (a counter).
  * "This year" is the terms starting in the same calendar year, up to this
@@ -396,7 +502,7 @@ export async function memberProgress(
   ]);
   if (!w || shown.length === 0) return [];
 
-  const [owed, given, attending] = await Promise.all([
+  const [owed, given, toCome] = await Promise.all([
     memberTargets(
       db,
       shown.map((r) => r.id),
@@ -422,30 +528,8 @@ export async function memberProgress(
           inArray(credits.termId, w.upTo),
         ),
       ),
-    // Credit for attending the term's events they're signed up for that
-    // aren't over yet.
-    db
-      .select({
-        requirementId: eventCredits.requirementId,
-        amount: sql<number>`sum(${eventCredits.amount})::int`,
-      })
-      .from(eventSignUps)
-      .innerJoin(events, eq(events.id, eventSignUps.eventId))
-      .innerJoin(eventCredits, eq(eventCredits.eventId, events.id))
-      .where(
-        and(
-          eq(eventSignUps.memberId, where.memberId),
-          isNull(eventSignUps.cancelledAt),
-          eq(eventCredits.kind, "attending"),
-          countsTowardProgress,
-          gte(events.startsAt, w.start),
-          lt(events.startsAt, w.end),
-          gt(events.endsAt, now()),
-        ),
-      )
-      .groupBy(eventCredits.requirementId),
+    signUpCredit(db, w, where.memberId),
   ]);
-  const signedUp = new Map(attending.map((c) => [c.requirementId, c.amount]));
   // Every percentage requirement they owe, read at once.
   const recordsOf = await attendanceRecords(
     db,
@@ -459,14 +543,14 @@ export async function memberProgress(
   const rows: ProgressRow[] = [];
   for (const r of shown) {
     let s: Standing | null;
-    let coming = signedUp.get(r.id) ?? 0;
+    let coming = toCome.get(r.id) ?? { signedUp: 0, waiting: 0 };
     const target = owed.get(r.id)!;
     if (r.kind === "percentage") {
       const percent = target.amount;
       if (percent === null) continue;
       const record = recordsOf(r.id).get(where.memberId)!;
       s = attendanceStanding(w, percent, target, record);
-      coming = record.term.signedUp;
+      coming = record.term;
     } else {
       s = standing(
         w,
@@ -482,7 +566,8 @@ export async function memberProgress(
       color: r.color,
       kind: r.kind,
       ...s,
-      signedUp: coming,
+      signedUp: coming.signedUp,
+      waiting: coming.waiting,
       blockHandCredit: r.blockHandCredit,
       cap: r.cap,
     });

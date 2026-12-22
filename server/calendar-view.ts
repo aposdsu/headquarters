@@ -28,12 +28,22 @@ import {
   type GoogleCalendar,
   type GoogleEvent,
   type MemberGoogleDeps,
+  type OwnEvents,
 } from "./google/member-calendar.ts";
 import { googleEventId } from "./google/calendar-sync.ts";
 import { eventLink, memberEventId } from "./google/member-copies.ts";
 import { loadAccess, type Access } from "./permissions/check.ts";
 import { memberProgress } from "./progress.ts";
 import { currentTerm } from "./requirements.ts";
+import {
+  askFirstHint,
+  getWaitlistSettings,
+  loadWaitlists,
+  waitingOn,
+  waitlistClosesAt,
+  type Waiting,
+  type WaitlistEntry,
+} from "./waitlist.ts";
 
 // What the Events page's calendar shows a member: the chapter events they can
 // see, from the calendars they haven't hidden, with their own Google events
@@ -55,6 +65,8 @@ export type ChapterEntry = {
   /** One of the eight calendar colors. */
   color: string;
   signedUp: boolean;
+  /** Their place on its waiting list, or the spot held for them. */
+  waiting: Waiting | null;
   cancelledAt: Date | null;
   /** Set while the event is only suggested. */
   suggestion: "waiting" | "declined" | null;
@@ -77,7 +89,9 @@ export type ChapterEntry = {
   spotsTaken: number;
   attendanceLimit: number | null;
   /** What the member can do from the popover, as on the event page. */
-  action: "sign-up" | "cancel" | null;
+  action: "sign-up" | "cancel" | "join" | "accept" | "leave" | null;
+  /** How many are on its waiting list; 0 while the list is switched off. */
+  waitingCount: number;
   window: "open" | "not-open" | "locked";
 };
 
@@ -113,7 +127,10 @@ export type Entry = ChapterEntry | GoogleEntry | SubscribedEntry;
 
 export type CalendarView = {
   entries: Entry[];
-  /** The summary boxes: every upcoming sign-up, and every event that fits. */
+  /**
+   * The summary boxes: every upcoming sign-up and waiting-list place, and
+   * every event that fits.
+   */
   lists: { signedUp: ChapterEntry[]; fits: ChapterEntry[] | null };
   /**
    * The requirement the member is most behind on that some event in
@@ -121,6 +138,8 @@ export type CalendarView = {
    * when none does or while `lists.fits` is null.
    */
   fitsFirst: { requirementId: string; name: string } | null;
+  /** What "Ask me first" means, while members joining a waiting list may choose it. */
+  askFirstHint: string | null;
   calendars: {
     id: string;
     name: string;
@@ -145,6 +164,9 @@ type EventRow = typeof events.$inferSelect & {
   color: string;
   calendarName: string | null;
   spotsTaken: number;
+  /** Spots held for members on the waiting list, which nobody else can take. */
+  heldSpots: number;
+  waitlist: WaitlistEntry[];
   chairIds: string[];
   signedUpIds: string[];
 };
@@ -215,6 +237,7 @@ async function eventsBetween(
     .select({ eventId: eventChairs.eventId, memberId: eventChairs.memberId })
     .from(eventChairs)
     .where(inArray(eventChairs.eventId, ids));
+  const waitlists = await loadWaitlists(db, ids);
   const mainOf = new Map(mains.map((m) => [m.eventId, m.calendarId]));
   return rows.map((e): EventRow => {
     const calendarId = e.calendarId ?? mainOf.get(e.id) ?? null;
@@ -230,6 +253,8 @@ async function eventsBetween(
       spotsTaken:
         signUps.filter((s) => s.eventId === e.id).length +
         (guestSpots.get(e.id) ?? 0),
+      heldSpots: (waitlists.get(e.id) ?? []).filter((w) => w.holdUntil).length,
+      waitlist: waitlists.get(e.id) ?? [],
       chairIds: chairs.filter((c) => c.eventId === e.id).map((c) => c.memberId),
     };
   });
@@ -285,15 +310,53 @@ export function firstClash(
     .sort((a, b) => a.start.getTime() - b.start.getTime())[0];
 }
 
+const closesAt = (e: EventRow) =>
+  waitlistClosesAt({ signUpsLockAt: e.signUpsLockAt, starts: e.startsAt });
+
 const span = (e: EventRow) => ({
   id: e.id,
   starts: e.startsAt,
   ends: e.endsAt,
 });
 
-/** The events the member is signed up for, cancelled sign-ups left out. */
-async function theirs(db: Database, memberId: string, eventIds: string[]) {
-  if (eventIds.length === 0) return { signedUp: new Set<string>() };
+/**
+ * Where the member stands on these events: the ones they're signed up for,
+ * cancelled sign-ups left out, and the ones they're waiting for a spot at.
+ * Together, `has`, they're what the member means to go to.
+ */
+async function theirs(
+  db: Database,
+  memberId: string,
+  access: Access,
+  rows: EventRow[],
+  at: Date,
+) {
+  const eventIds = [...new Set(rows.map((e) => e.id))];
+  const signedUp = await signedUpFor(db, memberId, eventIds);
+  const waiting = new Map<string, Waiting>();
+  if (await isOn(db, "waiting-list", access)) {
+    for (const e of rows) {
+      const place = waitingOn(
+        {
+          starts: e.startsAt,
+          signUpsLockAt: e.signUpsLockAt,
+          closedAt: e.closedAt,
+          cancelled: e.cancelledAt !== null,
+        },
+        e.waitlist,
+        memberId,
+        at,
+      );
+      if (place && !signedUp.has(e.id)) waiting.set(e.id, place);
+    }
+  }
+  const has = (e: EventRow) => signedUp.has(e.id) || waiting.has(e.id);
+  return { signedUp, waiting, has };
+}
+
+/** Which of these events the member is signed up for. */
+async function signedUpFor(db: Database, memberId: string, eventIds: string[]) {
+  if (eventIds.length === 0) return new Set<string>();
   const signUps = await db
     .select({ eventId: eventSignUps.eventId })
     .from(eventSignUps)
@@ -304,7 +367,7 @@ async function theirs(db: Database, memberId: string, eventIds: string[]) {
         inArray(eventSignUps.eventId, eventIds),
       ),
     );
-  return { signedUp: new Set(signUps.map((s) => s.eventId)) };
+  return new Set(signUps.map((s) => s.eventId));
 }
 
 /**
@@ -353,14 +416,14 @@ async function attendanceAt(
 
 /**
  * Upcoming events still on, open and with room left, that the member may sign
- * up for, isn't signed up for, and that don't clash with their busy Google
- * events.
+ * up for, isn't signed up or waiting for, and that don't clash with their busy
+ * Google events.
  */
 function fitting(
   rows: EventRow[],
   access: Access,
   memberId: string,
-  signedUp: Set<string>,
+  has: (e: EventRow) => boolean,
   busy: GoogleEvent[],
   at: Date,
 ) {
@@ -368,7 +431,7 @@ function fitting(
     (e) =>
       e.startsAt > at &&
       !e.cancelledAt &&
-      !signedUp.has(e.id) &&
+      !has(e) &&
       signUpWindow(
         {
           signUpsOpenAt: e.signUpsOpenAt,
@@ -438,8 +501,10 @@ async function byNeed(db: Database, memberId: string, fits: EventRow[]) {
 
 /**
  * Which chapter events a member sees: the calendars they've hidden, every
- * calendar's audience, and `visible`, which keeps the events they may see
- * from calendars they haven't hidden.
+ * calendar's audience, `visible`, which keeps the events they may see, and
+ * `onShown`, whether an event's calendar isn't one they've hidden. Hiding a
+ * calendar tidies the view, so it never hides an event they've signed up for
+ * or are waiting for a spot at.
  */
 async function whatTheySee(db: Database, memberId: string, access: Access) {
   const hidden = new Set(
@@ -457,10 +522,10 @@ async function whatTheySee(db: Database, memberId: string, access: Access) {
         canSeeEvent(access, audienceOf(e)) &&
         // A declined suggestion stays only on its suggester's calendar.
         (e.suggestionState !== "declined" ||
-          e.suggestedByMemberId === memberId) &&
-        !(e.calendarId && hidden.has(e.calendarId)),
+          e.suggestedByMemberId === memberId),
     );
-  return { hidden, audiences, visible };
+  const onShown = (e: EventRow) => !(e.calendarId && hidden.has(e.calendarId));
+  return { hidden, audiences, visible, onShown };
 }
 
 /** A chapter event on Home: what its rows show. */
@@ -475,18 +540,28 @@ export type UpcomingEvent = {
   attendanceLimit: number | null;
 };
 
+/** Whether the member has a spot, waits for one, or has one held for them. */
+export type OwnEvent = UpcomingEvent & {
+  standing: "signed-up" | Waiting["kind"];
+};
+
 /**
  * The events that haven't ended yet and the member may see, soonest first,
- * split into the ones they're signed up for and the ones they could sign up
- * for now: open, not cancelled, with room, and allowed by who can sign up.
+ * split into the ones they're signed up or waiting for and the ones they could
+ * sign up for now: open, not cancelled, with room, and allowed by who can sign
+ * up. An event is only ever in one of the two.
  */
 export async function loadUpcomingEvents(
   db: Database,
   memberId: string,
   access: Access,
-): Promise<{ signedUp: UpcomingEvent[]; open: UpcomingEvent[] }> {
+): Promise<{ signedUp: OwnEvent[]; open: UpcomingEvent[] }> {
   const at = now();
-  const { visible, audiences } = await whatTheySee(db, memberId, access);
+  const { visible, onShown, audiences } = await whatTheySee(
+    db,
+    memberId,
+    access,
+  );
   const upcoming = visible(await eventsBetween(db, audiences, at, null))
     .filter((e) => !e.cancelledAt && !e.suggestionState)
     .sort(
@@ -494,11 +569,7 @@ export async function loadUpcomingEvents(
         a.startsAt.getTime() - b.startsAt.getTime() ||
         a.title.localeCompare(b.title),
     );
-  const { signedUp } = await theirs(
-    db,
-    memberId,
-    upcoming.map((e) => e.id),
-  );
+  const mine = await theirs(db, memberId, access, upcoming, at);
   const row = (e: EventRow): UpcomingEvent => ({
     id: e.id,
     title: e.title,
@@ -510,11 +581,15 @@ export async function loadUpcomingEvents(
     attendanceLimit: e.attendanceLimit,
   });
   return {
-    signedUp: upcoming.filter((e) => signedUp.has(e.id)).map(row),
+    signedUp: upcoming.filter(mine.has).map((e) => ({
+      ...row(e),
+      standing: mine.waiting.get(e.id)?.kind ?? "signed-up",
+    })),
     open: upcoming
       .filter(
         (e) =>
-          !signedUp.has(e.id) &&
+          !mine.has(e) &&
+          onShown(e) &&
           signUpWindow(
             {
               signUpsOpenAt: e.signUpsOpenAt,
@@ -542,7 +617,7 @@ export async function loadCalendarView(
 ): Promise<CalendarView> {
   const at = now();
   const access = await loadAccess(db, memberId);
-  const { hidden, audiences, visible } = await whatTheySee(
+  const { hidden, audiences, visible, onShown } = await whatTheySee(
     db,
     memberId,
     access,
@@ -601,57 +676,66 @@ export async function loadCalendarView(
     };
   });
 
-  const inPeriod = visible(await eventsBetween(db, audiences, from, to));
+  const allInPeriod = visible(await eventsBetween(db, audiences, from, to));
   const upcoming = visible(await eventsBetween(db, audiences, at, null)).filter(
     (e) => !e.suggestionState,
   );
-  const mine = await theirs(db, memberId, [
-    ...new Set([...inPeriod, ...upcoming].map((e) => e.id)),
-  ]);
+  const mine = await theirs(
+    db,
+    memberId,
+    access,
+    [...allInPeriod, ...upcoming],
+    at,
+  );
+  const inPeriod = allInPeriod.filter(
+    (e) => onShown(e) || (show === "signed-up" && mine.has(e)),
+  );
 
   const attendance = await attendanceAt(db, memberId, inPeriod, mine.signedUp);
 
   const reading = await isOn(db, "calendar-reading", access);
-  const own = reading
+  const waitlistOn = await isOn(db, "waiting-list", access);
+  let own: OwnEvents = reading
     ? await loadOwnEvents(db, memberId, { from, to }, deps)
-    : ({ status: "not-connected" } as const);
-  const googleEvents = own.status === "ok" ? own.events : [];
+    : { status: "not-connected" };
 
   // Fits your free time looks at every upcoming event, whatever the period,
   // so its count matches the summary box.
   let fits: EventRow[] | null = null;
   let fitsFirst: CalendarView["fitsFirst"] = null;
   if (own.status === "ok") {
-    const candidates = fitting(
-      upcoming,
-      access,
-      memberId,
-      mine.signedUp,
-      [],
-      at,
-    );
+    const couldFit = upcoming.filter(onShown);
+    const candidates = fitting(couldFit, access, memberId, mine.has, [], at);
     const last = Math.max(...candidates.map((e) => e.endsAt.getTime()), 0);
-    const busy =
+    const busy: OwnEvents =
       candidates.length === 0
-        ? []
+        ? { ...own, events: [] }
         : await loadOwnEvents(
             db,
             memberId,
             { from: at, to: new Date(last) },
             deps,
-          ).then((r) => (r.status === "ok" ? r.events : googleEvents));
-    ({ fits, leadsWith: fitsFirst } = await byNeed(
-      db,
-      memberId,
-      fitting(upcoming, access, memberId, mine.signedUp, busy, at),
-    ));
+          );
+    if (busy.status === "ok") {
+      ({ fits, leadsWith: fitsFirst } = await byNeed(
+        db,
+        memberId,
+        fitting(couldFit, access, memberId, mine.has, busy.events, at),
+      ));
+    } else {
+      // Without every busy time nothing can be said to fit, so Google counts
+      // as not read at all: the page has one message for that.
+      own = busy;
+    }
   }
+  const googleEvents = own.status === "ok" ? own.events : [];
 
   const copies = new Set<GoogleEvent>();
   const toEntry = (e: EventRow): ChapterEntry => {
     const own = googleEvents.filter((g) => isCopyOf(g, e.id, memberId));
     for (const g of own) copies.add(g);
     const signedUp = mine.signedUp.has(e.id);
+    const waiting = mine.waiting.get(e.id) ?? null;
     const window = signUpWindow(
       {
         signUpsOpenAt: e.signUpsOpenAt,
@@ -675,6 +759,7 @@ export async function loadCalendarView(
       calendarId: e.calendarId,
       color: e.color,
       signedUp,
+      waiting,
       cancelledAt: e.cancelledAt,
       suggestion: suggestionOf(e)?.state ?? null,
       suggestedByMe: e.suggestedByMemberId === memberId,
@@ -688,14 +773,22 @@ export async function loadCalendarView(
       calendarName: e.calendarName,
       spotsTaken: e.spotsTaken,
       attendanceLimit: e.attendanceLimit,
-      action:
-        e.cancelledAt || e.suggestionState || window !== "open"
+      action: waiting
+        ? waiting.kind === "held"
+          ? "accept"
+          : "leave"
+        : e.cancelledAt || e.suggestionState || window !== "open"
           ? null
           : signedUp
             ? "cancel"
-            : !isFull(e) && mayJoinEvent(access, audienceOf(e))
-              ? "sign-up"
-              : null,
+            : !mayJoinEvent(access, audienceOf(e))
+              ? null
+              : !isFull(e)
+                ? "sign-up"
+                : waitlistOn && at < closesAt(e)
+                  ? "join"
+                  : null,
+      waitingCount: waitlistOn ? e.waitlist.length : 0,
       window,
     };
   };
@@ -714,7 +807,7 @@ export async function loadCalendarView(
   const fitIds = new Set((fits ?? []).map((e) => e.id));
   const shown = chapter.filter((e) =>
     show === "signed-up"
-      ? e.signedUp
+      ? e.signedUp || e.waiting !== null
       : show === "fits"
         ? fitIds.has(e.eventId)
         : true,
@@ -732,10 +825,13 @@ export async function loadCalendarView(
   return {
     entries,
     lists: {
-      signedUp: upcoming.filter((e) => mine.signedUp.has(e.id)).map(toEntry),
+      signedUp: upcoming.filter(mine.has).map(toEntry),
       fits: fits ? fits.map(toEntry) : null,
     },
     fitsFirst,
+    askFirstHint: waitlistOn
+      ? askFirstHint(await getWaitlistSettings(db))
+      : null,
     calendars: calendarList
       .filter((c) => !c.subscribedGoogleId || theirCalendars.has(c.id))
       .map((c) => ({
@@ -750,7 +846,7 @@ export async function loadCalendarView(
     google: own.status,
     googleCalendars: own.status === "ok" ? own.calendars : [],
     counts: {
-      signedUp: upcoming.filter((e) => mine.signedUp.has(e.id)).length,
+      signedUp: upcoming.filter(mine.has).length,
       fits: fits ? fits.length : null,
     },
   };
