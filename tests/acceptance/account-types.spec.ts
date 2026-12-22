@@ -26,6 +26,8 @@ import {
   tag,
 } from "./dues-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { sidewaysScroll } from "./layout-helpers";
+import { makeAccountType } from "./roster-helpers";
 
 // Account types, screens. What the actions do (create, edit, move, delete,
 // loops, the member count, permissions) is in account-types.test.ts
@@ -750,4 +752,23 @@ test("Confirm a type nobody has this term, a new type, and a change that leaves 
   await click(page.getByRole("button", { name: "Save changes" }));
   await expect(page).toHaveURL(new RegExp(`${LIST}$`), { timeout: 15_000 });
   await shot(page, testInfo, "account-types-saved-without-asking");
+});
+
+test("Confirm a tablet's account types table scrolls inside its box, never the whole page", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const name = `Featherstonehaughvanderbiltworthington ${Date.now().toString(36)}`;
+  const type = await makeAccountType(name);
+  try {
+    await signIn(context, SEEDED.admin);
+    await page.setViewportSize({ width: 768, height: 900 });
+    await page.goto(LIST);
+    await expect(main(page).getByRole("table")).toContainText(name);
+    expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+    await shot(page, testInfo, "tablet-account-types");
+  } finally {
+    await getDb().delete(accountTypes).where(eq(accountTypes.id, type.id));
+  }
 });

@@ -161,7 +161,7 @@ export function OrdersTable({
   // Phones put the figures the page exists for first; the button goes last.
   const cells = (o: OrderRow) => {
     const member = (
-      <td className="sticky left-0 z-10 max-w-32 bg-canvas py-2 pr-4 pl-2 md:static md:max-w-none md:bg-transparent">
+      <td className="sticky left-0 z-10 max-w-32 bg-canvas py-2 pr-4 pl-2 md:static md:max-w-none md:bg-transparent md:pr-3 lg:pr-4">
         <span className="flex items-center gap-1">
           <Checkbox
             label={`Select order ${o.number}`}
@@ -177,7 +177,7 @@ export function OrdersTable({
       </td>
     );
     const order = (
-      <td className="px-4 py-2 whitespace-nowrap">
+      <td className="px-4 py-2 whitespace-nowrap md:px-3 lg:px-4">
         <span className="md:hidden lg:inline">{o.number}</span>
         <span className="hidden md:inline lg:hidden">
           {o.number} · {o.ordered}
@@ -185,19 +185,26 @@ export function OrdersTable({
       </td>
     );
     const item = (
-      <td className="px-4 py-2">{itemAndSize(o.itemName, o.size)}</td>
+      <td className="px-4 py-2 md:px-3 lg:px-4">
+        {itemAndSize(o.itemName, o.size)}
+      </td>
     );
     const total = (
-      <td className="px-4 py-2 text-right">{money(o.totalCents)}</td>
+      <td className="px-4 py-2 text-right md:px-3 lg:px-4">
+        {money(o.totalCents)}
+      </td>
     );
     const ordered = (
-      <td className="px-4 py-2 whitespace-nowrap md:hidden lg:table-cell">
+      <td className="px-4 py-2 whitespace-nowrap md:hidden md:px-3 lg:table-cell lg:px-4">
         {o.ordered}
       </td>
     );
     const status = (
       <td
-        className={cn("px-4 py-2", show !== "all" && "md:hidden lg:table-cell")}
+        className={cn(
+          "px-4 py-2 md:px-3 lg:px-4",
+          show !== "all" && "md:hidden lg:table-cell",
+        )}
       >
         <StatusLabel variant={STATUS_VARIANT[o.status]}>
           {STATUS_LABEL[o.status]}
@@ -205,7 +212,7 @@ export function OrdersTable({
       </td>
     );
     const button = (
-      <td className="px-4 py-2">
+      <td className="px-4 py-2 md:px-3 lg:px-4">
         <span className="flex items-center justify-end gap-1">
           {rowButton(o)}
           {o.status === "not-paid" && (
@@ -260,7 +267,7 @@ export function OrdersTable({
     member: (
       <th
         key="member"
-        className="sticky left-0 z-10 bg-canvas-subtle py-2 pr-4 pl-2 md:static"
+        className="sticky left-0 z-10 bg-canvas-subtle py-2 pr-4 pl-2 md:static md:pr-3 lg:pr-4"
       >
         <span className="flex items-center gap-1">
           <Checkbox
@@ -277,35 +284,41 @@ export function OrdersTable({
       </th>
     ),
     order: (
-      <th key="order" className="px-4">
+      <th key="order" className="px-4 md:px-3 lg:px-4">
         Order
       </th>
     ),
     item: (
-      <th key="item" className="px-4">
+      <th key="item" className="px-4 md:px-3 lg:px-4">
         Item and size
       </th>
     ),
     total: (
-      <th key="total" className="px-4 text-right">
+      <th key="total" className="px-4 text-right md:px-3 lg:px-4">
         Total
       </th>
     ),
     ordered: (
-      <th key="ordered" className="px-4 md:hidden lg:table-cell">
+      <th
+        key="ordered"
+        className="px-4 md:hidden md:px-3 lg:table-cell lg:px-4"
+      >
         Ordered
       </th>
     ),
     status: (
       <th
         key="status"
-        className={cn("px-4", show !== "all" && "md:hidden lg:table-cell")}
+        className={cn(
+          "px-4 md:px-3 lg:px-4",
+          show !== "all" && "md:hidden lg:table-cell",
+        )}
       >
         Status
       </th>
     ),
     button: (
-      <th key="button" className="px-4">
+      <th key="button" className="px-4 md:px-3 lg:px-4">
         <span className="sr-only">Mark</span>
       </th>
     ),
@@ -381,7 +394,7 @@ export function OrdersTable({
             {EMPTY[show]}
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full text-sm leading-5 tabular-nums">
               <thead className="bg-canvas-subtle text-xs leading-[18px] font-semibold text-fg-muted">
                 <tr className="h-9 text-left">{order.map((k) => heads[k])}</tr>
