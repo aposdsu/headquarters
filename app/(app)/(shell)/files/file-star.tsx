@@ -149,15 +149,20 @@ export function StarButton({
       <Star aria-hidden className={on ? filled : "size-4 text-fg-muted"} />
     </button>
   );
-  const words = everyone ? everyoneWords(everyone) : "Starred by you";
+  const words = everyone
+    ? everyoneWords(everyone)
+    : mine
+      ? "Starred by you"
+      : undefined;
 
   if (!canStarForEveryone) {
-    return on ? <Tooltip label={words}>{control}</Tooltip> : control;
+    return <Tooltip label={words}>{control}</Tooltip>;
   }
-  const trigger = <DropdownMenuTrigger asChild>{control}</DropdownMenuTrigger>;
   return (
     <DropdownMenu modal={false}>
-      {on ? <Tooltip label={words}>{trigger}</Tooltip> : trigger}
+      <Tooltip label={words}>
+        <DropdownMenuTrigger asChild>{control}</DropdownMenuTrigger>
+      </Tooltip>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={starForMe}>
           <Star aria-hidden />
