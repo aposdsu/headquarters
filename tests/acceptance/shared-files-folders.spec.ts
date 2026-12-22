@@ -33,7 +33,7 @@ import {
   kindIcon,
   makeMember,
   makeOfficer,
-  notificationCount,
+  notificationsNaming,
   openAddLink,
   searchBox,
   seedFile,
@@ -569,7 +569,8 @@ test("Confirm Rename… renames a folder and Remove folder… takes it and every
 }, testInfo) => {
   const t = tag();
   const officer = await officerIn(context, t);
-  const member = await makeMember({ lastName: `Member${t}` });
+  // Someone who would be told.
+  await makeMember({ lastName: `Member${t}` });
   const made = { createdBy: officer.id };
   const rush = await seedFolder({ ...made, name: `Rush week ${t}` });
   const flyers = await seedFolder({
@@ -588,7 +589,6 @@ test("Confirm Rename… renames a folder and Remove folder… takes it and every
     addedBy: officer.id,
     folderId: flyers.id,
   });
-  const before = await notificationCount(member.id);
   await page.goto("/files/manage");
 
   await click(moreFor(page, rush.name));
@@ -645,7 +645,8 @@ test("Confirm Rename… renames a folder and Remove folder… takes it and every
     expect((await driveFileNow(file.driveId!))?.trashed).toBe(false);
     expect(await driveWrites(file.driveId!)).toEqual([]);
   }
-  expect(await notificationCount(member.id)).toBe(before);
+  // Every name here carries the tag, so anything said about them would too.
+  expect(await notificationsNaming(t)).toBe(0);
 });
 
 test("Confirm a search or filter inside a folder looks in it and every folder in it, lists the files flat with the folder each is in, and clearing it brings the folders back", async ({
