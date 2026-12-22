@@ -958,3 +958,418 @@ describe("A calendar's audience naming a deleted group or position", () => {
     expect(await t.w.rowsOf(t.id)).toEqual(stored);
   });
 });
+
+type World = Awaited<ReturnType<typeof world>>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type GoogleCalendar = any;
+
+const googleIdOfEvent = (id: string) => id.replaceAll("-", "");
+
+/** Anyone at all can read a Google calendar with a rule for the default scope. */
+const isPublic = (calendar: GoogleCalendar) =>
+  (calendar.acl as { scope?: { type?: string } }[]).some(
+    (rule) => rule.scope?.type === "default",
+  );
+
+/** Every Google calendar holding this HQ event. */
+const holding = (w: World, eventId: string): GoogleCalendar[] =>
+  w.api
+    .calendars()
+    .filter((c) => c.events.has(googleIdOfEvent(eventId))) as GoogleCalendar[];
+
+/**
+ * Delivers until no work is left: a calendar can be made in one delivery and
+ * filled in the next.
+ */
+async function deliverAll(w: World) {
+  const left = async () =>
+    (
+      (await w.db.select().from(w.s.outbox)) as {
+        kind: string;
+        doneAt: Date | null;
+        lastError: string | null;
+      }[]
+    ).filter((row) => !row.doneAt);
+  for (let i = 0; i < 10; i++) {
+    await w.deliver();
+    if ((await left()).length === 0) return;
+  }
+  expect(await left(), "work left in the outbox").toEqual([]);
+}
+
+async function dailyCheck(w: World) {
+  const { checkGoogleCalendars } = await load(
+    "@root/server/google/calendar-sync.ts",
+  );
+  await checkGoogleCalendars(w.db);
+  await deliverAll(w);
+}
+
+/**
+ * Watches Google after every request from now on, and lists each time one of
+ * these events was on a calendar anyone can read.
+ */
+function watchPublic(w: World, eventIds: string[]) {
+  const seen: string[] = [];
+  vi.stubGlobal("fetch", (async (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ) => {
+    const answer = await w.api.fetch(input, init);
+    for (const id of eventIds)
+      for (const c of holding(w, id))
+        if (isPublic(c)) seen.push(`${id} on ${c.summary}`);
+    return answer;
+  }) as typeof fetch);
+  return seen;
+}
+
+/** The one Google calendar holding the event, which no one else can read. */
+function heldPrivately(w: World, eventId: string): GoogleCalendar {
+  const on = holding(w, eventId);
+  expect(
+    on.map((c) => c.summary),
+    "calendars holding the event",
+  ).toHaveLength(1);
+  expect(isPublic(on[0]), `${on[0].summary} is public`).toBe(false);
+  return on[0];
+}
+
+async function expectUnlisted(w: World, calendar: GoogleCalendar) {
+  const { listCalendars } = await load("@root/server/calendars.ts");
+  const listed = (await listCalendars(w.db)) as { googleId: string | null }[];
+  expect(listed.map((c) => c.googleId)).not.toContain(calendar.id);
+}
+
+async function publicLink(w: World, eventId: string) {
+  const { eventPublicLink } = await load("@root/server/calendar-sharing.ts");
+  return eventPublicLink(w.db, await w.accessOf(w.creator.id), eventId);
+}
+
+/** Saves the event again as the form would, with these changes. */
+async function edit(
+  w: World,
+  id: string,
+  requirementId: string,
+  over: Record<string, unknown> = {},
+) {
+  const r = await w.evActions.updateEvent(
+    w.db,
+    { memberId: w.creator.id },
+    {
+      id,
+      title: "Beach cleanup",
+      starts: "2027-03-02T14:00",
+      ends: "2027-03-02T16:00",
+      attendCredit: [{ requirementId, credit: "2h" }],
+      ...over,
+    },
+  );
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+}
+
+/** A calendar for Potential New Members, one for everyone, and an event on the first, all in Google. */
+async function limitedWorld() {
+  const w = await world();
+  const service = await w.requirement("Service");
+  const limited = await w.makeId("PNM", {
+    kind: "account-types",
+    accountTypeIds: [w.types.pnm.id],
+  });
+  const open = await w.makeId("Open");
+  const ann = await w.person("Ann", w.types.pnm.id);
+  const id = await w.event(service, { calendarId: limited });
+  await deliverAll(w);
+  expect(heldPrivately(w, id).summary).toBe("PNM");
+  const sees = async (event: string, who: { id: string }) =>
+    w.canSeeEvent(await w.accessOf(who.id), await w.getEvent(w.db, event));
+  return { w, service, limited, open, ann, id, sees };
+}
+
+describe("Events that leave a calendar only some people can see", () => {
+  /** The event is off every public calendar, now and after what follows. */
+  async function staysPrivate(
+    w: World,
+    id: string,
+    service: string,
+    seen: string[],
+  ) {
+    const holder = heldPrivately(w, id);
+    await expectUnlisted(w, holder);
+    expect(await publicLink(w, id)).toBeNull();
+
+    await edit(w, id, service, { title: "Beach cleanup, later" });
+    await deliverAll(w);
+    expect(heldPrivately(w, id).id).toBe(holder.id);
+    expect(holder.events.get(googleIdOfEvent(id)).summary).toBe(
+      "Beach cleanup, later",
+    );
+
+    const calendarsBefore = w.api.calendars().length;
+    await dailyCheck(w);
+    await dailyCheck(w);
+    expect(heldPrivately(w, id).id).toBe(holder.id);
+    expect(w.api.calendars()).toHaveLength(calendarsBefore);
+    expect(await publicLink(w, id)).toBeNull();
+    expect(seen).toEqual([]);
+  }
+
+  for (const [where, toOpen] of [
+    ["to a calendar for everyone", true],
+    ["to their main requirement's calendar", false],
+  ] as const) {
+    it(`Confirm deleting a calendar for some people and moving its events ${where} keeps them off every public Google calendar`, async () => {
+      const { w, service, limited, open, ann, id, sees } = await limitedWorld();
+      const cy = await w.person("Cy", w.types.outsider.id);
+      const seen = watchPublic(w, [id]);
+
+      const r = await w.cal.deleteCalendar(w.db, w.as, {
+        id: limited,
+        moveTo: toOpen ? open : null,
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      await deliverAll(w);
+
+      expect(await sees(id, ann)).toBe(true);
+      expect(await sees(id, cy)).toBe(false);
+      await staysPrivate(w, id, service, seen);
+    });
+
+    it(`Confirm changing an event's calendar from one for some people ${where} keeps it off every public Google calendar`, async () => {
+      const { w, service, open, ann, id, sees } = await limitedWorld();
+      const seen = watchPublic(w, [id]);
+
+      await edit(w, id, service, { calendarId: toOpen ? open : null });
+      await deliverAll(w);
+
+      expect(await sees(id, ann)).toBe(true);
+      expect((await w.getEvent(w.db, id)).calendarId).toBe(
+        toOpen ? open : (await w.listed("Service")).id,
+      );
+      await staysPrivate(w, id, service, seen);
+    });
+  }
+
+  it("Confirm moving every date of a repeating event off a calendar for some people keeps each one off every public Google calendar", async () => {
+    const { w, service, limited, open } = await limitedWorld();
+    const first = await w.event(service, {
+      title: "Weekly meetup",
+      calendarId: limited,
+      repeat: {
+        every: 1,
+        unit: "week",
+        days: ["TU"],
+        ends: { after: 3 },
+      },
+    });
+    const [{ seriesId }] = await w.db
+      .select()
+      .from(w.s.events)
+      .where(eq(w.s.events.id, first));
+    const dates = (
+      (await w.db
+        .select()
+        .from(w.s.events)
+        .where(eq(w.s.events.seriesId, seriesId))) as { id: string }[]
+    ).map((e) => e.id);
+    expect(dates).toHaveLength(3);
+    await deliverAll(w);
+    const seen = watchPublic(w, dates);
+
+    await edit(w, first, service, {
+      title: "Weekly meetup",
+      calendarId: open,
+      applyTo: "all",
+    });
+    await deliverAll(w);
+    await dailyCheck(w);
+
+    for (const date of dates) {
+      expect((await w.getEvent(w.db, date)).calendarId).toBe(open);
+      await expectUnlisted(w, heldPrivately(w, date));
+      expect(await publicLink(w, date)).toBeNull();
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it("Confirm an event moved off a calendar for some people before Google has it never goes on a public Google calendar", async () => {
+    const { w, service, limited, open } = await limitedWorld();
+    const id = await w.event(service, { calendarId: limited });
+    const seen = watchPublic(w, [id]);
+
+    await edit(w, id, service, { calendarId: open });
+    await deliverAll(w);
+    await dailyCheck(w);
+
+    await expectUnlisted(w, heldPrivately(w, id));
+    expect(seen).toEqual([]);
+  });
+
+  it("Confirm events from different calendars for some people share one private Google calendar that HQ makes for itself", async () => {
+    const { w, service, open, id } = await limitedWorld();
+    const board = await w.makeId("Exec board", { kind: "executive-board" });
+    const other = await w.event(service, { calendarId: board });
+    await deliverAll(w);
+
+    await edit(w, id, service, { calendarId: open });
+    await edit(w, other, service, { calendarId: open });
+    await deliverAll(w);
+    await dailyCheck(w);
+
+    const holder = heldPrivately(w, id);
+    await expectUnlisted(w, holder);
+    expect(heldPrivately(w, other).id).toBe(holder.id);
+  });
+
+  it("Confirm moving such an event back to a calendar for some people puts it on that calendar in Google", async () => {
+    const { w, service, limited, open, id } = await limitedWorld();
+    await edit(w, id, service, { calendarId: open });
+    await deliverAll(w);
+    await expectUnlisted(w, heldPrivately(w, id));
+
+    await edit(w, id, service, { calendarId: limited });
+    await deliverAll(w);
+    await dailyCheck(w);
+
+    expect(heldPrivately(w, id).summary).toBe("PNM");
+    expect(await publicLink(w, id)).toBeNull();
+  });
+
+  for (const how of ["changing their calendar", "deleting their calendar"]) {
+    it(`Confirm a calendar for some people opened to everyone doesn't have the events that came to it from another such calendar by ${how}`, async () => {
+      const { w, service, limited, id } = await limitedWorld();
+      const board = await w.makeId("Exec board", { kind: "executive-board" });
+      await deliverAll(w);
+      if (how === "changing their calendar")
+        await edit(w, id, service, { calendarId: board });
+      else {
+        const r = await w.cal.deleteCalendar(w.db, w.as, {
+          id: limited,
+          moveTo: board,
+        });
+        expect(r.ok, JSON.stringify(r)).toBe(true);
+      }
+      await deliverAll(w);
+      heldPrivately(w, id);
+      const seen = watchPublic(w, [id]);
+
+      const r = await w.cal.updateCalendar(w.db, w.as, {
+        calendarId: board,
+        audience: { kind: "everyone" },
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      await deliverAll(w);
+      await dailyCheck(w);
+
+      expect(isPublic(w.api.calendar("Exec board"))).toBe(true);
+      heldPrivately(w, id);
+      expect(await publicLink(w, id)).toBeNull();
+      expect(seen).toEqual([]);
+    });
+  }
+
+  it("Confirm an event on a calendar for everyone is on the public Google calendar and has its public link, also when only some people can see it in HQ", async () => {
+    const { w, service, open } = await limitedWorld();
+    const plain = await w.event(service, { calendarId: open });
+    const narrowed = await w.event(service, {
+      calendarId: open,
+      whoCanSee: {
+        accountTypeIds: [w.types.pnm.id],
+        groupIds: [],
+        positionIds: [],
+      },
+    });
+    await deliverAll(w);
+    await dailyCheck(w);
+
+    for (const id of [plain, narrowed]) {
+      const on = holding(w, id);
+      expect(on.map((c) => c.summary)).toEqual(["Open"]);
+      expect(isPublic(on[0])).toBe(true);
+      expect(await publicLink(w, id)).toEqual(expect.any(String));
+    }
+  });
+});
+
+describe("A Google calendar's public rule matches who can see the calendar", () => {
+  const DEFAULT_RULE = {
+    id: "default",
+    role: "reader",
+    scope: { type: "default" },
+  };
+
+  it("Confirm the daily check leaves a public rule only on the Google calendars of calendars for everyone", async () => {
+    const w = await world();
+    await w.makeId("Exec board", { kind: "executive-board" });
+    await w.makeId("Open");
+    await deliverAll(w);
+    w.api.calendar("Exec board").acl.push({ ...DEFAULT_RULE });
+
+    await dailyCheck(w);
+
+    expect(isPublic(w.api.calendar("Exec board"))).toBe(false);
+    expect(isPublic(w.api.calendar("Open"))).toBe(true);
+  });
+
+  /**
+   * While Google is still answering the first request to make a calendar
+   * public, `change` happens in HQ and the delivery it asks for runs.
+   */
+  function duringMakingPublic(w: World, change: () => Promise<unknown>) {
+    const happened = { yes: false };
+    vi.stubGlobal("fetch", (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (
+        !happened.yes &&
+        init?.method === "POST" &&
+        /\/acl(\?|$)/.test(url) &&
+        JSON.parse(String(init.body)).scope?.type === "default"
+      ) {
+        happened.yes = true;
+        await change();
+        await w.deliver();
+      }
+      return w.api.fetch(input, init);
+    }) as typeof fetch);
+    return happened;
+  }
+
+  const limit = (w: World, calendarId: string) => async () => {
+    const r = await w.cal.updateCalendar(w.db, w.as, {
+      calendarId,
+      audience: { kind: "executive-board" },
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+  };
+
+  it("Confirm a calendar limited to some people while Google is first making it public ends up without a public rule", async () => {
+    const w = await world();
+    const id = await w.makeId("Meetings");
+    const happened = duringMakingPublic(w, limit(w, id));
+
+    await deliverAll(w);
+
+    expect(happened.yes).toBe(true);
+    expect(isPublic(w.api.calendar("Meetings"))).toBe(false);
+  });
+
+  it("Confirm a calendar limited again while Google is opening it to everyone ends up without a public rule", async () => {
+    const w = await world();
+    const id = await w.makeId("Meetings", { kind: "executive-board" });
+    await deliverAll(w);
+    const opened = await w.cal.updateCalendar(w.db, w.as, {
+      calendarId: id,
+      audience: { kind: "everyone" },
+    });
+    expect(opened.ok, JSON.stringify(opened)).toBe(true);
+    const happened = duringMakingPublic(w, limit(w, id));
+
+    await deliverAll(w);
+
+    expect(happened.yes).toBe(true);
+    expect(isPublic(w.api.calendar("Meetings"))).toBe(false);
+  });
+});

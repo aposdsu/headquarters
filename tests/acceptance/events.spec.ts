@@ -7,6 +7,7 @@ import { test, expect } from "../support/test";
 import { expect as quick } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
+  calendarAudiences,
   calendars,
   calendarEditors,
   events,
@@ -3043,4 +3044,124 @@ test("Confirm from a time between quarter hours, Down and Up take the next and t
   await start.press("ArrowUp");
   await start.press("Enter");
   await expect(start).toHaveValue("2:00 PM");
+});
+
+// ---- the chapter's public Google calendar -------------------------------------
+
+const ONLY_IN_HQ =
+  "This only applies in HQ. The event's details are still on the chapter's public Google calendar.";
+const NOT_PUBLIC =
+  "It won't be on a public Google calendar, because it was on one only some people can see.";
+
+/** A chapter calendar for everyone, and one only a new group can see. */
+async function openAndLimitedCalendars(t: string) {
+  const db = getDb();
+  const [open, limited] = await db
+    .insert(calendars)
+    .values([
+      { name: `Open ${t}`, color: "blue" },
+      { name: `Limited ${t}`, color: "green" },
+    ])
+    .returning();
+  const [group] = await db
+    .insert(groups)
+    .values({ name: `Few ${t}` })
+    .returning();
+  await db
+    .insert(calendarAudiences)
+    .values({ calendarId: limited!.id, groupId: group!.id });
+  return {
+    open: open!,
+    limited: limited!,
+    remove: () =>
+      db
+        .delete(calendars)
+        .where(inArray(calendars.id, [open!.id, limited!.id])),
+  };
+}
+
+const said = (page: Page, sentence: string) =>
+  MAIN(page)
+    .getByText(sentence, { exact: true })
+    .filter({ visible: true })
+    .first();
+
+test("Confirm choosing Only some people for an event on a calendar for everyone says it only applies in HQ, and on a calendar only some people can see doesn't", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  try {
+    const onOpen = await makeAudienceEvent({
+      title: `Open social ${t}`,
+      calendarId: c.open.id,
+    });
+    const onLimited = await makeAudienceEvent({
+      title: `Small social ${t}`,
+      calendarId: c.limited.id,
+    });
+    const chosen = "Only the account types, groups and positions you choose.";
+
+    await openEdit(page, onOpen);
+    await expect(audienceSelect(page, "Who can see it")).toContainText(
+      "Everyone in the chapter",
+    );
+    await expect(said(page, ONLY_IN_HQ)).toHaveCount(0);
+    await choose(audienceSelect(page, "Who can see it"), "Only some people");
+    await expect(said(page, ONLY_IN_HQ)).toBeVisible();
+    await shot(page, testInfo, "only-applies-in-hq");
+    await choose(
+      audienceSelect(page, "Who can see it"),
+      "Everyone in the chapter",
+    );
+    await expect(said(page, ONLY_IN_HQ)).toHaveCount(0);
+
+    await openEdit(page, onLimited);
+    await choose(audienceSelect(page, "Who can see it"), "Only some people");
+    await expect(said(page, chosen)).toBeVisible();
+    await expect(said(page, ONLY_IN_HQ)).toHaveCount(0);
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm moving a saved event from a calendar for some people to one for everyone says it won't be on a public Google calendar", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  try {
+    const id = await makeAudienceEvent({
+      title: `Moving social ${t}`,
+      calendarId: c.limited.id,
+    });
+    await openEdit(page, id);
+    await expect(audienceSelect(page, "Calendar")).toContainText(
+      c.limited.name,
+    );
+    await expect(said(page, NOT_PUBLIC)).toHaveCount(0);
+
+    await choose(audienceSelect(page, "Calendar"), c.open.name);
+    await expect(said(page, NOT_PUBLIC)).toBeVisible();
+    await choose(audienceSelect(page, "Who can see it"), "Only some people");
+    await expect(
+      said(page, "Only the account types, groups and positions you choose."),
+    ).toBeVisible();
+    await expect(said(page, NOT_PUBLIC)).toBeVisible();
+    await expect(said(page, ONLY_IN_HQ)).toHaveCount(0);
+    await shot(page, testInfo, "not-on-a-public-calendar");
+
+    await choose(audienceSelect(page, "Calendar"), c.limited.name);
+    await expect(said(page, NOT_PUBLIC)).toHaveCount(0);
+
+    // Its main requirement's calendar is for everyone too.
+    await choose(audienceSelect(page, "Calendar"), /\(main requirement\)/);
+    await expect(said(page, NOT_PUBLIC)).toBeVisible();
+  } finally {
+    await c.remove();
+  }
 });

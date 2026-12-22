@@ -10,6 +10,7 @@ import {
   groups,
 } from "../../server/db/schema.ts";
 import { officer, tag } from "./closing-helpers";
+import { makeAudienceEvent } from "./events-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Calendars in chapter settings, screens. Who sees what, Google and the
@@ -255,6 +256,30 @@ test("Confirm a calendar whose only choice was deleted shows nothing chosen, and
     await click(page.getByRole("button", { name: "Save changes" }));
     await expect.poll(c.name).toBe(`Renamed ${t}`);
     expect(await c.groupIds()).toEqual([live!.id]);
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm the delete dialog of a calendar only some people can see says each event keeps who could see it in HQ and none goes on a public Google calendar", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const c = await calendarFor(t, [{ deleted: false }]);
+  try {
+    await makeAudienceEvent({ title: `Retreat ${t}`, calendarId: c.id });
+    await signIn(context, SEEDED.admin);
+    await page.goto(`${CALENDARS}/${c.id}`);
+    await click(page.getByRole("button", { name: "Delete calendar…" }));
+    await expect(
+      dialog(page).getByText(
+        "Each event keeps who could see it in HQ, and none of them goes on a public Google calendar.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await shot(page, testInfo, "delete-limited-calendar");
+    await click(dialog(page).getByRole("button", { name: "Cancel" }));
   } finally {
     await c.remove();
   }

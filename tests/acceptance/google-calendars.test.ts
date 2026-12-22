@@ -1197,3 +1197,83 @@ describe("Add to calendar for members who haven't connected", () => {
     expect(url.searchParams.get("details")).toMatch(/cancel/i);
   });
 });
+
+describe("Guest lists and members' copies of events in Google", () => {
+  it("Confirm every event HQ writes to its Google calendars stops guests seeing each other", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const meetings = await w.calendar("Meetings");
+    const id = await w.createEvent(service);
+    await w.createEvent(service, {
+      title: "All day",
+      allDay: true,
+      starts: "2027-03-05T00:00",
+      ends: "2027-03-05T00:00",
+    });
+    await w.deliver();
+    await w.evActions.updateEvent(w.db, w.actor, {
+      ...w.eventInput(service, { title: "Renamed" }),
+      id,
+      calendarId: meetings,
+    });
+    await w.deliver();
+
+    const writes = w.api
+      .changes()
+      .filter(
+        (c) =>
+          /\/events(\/[a-v0-9]+)?$/.test(c.path) &&
+          ["POST", "PUT", "PATCH"].includes(c.method) &&
+          c.body !== null,
+      );
+    expect(writes.length).toBeGreaterThanOrEqual(3);
+    for (const write of writes)
+      expect(write.body!.guestsCanSeeOtherGuests, write.method).toBe(false);
+    for (const name of ["Service", "Meetings"])
+      for (const event of Object.values(w.api.eventsIn(name)))
+        expect(event.guestsCanSeeOtherGuests).toBe(false);
+  });
+
+  it("Confirm a signed-up member's own copy stays as it was when the event moves off a calendar only some people can see", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const member = await w.connectedMember();
+    const limited = await w.calendar("Committee", {
+      audience: {
+        kind: "custom",
+        accountTypeIds: [],
+        groupIds: [],
+        positionIds: [],
+        memberIds: [member.id],
+      },
+    });
+    const open = await w.calendar("Open");
+    const id = await w.createEvent(service, { calendarId: limited });
+    const deliverTwice = async () => {
+      await w.deliver();
+      await w.deliver();
+    };
+    await deliverTwice();
+    expect((await member.signUp(id)).ok).toBe(true);
+    await deliverTwice();
+    const before = member.copies();
+    expect(Object.keys(before)).toHaveLength(1);
+
+    const r = await w.calActions.deleteCalendar(
+      w.db,
+      { memberId: w.manager.id },
+      { id: limited, moveTo: open },
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    await deliverTwice();
+
+    expect(member.copies()).toEqual(before);
+    const chapter = w.api
+      .calendars()
+      .filter((c) => c.events.has(hyphenless(id)));
+    expect(chapter).toHaveLength(1);
+    expect(chapter[0]!.acl.map((rule) => rule.scope.type)).not.toContain(
+      "default",
+    );
+  });
+});

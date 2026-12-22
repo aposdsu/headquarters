@@ -1163,3 +1163,155 @@ describe("The guests feature switch", () => {
     expect((await w.outboxRows()).length).toBe(rowsBefore);
   });
 });
+
+describe("Guests and the Google calendar holding their event", () => {
+  /** Delivers until no work is left in the outbox. */
+  async function deliverAll(w: World) {
+    for (let i = 0; i < 10; i++) {
+      await w.deliver();
+      if ((await w.outboxRows()).every((r) => r.doneAt)) return;
+    }
+    expect((await w.outboxRows()).filter((r) => !r.doneAt)).toEqual([]);
+  }
+
+  async function dailyCheck(w: World) {
+    const { checkGoogleCalendars } = await load(
+      "@root/server/google/calendar-sync.ts",
+    );
+    await checkGoogleCalendars(w.db);
+    await deliverAll(w);
+  }
+
+  it("Confirm a guest invited by email keeps their invitation and their answer when the event moves off a calendar only some people can see", async () => {
+    const w = await world();
+    const manager = await w.member();
+    const role = (
+      await w.db.insert(w.s.roles).values({ name: "Calendars" }).returning()
+    )[0];
+    await w.db
+      .insert(w.s.rolePermissions)
+      .values({ roleId: role.id, permission: "manage-calendars" });
+    const [term] = await w.db.select().from(w.s.terms);
+    await w.db
+      .insert(w.s.grants)
+      .values({ roleId: role.id, termId: term.id, memberId: manager.id });
+    const cal = await load("@root/server/actions/calendars.ts");
+    const make = async (name: string, extra: Row = {}) => {
+      const r = await cal.createCalendar(w.db, w.as(manager), {
+        name,
+        ...extra,
+      });
+      expect(r.ok, messages(r)).toBe(true);
+      return r.data.id as string;
+    };
+    const limited = await make("Committee", {
+      audience: {
+        kind: "custom",
+        accountTypeIds: [],
+        groupIds: [],
+        positionIds: [],
+        memberIds: [manager.id],
+      },
+    });
+    const open = await make("Open");
+    const move = async (calendarId: string) => {
+      const r = await w.evActions.updateEvent(w.db, w.as(w.creator), {
+        ...w.eventInput(),
+        id: w.eventId,
+        calendarId,
+      });
+      expect(r.ok, messages(r)).toBe(true);
+    };
+    await move(limited);
+    await deliverAll(w);
+    await w.add(w.organiser, { email: "sam@example.com" });
+    await deliverAll(w);
+    w.answersInGoogle("sam@example.com", "accepted");
+
+    await move(open);
+    await deliverAll(w);
+    await dailyCheck(w);
+
+    const on = w.api.calendars().filter((c) => c.events.has(w.googleId));
+    expect(on).toHaveLength(1);
+    expect(on[0]!.acl.map((rule) => rule.scope.type)).not.toContain("default");
+    expect(w.statuses()).toEqual({ "sam@example.com": "accepted" });
+  });
+
+  /**
+   * Upcoming events, each with a guest invited by email, whose Google copies
+   * lack the setting that hides guests from each other. Returned soonest
+   * first, made in another order.
+   */
+  async function lacking(w: World, count: number) {
+    const made: { day: number; id: string }[] = [];
+    // Every date is after the event the world starts with, which has no guest.
+    for (let i = 0; i < count; i++) {
+      const day = ((i * 7) % count) + 1;
+      const date = new Date(Date.UTC(2027, 2, 2 + day))
+        .toISOString()
+        .slice(0, 10);
+      const id = await w.makeEvent({
+        title: `Meetup ${day}`,
+        starts: `${date}T14:00`,
+        ends: `${date}T16:00`,
+      });
+      const r = await w.add(w.organiser, { email: "sam@example.com" }, id);
+      expect(r.ok, messages(r)).toBe(true);
+      made.push({ day, id });
+    }
+    await deliverAll(w);
+    const ids = made.sort((a, b) => a.day - b.day).map((e) => e.id);
+    for (const id of ids) delete copyOf(w, id).guestsCanSeeOtherGuests;
+    return ids;
+  }
+  const copyOf = (w: World, id: string) => w.api.find(hyphenless(id))!.event;
+  const hidden = (w: World, ids: string[]) =>
+    ids.filter((id) => copyOf(w, id).guestsCanSeeOtherGuests === false);
+  const writesTo = (w: World, id: string, from: number) =>
+    w.api
+      .changes()
+      .slice(from)
+      .filter(
+        (c) =>
+          c.path.endsWith(`/events/${hyphenless(id)}`) ||
+          c.body?.id === hyphenless(id),
+      );
+
+  it("Confirm the daily check hides guests from each other on an upcoming event with an emailed guest without emailing anyone, and leaves events with no such guest alone", async () => {
+    const w = await world();
+    const [invited] = await lacking(w, 1);
+    const nameOnly = await w.makeEvent({ title: "Name only" });
+    await w.add(w.organiser, { name: "No Address" }, nameOnly);
+    await deliverAll(w);
+    delete copyOf(w, nameOnly).guestsCanSeeOtherGuests;
+    delete copyOf(w, w.eventId).guestsCanSeeOtherGuests;
+    const from = w.api.changes().length;
+
+    await dailyCheck(w);
+
+    expect(copyOf(w, invited!).guestsCanSeeOtherGuests).toBe(false);
+    expect(copyOf(w, invited!).attendees).toEqual([
+      expect.objectContaining({ email: "sam@example.com" }),
+    ]);
+    const writes = writesTo(w, invited!, from);
+    expect(writes.length).toBeGreaterThan(0);
+    for (const write of writes) expect(write.query.sendUpdates).toBe("none");
+    expect(writesTo(w, nameOnly, from)).toEqual([]);
+    expect(writesTo(w, w.eventId, from)).toEqual([]);
+  });
+
+  it("Confirm the daily check hides guests on at most 25 events a day, soonest first, and does the rest on later days", async () => {
+    const w = await world();
+    const ids = await lacking(w, 27);
+
+    await dailyCheck(w);
+    expect(hidden(w, ids)).toEqual(ids.slice(0, 25));
+    await dailyCheck(w);
+    expect(hidden(w, ids)).toEqual(ids.slice(0, 25));
+
+    await w.tick(24 * 60);
+    await dailyCheck(w);
+    expect(hidden(w, ids)).toEqual(ids);
+  });
+});
