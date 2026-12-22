@@ -669,14 +669,14 @@ function Attendance({
         <>
           <ul className={ROWS_ONLY}>
             {editable && anyCheckedIn && (
-              <li className="px-4 py-3 md:hidden">
+              <li className="border-b border-border-muted px-4 py-3 md:hidden">
                 {approveAll("w-full", "control")}
               </li>
             )}
             {rows.map((row) => (
               <li
                 key={row.memberId}
-                className="flex flex-col gap-2 border-border-muted px-4 py-3 not-first:border-t md:min-h-16 md:flex-row md:items-center md:gap-3"
+                className="flex flex-col gap-2 border-b border-border-muted px-4 py-3 last:border-b-0 md:min-h-16 md:flex-row md:items-center md:gap-3"
               >
                 <div className="flex min-w-0 flex-1 items-start gap-3">
                   <MemberAvatar
