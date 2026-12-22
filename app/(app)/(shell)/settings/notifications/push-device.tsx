@@ -1,0 +1,193 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Flash } from "@/components/ui/flash";
+import { TYPE } from "@/components/ui/type";
+import { cn, saved, within15s } from "@/lib/utils";
+import type { PushSetup } from "@/server/notifications/push-setup";
+import { turnOffPush, turnOnPush } from "./actions";
+
+// Push for the device the member is on. Only its browser knows whether it can
+// get push, is subscribed or is blocked, so nothing shows until it answers.
+
+type DeviceState =
+  | "unsupported" // No push in this browser: nothing to offer.
+  | "needs-home-screen"
+  | "blocked"
+  | "off"
+  | "on";
+
+/** Safari on an iPhone or iPad gives push only to apps on the Home Screen. */
+function needsHomeScreen(): boolean {
+  const apple =
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    // An iPad says it's a Mac, but no Mac has a touch screen.
+    (navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1);
+  return apple && !matchMedia("(display-mode: standalone)").matches;
+}
+
+async function subscription(): Promise<PushSubscription | null> {
+  const worker = await navigator.serviceWorker.getRegistration();
+  return (await worker?.pushManager.getSubscription()) ?? null;
+}
+
+async function readDevice(endpoints: string[]): Promise<DeviceState> {
+  if (needsHomeScreen()) return "needs-home-screen";
+  if (
+    !("serviceWorker" in navigator) ||
+    !("PushManager" in window) ||
+    !("Notification" in window)
+  ) {
+    return "unsupported";
+  }
+  if (Notification.permission === "denied") return "blocked";
+  const current = await subscription();
+  // One that isn't theirs is from someone else who used this device.
+  return current && endpoints.includes(current.endpoint) ? "on" : "off";
+}
+
+/** Null until the browser has answered. */
+function useDeviceState(endpoints: string[]) {
+  const [state, setState] = useState<DeviceState | null>(null);
+  // Text, so a new array of the same devices doesn't ask the browser again.
+  const known = endpoints.join("\n");
+  useEffect(() => {
+    let current = true;
+    readDevice(known.split("\n")).then(
+      (read) => current && setState(read),
+      () => current && setState("unsupported"),
+    );
+    return () => {
+      current = false;
+    };
+  }, [known]);
+  return [state, setState] as const;
+}
+
+async function subscribe(publicKey: string): Promise<boolean> {
+  const { pushManager } = await within15s(navigator.serviceWorker.ready);
+  // One left by another member, or made with an older key, can't be reused.
+  await (await pushManager.getSubscription())?.unsubscribe();
+  const made = await pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: publicKey,
+  });
+  const { endpoint, keys } = made.toJSON();
+  if (await saved(turnOnPush({ endpoint, keys }))) return true;
+  await made.unsubscribe();
+  return false;
+}
+
+async function unsubscribe(): Promise<boolean> {
+  const current = await subscription();
+  if (!current) return true;
+  if (!(await saved(turnOffPush({ endpoint: current.endpoint })))) return false;
+  // HQ sends it nothing from here on, whether or not the browser lets go.
+  await current.unsubscribe().catch(() => {});
+  return true;
+}
+
+/** The flash above the table and the line under it, for this device. */
+export function PushDevice({
+  setup: { publicKey, endpoints },
+  online,
+  children,
+}: {
+  setup: PushSetup;
+  online: boolean;
+  children: ReactNode;
+}) {
+  const [state, setState] = useDeviceState(endpoints);
+  const [busy, setBusy] = useState(false);
+
+  /** One change at a time; a failure says so and leaves things as they were. */
+  async function run(change: () => Promise<boolean>) {
+    setBusy(true);
+    const done = await change().catch(() => false);
+    setBusy(false);
+    if (!done) toast.error("Couldn't save. Try again.");
+  }
+
+  const turnOn = async () => {
+    const answer = await Notification.requestPermission();
+    if (answer === "denied") setState("blocked");
+    // Closing the browser's question without an answer changes nothing.
+    if (answer !== "granted") return true;
+    if (!(await subscribe(publicKey))) return false;
+    setState("on");
+    toast.success("Push is on for this device.");
+    return true;
+  };
+
+  const turnOff = async () => {
+    if (!(await unsubscribe())) return false;
+    setState("off");
+    return true;
+  };
+
+  return (
+    <>
+      {state === "off" && (
+        <Flash
+          variant="info"
+          action={
+            <Button
+              size="small"
+              busy={busy}
+              disabled={!online}
+              onClick={() => void run(turnOn)}
+            >
+              Turn on push for this device
+            </Button>
+          }
+        >
+          Push goes to devices where you turn it on.
+        </Flash>
+      )}
+      {state === "blocked" && (
+        <Flash variant="attention">
+          This browser blocks notifications from HQ.
+          <span className="block">
+            Allow them in the browser&apos;s site settings to get push here.
+          </span>
+        </Flash>
+      )}
+      {state === "needs-home-screen" && (
+        <Flash
+          variant="info"
+          action={
+            <Link href="/help#home-screen" className="text-link">
+              How to add HQ
+            </Link>
+          }
+        >
+          To get push on an iPhone or iPad, add HQ to your Home Screen and open
+          it from there.
+        </Flash>
+      )}
+      {children}
+      {state === "on" && (
+        <p className={cn("-mt-2 text-fg-muted", TYPE.small)}>
+          Push is on for this device.{" "}
+          <button
+            type="button"
+            className="text-link disabled:opacity-50"
+            disabled={busy || !online}
+            onClick={() => void run(turnOff)}
+          >
+            Turn it off
+          </button>
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The line under Notifications in the list of settings. */
+export function PushSummary({ endpoints }: { endpoints: string[] }) {
+  const [state] = useDeviceState(endpoints);
+  return `Push is ${state === "on" ? "on" : "off"} for this device`;
+}

@@ -22,6 +22,7 @@ import {
 import { memberRecordsVisits } from "@/server/recording";
 import { leaders } from "@/server/setup";
 import { getRequestAccess } from "@/server/request";
+import { loadPushSetup } from "@/server/notifications/push-setup";
 import { getVenmoAccount } from "@/server/store";
 import { listProfileFields } from "@/server/profile-fields";
 import { listTerms } from "@/server/terms";
@@ -70,6 +71,8 @@ export type SettingsGroup = {
     | "briefcase"
     | "link-2";
   summary: string;
+  /** Notifications: the member's devices with push on. The browser knows if it's one, and then says so in place of the summary. */
+  pushEndpoints?: string[];
   /** Set when the group needs attention, as Google connection does when an account is disconnected. */
   tone?: "danger" | "attention";
 };
@@ -105,8 +108,8 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
       label: "Notifications",
       href: "/settings/notifications",
       icon: "bell",
-      // Turning push on for a device comes with push itself, so it's off.
       summary: "Push is off for this device",
+      pushEndpoints: (await loadPushSetup(db, access))?.endpoints,
     });
   }
   // Google Calendar shows only while calendar-reading is on.

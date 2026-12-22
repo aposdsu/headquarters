@@ -225,6 +225,7 @@ describe("Background work is the same as before", () => {
         "member-event-copy",
         "notification-email",
         "password-reset-email",
+        "push",
         "shared-file-thumbnail",
         "spot-opened",
         "stored-file-delete",
