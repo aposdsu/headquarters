@@ -193,3 +193,100 @@ test("Confirm a member who can't close the event is not offered Close event and 
   );
   await expect(MAIN(page).getByText(ev.approve.name)).toHaveCount(0);
 });
+
+/** The box that holds the list of people. */
+const attendanceBox = (page: import("@playwright/test").Page) =>
+  MAIN(page)
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Attendance" }) });
+
+// Measured rather than asked whether it's visible: a button the box cuts off
+// still counts as visible. Nothing is scrolled first, since scrolling would
+// bring a cut-off button back.
+async function expectWhole(
+  page: import("@playwright/test").Page,
+  target: import("@playwright/test").Locator,
+) {
+  const inner = (await target.boundingBox())!;
+  const outer = (await attendanceBox(page).boundingBox())!;
+  const window = page.viewportSize()!;
+  expect(inner.x).toBeGreaterThanOrEqual(outer.x);
+  expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+  expect(inner.x + inner.width).toBeLessThanOrEqual(window.width);
+  expect(inner.y).toBeGreaterThanOrEqual(0);
+  expect(inner.y + inner.height).toBeLessThanOrEqual(window.height);
+}
+
+/** How far the page scrolls sideways, in pixels. */
+const sideways = (page: import("@playwright/test").Page) =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+
+test("Confirm on a small desktop window with the sidebar open, people are listed in rows with every button on screen", async ({
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("phone"), "A desktop width.");
+  const organiser = await officer(`Org${tag()}`);
+  const ev = await endedEvent(organiser.id);
+  const page = await sessionFor(browser, organiser.email);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(`/events/${ev.id}/close`);
+  await expect(
+    page.getByRole("button", { name: "Collapse sidebar" }),
+  ).toBeVisible();
+
+  const rows = [ev.approve, ev.reject, ev.excuse].map((p) =>
+    MAIN(page).getByRole("listitem").filter({ hasText: p.name }),
+  );
+  for (const row of rows) await expect(row).toBeVisible();
+  await expect(MAIN(page).getByRole("table")).toHaveCount(0);
+  await shot(page, testInfo, "closing-list-1024-sidebar-open");
+
+  expect(await sideways(page), "the page doesn't scroll sideways").toBe(0);
+  for (const row of rows) {
+    await expectWhole(page, row.getByRole("button", { name: "More actions" }));
+    const control = row.getByRole("radiogroup");
+    await expectWhole(page, control);
+    const size = (await control.boundingBox())!;
+    expect(Math.round(size.width)).toBe(300);
+    expect(Math.round(size.height)).toBe(32);
+  }
+  for (const row of rows) {
+    await click(row.getByRole("button", { name: "More actions" }));
+    await click(page.getByRole("menuitem", { name: "Change credit…" }));
+    const sheet = page.getByRole("dialog", { name: "Change credit" });
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+  }
+});
+
+test("Confirm on a small desktop window with the sidebar collapsed, people are listed in the table with every button on screen", async ({
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("phone"), "A desktop width.");
+  const organiser = await officer(`Org${tag()}`);
+  const ev = await endedEvent(organiser.id);
+  const page = await sessionFor(browser, organiser.email);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(`/events/${ev.id}/close`);
+  await click(page.getByRole("button", { name: "Collapse sidebar" }));
+  // Loaded afresh, so nothing is measured while the sidebar is still moving.
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Expand sidebar" }),
+  ).toBeVisible();
+
+  await expect(MAIN(page).getByRole("table")).toBeVisible();
+  await expect(MAIN(page).getByRole("listitem")).toHaveCount(0);
+  await shot(page, testInfo, "closing-list-1024-sidebar-collapsed");
+
+  expect(await sideways(page), "the page doesn't scroll sideways").toBe(0);
+  for (const p of [ev.approve, ev.reject, ev.excuse]) {
+    const row = MAIN(page).getByRole("row").filter({ hasText: p.name });
+    await expectWhole(page, row.getByRole("button", { name: "More actions" }));
+  }
+});

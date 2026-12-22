@@ -323,6 +323,25 @@ googleTest(
       await stillLoading.evaluate((el) => el.getAnimations()[0]!.finish());
       await expect(stillLoading).toBeVisible();
       await expect(row, "the line showed before the list").toBeHidden();
+      if (!isPhone(page)) {
+        // A small desktop window with the sidebar open, then a tablet: both are
+        // too narrow for the table.
+        for (const width of [1024, 768]) {
+          await page.setViewportSize({ width, height: 800 });
+          await expect(
+            main.locator("li").filter({ visible: true }),
+          ).toHaveCount(3);
+          await expect(
+            main.locator("table").filter({ visible: true }),
+          ).toHaveCount(0);
+          await shot(page, testInfo, `closing-loading-${width}`);
+        }
+        await expect(
+          main.getByText(ev.approve.name),
+          "all of that was before the list",
+        ).toHaveCount(0);
+        await page.setViewportSize({ width: 1280, height: 800 });
+      }
 
       await expect(row).toBeVisible({ timeout: 15_000 });
       expect(
