@@ -3060,3 +3060,462 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     expect(await w.notifications()).toHaveLength(0);
   });
 });
+
+// ---- saving from a form that's out of date -----------------------------------
+//
+// updateEvent also takes `loaded`: what the form showed when it opened, the same
+// fields it sends (no id, files or applyTo) and `at`, the epoch ms it opened.
+// Only what the person changed from that is saved. `loaded: null` is a tab
+// opened before the form sent it. Left out, a save replaces everything.
+
+const RELOAD =
+  "This has changed since you opened it. Reload the page to see it.";
+const HOUR = 3_600_000;
+
+/** An officer named Priya Raman, a second and a third, all able to edit. */
+async function editors() {
+  const w = await world();
+  const clock = await load("@root/server/clock.ts");
+  // A few days after anything world() made, a minute later at every step.
+  let time = PINNED.getTime() + 72 * HOUR;
+  const later = (ms = 60_000) => {
+    time += ms;
+    clock.pinClock(new Date(time));
+    return time;
+  };
+  later();
+  const officer = async (firstName: string, lastName: string) => {
+    const m = await w.grantedOnly("edit-all-calendars");
+    await w.db
+      .update(w.s.members)
+      .set({ firstName, lastName })
+      .where(eq(w.s.members.id, m.id));
+    return { memberId: m.id as string };
+  };
+  const priya = await officer("Priya", "Raman");
+  const ben = await officer("Ben", "Okafor");
+  const cam = await officer("Cam", "Diaz");
+
+  /** Everything the Edit event form sends, as a new event is saved. */
+  const fields = (over: Record<string, unknown> = {}) => ({
+    ...w.base(),
+    allDay: false,
+    locations: [{ text: "Room 1" }],
+    description: "",
+    driverCredit: [],
+    organiserId: w.creator.id,
+    chairIds: [] as string[],
+    chairCredits: [],
+    volunteerChairs: null,
+    attendanceLimit: null,
+    signUpsOpen: null,
+    signUpsLock: null,
+    calendarId: null,
+    whoCanSee: "everyone",
+    whoCanSignUp: "everyone-who-can-see",
+    ...over,
+  });
+  const make = async (over: Record<string, unknown> = {}) => {
+    const r = await w.actions.createEvent(w.db, w.actor, fields(over));
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    return r.data.id as string;
+  };
+  /** A form on the event, showing `shows`, opened now. */
+  const openForm = (
+    who: { memberId: string },
+    id: string,
+    shows = fields(),
+  ) => {
+    const loaded = { at: later(), ...shows };
+    return (
+      changes: Record<string, unknown>,
+      extra: Record<string, unknown> = {},
+    ) => {
+      later();
+      return w.actions.updateEvent(w.db, who, {
+        ...shows,
+        ...changes,
+        id,
+        loaded,
+        ...extra,
+      });
+    };
+  };
+  const saved = async (r: Promise<unknown>) => {
+    const done = (await r) as { ok: boolean };
+    expect(done.ok, JSON.stringify(done)).toBe(true);
+  };
+  const read = async (id: string) => {
+    const e = await w.get(id);
+    return {
+      title: e.title as string,
+      starts: e.starts as Date,
+      ends: e.ends as Date,
+      locations: e.locations.map((l: { text: string }) => l.text) as string[],
+      description: e.descriptionHtml as string,
+      credit: e.attendCredit.map((c: { amount: number }) => c.amount),
+      chairIds: e.chairIds as string[],
+      attendanceLimit: e.attendanceLimit as number | null,
+      whoCanSee: e.whoCanSee,
+      whoCanSignUp: e.whoCanSignUp,
+    };
+  };
+  const audits = async () =>
+    ((await w.db.select().from(w.s.auditLog)) as unknown[]).length;
+  const accountType = async (name: string, sortOrder: number) =>
+    (
+      await w.db
+        .insert(w.s.accountTypes)
+        .values({ name, pluralName: `${name}s`, sortOrder })
+        .returning()
+    )[0]!.id as string;
+  const types = (...ids: string[]) => ({
+    accountTypeIds: ids,
+    groupIds: [],
+    positionIds: [],
+  });
+  return {
+    ...w,
+    priya,
+    ben,
+    cam,
+    later,
+    fields,
+    make,
+    openForm,
+    saved,
+    read,
+    audits,
+    accountType,
+    types,
+  };
+}
+
+describe("Saving an event from a form that's out of date", () => {
+  it("Confirm what one person changed and what another changed from an older form both stay", async () => {
+    const w = await editors();
+    const chair = await w.member();
+    const credit = [{ requirementId: w.service, credit: "3h" }];
+    const pairs: [Record<string, unknown>, Record<string, unknown>, object][] =
+      [
+        [
+          { locations: [{ text: "Dock 3" }] },
+          { title: "Harbor cleanup" },
+          { locations: ["Dock 3"], title: "Harbor cleanup" },
+        ],
+        [
+          { attendCredit: credit },
+          { chairIds: [chair.id] },
+          { credit: [180], chairIds: [chair.id] },
+        ],
+        [
+          { chairIds: [chair.id] },
+          { attendCredit: credit },
+          { credit: [180], chairIds: [chair.id] },
+        ],
+        [
+          { description: "<p>Bring water</p>" },
+          { attendanceLimit: 12 },
+          { description: "<p>Bring water</p>", attendanceLimit: 12 },
+        ],
+      ];
+    for (const [first, second, both] of pairs) {
+      const id = await w.make();
+      const stale = w.openForm(w.ben, id);
+      await w.saved(w.openForm(w.priya, id)(first));
+      await w.saved(stale(second));
+      expect(await w.read(id), JSON.stringify(second)).toMatchObject(both);
+    }
+  });
+
+  it("Confirm changing only the limit for all dates gives every date the limit and changes nothing else on any of them", async () => {
+    const w = await editors();
+    const first = await w.make({
+      repeat: { every: 1, unit: "week", days: ["TU"], ends: { after: 4 } },
+    });
+    const ids = (
+      (await w.db.select().from(w.s.events)) as {
+        id: string;
+        startsAt: Date;
+      }[]
+    )
+      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+      .map((e) => e.id);
+    expect(ids).toHaveLength(4);
+    expect(ids[0]).toBe(first);
+    const date = (day: string, over: Record<string, unknown> = {}) =>
+      w.fields({
+        starts: `2027-03-${day}T14:00`,
+        ends: `2027-03-${day}T16:00`,
+        ...over,
+      });
+
+    await w.saved(
+      w.openForm(
+        w.priya,
+        ids[2]!,
+        date("16"),
+      )({
+        locations: [{ text: "Annex" }],
+      }),
+    );
+    const stale = w.openForm(w.ben, ids[1]!, date("09"));
+    await w.saved(
+      w.openForm(w.priya, ids[1]!, date("09"))({ title: "Harbor cleanup" }),
+    );
+    const all = () => Promise.all(ids.map(w.read));
+    const before = await all();
+
+    await w.saved(stale({ attendanceLimit: 12 }, { applyTo: "all" }));
+    expect(await all()).toEqual(
+      before.map((e) => ({ ...e, attendanceLimit: 12 })),
+    );
+  });
+
+  it("Confirm changing what someone else changed since is refused, saying who changed it to what, and nothing is saved", async () => {
+    const w = await editors();
+    const cases = [
+      {
+        theirs: { locations: [{ text: "Dock 3" }] },
+        mine: { locations: [{ text: "Annex" }], attendanceLimit: 5 },
+        key: "changed.locations",
+        said: "Priya Raman changed the location to Dock 3.",
+      },
+      {
+        theirs: { title: "Harbor cleanup" },
+        mine: { title: "Park cleanup" },
+        key: "changed.title",
+        said: "Priya Raman changed the title to Harbor cleanup.",
+      },
+      {
+        theirs: { attendanceLimit: 12 },
+        mine: { attendanceLimit: 20 },
+        key: "changed.attendanceLimit",
+        said: "Priya Raman changed the attendance limit to 12.",
+      },
+      {
+        theirs: { starts: "2027-03-02T19:00", ends: "2027-03-02T21:30" },
+        mine: { ends: "2027-03-02T17:00" },
+        key: "changed.times",
+        said: "Priya Raman changed the date and time to Tue, Mar 2, 7:00–9:30 PM.",
+      },
+    ];
+    for (const { theirs, mine, key, said } of cases) {
+      const id = await w.make();
+      const stale = w.openForm(w.ben, id);
+      await w.saved(w.openForm(w.priya, id)(theirs));
+      const before = await w.read(id);
+      const audited = await w.audits();
+
+      const r = await stale(mine);
+      expect(r, JSON.stringify(r)).toMatchObject({
+        ok: false,
+        error: "invalid-input",
+      });
+      expect(r.fieldErrors[key], JSON.stringify(r)).toEqual([said]);
+      expect(
+        Object.keys(r.fieldErrors).filter((k) => k.startsWith("changed.")),
+      ).toEqual([key]);
+      expect(await w.read(id)).toEqual(before);
+      expect(await w.audits()).toBe(audited);
+    }
+  });
+
+  it("Confirm it says Someone else when two different people changed the event since", async () => {
+    const w = await editors();
+    const id = await w.make();
+    const stale = w.openForm(w.ben, id);
+    await w.saved(w.openForm(w.priya, id)({ locations: [{ text: "Dock 3" }] }));
+    await w.saved(
+      w.openForm(
+        w.cam,
+        id,
+        w.fields({ locations: [{ text: "Dock 3" }] }),
+      )({
+        title: "Harbor cleanup",
+      }),
+    );
+    const r = await stale({ locations: [{ text: "Annex" }] });
+    expect(r.ok).toBe(false);
+    expect(r.fieldErrors["changed.locations"]).toEqual([
+      "Someone else changed the location to Dock 3.",
+    ]);
+  });
+
+  it("Confirm making the same change someone else made isn't refused, and their other changes stay", async () => {
+    const w = await editors();
+    const id = await w.make();
+    const stale = w.openForm(w.ben, id);
+    await w.saved(
+      w.openForm(
+        w.priya,
+        id,
+      )({
+        title: "Harbor cleanup",
+        locations: [{ text: "Dock 3" }],
+      }),
+    );
+    await w.saved(stale({ title: "Harbor cleanup", attendanceLimit: 12 }));
+    expect(await w.read(id)).toMatchObject({
+      title: "Harbor cleanup",
+      locations: ["Dock 3"],
+      attendanceLimit: 12,
+    });
+  });
+
+  it("Confirm start, end and all day count as one change", async () => {
+    const w = await editors();
+    for (const [theirs, mine] of [
+      [{ ends: "2027-03-02T17:00" }, { starts: "2027-03-02T13:00" }],
+      [
+        { allDay: true, starts: "2027-03-02T00:00", ends: "2027-03-02T00:00" },
+        { ends: "2027-03-02T17:00" },
+      ],
+    ]) {
+      const id = await w.make();
+      const stale = w.openForm(w.ben, id);
+      await w.saved(w.openForm(w.priya, id)(theirs!));
+      const before = await w.read(id);
+      const r = await stale(mine!);
+      expect(r.ok, JSON.stringify(r)).toBe(false);
+      expect(r.fieldErrors["changed.times"]).toBeDefined();
+      expect(await w.read(id)).toEqual(before);
+    }
+  });
+
+  it("Confirm who can see it, who can sign up and the calendar count as one change, and a title change from an older form keeps the limit", async () => {
+    const w = await editors();
+    const actives = await w.accountType("Active", 1);
+    const [meetings] = await w.db
+      .insert(w.s.calendars)
+      .values({ name: "Meetings", color: "blue" })
+      .returning();
+    const id = await w.make();
+    const moving = w.openForm(w.ben, id);
+    const renaming = w.openForm(w.cam, id);
+    await w.saved(w.openForm(w.priya, id)({ whoCanSee: w.types(actives) }));
+
+    const r = await moving({ calendarId: meetings!.id });
+    expect(r.ok, JSON.stringify(r)).toBe(false);
+    expect(r.fieldErrors["changed.audience"]).toBeDefined();
+    expect((await w.read(id)).whoCanSee.accountTypeIds).toEqual([actives]);
+
+    await w.saved(renaming({ title: "Harbor cleanup" }));
+    expect(await w.read(id)).toMatchObject({
+      title: "Harbor cleanup",
+      whoCanSee: { accountTypeIds: [actives] },
+    });
+  });
+
+  it("Confirm a wider audience for all dates never opens a date somebody limited further, and says how many kept their own", async () => {
+    const w = await editors();
+    const actives = await w.accountType("Active", 1);
+    const pnms = await w.accountType("Potential New Member", 2);
+    const both = w.types(actives, pnms);
+    await w.make({
+      repeat: { every: 1, unit: "week", days: ["TU"], ends: { after: 4 } },
+      whoCanSee: both,
+    });
+    const ids = (
+      (await w.db.select().from(w.s.events)) as {
+        id: string;
+        startsAt: Date;
+      }[]
+    )
+      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+      .map((e) => e.id);
+    const date = (day: string) =>
+      w.fields({
+        starts: `2027-03-${day}T14:00`,
+        ends: `2027-03-${day}T16:00`,
+        whoCanSee: both,
+      });
+    // One date fewer can see, and one fewer can sign up for.
+    await w.saved(
+      w.openForm(
+        w.priya,
+        ids[2]!,
+        date("16"),
+      )({
+        whoCanSee: w.types(actives),
+      }),
+    );
+    await w.saved(
+      w.openForm(
+        w.priya,
+        ids[3]!,
+        date("23"),
+      )({
+        whoCanSignUp: w.types(actives),
+      }),
+    );
+    const third = await w.read(ids[2]!);
+    const fourth = await w.read(ids[3]!);
+
+    const r = await w.openForm(
+      w.ben,
+      ids[1]!,
+      date("09"),
+    )({ whoCanSee: "everyone" }, { applyTo: "all" });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.data.keptOwn).toBe(2);
+    for (const id of [ids[0]!, ids[1]!]) {
+      expect((await w.read(id)).whoCanSee).toBe("everyone");
+    }
+    expect(await w.read(ids[2]!)).toEqual(third);
+    expect(await w.read(ids[3]!)).toEqual(fourth);
+  });
+
+  it("Confirm a tab opened before forms said what they showed is refused after another member's change in the last day, and saves otherwise", async () => {
+    const w = await editors();
+    const old = (who: { memberId: string }, id: string, title: string) => {
+      w.later();
+      return w.actions.updateEvent(w.db, who, {
+        ...w.fields({ title }),
+        id,
+        loaded: null,
+      });
+    };
+    const refused = { ok: false, fieldErrors: { "": [RELOAD] } };
+    const id = await w.make();
+    w.later(48 * HOUR);
+    await w.saved(w.openForm(w.priya, id)({ title: "Harbor cleanup" }));
+
+    expect(await old(w.ben, id, "Park cleanup")).toMatchObject(refused);
+    expect((await w.read(id)).title).toBe("Harbor cleanup");
+    w.later(25 * HOUR);
+    await w.saved(old(w.ben, id, "Park cleanup"));
+    // Their own change just now doesn't count against them.
+    await w.saved(old(w.ben, id, "Lake cleanup"));
+    expect((await w.read(id)).title).toBe("Lake cleanup");
+  });
+
+  it("Confirm an old tab whose audience or calendar differs from what's saved is refused, however long ago it changed", async () => {
+    const w = await editors();
+    const actives = await w.accountType("Active", 1);
+    const [meetings] = await w.db
+      .insert(w.s.calendars)
+      .values({ name: "Meetings", color: "blue" })
+      .returning();
+    for (const theirs of [
+      { whoCanSee: w.types(actives) },
+      { whoCanSignUp: w.types(actives) },
+      { calendarId: meetings!.id },
+    ]) {
+      const id = await w.make();
+      await w.saved(w.openForm(w.priya, id)(theirs));
+      w.later(48 * HOUR);
+      const before = await w.read(id);
+      const r = await w.actions.updateEvent(w.db, w.ben, {
+        ...w.fields({ title: "Park cleanup" }),
+        id,
+        loaded: null,
+      });
+      expect(r, JSON.stringify(theirs)).toMatchObject({
+        ok: false,
+        fieldErrors: { "": [RELOAD] },
+      });
+      expect(await w.read(id)).toEqual(before);
+    }
+  });
+});

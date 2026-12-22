@@ -42,6 +42,7 @@ import {
   makeMany,
   makeMember,
 } from "./roster-helpers";
+import { officer } from "./closing-helpers";
 import { makeAudienceEvent } from "./events-helpers";
 import { seedGroups } from "../../server/db/seed.ts";
 
@@ -3043,4 +3044,166 @@ test("Confirm from a time between quarter hours, Down and Up take the next and t
   await start.press("ArrowUp");
   await start.press("Enter");
   await expect(start).toHaveValue("2:00 PM");
+});
+
+// ---- two people editing one event ------------------------------------------------
+
+const PLACE_FIELD = "Add a place, address or call link";
+const CHANGED = "This has changed since you opened it.";
+
+/** Two officers, both on Edit event for the same new event. */
+async function twoEditors(browser: Browser) {
+  const t = tag();
+  const db = getDb();
+  const first = await officer(`First${t}`, "edit-all-calendars");
+  const second = await officer(`Second${t}`, "edit-all-calendars");
+  const made = await createEvent(
+    db,
+    { memberId: await execId() },
+    {
+      title: `Shared ${t}`,
+      starts: "2030-03-02T14:00",
+      ends: "2030-03-02T16:00",
+      locations: [{ text: "Room 1" }],
+      attendCredit: [
+        {
+          requirementId: await makeRequirementNamed(`Service ${t}`),
+          credit: "1h",
+        },
+      ],
+    },
+  );
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const id = made.data.id as string;
+  const openAs = async (email: string) => {
+    const context = await browser.newContext();
+    await signIn(context, email);
+    const page = await context.newPage();
+    await openEdit(page, id);
+    return page;
+  };
+  const a = await openAs(first.email);
+  const b = await openAs(second.email);
+  const titleField = (page: Page) =>
+    page.getByLabel("Title").filter({ visible: true });
+  const placeField = (page: Page) =>
+    page.getByPlaceholder(PLACE_FIELD).filter({ visible: true }).first();
+  const save = (page: Page) =>
+    click(
+      page
+        .getByRole("button", { name: "Save changes" })
+        .filter({ visible: true })
+        .first(),
+    );
+  const saved = async (page: Page) => {
+    await save(page);
+    await expect(page).toHaveURL(new RegExp(`/events/${id}$`));
+  };
+  const stored = async () => {
+    const e = (await getEvent(db, id))!;
+    return { title: e.title, places: e.locations.map((l) => l.text) };
+  };
+  const close = () => Promise.all([a.context().close(), b.context().close()]);
+  return {
+    t,
+    id,
+    a,
+    b,
+    firstName: `Pat First${t}`,
+    titleField,
+    placeField,
+    save,
+    saved,
+    stored,
+    close,
+  };
+}
+
+test("Confirm one officer's new location and another's new title, from a form opened before it, both stay", async ({
+  browser,
+}, testInfo) => {
+  const s = await twoEditors(browser);
+  try {
+    await s.placeField(s.a).fill("Dock 3");
+    await s.saved(s.a);
+    await s.titleField(s.b).fill(`Renamed ${s.t}`);
+    await s.saved(s.b);
+    await expect(
+      s.b.getByRole("heading", { name: `Renamed ${s.t}`, level: 1 }),
+    ).toBeVisible();
+    await expect(
+      MAIN(s.b).getByText("Dock 3").filter({ visible: true }).first(),
+    ).toBeVisible();
+    expect(await s.stored()).toEqual({
+      title: `Renamed ${s.t}`,
+      places: ["Dock 3"],
+    });
+    await shot(s.b, testInfo, "both-edits-kept");
+  } finally {
+    await s.close();
+  }
+});
+
+for (const keep of ["Keep mine", "Use theirs"] as const) {
+  test(`Confirm changing the location someone else just changed says who changed it, keeps what was typed, and ${keep} saves that location`, async ({
+    browser,
+  }, testInfo) => {
+    const s = await twoEditors(browser);
+    try {
+      await s.placeField(s.a).fill("Dock 3");
+      await s.saved(s.a);
+      await s.placeField(s.b).fill("Annex");
+      await s.titleField(s.b).fill(`Renamed ${s.t}`);
+      await s.save(s.b);
+
+      const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+      await expect(alert).toContainText(
+        `${s.firstName} changed the location to Dock 3.`,
+      );
+      for (const name of ["Use theirs", "Keep mine"]) {
+        await expect(s.b.getByRole("button", { name })).toBeVisible();
+      }
+      await expect(s.b).toHaveURL(/\/edit$/);
+      await expect(s.placeField(s.b)).toHaveValue("Annex");
+      await expect(s.titleField(s.b)).toHaveValue(`Renamed ${s.t}`);
+      expect(await s.stored()).toEqual({
+        title: `Shared ${s.t}`,
+        places: ["Dock 3"],
+      });
+      await shot(s.b, testInfo, "changed-since-you-opened");
+
+      const place = keep === "Keep mine" ? "Annex" : "Dock 3";
+      await click(s.b.getByRole("button", { name: keep }));
+      await expect(s.placeField(s.b)).toHaveValue(place);
+      await s.saved(s.b);
+      expect(await s.stored()).toEqual({
+        title: `Renamed ${s.t}`,
+        places: [place],
+      });
+    } finally {
+      await s.close();
+    }
+  });
+}
+
+test("Confirm changing only the title from a form that still says everyone keeps the event limited to whom someone else chose", async ({
+  browser,
+}, testInfo) => {
+  const s = await twoEditors(browser);
+  try {
+    const name = `Limit ${s.t}`;
+    const [group] = await getDb().insert(groups).values({ name }).returning();
+    await choose(audienceSelect(s.a, "Who can see it"), "Only some people");
+    await pickAudience(s.a, 0, name);
+    await s.saved(s.a);
+
+    await s.titleField(s.b).fill(`Renamed ${s.t}`);
+    await s.saved(s.b);
+    const event = (await getEvent(getDb(), s.id))!;
+    expect(event.title).toBe(`Renamed ${s.t}`);
+    expect(event.whoCanSee).toMatchObject({ groupIds: [group!.id] });
+    await shot(s.b, testInfo, "limit-kept");
+  } finally {
+    await s.close();
+  }
 });
