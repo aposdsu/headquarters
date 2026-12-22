@@ -16,6 +16,7 @@ import { Counter } from "@/components/ui/label";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
 import { isEmailAddress } from "@/lib/guests";
+import { isSignedOut } from "@/lib/signed-out";
 import { cn, saved, within15s } from "@/lib/utils";
 import {
   readSharing,
@@ -106,6 +107,8 @@ export function ShareCalendar({
         done.push(email.toLowerCase());
         continue;
       }
+      // The "You're signed out" dialog says so; the addresses stay listed.
+      if (isSignedOut(result)) break;
       if (result?.error === "forbidden") toast.error(REFUSED);
       else setFailed(true);
       break;

@@ -1,7 +1,8 @@
 "use client";
 
 import { CircleAlert, Mail, X } from "lucide-react";
-import { useId } from "react";
+import { useId, useRef } from "react";
+import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { SquareAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -43,12 +44,23 @@ export function EmailAddressesField({
   disabled?: boolean;
 }) {
   const id = useId();
+  const root = useRef<HTMLDivElement>(null);
+  // The list and what's still being typed, as one value.
+  useKeptControl(root, {
+    label,
+    get: () => ({ addresses, text }),
+    set: (kept) => {
+      const was = kept as { addresses: string[]; text: string };
+      onAddresses(was.addresses);
+      onText(was.text);
+    },
+  });
   const take = (raw: string) => {
     onAddresses(withAddresses(addresses, raw));
     onText("");
   };
   return (
-    <div>
+    <div ref={root}>
       <Field id={id} label={label} hint={hint}>
         {(props) => (
           <div className="flex gap-2">
