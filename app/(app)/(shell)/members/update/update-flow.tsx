@@ -21,7 +21,12 @@ import { cn, within15s } from "@/lib/utils";
 import type { Plan } from "@/server/members/update-plan";
 import { FormButtons } from "../form-buttons";
 import type { HeldUntil } from "@/server/invitations";
-import { invitationsGoOut, invitationsGoOutAt } from "../invitations-go-out";
+import {
+  heldDay,
+  InvitationsGoOut,
+  invitationsWentOut,
+  useInvitationsFrom,
+} from "../invitations-go-out";
 import { readFile } from "../import/read-csv";
 import { check, downloadList, runUpdate } from "./actions";
 import { byRow, Changes, Skipped } from "./changes";
@@ -50,13 +55,23 @@ type Done = {
 const count = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`;
 
-export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
+export function UpdateFlow({
+  canDownload,
+  canChangeZone,
+}: {
+  canDownload: boolean;
+  /** They can open the chapter setting for the time zone. */
+  canChangeZone: boolean;
+}) {
   const router = useRouter();
   const [step, setStep] = useState(1);
   const [file, setFile] = useState<ChosenFile | null>(null);
   const [fileError, setFileError] = useState<string>();
   const [sheet, setSheet] = useState<Sent | null>(null);
   const [checked, setChecked] = useState<Checked | null>(null);
+  useInvitationsFrom((invitationsFrom) =>
+    setChecked((c) => c && { ...c, invitationsFrom }),
+  );
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState<"changes" | "skipped">("changes");
   const [confirming, setConfirming] = useState(false);
@@ -133,6 +148,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
   }
 
   const members = checked?.members ?? [];
+  const held = checked?.invitationsFrom ?? null;
   const skippedRows = byRow(checked?.skipped ?? []).length;
   const details = members.flatMap((m) => m.details);
   const invitations = details.filter((d) => d.effect).length;
@@ -140,7 +156,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
   const update = `Update ${count(members.length, "member")}`;
   const setsOff = [
     invitations > 0 &&
-      `${count(invitations, "invitation")} ${invitations === 1 ? "goes" : "go"} out`,
+      `${count(invitations, "invitation")} ${invitations === 1 ? "goes" : "go"} out${held ? ` on ${heldDay(held)}` : ""}`,
     linked.length > 0 &&
       `${count(linked.length, "member gets", "members get")} a link to confirm a new sign-in email`,
   ].filter(Boolean);
@@ -257,6 +273,13 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
               {count(checked.unchanged, "row matches", "rows match")} what HQ
               has.
             </p>
+            {invitations > 0 && held && (
+              <InvitationsGoOut
+                held={held}
+                canChangeZone={canChangeZone}
+                before="update"
+              />
+            )}
             <UnderlineTabs
               label="Rows"
               tabs={[
@@ -274,7 +297,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
             {tab === "skipped" ? (
               <Skipped skipped={checked.skipped} leftOut={checked.leftOut} />
             ) : members.length > 0 ? (
-              <Changes members={members} />
+              <Changes members={members} held={held} />
             ) : (
               <div className="mt-4 flex max-w-[640px] flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
                 <p className={TYPE.sectionTitle}>Nothing to change</p>
@@ -288,11 +311,6 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
                   Choose another file
                 </Button>
               </div>
-            )}
-            {invitations > 0 && checked.invitationsFrom && (
-              <p className="mt-4">
-                {invitationsGoOutAt(checked.invitationsFrom)}
-              </p>
             )}
             {members.length > 0 && (
               <form
@@ -342,7 +360,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
             {(done.invitations > 0 || done.links > 0) && (
               <p className="text-fg-muted">
                 {done.invitations > 0 &&
-                  `${invitationsGoOut(done.invitationsOn)} `}
+                  `${invitationsWentOut(done.invitationsOn ? held : null)} `}
                 {linked.length === 1 &&
                   `${linked[0]!.name}'s sign-in email changes once ${linked[0]!.name.split(" ")[0]} opens the link.`}
                 {linked.length > 1 &&

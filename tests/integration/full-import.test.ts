@@ -11,6 +11,7 @@ import { changeChapterSettings } from "@/server/actions/chapter-settings.ts";
 import {
   importPeople,
   previewPeopleImport,
+  readInvitationsFrom,
 } from "@/server/actions/import-people.ts";
 import { downloadMembers } from "@/server/actions/member-download.ts";
 import {
@@ -310,6 +311,11 @@ it("moves invitations that are waiting when the chapter's time zone is corrected
     ["2027-01-01T00:00:00.000Z", "2027-01-08T00:00:00.000Z"],
   ]);
   await setZone("America/Los_Angeles");
+  // What the import page reads again when the officer comes back to it.
+  expect(await readInvitationsFrom(c.db, admin, {})).toEqual({
+    ok: true,
+    data: { at: "2027-01-01T08:00:00.000Z", timeZone: "America/Los_Angeles" },
+  });
   expect(await dates()).toEqual([
     ["2027-01-01T08:00:00.000Z", "2027-01-08T08:00:00.000Z"],
   ]);

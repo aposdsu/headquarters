@@ -1,0 +1,101 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { Flash } from "@/components/ui/flash";
+import { timeZoneLabel } from "@/lib/time-zones";
+import type { HeldUntil } from "@/server/invitations";
+import { invitationsFrom } from "./actions";
+
+// When the invitations an import or an update makes go out, while they wait
+// for the day HQ opens. It's always midnight in the chapter's time zone, so a
+// wrong zone only stands out next to the time on the officer's own device.
+
+type Held = NonNullable<HeldUntil>;
+
+const dayAndTime = (at: string, timeZone?: string) => {
+  const time = new Date(at);
+  const day = time.toLocaleDateString("en-US", { timeZone, dateStyle: "long" });
+  const clock = time.toLocaleTimeString("en-US", {
+    timeZone,
+    timeStyle: "short",
+  });
+  return `${day} at ${clock.replace(/\s/g, " ")}`;
+};
+
+/** "January 1", in the chapter's time zone. */
+export const heldDay = ({ at, timeZone }: Held) =>
+  new Date(at).toLocaleDateString("en-US", {
+    timeZone,
+    month: "long",
+    day: "numeric",
+  });
+
+/** The moment in the chapter's time zone, and on this device when it differs. */
+export function goOutAt({ at, timeZone }: Held, deviceZone?: string) {
+  const chapter = dayAndTime(at, timeZone);
+  const device = dayAndTime(at, deviceZone);
+  return {
+    line: `Invitations go out on ${chapter}, ${timeZoneLabel(timeZone)}.`,
+    onDevice: device === chapter ? null : `That's ${device} on this device.`,
+  };
+}
+
+/** The last step's sentence. */
+export function invitationsWentOut(held: HeldUntil, deviceZone?: string) {
+  if (!held) return "Invitations go out over the next few minutes.";
+  const { line, onDevice } = goOutAt(held, deviceZone);
+  return onDevice
+    ? `${line} ${onDevice} If the time zone is wrong, change it before then, and the invitations move with it.`
+    : line;
+}
+
+/** The line above the preview's tabs, or a warning when this device disagrees. */
+export function InvitationsGoOut({
+  held,
+  canChangeZone,
+  before,
+}: {
+  held: Held;
+  canChangeZone: boolean;
+  /** What the green button does. */
+  before: "import" | "update";
+}) {
+  const { line, onDevice } = goOutAt(held);
+  if (!onDevice) return <p className="mt-3">{line}</p>;
+  return (
+    <Flash variant="attention" className="mt-3">
+      <strong>Check the chapter&apos;s time zone.</strong> {line} {onDevice}{" "}
+      {canChangeZone ? (
+        // A new tab, so the chosen file isn't lost.
+        <a
+          href="/settings/chapter/general"
+          target="_blank"
+          rel="noreferrer"
+          className="text-link underline"
+        >
+          Change the time zone
+        </a>
+      ) : (
+        `If the time zone is wrong, ask an admin to change it before you ${before}.`
+      )}
+    </Flash>
+  );
+}
+
+/** Reads the time zone again whenever the officer comes back to this tab. */
+export function useInvitationsFrom(onRead: (held: HeldUntil) => void) {
+  const latest = useRef(onRead);
+  useEffect(() => {
+    latest.current = onRead;
+  });
+  useEffect(() => {
+    const read = async () => {
+      if (document.visibilityState !== "visible") return;
+      // Offline, the line stays as it was; the next return reads it again.
+      const result = await invitationsFrom().catch(() => null);
+      if (result?.ok) latest.current(result.data);
+    };
+    document.addEventListener("visibilitychange", read);
+    return () => document.removeEventListener("visibilitychange", read);
+  }, []);
+}

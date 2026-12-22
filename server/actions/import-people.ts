@@ -256,6 +256,18 @@ async function checkApoonlineSwitch(db: Database, actor: Actor, rows: Row[]) {
 const importable = (result: ImportResult) =>
   result === "ready" || result === "no-email";
 
+/**
+ * When invitations from an import or an update would go out, for a page to read
+ * again after the chapter's time zone may have changed.
+ */
+export const readInvitationsFrom = defineRead({
+  input: z.object({}),
+  // Both flows ask, each with its own permission, and it names nobody.
+  permission: "any-member",
+  feature: "invitations",
+  run: ({ db }) => heldUntil(db),
+});
+
 /** What an import would do, for the preview: nothing is saved. */
 export const previewPeopleImport = defineRead({
   input: z.object({

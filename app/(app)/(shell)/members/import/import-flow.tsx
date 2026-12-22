@@ -26,7 +26,11 @@ import {
 } from "@/server/members/apoonline-export";
 import { FormButtons } from "../form-buttons";
 import type { HeldUntil } from "@/server/invitations";
-import { invitationsGoOut, invitationsGoOutAt } from "../invitations-go-out";
+import {
+  InvitationsGoOut,
+  invitationsWentOut,
+  useInvitationsFrom,
+} from "../invitations-go-out";
 import { preview, runImport } from "./actions";
 import {
   accountTypeValues,
@@ -59,6 +63,8 @@ type Previewed = {
   /** Each row's result, and what of an APOonline row HQ can't keep. */
   rows: { result: Result; warnings: string[] }[];
   ready: number;
+  /** How many of the ready have no email, so nobody contacts them. */
+  noEmail: number;
   existing: number;
   wontImport: number;
   invitationsFrom: HeldUntil;
@@ -115,11 +121,14 @@ export function ImportFlow({
   accountTypeId,
   accountTypes,
   apoonline,
+  canChangeZone,
 }: {
   accountTypeId: string | null;
   accountTypes: { id: string; name: string }[];
   /** Whether an APOonline export is recognised (its feature switch). */
   apoonline: boolean;
+  /** They can open the chapter setting for the time zone. */
+  canChangeZone: boolean;
 }) {
   const router = useRouter();
   const [step, setStep] = useState(1);
@@ -135,6 +144,9 @@ export function ImportFlow({
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState<Tab>("all");
   const [importing, setImporting] = useState(false);
+  useInvitationsFrom((invitationsFrom) =>
+    setChecked((c) => c && { ...c, invitationsFrom }),
+  );
   const [imported, setImported] = useState(0);
   const [updated, setUpdated] = useState(0);
   const [invitationsOn, setInvitationsOn] = useState<string | null>(null);
@@ -500,6 +512,13 @@ export function ImportFlow({
                 </span>
               )}
             </p>
+            {checked.ready > checked.noEmail && checked.invitationsFrom && (
+              <InvitationsGoOut
+                held={checked.invitationsFrom}
+                canChangeZone={canChangeZone}
+                before="import"
+              />
+            )}
             <UnderlineTabs
               label="Rows"
               tabs={[
@@ -629,11 +648,6 @@ export function ImportFlow({
                 </tbody>
               </table>
             </div>
-            {checked.ready > 0 && checked.invitationsFrom && (
-              <p className="mt-4">
-                {invitationsGoOutAt(checked.invitationsFrom)}
-              </p>
-            )}
             <form
               className="max-w-[640px]"
               onSubmit={(e) => {
@@ -668,7 +682,11 @@ export function ImportFlow({
                 ? `${people(updated)} updated`
                 : `${people(imported)} imported`}
             </p>
-            <p className="text-fg-muted">{invitationsGoOut(invitationsOn)}</p>
+            <p className="text-fg-muted">
+              {invitationsWentOut(
+                invitationsOn ? (checked?.invitationsFrom ?? null) : null,
+              )}
+            </p>
             <Link
               href="/members/invitations"
               className={cn(buttonClass("default"), "mt-2")}
