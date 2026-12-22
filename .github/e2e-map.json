@@ -13,28 +13,38 @@
     "toast-errors",
     "toast-position"
   ],
-  "app/(app)/(shell)/admin": ["audit-log", "audit-log-actor"],
+  "app/(app)/(shell)/admin": [
+    "audit-log",
+    "audit-log-actor",
+    "shell-keyboard-focus"
+  ],
   "app/(app)/(shell)/announcements": [
     "announcements",
     "announcements-banners",
     "announcements-popups",
-    "announcements-popups-onboarding"
+    "announcements-popups-onboarding",
+    "shell-keyboard-focus"
   ],
   "app/(app)/(shell)/blog": ["blog"],
-  "app/(app)/(shell)/calendar": ["events-calendar"],
+  "app/(app)/(shell)/calendar": ["ended-session-links", "events-calendar"],
   "app/(app)/(shell)/closing-queue": [
     "closing",
     "closing-queue",
     "suggested-events"
   ],
   "app/(app)/(shell)/events": [
+    "buttons-and-dialogs",
     "calendar-connection",
+    "calendar-sharing",
     "carpools",
     "chair-credit",
     "check-in",
     "clash-and-suggestions",
     "closing",
+    "ended-session-links",
+    "event-actions",
     "event-files",
+    "event-minutes",
     "events",
     "events-calendar",
     "find-a-time",
@@ -45,6 +55,7 @@
     "linked-events",
     "member-calendar-copies",
     "reminders-and-behind-notices",
+    "shell-keyboard-focus",
     "sign-out-drafts",
     "signed-out-forms",
     "stored-files",
@@ -58,10 +69,17 @@
     "shared-files-list",
     "shared-files-manage",
     "shared-files-preview",
-    "shared-files-upload"
+    "shared-files-stars",
+    "shared-files-upload",
+    "shell-keyboard-focus"
   ],
   "app/(app)/(shell)/free-time": ["find-a-time", "free-time"],
-  "app/(app)/(shell)/group-email": ["group-email", "loading-screens"],
+  "app/(app)/(shell)/group-email": [
+    "buttons-and-dialogs",
+    "group-email",
+    "loading-screens",
+    "shell-keyboard-focus"
+  ],
   "app/(app)/(shell)/groups": [
     "groups-and-positions",
     "loading-screens",
@@ -70,8 +88,9 @@
   ],
   "app/(app)/(shell)/help": ["help-page"],
   "app/(app)/(shell)/home": ["home-blocks"],
-  "app/(app)/(shell)/leaderboards": ["leaderboards"],
+  "app/(app)/(shell)/leaderboards": ["leaderboards", "shell-keyboard-focus"],
   "app/(app)/(shell)/members": [
+    "buttons-and-dialogs",
     "delete-account",
     "family-tree",
     "flash",
@@ -109,6 +128,7 @@
     "late-fees",
     "ledger",
     "reports",
+    "shell-keyboard-focus",
     "store"
   ],
   "app/(app)/(shell)/notifications": [
@@ -138,13 +158,17 @@
   ],
   "app/(app)/(shell)/reports": [
     "attendance-report",
+    "buttons-and-dialogs",
     "report-builder",
+    "report-builder-signed-out",
     "reports",
+    "shell-keyboard-focus",
     "whos-done"
   ],
   "app/(app)/(shell)/requirements": [
     "credit",
     "delete-account",
+    "ended-session-links",
     "form-review",
     "percentage-progress",
     "progress-details",
@@ -193,8 +217,10 @@
   ],
   "app/(app)/(shell)/settings/chapter/blog": ["blog"],
   "app/(app)/(shell)/settings/chapter/calendars": [
+    "buttons-and-dialogs",
     "calendar-edit-access",
     "calendar-settings",
+    "calendar-sharing",
     "subscribed-calendars"
   ],
   "app/(app)/(shell)/settings/chapter/events": [
@@ -229,7 +255,8 @@
     "notifications",
     "notifications-settings",
     "notifications-unsubscribe",
-    "push-notifications"
+    "push-notifications",
+    "shell-keyboard-focus"
   ],
   "app/(app)/(shell)/settings/privacy": [
     "delete-account",
@@ -254,12 +281,15 @@
   "app/(app)/.": ["onboarding", "shell-navigation", "two-step-sign-in"],
   "app/(app)/_shell": [
     "bug-reports",
+    "ended-session-links",
     "push-notifications",
     "search",
+    "shell-keyboard-focus",
     "shell-navigation",
     "sign-out-drafts"
   ],
   "app/(app)/system": [
+    "ended-session-links",
     "error-check",
     "feature-switches-page",
     "loading-screens",
@@ -272,7 +302,12 @@
   ],
   "app/(app)/welcome": ["onboarding"],
   "app/.": ["about-privacy", "installable-app", "shell-navigation", "sign-in"],
-  "app/about": ["about-privacy", "help-page", "installable-app"],
+  "app/about": [
+    "about-privacy",
+    "help-page",
+    "installable-app",
+    "shell-keyboard-focus"
+  ],
   "app/announcements": ["announcements"],
   "app/api/auth": ["google-sign-in", "sign-in"],
   "app/api/blog": ["blog"],
@@ -291,7 +326,7 @@
   "app/design": [],
   "app/forgot-password": ["sign-in"],
   "app/health": [],
-  "app/help": ["help-page"],
+  "app/help": ["help-page", "shell-keyboard-focus"],
   "app/icons": ["installable-app"],
   "app/invite": ["invitations", "onboarding"],
   "app/notifications": ["notifications", "notifications-bell-and-opening"],
@@ -299,7 +334,7 @@
   "app/privacy": ["about-privacy"],
   "app/reset-password": ["force-password-reset", "sign-in"],
   "app/reset-required": ["force-password-reset"],
-  "app/session-ended": ["sign-in"],
+  "app/session-ended": ["ended-session-links", "sign-in"],
   "app/sign-in": ["google-sign-in", "sign-in"],
   "app/system": ["system-admin-login"],
   "app/test": [
