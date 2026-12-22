@@ -232,6 +232,8 @@ async function world(minutesSwitch: "off" | "some" | "everyone" = "everyone") {
     return m;
   };
 
+  // Whoever makes a requirement edits its calendar. The meetings below sit on
+  // that calendar, so this member can edit them, and sees even a restricted one.
   const setter = await grantedOnly("set-requirements");
   const requirement = await (
     await load("server/actions/requirements.ts")
@@ -328,6 +330,7 @@ async function world(minutesSwitch: "off" | "some" | "everyone" = "everyone") {
     db,
     s,
     term,
+    setter,
     insert,
     setSwitch,
     member,
@@ -480,8 +483,8 @@ describe("Checking a link for minutes", () => {
       expect(answer).toMatchObject({
         status: "passed",
         doc: { name: doc.name, url: doc.url },
-        // The organiser, the chair, whoever can edit it and the one brother.
-        notifies: [w.organiser, w.chair, w.editor, brother].length,
+        // The organiser, the chair, the two who can edit it and the one brother.
+        notifies: [w.organiser, w.chair, w.editor, w.setter, brother].length,
         replaces: null,
       });
       expect(JSON.stringify(answer)).not.toContain("secretary@example.org");
@@ -696,7 +699,7 @@ describe("Linking minutes", () => {
         url: `${doc.url}?resourcekey=0-minutesKey`,
       }),
     );
-    const audience = [w.organiser, w.chair, w.editor, ...brothers];
+    const audience = [w.organiser, w.chair, w.editor, w.setter, ...brothers];
     expect(linked).toEqual({
       name: doc.name,
       notified: audience.length,
@@ -815,7 +818,7 @@ describe("The daily check of minutes", () => {
       channel: "email",
       enabled: true,
     });
-    const audience = [w.organiser, w.chair, w.editor, brother];
+    const audience = [w.organiser, w.chair, w.editor, w.setter, brother];
 
     await w.morning();
     expect(await w.notices()).toEqual([]);
