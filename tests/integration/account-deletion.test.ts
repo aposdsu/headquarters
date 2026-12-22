@@ -12,6 +12,7 @@ import {
   countDeleted,
   finishDeletions,
 } from "@/server/members/finish-deletions.ts";
+import { organiserOf } from "@/server/members/name.ts";
 import { resetStorage, setStorage } from "@/server/storage/client.ts";
 import { DELETE_OBJECT_KIND } from "@/server/storage/files.ts";
 import { suggesterNames } from "@/server/suggestions.ts";
@@ -125,8 +126,9 @@ const COLUMNS: Record<string, string> = {
   "event_car_riders.driver_id": "Other members' seats in a car they drove.",
   "event_car_riders.dropped_by_id":
     "Why another member lost a seat; it reads Your driver.",
-  "event_chairs.member_id": "Events they ran.",
-  "event_chair_credits.member_id": "Credit for events they ran.",
+  "event_chairs.member_id":
+    "Past events they ran. They come off every one still to come.",
+  "event_chair_credits.member_id": "Credit for past events they ran.",
   "event_files.added_by": "Files and photos they added to events.",
   "event_guests.email":
     "A guest is kept with the event and isn't matched to a member.",
@@ -137,7 +139,8 @@ const COLUMNS: Record<string, string> = {
   "events.locations": nobody,
   "events.who_can_see": nobody,
   "events.who_can_sign_up": nobody,
-  "events.organiser_member_id": "Events they ran.",
+  "events.organiser_member_id":
+    "Past events they ran. One still to come says Former member.",
   "events.closed_by_member_id": did,
   "events.close_approved_by_member_id": did,
   "events.created_by_member_id": did,
@@ -1002,6 +1005,41 @@ describe("deleting an account", () => {
       ].sort(),
     );
     expect(await t.db.$count(s.eventCars)).toBe(0);
+  });
+
+  it("takes them off as chair of events still to come, and names them as organiser only on past ones", async () => {
+    const next = await add(s.events, {
+      title: "Next month",
+      startsAt: new Date("2027-04-10T18:00:00Z"),
+      endsAt: new Date("2027-04-10T20:00:00Z"),
+      organiserMemberId: jordan,
+    });
+    await t.db
+      .update(s.events)
+      .set({ organiserMemberId: jordan })
+      .where(eq(s.events.id, ids.event!));
+    for (const eventId of [ids.event!, next.id]) {
+      await add(s.eventChairs, { eventId, memberId: jordan });
+    }
+    await add(s.eventChairs, { eventId: next.id, memberId: sam });
+    const past = await t.db
+      .select()
+      .from(s.events)
+      .where(eq(s.events.id, ids.event!));
+    await remove();
+    const chairs = await t.db.select().from(s.eventChairs);
+    expect(chairs.map((c) => [c.eventId, c.memberId]).sort()).toEqual(
+      [
+        [ids.event, jordan],
+        [next.id, sam],
+      ].sort(),
+    );
+    const organiser = (starts: Date) =>
+      organiserOf(t.db, { organiserId: jordan, starts });
+    expect(await organiser(next.startsAt)).toEqual({ name: "Former member" });
+    expect(await organiser(past[0]!.startsAt)).toEqual({
+      name: "Jordan Quillfeather",
+    });
   });
 
   it("refuses a note about them, and names them Former member as who suggested an event", async () => {

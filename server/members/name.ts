@@ -1,4 +1,4 @@
-import { and, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import { members } from "../db/schema.ts";
 
@@ -127,6 +127,25 @@ export async function loadNamesOrFormer(
     ...names,
     ...deleted.map(({ id }) => [id, formerMember(id)] as const),
   ]);
+}
+
+/**
+ * An event's organiser by name, or null when it has none. "Former member" when
+ * their account was deleted before the event started: they never ran it. One
+ * that had started keeps the name.
+ */
+export async function organiserOf(
+  db: Database,
+  event: { organiserId: string | null; starts: Date },
+): Promise<{ name: string } | null> {
+  if (!event.organiserId) return null;
+  const [row] = await db
+    .select({ ...memberNameColumns, deletedAt: members.deletedAt })
+    .from(members)
+    .where(eq(members.id, event.organiserId));
+  if (!row) return null;
+  const never = row.deletedAt !== null && row.deletedAt < event.starts;
+  return { name: never ? FORMER_MEMBER : memberName(row) };
 }
 
 /** SQL for the shown first name, for ordering and searching. */

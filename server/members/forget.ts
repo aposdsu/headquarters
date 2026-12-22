@@ -31,6 +31,7 @@ import {
   eventAttendance,
   eventCarRiders,
   eventCars,
+  eventChairs,
   events,
   eventSignUps,
   eventWaitlist,
@@ -120,8 +121,10 @@ async function forgetFormAnswers(
 
 /**
  * Their places at events that hadn't started when the account was deleted, a
- * cancelled one included, so they're never listed at an event they didn't
- * reach. The caller has given the places on already (leaveUpcomingEvents).
+ * cancelled one included, and as an event chair, so they're never listed at an
+ * event they didn't reach. The organiser stays on the event, without the name
+ * (organiserOf), so whoever edits it sees it needs someone. The caller has
+ * given the places on already (leaveUpcomingEvents).
  */
 async function forgetEventsToCome(tx: Database, memberId: string, at: Date) {
   const toCome = tx
@@ -140,6 +143,14 @@ async function forgetEventsToCome(tx: Database, memberId: string, at: Date) {
     .delete(eventCars)
     .where(
       and(eq(eventCars.driverId, memberId), inArray(eventCars.eventId, toCome)),
+    );
+  await tx
+    .delete(eventChairs)
+    .where(
+      and(
+        eq(eventChairs.memberId, memberId),
+        inArray(eventChairs.eventId, toCome),
+      ),
     );
 }
 
