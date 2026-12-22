@@ -1452,7 +1452,7 @@ window.SCR = (function () {
   function heldLine(h) {
     if (!h) return '';
     if (h === 'same') return '<p style="margin-top:12px">' + heldText(h) + '</p>';
-    return '<div style="margin-top:12px">' + U.flash('attention', '<b>Check the chapter’s time zone.</b> ' + heldText(h) + ' ' + HELD_THERE, null, { extra: '<div style="margin-top:8px"><a href="#" data-act="toast:Opens Chapter settings in a new tab.">Change the time zone</a></div>' }) + '</div>';
+    return '<div style="margin-top:12px">' + U.flash('attention', '<b>Check the chapter’s time zone.</b> ' + heldText(h) + ' ' + HELD_THERE, null, { extra: '<div style="margin-top:8px"><a href="#" data-act="toast:Opens Settings in a new tab.">Change the time zone</a></div>' }) + '</div>';
   }
   S.import = function (ctx, st) {
     st = st || {};

@@ -220,7 +220,7 @@
   }
   S.pmAssign = function (ctx, st) {
     st = st || {};
-    var d = isD(ctx), next = st.term === 'next', term = next ? NEXT : TERM, sz = d ? 24 : 32;
+    var d = isD(ctx), next = st.term === 'next', term = next ? NEXT : st.term === 'past' ? 'Fall 2026' : TERM, sz = d ? 24 : 32;
     var termSel = U.selectBtn({ value: term, aria: 'Term', act: rs('groups-assign', 'termOpen', !st.termOpen), open: !!st.termOpen, options: [TERM, NEXT], cur: term, pick: 'rsm:groups-assign:termOpen=false|open=|term=' });
     var termField = '<div class="field pm-asg-term"><div class="f-label"><span>Term</span></div>' + (next ? '<div class="f-hint">Next term’s holders made here start the usual transition tasks.</div>' : '') + termSel + '</div>';
     var holderRow = function (id) { var m = M(id); return U.chosen({ lead: U.av(m, sz), name: U.name(m), meta: m.type === 'Active' ? 'Active' : m.type }); };
@@ -246,8 +246,10 @@
     var body = head(ctx, 'Assign positions') + '<div class="form">' + termField + '</div><div style="height:24px"></div>' + boxes +
       (d ? '<div class="btn-row" style="margin-top:32px">' + save('md') + cancel('md') + '</div>' : '');
     // Taking someone off this term asks first; so does changing the term with unsaved changes.
-    var saveAsk = confirm(ctx, 'Save positions?', 'They lose what the position gives them now, and their profile no longer shows they held it in ' + TERM + '.',
-      U.box({ body: U.row({ lead: U.av('mc', 32), title: 'Maya Chen comes off Treasurer', meta: 'Stops being an officer' }) }), function (sz) { return U.btn('Save positions', { v: 'danger', size: sz, act: 'rsm:groups-assign:overlay=|off=|toast=Saved.' }); });
+    // A past term asks too (st.term 'past'): it changes someone's record, though not what they can do now.
+    var pastT = st.term === 'past';
+    var saveAsk = confirm(ctx, 'Save positions?', pastT ? 'Their profile no longer shows they held it in Fall 2026. What they can do now doesn’t change.' : 'They lose what the position gives them now, and their profile no longer shows they held it in ' + TERM + '.',
+      U.box({ body: U.row({ lead: U.av('mc', 32), title: 'Maya Chen comes off Treasurer', meta: pastT ? '' : 'Stops being an officer' }) }), function (sz) { return U.btn('Save positions', { v: 'danger', size: sz, act: 'rsm:groups-assign:overlay=|off=|toast=Saved.' }); });
     var leaveB = function (sz) { return U.btn('Leave', { v: 'danger', size: sz, act: 'rsm:groups-assign:overlay=|off=|term=next' }); }, keepB = function (sz) { return U.btn('Keep editing', { size: sz, act: 'close-overlay' }); };
     var leaveAsk = SCR.modal(ctx, { title: 'Leave without saving?', body: '<p>Your changes won’t be saved.</p>', foot: d ? keepB('md') + leaveB('md') : leaveB('lg') + keepB('lg'), stack: true });
     var pmSheet = ctx.size === 'phone' && st.pmenu ? SCR.sheet(ctx, { title: st.pmenu.split(':').slice(1).join(':'), body: '<a href="#" class="menu-item" data-act="rsm:groups-assign:pmenu=|overlay=move|mvp=' + st.pmenu + '|mvto=">' + I('folder-input', 16) + 'Move to another group…</a>' }) : '';

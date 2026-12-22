@@ -866,7 +866,7 @@
     ['cv', 'Conservancy waiver.pdf', 'event', SF_E1, 1.2, '2027-03-09', 'pr', 'use'], ['ob', 'Old banner.png', 'desc', null, 1.1, '2027-03-02', 'df', 'unused'],
     ['tm', 'Trivia night map.png', 'desc', ['Trivia night, Fri, Mar 19', 'event:e3', 'event'], 0.8, '2027-03-12', 'hp', 'use'], ['sw', 'Signed waiver.png', 'task', ['Sign the risk waiver, Jordan Lee', 'submission', 'task'], 0.6, '2027-03-10', 'jl', 'use'],
     ['ak', 'alex-kim.jpg', 'photo', ['Alex Kim’s profile', 'profile:ak', 'profile'], 0.4, '2027-03-07', 'ak', 'use'], ['prold', 'priya-raman.jpg', 'photo', null, 0.4, '2027-03-02', 'pr', 'unused', ['Mar 12', 'HQ']],
-    ['jlp', 'jordan-lee.jpg', 'photo', ['Jordan Lee’s profile', 'profile:jl', 'profile'], 0.3, '2027-03-12', 'jl', 'use'], ['logo', 'apo-logo.png', 'logo', ['Chapter settings', 'ch-general', 'logo'], 0.2, '2027-03-01', 'df', 'use'],
+    ['jlp', 'jordan-lee.jpg', 'photo', ['Jordan Lee’s profile', 'profile:jl', 'profile'], 0.3, '2027-03-12', 'jl', 'use'], ['logo', 'apo-logo.png', 'logo', ['Settings › General', 'ch-general', 'logo'], 0.2, '2027-03-01', 'df', 'use'],
     ['tp', 'test.png', 'desc', null, 0.1, '2027-03-12', '', 'norec']
   ];
   // The selection a bulk deletion starts from (the catalog and the flow): 8 files from 3 past events and 4 not in use, 38 MB.

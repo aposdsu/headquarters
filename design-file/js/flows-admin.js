@@ -233,7 +233,7 @@
           st('my-permissions', { own: false }, 'Alex Kim’s permissions', 'Sources under each one; a Taken away box for overrides.', null, null, d('mp'))] },
         { label: 'Nothing beyond every member', from: 'mp', act: 'Looks up Liam Patel', steps: [st('my-permissions', { own: false, empty: true }, 'Nothing beyond every member', 'No button.', null, null, D)] },
         { label: 'A member checks their own', steps: [
-          st('my-permissions', {}, 'Your permissions', 'From the account menu, under Settings.', 'Types “refund” in Search permissions', null, M),
+          st('my-permissions', {}, 'Your permissions', 'From Permissions in the facts box of their own profile.', 'Types “refund” in Search permissions', null, M),
           st('my-permissions', { q: 'refund' }, 'No match', null, 'Taps <b>Clear search</b>', 'Clear search', { role: 'member', hitLast: true }),
           st('my-permissions', {}, 'Your permissions', null, null, null, M)] }
       ] },

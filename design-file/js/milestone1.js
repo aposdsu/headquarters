@@ -139,7 +139,7 @@
     // st.early: setup finished before the current term starts, so nothing it gives works yet.
     var early = st.early ? '<p class="t-small muted" style="margin-top:8px">These start on Jan 26, the first day of Spring 2027. Until then, only admins can do them.</p>' : '';
     if (s === 'done') {
-      main = U.flash('success', '<b>Setup is finished.</b>', 'Kingsley Ramos finished it on Thu, Dec 10. Starting permissions were given then.' + (st.early ? ' They start on Jan 26, the first day of Spring 2027. Until then, only admins can do them.' : '')) + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>' +
+      main = U.flash('success', '<b>Setup is finished.</b>', 'Kingsley Ramos finished it on Thu, Dec 10. Starting permissions were given then.' + (st.early ? ' They start on Jan 26, the first day of Spring 2027. Until then, only admins can do them.' : '')) + (st.noRoles ? '<div style="margin-top:16px">' + U.flash('attention', 'The executive board and the Treasurer have no roles for Fall 2027, so they can’t do what officers do in it.', 'Give them roles in <a href="#" data-go="permissions">Permissions, under Grants</a>.') + '</div>' : '') + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>' +
         '<p class="t-small muted" style="margin-top:8px">Changing a step later doesn’t change anyone’s permissions, but the Treasurer and President decide who sees every budget. Change permissions in <a href="#" style="text-decoration:underline" data-go="permissions">Permissions</a>.</p>';
     } else {
       main = progress(n) + '<div style="margin-top:16px">' + steps(ctx, done, noTerm) + '</div>';
