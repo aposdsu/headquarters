@@ -225,6 +225,7 @@ export function RequirementForm({
       try {
         const result = await within15s(
           describeTargets({ id: saved.id, kind, targets: typedTargets }),
+          { read: true },
         );
         if (!result.ok) throw new Error(result.error);
         if (result.data.members > 0) {
@@ -605,7 +606,9 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
     if (loading) return;
     setLoading(true);
     try {
-      const result = await within15s(describeDelete({ id: saved.id }));
+      const result = await within15s(describeDelete({ id: saved.id }), {
+        read: true,
+      });
       if (!result.ok) throw new Error(result.error);
       setChanges(result.data);
     } catch {
