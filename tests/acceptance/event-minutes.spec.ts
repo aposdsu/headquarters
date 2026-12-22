@@ -1,4 +1,4 @@
-import type { Page, TestInfo } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { events, grants } from "../../server/db/schema.ts";
@@ -70,13 +70,18 @@ const scrollToEnd = (page: Page) =>
     window.scrollTo(0, document.documentElement.scrollHeight),
   );
 
-/** The box and the About heading, found while a dialog hides the page behind it. */
+/**
+ * The box and the About heading, found while a dialog hides the page behind it.
+ * The page holds a box for each size and shows one.
+ */
 const behindDialog = (page: Page) => ({
-  box: page.getByRole("region", {
-    name: "Minutes",
-    exact: true,
-    includeHidden: true,
-  }),
+  box: page
+    .getByRole("region", {
+      name: "Minutes",
+      exact: true,
+      includeHidden: true,
+    })
+    .filter({ visible: true }),
   about: page.getByRole("heading", {
     name: "About",
     exact: true,
@@ -97,7 +102,11 @@ const loosely = (text: string) =>
     text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"),
   );
 
-/** "Google Doc · Updated Mar 15" on phones; the weekday and time as well on desktop. */
+/**
+ * The page holds both wordings of the date and shows one, so this is matched
+ * against what shows: "Google Doc · Updated Mar 15" on phones, and on desktop
+ * the weekday and time as well.
+ */
 function updatedLine(page: Page) {
   const say = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat("en-US", {
@@ -183,7 +192,9 @@ test("Confirm the organiser links a Google Doc by pasting its link, with no posi
   // Linked minutes are scrolled into view from wherever the page was.
   await expect(box(page)).toBeInViewport({ ratio: 0.9 });
   await expect(docLink(page, doc.name)).toHaveAttribute("target", "_blank");
-  await expect(box(page).getByText(updatedLine(page))).toBeVisible();
+  await expect(box(page)).toContainText(updatedLine(page), {
+    useInnerText: true,
+  });
   await expect(
     box(page).getByText(new RegExp(`Linked by .*${m.organiser.lastName}`)),
   ).toBeVisible();
@@ -324,6 +335,7 @@ test("Confirm changing the minutes names what they replace, and unlinking takes 
   await shot(page, testInfo, "unlink-minutes");
   await click(confirm.getByRole("button", { name: "Unlink", exact: true }));
   await expect(page.getByText("Minutes unlinked.")).toBeVisible();
+  await expect(confirm).toBeHidden();
   await expect(box(page)).toHaveCount(0);
   expect(await minutesDoc(m.eventId)).toBeNull();
   expect(await minutesNotices(m.member.id, m.eventId)).toEqual([
@@ -378,7 +390,9 @@ test("Confirm a member who can see the event sees the minutes with no way to cha
   await page.goto(`/events/${m.eventId}`);
   await expect(docLink(page, doc.name)).toHaveAttribute("href", doc.url);
   await expect(docLink(page, doc.name)).toHaveAttribute("target", "_blank");
-  await expect(box(page).getByText(updatedLine(page))).toBeVisible();
+  await expect(box(page)).toContainText(updatedLine(page), {
+    useInnerText: true,
+  });
   await expect(box(page).getByText(/Linked by /)).toBeVisible();
   await expect(boxMore(page)).toHaveCount(0);
   await expect(linkButton(page)).toHaveCount(0);
@@ -469,4 +483,46 @@ test("Confirm a save that fails keeps the link and says so in the dialog, and so
   await click(dialog.getByRole("button", { name: "Close" }).last());
   await expect(dialog).toBeHidden();
   expect(await minutesDoc(eventId)).toBeNull();
+});
+
+test("Confirm a linked Doc with a long name that can't wrap leaves the page no wider than the window, with the Minutes box inside its margins", async ({
+  context,
+  page,
+}, testInfo) => {
+  const m = await makeMeeting();
+  const name = `Minutes${tag()}`.padEnd(120, "x");
+  const doc = await driveDoc({ name });
+  await seedMinutes(m.eventId, doc, m.organiser.id);
+  await signIn(context, m.organiser.email);
+  await page.goto(`/events/${m.eventId}`);
+  await expect(docLink(page, name)).toBeVisible();
+  await shot(page, testInfo, "minutes-long-name");
+
+  // The window as set, not innerWidth, which a phone widens to fit the page.
+  const width = page.viewportSize()!.width;
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(width);
+  // The page can clip what's too wide, so the box is also held to the
+  // title's row, and its menu to the box. Half a pixel is rounding.
+  const edges = async (target: Locator) => {
+    const b = (await target.boundingBox())!;
+    return { left: b.x - 0.5, right: b.x + b.width + 0.5 };
+  };
+  const row = await edges(
+    MAIN(page).getByRole("heading", { level: 1 }).locator(".."),
+  );
+  const minutes = await edges(box(page));
+  const menu = await edges(boxMore(page));
+  expect(row.right).toBeLessThanOrEqual(width + 0.5);
+  expect(minutes.left).toBeGreaterThanOrEqual(row.left - 0.5);
+  expect(minutes.right).toBeLessThanOrEqual(row.right + 0.5);
+  expect(menu.right).toBeLessThanOrEqual(minutes.right);
+  // On desktop the box stays in its column, left of the facts.
+  if (!isPhone(page)) {
+    const facts = await edges(
+      page.getByRole("complementary", { name: "Event details" }),
+    );
+    expect(minutes.right).toBeLessThanOrEqual(facts.left + 1);
+  }
 });
