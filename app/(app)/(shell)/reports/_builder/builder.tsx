@@ -138,7 +138,9 @@ export function Builder({
       : (terms.find((t) => t.value === definition.term)?.label ?? "");
   const termOptions = [...terms, { value: "all", label: "All terms" }];
 
-  function read(next: Definition, fresh: boolean) {
+  /** Reads another kind or term. A report with no columns gets the kind's usual ones. */
+  function read(next: Definition) {
+    const fresh = next.columns.length === 0;
     setFailed(false);
     setDefinition(next);
     startLoading(async () => {
@@ -170,22 +172,19 @@ export function Builder({
     const next = kept.definition;
     if (next.subject === subject && next.term === definition.term) {
       setDefinition(offered(next, data));
-    } else read(next, false);
+    } else read(next);
   }
 
   const reset = (to: Subject) => {
     setStartOver(null);
-    read(
-      {
-        ...definition,
-        subject: to,
-        columns: [],
-        filters: { rows: [] },
-        view: "table",
-        chart: undefined,
-      },
-      true,
-    );
+    read({
+      ...definition,
+      subject: to,
+      columns: [],
+      filters: { rows: [] },
+      view: "table",
+      chart: undefined,
+    });
   };
   function pickSubject(value: string) {
     const to = value as Subject;
@@ -217,7 +216,7 @@ export function Builder({
         <Select
           aria-label="Term"
           value={definition.term}
-          onChange={(term) => read({ ...definition, term }, false)}
+          onChange={(term) => read({ ...definition, term })}
           options={termOptions}
           className="md:w-48"
         />
@@ -523,11 +522,7 @@ export function Builder({
         <div className="mt-4">
           <Flash
             variant="danger"
-            action={
-              <Button onClick={() => read(definition, columns.length === 0)}>
-                Try again
-              </Button>
-            }
+            action={<Button onClick={() => read(definition)}>Try again</Button>}
           >
             HQ couldn&rsquo;t load this page. Check your connection and try
             again.
