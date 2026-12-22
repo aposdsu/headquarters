@@ -90,9 +90,12 @@
       case 'ok': inner = result('circle-check', 'ok', 'You’re checked in', EVENT + ', 1:58 PM', back); break;
       case 'already': inner = result('circle-check', 'ok', 'You’re already checked in', 'You checked in at 1:58 PM.', back); break;
       case 'walkin': inner = result('circle-check', 'ok', 'You’re checked in', 'You weren’t signed up, so HQ added you to the list.', back); break;
-      case 'far': inner = result('map-pin', 'warn', 'You seem to be too far away', 'HQ placed you 2.4 km from De Anza Cove. If you’re there, send a photo instead.', photoBtn); break;
+      case 'far': inner = result('map-pin', 'warn', 'You seem to be too far away', 'HQ placed you 1.5 miles from De Anza Cove. If you’re there, send a photo instead.', photoBtn); break;
       case 'noloc': inner = result('map-pin', 'warn', 'HQ couldn’t get your location', 'Allow location for this site in your browser’s settings and scan again, or send a photo instead.', photoBtn); break;
       case 'old': inner = result('clock', 'warn', 'This code has expired', 'Scan the code on the organiser’s phone again. It changes every 20 seconds.'); break;
+      case 'noanswer': inner = result('wifi-off', 'warn', 'Couldn’t check you in', 'Check your connection and try again. If it keeps failing, ask the organiser to check you in.', U.btn('Try again', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:checking' })); break;
+      case 'failed': inner = result('circle-alert', 'bad', 'Couldn’t check you in', 'Try again. If it keeps failing, ask the organiser to check you in.', U.btn('Try again', { v: 'primary', full: true, size: 'lg', act: 'rs:checkin-page:state:checking' })); break;
+      case 'early': inner = result('clock', 'muted', 'Check-in hasn’t opened', 'It opens at 1:30 PM. Scan the code again then.', back); break;
       case 'notsigned': inner = result('circle-alert', 'bad', 'You’re not signed up for this event', 'Ask the organiser to add you to the list.', back); break;
       case 'closed': inner = result('clock', 'muted', 'Check-in has closed', 'It closed at 5:00 PM. Ask the organiser to check you in.', back); break;
       case 'code': case 'codebad':
@@ -126,7 +129,7 @@
       form = U.field({ label: 'Venmo account', hint: 'Members pay store orders here. Start with @.', inp: { value: '@apo-sdsu' } });
     } else {
       form = '<div class="field"><div class="f-label">Ways to check in</div>' + U.check(true, 'Scan a QR code (checks location)') + U.check(true, 'Send a photo') + U.check(true, 'Type the code (each event chooses)', 'Off: the event form doesn’t offer it.') + '</div>' +
-        U.field({ label: 'How near counts', hint: 'Phones indoors can be a few hundred meters off.', inp: { value: '250 m', select: true } }) +
+        U.field({ label: 'How near counts', hint: 'Phones indoors can be up to 1,000 feet off.', inp: { value: 'About 800 feet', select: true } }) +
         '<div style="margin-top:16px">' + U.switchRow('Let people check in without signing up', false) + '</div>';
     }
     var green = function (size, cls) { return U.btn('Save changes', { v: 'primary', size: size, cls: cls, act: 'toast:Saved.' }); };

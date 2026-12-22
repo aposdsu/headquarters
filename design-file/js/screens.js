@@ -776,7 +776,11 @@ window.SCR = (function () {
     if (st.emptyType) { people = []; var nOf1 = nOf; nOf = function (k) { return k === tab ? 0 : nOf1(k); }; } // a type with nobody this term
     // st.asPnm: the directory as a PNM sees it while What PNMs see hides families (no Family filter) and lines (no Family tree).
     var pnm = !!st.asPnm, famOn = !pnm || !!st.pnmFam, linesOn = !pnm || !!st.pnmLines;
-    if (q) people = people.filter(function (x) { return (U.name(x) + ' ' + x.pos + ' ' + x.cls).toLowerCase().indexOf(q.toLowerCase()) >= 0; });
+    var hit = function (x) { return (U.name(x) + ' ' + x.pos + ' ' + x.cls).toLowerCase().indexOf(q.toLowerCase()) >= 0; };
+    if (q) people = people.filter(hit);
+    // Search looks through every tab: matches elsewhere go in a second box, "In other tabs" (DESIGN.md › Members (phone) › Search).
+    var TAB_ORDER = ['Active', 'Potential New Member', 'Associate', 'Half active', 'Leave of absence', 'Bad standing', 'Alum'], stName = function (x) { return { Alum: 'Alumni' }[x.type] || x.type; };
+    var others = q ? everyone.filter(function (x) { return hit(x) && (tab === 'Officers' ? !x.pos : x.type !== tab); }).sort(function (a, b) { return TAB_ORDER.indexOf(a.type) - TAB_ORDER.indexOf(b.type) || U.name(a).localeCompare(U.name(b)); }) : [];
     // A directory, not an audit (Kingsley, 2026-12-08): the only filters are PNM class, Position and Family (S.rs.roster fCls, fPos, fFam).
     // st.filtered (older frames): PNM class Fall 2025.
     var fCls = st.fCls || (st.filtered && st.fCls == null ? 'Fall 2025' : ''), fPos = st.fPos || '', fFam = st.fFam || '';
@@ -812,6 +816,8 @@ window.SCR = (function () {
     if (!people.length && !q && !nFilters) {
       // A type with nobody this term keeps its tab (Kingsley, 2026-12-09): one muted row.
       body = U.box({ body: U.emptyRow('No ' + (RO_TABS.filter(function (t) { return t[0] === tab; })[0] || [0, 'members'])[1].toLowerCase().replace(/^pnms$/, 'PNMs') + ' this term.') });
+    } else if (!people.length && others.length) {
+      body = '';
     } else if (!people.length) {
       body = U.box({ body: U.empty({ icon: 'search', title: q ? 'No members match “' + q + '”.' : 'Nothing matches these filters.', btn: U.btn(q ? 'Clear search' : 'Clear filters', { act: q ? 'clear-search' : RO_CLEAR, size: isD(ctx) ? 'md' : 'lg' }) }) });
     } else if (cards) {
@@ -822,7 +828,7 @@ window.SCR = (function () {
           (x.pos ? '<span class="ro-cp">' + U.posLbl(x) + '</span>' : '') + '</a>';
       }).join('');
       // No Copy emails or Copy phones here (Kingsley, 2026-12-08: a directory); officers copy from the officer table.
-      body = '<div class="ro-cards-h"><h2 class="t-section">' + (st.filtered ? people.length : nOf(tab)) + ' members</h2></div>' +
+      body = '<div class="ro-cards-h"><h2 class="t-section">' + (st.filtered || q ? people.length : nOf(tab)) + ' members</h2></div>' +
         '<div class="ro-cards">' + cardsH + '</div>' + (st.filtered || !longTab ? '' : isD(ctx) ? U.pager({ total: nOf(tab) }) : roMore);
     } else if (isD(ctx)) {
       // An empty phone or email (Edge cases: missing required fields) is an empty cell, "—" in fg-muted, with nothing to copy.
@@ -831,12 +837,21 @@ window.SCR = (function () {
         return '<tr class="link" data-go="profile:' + x.id + '"><td><span class="who">' + U.av(x, 24) + '<span><span class="strong">' + esc(U.name(x)) + '</span> <span class="muted t-small">' + esc(x.pronouns) + '</span></span></span></td><td>' + (x.pos ? U.posLbl(x) : '<span class="muted">—</span>') + '</td><td class="nw">' + esc(x.cls) + '</td>' +
           copyCell(x.phone, ' class="nw"') + copyCell(x.email, '') + '</tr>';
       }).join('');
-      body = U.box({ head: '<h2 class="t-section">' + (st.filtered ? people.length + ' members' : nOf(tab) + ' members') + '</h2>',
+      body = U.box({ head: '<h2 class="t-section">' + (st.filtered || q ? people.length + (people.length === 1 ? ' member' : ' members') : nOf(tab) + ' members') + '</h2>',
         body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>' + roSort('name', 'Name') + '</th><th>Position</th><th>' + roSort('cls', 'PNM class') + '</th><th>Phone</th><th>Email</th></tr></thead><tbody>' + rowsH + '</tbody></table></div>' }) +
         (longTab ? U.pager({ total: nOf(tab) }) : '');
     } else {
       // Phones and tablets: rows (no copy buttons: the directory doesn't copy contacts).
       body = U.box({ body: shown.map(memberRow).join('') }) + (st.filtered ? '' : roMore);
+    }
+    if (others.length) {
+      var oth = others.slice(0, 10), moreO = others.length > 10 ? U.row({ title: '<span class="linkish">Show ' + (others.length - 10) + ' more</span>', act: 'toast:Showing everyone who matches.', link: true }) : '';
+      var oHead = '<h2 class="t-section">In other tabs</h2>' + U.counter(others.length);
+      body += (body ? '<div style="height:' + (isD(ctx) ? 24 : 16) + 'px"></div>' : '') + (cards
+        ? '<div class="ro-cards-h">' + oHead + '</div><div class="ro-cards">' + oth.map(function (x) { return '<a href="#" class="ro-card" data-go="profile:' + x.id + '">' + U.av(x, 96) + '<span class="ro-cn">' + esc(U.name(x)) + '</span><span class="ro-cm">' + esc(stName(x)) + '</span><span class="ro-cm">' + esc(x.cls) + ' PNM class</span></a>'; }).join('') + '</div>'
+        : isD(ctx)
+          ? U.box({ head: oHead, body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Status</th><th>Position</th><th>PNM class</th><th>Phone</th><th>Email</th></tr></thead><tbody>' + oth.map(function (x) { return '<tr class="link" data-go="profile:' + x.id + '"><td><span class="who">' + U.av(x, 24) + '<span><span class="strong">' + esc(U.name(x)) + '</span> <span class="muted t-small">' + esc(x.pronouns) + '</span></span></span></td><td>' + esc(stName(x)) + '</td><td>' + (x.pos ? U.posLbl(x) : '<span class="muted">—</span>') + '</td><td class="nw">' + esc(x.cls) + '</td><td class="nw">' + esc(x.phone || '—') + '</td><td>' + esc(x.email || '—') + '</td></tr>'; }).join('') + '</tbody></table></div>' + moreO })
+          : U.box({ head: oHead, body: oth.map(function (x) { return U.row({ lead: U.av(x, 40), title: esc(U.name(x)), meta: esc([stName(x), x.pronouns, x.cls].filter(Boolean).join(' · ')), go: 'profile:' + x.id, cls: 'row-link', right: U.posLbl(x) }); }).join('') + moreO }));
     }
     var overlay = fOpen && ctx.size === 'phone' ? filterPanel(ctx, fs) : ''; // tablet and desktop: the popover sits under the Filter button
     // Kingsley, 2026-12-08: no drawer and no full profile beside the list. On desktop a row (or card) picks the member and the

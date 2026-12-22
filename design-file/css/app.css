@@ -1779,6 +1779,7 @@
 .app-ui .ft-ct { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .app-ui .ft-nm { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; overflow-wrap: anywhere; } /* two lines at most, ending with an ellipsis */
 .app-ui .ft-n { font-weight: 600; }
+.app-ui .ft-card.gone .ft-n, .app-ui .ft-row.gone .row-title { color: var(--fg-muted); } /* removed from the chapter: still in their place */
 .app-ui .ft-nm .lbl { display: inline-flex; vertical-align: middle; font-weight: 500; }
 .app-ui .ft-cls { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--fg-muted); }
 .app-ui .ft-lname { position: absolute; width: 240px; text-align: center; font-size: var(--fs-label); line-height: 20px; font-weight: 600; color: var(--fg-muted); white-space: nowrap; }

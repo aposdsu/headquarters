@@ -326,7 +326,7 @@
     var g = st.group === 'Money' ? 'Money' : 'Check-in', form;
     if (g === 'Money') form = U.field({ label: 'Venmo account', hint: 'Members pay store orders here. Start with @.', inp: { value: '@apo-sdsu' } });
     else form = '<div class="field"><div class="f-label">Ways to check in</div>' + U.check(true, 'Scan a QR code (checks location)') + U.check(true, 'Send a photo') + U.check(true, 'Type the code (each event chooses)', 'Off: the event form doesn’t offer it.') + '</div>' +
-      U.field({ label: 'How near counts', hint: 'Phones indoors can be a few hundred meters off.', inp: { value: '250 m', select: true } }) + '<div class="field">' + U.check(false, 'Let people check in without signing up', 'They’re added to the list when they check in.') + '</div>'; // a checkbox: it saves with the form
+      U.field({ label: 'How near counts', hint: 'Phones indoors can be up to 1,000 feet off.', inp: { value: 'About 800 feet', select: true } }) + '<div class="field">' + U.check(false, 'Let people check in without signing up', 'They’re added to the list when they check in.') + '</div>'; // a checkbox: it saves with the form
     var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'chapter');
     return frame(ctx, CH, g === 'Money' ? 'money' : 'checkin', g, '<div class="form ad-form">' + form + '</div>', { bar: b.bar, deskFoot: b.deskFoot, toast: st.toast });
   };

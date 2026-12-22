@@ -927,14 +927,14 @@
     var ov = st.overlay, name = U.name(mm), d = isD(ctx);
     if (!ov) return '';
     if (ov === 'menu' || ov === 'menu-google') return ''; // drawn under its button (S.memberProfile)
-    if (ov === 'remove' || ov === 'remove-none') {
+    if (ov === 'remove' || ov === 'remove-none' || ov === 'remove-nomoney') {
       var rows = ov === 'remove-none' ? U.emptyRow('No positions, upcoming sign-ups or open tasks.') :
-        U.fact('briefcase', 'Leaves 1 position', 'Historian, Spring 2027') + U.fact('map-pin', 'Comes off 3 upcoming sign-ups', 'Beach cleanup at Mission Bay, Sat, Mar 20, and 2 more') + U.fact('list-checks', '2 open tasks no longer apply', 'Pay Spring 2027 dues, Spring transcript');
-      return modal(ctx, { title: 'Remove ' + name + ' from the chapter?', body: '<p>They’re signed out and can’t sign in. Their history stays for reports, and you can restore them later.</p><div style="margin-top:16px">' + whatChanges(rows) + '</div>',
+        U.fact('briefcase', 'Leaves 1 position', 'Historian, Spring 2027') + U.fact('map-pin', 'Comes off 3 upcoming sign-ups', 'Beach cleanup at Mission Bay, Thu, Mar 18, and 2 more') + U.fact('list-checks', '2 open tasks no longer apply', 'Spring transcript, Sign the risk waiver') + (ov === 'remove-nomoney' ? '' : U.fact('wallet', 'Still owes $55.00', 'Leaves Who owes what. It comes back if they’re restored.'));
+      return modal(ctx, { title: 'Remove ' + name + ' from the chapter?', body: '<p>They’re signed out and can’t sign in. Their history and their place in the family tree stay, and you can restore them later.</p><div style="margin-top:16px">' + whatChanges(rows) + '</div>' + (ov === 'remove-nomoney' ? '<p class="t-small muted" style="margin-top:8px">You can’t see what they owe. Check with the Treasurer first.</p>' : ''),
         foot: foot(ctx, dangerBtn('Remove from chapter', 'rsx:profile:removed:true:Removed. Jordan Lee can’t sign in.')) });
     }
     if (ov === 'delete') {
-      var drows = U.fact('user-minus', 'Removed from the chapter', 'Leaves 1 position, comes off 3 sign-ups') + U.fact('trash-2', 'Personal details deleted', 'Contact details, address, birthday, photo, profile fields and Google connection') + U.fact('archive', 'Name kept', 'On past events, credit and payments') +
+      var drows = U.fact('user-minus', 'Removed from the chapter', 'Leaves 1 position, comes off 3 sign-ups, owes $55.00') + U.fact('trash-2', 'Personal details deleted', 'Contact details, address, birthday, photo, profile fields and Google connection') + U.fact('archive', 'Name kept', 'On past events, credit and payments') +
         (st.blog ? U.fact('newspaper', 'Blog posts and comments stay', 'Shown as Former member. 2 drafts are deleted.') : ''); // st.blog: they posted or commented
       var typed = !!st.typed;
       var confirmF = '<div class="field" style="margin-top:16px"><div class="f-label"><span>Type <b>' + esc(name) + '</b> to confirm</span></div><div data-act="rs:profile:typed:true">' + U.input({ value: typed ? name : '', state: 'focus' }) + '</div></div>';

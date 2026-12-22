@@ -74,6 +74,7 @@
   function rootOf(id) { while (BIG[id]) id = BIG[id]; return id; }
   function chain(id) { var out = []; while (BIG[id]) { id = BIG[id]; out.unshift(id); } return out; } // the line's first member down to the big
   function under(id) { var out = [id]; kids(id).forEach(function (k) { out = out.concat(under(k)); }); return out; }
+  function inChapter(id) { return under(id).filter(function (x) { return !GONE[x]; }).length; } // removed people keep their place but aren't counted
   function depth(id) { var d = 0; kids(id).forEach(function (k) { d = Math.max(d, depth(k)); }); return d + 1; }
   function famOfRoot(r) { for (var i = 0; i < FAMS.length; i++) if (FAMS[i][1].indexOf(r) >= 0) return FAMS[i][0]; return 'No family'; }
   function famOf(id) { return famOfRoot(rootOf(id)); }
@@ -89,7 +90,7 @@
   function famsOf(id) { var out = [famOf(id)]; bigsOf(id).forEach(function (b) { var f = famOf(b[0]); if (b[1] === 'official' && out.indexOf(f) < 0) out.push(f); }); return out; }
   var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
   function famCounts(fam) {
-    var ids = famMembers(fam), c = { Alum: 0, Active: 0, 'Potential New Member': 0, Associate: 0 };
+    var ids = famMembers(fam).filter(function (x) { return !GONE[x]; }), c = { Alum: 0, Active: 0, 'Potential New Member': 0, Associate: 0 };
     ids.forEach(function (id) { c[M(id).type] = (c[M(id).type] || 0) + 1; });
     var parts = [];
     if (c.Alum) parts.push(c.Alum + ' alumni');
@@ -160,13 +161,15 @@
     });
     return out;
   }
+  // Removed from the chapter, or a deleted account: they keep their place, so nobody's line breaks (Family tree › States).
+  var GONE = { oh: 1, cw: 1, 'do': 1 }, GONE_T = 'Not in the chapter';
   function cardHtml(ctx, c, o) {
     var mm = M(c.id), bigs = bigsOf(c.id), ls = littlesOf(c.id);
-    var label = U.name(mm) + ', ' + mm.cls + ' PNM class, ' + (bigs.length ? (bigs.length === 1 ? 'big ' : 'bigs ') + bigs.map(function (b) { return nm(b[0]) + (b[1] === 'unofficial' ? ' (unofficial)' : ''); }).join(' and ') : 'no big on record') + ', ' + (ls.length ? plural(ls.length, 'little', 'littles') : 'no littles');
+    var label = U.name(mm) + ', ' + (GONE[c.id] ? 'not in the chapter' : mm.cls + ' PNM class') + ', ' + (bigs.length ? (bigs.length === 1 ? 'big ' : 'bigs ') + bigs.map(function (b) { return nm(b[0]) + (b[1] === 'unofficial' ? ' (unofficial)' : ''); }).join(' and ') : 'no big on record') + ', ' + (ls.length ? plural(ls.length, 'little', 'littles') : 'no littles');
     // Phones: a tap opens the person's sheet. Tablet and desktop: the details panel over the tree's right side.
     var act = o.phone ? 'rsm:family-tree:sel=' + c.id + '|overlay=person' : 'rsm:family-tree:sel=' + c.id + '|hide=';
-    return '<button type="button" class="ft-card' + (c.id === o.sel ? ' cur' : '') + '" style="left:' + c.x + 'px;top:' + c.y + 'px" data-act="' + act + '" aria-label="' + esc(label) + '"' + (c.id === o.sel ? ' aria-pressed="true"' : '') + '>' +
-      U.av(mm, 40) + '<span class="ft-nm"><span class="ft-n">' + esc(U.name(mm)) + '</span>' + (c.id === D.me ? ' ' + U.lbl('accent', 'You') : '') + '</span><span class="ft-cls">' + esc(mm.cls) + '</span></button>';
+    return '<button type="button" class="ft-card' + (c.id === o.sel ? ' cur' : '') + (GONE[c.id] ? ' gone' : '') + '" style="left:' + c.x + 'px;top:' + c.y + 'px" data-act="' + act + '" aria-label="' + esc(label) + '"' + (c.id === o.sel ? ' aria-pressed="true"' : '') + '>' +
+      U.av(mm, 40) + '<span class="ft-nm"><span class="ft-n">' + esc(U.name(mm)) + '</span>' + (c.id === D.me ? ' ' + U.lbl('accent', 'You') : '') + '</span><span class="ft-cls">' + (GONE[c.id] ? GONE_T : esc(mm.cls)) + '</span></button>';
   }
   // The transform that puts canvas point (ax, ay) at the middle of the view, panned by (px, py), at zoom z (25% to 200%).
   function tf(v) { return 'translate(' + v.px + 'px,' + v.py + 'px) scale(' + v.z + ') translate(' + (-v.ax) + 'px,' + (-v.ay) + 'px)'; }
@@ -210,9 +213,9 @@
   // r: { id, lvl, kids, rel, meta, cur, you }
   function treeRow(r) {
     var mm = M(r.id), tag = r.cur ? 'div' : 'a';
-    var meta = (r.rel ? '<span class="ft-rel">' + esc(r.rel) + '</span> · ' : '') + esc(r.meta);
-    return '<' + tag + ' class="row ft-row' + (r.cur ? ' cur' : ' row-link') + '"' + (r.cur ? ' aria-current="true"' : ' href="#" data-act="rs:family-tree:sel:' + r.id + '"') + ' style="padding-left:' + (16 + 28 * (r.lvl || []).length) + 'px">' +
-      guides(r.lvl || [], r.kids) + U.av(mm, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(mm)) + ' <span class="ft-pron">' + esc(mm.pronouns) + '</span></div><div class="row-meta">' + meta + '</div></div>' +
+    var meta = (r.rel ? '<span class="ft-rel">' + esc(r.rel) + '</span> · ' : '') + (GONE[r.id] ? esc(String(r.meta).replace(mm.cls, GONE_T)) : esc(r.meta));
+    return '<' + tag + ' class="row ft-row' + (r.cur ? ' cur' : ' row-link') + (GONE[r.id] ? ' gone' : '') + '"' + (r.cur ? ' aria-current="true"' : ' href="#" data-act="rs:family-tree:sel:' + r.id + '"') + ' style="padding-left:' + (16 + 28 * (r.lvl || []).length) + 'px">' +
+      guides(r.lvl || [], r.kids) + U.av(mm, 32) + '<div class="row-main"><div class="row-title">' + esc(U.name(mm)) + ' <span class="ft-pron">' + (GONE[r.id] ? '' : esc(mm.pronouns)) + '</span></div><div class="row-meta">' + meta + '</div></div>' +
       (r.you ? '<div style="flex:none;align-self:center">' + U.lbl('accent', 'You') + '</div>' : '') + (r.cur ? '' : I('chevron-right', 16, 'chev')) + '</' + tag + '>';
   }
   var withKids = function (id) { var n = kids(id).length; return M(id).cls + (n ? ' · ' + plural(n, 'little', 'littles') : ''); };
@@ -289,7 +292,7 @@
   }
   function familyFacts(fam, root) {
     var c = famCounts(fam);
-    var line = U.fact('network', esc(lineName(root)), plural(under(root).length, 'member', 'members') + ' · started ' + M(root).cls + ' · ' + plural(depth(root), 'generation', 'generations'));
+    var line = U.fact('network', esc(lineName(root)), plural(inChapter(root), 'member', 'members') + ' · started ' + M(root).cls + ' · ' + plural(depth(root), 'generation', 'generations'));
     if (fam === 'No family') return line + '<div class="row-empty">Put this line in a family with Edit bigs and family, or in Manage families.</div>';
     return line + U.fact('users', plural(c.lines, 'line', 'lines') + ' · ' + plural(c.n, 'member', 'members'), c.words) +
       U.fact('list', 'All lines in the ' + esc(fam) + ' family', null, { link: true, act: 'rsm:family-tree:view=family|fam=' + fam + '|sel=|mode=1|expand=' }) +
@@ -309,9 +312,9 @@
   function personCard(ctx, id, o) {
     o = o || {};
     var mm = M(id), size = isD(ctx) ? 'md' : 'lg';
-    return '<div class="ft-who">' + '<div class="ft-who-top">' + U.av(mm, 40) + '<div class="row-main"><div class="row-title">' + esc(U.name(mm)) + ' <span class="ft-pron">' + esc(mm.pronouns) + '</span>' + (id === D.me ? ' ' + U.lbl('accent', 'You') : '') + '</div>' +
-      '<div class="row-meta">' + esc(whoLine(mm)) + '</div></div>' + (o.more || '') + '</div>' +
-      U.btn('View profile', { icon: 'user', size: size, full: true, go: 'profile:' + id }) + '</div>';
+    return '<div class="ft-who">' + '<div class="ft-who-top">' + U.av(mm, 40) + '<div class="row-main"><div class="row-title">' + esc(U.name(mm)) + ' <span class="ft-pron">' + (GONE[id] ? '' : esc(mm.pronouns)) + '</span>' + (id === D.me ? ' ' + U.lbl('accent', 'You') : '') + '</div>' +
+      '<div class="row-meta">' + (GONE[id] ? GONE_T : esc(whoLine(mm))) + '</div></div>' + (o.more || '') + '</div>' +
+      (GONE[id] ? '' : U.btn('View profile', { icon: 'user', size: size, full: true, go: 'profile:' + id })) + '</div>';
   }
   function editBtns(ctx, id, perms, v) {
     if (!perms.edit) return '';
@@ -395,7 +398,7 @@
     } else if (view === 'family') {
       var roots = linesOf(fam);
       main = top + crumbs(ctx, [], fam) +
-        U.box({ title: 'Lines in ' + (fam === 'No family' ? 'No family' : 'the ' + fam + ' family'), counter: roots.length, body: roots.map(function (r) { return U.row({ lead: U.av(M(r), 40), title: esc(lineName(r)), meta: 'Starts with ' + esc(nm(r)) + ', ' + M(r).cls + ' · ' + plural(under(r).length, 'member', 'members'), link: true, act: 'rsm:family-tree:view=member|sel=' + r }); }).join('') }) +
+        U.box({ title: 'Lines in ' + (fam === 'No family' ? 'No family' : 'the ' + fam + ' family'), counter: roots.length, body: roots.map(function (r) { return U.row({ lead: U.av(M(r), 40), title: esc(lineName(r)), meta: 'Starts with ' + esc(nm(r)) + ', ' + M(r).cls + ' · ' + plural(inChapter(r), 'member', 'members'), link: true, act: 'rsm:family-tree:view=member|sel=' + r }); }).join('') }) +
         '<p class="t-small muted" style="margin-top:8px">A line is a big, their littles, those littles’ littles, and so on.</p>';
     } else {
       var root = rootOf(sel);
@@ -480,7 +483,7 @@
           var mm = M(id), bigs = bigsOf(id), other = famOf(id) !== fam;
           var offs = bigs.filter(function (b) { return b[1] === 'official'; });
           var meta = typeWord(mm) + ' · ' + (offs.length ? (offs.length > 1 ? 'Bigs: ' : 'Big: ') + offs.map(function (b) { return nm(b[0]); }).join(', ') : 'Starts the line') + (other ? ' · Also in the ' + famOf(id) + ' family' : '');
-          return U.row({ lead: U.av(mm, d ? 32 : 40), title: esc(U.name(mm)) + ' <span class="ft-pron">' + esc(mm.pronouns) + '</span>' + (id === D.me ? ' ' + U.lbl('accent', 'You') : ''), meta: esc(meta), link: true, go: 'profile:' + id });
+          return U.row({ lead: U.av(mm, d ? 32 : 40), title: esc(U.name(mm)) + ' <span class="ft-pron">' + (GONE[id] ? '' : esc(mm.pronouns)) + '</span>' + (id === D.me ? ' ' + U.lbl('accent', 'You') : ''), meta: esc(meta), link: true, go: 'profile:' + id });
         }).join('');
       }).join('');
       return U.box({ title: lineName(r), counter: ids.length, body: rows });
@@ -508,7 +511,7 @@
     st = st || {};
     // st.fam: which family (the first, to start). With no families yet (test data: New chapter) it's the New family form.
     var fam = st.fam || (FAMS[0] ? FAMS[0][0] : ''), d = isD(ctx), c = famCounts(fam);
-    var lines = linesOf(fam).map(function (r) { return U.chosen({ lead: U.av(M(r), 32), name: lineName(r), meta: plural(under(r).length, 'member', 'members') + ' · starts ' + M(r).cls }); }).join('');
+    var lines = linesOf(fam).map(function (r) { return U.chosen({ lead: U.av(M(r), 32), name: lineName(r), meta: plural(inChapter(r), 'member', 'members') + ' · starts ' + M(r).cls }); }).join('');
     var body = '<h1 class="t-page" style="margin-bottom:8px">' + (fam ? esc(fam) + ' family' : 'New family') + '</h1>' +
       U.field({ label: 'Name', inp: { value: fam, ph: fam ? '' : 'Family name' } }) +
       U.field({ label: 'Lines', hint: 'Search for the member each line starts with. A line moved here leaves its old family.', inp: { icon: 'search', ph: 'Search members who start a line' } }) +

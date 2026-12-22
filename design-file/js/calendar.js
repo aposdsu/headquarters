@@ -295,7 +295,7 @@
     return c;
   }
   function upcoming(st, test, n) {
-    var out = [], all = mix(st, { show: 'all' });
+    var out = [], all = mix(st, { show: 'all', hidden: [] }); // whichever calendars are hidden, as the counters
     for (var d = TODAY, L = last(); d <= L && out.length < n; d++) entries(d, all).forEach(function (e) { if (e.k !== 'g' && test(e, all) && out.length < n) out.push(e); });
     return out;
   }
@@ -334,12 +334,16 @@
   }
   // Each box lists every item, not the first few (Kingsley, 2026-12-08): the column fills the height left, the two boxes share it,
   // and each box's rows scroll inside it between its header and its "Show on calendar" row.
+  // Google can't be read (failed or access ended): HQ can't tell what fits, so nothing is listed or counted.
+  var NO_GOOGLE = 'HQ can’t tell what fits until it can read your Google Calendar.';
+  function noGoogle(st) { return !!(st.gfail || st.gend); }
   function sideBoxes(ctx, st, c) {
     var link = function (show) { return '<div class="ev-side-link">' + (st.show === show ? '<a href="#" data-act="calshow:all">Show all events</a>' : '<a href="#" data-act="calshow:' + show + '">Show on calendar</a>') + '</div>'; };
     var list = function (rows, lead) { return (lead || '') + '<div class="ev-sbody" tabindex="0" role="region" aria-label="' + rows.length + ' events">' + rows.map(sideRow).join('') + '</div>'; };
     var mineRows = upcoming(st, mine, 999);
     var boxes = [U.box({ cls: mineRows.length ? 'ev-sbox' : '', head: '<h2 class="t-section">Your sign-ups</h2>' + U.counter(c.signed), body: mineRows.length ? list(mineRows) + link('signed') : U.emptyRow('You’re not signed up for anything coming up.') })];
     if (st.gc === false) boxes.push(U.box({ title: 'Fits your free time', body: '<div class="row-empty">Connect Google Calendar to see events that fit your free time.<div style="margin-top:8px">' + U.btn('Connect Google Calendar', { size: 'md', go: 'gcal' }) + '</div></div>' }));
+    else if (noGoogle(st)) boxes.push(U.box({ title: 'Fits your free time', body: U.emptyRow(NO_GOOGLE) }));
     else { var fitRows = upcoming(st, fits, 999); boxes.push(U.box({ cls: fitRows.length ? 'ev-sbox' : '', head: '<h2 class="t-section">Fits your free time</h2>' + U.counter(c.fits), body: fitRows.length ? list(fitRows, '<div class="row t-small muted ev-swhy">' + WHY + '</div>') + link('fits') : U.emptyRow('No open events fit your free time right now.') })); }
     return boxes;
   }
@@ -369,14 +373,14 @@
   }
   function listBtns(ctx, st) {
     var c = counts(st);
-    return listBtn(ctx, st, 'mine', c.signed) + listBtn(ctx, st, 'fits', st.gc === false ? null : c.fits);
+    return listBtn(ctx, st, 'mine', c.signed) + listBtn(ctx, st, 'fits', st.gc === false || noGoogle(st) ? null : c.fits);
   }
   function listPanel(ctx, st, which) {
     var c = counts(st), mineL = which === 'mine', show = mineL ? 'signed' : 'fits', t = mineL ? 'Your sign-ups' : 'Fits your free time';
-    var rows = upcoming(st, mineL ? mine : fits, 999), off = !mineL && st.gc === false;
+    var ng = !mineL && noGoogle(st), rows = ng ? [] : upcoming(st, mineL ? mine : fits, 999), off = !mineL && st.gc === false;
     var body = off ? '<div class="ev-lempty">Connect Google Calendar to see events that fit your free time.<div style="margin-top:8px">' + U.btn('Connect Google Calendar', { size: 'lg', go: 'gcal' }) + '</div></div>'
       : rows.length ? (mineL ? '' : '<div class="t-small muted ev-lwhy">' + WHY + '</div>') + '<div class="ev-lrows" tabindex="0" role="region" aria-label="' + rows.length + ' events">' + rows.map(sideRow).join('') + '</div>'
-      : '<div class="ev-lempty">' + (mineL ? 'You’re not signed up for anything coming up.' : 'No open events fit your free time right now.') + '</div>';
+      : '<div class="ev-lempty">' + (mineL ? 'You’re not signed up for anything coming up.' : ng ? NO_GOOGLE : 'No open events fit your free time right now.') + '</div>';
     var on = st.show === show, act = on ? 'callistshow:all' : 'callistshow:' + show, words = on ? 'Show all events' : 'Show on calendar';
     if (!big(ctx)) return SCR.sheet(ctx, { title: t, body: '<div class="ev-lsheet">' + body + '</div>', foot: off || !rows.length ? '' : U.btn(words, { size: 'lg', full: true, act: act }), cls: 'tall' });
     return '<div class="popover menu open-in ev-lpop" style="top:96px;right:24px" data-anchor="callist:' + which + '" data-place="below" role="dialog" aria-label="' + t + '">' +

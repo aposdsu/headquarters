@@ -105,10 +105,10 @@
   }
   // Desktop's right column on What I owe (DESIGN.md › What I owe › How to pay).
   // late: a late fee is owed, so it says a late fee is paid on its own.
-  function howToPay(total, late) {
-    return U.box({ title: 'How to pay', body: '<div class="fact-l"><span class="k">Total</span><span class="tnum strong">' + total + '</span></div><div class="fact-l"><span class="k">Pay to</span><span>' + esc(nm('mc')) + '</span></div>' +
+  function howToPay(total, late, store) {
+    return U.box({ title: 'How to pay', body: '<div class="fact-l"><span class="k">Dues and fees</span><span class="tnum strong">' + total + '</span></div><div class="fact-l"><span class="k">Pay to</span><span>' + esc(nm('mc')) + '</span></div>' +
       '<div class="fact-l"><span class="k">Venmo</span><span class="mn-code"><span class="t-mono">@apo-sdsu</span>' + U.btn('', { v: 'icon', icon: 'copy', aria: 'Copy Venmo account', size: 'sm', act: 'toast:Copied.' }) + '</span></div>' +
-      '<p class="t-small muted mn-howto-in">Say what each payment is for. ' + (late ? 'A late fee is paid on its own: paying the dues doesn’t cover it. ' : '') + 'Payments show here once they’re recorded.</p>' });
+      '<p class="t-small muted mn-howto-in">Say what each payment is for. ' + (late ? 'A late fee is paid on its own: paying the dues doesn’t cover it. ' : '') + 'Payments show here once they’re recorded.' + (store ? ' Pay for a store order from its own page.' : '') + '</p>' });
   }
 
   /* ================= What I owe (member) ================= */
@@ -130,9 +130,12 @@
       var items = tdItems || aliceItems(s), tot = tdItems ? td('owe.total') : ALEX_TOTAL[s] || ALEX_TOTAL.default;
       var hist = U.box({ title: 'History', body: histRows((tdHist || (s === 'changed' ? ALEX_HIST_CHANGED : ALEX_HIST)).concat(st.earlier ? EARLIER : [])) + (st.earlier ? '' : U.row({ title: '<span class="linkish">Show earlier</span>', link: true, act: 'rs:owe:earlier:true' })) });
       // Summary column (DESIGN.md › Page patterns › Summary column): How to pay and the due dates beside the list (above it on phones).
-      var hid = !!st.sumHidden, dues = tdItems ? td('owe.due', []) : [['Spring 2027 dues', s === 'overdue' ? '<span class="ad-bad">Overdue</span>' : 'Fri, Mar 19'], ['Spring formal ticket', 'Fri, Mar 26']];
+      var hid = !!st.sumHidden, isStore = function (it) { return /^Store order/.test(it.meta || ''); }, owedOnly = items.filter(function (it) { return !isStore(it); }),
+        // Dues and fees only: a store order is paid from its own page. One due date per dues or fee still to pay.
+        dfTot = '$' + owedOnly.reduce(function (n, it) { return n + (+String(it.amt).replace(/[^\d.]/g, '') || 0); }, 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','),
+        dues = tdItems ? td('owe.due', []) : owedOnly.map(function (it) { return [it.t, (it.lbl && it.lbl[0] === 'danger') || it.t === 'Late fee' ? '<span class="ad-bad">Overdue</span>' : it.metaShort || it.meta.replace(/^.*Due /, '')]; });
       var dueBox = U.box({ title: 'Due dates', body: dues.map(function (r) { return '<div class="sum-row"><span class="k">' + r[0] + '</span><span>' + r[1] + '</span></div>'; }).join('') });
-      return { nav: 'owe', body: head(ctx, 'What I owe', null, SCR.hideSummaryBtn(ctx, hid, 'rs:owe:sumHidden:' + !hid, 'payment details')) + SCR.summaryCols(ctx, toPayBox(ctx, items, { total: tot }) + (s === 'store' ? '' : gap + hist), s === 'store' ? [howToPay(tot)] : [howToPay(tot, items.some(function (it) { return it.t === 'Late fee'; })), dueBox], hid, 'Payment details'), toast: st.toast };
+      return { nav: 'owe', body: head(ctx, 'What I owe', null, SCR.hideSummaryBtn(ctx, hid, 'rs:owe:sumHidden:' + !hid, 'payment details')) + SCR.summaryCols(ctx, toPayBox(ctx, items, { total: tot }) + (s === 'store' ? '' : gap + hist), s === 'store' ? [] : [howToPay(dfTot, items.some(function (it) { return it.t === 'Late fee'; }), items.some(isStore)), dueBox], hid, 'Payment details'), toast: st.toast };
     }
     return { nav: 'owe', body: col(head(ctx, 'What I owe') + body), toast: st.toast };
   };
@@ -207,16 +210,19 @@
     if (!nOn && !rows.length) st.nobody = true;
     // Every member who owes, on one page at every width (DESIGN.md › Who owes what › Rows; How a list loads more, rule A)
     var shownRows = rows.length > 50 && !st.more ? rows.slice(0, 50) : rows;
+    // Paid up and Everyone: people who were charged this term and owe nothing now (a sample of them).
+    var PAID_ROWS = [['am', 'Active'], ['df', 'Active'], ['hp', 'Active'], ['mc', 'Active'], ['sg', 'Active'], ['zm', 'Potential New Member']].map(function (p) { return [p[0], p[1], 0, 0, 0, '', '']; });
+    if (sel === 'paid') shownRows = PAID_ROWS; else if (sel === 'all') shownRows = shownRows.concat(PAID_ROWS);
     var sum = function (i) { return rows.reduce(function (a, r) { return a + r[i]; }, 0); };
     var cell = function (v) { return v ? money(v) : DASH; };
     // Columns in the order DESIGN.md › Who owes what gives at every width: the money right after the name, Account type last.
     var tr = shownRows.map(function (r) {
       var owes = r[2] + r[3] + r[4];
-      return '<tr class="link' + (st.hitRow === r[0] ? ' fl-hit' : '') + '" data-go="money-member"><td class="sticky-col mn-who"><span class="who">' + U.av(M(r[0]), 24) + '<span class="strong">' + esc(nm(r[0])) + '</span></span></td><td class="r strong">' + money(owes) + '</td><td class="nw"><span class="mn-due">' + r[5] + (r[6] ? U.lbl(r[6], r[6] === 'danger' ? 'Overdue' : 'Due soon') : '') + '</span></td><td class="r">' + cell(r[2]) + '</td><td class="r">' + cell(r[3]) + '</td><td class="r">' + cell(r[4]) + '</td><td class="nw">' + r[1] + '</td></tr>';
+      return '<tr class="link' + (st.hitRow === r[0] ? ' fl-hit' : '') + '" data-go="money-member"><td class="sticky-col mn-who"><span class="who">' + U.av(M(r[0]), 24) + '<span class="strong">' + esc(nm(r[0])) + '</span></span></td><td class="r strong">' + cell(owes) + '</td><td class="nw"><span class="mn-due">' + (r[5] || DASH) + (r[6] ? U.lbl(r[6], r[6] === 'danger' ? 'Overdue' : 'Due soon') : '') + '</span></td><td class="r">' + cell(r[2]) + '</td><td class="r">' + cell(r[3]) + '</td><td class="r">' + cell(r[4]) + '</td><td class="nw">' + r[1] + '</td></tr>';
     }).join('');
     var total = sum(2) + sum(3) + sum(4);
     var tcell = function (v) { return '<td class="r strong">' + (v ? money(v) : DASH) + '</td>'; };
-    var showSel = U.input({ value: { owe: 'Owe (' + (st.nobody ? 0 : rows.length) + ')', paid: 'Paid up (' + (mc ? mc.paid : 62) + ')', all: 'Everyone (' + (mc ? mc.all : 70) + ')' }[sel], select: true, cls: 'mn-show', aria: 'Show' });
+    var showSel = U.input({ value: { owe: 'Owe (' + (st.nobody ? 0 : rows.length) + ')', paid: 'Paid up (' + (mc ? mc.paid : 76) + ')', all: 'Everyone (' + (mc ? mc.all : 84) + ')' }[sel], select: true, cls: 'mn-show', aria: 'Show' });
     var aside = (ctx.size !== 'phone' && !st.nobody ? U.btn('Copy emails', { size: 'sm', icon: 'copy', act: 'toast:Copied ' + rows.length + ' emails.' }) : '') + '<span class="t-small muted">Show</span>' + showSel;
     var heads = '<th class="r">Owes</th><th>Next due</th><th class="r">Dues</th><th class="r">Fees</th><th class="r">Store</th><th>Status</th>';
     var table;
@@ -225,8 +231,8 @@
     else if (st.nomatch) table = U.empty({ icon: 'search', title: 'Nothing matches these filters.', btn: U.btn('Clear filters', { size: bsz(ctx), act: MN_CLEAR }) });
     else table = (ctx.size === 'phone' ? '<div class="row mn-copy">' + U.btn('Copy emails', { size: 'lg', icon: 'copy', full: true, act: 'toast:Copied ' + rows.length + ' emails.' }) + '</div>' : '') +
       '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="sticky-col"><button class="sort" type="button">Member ' + I('arrow-up-down', 16) + '</button></th><th class="r"><button class="sort on" type="button">Owes ' + I('arrow-down', 16) + '</button></th><th>Next due</th><th class="r">Dues</th><th class="r">Fees</th><th class="r">Store</th><th>Status</th></tr></thead><tbody>' + tr +
-      '<tr class="tot"><td class="sticky-col strong">Total</td>' + tcell(total) + '<td></td>' + tcell(sum(2)) + tcell(sum(3)) + tcell(sum(4)) + '<td></td></tr></tbody></table>' + (d ? '' : '<span class="fade-edge"></span>') + '</div>';
-    var title = st.loading ? 'Members who owe' : st.nobody ? 'Nobody owes' : rows.length === 1 ? '1 member owes ' + money(total) : rows.length + ' members owe ' + money(total);
+      (sel === 'paid' ? '' : '<tr class="tot"><td class="sticky-col strong">Total</td>' + tcell(total) + '<td></td>' + tcell(sum(2)) + tcell(sum(3)) + tcell(sum(4)) + '<td></td></tr>') + '</tbody></table>' + (d ? '' : '<span class="fade-edge"></span>') + '</div>';
+    var title = st.loading ? 'Members who owe' : st.nobody ? 'Nobody owes' : sel === 'paid' ? (mc ? mc.paid : 76) + ' members paid up' : sel === 'all' ? (mc ? mc.all : 84) + ' members, ' + rows.length + ' owe ' + money(total) : rows.length === 1 ? '1 member owes ' + money(total) : rows.length + ' members owe ' + money(total);
     var chip = function (k, v, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc((k ? k + ' ' : '') + v) + '" data-act="' + act + '">' + (k ? esc(k) + ' ' : '') + '<b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
     var chips = (f.status ? chip('Status', f.status, 'rsm:money:fStatus=') : '') + (f.overdue ? chip('', 'Overdue only', 'rsm:money:overdue=false|filtered=false') : '');
     var fOpen = st.overlay === 'filter';

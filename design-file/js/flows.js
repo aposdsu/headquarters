@@ -162,7 +162,7 @@
           st('checkin-page', { state: 'ok' }, 'You’re checked in', null, 'Taps <b>Back to the event</b>', 'Back to the event', M),
           st('event', { id: 'e1', my: 'checkedin' }, 'Checked in', null, null, null, M)] },
         { label: 'Too far away, or no location', from: 'loc', act: 'Taps <b>Share my location</b>', steps: [
-          st('checkin-page', { state: 'far' }, 'Too far away', '250 m by default.', 'Taps <b>Send a photo instead</b>', 'Send a photo instead', M),
+          st('checkin-page', { state: 'far' }, 'Too far away', 'About 800 feet by default.', 'Taps <b>Send a photo instead</b>', 'Send a photo instead', M),
           st('checkin-page', { state: 'photochosen' }, 'Photo chosen', null, 'Taps <b>Send photo</b>', 'Send photo', M),
           st('checkin-page', { state: 'photosent' }, 'Photo sent', 'The organiser reviews it at closing.', null, null, M)] },
         { label: 'An online event', from: 'ci', act: 'Taps <b>Check in</b>', steps: [

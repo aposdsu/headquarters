@@ -144,7 +144,7 @@
       lanes: [
         { label: 'Check-in', steps: [
           st('chapter', {}, 'Chapter settings', 'The groups, in order.', 'Taps <b>Check-in</b>', 'Check-in', { id: 'ch' }),
-          st('chapter-group', { group: 'Check-in' }, 'Check-in', 'Ways to check in, and how near counts (250 m to start).', 'Taps <b>Save changes</b>', 'Save changes', { next: '“Saved.”' })] },
+          st('chapter-group', { group: 'Check-in' }, 'Check-in', 'Ways to check in, and how near counts (about 800 feet to start).', 'Taps <b>Save changes</b>', 'Save changes', { next: '“Saved.”' })] },
         { label: 'Money', from: 'ch', act: 'Taps <b>Money</b>', steps: [
           st('ch-money', {}, 'Money', 'The chapter’s Venmo account. Without one, store orders say to pay the Treasurer the way the chapter asks.', 'Taps <b>Save changes</b>', 'Save changes', { next: '“Saved.”' })] }
       ] },

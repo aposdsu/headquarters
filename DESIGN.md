@@ -859,7 +859,7 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
 
 **9. Summary column** (Kingsley, 2026-12-07, modelled on Monarch) (What I owe; Money › Who owes what and Dues and fees; one requirement's page; a report; Events, with its own boxes; Members' chosen member). A page whose list or table has totals and dates worth keeping in view. "Summary column" is this file's name for the layout and never appears on screen (Kingsley, 2026-12-09): the button, the column's accessible name and any text say what the column holds.
 - **Desktop:** the main column and, 24px right of it, a 296px column of summary boxes, 16px apart, starting level with the main column's first row (the search row, or the first box). A summary box is a box with a header and rows of "name, figure": the name in `fg-muted`, the figure right-aligned in tabular figures, 8px 16px padding, 1px `border-muted` between rows; a total in 600. "Download CSV" (default, `download` icon, full width) sits at the bottom of the box it exports.
-  - What I owe: "How to pay" (Total, Pay to, Venmo with its copy button), then "Due dates".
+  - What I owe: "How to pay" (Dues and fees, Pay to, Venmo with its copy button), then "Due dates" (what's still to pay, by date).
   - Who owes what: "Spring 2027" (Billed, Paid, Still owed) with Download CSV, "Due dates", "Overdue" (Members, Owed).
   - Dues and fees: "Spring 2027" (Dues billed, Fees billed, Paid in full), "Due dates".
   - One requirement (Progress and Credit tabs): "Spring 2027" (Members, Behind in `danger-fg`, On pace, Met) with Download CSV, then "Dates" (Term ends, Week, Credit this week; a percentage requirement has "Events so far", "4 of 12", in place of Credit this week).
@@ -953,7 +953,11 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
 **Members (phone)**
 - **Page title** "Members" (called Roster until Kingsley, 2026-12-08).
 - **Underline tabs** (Kingsley, 2026-12-09): one per account type the chapter has, by its short plural name, in the order of Chapter settings › Account types, each with its count this term, and "Officers" (the executive board this term, Glossary › Officer) second. APO SDSU's: "Actives 52", "Officers 8", "PNMs 18", "Associates 3", "Half actives 6", "Leave of absence 3", "Bad standing 2", "Alumni 531". The page opens on the first tab. A type with nobody this term keeps its tab, with "0" and one muted row ("No associates this term."), so the tabs don't move about between terms. There's never an Admins tab: admin is a role, not an account type, so an alum who's an admin is under Alumni. The Officers tab's rows are the same rows, sorted by name, with each officer's position label. Tabs that don't fit follow Underline tabs › Too many to fit (a "More" menu on tablet and desktop).
-- **Search** ("Search members", short enough to show whole in a 320px phone's field; it still finds names, positions and classes), Filter, then the view switch.
+- **Search** ("Search members", short enough to show whole in a 320px phone's field), Filter, then the view switch. Search looks through every member, whichever tab is open, by name, position and PNM class: a member looking for someone doesn't know which tab they're in.
+  - **Matches in the open tab** show as the tab does, in its box.
+  - **"In other tabs"**: everyone else who matches, in a second box under the first (16px on phones and tablets, 24px on desktop), headed "In other tabs" with a counter, in the order of the tabs, then by name. Each says its status first: phones and tablets in the small line ("Alumni · he/him · Fall 2019"), desktop in a Status column after Name. At most 10, then a link row "Show 24 more", which adds the rest in place. In Cards view it's a second grid under the same heading, with the status as the card's first small line.
+  - **Nobody in the open tab:** only "In other tabs" shows. **Nobody anywhere:** "No members match "{search}"." with "Clear search", and only then.
+  - The tabs' own counts don't change while searching. Filters apply to both boxes.
 - **Filter** opens the filter panel (Components › Filter panel): a sheet on phones; on tablet and desktop a popover directly under the Filter button, 4px below it and right-aligned to it, never anywhere else on the page (Kingsley, 2026-12-08). Pressing Filter again closes it.
   - **A directory, not an audit** (Kingsley, 2026-12-08): every member uses this page to find people, so its filter panel holds only "PNM class" (combobox), "Position" (combobox) and "Family" (select; left out for PNMs while families are hidden from them, Membership › What PNMs see). There are no saved filters, no Progress, Missing required fields or Email bounces filters, and no Copy emails or Copy phones here, for anyone; officers copy them from Reports (Who's behind, Member progress).
 - **List and Cards** (Kingsley, 2026-12-08): an icon-only segmented control after Filter, `list` ("List") and `layout-grid` ("Cards"), 44px segments on phones and tablets and 36px on desktop. List to start; HQ remembers each member's choice. Cards shows the tab's members as member cards (Components › Member cards): two columns on phones, as many 184px-or-wider columns as fit on tablet and desktop, 12px apart on phones and 16px elsewhere. Above the grid, "52 members" in section title type (the filtered count when filters are on). Show more (phones and tablets) and pagination (desktop) work as in the list. On desktop a card picks the member, as a row does (see Members (desktop) › Picking a member); on tablets and phones it opens the profile.
@@ -1071,7 +1075,7 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
   - **Nothing to show in the period:** the view keeps its empty grid (see States › Nothing in the period), and the Show chip says which Show is on. In List, the list's empty state says it: "You're not signed up for anything in March." or "Nothing fits your free time in March.", with "Show all events".
 - **Your lists, desktop** (the Summary column page pattern, decided 2026-12-07: "users would want to see those lists, but also what's in the calendar"): beside the view in every view, a 296px column with two boxes, 16px apart, starting level with the toolbar.
   - **The column fills the screen's height** (Kingsley, 2026-12-08), from level with the toolbar to the bottom of the content area, in every view, List included (List's days then scroll inside their own area beside it, under the pinned toolbar). The two boxes share the height equally. Each keeps its header (title and counter) at its top and its "Show on calendar" row at its bottom, and lists **every** item between them, scrolling inside the box once there are more than fit. The counters stay. A box with nothing in it is only as tall as its one muted row, and the other box takes the rest. Each scrolling list is focusable (`tabindex="0"`, `role="region"` with its count as its name) so it scrolls with the keyboard.
-  - **"Your sign-ups"** with a counter: every upcoming sign-up and waiting-list place as Calendar list rows with the date first ("Thu, Mar 18 · 2:00 PM") and only the Waiting list or Spot held label, then a last row with the link "Show on calendar", which chooses Your sign-ups. Nothing coming up: one muted row, "You're not signed up for anything coming up."
+  - **"Your sign-ups"** with a counter: every upcoming sign-up and waiting-list place, whichever calendars are hidden (hiding a calendar tidies the view; it doesn't hide what the member agreed to go to, here or in Home's My upcoming events), as Calendar list rows with the date first ("Thu, Mar 18 · 2:00 PM") and only the Waiting list or Spot held label, then a last row with the link "Show on calendar", which chooses Your sign-ups. Nothing coming up: one muted row, "You're not signed up for anything coming up."
   - **"Fits your free time"** with a counter: the why line (pinned under the header, with a `border-muted` line under it), then every one as rows, and the same last row, "Show on calendar" (choosing Fits your free time). Not connected: the empty state with "Connect Google Calendar". Hidden while `calendar-reading` is off.
   - While its own Show is chosen, a box's link reads "Show all events" instead.
   - "Hide sign-ups and free time" hides the column and gives the view the whole width, and becomes "Show sign-ups and free time" (Page patterns › Summary column › The Hide button; Kingsley, 2026-12-09: it said "Hide summary"). List then scrolls with the page again.
@@ -1096,7 +1100,7 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
   - **Nothing in the period:** Day, Week and Month show their empty grid and nothing else (Kingsley, 2026-12-09: "No events on Mon, Mar 15" was a wasted line; an empty grid already says it). A Show filter's chip or the hidden-calendars line says why when there's a reason. The one line kept is the one with an action: "Connect Google Calendar to see events that fit your free time." List shows its empty state (see Empty state), since an empty list is a blank page without it.
   - **Nothing in the calendars shown:** "No events in the calendars you're showing." with "Show all calendars".
   - **Chapter events failed:** the page failed flash in the view's place: "Couldn't load the calendar. Check your connection and try again." with "Try again".
-  - **Google failed** (connected, chapter events fine): an attention flash under the header, "Couldn't load your Google Calendar. Chapter events are still here.", with a small default "Try again". Everything else works.
+  - **Google failed** (connected, chapter events fine): an attention flash under the header, "Couldn't load your Google Calendar. Chapter events are still here.", with a small default "Try again". Everything else works. Fits your free time has no counter, and its box, its popover on tablets and its List say "HQ can't tell what fits until it can read your Google Calendar." with no rows: listing events it can't check would include ones that clash. It never tells a connected member to connect.
   - **Google access ended** (revoked or expired): an attention flash, "Google Calendar stopped working. Reconnect it to see your own events.", with a "Reconnect" link.
   - **Offline:** the offline flash under the app bar, and the last view stays.
 - **Switches:** the Events page and its List view are always there. Day, Week and Month exist only while `month-calendar` is on; without it there's no view switch (and no View group in the phone sheet) and no period line. While `calendar-reading` is on, a connected member's own Google events show in every view, List included, as muted rows (see Calendar entry).
@@ -1208,6 +1212,10 @@ The tree is drawn as a tree (Kingsley, 2026-12-06: "Family Trees should be in a 
   - Loading: the title, family picker and search show at once. The path is one skeleton bar, and the tree box shows its header with 3 skeleton rows (a 32px skeleton circle and two text bars each).
   - A line's first member: the box's first row is "No big on record." in `fg-muted`, and the member's row has no guide line. With no littles, a row "No littles yet." in `fg-muted`, indented to the littles' level, follows the member.
   - Nobody has a big recorded yet: the title, picker and search, then an empty state in a box: the `network` icon, "No family tree yet", and for officers "Find a member above, then add their big. Bigs can also be added from a member's profile." Members see "Officers haven't added any bigs yet." There's no button, because the search field above is the way in.
+  - **Someone removed from the chapter, or whose account was deleted,** keeps their place, so nobody's line breaks: their bigs and littles stay joined through them, and a line that starts with them keeps its name and its family.
+    - **Their card:** the same size and in the same place, with their initials (never their photo), the name in `fg-muted`, and "Not in the chapter" where the PNM class goes. In List rows and the details panel the same words replace the class. Everyone sees that wording: it doesn't say who removed them or why.
+    - **Opening it** shows their name, "Not in the chapter", and their bigs and littles. "View profile" is there only for someone who may open a removed member's profile.
+    - They aren't counted in "38 members", found by "Find a member", or suggested in "Add a big" and "Add a little". An officer can still change or remove their links.
   - A family with no lines: one muted row "No lines in the Phoenix family yet."
   - Failed to load: the box error flash "Couldn't load the family tree." with "Try again".
 - **Words:** family, line, big, little, official, unofficial and PNM class (what was called pledge class or new member class), as APO SDSU says them. They aren't renamed in settings.
@@ -1422,7 +1430,7 @@ The checklist walks a new chapter's admins through setup. Each step links to the
 - Reached from the event page's "Close event", by the organiser, the event's chairs, and anyone with permission to close it.
 - **Header:** the title "Close event", then a small muted line with the event's name (600, `fg-default`), the date and the credit: "**Blood drive volunteers** · Sat, Mar 13 · Credit: Service 3h, Fellowship 1". The name is there at every size: closing gives credit, and in the closing queue's details panel, which has no way back to name it, nothing else would say which event this is.
 - **The Attendance box:** the header "Attendance" with a counter, and "3 to decide" as its aside.
-  - **First row:** a full-width default button with a check icon, "Approve everyone who checked in". On tablets it's a 40px default button in the box header, at its natural width; on desktop a small one there.
+  - **First row:** a full-width default button with a check icon, "Approve everyone who checked in". It approves only people who checked in and have no decision yet: a Rejected or Excused that someone chose stays. With nobody left for it to approve, the button isn't there. On tablets it's a 40px default button in the box header, at its natural width; on desktop a small one there.
   - **One row per person (phone):** the avatar (32px), the name, and a small muted line saying what happened ("Checked in 9:02 AM", "Signed up, didn't check in", "Sent attendance: "Came at 10""). 8px below, the decision as a full-width segmented control: Approved, Rejected, Excused. A "…" icon button on the right opens "Change credit…" (a sheet with a number field per requirement) and "View profile". A changed amount adds a small line in `attention-fg`: "Credit changed: Service 2h".
   - **Tablet:** one row per person, about 64px tall: the avatar, the name and what happened on the left (wrapping, with the "Credit changed" line under them), then on the right the decision as a segmented control 300px wide and 40px tall, then the "…" icon button. The desktop table doesn't fit 624px, and a phone's full-width control would stretch to 576px. A desktop window that leaves the list less than 880px (1024px wide with the sidebar open) gets these rows too, at desktop sizes. The loading screen switches at the same 880px, so it always matches the list that follows. From 880px it's the table, where a word too long for its column breaks instead of widening the table, so the "…" button is never cut off.
   - **Desktop:** a table: Member, What happened, Credit, Decision (a 32px segmented control, 300px wide), and "…".
@@ -1711,12 +1719,17 @@ Designed 2026-12-04. Members check in by scanning a QR code on the organiser's p
   | Checked in | `circle-check`, `success-fg` | You're checked in | Beach cleanup at Mission Bay, 9:02 AM | default "Back to the event" |
   | Already checked in | `circle-check`, `success-fg` | You're already checked in | You checked in at 9:02 AM. | default "Back to the event" |
   | Added and checked in (walk-ins allowed) | `circle-check`, `success-fg` | You're checked in | You weren't signed up, so HQ added you to the list. | default "Back to the event" |
-  | Too far away | `map-pin`, `attention-fg` | You seem to be too far away | HQ placed you 2.4 km from De Anza Cove. If you're there, send a photo instead. | green "Send a photo instead" (or "Ask the organiser to check you in." when photos aren't allowed) |
+  | Too far away | `map-pin`, `attention-fg` | You seem to be too far away | HQ placed you 1.5 miles from De Anza Cove. If you're there, send a photo instead. | green "Send a photo instead" (or "Ask the organiser to check you in." when photos aren't allowed) |
   | No location | `map-pin`, `attention-fg` | HQ couldn't get your location | Allow location for this site in your browser's settings and scan again, or send a photo instead. | green "Send a photo instead" |
   | Old code | `clock`, `attention-fg` | This code has expired | Scan the code on the organiser's phone again. It changes every 20 seconds. | none |
+  | No answer (no signal, or 15 seconds passed) | `wifi-off`, `attention-fg` | Couldn't check you in | Check your connection and try again. If it keeps failing, ask the organiser to check you in. | green "Try again" (sends the same check-in again, without scanning) |
+  | HQ answered that it couldn't | `circle-alert`, `danger-fg` | Couldn't check you in | Try again. If it keeps failing, ask the organiser to check you in. | green "Try again" |
   | Not signed up (walk-ins off) | `circle-alert`, `danger-fg` | You're not signed up for this event | Ask the organiser to add you to the list. | default "Back to the event" |
+  | Too early | `clock`, `fg-muted` | Check-in hasn't opened | It opens at 1:30 PM. Scan the code again then. | default "Back to the event" |
   | Check-in closed | `clock`, `fg-muted` | Check-in has closed | It closed at 5:00 PM. Ask the organiser to check you in. | default "Back to the event" |
 
+  - "This code has expired" is only for a code that really is old. A member with no signal who reads it scans again and again and never learns why.
+  - **Distances** are in feet up to 1,000 feet, to the nearest 50 ("850 feet"), then in miles to one decimal ("1.5 miles"), as people in San Diego give them. HQ still stores meters.
 - **Typing the code** (when the event offers it): a "Code" field, mono, 6 characters, `autocapitalize="characters"`, and a green "Check in". Wrong or old: under the field, "That code has expired. Type the one on the organiser's screen now."
 - **The typed-code page** (`/check-in`, the address the organiser's check-in screen gives with the typed code): for members on a call, or anyone who can't scan. It doesn't know the event until the code is typed. Nothing in the menu links to it.
   - **Layout:** the check-in page's (the sign-in page's layout: no app shell, the 340px centred column, the 48px logo mark and a 24/32 heading). A member who isn't signed in signs in first, then lands back here, as on `/check-in/{code}`.
@@ -1736,7 +1749,7 @@ Designed 2026-12-04. Members check in by scanning a QR code on the organiser's p
 
 **Settings:** a "Check-in" group in chapter settings, for admins:
 - "Ways to check in", checkboxes: "Scan a QR code (checks location)", "Send a photo", "Type the code (each event chooses)". All on to start. With the typed code off here, the event form doesn't offer it.
-- "How near counts", a select: 100 m, 250 m (to start), 500 m. The hint: "Phones indoors can be a few hundred meters off."
+- "How near counts", a select: "About 300 feet", "About 800 feet" (to start), "About 1,600 feet" (100, 250 and 500 meters). The hint: "Phones indoors can be up to 1,000 feet off."
 - A checkbox, "Let people check in without signing up", off to start, hint "They're added to the list when they check in." A checkbox, not a switch, because it saves with the form's "Save changes" (Page patterns › Settings: switches save at once).
 - With no way left on, the event page doesn't offer check-in, and organisers check people in when they close the event.
 
@@ -2175,7 +2188,7 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 - **Errors** (under the field, Forms): empty, "Enter an amount, like 85.00."; not a number or more than two decimals, "Enter dollars and cents, like 85.00."; zero where it can't be, "Enter an amount more than $0.00." (every use but a dues amount, which accepts 0.00)
 - **A "Use $95.00" link** sits at the right of the label when there's an obvious amount (what's owed). It fills the field.
 
-**What I owe (member)**, at `/owe`. Phones and tablets: one column across the page width. Desktop: the detail page's two columns, To pay and History in the main column and How to pay in the 296px right column, so no row runs 900px from its title to its amount.
+**What I owe (member)**, at `/owe`. The Summary column (Page patterns › Summary column): To pay and History in the main column; How to pay and Due dates beside it on desktop, above it on tablets and phones.
 - **Header:** the page title "What I owe". No primary action: paying online isn't part of HQ.
 - **To pay box:** header "To pay" with a counter, and the total still owed in the header's aside ("$210.00", 600, tabular) at every width, so the page answers "how much?" before any row. One row per thing still owed, oldest due first:
   - **Dues:** item title "Spring 2027 dues", then, on the same line, the due label when there is one: attention "Due soon" (7 days or fewer) or danger "Overdue". Meta: "Due Fri, Mar 19". Part paid: "$85.00 · $45.00 paid · Due Fri, Mar 19". A member whose dues were changed sees their own amount as the dues ("$45.00"), with no mention of the usual amount. The amount still owed on the right, in body type, tabular.
@@ -2183,8 +2196,13 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
   - **A late fee:** "Late fee", meta "Spring 2027 dues not paid by Fri, Mar 26" (part paid: "$10.00 · $5.00 paid · Spring 2027 dues not paid by Fri, Mar 26"). It's a row of its own, apart from the dues, because it's paid on its own.
   - **A store order not paid:** "Chapter hoodie, M", meta "Store order 1042 · Pay on Venmo" (or "Pay the Treasurer" without a Venmo account). The row is a link to the order page, with a chevron; the others aren't links.
   - **Total row:** last, `canvas-subtle`, 600: "Total" and the sum. Only with two rows or more.
-- **How to pay:** a small `fg-muted` line 8px under the box: "Pay dues and fees to the Treasurer, **Maya Chen**, and say what each payment is for. Payments show here once they're recorded." (the Treasurer position's holder, name in `fg-default` 600; "Pay dues and fees to the Treasurer, and say what each payment is for." when nobody holds it). Each payment is recorded against one charge, so the member naming it ("Spring 2027 dues") saves the Treasurer guessing. When a late fee is in To pay, a sentence comes before the last one: "A late fee is paid on its own: paying the dues doesn't cover it." Not shown when only store orders are owed.
-  - **Desktop:** the line moves into the right column as a facts box headed "How to pay": "Total" "$210.00" (600), "Pay to" "Maya Chen" (the Treasurer), "Venmo" "@apo-sdsu" as a code with a copy icon button (as on the store's order page; left out without a Venmo account), and under the facts, small `fg-muted`: "Say what each payment is for. Payments show here once they're recorded." (with the late fee sentence between the two when a late fee is owed). Not shown when nothing or only store orders are owed.
+- **How to pay box,** the same at every width, phones included: it's the only place that says where the money goes. Labelled facts, then a line:
+  - "Dues and fees" "$175.00" (600): what's owed in dues and fees, without store orders, which are paid from their own page with their own note;
+  - "Pay to" "Maya Chen" (who holds the Treasurer position; "The Treasurer" when nobody does);
+  - "Venmo" "@apo-sdsu" as a code with a copy icon button (`aria-label` "Copy Venmo account"), as on the store's order page. Left out when the chapter has no Venmo account;
+  - under the facts, small `fg-muted`: "Say what each payment is for. Payments show here once they're recorded." Each payment is recorded against one charge, so naming it ("Spring 2027 dues") saves the Treasurer guessing. With a late fee owed, "A late fee is paid on its own: paying the dues doesn't cover it." comes between the two. With a store order owed too, it ends "Pay for a store order from its own page."
+  - Not shown when nothing is owed, or only store orders are.
+- **Due dates box:** one row per dues or fee still in To pay, in its order: its name, then its due date, or "Overdue" in `danger-fg` 600. Paid charges and store orders aren't in it. Left out when there's nothing to list.
 - **History box**, 24px under (16px on phones): header "History". This term's and last term's charges, newest first, each with its payments and changes under it, so the member reads what's been paid toward each thing. Store orders aren't here; the store keeps them.
   - **A charge:** "Spring 2027 dues", meta "Mon, Jan 25 · Actives" (dues name the account type they were set for), amount "$85.00". A fee's meta is its date only; a late fee's is its date and the dues it's for ("Sat, Mar 27 · For Spring 2027 dues"). Paid in full, a success "Paid" label follows the title, as the To pay box's labels do. A charge with nothing paid yet has no rows under it.
   - **Under each charge,** oldest first, so it reads in the order it happened: the changes to it and the payments toward it. Each of these rows is indented 24px on phones and 32px on tablet and desktop, and the divider above it starts at the indent, so a charge and its rows read as one block; the full-width divider comes back above the next charge. In the markup they're a list inside the charge's row, so a screen reader hears them as that charge's.
@@ -2198,7 +2216,7 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
   - **No history:** the History box's muted row, "Nothing yet this term or last."
   - **Loading:** the header, then each box's header and 3 skeleton rows.
   - **Failed:** the page failed flash (Error states).
-  - **Only store orders** (`dues` switched off): the To pay box lists the orders, and there's no How to pay line and no History.
+  - **Only store orders** (`dues` switched off): the To pay box lists the orders, and there's no How to pay box, no Due dates box and no History.
 
 **What I owe on the home page**
 - **Where:** placed by the member's home order (Page patterns › Home). It shows on every size.
@@ -2207,11 +2225,11 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 
 **Who owes what (Treasurer)**, the Money page's first tab. The table page pattern; desktop uses the 1280px table width.
 - **Search and filter row:** "Search members" and "Filter". The filter panel (see Components › Filter panel) has "Status" (select) and "Overdue only" (checkbox). Filter chips as on member lists.
-- **The box:** header "21 members owe $1,605.00" (the count and total of what the table shows; "1 member owes $180.00" for one). Aside: "Show" and a select, "Owe (21)" to start, "Paid up (49)", "Everyone (70)". On tablet and desktop a small default "Copy emails" sits before "Show" (Filter panel › Copying contacts); on phones it's the box's first row.
+- **The box:** header by what "Show" shows, counting the rows in the table: **Owe,** "21 members owe $1,605.00" ("1 member owes $180.00"); **Paid up,** "49 members paid up" ("1 member paid up"); **Everyone,** "70 members, 21 owe $1,605.00" ("70 members, nobody owes"). Never "owe $0.00". Aside: "Show" and a select, "Owe (21)" to start, "Paid up (49)", "Everyone (70)". Everyone is whoever has been charged dues or a fee this term, or still owes something from before. People who were never charged, such as most alumni, aren't listed or counted: they haven't paid up, there was nothing to pay. On tablet and desktop a small default "Copy emails" sits before "Show" (Filter panel › Copying contacts); on phones it's the box's first row.
 - **Columns, in this order at every width:** Member (24px avatar and name, sticky on phones and tablets), Owes (600), Next due (the earliest unpaid due date, with a danger "Overdue" or attention "Due soon" label after it), Dues, Fees (one-off and late fees), Store (orders not paid), Status. The figures the page exists for come right after the name (Page patterns › Table page › What a phone sees first), and Status, which only describes, comes last. Money columns are right-aligned. A zero shows as "–" in `fg-muted`, in the Total row too. Sorted by Owes, largest first; every header sorts.
-- **Total row:** "Total" and each money column's sum.
+- **Total row:** "Total" and each money column's sum. Not under Paid up, where there's nothing to add.
 - **Rows** open the member's account. Every member who owes, on one page at every width (rule A of How a list loads more).
-- **States:** nobody owes, the box's muted row "Nobody owes anything."; nothing matches, "Nothing matches these filters." with "Clear filters"; loading, the header row and 5 skeleton rows; failed, the flash in the box.
+- **States:** nobody owes, the box's muted row "Nobody owes anything."; Paid up with nobody in it, "Nobody has paid up yet."; Everyone with nobody in it, "No dues or fees this term yet."; nothing matches, "Nothing matches these filters." with "Clear filters"; loading, the header row and 5 skeleton rows; failed, the flash in the box.
 
 **A member's account (Treasurer, `/money/members/{id}`)**, the detail page pattern.
 - **Title:** the member's name. Under it, labels: the account type (default), then danger "Overdue" when anything is. On phones the back button reads "Money".
@@ -2358,7 +2376,7 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 **Phones, tablets and desktop, for every money page**
 - The Money page's tabs follow Underline tabs: they scroll sideways on phones when they don't fit, with the right-edge fade while Budgets is past the edge.
 - Tables follow the table page pattern: sideways scroll with the first column sticky and the edge fade on phones and tablets (Ledger and Who owes what have more than 4 columns), with the money right after the first column, so the first view shows what's owed or what moved.
-- Detail pages (a member's account, a budget) have the detail page's two columns on tablets, with the primary action left in the sticky action bar. What I owe is two columns on desktop only.
+- Detail pages (a member's account, a budget) have the detail page's two columns on tablets, with the primary action left in the sticky action bar.
 - Dialogs are sheets on phones and dialogs on tablets and desktop (Dialog and sheet). Every money dialog with fields is the 640px form dialog.
 - Form pages (Setting dues, Late fees) and detail pages (a member's account, a budget) put their primary action in the sticky action bar on phones and tablets (see Components › Sticky action bar).
 - Offline: every button that saves is disabled under the offline flash.
@@ -3295,7 +3313,7 @@ The organiser, the event's chairs and admins see the member's event page (Layout
 - **The primary action** (sticky bar on phone and tablet, the right column's full-width button on desktop), in this order:
   - before the event: the organiser's own sign-up, as any member's ("Sign up", "Signed up" and so on);
   - from when check-in opens until the event ends: "Open check-in" (see Check-in). After check-in closes, that page still lets organisers check someone in by hand;
-  - **once the event has ended and until it's closed: a green "Close event"**, opening the Close event page. This settles where Close event sits. It shows only to people who can close the event, never before the event ends;
+  - **once the event has ended and until it's closed: a green "Close event"**, opening the Close event page. This settles where Close event sits. It shows only to people who can close the event, never before the event ends. When the person closing it was on the list and hasn't checked in or sent attendance, a default "Submit attendance" sits beside it (under it on desktop): Home gives them that task too, and this is where it's done;
   - after closing: no button. The bar holds the done "Closed" label with who closed it and when, and "Reopen event…" sits where Delete goes, as in Closing an event.
 - **Facts box additions:**
   - **Repeating:** a row with the `repeat` icon, "Repeats every Thursday", with "Until Thu, May 6 · 8 events" under it. Members see it too.
@@ -3551,12 +3569,15 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 - **A deleted account:** the initials avatar, the name, a default "Account deleted" label, and one muted line: "This account was deleted Mar 2. Its name stays on past events and credit." Nothing else. Past sign-up lists, credit and payments still show the name, as plain text.
 
 **Remove from chapter**. The confirmation pattern:
-- "Remove Jordan Lee from the chapter?", "They're signed out and can't sign in. Their history stays for reports, and you can restore them later."
+- "Remove Jordan Lee from the chapter?", "They're signed out and can't sign in. Their history and their place in the family tree stay, and you can restore them later."
 - **The box,** headed "What changes", one facts row each:
   - `briefcase`: "Leaves 1 position", with "Historian, Spring 2027" under it;
-  - `map-pin`: "Comes off 3 upcoming sign-ups", with "Beach cleanup at Mission Bay, Sat, Mar 20, and 2 more" under it. A full event's spot goes to its waiting list;
-  - `list-checks`: "2 open tasks no longer apply", with "Pay Spring 2027 dues, Spring transcript" under it.
-  - With none of these: one muted row, "No positions, upcoming sign-ups or open tasks."
+  - `map-pin`: "Comes off 3 upcoming sign-ups", with "Beach cleanup at Mission Bay, Thu, Mar 18, and 2 more" under it. Waiting lists and held spots count too. Each spot is freed as when anyone cancels: it goes to the next person waiting, and riders in their car are told;
+  - `list-checks`: "2 open tasks no longer apply", with "Spring transcript, Sign the risk waiver" under it. The dues task is never listed here: it would read as the money being dropped;
+  - `wallet`: "Still owes $55.00", with "Leaves Who owes what. It comes back if they're restored." under it. Only for someone who owes, and only when the officer may see money.
+  - An officer who may not see money gets a line 8px under the box instead, always, in small `fg-muted`: "You can't see what they owe. Check with the Treasurer first." It's there for everyone they remove, so it gives nothing away.
+  - With none of the rows: one muted row, "No positions, upcoming sign-ups or open tasks." HQ says it only after checking all three.
+  - **Checking** (the dialog is open and HQ hasn't answered): the box has 3 skeleton rows and "Remove from chapter" is disabled. **Couldn't check:** the box shows "Couldn't check what this changes." with "Try again", and the button stays disabled.
 - A danger "Remove from chapter" ("Removing…") and a default "Cancel".
 - **Done:** the toast "Removed. Jordan Lee can't sign in." The member moves to the Removed tab. There's no Undo, because restoring doesn't bring back positions or sign-ups.
 
@@ -3565,7 +3586,7 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
 **Delete account**. The confirmation pattern, with one more guard because it can't be undone:
 - "Delete Jordan Lee's account?", "This can't be undone. HQ deletes their personal details and keeps their name in the chapter's history."
 - **The box,** "What changes":
-  - `user-minus`: "Removed from the chapter", with the remove step's summary under it ("Leaves 1 position, comes off 3 sign-ups"). Left out for someone already removed;
+  - `user-minus`: "Removed from the chapter", with the remove step's summary under it ("Leaves 1 position, comes off 3 sign-ups, owes $55.00"; the money only as above). Left out for someone already removed;
   - `trash-2`: "Personal details deleted", with "Contact details, address, birthday, photo, profile fields and Google connection" under it;
   - `archive`: "Name kept", with "On past events, credit and payments" under it;
   - `newspaper`: "Blog posts and comments stay", with "Shown as Former member. 2 drafts are deleted." under it, only for someone who has posted or commented (The chapter blog › Former members).
