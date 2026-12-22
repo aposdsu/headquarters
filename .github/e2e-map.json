@@ -88,7 +88,8 @@
     "groups-and-positions",
     "loading-screens",
     "position-overrides",
-    "transitions"
+    "transitions",
+    "who-gives-permissions"
   ],
   "app/(app)/(shell)/help": ["help-page"],
   "app/(app)/(shell)/home": ["home-blocks"],
@@ -155,7 +156,8 @@
     "feature-switches-page",
     "permission-sources",
     "roles-and-grants",
-    "signed-out-forms"
+    "signed-out-forms",
+    "who-gives-permissions"
   ],
   "app/(app)/(shell)/profile": [
     "groups-and-positions",
