@@ -94,7 +94,7 @@ Every change to a conversation (a message, an edit, a deletion, a reaction, a pe
 - **No answer in 15 seconds:** "Not sent.", with Try again, which uses the same id.
 - **Offline:** messages wait in the tab and go out in order on reconnecting. What was typed is kept in `sessionStorage`, so it's gone when the tab closes, and is cleared on signing out.
 - **Reconnecting:** at once, then after growing, randomised waits up to 60 seconds, and only while the tab is visible. The first try after a tab becomes visible is immediate.
-- **Reconnecting never keeps the database awake.** Only the first try asks HQ for a token straight away. After a failure the browser asks the Worker's `/v1/status` first, which doesn't involve HQ, and asks HQ for a token only once the Worker answers that it's working. While messages are paused it waits until `pausedUntil`. After 5 failed tries it stops and shows "Couldn't reconnect." with Try again. So a tab left open during an outage asks HQ for at most 5 tokens.
+- **Reconnecting never keeps the database awake.** Only the first try asks HQ for a token straight away. After a failure the browser asks the Worker's `/v1/status` first, which doesn't involve HQ, and asks HQ for a token only once the Worker answers that it's working. While messages are paused it waits until `pausedUntil`. After 5 failed tries it stops and shows "Couldn't reconnect." with Try again. Coming back online starts the tries over, and being offline doesn't use any up. So a tab left open during an outage asks HQ for at most 5 tokens.
 - **Keeping alive:** the browser sends `ping` every 45 seconds while visible, answered by `setWebSocketAutoResponse` without waking the object.
 - **A connection older than 12 hours** is closed the next time the object wakes, and the browser signs in again.
 
@@ -102,14 +102,15 @@ Every change to a conversation (a message, an edit, a deletion, a reaction, a pe
 
 - The browser asks HQ for a token (`POST /api/messages/token`) each time it connects. HQ checks the session in the database, past the 5-minute cookie cache (`disableCookieCache`, as the system admin's pages do), then the `messages` switch and that the member isn't removed. A session that has ended gets no token.
 - The token is signed with HMAC-SHA256, lasts 60 seconds, and carries the member's id, display name, whether they may send, whether they show Seen, when it was made, and the address of the HQ that made it. It's checked with Web Crypto, so there's no token package.
-- It travels in the `Sec-WebSocket-Protocol` header, never in the address, so it stays out of logs. The Worker also refuses a connection whose `Origin` isn't the address in the token. HQ takes that address from its own settings, never from the request, so previews work without a list of their addresses.
+- It travels in the `Sec-WebSocket-Protocol` header, never in the address, so it stays out of logs. The Worker also refuses a connection whose `Origin` isn't the address in the token. HQ takes that address from its own settings, never from the request, so previews work without a list of their addresses. On a preview that setting is Vercel's own `VERCEL_URL`, the address the preview comment links to.
+- **Whether they may send and show Seen** come from the `Inbox`'s own numbered state (below). The token's values are used only while the `Inbox` has no state yet, so a token made just before sending was turned off can't bring it back.
 - **Ending access:** removing or deleting a member, signing out everywhere, changing or resetting a password, and turning the switch off for someone each queue an outbox job that tells the Worker to close that member's connections, with the time it happened. The `Inbox` keeps that time and refuses any token made before it or in the 5 seconds after, so one made just before can't be used. HQ gives no new token without a valid session. Signing out on one device closes that device's connection in the browser.
 - **Calls between HQ and the Worker** are signed with a second secret over the method, path, time and a hash of the body, and refused after 5 minutes. Both secrets can hold two values, the current and the next, so either can be changed without stopping messages.
 
 ### Who may message whom
 
 - **HQ is in charge of who is in a conversation.** Starting one, adding, removing, leaving, renaming and blocking are HQ actions. HQ's database keeps each conversation's people, never its messages.
-- An action saves its change, then tells the Worker straight away, with a 5-second timeout. The same change is also queued in the outbox, so it still arrives if that call fails.
+- An action saves its change, then tells the Worker straight away, with a 5-second timeout. The same change is also queued in the outbox, so it still arrives if that call fails. Ending access and a member's state are sent the same two ways. Previews have no QStash, so there only the first way works.
 - HQ always sends the conversation's whole current state with a version number. The Worker ignores a version it already has or an older one, so calls can repeat or arrive out of order.
 - **A member's state** works the same way: whether they may use messages and may send, whom they blocked, their Seen choice, push devices and push choice. It has no version column of its own. The job takes the next number from a database sequence first, then reads the current state, then sends both. Every change queues its own job, so the newest state always has the highest number, and a late retry can't undo a block or turn sending back on.
 - **Blocking.** A one-to-one with a block either way takes no messages. The one blocked gets the same answer as for anyone who can't get messages. They may still guess, as in any messaging app; HQ never confirms it. In a shared group nothing changes for the others: the blocker's own `Inbox` marks those messages hidden and sends no push for them.
@@ -121,7 +122,7 @@ Every change to a conversation (a message, an edit, a deletion, a reaction, a pe
 - **Reactions:** one per person per message, from six fixed ones.
 - **Editing:** the `Conversation` allows it for 5 minutes by its own clock. It keeps earlier wording for reports only.
 - **Deleting:** at any time. The text goes from every list and screen at once. The `Conversation` keeps it for 14 days for reports only, then erases it. Without this, someone could threaten a person and delete it before it could be reported.
-- **Seen:** the `Conversation` keeps how far each person has read and tells only people who have the conversation open. One preference turns off Seen and typing, both ways, and it's the `Conversation` that leaves them out, not the browser.
+- **Seen:** the `Conversation` keeps how far each person has read. When someone reads, it tells only the people whose own last message was just read, if they have the conversation on screen, because Seen shows only under your own last message. A tab reports reading at most once every 3 seconds. One preference turns off Seen and typing, both ways, and it's the `Conversation` that leaves them out, not the browser.
 - **Typing:** never stored. Sent at most every 8 seconds, only to people who have the conversation open, and forgotten after 12.
 
 ### Notifications
@@ -163,7 +164,7 @@ Message text is never logged, by HQ or the Worker, and session recordings mask e
 |---|---|---|
 | Messages a member can send | 30 a minute, 500 a day | `Inbox` |
 | Reactions, edits and deletions | 30 a minute, 500 a day | `Inbox` |
-| People a member's messages, reactions, edits and deletions reach, added up | 5,000 a day (250 messages in a group of 20) | `Inbox`; the `Conversation` answers with how many it reached |
+| People reached by anything a member does (messages, changes, Seen, typing), added up | past 2,500 a day typing and Seen stop; everything stops at 5,000 a day (250 messages in a group of 20) | `Inbox`; the `Conversation` answers with how many it reached |
 | Length of a message | 2,000 characters | Browser, `Inbox` |
 | Size of anything sent over the connection | 16 KB | `Inbox`, which closes the connection |
 | Anything sent over the connection | 120 a minute, then it's closed | `Inbox` |
@@ -171,6 +172,8 @@ Message text is never logged, by HQ or the Worker, and session recordings mask e
 | Connections per member | 10; the oldest is closed | `Inbox` |
 | New conversations a member can start | 20 an hour | HQ |
 | People in a group | 20, checked by a lock on the conversation's row | HQ |
+
+A busy group of 20, all looking at it, costs about 60 requests a message: 1 to send, 19 to deliver, 19 reads, and 19 to tell the sender.
 
 Together these keep any one member to about 10% of the day's requests and 20% of its rows written. They're there for mistakes, broken code and ordinary abuse. They don't stop a deliberate flood by several people, or by someone outside who calls the Worker's public address over and over. That would pause messages until the reset, and nothing else in HQ. The answer is to turn off sending for those members, or turn the switch off.
 
@@ -211,9 +214,12 @@ An estimate for a busy day, not a measurement: 100 members, 1,500 messages in co
 - **Changing an object's tables:** each object brings its own tables up to date when it wakes, inside `blockConcurrencyWhile`. Changes only add, so old code still works after a rollback.
 - **Rolling back:** the switch comes first. Turning `messages` off hides everything and stops tokens within a minute, and nothing is deleted. The Worker's code goes back with `wrangler rollback`.
 - **Recovering a conversation:** any object can go back to any moment in the last 30 days. A developer runs a script for one conversation:
-  1. It reads what must not come back or go backwards: the messages deleted or edited since that moment, and the current message and revision numbers. If it can't read them, it stops and restores nothing.
-  2. It restores the object, then deletes those messages again (edited ones too, because their new words can't be brought along), erases accounts deleted since, sets both numbers past the old ones, and has HQ send the current people.
-  3. It sends the list entries again. The conversation takes no messages until this is finished.
+  1. It saves in HQ's database that the restore has started, then tells every person's `Inbox`. Until the last step the inboxes refuse to read or write that conversation and ignore anything it sends, and HQ refuses to change or report it. Restoring replaces everything inside the `Conversation`, so the mark can't be kept there; every member reaches it through their `Inbox`, so nothing gets past.
+  2. It reads what must not come back or go backwards (the messages deleted or edited since that moment, and the current message and revision numbers) and saves it in HQ's database, as numbers with no text. If it can't read them, it undoes step 1 and restores nothing.
+  3. It restores the object, then deletes those messages again (edited ones too, because their new words can't be brought along), erases accounts deleted since, sets both numbers past the old ones, and has HQ send the current people.
+  4. It sends the list entries again, opens the conversation in the inboxes, and clears what it saved.
+
+  If it stops partway, the conversation stays closed, and running it again carries on from the saved step.
 
   Messages sent after that moment are lost, so this is for real damage only. Messages aren't in HQ's nightly backup, because they aren't chapter records.
 - **What "erased" means:** erased text is gone from HQ and the Worker at once, but stays in Cloudflare's recovery history for up to 30 days. Only someone who can deploy the Worker could reach it. The privacy notice says so.

@@ -21,7 +21,7 @@ erDiagram
 
 ### Tables
 
-**`conversations`** (#605): one per one-to-one or group. Owner: `server/actions/messages.ts`. Key: `kind` (direct, group), `name` (group only, optional, 60 characters at most), `pair_key` (unique: both member ids in order, so two people have one one-to-one), `started_by_member_id`, `version` (goes up with every change to its people or name; the Worker ignores older ones), `emptied_at`. Delete: hard, by the daily check, once it has been empty for 12 months.
+**`conversations`** (#605): one per one-to-one or group. Owner: `server/actions/messages.ts`. Key: `kind` (direct, group), `name` (group only, optional, 60 characters at most), `pair_key` (unique: both member ids in order, so two people have one one-to-one), `started_by_member_id`, `version` (goes up with every change to its people or name; the Worker ignores older ones), `emptied_at`, `restore` (jsonb, only while a developer is restoring it: the moment, the step, and the numbers of messages that must stay deleted; no text; #614). Delete: hard, by the daily check, once it has been empty for 12 months.
 
 **`conversation_members`** (#605): who is or was in one. Primary key (`conversation_id`, `member_id`), `joined_at`, `added_by_member_id`, `left_at`. The person who can remove people from a group is `started_by_member_id` while they're in it, then whoever has the earliest `joined_at`. Delete: cascades with the conversation. A row stays after someone leaves, because deleting their account has to find it.
 
