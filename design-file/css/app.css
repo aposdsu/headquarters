@@ -3549,6 +3549,7 @@
 .app-ui .ms-phs.n1 .ms-ph { aspect-ratio: 4 / 3; }
 .app-ui .ms-ph:focus-visible, .app-ui .ms-file:focus-visible, .app-ui .ms-qt:focus-visible, .app-ui .ms-pt:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .app-ui .ms-ph .more { position: absolute; inset: 0; display: grid; place-items: center; background: var(--backdrop); color: var(--on-emphasis); font-size: 16px; line-height: 24px; font-weight: 600; }
+.app-ui .ms-ph.no { align-content: center; gap: 8px; padding: 16px; cursor: default; text-align: center; font-size: var(--fs-small); line-height: var(--lh-small); }
 .app-ui .ms-file { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; padding: 8px 12px 8px 8px; border: 1px solid var(--border-default); border-radius: 12px; background: var(--canvas); color: var(--fg-default); text-decoration: none; }
 .app-ui .ms-file:hover { background: var(--canvas-subtle); text-decoration: none; }
 .app-ui .ms-file .ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 6px; background: var(--canvas-subtle); box-shadow: inset 0 0 0 1px var(--border-muted); color: var(--fg-muted); }

@@ -2759,7 +2759,7 @@ Designed 2026-12-04: two more of the system admin login's pages (The shell › T
 - **"Most people in a group"**, two radio buttons: "Everyone in the chapter" (to start) and "A set number". Choosing the second shows a 96px number field under it with the suffix "people" and the hint "Counts everyone in the group, including the person who started it."
 - Under it, a small `fg-muted` line: "Groups that are already bigger keep everyone, but nobody can be added."
 - Error: "Enter a number from 3 to 500." Even "Everyone in the chapter" stops at 500, the most HQ is built for.
-- **"Space for photos and files"**, a 96px number field with the suffix "GB", 5 to start, and the hint "They share HQ's file storage, which has 10 GB free. When the space runs out, members can still send text." Under it, "1.2 GB used." in small `fg-muted` (left out if HQ couldn't find out). Error: "Enter a number from 1 to 100." A number below what's used deletes nothing; it stops new ones.
+- **"Space for photos and files"**, a 96px number field with the suffix "GB", 5 to start, and the hint "They share HQ's file storage: 10 GB is free, and more costs about 2 cents per GB a month. When the space runs out, members can still send text." Under it, "1.2 GB used." in small `fg-muted` (left out if HQ couldn't find out). Error: "Enter a number from 1 to 100." A number below what's used deletes nothing; it stops new ones.
 - Green "Save changes" ("Saving…") and "Cancel". Saved: the toast "Saved." Failed: "Couldn't save. Try again.", and the form keeps what was typed.
 
 **Don't**
@@ -4070,15 +4070,17 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Errors,** above the box: "You can send up to 10 at a time.", "You've reached today's limit for photos and files. You can send more after 5:00 PM.", "Report.pdf is 14 MB. Files can be up to 10 MB.", "HQ can't send clip.mov. You can send photos, PDFs, and Word, Excel and PowerPoint files.", "Photos and files are off for now because HQ's space for them is full. You can still send text."
 - **Photos show** 280px wide with 12px corners: one at 4:3, two or four as squares, three as a wide one over two squares. More than four: the fourth says "+3". Before they load, the same space in `avatar-bg`.
 - **A photo opens full size,** as an event's does: a dialog with an x, a full-screen sheet on phones. Titled with who sent it; under it "1 of 3 · Today, 2:41 PM", Previous, Next and Download. The arrow keys work too.
-- **A file** is a bordered tile: `file-text` in a 40px square, its name cut to one line, and "PDF · 240 KB". Choosing it downloads it. HQ doesn't check files for viruses, so the first download on each device says so in a toast: "HQ doesn't check files for viruses. Only open ones from people you trust."
-- **Gone or not loading:** `image-off` with "Couldn't load this photo.", or "This photo is no longer available." once HQ has deleted it.
+- **A file** is a bordered tile: `file-text` in a 40px square, its name cut to one line, and "PDF · 240 KB". Choosing it downloads it. HQ doesn't check files for viruses, so the first download on each device says so in a toast: "Downloading. HQ doesn't check files for viruses. Only open ones from people you trust."
+- **Download** on a photo saves it. If a download fails, for a photo or a file: the toast "Couldn't download it. Try again."
+- **Gone or not loading:** in the photo's own space, `image-off` with "Couldn't load this photo.", or "This photo is no longer available." once HQ has deleted it.
 - **A photo's name for screen readers** is "Photo 1 of 3 from Jordan Lee". Nobody is asked to describe it.
 - They're deleted with their message.
 
 **Link previews**
 - The first web address in a message gets the Link preview card (Components › Link preview card), 360px wide at most, under the bubble. It appears a moment after the message, without moving your place. No card if the page has no title, can't be read, or is HQ's own.
 - HQ reads the page once, when the message is sent, and everyone sees that copy, so the other site never learns who looked.
-- Your own message's options have "Remove preview" (`x`) while it has a card. Editing the message never adds or changes one; taking the address out removes it.
+- It always takes the card's "A web page" kind, with the `link-2` icon in place of the site's own, and has no loading box. After 90 days its picture goes and the card stays.
+- Your own message's options have "Remove preview" (`x`) while it has a card. Failed: the toast "Couldn't remove the preview. Try again." Editing the message never adds or changes one; taking the address out removes it.
 
 **Emoji**
 - **In a message,** any emoji. Phones use their own keyboard. On desktop the `smile` button opens the picker above the box, 320px wide: a search field, "Used lately", then every emoji by kind, and a skin tone at the bottom that's remembered on that device. Choosing one adds it and leaves the picker open; Escape closes it.
@@ -4097,7 +4099,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - Adding a mention while editing doesn't notify.
 
 **Search in a conversation**
-- "Search conversation" in the "…" menu puts a search field and "Cancel" in the header's place. Under it, before typing: "Finds words in messages, and file names." From two letters on, results list the newest 50, each with the avatar, name, time and the line with the words marked in 600 on `attention-muted`.
+- "Search conversation" in the "…" menu puts a search field and "Cancel" in the header's place. Under it, before typing: "Finds words in messages, and file names." The field takes up to 100 characters. From two letters on, results list the newest 50, each with the avatar, name, time and the line with the words marked in 600 on `attention-muted`.
 - Choosing one goes to it in the conversation.
 - Only this conversation, and only what you can already see in it. HQ's own search never finds messages.
 - Nothing: "Nothing here matches "{search}"." with "Search finds words in this conversation only." Past the day's limit: "You've reached today's limit for searching. You can search again after 5:00 PM." Failed: "Couldn't search. Try again."
@@ -4107,7 +4109,8 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 **The pinned message**
 - One for each conversation, in a 44px `canvas-subtle` bar under the header: `pin`, who wrote it, and its first line. Choosing it goes to the message.
 - **Pin** is in every message's options, and "Unpin" in the pinned one's. Pinning another replaces it. Everyone sees "Noah Williams pinned a message" in the conversation; unpinning says nothing.
-- **Anyone in the conversation can,** except in a group of more than 20 people, where only the person who started it can.
+- **Anyone in the conversation can,** except in a group of more than 20 people, where only the person who can remove people can: whoever started it or, once they've left, whoever has been in longest.
+- Failed: the toast "Couldn't pin the message. Try again." or "Couldn't unpin the message. Try again."
 - Someone added after it was written doesn't see it. Deleting it unpins it.
 
 **A message's options**
