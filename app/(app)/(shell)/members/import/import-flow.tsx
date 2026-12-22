@@ -144,7 +144,7 @@ export function ImportFlow({
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState<Tab>("all");
   const [importing, setImporting] = useState(false);
-  useInvitationsFrom((invitationsFrom) =>
+  useInvitationsFrom(checked?.invitationsFrom != null, (invitationsFrom) =>
     setChecked((c) => c && { ...c, invitationsFrom }),
   );
   const [imported, setImported] = useState(0);

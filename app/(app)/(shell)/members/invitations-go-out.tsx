@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import { Flash } from "@/components/ui/flash";
 import { timeZoneLabel } from "@/lib/time-zones";
 import type { HeldUntil } from "@/server/invitations";
-import { invitationsFrom } from "./actions";
 
 // When the invitations an import or an update makes go out, while they wait
 // for the day HQ opens. It's always midnight in the chapter's time zone, so a
@@ -82,20 +81,32 @@ export function InvitationsGoOut({
   );
 }
 
-/** Reads the time zone again whenever the officer comes back to this tab. */
-export function useInvitationsFrom(onRead: (held: HeldUntil) => void) {
+/**
+ * Reads the time zone again whenever the officer comes back to this tab, while
+ * the page shows when invitations go out.
+ */
+export function useInvitationsFrom(
+  shown: boolean,
+  onRead: (held: HeldUntil) => void,
+) {
   const latest = useRef(onRead);
   useEffect(() => {
     latest.current = onRead;
   });
   useEffect(() => {
+    if (!shown) return;
     const read = async () => {
       if (document.visibilityState !== "visible") return;
-      // Offline, the line stays as it was; the next return reads it again.
-      const result = await invitationsFrom().catch(() => null);
-      if (result?.ok) latest.current(result.data);
+      try {
+        const response = await fetch("/api/invitations-from", {
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (response.ok) latest.current((await response.json()) as HeldUntil);
+      } catch {
+        // The line stays as it was; the next return reads it again.
+      }
     };
     document.addEventListener("visibilitychange", read);
     return () => document.removeEventListener("visibilitychange", read);
-  }, []);
+  }, [shown]);
 }

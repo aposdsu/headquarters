@@ -1,11 +1,9 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import {
   goOutAt,
   heldDay,
   invitationsWentOut,
 } from "@/app/(app)/(shell)/members/invitations-go-out.tsx";
-
-vi.mock("@/app/(app)/(shell)/members/actions.ts", () => ({}));
 
 const pacific = {
   at: "2027-01-01T08:00:00.000Z",

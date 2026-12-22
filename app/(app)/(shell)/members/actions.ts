@@ -2,7 +2,6 @@
 
 import { refresh } from "next/cache";
 import { requestUpload } from "@/server/actions/files";
-import { readInvitationsFrom } from "@/server/actions/import-people";
 import {
   cancelEmailChange,
   resendEmailChange,
@@ -24,10 +23,6 @@ import { getRequestActor } from "@/server/request";
 // The Members pages' Server Actions: each calls its action for whoever is
 // signed in (the actions hold every rule), then refreshes, so the shell's
 // name and the roster change at once.
-
-export async function invitationsFrom() {
-  return readInvitationsFrom(getDb(), await getRequestActor(), {});
-}
 
 export async function add(input: unknown) {
   const result = await addMember(getDb(), await getRequestActor(), input);

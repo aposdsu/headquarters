@@ -69,7 +69,7 @@ export function UpdateFlow({
   const [fileError, setFileError] = useState<string>();
   const [sheet, setSheet] = useState<Sent | null>(null);
   const [checked, setChecked] = useState<Checked | null>(null);
-  useInvitationsFrom((invitationsFrom) =>
+  useInvitationsFrom(checked?.invitationsFrom != null, (invitationsFrom) =>
     setChecked((c) => c && { ...c, invitationsFrom }),
   );
   const [checking, setChecking] = useState(false);
