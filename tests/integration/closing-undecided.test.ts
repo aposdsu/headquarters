@@ -112,7 +112,7 @@ it.each(["rejected", "excused"] as const)(
     expect(data.kept).toEqual([
       {
         memberId: w.ana.id,
-        standing: { decision, amounts: null, drove: true },
+        standing: { decision, amounts: null, drove: true, by: "Olive Test" },
       },
     ]);
   },
@@ -129,7 +129,12 @@ it("keeps a decision changed since the page showed Approved", async () => {
   expect(data.kept).toEqual([
     {
       memberId: w.ana.id,
-      standing: { decision: "rejected", amounts: null, drove: false },
+      standing: {
+        decision: "rejected",
+        amounts: null,
+        drove: false,
+        by: "Olive Test",
+      },
     },
   ]);
 });
