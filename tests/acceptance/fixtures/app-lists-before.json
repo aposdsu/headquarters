@@ -83,7 +83,7 @@
     {
       "name": "minutes",
       "label": "Meeting minutes",
-      "covers": "Linking a Google Doc as an event's minutes, on the event's page",
+      "covers": "The Minutes box on an event's page, and linking a Google Doc to it",
       "paths": []
     },
     {
