@@ -24,8 +24,8 @@
     // The typed code shows only when the event offers it (Kingsley, 2026-12-17: the organiser chooses on the event form). st.typed
     // false: an online event without it; st.typed true: an in-person event that offers it.
     var mode = st.mode || 'live', online = mode === 'online', typed = st.typed != null ? st.typed === true || st.typed === 'true' : online, qs = ctx.size === 'phone' ? 288 : 320;
-    // Full screen: the code as large as the screen allows, min(100vw - 64px, 100vh - 160px) (the frame's own width and height here).
-    if (mode === 'full') { var W = { phone: 390, tablet: 768, desktop: 1280 }[ctx.size], Hh = SCR.VH[ctx.size]; qs = Math.min(W - 64, Hh - 160 - (typed ? 120 : 0)); }
+    // Full screen: the code as large as the screen allows, min(100vw - 64px, 100vh - 160px), 120px less with the typed code, and never under 240px (the frame's own width and height here).
+    if (mode === 'full') { var W = { phone: 390, tablet: 768, desktop: 1280 }[ctx.size], Hh = SCR.VH[ctx.size]; qs = Math.max(240, Math.min(W - 64, Hh - 160 - (typed ? 120 : 0))); }
     var code = '<section class="box ci-code">' + bigQR(qs) + '<div class="ci-timer" style="width:' + qs + 'px" role="progressbar" aria-label="Time until the code changes" aria-valuenow="12" aria-valuemin="0" aria-valuemax="20"><i style="width:60%"></i></div><div class="t-small muted tnum">New code in 12s</div>' +
       (typed ? '<div class="ci-typed t-mono" aria-label="Code K 7 Q 2 X M">K7Q2XM</div><p class="t-small muted ci-help">Share this screen in the call, or read the code out. Members type it at app.aposdsu.org/check-in.</p>' : '') + '</section>';
     if (mode === 'full') return { bare: true, body: '<div class="ci-full">' + U.btn('Close', { size: 'md', cls: 'ci-close', act: 'rs:checkin-screen:mode:live' }) + code + '</div>' };
