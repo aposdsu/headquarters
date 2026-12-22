@@ -67,9 +67,16 @@ export function FileQuestion({
   const [row, setRow] = useState<Upload | null>(null);
   // The upload going on now; an older one's answers are ignored.
   const current = useRef<{ key: string; abort?: () => void } | null>(null);
+  // A reload before sending brings this file back again, so it stays in HQ
+  // until the answers are sent without it.
+  const restored = useRef<string>(undefined);
   useKeptControl(question, {
     get: () => value,
-    set: (kept) => onChange(kept as HeldFile | null),
+    set: (kept) => {
+      const file = kept as HeldFile | null;
+      restored.current = file?.fileId;
+      onChange(file);
+    },
   });
 
   useEffect(
@@ -90,7 +97,7 @@ export function FileQuestion({
   }, [row?.state, value?.fileId]);
 
   const discard = (fileId?: string) => {
-    if (fileId && fileId !== sent) {
+    if (fileId && fileId !== sent && fileId !== restored.current) {
       void discardUpload(fileId).catch(() => undefined);
     }
   };

@@ -556,7 +556,7 @@ for (const ending of ENDINGS) {
   });
 }
 
-test("Confirm a task's form keeps a typed answer through a file upload and a reload, and signing in again brings back both the answer and the file to send", async ({
+test("Confirm a task's form keeps a typed answer through a file upload and a reload, and signing in again brings back both the answer and the file to send, even after removing it and reloading", async ({
   context,
   page,
 }, testInfo) => {
@@ -626,6 +626,14 @@ test("Confirm a task's form keeps a typed answer through a file upload and a rel
     await expect(uploaded).toBeVisible();
     await shot(page, testInfo, "answer and file restored");
     expect(await readSubmissions(task.id)).toEqual([]);
+
+    // Removed but not sent: a reload brings the file back, so HQ must still
+    // have it, or sending is refused.
+    await click(uploaded);
+    await expect(uploaded).toHaveCount(0);
+    await page.reload();
+    await expect(name).toHaveValue(typed);
+    await expect(uploaded).toBeVisible();
 
     await click(page.getByRole("button", { name: "Send answers" }));
     await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
