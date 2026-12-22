@@ -5,7 +5,7 @@ import { LinkPreviewCard } from "@/components/link-preview-card";
 import { locationIcon } from "@/components/location-icon";
 import { RequirementLabel } from "@/components/requirement-label";
 import { RICH_TEXT } from "@/components/rich-text-style";
-import { buttonClass } from "@/components/ui/button";
+import { buttonClass, INVISIBLE_ON_DESKTOP } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { formatDuration } from "@/lib/duration";
 import { linkHref } from "@/lib/locations";
@@ -36,7 +36,7 @@ export function EditEventLink({ id }: { id: string }) {
   return (
     <Link
       href={`/events/${id}/edit`}
-      className={buttonClass("default", "control", "lg:w-full")}
+      className={buttonClass("default", "control", INVISIBLE_ON_DESKTOP)}
     >
       <Pencil aria-hidden />
       <span>

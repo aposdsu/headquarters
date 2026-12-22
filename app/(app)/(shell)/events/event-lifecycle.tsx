@@ -15,7 +15,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { MemberAvatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Button, INVISIBLE_ON_DESKTOP } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -435,7 +435,7 @@ export function MoreActions({
         <DropdownMenuTrigger asChild>
           {/* The icon alone on phones, as wide as it is tall. */}
           <Button
-            className="max-md:w-9 max-md:px-0 lg:w-full"
+            className={cn("max-md:w-9 max-md:px-0", INVISIBLE_ON_DESKTOP)}
             busy={busy !== null}
           >
             <Ellipsis
