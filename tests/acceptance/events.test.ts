@@ -3060,3 +3060,50 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     expect(await w.notifications()).toHaveLength(0);
   });
 });
+
+// ---- what the event form offers: making events, or suggesting them ------------
+
+describe("Whether the event form only suggests", () => {
+  /** A world holding no calendar at all, not even a requirement's. */
+  async function withoutCalendars() {
+    const w = await world();
+    await w.db.delete(w.s.calendars);
+    return w;
+  }
+
+  async function onlySuggests(
+    w: Awaited<ReturnType<typeof world>>,
+    who: { id: string },
+  ) {
+    const { loadAccess } = await load("@root/server/permissions/check.ts");
+    const { loadFormData } = await load(
+      "@root/app/(app)/(shell)/events/form-data.ts",
+    );
+    const access = await loadAccess(w.db, who.id);
+    return (await loadFormData(w.db, access, null)).onlySuggests;
+  }
+
+  it("Confirm an officer who can edit every calendar creates events rather than suggesting them, even with no calendars yet", async () => {
+    const w = await withoutCalendars();
+    expect(await onlySuggests(w, w.creator)).toBe(false);
+  });
+
+  it("Confirm a member who may only suggest events is offered suggesting", async () => {
+    const w = await withoutCalendars();
+    const suggester = await w.grantedOnly("suggest-events");
+    expect(await onlySuggests(w, suggester)).toBe(true);
+  });
+
+  it("Confirm a member who edits one calendar creates events rather than suggesting them", async () => {
+    const w = await withoutCalendars();
+    const editor = await w.grantedOnly("suggest-events");
+    const [calendar] = await w.db
+      .insert(w.s.calendars)
+      .values({ name: "Service events", color: "green" })
+      .returning();
+    await w.db
+      .insert(w.s.calendarEditors)
+      .values({ calendarId: calendar.id, memberId: editor.id });
+    expect(await onlySuggests(w, editor)).toBe(false);
+  });
+});
