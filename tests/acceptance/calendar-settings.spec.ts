@@ -1,6 +1,11 @@
 import type { Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { updateCalendar } from "../../server/actions/calendars.ts";
+import { getDb } from "../../server/db/index.ts";
+import { calendarAudiences, calendars } from "../../server/db/schema.ts";
+import { officer, tag } from "./closing-helpers";
 import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 
 // Calendars in chapter settings, screens. Who sees what, Google and the
@@ -84,5 +89,55 @@ test("Confirm a member without Manage calendars gets the no-permission state at 
       page.getByText(/don.t have permission|no permission/i).first(),
     ).toBeVisible();
     await expect(page.getByLabel("Name")).toHaveCount(0);
+  }
+});
+
+test("Confirm changing a calendar's name from a page loaded before someone limited who sees it keeps their limit", async ({
+  context,
+  page,
+}, testInfo) => {
+  const db = getDb();
+  const t = tag();
+  const other = await officer(`Cal${t}`, "manage-calendars");
+  const [calendar] = await db
+    .insert(calendars)
+    .values({ name: `Limited ${t}`, color: "blue" })
+    .returning();
+  const id = calendar!.id;
+  try {
+    await signIn(context, SEEDED.admin);
+    await page.goto(`${CALENDARS}/${id}`);
+    await expect(page.getByLabel("Name")).toHaveValue(`Limited ${t}`);
+
+    const limited = await updateCalendar(
+      db,
+      { memberId: other.id },
+      {
+        calendarId: id,
+        name: `Limited ${t}`,
+        color: "blue",
+        audience: { kind: "executive-board" },
+      },
+    );
+    expect(limited.ok, JSON.stringify(limited)).toBe(true);
+
+    await page.getByLabel("Name").fill(`Renamed ${t}`);
+    await click(page.getByRole("button", { name: "Save changes" }));
+    await expect
+      .poll(
+        async () =>
+          (await db.select().from(calendars).where(eq(calendars.id, id)))[0]
+            ?.name,
+      )
+      .toBe(`Renamed ${t}`);
+    const audience = await db
+      .select()
+      .from(calendarAudiences)
+      .where(eq(calendarAudiences.calendarId, id));
+    expect(audience).toHaveLength(1);
+    expect(audience[0]!.groupId).not.toBeNull();
+    await shot(page, testInfo, "renamed-calendar-still-limited");
+  } finally {
+    await db.delete(calendars).where(eq(calendars.id, id));
   }
 });

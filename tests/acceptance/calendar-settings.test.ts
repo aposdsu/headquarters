@@ -857,3 +857,32 @@ describe("Moving events keeps who can see them", () => {
     expect(await sees(other)).toBe(false);
   });
 });
+
+describe("Changing one part of a calendar", () => {
+  it("Confirm saving takes any of the name, color and audience and leaves what isn't sent", async () => {
+    const w = await world();
+    const id = await w.makeId("Meetings");
+    const save = async (part: Record<string, unknown>) => {
+      const r = await w.cal.updateCalendar(w.db, w.as, {
+        calendarId: id,
+        ...part,
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    };
+    const board = [expect.objectContaining({ groupId: w.board.id })];
+
+    await save({ audience: { kind: "executive-board" } });
+    expect(await w.rowsOf(id)).toEqual(board);
+    expect(await w.listed("Meetings")).toMatchObject({ color: "blue" });
+
+    await save({ name: "Chapter meetings" });
+    expect(await w.rowsOf(id)).toEqual(board);
+    expect(await w.listed("Chapter meetings")).toMatchObject({
+      color: "blue",
+    });
+
+    await save({ color: "red" });
+    expect(await w.rowsOf(id)).toEqual(board);
+    expect(await w.listed("Chapter meetings")).toMatchObject({ color: "red" });
+  });
+});

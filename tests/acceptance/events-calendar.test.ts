@@ -855,6 +855,62 @@ describe("Waiting-list places and held spots", () => {
     ]);
   });
 
+  it("Confirm the calendar offers join, with how many are waiting, for a full event the member could sign up for while the waiting list is on", async () => {
+    const w = await waitingWorld();
+    const m = await w.member();
+    const holder = await w.member();
+    const officers = await w.insert(w.s.accountTypes, {
+      name: "Officer",
+      pluralName: "Officers",
+      sortOrder: 9,
+    });
+    const full = async (
+      title: string,
+      day: number,
+      waiting: number,
+      over: Record<string, unknown> = {},
+    ) => {
+      const id = await w.event(title, day, { attendanceLimit: 1, ...over });
+      await w.signUp(id, holder.id);
+      for (let i = 0; i < waiting; i++) {
+        await w.wait(id, (await w.member()).id);
+      }
+    };
+    await full("Two waiting", 20, 2);
+    await full("One waiting", 21, 1);
+    await full("Nobody waiting", 22, 0);
+    await w.event("Has room", 23, { attendanceLimit: 2 });
+    await full("Locked", 24, 0, { signUpsLock: "2027-02-09T09:00" });
+    await full("Not open yet", 25, 0, { signUpsOpen: "2027-02-12T09:00" });
+    await full("Officers only", 26, 0, {
+      whoCanSignUp: { accountTypeIds: [officers.id] },
+    });
+
+    const all = await w.look(m);
+    expect(all.entries.map((e) => [e.title, e.action])).toEqual([
+      ["Two waiting", "join"],
+      ["One waiting", "join"],
+      ["Nobody waiting", "join"],
+      ["Has room", "sign-up"],
+      ["Locked", null],
+      ["Not open yet", null],
+      ["Officers only", null],
+    ]);
+    expect(all.entries.slice(0, 3)).toMatchObject([
+      { waitingCount: 2 },
+      { waitingCount: 1 },
+      { waitingCount: 0 },
+    ]);
+
+    await w.db
+      .update(w.s.featureSwitches)
+      .set({ state: "off" })
+      .where(eq(w.s.featureSwitches.name, "waiting-list"));
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const off = await w.look(m);
+    expect(off.entries.map((e) => e.action)).not.toContain("join");
+  });
+
   it("Confirm a hold that has run out, a cancelled event and a waiting list that has closed aren't listed with the member's sign-ups", async () => {
     const w = await waitingWorld();
     const m = await w.member();

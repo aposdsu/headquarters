@@ -557,6 +557,51 @@ describe("Choosing a calendar's editors", () => {
     );
   });
 
+  it("Confirm with the editors the page showed, only what that page added or removed is applied to the list as it now stands", async () => {
+    const w = await world();
+    const [editor, gone, added, elsewhere] = [
+      await w.member(),
+      await w.member(),
+      await w.member(),
+      await w.member(),
+    ];
+    await w.editorOf(w.meetings.id, { memberId: editor.id });
+    await w.editorOf(w.meetings.id, { memberId: gone.id });
+    const set = async (editors: unknown[], seen?: unknown[]) => {
+      const r = await w.calActions.setCalendarEditors(
+        w.db,
+        { memberId: editor.id },
+        { calendarId: w.meetings.id, editors, ...(seen && { seen }) },
+      );
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    };
+    const stale = [{ memberId: editor.id }, { memberId: gone.id }];
+
+    // Another page removes one; this one, not having seen that, adds someone.
+    await set([{ memberId: editor.id }]);
+    await set([...stale, { memberId: added.id }], stale);
+    expect(await w.editorRows(w.meetings.id)).toEqual(
+      w.keys({ memberId: editor.id }, { memberId: added.id }),
+    );
+
+    // A removal from a stale page keeps what others added since.
+    await set([
+      { memberId: editor.id },
+      { memberId: gone.id },
+      { memberId: elsewhere.id },
+    ]);
+    await set([{ memberId: editor.id }], stale);
+    expect(await w.editorRows(w.meetings.id)).toEqual(
+      w.keys({ memberId: editor.id }, { memberId: elsewhere.id }),
+    );
+
+    // Adding someone already there lists them once.
+    await set([...stale, { memberId: elsewhere.id }], stale);
+    expect(await w.editorRows(w.meetings.id)).toEqual(
+      w.keys({ memberId: editor.id }, { memberId: elsewhere.id }),
+    );
+  });
+
   it("Confirm someone with Edit all calendars can change any calendar's editors, and a calendar can be left with none", async () => {
     const w = await world();
     const who = await w.member();
