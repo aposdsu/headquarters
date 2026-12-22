@@ -128,6 +128,7 @@ export function Builder({
     (k) => data.columns.find((c) => c.key === k) ?? [],
   );
   const rows = sortRows(filterRows(data, filters, now), sort);
+  const screenOnly = chosen.filter((c) => c.screenOnly).length;
   const plottable = chartColumns(chosen);
   const hasNumber = plottable.numbers.length > 0;
   const choice = chartChoice(definition.view, definition.chart, chosen);
@@ -352,7 +353,7 @@ export function Builder({
 
   const actions = (
     <>
-      {canDownload && columns.length > 0 && (
+      {canDownload && columns.length > screenOnly && (
         <DownloadCsvButton
           label="Download CSV"
           download={() => download(definition, saved?.id)}
@@ -525,6 +526,13 @@ export function Builder({
         <p className={cn("mt-3 text-fg-muted", TYPE.small)}>
           {leftOut === 1 ? "1 column is" : `${leftOut} columns are`} left out
           because you can&apos;t see {leftOut === 1 ? "it" : "them"}.
+        </p>
+      )}
+      {canDownload && screenOnly > 0 && (
+        // Placeholder copy, not yet worded by the designer.
+        <p className={cn("mt-3 text-fg-muted", TYPE.small)}>
+          {screenOnly === 1 ? "1 column is" : `${screenOnly} columns are`} left
+          out of the CSV because a file can be forwarded.
         </p>
       )}
 
