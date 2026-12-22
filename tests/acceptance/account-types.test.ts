@@ -46,7 +46,7 @@
 // term marked current, which it then names.
 //
 // Manual checks left out (not automatable here):
-//   - The "See them on the roster" link in the delete refusal dialog (the roster
+//   - The "See them in Members" link in the delete refusal dialog (the roster
 //     isn't built yet).
 //   - That a member's roster tab order follows the order set here (no roster yet).
 //   - Setting a member's account type, and the graduation order column: out of
@@ -756,7 +756,7 @@ describe("Deleting account types", () => {
     });
     expect(r.error).toBe("invalid-input");
     expect(r.fieldErrors.id).toEqual([
-      "52 members have it this term. Give them another account type first.",
+      "52 members have it this term. Give them another status first.",
     ]);
     expect(await w.names()).toContain("Alumni");
     expect(await w.deletedAt(w.alumni.id)).toBeNull();
@@ -770,7 +770,7 @@ describe("Deleting account types", () => {
       id: w.alumni.id,
     });
     expect(r.fieldErrors.id).toEqual([
-      "1 member has it this term. Give them another account type first.",
+      "1 member has it this term. Give them another status first.",
     ]);
   });
 
@@ -843,13 +843,13 @@ describe("Deleting account types", () => {
       id: a.id,
     });
     expect(first.fieldErrors?.id).toEqual([
-      "1 member has it this term. Give them another account type first.",
+      "1 member has it this term. Give them another status first.",
     ]);
     const second = await w.actions.deleteAccountType(w.db, w.actor, {
       id: b.id,
     });
     expect(second.fieldErrors?.id).toEqual([
-      "1 member has it in Fall 2027. Give them another account type first.",
+      "1 member has it in Fall 2027. Give them another status first.",
     ]);
     expect(
       (await w.actions.deleteAccountType(w.db, w.actor, { id: c.id })).ok,
@@ -884,7 +884,7 @@ describe("Deleting account types", () => {
     });
     expect(r.error).toBe("invalid-input");
     expect(r.fieldErrors.id).toEqual([
-      "1 member has it in Summer 2027. Give them another account type first.",
+      "1 member has it in Summer 2027. Give them another status first.",
     ]);
     expect(await w.deletedAt(w.alumni.id)).toBeNull();
     expect(await w.auditRows()).toHaveLength(audit);
@@ -914,7 +914,7 @@ describe("Deleting account types", () => {
       id: w.alumni.id,
     });
     expect(refused.fieldErrors?.id).toEqual([
-      "1 member has it this term. Give them another account type first.",
+      "1 member has it this term. Give them another status first.",
     ]);
 
     await w.client.query(
@@ -944,7 +944,7 @@ describe("Deleting account types", () => {
     const r = await w.actions.deleteAccountType(w.db, w.actor, { id: t.id });
     expect(r.error).toBe("invalid-input");
     expect(r.fieldErrors.id).toEqual([
-      "1 member has it this term. Give them another account type first.",
+      "1 member has it this term. Give them another status first.",
     ]);
     expect((await w.list())[0]!.memberCount).toBe(1);
   });

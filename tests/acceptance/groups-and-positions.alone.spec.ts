@@ -6,7 +6,7 @@ import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday } from "../../server/chapter-time.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
-import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
+import { LAST_TERM, THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import {
   SEEDED,
   click,
@@ -16,30 +16,31 @@ import {
 } from "./shell-helpers";
 
 // What Assign positions asks before taking people off, when a position has
-// already been handed over to next term's holders, and between terms.
+// already been handed over to next term's holders, in a past term, between
+// terms, and in a current term still to start.
 //
 // SHARED STATE: each test makes its own positions, two of them in the seeded
-// executive board, and removes them and its hand-overs afterwards. One moves
-// the current term's first day, on a database on this computer only, and puts
-// it back. So this file runs apart from all other specs.
+// executive board, and removes them and its hand-overs afterwards. Two move
+// the current term's first or last day, on a database on this computer only,
+// and put it back. So this file runs apart from all other specs.
 
 needsDatabase();
 
 let positions: string[] = [];
 let groups: string[] = [];
 let tasks: string[] = [];
-/** The current term's first day as it was before a test moved it. */
-let movedFirstDay: string | undefined;
+/** The current term's days as they were before a test moved one. */
+let movedDays: { startsOn: string; endsOn: string } | undefined;
 
 test.afterEach(async () => {
   if (!process.env.DATABASE_URL) return;
   const { $client } = getDb();
-  if (movedFirstDay) {
-    await $client.query("update terms set starts_on = $2 where id = $1", [
-      seedTerms.fall2026.id,
-      movedFirstDay,
-    ]);
-    movedFirstDay = undefined;
+  if (movedDays) {
+    await $client.query(
+      "update terms set starts_on = $2, ends_on = $3 where id = $1",
+      [seedTerms.fall2026.id, movedDays.startsOn, movedDays.endsOn],
+    );
+    movedDays = undefined;
   }
   // A hand-over goes with its task.
   await $client.query("delete from tasks where id = any($1)", [tasks]);
@@ -101,6 +102,14 @@ async function handedOver(positionId: string) {
   );
 }
 
+async function holders(positionId: string) {
+  const { rows } = await getDb().$client.query(
+    "select 1 from position_holders where position_id = $1",
+    [positionId],
+  );
+  return rows.length;
+}
+
 const person = (lastName: string) => makeMember({ lastName, signIn: true });
 
 const question = (page: Page) =>
@@ -123,7 +132,24 @@ const row = (page: Page, lastName: string, from: string) =>
     .getByRole("listitem")
     .filter({ hasText: `Pat ${lastName} comes off ${from}` });
 
+/** Moves the current term's first or last day to so many days from today. */
+async function moveDay(column: "starts_on" | "ends_on", fromToday: number) {
+  const { $client } = getDb();
+  const { timeZone } = await getChapterSettings(getDb());
+  const { rows } = await $client.query(
+    `select starts_on::text as "startsOn", ends_on::text as "endsOn"
+       from terms where id = $1`,
+    [seedTerms.fall2026.id],
+  );
+  movedDays = (rows as NonNullable<typeof movedDays>[])[0]!;
+  await $client.query(`update terms set ${column} = $2 where id = $1`, [
+    seedTerms.fall2026.id,
+    addDays(chapterToday(timeZone), fromToday),
+  ]);
+}
+
 const GONE = "Their profile no longer shows they held it in Fall 2026.";
+const UNCHANGED = "What they can do now doesn't change.";
 const LOSES_NOW = "They lose what the position gives them now";
 
 test("Confirm taking someone off a position already handed over says only what their profile no longer shows, and each position not handed over says what is lost now", async ({
@@ -144,7 +170,7 @@ test("Confirm taking someone off a position already handed over says only what t
   await page.goto("/groups/assign");
   await takeOff(page, officer.lastName);
   const confirm = await save(page);
-  await expect(confirm).toContainText(GONE);
+  await expect(confirm).toContainText(`${GONE} ${UNCHANGED}`);
   await expect(confirm).not.toContainText(LOSES_NOW);
   await expect(confirm).not.toContainText("Loses what");
   await expect(confirm).not.toContainText("Stops being an officer");
@@ -156,6 +182,7 @@ test("Confirm taking someone off a position already handed over says only what t
   await takeOff(page, plain.lastName);
   await save(page);
   await expect(confirm).toContainText(GONE);
+  await expect(confirm).not.toContainText(UNCHANGED);
   await expect(confirm).not.toContainText(LOSES_NOW);
   await expect(confirm).not.toContainText("Stops being an officer");
   await expect(row(page, plain.lastName, porterName)).toContainText(
@@ -190,36 +217,70 @@ test("Confirm next term's holder of a finished hand-over counts as an officer no
   await expect(confirm).not.toContainText("Stops being an officer");
 });
 
-test("Confirm between terms, taking an officer off says only what their profile no longer shows", async ({
+test("Confirm taking someone off a past term asks, saying only what their profile no longer shows", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const envoyName = `Envoy ${t}`;
+  const envoy = await position(seedGroups.executiveBoard.id, envoyName);
+  const officer = await person(`Pt${t}`);
+  await hold(envoy, officer.id, LAST_TERM);
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/groups/assign?term=${LAST_TERM}`);
+  await takeOff(page, officer.lastName);
+  const confirm = await save(page);
+  await expect(confirm).toContainText(
+    `Their profile no longer shows they held it in Spring 2026. ${UNCHANGED}`,
+  );
+  await expect(confirm).not.toContainText(LOSES_NOW);
+  await expect(confirm).not.toContainText("Stops being an officer");
+  await shot(page, testInfo, "save-positions-question-past-term");
+
+  await click(confirm.getByRole("button", { name: "Save positions" }));
+  await expect(page.getByText("Saved.")).toBeVisible();
+  expect(await holders(envoy)).toBe(0);
+});
+
+test("Confirm between terms, taking an officer off asks, saying only what their profile no longer shows", async ({
   context,
   page,
 }, testInfo) => {
   requireLocalDatabase();
-  const { $client } = getDb();
   const t = tag();
-  const envoyName = `Envoy ${t}`;
-  const envoy = await position(seedGroups.executiveBoard.id, envoyName);
+  const envoy = await position(seedGroups.executiveBoard.id, `Envoy ${t}`);
   const officer = await person(`Bt${t}`);
   await hold(envoy, officer.id);
-
-  // The current term's first day a few days ahead, so no term includes today.
-  const { timeZone } = await getChapterSettings(getDb());
-  const { rows } = await $client.query(
-    "select starts_on::text as day from terms where id = $1",
-    [seedTerms.fall2026.id],
-  );
-  movedFirstDay = (rows as { day: string }[])[0]!.day;
-  await $client.query("update terms set starts_on = $2 where id = $1", [
-    seedTerms.fall2026.id,
-    addDays(chapterToday(timeZone), 3),
-  ]);
+  // The current term ended yesterday and next term hasn't started.
+  await moveDay("ends_on", -1);
 
   await signIn(context, SEEDED.admin);
   await page.goto(`/groups/assign?term=${THIS_TERM}`);
   await takeOff(page, officer.lastName);
   const confirm = await save(page);
-  await expect(confirm).toContainText(GONE);
+  await expect(confirm).toContainText(`${GONE} ${UNCHANGED}`);
   await expect(confirm).not.toContainText(LOSES_NOW);
   await expect(confirm).not.toContainText("Stops being an officer");
   await shot(page, testInfo, "save-positions-question-between-terms");
+});
+
+test("Confirm a term that hasn't started saves without asking, even when it's marked current", async ({
+  context,
+  page,
+}) => {
+  requireLocalDatabase();
+  const t = tag();
+  const envoy = await position(seedGroups.executiveBoard.id, `Envoy ${t}`);
+  const officer = await person(`Ns${t}`);
+  await hold(envoy, officer.id);
+  await moveDay("starts_on", 3);
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/groups/assign?term=${THIS_TERM}`);
+  await takeOff(page, officer.lastName);
+  await click(page.getByRole("button", { name: "Save positions" }));
+  await expect(page.getByText("Saved.")).toBeVisible();
+  await expect(question(page)).toHaveCount(0);
+  expect(await holders(envoy)).toBe(0);
 });

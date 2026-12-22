@@ -43,7 +43,7 @@
 //     that term by any route; Who is "board" or "treasurer". `nobody`: no one
 //     holds a position on the board, or Treasurer. `missing`: the permissions
 //     finishing would give them that they don't have, as the Permissions page
-//     writes them; `all` when they have none. Only terms with something to say,
+//     writes them; `all` when they have no permission of any kind. Only terms with something to say,
 //     soonest first: the term today is in (there `missing` only when `all`),
 //     the next to start when no term includes today, or it starts within 30
 //     days, or it's marked current, and any later term marked current. Before
@@ -195,10 +195,15 @@ const settled = (gaps: Gap[]) =>
       .map((m) => ({ ...m, permissions: [...m.permissions].sort() }))
       .sort((a, b) => a.who.localeCompare(b.who)),
   }));
-const lacksAll = (who: Who) => ({
+const labels = (who: Who) =>
+  [...(who === "board" ? BOARD_LABELS : TREASURER_LABELS)].sort();
+/** None of the starting permissions, and no other permission either. */
+const lacksAll = (who: Who) => ({ who, all: true, permissions: labels(who) });
+/** None of the starting permissions, while having some other one. */
+const lacksStarting = (who: Who) => ({
   who,
-  all: true,
-  permissions: [...(who === "board" ? BOARD_LABELS : TREASURER_LABELS)].sort(),
+  all: false,
+  permissions: labels(who),
 });
 
 /** A new chapter: an empty, migrated database, its switches on and one admin. */
@@ -452,7 +457,7 @@ describe("what a term's officers lack once setup is finished", () => {
     expect(await w.gaps()).toEqual([]);
 
     await w.finish();
-    expect(await w.gaps()).toEqual([w.inSummer([lacksAll("treasurer")])]);
+    expect(await w.gaps()).toEqual([w.inSummer([lacksStarting("treasurer")])]);
   });
 
   for (const route of [
@@ -466,7 +471,9 @@ describe("what a term's officers lack once setup is finished", () => {
       const w = await officers();
       await w.finish();
       await w.boards(w.summer.id);
-      expect(await w.gaps()).toEqual([w.inSummer([lacksAll("treasurer")])]);
+      expect(await w.gaps()).toEqual([
+        w.inSummer([lacksStarting("treasurer")]),
+      ]);
 
       const holder = w.next.keeper.id;
       if (route === "their position") {
@@ -521,21 +528,31 @@ describe("what a term's officers lack once setup is finished", () => {
     ]);
   });
 
-  it("Confirm the term running now is named when the board or the Treasurer has none of their permissions", async () => {
+  it("Confirm the term running now is named when the board or the Treasurer has none of their starting permissions, saying whether they have any other", async () => {
     const w = await officers();
     await w.finish();
     await w.boards(w.summer.id);
     await w.treasurers(w.summer.id);
     await w.db.delete(w.s.grants).where(w.eq(w.s.grants.termId, w.spring.id));
+    const inSpring = (missing: Gap["missing"]) => ({
+      id: w.spring.id,
+      name: "Spring 2027",
+      nobody: [],
+      missing,
+    });
 
     expect(await w.gaps()).toEqual([
-      {
-        id: w.spring.id,
-        name: "Spring 2027",
-        nobody: [],
-        missing: [lacksAll("board"), lacksAll("treasurer")],
-      },
+      inSpring([lacksAll("board"), lacksAll("treasurer")]),
     ]);
+
+    // A permission that isn't one of the starting ones, for the whole board.
+    await w.give(w.spring.id, ["change-the-menu"], { groupId: w.board.id });
+    expect(await w.gaps()).toEqual([
+      inSpring([lacksStarting("board"), lacksStarting("treasurer")]),
+    ]);
+
+    await w.boards(w.spring.id);
+    expect(await w.gaps()).toEqual([inSpring([lacksStarting("treasurer")])]);
   });
 
   it("Confirm next term is named from 30 days before it starts, or earlier once it's marked current", async () => {
@@ -590,8 +607,9 @@ describe("what a term's officers lack once setup is finished", () => {
     await w.boards(w.summer.id);
     // A removed member holds nothing.
     await w.remove(w.next.keeper.id);
+    // The position is on the board, so it would give the board's permissions.
     expect(await w.gaps()).toEqual([
-      w.inSummer([lacksAll("treasurer")], ["treasurer"]),
+      w.inSummer([lacksStarting("treasurer")], ["treasurer"]),
     ]);
 
     await w.treasurers(w.summer.id);
@@ -1182,11 +1200,12 @@ describe("finishing", () => {
     expect(settled((await w.progress()).gaps)).toEqual(nothing);
 
     // Setup was finished during Fall 2026, so what it gave started at once:
-    // a role given since for Spring 2027 isn't what's waiting.
+    // a role given since for Spring 2027 isn't what's waiting. The Treasurer
+    // is on the board here, so has the board's permissions but not their own.
     await boards(spring.id, { groupId: board.id });
     expect((await w.progress()).startsLater).toBeNull();
     expect(settled((await w.progress()).gaps)).toEqual([
-      { ...next, missing: [lacksAll("treasurer")] },
+      { ...next, missing: [lacksStarting("treasurer")] },
     ]);
 
     await treasurers(spring.id, { positionId: money.id });

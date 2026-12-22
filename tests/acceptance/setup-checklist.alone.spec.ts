@@ -39,7 +39,7 @@ import {
 // setup is unfinished every admin's menu and home page change, so this file also
 // runs apart from all other specs. Some tests also take the current mark off
 // the terms, or move the current term's first day, which are put back the same
-// way. One takes this term's grants to the officers away, and one adds a term of
+// way. One takes this term's grants away, and one adds a term of
 // its own and marks it current. Both run only on a database on this computer:
 // a run that's killed doesn't put things back.
 //
@@ -590,13 +590,12 @@ test("Confirm finishing setup with the current term still ahead says the permiss
   await shot(page, testInfo, "setup-finished-term-starts-later");
 });
 
-/** This term's grants to the executive board, a position in it or the Treasurer. */
-const OFFICER_GRANTS = `term_id = $1 and (
-  group_id in (select id from groups where is_executive_board)
-  or position_id in (select p.id from positions p
-       join groups g on g.id = p.group_id where g.is_executive_board)
-  or position_id::text in
-       (select value from chapter_settings where name = 'treasurerPositionId'))`;
+/** The sentence for officers with no permission of any kind in a term. */
+const noRoles = (who: string, term: string) =>
+  `${who} no roles for ${term}, so they can't do what officers do in it.`;
+const BOARD = "The executive board has";
+const TREASURER = "The Treasurer has";
+const BOTH = "The executive board and the Treasurer have";
 
 async function markFinished() {
   await chooseTreasurer(chapter!.position.id);
@@ -623,15 +622,14 @@ async function inOrder(page: Page, pieces: string[]) {
   }
 }
 
-test("Confirm a finished checklist says when the officers have none of their permissions this term, linking to that term's grants", async ({
+test("Confirm a finished checklist says when the officers have no roles for this term, linking to that term's grants", async ({
   context,
   page,
 }, testInfo) => {
   requireLocalDatabase();
   const { $client } = getDb();
   await markFinished();
-  const noBoard =
-    "The executive board has none of its starting permissions in Fall 2026.";
+  const neither = noRoles(BOTH, "Fall 2026");
   await signIn(context, SEEDED.admin);
   await page.goto("/setup");
   const finished = shown(page, "Setup is finished.");
@@ -639,27 +637,28 @@ test("Confirm a finished checklist says when the officers have none of their per
   // The Treasurer chosen here is a position nobody holds and nothing is given.
   await inOrder(page, [
     "Nobody holds Treasurer in Fall 2026 yet.",
-    "The Treasurer has none of their starting permissions in Fall 2026.",
-    "Assign positions",
-    "Permissions, under Grants",
+    noRoles(TREASURER, "Fall 2026"),
+    "Fill them in Assign positions.",
+    "Give them roles in Permissions, under Grants.",
   ]);
-  await expect(main(page).getByText(noBoard)).toHaveCount(0);
+  await expect(main(page).getByText(noRoles(BOARD, "Fall 2026"))).toHaveCount(
+    0,
+  );
 
-  // The copy is kept before anything is removed.
+  // The copy is kept before anything is removed. Every grant goes, so that no
+  // board member has any permission left this term.
   const { rows } = await $client.query(
-    `select coalesce(json_agg(x), '[]')::text as rows from grants x where ${OFFICER_GRANTS}`,
+    "select coalesce(json_agg(x), '[]')::text as rows from grants x where term_id = $1",
     [THIS_TERM],
   );
   takenGrants = (rows as { rows: string }[])[0]!.rows;
-  await $client.query(`delete from grants where ${OFFICER_GRANTS}`, [
-    THIS_TERM,
-  ]);
+  await $client.query("delete from grants where term_id = $1", [THIS_TERM]);
 
   await page.reload();
-  const warning = shown(page, noBoard);
+  const warning = shown(page, neither);
   await expect(warning).toBeVisible();
   expect(await top(warning)).toBeGreaterThan(await top(finished));
-  await shot(page, testInfo, "setup-finished-no-permissions");
+  await shot(page, testInfo, "setup-finished-no-roles");
   const toGrants = grantsLink(page, THIS_TERM);
   await expect(toGrants).toHaveText("Permissions, under Grants");
   await press(toGrants);
@@ -717,17 +716,15 @@ test("Confirm a finished checklist names who nobody holds and what the officers 
     );
   };
 
-  const noBoard = `The executive board has none of its starting permissions in ${name}.`;
-  const noTreasurer = `The Treasurer has none of their starting permissions in ${name}.`;
+  const neither = noRoles(BOTH, name);
 
   await signIn(context, SEEDED.admin);
   await page.goto("/setup");
   await inOrder(page, [
     `Nobody holds a position on the executive board or Treasurer in ${name} yet.`,
-    noBoard,
-    noTreasurer,
+    neither,
     "Fill them in Assign positions.",
-    "Give roles in Permissions, under Grants.",
+    "Give them roles in Permissions, under Grants.",
   ]);
   await expect(assignLink(page, term)).toHaveText("Assign positions");
   await expect(grantsLink(page, term)).toHaveText("Permissions, under Grants");
@@ -737,8 +734,7 @@ test("Confirm a finished checklist names who nobody holds and what the officers 
   await page.reload();
   await inOrder(page, [
     `Nobody holds a position on the executive board in ${name} yet.`,
-    noBoard,
-    noTreasurer,
+    neither,
   ]);
 
   await vacate();
@@ -753,14 +749,20 @@ test("Confirm a finished checklist names who nobody holds and what the officers 
     "view-reports",
   ];
   await give(
-    defaultPermissions("executive-board").filter((p) => !missing.includes(p)),
-    "group_id",
-    seedGroups.executiveBoard.id,
-  );
-  await give(
     ["manage-the-ledger", "manage-the-store"],
     "position_id",
     chapter!.position.id,
+  );
+  await page.reload();
+  await inOrder(page, [
+    noRoles(BOARD, name),
+    `The Treasurer can't manage dues and fees in ${name}.`,
+  ]);
+
+  await give(
+    defaultPermissions("executive-board").filter((p) => !missing.includes(p)),
+    "group_id",
+    seedGroups.executiveBoard.id,
   );
   await page.reload();
   await inOrder(page, [
@@ -768,7 +770,7 @@ test("Confirm a finished checklist names who nobody holds and what the officers 
     `Nobody on the executive board can delete an account, set requirements, create tasks and 4 more in ${name}.`,
     `The Treasurer can't manage dues and fees in ${name}.`,
     "Fill them in Assign positions.",
-    "Give roles in Permissions, under Grants.",
+    "Give them roles in Permissions, under Grants.",
   ]);
   await shot(page, testInfo, "setup-finished-term-some-missing");
 
@@ -779,7 +781,7 @@ test("Confirm a finished checklist names who nobody holds and what the officers 
   await inOrder(page, [
     `Nobody on the executive board can delete an account or set requirements in ${name}.`,
   ]);
-  await expect(main(page).getByText(noTreasurer)).toHaveCount(0);
+  await expect(main(page).getByText("The Treasurer can't")).toHaveCount(0);
 
   // With everything given only the empty position is left to say.
   await give(missing.slice(0, 2), "group_id", seedGroups.executiveBoard.id);
