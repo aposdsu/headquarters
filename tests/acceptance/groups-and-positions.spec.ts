@@ -944,9 +944,9 @@ test("Confirm taking people off positions this term asks before saving, saying w
   const { $client } = getDb();
   const t = tag();
   const [plain, officer, stays] = [
-    await makeMember({ lastName: `Pl${t}` }),
-    await makeMember({ lastName: `Of${t}` }),
-    await makeMember({ lastName: `St${t}` }),
+    await makeMember({ lastName: `Pl${t}`, signIn: true }),
+    await makeMember({ lastName: `Of${t}`, signIn: true }),
+    await makeMember({ lastName: `St${t}`, signIn: true }),
   ];
   const position = `Usher ${t}`;
   const [envoy, herald] = [`Envoy ${t}`, `Herald ${t}`];
@@ -1039,8 +1039,8 @@ test("Confirm Assign positions saves without asking when people are only added, 
   await signIn(context, SEEDED.admin);
   const t = tag();
   const [next, added] = [
-    await makeMember({ lastName: `Nx${t}` }),
-    await makeMember({ lastName: `Ad${t}` }),
+    await makeMember({ lastName: `Nx${t}`, signIn: true }),
+    await makeMember({ lastName: `Ad${t}`, signIn: true }),
   ];
   const position = `Porter ${t}`;
   const url = await groupWith(page, `Quiet ${t}`, [position]);
