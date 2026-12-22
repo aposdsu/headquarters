@@ -127,8 +127,19 @@ export async function loadWaitlist(
   db: Database,
   eventId: string,
 ): Promise<WaitlistEntry[]> {
-  return db
+  return (await loadWaitlists(db, [eventId])).get(eventId) ?? [];
+}
+
+/** Everyone waiting for each of these events, first in line first. */
+export async function loadWaitlists(
+  db: Database,
+  eventIds: string[],
+): Promise<Map<string, WaitlistEntry[]>> {
+  const lists = new Map<string, WaitlistEntry[]>();
+  if (eventIds.length === 0) return lists;
+  const rows = await db
     .select({
+      eventId: eventWaitlist.eventId,
       memberId: eventWaitlist.memberId,
       joinedAt: eventWaitlist.joinedAt,
       askFirst: eventWaitlist.askFirst,
@@ -136,8 +147,14 @@ export async function loadWaitlist(
       holdUntil: eventWaitlist.holdUntil,
     })
     .from(eventWaitlist)
-    .where(eq(eventWaitlist.eventId, eventId))
+    .where(inArray(eventWaitlist.eventId, eventIds))
     .orderBy(asc(eventWaitlist.joinedAt), asc(eventWaitlist.memberId));
+  for (const { eventId, ...entry } of rows) {
+    const list = lists.get(eventId);
+    if (list) list.push(entry);
+    else lists.set(eventId, [entry]);
+  }
+  return lists;
 }
 
 /** Where one member stands on an event's waiting list. */
@@ -152,6 +169,36 @@ export function standingOf(list: WaitlistEntry[], memberId: string): Standing {
   const entry = list[i]!;
   if (entry.holdUntil) return { kind: "held", holdUntil: entry.holdUntil };
   return { kind: "waiting", place: i + 1, askFirst: entry.askFirst };
+}
+
+/**
+ * Where a member waits for a spot while the list still moves: their place in
+ * line, or until when a spot is held for them. Not a sign-up: only one of
+ * those counts for credit, reminders and carpools.
+ */
+export type Waiting =
+  { kind: "waiting"; place: number } | { kind: "held"; until: Date };
+
+/** The member's place, or null once it's gone: they left, or the list closed. */
+export function waitingOn(
+  event: Pick<EventDetail, "signUpsLockAt" | "starts" | "closedAt"> & {
+    cancelled: boolean;
+  },
+  list: WaitlistEntry[],
+  memberId: string,
+  at: Date,
+): Waiting | null {
+  if (event.cancelled || event.closedAt || at >= waitlistClosesAt(event)) {
+    return null;
+  }
+  const standing = standingOf(list, memberId);
+  if (standing.kind === "waiting") {
+    return { kind: "waiting", place: standing.place };
+  }
+  // A hold that ran out is over, whether or not its job has run.
+  return standing.kind === "held" && standing.holdUntil > at
+    ? { kind: "held", until: standing.holdUntil }
+    : null;
 }
 
 /** Locks the event's row, so changes to its spots happen one at a time. */
