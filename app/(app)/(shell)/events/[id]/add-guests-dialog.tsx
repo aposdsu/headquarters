@@ -2,7 +2,7 @@
 
 import { CircleAlert, Mail, X } from "lucide-react";
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
@@ -36,6 +36,36 @@ const FULL = "The event is full. Raise the attendance limit to add guests.";
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
+type Listed = { side: Side; text: string; chosen: Chosen[] };
+
+/**
+ * Lets the list come back after signing in again. It's inside the dialog
+ * because the dialog's content isn't on the page yet when the dialog itself
+ * first renders. Each guest keeps their id, so adding them again can't add one
+ * twice.
+ */
+function KeptGuests({
+  listed,
+  onRestore,
+  children,
+}: {
+  listed: Listed;
+  onRestore: (listed: Listed) => void;
+  children: ReactNode;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  useKeptControl(root, {
+    label: "Guests",
+    get: () => listed,
+    set: (kept) => onRestore(kept as Listed),
+  });
+  return (
+    <div ref={root} className="flex flex-col gap-4">
+      {children}
+    </div>
+  );
+}
+
 export function AddGuestsDialog({
   open,
   onOpenChange,
@@ -57,20 +87,6 @@ export function AddGuestsDialog({
   const [chosen, setChosen] = useState<Chosen[]>([]);
   const [adding, setAdding] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-
-  const root = useRef<HTMLDivElement>(null);
-  // Each guest keeps their id, so adding them again after signing in can't
-  // add one twice.
-  useKeptControl(root, {
-    label: "Guests",
-    get: () => ({ side, text, chosen }),
-    set: (kept) => {
-      const was = kept as { side: Side; text: string; chosen: Chosen[] };
-      setSide(was.side);
-      setText(was.text);
-      setChosen(was.chosen);
-    },
-  });
 
   const full = spotsLeft !== null && spotsLeft <= 0;
   const over = spotsLeft !== null && chosen.length > spotsLeft;
@@ -184,7 +200,14 @@ export function AddGuestsDialog({
           </>
         }
       >
-        <div ref={root} className="flex flex-col gap-4">
+        <KeptGuests
+          listed={{ side, text, chosen }}
+          onRestore={(kept) => {
+            setSide(kept.side);
+            setText(kept.text);
+            setChosen(kept.chosen);
+          }}
+        >
           {full && (
             <Flash
               variant="attention"
@@ -320,7 +343,7 @@ export function AddGuestsDialog({
                 {plural(spotsLeft, "spot", "spots")} left.
               </p>
             ))}
-        </div>
+        </KeptGuests>
       </DialogContent>
     </Dialog>
   );
