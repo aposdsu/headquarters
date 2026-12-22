@@ -4,20 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { AuthScreen } from "@/components/auth-screen";
 import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { Button } from "@/components/ui/button";
+import { distanceWords } from "@/lib/distance";
 import { isSignedOut } from "@/lib/signed-out";
-import { within15s } from "@/lib/utils";
+import { failedOnServer, within15s } from "@/lib/utils";
 import { checkInHere } from "./actions";
 import { ScanResult, type Result } from "./results";
 
 // After a fresh scan: asks for the member's location once, then checks them
 // in, or says why not.
-
-/** "350 m", or "2.4 km" from a kilometre up. */
-function distanceWords(meters: number): string {
-  return meters < 1000
-    ? `${Math.round(meters)} m`
-    : `${(meters / 1000).toFixed(1)} km`;
-}
 
 export function ScanForm({
   eventId,
@@ -49,8 +43,12 @@ export function ScanForm({
 
   const photoHref = photo ? `/check-in/${eventId}/photo` : null;
 
+  // Where they were, so trying again needs neither the location nor a scan.
+  const sent = useRef<GeolocationCoordinates>(undefined);
   const checkIn = async (coords?: GeolocationCoordinates) => {
+    sent.current = coords;
     let answer: Awaited<ReturnType<typeof checkInHere>> | null = null;
+    let failure: "no-answer" | "refused" = "refused";
     try {
       answer = await within15s(
         checkInHere({
@@ -60,15 +58,13 @@ export function ScanForm({
           longitude: coords?.longitude,
         }),
       );
-    } catch {
-      answer = null;
+    } catch (error) {
+      if (!failedOnServer(error)) failure = "no-answer";
     }
     setBusy(false);
     if (isSignedOut(answer)) return;
     if (!answer?.ok) {
-      // Placeholder copy, not yet worded by the designer: a failed
-      // request reads as an old code, since scanning again fixes both.
-      setResult({ kind: "expired" });
+      setResult({ kind: failure });
       return;
     }
     const { outcome, at, distanceMeters } = answer.data;
@@ -121,7 +117,18 @@ export function ScanForm({
     void checkIn();
   });
 
-  if (result) return <ScanResult result={result} eventId={eventId} />;
+  const onRetry = () => {
+    if (busy) return;
+    setBusy(true);
+    // HQ says so if the scan has expired by now, or if the first try worked.
+    void checkIn(sent.current);
+  };
+
+  if (result) {
+    return (
+      <ScanResult result={result} eventId={eventId} retry={{ busy, onRetry }} />
+    );
+  }
   // The code on screen is only good briefly, so it takes a fresh scan.
   const needsJavaScript = (
     <NeedsJavaScriptNote>

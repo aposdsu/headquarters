@@ -30,6 +30,14 @@ export function within15s<T>(
     });
 }
 
+/**
+ * Whether an action's error was thrown on the server: Next.js puts a digest on
+ * those only, so a lost connection or a timeout isn't mistaken for one.
+ */
+export function failedOnServer(error: unknown): boolean {
+  return error instanceof Error && "digest" in error;
+}
+
 /** Whether an action succeeded within 15 seconds; a timeout or a dropped request is a failure. */
 export function saved(
   action: Promise<{ ok: boolean }>,
