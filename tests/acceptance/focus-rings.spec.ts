@@ -283,6 +283,46 @@ const stopAt = (page: Page) =>
     return { name, repeated, atBody, walked };
   });
 
+/** The first and last controls a walk came to. */
+type Ends = { firstStop: Element; finalStop: Element };
+
+/**
+ * A walk ends when it's back at a control it has seen, which focus dropped and
+ * begun again from the first one would also do, leaving the rest unseen. So one
+ * press the other way from the first control must reach the last one seen.
+ */
+async function expectLastBeforeFirst(
+  page: Page,
+  key: "Tab" | "Shift+Tab",
+  names: string[],
+) {
+  await page.evaluate(() =>
+    ((window as unknown as Ends).firstStop as HTMLElement).focus(),
+  );
+  const back = key === "Tab" ? "Shift+Tab" : "Tab";
+  // The page itself may come between the two.
+  for (let press = 0; press < 3; press++) {
+    await page.keyboard.press(back);
+    if (await page.evaluate(() => document.activeElement !== document.body))
+      break;
+  }
+  const reached = await page.evaluate(() => {
+    const { finalStop } = window as unknown as Ends;
+    const at = document.activeElement;
+    // Coming backwards into radios with none chosen lands on another of them.
+    const sameRadios =
+      at instanceof HTMLInputElement &&
+      finalStop instanceof HTMLInputElement &&
+      at.type === "radio" &&
+      at.name === finalStop.name;
+    return at === finalStop || sameRadios;
+  });
+  expect(
+    reached,
+    `${key} on ${page.url()} ended after "${names.at(-1)}", which isn't the control before "${names[0]}"`,
+  ).toBe(true);
+}
+
 /**
  * Presses the key until the focus has been round the page, calling back at each
  * stop. Returns what each one is called, none for a page with no controls.
@@ -327,7 +367,15 @@ async function walk(
       continue;
     }
     stuck = 0;
-    if (stop.walked) return names;
+    if (stop.walked) {
+      await expectLastBeforeFirst(page, key, names);
+      return names;
+    }
+    await page.evaluate((first) => {
+      const w = window as unknown as Ends;
+      if (first) w.firstStop = document.activeElement!;
+      w.finalStop = document.activeElement!;
+    }, !names.length);
     names.push(stop.name);
     await atStop(stop.name);
   }
@@ -847,4 +895,52 @@ test("Confirm a file tile with a picture and a folder tile in Large icons show a
     .toBe(true);
 
   await check(`Pictured ${mark}`);
+});
+
+test("Confirm on a phone each card of the blog feed stops with its whole ring clear of both bars, going down and coming back, and coming back to the page doesn't move it", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only a phone has a bar at both ends.");
+  test.setTimeout(180_000);
+  const publisher = await makePublisher();
+  const mark = tag();
+  const titles = Array.from({ length: 8 }, (_, i) => `Card ${i} ${mark}`);
+  for (const title of titles) await seedPost(publisher, title, "published");
+  await signIn(context, publisher.email);
+  const problems: string[] = [];
+
+  for (const key of ["Tab", "Shift+Tab"] as const) {
+    // Only these posts: a longer feed would load more as its end came near.
+    await page.goto(`/blog?q=${mark}`);
+    await expect(MAIN(page).getByRole("article")).toHaveCount(titles.length);
+    await page.waitForLoadState("networkidle");
+    const names = await walk(page, key, (name) =>
+      noteUnderBars(page, key, name, problems),
+    );
+    for (const title of titles) expect(names).toContain(title);
+  }
+  expect(problems).toEqual([]);
+  await shot(page, testInfo, "post-card-keyboard");
+
+  // Tab to a card, scroll away, then what the browser sends when the member
+  // comes back to the tab: the window's blur and the link's focus again.
+  await page.goto(`/blog?q=${mark}`);
+  await expect(MAIN(page).getByRole("article")).toHaveCount(titles.length);
+  const card = MAIN(page).getByRole("link", { name: titles[0]!, exact: true });
+  await reachByKeyboard(page, card);
+  await settle(page);
+  const scrolled = () => page.evaluate(() => window.scrollY);
+  const before = await scrolled();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await settle(page);
+  const away = await scrolled();
+  expect(away, "the page was scrolled away from the card").not.toBe(before);
+  await card.evaluate((link) => {
+    window.dispatchEvent(new FocusEvent("blur"));
+    link.dispatchEvent(new FocusEvent("focus"));
+    link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  });
+  await settle(page);
+  expect(await scrolled()).toBe(away);
 });

@@ -162,8 +162,7 @@ export const ringsShowing = (page: Page) =>
  * seen, so this reads the pixels of a picture of the window along each side.
  */
 export async function ringsCovered(page: Page, rings: Ring[]) {
-  // One pixel to a CSS pixel keeps it quick, and the middle of a 2px ring still
-  // fills the whole of the pixel read there.
+  // One pixel to a CSS pixel keeps it quick.
   const picture = await page.screenshot({
     animations: "disabled",
     caret: "hide",
@@ -212,15 +211,18 @@ export async function ringsCovered(page: Page, rings: Ring[]) {
             // What's outside the window isn't in the picture to be judged.
             if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
             seen++;
-            const pixel = context.getImageData(
-              Math.floor(x * scale),
-              Math.floor(y * scale),
-              1,
-              1,
-            ).data;
-            if (ring.some((value, i) => Math.abs(pixel[i]! - value) > 32)) {
-              hidden++;
-            }
+            // The ring is two pixels thick. On a denser screen an edge of it
+            // blends into one of them, so either showing its colour will do.
+            const found = [-0.5, 0.5].some((off) => {
+              const pixel = context.getImageData(
+                Math.floor((across ? x : x + off) * scale),
+                Math.floor((across ? y + off : y) * scale),
+                1,
+                1,
+              ).data;
+              return ring.every((v, i) => Math.abs(pixel[i]! - v) <= 32);
+            });
+            if (!found) hidden++;
           }
           // One odd pixel is a smoothed edge; two, or all of them, is cover.
           return hidden > 1 || (hidden > 0 && hidden === seen)
