@@ -51,14 +51,15 @@ import {
 } from "./task-forms-helpers";
 
 // Deleting a member's account, screens: the "..." menu entry, the "What
-// changes" confirmation with its typed-name guard, leaving the Removed tab, a
-// deleted account's profile, the name staying on credit and past sign-up lists
-// but reading "Former member" elsewhere, and the refusal for the chapter's only
-// admin. The action's rules (what is deleted, who may, the
-// audit entry) are in delete-account.test.ts; the switched-off server is in
-// delete-account.switches-off.spec.ts. The last tests here cover what becomes of
-// things the member left in other features: form answers, saved reports and
-// calendars only they could see.
+// changes" confirmation with its typed-name guard, the Removed tab (which
+// lists only people who can be restored), a deleted account's profile, and the
+// refusal for the chapter's only admin. The name stays on the chapter's own
+// records (credit, past sign-up lists, past events' organiser and chairs) and
+// reads "Former member" elsewhere; events still to come drop the person. The
+// last tests cover what the member left in other features: form answers, saved
+// reports and calendars only they could see. The action's rules (what is
+// deleted, who may, the audit entry) are in delete-account.test.ts; the
+// switched-off server is in delete-account.switches-off.spec.ts.
 //
 // SHARED STATE: every test makes its own officer and member. The one that opens
 // the seeded admin's menu holds the same database lock as the other last-admin
@@ -66,7 +67,7 @@ import {
 //
 // Assumed markup: the "..." button on /members/<id> is named "More for <name>"
 // (or "More actions"); its menu item is "Delete account…"; the Removed tab is
-// on /members/manage.
+// at /members/removed.
 
 needsDatabase();
 
