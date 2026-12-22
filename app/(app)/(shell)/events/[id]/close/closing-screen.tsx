@@ -102,6 +102,15 @@ const DECISION_WORDS = {
   excused: "Excused",
 } satisfies Record<Decision, string>;
 
+/** Someone and the part of them that changes. */
+type Change = {
+  row: Row;
+  decision?: Decision;
+  /** Only the credits that change. */
+  amounts?: Record<string, number>;
+  drove?: boolean;
+};
+
 /** Checked in with no decision yet: who "Approve everyone" is for. */
 const canApproveTogether = (row: Row) => row.checkedIn && !row.decision;
 
@@ -137,30 +146,39 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
   const count = (d: Decision) => rows.filter((r) => r.decision === d).length;
 
   /**
-   * Saves people's decisions, showing them at once and going back to what was
-   * last saved if it fails. With `keepNewer`, for a change that isn't a new
-   * decision, one someone else has made since the page showed these stays, and
-   * shows here. Returns whether it saved, and for whom another decision stood.
+   * Saves changes to people, showing them at once and going back to what was
+   * last saved if it fails. Only the part that changed is sent, so another
+   * officer's change to a different part stays. With `keepNewer`, for a change
+   * that isn't a new decision, one someone else has made since the page showed
+   * these stays too, and shows here. Returns whether it saved, and for whom
+   * another decision stood.
    */
-  async function save(changed: Row[], keepNewer = false) {
-    // A tick or a credit change before any decision approves them, on the
-    // page as on the server.
-    const saved = changed.map((r) => ({
-      ...r,
-      decision: r.decision ?? ("approved" as const),
+  async function save(changes: Change[], keepNewer = false) {
+    const sent = changes.map(({ row, decision, amounts, drove }) => ({
+      ...row,
+      // A tick or a credit change before any decision approves them, on the
+      // page as on the server.
+      decision: decision ?? row.decision ?? ("approved" as const),
+      amounts: amounts ? { ...row.amounts, ...amounts } : row.amounts,
+      drove: drove ?? row.drove,
     }));
-    setRows((all) => book.show(all, saved));
+    setRows((all) => book.show(all, sent));
     let result: Awaited<ReturnType<typeof decide>> | null = null;
     try {
       result = await within15s(
         decide({
           eventId: data.eventId,
-          decisions: saved.map((r, i) => ({
-            ...(keepNewer && { seen: changed[i]!.decision }),
-            memberId: r.memberId,
-            decision: r.decision,
-            amounts: r.amounts,
-            drove: r.drove,
+          decisions: changes.map(({ row, ...part }) => ({
+            memberId: row.memberId,
+            ...part,
+            ...(part.amounts && {
+              requirements: Object.fromEntries(
+                attending
+                  .filter((c) => part.amounts?.[c.key] !== undefined)
+                  .map((c) => [c.key, c.requirementId]),
+              ),
+            }),
+            ...(keepNewer && { seen: row.decision }),
           })),
         }),
       );
@@ -168,27 +186,21 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
       // A dropped or slow request: trying again is safe.
     }
     if (result?.ok) {
+      const now = new Map(
+        result.data.decisions.map(({ memberId, ...d }) => [memberId, d]),
+      );
+      const none = { decision: null, amounts: null };
+      const confirmed = data.rows.map((r) => ({
+        ...r,
+        ...(now.get(r.memberId) ?? { ...none, drove: r.offeredToDrive }),
+      }));
+      setRows(book.settle(sent, confirmed));
       const kept = new Map(
         result.data.kept.map((k) => [k.memberId, k.standing]),
       );
-      setRows(
-        book.settle(
-          saved,
-          saved.map((r) => {
-            const standing = kept.get(r.memberId);
-            if (standing === undefined) return r;
-            if (!standing) {
-              const drove = r.offeredToDrive;
-              return { ...r, decision: null, amounts: null, drove };
-            }
-            const { decision, amounts, drove } = standing;
-            return { ...r, decision, amounts, drove };
-          }),
-        ),
-      );
       return { ok: true as const, kept };
     }
-    setRows(book.settle(saved));
+    setRows(book.settle(sent));
     // Placeholder copy, not yet worded by the designer.
     failed(result, "Couldn't save that. Check your connection and try again.");
     return { ok: false as const };
@@ -217,7 +229,11 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
   const approveEveryone = () => {
     // The button goes as it's pressed, so the focus moves to the list.
     document.getElementById(ATTENDANCE_TITLE)?.focus({ preventScroll: true });
-    void save(rows.filter(canApproveTogether), true);
+    const approving = rows.filter(canApproveTogether);
+    void save(
+      approving.map((row) => ({ row, decision: "approved" })),
+      true,
+    );
   };
 
   const closeButton = (bar: boolean) => (
@@ -372,8 +388,8 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
           attending={attending}
           driving={driving}
           data={data}
-          onDecide={(row, decision) => void save([{ ...row, decision }])}
-          onDrove={(row, drove) => void save([{ ...row, drove }], true)}
+          onDecide={(row, decision) => void save([{ row, decision }])}
+          onDrove={(row, drove) => void save([{ row, drove }], true)}
           onChangeCredit={setChanging}
           onApproveEveryone={approveEveryone}
         />
@@ -406,7 +422,14 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
           requirements={data.requirements}
           onClose={() => setChanging(null)}
           onSave={async (amounts) => {
-            const outcome = await save([{ ...changing, amounts }], true);
+            const shown = amountsByKey(changing, attending);
+            const changed = Object.entries(amounts).filter(
+              ([key, amount]) => amount !== shown[key],
+            );
+            const outcome = await save(
+              [{ row: changing, amounts: Object.fromEntries(changed) }],
+              true,
+            );
             if (!outcome.ok) return;
             setChanging(null);
             if (!outcome.kept.size) {
@@ -550,6 +573,12 @@ function Affected({ lines }: { lines: string[] }) {
     </ul>
   );
 }
+
+/** A person's attending amounts by credit, as the page shows them. */
+const amountsByKey = (row: Row, attending: ClosingCredit[]) =>
+  Object.fromEntries(
+    attending.map((c) => [c.key, row.amounts?.[c.key] ?? c.amount]),
+  );
 
 /** A person's attending amounts: the closer's own where they changed them. */
 function amountsFor(row: Row, attending: ClosingCredit[]): CreditFor[] {

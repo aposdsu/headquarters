@@ -6,10 +6,13 @@ import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   auditLog,
   eventAttendanceDecisions,
+  eventCars,
+  eventCredits,
   events,
   eventSignUps,
   featureSwitches,
   members,
+  requirements,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { createTestDb } from "../support/db.ts";
@@ -61,10 +64,35 @@ async function world() {
   await t.db
     .insert(eventSignUps)
     .values([ana, ben].map((m) => ({ eventId: event.id, memberId: m.id })));
+  // An hour of each requirement for attending.
+  const required = await t.db
+    .insert(requirements)
+    .values(
+      ["Service", "Fellowship"].map((name) => ({
+        name,
+        color: "blue" as const,
+        kind: "hours" as const,
+      })),
+    )
+    .returning();
+  await t.db.insert(eventCredits).values(
+    required.map((r, position) => ({
+      eventId: event.id,
+      kind: "attending" as const,
+      position,
+      requirementId: r.id,
+      amount: 60,
+    })),
+  );
+  const row = async (m: { id: string }) =>
+    (await t.db.select().from(eventAttendanceDecisions)).find(
+      (d) => d.memberId === m.id,
+    );
   const save = async (
     decisions: {
       memberId: string;
-      decision: Decision;
+      decision?: Decision;
+      amounts?: Record<string, number>;
       drove?: boolean;
       seen?: Decision | null;
     }[],
@@ -74,7 +102,7 @@ async function world() {
       { memberId: organiser.id },
       {
         eventId: event.id,
-        decisions: decisions.map((d) => ({ drove: false, ...d })),
+        decisions,
       },
     );
     if (!result.ok) throw new Error(JSON.stringify(result));
@@ -90,7 +118,7 @@ async function world() {
       ).map((d) => [d.memberId, d.decision]),
     );
   const audited = async () => (await t.db.select().from(auditLog)).length;
-  return { ana, ben, save, saved, audited };
+  return { event, ana, ben, save, saved, audited, row };
 }
 
 it.each(["rejected", "excused"] as const)(
@@ -174,4 +202,77 @@ it("still lets an officer choose a new decision over any other", async () => {
   const data = await w.save([{ memberId: w.ana.id, decision: "approved" }]);
   expect(await w.saved()).toEqual({ [w.ana.id]: "approved" });
   expect(data.kept).toEqual([]);
+});
+
+it("changes only the part that was sent, so two officers' changes both stay", async () => {
+  const w = await world();
+  const seen = "approved" as const;
+  const only = (part: object) => w.save([{ memberId: w.ana.id, ...part }]);
+  await only({ decision: "approved", drove: true });
+  await only({ amounts: { "attending:0": 30 }, seen });
+  await only({ drove: false, seen });
+  const { decisions } = await only({ amounts: { "attending:1": 15 }, seen });
+  const both = {
+    decision: "approved",
+    amounts: { "attending:0": 30, "attending:1": 15 },
+    drove: false,
+  };
+  expect(await w.row(w.ana)).toMatchObject(both);
+  // The answer says where everyone stands now, not only what was sent.
+  expect(decisions).toEqual([{ memberId: w.ana.id, ...both }]);
+
+  // The same part twice: the later one stands.
+  await only({ amounts: { "attending:0": 45 }, seen });
+  expect((await w.row(w.ana))?.amounts).toMatchObject({ "attending:0": 45 });
+  // A new decision keeps the credit and the drive.
+  await only({ decision: "excused" });
+  expect(await w.row(w.ana)).toMatchObject({
+    decision: "excused",
+    amounts: { "attending:0": 45, "attending:1": 15 },
+    drove: false,
+  });
+});
+
+it("says who made the decision, not who last changed something else about it", async () => {
+  const w = await world();
+  await w.save([{ memberId: w.ana.id, decision: "approved" }]);
+  await t.db
+    .update(eventAttendanceDecisions)
+    .set({ decidedByMemberId: w.ben.id });
+  await w.save([{ memberId: w.ana.id, drove: true, seen: "approved" }]);
+  expect((await w.row(w.ana))?.decidedByMemberId).toBe(w.ben.id);
+});
+
+it("starts someone undecided from approved, and from whether they offered to drive", async () => {
+  const w = await world();
+  await t.db
+    .insert(eventCars)
+    .values({ eventId: w.event.id, driverId: w.ana.id, seats: 3 });
+  await w.save([
+    { memberId: w.ana.id, amounts: { "attending:0": 30 }, seen: null },
+    { memberId: w.ben.id, decision: "approved", seen: null },
+  ]);
+  expect(await w.row(w.ana)).toMatchObject({
+    decision: "approved",
+    drove: true,
+  });
+  expect(await w.row(w.ben)).toMatchObject({ drove: false });
+});
+
+it("forgets an amount for a credit the event no longer gives", async () => {
+  const w = await world();
+  await w.save([
+    {
+      memberId: w.ana.id,
+      decision: "approved",
+      amounts: { "attending:0": 30, "attending:1": 15 },
+    },
+  ]);
+  await t.db.delete(eventCredits).where(eq(eventCredits.position, 1));
+  await w.save([{ memberId: w.ana.id, decision: "rejected" }]);
+  expect(await w.row(w.ana)).toMatchObject({
+    decision: "rejected",
+    amounts: { "attending:0": 30 },
+  });
+  expect((await w.row(w.ana))?.amounts).not.toHaveProperty("attending:1");
 });

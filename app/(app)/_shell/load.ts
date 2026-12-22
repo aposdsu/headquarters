@@ -75,6 +75,8 @@ export type Shell = {
   googleWarning: GoogleWarning | null;
   /** Announcement banners live for this member now, latest first. */
   banners: BannerView[];
+  /** Whether Money has its dues tabs for the member, for its loading screen's shape. */
+  seesDues?: boolean;
   /** Announcement pop-ups this member hasn't seen whose window includes now, latest first. */
   popups: PopupView[];
 };
@@ -124,6 +126,7 @@ export async function loadShell(): Promise<Shell | null> {
     chapterColor: color,
     onChapterColor: onChapterColor(color),
     logoUrl: await chapterLogoUrl(settings.logoFileKey),
+    seesDues: on.has("dues") && can(access, "manage-dues-and-fees"),
     menu: buildMenu(
       {
         isAdmin: access.isAdmin,

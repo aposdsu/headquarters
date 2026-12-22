@@ -36,8 +36,11 @@ import { loadAccess, type Access } from "./permissions/check.ts";
 import { memberProgress } from "./progress.ts";
 import { currentTerm } from "./requirements.ts";
 import {
+  askFirstHint,
+  getWaitlistSettings,
   loadWaitlists,
   waitingOn,
+  waitlistClosesAt,
   type Waiting,
   type WaitlistEntry,
 } from "./waitlist.ts";
@@ -86,7 +89,9 @@ export type ChapterEntry = {
   spotsTaken: number;
   attendanceLimit: number | null;
   /** What the member can do from the popover, as on the event page. */
-  action: "sign-up" | "cancel" | "accept" | "leave" | null;
+  action: "sign-up" | "cancel" | "join" | "accept" | "leave" | null;
+  /** How many are on its waiting list; 0 while the list is switched off. */
+  waitingCount: number;
   window: "open" | "not-open" | "locked";
 };
 
@@ -133,6 +138,8 @@ export type CalendarView = {
    * when none does or while `lists.fits` is null.
    */
   fitsFirst: { requirementId: string; name: string } | null;
+  /** What "Ask me first" means, while members joining a waiting list may choose it. */
+  askFirstHint: string | null;
   calendars: {
     id: string;
     name: string;
@@ -302,6 +309,9 @@ export function firstClash(
     )
     .sort((a, b) => a.start.getTime() - b.start.getTime())[0];
 }
+
+const closesAt = (e: EventRow) =>
+  waitlistClosesAt({ signUpsLockAt: e.signUpsLockAt, starts: e.startsAt });
 
 const span = (e: EventRow) => ({
   id: e.id,
@@ -684,6 +694,7 @@ export async function loadCalendarView(
   const attendance = await attendanceAt(db, memberId, inPeriod, mine.signedUp);
 
   const reading = await isOn(db, "calendar-reading", access);
+  const waitlistOn = await isOn(db, "waiting-list", access);
   let own: OwnEvents = reading
     ? await loadOwnEvents(db, memberId, { from, to }, deps)
     : { status: "not-connected" };
@@ -770,9 +781,14 @@ export async function loadCalendarView(
           ? null
           : signedUp
             ? "cancel"
-            : !isFull(e) && mayJoinEvent(access, audienceOf(e))
-              ? "sign-up"
-              : null,
+            : !mayJoinEvent(access, audienceOf(e))
+              ? null
+              : !isFull(e)
+                ? "sign-up"
+                : waitlistOn && at < closesAt(e)
+                  ? "join"
+                  : null,
+      waitingCount: waitlistOn ? e.waitlist.length : 0,
       window,
     };
   };
@@ -813,6 +829,9 @@ export async function loadCalendarView(
       fits: fits ? fits.map(toEntry) : null,
     },
     fitsFirst,
+    askFirstHint: waitlistOn
+      ? askFirstHint(await getWaitlistSettings(db))
+      : null,
     calendars: calendarList
       .filter((c) => !c.subscribedGoogleId || theirCalendars.has(c.id))
       .map((c) => ({

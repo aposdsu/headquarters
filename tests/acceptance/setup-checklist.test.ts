@@ -9,19 +9,28 @@
 //
 //   server/setup.ts
 //     setupProgress(db) -> {
-//       steps: { key, done, optional, locked, summary }[],
+//       steps: { key, done, optional, locked, summary, unmarked?, note? }[],
 //       finished: null | { at: Date, by: string | null },
+//       startsLater: null | { name, startsOn },
 //     }
 //     Step keys in order: "chapter", "terms", "account-types", "groups",
 //     "leaders", "roles", "invitations"; the last two are optional. `summary`
 //     is what was set up, read here only for done steps. `by` is the name of
 //     the member who finished.
-//     Done when: chapter, a chapter name is saved; terms, there is a term for
-//     today; account-types, one exists that isn't deleted; groups, one
+//     Done when: chapter, a chapter name is saved; terms, a term is marked
+//     current (one that only includes today doesn't count: the step then has
+//     `unmarked`, { id, name } of the term today is in, else the next to start,
+//     else the last); account-types, one exists that isn't deleted; groups, one
 //     position exists that isn't deleted; leaders (locked until groups is
 //     done), a live group is the executive board and a live position is chosen
 //     as Treasurer; roles, someone added or changed a role or grant (the audit
 //     log); invitations, there is one.
+//     While no term includes today and one is still to start, officers'
+//     permissions haven't started: `startsLater` is the next to start,
+//     whichever term is marked current. The terms step, still done, then has a
+//     `note` saying when: it calls that term "this term" when it's the marked
+//     one, and by its name when the marked one is over. Once a term includes
+//     today, `startsLater` is null and there's no `note`.
 //
 //   server/actions/setup.ts, called as action(db, { memberId }, input), both
 //   needing "change-permissions" and behind the "chapter-setup" switch (off:
@@ -34,7 +43,11 @@
 //     choosePositions { positionId (the Treasurer's), presidentPositionId:
 //                   id or null }: the two positions only, for Settings.
 //     finishSetup   {}: "invalid-input" until the five required steps are
-//                   done. Calling it again changes nothing.
+//                   done. It gives the starting roles for the term officers
+//                   will be in: the one that includes today, else the next to
+//                   start, whichever term is marked current. With every term
+//                   over it's "invalid-input" under fieldErrors[""]. Calling it
+//                   again changes nothing.
 //
 // Two settings rows other tests and the seed rely on:
 //   chapter_settings "treasurerPositionId": the chosen position's id.
@@ -115,6 +128,8 @@ type Step = {
   optional: boolean;
   locked: boolean;
   summary: string | null;
+  unmarked?: { id: string; name: string };
+  note?: string;
 };
 
 /** A new chapter: an empty, migrated database, its switches on and one admin. */
@@ -163,6 +178,7 @@ async function world() {
     setup.setupProgress(db) as Promise<{
       steps: Step[];
       finished: null | { at: Date; by: string | null };
+      startsLater: null | { name: string; startsOn: string };
     }>;
   const step = async (key: string) =>
     (await progress()).steps.find((x) => x.key === key)!;
@@ -395,6 +411,82 @@ describe("the steps", () => {
     expect((await w.progress()).finished).toBeNull();
   });
 
+  it("Confirm the Terms step waits for a term to be marked current, even one that includes today, and says which term to mark", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const add = (name: string, startsOn: string, endsOn: string) =>
+      w.insert(w.s.terms, { name, startsOn, endsOn, isCurrent: false });
+    const offered = async (term: { id: string }, name: string) => {
+      expect(await w.step("terms")).toMatchObject({
+        done: false,
+        summary: null,
+        unmarked: { id: term.id, name },
+      });
+    };
+
+    // With nothing running or coming, the last one.
+    await add("Spring 2026", "2026-01-19", "2026-05-14");
+    const fall = await add("Fall 2026", "2026-08-24", "2026-12-18");
+    await offered(fall, "Fall 2026");
+    // Then the next to start, ahead of a later one.
+    await add("Spring 2028", "2028-01-18", "2028-05-12");
+    const summer = await add("Summer 2027", "2027-06-01", "2027-08-14");
+    await offered(summer, "Summer 2027");
+    // Then the one today is in.
+    const spring = await add("Spring 2027", "2027-01-19", "2027-05-14");
+    await offered(spring, "Spring 2027");
+
+    await w.db
+      .update(w.s.terms)
+      .set({ isCurrent: true })
+      .where(eq(w.s.terms.id, spring.id));
+    const marked = await w.step("terms");
+    expect(marked.done).toBe(true);
+    expect(marked.summary).toMatch(/Spring 2027.*current/);
+    expect(marked.unmarked).toBeUndefined();
+  });
+
+  it("Confirm a current term still ahead, with no term including today, ticks Terms off but says when officers can use their permissions", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const clock = await load("@root/server/clock.ts");
+    await w.insert(w.s.terms, {
+      name: "Spring 2027",
+      startsOn: "2027-01-19",
+      endsOn: "2027-05-14",
+      isCurrent: true,
+    });
+    const started = async () => {
+      expect((await w.step("terms")).done).toBe(true);
+      expect((await w.step("terms")).note).toBeUndefined();
+      expect((await w.progress()).startsLater).toBeNull();
+    };
+
+    clock.pinClock(new Date("2027-01-05T20:00:00Z"));
+    expect(await w.step("terms")).toMatchObject({
+      done: true,
+      note: "Officers can't use their permissions until Jan 19, when this term starts. If it has already started, change its first day.",
+    });
+    expect((await w.progress()).startsLater).toEqual({
+      name: "Spring 2027",
+      startsOn: "2027-01-19",
+    });
+
+    // Another term includes today, so officers have their permissions.
+    const fall = await w.insert(w.s.terms, {
+      name: "Fall 2026",
+      startsOn: "2026-08-24",
+      endsOn: "2027-01-10",
+      isCurrent: false,
+    });
+    await started();
+    await w.db.delete(w.s.terms).where(eq(w.s.terms.id, fall.id));
+
+    // The current term's own first day.
+    clock.pinClock(new Date("2027-01-19T20:00:00Z"));
+    await started();
+  });
+
   it("Confirm a step is no longer done when what it rested on is gone", async () => {
     const w = await world();
     const { eq } = await load("drizzle-orm");
@@ -421,10 +513,9 @@ describe("the steps", () => {
     expect((await w.step("groups")).done).toBe(false);
     await w.db.update(w.s.accountTypes).set({ deletedAt: NOW });
     expect((await w.step("account-types")).done).toBe(false);
-    // A term that's over and isn't marked current is no term for today.
-    await w.db
-      .update(w.s.terms)
-      .set({ startsOn: "2026-01-19", endsOn: "2026-05-14", isCurrent: false });
+    // A term that isn't marked current doesn't tick the step off, though
+    // today is in it.
+    await w.db.update(w.s.terms).set({ isCurrent: false });
     expect((await w.step("terms")).done).toBe(false);
   });
 });
@@ -541,11 +632,7 @@ describe("finishing", () => {
           .delete(w.s.chapterSettings)
           .where(eq(w.s.chapterSettings.name, "name"));
       } else if (key === "terms") {
-        await w.db.update(w.s.terms).set({
-          startsOn: "2026-01-19",
-          endsOn: "2026-05-14",
-          isCurrent: false,
-        });
+        await w.db.update(w.s.terms).set({ isCurrent: false });
       } else if (key === "account-types") {
         await w.db.update(w.s.accountTypes).set({ deletedAt: NOW });
       } else if (key === "groups") {
@@ -679,6 +766,62 @@ describe("finishing", () => {
       `Executive board: group ${board.id}`,
     );
     expect(await w.grantedTo(next.id)).toEqual([]);
+  });
+
+  it("Confirm with the marked term over and the next still to start, finishing gives the starting roles for the next term and none for the marked one", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const { term, board, money } = await w.ready();
+    await w.db
+      .update(w.s.terms)
+      .set({ isCurrent: false })
+      .where(eq(w.s.terms.id, term.id));
+    const over = await w.insert(w.s.terms, {
+      name: "Fall 2026",
+      startsOn: "2026-08-24",
+      endsOn: "2026-12-18",
+      isCurrent: true,
+    });
+    // Between the two: Spring 2027 starts on Jan 19.
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-01-05T20:00:00Z"),
+    );
+    expect((await w.progress()).startsLater).toEqual({
+      name: "Spring 2027",
+      startsOn: "2027-01-19",
+    });
+    expect(await w.step("terms")).toMatchObject({
+      done: true,
+      note: "Officers can't use their permissions until Jan 19, when Spring 2027 starts. If it has already started, change its first day.",
+    });
+
+    await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
+
+    expect(await w.grantedTo(term.id)).toEqual(
+      [
+        `Announcements: group ${board.id}`,
+        `Executive board: group ${board.id}`,
+        `Treasurer: position ${money.id}`,
+      ].sort(),
+    );
+    expect(await w.grantedTo(over.id)).toEqual([]);
+  });
+
+  it("Confirm with every term over, finishing is refused, nothing is given and setup stays unfinished", async () => {
+    const w = await world();
+    await w.ready();
+    // Spring 2027, still marked current, ended on May 14.
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-06-01T20:00:00Z"),
+    );
+    const before = await w.permissionsState();
+
+    const r = await w.actions.finishSetup(w.db, w.actor, {});
+
+    expect(r).toMatchObject({ ok: false, error: "invalid-input" });
+    expect(r.fieldErrors[""]?.length).toBeGreaterThan(0);
+    expect((await w.progress()).finished).toBeNull();
+    expect(await w.permissionsState()).toEqual(before);
   });
 
   it("Confirm a chapter that already has roles with those names keeps them as they are and gets its own numbered 2", async () => {

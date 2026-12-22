@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { within15s } from "@/lib/utils";
@@ -35,16 +36,20 @@ export function DeleteAccountTypeDialog({
   const [saving, setSaving] = useState(false);
   // What the action refused with, when the page was out of date.
   const [late, setLate] = useState<string | null>(null);
+  // Why deleting it can't go ahead for the chapter as a whole.
+  const [refused, setRefused] = useState<string | null>(null);
   const refusal = type ? (late ?? deleteRefusal(type, types)) : null;
 
   function close() {
     setLate(null);
+    setRefused(null);
     onClose();
   }
 
   async function remove() {
     if (!type) return;
     setSaving(true);
+    setRefused(null);
     try {
       const result = await within15s(removeAccountType({ id: type.id }));
       if (result.ok) {
@@ -52,6 +57,8 @@ export function DeleteAccountTypeDialog({
         toast.success("Account type deleted.");
         onDeleted();
         close();
+      } else if (refusalOf(result)) {
+        setRefused(refusalOf(result));
       } else if (result.error === "invalid-input") {
         setLate(result.fieldErrors.id?.[0] ?? "It can't be deleted now.");
       } else {
@@ -108,7 +115,9 @@ export function DeleteAccountTypeDialog({
               </Button>
             </>
           }
-        />
+        >
+          {refused && <RefusalFlash>{refused}</RefusalFlash>}
+        </DialogContent>
       )}
     </Dialog>
   );

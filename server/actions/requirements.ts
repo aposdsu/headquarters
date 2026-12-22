@@ -164,7 +164,7 @@ type Fields = {
   cap?: string | null;
 };
 
-/** The cap in the kind's unit, or an error for the cap field. */
+/** The cap typed, in the kind's unit, or an error for the cap field. */
 function readCap(i: Fields): number | null | { error: string } {
   if (i.kind === "percentage" || i.blockHandCredit || !i.cap) return null;
   if (i.kind === "hours") return parseDuration(i.cap) ?? { error: HOURS_ERROR };
@@ -342,7 +342,12 @@ export const updateRequirement = defineAction({
         ...(input.color ? { color: input.color } : {}),
         kind: input.kind,
         handCreditBlocked: input.blockHandCredit,
-        outsideCap: input.cap,
+        // The form hides the cap while hand entry is blocked. The saved one
+        // stays, since credit already added by hand still counts up to it. A
+        // new kind has another unit, so the old cap can't stay then.
+        ...(input.blockHandCredit && was.kind === input.kind
+          ? {}
+          : { outsideCap: input.cap }),
       })
       .where(eq(requirements.id, input.id))
       .returning({ id: requirements.id, name: requirements.name });
