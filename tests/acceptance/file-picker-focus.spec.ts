@@ -130,7 +130,7 @@ test.describe("on screens with the chapter's data", () => {
 
   const photo = (browser: Browser) => makePhoto(browser, 800, 600, "flyer.jpg");
 
-  test("Confirm the announcement image field keeps the focus on a button in sight when an image is refused, chosen or removed by keyboard, and one removed while uploading stays removed", async ({
+  test("Confirm the announcement image field keeps the focus on a button in sight when an image is refused, chosen or removed by keyboard, and holds Post while an image uploads, which stays removed if removed then", async ({
     browser,
     context,
     page,
@@ -203,10 +203,16 @@ test.describe("on screens with the chapter's data", () => {
     );
     await chooseByKeyboard(page, choose, file);
     const upload = await sent;
+    // Posting now would leave the image out, so the form can't be sent yet.
+    await expect(
+      page.getByRole("button", { name: "Uploading…", exact: true }),
+    ).toBeDisabled();
+    const post = page.getByRole("button", { name: "Post", exact: true });
     await remove.focus();
     await page.keyboard.press("Enter");
     await expect(choose).toBeVisible();
     await expect(focused).toBeVisible();
+    await expect(post).toBeEnabled();
 
     release();
     await (await upload.response())!.finished();
@@ -217,6 +223,7 @@ test.describe("on screens with the chapter's data", () => {
     await expect(remove).toHaveCount(0);
     await expect(choose).toBeVisible();
     await expect(focused).toBeVisible();
+    await expect(post).toBeEnabled();
   });
 
   test("Confirm replacing the file by keyboard on Update members leaves the focus on a button in sight in the field once the new file is listed", async ({
