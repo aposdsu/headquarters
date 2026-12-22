@@ -3,9 +3,22 @@ import { getDb } from "../../server/db/index.ts";
 import { calendars } from "../../server/db/schema.ts";
 import { test, expect, checkAccessibility } from "../support/test";
 import { makeAudienceEvent } from "./events-helpers";
-import { tag } from "./roster-helpers";
+import { makeMember, tag } from "./roster-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
-import { choice, EMAIL_DOMAIN, recordResponses } from "./search-helpers";
+import {
+  choice,
+  EMAIL_DOMAIN,
+  openSearch,
+  recordResponses,
+  result,
+} from "./search-helpers";
+import {
+  holdNavigation,
+  ready,
+  typeAndBack,
+  typeAndClick,
+  typeThen,
+} from "./typed-link-helpers";
 
 // The Search page (/search?q=...&types=...). Chips carry their counts ("Members 1").
 
@@ -167,4 +180,146 @@ test("Confirm choosing a calendar shows a chip named by its visible text followe
   await expect(chip).toHaveCount(0);
   await expect(page).not.toHaveURL(/calendar=/);
   await expect(plain).toBeVisible();
+});
+
+test.describe("following a link right after typing on the Search page", () => {
+  // A service worker's requests can't be held back by the test.
+  test.use({ serviceWorkers: "block" });
+
+  type Page = import("@playwright/test").Page;
+
+  /** The Search page showing one member of the test's own. */
+  async function onResults(context: Parameters<typeof signIn>[0], page: Page) {
+    const t = tag();
+    const member = await makeMember({ lastName: `Followed${t}` });
+    await signIn(context, SEEDED.plain);
+    await page.goto(`/search?q=Followed${t}&types=${ALL}`);
+    const found = page
+      .getByRole("main")
+      .getByRole("link", { name: new RegExp(`Followed${t}`) });
+    await expect(found).toBeVisible();
+    return { t, found, profile: `/members/${member.id}` };
+  }
+
+  /** The menu's Members on a desktop; a phone's is in a drawer, so its bell. */
+  const menuLink = (page: Page) =>
+    isPhone(page)
+      ? {
+          href: "/notifications",
+          link: page
+            .getByRole("link", { name: /^Notifications/ })
+            .filter({ visible: true })
+            .first(),
+        }
+      : {
+          href: "/members",
+          link: page
+            .getByRole("link", { name: "Members", exact: true })
+            .filter({ visible: true })
+            .first(),
+        };
+
+  for (const how of ["clicked", "opened with Enter"] as const)
+    for (const what of ["a menu link", "a result"] as const)
+      test(`Confirm ${what} on the Search page opens when it's ${how} right after typing`, async ({
+        context,
+        page,
+      }, testInfo) => {
+        test.skip(
+          isPhone(page) && (what === "a result" || how !== "clicked"),
+          "Only the menu's links differ on a phone, which has no Enter key.",
+        );
+        const { t, found, profile } = await onResults(context, page);
+        const { href, link } =
+          what === "a result" ? { href: profile, link: found } : menuLink(page);
+        await ready(page, queryField(page));
+        const hold = await holdNavigation(page, (url) => url.pathname === href);
+
+        if (how === "clicked") {
+          await typeAndClick(queryField(page), `zz ${t}`, link);
+        } else {
+          await link.focus();
+          await typeThen(page, queryField(page), `zz ${t}`, () =>
+            page.keyboard.press("Enter"),
+          );
+        }
+
+        await hold.passed();
+        await expect(page).toHaveURL((url) => url.pathname === href);
+        await shot(page, testInfo, "followed-after-typing");
+      });
+
+  test("Confirm turning a type off right after typing on the Search page turns it off and keeps what was typed", async ({
+    context,
+    page,
+  }) => {
+    test.skip(isPhone(page), "The type choices work the same at any width.");
+    const { t } = await onResults(context, page);
+    const pages = page
+      .getByRole("main")
+      .getByRole("button", { name: /^Pages \d+$/ });
+    await ready(page, queryField(page));
+    const hold = await holdNavigation(
+      page,
+      (url) => url.searchParams.get("types") === "members,groups,events",
+    );
+
+    await typeAndClick(queryField(page), `Followed ${t}`, pages);
+
+    await hold.passed();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get("q") === `Followed ${t}` &&
+        url.searchParams.get("types") === "members,groups,events",
+    );
+    await expect(queryField(page)).toHaveValue(`Followed ${t}`);
+  });
+
+  test("Confirm a Ctrl-click right after typing on the Search page opens the result elsewhere and the search still runs", async ({
+    context,
+    page,
+  }) => {
+    test.skip(isPhone(page), "Phones have no Ctrl-click.");
+    const { t, found, profile } = await onResults(context, page);
+    await ready(page, queryField(page));
+    const box = (await found.boundingBox())!;
+    const opened = context.waitForEvent("page");
+
+    await page.keyboard.down("ControlOrMeta");
+    await typeThen(page, queryField(page), `zz ${t}`, () =>
+      page.mouse.click(box.x + box.width / 2, box.y + box.height / 2),
+    );
+    await page.keyboard.up("ControlOrMeta");
+
+    const other = await opened;
+    await expect(other).toHaveURL((url) => url.pathname === profile);
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === "/search" && url.searchParams.get("q") === `zz ${t}`,
+    );
+    await other.close();
+  });
+
+  test("Confirm Back right after typing on the Search page goes back and stays there", async ({
+    context,
+    page,
+  }) => {
+    test.skip(isPhone(page), "Back works the same at any width.");
+    await signIn(context, SEEDED.plain);
+    // The page's clock, to run past the pause without waiting for it.
+    await page.clock.install();
+    await page.goto("/notifications");
+    // Opened from the search window, so Back changes the page without loading
+    // it afresh.
+    await (await openSearch(page)).fill("dues");
+    await click(result(page, /See all results/));
+    await expect(page).toHaveURL(/\/search\?/);
+    await ready(page, queryField(page));
+
+    await typeAndBack(queryField(page), "members");
+
+    await expect(page).toHaveURL(/\/notifications$/);
+    await page.clock.runFor(2_000);
+    await expect(page).toHaveURL(/\/notifications$/);
+  });
 });
