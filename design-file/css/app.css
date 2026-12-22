@@ -804,10 +804,11 @@
 .app-ui.sz-desktop .box-h .btn.md { margin-block: -4px; }
 .app-ui .box-h .btn.lg, .app-ui.sz-phone .box-h .btn.md, .app-ui.sz-tablet .box-h .btn.md { margin-block: -8px; }
 .app-ui .box-h .segs { margin-block: calc((24px - var(--seg-h)) / 2); }
-/* Focus rings that a box or the scrolling tab row would clip: rows draw theirs inset, tabs around their 32px pill */
+/* Focus rings that a box or the scrolling tab row would clip: rows draw theirs inset, tabs inside their 32px pill, nav items and segments inside their edge */
 .app-ui .box .row.is-focus, .app-ui .box .row-link:focus-visible, .app-ui .box .fact.is-focus { outline-offset: -2px; }
 .app-ui .tabs .tab.is-focus, .app-ui .tabs .tab:focus-visible { outline: none; }
-.app-ui .tabs .tab.is-focus .tab-in, .app-ui .tabs .tab:focus-visible .tab-in { outline: 2px solid var(--focus-ring); outline-offset: 0; }
+.app-ui .tabs .tab.is-focus .tab-in, .app-ui .tabs .tab:focus-visible .tab-in { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.app-ui .nav-item:focus-visible, .app-ui .seg:focus-visible { outline-offset: -2px; }
 /* A search field shares its row and can shrink */
 .app-ui .searchrow .inp { min-width: 0; }
 /* Image placeholder: icon and caption together, centred */
