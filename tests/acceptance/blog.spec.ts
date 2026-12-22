@@ -1088,3 +1088,138 @@ test("Confirm after submitting a post, New post starts an empty one that can be 
   expect(await page.evaluate(() => "stayed" in window)).toBe(true);
   await shot(page, testInfo, "two-submitted");
 });
+
+test("Confirm a publisher who sent a post back finds no dialog left open when it's submitted again, and can send it back or approve it", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const writer = await makeWriter();
+  const publisher = await makePublisher();
+  const title = `Twice ${tag()}`;
+  const id = await seedPost(writer, title, "submitted");
+  await signIn(context, publisher.email);
+  await page.goto("/blog");
+  await page.evaluate(() => Object.assign(window, { stayed: true }));
+
+  const openFromWaiting = async () => {
+    // Choosing the tab again reads the list afresh.
+    await click(tab(page, "Feed"));
+    await expect(page).toHaveURL(/\/blog$/);
+    await click(tab(page, /Waiting for approval/));
+    await click(titleLink(page, title));
+    await expect(page).toHaveURL(new RegExp(`/blog/${id}$`));
+    await expect(button(page, "Approve and publish")).toBeEnabled();
+    await expect(button(page, "Send back…")).toBeEnabled();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  };
+  const sendBackWith = async (note: string) => {
+    await click(button(page, "Send back…"));
+    const dialog = page.getByRole("dialog", { name: `Send back ${title}` });
+    await expect(dialog.getByRole("textbox")).toHaveValue("");
+    await dialog.getByRole("textbox").fill(note);
+    await click(dialog.getByRole("button", { name: "Send back", exact: true }));
+    await expect(page).toHaveURL(/\/blog\?tab=waiting$/);
+    await expect(dialog).toBeHidden();
+  };
+  // The author's part happens in a browser of their own.
+  const submitAgain = async () => {
+    const author = await openAs(browser, writer.email, `/blog/${id}/edit`);
+    try {
+      await clickReady(button(author.page, "Submit for approval"));
+      await expect(author.page.getByText("Sent for approval.")).toBeVisible();
+    } finally {
+      await author.context.close();
+    }
+  };
+
+  await openFromWaiting();
+  await sendBackWith("Add who drove.");
+  await submitAgain();
+  await openFromWaiting();
+  await sendBackWith("Add the date too.");
+  await submitAgain();
+  await openFromWaiting();
+  await click(button(page, "Approve and publish"));
+  await expect(button(page, "Approve and publish")).toHaveCount(0);
+  await expect(button(page, "More for this post")).toBeVisible();
+  expect(await page.evaluate(() => "stayed" in window)).toBe(true);
+  await shot(page, testInfo, "approved-after-two-send-backs");
+});
+
+test("Confirm a post unpublished and published again opens with no dialog left over and a menu that works", async ({
+  context,
+  page,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const title = `Back again ${tag()}`;
+  const id = await seedPost(publisher, title, "published");
+  const address = new RegExp(`/blog/${id}$`);
+  await signIn(context, publisher.email);
+  await page.goto("/blog");
+  await page.evaluate(() => Object.assign(window, { stayed: true }));
+  const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+
+  await click(titleLink(page, title));
+  await expect(page).toHaveURL(address);
+  await fromMore(page, "Unpublish…");
+  await click(confirm.getByRole("button", { name: "Unpublish", exact: true }));
+  await expect(page).toHaveURL(/\/blog$/);
+
+  await click(tab(page, /Your drafts/));
+  await click(titleLink(page, title));
+  await click(button(page, "Publish"));
+  await expect(page).toHaveURL(address);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+
+  await fromMore(page, "Unpublish…");
+  await expect(confirm.getByText(`Unpublish ${title}?`)).toBeVisible();
+  await expect(
+    confirm.getByRole("button", { name: "Unpublish", exact: true }),
+  ).toBeEnabled();
+  await click(confirm.getByRole("button", { name: "Cancel" }));
+  await expect(confirm).toHaveCount(0);
+  expect(await page.evaluate(() => "stayed" in window)).toBe(true);
+  await shot(page, testInfo, "published-again");
+});
+
+test("Confirm Back after publishing a new post skips its editor, and the post stays published", async ({
+  context,
+  page,
+}, testInfo) => {
+  const publisher = await makePublisher();
+  const title = `Published once ${tag()}`;
+  await signIn(context, publisher.email);
+  await page.goto("/blog");
+  await page.evaluate(() => Object.assign(window, { stayed: true }));
+
+  await openNewPost(page);
+  await writePost(page, title, "We planted forty trees.");
+  await expect(savedLine(page)).toBeVisible({ timeout: 15_000 });
+  await click(button(page, "Publish"));
+  await expect(page).toHaveURL(/\/blog\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/blog$/);
+  await expect(page.getByRole("button", { name: "Delete draft…" })).toHaveCount(
+    0,
+  );
+  await expect(titleField(page)).toHaveCount(0);
+
+  // Back shows the Blog as it was left, so choose the tabs to read it afresh:
+  // the post is listed once among the writer's own and not as a draft, and
+  // it's in the feed.
+  await click(tab(page, /Your drafts/));
+  await expect(page).toHaveURL(/\/blog\?tab=drafts$/);
+  const own = MAIN(page).getByRole("link", { name: title });
+  await expect(own).toHaveCount(1);
+  await expect(own).not.toContainText("Draft");
+  await click(tab(page, "Feed"));
+  await click(titleLink(page, title));
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(button(page, "More for this post")).toBeVisible();
+  expect(await page.evaluate(() => "stayed" in window)).toBe(true);
+  await shot(page, testInfo, "after-back");
+});

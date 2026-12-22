@@ -24,6 +24,7 @@ import { saved } from "@/lib/utils";
 import type { PostPage } from "@/server/blog/read";
 import { feature, removePost, setComments, unpublish } from "../actions";
 import { ConfirmDialog } from "../confirm-dialog";
+import { useOnLeave } from "../use-on-leave";
 
 // Placeholder copy, not yet worded by the designer.
 const FAILED = "Couldn't do that. Try again.";
@@ -33,6 +34,10 @@ export function PostMenu({ post }: { post: PostPage }) {
   const router = useRouter();
   const [asking, setAsking] = useState<"unpublish" | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
+  useOnLeave(() => {
+    setAsking(null);
+    setBusy(false);
+  });
   const { can } = post;
   const { name } = post.author;
   const isPublic = post.readers === "public";

@@ -1,7 +1,7 @@
 // Changes to a post that's already approved, and images deleted from under one.
 import { describe, expect, it, vi } from "vitest";
 import { deleteStoredFiles } from "../../server/actions/stored-files.ts";
-import { sendBackBlogPost } from "../../server/actions/blog.ts";
+import { deleteBlogPost, sendBackBlogPost } from "../../server/actions/blog.ts";
 import {
   findBlogPosts,
   getBlogPost,
@@ -143,5 +143,29 @@ describe("an image the system admin deletes", () => {
     );
     expect(copies).toEqual([]);
     await w.ok(w.publish(exec, id, { coverFileId: null }));
+  });
+});
+
+describe("an editor still open on a draft that was published since", () => {
+  it("neither deletes the post nor changes it by scheduling", async () => {
+    const w = await world();
+    const exec = await w.publisher();
+    const as = { memberId: exec.id };
+    const id = await w.draft(exec, { title: "Beach day" });
+    await w.ok(w.publish(exec, id));
+
+    const refused = { ok: false, error: "not-found" };
+    expect(
+      await deleteBlogPost(w.db, as, { postId: id, draft: true }),
+    ).toMatchObject(refused);
+    expect(
+      await w.publish(exec, id, { title: "Later title" }, AT),
+    ).toMatchObject(refused);
+    expect(await w.post(id)).toMatchObject({
+      state: "published",
+      title: "Beach day",
+    });
+
+    await w.ok(deleteBlogPost(w.db, as, { postId: id }));
   });
 });

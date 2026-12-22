@@ -232,6 +232,10 @@ export const publishBlogPost = defineAction({
   input: written.extend({ publishAt: publishAtInput }),
   run: async ({ tx, actor, input }) => {
     const { post } = await writable(tx, actor, input.id);
+    // It would change right away instead of at the time asked for.
+    if (input.publishAt && post.state === "published") {
+      throw new NotFound("That draft");
+    }
     const fields = await savedFields(tx, post.id, input.fields);
     await checkReady(tx, post.id, fields);
     const at = await publishTime(tx, input.publishAt);
@@ -478,10 +482,14 @@ export const unpublishBlogPost = defineAction({
 export const deleteBlogPost = defineAction({
   ...anyMember,
   name: "blog.delete",
-  input: postId,
+  // `draft`: asked for as a draft, so a post published since is left alone.
+  input: postId.extend({ draft: z.boolean().optional() }),
   run: async ({ tx, actor, input }) => {
     const { post, access } = await readable(tx, actor, input.postId);
     if (!canDeletePost(access, post)) throw new Forbidden();
+    if (input.draft && post.state === "published") {
+      throw new NotFound("That draft");
+    }
     await removePost(tx, post, actor.memberId);
     return { id: post.id, title: post.title };
   },
