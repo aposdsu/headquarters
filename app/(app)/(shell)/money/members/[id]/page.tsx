@@ -1,12 +1,12 @@
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
+import { dueLabel } from "@/lib/due-label";
 import { money } from "@/lib/money";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import {
-  dueLabel,
   chargeKey,
   duesOverpaid,
   getAccount,

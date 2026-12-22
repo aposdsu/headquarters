@@ -2,7 +2,7 @@ import { waitUntil } from "@vercel/functions";
 import type { Instrumentation } from "next";
 import { PostHog, type BeforeSendFn } from "posthog-node";
 import { z } from "zod";
-import { isLive, type PostHogEnv } from "@/lib/posthog.ts";
+import { isLive, type PostHogEnv } from "../lib/posthog.ts";
 import { now } from "./clock.ts";
 
 // Server errors go to PostHog from the live site only. What's
