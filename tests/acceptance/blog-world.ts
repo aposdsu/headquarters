@@ -6,17 +6,22 @@
 //                               under it and /settings/chapter/blog, and null under /blog-public/
 //   lib/blog.ts                 BlogFields, the fields the editor saves
 //   server/actions/blog.ts      each called (db, actor, input), feature "blog":
-//     saveBlogDraft({ id, fields }) -> data { id, versionId, savedAt }; the caller makes the id and
-//                              the first call creates the post. On a published or scheduled post it
+//     saveBlogDraft({ id, fields, base, saveId? }) -> data { id, newer, versionId, savedAt }; the
+//                              caller makes the id and the first call creates the post.
+//                              `base` is { savedAt, saves }: the post's last save the editor knows
+//                              (null for a post never saved) and the ids of its own saves it never
+//                              heard back from. publish, submit and restore take it too. When the
+//                              post was saved since, nothing changes, the words are kept as a
+//                              version and the answer is data.newer (publish: data.state "newer"). On a published or scheduled post it
 //                              saves the pending edit only. Refused ("forbidden") while the post or
 //                              its changes wait for approval
-//     publishBlogPost({ id, fields, publishAt? })   publisher; also publishes a post's changes;
+//     publishBlogPost({ id, fields, base, saveId?, publishAt? })   publisher; also publishes a post's changes;
 //                                                   copies a public post's images itself
-//     submitBlogPost({ id, fields, publishAt? })
+//     submitBlogPost({ id, fields, base, saveId?, publishAt? })
 //     approveBlogPost({ postId }), sendBackBlogPost({ postId, note })
 //     unpublishBlogPost({ postId }), deleteBlogPost({ postId })
 //     featureBlogPost({ postId, featured }), setBlogComments({ postId, off })
-//     restoreBlogVersion({ postId, versionId })
+//     restoreBlogVersion({ postId, versionId, base })
 //     likeBlogPost({ postId, liked }), likeBlogComment({ commentId, liked })
 //     addBlogComment({ id, postId, parentId, text }), deleteBlogComment({ commentId })
 //     viewBlogPost({ postId })
@@ -129,6 +134,9 @@ export function textOf(parts: unknown): string {
 const NOW = new Date("2027-02-10T20:00:00Z");
 
 type Person = { id: string };
+export type Base = { savedAt: string | null; saves: string[] };
+/** What a save is based on, and its own id. The post as it is now, unless given. */
+type From = { base?: Base; saveId?: string };
 type Fields = Record<string, unknown>;
 
 export function useBlogWorld(state: State) {
@@ -232,17 +240,38 @@ export function useBlogWorld(state: State) {
       sent.set(id, value);
       return value;
     };
-    const save = async (who: Person, id: string, over: Fields = {}) =>
-      actions.saveBlogDraft(db, as(who), { id, fields: await next(id, over) });
+    /** The base an editor that just read the post would send. */
+    const baseOf = async (id: string): Promise<Base> => {
+      const [post] = await rows(
+        "select saved_at from blog_posts where id = $1",
+        id,
+      );
+      return {
+        savedAt: post ? new Date(post.saved_at).toISOString() : null,
+        saves: [],
+      };
+    };
+    const written = async (id: string, over: Fields, from: From) => ({
+      id,
+      fields: await next(id, over),
+      base: from.base ?? (await baseOf(id)),
+      ...(from.saveId ? { saveId: from.saveId } : {}),
+    });
+    const save = async (
+      who: Person,
+      id: string,
+      over: Fields = {},
+      from: From = {},
+    ) => actions.saveBlogDraft(db, as(who), await written(id, over, from));
     const submit = async (
       who: Person,
       id: string,
       over: Fields = {},
       publishAt: string | null = null,
+      from: From = {},
     ) =>
       actions.submitBlogPost(db, as(who), {
-        id,
-        fields: await next(id, over),
+        ...(await written(id, over, from)),
         publishAt,
       });
     const publish = async (
@@ -250,10 +279,10 @@ export function useBlogWorld(state: State) {
       id: string,
       over: Fields = {},
       publishAt: string | null = null,
+      from: From = {},
     ) =>
       actions.publishBlogPost(db, as(who), {
-        id,
-        fields: await next(id, over),
+        ...(await written(id, over, from)),
         publishAt,
       });
     const approve = (who: Person, postId: string) =>
@@ -399,6 +428,7 @@ export function useBlogWorld(state: State) {
       ok,
       categories,
       fields,
+      baseOf,
       save,
       submit,
       publish,

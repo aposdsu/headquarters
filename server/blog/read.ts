@@ -847,13 +847,14 @@ export async function getEditorPost(
   };
 }
 
-/** A post's versions, the newest first, for someone who can edit it. */
+/** A post's versions, the current one and then the newest first, for someone who can edit it. */
 export async function listVersions(
   db: Database,
   access: Access,
   postId: string,
 ): Promise<{ id: string; at: string; by: string }[] | null> {
-  if (!(await getEditorPost(db, access, postId))) return null;
+  const post = await getEditorPost(db, access, postId);
+  if (!post) return null;
   const rows = await db
     .select({
       id: blogPostVersions.id,
@@ -863,7 +864,12 @@ export async function listVersions(
     .from(blogPostVersions)
     .innerJoin(members, eq(members.id, blogPostVersions.savedByMemberId))
     .where(eq(blogPostVersions.postId, postId))
-    .orderBy(desc(blogPostVersions.savedAt), desc(blogPostVersions.id));
+    // Words kept from a refused save are newer than the copy the post has.
+    .orderBy(
+      desc(eq(blogPostVersions.savedAt, new Date(post.savedAt))),
+      desc(blogPostVersions.savedAt),
+      desc(blogPostVersions.id),
+    );
   return rows.map((r) => ({
     id: r.id,
     at: r.at.toISOString(),

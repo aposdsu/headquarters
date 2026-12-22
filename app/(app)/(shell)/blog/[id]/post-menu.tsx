@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { saved } from "@/lib/utils";
 import type { PostPage } from "@/server/blog/read";
+import { finishPost } from "@/lib/blog-words";
 import { feature, removePost, setComments, unpublish } from "../actions";
 import { ConfirmDialog } from "../confirm-dialog";
 import { useOnLeave } from "../use-on-leave";
@@ -30,7 +31,14 @@ import { useOnLeave } from "../use-on-leave";
 const FAILED = "Couldn't do that. Try again.";
 
 /** Edit and the "…" menu, for the post's author and publishers. */
-export function PostMenu({ post }: { post: PostPage }) {
+export function PostMenu({
+  post,
+  memberId,
+}: {
+  post: PostPage;
+  /** Who is looking at it. */
+  memberId: string;
+}) {
   const router = useRouter();
   const [asking, setAsking] = useState<"unpublish" | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,6 +60,7 @@ export function PostMenu({ post }: { post: PostPage }) {
   ) {
     setBusy(true);
     if (await saved(action({ postId: post.id }))) {
+      if (action === removePost) finishPost(memberId, post.id, true);
       toast.success(done);
       router.push("/blog");
       return;

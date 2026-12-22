@@ -25,6 +25,7 @@ import {
   chargeKey,
   chargeOf,
   loadAccounts,
+  paidByCharge,
   termSlug,
   whoOwesReport,
   type Account,
@@ -32,10 +33,11 @@ import {
 } from "../dues.ts";
 import { scheduleDuesReminder } from "../dues-reminders.ts";
 import { isOn } from "../features/check.ts";
-import { timeTaskReminders } from "../task-reminders.ts";
+import { keepDuesTask } from "../dues-tasks.ts";
+import { lockMembers } from "../members/lock.ts";
 import { loadMemberNames, type MemberName } from "../members/name.ts";
 import { can, loadAccess } from "../permissions/check.ts";
-import { saveDuesTask, syncDuesTasks } from "../tasks.ts";
+import { syncDuesTasks } from "../tasks.ts";
 import { termForToday } from "../terms.ts";
 import {
   defineAction,
@@ -48,7 +50,8 @@ import {
 // Dues, recorded payments and one-off fees. The Treasurer (anyone with
 // "Manage dues and fees") sets dues per account type for a term, records
 // payments made outside HQ, and adds fees. HQ never records more paid than a
-// member owes: anything that would leave a member with credit is refused.
+// member owes: anything here that would leave a member with credit, or with
+// more than a change to their account type already did, is refused.
 
 const PERMISSION = "manage-dues-and-fees";
 const FEATURE = "dues";
@@ -100,55 +103,52 @@ async function lockMember(tx: Database, memberId: string): Promise<MemberName> {
   return name;
 }
 
-/** Holds these members' rows, in id order so two changes can't deadlock. */
-async function lockMembers(tx: Database, memberIds: readonly string[]) {
-  if (!memberIds.length) return;
-  await tx
-    .select({ id: members.id })
-    .from(members)
-    .where(inArray(members.id, [...memberIds]))
-    .orderBy(members.id)
-    .for("update");
-}
-
 /**
- * What's been paid past a charge: its own payments beyond its amount (all of
- * them when the member no longer owes it), or, for payments without a
- * charge, past everything the member owes. Zero when nothing is.
+ * How far payments go past each charge (all of them when the member no longer
+ * owes it) and, under "", past everything the member owes for payments without
+ * a charge; with what was paid in all.
  */
-function paidPast(account: Account): number {
+function paidPast(
+  account: Account,
+): Map<string, { past: number; paid: number }> {
   const amounts = new Map(account.charges.map((c) => [chargeKey(c), c]));
-  const paid = new Map<string, number>();
-  for (const p of account.payments) {
-    if (!p.charge) continue;
-    const key = chargeKey(p.charge);
-    paid.set(key, (paid.get(key) ?? 0) + p.amountCents);
+  const over = new Map<string, { past: number; paid: number }>();
+  for (const [key, paid] of paidByCharge(account)) {
+    const past = paid - (amounts.get(key)?.amountCents ?? 0);
+    if (past > 0) over.set(key, { past, paid });
   }
-  for (const [key, cents] of paid) {
-    if (cents > (amounts.get(key)?.amountCents ?? 0)) return cents;
+  if (account.owedCents < 0) {
+    over.set("", {
+      past: -account.owedCents,
+      paid: account.payments.reduce((s, p) => s + p.amountCents, 0),
+    });
   }
-  return account.owedCents < 0
-    ? account.payments.reduce((s, p) => s + p.amountCents, 0)
-    : 0;
+  return over;
 }
 
 /**
- * Refuses a change that leaves any of these members paid past a charge, or
- * past what they owe. Their rows are held first, so a payment recorded at the
- * same moment waits and is checked against the change, or is counted here.
+ * Call before a change to what these members owe, and what it returns after:
+ * that refuses the change if it leaves any of them paid further past a charge,
+ * or past what they owe, than they were. A change to a member's account type
+ * can already have left them past it, and that mustn't stop other changes.
+ * Their rows are held first, so a payment recorded at the same moment waits
+ * and is checked against the change, or is counted here.
  */
-async function refuseCredit(tx: Database, memberIds: readonly string[]) {
-  if (!memberIds.length) return;
+async function creditCheck(tx: Database, memberIds: readonly string[]) {
   await lockMembers(tx, memberIds);
-  const accounts = await loadAccounts(tx, memberIds);
-  for (const account of accounts.values()) {
-    const paid = paidPast(account);
-    if (!paid) continue;
-    const name = (await loadMemberNames(tx, [account.memberId])).get(
-      account.memberId,
-    )!;
-    throw new InvalidInput("", paidToward(name, paid));
-  }
+  const before = await loadAccounts(tx, memberIds);
+  return async function refuseCredit() {
+    for (const account of (await loadAccounts(tx, memberIds)).values()) {
+      const was = paidPast(before.get(account.memberId)!);
+      for (const [key, { past, paid }] of paidPast(account)) {
+        if (past <= (was.get(key)?.past ?? 0)) continue;
+        const name = (await loadMemberNames(tx, [account.memberId])).get(
+          account.memberId,
+        )!;
+        throw new InvalidInput("", paidToward(name, paid));
+      }
+    }
+  };
 }
 
 const paidToward = (name: MemberName, paid: number) =>
@@ -156,7 +156,9 @@ const paidToward = (name: MemberName, paid: number) =>
 
 /**
  * Refuses a payment bigger than what's left on its charge (counting its own
- * old amount, when it's being edited). A payment from before payments had a
+ * old amount, when it's being edited). Editing never has to lower one: when a
+ * change to the member's account type left the charge paid past, it can stay
+ * as it is or come down part of the way. A payment from before payments had a
  * charge is held to what the member owes in all, as it was recorded.
  */
 async function refuseOverpaying(
@@ -178,9 +180,10 @@ async function refuseOverpaying(
     }
     return;
   }
+  if (editing && cents <= back) return;
   const on = account.charges.find((c) => chargeKey(c) === chargeKey(charge));
   if (!on) throw new NotFound("That charge");
-  const left = on.amountCents - on.paidCents + back;
+  const left = Math.max(on.amountCents - on.paidCents + back, back);
   if (cents > left) {
     throw new InvalidInput(
       "amount",
@@ -240,6 +243,22 @@ export const setDues = defineAction({
     if (typeIds.some((id) => !types.some((t) => t.id === id))) {
       throw new NotFound("That account type");
     }
+    // Lowering dues can't leave anyone who already paid with credit, on the
+    // types changed or on those that build on them.
+    const reached = buildingOn(types, typeIds);
+    const affected = await tx
+      .select({ id: memberAccountTypes.memberId })
+      .from(memberAccountTypes)
+      .where(
+        and(
+          eq(memberAccountTypes.termId, term.id),
+          inArray(memberAccountTypes.accountTypeId, reached),
+        ),
+      );
+    const refuseCredit = await creditCheck(
+      tx,
+      affected.map((m) => m.id),
+    );
     await tx
       .insert(duesTerms)
       .values({ termId: term.id, dueOn: input.dueOn })
@@ -264,32 +283,8 @@ export const setDues = defineAction({
           });
       }
     }
-    // Lowering dues can't leave anyone who already paid with credit, on the
-    // types changed or on those that build on them.
-    const reached = buildingOn(types, typeIds);
-    if (reached.length) {
-      const affected = await tx
-        .select({ id: memberAccountTypes.memberId })
-        .from(memberAccountTypes)
-        .where(
-          and(
-            eq(memberAccountTypes.termId, term.id),
-            inArray(memberAccountTypes.accountTypeId, reached),
-          ),
-        );
-      await refuseCredit(
-        tx,
-        affected.map((m) => m.id),
-      );
-    }
-    const duesTaskId = await saveDuesTask(tx, term, input.dueOn);
-    if (duesTaskId) {
-      await timeTaskReminders(tx, {
-        id: duesTaskId,
-        dueOn: input.dueOn,
-        how: "dues",
-      });
-    }
+    await refuseCredit();
+    await keepDuesTask(tx, term, input.dueOn);
     await scheduleDuesReminder(tx, { id: term.id, dueOn: input.dueOn });
     return term;
   },
@@ -425,11 +420,19 @@ export const removePayment = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   run: async ({ tx, input }) => {
+    const mine = eq(duesPayments.id, input.paymentId);
     const [payment] = await tx
-      .delete(duesPayments)
-      .where(eq(duesPayments.id, input.paymentId))
-      .returning({ memberId: duesPayments.memberId });
+      .select({ memberId: duesPayments.memberId })
+      .from(duesPayments)
+      .where(mine);
     if (!payment) throw new NotFound("That payment");
+    // Held first, so a change to their status can't count it while it goes.
+    await lockMembers(tx, [payment.memberId]);
+    const gone = await tx
+      .delete(duesPayments)
+      .where(mine)
+      .returning({ id: duesPayments.id });
+    if (!gone.length) throw new NotFound("That payment");
     const who = (await loadMemberNames(tx, [payment.memberId])).get(
       payment.memberId,
     );
@@ -523,7 +526,7 @@ export const editFee = defineAction({
     if (!fee) throw new NotFound("That fee");
     const cents = input.amount;
     if (input.memberId) {
-      await lockMember(tx, input.memberId);
+      const refuseCredit = await creditCheck(tx, [input.memberId]);
       const [row] = await tx
         .update(memberFees)
         .set({ cents })
@@ -535,27 +538,22 @@ export const editFee = defineAction({
         )
         .returning({ memberId: memberFees.memberId });
       if (!row) throw new NotFound("That fee");
-      await refuseCredit(tx, [input.memberId]);
+      await refuseCredit();
       await syncDuesTasks(tx, [input.memberId]);
       return fee;
     }
+    const owing = await feeMembers(tx, fee.id);
+    const refuseCredit = await creditCheck(tx, owing);
     await tx
       .update(fees)
       .set({ name: input.name, dueOn: input.dueOn ?? null })
       .where(eq(fees.id, fee.id));
-    const owing = await tx
+    await tx
       .update(memberFees)
       .set({ cents })
-      .where(eq(memberFees.feeId, fee.id))
-      .returning({ memberId: memberFees.memberId });
-    await refuseCredit(
-      tx,
-      owing.map((m) => m.memberId),
-    );
-    await syncDuesTasks(
-      tx,
-      owing.map((m) => m.memberId),
-    );
+      .where(eq(memberFees.feeId, fee.id));
+    await refuseCredit();
+    await syncDuesTasks(tx, owing);
     return { id: fee.id, name: input.name };
   },
   audit: (_input, fee) => ({
@@ -565,6 +563,15 @@ export const editFee = defineAction({
     recordName: fee.name,
   }),
 });
+
+/** Everyone who has a fee. */
+async function feeMembers(tx: Database, feeId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ memberId: memberFees.memberId })
+    .from(memberFees)
+    .where(eq(memberFees.feeId, feeId));
+  return rows.map((r) => r.memberId);
+}
 
 /** Takes a fee off one member, or off everyone who has it. */
 export const removeFee = defineAction({
@@ -579,17 +586,10 @@ export const removeFee = defineAction({
       .where(eq(fees.id, input.feeId))
       .for("update");
     if (!fee) throw new NotFound("That fee");
-    if (input.memberId) await lockMember(tx, input.memberId);
-    else {
-      const owing = await tx
-        .select({ memberId: memberFees.memberId })
-        .from(memberFees)
-        .where(eq(memberFees.feeId, fee.id));
-      await lockMembers(
-        tx,
-        owing.map((m) => m.memberId),
-      );
-    }
+    const refuseCredit = await creditCheck(
+      tx,
+      input.memberId ? [input.memberId] : await feeMembers(tx, fee.id),
+    );
     // Payments for the fee hold it, so it isn't taken off under them.
     const [paid] = await tx
       .select({
@@ -624,10 +624,7 @@ export const removeFee = defineAction({
       )
       .returning({ memberId: memberFees.memberId });
     if (input.memberId && !removed.length) throw new NotFound("That fee");
-    await refuseCredit(
-      tx,
-      removed.map((m) => m.memberId),
-    );
+    await refuseCredit();
     await syncDuesTasks(
       tx,
       removed.map((m) => m.memberId),
@@ -726,6 +723,7 @@ export const changeDues = defineAction({
       changedByMemberId: actor.memberId,
       changedAt: now(),
     };
+    const refuseCredit = await creditCheck(tx, [who.id]);
     await tx
       .insert(memberDues)
       .values({ memberId: who.id, termId: input.termId, ...change })
@@ -733,7 +731,7 @@ export const changeDues = defineAction({
         target: [memberDues.memberId, memberDues.termId],
         set: change,
       });
-    await refuseCredit(tx, [who.id]);
+    await refuseCredit();
     await syncDuesTasks(tx, [who.id]);
     return { who, result: "changed" } as const;
   },

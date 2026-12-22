@@ -4,6 +4,7 @@ import { Camera, Trash2, Upload as UploadIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { putFile, UploadRow, type Upload } from "@/components/add-file-dialog";
 import { FileRow, FileRows } from "@/components/file-row";
+import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
@@ -66,6 +67,10 @@ export function FileQuestion({
   const [row, setRow] = useState<Upload | null>(null);
   // The upload going on now; an older one's answers are ignored.
   const current = useRef<{ key: string; abort?: () => void } | null>(null);
+  useKeptControl(question, {
+    get: () => value,
+    set: (kept) => onChange(kept as HeldFile | null),
+  });
 
   useEffect(
     () => () => {
@@ -132,8 +137,10 @@ export function FileQuestion({
       if (!prepared.ok) return fail(prepared.reason);
       const { blob, type } = prepared;
       patch({ total: blob.size, contentType: type });
+      // The form isn't saved by an upload, only by sending it.
       const link = await within15s(
         startUpload({ taskId, contentType: type, size: blob.size }),
+        { read: true },
       );
       if (link.ok) fileId = link.data.fileId;
       if (!live()) return discard(fileId);
@@ -153,7 +160,9 @@ export function FileQuestion({
         },
       );
       if (!live()) return;
-      const done = put && (await within15s(finishUpload(link.data.fileId)));
+      const done =
+        put &&
+        (await within15s(finishUpload(link.data.fileId), { read: true }));
       if (!live()) return;
       if (!done || !done.ok) {
         discard(fileId);

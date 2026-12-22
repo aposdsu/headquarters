@@ -23,6 +23,12 @@ import {
   serverActions,
 } from "./task-forms-preview-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import {
+  WAYS,
+  expectNothingLeft,
+  signOut,
+  storedInBrowser,
+} from "./sign-out-helpers";
 
 // Sections and branching in task forms, screens: building them in the form editor
 // (/tasks/{id}/form) and filling the form in (/tasks/{id}/answer). The rules
@@ -681,3 +687,41 @@ test("Confirm Preview doesn't open while sections loop, and the editor says whic
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(calls).toEqual([]);
 });
+
+for (const way of WAYS) {
+  test(`Confirm signing out from ${way} removes a member's unsent form answers from the browser, and Back doesn't bring them back`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    test.skip(
+      way === "the menu drawer" && !isPhone(page),
+      "Only a phone has the menu drawer",
+    );
+    const a = await newAudience();
+    const officer = await makeOfficer();
+    const task = await makeSectionedTask(officer, a.member, a.t);
+    const typed = [`Private name ${a.t}`, `Private number ${a.t}`];
+    await signIn(context, a.member.email);
+    await page.goto(`/tasks/${task.id}/answer`);
+
+    await page.getByLabel("Full name").fill(typed[0]!);
+    await click(page.getByRole("radio", { name: "No", exact: true }));
+    await click(next(page, "Tax forms"));
+    await page.getByLabel("Tax ID").fill(typed[1]!);
+    await click(next(page, "Finish"));
+    await expect(title(page, "Finish")).toBeVisible();
+    // The answers really are kept before signing out.
+    for (const text of typed) {
+      await expect.poll(() => storedInBrowser(page)).toContain(text);
+    }
+
+    // Leave by the app's own menu, as a person would, without a reload.
+    await click(page.getByRole("link", { name: "Home", exact: true }));
+    await expect(page).toHaveURL(/\/$/);
+    await signOut(page, way, a.member.lastName);
+    await shot(page, testInfo, "signed-out-with-form-draft");
+
+    await expectNothingLeft(page, typed);
+    expect(await readSubmissions(task.id)).toEqual([]);
+  });
+}

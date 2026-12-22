@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { createAccount } from "../../server/accounts.ts";
+import { createRequirement } from "../../server/actions/requirements.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   grants,
@@ -12,14 +13,24 @@ import {
 } from "../../server/db/schema.ts";
 import { sessionCookies } from "../support/auth";
 import { test, expect } from "../support/test";
+import { execMemberId } from "./events-helpers";
 import { THIS_TERM } from "./roster-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import {
+  makeFormTask,
+  makeOfficer,
+  readSubmissions,
+} from "./task-forms-helpers";
+import { onePagePdf } from "./test-files";
+import { asksBeforeLeaving, recordDialogs } from "./sign-out-helpers";
 
 // A member whose session ends while a form is open: the save opens "You're
 // signed out", signing in brings them back with what they typed, and they save
 // again. Checked on a few forms that stand for the rest: Edit profile (text
 // fields, selects, a visibility menu), New role (checkboxes), Change email and
-// Change password (passwords), and the typed-code page at /check-in.
+// Change password (passwords), and the typed-code page at /check-in. A task's
+// form with a file question covers an upload, which doesn't save the form, and
+// a chosen file, which comes back with what was typed.
 //
 // Each test makes its own member, so parallel tests share nothing.
 needsDatabase();
@@ -69,7 +80,7 @@ async function makeMember(...permissions: string[]) {
       .insert(grants)
       .values({ roleId, termId: THIS_TERM, memberId: member!.id });
   }
-  return { id: member!.id, accountId, email, roleId };
+  return { id: member!.id, lastName: t, accountId, email, roleId };
 }
 
 type Member = Awaited<ReturnType<typeof makeMember>>;
@@ -544,3 +555,141 @@ for (const ending of ENDINGS) {
     await expect(signedOutDialog(page)).toHaveCount(0);
   });
 }
+
+test("Confirm a task's form keeps a typed answer through a file upload and a reload, and signing in again brings back both the answer and the file to send", async ({
+  context,
+  page,
+}, testInfo) => {
+  const member = await makeMember();
+  // No sections: a form with sections keeps its own draft in the browser.
+  const task = await makeFormTask({
+    officer: await makeOfficer(),
+    members: [member],
+    questions: [
+      { kind: "short", label: "Full name", required: true },
+      { kind: "file", label: "Transcript" },
+    ],
+  });
+  // A reload with unsent answers may ask first.
+  page.on("dialog", (dialog) => void dialog.accept());
+  const name = page.getByLabel("Full name");
+  const typed = `Alex ${tag()}`;
+  const uploaded = page.getByRole("button", { name: "Remove transcript.pdf" });
+  const chooseFile = async () => {
+    const chooser = page.waitForEvent("filechooser");
+    await click(
+      page
+        .getByRole("button", { name: /^choose (a )?files?$/i })
+        .filter({ visible: true }),
+    );
+    await (
+      await chooser
+    ).setFiles({
+      name: "transcript.pdf",
+      mimeType: "application/pdf",
+      buffer: onePagePdf("Transcript"),
+    });
+    await expect(uploaded).toBeVisible();
+  };
+  try {
+    await startSession(context, member);
+    await page.goto(`/tasks/${task.id}/answer`);
+    await name.fill(typed);
+    await COOKIE_GONE.end(context, member);
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expectSignedOut(page);
+    await goToSignIn(page);
+    await fillSignIn(page, member);
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/answer$`));
+    await expect(name).toHaveValue(typed);
+
+    // Until something else happens, a reload brings the answer back.
+    await page.reload();
+    await expect(name).toHaveValue(typed);
+
+    await chooseFile();
+    await expect(name).toHaveValue(typed);
+    await shot(page, testInfo, "restored form after an upload");
+
+    await page.reload();
+    await expect(name).toHaveValue(typed);
+
+    // Signed out with a file chosen: it comes back too, so it isn't left off.
+    await chooseFile();
+    await COOKIE_GONE.end(context, member);
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expectSignedOut(page);
+    await goToSignIn(page);
+    await fillSignIn(page, member);
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/answer$`));
+    await expect(name).toHaveValue(typed);
+    await expect(uploaded).toBeVisible();
+    await shot(page, testInfo, "answer and file restored");
+    expect(await readSubmissions(task.id)).toEqual([]);
+
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+    const [fullName, transcript] = task.questions;
+    await expect
+      .poll(async () => (await readSubmissions(task.id))[0]?.answers)
+      .toMatchObject({
+        [fullName!.id]: typed,
+        [transcript!.id]: { name: "transcript.pdf" },
+      });
+  } finally {
+    // Upload records show on a page every test shares.
+    await getDb().$client.query(
+      "delete from stored_files where belongs_to_type = 'task-submission' and belongs_to_id like $1",
+      [`${task.id}:%`],
+    );
+  }
+});
+
+// ---- a form that asks before it's left ----------------------------------------
+
+test("Confirm Sign in from You're signed out on New event with an unsaved title asks no Leave site question, and the title comes back", async ({
+  context,
+  page,
+}, testInfo) => {
+  const member = await makeMember("edit-all-calendars");
+  const requirement = `Service ${tag()}`;
+  const made = await createRequirement(
+    getDb(),
+    { memberId: await execMemberId() },
+    { name: requirement, kind: "hours" },
+  );
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const title = `Kept event ${tag()}`;
+  const titleField = page.getByLabel("Title");
+  const attending = page.getByRole("group", {
+    name: "Credit for attending",
+    exact: true,
+  });
+  await startSession(context, member);
+  await page.goto("/events/new");
+  // Real clicks and key presses: without them the browser never asks.
+  await click(titleField);
+  await titleField.pressSequentially(title);
+  // The rest of what a save needs, so it gets as far as the server.
+  const picker = attending.getByLabel("Requirement");
+  if ((await picker.evaluate((el) => el.tagName)) === "SELECT") {
+    await picker.selectOption({ label: requirement });
+  } else {
+    await click(picker);
+    await click(page.getByRole("option", { name: requirement }));
+  }
+  await attending.getByLabel("Credit", { exact: true }).fill("1h");
+  await expect.poll(() => asksBeforeLeaving(page)).toBe(true);
+  await COOKIE_GONE.end(context, member);
+  await click(page.getByRole("button", { name: "Create event" }));
+  await expectSignedOut(page);
+
+  const asked = recordDialogs(page);
+  await goToSignIn(page);
+  expect(asked, "the browser asked before leaving").toEqual([]);
+  await fillSignIn(page, member);
+
+  await expect(page).toHaveURL((url) => url.pathname === "/events/new");
+  await expect(titleField).toHaveValue(title);
+  await shot(page, testInfo, "new-event-title-restored");
+});

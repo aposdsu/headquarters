@@ -3,13 +3,30 @@
 // server's rules are in blog.test.ts and blog-public.test.ts; what changes the
 // whole blog (featuring, categories, the chapter website box) is in
 // blog.alone.spec.ts.
-import { eq } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
+import { draftKey } from "../../lib/drafts.ts";
+import { createAccount } from "../../server/accounts.ts";
 import { getDb } from "../../server/db/index.ts";
-import { members } from "../../server/db/schema.ts";
-import type { Browser, Page } from "@playwright/test";
+import { blogPosts, members } from "../../server/db/schema.ts";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
-import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
+import {
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  openMenu,
+  shot,
+} from "./shell-helpers";
+import {
+  expectGone,
+  expectNotOnScreen,
+  signInHeading,
+  signOut,
+  storedInBrowser,
+  WAYS,
+} from "./sign-out-helpers";
 import {
   chooseImage,
   makePhoto,
@@ -24,6 +41,7 @@ import { choice, openSearch, result } from "./search-helpers";
 import {
   MAIN,
   button,
+  categoryId,
   expectSaved,
   fromMore,
   item,
@@ -867,6 +885,16 @@ test("Confirm an image's description and caption stay the words typed, in the ed
   await shot(page, testInfo, "image-words-post");
 });
 
+/** The next save the server takes that carries these words. */
+const takenSave = (page: Page, words: string) =>
+  page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/blog/draft") &&
+      r.ok() &&
+      (r.request().postData() ?? "").includes(words),
+    { timeout: 25_000 },
+  );
+
 test.describe("leaving the editor while its last save is still on the way", () => {
   // The save is held at the network, which a service worker would hide.
   test.use({ serviceWorkers: "block" });
@@ -983,15 +1011,18 @@ test.describe("leaving the editor while its last save is still on the way", () =
     await expect(MAIN(page).getByRole("link", { name: after })).toBeVisible();
   });
 
-  /** The next save the server takes that carries these words. */
-  const takenSave = (page: Page, words: string) =>
-    page.waitForResponse(
-      (r) =>
-        r.url().endsWith("/api/blog/draft") &&
-        r.ok() &&
-        (r.request().postData() ?? "").includes(words),
-      { timeout: 25_000 },
-    );
+  /** Presses the browser's Back until the address matches. */
+  async function backUntil(page: Page, address: RegExp) {
+    for (let i = 0; i < 20 && !address.test(page.url()); i++) {
+      const from = page.url();
+      // Not page.goBack, which checks the page at once: Back restores a list's
+      // scroll, with labels under the top bar. The end of the test checks the
+      // page from the top.
+      await page.evaluate(() => history.back());
+      await expect(page).not.toHaveURL(from);
+    }
+    await expect(page).toHaveURL(address);
+  }
 
   /** What the server has, read in a browser that holds nothing of its own. */
   async function expectServerHas(
@@ -1009,6 +1040,107 @@ test.describe("leaving the editor while its last save is still on the way", () =
       await other.context.close();
     }
   }
+
+  // The editor's message that the post was changed somewhere else.
+  const NEWER =
+    /This post was changed somewhere else, so you['’]re seeing the newer copy\. What you wrote is in Version history\./;
+  // The second line, which only something the member asked for adds.
+  const STOPPED =
+    /It hasn['’]t been|Your changes haven['’]t been|The time hasn['’]t been|The older version hasn['’]t been/;
+  const newerFlash = (page: Page) => MAIN(page).getByText(NEWER);
+  const historyDialog = (page: Page) =>
+    page.getByRole("dialog", { name: "Version history" });
+
+  /** Whether focus is on the message, or on something that holds only it. */
+  const flashFocused = (page: Page) =>
+    page.evaluate(() => {
+      const el = document.activeElement;
+      return (
+        !!el &&
+        !["BODY", "MAIN"].includes(el.tagName) &&
+        /changed somewhere else/.test(el.textContent ?? "") &&
+        !el.querySelector('[role="textbox"]')
+      );
+    });
+
+  /** Opens Version history from the message: the editor's copy is Current, and
+   * what the member wrote is the row under it. */
+  async function openVersionHistory(page: Page) {
+    await click(button(page, "Version history"));
+    const rows = historyDialog(page).getByRole("listitem");
+    await expect(rows.nth(0)).toContainText("Current");
+    await expect(
+      rows.nth(0).getByRole("button", { name: "Restore" }),
+    ).toHaveCount(0);
+    await expect(
+      rows.nth(1).getByRole("button", { name: "Restore" }),
+    ).toBeVisible();
+    return rows;
+  }
+
+  /** Puts the member's own words back, which closes the message. */
+  async function restoreOwnWords(page: Page, own: string) {
+    await expect(newerFlash(page)).toBeVisible();
+    await expect(MAIN(page).getByText(STOPPED)).toHaveCount(0);
+    const rows = await openVersionHistory(page);
+    await click(rows.nth(1).getByRole("button", { name: "Restore" }));
+    await expect(titleField(page)).toHaveValue(own);
+    await expect(titleField(page)).toBeFocused();
+    await expect(newerFlash(page)).toHaveCount(0);
+  }
+
+  test("Confirm Publish from an older copy publishes nothing and says so, and the message stays until Close", async ({
+    context,
+    page,
+    browser,
+  }, testInfo) => {
+    const publisher = await makePublisher();
+    const t = tag();
+    const id = await seedPost(publisher, `Ready ${t}`, "draft");
+    await signIn(context, publisher.email);
+    await page.goto(`/blog/${id}/edit`);
+    await clickReady(titleField(page));
+
+    const newer = `Changed elsewhere ${t}`;
+    const other = await openAs(browser, publisher.email, `/blog/${id}/edit`);
+    try {
+      await clickReady(titleField(other.page));
+      const savedThere = takenSave(other.page, newer);
+      await titleField(other.page).fill(newer);
+      await savedThere;
+    } finally {
+      await other.context.close();
+    }
+
+    await titleField(page).fill(`Written here ${t}`);
+    await click(button(page, "Publish"));
+    await expect(newerFlash(page)).toBeVisible();
+    await expect(
+      MAIN(page).getByText(/It hasn['’]t been published\./),
+    ).toBeVisible();
+    await expect.poll(() => flashFocused(page)).toBe(true);
+    await expect(titleField(page)).toHaveValue(newer);
+    await shot(page, testInfo, "publish-stopped");
+    const [post] = await getDb()
+      .select({ state: blogPosts.state, title: blogPosts.title })
+      .from(blogPosts)
+      .where(eq(blogPosts.id, id));
+    expect(post).toEqual({ state: "draft", title: newer });
+
+    await openVersionHistory(page);
+    await page.keyboard.press("Escape");
+    await expect(historyDialog(page)).toBeHidden();
+    await expect(button(page, "Version history")).toBeFocused();
+    await expect(newerFlash(page)).toBeVisible();
+
+    const taken = takenSave(page, "Typed on.");
+    await postField(page).fill("Typed on.");
+    await taken;
+    await expect(newerFlash(page)).toBeVisible();
+
+    await click(button(page, "Close"));
+    await expect(newerFlash(page)).toHaveCount(0);
+  });
 
   test("Confirm reloading just after changing a draft's title keeps the new title, and typing on saves it with the new words", async ({
     context,
@@ -1144,12 +1276,506 @@ test.describe("leaving the editor while its last save is still on the way", () =
       newer,
       "We picked up litter at Mission Bay.",
     );
+    await restoreOwnWords(page, `Never saved ${t}`);
   });
+
+  test("Confirm a newer save from somewhere else still wins after leaving the draft by its address with a failed save", async ({
+    context,
+    page,
+    browser,
+  }, testInfo) => {
+    const writer = await makeWriter();
+    const t = tag();
+    const id = await seedPost(writer, `Addressed ${t}`, "draft");
+    await signIn(context, writer.email);
+    await page.goto(`/blog/${id}/edit`);
+    await clickReady(titleField(page));
+
+    let failing = true;
+    let refused = 0;
+    await page.route("**/api/blog/draft", async (route) => {
+      if (!failing) return route.continue();
+      refused += 1;
+      // The page that sent it may be gone, and the request with it.
+      await route.fulfill({ status: 503, body: "" }).catch(() => {});
+    });
+    await titleField(page).fill(`Never saved ${t}`);
+    await page.goto("/blog");
+    await expect.poll(() => refused).toBeGreaterThan(0);
+
+    const newer = `Saved elsewhere ${t}`;
+    const other = await openAs(browser, writer.email, `/blog/${id}/edit`);
+    try {
+      await clickReady(titleField(other.page));
+      const savedThere = takenSave(other.page, newer);
+      await titleField(other.page).fill(newer);
+      await savedThere;
+    } finally {
+      await other.context.close();
+    }
+
+    failing = false;
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/blog/${id}/edit$`));
+    await clickReady(titleField(page));
+    await expect(titleField(page)).toHaveValue(newer);
+    // Nothing is typed, so nothing here may write over it.
+    await page.waitForTimeout(4_000);
+    await expect(titleField(page)).toHaveValue(newer);
+    await shot(page, testInfo, "newer-save-after-address");
+    await expectServerHas(
+      browser,
+      writer.email,
+      id,
+      newer,
+      "We picked up litter at Mission Bay.",
+    );
+    await restoreOwnWords(page, `Never saved ${t}`);
+  });
+
+  test("Confirm a title typed after Restore is still there when the draft is opened again before its save lands", async ({
+    context,
+    page,
+    browser,
+  }, testInfo) => {
+    const writer = await makeWriter();
+    const t = tag();
+    const first = `Original ${t}`;
+    const third = `Rewritten ${t}`;
+    const words = "We stacked the chairs.";
+    await signIn(context, writer.email);
+    await page.goto("/blog/new");
+    await clickReady(postField(page));
+    for (const title of [first, `Middle ${t}`]) {
+      const taken = takenSave(page, title);
+      await titleField(page).fill(title);
+      await taken;
+      await expectSaved(page);
+    }
+    if (isPhone(page)) await click(button(page, /More/));
+    await click(
+      page
+        .getByRole("button", { name: "History" })
+        .or(page.getByRole("menuitem", { name: /History/ }))
+        .first(),
+    );
+    const history = page.getByRole("dialog", { name: "Version history" });
+    await click(history.getByRole("button", { name: "Restore" }).last());
+    await expect(page.getByText(/^Restored the version from/)).toBeVisible();
+    await expect(titleField(page)).toHaveValue(first);
+
+    let held = 0;
+    let letThrough = () => {};
+    const released = new Promise<void>((resolve) => (letThrough = resolve));
+    await page.route("**/api/blog/draft", async (route) => {
+      held += 1;
+      await released;
+      await route.continue();
+    });
+    await titleField(page).fill(third);
+    await throughBlogLink(page);
+    await click(tab(page, /Your drafts/));
+    // The new title hasn't landed, so the row still has the restored one.
+    await click(titleLink(page, first));
+    await expect(titleField(page)).toHaveValue(third);
+    expect(held, "the save sent on leaving is being held").toBeGreaterThan(0);
+    letThrough();
+
+    const taken = takenSave(page, words);
+    await postField(page).fill(words);
+    await taken;
+    await expect(titleField(page)).toHaveValue(third);
+    await shot(page, testInfo, "title-after-restore");
+    const id = page.url().match(/\/blog\/([0-9a-f-]{36})/)![1]!;
+    await expectServerHas(browser, writer.email, id, third, words);
+  });
+
+  test("Confirm going Back to a draft's editor after reading other posts shows the saved title, and typing on keeps it", async ({
+    context,
+    page,
+    browser,
+  }, testInfo) => {
+    const writer = await makeWriter();
+    const publisher = await makePublisher();
+    const t = tag();
+    const before = `Long ago ${t}`;
+    const after = `Just now ${t}`;
+    const words = "We washed the vans.";
+    const id = await seedPost(writer, before, "draft");
+    const others = [1, 2, 3, 4, 5, 6].map((n) => `Reading ${n} ${t}`);
+    const otherIds: string[] = [];
+    for (const title of others) {
+      otherIds.push(await seedPost(publisher, title, "published"));
+    }
+    const editor = new RegExp(`/blog/${id}/edit$`);
+    await signIn(context, writer.email);
+    await page.goto("/blog?tab=drafts");
+    await click(titleLink(page, before));
+    await expect(page).toHaveURL(editor);
+    const saved = takenSave(page, after);
+    await titleField(page).fill(after);
+    await saved;
+    // Lost if the editor is built again.
+    await titleField(page).evaluate((el) =>
+      Object.assign(el, { sameEditor: true }),
+    );
+
+    for (const [i, title] of others.entries()) {
+      await throughBlogLink(page);
+      await click(titleLink(page, title));
+      // The feed's card has the same heading, so wait for the post's address.
+      await expect(page).toHaveURL(new RegExp(`/blog/${otherIds[i]}$`));
+      await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    }
+    await backUntil(page, editor);
+    await expect(titleField(page)).toBeVisible();
+    expect(
+      await titleField(page).evaluate((el) => "sameEditor" in el),
+      "enough posts were read for the editor to be built again",
+    ).toBe(false);
+    await expect(titleField(page)).toHaveValue(after);
+
+    const taken = takenSave(page, words);
+    await clickReady(postField(page));
+    await postField(page).fill(words);
+    await taken;
+    await expect(titleField(page)).toHaveValue(after);
+    await shot(page, testInfo, "editor-built-again");
+    await expectServerHas(browser, writer.email, id, after, words);
+  });
+
+  // A new post that no save has reached yet: only the tab has its words.
+  const NEW_POST = /\/blog\/new$/;
+
+  /**
+   * Holds every save until `answer` says whether the server takes it. Saves
+   * sent afterwards are answered the same way until it's called again.
+   */
+  async function holdSaves(page: Page) {
+    let how: "land" | "fail" = "land";
+    let held = 0;
+    let open = () => {};
+    const answered = new Promise<void>((resolve) => (open = resolve));
+    await page.route("**/api/blog/draft", async (route) => {
+      held += 1;
+      await answered;
+      // The page that sent it may be gone, and the request with it.
+      if (how === "land") await route.continue().catch(() => {});
+      else await route.fulfill({ status: 503, body: "" }).catch(() => {});
+    });
+    return {
+      held: () => held,
+      answer(next: "land" | "fail") {
+        how = next;
+        open();
+      },
+    };
+  }
+
+  /** Answers the save that's held, and waits until the page has the answer. */
+  async function answerHeld(
+    page: Page,
+    saves: Awaited<ReturnType<typeof holdSaves>>,
+    how: "land" | "fail",
+  ) {
+    const answer = page.waitForResponse((r) =>
+      r.url().endsWith("/api/blog/draft"),
+    );
+    saves.answer(how);
+    await (await answer).finished();
+  }
+
+  /**
+   * Opens New post from the Blog, writes, and leaves before the pause is over,
+   * so the post's first save is the one sent on leaving. It's held.
+   */
+  async function leaveNewPost(context: BrowserContext, page: Page) {
+    const writer = await makeWriter();
+    const title = `First words ${tag()}`;
+    const words = "We mended the nets.";
+    await signIn(context, writer.email);
+    await page.goto("/blog");
+    await openNewPost(page);
+    const saves = await holdSaves(page);
+    await titleField(page).fill(title);
+    await postField(page).fill(words);
+    // Lost if the editor is built again.
+    await titleField(page).evaluate((el) =>
+      Object.assign(el, { sameEditor: true }),
+    );
+    await throughBlogLink(page);
+    await expect.poll(saves.held, "one save, sent on leaving").toBe(1);
+    return { writer, title, words, saves };
+  }
+
+  async function expectWords(page: Page, title: string, words: string) {
+    await expect(titleField(page)).toHaveValue(title);
+    await expect(postField(page)).toHaveText(words);
+    await expect(MAIN(page).getByText(/changed somewhere else/)).toHaveCount(0);
+  }
+
+  /** Leaves the editor, and finds the post once among the writer's own. */
+  async function expectOneDraft(page: Page, title: string) {
+    await throughBlogLink(page);
+    await click(tab(page, /Your drafts/));
+    const row = MAIN(page).getByRole("link", { name: title });
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText("Draft");
+  }
+
+  for (const [when, how, name] of [
+    [
+      "before",
+      "land",
+      "Confirm Back before a new post's first save is answered shows its words, and the save that lands leaves one draft",
+    ],
+    [
+      "before",
+      "fail",
+      "Confirm Back before a new post's first save is answered shows its words, and after it fails they're still saved as one draft",
+    ],
+    [
+      "after",
+      "land",
+      "Confirm Back after a new post's first save landed shows its words, and leaves one draft",
+    ],
+    [
+      "after",
+      "fail",
+      "Confirm Back after a new post's first save failed shows its words, and they're saved as one draft",
+    ],
+  ] as const) {
+    test(name, async ({ context, page }, testInfo) => {
+      const { title, words, saves } = await leaveNewPost(context, page);
+      if (when === "after") await answerHeld(page, saves, how);
+      await backUntil(page, NEW_POST);
+      await expectWords(page, title, words);
+      if (when === "before") {
+        await answerHeld(page, saves, how);
+        await expectWords(page, title, words);
+      }
+      await shot(page, testInfo, `back-${when}-${how}`);
+      saves.answer("land");
+      await expectOneDraft(page, title);
+    });
+  }
+
+  test("Confirm a new post's words are there after its first save failed and Next threw the editor away", async ({
+    context,
+    page,
+  }, testInfo) => {
+    const { title, words, saves } = await leaveNewPost(context, page);
+    await answerHeld(page, saves, "fail");
+
+    // Next keeps only a few left pages, so open several more.
+    for (const [link, address] of [
+      ["Home", /:\d+\/$/],
+      // Events adds the view and date it shows to its address.
+      ["Events", /\/events(\?.*)?$/],
+      ["Announcements", /\/announcements$/],
+      ["Shared files", /\/files$/],
+      ["Leaderboards", /\/leaderboards$/],
+    ] as const) {
+      const menu = await openMenu(page);
+      await click(
+        menu
+          .getByRole("link", { name: link, exact: true })
+          .filter({ visible: true })
+          .first(),
+      );
+      await expect(page).toHaveURL(address);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    }
+    await backUntil(page, NEW_POST);
+    await expect(titleField(page)).toBeVisible();
+    expect(
+      await titleField(page).evaluate((el) => "sameEditor" in el),
+      "enough pages were opened for the editor to be built again",
+    ).toBe(false);
+    await expectWords(page, title, words);
+    await shot(page, testInfo, "new-post-built-again");
+    saves.answer("land");
+    await expectOneDraft(page, title);
+  });
+
+  test("Confirm a new post whose first save failed keeps its words through Back and a reload, is saved once, and New post then opens empty", async ({
+    context,
+    page,
+  }, testInfo) => {
+    const { title, words, saves } = await leaveNewPost(context, page);
+    await answerHeld(page, saves, "fail");
+    await backUntil(page, NEW_POST);
+    await expectWords(page, title, words);
+    await reloadFromTop(page);
+    await expectWords(page, title, words);
+    await shot(page, testInfo, "new-post-reloaded");
+
+    const taken = takenSave(page, words);
+    saves.answer("land");
+    await taken;
+    await expectOneDraft(page, title);
+    await openNewPost(page);
+    await expectEmptyEditor(page);
+  });
+
+  test("Confirm Back to a new post's editor after its first save refreshed Your drafts shows its words", async ({
+    context,
+    page,
+  }, testInfo) => {
+    const { title, words, saves } = await leaveNewPost(context, page);
+    await click(tab(page, /Your drafts/));
+    await expect(page).toHaveURL(/\/blog\?tab=drafts$/);
+    const row = MAIN(page).getByRole("link", { name: title });
+    await expect(row).toHaveCount(0);
+    saves.answer("land");
+    await expect(row).toHaveCount(1);
+
+    await backUntil(page, NEW_POST);
+    await expectWords(page, title, words);
+    await shot(page, testInfo, "back-after-drafts-refreshed");
+    await expectOneDraft(page, title);
+  });
+
+  /** The sizes of the pictures that have loaded outside the post's text. */
+  const picturesBesideText = (page: Page) =>
+    MAIN(page)
+      .locator("img:visible")
+      .evaluateAll((images) =>
+        (images as HTMLImageElement[])
+          .filter((i) => !i.closest('[role="textbox"]') && i.complete)
+          .map((i) => `${i.naturalWidth}x${i.naturalHeight}`),
+      );
+
+  /** The cover and the image in the post's text have both loaded. */
+  async function expectPictures(page: Page) {
+    await expect
+      .poll(() => picturesBesideText(page), { timeout: 15_000 })
+      .toContain("1600x900");
+    const inText = postField(page).locator("img");
+    await expect(inText).toHaveCount(1);
+    await expect
+      .poll(() => inText.evaluate((i: HTMLImageElement) => i.naturalWidth), {
+        timeout: 15_000,
+      })
+      .toBeGreaterThan(0);
+  }
+
+  for (const [how, name] of [
+    [
+      "fail",
+      "Confirm a new post's cover and text image show after its save failed on leaving, Back and a reload, and stay on the saved post",
+    ],
+    [
+      "land",
+      "Confirm a new post's cover and text image show after its save landed on leaving, Back and a reload, and stay on the saved post",
+    ],
+  ] as const) {
+    test(name, async ({ context, page, browser }, testInfo) => {
+      const writer = await makeWriter();
+      const title = `Pictured ${tag()}`;
+      await signIn(context, writer.email);
+      await page.goto("/blog");
+      await openNewPost(page);
+
+      // Uploads and images are real. Only saving is refused.
+      let saving = false;
+      let sent: { id: string; fields: { coverFileId: string; body: string } };
+      await page.route("**/api/blog/draft", async (route) => {
+        sent = route.request().postDataJSON();
+        if (saving) await route.continue().catch(() => {});
+        else {
+          await route.fulfill({ status: 503, body: "" }).catch(() => {});
+        }
+      });
+
+      await chooseImage(page, await makePhoto(browser, 1600, 900, "beach.jpg"));
+      const crop = page.getByRole("dialog", { name: "Crop the cover" });
+      await click(crop.getByRole("button", { name: "Save cover" }));
+      await expect(crop).toBeHidden();
+      await titleField(page).fill(title);
+      await click(postField(page));
+      await postField(page).pressSequentially("Our boat.");
+      const [chooser] = await Promise.all([
+        page.waitForEvent("filechooser"),
+        clickReady(
+          page
+            .getByRole("toolbar", { name: "Post formatting" })
+            .getByRole("button", { name: "Image", exact: true }),
+        ),
+      ]);
+      await chooser.setFiles(await makePhoto(browser, 800, 600, "boat.jpg"));
+      await page
+        .getByRole("textbox", { name: /^Image description/ })
+        .fill("A boat");
+      await click(button(page, "Add image"));
+      await expectPictures(page);
+
+      saving = how === "land";
+      const answer = page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/api/blog/draft") &&
+          (r.request().postData() ?? "").includes(title) &&
+          r.ok() === saving,
+      );
+      await throughBlogLink(page);
+      await (await answer).finished();
+      const { id, fields } = sent!;
+      const cover = fields.coverFileId;
+      const image = fields.body.match(/data-file-id="[0-9a-f-]{36}"/)?.[0];
+      expect(cover, "the save carries the cover").toBeTruthy();
+      expect(image, "the save carries the image in the text").toBeTruthy();
+
+      await backUntil(page, NEW_POST);
+      // Saving works again by the time the page is read: a stored picture's
+      // address comes from HQ.
+      saving = true;
+      await reloadFromTop(page);
+      await expect(titleField(page)).toHaveValue(title);
+      await expectPictures(page);
+      await shot(page, testInfo, `pictures-after-reload-${how}`);
+
+      const saved = async () =>
+        (
+          await getDb()
+            .select({
+              title: blogPosts.title,
+              cover: blogPosts.coverFileId,
+              body: blogPosts.body,
+            })
+            .from(blogPosts)
+            .where(eq(blogPosts.id, id))
+        )[0];
+      await expect
+        .poll(async () => (await saved())?.title, { timeout: 25_000 })
+        .toBe(title);
+      expect((await saved())!.cover).toBe(cover);
+      expect((await saved())!.body).toContain(image!);
+
+      const again = `${title} again`;
+      const taken = takenSave(page, again);
+      await titleField(page).fill(again);
+      await taken;
+      const after = (await saved())!;
+      expect(after.title).toBe(again);
+      expect(after.cover).toBe(cover);
+      expect(after.body).toContain(image!);
+    });
+  }
 });
 
 // Writing one post after another through HQ's own links, with no page loaded in
 // between. A page that was left may stay in the document, hidden, so what's
 // looked for here has to be on screen.
+/**
+ * Reloads with the page scrolled to the top. The browser restores the scroll,
+ * and the accessibility check that runs at once would find controls under the
+ * fixed top bar.
+ */
+async function reloadFromTop(page: Page) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.reload();
+}
+
 async function throughBlogLink(page: Page) {
   await click(
     page
@@ -1175,7 +1801,8 @@ async function openNewPost(page: Page) {
 async function expectEmptyEditor(page: Page) {
   await expect(titleField(page)).toHaveValue("");
   await expect(postField(page)).toHaveText("");
-  await expect(button(page, "Submit for approval")).toBeEnabled();
+  // A publisher's editor offers Publish instead.
+  await expect(button(page, /^(Submit for approval|Publish)$/)).toBeEnabled();
 }
 
 async function writePost(page: Page, title: string, words: string) {
@@ -1363,6 +1990,7 @@ test("Confirm Back after publishing a new post skips its editor, and the post st
   await click(button(page, "Publish"));
   await expect(page).toHaveURL(/\/blog\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  const address = page.url();
 
   await page.goBack();
   await expect(page).toHaveURL(/\/blog$/);
@@ -1381,8 +2009,916 @@ test("Confirm Back after publishing a new post skips its editor, and the post st
   await expect(own).not.toContainText("Draft");
   await click(tab(page, "Feed"));
   await click(titleLink(page, title));
+  // The feed's card has the same heading, so wait for the post's address.
+  await expect(page).toHaveURL(address);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await expect(button(page, "More for this post")).toBeVisible();
   expect(await page.evaluate(() => "stayed" in window)).toBe(true);
   await shot(page, testInfo, "after-back");
+});
+
+const DRAFT_SAVE = "**/api/blog/draft";
+
+/** The names under which the browser keeps the blog editor's unsent work. */
+const blogKeys = (page: Page) =>
+  page.evaluate(() =>
+    [localStorage, sessionStorage]
+      .flatMap((store) => Object.keys(store))
+      .filter((key) => /^blog-(words|new-post):/.test(key)),
+  );
+
+/**
+ * Starts a new post whose saves all fail and leaves it through the Blog link, so
+ * its words are only in this browser. Returns what was typed.
+ */
+async function writeUnsavedPost(page: Page) {
+  const t = tag();
+  const typed = [`Private title ${t}`, `Private words ${t}`];
+  await page.goto("/blog");
+  await openNewPost(page);
+  await expectEmptyEditor(page);
+  await page.route(DRAFT_SAVE, (route) => route.fulfill({ status: 503 }));
+  await writePost(page, typed[0]!, typed[1]!);
+  await throughBlogLink(page);
+  for (const text of typed) {
+    await expect.poll(() => storedInBrowser(page)).toContain(text);
+  }
+  expect((await blogKeys(page)).join("\n")).toContain("blog-words:");
+  return typed;
+}
+
+/**
+ * The editor notes which new post to take up again only once it finds the member
+ * signed out. A sign-out has to drop that note too, so one is put there.
+ */
+async function plantNewPostNote(page: Page, memberId: string) {
+  await page.evaluate(
+    (key) => sessionStorage.setItem(key, crypto.randomUUID()),
+    draftKey("blog-new-post", memberId),
+  );
+  expect((await blogKeys(page)).join("\n")).toContain("blog-new-post:");
+}
+
+/** Back to the post left unsaved, with what was typed in it. */
+async function reopenByBack(page: Page, title: string) {
+  await page.evaluate(() => {
+    history.back();
+  });
+  await expect(titleField(page).filter({ visible: true })).toHaveValue(title);
+}
+
+async function expectNoBlogWork(page: Page, typed: string[]) {
+  await expectGone(page, typed);
+  await expectNotOnScreen(page, typed);
+  expect(await blogKeys(page)).toEqual([]);
+}
+
+/**
+ * Back from the sign-in screen asks for a signed-in page, which sends the reader
+ * to sign in again. The redirect has to finish before the screen is read.
+ */
+async function expectNothingAfterBack(page: Page, typed: string[]) {
+  const loaded = page.waitForEvent("load");
+  await page.evaluate(() => {
+    history.back();
+  });
+  await loaded;
+  await expect(signInHeading(page)).toBeVisible();
+  // A page brought back by Back would store its words again within this.
+  await page.waitForTimeout(1500);
+  await expect(signInHeading(page)).toBeVisible();
+  await expectNoBlogWork(page, typed);
+}
+
+test.describe("signing out with a new post that hasn't saved", () => {
+  // A service worker's requests can't be failed from the test.
+  test.use({ serviceWorkers: "block" });
+
+  for (const way of WAYS) {
+    const fromEditor = way === "the account menu";
+    const name = fromEditor
+      ? "Confirm signing out from the account menu on a new post that hasn't saved removes its words from the browser, and Back doesn't bring them back"
+      : "Confirm signing out from the menu drawer after leaving a new post that hasn't saved removes its words from the browser, and Back doesn't bring them back";
+    test(name, async ({ context, page }, testInfo) => {
+      test.skip(!fromEditor && !isPhone(page), "only a phone has the drawer");
+      const writer = await makeWriter();
+      await signIn(context, writer.email);
+      const typed = await writeUnsavedPost(page);
+      // A phone's editor has no menu button, so the drawer is used from the
+      // page it was left for.
+      if (fromEditor) await reopenByBack(page, typed[0]!);
+      await plantNewPostNote(page, writer.id);
+      // A development server's badge sits over the sidebar's account button.
+      await page.addStyleTag({ content: "nextjs-portal { display: none }" });
+
+      await signOut(page, way, writer.lastName);
+
+      await expectNoBlogWork(page, typed);
+      await shot(page, testInfo, "blog-signed-out");
+      await expectNothingAfterBack(page, typed);
+    });
+  }
+
+  test("Confirm signing out in another tab sends a tab with an unsaved new post to sign-in with nothing of it left, even after Back", async ({
+    context,
+    page,
+  }) => {
+    const writer = await makeWriter();
+    await signIn(context, writer.email);
+    const typed = await writeUnsavedPost(page);
+    await reopenByBack(page, typed[0]!);
+    await plantNewPostNote(page, writer.id);
+    const other = await context.newPage();
+    await other.goto("/");
+
+    await signOut(other, "the account menu", writer.lastName);
+
+    await expect(signInHeading(page)).toBeVisible();
+    await expectNoBlogWork(page, typed);
+    await expectNothingAfterBack(page, typed);
+  });
+});
+
+test.describe("reloading a new post whose last words were sent twice", () => {
+  // A service worker's requests can't be failed from the test.
+  test.use({ serviceWorkers: "block" });
+
+  for (const failing of [false, true]) {
+    const name = failing
+      ? "Confirm a reloaded new post keeps Version history, and says it can't save, when its last words were sent twice and saves now fail"
+      : "Confirm a reloaded new post says Draft · Saved and opens Version history when its last words were sent twice";
+    test(name, async ({ context, page }) => {
+      const writer = await makeWriter();
+      const title = `Sent twice ${tag()}`;
+      await signIn(context, writer.email);
+      await page.goto("/blog");
+      await openNewPost(page);
+      await expectEmptyEditor(page);
+      await titleField(page).fill(title);
+      await expectSaved(page);
+      // The page sends the same words again as it closes, and that answer never
+      // arrives: the tab is left expecting the save it already has.
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const key = Object.keys(sessionStorage).find((k) =>
+              k.startsWith("blog-words:"),
+            );
+            const kept = key && JSON.parse(sessionStorage.getItem(key)!);
+            if (!kept || !kept.landed) return false;
+            const id = crypto.randomUUID();
+            sessionStorage.setItem(
+              key,
+              JSON.stringify({
+                ...kept,
+                base: { savedAt: kept.landed, saves: [id] },
+                landed: null,
+                saveId: id,
+              }),
+            );
+            return true;
+          }),
+        )
+        .toBe(true);
+      if (failing) {
+        await page.route(DRAFT_SAVE, (route) => route.fulfill({ status: 503 }));
+      }
+
+      await page.reload();
+
+      await expect(titleField(page)).toHaveValue(title);
+      if (failing) {
+        await expect(
+          page.getByText("Couldn't save. HQ keeps trying."),
+        ).toBeVisible();
+      } else {
+        await expect(savedLine(page)).toBeVisible();
+      }
+      // A button beside the title on a wide screen, under More on a phone.
+      if (isPhone(page)) await click(button(page, "More for this post"));
+      await click(
+        page
+          .getByRole("button", { name: "History" })
+          .or(page.getByRole("menuitem", { name: /History/ }))
+          .first(),
+      );
+      const history = page.getByRole("dialog", { name: "Version history" });
+      await expect(history.getByText("Current")).toBeVisible();
+    });
+  }
+});
+
+const visibleLinks = (page: Page, title: string) =>
+  MAIN(page).getByRole("link", { name: title }).filter({ visible: true });
+
+/**
+ * Your drafts lists all the writer's posts: a published one shows its views and
+ * no Draft label.
+ */
+async function expectOwnRows(page: Page, published: string[], draft: string) {
+  const row = visibleLinks(page, draft);
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Draft");
+  for (const title of published) {
+    const own = visibleLinks(page, title);
+    await expect(own).toHaveCount(1);
+    await expect(own).toContainText(/\d+ views?/);
+    await expect(own).not.toContainText("Draft");
+  }
+}
+
+/** The stored posts whose title holds this text. */
+const postsTitled = (text: string) =>
+  getDb()
+    .select()
+    .from(blogPosts)
+    .where(like(blogPosts.title, `%${text}%`));
+
+/** The page a new post was written on keeps the earlier editor hidden. */
+const shownTitle = (page: Page) => titleField(page).filter({ visible: true });
+
+/** Starts a new post with this title and waits for it to save. */
+async function saveNewPost(page: Page, title: string) {
+  await page.goto("/blog");
+  await openNewPost(page);
+  await expectEmptyEditor(page);
+  await titleField(page).fill(title);
+  await expectSaved(page);
+}
+
+/** Gives the open post what publishing needs, and waits for that to save. */
+async function completePost(page: Page, words: string) {
+  const taken = takenSave(page, words);
+  await pickCategory(page, "Recap");
+  await postField(page).fill(words);
+  await taken;
+}
+
+async function expectStillEmpty(page: Page) {
+  await expect(shownTitle(page)).toHaveValue("");
+  // Words kept for another post would arrive after the editor opens.
+  await page.waitForTimeout(1000);
+  await expect(shownTitle(page)).toHaveValue("");
+  await expect(postField(page).filter({ visible: true })).toHaveText("");
+}
+
+test.describe("after a new post is finished somewhere else", () => {
+  // A service worker's requests can't be failed from the test.
+  test.use({ serviceWorkers: "block" });
+
+  test("Confirm a new post left while signed out, then published from Your drafts, leaves New post empty for a second post", async ({
+    context,
+    page,
+  }, testInfo) => {
+    const publisher = await makePublisher();
+    const t = tag();
+    const first = `First ${t}`;
+    const second = `Second ${t}`;
+    await signIn(context, publisher.email);
+    await saveNewPost(page, first);
+    await completePost(page, "Words of the first.");
+    await context.clearCookies();
+    const changed = `${first} again`;
+    await titleField(page).fill(changed);
+    await expect(
+      page.getByText("Couldn't save.").filter({ visible: true }),
+    ).toBeVisible();
+    expect((await blogKeys(page)).join("\n")).toContain("blog-new-post:");
+
+    await page.goto("/notifications");
+    await expect(page.getByLabel("Email")).toBeVisible();
+    await signIn(context, publisher.email);
+    await page.goto("/blog?tab=drafts");
+    const taken = takenSave(page, changed);
+    // The server has the title as last saved; the words typed since are here.
+    await click(visibleLinks(page, first).first());
+    await expect(page).toHaveURL(/\/edit$/);
+    await expect(shownTitle(page)).toHaveValue(changed);
+    await taken;
+    await click(button(page, "Publish"));
+    await expect(page).toHaveURL(/\/blog\/[0-9a-f-]{36}$/);
+    const published = await postsTitled(t);
+    expect(published.map((post) => post.title)).toEqual([changed]);
+
+    await page.goto("/blog");
+    await openNewPost(page);
+    await expectStillEmpty(page);
+    await writePost(page, second, "Words of the second.");
+    await expect(savedLine(page)).toBeVisible();
+    await shot(page, testInfo, "second-post-after-sign-in");
+
+    const posts = await postsTitled(t);
+    expect(posts.map((post) => post.title).sort()).toEqual([changed, second]);
+    expect(posts.find((post) => post.title === changed)).toEqual(published[0]);
+    await page.goto("/blog?tab=drafts");
+    await expectOwnRows(page, [changed], second);
+    await openFeed(page, t);
+    await expect(visibleLinks(page, changed)).toHaveCount(1);
+    await expect(visibleLinks(page, second)).toHaveCount(0);
+  });
+
+  for (const words of ["saved", "never saved"] as const) {
+    test(`Confirm a reload just after the app refreshes the page keeps a ${words} new post's words`, async ({
+      context,
+      page,
+    }) => {
+      const writer = await makeWriter();
+      const title = `Gap ${tag()}`;
+      await signIn(context, writer.email);
+      if (words === "saved") {
+        await saveNewPost(page, title);
+      } else {
+        await page.goto("/blog");
+        await openNewPost(page);
+        await expectEmptyEditor(page);
+        await page.route(DRAFT_SAVE, (route) => route.fulfill({ status: 503 }));
+        await titleField(page).fill(title);
+        await expect(
+          page.getByText("Couldn't save. HQ keeps trying."),
+        ).toBeVisible();
+      }
+      expect(
+        await page.evaluate(() => Boolean(history.state?.blogPost)),
+        "the history entry names the new post",
+      ).toBe(true);
+
+      // A refresh writes the history entry again without the post's id. The
+      // reload is in the same script, before the editor can render again.
+      const reloaded = page.waitForEvent("load");
+      await page.evaluate(() => {
+        const rest = { ...history.state };
+        delete rest.blogPost;
+        History.prototype.replaceState.call(history, rest, "");
+        location.reload();
+      });
+      await reloaded;
+
+      await expect(titleField(page)).toHaveValue(title);
+    });
+  }
+
+  for (const end of ["deleting", "publishing"] as const) {
+    test(`Confirm Back after ${end} a new post from its edit page opens an empty New post that saves as its own post`, async ({
+      context,
+      page,
+    }, testInfo) => {
+      const author =
+        end === "publishing" ? await makePublisher() : await makeWriter();
+      const t = tag();
+      const title = `Done ${t}`;
+      const fresh = `Fresh ${t}`;
+      await signIn(context, author.email);
+      await saveNewPost(page, title);
+      if (end === "publishing") await completePost(page, "Words to publish.");
+      await throughBlogLink(page);
+      await click(tab(page, /Your drafts/));
+      await click(visibleLinks(page, title).first());
+      await expect(page).toHaveURL(/\/edit$/);
+      await expect(shownTitle(page)).toHaveValue(title);
+      if (end === "deleting") {
+        await click(button(page, "Delete draft…"));
+        const confirm = page
+          .getByRole("alertdialog")
+          .or(page.getByRole("dialog"));
+        await click(
+          confirm.getByRole("button", { name: "Delete draft", exact: true }),
+        );
+        await expect(page).toHaveURL(/\/blog$/);
+      } else {
+        await click(button(page, "Publish"));
+        await expect(page).toHaveURL(/\/blog\/[0-9a-f-]{36}$/);
+      }
+      const before = await postsTitled(t);
+      expect(before).toHaveLength(end === "deleting" ? 0 : 1);
+
+      for (let i = 0; i < 5 && !page.url().endsWith("/blog/new"); i++) {
+        await page.evaluate(() => {
+          history.back();
+        });
+        await page.waitForTimeout(700);
+      }
+      await expect(page).toHaveURL(/\/blog\/new$/);
+      await expectStillEmpty(page);
+      await shownTitle(page).fill(fresh);
+      await expect(savedLine(page)).toBeVisible();
+      await shot(page, testInfo, `new-post-after-${end}`);
+
+      const posts = await postsTitled(t);
+      expect(posts.map((post) => post.title).sort()).toEqual(
+        end === "deleting" ? [fresh] : [title, fresh],
+      );
+      if (end === "publishing") {
+        expect(posts.find((post) => post.title === title)).toEqual(before[0]);
+      }
+      await page.goto("/blog?tab=drafts");
+      await expectOwnRows(page, end === "publishing" ? [title] : [], fresh);
+      if (end === "deleting") {
+        await expect(visibleLinks(page, title)).toHaveCount(0);
+      }
+      if (end === "publishing") {
+        await openFeed(page, t);
+        await expect(visibleLinks(page, title)).toHaveCount(1);
+      }
+    });
+  }
+});
+
+const postsWithId = (id: string) =>
+  getDb().select().from(blogPosts).where(eq(blogPosts.id, id));
+
+test.describe("deleting a post with its editor open", () => {
+  // A service worker's requests can't be failed from the test.
+  test.use({ serviceWorkers: "block" });
+
+  test("Confirm a draft whose delete fails keeps its unsaved words, which save once requests work again", async ({
+    context,
+    page,
+  }, testInfo) => {
+    const writer = await makeWriter();
+    const t = tag();
+    const id = await seedPost(writer, `Kept ${t}`, "draft");
+    const changed = `Kept ${t} with more`;
+    const editPath = `/blog/${id}/edit`;
+    await signIn(context, writer.email);
+    await page.goto(editPath);
+    await expect(titleField(page)).toHaveValue(`Kept ${t}`);
+    await clickReady(titleField(page));
+    await page.route(DRAFT_SAVE, (route) => route.fulfill({ status: 503 }));
+    await titleField(page).fill(changed);
+    await expect(
+      page.getByText("Couldn't save. HQ keeps trying."),
+    ).toBeVisible();
+
+    // The delete is a Server Action: a POST to the page with its own header.
+    let refused = 0;
+    const isEditPage = (url: URL) => url.pathname === editPath;
+    await page.route(isEditPage, async (route) => {
+      const request = route.request();
+      if (request.method() === "POST" && request.headers()["next-action"]) {
+        refused++;
+        await route.abort("failed");
+      } else {
+        await route.fallback();
+      }
+    });
+    await click(button(page, "Delete draft…"));
+    const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+    await click(
+      confirm.getByRole("button", { name: "Delete draft", exact: true }),
+    );
+    await expect(
+      page.getByText("Couldn't delete the draft. Try again."),
+    ).toBeVisible();
+    expect(refused, "the delete request was failed").toBeGreaterThan(0);
+    // The dialog may still be open over the fields.
+    await page.keyboard.press("Escape");
+    await expect(confirm).toHaveCount(0);
+    await expect(titleField(page)).toHaveValue(changed);
+    await shot(page, testInfo, "delete-failed");
+
+    // A failed save is tried again every 10 seconds, with nothing more typed.
+    const taken = takenSave(page, changed);
+    await page.unroute(isEditPage);
+    await page.unroute(DRAFT_SAVE);
+    await taken;
+    const [post] = await postsWithId(id);
+    expect(post?.title).toBe(changed);
+  });
+
+  test("Confirm Back to the edit page of a post deleted from its own page doesn't bring the post back", async ({
+    context,
+    page,
+  }, testInfo) => {
+    const publisher = await makePublisher();
+    const t = tag();
+    const title = `Gone ${t}`;
+    const id = await seedPost(publisher, title, "published");
+    await signIn(context, publisher.email);
+    await page.goto(`/blog/${id}/edit`);
+    await expect(titleField(page)).toHaveValue(title);
+
+    // Through HQ's links, so the editor is still held when Back returns to it.
+    await throughBlogLink(page);
+    await clickReady(searchPosts(page));
+    // The unsearched list stays up until the search answers.
+    const answered = page.waitForResponse((r) => {
+      const url = new URL(r.url());
+      return (
+        url.pathname === "/api/blog/posts" && url.searchParams.get("q") === t
+      );
+    });
+    await searchPosts(page).fill(t);
+    await answered;
+    await click(titleLink(page, title));
+    // The card has the post's heading too, so wait for its address.
+    await expect(page).toHaveURL(new RegExp(`/blog/${id}$`), {
+      timeout: 15_000,
+    });
+    await fromMore(page, "Delete…");
+    const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+    await click(confirm.getByRole("button", { name: "Delete post" }));
+    await expect(page.getByText("Deleted.")).toBeVisible();
+    expect(await postsWithId(id)).toHaveLength(0);
+
+    for (let i = 0; i < 5 && !page.url().endsWith(`/blog/${id}/edit`); i++) {
+      await page.evaluate(() => {
+        history.back();
+      });
+      await page.waitForTimeout(700);
+    }
+    await expect(page).toHaveURL(new RegExp(`/blog/${id}/edit$`));
+    const editor = titleField(page).filter({ visible: true });
+    const notFound = page
+      .getByText("This post doesn't exist or was deleted.")
+      .filter({ visible: true });
+    await expect(editor.or(notFound).first()).toBeVisible();
+    // A held editor can show for a moment before the page is read again.
+    await page.waitForTimeout(1500);
+    if (await editor.isVisible()) {
+      await editor.fill(`${title} typed after`);
+      await expect(
+        page.getByText("Couldn't save.").filter({ visible: true }),
+      ).toBeVisible({ timeout: 15_000 });
+    } else {
+      await expect(notFound).toBeVisible();
+    }
+    await shot(page, testInfo, "back-after-delete");
+    expect(await postsWithId(id)).toHaveLength(0);
+  });
+});
+
+test.describe("following a link right after typing in Search posts", () => {
+  // A service worker's requests can't be held back by the test.
+  test.use({ serviceWorkers: "block" });
+
+  for (const target of ["a post card", "Notifications"] as const) {
+    test(`Confirm ${target} opens when it's followed right after typing in Search posts`, async ({
+      context,
+      page,
+    }) => {
+      const publisher = await makePublisher();
+      const t = tag();
+      const title = `Followed ${t}`;
+      const id = await seedPost(publisher, title, "published");
+      await signIn(context, publisher.email);
+      await page.goto("/blog");
+      const link =
+        target === "a post card"
+          ? titleLink(page, title)
+          : page
+              .getByRole("link", { name: /^Notifications/ })
+              .filter({ visible: true })
+              .first();
+      const href = target === "a post card" ? `/blog/${id}` : "/notifications";
+      await expect(link).toHaveAttribute("href", href);
+      await clickReady(searchPosts(page));
+      await link.scrollIntoViewIfNeeded();
+
+      // The page takes longer to arrive than the search waits after typing.
+      let held = 0;
+      await page.route(
+        (url) => url.pathname === href,
+        async (route) => {
+          held++;
+          await new Promise((done) => setTimeout(done, 1500));
+          await route.continue().catch(() => {});
+        },
+      );
+      // Typed and followed in one script, so the link is always followed
+      // before the search has run. The text matches the card, which stays.
+      await searchPosts(page).evaluate(
+        (input, [text, to]) => {
+          const set = Object.getOwnPropertyDescriptor(
+            HTMLInputElement.prototype,
+            "value",
+          )!.set!;
+          (input as HTMLInputElement).focus();
+          set.call(input, text);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          const anchor = [
+            ...document.querySelectorAll<HTMLAnchorElement>(`a[href="${to}"]`),
+          ].find((a) => a.checkVisibility())!;
+          setTimeout(() => anchor.click(), 100);
+        },
+        [t, href] as const,
+      );
+
+      await expect(page).toHaveURL((url) => url.pathname === href, {
+        timeout: 15_000,
+      });
+      expect(held, "the page's answer was held back").toBeGreaterThan(0);
+      // The search's own change of address mustn't bring the Blog back.
+      await page.waitForTimeout(1000);
+      expect(new URL(page.url()).pathname).toBe(href);
+    });
+  }
+});
+
+test.describe("picking a filter right after typing in Search posts", () => {
+  for (const pick of ["an Archive month", "a card's category"] as const) {
+    test(`Confirm ${pick} picked right after typing in Search posts keeps the search`, async ({
+      context,
+      page,
+    }) => {
+      test.skip(
+        pick === "an Archive month" && isPhone(page),
+        "Phones have no Archive box.",
+      );
+      const publisher = await makePublisher();
+      const t = tag();
+      const wanted = `Searched ${t}`;
+      const unsearched = `Unsearched ${tag()}`;
+      const otherKind = `Other kind ${t}`;
+      await seedPost(publisher, unsearched, "published");
+      await seedPost(publisher, otherKind, "published", {
+        categoryIds: [await categoryId("Service")],
+      });
+      await seedPost(publisher, wanted, "published");
+      await signIn(context, publisher.email);
+      await page.goto("/blog");
+      const month = new Intl.DateTimeFormat("en-US", {
+        month: "long",
+        year: "numeric",
+        timeZone: "America/Los_Angeles",
+      }).format(new Date());
+      const link =
+        pick === "an Archive month"
+          ? MAIN(page).getByRole("link", {
+              name: new RegExp(`^${month}\\s*\\d+`),
+            })
+          : item(page, wanted).getByRole("link", {
+              name: "Recap",
+              exact: true,
+            });
+      const href = (await link.getAttribute("href"))!;
+      const param = pick === "an Archive month" ? "month" : "category";
+      const picked = new URL(href, page.url()).searchParams.get(param);
+      expect(picked, `the link picks a ${param}`).toBeTruthy();
+      await clickReady(searchPosts(page));
+
+      // Typed and picked in one script, so the pick always comes before the
+      // search has run.
+      await searchPosts(page).evaluate(
+        (input, [text, to]) => {
+          const set = Object.getOwnPropertyDescriptor(
+            HTMLInputElement.prototype,
+            "value",
+          )!.set!;
+          (input as HTMLInputElement).focus();
+          set.call(input, text);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          [...document.querySelectorAll<HTMLAnchorElement>("main a")]
+            .find((a) => a.getAttribute("href") === to && a.checkVisibility())!
+            .click();
+        },
+        [t, href] as const,
+      );
+
+      const showsBoth = async () => {
+        await expect(page).toHaveURL(
+          (url) =>
+            url.searchParams.get("q") === t &&
+            url.searchParams.get(param) === picked,
+          { timeout: 15_000 },
+        );
+        await expect(searchPosts(page)).toHaveValue(t);
+        await expect(titleLink(page, wanted)).toBeVisible();
+        await expect(titleLink(page, unsearched)).toHaveCount(0);
+        if (pick === "an Archive month") {
+          await expect(
+            MAIN(page).getByText(new RegExp(`Month\\s*${month}`)),
+          ).toBeVisible();
+        } else {
+          await expect(titleLink(page, otherKind)).toHaveCount(0);
+        }
+      };
+      await showsBoth();
+      // A change of address still waiting would have happened by now.
+      await page.waitForTimeout(1000);
+      await showsBoth();
+    });
+  }
+});
+
+test("Confirm opening the menu right after typing in Search posts keeps the search", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isPhone(page), "Only a phone has a menu button.");
+  const publisher = await makePublisher();
+  const t = tag();
+  const wanted = `Searched ${t}`;
+  const unsearched = `Unsearched ${tag()}`;
+  await seedPost(publisher, unsearched, "published");
+  await seedPost(publisher, wanted, "published");
+  await signIn(context, publisher.email);
+  await page.goto("/blog");
+  await expect(titleLink(page, unsearched)).toBeVisible();
+  // The menu button is a link to the menu's page until the app takes it over.
+  const menuButton = page.getByRole("button", { name: "Open menu" });
+  await expect(menuButton).toHaveAttribute("href", "/menu");
+  await clickReady(searchPosts(page));
+
+  // Typed and opened in one script, so the menu always opens before the
+  // search has run.
+  await searchPosts(page).evaluate((input, text) => {
+    const set = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!;
+    (input as HTMLInputElement).focus();
+    set.call(input, text);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    [...document.querySelectorAll<HTMLAnchorElement>('a[href="/menu"]')]
+      .find((a) => a.checkVisibility())!
+      .click();
+  }, t);
+
+  const drawer = page.getByRole("dialog").first();
+  await expect(drawer).toBeVisible();
+  await expect(page).toHaveURL(
+    (url) => url.pathname === "/blog" && url.searchParams.get("q") === t,
+  );
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(searchPosts(page)).toHaveValue(t);
+  await expect(titleLink(page, wanted)).toBeVisible();
+  await expect(titleLink(page, unsearched)).toHaveCount(0);
+});
+
+test.describe("signed out while writing a new post", () => {
+  const PASSWORD = "a-long-made-up-password-for-tests";
+
+  // Sign-in attempts are limited per client address, so each test has its own.
+  test.beforeEach(async ({ context }) => {
+    await context.setExtraHTTPHeaders({
+      "x-forwarded-for": `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 256)).join(".")}`,
+    });
+  });
+
+  /** A member who can sign in again through the form. */
+  async function makeSignInMember() {
+    const db = getDb();
+    const t = tag();
+    const email = `blog-signed-out-${t}@example.test`;
+    const { id: accountId } = await createAccount(db, {
+      email,
+      password: PASSWORD,
+      name: `Pat ${t}`,
+    });
+    await db
+      .insert(members)
+      .values({ firstName: "Pat", lastName: t, email, accountId });
+    return { email };
+  }
+
+  for (const [press, savedFirst, name] of [
+    [
+      "Submit for approval",
+      true,
+      "Confirm signing in again after Submit for approval brings back a saved new post's words, as the one post",
+    ],
+    [
+      "Submit for approval",
+      false,
+      "Confirm signing in again after Submit for approval brings back a never-saved new post's words, as one post",
+    ],
+    [
+      "Save draft",
+      true,
+      "Confirm signing in again after Save draft brings back a saved new post's words, as the one post",
+    ],
+    [
+      "Save draft",
+      false,
+      "Confirm signing in again after Save draft brings back a never-saved new post's words, as one post",
+    ],
+  ] as const) {
+    test(name, async ({ context, page }, testInfo) => {
+      const member = await makeSignInMember();
+      const t = tag();
+      const title = `Signed out ${t}`;
+      const typed = savedFirst ? `${title} more` : title;
+      const words = "We cleared the creek.";
+      // Every post that any save names, which must only ever be one.
+      const posts = new Set<string>();
+      page.on("request", (r) => {
+        if (r.url().endsWith("/api/blog/draft")) {
+          posts.add((r.postDataJSON() as { id: string }).id);
+        }
+      });
+      await signIn(context, member.email);
+      await page.goto("/blog");
+      await openNewPost(page);
+
+      if (savedFirst) {
+        const taken = takenSave(page, title);
+        await writePost(page, title, words);
+        await taken;
+        await context.clearCookies();
+        await titleField(page).fill(typed);
+      } else {
+        await context.clearCookies();
+        await writePost(page, typed, words);
+      }
+      await click(button(page, press));
+      const signedOut = page
+        .getByRole("dialog", { name: "You're signed out" })
+        .or(page.getByRole("alertdialog", { name: "You're signed out" }));
+      await expect(signedOut).toBeVisible();
+      await click(control(signedOut, "Sign in"));
+      // Words typed before the page is ready are lost.
+      await clickReady(page.getByLabel("Email"));
+      await page.getByLabel("Email").fill(member.email);
+      await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+      const taken = takenSave(page, typed);
+      await click(page.getByRole("button", { name: "Sign in", exact: true }));
+
+      await expect(page).toHaveURL(/\/blog\/new$/);
+      await expect(titleField(page)).toHaveValue(typed);
+      await expect(postField(page)).toHaveText(words);
+      await taken;
+      await expect(savedLine(page)).toBeVisible();
+      await shot(page, testInfo, "signed-in-again");
+
+      const onePost = async () => {
+        const rows = await getDb()
+          .select({ id: blogPosts.id, title: blogPosts.title })
+          .from(blogPosts)
+          .where(like(blogPosts.title, `${title}%`));
+        expect(rows.map((r) => r.title)).toEqual([typed]);
+        expect([...posts], "every save named the one post").toEqual([
+          rows[0]!.id,
+        ]);
+      };
+      await onePost();
+      await throughBlogLink(page);
+      await openNewPost(page);
+      await expectEmptyEditor(page);
+      await throughBlogLink(page);
+      await click(tab(page, /Your drafts/));
+      await expect(MAIN(page).getByRole("link", { name: title })).toHaveCount(
+        1,
+      );
+      await onePost();
+    });
+  }
+
+  test.describe("when someone else signs in", () => {
+    // A service worker's requests can't be failed from the test.
+    test.use({ serviceWorkers: "block" });
+
+    test("Confirm a different member who signs in after a session ends on an unsaved new post gets an empty New post, with nothing of the first member's, even after Back", async ({
+      context,
+      page,
+    }, testInfo) => {
+      const writer = await makeWriter();
+      const next = await makeSignInMember();
+      await signIn(context, writer.email);
+      const typed = await writeUnsavedPost(page);
+      await reopenByBack(page, typed[0]!);
+      await context.clearCookies();
+      await page.unroute(DRAFT_SAVE);
+
+      await click(button(page, "Submit for approval"));
+      const dialog = page
+        .getByRole("dialog", { name: "You're signed out" })
+        .or(page.getByRole("alertdialog", { name: "You're signed out" }));
+      await expect(dialog).toBeVisible();
+      // Both kinds of the first member's work are now in the tab.
+      const firsts = await blogKeys(page);
+      expect(firsts.join("\n")).toContain("blog-words:");
+      expect(firsts.join("\n")).toContain("blog-new-post:");
+      await click(control(dialog, "Sign in"));
+      await clickReady(page.getByLabel("Email"));
+      await page.getByLabel("Email").fill(next.email);
+      await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+      await click(page.getByRole("button", { name: "Sign in", exact: true }));
+
+      const expectNoneOfTheFirst = async () => {
+        await expectGone(page, typed);
+        await expectNotOnScreen(page, typed);
+        const keys = await blogKeys(page);
+        for (const key of firsts) expect(keys).not.toContain(key);
+      };
+      await expect(page).toHaveURL(/\/blog\/new$/);
+      await expectEmptyEditor(page);
+      // A page still held from before would store its words within this.
+      await page.waitForTimeout(1500);
+      await expectNoneOfTheFirst();
+      await shot(page, testInfo, "blog-someone-else-signed-in");
+
+      for (let back = 0; back < 2; back++) {
+        await page.evaluate(() => {
+          history.back();
+        });
+        await page.waitForTimeout(1500);
+        await expectNoneOfTheFirst();
+      }
+      await page.goto("/blog/new");
+      await expectEmptyEditor(page);
+      await expectNoneOfTheFirst();
+    });
+  });
 });

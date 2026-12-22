@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { windowError, type When } from "../../lib/announcement-windows";
+import {
+  firstDayToPost,
+  windowError,
+  type When,
+} from "../../lib/announcement-windows";
 import { bannerLead } from "../../lib/announcements";
 
 const at = (date: string, time = 9 * 60): When => ({ date, time });
@@ -92,5 +96,17 @@ describe("a banner's lead", () => {
       bold: "Diego Flores",
       rest: " · Exec board:",
     });
+  });
+});
+
+describe("the day the schedule dialog opens on", () => {
+  it("is today while today has a quarter hour left", () => {
+    expect(firstDayToPost(at("2027-03-15", 0))).toBe("2027-03-15");
+    expect(firstDayToPost(at("2027-03-15", 23 * 60 + 44))).toBe("2027-03-15");
+  });
+
+  it("is tomorrow once the day's last quarter hour has come", () => {
+    expect(firstDayToPost(at("2027-03-15", 23 * 60 + 45))).toBe("2027-03-16");
+    expect(firstDayToPost(at("2027-12-31", 23 * 60 + 59))).toBe("2028-01-01");
   });
 });

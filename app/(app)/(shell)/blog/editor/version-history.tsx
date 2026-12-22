@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
@@ -19,12 +19,15 @@ export function VersionHistory({
   postId,
   timeZone,
   busy,
+  opener,
   onRestore,
   onClose,
 }: {
   postId: string;
   timeZone: string;
   busy: boolean;
+  /** What the focus goes back to. */
+  opener: RefObject<HTMLElement | null>;
   onRestore: (version: { id: string; at: string }) => void;
   onClose: () => void;
 }) {
@@ -32,7 +35,7 @@ export function VersionHistory({
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let wanted = true;
-    within15s(loadVersions(postId)).then(
+    within15s(loadVersions(postId), { read: true }).then(
       (all) => wanted && setVersions(all),
       () => wanted && setVersions("failed"),
     );
@@ -43,7 +46,11 @@ export function VersionHistory({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent title="Version history" footer={null}>
+      <DialogContent
+        title="Version history"
+        footer={null}
+        onCloseAutoFocus={() => opener.current?.focus()}
+      >
         {versions === "failed" ? (
           <Flash
             variant="danger"
