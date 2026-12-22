@@ -168,7 +168,13 @@ export default async function RequirementPage({ params, searchParams }: Props) {
       )}
 
       <div className="mt-4">
-        <Suspense fallback={<RequirementTabs tabs={tabs} value={tab} />}>
+        <Suspense
+          fallback={
+            <div aria-busy>
+              <RequirementTabs tabs={tabs} value={tab} />
+            </div>
+          }
+        >
           <TabsWithCount tabs={tabs} value={tab} progress={progress} />
         </Suspense>
       </div>
