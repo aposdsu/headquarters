@@ -83,7 +83,10 @@ export function CheckInScreen({
             })),
           };
         });
-        setReceivedAt(performance.now());
+        // Both at once, or the countdown starts above the code's 20 seconds.
+        const at = performance.now();
+        setReceivedAt(at);
+        setNowMs(at);
       }
     } catch {
       // A dropped request: the next refresh tries again.
