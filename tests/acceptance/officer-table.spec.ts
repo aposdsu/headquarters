@@ -134,6 +134,13 @@ test("Confirm the menu's Membership entry opens the Members tab, one table with 
     isPhone(page) ? 0 : 1,
   );
   await shot(page, testInfo, "officer-table");
+
+  // Clear search goes away once pressed, so focus goes to the emptied field.
+  await searchField(page).fill(`Nobody${t}`);
+  await expect(page.getByText(`No members match “Nobody${t}”.`)).toBeVisible();
+  await click(page.getByRole("button", { name: "Clear search" }));
+  await expect(searchField(page)).toHaveValue("");
+  await expect(searchField(page)).toBeFocused();
 });
 
 test("Confirm an officer who can only remove members sees the table without Edit table or private fields, and a member with no Membership permission is refused it", async ({

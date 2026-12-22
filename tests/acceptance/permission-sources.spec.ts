@@ -471,6 +471,8 @@ test("Confirm someone with nothing beyond every member sees that said, and a sea
       main(page).getByText(/No permissions match .zzzz.\./),
     ).toBeVisible();
     await click(control(main(page), "Clear search"));
+    await expect(search).toHaveValue("");
+    await expect(search).toBeFocused();
     await expect(row(page, "Edit all calendars")).toBeVisible();
   } finally {
     await w.drop();

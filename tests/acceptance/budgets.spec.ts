@@ -9,7 +9,7 @@ import {
 } from "./budgets-helpers";
 import { makeLedgerKeeper, makeMember } from "./ledger-helpers";
 import { choose } from "./roster-helpers";
-import { click, needsDatabase, openMenu, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
 
 // Budgets in the browser at phone and desktop width. The rules about amounts
 // and about who sees which budget are in budgets.test.ts.
@@ -100,6 +100,38 @@ test("Confirm the Treasurer creates a budget for a group with an amount, startin
     rowFor(page, group.name, "$0.00 of $500.00 spent, within budget"),
   ).toBeVisible();
   await shot(page, testInfo, "budget listed");
+});
+
+test("Confirm on a phone New budget's People and groups opens its sheet with focus in the search, so typing a name and pressing Enter chooses them", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only phones open a second sheet.");
+  const keeper = await makeLedgerKeeper(`Keeper${tag()}`);
+  await signIn(context, keeper.email);
+  await page.goto(BUDGETS);
+  await click(
+    page.getByRole("button", { name: "New budget", exact: true }).first(),
+  );
+  const dialog = page.getByRole("dialog", { name: "New budget" });
+  await click(dialog.getByRole("combobox", { name: "People and groups" }));
+
+  const sheet = page.getByRole("dialog", { name: "People and groups" });
+  await expect(
+    sheet.getByRole("combobox", { name: "People and groups" }),
+  ).toBeFocused();
+  await page.keyboard.type(keeper.lastName);
+  await expect(
+    sheet.getByRole("option", { name: new RegExp(keeper.lastName) }),
+  ).toBeVisible();
+  await page.keyboard.press("Enter");
+  await shot(page, testInfo, "people-and-groups-sheet");
+  await click(sheet.getByRole("button", { name: "Done" }));
+  await expect(
+    dialog.getByRole("button", {
+      name: new RegExp(`^Remove .*${keeper.lastName}`),
+    }),
+  ).toBeVisible();
 });
 
 test("Confirm a second budget for a group in the same term is refused, saying it already has one, with a way to open it", async ({
