@@ -94,7 +94,7 @@ export default async function CheckInPage({
       {noTypedCode && (
         <Flash
           variant="attention"
-          className="mb-6"
+          className="mb-6 noscript:hidden"
           action={
             event &&
             canEditEvent(access, event) && (
