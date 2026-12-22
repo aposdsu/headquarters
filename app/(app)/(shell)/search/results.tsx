@@ -87,7 +87,8 @@ export function SearchResults({
   const slow = useAfter(pending, 300);
   const desktop = useMedia("(min-width: 1024px)");
 
-  // The choices asked for so far, so one made before the last has arrived keeps it.
+  // The choices asked for so far, shown and built on at once while the results
+  // load, so one made before the last has arrived keeps it.
   const [asked, ask] = useOptimistic({ types, sort, ...filters });
 
   /** Searches for what's typed, even before its pause is over, with the choices changed. */
@@ -120,13 +121,15 @@ export function SearchResults({
     const timer = setTimeout(() => go({}), 300);
     return () => clearTimeout(timer);
   });
-  // Nothing is left to send once the member goes to another page.
+  // Nothing is left to send once the member goes to another page. Back brings
+  // this page up as it was left, so what's typed is searched for then.
   useLeaving(() => setSent(text));
+  useEffect(() => setSent(q), [q]);
 
   const fields = filterFields(statuses, calendars).filter((f) =>
-    f.types.some((t) => types.includes(t)),
+    f.types.some((t) => asked.types.includes(t)),
   );
-  const chosen = fields.filter((f) => filters[f.key]);
+  const chosen = fields.filter((f) => asked[f.key]);
   const clear = () => go({ status: "", date: "", calendar: "" });
 
   const on = groups.filter((g) => types.includes(g.type));
@@ -177,7 +180,7 @@ export function SearchResults({
   }
 
   const filterPanel = (
-    <FilterFields fields={fields} filters={filters} onChange={go} />
+    <FilterFields fields={fields} filters={asked} onChange={go} />
   );
 
   return (
@@ -245,13 +248,13 @@ export function SearchResults({
             key={type}
             label={label}
             count={groups.find((g) => g.type === type)?.total ?? 0}
-            on={types.includes(type)}
+            on={asked.types.includes(type)}
             onToggle={() => toggle(type)}
           />
         ))}
       </div>
       <div className="flex items-center gap-2">
-        <SortMenu sort={sort} onChange={(s) => go({ sort: s })} />
+        <SortMenu sort={asked.sort} onChange={(s) => go({ sort: s })} />
         {fields.length > 0 && !desktop && (
           <Popover.Root>
             <Popover.Trigger className={CONTROL}>
@@ -276,7 +279,7 @@ export function SearchResults({
       {chosen.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
           {chosen.map((f) => {
-            const value = f.options.find(([v]) => v === filters[f.key])?.[1];
+            const value = f.options.find(([v]) => v === asked[f.key])?.[1];
             return (
               <button
                 key={f.key}
