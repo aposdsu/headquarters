@@ -1,9 +1,20 @@
 import { randomUUID } from "node:crypto";
-import type { Locator, Page } from "@playwright/test";
+import { devices, type Locator, type Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { TREE, bigOf, card, signInAs, world } from "./family-tree-helpers";
+import {
+  boxOf,
+  cutShort,
+  enlarge,
+  inside,
+  largeTextBrowser,
+  overlapping,
+  overlaps,
+  seen,
+  type Rect,
+} from "./large-text-helpers";
 import { sidewaysScroll } from "./layout-helpers";
 import { holdSetupState } from "./setup-checklist-helpers";
 import {
@@ -696,4 +707,133 @@ test("Confirm a failed sign-out shows an error toast that stays until dismissed,
   // Still signed in.
   await page.reload();
   await expect(account.first()).toBeVisible();
+});
+
+// Text at twice its size: by the browser's own setting, which moves the
+// breakpoints (a sidebar from 2048px), or on the page alone, which keeps them
+// and so leaves a small desktop the least room.
+for (const { how, width, height } of [
+  { how: "browser", width: 2100, height: 1200 },
+  { how: "page", width: 1024, height: 800 },
+  { how: "page", width: 1280, height: 800 },
+] as const) {
+  const by = how === "browser" ? "the browser's text size" : "the page's text";
+
+  test(`Confirm with ${by} at 200% on a ${width}px screen the sidebar's top row overlaps nothing and the menu's names are whole`, async ({}, testInfo) => {
+    test.skip(
+      testInfo.project.name.startsWith("phone"),
+      "Sets its own screen size, so it runs once",
+    );
+    test.setTimeout(120_000);
+    const { context, close } = await largeTextBrowser(how, {
+      viewport: { width, height },
+    });
+    try {
+      await signIn(context, SEEDED.exec);
+      const page = await context.newPage();
+      await page.goto("/");
+      await expect(
+        page.getByRole("button", { name: "Collapse sidebar" }),
+      ).toBeVisible();
+      await enlarge(page, how);
+      const sidebar = page.getByRole("navigation", { name: "Menu" });
+      const title = page.getByRole("heading", { level: 1 }).first();
+      await shot(page, testInfo, `large-text-sidebar-${how}-${width}`);
+
+      const controls: [string, Rect][] = [];
+      for (const [name, at] of [
+        ["the logo", sidebar.getByRole("link", { name: /HQ, home/ })],
+        ["Search", control(sidebar, /^Search/)],
+        ["the bell", control(sidebar, /Notifications/)],
+        ["Settings", control(sidebar, /^Settings$/).first()],
+        ["Collapse", control(sidebar, /^Collapse sidebar$/)],
+      ] as const) {
+        await expect.soft(at, `${name} shows`).toBeVisible();
+        const rect = await seen(at);
+        expect(rect, `${name} can be seen`).not.toBeNull();
+        controls.push([name, rect!]);
+      }
+      expect.soft(overlapping(controls), "controls that overlap").toEqual([]);
+      const edges = await boxOf(sidebar);
+      const titleRect = (await seen(title, "text"))!;
+      for (const [name, rect] of controls) {
+        expect
+          .soft(inside(rect, edges), `${name} is inside the sidebar`)
+          .toBe(true);
+        expect
+          .soft(overlaps(rect, titleRect), `${name} overlaps the page title`)
+          .toBe(false);
+      }
+
+      for (const name of ["Requirements", "What I owe", "Leaderboards"]) {
+        const item = sidebar.getByRole("link", {
+          name: new RegExp(`^${name}`),
+        });
+        await item.scrollIntoViewIfNeeded();
+        await expect.soft(item).toContainText(name);
+        expect.soft(await cutShort(item), `${name} is cut short`).toEqual([]);
+        const words = (await seen(item, "text"))!;
+        expect
+          .soft(
+            inside(words, await boxOf(item)),
+            `${name} stays in its own menu item`,
+          )
+          .toBe(true);
+      }
+    } finally {
+      await close();
+    }
+  });
+}
+
+test("Confirm with the browser's text size at 200% a phone's app bar keeps Open menu, the logo, the bell and the account button apart and on screen", async ({}, testInfo) => {
+  test.skip(!testInfo.project.name.startsWith("phone"), "Phone rules");
+  test.setTimeout(120_000);
+  const { context, close } = await largeTextBrowser("browser", {
+    ...devices["Pixel 7"],
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    await signIn(context, SEEDED.exec);
+    const page = await context.newPage();
+    await page.goto("/");
+    await enlarge(page, "browser");
+    const bar = page.getByRole("banner").filter({
+      has: page.getByRole("link", { name: /HQ, home/ }),
+    });
+    await shot(page, testInfo, "large-text-phone-app-bar");
+    const window = { left: 0, top: 0, right: 390, bottom: 844 };
+    const items: [string, Rect][] = [];
+    for (const [name, at] of [
+      ["Open menu", control(bar, "Open menu")],
+      ["the logo", bar.getByRole("link", { name: /HQ, home/ })],
+      ["the bell", control(bar, /notifications/i).first()],
+      ["the account button", control(bar, /account|Avery/i).first()],
+    ] as const) {
+      await expect.soft(at, `${name} shows`).toBeVisible();
+      const rect = await seen(at);
+      expect(rect, `${name} can be seen`).not.toBeNull();
+      expect
+        .soft(inside(rect!, window), `${name} is inside the window`)
+        .toBe(true);
+      items.push([name, rect!]);
+    }
+    expect.soft(overlapping(items), "controls that overlap").toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test("Confirm at normal text size a desktop's sidebar is 280px wide with a 56px top row", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "Desktop rules");
+  await signIn(context, SEEDED.exec);
+  await page.goto("/");
+  const sidebar = page.getByRole("navigation", { name: "Menu" });
+  await expect(sidebar).toBeVisible();
+  expect((await sidebar.boundingBox())!.width).toBe(280);
+  const topRow = sidebar.getByRole("link", { name: /HQ, home/ }).locator("..");
+  expect((await topRow.boundingBox())!.height).toBe(56);
 });

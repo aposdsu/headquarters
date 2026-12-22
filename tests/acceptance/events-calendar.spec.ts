@@ -1,5 +1,13 @@
-import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
+import {
+  devices,
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { eq } from "drizzle-orm";
+import { signIn } from "../support/auth";
 import { test, expect as baseExpect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
@@ -19,7 +27,19 @@ import {
   makeMember as makeGoogleMember,
   setGoogle,
 } from "./calendar-helpers";
-import { makeAccountType, tag } from "./roster-helpers";
+import { makeAccountType, makeMember, tag } from "./roster-helpers";
+import {
+  boxOf,
+  cutShort,
+  enlarge,
+  inside,
+  largeTextBrowser,
+  overlapping,
+  seen,
+  type LargeText,
+  type Rect,
+} from "./large-text-helpers";
+import { sidewaysScroll } from "./layout-helpers";
 import {
   asNewMember,
   chooseShow,
@@ -1665,6 +1685,304 @@ test("Confirm a Day block's time and place that don't fit end in an ellipsis", a
     expect(line!.flex).toBe(false);
     expect(line!.over).toBeGreaterThan(0);
     await shot(page, testInfo, "day-block-ellipsis");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+/** A new member signed in to a browser with large text, with one event of theirs to see. */
+async function withLargeText(
+  how: LargeText,
+  lastName: string,
+  options: BrowserContextOptions,
+) {
+  const event = await makeCalendarEvent();
+  const member = await makeMember({
+    lastName: `${lastName}${tag()}`,
+    signIn: true,
+  });
+  const { context, close } = await largeTextBrowser(how, options);
+  try {
+    await signIn(context, member.email!);
+    return { event, page: await context.newPage(), close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+test("Confirm with the browser's text size at 200% a phone's List and Day show the period and every header control, with no sideways scroll", async ({}, testInfo) => {
+  test.skip(!onPhone(), "Phone rules");
+  test.setTimeout(120_000);
+  const { page, close } = await withLargeText("browser", "BigPhone", {
+    ...devices["Pixel 7"],
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    for (const view of ["list", "day"]) {
+      await open(page, view, `${testMonth()}-12`);
+      await expect(period(page)).toBeAttached();
+      await enlarge(page, "browser");
+      await shot(page, testInfo, `large-text-phone-${view}`);
+      expect
+        .soft(await cutShort(period(page)), `${view}: the period is cut off`)
+        .toEqual([]);
+      const title = await seen(period(page), "text");
+      expect(title, `${view}: the period can be seen`).not.toBeNull();
+      const items: [string, Rect][] = [["the period", title!]];
+      const header = main(page);
+      for (const [name, at] of [
+        ["Previous", header.getByRole("button", { name: "Previous" })],
+        ["Next", header.getByRole("button", { name: "Next" })],
+        ["Today", header.getByRole("button", { name: "Today" })],
+        ["View and filter", filterButton(page)],
+      ] as const) {
+        await expect.soft(at, `${view}: ${name} shows`).toBeVisible();
+        const rect = await seen(at);
+        expect(rect, `${view}: ${name} can be seen`).not.toBeNull();
+        items.push([name, rect!]);
+      }
+      const screen = { left: 0, top: 0, right: 390, bottom: 844 };
+      for (const [name, rect] of items) {
+        expect
+          .soft(inside(rect, screen), `${view}: ${name} is inside the window`)
+          .toBe(true);
+      }
+      expect
+        .soft(overlapping(items), `${view}: header items that overlap`)
+        .toEqual([]);
+      expect
+        .soft(await sidewaysScroll(page), `${view}: sideways scroll`)
+        .toBeLessThanOrEqual(0);
+    }
+  } finally {
+    await close();
+  }
+});
+
+for (const { how, width, height } of [
+  { how: "browser", width: 2100, height: 1200 },
+  { how: "page", width: 1024, height: 800 },
+] as const) {
+  const by = how === "browser" ? "the browser's text size" : "the page's text";
+
+  test(`Confirm with ${by} at 200% on a ${width}px screen Week's day names, hours and blocks and the side column's words don't collide or spill`, async ({}, testInfo) => {
+    test.skip(onPhone(), "Sets its own screen size, so it runs once");
+    test.setTimeout(120_000);
+    const { event, page, close } = await withLargeText(how, "BigWeek", {
+      viewport: { width, height },
+    });
+    try {
+      await open(page, "week", `${testMonth()}-12`);
+      const block = main(page).getByRole("button", {
+        name: new RegExp(event.title),
+      });
+      await expect(block).toBeAttached();
+      await enlarge(page, how);
+      await shot(page, testInfo, `large-text-week-${how}-${width}`);
+
+      // Day headers.
+      const days = main(page).getByRole("button", {
+        name: /open in Day view$/,
+      });
+      await expect(days).toHaveCount(7);
+      const names: [string, Rect][] = [];
+      for (const day of await days.all()) {
+        await expect
+          .soft(day)
+          .toHaveAccessibleName(
+            /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} ?, open in Day view$/,
+          );
+        const label = (await day.textContent())!.split(",")[0]!.trim();
+        const words = (await seen(day, "text"))!;
+        expect
+          .soft(
+            inside(words, await boxOf(day)),
+            `${label} stays in its own column`,
+          )
+          .toBe(true);
+        expect.soft(await cutShort(day), `${label} is cut off`).toEqual([]);
+        names.push([label, words]);
+      }
+      expect.soft(overlapping(names), "day names that overlap").toEqual([]);
+      // The header is still over its own day's events.
+      const weekday = dayLabel(testMonth(), 12).split(",")[0]!;
+      const over = await boxOf(
+        main(page).getByRole("button", {
+          name: new RegExp(`^${weekday} 12 ?, open in Day view$`),
+        }),
+      );
+      const placed = await boxOf(block);
+      expect
+        .soft(
+          placed.left >= over.left - 4 && placed.right <= over.right + 4,
+          "the event sits under its day's header",
+        )
+        .toBe(true);
+
+      // Hours.
+      const gutter = main(page)
+        .getByText("3 AM", { exact: true })
+        .locator("..");
+      const column = await boxOf(gutter);
+      const hours = await gutter.evaluate((el) =>
+        [...el.children]
+          .filter((child) => child.textContent!.trim())
+          .map((child) => {
+            const range = document.createRange();
+            range.selectNodeContents(child);
+            const rects = [...range.getClientRects()];
+            const tops: number[] = [];
+            for (const { top } of rects) {
+              if (!tops.some((t) => Math.abs(t - top) < 8)) tops.push(top);
+            }
+            return {
+              name: child.textContent!,
+              lines: tops.length,
+              left: Math.min(...rects.map((r) => r.left)),
+              right: Math.max(...rects.map((r) => r.right)),
+              top: Math.min(...rects.map((r) => r.top)),
+              bottom: Math.max(...rects.map((r) => r.bottom)),
+            };
+          }),
+      );
+      expect(hours.length).toBeGreaterThan(20);
+      expect
+        .soft(
+          hours.filter((h) => h.lines !== 1).map((h) => h.name),
+          "hour labels not on one line",
+        )
+        .toEqual([]);
+      expect
+        .soft(
+          hours
+            .filter(
+              (h) => h.left < column.left - 1 || h.right > column.right + 1,
+            )
+            .map((h) => h.name),
+          "hour labels outside the gutter",
+        )
+        .toEqual([]);
+      expect
+        .soft(
+          hours
+            .filter((h, i) => i > 0 && h.top < hours[i - 1]!.bottom - 1)
+            .map((h) => h.name),
+          "hour labels that overlap the one before",
+        )
+        .toEqual([]);
+
+      // The block's title and time.
+      const collided = await block.evaluate((el) => {
+        const clipped = (part: Element) => {
+          const rects: DOMRect[] = [];
+          const walk = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+          for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+            const parent = node.parentElement!;
+            if (parent.clientWidth <= 1 && parent.offsetWidth <= 1) continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            rects.push(...range.getClientRects());
+          }
+          return rects;
+        };
+        // The lines a block draws: its title, then its time.
+        const lines = [...el.children].filter(
+          (child) => getComputedStyle(child).position !== "absolute",
+        );
+        const found: string[] = [];
+        lines.forEach((line, i) => {
+          for (const next of lines.slice(i + 1)) {
+            const collide = clipped(line).some((a) =>
+              clipped(next).some(
+                (b) =>
+                  a.top < b.bottom - 2 &&
+                  b.top < a.bottom - 2 &&
+                  a.left < b.right - 1 &&
+                  b.left < a.right - 1,
+              ),
+            );
+            if (collide) {
+              found.push(`${line.textContent} and ${next.textContent}`);
+            }
+          }
+        });
+        return found;
+      });
+      expect.soft(collided, "a block's lines that overlap").toEqual([]);
+
+      // The side column.
+      const aside = page.getByRole("complementary", {
+        name: "Your sign-ups and free time",
+      });
+      const connect = aside.getByRole("link", {
+        name: "Connect Google Calendar",
+      });
+      await connect.scrollIntoViewIfNeeded();
+      const card = await boxOf(connect.locator("xpath=ancestor::section[1]"));
+      expect
+        .soft(
+          inside(await boxOf(connect), card),
+          "Connect Google Calendar is inside its box",
+        )
+        .toBe(true);
+      expect
+        .soft(
+          await cutShort(connect),
+          "Connect Google Calendar's words are cut off",
+        )
+        .toEqual([]);
+      const words = (await seen(connect, "text"))!;
+      expect
+        .soft(
+          inside(words, await boxOf(connect)),
+          "the words stay inside the button",
+        )
+        .toBe(true);
+      const spacing = await aside.locator("p").evaluateAll((all) =>
+        all.map((p) => {
+          const style = getComputedStyle(p);
+          const line = parseFloat(style.lineHeight);
+          return {
+            words: p.textContent,
+            ratio: Number.isNaN(line) ? 1.2 : line / parseFloat(style.fontSize),
+          };
+        }),
+      );
+      expect(spacing.length).toBeGreaterThan(0);
+      expect
+        .soft(
+          spacing.filter((p) => p.ratio < 1.2),
+          "small text with lines closer than 1.2 times its size",
+        )
+        .toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+}
+
+test("Confirm at normal text size the hour gutter is 52px (36px on a phone), an hour 48px tall and the side column 296px wide", async ({
+  browser,
+}) => {
+  await makeCalendarEvent();
+  const { context, page } = await asNewMember(browser, "Normal");
+  try {
+    await open(page, isPhone(page) ? "day" : "week", `${testMonth()}-12`);
+    const three = main(page).getByText("3 AM", { exact: true });
+    await expect(three).toBeAttached();
+    const gutter = (await three.locator("..").boundingBox())!;
+    expect(gutter.width).toBe(isPhone(page) ? 36 : 52);
+    const four = main(page).getByText("4 AM", { exact: true });
+    expect(
+      (await four.boundingBox())!.y - (await three.boundingBox())!.y,
+    ).toBeCloseTo(48, 0);
+    if (!isPhone(page)) {
+      const aside = page.getByRole("complementary", {
+        name: "Your sign-ups and free time",
+      });
+      expect((await aside.boundingBox())!.width).toBe(296);
+    }
   } finally {
     await closeContext(context);
   }
