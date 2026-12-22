@@ -811,6 +811,8 @@
 .app-ui .nav-item:focus-visible, .app-ui .seg:focus-visible, .app-ui .rail-item:focus-visible, .app-ui .acct-btn:focus-visible, .app-ui .sbm-item:focus-visible, .app-ui .sbm-acct:focus-visible { outline-offset: -2px; }
 .app-ui .tb-item { border-radius: 10px; }
 .app-ui .tb-item:focus-visible { outline-offset: -6px; } /* 4px in, clear of the current tab's line; 10px here draws 6px corners */
+.app-ui .box:has(.tbl-wrap:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; } /* a table that scrolls sideways: its box shows the ring */
+.app-ui .box .tbl-wrap:focus-visible { outline: none; }
 /* A search field shares its row and can shrink */
 .app-ui .searchrow .inp { min-width: 0; }
 /* Image placeholder: icon and caption together, centred */
