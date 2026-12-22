@@ -20,6 +20,7 @@
     "announcements-popups",
     "announcements-popups-onboarding"
   ],
+  "app/(app)/(shell)/blog": ["blog"],
   "app/(app)/(shell)/calendar": ["events-calendar"],
   "app/(app)/(shell)/closing-queue": ["closing", "closing-queue"],
   "app/(app)/(shell)/events": [
@@ -167,6 +168,7 @@
     "account-types",
     "graduation"
   ],
+  "app/(app)/(shell)/settings/chapter/blog": ["blog"],
   "app/(app)/(shell)/settings/chapter/calendars": [
     "calendar-edit-access",
     "calendar-settings",
@@ -235,6 +237,7 @@
   "app/about": ["about-privacy", "help-page", "installable-app"],
   "app/announcements": ["announcements"],
   "app/api/auth": ["google-sign-in", "sign-in"],
+  "app/api/blog": ["blog"],
   "app/api/google": ["calendar-connection", "google-connection"],
   "app/api/google-sign-in": ["google-sign-in"],
   "app/api/jobs": [],
@@ -242,6 +245,7 @@
   "app/api/notifications": ["notifications-live"],
   "app/api/search": ["search"],
   "app/api/shared-files": ["shared-files", "shared-files-preview"],
+  "app/blog-public": [],
   "app/check-in": ["check-in"],
   "app/confirm-email": ["sign-in-email-change"],
   "app/design": [],
