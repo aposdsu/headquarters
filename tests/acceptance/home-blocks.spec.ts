@@ -873,9 +873,12 @@ async function eventsWorld() {
       limit?: number;
       who?: "mine" | "elsewhere" | "mine-but-not-to-join";
       locksAt?: number;
+      /** Instead of the label and the tag. */
+      title?: string;
+      place?: string;
     },
   ) => {
-    const title = `${label} ${s.t}`;
+    const title = over.title ?? `${label} ${s.t}`;
     const mine = { accountTypeIds: [s.type.id] };
     const theirs = { accountTypeIds: [elsewhere.id] };
     const audience =
@@ -894,6 +897,9 @@ async function eventsWorld() {
       attendanceLimit: over.limit ?? null,
       signUpsLock: over.locksAt === undefined ? null : await wall(over.locksAt),
       attendCredit: [{ requirementId: requirement.data.id, credit: "3h" }],
+      ...(over.place === undefined
+        ? {}
+        : { locations: [{ text: over.place }] }),
       ...audience,
     });
     if (!made.ok) throw new Error(`${title}: ${JSON.stringify(made)}`);
@@ -1135,18 +1141,7 @@ test("Confirm an event whose title and place are each one unbroken 60-character 
   const place =
     `Northsidecommunitygarden${w.t}${"andpavilion".repeat(4)}`.slice(0, 60);
   expect([title.length, place.length]).toEqual([60, 60]);
-  const made = await createEvent(
-    getDb(),
-    { memberId: await execMemberId() },
-    {
-      title,
-      starts: await wall(-60),
-      ends: await wall(72),
-      locations: [{ text: place }],
-      whoCanSee: { accountTypeIds: [w.type.id] },
-    },
-  );
-  if (!made.ok) throw new Error(JSON.stringify(made));
+  await w.make("Long words", { starts: -60, title, place });
   await signIn(context, w.member.email);
 
   for (const width of [390, 768, 1024]) {

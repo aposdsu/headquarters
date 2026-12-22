@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -350,9 +350,14 @@ const clientWidth = (page: Page) =>
 /**
  * Where the header of a page starts, and how far it ends from the window's
  * right edge. On a page that uses the full width, the header spans it.
+ * Without JavaScript the content that streams in is not inside `main`, so
+ * then it is looked for in the whole page.
  */
-async function pageEdges(page: Page) {
-  const title = page.getByRole("main").getByRole("heading", { level: 1 });
+async function pageEdges(
+  page: Page,
+  scope: Page | Locator = page.getByRole("main"),
+) {
+  const title = scope.getByRole("heading", { level: 1 });
   await expect(title).toBeVisible();
   const box = (await title.locator("..").boundingBox())!;
   return {
@@ -479,13 +484,12 @@ test("Confirm a page ends 16px from the window's right edge on a phone and a des
         const at = `on ${path} at ${width}px ${how}`;
         await own.goto(path);
         const banner = own
-          .getByRole("main")
           .getByRole("status")
           .filter({ hasText: "nobody this term" })
           .first();
         if (path === "/groups") await expect(banner).toBeVisible();
         expect
-          .soft((await pageEdges(own)).right, `space on the right ${at}`)
+          .soft((await pageEdges(own, own)).right, `space on the right ${at}`)
           .toBe(padding);
         expect
           .soft(await sidewaysScroll(own), `sideways scroll ${at}`)
