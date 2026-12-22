@@ -1,5 +1,6 @@
 import { flushSync } from "react-dom";
 import { hash, isSecretField, type KeptForm } from "@/lib/kept-forms";
+import { plainText, samePlain as same } from "@/lib/plain-text";
 
 // Reads what's typed in the page's forms and types it back, whichever form it
 // is. Text fields, checkboxes, radio groups and switches are read and set on
@@ -54,9 +55,6 @@ const NOT_TYPED = new Set([
   "radio",
 ]);
 
-const same = (a: unknown, b: unknown) =>
-  JSON.stringify(a) === JSON.stringify(b);
-
 const textOf = (element: Element | null) =>
   element?.textContent?.replace(/\s+/g, " ").trim() ?? "";
 
@@ -97,10 +95,11 @@ function type(
 }
 
 function controlOf(element: Element): Control | null {
+  // A list's own rows, a picker's search box, and the hidden fields Radix adds
+  // for a form.
+  if (element.parentElement?.closest(`[${MARK}]`)) return null;
   const registered = controls.get(element);
   if (registered) return registered;
-  // A picker's own search box, and the hidden fields Radix adds for a form.
-  if (element.parentElement?.closest(`[${MARK}]`)) return null;
   if (element.getAttribute("aria-hidden") === "true") return null;
 
   const role = element.getAttribute("role");
@@ -224,7 +223,7 @@ let sent: {
 } | null = null;
 
 const valuesOf = (scope: HTMLElement) =>
-  JSON.stringify(fieldsIn(scope).map((f) => [f.name, f.get()]));
+  plainText(fieldsIn(scope).map((f) => [f.name, f.get()]));
 
 const opening = (scope: HTMLElement) =>
   starts.get(scope)?.opened ?? hash(valuesOf(scope));

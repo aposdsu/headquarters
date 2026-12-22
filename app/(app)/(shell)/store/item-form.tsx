@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { MoneyInput } from "@/components/money-field";
+import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { TYPE } from "@/components/ui/type";
+import { keySaved } from "@/lib/kept-rows";
 import { moneyText, readMoney } from "@/lib/money";
 import { renderSquare, startCrop } from "@/lib/photo-crop";
 import { cn, within15s } from "@/lib/utils";
@@ -53,11 +55,13 @@ const PHOTO_PIXELS = 800;
 const NOT_SAVED = "Couldn't save the item. Try again.";
 const PHOTO_FAILED = "The photo didn't upload. Try again.";
 
-const newRow = (size = "", price = ""): Row => ({
+const newRow = (): Row => ({
   key: crypto.randomUUID(),
-  size,
-  price,
+  size: "",
+  price: "",
 });
+
+const sizeName = (row: { size: string }) => row.size.trim().toLowerCase();
 
 function check(name: string, oneSize: boolean, rows: Row[]): Errors {
   const errors: Errors = {};
@@ -82,8 +86,15 @@ export function ItemForm({ saved }: { saved: SavedItem | null }) {
   // The page is kept for when the member comes back, so after an item is
   // created an empty form, with a new key, waits for the next one.
   const [round, setRound] = useState(0);
+  // An item's form starts again from what's saved when that changes. An order
+  // changes nothing in it, and the photo's address differs on every visit.
+  const values = JSON.stringify({ ...saved, hasOrders: null, photoUrl: null });
   return (
-    <Form key={round} saved={saved} created={() => setRound((r) => r + 1)} />
+    <Form
+      key={`${round} ${values}`}
+      saved={saved}
+      created={() => setRound((r) => r + 1)}
+    />
   );
 }
 
@@ -102,11 +113,20 @@ function Form({
   const [description, setDescription] = useState(saved?.description ?? "");
   const [shown, setShown] = useState(!(saved?.hidden ?? false));
   const [oneSize, setOneSize] = useState(startsOneSize);
-  const [rows, setRows] = useState<Row[]>(() =>
+  const savedRows: Row[] =
     saved && !startsOneSize
-      ? saved.sizes.map((s) => newRow(s.size, moneyText(s.priceCents)))
-      : [newRow()],
+      ? keySaved(
+          saved.sizes.map((s) => ({
+            size: s.size,
+            price: moneyText(s.priceCents),
+          })),
+          sizeName,
+        )
+      : [];
+  const [rows, setRows] = useState<Row[]>(() =>
+    savedRows.length ? savedRows : [newRow()],
   );
+  const sizesBox = useRef<HTMLUListElement>(null);
   const [single, setSingle] = useState(
     startsOneSize ? moneyText(saved!.sizes[0]!.priceCents) : "",
   );
@@ -148,6 +168,14 @@ function Form({
       set(v);
       setChanged(true);
     };
+
+  useKeptRows(sizesBox, {
+    label: "Sizes and prices",
+    rows,
+    saved: savedRows,
+    nameOf: sizeName,
+    onRestore: edit(setRows),
+  });
 
   async function choosePhoto(file: File) {
     setErrors((e) => ({ ...e, photo: undefined }));
@@ -392,7 +420,10 @@ function Form({
               {/* Not the list's label: each row's own "Size" and "Price"
                   fields name what they are. */}
               <span className="block font-semibold">Sizes and prices</span>
-              <ul className="mt-2 rounded-md border border-border-default bg-canvas">
+              <ul
+                ref={sizesBox}
+                className="mt-2 rounded-md border border-border-default bg-canvas"
+              >
                 {rows.map((r, i) => (
                   <li
                     key={r.key}

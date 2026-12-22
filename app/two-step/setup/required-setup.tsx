@@ -1,5 +1,6 @@
 "use client";
 
+import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { useEffect, useState } from "react";
 import { AuthScreen } from "@/components/auth-screen";
 import {
@@ -55,6 +56,10 @@ export function RequiredSetup({
           {flash}
         </Flash>
       )}
+      <NeedsJavaScriptNote>
+        Setting up two-step sign-in needs JavaScript. Turn it on in your browser
+        to continue.
+      </NeedsJavaScriptNote>
       {verified ? (
         <BackupCodesStep codes={codes} button="Continue" onDone={open} />
       ) : (

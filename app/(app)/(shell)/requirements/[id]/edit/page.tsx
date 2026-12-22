@@ -43,27 +43,27 @@ export default async function EditRequirementPage({ params }: Props) {
     chapterTypes(db),
     ownTargets(db, r.id, r.termId),
   ]);
+  const saved = {
+    id: r.id,
+    name: r.name,
+    color: r.color,
+    kind: r.kind,
+    parts: r.parts.map((name, i) => ({ id: r.partIds[i], name })),
+    blockHandCredit: r.blockHandCredit,
+    cap: r.cap === null ? "" : amountText(r.kind, r.cap),
+    targets: Object.fromEntries(
+      [...own].map(([typeId, amount]) => [typeId, amountText(r.kind, amount)]),
+    ),
+  };
   return (
     <Page title={`Edit ${r.name}`} width="form">
       <NeedsJavaScript />
       <RequirementForm
         newColor={r.color}
         types={types}
-        saved={{
-          id: r.id,
-          name: r.name,
-          color: r.color,
-          kind: r.kind,
-          parts: r.parts.map((name, i) => ({ id: r.partIds[i], name })),
-          blockHandCredit: r.blockHandCredit,
-          cap: r.cap === null ? "" : amountText(r.kind, r.cap),
-          targets: Object.fromEntries(
-            [...own].map(([typeId, amount]) => [
-              typeId,
-              amountText(r.kind, amount),
-            ]),
-          ),
-        }}
+        // Starts again from what's saved when that changes.
+        key={JSON.stringify(saved)}
+        saved={saved}
       />
     </Page>
   );

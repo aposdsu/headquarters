@@ -20,6 +20,9 @@ export default async function ShellLayout({
 }: {
   children: ReactNode;
 }) {
+  // Read before loading the shell, which leaves work to run after the page is
+  // sent: once it has, leaving the page part way makes this read fail.
+  const path = (await headers()).get(PATH_HEADER);
   const shell = await loadShell();
   // Reading the member already did this for the pages in the menu. This is for
   // the few addresses that aren't, such as /calendar.
@@ -27,7 +30,6 @@ export default async function ShellLayout({
   // New members fill in their details before they reach the app.
   if (shell.onboarding) redirect("/welcome");
   const actor = await getRequestActor();
-  const path = (await headers()).get(PATH_HEADER);
   return (
     <AppShell shell={shell}>
       <NeverArrived atHome={path?.split("?")[0] === "/"} />

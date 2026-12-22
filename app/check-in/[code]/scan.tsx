@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AuthScreen } from "@/components/auth-screen";
+import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { Button } from "@/components/ui/button";
 import { isSignedOut } from "@/lib/signed-out";
 import { within15s } from "@/lib/utils";
@@ -121,10 +122,22 @@ export function ScanForm({
   });
 
   if (result) return <ScanResult result={result} eventId={eventId} />;
+  // The code on screen is only good briefly, so it takes a fresh scan.
+  const needsJavaScript = (
+    <NeedsJavaScriptNote>
+      Checking in needs JavaScript. Turn it on in your browser, then scan the
+      code again.
+    </NeedsJavaScriptNote>
+  );
   if (online) {
     return (
       <AuthScreen heading={`Check in to ${title}`}>
-        <Button variant="primary" busy className="mt-4 h-10 w-full lg:h-10">
+        {needsJavaScript}
+        <Button
+          variant="primary"
+          busy
+          className="mt-4 h-10 w-full lg:h-10 noscript:hidden"
+        >
           Checking…
         </Button>
       </AuthScreen>
@@ -136,6 +149,7 @@ export function ScanForm({
         place ? `Check in to ${title} at ${place}` : `Check in to ${title}`
       }
     >
+      {needsJavaScript}
       <p className="mt-4 text-center">
         HQ checks that you&apos;re at the event. It uses your location once and
         doesn&apos;t keep it.

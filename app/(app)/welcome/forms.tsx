@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { EarlyForm } from "@/components/early-form";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Toaster } from "@/components/ui/toaster";
 import { within15s } from "@/lib/utils";
@@ -95,16 +96,15 @@ function StepForm({
 }) {
   const router = useRouter();
   return (
-    <form
-      method="post"
+    <EarlyForm
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
       }}
     >
-      {/* Placeholder copy. Saving needs JavaScript, so say so instead of
-          letting the button do nothing. */}
+      {/* Saving needs JavaScript, so say so instead of letting the button do
+          nothing. */}
       <noscript>
         <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
           Joining HQ needs JavaScript. Turn it on in your browser to continue.
@@ -120,7 +120,7 @@ function StepForm({
         cancelLabel="Back"
       />
       <Toaster />
-    </form>
+    </EarlyForm>
   );
 }
 
