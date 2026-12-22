@@ -424,7 +424,7 @@ export function EventsCalendar(props: Props) {
           <h2 className={cn(SECTION_TITLE, "shrink-0 grow whitespace-nowrap")}>
             <ToolbarTitle period={period} />
           </h2>
-          <div className="flex shrink-0 gap-2">
+          <div className="flex max-w-full flex-wrap gap-2">
             {months && (
               <ViewSwitch views={views} view={shownView} onChange={pick} />
             )}
@@ -591,7 +591,6 @@ function IconNav({
   );
 }
 
-/** The segmented control: List, Day, Week, Month. */
 /**
  * The period in the toolbar. A week, "Sep 27 – Oct 3, 2026", is too long for
  * tablets, where its year is only read aloud.
@@ -611,6 +610,7 @@ function ToolbarTitle({
   );
 }
 
+/** The segmented control: List, Day, Week, Month. */
 function ViewSwitch({
   views,
   view,
