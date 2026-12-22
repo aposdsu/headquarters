@@ -2,7 +2,6 @@
 
 import { ChevronRight, Network } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
-import { MemberAvatar } from "@/components/ui/avatar";
 import { BreadcrumbPath } from "@/components/ui/breadcrumb-path";
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
@@ -15,7 +14,7 @@ import {
   type TreeIndex,
 } from "@/lib/family-tree";
 import { cn } from "@/lib/utils";
-import { box } from "./person";
+import { box, TreeAvatar } from "./person";
 
 // The List view: one member's big and littles at a time, with the path of
 // who's above them, or a family's lines, or the families.
@@ -224,11 +223,7 @@ export function MemberRows({
           ].filter(Boolean);
           const inner = (
             <>
-              <MemberAvatar
-                initials={p.initials}
-                size={32}
-                photoUrl={p.photoUrl}
-              />
+              <TreeAvatar person={p} size={32} />
               <span className="min-w-0 flex-1">
                 <span
                   className={cn(
@@ -347,11 +342,7 @@ export function FamilyLines({
                 {...goTo(go, { member: line.rootId })}
                 className="flex min-h-[60px] items-center gap-3 px-4 py-2 hover:bg-control-hover"
               >
-                <MemberAvatar
-                  initials={p.initials}
-                  size={40}
-                  photoUrl={p.photoUrl}
-                />
+                <TreeAvatar person={p} size={40} />
                 <span className="min-w-0">
                   <span className={cn("block", TYPE.itemTitle)}>
                     {lineName(p)}

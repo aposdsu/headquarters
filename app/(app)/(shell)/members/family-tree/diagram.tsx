@@ -9,7 +9,6 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import {
@@ -20,6 +19,7 @@ import {
   type TreeNode,
 } from "@/lib/family-tree";
 import { cn } from "@/lib/utils";
+import { TreeAvatar } from "./person";
 
 // The Tree view's diagram: cards drawn as HTML over one SVG of lines, dragged
 // and zoomed. Drag or two fingers pan; pinch, Ctrl or Command + scroll and the
@@ -353,11 +353,7 @@ export function Diagram({
                   height: cardHeight,
                 }}
               >
-                <MemberAvatar
-                  initials={person.initials}
-                  size={40}
-                  photoUrl={person.photoUrl}
-                />
+                <TreeAvatar person={person} size={40} />
                 {/* No aria-label: the name is what's in the card, with what
                     it doesn't show at no size. */}
                 <span

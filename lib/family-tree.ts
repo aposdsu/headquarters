@@ -17,15 +17,18 @@ export type TreePerson = {
   status: string | null;
   /** "Fall 2025": the term they first had an account type. */
   pnmClass: string | null;
-  /** When that term started, for ordering oldest first. */
+  /** When that term started, for grouping newest first. */
   classStart: string | null;
+  /** Their place among everyone: oldest PNM class first, then by first name. */
+  order: number;
   /**
    * Set for someone removed from the chapter, or whose account was deleted.
-   * They keep their place, so nobody's line breaks, but by name only: they
-   * aren't counted, found or suggested. `profile` is whether the viewer may
-   * open theirs.
+   * They keep their place, so nobody's line breaks, but they aren't counted,
+   * found or suggested. A removed member is there by name only; a deleted
+   * account is "Former member", because deleting it took its name off the
+   * tree. `profile` is whether the viewer may open theirs.
    */
-  gone?: { profile: boolean };
+  gone?: { deleted: boolean; profile: boolean };
 };
 
 export type TreeLink = { bigId: string; littleId: string; official: boolean };
@@ -71,14 +74,7 @@ export const classLabel = (p: TreePerson) =>
   p.pnmClass ? `${p.pnmClass} PNM class` : null;
 
 /** Oldest PNM class first, then by first name. */
-export function byClassThenName(a: TreePerson, b: TreePerson): number {
-  return (
-    (a.classStart ?? "9999").localeCompare(b.classStart ?? "9999") ||
-    a.firstName.localeCompare(b.firstName) ||
-    a.name.localeCompare(b.name) ||
-    a.id.localeCompare(b.id)
-  );
-}
+export const byPlace = (a: TreePerson, b: TreePerson) => a.order - b.order;
 
 export function indexTree(data: TreeData) {
   const people = new Map(data.people.map((p) => [p.id, p]));
@@ -99,7 +95,7 @@ export function indexTree(data: TreeData) {
   const bigsOf = (id: string) => bigs.get(id) ?? [];
   const littlesOf = (id: string) =>
     [...(littles.get(id) ?? [])].sort((a, b) =>
-      byClassThenName(people.get(a.littleId)!, people.get(b.littleId)!),
+      byPlace(people.get(a.littleId)!, people.get(b.littleId)!),
     );
   const officialLittlesOf = (id: string) =>
     littlesOf(id)
@@ -157,7 +153,7 @@ export function indexTree(data: TreeData) {
         (littles.get(p.id)?.length ?? 0) > 0 ||
         familyIdOfLine(p.id) !== null,
     )
-    .sort(byClassThenName)
+    .sort(byPlace)
     .map((p) => line(p.id));
 
   /** A family's lines ("all" for every line), oldest first. */
