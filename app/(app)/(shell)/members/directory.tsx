@@ -22,6 +22,7 @@ import { StatusLabel } from "@/components/ui/label";
 import { IconSegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
+import { mayCorrectAddress } from "@/lib/navigation";
 import { DESKTOP, TABLET_UP, useHydrated, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import type { Roster, RosterMember } from "@/server/members/roster";
@@ -126,7 +127,8 @@ export function MembersDirectory({
     for (const v of filter.pnmClass) next.append("pnmClass", v);
     for (const v of filter.position) next.append("position", v);
     if (filter.family) next.set("family", filter.family);
-    window.history.replaceState(null, "", `/members?${next}`);
+    const to = `/members?${next}`;
+    if (mayCorrectAddress(to)) window.history.replaceState(null, "", to);
   }, [tab, query, view, tabs, filter]);
 
   const inTab = filterDirectory(
