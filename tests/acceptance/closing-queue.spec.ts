@@ -117,7 +117,7 @@ async function makeEvent(input: {
   return { id, title: input.title, endedAt, timeZone };
 }
 
-/** Writes the closed state the queue reads. */
+/** Writes the closed state the queue reads, and returns when it says it closed. */
 async function close(
   eventId: string,
   by: string,
@@ -133,6 +133,7 @@ async function close(
       closeApprovedAt: approved ? at : null,
     })
     .where(eq(events.id, eventId));
+  return at;
 }
 
 async function reopen(eventId: string) {
@@ -499,7 +500,7 @@ test("Confirm closed events waiting for a second approval are in the Closed even
     endedDaysAgo: 6.3,
     organiserId: owner.id,
   });
-  await close(earlier.id, closer.id, 3);
+  const earlierClosedAt = await close(earlier.id, closer.id, 3);
   await close(later.id, closer.id, 1);
   await close(ownClose.id, owner.id, 2);
   const decided = await Promise.all(
@@ -528,7 +529,7 @@ test("Confirm closed events waiting for a second approval are in the Closed even
     .toEqual([earlier.id, later.id]);
   await expect(MAIN(page).getByText(ownClose.title)).toHaveCount(0);
   await expect(boxRow(page, earlier.title)).toContainText(
-    `Closed ${day(new Date(Date.now() - 3 * DAY), earlier.timeZone)} by Pat Raman${t}`,
+    `Closed ${day(earlierClosedAt, earlier.timeZone)} by Pat Raman${t}`,
   );
   await expect(boxRow(page, earlier.title)).toContainText(
     "2 approved, 1 rejected",
