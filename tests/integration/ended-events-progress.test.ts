@@ -590,11 +590,44 @@ describe("telling a member they're behind", () => {
     );
   });
 
+  it("doesn't say they can't meet one while more meetings may still be added", async () => {
+    const meetings = await requirement("percentage", 75, "Meetings");
+    const e = await event(meetings, 1);
+    await decide(e, "rejected");
+    await close(e);
+    // The only meeting so far, missed, with 49 days of the term left. One
+    // that's over and not closed isn't one to come either.
+    await event(meetings, 1, { signedUp: false });
+    expect((await row(meetings)).status).toBe("cant-meet");
+    expect(await told()).toEqual([]);
+
+    // Hours are still named, on their own.
+    await requirement("hours", 20 * H);
+    expect((await told()).map((n) => n.text)).toEqual([
+      "You're behind on Service.",
+    ]);
+  });
+
+  it("says they can't meet it once two weeks are left, whatever is scheduled", async () => {
+    const meetings = await requirement("percentage", 75, "Meetings");
+    const e = await event(meetings, 1);
+    await decide(e, "rejected");
+    await close(e);
+    pinClock(new Date("2027-04-15T12:00:00Z")); // 15 days before the end
+    expect(await told()).toEqual([]);
+    pinClock(new Date("2027-04-16T12:00:00Z"));
+    // The week's summary and the end of term email.
+    const texts = (await told()).map((n) => n.text);
+    expect(texts).toHaveLength(2);
+    for (const text of texts) expect(text).toContain("can't meet Meetings");
+  });
+
   it("stops naming one they can't meet once their amount is lowered", async () => {
     const meetings = await requirement("percentage", 75, "Meetings");
     const e = await event(meetings, 1);
     await decide(e, "rejected");
     await close(e);
+    await event(meetings, 1, { endedAgo: -24 * H * MINUTE });
     expect((await row(meetings)).status).toBe("cant-meet");
     await t.db.insert(requirementOverrides).values({
       requirementId: meetings,

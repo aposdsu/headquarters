@@ -28,6 +28,8 @@ export type Tally = {
   done: number;
   /** Counted events that aren't done. */
   left: number;
+  /** Left events that aren't over. */
+  toCome: number;
   excused: number;
   /** Left events they're signed up for that aren't over. */
   signedUp: number;
@@ -43,6 +45,7 @@ export const NO_EVENTS: Readonly<Tally> = {
   total: 0,
   done: 0,
   left: 0,
+  toCome: 0,
   excused: 0,
   signedUp: 0,
   waiting: 0,
@@ -241,6 +244,7 @@ export async function tallies(
           if (decision === "approved") t.attended++;
         } else {
           t.left++;
+          if (e.endsAt > at) t.toCome++;
           // Closed and waiting for its approval, only the approved will count.
           if (e.closedAt ? decision === "approved" : signed && e.endsAt <= at) {
             t.waiting++;

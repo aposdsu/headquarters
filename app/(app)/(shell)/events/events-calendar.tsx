@@ -558,7 +558,11 @@ export function EventsCalendar(props: Props) {
               show={show}
               hiddenCount={hiddenCount}
               onShowAll={showAll}
-              onShowAllEvents={() => choose("all")}
+              // One requirement's events change nothing the member chose, so
+              // leaving them opens Events as they left it.
+              onShowAllEvents={() =>
+                credit ? router.push("/events") : choose("all")
+              }
               fitsOrder={
                 show === "fits" && lists.fits
                   ? new Map<string | null, number>(

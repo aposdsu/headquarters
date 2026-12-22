@@ -25,6 +25,11 @@ import { getTerm, termIncludingToday } from "./terms.ts";
 const SUBJECT_MAX = 200;
 /** No summary until the term is this many days old: nobody is behind yet. */
 const QUIET_DAYS = 21;
+/**
+ * With more of the term left than this and nothing else scheduled, more
+ * events may still be added, so nobody is told they can't meet a percentage.
+ */
+const SETTLED_DAYS = 14;
 
 /** "Service", "Service and Meetings", "Service, Meetings and Fundraising". */
 function listed(names: string[]): string {
@@ -47,33 +52,29 @@ type Behind = { behind: string[]; cantMeet: string[] };
 const namesOf = (b: Behind) => [...b.behind, ...b.cantMeet];
 
 /**
- * "You're behind on Service.", after any opening words, and for ones they can
- * no longer meet, that and who can help: signing up for more wouldn't.
+ * "You're behind on Service.", or with an opening, "Spring 2027 ends Fri, May
+ * 14, and you're behind on Service." Ones they can no longer meet get their
+ * own sentence, with who can help: signing up for more wouldn't.
  */
 function wording(b: Behind, opening = ""): TextPart[] {
-  // Placeholder copy, not yet worded by the designer.
-  const help = " this term. Ask an officer what you can do.";
-  const start = (words: string) =>
-    opening
-      ? `${opening}${words}`
-      : words.charAt(0).toLocaleUpperCase() + words.slice(1);
-  if (b.behind.length === 0) {
-    return [
-      { text: start("you can't meet ") },
-      ...boldNames(b.cantMeet),
-      { text: help },
-    ];
-  }
+  const behind: TextPart[] = b.behind.length
+    ? [
+        {
+          text: opening
+            ? `${opening}, and you're behind on `
+            : "You're behind on ",
+        },
+        ...boldNames(b.behind),
+      ]
+    : [];
+  if (b.cantMeet.length === 0) return [...behind, { text: "." }];
+  const before = behind.length ? ". " : opening && `${opening}. `;
   return [
-    { text: start("you're behind on ") },
-    ...boldNames(b.behind),
-    ...(b.cantMeet.length === 0
-      ? [{ text: "." }]
-      : [
-          { text: ". You can't meet " },
-          ...boldNames(b.cantMeet),
-          { text: help },
-        ]),
+    ...behind,
+    // Placeholder copy, not yet worded by the designer.
+    { text: `${before}You can't meet ` },
+    ...boldNames(b.cantMeet),
+    { text: " this term. Ask an officer what you can do." },
   ];
 }
 
@@ -93,6 +94,7 @@ export function createBehindNoticesTask(): DailyTask {
     const weekly = day >= addDays(term.startsOn, QUIET_DAYS);
     const emailDay = day === addDays(term.endsOn, -behindEmailDays);
     if (!weekly && !emailDay) return;
+    const settled = day >= addDays(term.endsOn, -SETTLED_DAYS);
 
     const holders = await db
       .select({ id: memberAccountTypes.memberId })
@@ -110,7 +112,11 @@ export function createBehindNoticesTask(): DailyTask {
       for (const memberId of memberIds) {
         const rows = (
           await memberProgress(tx, { memberId, termId: term.id })
-        ).filter(behindOnceCounted);
+        ).filter(
+          (r) =>
+            behindOnceCounted(r) &&
+            (settled || r.status !== "cant-meet" || r.attendance?.toCome !== 0),
+        );
         if (rows.length === 0) continue;
         const names = (keep: (r: ProgressRow) => boolean) =>
           rows.filter(keep).map((r) => r.name);
@@ -166,7 +172,7 @@ async function sendEndOfTermEmail(
     category: "attendance",
     kind: "falling-behind",
     icon: "circle-alert",
-    text: wording(behind, `${term.name} ends ${dayDate(term.endsOn)}, and `),
+    text: wording(behind, `${term.name} ends ${dayDate(term.endsOn)}`),
     href: "/tasks",
     email: {
       subject: `You're behind, and ${term.name} ends in ${days} days`.slice(

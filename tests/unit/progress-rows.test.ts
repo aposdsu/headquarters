@@ -116,6 +116,7 @@ describe("hours waiting to be counted", () => {
         total: 12,
         done: 0,
         left: 12,
+        toCome: 11,
         excused: 0,
         yearTotal: 12,
         allTimeTotal: 12,

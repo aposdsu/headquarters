@@ -46,6 +46,8 @@ export type Attendance = {
   total: number;
   done: number;
   left: number;
+  /** Of those left, the ones that aren't over. */
+  toCome: number;
   excused: number;
   /**
    * The events this calendar year and all time, to go with what was attended:
@@ -344,6 +346,7 @@ function attendanceStanding(
       total: term.total,
       done: term.done,
       left: term.left,
+      toCome: term.toCome,
       excused: term.excused,
       yearTotal: w.soFar ? record.year.done : record.year.total,
       allTimeTotal: w.soFar ? record.allTime.done : record.allTime.total,
