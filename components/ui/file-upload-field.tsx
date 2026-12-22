@@ -60,6 +60,8 @@ export function FileUploadField({
     document.addEventListener("focusin", movedOn);
     document.addEventListener("pointerdown", movedOn);
     return () => {
+      // The app can keep a page that was left, and show it again.
+      changedHere.current = false;
       document.removeEventListener("focusin", movedOn);
       document.removeEventListener("pointerdown", movedOn);
     };

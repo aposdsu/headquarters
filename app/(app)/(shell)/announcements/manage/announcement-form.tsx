@@ -109,6 +109,7 @@ export function AnnouncementForm({
   const [imageError, setImageError] = useState<string>();
   /** The upload under way, until another image is chosen or it's removed. */
   const imageUpload = useRef<object>(null);
+  const uploading = image !== null && !image.fileId;
   const [description, setDescription] = useState(
     draft?.image?.description ?? "",
   );
@@ -255,9 +256,13 @@ export function AnnouncementForm({
       setImage(null);
       setImageError(reason);
     };
-    const prepared = await prepareUpload(file, "graphic", data.uploadSettings);
-    if (!prepared.ok) return refuse(prepared.reason);
     try {
+      const prepared = await prepareUpload(
+        file,
+        "graphic",
+        data.uploadSettings,
+      );
+      if (!prepared.ok) return refuse(prepared.reason);
       const link = await within15s(
         startImageUpload({
           kind: "announcement-image",
@@ -282,6 +287,8 @@ export function AnnouncementForm({
         signal: AbortSignal.timeout(15_000),
       });
       if (!put.ok) return refuse(failed);
+      // Left unfinished, a file nobody wants is deleted by the daily sweep.
+      if (imageUpload.current !== upload) return;
       const done = await within15s(
         finishImageUpload({ fileId: link.data.fileId }),
         { read: true },
@@ -300,7 +307,7 @@ export function AnnouncementForm({
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (saving) return;
+    if (saving || uploading) return;
     const chosenAudience = audience();
     const found: Record<string, string> = {};
     if (!text.trim()) found.text = "Write the announcement before posting it.";
@@ -633,8 +640,13 @@ export function AnnouncementForm({
 
         <div className="flex flex-wrap gap-2">
           {draft?.posted ? (
-            <Button type="submit" variant="primary" busy={saving}>
-              {saving ? "Saving…" : "Save changes"}
+            <Button
+              type="submit"
+              variant="primary"
+              busy={saving}
+              disabled={uploading}
+            >
+              {saving ? "Saving…" : uploading ? "Uploading…" : "Save changes"}
             </Button>
           ) : (
             <div className="flex">
@@ -642,9 +654,14 @@ export function AnnouncementForm({
                 type="submit"
                 variant="primary"
                 busy={saving}
+                disabled={uploading}
                 className="rounded-r-none"
               >
-                {postAt ? `Schedule for ${whenLabel(postAt)}` : "Post"}
+                {uploading
+                  ? "Uploading…"
+                  : postAt
+                    ? `Schedule for ${whenLabel(postAt)}`
+                    : "Post"}
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild disabled={saving}>

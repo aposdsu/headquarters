@@ -75,6 +75,7 @@
   "app/(app)/(shell)/members": [
     "delete-account",
     "family-tree",
+    "file-picker-focus",
     "flash",
     "graduation",
     "groups-and-positions",
@@ -101,7 +102,7 @@
     "people-import"
   ],
   "app/(app)/(shell)/members/invitations": ["invitations"],
-  "app/(app)/(shell)/members/update": ["member-update"],
+  "app/(app)/(shell)/members/update": ["file-picker-focus", "member-update"],
   "app/(app)/(shell)/menu": ["shell-navigation"],
   "app/(app)/(shell)/money": [
     "budgets",
@@ -207,6 +208,7 @@
   ],
   "app/(app)/(shell)/settings/chapter/general": [
     "chapter-settings",
+    "file-picker-focus",
     "percentage-progress",
     "workspace-domain"
   ],
