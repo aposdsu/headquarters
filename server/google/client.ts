@@ -40,8 +40,8 @@ export type GoogleDeps = {
 /** Google kept answering 429 or 5xx after every retry. */
 export class GoogleUnavailable extends Error {
   readonly status: number;
-  constructor(status: number) {
-    super(`Google still answered ${status} after ${RETRIES} retries.`);
+  constructor(status: number, retries: number) {
+    super(`Google still answered ${status} after ${retries} retries.`);
     this.status = status;
     this.name = "GoogleUnavailable";
   }
@@ -186,6 +186,7 @@ async function call(
   const fetchFn = deps.fetch ?? fetch;
   const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
+  const retries = deps.retries ?? RETRIES;
 
   for (let attempt = 0; ; attempt++) {
     let answer: Answer;
@@ -204,8 +205,8 @@ async function call(
     }
     if (isDailyLimit(answer)) throw new GoogleDailyLimit(answer.status);
     if (answer.status !== 429 && answer.status < 500) return answer;
-    if (attempt === (deps.retries ?? RETRIES)) {
-      const error = new GoogleUnavailable(answer.status);
+    if (attempt === retries) {
+      const error = new GoogleUnavailable(answer.status, retries);
       errors.captureException(error);
       throw error;
     }
