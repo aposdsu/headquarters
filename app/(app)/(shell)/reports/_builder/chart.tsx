@@ -287,27 +287,30 @@ export function ReportChart({
   return (
     <>
       <Drawing list={list} choice={choice} name={name} />
-      <table className="sr-only">
-        <caption>{name}</caption>
-        <thead>
-          <tr>
-            <th scope="col">
-              {choice.view === "bar"
-                ? choice.forEach.label
-                : periodLabel(choice.forEach, choice.by)}
-            </th>
-            <th scope="col">{choice.shows.label}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((p) => (
-            <tr key={p.id}>
-              <th scope="row">{p.label}</th>
-              <td>{written(choice.shows.key, p.value)}</td>
+      {/* On a div, because a table ignores the 1px width and widens the page. */}
+      <div className="sr-only">
+        <table>
+          <caption>{name}</caption>
+          <thead>
+            <tr>
+              <th scope="col">
+                {choice.view === "bar"
+                  ? choice.forEach.label
+                  : periodLabel(choice.forEach, choice.by)}
+              </th>
+              <th scope="col">{choice.shows.label}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {list.map((p) => (
+              <tr key={p.id}>
+                <th scope="row">{p.label}</th>
+                <td>{written(choice.shows.key, p.value)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }
