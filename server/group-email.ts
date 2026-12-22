@@ -10,12 +10,12 @@ import {
   sql,
 } from "drizzle-orm";
 import { z } from "zod";
-import { audienceReader } from "./audience.ts";
+import { reachedLine } from "../lib/included-types.ts";
+import { audienceReader, typesInOrder } from "./audience.ts";
 import { appName, getChapterSettings } from "./chapter-settings.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
-  accountTypes,
   emailSends,
   googleConnections,
   groupEmailAudiences,
@@ -206,8 +206,8 @@ export type GroupChoice = {
   kind: "saved-filter" | "account-type" | "group" | "position";
   name: string;
   members: number;
-  /** For an account type: the types that build on it, which it includes. */
-  includes: string[];
+  /** For an account type: the types it builds on, nearest first. */
+  chain: string[];
 };
 
 /** What the officer can send to, in the picker's order. */
@@ -224,23 +224,10 @@ export async function groupEmailChoices(
       name: f.name,
       members: (await filterMembers(db, access, filterSchema.parse(f.filter)))
         .length,
-      includes: [],
+      chain: [],
     })),
   );
-  const types = await db
-    .select({
-      id: accountTypes.id,
-      name: accountTypes.name,
-      pluralName: accountTypes.pluralName,
-      buildsOnId: accountTypes.buildsOnId,
-    })
-    .from(accountTypes)
-    .where(isNull(accountTypes.deletedAt))
-    .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name));
-  const builtOn = (id: string): string[] =>
-    types
-      .filter((t) => t.buildsOnId === id)
-      .flatMap((t) => [t.pluralName || t.name, ...builtOn(t.id)]);
+  const types = (await typesInOrder(db)).filter((t) => !t.deleted);
   const liveGroups = await db
     .select({ id: groups.id, name: groups.name })
     .from(groups)
@@ -257,63 +244,71 @@ export async function groupEmailChoices(
     ...types.map((t) => ({
       id: t.id,
       kind: "account-type" as const,
-      name: t.pluralName || t.name,
+      name: t.plural,
       members: reach({ ...none, accountTypeIds: [t.id] }).length,
-      includes: builtOn(t.id),
+      chain: t.chain,
     })),
     ...liveGroups.map((g) => ({
       id: g.id,
       kind: "group" as const,
       name: g.name,
       members: reach({ ...none, groupIds: [g.id] }).length,
-      includes: [],
+      chain: [],
     })),
     ...livePositions.map((p) => ({
       id: p.id,
       kind: "position" as const,
       name: p.name,
       members: reach({ ...none, positionIds: [p.id] }).length,
-      includes: [],
+      chain: [],
     })),
   ];
 }
 
-/** The names of who each email went to, in the picker's order, by email id. */
-export async function audienceNames(
+/**
+ * Who each email reached, by email id: "PNMs, Actives, Associates and 3
+ * more". What was chosen, then the account types a chosen one brings with it,
+ * since the email itself says this to an Active who gets one for PNMs.
+ */
+export async function audienceLines(
   db: Database,
   emailIds: string[],
-): Promise<Map<string, string[]>> {
-  const names = new Map<string, string[]>(emailIds.map((id) => [id, []]));
-  if (emailIds.length === 0) return names;
+): Promise<Map<string, string>> {
+  if (emailIds.length === 0) return new Map();
+  const types = await typesInOrder(db);
   const filters = await db
     .select({ id: groupEmails.id, name: savedFilters.name })
     .from(groupEmails)
     .innerJoin(savedFilters, eq(savedFilters.id, groupEmails.savedFilterId))
     .where(inArray(groupEmails.id, emailIds));
-  for (const f of filters) names.get(f.id)!.push(f.name);
   const rows = await db
     .select({
       emailId: groupEmailAudiences.groupEmailId,
-      type: accountTypes.pluralName,
-      typeName: accountTypes.name,
+      typeId: groupEmailAudiences.accountTypeId,
       group: groups.name,
       position: positions.name,
     })
     .from(groupEmailAudiences)
-    .leftJoin(
-      accountTypes,
-      eq(accountTypes.id, groupEmailAudiences.accountTypeId),
-    )
     .leftJoin(groups, eq(groups.id, groupEmailAudiences.groupId))
     .leftJoin(positions, eq(positions.id, groupEmailAudiences.positionId))
     .where(inArray(groupEmailAudiences.groupEmailId, emailIds));
-  const order = (r: (typeof rows)[number]) =>
-    r.typeName !== null ? 0 : r.group !== null ? 1 : 2;
-  for (const r of [...rows].sort((x, y) => order(x) - order(y))) {
-    const name = r.type || r.typeName || r.group || r.position;
-    if (name) names.get(r.emailId)!.push(name);
-  }
-  return names;
+  return new Map(
+    emailIds.map((id) => {
+      const mine = rows.filter((r) => r.emailId === id);
+      return [
+        id,
+        reachedLine(
+          types,
+          mine.flatMap((r) => r.typeId ?? []),
+          [
+            ...filters.filter((f) => f.id === id).map((f) => f.name),
+            ...mine.flatMap((r) => r.group ?? []),
+            ...mine.flatMap((r) => r.position ?? []),
+          ],
+        ),
+      ];
+    }),
+  );
 }
 
 /** How many copies of each email have gone out, by email id. */
@@ -355,7 +350,8 @@ export type SentEmail = {
   subject: string;
   sentAt: Date;
   sentBy: { name: string; initials: string } | null;
-  to: string[];
+  /** "PNMs, Actives, Associates and 3 more": who it reached. */
+  to: string;
   /** Copies to send, and how many have gone. */
   recipients: number;
   sent: number;
@@ -402,7 +398,7 @@ async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
     .orderBy(desc(groupEmails.sentAt), desc(groupEmails.id));
   const emailIds = rows.map((r) => r.id);
   const [to, sent, noEmail] = await Promise.all([
-    audienceNames(db, emailIds),
+    audienceLines(db, emailIds),
     sentCounts(db, emailIds),
     noEmailCounts(db, emailIds),
   ]);

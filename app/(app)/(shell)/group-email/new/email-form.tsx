@@ -25,13 +25,19 @@ import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { draftKey } from "@/lib/drafts";
 import {
-  andList,
   emailHtml,
   FIRST_NAME,
   groupEmailFooter,
   messageProblem,
   NOBODY,
 } from "@/lib/group-email";
+import {
+  bringsOthers,
+  builtOn,
+  covering,
+  pickedTypes,
+  reachedLine,
+} from "@/lib/included-types";
 import { sanitizeRichText } from "@/lib/rich-text";
 import { useHydrated } from "@/lib/use-media";
 import { cn, within15s } from "@/lib/utils";
@@ -91,7 +97,6 @@ const pickable = (c: GroupChoice): PickableMember => ({
   initials: "",
   kind: c.kind,
   detail: `${KIND[c.kind]} · ${plural(c.members, "member")}${c.kind === "saved-filter" ? " now" : ""}`,
-  note: c.includes.length ? `Includes ${andList(c.includes)}` : undefined,
 });
 
 /** The send's audience from what's chosen. */
@@ -105,6 +110,9 @@ function audienceOf(chosen: GroupChoice[]) {
     savedFilterId: of("saved-filter")[0] ?? null,
   };
 }
+
+// Placeholder copy, not yet worded by the designer.
+const CANT_COUNT = "Couldn't count who it goes to. Try again.";
 
 // Placeholder copy, not yet worded by the designer.
 const noUploads: UploadImage = async () => ({
@@ -199,7 +207,20 @@ function Form({
   // In the picker's order; a draft can hold something deleted since.
   const chosen = data.choices.filter((c) => draft.chosen.includes(c.id));
   const chosenKey = chosen.map((c) => c.id).join(",");
-  const pickables = useMemo(() => data.choices.map(pickable), [data.choices]);
+  const types = useMemo(
+    () =>
+      data.choices
+        .filter((c) => c.kind === "account-type")
+        .map((c) => ({
+          id: c.id,
+          plural: c.name,
+          chain: c.chain,
+          count: c.members,
+        })),
+    [data.choices],
+  );
+  const chosenIds = chosen.map((c) => c.id);
+  const pickables = pickedTypes(data.choices.map(pickable), types, chosenIds);
 
   useEffect(() => {
     // Only what changed here: shown again, this could be older than the draft
@@ -272,8 +293,7 @@ function Form({
       if (copies(now)) setConfirm(now);
       else setErrors({ audience: NOBODY });
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't count who it goes to. Try again.");
+      toast.error(CANT_COUNT);
     }
     setCounting(null);
   }
@@ -334,7 +354,10 @@ function Form({
       try {
         sample = (await cover(chosen)).sample;
       } catch {
-        // The preview shows the officer's own name instead.
+        // Without a count there's no telling who gets it, or that nobody does.
+        setCounting(null);
+        toast.error(CANT_COUNT);
+        return;
       }
       setCounting(null);
     }
@@ -382,7 +405,7 @@ function Form({
           <div className="mt-2">
             <MemberPicker
               members={pickables}
-              chosen={chosen.map((c) => c.id)}
+              chosen={chosenIds}
               onChange={choose}
               label="To"
               title="To"
@@ -402,6 +425,8 @@ function Form({
                   `. ${covered.bounced.length} will be skipped because their email bounces.`}
                 {covered.noEmail.length > 0 &&
                   `${covered.bounced.length ? "" : "."} ${plural(covered.noEmail.length, "member")} ${covered.noEmail.length === 1 ? "has" : "have"} no email, so they won't get it.`}
+                {bringsOthers(types, chosenIds) &&
+                  `${covered.bounced.length || covered.noEmail.length ? "" : "."} To leave a type out, choose groups or positions instead.`}
               </p>
             )
           )}
@@ -521,10 +546,16 @@ function Form({
             <PreviewEmail
               data={data}
               draft={draft}
-              audience={chosen.map((c) => c.name)}
+              audience={reachedLine(
+                types,
+                chosenIds,
+                chosen
+                  .filter((c) => c.kind !== "account-type")
+                  .map((c) => c.name),
+              )}
               sample={preview.sample}
               at={preview.at}
-              nobody={!chosen.length}
+              chosen={chosen.length > 0}
               onNext={() => setPreview((p) => p && { ...p, at: p.at + 1 })}
             />
           </DialogContent>
@@ -568,7 +599,8 @@ function Form({
                   key={c.id}
                   className="border-border-muted px-4 py-2 not-first:border-t"
                 >
-                  {c.name} · {plural(c.members, "member")}
+                  {c.name} ·{" "}
+                  {covering(builtOn(types, c.id), plural(c.members, "member"))}
                 </li>
               ))}
             </ul>
@@ -608,30 +640,35 @@ function Form({
   );
 }
 
-/** The email as one member will get it. */
+/**
+ * The email as one member will get it, or with the officer's own name while
+ * there's no one to show.
+ */
 function PreviewEmail({
   data,
   draft,
   audience,
   sample,
   at,
-  nobody,
+  chosen,
   onNext,
 }: {
   data: GroupEmailFormData;
   draft: Draft;
-  audience: string[];
+  audience: string;
   sample: Recipient[];
   at: number;
-  nobody: boolean;
+  /** Whether anyone is chosen, even if none of them can get it. */
+  chosen: boolean;
   onNext: () => void;
 }) {
-  const member = sample[at % sample.length] ?? data.sender;
+  const member = sample[at % sample.length];
+  const { firstName } = member ?? data.sender;
   return (
     <>
       <p className={cn("text-fg-muted", TYPE.small)}>
-        {nobody ? (
-          "Nobody is chosen yet, so this shows your own name."
+        {!member ? (
+          `${chosen ? "Nobody chosen can get this email" : "Nobody is chosen yet"}, so this shows your own name.`
         ) : (
           <>
             As {member.name} will get it.
@@ -655,8 +692,10 @@ function PreviewEmail({
             {data.sender.name} &lt;{data.sender.email}&gt;
           </Header>
           <Header label="To">
-            {nobody ? (
-              <span className="text-fg-muted">(nobody chosen yet)</span>
+            {!member ? (
+              <span className="text-fg-muted">
+                {chosen ? "(nobody)" : "(nobody chosen yet)"}
+              </span>
             ) : (
               <>
                 {member.name} &lt;{member.email}&gt;
@@ -672,7 +711,7 @@ function PreviewEmail({
         <div
           className="border-t border-border-muted p-4 text-base leading-6 break-words"
           dangerouslySetInnerHTML={{
-            __html: emailHtml(sanitizeRichText(draft.body), member.firstName),
+            __html: emailHtml(sanitizeRichText(draft.body), firstName),
           }}
         />
         <p
@@ -683,7 +722,7 @@ function PreviewEmail({
         >
           {groupEmailFooter({
             sender: data.sender,
-            audience: nobody ? [] : audience,
+            audience: member ? audience : "",
             app: data.app,
           })}
         </p>

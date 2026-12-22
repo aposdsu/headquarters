@@ -372,8 +372,8 @@ export const publishBlogPost = defineAction({
       return { ...done, logName: DRAFT, state: "scheduled" as const };
     }
     await timePost(tx, post.id, null);
-    await publishNow(tx, post.id, actor.memberId);
-    return { ...done, state: "published" as const };
+    const { told } = await publishNow(tx, post.id, actor.memberId);
+    return { ...done, state: "published" as const, told };
   },
   audit: (_input, post) =>
     post.state === "newer"

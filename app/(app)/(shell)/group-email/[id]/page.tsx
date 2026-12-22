@@ -130,7 +130,7 @@ export default async function GroupEmailDetailPage({
           <div>
             <ul className="rounded-md border border-border-default bg-canvas">
               <Fact icon={Users}>
-                <p>To {email.to.join(", ")}</p>
+                <p>To {email.to}</p>
                 <p className={cn("text-fg-muted", TYPE.small)}>
                   {plural(email.recipients + email.skippedCount, "member")}
                 </p>

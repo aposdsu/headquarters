@@ -1,3 +1,5 @@
+import { namesLine } from "./announcements.ts";
+
 // Choosing an account type for an audience always brings the types that build
 // on it. How a form, a picker and a row say so.
 
@@ -33,6 +35,41 @@ export const includedWith = (
     .filter((t) => chosen.includes(t.id) && type.chain.includes(t.id))
     .map((t) => t.plural);
 
+/** "84 members", then the types it brings, up to three by name. */
+export const covering = (names: readonly string[], line: string) =>
+  names.length ? `${line} · includes ${listed(names)}` : line;
+
+/** What a picker says about each type: its lines, and what already brings it. */
+export function pickedTypes<P extends { id: string; detail: string }>(
+  options: readonly P[],
+  types: readonly (OfferedType & { count: number })[],
+  chosen: readonly string[],
+): (P & { found?: string; note?: string; included?: string })[] {
+  return options.map((option) => {
+    const type = types.find((t) => t.id === option.id);
+    if (!type) return option;
+    const count = `${type.count} ${type.count === 1 ? "member" : "members"}`;
+    const [first, ...rest] = builtOn(types, type.id);
+    const with_ = includedWith(types, chosen, type);
+    return {
+      ...option,
+      detail: `Account type · ${count}`,
+      // One line that can't wrap, so only the first is named.
+      found: first
+        ? `${count} · includes ${first}${rest.length ? ` and ${rest.length} more` : ""}`
+        : count,
+      note: first && `Includes ${listed([first, ...rest])}`,
+      included: with_.length ? `Included with ${listed(with_)}` : undefined,
+    };
+  });
+}
+
+/** Whether a chosen type brings others with it. */
+export const bringsOthers = (
+  types: readonly OfferedType[],
+  chosen: readonly string[],
+): boolean => types.some((t) => t.chain.some((id) => chosen.includes(id)));
+
 /** The line under a type's checkbox: how many it covers and who that includes, or what brings it. */
 export function typeLine(
   types: readonly OfferedType[],
@@ -49,18 +86,21 @@ export function typeLine(
 }
 
 /**
- * The chosen types' names, then those of the types they bring, both in
- * `types`' order. One that another chosen type brings counts as brought.
+ * Who an audience reaches, by name: the chosen types, then whatever else was
+ * chosen, then the types those bring with them. One that another chosen type
+ * brings counts as brought. Types are in `types`' order.
  */
-export function reachedTypes(
+export function reachedLine(
   types: readonly OfferedType[],
   chosen: readonly string[],
-): { chosen: string[]; brought: string[] } {
-  const brings = (t: OfferedType) => t.chain.some((id) => chosen.includes(id));
-  return {
-    chosen: types
-      .filter((t) => chosen.includes(t.id) && !brings(t))
+  others: readonly string[] = [],
+): string {
+  const brought = (t: OfferedType) => t.chain.some((id) => chosen.includes(id));
+  return namesLine([
+    ...types
+      .filter((t) => chosen.includes(t.id) && !brought(t))
       .map((t) => t.plural),
-    brought: types.filter(brings).map((t) => t.plural),
-  };
+    ...others,
+    ...types.filter(brought).map((t) => t.plural),
+  ]);
 }

@@ -5,20 +5,17 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   loneLinks,
   matches,
-  namesLine,
   type AnnouncementAudience,
   type BannerTone,
   type Priority,
 } from "../lib/announcements.ts";
-import { typeChain } from "../lib/audience.ts";
-import { reachedTypes, type OfferedType } from "../lib/included-types.ts";
+import { reachedLine, type OfferedType } from "../lib/included-types.ts";
 import type { Actor } from "./actions/define.ts";
-import { reachedMembers, reachesMember } from "./audience.ts";
+import { reachedMembers, reachesMember, typesInOrder } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
-  accountTypes,
   announcementDismissals,
   announcements,
   groups,
@@ -58,15 +55,7 @@ async function audienceNames(
   memberIds: readonly string[],
 ): Promise<{ names: Map<string, string>; types: OfferedType[] }> {
   const [types, allGroups, allPositions, people] = await Promise.all([
-    db
-      .select({
-        id: accountTypes.id,
-        name: accountTypes.name,
-        pluralName: accountTypes.pluralName,
-        buildsOnId: accountTypes.buildsOnId,
-      })
-      .from(accountTypes)
-      .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name)),
+    typesInOrder(db),
     db.select({ id: groups.id, name: groups.name }).from(groups),
     db.select({ id: positions.id, name: positions.name }).from(positions),
     loadMemberNames(db, memberIds),
@@ -75,17 +64,7 @@ async function audienceNames(
   for (const g of allGroups) names.set(g.id, g.name);
   for (const p of allPositions) names.set(p.id, p.name);
   for (const [id, m] of people) names.set(id, m.name);
-  const buildsOn = new Map(
-    types.flatMap((t) => (t.buildsOnId ? [[t.id, t.buildsOnId] as const] : [])),
-  );
-  return {
-    names,
-    types: types.map((t) => ({
-      id: t.id,
-      plural: t.pluralName || t.name,
-      chain: typeChain(buildsOn, t.id).slice(1),
-    })),
-  };
+  return { names, types };
 }
 
 /**
@@ -99,16 +78,15 @@ function audienceLine(
 ): string {
   if (audience.kind === "everyone") return "Everyone";
   if (audience.kind === "executive-board") return "Executive board";
-  const { chosen, brought } = reachedTypes(types, audience.accountTypeIds);
   const others =
     audience.kind === "custom"
       ? [...audience.groupIds, ...audience.positionIds, ...audience.memberIds]
       : [];
-  return namesLine([
-    ...chosen,
-    ...others.map((id) => names.get(id)).filter((n): n is string => !!n),
-    ...brought,
-  ]);
+  return reachedLine(
+    types,
+    audience.accountTypeIds,
+    others.map((id) => names.get(id)).filter((n): n is string => !!n),
+  );
 }
 
 /** One announcement as its row shows it. Dates are ISO strings so they cross to the browser. */

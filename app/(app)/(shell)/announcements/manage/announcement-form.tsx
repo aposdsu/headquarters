@@ -36,15 +36,15 @@ import { windowError, type When } from "@/lib/announcement-windows";
 import {
   BANNER_TEXT_MAX,
   loneLinks,
-  namesLine,
   type AnnouncementAudience,
   type Priority,
 } from "@/lib/announcements";
 import { chapterWhen, wall, whenLabel } from "@/lib/chapter-when";
 import {
+  bringsOthers,
   includedWith,
-  listed,
-  reachedTypes,
+  pickedTypes,
+  reachedLine,
   typeLine,
 } from "@/lib/included-types";
 import { prepareUpload } from "@/lib/prepare-upload";
@@ -483,16 +483,6 @@ function Form({ data, draft }: Props) {
   const typeCount = covers(typeIds);
   const chosenCount = covers(chosen);
   const types = data.accountTypes;
-  const reachedHere = reachedTypes(types, typeIds);
-  const bringsOthers = (ids: string[]) =>
-    types.some((t) => t.chain.some((id) => ids.includes(id)));
-  const pickable = data.pickable.map((p) => {
-    const type = types.find((t) => t.id === p.id);
-    const with_ = type ? includedWith(types, chosen, type) : [];
-    return with_.length
-      ? { ...p, included: `Included with ${listed(with_)}` }
-      : p;
-  });
   // What the pop-up's preview says it's for, as a row would.
   const audienceLine =
     kind === "everyone"
@@ -500,7 +490,7 @@ function Form({ data, draft }: Props) {
       : kind === "executive-board"
         ? "Executive board"
         : kind === "account-types"
-          ? namesLine([...reachedHere.chosen, ...reachedHere.brought])
+          ? reachedLine(types, typeIds)
           : // Placeholder copy, not yet worded by the designer.
             "Chosen people";
 
@@ -628,7 +618,7 @@ function Form({ data, draft }: Props) {
               {typeIds.length ? (
                 <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
                   Covers {plural(typeCount, "member")}
-                  {bringsOthers(typeIds) &&
+                  {bringsOthers(types, typeIds) &&
                     ". To leave a type out, choose groups or members under Something else…"}
                 </p>
               ) : (
@@ -641,7 +631,7 @@ function Form({ data, draft }: Props) {
           {kind === "custom" && (
             <div className="mt-3">
               <MemberPicker
-                members={pickable}
+                members={pickedTypes(data.pickable, types, chosen)}
                 chosen={chosen}
                 onChange={(ids) => {
                   setChosen(ids);
@@ -660,7 +650,7 @@ function Form({ data, draft }: Props) {
                 chosen.length > 0 && (
                   <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
                     Covers {plural(chosenCount, "member")}
-                    {bringsOthers(chosen) &&
+                    {bringsOthers(types, chosen) &&
                       ". To leave a type out, choose groups or members instead."}
                   </p>
                 )
