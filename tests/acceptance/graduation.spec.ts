@@ -28,6 +28,7 @@ import {
 import {
   SEEDED,
   click,
+  control,
   isPhone,
   needsDatabase,
   openMenu,
@@ -293,9 +294,9 @@ test("Confirm an officer whose only Membership permission is Change a member's s
   for (const tab of [/^Invitations/, /^Removed/]) {
     await expect(page.getByRole("tab", { name: tab })).toHaveCount(0);
   }
-  await expect(
-    page.getByRole("link", { name: "Import", exact: true }),
-  ).toHaveCount(0);
+  // A link when someone may do one kind of import, a button opening a menu when
+  // they may do both. The whole name, so a member called "Importer" never is.
+  await expect(control(main(page), /^Import$/)).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Invite someone" }),
   ).toHaveCount(0);
