@@ -1,7 +1,8 @@
 // Acceptance tests for profile fields, server side: the built-in fields a
 // new chapter starts with, the four actions that manage the chapter's own
 // fields, who may read each answer, who may edit it, the member's own choice of
-// who sees an answer, and the list onboarding asks from. Vitest + PGlite. The
+// who sees an answer, the list onboarding asks from, and the limit on a
+// long-text answer, on Edit profile and in onboarding. Vitest + PGlite. The
 // screens are in profile-fields.spec.ts (Playwright).
 //
 // The interface these tests build to:
@@ -1152,5 +1153,122 @@ describe("Only some people, with account types that build on others", () => {
     expect(source).not.toMatch(/\.accountTypeIds\.includes\(/);
     expect(source).not.toMatch(/\.groupIds\.includes\(/);
     expect(source).not.toMatch(/\.positionIds\.includes\(/);
+  });
+});
+
+describe("A long-text answer has a limit", () => {
+  const LIMIT = 2000;
+  const TOO_LONG = "Keep it to 2,000 characters or fewer.";
+  const OVER = [2001, 50_000];
+
+  /** A member on onboarding's last step, asked two long-text questions. */
+  async function onboarding() {
+    const w = await world();
+    const asked = { kind: "paragraph", askDuringOnboarding: true };
+    // Listed, and so saved, in this order: the good answer comes first.
+    const goals = await w.add("Goals", asked);
+    const story = await w.add("Story", asked);
+    const me = await w.member();
+    await w.client.query(
+      "update members set onboarding_step = 3 where id = $1",
+      [me.id],
+    );
+    const { saveDetails } = await load("@root/server/actions/onboarding.ts");
+    const finish = (answers: Record<string, string>) =>
+      saveDetails(w.db, { memberId: me.id }, { answers });
+    const answered = async () =>
+      (await w.shown(me.id, me.id))
+        .filter((f) => f.id === goals.id || f.id === story.id)
+        .map((f) => f.value);
+    const step = async () =>
+      (
+        await w.client.query(
+          "select onboarding_step from members where id = $1",
+          [me.id],
+        )
+      ).rows[0]!.onboarding_step;
+    return { ...w, goals, story, finish, answered, step };
+  }
+
+  it.each(OVER)(
+    "Confirm Edit profile refuses a long-text answer of %i characters with a message on that field, and saves nothing from that save",
+    async (length) => {
+      const w = await world();
+      const major = await w.add("Major");
+      const story = await w.add("Story", { kind: "paragraph" });
+      const me = await w.member();
+      const audit = (await w.auditRows()).length;
+
+      const r = await w.save(me.id, me.id, {
+        preferredFirstName: "Sunny",
+        answers: { [major.id]: "Biology", [story.id]: "a".repeat(length) },
+      });
+
+      expect(r).toEqual({
+        ok: false,
+        error: "invalid-input",
+        fieldErrors: { [story.id]: [TOO_LONG] },
+      });
+      const shown = await w.shown(me.id, me.id);
+      for (const id of [major.id, story.id]) {
+        expect(shown.find((f) => f.id === id)?.value ?? null).toBeNull();
+      }
+      const { rows } = await w.client.query(
+        "select preferred_first_name from members where id = $1",
+        [me.id],
+      );
+      expect(rows[0]!.preferred_first_name ?? null).toBeNull();
+      expect(await w.auditRows()).toHaveLength(audit);
+    },
+  );
+
+  it("Confirm Edit profile saves a long-text answer of exactly 2,000 characters", async () => {
+    const w = await world();
+    const story = await w.add("Story", { kind: "paragraph" });
+    const me = await w.member();
+    const value = "a".repeat(LIMIT);
+
+    const r = await w.save(me.id, me.id, { answers: { [story.id]: value } });
+
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(
+      (await w.shown(me.id, me.id)).find((f) => f.id === story.id)?.value,
+    ).toBe(value);
+  });
+
+  it.each(OVER)(
+    "Confirm onboarding refuses a long-text answer of %i characters with a message on that field, saves no answer and stays on the step",
+    async (length) => {
+      const w = await onboarding();
+      const audit = (await w.auditRows()).length;
+
+      const r = await w.finish({
+        [w.goals.id]: "Meet people",
+        [w.story.id]: "a".repeat(length),
+      });
+
+      expect(r).toEqual({
+        ok: false,
+        error: "invalid-input",
+        fieldErrors: { [w.story.id]: [TOO_LONG] },
+      });
+      expect(await w.answered()).toEqual([null, null]);
+      expect(await w.step()).toBe(3);
+      expect(await w.auditRows()).toHaveLength(audit);
+    },
+  );
+
+  it("Confirm onboarding saves a long-text answer of exactly 2,000 characters and finishes", async () => {
+    const w = await onboarding();
+    const value = "a".repeat(LIMIT);
+
+    const r = await w.finish({
+      [w.goals.id]: "Meet people",
+      [w.story.id]: value,
+    });
+
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await w.answered()).toEqual(["Meet people", value]);
+    expect(await w.step()).toBeNull();
   });
 });

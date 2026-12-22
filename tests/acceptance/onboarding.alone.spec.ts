@@ -16,8 +16,8 @@ import {
   memberState,
   phone,
 } from "./onboarding-helpers";
-import { makeField } from "./profile-fields-helpers";
-import { click, shot } from "./shell-helpers";
+import { makeField, uncovered } from "./profile-fields-helpers";
+import { click, isPhone, shot } from "./shell-helpers";
 
 // A field asked during onboarding adds a step for every new member, so this runs
 // apart from all other specs. The rest of onboarding is in onboarding.spec.ts.
@@ -82,5 +82,44 @@ changingFieldsTest(
       [invited.memberId, major.id],
     );
     expect(rows).toEqual([{ value: "Marine biology" }]);
+  },
+);
+
+changingFieldsTest(
+  "Confirm a required field left empty behind the button bar on onboarding's last step is brought on screen with its message",
+  async ({ page }, testInfo) => {
+    const major = await makeField("Major", { askDuringOnboarding: true });
+    const invited = await invitePerson();
+    await acceptInvitation(page, invited.link);
+    await click(button(page, "Add contact details"));
+    await expectStep(page, "contact");
+    await phone(page).fill("(619) 555-0134");
+    await click(button(page, "Add chapter details"));
+    await expectStep(page, "details");
+
+    // A window that ends where the field does, so the field is inside it, where
+    // focusing alone doesn't scroll, but under the bar fixed there on phones.
+    const input = field(page, new RegExp(`^${major.name}`));
+    const bottom = await input.evaluate(
+      (el) => el.getBoundingClientRect().bottom + window.scrollY,
+    );
+    await page.setViewportSize({
+      width: page.viewportSize()!.width,
+      height: Math.round(bottom),
+    });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    if (isPhone(page)) {
+      expect(await uncovered(input), "hidden before saving").toBe(false);
+    }
+    await click(button(page, "Go to HQ"));
+
+    const message = page.getByText(`Enter your ${major.name.toLowerCase()}.`);
+    await expect
+      .poll(() => uncovered(message), { message: "the message is on screen" })
+      .toBe(true);
+    expect(await uncovered(input), "the field is on screen").toBe(true);
+    await expect(input).toBeFocused();
+    await expectStep(page, "details");
+    await shot(page, testInfo, "onboarding-refused-field");
   },
 );
