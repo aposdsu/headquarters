@@ -7,6 +7,7 @@ import { createStoreItem } from "../../server/actions/store.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   credits,
+  eventCredits,
   eventGuests,
   profileFields,
   requirementParts,
@@ -226,6 +227,178 @@ test("Confirm an added size and a changed price are still there after signing in
     { size: "M", priceCents: 2200 },
     { size: "L", priceCents: 1400 },
   ]);
+});
+
+test("Confirm a renamed size is still renamed after signing in, at the price another officer gave it meanwhile", async ({
+  context,
+  page,
+}) => {
+  const member = await makeMember("manage-the-store");
+  const made = await createStoreItem(
+    getDb(),
+    { memberId: member.id },
+    { name: `Hat ${tag()}`, sizes: [{ size: "M", price: "12.00" }] },
+  );
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const itemId = made.data.id as string;
+  const size = textbox(page, "Size");
+
+  await startSession(context, member);
+  await page.goto(`/store/${itemId}/edit`);
+  await size.fill("Medium");
+  await ENDED_ON_SERVER.end(context, member);
+
+  await saveRefusedThenSignIn(page, member, button(page, "Save changes"), () =>
+    getDb()
+      .update(storeItemSizes)
+      .set({ priceCents: 1500 })
+      .where(eq(storeItemSizes.itemId, itemId)),
+  );
+  // The new name first: until it's typed back, the page shows what's saved.
+  await expect(size).toHaveValue("Medium");
+  await expect(textbox(page, "Price")).toHaveValue("15.00");
+
+  await click(button(page, "Save changes"));
+  await saved(page);
+  expect(await readSizes(itemId)).toEqual([
+    { size: "Medium", priceCents: 1500 },
+  ]);
+});
+
+test("Confirm a size added and saved, then removed on a second visit, is still removed after signing in", async ({
+  context,
+  page,
+}) => {
+  const member = await makeMember("manage-the-store");
+  const made = await createStoreItem(
+    getDb(),
+    { memberId: member.id },
+    { name: `Scarf ${tag()}`, sizes: [{ size: "M", price: "12.00" }] },
+  );
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const itemId = made.data.id as string;
+  const size = textbox(page, "Size");
+  // Through the page's own link, so nothing is loaded afresh.
+  const editAgain = () =>
+    click(page.getByRole("link", { name: "Edit item", exact: true }));
+
+  await startSession(context, member);
+  await page.goto(`/store/${itemId}`);
+  await editAgain();
+  await expect(size).toHaveCount(1);
+  await click(button(page, "Add size"));
+  await size.nth(1).fill("L");
+  await textbox(page, "Price").nth(1).fill("14.00");
+  await click(button(page, "Save changes"));
+  await saved(page);
+  await editAgain();
+  await expect(size).toHaveCount(2);
+  await click(button(page, "Remove L"));
+  await ENDED_ON_SERVER.end(context, member);
+
+  await saveRefusedThenSignIn(page, member, button(page, "Save changes"));
+  await expect(size).toHaveCount(1);
+  await click(button(page, "Save changes"));
+  await saved(page);
+  expect(await readSizes(itemId)).toEqual([{ size: "M", priceCents: 1200 }]);
+});
+
+test("Confirm a part added and saved, then removed on a second visit, is still removed after signing in", async ({
+  context,
+  page,
+}) => {
+  const member = await makeMember("set-requirements");
+  const id = await makeRequirementWithParts("Chapter");
+  const names = async () => (await readParts(id)).map((p) => p.name);
+  // Through the page's own link, so nothing is loaded afresh.
+  const editAgain = () =>
+    click(page.getByRole("link", { name: "Edit", exact: true }));
+
+  await startSession(context, member);
+  await page.goto(`/requirements/${id}`);
+  await editAgain();
+  await expectPartFields(page, ["Chapter"]);
+  await click(button(page, "Add a part"));
+  await textbox(page, "Part 2").fill("Nation");
+  await click(button(page, "Save changes"));
+  await saved(page);
+  await editAgain();
+  await expectPartFields(page, ["Chapter", "Nation"]);
+  await click(button(page, "Remove part Nation"));
+  await ENDED_ON_SERVER.end(context, member);
+
+  await saveRefusedThenSignIn(page, member, button(page, "Save changes"));
+  await expectPartFields(page, ["Chapter"]);
+  expect(await names()).toEqual(["Chapter", "Nation"]);
+  await click(button(page, "Save changes"));
+  await saved(page);
+  expect(await names()).toEqual(["Chapter"]);
+});
+
+// ---- An event's credit -------------------------------------------------------
+
+test("Confirm a changed credit row whose save had landed is listed once after signing in, and is saved once", async ({
+  context,
+  page,
+}) => {
+  const member = await makeMember("edit-all-calendars");
+  const exec = { memberId: await execMemberId() };
+  const makeRequirement = async (name: string) => {
+    const made = await createRequirement(getDb(), exec, {
+      name,
+      kind: "hours",
+    });
+    if (!made.ok) throw new Error(JSON.stringify(made));
+    return { id: made.data.id as string, name };
+  };
+  const first = await makeRequirement(`First ${tag()}`);
+  const second = await makeRequirement(`Second ${tag()}`);
+  const title = `Credit ${tag()}`;
+  const made = await createEvent(getDb(), exec, {
+    title,
+    starts: "2030-03-02T14:00",
+    ends: "2030-03-02T16:00",
+    attendCredit: [{ requirementId: first.id, credit: "2h" }],
+  });
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const eventId = made.data.id as string;
+  const credit = () =>
+    getDb()
+      .select({
+        requirementId: eventCredits.requirementId,
+        amount: eventCredits.amount,
+      })
+      .from(eventCredits)
+      .where(eq(eventCredits.eventId, eventId));
+  const list = page.getByRole("group", {
+    name: "Credit for attending",
+    exact: true,
+  });
+  const requirement = list.getByLabel("Requirement", { exact: true });
+
+  await startSession(context, member);
+  await page.goto(`/events/${eventId}/edit`);
+  await click(requirement);
+  await click(page.getByRole("option", { name: second.name }));
+  await expect(requirement).toContainText(second.name);
+  // As if a save had reached the server and its answer never came back.
+  await getDb()
+    .update(eventCredits)
+    .set({ requirementId: second.id })
+    .where(eq(eventCredits.eventId, eventId));
+  await page.getByLabel("Title").fill(`${title} moved`);
+  await ENDED_ON_SERVER.end(context, member);
+
+  await saveRefusedThenSignIn(page, member, button(page, "Save changes"));
+  // The unsaved title first: until it's typed back, the rows are the saved ones.
+  await expect(page.getByLabel("Title")).toHaveValue(`${title} moved`);
+  await expect(requirement).toHaveCount(1);
+  await expect(requirement).toContainText(second.name);
+  await expect(list.getByLabel("Credit", { exact: true })).toHaveValue("2h");
+
+  await click(button(page, "Save changes"));
+  await expect(page).toHaveURL((url) => url.pathname === `/events/${eventId}`);
+  expect(await credit()).toEqual([{ requirementId: second.id, amount: 120 }]);
 });
 
 // ---- A task form's questions -------------------------------------------------
