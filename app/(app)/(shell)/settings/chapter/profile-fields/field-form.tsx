@@ -491,7 +491,14 @@ function AudiencePicker({
   error?: string;
 }) {
   const [search, setSearch] = useState("");
-  const items: { kind: Kind; id: string; label: string; note?: string }[] = [
+  const items: {
+    kind: Kind;
+    id: string;
+    label: string;
+    note?: string;
+    /** What it reads once chosen, where its note isn't shown. */
+    called?: string;
+  }[] = [
     ...choices.accountTypes.map((a) => ({
       kind: "accountTypeIds" as const,
       id: a.id,
@@ -507,6 +514,7 @@ function AudiencePicker({
       id: p.id,
       label: p.name,
       note: p.groupName,
+      called: p.called,
     })),
   ];
   const isChosen = (i: (typeof items)[number]) =>
@@ -531,7 +539,7 @@ function AudiencePicker({
               key={`${i.kind}:${i.id}`}
               className="flex items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 py-0.5 text-xs leading-[18px] font-semibold"
             >
-              {i.label}
+              {i.called ?? i.label}
             </li>
           ))}
         </ul>

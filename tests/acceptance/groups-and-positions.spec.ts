@@ -126,7 +126,10 @@ test("Confirm an admin who makes a group and adds positions President and Treasu
   page,
 }, testInfo) => {
   await signIn(context, SEEDED.admin);
-  const name = `Board ${tag()}`;
+  const t = tag();
+  const name = `Board ${t}`;
+  // Tagged: the database is shared, and other tests look a position up by name.
+  const [president, treasurer] = [`President ${t}`, `Treasurer ${t}`];
   await page.goto("/groups");
   await expect(
     page.getByRole("heading", { name: "Groups and positions" }).first(),
@@ -148,12 +151,12 @@ test("Confirm an admin who makes a group and adds positions President and Treasu
   await expect(form).toBeHidden();
 
   const url = await openGroup(page, name);
-  await addPosition(page, url, "President");
-  await addPosition(page, url, "Treasurer");
+  await addPosition(page, url, president);
+  await addPosition(page, url, treasurer);
   await page.goto(url);
   const m = main(page);
-  await expect(m.getByText("President").first()).toBeVisible();
-  await expect(m.getByText("Treasurer").first()).toBeVisible();
+  await expect(m.getByText(president).first()).toBeVisible();
+  await expect(m.getByText(treasurer).first()).toBeVisible();
   await expect(m.getByText("No one this term")).toHaveCount(2);
   await shot(page, testInfo, "group-lists-its-positions");
 

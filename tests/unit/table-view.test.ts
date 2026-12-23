@@ -3,6 +3,8 @@ import {
   changedCells,
   matches,
   NO_FILTER,
+  pickedValue,
+  shownValue,
   sortMembers,
   toRow,
   type Column,
@@ -105,4 +107,22 @@ describe("edits", () => {
       answers: { f1: null },
     });
   });
+});
+
+it("reads the position being added in bulk, not the ones someone holds", () => {
+  const position: Column = {
+    id: "position",
+    label: "Position",
+    type: "positions",
+    options: [
+      { value: "p1", label: "Warden (East)", cell: "Warden" },
+      { value: "p2", label: "Scribe", cell: "Scribe" },
+    ],
+    editable: true,
+  };
+  expect(pickedValue(position, "p1")).toBe("Warden (East)");
+  expect(pickedValue(columns[0]!, "a")).toBe("Alpha");
+  expect(pickedValue(columns[1]!, "555 0100")).toBe("555 0100");
+  const holder = { ...member("Ana", {}), positionIds: ["p2", "p1"] };
+  expect(shownValue(holder, position)).toBe("Scribe, Warden");
 });

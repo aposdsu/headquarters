@@ -8,8 +8,18 @@ const groups = [
     isExecutiveBoard: true,
     isTesters: false,
     positions: [
-      { id: "president", name: "President", holderIds: [] },
-      { id: "treasurer", name: "Treasurer", holderIds: [] },
+      {
+        id: "president",
+        name: "President",
+        called: "President",
+        holderIds: [],
+      },
+      {
+        id: "treasurer",
+        name: "Treasurer",
+        called: "Treasurer",
+        holderIds: [],
+      },
     ],
   },
   {
@@ -17,7 +27,14 @@ const groups = [
     name: "Service",
     isExecutiveBoard: false,
     isTesters: false,
-    positions: [{ id: "chair", name: "Service Chair", holderIds: [] }],
+    positions: [
+      {
+        id: "chair",
+        name: "Service Chair",
+        called: "Service Chair",
+        holderIds: [],
+      },
+    ],
   },
 ];
 const saved = {

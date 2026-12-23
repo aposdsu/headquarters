@@ -8,6 +8,7 @@ import { getAccount, storeOrdersOwed } from "../dues.ts";
 import { canSeeEvent, getEvent, upcomingPlaces } from "../events.ts";
 import { isOn } from "../features/check.ts";
 import { can, type Access } from "../permissions/check.ts";
+import { loadPositionNames } from "../position-names.ts";
 import { currentTerm } from "../requirements.ts";
 import { listOwnTasks } from "../tasks.ts";
 import { transitionsOn } from "../transitions.ts";
@@ -84,8 +85,8 @@ async function calendarSharing(db: Database, memberId: string) {
 async function positionsLeft(db: Database, memberId: string) {
   const termIds = await unendedTermIds(db);
   if (termIds.length === 0) return [];
-  return db
-    .select({ name: positions.name, term: terms.name })
+  const rows = await db
+    .select({ id: positions.id, term: terms.name })
     .from(positionHolders)
     .innerJoin(positions, eq(positions.id, positionHolders.positionId))
     .innerJoin(terms, eq(terms.id, positionHolders.termId))
@@ -97,6 +98,8 @@ async function positionsLeft(db: Database, memberId: string) {
       ),
     )
     .orderBy(asc(terms.startsOn), asc(positions.name));
+  const called = await loadPositionNames(db);
+  return rows.map((r) => ({ name: called.get(r.id)!, term: r.term }));
 }
 
 async function eventsLeft(db: Database, access: Access, memberId: string) {

@@ -188,8 +188,8 @@ export function AssignForm({
                   ]}
                   chosen={holders[p.id] ?? []}
                   onChange={(ids) => setHolders((h) => ({ ...h, [p.id]: ids }))}
-                  label={`Holders for ${p.name}`}
-                  title={`${p.name} holders for ${term.name}`}
+                  label={`Holders for ${p.called}`}
+                  title={`${p.called} holders for ${term.name}`}
                   noMatchHint="Someone new joins through Membership first."
                 />
               </li>

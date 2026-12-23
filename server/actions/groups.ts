@@ -15,6 +15,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { isPermission, PERMISSIONS } from "../permissions/list.ts";
+import { loadPositionNames } from "../position-names.ts";
 import { transitionsOn, syncTransition } from "../transitions.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 import { refuseDeleted } from "./not-deleted.ts";
@@ -39,8 +40,17 @@ const name = z
 const audit = (
   summary: string,
   recordType: "group" | "position",
-  record: { id: string; name: string },
-) => ({ summary, recordType, recordId: record.id, recordName: record.name });
+  record: { id: string; name: string; called?: string },
+) => ({
+  summary,
+  recordType,
+  recordId: record.id,
+  recordName: record.called ?? record.name,
+});
+
+/** A position's name in the audit log, with its group when another has the name. */
+const calledNow = async (tx: Database, id: string) =>
+  (await loadPositionNames(tx)).get(id)!;
 
 /** Renames a group. The example action that proves the pattern. */
 export const renameGroup = defineAction({
@@ -263,7 +273,7 @@ export const createPosition = defineAction({
       .insert(positions)
       .values({ id, groupId: input.groupId, name: input.name })
       .returning({ id: positions.id, name: positions.name });
-    return { ...made, created: true };
+    return { ...made, called: await calledNow(tx, id), created: true };
   },
   audit: (_input, position) =>
     position.created ? audit("Added a position", "position", position) : null,
@@ -305,7 +315,7 @@ async function livePosition(tx: Database, positionId: string) {
     .where(and(eq(positions.id, positionId), isNull(positions.deletedAt)))
     .for("update");
   if (!position) throw new NotFound("That position");
-  return position;
+  return { ...position, called: await calledNow(tx, positionId) };
 }
 
 export const renamePosition = defineAction({
@@ -321,7 +331,11 @@ export const renamePosition = defineAction({
       .update(positions)
       .set({ name: input.name })
       .where(eq(positions.id, position.id));
-    return { id: position.id, name: input.name };
+    return {
+      id: position.id,
+      name: input.name,
+      called: await calledNow(tx, position.id),
+    };
   },
   audit: (_input, position) =>
     audit("Renamed a position", "position", position),
@@ -477,7 +491,7 @@ export const setPositionHolders = defineAction({
     );
     const memberIds = [...new Set(input.positions.flatMap((p) => p.memberIds))];
     const live = await tx
-      .select({ id: positions.id, name: positions.name })
+      .select({ id: positions.id })
       .from(positions)
       .where(
         and(inArray(positions.id, positionIds), isNull(positions.deletedAt)),
@@ -511,7 +525,10 @@ export const setPositionHolders = defineAction({
       await tx.insert(positionHolders).values(rows).onConflictDoNothing();
     }
     if (await transitionsOn(tx, actor.memberId)) {
-      for (const position of live) await syncTransition(tx, position, term.id);
+      const called = await loadPositionNames(tx);
+      for (const { id } of live) {
+        await syncTransition(tx, { id, called: called.get(id)! }, term.id);
+      }
     }
     return term;
   },
@@ -653,7 +670,11 @@ export const addPositionOverride = defineAction({
         },
       })
       .returning({ id: positionOverrides.id });
-    return { id: row.id, positionId: position.id, name: position.name };
+    return {
+      id: row.id,
+      positionId: position.id,
+      name: position.called,
+    };
   },
   audit: (input, r) => ({
     summary:
@@ -690,7 +711,8 @@ export const removePositionOverride = defineAction({
     await tx
       .delete(positionOverrides)
       .where(eq(positionOverrides.id, found.id));
-    return found;
+    const called = await calledNow(tx, found.positionId);
+    return { ...found, name: called };
   },
   audit: (_input, r) => ({
     summary: `Removed an override on ${permissionLabel(r.permission)} from a position`,

@@ -16,6 +16,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
+import { loadPositionNames } from "../position-names.ts";
 import { can, type Access } from "./check.ts";
 import type { Permission } from "./list.ts";
 
@@ -294,7 +295,7 @@ export async function giversOnly(
 /** Their names, leaving out any that take the permission away: they don't let anyone. */
 async function lettingPositions(db: Database, ids: string[]) {
   const rows = await db
-    .select({ name: positions.name })
+    .select({ id: positions.id })
     .from(positions)
     .where(
       and(
@@ -313,5 +314,6 @@ async function lettingPositions(db: Database, ids: string[]) {
         ),
       ),
     );
-  return [...new Set(rows.map((r) => r.name))].sort();
+  const called = await loadPositionNames(db);
+  return rows.map((r) => called.get(r.id)!).sort();
 }

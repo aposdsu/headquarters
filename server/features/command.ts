@@ -10,6 +10,7 @@ import {
   positions,
 } from "../db/schema.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
+import { loadPositionNames } from "../position-names.ts";
 import { FEATURES, isFeature } from "./list.ts";
 import { loadAudience, storeSwitch, type SwitchState } from "./store.ts";
 
@@ -138,18 +139,20 @@ async function candidates(
             ),
           )
       ).map((r) => ({ kind, ...r }));
-    case "position":
-      return (
-        await db
-          .select({ id: positions.id, name: positions.name })
-          .from(positions)
-          .where(
-            and(
-              sql`lower(${positions.name}) = ${wanted}`,
-              isNull(positions.deletedAt),
-            ),
-          )
-      ).map((r) => ({ kind, ...r }));
+    case "position": {
+      const called = await loadPositionNames(db, { deleted: false });
+      const live = await db
+        .select({ id: positions.id, name: positions.name })
+        .from(positions)
+        .where(isNull(positions.deletedAt));
+      // By its own name, or as the list prints it, "President (Executive Board)".
+      return live
+        .map((p) => ({ ...p, called: called.get(p.id)! }))
+        .filter((p) =>
+          [p.name, p.called].some((n) => n.toLowerCase() === wanted),
+        )
+        .map((p) => ({ kind, id: p.id, name: p.called }));
+    }
     case "type":
       return (
         await db

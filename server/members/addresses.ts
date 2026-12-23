@@ -23,6 +23,7 @@ import {
 import { TWO_STEP_RESET_KIND } from "../email/two-step-reset.ts";
 import { INVITE_EMAIL_KIND } from "../invitations.ts";
 import { ownerAddresses } from "../meter-alerts.ts";
+import { loadPositionNames } from "../position-names.ts";
 
 type Leaving = { id: string; accountId: string | null };
 
@@ -179,7 +180,7 @@ async function addressesStillNeeded(
 
 const positionAccounts = (db: Database) =>
   db
-    .select({ email: positions.accountEmail, name: positions.name })
+    .select({ id: positions.id, email: positions.accountEmail })
     .from(positions)
     .where(isNull(positions.deletedAt))
     .orderBy(positions.name);
@@ -202,8 +203,9 @@ export async function whyKept(
   if (isTheirs(contactEmail)) kept.push({ as: "replies" });
   if (isTheirs(process.env.CHAPTER_CONTACT_EMAIL)) kept.push({ as: "contact" });
   if (advisor.some(isTheirs)) kept.push({ as: "advisor" });
-  for (const { email, name } of await positionAccounts(db)) {
-    if (isTheirs(email)) kept.push({ as: "position", name });
+  const called = await loadPositionNames(db);
+  for (const { id, email } of await positionAccounts(db)) {
+    if (isTheirs(email)) kept.push({ as: "position", name: called.get(id)! });
   }
   return kept;
 }

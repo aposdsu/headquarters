@@ -552,7 +552,9 @@ function Form({
               audience={reachedLine(
                 types,
                 chosenIds,
-                chosen.filter((c) => c.kind !== "account-type"),
+                chosen
+                  .filter((c) => c.kind !== "account-type")
+                  .map((c) => c.called),
               )}
               sample={preview.sample}
               at={preview.at}

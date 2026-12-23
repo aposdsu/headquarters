@@ -7,11 +7,11 @@ import {
   chapterSettings,
   grants,
   groups,
-  positions,
   rolePermissions,
   roles,
 } from "../db/schema.ts";
 import { defaultPermissions } from "../permissions/list.ts";
+import { loadPositionNames } from "../position-names.ts";
 import {
   CHAIR_ROW,
   FINISHED_ROW,
@@ -47,12 +47,9 @@ const presidentId = z.uuid({ error: "Choose a position." }).nullable();
 
 /** A position the chapter still has, by id. */
 async function livePosition(tx: Database, id: string): Promise<Named> {
-  const [position] = await tx
-    .select({ id: positions.id, name: positions.name })
-    .from(positions)
-    .where(and(eq(positions.id, id), isNull(positions.deletedAt)));
-  if (!position) throw new NotFound("That position");
-  return position;
+  const name = (await loadPositionNames(tx, { deleted: false })).get(id);
+  if (!name) throw new NotFound("That position");
+  return { id, name };
 }
 
 async function saveSetting(tx: Database, name: string, value: string) {

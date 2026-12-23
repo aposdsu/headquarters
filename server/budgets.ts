@@ -22,6 +22,7 @@ import {
 } from "./db/schema.ts";
 import { loadMemberNames } from "./members/name.ts";
 import { can, loadAccess, type Access } from "./permissions/check.ts";
+import { loadPositionNames } from "./position-names.ts";
 import { chairRoleId, PRESIDENT_ROW, TREASURER_ROW } from "./setup.ts";
 import { termForToday } from "./terms.ts";
 
@@ -134,7 +135,7 @@ export async function budgetAccessChanges(
 export type BudgetSummary = {
   id: string;
   termId: string;
-  /** The group's or position's name now. */
+  /** The group's or position's name now, as `loadPositionNames` has it. */
   name: string;
   kind: "group" | "position";
   groupId: string | null;
@@ -180,8 +181,12 @@ async function rows(
     .leftJoin(positions, eq(positions.id, budgets.positionId))
     .where(where)
     .orderBy(asc(sql`coalesce(${groups.name}, ${positions.name})`));
+  const called = found.some((b) => b.positionId)
+    ? await loadPositionNames(db)
+    : null;
   return found.map((b) => ({
     ...b,
+    name: called?.get(b.positionId ?? "") ?? b.name,
     kind: b.groupId ? "group" : "position",
     leftCents: Math.max(0, b.cents - b.spentCents),
     overCents: Math.max(0, b.spentCents - b.cents),

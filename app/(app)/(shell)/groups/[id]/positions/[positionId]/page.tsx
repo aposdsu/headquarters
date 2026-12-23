@@ -115,11 +115,12 @@ export default async function PositionPage({ params }: Props) {
       ? await loadTransition(db, { positionId: position.id, toTermId: next.id })
       : null;
   // The grants that reach the position: its own, and its group's.
-  const reaching = termGrants.filter(
-    (g) =>
-      (g.holder.kind === "position" && g.holder.id === position.id) ||
-      (g.holder.kind === "group" && g.holder.id === group.id),
-  );
+  const reaching = termGrants.flatMap((g) => {
+    if (g.holder.kind === "group" && g.holder.id === group.id) return g;
+    if (g.holder.kind !== "position" || g.holder.id !== position.id) return [];
+    // This page says whose position it is.
+    return { ...g, holder: { ...g.holder, name: position.name } };
+  });
   const givenBy: Record<string, string> = {};
   for (const g of reaching) {
     const role = allRoles.find((r) => r.id === g.roleId);
