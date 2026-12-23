@@ -1,10 +1,83 @@
+import { notFound } from "next/navigation";
+import { Page } from "@/app/(app)/_shell/page-frame";
+import { TYPE } from "@/components/ui/type";
+import { whosBehind } from "@/lib/whos-behind";
+import { viewProgressReport } from "@/server/actions/reports";
+import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
+import { can } from "@/server/permissions/check";
+import { copyableFields } from "@/server/reports";
+import { getRequestAccess, getRequestActor } from "@/server/request";
+import { PeriodTitle } from "../money/period";
 import { CustomReports } from "./custom-reports";
+import { ReportsTabs } from "./tabs";
+import { reportTerm } from "./term";
+import { WhosBehind } from "./whos-behind";
 
-// Reports. Until the report card is built, it opens on Custom reports.
+// Reports opens on Overview, the chapter's report card: Who's behind so far.
+// Without the report builder, Custom reports has no address of its own, so
+// Reports is that. The term is in the address (?term=spring-2027).
 export const instant = false;
 
-export default async function ReportsPage() {
+type Props = { searchParams: Promise<{ term?: string }> };
+
+export default async function ReportsPage({ searchParams }: Props) {
   await requireFeature("reports");
-  return <CustomReports />;
+  const access = await getRequestAccess();
+  const db = getDb();
+  if (
+    !access ||
+    !can(access, "view-reports") ||
+    !(await isOn(db, "report-builder", access))
+  ) {
+    return <CustomReports />;
+  }
+  const { terms, term } = await reportTerm(db, (await searchParams).term);
+  const tabs = <ReportsTabs current="overview" builder />;
+  if (!term) {
+    return (
+      <Page title="Reports" width="list">
+        {tabs}
+        {/* Placeholder copy, not yet worded by the designer. */}
+        <p className="text-fg-muted">Add a term first, in Settings › Terms.</p>
+      </Page>
+    );
+  }
+  const result = await viewProgressReport(db, await getRequestActor(), {
+    termId: term.id,
+  });
+  if (!result.ok) notFound();
+  const rows = whosBehind(result.data);
+  const copyable = await copyableFields(
+    db,
+    access,
+    rows.map((r) => r.memberId),
+    ["email", "phone"],
+  );
+  return (
+    <Page
+      title="Reports"
+      width="list"
+      period={
+        <PeriodTitle
+          terms={terms}
+          term={term}
+          href={(t) => `/reports?term=${t.slug}`}
+        />
+      }
+    >
+      {tabs}
+      {result.data.requirements.length === 0 ? (
+        <section className="rounded-md border border-border-default px-4 py-6 text-center">
+          <h2 className={TYPE.sectionTitle}>No requirements yet</h2>
+          <p className="text-fg-muted">
+            Each member&rsquo;s progress shows here once requirements are set.
+          </p>
+        </section>
+      ) : (
+        <WhosBehind rows={rows} term={term} copyable={copyable} />
+      )}
+    </Page>
+  );
 }

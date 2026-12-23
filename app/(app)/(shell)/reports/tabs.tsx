@@ -7,11 +7,17 @@ export function ReportsTabs({
   current,
   builder,
 }: {
-  current: "progress" | "custom";
-  /** Whether the report builder is on: Custom reports has its own address. */
+  current: "overview" | "progress" | "custom";
+  /**
+   * Whether the report builder is on. Custom reports has its own address then,
+   * and Reports opens on Overview; without it, Reports is Custom reports.
+   */
   builder: boolean;
 }) {
   const tabs = [
+    ...(builder
+      ? [{ id: "overview", label: "Overview", href: "/reports" }]
+      : []),
     { id: "progress", label: "Member progress", href: "/reports/progress" },
     {
       id: "custom",

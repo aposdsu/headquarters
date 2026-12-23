@@ -1465,6 +1465,7 @@ function ListView({
                   entry={entry}
                   time={n > 0 ? `Day ${n + 1} of ${of}` : entry.time}
                   full={credit !== null && isFull(entry)}
+                  opens={credit ? entry.opens : null}
                   onOpen={onOpen}
                 />
               ))}
@@ -1481,6 +1482,7 @@ function ListRow({
   time,
   dated = false,
   full = false,
+  opens = null,
   onOpen,
 }: {
   onOpen: (id: string, anchor: HTMLElement) => void;
@@ -1490,6 +1492,8 @@ function ListRow({
   dated?: boolean;
   /** Says it's full: among events to sign up for, that means its waiting list. */
   full?: boolean;
+  /** When sign-ups open, among events to sign up for. */
+  opens?: string | null;
 }) {
   const where =
     entry.kind === "google"
@@ -1546,6 +1550,9 @@ function ListRow({
           </span>
           {where}
         </span>
+        {opens && (
+          <span className={cn(SMALL, "block text-fg-muted")}>{opens}</span>
+        )}
         <Labels entry={entry} full={full} />
       </span>
       {entry.kind === "chapter" && (

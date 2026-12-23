@@ -96,7 +96,10 @@ export function ProgressView({
   copyable,
   canDownload,
   tabs,
+  firstShow,
 }: {
+  /** What Show starts on. */
+  firstShow: ProgressShow;
   /** Reports' tabs, under the header. */
   tabs: ReactNode;
   report: ProgressReport;
@@ -110,7 +113,7 @@ export function ProgressView({
 }) {
   const { requirements, members } = report;
   const [search, setSearch] = useState("");
-  const [show, setShow] = useState<ProgressShow>("everyone");
+  const [show, setShow] = useState<ProgressShow>(firstShow);
   const [type, setType] = useState("");
   const [filtering, setFiltering] = useState(false);
   const [sort, setSort] = useState<{ id: SortId; up: boolean }>({

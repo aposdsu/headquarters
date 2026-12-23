@@ -93,6 +93,8 @@ export type ChapterEntry = {
   /** How many are on its waiting list; 0 while the list is switched off. */
   waitingCount: number;
   window: "open" | "not-open" | "locked";
+  /** When sign-ups open, while they haven't. */
+  opensAt: Date | null;
 };
 
 export type GoogleEntry = {
@@ -746,14 +748,15 @@ export async function loadCalendarView(
     for (const g of own) copies.add(g);
     const signedUp = mine.signedUp.has(e.id);
     const waiting = mine.waiting.get(e.id) ?? null;
-    const window = signUpWindow(
+    const signUps = signUpWindow(
       {
         signUpsOpenAt: e.signUpsOpenAt,
         signUpsLockAt: e.signUpsLockAt,
         ends: e.endsAt,
       },
       at,
-    ).state;
+    );
+    const window = signUps.state;
     // A cancelled or suggested event takes no time and offers nothing to do.
     const clashing =
       e.cancelledAt || e.suggestionState
@@ -800,6 +803,7 @@ export async function loadCalendarView(
                   : null,
       waitingCount: waitlistOn ? e.waitlist.length : 0,
       window,
+      opensAt: signUps.state === "not-open" ? signUps.opensAt : null,
     };
   };
   const chapter = inPeriod.map(toEntry);

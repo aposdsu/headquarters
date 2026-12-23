@@ -959,8 +959,18 @@ function SaveAmounts({
   const [showNames, setShowNames] = useState(false);
   const n = change?.members ?? 0;
   const onlyCap = n === 0;
+  // A 0 has no unit: "15h → 0, Met", since nothing is asked of them then.
   const figure = (amount: number | null, unit: Kind) =>
-    amount === null ? "–" : amountFigure(unit, amount);
+    amount === null ? "–" : amount === 0 ? "0" : amountFigure(unit, amount);
+  // Each changed type somebody has, then the types that follow it.
+  const rows = (change?.changes ?? []).flatMap((c) =>
+    [
+      { name: c.name, count: c.members.length },
+      { name: `Types that build on ${c.name}`, count: c.following.length },
+    ]
+      .filter((row) => row.count > 0)
+      .map((row) => ({ ...row, from: c.owedFrom, to: c.owedTo })),
+  );
   const everyone = change
     ? change.changes
         .flatMap((c) => [...c.members, ...c.following])
@@ -1013,20 +1023,21 @@ function SaveAmounts({
           {!onlyCap && (
             <div className="overflow-hidden rounded-md border border-border-default">
               <ul>
-                {change.changes.map((c) => (
+                {rows.map((row) => (
                   <li
-                    key={c.accountTypeId}
+                    key={row.name}
                     className="flex items-baseline gap-2 border-t border-border-muted px-4 py-2 first:border-0"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="font-semibold">{c.name}</span>{" "}
+                      <span className="font-semibold">{row.name}</span>{" "}
                       <span className="tabular-nums">
-                        {figure(c.owedFrom, change.wasKind ?? kind)} →{" "}
-                        {figure(c.owedTo, kind)}
+                        {figure(row.from, change.wasKind ?? kind)} →{" "}
+                        {figure(row.to, kind)}
+                        {row.to === 0 && ", Met"}
                       </span>
                     </span>
                     <span className={cn("text-fg-muted", TYPE.small)}>
-                      {members(c.members.length + c.following.length)}
+                      {members(row.count)}
                     </span>
                   </li>
                 ))}
@@ -1063,6 +1074,13 @@ function SaveAmounts({
                 )}
               </div>
             </div>
+          )}
+          {!onlyCap && change.keepOwn && (
+            <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+              {change.keepOwn === 1
+                ? "1 adjusted member keeps their own amount."
+                : `${change.keepOwn} adjusted members keep their own amount.`}
+            </p>
           )}
         </DialogContent>
       )}
