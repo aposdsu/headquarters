@@ -1457,8 +1457,11 @@ describe("The required ci check", () => {
     }
   });
 
-  /** The required check's own shell step, run for real on made-up results. */
-  function requiredCheck() {
+  /**
+   * The required check's own shell step, run for real on made-up results. `jq`
+   * is a command to run in jq's place, for when it goes wrong.
+   */
+  function requiredCheck({ jq }: { jq?: string } = {}) {
     const job = ciJob();
     const needed = (job.match(/^ {4}needs:\s*\[([^\]]*)\]/m)?.[1] ?? "")
       .split(",")
@@ -1483,7 +1486,9 @@ describe("The required ci check", () => {
     writeFileSync(
       script,
       [
-        `command -v jq > /dev/null || jq() { "${slashes(process.execPath)}" "${slashes(standIn)}" "$@"; }`,
+        jq
+          ? `jq() { ${jq}; }`
+          : `command -v jq > /dev/null || jq() { "${slashes(process.execPath)}" "${slashes(standIn)}" "$@"; }`,
         ...body,
       ].join("\n"),
     );
@@ -1530,6 +1535,24 @@ describe("The required ci check", () => {
         expect(r.code, `${id} ${result}: ${r.out}`).toBe(1);
         expect(r.out).toContain(`${id} didn't pass (${result})`);
       }
+  }, 120_000);
+
+  it("Confirm the required check fails when it can't read which jobs ran", () => {
+    const unread = "Couldn't read which jobs ran";
+    // Nothing else is wrong, so only the reading can fail it.
+    const { check: failing } = requiredCheck({ jq: "return 5" });
+    const failed = failing({ changes: "success" }, "pull_request");
+    expect(failed.code, `jq failed: ${failed.out}`).not.toBe(0);
+
+    const { check: silent } = requiredCheck({ jq: "true" });
+    const empty = silent({ changes: "success" }, "pull_request");
+    expect(empty.code, `jq said nothing: ${empty.out}`).toBe(1);
+    expect(empty.out).toContain(unread);
+
+    const { check } = requiredCheck();
+    const none = check({ changes: "success" }, "pull_request", { NEEDS: "{}" });
+    expect(none.code, `no jobs listed: ${none.out}`).toBe(1);
+    expect(none.out).toContain(unread);
   }, 120_000);
 
   it("Confirm the required check accepts the jobs that say no browser specs ran as skipped or passed, and never as failed or cancelled", () => {
