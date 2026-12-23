@@ -9,9 +9,17 @@ import { clearSwitchCache } from "@/server/features/check.ts";
 import { chatPayload, MESSAGES_CHAT } from "@/server/messages/queue.ts";
 import { createTestDb } from "../support/db.ts";
 
+// HQ also tries to send each change at once, after it has answered.
+const background = vi.hoisted(() => [] as Promise<unknown>[]);
+vi.mock("@vercel/functions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@vercel/functions")>()),
+  waitUntil: (work: Promise<unknown>) => void background.push(work),
+}));
+
 let t: Awaited<ReturnType<typeof createTestDb>>;
 beforeEach(async () => {
   vi.stubEnv("APP_SWITCHES", "on");
+  vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3000");
   vi.stubEnv("MESSAGES_URL", "https://messages.invalid");
   vi.stubEnv("MESSAGES_SECRET", "a-made-up-secret-for-tests-only-0123456789");
   // Nothing leaves the test: the job stays in the outbox to be read.
@@ -57,6 +65,7 @@ it("keeps who did it when someone is stopped from being a group admin", async ()
     { memberId: ana },
     { chatId, memberId: ben, isAdmin: false },
   );
+  while (background.length > 0) await background.shift()!.catch(() => {});
   expect(stopped.ok, JSON.stringify(stopped)).toBe(true);
 
   const jobs = await db
