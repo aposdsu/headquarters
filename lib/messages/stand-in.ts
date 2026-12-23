@@ -190,6 +190,12 @@ export function createStandIn({
       (p) =>
         p.memberId !== person.memberId && (p.inChat || state.kind === "direct"),
     );
+  /** Whether this person is told of it: not of a new one before anyone writes, unless they started it. */
+  const isTold = ({ state, items }: Chat, memberId: string) =>
+    state.kind === "event" ||
+    state.kind === "chapter" ||
+    state.startedBy === memberId ||
+    items.some((item) => item.kind === "message");
   /** Who's in it now, which someone who's out of it isn't told. */
   const peopleView = (chat: Chat, viewer: ChatPerson) =>
     viewer.inChat
@@ -326,9 +332,16 @@ export function createStandIn({
     sentFrom?: Tab,
   ) {
     const saved = { ...item, n: (chat.items.at(-1)?.n ?? 0) + 1 } as Item;
+    const knewOfIt = new Set(
+      chat.state.people.flatMap(({ memberId }) =>
+        isTold(chat, memberId) ? [memberId] : [],
+      ),
+    );
     chat.items.push(saved);
     for (const person of chat.state.people) {
-      if (!canSee(person, saved)) continue;
+      if (!canSee(person, saved) || !isTold(chat, person.memberId)) continue;
+      // The first message brings the chat with it.
+      if (!knewOfIt.has(person.memberId)) tellChat(chat, person);
       const event: MessagesEvent = {
         type: "message",
         item: itemView(chat, person, saved),
@@ -434,6 +447,11 @@ export function createStandIn({
   /** Keeps how far this member has read, and tells all their tabs. */
   function readTo(chat: Chat, person: ChatPerson, n: number) {
     chat.read.set(person.memberId, n);
+    tellChat(chat, person);
+  }
+
+  /** Tells all of someone's tabs how a chat is for them now. */
+  function tellChat(chat: Chat, person: ChatPerson) {
     for (const tab of tabsOf(person.memberId))
       tab.tell({
         type: "changed",
@@ -453,6 +471,7 @@ export function createStandIn({
       .flatMap((chat) => {
         const person = personIn(chat, memberId);
         if (!person || person.leftHow === "left") return [];
+        if (!isTold(chat, memberId)) return [];
         const state = known(chat, person);
         const names = othersIn(state, person).map((p) => p.name);
         return [
@@ -708,6 +727,7 @@ export function createStandIn({
         for (const person of state.people) {
           // Someone already out of it isn't told that anything changed.
           if (!person.inChat && !wasIn.has(person.memberId)) continue;
+          if (!isTold(chat, person.memberId)) continue;
           for (const tab of tabsOf(person.memberId))
             tab.tell({
               type: "changed",

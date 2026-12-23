@@ -2,11 +2,15 @@
 // reader finds the tags its own way, notes them here, and gets the same answer.
 // Nothing here makes up a title: a page without one has no preview.
 
-import { readableUrl } from "./address.ts";
+import { ADDRESS_MAX, readableUrl } from "./address.ts";
 
 /** What a page says about itself, for a card. */
 export type PagePreview = {
-  /** The site's name: the one the page gives, else its address without "www.". */
+  /**
+   * The site's name: the one the page gives, else its address without "www.". A
+   * page can call itself anything, so a card that has to say where a link really
+   * goes shows `siteOf` the link instead.
+   */
   site: string;
   title: string;
   /** Up to a few sentences. */
@@ -20,7 +24,12 @@ export type PagePreview = {
 };
 
 /** The most characters kept of each. */
-export const TEXT_MAX = { title: 300, description: 500, site: 100, url: 2048 };
+export const TEXT_MAX = {
+  title: 300,
+  description: 500,
+  site: 100,
+  url: ADDRESS_MAX,
+};
 
 const NAMED: Record<string, string> = {
   amp: "&",
@@ -120,14 +129,17 @@ function size(raw: string | undefined): number | null {
   return Number.isInteger(n) && n > 0 && n < 100_000 ? n : null;
 }
 
-function siteName(url: URL): string {
+/** Where a link goes, by its own address and not by what the page says: no "www.". */
+export function siteOf(url: URL): string {
   return url.hostname.replace(/^www\./, "");
 }
 
 /**
  * The preview these tags give, or null when there's no title. `pageUrl` is
  * where the page was found, after being sent on. A reader that has to refuse
- * more addresses than `readableUrl` does must check the picture's too.
+ * more addresses than `readableUrl` does must check the picture's too. A
+ * sign-in page has a title like any other, so ask `isSignInPage` about
+ * `pageUrl` first: its card would show the sign-in and not what was shared.
  */
 export function choosePreview(
   found: PageTags,
@@ -149,7 +161,7 @@ export function choosePreview(
     base,
   );
   return {
-    site: cleanText(meta["og:site_name"], TEXT_MAX.site) ?? siteName(base),
+    site: cleanText(meta["og:site_name"], TEXT_MAX.site) ?? siteOf(base),
     title,
     description: cleanText(
       meta["og:description"] ??
