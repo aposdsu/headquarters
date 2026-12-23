@@ -174,7 +174,7 @@ test("Confirm on a phone a toast that comes up over a long post being typed leav
   });
   const shown = page.locator("[data-sonner-toast]");
   await expect(shown).toBeVisible();
-  await settle(page);
+  await settle(page, shown);
 
   await expect(post).toBeFocused();
   await expectCameUpOver(shown, start);

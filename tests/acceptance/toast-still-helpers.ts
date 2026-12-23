@@ -13,8 +13,39 @@ export async function places(page: Page, targets: Locator[]) {
   };
 }
 
-/** Long enough for a toast to slide in and a smooth scroll to finish. */
-export const settle = (page: Page) => page.waitForTimeout(1000);
+/**
+ * Waits until the page has stopped scrolling and, when one is given, the toast
+ * has finished sliding in: neither has moved over several frames.
+ */
+export async function settle(page: Page, toast?: Locator) {
+  const shown = toast ? await toast.elementHandle() : null;
+  await page.evaluate(
+    (el) =>
+      new Promise<void>((done, fail) => {
+        const from = performance.now();
+        let first: number[] = [];
+        let still = 0;
+        const look = () => {
+          const now = [window.scrollY, el?.getBoundingClientRect().top ?? 0];
+          // A toast that isn't mounted yet has still to start sliding.
+          const same =
+            (!el || el.getAttribute("data-mounted") === "true") &&
+            now.every((v, i) => Math.abs(v - (first[i] ?? NaN)) < 0.5);
+          if (same) still++;
+          else {
+            first = now;
+            still = 0;
+          }
+          if (still >= 15) done();
+          else if (performance.now() - from > 3000)
+            fail(new Error("The page or the toast is still moving."));
+          else requestAnimationFrame(look);
+        };
+        look();
+      }),
+    shown,
+  );
+}
 
 /**
  * That the toast came up over where `target` was, so there was something a

@@ -33,6 +33,7 @@ import {
   needsDatabase,
   shot,
 } from "./shell-helpers";
+import { settle } from "./toast-still-helpers";
 import { expectUnderlined } from "./link-underline-helpers";
 import { answerDiscard, expectNoDialog } from "./discard-helpers";
 
@@ -79,15 +80,10 @@ async function pickMember(page: Page, dialog: Locator, lastName: string) {
  * it rests, and would seem to clear a control it's about to cover.
  */
 async function roomAboveMessage(control: Locator, message: Locator) {
-  const moving = -1000;
-  if ((await message.getAttribute("data-mounted")) !== "true") return moving;
-  const before = await message.boundingBox();
-  await control.page().waitForTimeout(150);
-  const after = await message.boundingBox();
+  await settle(control.page(), message);
+  const box = await message.boundingBox();
   const at = await control.boundingBox();
-  if (!before || !after || !at) return moving;
-  if (Math.abs(after.y - before.y) > 0.5) return moving;
-  return after.y - (at.y + at.height);
+  return box && at ? box.y - (at.y + at.height) : -1000;
 }
 
 test("Confirm someone with 'set requirements' sets a required amount for each account type, and a type that builds on another shows and takes its amount", async ({

@@ -82,23 +82,20 @@ const scrollLog = (page: Page, to: "top" | "bottom" | "stay" | number) =>
   }, to);
 
 /**
- * Sends a message that never goes through, and gives back a way to raise a
- * toast without moving the focus: deleting it, by a click that focuses nothing.
+ * Sends messages that never go through to a chat, and gives back the button
+ * that deletes the first of them, which raises a toast.
  */
-async function unsentMessage(page: Page) {
+async function unsentMessages(page: Page, chat: string, texts: string[]) {
   await page.clock.install();
-  await open(page, { chat: "jl", moment: "no-answer" });
-  await send(page, "Jordan Lee", "Never mind this one");
+  await open(page, { chat, moment: "no-answer" });
+  for (const text of texts) {
+    await anyBox(page).fill(text);
+    await click(button(page, "Send"));
+  }
   await page.clock.runFor(16_000);
-  await expect(page.getByText("Not sent.")).toBeVisible();
-  return async () => {
-    await button(page, "Delete").evaluate((el: HTMLElement) => el.click());
-    const shown = page.locator("[data-sonner-toast]");
-    await expect(shown).toBeVisible();
-    await page.mouse.move(0, 0);
-    await settle(page);
-    return shown;
-  };
+  await expect(page.getByText("Not sent.")).toHaveCount(texts.length);
+  await page.mouse.move(0, 0);
+  return button(page, "Delete").first();
 }
 
 const yOf = async (target: Locator) => (await target.boundingBox())!.y;
@@ -1299,14 +1296,18 @@ test("Confirm on a tablet a toast coming and going moves nothing while the chat'
 }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "Sets its own screen size.");
   await page.setViewportSize({ width: 834, height: 1112 });
-  const raise = await unsentMessage(page);
+  const remove = await unsentMessages(page, "jl", ["Never mind this one"]);
   const messages = page.getByRole("group", { name: "Messages in this chat" });
   await messages.focus();
-  const watched = [messages, box(page, "Jordan Lee")];
+  const watched = [messages, anyBox(page)];
   const start = (await messages.boundingBox())!;
   const before = await places(page, watched);
 
-  const shown = await raise();
+  // Clicked from the page, which leaves the focus where it is.
+  await remove.evaluate((el: HTMLElement) => el.click());
+  const shown = page.locator("[data-sonner-toast]");
+  await expect(shown).toBeVisible();
+  await settle(page, shown);
   await expect(messages).toBeFocused();
   await expectCameUpOver(shown, start);
   expect(await places(page, watched)).toEqual(before);
@@ -1316,19 +1317,50 @@ test("Confirm on a tablet a toast coming and going moves nothing while the chat'
   expect(await places(page, watched)).toEqual(before);
 });
 
-test("Confirm on a phone a toast over the open chat's message box doesn't scroll the page behind the chat", async ({
+test("Confirm on a phone a toast over a button in the open chat, which a dialog has just given the focus back to, doesn't scroll the page behind the chat", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "The chat covers the page.");
-  const raise = await unsentMessage(page);
-  const field = box(page, "Jordan Lee");
-  await field.focus();
-  const start = (await field.boundingBox())!;
+  // A chat long enough that its last message is at the bottom of the screen.
+  const remove = await unsentMessages(page, "long", [
+    "Never mind this one",
+    "Or this one",
+  ]);
+  const retry = button(page, "Try again").last();
+  await retry.focus();
+  const start = (await retry.boundingBox())!;
   const scrollY = () => page.evaluate(() => window.scrollY);
   const before = await scrollY();
 
-  const shown = await raise();
-  await expect(field).toBeFocused();
+  // The toast comes as soon as the focus is back, from a click in the page.
+  await retry.evaluate(
+    (el, del) => {
+      el.addEventListener("focus", () => (del as HTMLElement).click(), {
+        once: true,
+      });
+    },
+    await remove.elementHandle(),
+  );
+  await button(page, "Add photos, a file, an event or a poll").evaluate(
+    (el: HTMLElement) => el.click(),
+  );
+  const sheet = page.getByRole("dialog", { name: "Add to your message" });
+  await expect(sheet).toBeVisible();
+  await expect(retry).not.toBeFocused();
+  await page.keyboard.press("Escape");
+  const shown = page.locator("[data-sonner-toast]");
+  await expect(shown).toBeVisible();
+  await settle(page, shown);
+
+  await expect(retry).toBeFocused();
   await expectCameUpOver(shown, start);
+  // The page behind the chat had somewhere to scroll to.
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollHeight -
+        document.documentElement.clientHeight,
+    ),
+  ).toBeGreaterThan(before);
   expect(await scrollY()).toBe(before);
 });
