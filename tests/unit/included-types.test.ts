@@ -45,10 +45,10 @@ describe("the account types a chosen one brings with it", () => {
     expect(reachedLine(types, ["pnm"])).toBe(line);
     expect(reachedLine(types, ["active", "pnm"])).toBe(line);
     expect(reachedLine(types, ["alumni"])).toBe("Alumni");
-    expect(reachedLine(types, ["half", "alumni"], ["Service"])).toBe(
+    expect(reachedLine(types, ["half", "alumni"], [{ name: "Service" }])).toBe(
       "Half actives, Alumni, Service",
     );
-    expect(reachedLine(types, ["pnm"], ["Executive Board"])).toBe(
+    expect(reachedLine(types, ["pnm"], [{ name: "Executive Board" }])).toBe(
       "PNMs, Executive Board, Actives and 2 more",
     );
     expect(reachedLine(types, [])).toBe("");
@@ -61,6 +61,24 @@ describe("the account types a chosen one brings with it", () => {
     expect(reachedLine(since, ["active", "half"])).toBe(
       "Actives, Half actives, Leave of absence",
     );
+  });
+
+  it("sit beside positions, which say their group when two share a name", () => {
+    const president = (group: string) => ({ name: "President", group });
+    expect(reachedLine(types, [], [president("Executive Board")])).toBe(
+      "President",
+    );
+    expect(
+      reachedLine(
+        types,
+        ["alumni"],
+        [president("Executive Board"), president("Service")],
+      ),
+    ).toBe("Alumni, President (Executive Board), President (Service)");
+    // A group has nothing more to add, so only the position does.
+    expect(
+      reachedLine(types, [], [{ name: "President" }, president("Service")]),
+    ).toBe("President, President (Service)");
   });
 
   it("are said by a picker, and locked once another choice brings them", () => {

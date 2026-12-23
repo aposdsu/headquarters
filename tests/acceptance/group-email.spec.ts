@@ -17,6 +17,7 @@ import {
   signOut,
   storedInBrowser,
 } from "./sign-out-helpers";
+import { expectNewMessageEachFailure } from "./failed-tries-helpers";
 
 // The Group email screens: the list of sent emails, writing a new one, the
 // preview, the confirmation, and the email's own page. What is sent, to whom,
@@ -1050,6 +1051,7 @@ test("Confirm two positions with one name are told apart by their group in the p
   page,
 }, testInfo) => {
   const t = tag();
+  await giveChapterSendingAddress();
   const sender = await makeSender();
   const position = `Warden ${t}`;
   const houses = [
@@ -1101,8 +1103,20 @@ test("Confirm two positions with one name are told apart by their group in the p
   await subjectField(page).fill(`Wardens ${t}`);
   await click(messageBox(page));
   await page.keyboard.type("Hello");
-  await click(sendButton(page));
+  // Where the email says who it went to, each is written with its group.
+  const [east, west] = houses.map((h) => `${position} (${h.group})`);
+  const escaped = (s: string) => s.replace(/[()]/g, "\\$&");
+  // The server keeps no order for the two.
+  const both = `(${escaped(`${east}, ${west}`)}|${escaped(`${west}, ${east}`)})`;
   const dialog = page.getByRole("dialog");
+  await click(page.getByRole("button", { name: "Preview", exact: true }));
+  await expect(dialog).toContainText(
+    new RegExp(`sent this to ${both} through`),
+  );
+  await click(dialog.getByRole("button", { name: "Close" }));
+  await expect(dialog).toHaveCount(0);
+
+  await click(sendButton(page));
   for (const house of houses) {
     await expect(
       dialog.getByText(`${position} · ${house.group} · ${house.size}`, {
@@ -1110,4 +1124,37 @@ test("Confirm two positions with one name are told apart by their group in the p
       }),
     ).toBeVisible();
   }
+
+  await click(sendEmailButton(page));
+  await expect(emailHeading(page, `Wardens ${t}`)).toBeVisible();
+  await expect(main(page)).toContainText(new RegExp(`To ${both}`), {
+    useInnerText: true,
+  });
+  await page.goto("/group-email");
+  await expect(main(page)).toContainText(new RegExp(both));
+});
+
+test("Confirm a second failed count takes the first error away and raises a new one", async ({
+  page,
+}) => {
+  const t = tag();
+  const sender = await makeSender();
+  const type = await makeType(`Uncounted${t}`);
+  await typeMembers(type.id, 1, `Uncounted${t}`);
+  await startEmail(page, sender);
+  await chooseTo(page, `Uncounted${t}`);
+  await subjectField(page).fill(`Uncounted ${t}`);
+  await click(messageBox(page));
+  await page.keyboard.type("Hello");
+  await expect(
+    page.getByText("Covers 1 member", { exact: true }),
+  ).toBeVisible();
+
+  // Pressed with the keyboard: the error can lie over the button on a phone.
+  await expectNewMessageEachFailure(
+    page,
+    type.id,
+    page.getByText("Couldn't count who it goes to. Try again."),
+    () => sendButton(page).press("Enter"),
+  );
 });

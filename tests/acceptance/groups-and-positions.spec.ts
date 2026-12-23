@@ -1007,3 +1007,34 @@ test("Confirm an executive board position's page underlines its group in the lin
       .getByRole("link", { name: seat!.name, exact: true }),
   );
 });
+
+test("Confirm an ordinary position's page underlines its group's name only under the pointer", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const { $client } = getDb();
+  const [group] = (
+    await $client.query("insert into groups (name) values ($1) returning id", [
+      `Gardeners ${t}`,
+    ])
+  ).rows as { id: string }[];
+  const [position] = (
+    await $client.query(
+      "insert into positions (group_id, name) values ($1, $2) returning id",
+      [group!.id, `Waterer ${t}`],
+    )
+  ).rows as { id: string }[];
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/groups/${group!.id}/positions/${position!.id}`);
+  const link = page
+    .locator("p")
+    .getByRole("link", { name: `Gardeners ${t}`, exact: true });
+  await page.mouse.move(0, 0);
+  await expect(link).toHaveCSS("text-decoration-line", "none");
+  if (!isPhone(page)) {
+    await link.hover();
+    await expect(link).toHaveCSS("text-decoration-line", "underline");
+  }
+});

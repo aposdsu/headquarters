@@ -48,6 +48,7 @@ import {
   whoFor,
   TZ,
 } from "./announcements-helpers";
+import { expectNewMessageEachFailure } from "./failed-tries-helpers";
 
 // Announcements, screens: reading them (Announcements, home, notifications,
 // search) and writing them (Manage announcements and its form). What the actions
@@ -1146,6 +1147,27 @@ test("Confirm a second try the server refuses for the words clears the lost try'
     page.getByText("Couldn't save the announcement. Try again."),
   ).toHaveCount(0);
   expect(await textsPostedBy(poster.id)).toEqual([text]);
+});
+
+test("Confirm a second failed try at an announcement takes the first error away and raises a new one", async ({
+  context,
+  page,
+}) => {
+  const poster = await makePoster();
+  const { type } = await makeAudience("Failing");
+  const text = textOf("Never gets through");
+
+  await signIn(context, poster.email);
+  await openForm(page);
+  await textBox(page).fill(text);
+  await onlyType(page, type.plural);
+  await expectNewMessageEachFailure(
+    page,
+    text,
+    page.getByText("Couldn't save the announcement. Try again."),
+    () => click(postButton(page)),
+  );
+  expect(await textsPostedBy(poster.id)).toEqual([]);
 });
 
 /** A type with two members, and another that builds on it with one. */

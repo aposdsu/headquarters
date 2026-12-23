@@ -319,6 +319,40 @@ it("offers each position with its group, since two can share a name", async () =
   ]);
 });
 
+it("names the group of two positions that share a name", async () => {
+  const made = await t.db
+    .insert(groups)
+    .values([{ name: "Executive Board" }, { name: "Service" }])
+    .returning();
+  const presidents = await t.db
+    .insert(positions)
+    .values(made.map((g) => ({ name: "President", groupId: g.id })))
+    .returning();
+  const [both, one] = [randomUUID(), randomUUID()];
+  for (const id of [both, one]) {
+    await t.db.insert(groupEmails).values({
+      id,
+      sentByMemberId: officer.memberId,
+      subject: "Hello",
+      body: "<p>Hi</p>",
+      recipientCount: 2,
+      skippedBounced: 0,
+    });
+  }
+  await t.db
+    .insert(groupEmailAudiences)
+    .values([
+      ...presidents.map((p) => ({ groupEmailId: both, positionId: p.id })),
+      { groupEmailId: one, positionId: presidents[0]!.id },
+    ]);
+  const lines = await audienceLines(t.db, [both, one]);
+  expect(lines.get(both)!.split(", ").toSorted()).toEqual([
+    "President (Executive Board)",
+    "President (Service)",
+  ]);
+  expect(lines.get(one)).toBe("President");
+});
+
 it("lists nobody for an email sent before who was skipped was kept", async () => {
   await active("Grace", "grace@example.test", { bounces: true });
   const id = randomUUID();
