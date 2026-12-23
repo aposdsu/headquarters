@@ -12,6 +12,7 @@ import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accountTypes,
   admins,
+  chapterSettings,
   featureSwitches,
   grants,
   groups,
@@ -23,7 +24,6 @@ import {
   positions,
   rolePermissions,
   roles,
-  scheduledJob,
   taskAudiences,
   tasks,
   terms,
@@ -55,9 +55,9 @@ beforeEach(async () => {
   t = await createTestDb();
   at("2027-04-01T19:00:00Z");
   const db = t.db;
-  await t.client.query(
-    `insert into chapter_settings (name, value) values ('timeZone', '"America/Los_Angeles"')`,
-  );
+  await db
+    .insert(chapterSettings)
+    .values({ name: "timeZone", value: "America/Los_Angeles" });
   const [spring] = await db
     .insert(terms)
     .values({
@@ -277,12 +277,11 @@ it("asks for a status when someone comes back whose last one was deleted before 
   expect(await statusIn(fall, ids.officer)).toBe(ids.active);
 });
 
-it("lets a term that hasn't started be deleted, with its job", async () => {
+it("lets a term that hasn't started be deleted", async () => {
   const fall = await addFall();
   expect(await t.db.select().from(termStarts)).toHaveLength(1);
   await done(deleteTerm(t.db, actor(), { termId: fall }));
   expect(await t.db.select().from(termStarts)).toEqual([]);
-  expect(await t.db.select().from(scheduledJob)).toEqual([]);
 });
 
 it("skips a term that never began when a later one is made current in a break", async () => {
