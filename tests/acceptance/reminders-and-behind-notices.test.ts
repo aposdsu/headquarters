@@ -44,13 +44,15 @@
 //     An all-day event counts from its midnight start. A reminder time that has
 //     already passed when the event is saved gets no job, and a job left from
 //     before is removed. An event moved, or its reminder changed, sends nothing
-//     at the old time. A repeating event's change reaches the dates it is
+//     at the old time. One moved to another day after its reminder went out is
+//     reminded of again before the new date; a new time on the same day never
+//     reminds anyone twice, because each notification's key names the day. A repeating event's change reaches the dates it is
 //     applied to (applyTo "this", "following" or "all"), like any other field,
 //     and each date's job is timed from that date.
 //     The handler is registered as "event-reminder" in `handlers`
 //     (server/jobs/handlers.ts). When it runs, each member signed up at that
 //     moment (not cancelled) gets one notification and nobody else: key
-//     `event-reminder:<eventId>:<memberId>`, category "events", kind
+//     `event-reminder:<eventId>:<start day>:<memberId>`, category "events", kind
 //     "event-reminder", icon "bell", href `/events/<eventId>`. Text, with the
 //     title bold: " is tomorrow at 9:00 AM, at De Anza Cove." for a reminder the
 //     evening before or 24 hours before, and " starts at 7:00 PM, in 2 hours, at
@@ -68,18 +70,19 @@
 //     payload { taskId }) at 9:00 AM chapter time three days before the due
 //     date, and `task-overdue:<taskId>` (kind "task-overdue", payload { taskId })
 //     at 9:00 AM the day after it, both timed again, under the same keys, when
-//     the due date changes, and neither made when its time has passed. Whether
+//     the due date changes, even when one went out for the old date, and
+//     neither made when its time has passed. Whether
 //     createTask, updateTask and the dues task's saving schedule them or the daily
 //     sweep does is the engineer's choice: every test that waits for a task job
 //     runs the daily sweep at 6:00 AM that day first. Handlers "task-due" and
 //     "task-overdue" are registered in `handlers`. Each goes to the members the
 //     task's audience reaches in its term (never a removed member) who have no
 //     task_completions row when it runs:
-//       task-due      key `task-due:<taskId>:<memberId>`, category "tasks", kind
+//       task-due      key `task-due:<taskId>:<due date>:<memberId>`, category "tasks", kind
 //                     "task-due", icon "clock", href `/tasks/<taskId>`, text
 //                     bold title + " is due in 3 days (Fri, Mar 19).", email subject
 //                     "<title> is due Fri, Mar 19"
-//       task-overdue  key `task-overdue:<taskId>:<memberId>`, kind "task-overdue",
+//       task-overdue  key `task-overdue:<taskId>:<due date>:<memberId>`, kind "task-overdue",
 //                     icon "circle-alert", text bold title + " was due Fri, Mar
 //                     19.", email subject "Overdue: <title>"
 //     A task the member ticks themselves also carries actions ["mark-done"] on
@@ -799,7 +802,7 @@ describe(
           kind: "event-reminder",
           icon: "bell",
           href: `/events/${id}`,
-          key: `event-reminder:${id}:${x.memberId}`,
+          key: `event-reminder:${id}:2027-02-12:${x.memberId}`,
         });
         expect(textOf(x)).toBe(
           "Beach cleanup at Mission Bay is tomorrow at 9:00 AM, at De Anza Cove.",
@@ -1117,6 +1120,114 @@ describe(
       );
     });
 
+    it("Confirm an event postponed after its reminder went out is reminded of again before its new date, once each time", async () => {
+      const w = await world();
+      const [ana] = await w.members(1);
+      const id = await w.makeEvent({
+        starts: "2027-02-20T09:00",
+        ends: "2027-02-20T11:00",
+      });
+      await w.signUp(id, ana!);
+      const key = w.reminderKey(id);
+      await w.deliver(new Date("2027-02-20T02:00:00Z"), key);
+      expect(await w.noticesOf("event-reminder")).toHaveLength(1);
+
+      // That night it's put off to Sat, Feb 27.
+      w.clock.pinClock(new Date("2027-02-20T05:00:00Z"));
+      await w.changeEvent(id, {
+        starts: "2027-02-27T10:00",
+        ends: "2027-02-27T12:00",
+      });
+      expect(await w.jobTime(key)).toBe("2027-02-27T02:00:00.000Z");
+      expect(await w.noticesOf("event-reminder")).toHaveLength(1);
+
+      await w.deliver(new Date("2027-02-27T02:00:00Z"), key);
+      await w.deliver(new Date("2027-02-27T02:15:00Z"), key);
+      expect((await w.noticesOf("event-reminder")).map(textOf)).toEqual([
+        "Beach cleanup at Mission Bay is tomorrow at 9:00 AM, at De Anza Cove.",
+        "Beach cleanup at Mission Bay is tomorrow at 10:00 AM, at De Anza Cove.",
+      ]);
+      expect(
+        w
+          .sent()
+          .filter((m) => m.subject.startsWith("Tomorrow:"))
+          .map((m) => m.subject),
+      ).toEqual([
+        "Tomorrow: Beach cleanup at Mission Bay, 9:00 AM",
+        "Tomorrow: Beach cleanup at Mission Bay, 10:00 AM",
+      ]);
+    });
+
+    it("Confirm a later time on the same day reminds nobody twice, and still reaches someone who signed up since", async () => {
+      const w = await world();
+      const [ana, ben] = await w.members(2);
+      const id = await w.makeEvent({
+        starts: "2027-02-20T09:00",
+        ends: "2027-02-20T11:00",
+      });
+      await w.signUp(id, ana!);
+      const key = w.reminderKey(id);
+      await w.deliver(new Date("2027-02-20T02:00:00Z"), key);
+
+      w.clock.pinClock(new Date("2027-02-20T05:00:00Z"));
+      await w.signUp(id, ben!);
+      await w.changeEvent(id, {
+        starts: "2027-02-20T15:00",
+        ends: "2027-02-20T17:00",
+        reminder: "2-hours-before",
+      });
+      await w.deliver(new Date("2027-02-20T21:00:00Z"), key);
+      expect(
+        (await w.noticesOf("event-reminder")).map((x) => x.memberId).sort(),
+      ).toEqual([ana!.id, ben!.id].sort());
+    });
+
+    it("Confirm a reminder still on its way when its event is postponed goes before the new date instead, and still goes when the change leaves it no later time", async () => {
+      const w = await world();
+      const [ana] = await w.members(1);
+      const put = async (title: string) => {
+        const id = await w.makeEvent({
+          title,
+          starts: "2027-02-20T09:00",
+          ends: "2027-02-20T11:00",
+        });
+        await w.signUp(id, ana!);
+        // Its slot came, and its delivery hasn't got through yet.
+        const key = w.reminderKey(id);
+        await w.db
+          .update(w.s.scheduledJob)
+          .set({ queuedAt: new Date("2027-02-20T02:00:00Z") })
+          .where(eq(w.s.scheduledJob.key, key));
+        await w.insert(w.s.outbox, {
+          key: `job:${key}`,
+          kind: "event-reminder",
+          payload: { eventId: id },
+        });
+        return id;
+      };
+      const postponed = await put("Postponed run");
+      const later = await put("Later run");
+      w.clock.pinClock(new Date("2027-02-20T02:01:00Z"));
+      await w.changeEvent(postponed, {
+        starts: "2027-02-27T09:00",
+        ends: "2027-02-27T11:00",
+      });
+      await w.changeEvent(later, {
+        starts: "2027-02-20T10:00",
+        ends: "2027-02-20T12:00",
+      });
+
+      await w.deliver(new Date("2027-02-20T02:05:00Z"));
+      expect((await w.noticesOf("event-reminder")).map(textOf)).toEqual([
+        "Later run is tomorrow at 10:00 AM, at De Anza Cove.",
+      ]);
+      await w.deliver(new Date("2027-02-27T02:00:00Z"));
+      expect((await w.noticesOf("event-reminder")).map(textOf).sort()).toEqual([
+        "Later run is tomorrow at 10:00 AM, at De Anza Cove.",
+        "Postponed run is tomorrow at 9:00 AM, at De Anza Cove.",
+      ]);
+    });
+
     it("Confirm changing an event's reminder times it again, none takes the job away, and nothing goes at the old time", async () => {
       const w = await world();
       const [ana] = await w.members(1);
@@ -1307,7 +1418,7 @@ describe(
       expect(rest).toEqual([]);
       expect(notice).toMatchObject({
         memberId: ana.id,
-        key: `task-due:${id}:${ana.id}`,
+        key: `task-due:${id}:${DUE_ON}:${ana.id}`,
         category: "tasks",
         kind: "task-due",
         icon: "clock",
@@ -1344,7 +1455,7 @@ describe(
       expect(rest).toEqual([]);
       expect(notice).toMatchObject({
         memberId: ana.id,
-        key: `task-overdue:${id}:${ana.id}`,
+        key: `task-overdue:${id}:${DUE_ON}:${ana.id}`,
         category: "tasks",
         kind: "task-overdue",
         icon: "circle-alert",
@@ -1439,7 +1550,9 @@ describe(
       );
       // Only the ordinary task is reminded of: nothing for the dues task.
       expect((await w.noticesOf("task-due")).map(keyOf)).toEqual(
-        [jordan, riley].map((m) => `task-due:${other}:${m.id}`).sort(),
+        [jordan, riley]
+          .map((m) => `task-due:${other}:${DUE_ON}:${m.id}`)
+          .sort(),
       );
 
       expect(
@@ -1451,7 +1564,7 @@ describe(
       expect(overdue).toHaveLength(1);
       expect(overdue[0]).toMatchObject({
         memberId: jordan.id,
-        key: `task-overdue:${task.id}:${jordan.id}`,
+        key: `task-overdue:${task.id}:${DUE_ON}:${jordan.id}`,
         kind: "task-overdue",
         href: `/tasks/${task.id}`,
         actions: [],
@@ -1516,6 +1629,33 @@ describe(
       expect(textOf(overdue!)).toBe(
         "Sign the risk waiver was due Fri, Mar 26.",
       );
+    });
+
+    it("Confirm a task whose due date is put off after its reminder and its overdue notice went out gets both again for the new date, and saving it with the same date sends neither again", async () => {
+      const w = await world();
+      await w.member({ type: w.actives });
+      const id = await w.madeTask();
+      await w.remindAt(THREE_DAYS, `task-due:${id}`);
+      await w.remindAt(OVERDUE, `task-overdue:${id}`);
+      await w.changeTask(id, { title: "Sign the waiver" });
+      await w.remindAt(new Date("2027-03-21T16:00:00Z"), `task-overdue:${id}`);
+      expect(await w.noticesOf("task-due")).toHaveLength(1);
+      expect(await w.noticesOf("task-overdue")).toHaveLength(1);
+
+      await w.changeTask(id, { dueOn: "2027-03-26" });
+      expect(await w.jobTime(`task-due:${id}`)).toBe(
+        "2027-03-23T16:00:00.000Z",
+      );
+      await w.remindAt(new Date("2027-03-23T16:00:00Z"), `task-due:${id}`);
+      await w.remindAt(new Date("2027-03-27T16:00:00Z"), `task-overdue:${id}`);
+      expect((await w.noticesOf("task-due")).map(textOf)).toEqual([
+        "Sign the risk waiver is due in 3 days (Fri, Mar 19).",
+        "Sign the risk waiver is due in 3 days (Fri, Mar 26).",
+      ]);
+      expect((await w.noticesOf("task-overdue")).map(textOf)).toEqual([
+        "Sign the risk waiver was due Fri, Mar 19.",
+        "Sign the risk waiver was due Fri, Mar 26.",
+      ]);
     });
   },
 );

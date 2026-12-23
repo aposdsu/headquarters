@@ -2288,6 +2288,8 @@ function TimeGrid({
         <div
           ref={scroller}
           tabIndex={0}
+          role="group"
+          aria-label="Hours"
           data-scrolls-first
           onScroll={(e) => {
             const el = e.currentTarget;

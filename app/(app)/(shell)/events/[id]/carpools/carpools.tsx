@@ -71,6 +71,7 @@ export function Carpools({
   viewer,
   signedUp,
   canOffer,
+  over,
   droppedBy,
   cars,
 }: {
@@ -78,6 +79,8 @@ export function Carpools({
   viewer: string;
   signedUp: boolean;
   canOffer: boolean;
+  /** Why nothing here can change anymore, or null while it can. */
+  over: string | null;
   /** Who stopped driving the member, while they have no other seat. */
   droppedBy: string | null;
   cars: CarView[];
@@ -97,7 +100,9 @@ export function Carpools({
     setBusy(false);
   }
 
-  const flash = !signedUp ? (
+  const flash = over ? (
+    <Flash variant="info">{over}</Flash>
+  ) : !signedUp ? (
     <Flash variant="info">Sign up for the event to drive or take a seat.</Flash>
   ) : (
     droppedBy && (
@@ -115,11 +120,14 @@ export function Carpools({
         <div className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
           <Car aria-hidden className="size-6 text-fg-muted" />
           <h2 className="text-base leading-6 font-semibold">
-            No one&apos;s driving yet
+            {/* Placeholder copy for the first, not yet worded by the designer. */}
+            {over ? "No one offered to drive" : "No one's driving yet"}
           </h2>
-          <p className="text-fg-muted">
-            Offer to drive and others can take a seat.
-          </p>
+          {!over && (
+            <p className="text-fg-muted">
+              Offer to drive and others can take a seat.
+            </p>
+          )}
           {canOffer && (
             <OfferButton eventId={eventId} variant="default" className="mt-2" />
           )}
@@ -134,7 +142,7 @@ export function Carpools({
       {cars.map((car) => {
         const driving = car.driver.id === viewer;
         const riding = car.riders.some((r) => r.id === viewer);
-        const seatButton = riding ? (
+        const seatButton = over ? null : riding ? (
           <SeatButton
             label="Leave car"
             busy={busy}
@@ -188,7 +196,7 @@ export function Carpools({
                 {seatButton && (
                   <span className="max-md:hidden">{seatButton}</span>
                 )}
-                {driving && <DriverMenu eventId={eventId} car={car} />}
+                {driving && !over && <DriverMenu eventId={eventId} car={car} />}
               </span>
             </div>
             <ul>
@@ -375,6 +383,11 @@ function CarForm({
               "Saved."
             : `You're driving. ${seatWords(n)} ${n === 1 ? "is" : "are"} open.`,
         );
+        onOpenChange(false);
+        router.refresh();
+      } else if (r.fieldErrors?.[""]?.[0]) {
+        // Not about a field: the page is out of date, so show it as it is now.
+        toast.error(r.fieldErrors[""][0]);
         onOpenChange(false);
         router.refresh();
       } else if (r.error === "invalid-input") {

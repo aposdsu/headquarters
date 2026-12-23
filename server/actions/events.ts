@@ -26,6 +26,7 @@ import {
 import { onlineOnly } from "../../lib/locations.ts";
 import { parseDuration } from "../../lib/duration.ts";
 import { CHANGED_MEANWHILE, RELOAD_TO_SEE } from "../../lib/event-changes.ts";
+import { lostCreditWords } from "../../lib/closing-words.ts";
 import { ALREADY_LISTED, requirementTwice } from "../../lib/event-credit.ts";
 import { EVENT_REMINDERS } from "../../lib/event-reminder.ts";
 import {
@@ -88,6 +89,7 @@ import {
   isFull,
   NOT_ON_CALENDAR,
   notSuggested,
+  requirementsById,
   signUpWindow,
   suggestionColumns,
   suggestionOf,
@@ -2001,7 +2003,45 @@ export const cancelEvent = defineAction({
       : null,
 });
 
-/** Who a cancellation would tell, for the "Cancel this event?" confirmation. */
+/**
+ * The credit cancelling these dates takes back, for the "Cancel this event?"
+ * confirmation, or null when they gave none.
+ */
+async function creditTakenBack(
+  db: Database,
+  ids: string[],
+): Promise<string | null> {
+  if (!ids.length) return null;
+  const given = await db
+    .select({
+      memberId: credits.memberId,
+      requirementId: credits.requirementId,
+      amount: credits.amount,
+    })
+    .from(credits)
+    .where(inArray(credits.eventId, ids));
+  // The main requirement first, as the event lists them.
+  const inOrder = await db
+    .select({ id: eventCredits.requirementId })
+    .from(eventCredits)
+    .where(inArray(eventCredits.eventId, ids))
+    .orderBy(asc(eventCredits.position));
+  const reqs = await requirementsById(db, [
+    ...new Set(given.map((g) => g.requirementId)),
+  ]);
+  const lost = lostCreditWords(
+    given,
+    [...new Set([...inOrder.map((r) => r.id), ...reqs.keys()])].flatMap(
+      (id) => reqs.get(id) ?? [],
+    ),
+  );
+  if (!lost) return null;
+  return ids.length > 1
+    ? `The credit given by the dates that have already started is taken back: ${lost}`
+    : `It has already started, so the credit it gave is taken back: ${lost}`;
+}
+
+/** Who a cancellation would tell and the credit it takes back, for the "Cancel this event?" confirmation. */
 export const describeEventCancel = defineRead({
   input: z.object({ id: z.uuid(), applyTo }),
   permission: "any-member",
@@ -2023,6 +2063,10 @@ export const describeEventCancel = defineRead({
     ]);
     return {
       events: open.length,
+      creditTaken: await creditTakenBack(
+        db,
+        open.map((d) => d.id),
+      ),
       people: [...names.values()]
         .map((m) => ({ id: m.id, name: m.name, initials: m.initials }))
         .sort((a, b) => a.name.localeCompare(b.name)),
