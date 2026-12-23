@@ -1,7 +1,10 @@
+import { isNull } from "drizzle-orm";
 import { dayDate } from "../../lib/term-dates.ts";
 import { nextWaking, type WakingHours } from "../../lib/waking-hours.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
+import { members } from "../db/schema.ts";
+import { can, loadTermAccess } from "../permissions/check.ts";
 import { holdersOf } from "../permissions/last-admin.ts";
 import type { TextPart } from "./model.ts";
 import { sendNotificationToMembers } from "./send.ts";
@@ -34,10 +37,24 @@ export const noNextText = (term: Term): TextPart[] => [
 export const noNextSubject = (term: Term, days: number) =>
   `${term.name} ends ${inDays(days)}, and there's no term after it`;
 
+const NEEDS = "change-chapter-settings";
+
 /** Everyone who can change the chapter's settings today: only admins between terms. */
 async function officers(tx: Database): Promise<string[]> {
+  return withNotificationsOn(tx, [...(await holdersOf(tx, NEEDS))]);
+}
+
+/** Those, and whoever can once the term's first day comes. */
+async function officersFrom(tx: Database, termId: string): Promise<string[]> {
+  const everyone = await tx
+    .select({ id: members.id })
+    .from(members)
+    .where(isNull(members.removedAt));
+  const ids = everyone.map((m) => m.id);
+  const access = await loadTermAccess(tx, [termId], ids);
+  const theirs = ids.filter((id) => can(access(termId, id), NEEDS));
   return withNotificationsOn(tx, [
-    ...(await holdersOf(tx, "change-chapter-settings")),
+    ...new Set([...(await holdersOf(tx, NEEDS)), ...theirs]),
   ]);
 }
 
@@ -67,7 +84,7 @@ export async function tellStartedUnreviewed(
   term: Term,
   { waking, timeZone }: { waking: WakingHours; timeZone: string },
 ): Promise<void> {
-  await sendNotificationToMembers(tx, await officers(tx), {
+  await sendNotificationToMembers(tx, await officersFrom(tx, term.id), {
     key: `term-started-unreviewed:${term.id}`,
     category: "members",
     kind: "term-started-unreviewed",
