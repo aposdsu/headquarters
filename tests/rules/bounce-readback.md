@@ -6,7 +6,7 @@
 - HQ marks only an address it emailed in the last 8 days (a row in `email_sends`), because a notice comes within days of the email it's about, so a test sends to an address before its notice arrives.
 - An address already marked keeps the day it first bounced, so the lists show since when.
 - Failures that aren't a bad address are reported as counts by code (property `reasons`), and notices with no readable reason as a count (property `notices`), naming nobody, so someone can look into them.
-- One read takes at most 100 notices, oldest first, and books another check for the rest, so each delivery ends in good time.
+- One read takes at most 25 notices, oldest first, and books another check for the rest, so sending keeps its pace.
 - A notice that can't be read is counted once and passed over, and a report inside the returned email is that email's content, not the notice's.
 - The daily sweep leaves `bounce-check` rows to its last task, which reads the mailbox once and marks them done.
 - Password resets, sign-in codes, the email after a two-step reset and changes to a sign-in email go to a marked address too, because someone is waiting for them.

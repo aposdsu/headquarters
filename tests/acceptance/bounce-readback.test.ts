@@ -7,7 +7,7 @@
 //   server/email/bounces.ts (new)
 //     readBounces(db, deps?: GoogleDeps): Promise<void>
 //       Reads failure notices that arrived in the "sending" account's mailbox
-//       since the last read, spam included, oldest first and at most 100 at a
+//       since the last read, spam included, oldest first and at most 25 at a
 //       time; with more waiting it books another "bounce-check". It marks a
 //       member's email as bouncing only when a notice gave up on them
 //       ("Action: failed") with status 5.1.1, 5.1.2, 5.1.3, 5.1.6 or 5.1.10
@@ -840,15 +840,15 @@ describe("Delivery failures read back", () => {
     }
   });
 
-  it("Confirm one read takes the 100 oldest notices and another check reads the rest", async () => {
+  it("Confirm one read takes the 25 oldest notices and another check reads the rest", async () => {
     const w = await world();
     await w.emailed(["Pat.Bounce@example.test", "sam@example.test"]);
-    const ids = Array.from({ length: 101 }, (_, i) => `n${i}`);
+    const ids = Array.from({ length: 26 }, (_, i) => `n${i}`);
     ids.forEach((id, i) => {
       const to =
         i === 0
           ? "pat.bounce@example.test"
-          : i === 100
+          : i === 25
             ? "sam@example.test"
             : `stranger${i}@example.test`;
       const at = Date.parse("2027-02-10T20:10:00Z") + i * 1000;
@@ -857,7 +857,7 @@ describe("Delivery failures read back", () => {
     const now = new Date("2027-02-10T23:00:00Z");
     w.clock.pinClock(now);
     await w.read();
-    expect(w.fetched).toEqual(ids.slice(0, 100));
+    expect(w.fetched).toEqual(ids.slice(0, 25));
     expect(await w.bouncing(w.pat.id)).toBe(true);
     expect(await w.bouncing(w.sam.id)).toBe(false);
 
