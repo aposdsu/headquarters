@@ -37,15 +37,12 @@
   "app/(app)/(shell)/events": [
     "buttons-and-dialogs",
     "calendar-connection",
-    "calendar-edit-access",
-    "calendar-settings",
     "calendar-sharing",
     "carpools",
     "chair-credit",
     "check-in",
     "clash-and-suggestions",
     "closing",
-    "closing-queue",
     "ended-session-links",
     "event-actions",
     "event-files",
@@ -391,6 +388,7 @@
     "sign-in-email-change",
     "stored-files"
   ],
+  "server/actions/calendar-view.ts": ["events-calendar"],
   "server/actions/calendars.ts": [
     "calendar-edit-access",
     "calendar-settings",
@@ -406,9 +404,16 @@
     "subscribed-calendars"
   ],
   "server/calendar-editors.ts": ["calendar-edit-access"],
+  "server/calendar-period.ts": ["events-calendar"],
   "server/calendar-sharing.ts": ["calendar-sharing"],
   "server/calendar-view.ts": ["events-calendar", "subscribed-calendars"],
   "server/subscribed-calendars.ts": ["subscribed-calendars"],
   "server/actions/closing.ts": ["closing", "closing-queue"],
+  "server/actions/google-calendar.ts": [
+    "calendar-connection",
+    "calendar-sharing",
+    "member-calendar-copies"
+  ],
+  "server/google/calendar-share.ts": ["calendar-sharing"],
   "server/closing.ts": ["closing", "closing-queue"]
 }
