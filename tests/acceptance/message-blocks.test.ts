@@ -13,6 +13,9 @@
 //   startChat and addPeople, when the one asking blocked someone they chose,
 //   refuse with `invalid-input` under "you-blocked-them"; adding says
 //     "You blocked Ben. Unblock them to add them."
+//   and starting with just that person, with no chat yet,
+//     "You blocked Ben. Unblock them to message them."
+//   With a chat already, startChat answers with it.
 //   When the one asking is the one blocked, they refuse exactly as for anyone
 //   who can't get messages.
 import { randomUUID } from "node:crypto";
@@ -504,7 +507,12 @@ describe("Starting a chat", () => {
     const [ana, ben, cal] = await w.people("Ana", "Ben", "Cal");
     await w.blocks(ana!, ben!);
 
-    expect(await w.start(ana!, [ben!])).toMatchObject(youBlocked("Ben"));
+    expect(await w.start(ana!, [ben!])).toMatchObject(
+      refusedAs(
+        "you-blocked-them",
+        "You blocked Ben. Unblock them to message them.",
+      ),
+    );
     expect(await w.start(ana!, [ben!, cal!])).toMatchObject(youBlocked("Ben"));
     expect(await w.db.select().from(chats)).toEqual([]);
 
@@ -512,7 +520,7 @@ describe("Starting a chat", () => {
     expect((await w.start(ana!, [ben!])).ok).toBe(true);
   });
 
-  it("Confirm asking for your chat with someone you blocked opens it or says you blocked them, and never makes another", async () => {
+  it("Confirm asking for your chat with someone you blocked opens it and makes no other", async () => {
     const w = await world();
     const [ana, ben] = await w.people("Ana", "Ben");
     const chatId = await w.chat([ana!, ben!]);
@@ -520,11 +528,10 @@ describe("Starting a chat", () => {
 
     const answer = await w.start(ana!, [ben!]);
 
-    if (answer.ok) {
-      expect(answer.data).toMatchObject({ id: chatId, existing: true });
-    } else {
-      expect(answer).toMatchObject(youBlocked("Ben"));
-    }
+    expect(answer).toMatchObject({
+      ok: true,
+      data: { id: chatId, existing: true },
+    });
     expect(await w.db.select().from(chats)).toHaveLength(1);
   });
 

@@ -75,8 +75,16 @@ async function setting(page: Page, name: RegExp) {
   return button(about(page), name);
 }
 
-const BLOCK_JORDAN = /^Block( Jordan( Lee)?)?$/;
-const UNBLOCK_JORDAN = /^Unblock( Jordan( Lee)?)?$/;
+const BLOCK_JORDAN = /^Block Jordan$/;
+const UNBLOCK_JORDAN = /^Unblock Jordan$/;
+const BLOCKED_TOAST =
+  "Blocked Jordan. You can unblock them in Settings, under Privacy.";
+
+const toast = (page: Page, words: string) =>
+  page.getByText(words, { exact: true });
+/** The line in the box's place. The list says the same on the chat's row. */
+const boxSays = (page: Page, name: string) =>
+  chat(page).getByText(new RegExp(`^You blocked ${name}\\.`));
 
 /** Blocks someone from their row in Spring formal, and ends back in that chat. */
 async function blockInFormal(page: Page, name: string) {
@@ -114,14 +122,17 @@ test("Confirm blocking from a chat's page asks first with what it does, and can 
   await click(await setting(page, BLOCK_JORDAN));
   await click(button(dialog(page), "Block"));
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(toast(page, BLOCKED_TOAST)).toBeVisible();
   await click(button(page, "Undo"));
+  await expect(toast(page, "Unblocked Jordan.")).toBeVisible();
+  await expect(button(page, "Undo")).toHaveCount(0);
   await expect(await setting(page, BLOCK_JORDAN)).toBeVisible();
   await backToChat(page);
   await expect(anyBox(page)).toBeVisible();
   await expect(page.getByText(/^You blocked Jordan\./)).toHaveCount(0);
 });
 
-test("Confirm the box of someone you blocked says so with Unblock, and their row is marked", async ({
+test("Confirm the chat of someone you blocked keeps what was said, says so in the box and on its row, and Unblock can be undone", async ({
   page,
 }, testInfo) => {
   await open(page, { chat: "jl" });
@@ -132,13 +143,29 @@ test("Confirm the box of someone you blocked says so with Unblock, and their row
   await expect(await setting(page, UNBLOCK_JORDAN)).toBeVisible();
 
   await backToChat(page);
-  await expect(page.getByText(/^You blocked Jordan\./)).toBeVisible();
+  await expect(boxSays(page, "Jordan")).toBeVisible();
   await expect(anyBox(page)).toHaveCount(0);
+  // Opened by choice, it still shows what was said before the block.
+  await expect(log(page)).toContainText(
+    "Four with Noah, so everyone has a seat.",
+  );
+  await expect(log(page).getByText(HIDDEN)).toHaveCount(0);
   await shot(page, testInfo, "blocked-box");
   await toList(page);
   await expect(row(page, "Jordan Lee")).toHaveAccessibleName(/Blocked/);
+  await expect(row(page, "Jordan Lee")).toContainText("You blocked Jordan.");
+  await expect(row(page, "Jordan Lee")).not.toContainText("parking map");
 
   await click(row(page, "Jordan Lee"));
+  await click(button(chat(page), "Unblock"));
+  // Nothing is asked first, and it can be taken back.
+  await expect(toast(page, "Unblocked Jordan.")).toBeVisible();
+  await expect(anyBox(page)).toBeVisible();
+  await click(button(page, "Undo"));
+  await expect(toast(page, "Blocked Jordan.")).toBeVisible();
+  await expect(button(page, "Undo")).toHaveCount(0);
+  await expect(boxSays(page, "Jordan")).toBeVisible();
+
   await click(button(chat(page), "Unblock"));
   await expect(anyBox(page)).toBeVisible();
   await expect(page.getByText(/^You blocked Jordan\./)).toHaveCount(0);
@@ -152,17 +179,20 @@ test("Confirm someone can be blocked and unblocked from their name in a group", 
   await open(page, { chat: "formal" });
   await openAbout(page);
   await click(personRow(page, "Grace Liu"));
-  await click(button(dialog(page), /^Block\b/));
+  await expect(button(dialog(page), /^Block Grace\b/)).toContainText(
+    "Hides their messages here too.",
+  );
+  await click(button(dialog(page), /^Block Grace\b/));
   await expect(dialog(page)).toContainText("Block Grace Liu?");
   await click(button(dialog(page), "Block"));
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await click(personRow(page, "Grace Liu"));
   await shot(page, testInfo, "blocked-person");
-  await click(button(dialog(page), /^Unblock\b/));
+  await click(button(dialog(page), /^Unblock Grace\b/));
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await click(personRow(page, "Grace Liu"));
-  await expect(button(dialog(page), /^Block\b/)).toBeVisible();
+  await expect(button(dialog(page), /^Block Grace\b/)).toBeVisible();
 });
 
 test("Confirm in a shared group the messages of someone you blocked are hidden until you choose Show, in the chat and the list", async ({
@@ -188,6 +218,36 @@ test("Confirm in a shared group the messages of someone you blocked are hidden u
   await expect(log(page)).toContainText("The deposit is paid.");
   await expect(log(page)).not.toContainText("Written after the block");
   await expect(log(page).getByText(HIDDEN)).toHaveCount(1);
+
+  // Opened again, it's out of sight again.
+  await toList(page);
+  if (!isPhone(page)) await click(row(page, "Jordan Lee"));
+  await click(row(page, "Spring formal"));
+  await expect(log(page).getByText(HIDDEN)).toHaveCount(2);
+  await expect(log(page)).not.toContainText("The deposit is paid.");
+});
+
+test("Confirm the chat of someone you blocked stops counting as unread, and its row says only that you blocked them", async ({
+  page,
+}, testInfo) => {
+  await open(page);
+  await expect(row(page, "Jordan Lee")).toHaveAccessibleName(/2 unread/);
+  // Blocked from a group, so their chat is never opened.
+  await click(row(page, "Road trip planning"));
+  await openAbout(page);
+  await click(personRow(page, "Jordan Lee"));
+  await click(button(dialog(page), /^Block Jordan\b/));
+  await click(button(dialog(page), "Block"));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await backToChat(page);
+  await toList(page);
+
+  const jordan = row(page, "Jordan Lee");
+  await expect(jordan).toContainText("You blocked Jordan.");
+  await expect(jordan).not.toContainText("parking map");
+  await expect(jordan).toHaveAccessibleName(/Blocked/);
+  await expect(jordan).not.toHaveAccessibleName(/unread/);
+  await shot(page, testInfo, "blocked-row");
 });
 
 test("Confirm what someone you blocked writes in a group never counts as unread", async ({
@@ -220,7 +280,7 @@ test("Confirm what someone you blocked writes in a group never counts as unread"
   await expect(row(page, "Spring formal")).toHaveAccessibleName(/1 unread/);
 });
 
-test("Confirm someone you blocked can't be chosen for a group, and messaging them says you blocked them", async ({
+test("Confirm someone you blocked can't be chosen for a group, and choosing them opens the chat you have", async ({
   page,
 }, testInfo) => {
   const why = /You blocked Maya\. Unblock them to add them\./;
@@ -247,8 +307,40 @@ test("Confirm someone you blocked can't be chosen for a group, and messaging the
   await toList(page);
 
   await click(button(page, "New message"));
+  await expect(button(dialog(page), /^Maya Chen\b/)).toContainText(
+    "You blocked them",
+  );
   await click(button(dialog(page), /^Maya Chen\b/));
-  await expect(page.getByText(/You blocked Maya/).first()).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(boxSays(page, "Maya")).toBeVisible();
+  await expect(button(chat(page), "Unblock")).toBeVisible();
+});
+
+test("Confirm choosing someone you blocked and have no chat with says to unblock them, and then starts it", async ({
+  page,
+}, testInfo) => {
+  await blockInFormal(page, "Grace Liu");
+  await toList(page);
+  await click(button(page, "New message"));
+  const grace = button(dialog(page), /^Grace Liu\b/);
+  await expect(grace).toContainText("You blocked them");
+  await click(grace);
+  await expect(dialog(page)).toContainText(
+    "You blocked Grace. Unblock them to message them.",
+  );
+  await shot(page, testInfo, "blocked-new-message");
+
+  await click(
+    button(dialog(page), "Unblock").or(
+      dialog(page).getByRole("link", { name: "Unblock", exact: true }),
+    ),
+  );
+  await expect(toast(page, "Unblocked Grace.")).toBeVisible();
+  await click(grace);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("textbox", { name: "Message Grace", exact: true }),
+  ).toBeVisible();
 });
 
 test("Confirm the block question, a blocked chat and a group with hidden messages pass accessibility checks in light and dark", async ({
@@ -269,7 +361,7 @@ test("Confirm the block question, a blocked chat and a group with hidden message
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await check("page");
     await backToChat(page);
-    await expect(page.getByText(/^You blocked Jordan\./)).toBeVisible();
+    await expect(boxSays(page, "Jordan")).toBeVisible();
     await check("box");
 
     await blockInFormal(page, "Maya Chen");
@@ -343,6 +435,17 @@ test("Confirm Privacy settings lists the people you blocked, and Unblock takes e
     await checkAccessibility(page);
     await shot(page, testInfo, `blocked-settings-${colorScheme}`);
   }
+
+  await click(button(item(first.name), /^Unblock/));
+  await expect(toast(page, "Unblocked Pat.")).toBeVisible();
+  await expect(item(first.name)).toHaveCount(0);
+  await click(button(page, "Undo"));
+  await expect(toast(page, "Blocked Pat.")).toBeVisible();
+  await expect(button(page, "Undo")).toHaveCount(0);
+  await expect(item(first.name)).toBeVisible();
+  await expect
+    .poll(async () => (await blockedBy(me.id)).sort())
+    .toEqual([first.id, second.id].sort());
 
   await click(button(item(first.name), /^Unblock/));
   await expect(item(first.name)).toHaveCount(0);
