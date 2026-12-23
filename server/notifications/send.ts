@@ -109,10 +109,12 @@ export async function sendNotifications(
   all: NewNotification[],
 ): Promise<Made[]> {
   if (all.length === 0) return [];
+  // Each row holds its member's, in the order every other change takes them.
+  const inOrder = [...all].sort((a, b) => (a.memberId < b.memberId ? -1 : 1));
   const rows = await tx
     .insert(notifications)
     .values(
-      all.map((n) => ({
+      inOrder.map((n) => ({
         key: n.key,
         memberId: n.memberId,
         category: n.category,

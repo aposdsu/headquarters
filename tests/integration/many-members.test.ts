@@ -18,6 +18,7 @@ import {
   outbox,
   pushSubscriptions,
   requirements,
+  requirementTerms,
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
@@ -29,6 +30,7 @@ import { createTestDb } from "../support/db.ts";
 
 const NOW = new Date("2027-03-02T20:00:00Z");
 let t: Awaited<ReturnType<typeof createTestDb>>;
+let termId: string;
 beforeEach(async () => {
   pinClock(NOW);
   t = await createTestDb();
@@ -39,12 +41,16 @@ beforeEach(async () => {
     })),
   );
   clearSwitchCache();
-  await t.db.insert(terms).values({
-    name: "Spring 2027",
-    startsOn: "2027-01-19",
-    endsOn: "2027-05-14",
-    isCurrent: true,
-  });
+  const [term] = await t.db
+    .insert(terms)
+    .values({
+      name: "Spring 2027",
+      startsOn: "2027-01-19",
+      endsOn: "2027-05-14",
+      isCurrent: true,
+    })
+    .returning();
+  termId = term!.id;
 });
 afterEach(async () => {
   unpinClock();
@@ -103,6 +109,8 @@ async function admin() {
 }
 
 async function counting<T>(work: () => Promise<T>) {
+  // Kept for a minute, so only the first would read them.
+  clearSwitchCache();
   const before = t.queries.length;
   const result = await work();
   return { result, queries: t.queries.length - before };
@@ -151,6 +159,10 @@ it("closes an event with 60 members in as many queries as with 5, each told thei
     .insert(requirements)
     .values({ name: "Service", color: "blue", kind: "count" })
     .returning();
+  // Credit is given only for a requirement the term has.
+  await t.db
+    .insert(requirementTerms)
+    .values({ requirementId: service!.id, termId });
   const { ids } = await chapter(65);
   /** An event that's over, with everyone decided on: every fifth excused. */
   const over = async (list: string[]) => {
