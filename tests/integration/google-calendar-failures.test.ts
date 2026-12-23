@@ -26,6 +26,7 @@ import {
   googleCopyWrites,
   googleEventCopies,
   members,
+  notifications,
   outbox,
   terms,
 } from "@/server/db/schema.ts";
@@ -428,6 +429,46 @@ it("keeps an event where it is while HQ's own private calendar is missing from G
   expect(holders(id)).toEqual([HQ]);
   expect(holders(other)).toEqual([HQ]);
   expect(watched.seen).toEqual([]);
+});
+
+it("notes a copy on a calendar Google can't find, and takes it off once it's found", async () => {
+  await connectedAsNow();
+  const open = await calendar("Open", everyone);
+  const board = await calendar("Board", onlyMe());
+  const id = await event(open);
+  await settle();
+  const openId = api.calendar("Open")!.id;
+  const cantFind: Meddle = ({ path }) =>
+    path.startsWith(`/calendars/${openId}`)
+      ? answer(404, "notFound")
+      : undefined;
+  meddle = cantFind;
+  await edit(id, board);
+  await settle();
+  expect(holders(id).sort()).toEqual(["Board", "Open"]);
+  const notes = () =>
+    t.db
+      .select({ on: googleCopyWrites.googleCalendarId })
+      .from(googleCopyWrites)
+      .where(eq(googleCopyWrites.eventId, id));
+  expect(await notes()).toEqual([{ on: openId }]);
+  const told = async () =>
+    (await t.db.select().from(notifications)).filter(
+      (n) => n.kind === "google-calendars-missing",
+    );
+  expect(await told()).toHaveLength(1);
+
+  // Another change while it's still missing keeps the note, and says no more.
+  await edit(id, board, "Board dinner");
+  await settle();
+  expect(await notes()).toEqual([{ on: openId }]);
+  expect(await told()).toHaveLength(1);
+
+  meddle = null;
+  await checkGoogleCalendars(t.db, deps());
+  await settle();
+  expect(holders(id)).toEqual(["Board"]);
+  expect(await notes()).toEqual([]);
 });
 
 it("asks for a delivery once HQ's own private calendar is made, for the work that waited for it", async () => {
@@ -1023,9 +1064,8 @@ describe.each(BOUND_FOR)("an event bound for %s", (kind) => {
     },
   );
 
-  // The client itself asks five times over a 500 or a 429, so that many is one try.
+  // The client itself asks five times over a 429, so that many is one try.
   it.each([
-    ["a 500", () => failed(500), 5],
     ["a 429", () => answer(429, "rateLimitExceeded"), 5],
     ["a 403 quotaExceeded", () => answer(403, "quotaExceeded"), 1],
     ["no answer", noAnswer, 1],
@@ -1047,6 +1087,28 @@ describe.each(BOUND_FOR)("an event bound for %s", (kind) => {
       await expectWrittenOnceMade(id, name, since);
     },
   );
+
+  it("stays for one delivery when Google answers 500, which is asked once, and leaves in the next", async () => {
+    const { id, name, since } = await boundFor(kind);
+    const makes = onMakes(() => failed(500));
+
+    await deliverUntilAsked(makes);
+    expect(makes.calls).toBe(1);
+    expect(holders(id)).toEqual(["Open"]);
+
+    await deliver();
+    expect(makes.calls).toBe(2);
+    await expectTakenOff(id, since);
+    await expectWrittenOnceMade(id, name, since);
+  });
+
+  it("goes straight to it when Google is back after one 500", async () => {
+    const { id, name } = await boundFor(kind);
+    await deliverUntilAsked(onMakes(() => failed(500), 1));
+    await settle();
+    expect(holders(id)).toEqual([name]);
+    expect(made(name)).toHaveLength(1);
+  });
 
   it("leaves the public calendar in its own first delivery when making it had already failed", async () => {
     await connectedAsNow();

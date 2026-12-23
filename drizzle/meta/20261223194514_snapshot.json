@@ -1,5 +1,5 @@
 {
-  "id": "87aea3e5-5c12-4bdb-ac0f-efa597ea6758",
+  "id": "23785981-7ac1-4d7b-b27f-edbd6ac86cc0",
   "prevId": "8f88c2bc-e9c1-40ec-99d8-fb41050d2cef",
   "version": "7",
   "dialect": "postgresql",
@@ -2387,6 +2387,12 @@
         "google_calendar_id": {
           "name": "google_calendar_id",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "google_made_at": {
+          "name": "google_made_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -5579,6 +5585,18 @@
         "since": {
           "name": "since",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "days": {
+          "name": "days",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_on": {
+          "name": "last_on",
+          "type": "date",
           "primaryKey": false,
           "notNull": true
         }

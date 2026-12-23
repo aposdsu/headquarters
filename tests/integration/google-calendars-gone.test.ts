@@ -11,6 +11,7 @@ import {
   checkGoogleCalendars,
   googleCalendarHandlers,
 } from "@/server/google/calendar-sync.ts";
+import { PRIVATE_CALENDAR_ROW } from "@/server/calendars.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { plainText, type TextPart } from "@/server/notifications/model.ts";
@@ -160,6 +161,25 @@ async function calendarsFor(...names: string[]) {
   await deliver();
   expect(made).toBe(names.length);
 }
+/** Someone who manages calendars and isn't an admin. */
+async function calendarOfficer() {
+  const [member] = await t.db
+    .insert(s.members)
+    .values({ firstName: "Sam", lastName: "Lee" })
+    .returning();
+  const [role] = await t.db
+    .insert(s.roles)
+    .values({ name: "Calendars" })
+    .returning();
+  await t.db
+    .insert(s.rolePermissions)
+    .values({ roleId: role!.id, permission: "manage-calendars" });
+  const [term] = await t.db.select().from(s.terms);
+  await t.db
+    .insert(s.grants)
+    .values({ termId: term!.id, roleId: role!.id, memberId: member!.id });
+  return member!.id;
+}
 const googleIds = async () =>
   Object.fromEntries(
     (await t.db.select().from(s.calendars)).map((c) => [
@@ -190,13 +210,15 @@ it("makes no second calendar while Google can't find one, and carries on when it
   expect(await googleIds()).toEqual(before);
 });
 
-it("makes it again after three days of not finding it, and tells who manages calendars once", async () => {
+it("makes it again once Google has said so on three days, and tells who manages calendars once", async () => {
   await calendarsFor("Service", "Leadership");
   const before = await googleIds();
   instead.set("Service", NOT_FOUND);
-  for (const n of [1, 2, 3]) await check(n);
+  for (const n of [1, 2]) await check(n);
+  // Asked twice in one day is still one day.
+  await check(2);
   expect(made).toBe(2);
-  day(4);
+  day(3);
   await checkGoogleCalendars(t.db, deps());
   // The new one has the same name, and Google finds it.
   instead.clear();
@@ -206,7 +228,7 @@ it("makes it again after three days of not finding it, and tells who manages cal
   expect(after.Leadership).toBe(before.Leadership);
   expect(after.Service).not.toBe(before.Service);
   expect(await told()).toEqual([
-    "Service was deleted in Google, so HQ made it again. Anyone who added it to their own calendar has to add the new one.",
+    "Service was gone from Google, so HQ made it again. Anyone who had added it to their own calendar has the old one, which won't change anymore. Ask them to add it again.",
   ]);
   await check(5);
   expect(made).toBe(3);
@@ -225,6 +247,7 @@ it("makes it again at once when Google says it was deleted", async () => {
 });
 
 it("makes none when the account can't see any of them, however long, and says once to check the account", async () => {
+  const officer = await calendarOfficer();
   await calendarsFor("Service", "Leadership");
   const before = await googleIds();
   instead.set("Service", NOT_FOUND);
@@ -232,14 +255,81 @@ it("makes none when the account can't see any of them, however long, and says on
   for (const n of [1, 2, 3, 4, 5, 6]) await check(n);
   expect(made).toBe(2);
   expect(await googleIds()).toEqual(before);
-  expect(await told()).toEqual([
-    "HQ can't find its calendars in Google, so changes to events don't reach them. Check that the right calendar account is connected.",
+  expect([...new Set(await told())]).toEqual([
+    "HQ can't find any of its calendars in Google, so changes to events don't show there. An admin can check that the right calendar account is connected, in Settings, under Google connection.",
   ]);
+
+  // It leads to the Google connection page only for someone who can open it.
+  const hrefs = Object.fromEntries(
+    (await t.db.select().from(s.notifications)).map((n) => [
+      n.memberId,
+      n.href,
+    ]),
+  );
+  expect(hrefs).toEqual({
+    [admin.memberId]: "/settings/chapter/google",
+    [officer]: "/settings/chapter/calendars",
+  });
 
   // The right account again: everything's where it was.
   instead.clear();
   await check(7);
   expect(made).toBe(2);
+});
+
+it("isn't talked into it by a calendar made since they went missing", async () => {
+  await calendarsFor("Service", "Leadership");
+  const before = await googleIds();
+  instead.set("Service", NOT_FOUND);
+  instead.set("Leadership", NOT_FOUND);
+  await check(1);
+  // Another account is connected, and HQ makes a calendar there.
+  const r = await createRequirement(t.db, admin, {
+    name: "Fellowship",
+    kind: "hours",
+  });
+  expect(r.ok).toBe(true);
+  await deliver();
+  expect(made).toBe(3);
+  for (const n of [2, 3, 4, 5]) await check(n);
+  expect(made).toBe(3);
+  expect(await googleIds()).toMatchObject(before);
+  expect(await told()).toHaveLength(1);
+});
+
+it("isn't talked into it by HQ's own private calendar", async () => {
+  await calendarsFor("Service");
+  await api.fetch("https://www.googleapis.com/calendar/v3/calendars", {
+    method: "POST",
+    body: JSON.stringify({ summary: "Private" }),
+  });
+  await t.db.insert(s.chapterSettings).values({
+    name: PRIVATE_CALENDAR_ROW,
+    value: api.calendar("Private")!.id,
+  });
+  instead.set("Service", NOT_FOUND);
+  for (const n of [1, 2, 3, 4]) await check(n);
+  expect(made).toBe(1);
+  expect(await told()).toHaveLength(1);
+});
+
+it("counts only the days Google was asked", async () => {
+  await calendarsFor("Service", "Leadership");
+  instead.set("Service", NOT_FOUND);
+  await check(1);
+  // The checks stop before they get to it.
+  instead.set("Service", TROUBLE);
+  instead.set("Leadership", TROUBLE);
+  for (const n of [2, 3]) await check(n).catch(() => {});
+  instead.delete("Leadership");
+  instead.set("Service", NOT_FOUND);
+  await check(4);
+  expect(made).toBe(2);
+  day(5);
+  await checkGoogleCalendars(t.db, deps());
+  instead.clear();
+  await deliver();
+  expect(made).toBe(3);
 });
 
 it("doesn't write an event over and over to a calendar Google can't find", async () => {

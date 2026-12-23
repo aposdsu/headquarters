@@ -1581,6 +1581,8 @@ export const calendars = pgTable(
     color: text("color").notNull(),
     // Google's id for it, once the outbox has made it there.
     googleCalendarId: text("google_calendar_id"),
+    // When it was made there. Null for one from before this was kept.
+    googleMadeAt: timestamp("google_made_at", { withTimezone: true }),
     // Since when a calendar for everyone has waited to be public in Google.
     // Null once it is, and for one only some people can see.
     openingSince: timestamp("opening_since", { withTimezone: true }),
@@ -1990,12 +1992,14 @@ export const googleCopyWrites = pgTable(
 );
 
 /**
- * The Google calendars HQ made that Google can't find: since when, until the
- * daily check finds it again or it's made again.
+ * The Google calendars HQ made that Google can't find: since when, and on how
+ * many days it said so, until the daily check finds it or it's made again.
  */
 export const googleCalendarsMissing = pgTable("google_calendars_missing", {
   googleCalendarId: text("google_calendar_id").primaryKey(),
   since: timestamp("since", { withTimezone: true }).notNull(),
+  days: smallint("days").notNull(),
+  lastOn: date("last_on").notNull(),
 });
 
 /**
