@@ -31,6 +31,7 @@ import {
   eventAttendance,
   eventCarRiders,
   eventCars,
+  eventChairs,
   events,
   eventSignUps,
   eventWaitlist,
@@ -64,7 +65,7 @@ import {
 import { GROUP_EMAIL_KIND } from "../email/group-email.ts";
 import { dropFromAlerts } from "../meter-alerts.ts";
 import { deleteUploadsBy } from "../task-uploads.ts";
-import { addressesOf } from "./addresses.ts";
+import { addressesOf, addressesToStopSharing } from "./addresses.ts";
 import { deletedApoonlineId, isDeletedApoonlineId } from "./apoonline-id.ts";
 import { memberName, type NameParts } from "./name.ts";
 
@@ -89,7 +90,7 @@ export async function forgetMember(
 ): Promise<void> {
   // First, while what says which addresses are theirs is still there.
   const addresses = await addressesOf(tx, member);
-  await stopSharingWith(tx, addresses);
+  await stopSharingWith(tx, await addressesToStopSharing(tx, member));
   await forgetEmail(tx, member, addresses);
   await forgetFormAnswers(tx, member.id, by);
   await forgetEventsToCome(tx, member.id, at);
@@ -120,8 +121,10 @@ async function forgetFormAnswers(
 
 /**
  * Their places at events that hadn't started when the account was deleted, a
- * cancelled one included, so they're never listed at an event they didn't
- * reach. The caller has given the places on already (leaveUpcomingEvents).
+ * cancelled one included, and as an event chair, so they're never listed at an
+ * event they didn't reach. The organiser stays on the event, without the name
+ * (organiserOf), so whoever edits it sees it needs someone. The caller has
+ * given the places on already (leaveUpcomingEvents).
  */
 async function forgetEventsToCome(tx: Database, memberId: string, at: Date) {
   const toCome = tx
@@ -140,6 +143,14 @@ async function forgetEventsToCome(tx: Database, memberId: string, at: Date) {
     .delete(eventCars)
     .where(
       and(eq(eventCars.driverId, memberId), inArray(eventCars.eventId, toCome)),
+    );
+  await tx
+    .delete(eventChairs)
+    .where(
+      and(
+        eq(eventChairs.memberId, memberId),
+        inArray(eventChairs.eventId, toCome),
+      ),
     );
 }
 

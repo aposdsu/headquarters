@@ -51,14 +51,15 @@ import {
 } from "./task-forms-helpers";
 
 // Deleting a member's account, screens: the "..." menu entry, the "What
-// changes" confirmation with its typed-name guard, leaving the Removed tab, a
-// deleted account's profile, the name staying on credit and past sign-up lists
-// but reading "Former member" elsewhere, and the refusal for the chapter's only
-// admin. The action's rules (what is deleted, who may, the
-// audit entry) are in delete-account.test.ts; the switched-off server is in
-// delete-account.switches-off.spec.ts. The last tests here cover what becomes of
-// things the member left in other features: form answers, saved reports and
-// calendars only they could see.
+// changes" confirmation with its typed-name guard, the Removed tab (which
+// lists only people who can be restored), a deleted account's profile, and the
+// refusal for the chapter's only admin. The name stays on the chapter's own
+// records (credit, past sign-up lists, past events' organiser and chairs) and
+// reads "Former member" elsewhere; events still to come drop the person. The
+// last tests cover what the member left in other features: form answers, saved
+// reports and calendars only they could see. The action's rules (what is
+// deleted, who may, the audit entry) are in delete-account.test.ts; the
+// switched-off server is in delete-account.switches-off.spec.ts.
 //
 // SHARED STATE: every test makes its own officer and member. The one that opens
 // the seeded admin's menu holds the same database lock as the other last-admin
@@ -66,7 +67,7 @@ import {
 //
 // Assumed markup: the "..." button on /members/<id> is named "More for <name>"
 // (or "More actions"); its menu item is "Delete account…"; the Removed tab is
-// on /members/manage.
+// at /members/removed.
 
 needsDatabase();
 
@@ -474,6 +475,68 @@ test("Confirm deleting an account takes the member off upcoming events altogethe
     await onlooker.context.close();
     await organiser.context.close();
   }
+});
+
+test("Confirm a deleted account reads as Former member for organiser on its upcoming event and comes off as chair, while its past event still names it as organiser and chair", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const goes = await makeMember({ lastName: `Runner${t}`, signIn: true });
+  const other = await makeMember({ lastName: `Cochair${t}` });
+  const goesName = `Pat Runner${t}`;
+  const run = async (title: string, day: string, chairIds: string[]) => {
+    const actor = { memberId: await execMemberId() };
+    const requirement = await createRequirement(getDb(), actor, {
+      name: `Service ${tag()}`,
+      kind: "hours",
+    });
+    if (!requirement.ok) throw new Error(JSON.stringify(requirement));
+    const made = await createEvent(getDb(), actor, {
+      title,
+      starts: `${day}T14:00`,
+      ends: `${day}T16:00`,
+      organiserId: goes.id,
+      chairIds,
+      attendCredit: [{ requirementId: requirement.data.id, credit: "1h" }],
+    });
+    if (!made.ok) throw new Error(JSON.stringify(made));
+    return made.data.id as string;
+  };
+  const upcomingTitle = `Still on ${t}`;
+  const upcoming = await run(upcomingTitle, "2030-04-13", [goes.id, other.id]);
+  // Long over, so it has ended whenever the suite runs.
+  const past = await run(`Been and gone ${t}`, "2020-03-09", [goes.id]);
+  const line = (text: string) =>
+    main(page).getByText(text, { exact: true }).filter({ visible: true });
+
+  // The seeded executive board member can edit both.
+  await signIn(context, SEEDED.exec);
+  await page.goto(`/events/${upcoming}`);
+  await expect(line(`Organiser ${goesName}`).first()).toBeVisible();
+
+  await deleteAccountByOfficer(goes.id);
+
+  const expectNameNowhere = async () => {
+    await expect(page.locator("body")).not.toContainText(`Runner${t}`);
+    expect(await page.content()).not.toContain(`Runner${t}`);
+  };
+  await page.goto(`/events/${upcoming}`);
+  await expect(line("Organiser Former member").first()).toBeVisible();
+  await expect(line(`Event chair Pat Cochair${t}`).first()).toBeVisible();
+  await expectNameNowhere();
+  await shot(page, testInfo, "deleted-organiser-upcoming-event");
+
+  await page.goto(`/events/${upcoming}/edit`);
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue(
+    upcomingTitle,
+  );
+  await expectNameNowhere();
+
+  await page.goto(`/events/${past}`);
+  await expect(line(`Organiser ${goesName}`).first()).toBeVisible();
+  await expect(line(`Event chair ${goesName}`).first()).toBeVisible();
+  await shot(page, testInfo, "deleted-organiser-past-event");
 });
 
 test("Confirm deleting the chapter's only admin opens the refusal dialog instead of the confirmation, with a Permissions link and Close", async ({

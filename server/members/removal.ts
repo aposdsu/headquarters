@@ -25,7 +25,7 @@ import {
 import { isOn } from "../features/check.ts";
 import { can, type Access } from "../permissions/check.ts";
 import { syncTransitions } from "../transitions.ts";
-import { addressesOf } from "./addresses.ts";
+import { addressesToStopSharing } from "./addresses.ts";
 import { loadMemberNames, memberNameColumns, toMemberName } from "./name.ts";
 import { loadPhotoUrls } from "./photos.ts";
 
@@ -99,7 +99,7 @@ export async function removeFromChapter(
   if (member.accountId) {
     await tx.delete(sessions).where(eq(sessions.userId, member.accountId));
   }
-  await stopSharingWith(tx, await addressesOf(tx, member));
+  await stopSharingWith(tx, await addressesToStopSharing(tx, member));
 }
 
 export type RemovedMember = {

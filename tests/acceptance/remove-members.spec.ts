@@ -11,6 +11,7 @@ import {
   groups,
   members,
   notifications,
+  outbox,
 } from "../../server/db/schema.ts";
 import { offerToDrive, takeSeat } from "../../server/actions/carpools.ts";
 import { createEvent, signUpForEvent } from "../../server/actions/events.ts";
@@ -22,6 +23,7 @@ import { now } from "../../server/clock.ts";
 import { canSeeEvent, getEvent } from "../../server/events.ts";
 import { loadAccess } from "../../server/permissions/check.ts";
 import { listOwnTasks } from "../../server/tasks.ts";
+import { removeCalendar, seedCalendar } from "./calendar-sharing-helpers";
 import { arrangeDues } from "./dues-helpers";
 import { execMemberId, makeAudienceEvent } from "./events-helpers";
 import { grantOnly } from "./invitations-helpers";
@@ -180,6 +182,41 @@ test("Confirm a member with no positions, sign-ups or tasks sees one muted row i
   await expect(moreButton(page)).toBeVisible();
 });
 
+test("Confirm the Remove dialog says Google stops sharing the chapter's calendars with a member HQ shared one with, and that restoring doesn't share them again", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeRemover(t);
+  const target = await makeMember({ lastName: `Shared${t}`, signIn: true });
+  const calendar = await seedCalendar();
+  try {
+    // Already carried out, so nothing is left to send to Google.
+    await getDb()
+      .insert(outbox)
+      .values({
+        key: `e2e-remove-share-${calendar.id}`,
+        kind: "calendar-share",
+        payload: { calendarId: calendar.id, email: target.email, number: 1 },
+        doneAt: new Date(),
+      });
+    await signIn(context, officer.email);
+    await page.goto(profile(target.id));
+    const d = await openRemoveDialog(page);
+    await expect(
+      d.getByText("Google stops sharing the chapter's calendars with them"),
+    ).toBeVisible();
+    await expect(
+      d.getByText("Restoring them doesn't share them again."),
+    ).toBeVisible();
+    await shot(page, testInfo, "remove-stops-calendar-sharing");
+    await click(d.getByRole("button", { name: "Cancel" }));
+    await expect(d).toBeHidden();
+  } finally {
+    await removeCalendar(calendar.id);
+  }
+});
+
 test("Confirm an officer sees a removed member's profile with a Removed label, the removed note and Restore, and no Edit profile or More menu", async ({
   context,
   page,
@@ -260,7 +297,7 @@ test("Confirm an officer restores a removed member from the Removed tab after a 
   ).toBeVisible();
   await expect(
     r.getByText(
-      "They can sign in again. Their old positions, sign-ups and tasks don't come back.",
+      "They can sign in again. Their old positions, sign-ups, tasks and shared Google calendars don't come back.",
     ),
   ).toBeVisible();
   await shot(page, testInfo, "restore-confirmation");

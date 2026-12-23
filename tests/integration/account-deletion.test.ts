@@ -1,6 +1,8 @@
+import { spawnSync } from "node:child_process";
+import { symmetricEncrypt } from "better-auth/crypto";
 import { and, eq, is, sql } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { approveSubmission, reopenSubmission } from "@/server/actions/tasks.ts";
 import { previewPeopleImport } from "@/server/actions/import-people.ts";
 import { deleteAccount } from "@/server/actions/members.ts";
@@ -12,6 +14,7 @@ import {
   countDeleted,
   finishDeletions,
 } from "@/server/members/finish-deletions.ts";
+import { organiserOf } from "@/server/members/name.ts";
 import { resetStorage, setStorage } from "@/server/storage/client.ts";
 import { DELETE_OBJECT_KIND } from "@/server/storage/files.ts";
 import { suggesterNames } from "@/server/suggestions.ts";
@@ -125,8 +128,9 @@ const COLUMNS: Record<string, string> = {
   "event_car_riders.driver_id": "Other members' seats in a car they drove.",
   "event_car_riders.dropped_by_id":
     "Why another member lost a seat; it reads Your driver.",
-  "event_chairs.member_id": "Events they ran.",
-  "event_chair_credits.member_id": "Credit for events they ran.",
+  "event_chairs.member_id":
+    "Past events they ran. They come off every one still to come.",
+  "event_chair_credits.member_id": "Credit for past events they ran.",
   "event_files.added_by": "Files and photos they added to events.",
   "event_guests.email":
     "A guest is kept with the event and isn't matched to a member.",
@@ -137,7 +141,8 @@ const COLUMNS: Record<string, string> = {
   "events.locations": nobody,
   "events.who_can_see": nobody,
   "events.who_can_sign_up": nobody,
-  "events.organiser_member_id": "Events they ran.",
+  "events.organiser_member_id":
+    "Past events they ran. One still to come says Former member.",
   "events.closed_by_member_id": did,
   "events.close_approved_by_member_id": did,
   "events.created_by_member_id": did,
@@ -285,6 +290,7 @@ beforeEach(async () => {
   r2 = createFakeR2({ now });
   setStorage(r2.storage);
   pinClock(AT);
+  vi.stubEnv("BETTER_AUTH_SECRET", "a-test-secret");
   for (const name of [
     "remove-members",
     "roster",
@@ -359,6 +365,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   resetStorage();
   unpinClock();
   clearSwitchCache();
@@ -1004,6 +1011,41 @@ describe("deleting an account", () => {
     expect(await t.db.$count(s.eventCars)).toBe(0);
   });
 
+  it("takes them off as chair of events still to come, and names them as organiser only on past ones", async () => {
+    const next = await add(s.events, {
+      title: "Next month",
+      startsAt: new Date("2027-04-10T18:00:00Z"),
+      endsAt: new Date("2027-04-10T20:00:00Z"),
+      organiserMemberId: jordan,
+    });
+    await t.db
+      .update(s.events)
+      .set({ organiserMemberId: jordan })
+      .where(eq(s.events.id, ids.event!));
+    for (const eventId of [ids.event!, next.id]) {
+      await add(s.eventChairs, { eventId, memberId: jordan });
+    }
+    await add(s.eventChairs, { eventId: next.id, memberId: sam });
+    const past = await t.db
+      .select()
+      .from(s.events)
+      .where(eq(s.events.id, ids.event!));
+    await remove();
+    const chairs = await t.db.select().from(s.eventChairs);
+    expect(chairs.map((c) => [c.eventId, c.memberId]).sort()).toEqual(
+      [
+        [ids.event, jordan],
+        [next.id, sam],
+      ].sort(),
+    );
+    const organiser = (starts: Date) =>
+      organiserOf(t.db, { organiserId: jordan, starts });
+    expect(await organiser(next.startsAt)).toEqual({ name: "Former member" });
+    expect(await organiser(past[0]!.startsAt)).toEqual({
+      name: "Jordan Quillfeather",
+    });
+  });
+
   it("refuses a note about them, and names them Former member as who suggested an event", async () => {
     await add(s.featureSwitches, {
       name: "member-timeline",
@@ -1067,12 +1109,67 @@ describe("deleting an account", () => {
     const own = async () =>
       (await t.db.select().from(s.members).where(eq(s.members.id, jordan)))[0]!;
     const { apoonlineId } = await own();
-    expect(apoonlineId).toMatch(/^deleted:[0-9a-f]{64}$/);
+    expect(apoonlineId).toMatch(/^deleted:[0-9a-f]{8}:[0-9a-f]{64}$/);
     for (const table of [s.memberNotes, s.blogLikes, s.notifications]) {
       expect(await t.db.$count(table, eq(table.memberId, jordan))).toBe(0);
     }
     expect(await finishDeletions(t.db)).toBe(1);
     expect((await own()).apoonlineId).toBe(apoonlineId);
+  });
+
+  it("won't finish a deletion with a secret the app doesn't use, or one it can't check on a hosted database", async () => {
+    await t.db
+      .update(s.members)
+      .set({ deletedAt: AT, removedAt: AT })
+      .where(eq(s.members.id, jordan));
+    const id = async () =>
+      (await t.db.select().from(s.members).where(eq(s.members.id, jordan)))[0]!
+        .apoonlineId;
+    const before = await id();
+
+    vi.stubEnv("BETTER_AUTH_SECRET", "");
+    await expect(finishDeletions(t.db)).rejects.toThrow(
+      "Set BETTER_AUTH_SECRET",
+    );
+    vi.stubEnv("BETTER_AUTH_SECRET", "one-of-this-computers-own");
+    await expect(finishDeletions(t.db, { hosted: true })).rejects.toThrow(
+      "Couldn't check",
+    );
+    // Two-step sign-in was set up with the app's own secret.
+    await add(s.twoFactors, {
+      id: "two",
+      userId: "jordan-account",
+      secret: await symmetricEncrypt({ key: "the-apps-own", data: "otp" }),
+      backupCodes: "",
+    });
+    await expect(finishDeletions(t.db)).rejects.toThrow("isn't the one");
+    expect(await id()).toBe(before);
+
+    vi.stubEnv("BETTER_AUTH_SECRET", "the-apps-own");
+    expect(await finishDeletions(t.db, { hosted: true })).toBe(1);
+    expect(await id()).toMatch(/^deleted:/);
+    // The marks alone show another secret too.
+    await t.db.delete(s.twoFactors);
+    vi.stubEnv("BETTER_AUTH_SECRET", "another");
+    await expect(finishDeletions(t.db)).rejects.toThrow("isn't the one");
+  });
+
+  it("starts as a command", () => {
+    const run = spawnSync(
+      process.execPath,
+      ["scripts/finish-deletions.ts", "--go-ahead"],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          // Nothing listens there, so it gets as far as connecting.
+          DATABASE_URL: "postgres://nobody@127.0.0.1:1/none",
+          BETTER_AUTH_SECRET: "x",
+        },
+      },
+    );
+    expect(run.stderr).toContain("ECONNREFUSED");
+    expect(run.stderr).not.toContain("ERR_MODULE_NOT_FOUND");
   });
 
   it("leaves alone an address someone else has, and an alert still to go to the chapter's advisor", async () => {
