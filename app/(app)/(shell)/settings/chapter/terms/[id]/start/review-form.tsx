@@ -12,6 +12,7 @@ import { cn, within15s } from "@/lib/utils";
 import type { CarryOver } from "@/server/term-review";
 import { FormButtons } from "../../../../../members/form-buttons";
 import { saveReview } from "../../../../actions";
+import { useKeptPage } from "./kept-page";
 import {
   GrantsBox,
   holderKey,
@@ -49,6 +50,7 @@ export function ReviewForm({
   savedToast: string;
 }) {
   const router = useRouter();
+  const { keep, showLatest } = useKeptPage();
   const { term } = carryOver;
   // Only what they've changed, so the rest follows what the page was sent.
   const [changed, setChanged] = useState<Record<string, boolean>>({});
@@ -105,6 +107,7 @@ export function ReviewForm({
     event.preventDefault();
     if (saving) return;
     setSaving(true);
+    keep();
     try {
       const result = await within15s(
         saveReview({
@@ -116,6 +119,7 @@ export function ReviewForm({
       );
       if (result.ok) {
         toast.success(savedToast);
+        showLatest();
         router.push(LIST);
       } else if (
         result.error === "invalid-input" &&
@@ -167,7 +171,13 @@ export function ReviewForm({
           className="mt-4 whitespace-pre-line"
           action={
             refused.why !== "not-theirs" && (
-              <Button size="small" onClick={() => router.refresh()}>
+              <Button
+                size="small"
+                onClick={() => {
+                  showLatest();
+                  router.refresh();
+                }}
+              >
                 {over ? "See what carried over" : "Load the latest"}
               </Button>
             )
@@ -246,6 +256,7 @@ export function ReviewForm({
             // The page can be kept for going back to, so its ticks go now.
             setChanged({});
             setRefused(null);
+            showLatest();
             router.push(LIST);
           }}
         />

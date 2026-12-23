@@ -1,6 +1,6 @@
 # Privacy notice
 
-Last updated: December 22, 2026
+Last updated: December 23, 2026
 
 [App name] is the website the Alpha Phi Omega chapter at San Diego State University uses to run each semester: members, requirements, events, tasks and dues. The chapter runs the app for its own members. San Diego State University and Alpha Phi Omega's national office don't run it.
 
@@ -79,6 +79,16 @@ Files you upload for a task, such as a transcript, are private. Only you and the
 If your submission is sent back, the file is deleted when you upload a replacement, or when the task closes. After a file is deleted, the app keeps only a record of its name, who submitted it, who approved it and when.
 
 The chapter's shared file list holds links to files in the chapter's own Google Drive. The app doesn't store those files. When an officer uploads one in the app, the app puts it in a folder in the chapter's Google Drive, using the chapter account files@app.aposdsu.org, where anyone with the link can open it; the app doesn't keep a copy. When an officer adds one already in Drive, they sign in to Google's file picker with their position's chapter Google account. The app reads the file's name, link and last-updated date, checks which chapter account picked it, and doesn't keep the officer's access to Drive afterwards.
+
+### Blog posts, comments and likes
+
+The app keeps the posts you write for the chapter's blog, with their pictures, drafts and earlier versions. It also keeps your comments, your likes and which posts you've opened.
+
+- A draft is seen only by you. While it waits for approval, members with permission to publish posts, which starts with the exec board, can read it too. Once it's published, they can also read changes you've started but not sent, and go back to its earlier versions, which are deleted 90 days after the post is published, or 90 days after they were saved if that's later.
+- A published post shows your name. Every member can see it, and if it's set to "Public", so can anyone outside the app, with its pictures.
+- Comments are seen by every member, with your name. Likes show only as a number. Neither is shown outside the app. Admins can see a post's title in the app's log, and who wrote, liked or opened it.
+
+You can delete your own posts and comments. Deleting a post also deletes its pictures, earlier versions, comments and likes, and the app's log keeps a published post's title. If the post was public, copies of it can still load for up to a day, and other sites and feed readers that saved it can keep it longer. If you leave the chapter, your published posts and comments stay, with your name, unless your account is deleted.
 
 ### Checking in
 
@@ -177,7 +187,7 @@ The app may also share information if the law requires it.
 ## How the app protects your information
 
 - Every page is sent over an encrypted connection.
-- Uploaded files are stored privately. The app gives you a link to a file that stops working after an hour.
+- Uploaded files are stored privately. The app gives you a link to a file that stops working after an hour. Pictures in a public blog post are the exception: anyone can open those.
 - The keys the app uses to reach your Google account are stored encrypted.
 - The app checks every action against the person's permissions before it runs.
 - The chapter's most powerful login, the system admin, always needs two-step sign-in. The system admin decides whether admins and members need it too.
@@ -232,6 +242,7 @@ The app keeps these too, but shows "Former member" instead of your name:
 - events you suggested and tasks you finished
 - a record of each file you sent with a form, without the file or its name
 - upcoming events you were organising
+- your published blog posts and comments (your drafts, likes and views are deleted, but the record of changes still lists them)
 
 Some copies last longer:
 
