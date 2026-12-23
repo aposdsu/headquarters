@@ -55,6 +55,19 @@ const field = (page: Page, label: string) =>
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 
+/**
+ * The not-found page in place of a deleted record's. It can arrive with a 200,
+ * after the page has started, so this goes by what's shown.
+ */
+async function expectNotFound(page: Page, names: string[]) {
+  await expect(
+    page.getByRole("heading", { name: "This is no longer available" }),
+  ).toBeVisible();
+  for (const name of names) {
+    await expect(page.getByText(name)).toHaveCount(0);
+  }
+}
+
 // ---- A requirement ------------------------------------------------------------
 
 const KIND_REFUSED = /how it's counted can't change/i;
@@ -204,8 +217,10 @@ test("Confirm a requirement deleted by someone else keeps what was typed to copy
   await expect(field(page, "Name")).toHaveValue(typed);
   await expect(loadLatest(page)).toHaveCount(0);
 
-  const response = await page.goto(`${r.path}/edit`);
-  expect(response?.status()).toBe(404);
+  await page.goto(`${r.path}/edit`);
+  await expectNotFound(page, [r.name, typed]);
+  await expect(field(page, "Name")).toHaveCount(0);
+  await expect(button(page, "Save changes")).toHaveCount(0);
 });
 
 /** Enough on the form that its top is far above its end, on a phone. */
@@ -480,8 +495,10 @@ test("Confirm a task deleted by someone else keeps its form's edits to copy, say
   await expect(questionText(page, 2)).toHaveValue("More notes");
   await expect(loadLatest(page)).toHaveCount(0);
 
-  const response = await page.goto(`${path}/form`);
-  expect(response?.status()).toBe(404);
+  await page.goto(`${path}/form`);
+  await expectNotFound(page, [task.title, "More notes"]);
+  await expect(question(page, 1)).toHaveCount(0);
+  await expect(button(page, "Save form")).toHaveCount(0);
 });
 
 test("Confirm agreeing to remove answers on a task deleted meanwhile closes the question and puts focus on the notice", async ({
