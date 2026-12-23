@@ -188,6 +188,18 @@ describe("Searching the list", () => {
   });
 });
 
+describe("A message someone sends", () => {
+  it("reaches their other tabs, and is only answered in the one that sent it", async () => {
+    const service = createStandIn();
+    const phone = await tabOf(service, maya);
+    const laptop = await tabOf(service, maya);
+    await phone.ask(say(CHATS.jordan, "From the phone"), "sent");
+    const kinds = (events: MessagesEvent[]) => events.map((e) => e.type);
+    expect(kinds(phone.events)).toEqual(["sent"]);
+    expect(kinds(laptop.events)).toEqual(["message"]);
+  });
+});
+
 describe("Mentions", () => {
   it("are kept only for people in the chat", async () => {
     const service = createStandIn();

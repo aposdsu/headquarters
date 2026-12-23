@@ -314,7 +314,12 @@ export function createStandIn({
   const tabsOf = (memberId: string) =>
     [...tabs].filter((tab) => tab.memberId === memberId);
 
-  function save(chat: Chat, item: Omit<Message, "n"> | Omit<SavedLine, "n">) {
+  /** Saves it and passes it on to everyone who can see it, but not to the tab that sent it. */
+  function save(
+    chat: Chat,
+    item: Omit<Message, "n"> | Omit<SavedLine, "n">,
+    sentFrom?: Tab,
+  ) {
     const saved = { ...item, n: (chat.items.at(-1)?.n ?? 0) + 1 } as Item;
     chat.items.push(saved);
     for (const person of chat.state.people) {
@@ -323,7 +328,8 @@ export function createStandIn({
         type: "message",
         item: itemView(chat, person, saved),
       };
-      for (const tab of tabsOf(person.memberId)) tab.tell(event);
+      for (const tab of tabsOf(person.memberId))
+        if (tab !== sentFrom) tab.tell(event);
     }
     return saved;
   }
@@ -509,18 +515,20 @@ export function createStandIn({
       );
     // Files are never here to send: nothing gave them an address.
     if (sent.files?.length) return refuse("bad-request");
-    const message = save(chat, {
-      kind: "message",
-      id: messageId,
-      at: now(),
-      from: tab.memberId,
-      sent: {
-        ...sent,
-        mentions: sent.mentions?.filter(
-          (one) => personIn(chat, one.memberId)?.inChat,
-        ),
+    const mentions = sent.mentions?.filter(
+      (one) => personIn(chat, one.memberId)?.inChat,
+    );
+    const message = save(
+      chat,
+      {
+        kind: "message",
+        id: messageId,
+        at: now(),
+        from: tab.memberId,
+        sent: { ...sent, mentions },
       },
-    });
+      tab,
+    );
     chat.read.set(tab.memberId, message.n);
     return answered(message);
   }
