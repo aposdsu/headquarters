@@ -5,6 +5,7 @@ import { LIMITS } from "../../lib/messages/shapes.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { chatMembers, chats } from "../db/schema.ts";
+import { holdMembership } from "../members/lock.ts";
 import {
   chatPeople,
   findChat,
@@ -87,6 +88,8 @@ export const addPeople = defineAction({
   permission: "any-member",
   feature: "messages",
   run: async ({ tx, actor, input }) => {
+    // Before the lock on who's in chats, as removing a member takes them.
+    await holdMembership(tx, [actor.memberId, ...input.memberIds]);
     const { people } = await theirGroup(tx, input.chatId, actor.memberId);
     const here = people.map((p) => p.memberId);
     const adding = [...new Set(input.memberIds)].filter(
