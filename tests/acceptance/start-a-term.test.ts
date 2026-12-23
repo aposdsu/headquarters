@@ -15,9 +15,19 @@
 //                       "created" | "dates-changed" }
 //     termStartChoices  { termId, positionId with memberId | grantId (last
 //                       term's grant) | requirementId, carry }
-//   A term gets a termStarts row only when it's created while the switch is on
-//   for everyone, starts after another term and isn't over. HQ never starts a
-//   term with no row.
+//   When the switch goes on for everyone, HQ records once, for good, what it
+//   does with each term already there: left alone (termStarts.leftAloneAt set)
+//   if it has begun, is marked current, has anyone's status, position or role in
+//   it, or is the first of all; otherwise carried like any other. A term added
+//   while the switch is on gets a row if it starts after another term and isn't
+//   over. HQ never starts a term that's left alone or has no row.
+//   server/actions/feature-switches.ts  saveSwitch and saveSwitchAsSystemAdmin
+//                            turn it on, with terms { carry, leave }: the ids
+//                            the person was shown, soonest first.
+//   server/features/command.ts  changeSwitch refuses to turn it on for
+//                            everyone.
+//   server/term-start.ts     termsAtSwitchOn(db): { carry: { id, name,
+//                            startsOn, soon }[], leave: { id, name }[] }.
 //   server/actions/terms.ts  createTerm, updateTerm and changeTermDates start
 //                            the term when it's due.
 //   server/jobs/handlers.ts  handlers["term-start"], payload { termId }, saved
@@ -107,7 +117,7 @@ async function world({ state = "everyone" as State } = {}) {
   }
   await insert(s.featureSwitches, {
     name: "start-a-term",
-    state,
+    state: "off",
     changedAt: clock.now(),
   });
   await insert(s.chapterSettings, {
@@ -127,22 +137,6 @@ async function world({ state = "everyone" as State } = {}) {
   const admin = await person("Ada Admin");
   await insert(s.admins, { memberId: admin.id });
   const actor = { memberId: admin.id };
-  const audience = () =>
-    insert(s.featureSwitchAudience, {
-      switchName: "start-a-term",
-      memberId: admin.id,
-    });
-  if (state === "some") await audience();
-  const switchTo = async (next: State) => {
-    await db
-      .update(s.featureSwitches)
-      // Dated as saving it on the Feature switches page does.
-      .set({ state: next, changedAt: clock.now() })
-      .where(eq(s.featureSwitches.name, "start-a-term"));
-    if (next === "some") await audience();
-    (await load("@root/server/features/check.ts")).clearSwitchCache();
-  };
-
   const term = (
     name: string,
     startsOn: string,
@@ -252,6 +246,43 @@ async function world({ state = "everyone" as State } = {}) {
     expect(r.ok, JSON.stringify(r)).toBe(true);
     return r.data;
   };
+  const switches = await load("@root/server/actions/feature-switches.ts");
+  /** What the question asked before turning the switch on would name. */
+  const shown = async () => {
+    const { termsAtSwitchOn } = await load("@root/server/term-start.ts");
+    return termsAtSwitchOn(db);
+  };
+  const agreed = (list: {
+    carry: { id: string }[];
+    leave: { id: string }[];
+  }) => ({
+    carry: list.carry.map((x) => x.id),
+    leave: list.leave.map((x) => x.id),
+  });
+  const saveSwitch = (input: object) =>
+    switches.saveSwitchAsSystemAdmin(db, { name: "start-a-term", ...input });
+  /** Changes the switch as its page does, saying yes to the terms it names. */
+  const switchTo = async (next: State) => {
+    await ok(
+      saveSwitch({
+        state: next,
+        ...(next === "some" && { memberIds: [admin.id] }),
+        ...(next === "everyone" && { terms: agreed(await shown()) }),
+      }),
+    );
+  };
+  const switchState = async () =>
+    (
+      await sql("select state from feature_switch where name = 'start-a-term'")
+    )[0]?.state as State;
+  /** The entries for changes to switches, oldest first. */
+  const switchAudit = async (): Promise<string[]> =>
+    (
+      await sql(
+        "select summary from audit_log where action = 'feature-switches.change' order by at",
+      )
+    ).map((r) => r.summary as string);
+  if (state === "everyone") await switchTo("everyone");
   const currentId = async (): Promise<string | undefined> =>
     (await sql("select id from terms where is_current"))[0]?.id;
 
@@ -374,6 +405,11 @@ async function world({ state = "everyone" as State } = {}) {
     admin,
     actor,
     switchTo,
+    switchState,
+    switchAudit,
+    shown,
+    agreed,
+    saveSwitch,
     older,
     spring,
     pledge,
@@ -493,6 +529,7 @@ describe("The switch", () => {
     await w.dates(fall, STARTS, "2027-12-18");
     await w.markCurrent(fall);
     await w.expectNothingCopied(fall);
+    expect((await w.startRow(fall)).leftAloneAt).not.toBeNull();
   });
 });
 
@@ -519,32 +556,73 @@ describe("Which terms HQ starts", () => {
       return t.id as string;
     },
   };
+  const AUGUST = "2027-08-01T12:00:00-07:00";
+
+  /** It stays left alone, whatever is done to it and the switch afterwards. */
+  const staysAlone = async (w: any, fall: string) => {
+    const left = (await w.startRow(fall)).leftAloneAt;
+    expect(left).not.toBeNull();
+    await w.dates(fall, STARTS, "2027-12-18");
+    await w.markCurrent(w.spring.id);
+    await w.markCurrent(fall);
+    await w.switchTo("off");
+    await w.switchTo("everyone");
+    await w.job(fall);
+    w.at(NIGHT_BEFORE);
+    await w.job(fall);
+    w.at(MID_TERM);
+    await w.daily();
+    expect((await w.startRow(fall)).leftAloneAt).toEqual(left);
+    await w.expectNothingCopied(fall);
+  };
+
+  for (const how of ["added", "given new dates"] as const) {
+    it(`Confirm a term ${how} while the switch was off, still ahead and empty, is carried once it's turned on`, async () => {
+      const w = await world({ state: "off" });
+      const fall = await made[how](w);
+      w.at(AUGUST);
+      await w.switchTo("everyone");
+      expect((await w.startRow(fall)).leftAloneAt).toBeNull();
+      expect(await w.jobsFor(fall)).toEqual(["2027-08-23T06:45:00.000Z"]);
+      w.at(NIGHT_BEFORE);
+      await w.job(fall);
+      expect(await w.records(fall)).toEqual(STARTING);
+    });
+  }
+
+  it("Confirm a term marked current while the switch was off is left alone for good", async () => {
+    const w = await world({ state: "off" });
+    const fall = await made["made current"](w);
+    w.at(AUGUST);
+    await w.switchTo("everyone");
+    await staysAlone(w, fall);
+  });
 
   for (const [how, make] of Object.entries(made)) {
-    for (const [when, instant] of [
-      ["before its first day", "2027-08-01T12:00:00-07:00"],
-      ["in the middle of it", MID_TERM],
-    ]) {
-      it(`Confirm a term ${how} while the switch was off is never started once it's turned on ${when}`, async () => {
-        const w = await world({ state: "off" });
-        const fall = await make(w);
-        w.at(instant!);
-        await w.switchTo("everyone");
-        expect(await w.startRow(fall)).toBeUndefined();
-        await w.job(fall);
-        await w.daily();
-        await w.dates(fall, STARTS, "2027-12-18");
-        await w.markCurrent(w.spring.id);
-        await w.markCurrent(fall);
-        w.at(NIGHT_BEFORE);
-        await w.job(fall);
-        w.at(MID_TERM);
-        await w.daily();
-        expect(await w.startRow(fall)).toBeUndefined();
-        await w.expectNothingCopied(fall);
-      });
-    }
+    it(`Confirm a term ${how} while the switch was off is left alone for good once it has begun before the switch is turned on`, async () => {
+      const w = await world({ state: "off" });
+      const fall = await make(w);
+      w.at(MID_TERM);
+      await w.switchTo("everyone");
+      await staysAlone(w, fall);
+    });
   }
+
+  it("Confirm a term with no record is never touched, even with the switch on", async () => {
+    const w = await world({ state: "off" });
+    const fall = await w.create();
+    await w.sql(
+      "update feature_switch set state = 'everyone' where name = 'start-a-term'",
+    );
+    await w.dates(fall, STARTS, "2027-12-18");
+    await w.markCurrent(fall);
+    w.at(NIGHT_BEFORE);
+    await w.job(fall);
+    w.at(MID_TERM);
+    await w.daily();
+    expect(await w.startRow(fall)).toBeUndefined();
+    await w.expectNothingCopied(fall);
+  });
 
   it("Confirm a term set up by hand, with a term before it, is never carried over", async () => {
     const w = await world();
@@ -561,7 +639,7 @@ describe("Which terms HQ starts", () => {
     await w.daily();
 
     expect(await w.records(w.spring.id)).toEqual(before);
-    expect(await w.startRow(w.spring.id)).toBeUndefined();
+    expect((await w.startRow(w.spring.id)).leftAloneAt).not.toBeNull();
     expect(await w.hqAudit()).toEqual([]);
   });
 
@@ -605,53 +683,324 @@ describe("Which terms HQ starts", () => {
     await w.daily();
     expect(await w.startRow(only)).toBeUndefined();
   });
+});
 
-  it("Confirm no term without a start record ever gets one, whatever is done to it afterwards", async () => {
-    const w = await world({ state: "off" });
-    const addedOff = await w.create();
+const JANUARY = "2027-01-10T12:00:00-08:00";
+const SPRING_EVE = "2027-01-18T23:45:00-08:00";
+
+/**
+ * Before Spring 2027 begins, with the switch still off: Spring has nobody in it
+ * and isn't current, and Fall 2026, which is over, has one status.
+ */
+async function beforeSpring(at = JANUARY) {
+  const w = await world({ state: "off" });
+  w.at(at);
+  for (const table of ["grants", "position_holders", "member_account_types"]) {
+    await w.sql(`delete from ${table} where term_id = $1`, [w.spring.id]);
+  }
+  await w.sql("update terms set is_current = false where id = $1", [
+    w.spring.id,
+  ]);
+  await w.sql("update terms set is_current = true where id = $1", [w.older.id]);
+  await w.status(w.ana.id, w.older.id, w.active.id);
+  return w;
+}
+
+/** An empty Fall 2027 added by hand, with the switch still off. */
+async function emptyFall() {
+  const w = await world({ state: "off" });
+  const fall = (
+    await w.insert(w.s.terms, {
+      name: "Fall 2027",
+      startsOn: STARTS,
+      endsOn: ENDS,
+    })
+  ).id as string;
+  return { ...w, fall };
+}
+
+describe("Turning the switch on", () => {
+  it("Confirm the terms to be carried and left alone are named, soonest first, without the ones that are over, and each is recorded", async () => {
+    const w = await emptyFall();
+    const later = await w.insert(w.s.terms, {
+      name: "Spring 2028",
+      startsOn: "2028-01-18",
+      endsOn: "2028-05-12",
+    });
+    expect(await w.shown()).toEqual({
+      carry: [
+        { id: w.fall, name: "Fall 2027", startsOn: STARTS, soon: false },
+        {
+          id: later.id,
+          name: "Spring 2028",
+          startsOn: "2028-01-18",
+          soon: false,
+        },
+      ],
+      leave: [{ id: w.spring.id, name: "Spring 2027" }],
+    });
+
     await w.switchTo("everyone");
-    const over = await w.create("Winter 2026", "2026-12-21", "2027-01-15");
-    const byHand = (
-      await w.insert(w.s.terms, {
-        name: "Spring 2028",
-        startsOn: "2028-01-18",
-        endsOn: "2028-05-12",
-      })
-    ).id as string;
-    const without = [w.older.id, w.spring.id, addedOff, over, byHand];
-    const expectNone = async () => {
-      for (const id of without) {
-        expect(await w.startRow(id), id).toBeUndefined();
+    for (const id of [w.fall, later.id]) {
+      expect((await w.startRow(id)).leftAloneAt).toBeNull();
+    }
+    for (const id of [w.older.id, w.spring.id]) {
+      expect((await w.startRow(id)).leftAloneAt).not.toBeNull();
+    }
+    w.at(NIGHT_BEFORE);
+    await w.job(w.fall);
+    expect(await w.records(w.fall)).toEqual(STARTING);
+  });
+
+  it("Confirm an empty term starting in 3 days is carried, and named as starting soon", async () => {
+    const w = await beforeSpring("2027-01-16T12:00:00-08:00");
+    expect(await w.shown()).toEqual({
+      carry: [
+        {
+          id: w.spring.id,
+          name: "Spring 2027",
+          startsOn: "2027-01-19",
+          soon: true,
+        },
+      ],
+      leave: [],
+    });
+    await w.switchTo("everyone");
+    w.at(SPRING_EVE);
+    await w.job(w.spring.id);
+    expect((await w.records(w.spring.id)).statuses).toEqual([
+      "Ana Alvarez: Active",
+    ]);
+  });
+
+  it("Confirm a term is soon when it starts within 7 days, and not at 8", async () => {
+    const w = await beforeSpring("2027-01-11T12:00:00-08:00");
+    expect((await w.shown()).carry[0].soon).toBe(false);
+    w.at("2027-01-12T12:00:00-08:00");
+    expect((await w.shown()).carry[0].soon).toBe(true);
+  });
+
+  const setUp = {
+    "one officer assigned": (w: any) => w.hold(w.president.id, w.ana.id),
+    "a status alone": (w: any) => w.status(w.ana.id, w.spring.id, w.active.id),
+    "a given role alone": (w: any) =>
+      w.insert(w.s.grants, {
+        roleId: w.boardGrant.roleId,
+        termId: w.spring.id,
+        positionId: w.president.id,
+      }),
+    "the current mark alone": async (w: any) => {
+      await w.sql("update terms set is_current = false where id = $1", [
+        w.older.id,
+      ]);
+      await w.sql("update terms set is_current = true where id = $1", [
+        w.spring.id,
+      ]);
+    },
+  };
+
+  for (const [what, add] of Object.entries(setUp)) {
+    it(`Confirm a term not begun with ${what} is left alone, and stays so after it's moved, emptied and the switch turned off and on again`, async () => {
+      const w = await beforeSpring();
+      await add(w);
+      const named = await w.shown();
+      expect(named.carry).toEqual([]);
+      expect(named.leave).toEqual([{ id: w.spring.id, name: "Spring 2027" }]);
+      await w.switchTo("everyone");
+      const left = (await w.startRow(w.spring.id)).leftAloneAt;
+      expect(left).not.toBeNull();
+
+      await w.dates(w.spring.id, "2027-02-01", "2027-05-14");
+      if (await w.isCurrent(w.spring.id)) await w.markCurrent(w.older.id);
+      for (const table of [
+        "grants",
+        "position_holders",
+        "member_account_types",
+      ]) {
+        await w.sql(`delete from ${table} where term_id = $1`, [w.spring.id]);
       }
+      await w.switchTo("off");
+      await w.switchTo("everyone");
+      expect((await w.shown()).carry).toEqual([]);
+
+      w.at("2027-01-31T23:45:00-08:00");
+      await w.job(w.spring.id);
+      await w.markCurrent(w.spring.id);
+      w.at("2027-03-01T12:00:00-08:00");
+      await w.daily();
+
+      expect(await w.records(w.spring.id)).toEqual({
+        statuses: [],
+        holders: [],
+        grants: [],
+        requirements: ["Service hours / Active 1200"],
+      });
+      const row = await w.startRow(w.spring.id);
+      expect(row.leftAloneAt).toEqual(left);
+      expect(row.carriedAt).toBeNull();
+      expect(await w.hqAudit()).toEqual([]);
+    });
+  }
+
+  it("Confirm the first term of all is left alone, though it's ahead and empty", async () => {
+    const w = await world({ state: "off" });
+    for (const table of [
+      "grants",
+      "position_holders",
+      "requirement_targets",
+      "requirement_terms",
+      "member_account_types",
+      "terms",
+    ]) {
+      await w.sql(`delete from ${table}`);
+    }
+    const only = await w.insert(w.s.terms, {
+      name: "Fall 2027",
+      startsOn: STARTS,
+      endsOn: ENDS,
+    });
+    expect(await w.shown()).toEqual({
+      carry: [],
+      leave: [{ id: only.id, name: "Fall 2027" }],
+    });
+    await w.switchTo("everyone");
+    expect((await w.startRow(only.id)).leftAloneAt).not.toBeNull();
+  });
+
+  it("Confirm someone assigned in a term to be carried stays as named, HQ carries the rest and nothing they did is undone", async () => {
+    const w = await emptyFall();
+    await w.switchTo("everyone");
+    await w.hold(w.president.id, w.diego.id, w.fall);
+    await w.status(w.ben.id, w.fall, w.pledge.id);
+    await w.insert(w.s.grants, {
+      roleId: w.personGrant.roleId,
+      termId: w.fall,
+      positionId: w.historian.id,
+    });
+    await w.switchTo("off");
+    await w.switchTo("everyone");
+    expect((await w.startRow(w.fall)).leftAloneAt).toBeNull();
+    w.at(NIGHT_BEFORE);
+    await w.job(w.fall);
+
+    expect(await w.records(w.fall)).toEqual({
+      statuses: [
+        "Ana Alvarez: Active",
+        "Ben Baker: Pledge",
+        "Cal Chen: Alumni",
+        "Diego Flores: Active",
+      ],
+      holders: [
+        "Historian: Diego Flores",
+        "President: Diego Flores",
+        "Treasurer: Ben Baker",
+      ],
+      grants: [...STARTING.grants, "Helper: Historian"].sort(),
+      requirements: STARTING.requirements,
+    });
+  });
+
+  it("Confirm the switch isn't turned on without the terms being agreed to, or once they've changed", async () => {
+    const w = await emptyFall();
+    const named = await w.shown();
+    const refused = async (input: object) => {
+      const result = await w.saveSwitch({ state: "everyone", ...input });
+      expect(result.ok, JSON.stringify(result)).toBe(false);
+      expect(result.fieldErrors?.terms).toBeTruthy();
+      expect(await w.switchState()).toBe("off");
+      expect(await w.startRow(w.fall)).toBeUndefined();
+      expect(await w.startRow(w.spring.id)).toBeUndefined();
+      expect(await w.switchAudit()).toEqual([]);
     };
 
-    for (const id of without) {
-      await w.ok(
-        w.terms.updateTerm(w.db, w.actor, { termId: id, name: `Was ${id}` }),
-      );
-      await w.markCurrent(id);
-      await w.job(id);
-    }
-    await expectNone();
+    await refused({});
+    await refused({ terms: { carry: [w.fall], leave: [] } });
+    await w.insert(w.s.terms, {
+      name: "Spring 2028",
+      startsOn: "2028-01-18",
+      endsOn: "2028-05-12",
+    });
+    await refused({ terms: w.agreed(named) });
 
-    // A term that was over, moved ahead, then over today.
-    await w.dates(over, "2027-05-20", "2027-06-30");
-    await w.markCurrent(over);
-    await expectNone();
+    await w.switchTo("everyone");
+    expect(await w.switchState()).toBe("everyone");
+  });
+
+  it("Confirm an admin who may change switches is asked the same", async () => {
+    const w = await emptyFall();
+    await w.insert(w.s.systemGrants, {
+      memberId: w.admin.id,
+      permission: "change-feature-switches",
+    });
+    const { saveSwitch } = await load(
+      "@root/server/actions/feature-switches.ts",
+    );
+    const input = { name: "start-a-term", state: "everyone" };
+    const without = await saveSwitch(w.db, w.actor, input);
+    expect(without.ok).toBe(false);
+    expect(without.fieldErrors?.terms).toBeTruthy();
+    await w.ok(
+      saveSwitch(w.db, w.actor, {
+        ...input,
+        terms: w.agreed(await w.shown()),
+      }),
+    );
+    expect(await w.switchState()).toBe("everyone");
+    expect((await w.startRow(w.fall)).leftAloneAt).toBeNull();
+  });
+
+  it("Confirm with no terms to name, it's turned on without any", async () => {
+    const w = await world({ state: "off" });
     w.at(BREAK);
-    await w.dates(over, "2027-06-01", "2027-06-30");
-    await w.daily();
-    await w.job(over);
-    await expectNone();
+    expect(await w.shown()).toEqual({ carry: [], leave: [] });
+    await w.ok(w.saveSwitch({ state: "everyone" }));
+    expect(await w.switchState()).toBe("everyone");
+    expect((await w.startRow(w.spring.id)).leftAloneAt).not.toBeNull();
+  });
 
-    await w.dates(addedOff, "2027-08-30", ENDS);
-    await w.dates(byHand, "2028-01-25", "2028-05-12");
-    await w.markCurrent(addedOff);
-    w.at(MID_TERM);
-    await w.daily();
-    for (const id of without) await w.job(id);
-    await expectNone();
-    expect(await w.hqAudit()).toEqual([]);
+  it("Confirm the record of changes says what was agreed to, only for the kinds there are", async () => {
+    const both = await emptyFall();
+    await both.switchTo("everyone");
+    expect((await both.switchAudit()).sort()).toEqual(
+      [
+        "Turned Start a new term on for everyone",
+        "Agreed to HQ carrying last term over to Fall 2027",
+        "Agreed to HQ leaving Spring 2027 as set up by hand",
+      ].sort(),
+    );
+
+    const left = await world();
+    expect((await left.switchAudit()).sort()).toEqual(
+      [
+        "Turned Start a new term on for everyone",
+        "Agreed to HQ leaving Spring 2027 as set up by hand",
+      ].sort(),
+    );
+
+    const carried = await beforeSpring();
+    await carried.switchTo("everyone");
+    expect((await carried.switchAudit()).sort()).toEqual(
+      [
+        "Turned Start a new term on for everyone",
+        "Agreed to HQ carrying last term over to Spring 2027",
+      ].sort(),
+    );
+  });
+
+  it("Confirm the developers' command won't turn it on for everyone, and still sets it off or for some", async () => {
+    const w = await emptyFall();
+    const { changeSwitch } = await load("@root/server/features/command.ts");
+    await expect(
+      changeSwitch(w.db, "start-a-term", "everyone", []),
+    ).rejects.toThrow();
+    expect(await w.switchState()).toBe("off");
+    expect(await w.startRow(w.fall)).toBeUndefined();
+    expect(await w.switchAudit()).toEqual([]);
+
+    await changeSwitch(w.db, "start-a-term", "some", ["Ada Admin"]);
+    expect(await w.switchState()).toBe("some");
+    await changeSwitch(w.db, "start-a-term", "off", []);
+    expect(await w.switchState()).toBe("off");
   });
 });
 
