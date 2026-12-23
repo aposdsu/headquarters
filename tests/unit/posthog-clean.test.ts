@@ -4,6 +4,7 @@ import {
   cleanAddress,
   cleanEvent,
   cleaning,
+  cleanMessage,
   cleanPath,
   cleanText,
   maskAttribute,
@@ -65,6 +66,71 @@ it.each([
   ["Use and/or, 1/2", "Use and/or, 1/2"],
 ])("sends the message %j as %j", (message, sent) => {
   expect(cleanText(message, HQ)).toBe(sent);
+});
+
+it.each([
+  [
+    `Unexpected token 'J', "Jordan Lee" is not valid JSON`,
+    "Unexpected token [text] is not valid JSON",
+  ],
+  [
+    `Unexpected token 'J', ..."{"name":Jordan L"... is not valid JSON`,
+    "Unexpected token [text]... is not valid JSON",
+  ],
+  [
+    `JSON Parse error: Unexpected identifier "Jordan"`,
+    "JSON Parse error: Unexpected identifier [text]",
+  ],
+  [`No member called "Jordan Lee"`, "No member called [text]"],
+  ["No member called 'jordan'", "No member called [text]"],
+  ["No member called “Jordan”", "No member called [text]"],
+  ["Can't find 'Jordan's list' here", "Can't find [text] here"],
+  [`Cut short: "Jordan Le`, "Cut short: [text]"],
+  [
+    "Call 619-555-0100 or +1 (619) 555-0100 or 555-0100",
+    "Call [phone] or [phone] or [phone]",
+  ],
+  ["No answer for jordan%40example.org", "No answer for [email]"],
+  // The code's own words, which say what to fix.
+  [
+    "Cannot read properties of undefined (reading 'map')",
+    "Cannot read properties of undefined (reading 'map')",
+  ],
+  [
+    "undefined is not an object (evaluating 'member.name')",
+    "undefined is not an object (evaluating 'member.name')",
+  ],
+  [
+    "Failed to execute 'removeChild' on 'Node': not a child",
+    "Failed to execute 'removeChild' on 'Node': not a child",
+  ],
+  ["Nothing carries out 'fetchedAt'", "Nothing carries out 'fetchedAt'"],
+  ["GET '/members?q=Jordan' answered 500", "GET '/members' answered 500"],
+])("sends the error message %j as %j", (message, sent) => {
+  expect(cleanMessage(message, HQ)).toBe(sent);
+});
+
+it("shortens a very long text, which would hold the page up, and never sends half an email", () => {
+  expect(cleanMessage("a".repeat(65_000), HQ)).toBe("…");
+  expect(cleanMessage(`x ${"a.".repeat(32_000)}`, HQ)).toBe("x …");
+
+  const cut = cleanText(`${"a ".repeat(1_995)}jordan@example.org`, HQ);
+  expect(cut.length).toBeLessThan(4_001);
+  expect(cut).not.toContain("jordan");
+});
+
+it("keeps every element of a long tap", () => {
+  const element = `div.${"flex.".repeat(200)}items-center:nth-child="1"`;
+  const chain = Array(10).fill(element).join(";");
+  const { properties } = cleanEvent(
+    {
+      uuid: "u",
+      event: "$autocapture",
+      properties: { $elements_chain: chain },
+    } as CaptureResult,
+    HQ,
+  );
+  expect(properties.$elements_chain).toBe(chain);
 });
 
 /** What each kind of event holds, with a secret everywhere one can be. */
@@ -235,6 +301,9 @@ it("gives the recorder and every event these rules", () => {
     }) as CaptureResult;
   expect(before(event("$pageview"))).toBeNull();
   expectNothingPrivate(before(event("$exception"))!);
+  // Neither goes through that hook.
+  for (const kind of [options.logs, options.metrics])
+    expect((kind?.beforeSend as () => unknown)()).toBeNull();
   const { session_recording: recording } = options;
   expect(recording?.maskAllInputs).toBe(true);
   const request = { name: PAGE } as Parameters<

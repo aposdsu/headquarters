@@ -16,7 +16,9 @@ const PLAIN_WORD = /^[a-z]+(-[a-z]+)*$/;
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const ONLY_UUID = new RegExp(`^${UUID.source}$`, "i");
-const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)*\.[a-z]{2,}/gi;
+/** As it's written, or as an address holds it (`%40`). */
+const EMAIL =
+  /[\w.+%-]{1,64}(?:@|%40)[\w-]{1,63}(?:\.[\w-]{1,63}){0,4}\.[a-z]{2,24}/gi;
 
 const isDynamic = (part: string) => part.startsWith("[");
 
@@ -64,11 +66,22 @@ const WHOLE_ADDRESS = /\b[a-z][a-z\d+.-]*:\/\/[^\s"'`<>]+/gi;
 const OTHER_LINK = /\b(mailto|tel|sms|data):[^\s"'`<>]+/gi;
 const PATH = /(^|[\s"'`(=])(\/[\w\-.~%:@[\]/]*(?:\?[^\s"'`<>)]*)?)/g;
 
-/** Text that may have addresses in it, such as an error's message. */
+/** Enough to say what went wrong. Searching a very long text would hold the page up. */
+const LONGEST = 4_000;
+
+/** The start of a long text, without the word it's cut in, which could be half an email. */
+function shortened(text: string): string {
+  if (text.length <= LONGEST) return text;
+  let end = LONGEST;
+  while (end > 0 && !/\s/.test(text[end - 1]!)) end--;
+  return `${text.slice(0, end)}…`;
+}
+
+/** Text that may have addresses in it. */
 export function cleanText(text: string, origin: string): string {
   if (ONLY_UUID.test(text)) return text;
   return (
-    text
+    shortened(text)
       // A failed database query's values, which can be anyone's details.
       .split("\nparams:")[0]!
       .replace(WHOLE_ADDRESS, (address) => cleanAddress(address, origin))
@@ -83,6 +96,66 @@ export function cleanText(text: string, origin: string): string {
   );
 }
 
+const CLOSING: Record<string, string> = {
+  '"': '"',
+  "'": "'",
+  "`": "`",
+  "“": "”",
+  "‘": "’",
+};
+const isWordAt = (text: string, i: number) => /\w/.test(text[i] ?? "");
+
+/** What the browser says just before it quotes a name from the code. */
+const NAMES_CODE =
+  /(\b(reading|setting|evaluating|property|execute|construct)|'\w+' on) $/;
+const CODE = /^[\w$.]{1,60}$/;
+
+/** Whether what's quoted is the code's own: a page's route, or a name such as `fetchedAt`. */
+const isCode = (quoted: string, before: string) =>
+  /^(https?:\/)?\/\S*$/.test(quoted) ||
+  (NAMES_CODE.test(before) && CODE.test(quoted)) ||
+  /^[a-z]+[A-Z][A-Za-z]{0,30}$/.test(quoted);
+
+/** Without what a message quotes, which can be what someone typed. */
+function withoutQuotes(text: string): string {
+  // A message about JSON quotes a piece of it, with quotes of its own inside.
+  if (/JSON/i.test(text)) {
+    const first = text.search(/["'`“‘]/);
+    if (first === -1) return text;
+    const last = Math.max(...[...`"'\`”’`].map((q) => text.lastIndexOf(q)));
+    return `${text.slice(0, first)}[text]${text.slice(Math.max(last, first) + 1)}`;
+  }
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const closing = CLOSING[text[i]!];
+    // An apostrophe inside a word opens nothing, and closes nothing below.
+    if (!closing || (text[i] === "'" && isWordAt(text, i - 1))) {
+      out += text[i];
+      continue;
+    }
+    let end = text.indexOf(closing, i + 1);
+    while (end !== -1 && closing === "'" && isWordAt(text, end + 1)) {
+      end = text.indexOf(closing, end + 1);
+    }
+    // One that never closes was cut short, so the rest goes with it.
+    if (end === -1) return `${out}[text]`;
+    const quoted = text.slice(i + 1, end);
+    out += isCode(quoted, out) ? text.slice(i, end + 1) : "[text]";
+    i = end;
+  }
+  return out;
+}
+
+const PHONE =
+  /\+\d[\d\s().-]{6,18}\d|\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b|\b\d{3}[\s.-]\d{4}\b/g;
+
+/** An error's message, which can also quote or hold what someone typed. */
+export const cleanMessage = (message: string, origin: string): string =>
+  withoutQuotes(cleanText(message, origin)).replace(PHONE, "[phone]");
+
+/** Where an event keeps an error's message. */
+const MESSAGE = /^(value|message|\$exception_message|\$exception_values)$/;
+
 /** A page's title and what someone searched for elsewhere. */
 const DROPPED = /^(\$title|title|\$?ph_keyword|\$search_engine)$/;
 /** Tags from an advert or a newsletter's link, which are part of its query string. */
@@ -92,9 +165,17 @@ const RECORDING = "$snapshot_data";
 
 function cleanValue(name: string, value: unknown, origin: string): unknown {
   if (typeof value === "string") {
-    return name.endsWith("pathname")
-      ? cleanPath(value)
-      : cleanText(value, origin);
+    if (name.endsWith("pathname")) return cleanPath(value);
+    if (MESSAGE.test(name)) return cleanMessage(value, origin);
+    // What was tapped and everything around it, one element at a time, since
+    // together they're long.
+    if (name === "$elements_chain") {
+      return value
+        .split(";")
+        .map((element) => cleanText(element, origin))
+        .join(";");
+    }
+    return cleanText(value, origin);
   }
   if (Array.isArray(value)) {
     return value.map((item) => cleanValue(name, item, origin));
@@ -169,6 +250,10 @@ export function cleaning(
     ...options,
     before_send: (event) =>
       event && sends(event.event) ? cleanEvent(event, origin) : null,
+    // These don't go through the hook above, and PostHog's own settings can
+    // turn the browser's log on.
+    logs: { ...options.logs, beforeSend: () => null },
+    metrics: { ...options.metrics, beforeSend: () => null },
     session_recording: {
       ...options.session_recording,
       maskAttributeFn: maskAttribute,
