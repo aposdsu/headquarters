@@ -324,3 +324,52 @@ it("counts an earlier last day for next term's holders of a position already han
   ).toMatchObject(ok);
   expect(await dates(w.admin, ...sooner)).toMatchObject(ok);
 });
+
+/** "Start a new term" is on, so the next term carries over the one before it. */
+const carriesOver = async () => {
+  await t.db
+    .insert(featureSwitches)
+    .values({ name: "start-a-term", state: "everyone" });
+  clearSwitchCache();
+};
+const next = { name: "Next", startsOn: "2027-02-11", endsOn: "2027-05-14" };
+
+it("compares which term the next one would carry over", async () => {
+  await carriesOver();
+  expect(
+    await dates(w.officer, w.spring, "2027-01-19", "2027-02-10"),
+  ).toMatchObject(ok);
+  expect(await createTerm(t.db, w.officer, next)).toMatchObject(ok);
+  const back = [w.spring, "2026-01-20", "2026-05-15"] as const;
+  expect(await dates(w.officer, ...back)).toEqual(REFUSED);
+  expect(await dates(w.admin, ...back)).toMatchObject(ok);
+});
+
+it("compares it for a term already waiting to start, by its roles alone too", async () => {
+  await carriesOver();
+  await t.db.delete(positionHolders);
+  const later = { name: "Next", startsOn: "2027-08-23", endsOn: "2027-12-14" };
+  expect(await createTerm(t.db, w.officer, later)).toMatchObject(ok);
+  expect(await dates(w.officer, w.spring, "2026-01-20", "2026-05-15")).toEqual(
+    REFUSED,
+  );
+});
+
+it("lets an officer add next term when this one lets anyone change permissions", async () => {
+  await carriesOver();
+  await louGivesThisTerm();
+  await t.db.insert(grants).values({
+    roleId: w.giving,
+    termId: w.spring,
+    positionId: w.head,
+  });
+  const later = { name: "Next", startsOn: "2027-08-23", endsOn: "2027-12-14" };
+  const made = await createTerm(t.db, w.officer, later);
+  if (!made.ok) throw new Error(made.error);
+  expect(
+    await dates(w.officer, made.data.id, "2027-08-30", "2027-12-17"),
+  ).toMatchObject(ok);
+  expect(
+    await dates(w.officer, w.spring, "2027-01-19", "2027-05-21"),
+  ).toMatchObject(ok);
+});

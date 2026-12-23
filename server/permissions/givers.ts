@@ -26,6 +26,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
+import { lastWithRecords } from "../term-source.ts";
 import { can, type Access } from "./check.ts";
 import { holdersOf } from "./last-admin.ts";
 import type { Permission } from "./list.ts";
@@ -142,7 +143,10 @@ export async function permissionGivings(
 
 /** What a term's dates, and what day it is, decide about who can change permissions. */
 export type TermGivings = {
-  /** Who can today, and everything that lets someone in a term that hasn't ended. */
+  /**
+   * Who can today, everything that lets someone in a term that hasn't ended, and
+   * what the next term to start would carry over that does.
+   */
   lines: Set<string>;
   /**
    * Today's term's last day, when anyone in that term can today, or anyone it
@@ -150,6 +154,47 @@ export type TermGivings = {
    */
   until: string | null;
 };
+
+/**
+ * What the next term to start would carry over that lets anyone change
+ * permissions: the roles given, and who has what they're given to, since the
+ * new term may have either already.
+ */
+async function carriedNext(db: Database, day: string): Promise<string[]> {
+  const from = await lastWithRecords(db);
+  if (!from) return [];
+  const { rows } = (await db.execute(sql`
+    with recursive ${carriers(day)},
+    counts as (select id from open_terms union select ${from.id}::uuid)
+    select 'role ' || concat_ws(' ', group_id, position_id, account_type_id, member_id) as line
+    from giving where term_id = ${from.id}
+    union
+    select 'position ' || ${positionHolders.positionId} || ' ' || ${positionHolders.memberId}
+    from ${positionHolders}
+    join ${positions} on ${positions.id} = ${positionHolders.positionId}
+      and ${positions.deletedAt} is null
+    where ${positionHolders.termId} = ${from.id} and (
+      exists (
+        select 1 from ${positionOverrides}
+        where ${positionOverrides.positionId} = ${positions.id}
+          and ${positionOverrides.permission} = ${GIVES}
+      ) or exists (
+        select 1 from giving
+        where (giving.position_id = ${positions.id}
+            or giving.group_id = ${positions.groupId})
+          and giving.term_id in (select id from counts)
+      )
+    )
+    union
+    select 'status ' || ${memberAccountTypes.accountTypeId} || ' ' || ${memberAccountTypes.memberId}
+    from ${memberAccountTypes}
+    where ${memberAccountTypes.termId} = ${from.id} and exists (
+      select 1 from giving_types
+      where giving_types.id = ${memberAccountTypes.accountTypeId}
+        and giving_types.term_id in (select id from counts)
+    )`)) as { rows: { line: string }[] };
+  return rows.map((row) => `next ${row.line}`);
+}
 
 export async function termGivings(db: Database): Promise<TermGivings> {
   const day = await today(db);
@@ -185,7 +230,11 @@ export async function termGivings(db: Database): Promise<TermGivings> {
             ))),
     );
   return {
-    lines: new Set([...open, ...[...holders].map((id) => `${id} today`)]),
+    lines: new Set([
+      ...open,
+      ...[...holders].map((id) => `${id} today`),
+      ...(await carriedNext(db, day)),
+    ]),
     until: term && inIt ? term.endsOn : null,
   };
 }

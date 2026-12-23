@@ -96,6 +96,8 @@ export function GeneralForm({
   const [refused, setRefused] = useState<string | null>(null);
   // The address for replies as last saved, to tell when it changes.
   const [replies, setReplies] = useState(saved.contactEmail);
+  /** The time zone as this page last loaded or saved it. */
+  const [timeZone, setTimeZone] = useState(saved.timeZone);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [confirmDomain, setConfirmDomain] = useState(false);
@@ -212,7 +214,8 @@ export function GeneralForm({
         saveGeneral({
           name: fields.name.trim(),
           contactEmail: contactEmail || null,
-          timeZone: fields.timeZone,
+          // Only a new one, so a page left open doesn't take back someone else's.
+          ...(fields.timeZone !== timeZone && { timeZone: fields.timeZone }),
           color: fields.color.trim(),
           workspaceDomain: domain || null,
           ...(requirements && { progressSoFar: fields.progressSoFar }),
@@ -236,6 +239,7 @@ export function GeneralForm({
             : "Saved.",
         );
         setReplies(contactEmail);
+        setTimeZone(fields.timeZone);
       } else if (result.error === "invalid-input") {
         const f = result.fieldErrors;
         setRefused(refusalOf(result));

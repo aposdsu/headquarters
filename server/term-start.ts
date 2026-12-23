@@ -13,7 +13,6 @@ import {
   lt,
   lte,
   ne,
-  or,
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -56,6 +55,7 @@ import { getQStash } from "./jobs/qstash.ts";
 import { timeJob } from "./jobs/schedule.ts";
 import { lockMembers } from "./members/lock.ts";
 import { memberName, memberNameColumns } from "./members/name.ts";
+import { lastWithRecords, waitingToStart } from "./term-source.ts";
 import { termIncludingToday } from "./terms.ts";
 
 // Starting a term. Statuses, positions, given roles and requirements are kept
@@ -91,13 +91,6 @@ async function switchedOn(db: Database): Promise<boolean> {
     .where(eq(featureSwitches.name, FEATURE));
   return (row?.state ?? defaultState()) === "everyone";
 }
-
-/** One HQ is to carry over, and hasn't yet. */
-const waitingToStart = and(
-  isNotNull(termStarts.settledAt),
-  isNull(termStarts.leftAloneBecause),
-  isNull(termStarts.carriedAt),
-);
 
 /** 11:45 pm on the day before its first day, in the chapter's time zone. */
 const nightBefore = (term: Pick<Term, "startsOn">, timeZone: string) =>
@@ -382,27 +375,6 @@ const startsTicked = {
 
 type Named = { id: string; name: string };
 
-/** The last term before this one that has records: it has begun, or HQ started it. */
-async function termBefore(
-  tx: Database,
-  term: Term,
-): Promise<Named | undefined> {
-  const today = chapterToday((await getChapterSettings(tx)).timeZone);
-  const [from] = await tx
-    .select({ id: terms.id, name: terms.name })
-    .from(terms)
-    .leftJoin(termStarts, eq(termStarts.termId, terms.id))
-    .where(
-      and(
-        lt(terms.startsOn, term.startsOn),
-        or(lte(terms.startsOn, today), isNotNull(termStarts.carriedAt)),
-      ),
-    )
-    .orderBy(desc(terms.startsOn))
-    .limit(1);
-  return from;
-}
-
 /** One thing that can be carried or left out; the others are null. */
 type Target = {
   positionId?: string | null;
@@ -482,7 +454,7 @@ async function startTerm(
     .for("update");
   if (!term || !start) return;
   if (because !== "made-current" && !(await isDue(tx, term))) return;
-  const from = await termBefore(tx, term);
+  const from = await lastWithRecords(tx, term.startsOn);
   // The terms before it have been deleted since, so there's nothing to carry.
   if (!from) return;
 
@@ -537,7 +509,7 @@ async function carryRequirementsEarly(
     .from(termStarts)
     .where(eq(termStarts.termId, term.id))
     .for("update");
-  const from = await termBefore(tx, term);
+  const from = await lastWithRecords(tx, term.startsOn);
   if (start.requirementsCarriedAt || !from) return;
   const at = now();
   const audit = await carryRequirements(
