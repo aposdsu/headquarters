@@ -1206,16 +1206,9 @@ test("Confirm on a phone swiping back from the left edge shows what's underneath
   const width = page.viewportSize()!.width;
   // What's underneath counts though it can't be used yet.
   const under = {
-    row: page
-      .getByRole("region", {
-        name: "Messages",
-        exact: true,
-        includeHidden: true,
-      })
-      .getByRole("link", {
-        name: startsWith("Jordan Lee"),
-        includeHidden: true,
-      }),
+    // The row by its chat: a name read with hidden parts counted starts with
+    // the photo's initials, not the person's name.
+    row: page.locator('[data-chat="jl"]'),
     box: page.getByRole("textbox", {
       name: "Message Jordan Lee",
       exact: true,
