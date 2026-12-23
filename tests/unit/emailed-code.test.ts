@@ -1,17 +1,19 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { handOver } from "@/app/(app)/(shell)/settings/account/two-step/flow.ts";
 import { SetUp } from "@/app/(app)/(shell)/settings/account/two-step/steps.tsx";
 import { RequiredSetup } from "@/app/two-step/setup/required-setup.tsx";
 import {
   afterEmailed,
+  checkCode,
   codeLine,
   CodeStep,
   notEmailed,
   openCode,
   setupLine,
 } from "@/components/two-step.tsx";
+import { TOO_MANY_TODAY, tooManyResets } from "@/lib/sign-in.ts";
 
 // What a sign-in says about an emailed code is true before, during and after
 // it's sent.
@@ -119,5 +121,33 @@ describe("Setting up emailed codes", () => {
       expect(html).toContain(SENDING);
       expect(html).not.toContain("we emailed");
     }
+  });
+});
+
+describe("Too many tries", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says how long to wait after wrong codes, whichever kind they were", async () => {
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 429 }));
+    for (const path of [
+      "/two-factor/verify-totp",
+      "/two-factor/verify-otp",
+      "/two-factor/verify-backup-code",
+      "/two-step/change/verify",
+    ]) {
+      expect(await checkCode(path, "000000")).toEqual({
+        ok: false,
+        flash: "Too many wrong codes. Wait 15 minutes and try again.",
+      });
+    }
+  });
+
+  it("says when another reset link can be asked for", () => {
+    expect(tooManyResets(TOO_MANY_TODAY)).toBe(
+      "Too many tries today. Try again tomorrow, or ask an officer for help.",
+    );
+    expect(tooManyResets()).toBe(
+      "Too many tries. Wait 15 minutes and try again.",
+    );
   });
 });
