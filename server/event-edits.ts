@@ -440,38 +440,54 @@ async function whatChanged(
     timeZone,
   }: { actorId: string; since: Date; timeZone: string },
 ): Promise<Record<string, string[]>> {
-  // The log says who saved the event, not which part, so with more than one
-  // person there's no telling whose this was.
-  const [by, ...others] = await changedBy(tx, event, since);
-  const names = await loadMemberNames(tx, [
-    ...(by ? [by] : []),
-    ...(event.organiserId ? [event.organiserId] : []),
-    ...event.chairIds,
-  ]);
-  const nameOf = (id: string | null) => (id && names.get(id)?.name) || null;
-  const one =
-    !by || others.length
-      ? "Someone else"
-      : by === actorId
-        ? "You"
-        : (nameOf(by) ?? "Someone else");
-  const deleted = await deletedSince(tx, since);
-  const out: Record<string, string[]> = {};
-  for (const part of parts) {
-    const who = LOGGED_ELSEWHERE[part]?.some((a) => deleted.has(a))
-      ? "Someone else"
-      : one;
-    const [did, now = ""] = await changeWords(
-      tx,
-      event,
-      part,
-      timeZone,
-      nameOf,
-    );
-    out[changedKey(part)] = [
-      `${who} ${did}${who === "You" ? " in another window" : ""}.${now && ` ${now}`}`,
-    ];
-    out[changedByKey(part)] = [who];
+  // Until there's a better sentence. Whatever goes wrong with the words, the
+  // form still gets a row to choose from instead of a save that keeps failing.
+  const out: Record<string, string[]> = Object.fromEntries(
+    parts.flatMap((part) => [
+      // Placeholder copy, not yet worded by the designer.
+      [changedKey(part), ["This changed."]],
+      [changedByKey(part), ["Someone else"]],
+    ]),
+  );
+  try {
+    // The log says who saved the event, not which part, so with more than one
+    // person there's no telling whose this was.
+    const [by, ...others] = await changedBy(tx, event, since);
+    const names = await loadMemberNames(tx, [
+      ...(by ? [by] : []),
+      ...(event.organiserId ? [event.organiserId] : []),
+      ...event.chairIds,
+    ]);
+    const nameOf = (id: string | null) => (id && names.get(id)?.name) || null;
+    const one =
+      !by || others.length
+        ? "Someone else"
+        : by === actorId
+          ? "You"
+          : (nameOf(by) ?? "Someone else");
+    const deleted = await deletedSince(tx, since);
+    for (const part of parts) {
+      const who = LOGGED_ELSEWHERE[part]?.some((a) => deleted.has(a))
+        ? "Someone else"
+        : one;
+      out[changedByKey(part)] = [who];
+      try {
+        const [did, now = ""] = await changeWords(
+          tx,
+          event,
+          part,
+          timeZone,
+          nameOf,
+        );
+        out[changedKey(part)] = [
+          `${who} ${did}${who === "You" ? " in another window" : ""}.${now && ` ${now}`}`,
+        ];
+      } catch (error) {
+        console.error(`No sentence for a changed ${part}`, error);
+      }
+    }
+  } catch (error) {
+    console.error("Couldn't tell who changed an event", error);
   }
   return out;
 }
@@ -631,7 +647,9 @@ function nobodyLeft(a: Audience): string {
     ["group", a.groupIds],
     ["position", a.positionIds],
   ] as const;
-  const [kind] = kinds.find(([, ids]) => ids.length)!;
+  const kind = kinds.find(([, ids]) => ids.length)?.[0];
+  // Deleting a calendar for single members leaves its events for nobody.
+  if (!kind) return "nobody chosen";
   return `nobody chosen, since ${
     audienceKeys(a).length === 1
       ? `the ${kind} was`

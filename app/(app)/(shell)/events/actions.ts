@@ -117,18 +117,24 @@ export async function update(input: { id: string; loaded?: unknown }) {
   if (result.ok || result.error !== "invalid-input" || !input.loaded) {
     return { ...result, now: null };
   }
-  const access = await getRequestAccess();
-  const event = await getEvent(db, input.id);
-  if (!access || !event) return { ...result, now: null };
-  const { initial, reminderClock, audienceChoices } = await loadFormData(
-    db,
-    access,
-    event,
-  );
-  return {
-    ...result,
-    now: { values: initial, at: reminderClock.now, choices: audienceChoices },
-  };
+  // The refusal stands whether or not this can be read.
+  try {
+    const access = await getRequestAccess();
+    const event = await getEvent(db, input.id);
+    if (!access || !event) return { ...result, now: null };
+    const { initial, reminderClock, audienceChoices } = await loadFormData(
+      db,
+      access,
+      event,
+    );
+    return {
+      ...result,
+      now: { values: initial, at: reminderClock.now, choices: audienceChoices },
+    };
+  } catch (error) {
+    console.error("Couldn't read an event after refusing its save", error);
+    return { ...result, now: null };
+  }
 }
 
 /** Links events into a set, or adds them to one, from the event form. */

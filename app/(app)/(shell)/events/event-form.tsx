@@ -54,6 +54,7 @@ import {
   CHANGED_MEANWHILE,
   changedParts,
   EVENT_PARTS,
+  RELOAD_TO_SEE,
   type Clash,
   type EventPart,
 } from "@/lib/event-changes";
@@ -300,8 +301,8 @@ function endOptions(start: When, end: When): TimeOption[] {
   return options;
 }
 
-/** The values each part of the form is made of. */
-const VALUES_OF: Record<EventPart, readonly (keyof EventValues)[]> = {
+/** The values each part of the form is made of. Every value is in one. */
+export const VALUES_OF: Record<EventPart, readonly (keyof EventValues)[]> = {
   title: ["title"],
   times: ["start", "end", "allDay"],
   locations: ["locations"],
@@ -1333,7 +1334,13 @@ function FormBody({
       undos.current.push(
         toast(`${PARTS[part].name} now has ${whose}.`, {
           duration: 8000,
-          action: { label: "Undo", onClick: () => show(typed, part) },
+          action: {
+            label: "Undo",
+            onClick: () => {
+              show(typed, part);
+              setHeard(`${PARTS[part].name} is back to what you typed.`);
+            },
+          },
         }),
       );
     }
@@ -1415,6 +1422,12 @@ function FormBody({
       if (result.error !== "invalid-input") throw new Error(result.error);
       setChecked(false);
       const parts = changedParts(result.fieldErrors);
+      if (parts.length && !result.now) {
+        // Nothing to choose from without the event as it now is.
+        setRefused({ "": RELOAD_TO_SEE });
+        setSaving(false);
+        return;
+      }
       const news = result.now ? catchUp(parts, result.now) : false;
       if (!parts.length) {
         setRefused(

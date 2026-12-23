@@ -5,6 +5,7 @@ import {
   asShown,
   catchUpWith,
   samePart,
+  VALUES_OF,
   withPart,
   type EventValues,
 } from "@/app/(app)/(shell)/events/event-form.tsx";
@@ -24,6 +25,7 @@ import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accountTypes,
   admins,
+  calendarAudiences,
   calendars,
   chapterSettings,
   featureSwitches,
@@ -35,6 +37,7 @@ import {
 import { opensUp } from "@/server/event-edits.ts";
 import { getEvent } from "@/server/events.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import { loadMemberNames } from "@/server/members/name.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -45,6 +48,11 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({}),
   usePathname: () => "/events",
 }));
+// Real, except where a test makes it fail.
+vi.mock("@/server/members/name.ts", async (original) => {
+  const real = await original<typeof import("@/server/members/name.ts")>();
+  return { ...real, loadMemberNames: vi.fn(real.loadMemberNames) };
+});
 // The form's server actions reach the database.
 vi.mock("@/app/(app)/(shell)/events/actions", () => ({}));
 
@@ -317,6 +325,64 @@ const BOTH: Record<
   typedCode: null,
   reminder: () => [{ reminder: "none" }, { reminder: "2-hours-before" }],
 };
+
+it("puts every value on the form in a part, so none can change unnoticed", async () => {
+  const w = await world();
+  const { data } = await w.form(w.ben);
+  expect(Object.values(VALUES_OF).flat().sort()).toEqual(
+    Object.keys(data.initial).sort(),
+  );
+});
+
+describe("a sentence that's hard to make", () => {
+  it("says nobody is chosen once a calendar for single members was deleted", async () => {
+    const w = await world();
+    await t.db
+      .insert(calendarAudiences)
+      .values({ calendarId: w.calendar.id, memberId: w.cam.id });
+    const there = await (await w.open(w.priya))({ calendar: w.calendar.id });
+    expect(there, JSON.stringify(there)).toMatchObject({ ok: true });
+    const stale = await w.open(w.ben);
+    later();
+    const gone = await deleteCalendar(
+      t.db,
+      { memberId: w.priya.id },
+      { id: w.calendar.id },
+    );
+    expect(gone, JSON.stringify(gone)).toMatchObject({ ok: true });
+    expect(await stale({ whoCanSee: w.only })).toEqual({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: {
+        "changed.audience": [
+          "Someone else changed it. Who can see it: nobody chosen. Who can sign up: Everyone who can see it. Calendar: Service.",
+        ],
+        "by.audience": ["Someone else"],
+      },
+    });
+  });
+
+  it("still refuses with a row when the sentence can't be made", async () => {
+    const w = await world();
+    const stale = await w.open(w.ben);
+    const first = await (await w.open(w.priya))({ title: "Harbor cleanup" });
+    expect(first, JSON.stringify(first)).toMatchObject({ ok: true });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(loadMemberNames).mockRejectedValue(new Error("no names"));
+    const r = await stale({ title: "Park cleanup" });
+    vi.mocked(loadMemberNames).mockReset();
+    logged.mockRestore();
+    expect(r).toEqual({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: {
+        "changed.title": ["This changed."],
+        "by.title": ["Someone else"],
+      },
+    });
+    expect((await w.read()).title).toBe("Harbor cleanup");
+  });
+});
 
 describe("choosing between two people's changes", () => {
   /**
