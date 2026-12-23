@@ -43,7 +43,7 @@ One file for each case, used by the page, the mock and the tests, so they can't 
 | `github/installation.json` | published | H2, shortened |
 | `github/issue-filed-without-its-label.json` | built | H1: labels are dropped without saying so |
 | `github/issue-filed.json` | published | H1, shortened |
-| `github/token.json` | published | H2, shortened |
+| `github/token.json` | published | H2, shortened, with GitHub's sample token replaced |
 | `gmail/error-400-bad-request.json` | published | S1 |
 | `gmail/error-401-invalid-token.json` | published | S1 |
 | `gmail/error-403-gmail-turned-off.json` | published | S1 |
