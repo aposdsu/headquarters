@@ -987,11 +987,14 @@ test("Confirm the page without JavaScript says Messages need it", async ({
   try {
     const page = await context.newPage();
     await page.goto(PAGE);
-    await expect(
-      page.getByText(
-        "Messages need JavaScript. Turn it on in your browser to read and send them.",
-      ),
-    ).toBeVisible();
+    // Found by tag: text locators skip everything inside <noscript>.
+    const note = page.locator("noscript p").filter({ visible: true });
+    await expect(note, "one note").toHaveCount(1);
+    await expect(note).toHaveText(
+      "Messages need JavaScript. Turn it on in your browser to read and send them.",
+    );
+    // Nothing in the list can load, so it isn't drawn.
+    await expect(list(page)).toBeHidden();
   } finally {
     await context.close();
   }
