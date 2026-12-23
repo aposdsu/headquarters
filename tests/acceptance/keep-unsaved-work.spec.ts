@@ -226,9 +226,10 @@ test("Confirm a requirement deleted by someone else keeps what was typed to copy
 
 /** Enough on the form that its top is far above its end, on a phone. */
 async function fillToTheEnd(page: Page) {
+  const had = await page.getByLabel(/^Part \d+$/).count();
   for (const [i, name] of ["Alpha", "Bravo", "Delta", "Echo"].entries()) {
     await click(button(page, "Add a part"));
-    await field(page, `Part ${i + 2}`).fill(name);
+    await field(page, `Part ${had + i + 1}`).fill(name);
   }
   await button(page, "Delete requirement…").scrollIntoViewIfNeeded();
   await expect(field(page, "Name")).not.toBeInViewport();
