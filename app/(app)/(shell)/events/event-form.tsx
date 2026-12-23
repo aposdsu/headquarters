@@ -1345,11 +1345,10 @@ function FormBody({
       );
     }
     // Focus moves on at once, so what was chosen is said as well.
-    // Placeholder copy, not yet worded by the designer.
     setHeard(
       keep === "theirs"
         ? `${PARTS[part].name}: ${said}`
-        : `${PARTS[part].name} stays as you have it on the form.`,
+        : `${PARTS[part].name} keeps what you typed.`,
     );
     const at = clash.parts.findIndex((p) => p.part === part);
     const parts = clash.parts.filter((p) => p.part !== part);
