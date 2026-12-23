@@ -827,14 +827,14 @@ test("Confirm with the browser's text size at 200% a phone's app bar keeps Open 
     await page.goto("/");
     await enlarge(page, "browser");
     const bar = page.getByRole("banner").filter({
-      has: page.getByRole("link", { name: /HQ, home/ }),
+      has: page.getByRole("link", { name: /App, home/ }),
     });
     await shot(page, testInfo, "large-text-phone-app-bar");
     const window = { left: 0, top: 0, right: 390, bottom: 844 };
     const items: [string, Rect][] = [];
     for (const [name, at] of [
       ["Open menu", control(bar, "Open menu")],
-      ["the logo", bar.getByRole("link", { name: /HQ, home/ })],
+      ["the logo", bar.getByRole("link", { name: /App, home/ })],
       ["the bell", control(bar, /notifications/i).first()],
       ["the account button", control(bar, /account|Avery/i).first()],
     ] as const) {

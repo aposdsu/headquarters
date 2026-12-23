@@ -1951,30 +1951,48 @@ for (const { how, width, height } of [
       const aside = page.getByRole("complementary", {
         name: "Your sign-ups and free time",
       });
-      const connect = aside.getByRole("link", {
-        name: "Connect Google Calendar",
-      });
-      await connect.scrollIntoViewIfNeeded();
-      const card = await boxOf(connect.locator("xpath=ancestor::section[1]"));
+      // Nobody has signed this member up for anything, and the box says so.
+      const none = aside.getByText(
+        "You're not signed up for anything coming up.",
+      );
+      await none.scrollIntoViewIfNeeded();
       expect
-        .soft(
-          inside(await boxOf(connect), card),
-          "Connect Google Calendar is inside its box",
-        )
-        .toBe(true);
-      expect
-        .soft(
-          await cutShort(connect),
-          "Connect Google Calendar's words are cut off",
-        )
+        .soft(await cutShort(none), "the empty box's words are cut off")
         .toEqual([]);
-      const words = (await seen(connect, "text"))!;
       expect
         .soft(
-          inside(words, await boxOf(connect)),
-          "the words stay inside the button",
+          inside((await seen(none, "text"))!, await boxOf(aside)),
+          "the empty box's words stay in the column",
         )
         .toBe(true);
+      // The box that asks to connect Google Calendar comes with calendar
+      // reading.
+      if (reading()) {
+        const connect = aside.getByRole("link", {
+          name: "Connect Google Calendar",
+        });
+        await connect.scrollIntoViewIfNeeded();
+        const card = await boxOf(connect.locator("xpath=ancestor::section[1]"));
+        expect
+          .soft(
+            inside(await boxOf(connect), card),
+            "Connect Google Calendar is inside its box",
+          )
+          .toBe(true);
+        expect
+          .soft(
+            await cutShort(connect),
+            "Connect Google Calendar's words are cut off",
+          )
+          .toEqual([]);
+        const words = (await seen(connect, "text"))!;
+        expect
+          .soft(
+            inside(words, await boxOf(connect)),
+            "the words stay inside the button",
+          )
+          .toBe(true);
+      }
       const spacing = await aside.locator("p").evaluateAll((all) =>
         all.map((p) => {
           const style = getComputedStyle(p);
@@ -2035,11 +2053,9 @@ test("Confirm with the page's text at 200% on a 1024px screen the Events title i
     const page = await context.newPage();
     await open(page, "month", `${testMonth()}-01`);
     const title = page.getByRole("heading", { level: 1, name: "Events" });
+    const hide = `Hide ${column()}`;
     const actions = [
-      [
-        "Hide sign-ups and free time",
-        page.getByRole("button", { name: "Hide sign-ups and free time" }),
-      ],
+      [hide, page.getByRole("button", { name: hide })],
       ["New event", page.getByRole("link", { name: "New event" })],
     ] as const;
     await expect(actions[0][1]).toBeVisible();
@@ -2051,6 +2067,22 @@ test("Confirm with the page's text at 200% on a 1024px screen the Events title i
     expect
       .soft(inside(words, screen), "the title is inside the window")
       .toBe(true);
+    // The actions go below the title when they don't fit beside it. With
+    // calendar reading off, the button's label is shorter and they may fit.
+    let needed = words.right - words.left;
+    for (const [, at] of actions) {
+      const box = await boxOf(at);
+      needed += 8 + box.right - box.left;
+    }
+    const room = await page.getByRole("main").evaluate((el) => {
+      const style = getComputedStyle(el);
+      return (
+        el.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight)
+      );
+    });
+    const mayShareTheRow = !reading() && needed <= room;
     const items: [string, Rect][] = [["the title", words]];
     for (const [name, at] of actions) {
       await expect.soft(at, `${name} shows`).toBeVisible();
@@ -2058,9 +2090,11 @@ test("Confirm with the page's text at 200% on a 1024px screen the Events title i
       expect
         .soft(inside(box, screen), `${name} is inside the window`)
         .toBe(true);
-      expect
-        .soft(box.top, `${name} is on the line below the title`)
-        .toBeGreaterThanOrEqual(words.bottom - 1);
+      if (!mayShareTheRow) {
+        expect
+          .soft(box.top, `${name} is on the line below the title`)
+          .toBeGreaterThanOrEqual(words.bottom - 1);
+      }
       expect.soft(await cutShort(at), `${name} is cut off`).toEqual([]);
       items.push([name, box]);
     }
