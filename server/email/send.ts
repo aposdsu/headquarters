@@ -12,13 +12,18 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { emailSends, members } from "../db/schema.ts";
 import {
+  GoogleConnectionBroken,
   GoogleDailyLimit,
   googleRequest,
   type GoogleDeps,
 } from "../google/client.ts";
-import { Waiting } from "../jobs/outbox.ts";
+import { readRefreshToken } from "../google/tokens.ts";
+import { madeProgress, stopIfOutOfTime, Waiting } from "../jobs/outbox.ts";
 import { scheduleJob } from "../jobs/schedule.ts";
+import { slotFor } from "../jobs/slots.ts";
 import { appUrl, getQStash } from "../jobs/qstash.ts";
+import { takesTurns, waitForTurn } from "./pace.ts";
+import { refusedOneEmail, Refusals } from "./refusals.ts";
 
 // The one way HQ sends email: built with nodemailer's message
 // composer and sent through the Gmail API as HQ's sending account. Called
@@ -72,10 +77,20 @@ const BOUNCE_CHECK_AFTER_MINUTES = 30;
  * is called and marked sent after, so a retried job skips the people it
  * already reached. Failures throw, leaving the outbox row to be retried.
  * Addresses Gmail already reported undelivered are skipped, and a
- * check for new failure notices is scheduled 30 minutes after the batch.
+ * check for new failure notices is scheduled for 30 to 45 minutes after.
+ * Each email waits its turn under Gmail's limit a minute, and when the
+ * delivery runs out of time the rest go in the next one. With no sending
+ * account set or connected they all wait, without a turn or a record, until
+ * an admin connects it. When Gmail refuses one email, the rest still go
+ * before this throws, or at the last try gives up on that one.
  */
 export async function sendEmails(
-  { db, jobKey, emails }: { db: Database; jobKey: string; emails: Email[] },
+  {
+    db,
+    jobKey,
+    emails,
+    lastTry,
+  }: { db: Database; jobKey: string; emails: Email[]; lastTry?: boolean },
   deps?: GoogleDeps,
 ): Promise<void> {
   if (emails.length === 0) return;
@@ -95,16 +110,6 @@ export async function sendEmails(
     );
   for (const { address } of bouncing) byAddress.delete(address);
   if (byAddress.size === 0) return;
-  await db
-    .insert(emailSends)
-    .values(
-      [...byAddress].map(([address, email]) => ({
-        jobKey,
-        address,
-        kind: email.kind,
-      })),
-    )
-    .onConflictDoNothing();
   const records = new Map(
     (
       await db
@@ -119,13 +124,29 @@ export async function sendEmails(
     ).map((record) => [record.address, record]),
   );
 
+  const paced = takesTurns(deps?.env);
+  let connected = false;
+  const refusals = new Refusals(db, {
+    kind: emails[0]!.kind,
+    jobKey,
+    lastTry,
+  });
   for (const [address, email] of byAddress) {
-    const record = records.get(address)!;
-    if (record.sentAt) continue;
-    if (record.heldUntil && record.heldUntil > now()) {
-      throw new OverDailyLimit(record.heldUntil);
+    const before = records.get(address);
+    if (before?.sentAt) continue;
+    if (before?.heldUntil && before.heldUntil > now()) {
+      throw new OverDailyLimit(before.heldUntil);
     }
+    connected ||=
+      settings.sendingEmail !== null &&
+      (await readRefreshToken(db, "sending", deps?.env)) !== null;
+    if (!connected) throw new GoogleConnectionBroken("sending");
+    stopIfOutOfTime();
     const message = await compose(settings, email);
+    if (paced) await waitForTurn(db, email.kind, deps?.sleep);
+    // Only now that it's about to be tried: HQ takes a record to mean it may
+    // have reached them.
+    const record = before ?? (await recordTry(db, jobKey, address, email.kind));
     try {
       await googleRequest(
         {
@@ -139,7 +160,18 @@ export async function sendEmails(
         deps,
       );
     } catch (error) {
-      if (!(error instanceof GoogleDailyLimit)) throw error;
+      // Google refused this email, or ended the connection at it, so it
+      // reached nobody.
+      if (
+        !before &&
+        (refusedOneEmail(error) || error instanceof GoogleConnectionBroken)
+      ) {
+        await db.delete(emailSends).where(eq(emailSends.id, record.id));
+      }
+      if (!(error instanceof GoogleDailyLimit)) {
+        await refusals.pass(error);
+        continue;
+      }
       // Gmail's limit runs over a rolling 24 hours; the next chapter day's
       // daily sweep tries again, and holds it another day if still refused.
       const until = startOfDay(
@@ -155,16 +187,32 @@ export async function sendEmails(
       .update(emailSends)
       .set({ sentAt: now(), heldUntil: null })
       .where(eq(emailSends.id, record.id));
+    madeProgress();
   }
 
-  // One check per batch, so a retried job schedules it once.
+  // One check reads every notice that has come, so emails share their slot's.
+  const due = addMinutes(now(), BOUNCE_CHECK_AFTER_MINUTES);
   await scheduleJob(db, getQStash(), {
-    key: `bounce-check:${jobKey}`,
+    key: `bounce-check:${slotFor("deadline", due).toISOString()}`,
     kind: "bounce-check",
     payload: {},
     timing: "deadline",
-    due: addMinutes(now(), BOUNCE_CHECK_AFTER_MINUTES),
+    due,
   });
+  await refusals.finish();
+}
+
+async function recordTry(
+  db: Database,
+  jobKey: string,
+  address: string,
+  kind: string,
+) {
+  const [record] = await db
+    .insert(emailSends)
+    .values({ jobKey, address, kind })
+    .returning({ id: emailSends.id });
+  return record!;
 }
 
 /** Emails sent during the chapter's day that starts at `start`. */

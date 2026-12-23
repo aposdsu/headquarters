@@ -20,6 +20,8 @@ export type Choice = {
   kind: Holder;
   id: string;
   name: string;
+  /** A position's name where its group isn't shown. */
+  called?: string;
   initials: string;
   /** A member's "PNM class · status". */
   detail?: string;
@@ -64,6 +66,7 @@ export function GrantForm({
     id: `${c.kind}:${c.id}`,
     kind: c.kind,
     name: c.name,
+    called: c.called,
     initials: c.initials,
     detail:
       c.kind === "member"
@@ -99,7 +102,9 @@ export function GrantForm({
       if (result.ok) {
         const role = roles.find((r) => r.id === roleId)?.name;
         const term = terms.find((t) => t.id === termId)?.name;
-        toast.success(`Granted ${role} to ${chosen.name} for ${term}.`);
+        toast.success(
+          `Granted ${role} to ${chosen.called ?? chosen.name} for ${term}.`,
+        );
         router.push(`/permissions?tab=grants&term=${termId}`);
         return;
       }

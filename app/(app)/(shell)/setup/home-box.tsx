@@ -11,8 +11,15 @@ import { isOn } from "@/server/features/check";
 import { getRequestAccess } from "@/server/request";
 import { can, type Access } from "@/server/permissions/check";
 import { setupFinished, setupProgress, termsToReady } from "@/server/setup";
+import { LAST_WITHIN, termsComingUp } from "@/server/term-notices";
 import { Box } from "../groups/parts";
-import { FINISH_HINT, readyRows, requiredSteps, stepWords } from "./steps";
+import {
+  FINISH_HINT,
+  readyRows,
+  requiredSteps,
+  stepWords,
+  type ReadyRow,
+} from "./steps";
 
 /**
  * First on an admin's home page until setup is finished. After that, in its
@@ -27,7 +34,8 @@ export async function SetupBox() {
     !access ||
     !(
       can(access, "change-permissions") ||
-      can(access, "manage-groups-and-positions")
+      can(access, "manage-groups-and-positions") ||
+      can(access, "change-chapter-settings")
     )
   ) {
     return null;
@@ -97,9 +105,11 @@ async function GetTermsReady({ db, access }: { db: Database; access: Access }) {
     positions:
       can(access, "manage-groups-and-positions") &&
       (await isOn(db, "groups-and-positions", access)),
+    settings: can(access, "change-chapter-settings"),
   };
-  if (!may.roles && !may.positions) return null;
-  return (await termsToReady(db)).map((term) => {
+  if (!may.roles && !may.positions && !may.settings) return null;
+  const { last } = may.settings ? await termsComingUp(db) : { last: null };
+  const boxes = (await termsToReady(db)).map((term) => {
     const rows = readyRows(term, may);
     if (!rows.length) return null;
     return (
@@ -109,22 +119,40 @@ async function GetTermsReady({ db, access }: { db: Database; access: Access }) {
         aside={`${term.started ? "Started" : "Starts"} ${monthDay(term.startsOn)}`}
       >
         {rows.map((row) => (
-          <LinkRow key={row.title} href={row.href}>
-            <CircleAlert
-              aria-hidden
-              className="size-5 shrink-0 text-attention-fg"
-            />
-            <span className="min-w-0 flex-1">
-              <span className={cn("block", TYPE.itemTitle)}>{row.title}</span>
-              <span className={cn("block text-fg-muted", TYPE.small)}>
-                {row.detail}
-              </span>
-            </span>
-          </LinkRow>
+          <AlertRow key={row.title} {...row} />
         ))}
       </Box>
     );
   });
+  return (
+    <>
+      {boxes}
+      {last && last.days <= LAST_WITHIN && (
+        <Box
+          title="Add the next term"
+          aside={`${last.term.name} ${last.days < 0 ? "ended" : "ends"} ${monthDay(last.term.endsOn)}`}
+        >
+          <AlertRow
+            href="/settings/chapter/terms/new"
+            title={`There's no term after ${last.term.name}`}
+            detail="Only admins have their permissions until the next one starts"
+          />
+        </Box>
+      )}
+    </>
+  );
+}
+
+function AlertRow({ href, title, detail }: ReadyRow) {
+  return (
+    <LinkRow href={href}>
+      <CircleAlert aria-hidden className="size-5 shrink-0 text-attention-fg" />
+      <span className="min-w-0 flex-1">
+        <span className={cn("block", TYPE.itemTitle)}>{title}</span>
+        <span className={cn("block text-fg-muted", TYPE.small)}>{detail}</span>
+      </span>
+    </LinkRow>
+  );
 }
 
 function LinkRow({ href, children }: { href: string; children: ReactNode }) {

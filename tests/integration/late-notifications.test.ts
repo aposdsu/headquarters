@@ -38,6 +38,7 @@ import {
 import { sendNotification } from "@/server/notifications/send.ts";
 import { taskReminderHandlers } from "@/server/task-reminders.ts";
 import { passOnHold } from "@/server/waitlist.ts";
+import { acceptInvitation } from "../acceptance/accept-invitation.ts";
 import { createTestDb } from "../support/db.ts";
 
 // A notification made on time can be emailed or pushed hours later, after
@@ -86,6 +87,7 @@ beforeEach(async () => {
     .values({ firstName: "Ana", lastName: "Test", email: "ana@example.com" })
     .returning();
   ana = member!.id;
+  await acceptInvitation(t.db, member!);
   await t.db
     .insert(memberAccountTypes)
     .values({ memberId: ana, termId, accountTypeId: typeId });

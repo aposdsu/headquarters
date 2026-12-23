@@ -48,8 +48,18 @@ What HQ sends:
 
 - One sending account has room for more than twice HQ's busiest expected day.
 - HQ doesn't count email to hold any back (the client's decision, 2026-12-03): its busiest day is about 1,000. Emails sent today show on the System page next to Gmail's 2,000, and the system admin can turn on an alert. If Gmail ever refuses a message for being over its daily limit, the outbox tries it again the next day.
-- Large invitation runs go out in batches through the outbox.
+- Large invitation runs, group emails and the Sunday email go out in batches through the outbox.
+- **At Gmail's pace** (added 2026-12-22). Gmail lets one account send about 60 emails a minute: 6,000 quota units, at 100 an email. HQ sends 45 a minute, so 600 invitations take about 14 minutes. Every delivery takes turns through one row in the database, so several at once stay under the limit together. Other emails wait while invitations go out. Password resets and sign-in codes go ahead of both, up to 10 at once. Gmail says "too fast" with a 429 or a 403, and HQ waits and tries again for either.
 - If HQ ever needs more, a second sending account is added and HQ spreads mail across both. That isn't built now. New kinds of email get a new subject line, not a new account.
+
+- **Before the sending account is connected**, emails wait without using up their tries. Connecting it starts them at once.
+- **Invitations held until HQ opens** have a delivery booked for that moment, so they don't depend on something else happening that night. It moves with the chapter's time zone.
+
+- **When Gmail refuses one email**, the others in its batch still go, and it's tried again later. Its answer doesn't say whether the address or the email is at fault, so it never marks an address as bouncing: only a failure notice does. If three are refused and Gmail has taken no email of the same kind in the last 10 minutes, HQ takes the fault to be its own and stops the batch. At the last try HQ gives up on one or two people when their batch reached the rest or others of its kind are going out that minute, and an invitation shows as "Not sent". It never gives up on three or more: that can be a fault that began after some had gone out, so it keeps them to try again.
+
+### People who haven't accepted their invitation
+
+They get only the emails meant for them: the invitation, and a notice when it moves to another address. Reminders, notices, announcements and the Sunday email start once they have an account, and what HQ would have told them is in the app by then. A group email still goes to everyone the officer chose (added 2026-12-22).
 
 ### Where replies go
 
@@ -61,7 +71,7 @@ What HQ sends:
 ### Delivery failures (bounces)
 
 - Gmail puts a delivery failure notice from "Mail Delivery Subsystem" in the sending account's inbox, and sometimes in spam.
-- HQ reads new notices, spam included, 30 minutes after each batch of email (as a slotted job) and in the daily sweep. It reads only what arrived since the last check.
+- HQ reads new notices, spam included, 30 to 45 minutes after sending email (as one job for each 15-minute slot) and in the daily sweep. It reads only what arrived since the last check.
 - A failure marks that person's email as bouncing. The roster and the invitation list show it, and HQ stops emailing that address until an officer corrects it.
 
 ### Every email

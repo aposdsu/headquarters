@@ -95,3 +95,67 @@ it("decides which term is today in the chapter's time zone", async () => {
     true,
   );
 });
+
+it("refuses the Google accounts' addresses from someone who can't manage the Google connection, and saves nothing", async () => {
+  const [term] = await t.db
+    .insert(terms)
+    .values({ name: "Now", startsOn: "2027-01-19", endsOn: "2027-05-14" })
+    .returning();
+  const [member] = await t.db
+    .insert(members)
+    .values({ firstName: "Sam", lastName: "Lee" })
+    .returning();
+  const [role] = await t.db
+    .insert(roles)
+    .values({ name: "Settings" })
+    .returning();
+  await t.db
+    .insert(rolePermissions)
+    .values({ roleId: role.id, permission: "change-chapter-settings" });
+  await t.db
+    .insert(grants)
+    .values({ roleId: role.id, termId: term.id, memberId: member.id });
+  const settingsOnly = { memberId: member.id };
+
+  for (const name of ["sendingEmail", "calendarEmail", "filesEmail"]) {
+    for (const value of ["other@example.test", null]) {
+      expect(
+        await changeChapterSettings(t.db, settingsOnly, {
+          name: "New name",
+          [name]: value,
+        }),
+      ).toEqual({ ok: false, error: "forbidden" });
+    }
+  }
+  expect(await getChapterSettings(t.db)).toEqual(CHAPTER_SETTING_DEFAULTS);
+  expect(await t.db.select().from(auditLog)).toEqual([]);
+  // Everything else is still theirs to change.
+  expect(
+    await changeChapterSettings(t.db, settingsOnly, { name: "New name" }),
+  ).toMatchObject({ ok: true });
+});
+
+it("never empties one of the Google accounts' addresses, saved or not, and saves nothing else with it", async () => {
+  await changeChapterSettings(t.db, actor, {
+    sendingEmail: "notifications@example.test",
+  });
+  const before = await getChapterSettings(t.db);
+  for (const name of ["sendingEmail", "calendarEmail", "filesEmail"]) {
+    expect(
+      await changeChapterSettings(t.db, actor, {
+        name: "New name",
+        [name]: null,
+      }),
+    ).toEqual({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: {
+        [name]: [
+          "An address can't be removed, only changed. Type the new one.",
+        ],
+      },
+    });
+  }
+  expect(await getChapterSettings(t.db)).toEqual(before);
+  expect(await t.db.select().from(auditLog)).toHaveLength(1);
+});

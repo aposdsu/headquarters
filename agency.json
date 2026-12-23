@@ -20,6 +20,11 @@
     "e2e_local": "pnpm e2e:local",
     "start": "pnpm start"
   },
+  "browser_checks": {
+    "ran": "^e2e \\(changed specs",
+    "left_out": "spec files first run in the merge queue: (.+)$",
+    "specs": "^tests/acceptance/.*\\.spec\\.ts$"
+  },
   "environments": {
     "production_url": "https://app.aposdsu.org",
     "staging_url": "",

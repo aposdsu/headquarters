@@ -160,11 +160,29 @@ export type ReadyRow = { href: string; title: string; detail: string };
  * Only what this person can fix.
  */
 export function readyRows(
-  { id, gap, empty }: Pick<TermToReady, "id" | "gap" | "empty">,
-  can: { roles: boolean; positions: boolean },
+  {
+    id,
+    gap,
+    empty,
+    started,
+    unreviewed,
+    nothingToCopy,
+  }: Omit<TermToReady, "name" | "startsOn">,
+  can: { roles: boolean; positions: boolean; settings: boolean },
 ): ReadyRow[] {
   const assign = `/groups/assign?term=${id}`;
   const rows: ReadyRow[] = [];
+  const review = `/settings/chapter/terms/${id}/start`;
+  if (can.settings && nothingToCopy) {
+    rows.push({
+      href: review,
+      title: `Nothing ${started ? "carried" : "carries"} over to this term`,
+      detail:
+        nothingToCopy === "first"
+          ? "No term before it has anything set up, so set this one up"
+          : "The term before it was deleted, so set this one up",
+    });
+  }
   const nobody = nobodyHolds(gap);
   if (can.positions && nobody) {
     rows.push({
@@ -194,6 +212,13 @@ export function readyRows(
           ? "1 position has nobody"
           : `${empty.length} positions have nobody`,
       detail: named.length ? `${named.join(", ")} and ${last}` : last,
+    });
+  }
+  if (can.settings && unreviewed) {
+    rows.push({
+      href: review,
+      title: "Nobody has reviewed what carries over",
+      detail: "It starts by itself, with last term's officers",
     });
   }
   return rows;

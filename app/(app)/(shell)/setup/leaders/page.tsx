@@ -50,7 +50,7 @@ export default async function LeadersPage() {
           groups={groups.map((g) => ({
             id: g.id,
             name: g.name,
-            positions: g.positions.map((p) => ({ id: p.id, name: p.name })),
+            positions: g.positions.map((p) => ({ id: p.id, name: p.called })),
           }))}
           groupId={board?.id ?? ""}
           positionId={treasurer?.id ?? ""}

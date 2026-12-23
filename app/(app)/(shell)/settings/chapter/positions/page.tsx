@@ -64,7 +64,7 @@ export default async function PositionsSettingsPage() {
         groups={groups.map((g) => ({
           id: g.id,
           name: g.name,
-          positions: g.positions.map((p) => ({ id: p.id, name: p.name })),
+          positions: g.positions.map((p) => ({ id: p.id, name: p.called })),
         }))}
         saved={saved}
       />

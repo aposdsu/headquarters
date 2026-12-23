@@ -1,14 +1,25 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
 import { addDays, shortDate, termRange } from "../../lib/term-dates.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday } from "../../server/chapter-time.ts";
 import { getDb } from "../../server/db/index.ts";
+import {
+  grants,
+  rolePermissions,
+  roles,
+  terms,
+} from "../../server/db/schema.ts";
 import { seedTerms } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
+import { grantOnly } from "./invitations-helpers";
+import { makeMember, tag } from "./roster-helpers";
 import { seededTerms } from "./seeded-terms-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { whileChangingPermissions } from "./two-step-reset-helpers";
 
 // Terms, screens. Making a term current, saving a new last day and the permission
 // rules are in terms.test.ts (Vitest): every spec shares one seeded
@@ -158,6 +169,11 @@ test("Confirm an admin creates a term with a start and end date, sees it listed 
   await shot(page, testInfo, "terms-form");
   await click(page.getByRole("button", { name: "Create term" }));
 
+  // A term that starts later opens its review of what carries over.
+  if (switchOn("start-a-term")) {
+    await expect(page).toHaveURL(/\/settings\/chapter\/terms\/[^/]+\/start$/);
+    await page.goto(TERMS);
+  }
   await expect(page).toHaveURL(/\/settings\/chapter\/terms$/);
   const created = row(page, name);
   await expect(created).toContainText(`Jan 10 – May 20, ${year}`);
@@ -498,4 +514,112 @@ test("Confirm typing a first day still ahead for the current term says, before s
   await expect(row(page, "Fall 2026")).toContainText(
     termRange(fall2026.startsOn, fall2026.endsOn),
   );
+});
+
+/** The refusal sits at the top of the form, not in a toast, and asks nothing. */
+async function expectNeedsAdmin(page: Page) {
+  const why = main(page).getByText(
+    "Only someone who can change permissions can save these dates, because they change who else can.",
+  );
+  await expect(why).toBeVisible();
+  await expect(main(page).getByText("Ask an admin to do it.")).toBeVisible();
+  expect((await why.boundingBox())!.y).toBeLessThan(
+    (await page.getByLabel("First day").boundingBox())!.y,
+  );
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+  await expect(page.getByText(/Try again/)).toHaveCount(0);
+  await expect(dialog(page)).toHaveCount(0);
+}
+
+test("Confirm an officer who can't change permissions is told an admin has to change a term's dates when that changes who can, and the form keeps the dates typed", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const db = getDb();
+  const officer = await makeMember({ lastName: `Dates${t}`, signIn: true });
+  await grantOnly(officer.id, "change-term-dates");
+  const holder = await makeMember({ lastName: `Holds${t}` });
+  // Years no other term uses: one long over, and one far ahead to move it to.
+  const past = 1100 + Math.floor(Math.random() * 700);
+  const ahead = 3000 + Math.floor(Math.random() * 6000);
+
+  // Held so no test that counts who can change permissions sees the role.
+  await whileChangingPermissions([], async () => {
+    const [term] = await db
+      .insert(terms)
+      .values({
+        name: `Old term ${t}`,
+        startsOn: `${past}-01-10`,
+        endsOn: `${past}-05-20`,
+      })
+      .returning();
+    const [role] = await db
+      .insert(roles)
+      .values({ name: `Gives permissions ${t}` })
+      .returning();
+    try {
+      await db
+        .insert(rolePermissions)
+        .values({ roleId: role!.id, permission: "change-permissions" });
+      await db
+        .insert(grants)
+        .values({ roleId: role!.id, termId: term!.id, memberId: holder.id });
+
+      await signIn(context, officer.email);
+      await page.goto(`${TERMS}/${term!.id}`);
+      const first = page.getByLabel("First day");
+      const last = page.getByLabel("Last day");
+      await first.fill(`${ahead}-08-10`);
+      await last.fill(`${ahead}-12-10`);
+      await click(page.getByRole("button", { name: "Save changes" }));
+
+      await expectNeedsAdmin(page);
+      await expect(first).toHaveValue(`${ahead}-08-10`);
+      await expect(last).toHaveValue(`${ahead}-12-10`);
+      await shot(page, testInfo, "term-dates-need-an-admin");
+
+      const [kept] = await db
+        .select()
+        .from(terms)
+        .where(eq(terms.id, term!.id));
+      expect(kept!.startsOn).toBe(`${past}-01-10`);
+    } finally {
+      await db.delete(grants).where(eq(grants.roleId, role!.id));
+      await db
+        .delete(rolePermissions)
+        .where(eq(rolePermissions.roleId, role!.id));
+      await db.delete(roles).where(eq(roles.id, role!.id));
+      await db.delete(terms).where(eq(terms.id, term!.id));
+    }
+  });
+});
+
+test("Confirm an officer who can't change permissions is refused, with nothing asked first, when they give the current term an earlier last day or move it off today", async ({
+  context,
+  page,
+}) => {
+  const { fall2026 } = await seededTerms();
+  const t = tag();
+  const officer = await makeMember({ lastName: `Dates${t}`, signIn: true });
+  await grantOnly(officer.id, "change-term-dates");
+  const holder = await makeMember({ lastName: `Holds${t}` });
+  const today = chapterToday((await getChapterSettings(getDb())).timeZone);
+
+  // Someone in the current term can change permissions.
+  await whileChangingPermissions([holder.id], async () => {
+    await signIn(context, officer.email);
+    for (const lastDay of [addDays(fall2026.endsOn, -3), addDays(today, -1)]) {
+      await page.goto(`${TERMS}/${seedTerms.fall2026.id}`);
+      await page.getByLabel("Last day").fill(lastDay);
+      await click(page.getByRole("button", { name: "Save changes" }));
+      await expectNeedsAdmin(page);
+      await expect(page.getByLabel("Last day")).toHaveValue(lastDay);
+    }
+    const [kept] = await getDb()
+      .select()
+      .from(terms)
+      .where(eq(terms.id, seedTerms.fall2026.id));
+    expect(kept!.endsOn).toBe(fall2026.endsOn);
+  });
 });

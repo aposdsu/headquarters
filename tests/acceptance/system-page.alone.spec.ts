@@ -7,6 +7,7 @@ import {
   BROKEN_TEXT,
   queueWaiting,
   seedConnection,
+  setAddresses,
 } from "./google-connection-helpers";
 import { setBackups, signInMember, test } from "./system-page-helpers";
 import { shot } from "./shell-helpers";
@@ -107,4 +108,27 @@ test("Confirm Google accounts connected as the wrong account are listed in what 
     await db.delete(chapterSettings).where(files);
     if (before.length) await db.insert(chapterSettings).values(before);
   }
+});
+
+test("Confirm the System page says an account with no address is not set up, and one with an address is not connected", async ({
+  page,
+  context,
+  shared,
+}) => {
+  void shared;
+  await signInMember(context, { admin: true, grant: true });
+  await page.goto("/system");
+  const google = box(page, "Google connection");
+  const words = (text: string) => google.getByText(text, { exact: true });
+
+  // The sending and calendar addresses are saved, the files one isn't.
+  await expect(words("Not connected")).toHaveCount(2);
+  await expect(words("Not set up")).toHaveCount(1);
+  await expect(words("No address yet.")).toHaveCount(1);
+
+  await setAddresses(false);
+  await page.reload();
+  await expect(words("Not set up")).toHaveCount(3);
+  await expect(words("No address yet.")).toHaveCount(3);
+  await expect(words("Not connected")).toHaveCount(0);
 });

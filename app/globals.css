@@ -109,6 +109,7 @@
      behind dialogs and sheets. */
   --shadow-overlay: 0 8px 24px rgba(140, 149, 159, 0.2);
   --backdrop: rgba(31, 35, 40, 0.5);
+  --scroll-fade: rgba(31, 35, 40, 0.08);
   /* Requirement and calendar colors: strong, muted
      and text values, and a filled label's border (the muted value in light,
      the strong one in dark). */
@@ -226,6 +227,7 @@
     --counter-bg: #1f232a;
     --shadow-overlay: 0 8px 24px rgba(1, 4, 9, 0.6);
     --backdrop: rgba(1, 4, 9, 0.8);
+    --scroll-fade: rgba(1, 4, 9, 0.5);
     /* Requirement and calendar colors, dark. */
     --cal-gray: #6e7f96;
     --cal-gray-muted: #1c1c1c;

@@ -16,6 +16,7 @@ import {
 import { duesReminderHandlers } from "@/server/dues-reminders.ts";
 import { sendNotificationToMembers } from "@/server/notifications/send.ts";
 import { plainText, type TextPart } from "@/server/notifications/model.ts";
+import { acceptInvitation } from "../acceptance/accept-invitation.ts";
 import { createTestDb } from "../support/db.ts";
 
 vi.mock("@/server/notifications/send.ts", async (original) => {
@@ -87,6 +88,7 @@ async function member(firstName: string, paidCents = 0): Promise<string> {
       email: `${firstName.toLowerCase()}@example.test`,
     })
     .returning();
+  await acceptInvitation(t.db, m);
   await t.db
     .insert(memberAccountTypes)
     .values({ memberId: m.id, termId, accountTypeId: typeId });

@@ -10,7 +10,6 @@ import {
   sql,
 } from "drizzle-orm";
 import { z } from "zod";
-import { alias } from "drizzle-orm/pg-core";
 import { reachedLine } from "../lib/included-types.ts";
 import { audienceReader, typesInOrder } from "./audience.ts";
 import { appName, getChapterSettings } from "./chapter-settings.ts";
@@ -18,7 +17,6 @@ import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   emailSends,
-  googleConnections,
   groupEmailAudiences,
   groupEmails,
   groupEmailSkipped,
@@ -29,10 +27,12 @@ import {
   savedFilters,
 } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
+import { loadGoogleStatus } from "./google/status.ts";
 import { filterMembers } from "./members/filter-members.ts";
 import { memberInitials, memberName, shownFirstName } from "./members/name.ts";
 import { filterSchema, listSavedFilters } from "./members/saved-filters.ts";
 import { can, type Access } from "./permissions/check.ts";
+import { loadPositionNames } from "./position-names.ts";
 import { termForToday } from "./terms.ts";
 
 // The email an officer sends to a chosen group: who an audience covers, what
@@ -208,6 +208,8 @@ export type GroupChoice = {
   name: string;
   /** A position's group, since two groups can each have a President. */
   group?: string;
+  /** What the email calls it: a position with its group where others share its name. */
+  called: string;
   members: number;
   /** For an account type: the types it builds on, nearest first. */
   chain: string[];
@@ -225,6 +227,7 @@ export async function groupEmailChoices(
       id: f.id,
       kind: "saved-filter" as const,
       name: f.name,
+      called: f.name,
       members: (await filterMembers(db, access, filterSchema.parse(f.filter)))
         .length,
       chain: [],
@@ -242,12 +245,14 @@ export async function groupEmailChoices(
     .innerJoin(groups, eq(groups.id, positions.groupId))
     .where(and(isNull(positions.deletedAt), isNull(groups.deletedAt)))
     .orderBy(asc(positions.name), asc(groups.name));
+  const called = await loadPositionNames(db);
   return [
     ...saved,
     ...types.map((t) => ({
       id: t.id,
       kind: "account-type" as const,
       name: t.plural,
+      called: t.plural,
       members: reach({ ...none, accountTypeIds: [t.id] }).length,
       chain: t.chain,
     })),
@@ -255,6 +260,7 @@ export async function groupEmailChoices(
       id: g.id,
       kind: "group" as const,
       name: g.name,
+      called: g.name,
       members: reach({ ...none, groupIds: [g.id] }).length,
       chain: [],
     })),
@@ -263,6 +269,7 @@ export async function groupEmailChoices(
       kind: "position" as const,
       name: p.name,
       group: p.group,
+      called: called.get(p.id)!,
       members: reach({ ...none, positionIds: [p.id] }).length,
       chain: [],
     })),
@@ -285,20 +292,16 @@ export async function audienceLines(
     .from(groupEmails)
     .innerJoin(savedFilters, eq(savedFilters.id, groupEmails.savedFilterId))
     .where(inArray(groupEmails.id, emailIds));
-  // A position never moves to another group, so this holds for old emails too.
-  const positionGroups = alias(groups, "position_groups");
+  const called = await loadPositionNames(db);
   const rows = await db
     .select({
       emailId: groupEmailAudiences.groupEmailId,
       typeId: groupEmailAudiences.accountTypeId,
       group: groups.name,
-      position: positions.name,
-      positionGroup: positionGroups.name,
+      positionId: groupEmailAudiences.positionId,
     })
     .from(groupEmailAudiences)
     .leftJoin(groups, eq(groups.id, groupEmailAudiences.groupId))
-    .leftJoin(positions, eq(positions.id, groupEmailAudiences.positionId))
-    .leftJoin(positionGroups, eq(positionGroups.id, positions.groupId))
     .where(inArray(groupEmailAudiences.groupEmailId, emailIds));
   return new Map(
     emailIds.map((id) => {
@@ -309,11 +312,9 @@ export async function audienceLines(
           types,
           mine.flatMap((r) => r.typeId ?? []),
           [
-            ...filters.filter((f) => f.id === id),
-            ...mine.flatMap((r) => (r.group ? { name: r.group } : [])),
-            ...mine.flatMap((r) =>
-              r.position ? { name: r.position, group: r.positionGroup } : [],
-            ),
+            ...filters.filter((f) => f.id === id).map((f) => f.name),
+            ...mine.flatMap((r) => r.group ?? []),
+            ...mine.flatMap((r) => called.get(r.positionId ?? "") ?? []),
           ],
         ),
       ];
@@ -350,7 +351,7 @@ export type SentEmail = {
   recipients: number;
   sent: number;
   /**
-   * Its job isn't done yet. Not `sent < recipients`: the job leaves out
+   * Some of its jobs aren't done yet. Not `sent < recipients`: they leave out
    * anyone removed or newly bouncing since Send was pressed, so the count
    * may never catch up.
    */
@@ -379,15 +380,15 @@ async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
       firstName: members.firstName,
       preferredFirstName: members.preferredFirstName,
       lastName: members.lastName,
-      queued: outbox.id,
-      doneAt: outbox.doneAt,
+      // Any of its batches.
+      sending: sql<boolean>`exists (
+        select 1 from ${outbox}
+        where ${outbox.doneAt} is null and ${outbox.kind} = 'group-email'
+          and ${outbox.payload}->>'id' = ${groupEmails.id}::text
+      )`,
     })
     .from(groupEmails)
     .leftJoin(members, eq(members.id, groupEmails.sentByMemberId))
-    .leftJoin(
-      outbox,
-      eq(outbox.key, sql`${GROUP_EMAIL_KEY} || ${groupEmails.id}`),
-    )
     .where(id ? eq(groupEmails.id, id) : undefined)
     .orderBy(desc(groupEmails.sentAt), desc(groupEmails.id));
   const emailIds = rows.map((r) => r.id);
@@ -412,7 +413,7 @@ async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
       to: to.get(r.id)!,
       recipients: r.recipients,
       sent: sent.get(r.id) ?? 0,
-      sending: r.queued !== null && r.doneAt === null,
+      sending: r.sending,
       skippedCount: r.skipped,
     };
   });
@@ -430,7 +431,7 @@ export type GroupEmailPage = SentEmail & {
   replyTo: string | null;
   /** Gmail's daily limit held the rest until then. */
   heldUntil: Date | null;
-  /** The sending account's Google connection is broken. */
+  /** The sending account lost its Google connection, or is connected as another address than its own. */
   cantSend: boolean;
   /**
    * Who was left out when it was sent, except anyone who has left the chapter
@@ -493,22 +494,16 @@ export async function getGroupEmail(
       ),
     )
     .limit(1);
-  const [broken] = await db
-    .select({ at: googleConnections.brokenAt })
-    .from(googleConnections)
-    .where(
-      and(
-        eq(googleConnections.account, "sending"),
-        isNotNull(googleConnections.brokenAt),
-      ),
-    );
+  const { state } = (await loadGoogleStatus(db)).sending;
   const heldUntil = held?.until && held.until > now() ? held.until : null;
   return {
     ...email,
     body: row!.body,
     replyTo: row!.replyTo,
     heldUntil,
-    cantSend: email.sent < email.recipients && !!broken,
+    cantSend:
+      email.sent < email.recipients &&
+      (state === "broken" || state === "wrong-account"),
     skipped: skipped
       .map((m) => ({
         memberId: m.memberId,

@@ -65,7 +65,9 @@ function Choice({
 
 function Row({ term }: { term: SwitchOnTerm }) {
   const left =
-    term.what === "leave" || (term.what === "choose" && !term.ticked);
+    term.what === "leave" ||
+    term.nothingYet ||
+    (term.what === "choose" && !term.ticked);
   const Icon = left ? Minus : Check;
   return (
     <div className="flex gap-2">

@@ -18,6 +18,7 @@ const term = (
   from: "Spring 2027",
   what: "choose",
   because: null,
+  nothingYet: null,
   settledOn: null,
   ticked: true,
   daysAway: 90,
@@ -52,6 +53,12 @@ it("says the choice is final the first time, and still stands after that", () =>
     before: "HQ leaves the term that's under way as it is:",
     after,
   });
+  // One with nothing to carry over yet is chosen about like any other.
+  const yet = term("Fall 2027", { from: null, nothingYet: "first" });
+  expect(questionWords([left("under-way"), yet]).before).toMatch(/is final/);
+  expect(questionWords([{ ...yet, what: "carry" }]).before).toMatch(
+    /still stands:$/,
+  );
   expect(
     questionWords([
       term("Fall 2027", { what: "carry", settledOn: "2027-03-15" }),
@@ -84,6 +91,35 @@ describe("a term's line", () => {
     );
     expect(termLine(left("began-while-off"))).toBe(
       "Left as it is: it began while this was off",
+    );
+    expect(termLine(left("first"))).toBe(
+      "Left as it is: no term before it had anything set up",
+    );
+    expect(termLine(left("source-deleted"))).toBe(
+      "Left as it is: the term before it was deleted",
+    );
+  });
+
+  it("says there's nothing to carry over yet, with or without a choice", () => {
+    const yet = (more: Partial<SwitchOnTerm>) =>
+      term("Fall 2027", { from: null, ...more });
+    for (const more of [
+      {},
+      { what: "carry" as const },
+      { ticked: false, daysAway: 5 },
+    ]) {
+      expect(termLine(yet({ nothingYet: "first", ...more }))).toBe(
+        "Nothing to carry over yet: no term before it has anything set up",
+      );
+    }
+    expect(termLine(yet({ nothingYet: "source-deleted" }))).toBe(
+      "Nothing to carry over yet: the term before it was deleted",
+    );
+    expect(choiceLine(yet({ nothingYet: "first" }), true)).toBe(
+      "Nothing to carry over yet: no term before it has anything set up. HQ looks again the evening before Aug 24.",
+    );
+    expect(choiceLine(yet({ nothingYet: "first" }), false)).toBe(
+      "It starts on Aug 24 with only what's been set up by hand.",
     );
   });
 

@@ -35,19 +35,21 @@ export async function invitationsOpen(db: Database): Promise<boolean> {
 }
 
 /**
- * The fields the chapter's own step asks for, each one required: those marked
- * for onboarding that the member may fill in. Name, phone and email have
- * steps of their own, and pronouns stay optional.
+ * Whether the chapter's own step makes a new member fill this field in: it's
+ * marked for onboarding and the member may fill it in. Name, phone and email
+ * have steps of their own, and pronouns stay optional.
  */
+export const filledInOnboarding = (f: ProfileField) =>
+  f.askDuringOnboarding &&
+  !ALWAYS_ASKED.includes(f.key ?? "") &&
+  f.key !== "pronouns" &&
+  f.whoEdits === "member-and-officers" &&
+  // A choice with nothing to choose can't be required of anyone.
+  (f.kind !== "choice" || f.options.length > 0);
+
+/** The fields the chapter's own step asks for, each one required. */
 export async function detailFields(db: Database): Promise<ProfileField[]> {
-  return (await listOnboardingFields(db)).filter(
-    (f) =>
-      !ALWAYS_ASKED.includes(f.key ?? "") &&
-      f.key !== "pronouns" &&
-      f.whoEdits === "member-and-officers" &&
-      // A choice with nothing to choose can't be required of anyone.
-      (f.kind !== "choice" || f.options.length > 0),
-  );
+  return (await listOnboardingFields(db)).filter(filledInOnboarding);
 }
 
 /**

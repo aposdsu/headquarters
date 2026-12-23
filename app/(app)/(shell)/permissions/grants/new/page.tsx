@@ -69,6 +69,7 @@ export default async function GrantRolePage({
         kind: "position" as const,
         id: p.id,
         name: p.name,
+        called: p.called,
         initials: "",
         groupName: g.name,
       })),

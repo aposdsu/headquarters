@@ -9,7 +9,8 @@ import {
   requirements,
   requirementTerms,
 } from "../db/schema.ts";
-import { loadMemberNames } from "../members/name.ts";
+import { holdMembership } from "../members/lock.ts";
+import { deletedAmong, loadMemberNames } from "../members/name.ts";
 import { currentTerm } from "../requirements.ts";
 import { amountOf, tellCreditChanged } from "../notifications/credit.ts";
 import { defineAction, Forbidden, InvalidInput, NotFound } from "./define.ts";
@@ -105,6 +106,14 @@ export const addCredit = defineAction({
     const names = await loadMemberNames(tx, [input.memberId]);
     const memberName = names.get(input.memberId)?.name;
     if (!memberName) throw new NotFound("That member");
+    await holdMembership(tx, [input.memberId]);
+    if ((await deletedAmong(tx, [input.memberId])).size) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput(
+        "memberId",
+        `${memberName}'s account was deleted, so credit can't be added for them.`,
+      );
+    }
 
     // Hand credit the member already has here. A new credit counts after
     // all of it, up to the cap.

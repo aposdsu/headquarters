@@ -25,7 +25,7 @@ erDiagram
 
 **`feature_switch_audience`**: who a switch set to "some" is on for, one target per row.
 
-**`chapter_settings`**: key/value chapter settings; no row means the default. See [Chapter settings](shared-pieces.md#h-chapter-settings).
+**`chapter_settings`**: key/value chapter settings; no row means the default. `lastTerm` is the last term with records that included today, which a new term carries over in a break; only HQ writes it (`server/term-source.ts`). See [Chapter settings](shared-pieces.md#h-chapter-settings).
 
 **`outbox`**: work outside HQ, queued in the change's transaction and carried out with retries. Key: `key` (unique), `kind`, `payload`, `done_steps`, `attempts`, `last_error`, `claimed_until`, `done_at`.
 
@@ -33,7 +33,7 @@ erDiagram
 
 **`job_calls`**: QStash calls per UTC day, for the System page.
 
-**`google_connections`**: HQ's own Google accounts (`account` 'sending' or 'calendar'), with the encrypted refresh token, scopes, who connected it and `broken_at` when Google revoked it.
+**`google_connections`**: HQ's own Google accounts (`account` 'sending', 'calendar' or 'files'), with the encrypted refresh token, scopes, who connected it and `broken_at` when Google revoked it. The address each must be signed in as is a `chapter_settings` row (`sendingEmail`, `calendarEmail`, `filesEmail`), saved by `google-connection.set-addresses`; a connection made as another address isn't used, and its work waits.
 
 **`backups`**: each nightly backup that reached the bucket, inserted by the backup workflow.
 

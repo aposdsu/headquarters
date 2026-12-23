@@ -38,6 +38,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, expect } from "vitest";
 import { createFakeR2 } from "./support/fake-r2.ts";
+import { acceptInvitation } from "./accept-invitation.ts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -183,7 +184,7 @@ export function useBlogWorld(state: State) {
         firstName,
         lastName,
         email: `${firstName.toLowerCase()}.${++n}@example.test`,
-      });
+      }).then((m: any) => acceptInvitation(db, m));
     const grantedOnly = async (m: Person, permission: string) => {
       const role = await insert(s.roles, { name: `Role ${randomUUID()}` });
       await insert(s.rolePermissions, { roleId: role.id, permission });

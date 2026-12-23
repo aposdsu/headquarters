@@ -381,3 +381,111 @@ describe("The roster switch", () => {
     expect(await w.auditRows("members.removePhoto")).toEqual([]);
   });
 });
+
+/** Deletes a member's account through the action, as an admin. */
+async function erase(
+  w: Awaited<ReturnType<typeof world>>,
+  who: { id: string },
+) {
+  process.env.BETTER_AUTH_SECRET ??= "test-secret-0123456789-abcdefghijklmnop";
+  process.env.BETTER_AUTH_URL ??= "http://localhost:3000";
+  const eraser = await w.member();
+  const s = await load("@root/server/db/schema.ts");
+  await w.db.insert(s.admins).values({ memberId: eraser.id });
+  await w.db
+    .insert(s.featureSwitches)
+    .values({ name: "remove-members", state: "everyone" });
+  (await load("@root/server/features/check.ts")).clearSwitchCache();
+  const members = await load("@root/server/actions/members.ts");
+  const gone = await members.deleteAccount(
+    w.db,
+    { memberId: eraser.id },
+    { memberId: who.id },
+  );
+  expect(gone.ok, JSON.stringify(gone)).toBe(true);
+}
+
+describe("A page left open while the account is deleted", () => {
+  it("Confirm an officer can neither set a deleted member's photo from files uploaded before the deletion nor upload one since, and no photo of theirs is shown", async () => {
+    const w = await world();
+    const officer = await w.officer();
+    const goes = await w.member();
+    const stays = await w.member();
+    const before = await w.pair(officer, goes);
+    const kept = await w.pair(officer, stays);
+
+    await erase(w, goes);
+    expect(await w.set(officer, goes, before)).toEqual({
+      ok: false,
+      error: "not-found",
+    });
+    const records = (await w.files()).length;
+    const filesActions = await load("@root/server/actions/files.ts");
+    for (const belongsToType of [LARGE, SMALL]) {
+      expect(
+        await filesActions.requestUpload(
+          w.db,
+          { memberId: officer.id },
+          {
+            kind: "profile-photo",
+            contentType: "image/jpeg",
+            size: 800,
+            belongsToType,
+            belongsToId: goes.id,
+          },
+        ),
+      ).toEqual({ ok: false, error: "not-found" });
+    }
+    expect(await w.files()).toHaveLength(records);
+    expect(await w.current(goes.id)).toHaveLength(0);
+
+    // The same officer can still upload for, and set, someone in the chapter.
+    await w.pair(officer, stays);
+    const ok = await w.set(officer, stays, kept);
+    expect(ok.ok, JSON.stringify(ok)).toBe(true);
+    expect(await w.current(stays.id)).toHaveLength(2);
+  });
+
+  it("Confirm a member who can't change someone's photo gets the same answer whoever it's for", async () => {
+    const w = await world();
+    const plain = await w.member();
+    const goes = await w.member();
+    const stays = await w.member();
+    await erase(w, goes);
+    const filesActions = await load("@root/server/actions/files.ts");
+
+    /** Asks for both copies, then tries to make them that member's photo. */
+    const attempt = async (who: { id: string }) => {
+      const asked = [];
+      const ids = [];
+      for (const belongsToType of [LARGE, SMALL]) {
+        const r = await filesActions.requestUpload(
+          w.db,
+          { memberId: plain.id },
+          {
+            kind: "profile-photo",
+            contentType: "image/jpeg",
+            size: 800,
+            belongsToType,
+            belongsToId: who.id,
+          },
+        );
+        expect(r.ok, JSON.stringify(r)).toBe(true);
+        const { fileId, url, ...rest } = r.data;
+        expect(url).toBeTruthy();
+        ids.push(fileId as string);
+        asked.push({ ...r, data: rest });
+      }
+      const [largeFileId, smallFileId] = ids as [string, string];
+      const set = await w.set(plain, who, { largeFileId, smallFileId });
+      return { asked, set };
+    };
+
+    const gone = await attempt(goes);
+    const current = await attempt(stays);
+    expect(gone).toEqual(current);
+    expect(current.set.ok).toBe(false);
+    expect(await w.current(goes.id)).toHaveLength(0);
+    expect(await w.current(stays.id)).toHaveLength(0);
+  });
+});

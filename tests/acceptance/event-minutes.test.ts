@@ -37,6 +37,7 @@ import {
 } from "vitest";
 import { startFakeGoogle } from "./fake-drive-uploads.ts";
 import { startLinkPages, type LinkPages } from "./link-test-pages.ts";
+import { acceptInvitation } from "./accept-invitation.ts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 async function load(specifier: string): Promise<any> {
@@ -205,6 +206,7 @@ async function world(minutesSwitch: "off" | "some" | "everyone" = "everyone") {
       email: `person${n}@example.test`,
       ...over,
     });
+    await acceptInvitation(db, m);
     return { id: m.id, memberId: m.id } as Person;
   };
   const grantedOnly = async (...permissions: string[]) => {

@@ -74,7 +74,8 @@ const FILE_BROKEN: Kind = ["A file you shared stopped opening", true, true];
 const TO_CLOSE: Kind = ["An event is waiting for you to close it", true, false];
 const FORM: Kind = ["A form is waiting for your approval", true, false];
 const SUGGESTED: Kind = ["An event is suggested", true, false];
-const GATED = [SUGGESTION, FILE_BROKEN, TO_CLOSE, FORM, SUGGESTED];
+const NEW_TERM: Kind = ["A new term needs you", true, true];
+const GATED = [SUGGESTION, FILE_BROKEN, TO_CLOSE, FORM, SUGGESTED, NEW_TERM];
 const OFFICERS = [TO_CLOSE, FORM, SUGGESTED];
 
 const GROUPS = [

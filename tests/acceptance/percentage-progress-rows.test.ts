@@ -174,6 +174,8 @@ async function world({
     return {
       status: rows[0].status as string,
       text: words(html),
+      // Whether any part of it is in the color for something wrong.
+      red: /danger/.test(html),
       links: links(html),
       id: meetings.id,
       bar: /role="img" aria-label="([^"]*)"/.exec(html)?.[1],
@@ -218,10 +220,11 @@ describe("A percentage requirement before any meeting is done", () => {
   it("Confirm with meetings planned and none done, a member's row reads 0 of 12 attended and what's left to sign up for", async () => {
     const w = await world({ coming: 12 });
     const own = await w.row(true);
-    expect(own.status).toBe("behind");
+    expect(own.status).toBe("on-pace");
+    expect(own.red).toBe(false);
     expect(own.text).toContain("0 of 12 attended");
     expect(own.text).toContain("9 more to sign up for");
-    expect(own.bar).toBe("0%, behind, needs 9 of the 12 left");
+    expect(own.bar).toBe("0%, on pace, needs 9 of the 12 left");
 
     const officers = await w.row(false);
     expect(officers.text).toContain("0 of 12 attended");
@@ -238,10 +241,16 @@ describe("A percentage requirement before any meeting is done", () => {
     expect(enough.text).not.toContain("more to sign up for");
   });
 
-  it("Confirm a target of half or less starts on pace before any meeting is done", async () => {
-    const own = await (await world({ percent: 50, coming: 12 })).row(true);
-    expect(own.status).toBe("on-pace");
-    expect(own.text).toContain("6 more to sign up for");
+  it("Confirm every required percentage starts on pace before any meeting is done", async () => {
+    for (const [percent, toSignUp] of [
+      [50, 6],
+      [75, 9],
+      [100, 12],
+    ] as const) {
+      const own = await (await world({ percent, coming: 12 })).row(true);
+      expect(own.status, `${percent}%`).toBe("on-pace");
+      expect(own.text).toContain(`${toSignUp} more to sign up for`);
+    }
   });
 
   it("Confirm with no counted meetings this term, a member's row reads No events yet, on pace, and never 0 of 0", async () => {
@@ -272,13 +281,10 @@ describe("A percentage requirement before any meeting is done", () => {
   });
 
   it("Confirm the 'so far' view reads None so far with the same status, and never 0 of 0 so far", async () => {
-    for (const [coming, status] of [
-      [12, "behind"],
-      [0, "on-pace"],
-    ] as const) {
+    for (const coming of [12, 0]) {
       const w = await world({ coming, soFar: true });
       const row = await w.row(true);
-      expect(row.status).toBe(status);
+      expect(row.status).toBe("on-pace");
       expect(row.text).toContain("None so far");
       expect(row.text).toContain("75% required");
       expect(row.text).toContain("This year no events");
@@ -293,7 +299,7 @@ describe("A percentage requirement before any meeting is done", () => {
         "0 of 12",
         "75% (9)",
         "Needs 9 of the 12 left",
-        "Behind",
+        "On pace",
       ]),
     );
     const soFar = await world({ coming: 12, soFar: true });
@@ -342,8 +348,9 @@ describe("A percentage requirement once meetings are done", () => {
   });
 
   it("Confirm Signed up for enough links to the member's sign-ups only while behind, and Met, Can't meet and so-far rows link nowhere", async () => {
+    // 2 of the 4 held is under 75%; the 7 signed up are all still needed.
     const behind = await (
-      await world({ attended: 3, missed: 1, coming: 8, signedUp: 6 })
+      await world({ attended: 2, missed: 2, coming: 8, signedUp: 7 })
     ).row(true);
     expect(behind.status).toBe("behind");
     expect(behind.links).toEqual([
@@ -381,6 +388,25 @@ describe("A percentage requirement once meetings are done", () => {
     expect(soFar.text).toContain("75% required");
     expect(soFar.text).not.toContain("sign up");
     expect(soFar.links).toEqual([]);
+  });
+});
+
+describe("A percentage requirement's row on either side of the target", () => {
+  it("Confirm the rows say the same words about what's needed, and turn to Behind only under the required percentage of those held", async () => {
+    // 4 meetings held and 8 left, with 75% required: 3 is at it, 2 is under.
+    for (const [attended, status, label, needs] of [
+      [3, "on-pace", "On pace", "Needs 6 of the 8 left"],
+      [2, "behind", "Behind", "Needs 7 of the 8 left"],
+    ] as const) {
+      const w = await world({ attended, missed: 4 - attended, coming: 8 });
+      const officers = await w.row(false);
+      expect(officers.status).toBe(status);
+      expect(officers.text).toContain(label);
+      expect(officers.text).toContain(needs);
+      expect(officers.red).toBe(status === "behind");
+      expect((await w.row(true)).red).toBe(status === "behind");
+      expect(await w.cells()).toEqual(expect.arrayContaining([needs, label]));
+    }
   });
 });
 

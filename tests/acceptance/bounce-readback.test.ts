@@ -26,7 +26,8 @@
 //     a member's email marked bouncing (the rest still go; no throw);
 //     (b) after sending, schedules a job of kind "bounce-check" with
 //     scheduleJob, timing "deadline", due 30 minutes after the send (so it
-//     runs at the first 15-minute slot at or after that).
+//     runs at the first 15-minute slot at or after that). Everything sent for
+//     the same slot shares one job.
 //   server/actions/members.ts (new)
 //     changeMemberEmail(db, actor, { memberId, email }): ActionResult
 //       permission "edit-member-details". Saves the email and clears the

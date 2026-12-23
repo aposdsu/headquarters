@@ -4,6 +4,7 @@ import { ChevronDown, Ellipsis, History, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { withUndo } from "@/components/ui/undo";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { ScheduleDialog } from "@/components/schedule-dialog";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -478,13 +479,10 @@ function Editor({ data, post, id }: Props & { id: string }) {
   }
   const restoreVersion = (version: { id: string; at: string }) =>
     void putBack(version.id, (previous) =>
-      toast(`Restored the version from ${clock(version.at, timeZone)}.`, {
-        duration: 8000,
-        action: {
-          label: "Undo",
-          onClick: () => void putBack(previous, () => {}),
-        },
-      }),
+      toast(
+        `Restored the version from ${clock(version.at, timeZone)}.`,
+        withUndo(() => void putBack(previous, () => {})),
+      ),
     );
 
   async function openHistory() {

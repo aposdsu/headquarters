@@ -42,7 +42,7 @@ export default async function GroupsPage() {
     .sort();
   const empty = term
     ? groups.flatMap((g) =>
-        g.positions.filter((p) => !p.holderIds.length).map((p) => p.name),
+        g.positions.filter((p) => !p.holderIds.length).map((p) => p.called),
       )
     : [];
   const board = groups.find((g) => g.isExecutiveBoard);

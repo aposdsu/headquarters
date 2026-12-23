@@ -39,6 +39,7 @@ import {
 } from "./members/name.ts";
 import type { WhoState } from "../lib/whos-done.ts";
 import { can, type Access } from "./permissions/check.ts";
+import { loadPositionNames } from "./position-names.ts";
 import {
   readOptions,
   type Answers,
@@ -421,7 +422,7 @@ async function audienceNamer(
     all("positionIds"),
     all("memberIds"),
   ];
-  const [types, chosenGroups, chosenPositions, names] = await Promise.all([
+  const [types, chosenGroups, positionNames, names] = await Promise.all([
     typeIds.length
       ? db
           .select({
@@ -440,13 +441,7 @@ async function audienceNamer(
           .where(inArray(groups.id, groupIds))
           .orderBy(asc(groups.name))
       : [],
-    positionIds.length
-      ? db
-          .select({ id: positions.id, name: positions.name })
-          .from(positions)
-          .where(inArray(positions.id, positionIds))
-          .orderBy(asc(positions.name))
-      : [],
+    positionIds.length ? loadPositionNames(db) : new Map<string, string>(),
     loadMemberNames(db, memberIds),
   ]);
   return (a) =>
@@ -457,9 +452,9 @@ async function audienceNamer(
       ...chosenGroups
         .filter((g) => a.groupIds.includes(g.id))
         .map((g) => g.name),
-      ...chosenPositions
-        .filter((p) => a.positionIds.includes(p.id))
-        .map((p) => p.name),
+      ...[...positionNames]
+        .filter(([id]) => a.positionIds.includes(id))
+        .map(([, name]) => name),
       ...a.memberIds.flatMap((id) => names.get(id)?.name ?? []),
     ].join(", ");
 }

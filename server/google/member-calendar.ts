@@ -171,14 +171,14 @@ export async function loadOwnEvents(
       orderBy: "startTime",
       timeMin: range.from.toISOString(),
       timeMax: range.to.toISOString(),
-      maxResults: "250",
+      maxResults: "2500",
     });
     const perCalendar = await Promise.all(
       calendars
         .filter((c) => c.shown)
         .map(async (c) => {
-          // ponytail: one page of 250 events a calendar a month; follow
-          // nextPageToken if someone's calendar is ever that full.
+          // ponytail: one page of 2,500 events a calendar, the most Google
+          // gives; follow nextPageToken if someone's calendar is ever that full.
           const answer = await get(
             `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(c.id)}/events?${query}`,
             token,

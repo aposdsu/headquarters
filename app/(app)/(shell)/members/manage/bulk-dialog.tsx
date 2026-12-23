@@ -8,7 +8,7 @@ import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import {
   rawValue,
-  shownValue,
+  pickedValue,
   toRow,
   type Column,
   type TableMember,
@@ -44,10 +44,6 @@ export function BulkDialog({
       : rawValue(m, field) === value;
   const changing = column && value ? members.filter((m) => !has(m)) : [];
   const already = members.length - changing.length;
-  const shown =
-    control && value
-      ? shownValue({ ...members[0]!, values: { [field]: value } }, control)
-      : "";
 
   async function save() {
     if (saving || !column) return;
@@ -128,7 +124,8 @@ export function BulkDialog({
           )}
           {column && value && (
             <p className={cn("text-fg-muted", TYPE.small)}>
-              Sets {column.label} to {shown} for {count(changing.length)}.
+              Sets {column.label} to {pickedValue(column, value)} for{" "}
+              {count(changing.length)}.
               {already > 0 &&
                 ` ${already} already ${already === 1 ? "has" : "have"} it.`}
             </p>

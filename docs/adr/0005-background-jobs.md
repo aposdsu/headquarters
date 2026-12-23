@@ -24,7 +24,11 @@ QStash stays for launch. When private messages are built, the tech lead compares
   - Google Calendar events are created with an id made from HQ's own id, so a repeated create is refused, not duplicated.
   - Each email is recorded per job and person before it's sent and marked sent afterwards. A crash in between can resend one email at most; it can't lose one.
 - **Jobs for later.** Reminders, waiting-list holds and similar jobs are rows in a `scheduled_job` table, timed to a 15-minute slot. Jobs due within 7 days go to QStash with that delay. Later ones wait for the daily sweep, which hands over everything due before the next sweep.
-- **One message per job, not per person.** "Remind everyone signed up for Saturday's event" is one message. HQ loops over the people and records each one, so a retry skips the people already done.
+- **One message per job, not per person.** "Remind everyone signed up for Saturday's event" is one message. HQ loops over the people and records each one, so a retry skips the people already done. An email to many members is still one message, but several outbox rows of 25 people each, so a failure holds up only its own.
+- **Within the function's limit** (added 2026-12-22). Vercel stops a function after 300 seconds.
+  - A delivery starts new work for 200 seconds and the daily sweep for 120, which leaves the sweep time for its daily tasks. When that runs out it asks QStash for another delivery and ends. Emails stop between two people, and the next delivery carries on from there. One that got nothing done doesn't ask, so an outage never keeps HQ calling itself all day.
+  - A row is held for a minute longer than a function can run, so a hold that's still there when it ends was a delivery that died. QStash's retry arrives before then, so a delivery that finds a row held asks for one more after the hold ends. A delivery that died counts as a try.
+  - The rows someone is waiting for (password resets, sign-in codes, an invitation sent by hand) go first, then quick work, an import's invitations, and emails to many people.
 - **The daily sweep** (one QStash schedule, 6:00 am in the chapter's time zone) does all the daily work in one wake:
   - hands over jobs and retries stuck outbox rows;
   - checks guests' answers in Google for upcoming events, and puts Google's copies of events back in line with HQ's;

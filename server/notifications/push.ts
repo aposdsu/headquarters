@@ -103,6 +103,13 @@ export function createPushHandler(send: SendPush = sendWebPush): Handler {
     ) {
       return;
     }
+    // Turned off while it waited for the morning.
+    if (
+      row.kind === "term-started-unreviewed" &&
+      !(await isOn(db, "start-a-term", null))
+    ) {
+      return;
+    }
     const urgent = row.bannerTone === "urgent";
     if (!urgent && !(await wants(db, row.memberId, row.kind, "push"))) return;
     if (!(await pushIsOn(db, row.memberId))) return;
