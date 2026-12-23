@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { reviewStart } from "@/server/actions/term-start.ts";
 import { createTerm, updateTerm } from "@/server/actions/terms.ts";
@@ -856,6 +856,24 @@ it("doesn't count a review whose term was deleted since", async () => {
   // Deleting the term it was saved for leaves the column blank.
   await t.db.update(termStarts).set({ reviewedFromTermId: null });
   expect(await reviewed()).toBeNull();
+  // Its page agrees, and a page opened before that save still can't undo it.
+  const page = await record();
+  expect(page).toMatchObject({ reviewed: null, reviewedFrom: null });
+  expect(await untick(ids.historian)).toMatchObject({
+    ok: false,
+    fieldErrors: { seenReviewedAt: [expect.stringContaining("Olive Park")] },
+  });
+  expect(
+    await reviewStart(
+      t.db,
+      { memberId: ids.olive },
+      {
+        termId: ids.fall,
+        seenReviewedAt: page.saved!.at.toISOString(),
+        choices: [],
+      },
+    ),
+  ).toMatchObject({ ok: true });
 });
 
 it("doesn't call a term reviewed once another is added before it", async () => {
@@ -872,16 +890,8 @@ it("doesn't call a term reviewed once another is added before it", async () => {
   });
 });
 
-it("offers no choice in the switch's question for a term with nothing to carry over", async () => {
-  const [later] = await t.db
-    .insert(terms)
-    .values({
-      name: "Spring 2028",
-      startsOn: "2028-01-18",
-      endsOn: "2028-05-12",
-    })
-    .returning();
-  // As before the switch was ever on for everyone.
+/** The terms' settled rows and what HQ remembers, as before any of this was on. */
+async function neverSwitchedOn() {
   await t.db.delete(termStarts);
   await t.db
     .delete(chapterSettings)
@@ -889,30 +899,75 @@ it("offers no choice in the switch's question for a term with nothing to carry o
   for (const table of [grants, positionHolders, memberAccountTypes]) {
     await t.db.delete(table);
   }
-  const shown = async () =>
-    (await termsAtSwitchOn(t.db)).map((s) => [s.name, s.what, s.because]);
-  expect(await shown()).toEqual([
-    ["Spring 2027", "leave", "under-way"],
-    ["Fall 2027", "leave", "first"],
-    // Fall runs before it, however it's filled in.
-    ["Spring 2028", "choose", null],
-  ]);
-  const settle = () =>
-    t.db.transaction((tx) =>
-      settleTermsAtSwitchOn(tx, { carry: [later.id], leave: [] }),
-    );
-  await settle();
-  const fall = async () => {
-    const [row] = await t.db
-      .select()
-      .from(termStarts)
-      .where(eq(termStarts.termId, ids.fall));
-    return row.leftAloneBecause;
-  };
-  expect(await fall()).toBe("first");
+}
+const inQuestion = async (id: string) =>
+  (await termsAtSwitchOn(t.db)).find((s) => s.id === id)!;
+const settle = (carry: string[], leave: string[] = []) =>
+  t.db.transaction((tx) => settleTermsAtSwitchOn(tx, { carry, leave }));
+const leftAlone = async (id: string) => {
+  const [row] = await t.db
+    .select()
+    .from(termStarts)
+    .where(eq(termStarts.termId, id));
+  return row.leftAloneBecause;
+};
+
+it("offers a term with nothing to carry over yet like any other, and decides on its night", async () => {
+  await neverSwitchedOn();
+  expect(await inQuestion(ids.fall)).toMatchObject({
+    what: "choose",
+    because: null,
+    nothingYet: "first",
+    from: null,
+    ticked: true,
+  });
+  await settle([ids.fall]);
+  expect(await leftAlone(ids.fall)).toBeNull();
+  // Spring is filled in by hand after that, so Fall carries it over after all.
+  const [active] = await t.db.select().from(accountTypes);
+  await t.db.insert(memberAccountTypes).values({
+    memberId: ids.maya,
+    termId: ids.spring,
+    accountTypeId: active.id,
+  });
+  await start();
+  expect((await loadReviewRows(t.db)).get(ids.fall)).toMatchObject({
+    from: "Spring 2027",
+    state: "started",
+  });
 });
 
-it("doesn't give up on a term already settled when the switch goes on again with nothing to copy yet", async () => {
+it("leaves it alone when someone unticks it, or when its night comes with still nothing to copy", async () => {
+  await neverSwitchedOn();
+  await settle([], [ids.fall]);
+  expect(await leftAlone(ids.fall)).toBe("chosen");
+  await neverSwitchedOn();
+  await settle([ids.fall]);
+  await start();
+  expect(await leftAlone(ids.fall)).toBe("first");
+});
+
+it("unticks one with nothing to carry over yet that starts within 7 days", async () => {
+  await neverSwitchedOn();
+  pinClock(new Date("2027-08-17T19:00:00Z"));
+  expect(await inQuestion(ids.fall)).toMatchObject({
+    nothingYet: "first",
+    ticked: false,
+  });
+});
+
+it("offers a chapter's only term too", async () => {
+  await neverSwitchedOn();
+  await t.db.delete(terms).where(ne(terms.id, ids.fall));
+  expect(await inQuestion(ids.fall)).toMatchObject({
+    what: "choose",
+    nothingYet: "first",
+  });
+  await settle([ids.fall]);
+  expect(await leftAlone(ids.fall)).toBeNull();
+});
+
+it("doesn't give up on one when the switch goes on again, or on one added while it was off", async () => {
   await t.db
     .insert(chapterSettings)
     .values({ name: "lastTerm", value: crypto.randomUUID() })
@@ -921,15 +976,21 @@ it("doesn't give up on a term already settled when the switch goes on again with
       set: { value: crypto.randomUUID() },
     });
   pinClock(new Date("2027-06-10T19:00:00Z"));
-  const [shown] = (await termsAtSwitchOn(t.db)).filter(
-    (s) => s.id === ids.fall,
-  );
-  expect(shown).toMatchObject({ what: "leave", because: "source-deleted" });
-  await t.db.transaction((tx) => settleTermsAtSwitchOn(tx));
-  const [row] = await t.db
-    .select()
-    .from(termStarts)
-    .where(eq(termStarts.termId, ids.fall));
-  // Another term can still run before its night comes.
-  expect(row.leftAloneBecause).toBeNull();
+  const yet = { what: "carry", because: null, nothingYet: "source-deleted" };
+  expect(await inQuestion(ids.fall)).toMatchObject(yet);
+  await settle([]);
+  expect(await leftAlone(ids.fall)).toBeNull();
+  // Fall is over, and the next one was added while HQ wasn't doing this.
+  pinClock(new Date("2028-06-10T19:00:00Z"));
+  const [added] = await t.db
+    .insert(terms)
+    .values({
+      name: "Fall 2028",
+      startsOn: "2028-08-21",
+      endsOn: "2028-12-15",
+    })
+    .returning();
+  expect(await inQuestion(added.id)).toMatchObject(yet);
+  await settle([]);
+  expect(await leftAlone(added.id)).toBeNull();
 });
