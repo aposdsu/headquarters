@@ -122,6 +122,26 @@ test("Confirm a new role with a name typed asks before a menu link, Back or clos
   expect(asked).toEqual([]);
 });
 
+test("Confirm Cancel on a new role with a name typed asks, Keep editing stays and Leave goes to the list", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.admin);
+  await openNewRole(page);
+  await typeInto(nameField(page), "Unsaved role");
+  const cancel = () =>
+    click(control(main(page), "Cancel").filter({ visible: true }).first());
+
+  await cancel();
+  await keepEditing(page);
+  await atPath(page, "/permissions/roles/new");
+  await expect(nameField(page)).toHaveValue("Unsaved role");
+
+  await cancel();
+  await leave(page);
+  await atPath(page, "/permissions");
+});
+
 test("Confirm a role never asks while nothing is changed, or once what was changed is put back as it was, by a link, Back or closing the tab", async ({
   context,
   page,
