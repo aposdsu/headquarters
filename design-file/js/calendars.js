@@ -74,6 +74,7 @@
           '<div class="t-small muted ann-cover">' + (st.ex === 'pnm' ? 'Covers ' + (U.atCovers(['pnm']) + 1) + ' members. To leave a type out, choose groups or members instead.' : 'Covers 7 members') + '</div>' : '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose who can see it.</span></div>') + '</div>';
     }
     after += '<p class="t-small muted cl-always">People with Manage calendars always see every calendar.</p>' +
+      (st.opening === 'soon' ? '<p class="t-small muted cl-always">Google is opening it to people outside the chapter. That usually takes a few minutes.</p>' : '') +
       (who === 'all' ? '' : '<p class="t-small muted cl-always">Only these people see it in HQ, and it’s private in Google.</p>');
     return U.descSelect({ label: 'Who can see it', id: R + '-who', options: [['all', 'Everyone in the chapter', 'Every member can see it and its events. Covers all 615 members.'], ['exec', 'Executive board', 'This term’s executive board. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types. Types that build on them are included.'], ['other', 'Something else…', 'Any mix of groups, positions, account types and single members.']],
       cur: who, open: !!st.whoOpen, act: 'rs:' + R + ':whoOpen:' + !st.whoOpen, pick: 'rsm:' + R + ':whoOpen=false|err=|who=', w: isD(ctx) ? 320 : 0, after: after });
@@ -145,7 +146,8 @@
     var chap = st.empty ? [] : CHAP.filter(function (c) { return c[0] !== st.gone; });
     if (st.added === 'chap') chap = chap.concat([['fund', 'Fundraising committee', 'Fundraising committee, President', true, 0]]);
     var chapRows = st.loading ? U.skelRows(2) : chap.length ? chap.map(function (c) {
-      return U.row({ lead: dot(c[1]), title: esc(c[1]), meta: (c[3] ? lockIc : '') + esc(c[2]) + ' · ' + (c[4] ? c[4] + ' upcoming events' : 'No upcoming events'), link: true, act: 'rsm:ch-calendar:mode=edit|id=' + c[0] + '|overlay=|err=|who=' + (c[3] ? 'exec' : 'all') });
+      var opening = st.opening && c[0] === 'exec';
+      return U.row({ lead: dot(c[1]), title: esc(c[1]), right: opening ? U.lbl('attention', 'Not open yet') : '', meta: opening ? 'Everyone in the chapter · ' + c[4] + ' upcoming events' : (c[3] ? lockIc : '') + esc(c[2]) + ' · ' + (c[4] ? c[4] + ' upcoming events' : 'No upcoming events'), link: true, act: 'rsm:ch-calendar:mode=edit|id=' + c[0] + '|overlay=|err=|who=' + (c[3] ? 'exec' : 'all') });
     }).join('') : U.emptyRow('No other calendars yet. Make one for meetings, the exec board or a committee.');
     var subs = st.empty || st.gone === 'sub' ? [] : [SUB].concat(st.added === 'sub' ? [NEWSUB] : []);
     var subRows = st.loading ? U.skelRows(2) : subs.length ? subs.map(function (s, i) {
@@ -210,7 +212,7 @@
         '<p class="t-small muted cl-always">People with Manage calendars change these.</p>';
       return frame(ctx, title, facts + '<div class="cl-gap"></div>' + editBox(ctx, R, c[0], c[1], st), { editor: true, back: 'Calendars', overlay: editOverlay(ctx, R, c[1], st), toast: removedToast(st) });
     }
-    return frame(ctx, title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : eds + del), { back: 'Calendars', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? eds + del : ''), overlay: overlay, toast: removedToast(st) });
+    return frame(ctx, title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : eds + del), { back: 'Calendars', flash: st.opening !== 'late' ? null : U.flash('attention', 'People outside the chapter can’t see ' + esc(c[1]) + ' yet.', 'HQ couldn’t check all its events in Google, so it stays private there. Everyone in the chapter sees it already. HQ tries again at least once a day.'), bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? eds + del : ''), overlay: overlay, toast: removedToast(st) });
   };
 
   /* ================= A requirement's calendar (its page holds who can edit it) ================= */

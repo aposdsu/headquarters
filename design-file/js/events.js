@@ -549,8 +549,9 @@
       var which = st.which || '0';
       overlay = SCR.modal(ctx, { title: 'Change which events?', body: '<div class="radios" role="radiogroup" aria-label="Change which events?">' + U.radio(which === '0', 'This event', 'Only Thu, Mar 18 changes.', 'ev:set:which:0') + U.radio(which === '1', 'This and following events', 'Thu, Mar 18 and every date after it.', 'ev:set:which:1') + U.radio(which === '2', 'All events', 'Every date in the series.', 'ev:set:which:2') + '</div>',
         foot: foot(ctx, function (s) { return U.btn('Save changes', { v: 'primary', size: s, act: 'ev:fsaved:' + which }); }, cancelBtn()), stack: true });
-    } else if (st.overlay === 'public') {
-      overlay = confirmBox(ctx, { title: 'Let people outside the chapter see this event?', text: 'Its title, time, place and description go on the chapter’s public Google calendar. Until now, only some people could see it.', danger: function (s) { return U.btn('Save and show outside the chapter', { v: 'primary', size: s, act: 'ev:fsaved:0' }); }, cancel: cancelBtn() });
+    } else if (st.overlay === 'public' || st.overlay === 'public-many') {
+      var many = st.overlay === 'public-many';
+      overlay = confirmBox(ctx, { title: many ? 'Let people outside the chapter see these events?' : 'Let people outside the chapter see this event?', text: many ? 'The title, time, place and description of 8 dates go on the chapter’s public Google calendar. Until now, only some people could see them.' : 'Its title, time, place and description go on the chapter’s public Google calendar. Until now, only some people could see it.', danger: function (s) { return U.btn('Save and show outside the chapter', { v: 'primary', size: s, act: 'ev:fsaved:0' }); }, cancel: cancelBtn() });
     } else if (st.overlay === 'audience') {
       var gone = mlist(['zm', 'lp', 'en']);
       overlay = confirmBox(ctx, { title: 'Save these changes?', text: '3 people on the list aren’t in the new audience. They keep their spot unless you take them off the list.',
