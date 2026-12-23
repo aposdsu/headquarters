@@ -68,9 +68,9 @@ export const changeChapterSettings = defineAction({
 });
 
 /**
- * Sets where replies to HQ's emails go. With none, they go to the account HQ
- * sends from, so that's the address a change is recorded from or to. The
- * record names both: a wrong one sends members' replies to a stranger.
+ * Sets where replies to HQ's emails go; with none, to the account HQ sends
+ * from. The record never holds the address: it may be someone's own, which
+ * goes when their account does.
  */
 export const setReplyAddress = defineAction({
   name: "chapter-settings.set-reply-address",
@@ -78,7 +78,7 @@ export const setReplyAddress = defineAction({
   permission: "change-chapter-settings",
   feature: "chapter-setup",
   run: async ({ tx, input }) => {
-    const { contactEmail: before, sendingEmail } = await getChapterSettings(tx);
+    const { contactEmail: before } = await getChapterSettings(tx);
     const after = input.contactEmail;
     if (after === before) return null;
     if (after === null) {
@@ -94,13 +94,13 @@ export const setReplyAddress = defineAction({
           set: { value: after },
         });
     }
-    // Placeholder copy, not yet worded by the designer: no sending account yet.
-    const none = sendingEmail ?? "nowhere";
-    return { from: before ?? none, to: after ?? none };
+    return { removed: after === null };
   },
   audit: (_input, change) =>
     change && {
-      summary: `Changed the address for replies from ${change.from} to ${change.to}.`,
+      summary: change.removed
+        ? "Removed the address for replies"
+        : "Changed the address for replies",
       recordType: "chapter-settings",
       recordId: "chapter",
       recordName: "Chapter settings",
