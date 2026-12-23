@@ -2753,7 +2753,12 @@ const seen = (target: Locator) =>
           y: own.y,
           width: own.width,
           height: own.height,
-          name: el.getAttribute("aria-label") ?? el.textContent ?? "",
+          // The words for screen readers, where an element has its own.
+          name:
+            el.getAttribute("aria-label") ??
+            el.querySelector(":scope > .sr-only")?.textContent ??
+            el.textContent ??
+            "",
         },
       ];
     }),
@@ -2795,14 +2800,22 @@ const nextMonth = () => {
   return new Date(Date.UTC(year!, month!, 15)).toISOString().slice(0, 7);
 };
 
+/**
+ * A button's own words for screen readers, on the screen or waiting off it.
+ * Its name can't be asked for off screen, where what's hidden from screen
+ * readers counts into it too.
+ */
+const spoken = (page: Page, words: RegExp) =>
+  page.locator("button > .sr-only").filter({ hasText: words });
+
 /** The week strip's days on the screen, by name, left to right. */
 const stripDays = async (page: Page) =>
   (
     await seen(
-      page.getByRole("button", {
-        name: /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat), [A-Z][a-z]{2} \d{1,2}(, no events)?$/,
-        includeHidden: true,
-      }),
+      spoken(
+        page,
+        /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat), [A-Z][a-z]{2} \d{1,2}(, no events)?$/,
+      ).locator("xpath=.."),
     )
   )
     .sort((a, b) => a.x - b.x)
@@ -3374,18 +3387,19 @@ test.describe("Swiping on a phone", () => {
    * the grid's lines.
    */
   const loadingShapes = (day: Locator) =>
-    day.evaluate(
-      (el) =>
-        [...el.querySelectorAll("*")].filter((part) => {
-          const box = part.getBoundingClientRect();
-          return (
-            !part.textContent?.trim() &&
-            box.width >= 10 &&
-            box.height >= 4 &&
-            part.checkVisibility({ visibilityProperty: true }) &&
-            getComputedStyle(part).backgroundColor !== "rgba(0, 0, 0, 0)"
-          );
-        }).length,
+    day.evaluate((el) =>
+      [...el.querySelectorAll("*")].flatMap((part) => {
+        const box = part.getBoundingClientRect();
+        const shape =
+          !part.textContent?.trim() &&
+          box.width >= 10 &&
+          box.height >= 4 &&
+          part.checkVisibility({ visibilityProperty: true }) &&
+          getComputedStyle(part).backgroundColor !== "rgba(0, 0, 0, 0)";
+        return shape
+          ? [{ x: box.x, y: box.y, width: box.width, height: box.height }]
+          : [];
+      }),
     );
 
   /** What's marked as loading in the view on the screen, not one off it. */
@@ -3404,10 +3418,13 @@ test.describe("Swiping on a phone", () => {
     const month = second.toISOString().slice(0, 7);
     const event = await makeCalendarEvent({
       calendar,
-      starts: `${month}-12T10:00`,
-      ends: `${month}-12T11:00`,
+      starts: `${month}-20T10:00`,
+      ends: `${month}-20T11:00`,
     });
-    const { context, page } = await asNewMember(browser, "Waiting");
+    // The service worker would ask for the page itself, past the hold.
+    const { context, page } = await asNewMember(browser, "Waiting", {
+      serviceWorkers: "block",
+    });
     try {
       await openToTouch(page, "month", isoOf(1));
       const load = await holdPage(page, "/events");
@@ -3418,8 +3435,9 @@ test.describe("Swiping on a phone", () => {
       await expect(period(page)).toHaveText(monthTitle(month));
       await expect.poll(load.asked).toBeGreaterThan(0);
 
-      for (const day of ["01", "12", "28"]) {
-        const label = dayLabel(month, Number(day));
+      // Past the first week: the month before runs on into that one.
+      for (const day of [15, 20, 28]) {
+        const label = dayLabel(month, day);
         // No count of events at all, so never "0 events".
         const cell = main(page).getByRole("button", {
           name: `${label}, open in Day view`,
@@ -3430,17 +3448,23 @@ test.describe("Swiping on a phone", () => {
           'xpath=ancestor-or-self::*[@aria-busy="true"][1]',
         );
         await expect(loading, `${label}: busy`).toHaveCount(1);
-        expect(await loadingShapes(loading), `${label}: one bar`).toBe(1);
+        expect(await loadingShapes(loading), `${label}: one bar`).toHaveLength(
+          1,
+        );
       }
-      await expect(
-        main(page).getByRole("button", { name: /, 0 events,/ }),
-      ).toHaveCount(0);
+      for (let day = 15; day <= 28; day++) {
+        await expect(
+          main(page).getByRole("button", {
+            name: new RegExp(`^${dayLabel(month, day)}, 0 events,`),
+          }),
+        ).toHaveCount(0);
+      }
       await shot(page, testInfo, "month-loading");
 
       load.release();
       await expect(
         main(page).getByRole("button", {
-          name: `${dayLabel(month, 12)}, 1 event, open in Day view`,
+          name: `${dayLabel(month, 20)}, 1 event, open in Day view`,
           exact: true,
         }),
       ).toBeVisible();
@@ -3465,7 +3489,9 @@ test.describe("Swiping on a phone", () => {
       starts: `${isoOf(day + 14)}T10:00`,
       ends: `${isoOf(day + 14)}T11:00`,
     });
-    const { context, page } = await asNewMember(browser, "Holding");
+    const { context, page } = await asNewMember(browser, "Holding", {
+      serviceWorkers: "block",
+    });
     try {
       await openToTouch(page, "day", isoOf(day));
       const load = await holdPage(page, "/events");
@@ -3484,7 +3510,7 @@ test.describe("Swiping on a phone", () => {
         expect(name, "the strip while loading").not.toContain("no events");
       }
       await expect(busy(page)).toHaveCount(1);
-      expect(await loadingShapes(busy(page)), "two blocks").toBe(2);
+      expect(await loadingShapes(busy(page)), "two blocks").toHaveLength(2);
       await shot(page, testInfo, "day-loading");
 
       load.release();
@@ -3501,6 +3527,91 @@ test.describe("Swiping on a phone", () => {
       await expect(stripDay(page, day + 15)).toHaveAccessibleName(
         `${labelOf(day + 15)}, no events`,
       );
+    } finally {
+      await closeContext(context);
+    }
+  });
+
+  test("Confirm a swipe whose start is redrawn under the finger still settles when let go, and the next touch works", async ({
+    browser,
+  }) => {
+    const calendar = await makeCalendar();
+    const day = thursday();
+    const here = await timed(calendar, "10:00", "11:00", undefined, day);
+    const event = await makeCalendarEvent({
+      calendar,
+      starts: `${isoOf(day + 14)}T10:00`,
+      ends: `${isoOf(day + 14)}T11:00`,
+    });
+    const { context, page } = await asNewMember(browser, "Redrawn", {
+      serviceWorkers: "block",
+    });
+    try {
+      await openToTouch(page, "day", isoOf(day));
+      // Where an event at this hour sits on a day that's at rest.
+      const place = await placeOf(page, here.title);
+      const load = await holdPage(page, "/events");
+      const touch = await finger(page);
+      const box = (await stripDay(page, day).boundingBox())!;
+      const strip = { x: 300, y: box.y + box.height / 2 };
+      await touch.flick(strip, -170, 0);
+      await expect(period(page)).toHaveText(labelOf(day + 7));
+      await touch.flick(strip, -170, 0);
+      await expect(period(page)).toHaveText(labelOf(day + 14));
+      await expect(busy(page)).toHaveCount(1);
+
+      // The finger goes down on a loading shape, which the events then replace.
+      const [shape] = await loadingShapes(busy(page));
+      await touch.down({
+        x: shape!.x + shape!.width / 2,
+        y: shape!.y + shape!.height / 2,
+      });
+      await touch.move(-80, 0);
+      load.release();
+      await expect(busy(page)).toHaveCount(0);
+      await touch.move(-20, 0);
+      await page.waitForTimeout(300);
+      await touch.up();
+
+      // Held short of half the screen, so it springs back.
+      await restsAt(page, event.title, place);
+      await onDay(page, day + 14);
+      await touch.flick(RIGHT, -170, 0);
+      await onDay(page, day + 15);
+    } finally {
+      await closeContext(context);
+    }
+  });
+
+  test("Confirm turning the phone during a swipe leaves the day in place, and a swipe works once it's upright again", async ({
+    browser,
+  }, testInfo) => {
+    const calendar = await makeCalendar();
+    const day = thursday();
+    const here = await timed(calendar, "10:00", "11:00", undefined, day);
+    const { context, page } = await asNewMember(browser, "Turned");
+    try {
+      await openToTouch(page, "day", isoOf(day));
+      const upright = page.viewportSize()!;
+      const place = await placeOf(page, here.title);
+      const touch = await finger(page);
+      await touch.down({ x: 340, y: RIGHT.y });
+      await touch.move(-120, 0);
+      await page.setViewportSize({ width: 900, height: upright.height });
+      await touch.up();
+
+      // Beside the hours, where an event of a day at rest starts.
+      const fromHours = async () =>
+        (await placeOf(page, here.title)).x - (await hoursRight(page));
+      await expect.poll(fromHours).toBeGreaterThan(0);
+      await expect.poll(fromHours).toBeLessThan(30);
+      await onDay(page, day);
+      await shot(page, testInfo, "turned");
+
+      await page.setViewportSize(upright);
+      await restsAt(page, here.title, place);
+      await touch.flick(RIGHT, -170, 0);
+      await onDay(page, day + 1);
     } finally {
       await closeContext(context);
     }

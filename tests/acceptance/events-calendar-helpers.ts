@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
+import type {
+  Browser,
+  BrowserContext,
+  BrowserContextOptions,
+  Locator,
+  Page,
+} from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { expect as baseExpect, test } from "../support/test";
@@ -99,8 +105,12 @@ export async function closeContext(context: BrowserContext | undefined) {
 }
 
 /** A browser context signed in as that email, with one page; closed again if signing in fails. */
-export async function signedInPage(browser: Browser, email: string) {
-  const context = await browser.newContext();
+export async function signedInPage(
+  browser: Browser,
+  email: string,
+  options?: BrowserContextOptions,
+) {
+  const context = await browser.newContext(options);
   try {
     await signIn(context, email);
     return { context, page: await context.newPage() };
@@ -110,12 +120,16 @@ export async function signedInPage(browser: Browser, email: string) {
   }
 }
 
-export async function asNewMember(browser: Browser, lastName: string) {
+export async function asNewMember(
+  browser: Browser,
+  lastName: string,
+  options?: BrowserContextOptions,
+) {
   const member = await makeMember({
     lastName: `${lastName}${randomUUID().slice(0, 4)}`,
     signIn: true,
   });
-  return { member, ...(await signedInPage(browser, member.email)) };
+  return { member, ...(await signedInPage(browser, member.email, options)) };
 }
 
 /**
