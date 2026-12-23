@@ -96,8 +96,11 @@ export function buildRepeat(
   const finish = (repeat: Repeat): ReturnType<typeof buildRepeat> => {
     const plan = planSeries(start, repeat);
     if (plan.ok) return { repeat, dates: plan.dates };
-    // Not on one of its days: that's about the repeat, not where it ends.
-    const wrongDay = repeat.days && !repeat.days.includes(dayOf(start));
+    // Not on one of its days: that's about the repeat, not where it ends. A
+    // date past the end is told that first, whatever day it is.
+    const pastEnd = "on" in ends && ends.on <= start;
+    const wrongDay =
+      !pastEnd && repeat.days && !repeat.days.includes(dayOf(start));
     return {
       error: plan.message,
       at: wrongDay ? "event-repeat" : endsField(state.ends),
