@@ -54,7 +54,14 @@ export type RoleFormRole = {
   covers: number;
 };
 
-export function RoleForm({ role }: { role?: RoleFormRole }) {
+export function RoleForm({
+  role,
+  hidden,
+}: {
+  role?: RoleFormRole;
+  /** Permissions not to offer. A role that has one keeps it when saved. */
+  hidden: readonly string[];
+}) {
   const router = useRouter();
   const [name, setName] = useState(role?.name ?? "");
   const [chosen, setChosen] = useState<string[]>(role?.permissions ?? []);
@@ -63,13 +70,15 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  const shown = (permissions: string[]) =>
+    permissions.filter((p) => !hidden.includes(p));
   // One id for this form, so a double submit or a retry makes one role.
   const [id] = useState(() => crypto.randomUUID());
 
   const change = (nextName: string, nextChosen: string[]) => {
     setName(nextName);
     setChosen(nextChosen);
-    if (checked) setErrors(check(nextName, nextChosen));
+    if (checked) setErrors(check(nextName, shown(nextChosen)));
   };
   const toggle = (permission: string, on: boolean) =>
     change(
@@ -83,7 +92,7 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
-    const found = check(name, chosen);
+    const found = check(name, shown(chosen));
     setChecked(true);
     setErrors(found);
     if (found.name || found.permissions) return showFirst(found);
@@ -165,13 +174,15 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
             id="permissions-count"
             className={cn("mt-1 text-fg-muted", TYPE.small)}
           >
-            {chosen.length} chosen
+            {shown(chosen).length} chosen
           </p>
           {errors.permissions && (
             <FieldError id="permissions-error">{errors.permissions}</FieldError>
           )}
           {HEADINGS.map((heading) => {
-            const here = PERMISSIONS.filter((p) => p.heading === heading);
+            const here = PERMISSIONS.filter(
+              (p) => p.heading === heading && !hidden.includes(p.name),
+            );
             return (
               <section key={heading} className="mt-4">
                 <div className="flex items-center justify-between gap-2">

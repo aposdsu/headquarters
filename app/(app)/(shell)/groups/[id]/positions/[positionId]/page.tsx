@@ -18,6 +18,7 @@ import {
 } from "@/server/groups";
 import { loadMemberNames } from "@/server/members/name";
 import { can } from "@/server/permissions/check";
+import { hiddenPermissions } from "@/server/permissions/offered";
 import { profileViewer } from "@/server/profile-fields";
 import { getRequestAccess } from "@/server/request";
 import { listGrants, listRoles } from "@/server/roles";
@@ -95,6 +96,7 @@ export default async function PositionPage({ params }: Props) {
     overrides,
     termGrants,
     allRoles,
+    hidden,
   ] = await Promise.all([
     loadMemberNames(db, [...position.holderIds, ...nextIds]),
     term && manage ? deleteDetail(db, [position.id], term.id) : null,
@@ -111,6 +113,7 @@ export default async function PositionPage({ params }: Props) {
     rolesOn ? listPositionOverrides(db, position.id) : [],
     rolesOn && term ? listGrants(db, term.id) : [],
     rolesOn ? listRoles(db) : [],
+    hiddenPermissions(db),
   ]);
   const transition =
     transitionsOn && next
@@ -278,16 +281,19 @@ export default async function PositionPage({ params }: Props) {
                   roleName: g.roleName,
                   meta: grantLine(g.holder, g.termName),
                 }))}
-                overrides={overrides.map((o) => ({
-                  id: o.id,
-                  permission: o.permission,
-                  effect: o.effect,
-                  meta: o.setBy
-                    ? `Set by ${o.setBy.name}, ${format(o.setAt, "MMM d")}`
-                    : // Placeholder copy, not yet worded by the designer: whoever set it is gone.
-                      `Set ${format(o.setAt, "MMM d")}`,
-                }))}
+                overrides={overrides
+                  .filter((o) => !hidden.has(o.permission))
+                  .map((o) => ({
+                    id: o.id,
+                    permission: o.permission,
+                    effect: o.effect,
+                    meta: o.setBy
+                      ? `Set by ${o.setBy.name}, ${format(o.setAt, "MMM d")}`
+                      : // Placeholder copy, not yet worded by the designer: whoever set it is gone.
+                        `Set ${format(o.setAt, "MMM d")}`,
+                  }))}
                 givenBy={givenBy}
+                hidden={[...hidden]}
                 // Holders without the groups permission only read the page.
                 editable={manage && can(access, "change-permissions")}
                 linkRoles={manage}

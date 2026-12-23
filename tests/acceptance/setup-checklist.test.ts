@@ -135,6 +135,7 @@ const EXEC_PERMISSIONS = [
   "edit-all-calendars",
   "edit-the-family-tree",
   "manage-calendars",
+  "manage-chapter-chats",
   "manage-families",
   "manage-shared-files",
   "publish-blog-posts",
@@ -176,6 +177,7 @@ const BOARD_LABELS = [
   "Edit all calendars",
   "Edit the family tree",
   "Manage calendars",
+  "Manage chapter chats",
   "Manage families",
   "Manage shared files",
   "Post announcements",
@@ -241,6 +243,18 @@ async function world() {
   ]) {
     await insert(s.featureSwitches, { name, state: "everyone" });
   }
+  // Private messages' switch, which decides whether "Manage chapter chats" is
+  // said anywhere.
+  await insert(s.featureSwitches, { name: "messages", state: "everyone" });
+  const messages = async (state: "off" | "some" | "everyone") => {
+    const { eq } = await load("drizzle-orm");
+    await db
+      .update(s.featureSwitches)
+      .set({ state })
+      .where(eq(s.featureSwitches.name, "messages"));
+    // The app keeps the switch list for a minute, so drop the cached list.
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+  };
   await insert(s.chapterSettings, {
     name: "timeZone",
     value: "America/Los_Angeles",
@@ -376,6 +390,7 @@ async function world() {
     role,
     grantedTo,
     auditCount,
+    messages,
   };
 }
 
@@ -525,6 +540,95 @@ describe("what a term's officers lack once setup is finished", () => {
       expect(await w.gaps()).toEqual([]);
     });
   }
+
+  it("Confirm Manage chapter chats is named as missing only while the messages switch is on for someone", async () => {
+    const w = await officers();
+    await w.finish();
+    await w.boards(
+      w.summer.id,
+      BOARD_PERMISSIONS.filter((p) => p !== "manage-chapter-chats"),
+    );
+    await w.treasurers(w.summer.id);
+    const { termsToReady } = await load("@root/server/setup.ts");
+    const onHome = async () =>
+      (
+        (await termsToReady(w.db)) as { gap: { missing: Gap["missing"] } }[]
+      ).flatMap((t) => t.gap.missing.flatMap((m) => m.permissions));
+
+    for (const [state, named] of [
+      ["off", []],
+      ["some", ["Manage chapter chats"]],
+      ["everyone", ["Manage chapter chats"]],
+    ] as const) {
+      await w.messages(state);
+      expect(
+        (await w.gaps()).flatMap((g) =>
+          g.missing.flatMap((m) => m.permissions),
+        ),
+        state,
+      ).toEqual(named);
+      expect(await onHome(), state).toEqual(named);
+    }
+  });
+
+  it("Confirm a board with no roles is told what it lacks without Manage chapter chats while messages are off", async () => {
+    const w = await officers();
+    await w.finish();
+    // Nothing given to either: the Treasurer's position is on the board, so
+    // the Treasurer's role would count as something the board has.
+    expect(await w.gaps()).toEqual([
+      w.inSummer([lacksAll("board"), lacksAll("treasurer")]),
+    ]);
+
+    await w.messages("off");
+    expect(await w.gaps()).toEqual([
+      w.inSummer([
+        {
+          ...lacksAll("board"),
+          permissions: labels("board").filter(
+            (l) => l !== "Manage chapter chats",
+          ),
+        },
+        lacksAll("treasurer"),
+      ]),
+    ]);
+  });
+
+  it("Confirm officers holding only Manage chapter chats count as having no permission while messages are off, whether or not anyone holds the positions", async () => {
+    const w = await officers();
+    await w.finish();
+    // The Treasurer's position is on the board, so this reaches both.
+    await w.boards(w.summer.id, ["manage-chapter-chats"]);
+    const without = labels("board").filter((l) => l !== "Manage chapter chats");
+
+    for (const nobody of [[], ["board", "treasurer"]] as Who[][]) {
+      if (nobody.length) {
+        await w.remove(w.next.chair.id);
+        await w.remove(w.next.keeper.id);
+      }
+      await w.messages("everyone");
+      expect(await w.gaps()).toEqual([
+        w.inSummer(
+          [
+            { ...lacksStarting("board"), permissions: without },
+            lacksStarting("treasurer"),
+          ],
+          nobody,
+        ),
+      ]);
+
+      await w.messages("off");
+      expect(await w.gaps()).toEqual([
+        w.inSummer(
+          [
+            { ...lacksAll("board"), permissions: without },
+            lacksAll("treasurer"),
+          ],
+          nobody,
+        ),
+      ]);
+    }
+  });
 
   it("Confirm one permission the board lacks is named for next term, and not for the term running now", async () => {
     const w = await officers();
@@ -996,6 +1100,37 @@ describe("naming the executive board and the Treasurer", () => {
 });
 
 describe("finishing", () => {
+  it.each(["off", "some", "everyone"] as const)(
+    "Confirm with the messages switch %s, finishing gives the Executive board role Manage chapter chats",
+    async (state) => {
+      const w = await world();
+      const { term, president } = await w.ready();
+      const boardMember = await w.hold(president.id, term.id);
+      await w.messages(state);
+
+      await w.ok(w.actions.finishSetup(w.db, w.actor, {}));
+
+      expect((await w.role("Executive board")).permissions).toContain(
+        "manage-chapter-chats",
+      );
+      expect(await w.has(boardMember.id, "manage-chapter-chats")).toBe(true);
+    },
+  );
+
+  it("Confirm what setup says it gives the executive board names manage chapter chats, except while that permission is hidden", async () => {
+    const { startingGrants } = await load("@root/server/setup.ts");
+    const words = (hidden: string[]) =>
+      startingGrants({ board: null, treasurer: null }, new Set(hidden))[0]
+        .what as string;
+
+    expect(words([])).toMatch(
+      /^Delete an account, set requirements, create tasks, edit all calendars, manage shared files, manage chapter chats, download CSVs/,
+    );
+    expect(words(["manage-chapter-chats"])).toBe(
+      words([]).replace(", manage chapter chats", ""),
+    );
+  });
+
   const missing = [
     "chapter",
     "terms",

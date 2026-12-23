@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import {
   SEEDED,
@@ -175,6 +176,62 @@ test("Confirm an admin who creates a role with permissions chosen under HQ's hea
     await expect(
       page.getByText(`There's already a role called ${name}.`),
     ).toBeVisible();
+  } finally {
+    await dropRole(name);
+  }
+});
+
+test("Confirm Manage chapter chats is offered under Telling people things only while private messages are on", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  await page.goto("/permissions/roles/new");
+  const section = main(page)
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", {
+        name: "Telling people things",
+        exact: true,
+      }),
+    });
+  await expect(
+    section.getByRole("checkbox", { name: /^Email a group/ }),
+  ).toBeVisible();
+  // While messages are off it would do nothing, so it isn't anywhere.
+  await expect(
+    page.getByRole("checkbox", { name: /^Manage chapter chats/ }),
+  ).toHaveCount(switchOn("messages") ? 1 : 0);
+  if (switchOn("messages")) {
+    await expect(
+      section.getByRole("checkbox", { name: /^Manage chapter chats/ }),
+    ).toBeVisible();
+  }
+  await shot(page, testInfo, "role-form-chapter-chats");
+});
+
+test("Confirm a role holding Manage chapter chats counts it, in the Roles tab and on its form, only while private messages are on", async ({
+  context,
+  page,
+}, testInfo) => {
+  const name = `Chat team ${tag()}`;
+  await makeRole(name, ["email-a-group", "manage-chapter-chats"]);
+  try {
+    await signIn(context, SEEDED.admin);
+    await page.goto("/permissions");
+    const row = main(page).getByRole("link", { name: new RegExp(name) });
+    await expect(row).toContainText(
+      switchOn("messages") ? "2 permissions ·" : "1 permission ·",
+    );
+    await shot(page, testInfo, "role-count-chapter-chats");
+
+    await click(row);
+    await expect(
+      page.getByText(switchOn("messages") ? "2 chosen" : "1 chosen"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("checkbox", { name: /^Manage chapter chats/ }),
+    ).toHaveCount(switchOn("messages") ? 1 : 0);
   } finally {
     await dropRole(name);
   }

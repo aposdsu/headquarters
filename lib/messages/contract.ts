@@ -200,7 +200,10 @@ const core = part({
       /** Nothing is older, but there are earlier ones this member isn't shown. */
       hidden: z.boolean(),
     }),
-    /** A new message or line in one of their chats. */
+    /**
+     * A new message or line in one of their chats. The tab that sent a message
+     * gets "sent" and not this; the member's other tabs get this.
+     */
     z.object({ type: z.literal("message"), item: chatItem }),
     /** Messages that changed, and the chat itself when something about it did. */
     z.object({

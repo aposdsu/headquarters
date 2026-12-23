@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 import { main, tag } from "./roster-helpers";
@@ -90,6 +91,52 @@ test("Confirm an admin adds an override to a position and sees it listed as Adde
     );
     await expect(page.getByText("Override removed.")).toBeVisible();
     await expect(m.getByText("No overrides.")).toBeVisible();
+  } finally {
+    await dropGroup(groupId);
+  }
+});
+
+test("Confirm a position shows and offers Manage chapter chats only while private messages are on, an override set earlier included", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const { groupId, url } = await makePosition();
+  try {
+    // Set while messages were on, say, before they were switched off again.
+    await getDb().$client.query(
+      `insert into position_overrides (position_id, permission, effect)
+         select id, 'manage-chapter-chats', 'add' from positions where group_id = $1`,
+      [groupId],
+    );
+    await page.goto(url);
+    const m = main(page);
+    await expect(
+      m.getByRole("heading", { name: "What this position can do" }),
+    ).toBeVisible();
+    if (switchOn("messages")) {
+      await expect(
+        m.getByRole("listitem").filter({ hasText: "Manage chapter chats" }),
+      ).toContainText("Added");
+    } else {
+      await expect(m.getByText("No overrides.")).toBeVisible();
+      await expect(m.getByText("Manage chapter chats")).toHaveCount(0);
+    }
+    await shot(page, testInfo, "position-override-chapter-chats");
+
+    await click(
+      m
+        .getByRole("button", { name: "Add an override" })
+        .or(m.getByRole("link", { name: "Add an override" }))
+        .first(),
+    );
+    const permission = dialog(page).getByLabel("Permission");
+    await expect(
+      permission.locator("option", { hasText: "Email a group" }),
+    ).toHaveCount(1);
+    await expect(
+      permission.locator("option", { hasText: "Manage chapter chats" }),
+    ).toHaveCount(switchOn("messages") ? 1 : 0);
   } finally {
     await dropGroup(groupId);
   }
