@@ -36,6 +36,7 @@ import {
 import { fieldClass } from "@/components/ui/field";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { TYPE } from "@/components/ui/type";
+import { showOption } from "@/lib/show-option";
 import { cn } from "@/lib/utils";
 
 // Picker (choosing several members) and its Chosen list. A combobox field: on
@@ -189,6 +190,7 @@ export function MemberSearch({
   const [search, setSearch] = useState(initialSearch);
   const [active, setActive] = useState(0);
   const listId = useId();
+  const list = useRef<HTMLDivElement>(null);
   const needle = search.trim().toLocaleLowerCase();
   const found = needle
     ? members.filter(
@@ -233,7 +235,11 @@ export function MemberSearch({
       e.preventDefault();
       if (onOpen?.(search)) return setSearch("");
       const step = e.key === "ArrowDown" ? 1 : -1;
-      setActive((a) => Math.min(Math.max(a + step, 0), shown.length - 1));
+      const next = Math.min(Math.max(active + step, 0), shown.length - 1);
+      setActive(next);
+      // The first row's heading comes into view with it.
+      if (next <= 0) list.current?.scrollTo({ top: 0 });
+      showOption(optionId(next));
     } else if (e.key === "Enter" && open && shown[active]) {
       e.preventDefault();
       if (!locked(shown[active])) onToggle(shown[active].id);
@@ -242,6 +248,7 @@ export function MemberSearch({
 
   const results = open && (
     <div
+      ref={list}
       // The field keeps focus through a press anywhere in here, and Tab goes
       // past the list rather than stopping on it to scroll.
       onMouseDown={(e) => e.preventDefault()}
@@ -293,6 +300,8 @@ export function MemberSearch({
               onClick={() => !locked(m) && onToggle(m.id)}
               className={cn(
                 "flex min-h-14 cursor-pointer items-center gap-3 px-4 lg:min-h-10 lg:gap-2",
+                // Clear of the line pinned under the results.
+                floating && summary && "scroll-mb-12",
                 i === active && "bg-control-hover",
                 locked(m) && "cursor-not-allowed opacity-50",
               )}
@@ -382,6 +391,7 @@ export function MemberSearch({
             const typed = e.target.value;
             setSearch(onOpen?.(typed) ? "" : typed);
             setActive(0);
+            list.current?.scrollTo({ top: 0 });
           }}
           onKeyDown={key}
           // Only when focus goes to something else here: another window, or a
