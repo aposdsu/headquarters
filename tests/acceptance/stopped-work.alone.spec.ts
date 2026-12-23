@@ -47,10 +47,14 @@ async function release() {
 test.beforeEach(release);
 test.afterEach(release);
 
+// HQ keeps the row that says when to ask next after a stop is over, so a second
+// stop in one test replaces it, as HQ's own would.
 async function plant(key: string, at: Date) {
   await getDb().$client.query(
     `insert into rate_limit (id, key, count, last_request)
-     values (gen_random_uuid()::text, $1, 1, $2)`,
+     values (gen_random_uuid()::text, $1, 1, $2)
+     on conflict (key) do update
+       set count = excluded.count, last_request = excluded.last_request`,
     [key, at.getTime()],
   );
 }
