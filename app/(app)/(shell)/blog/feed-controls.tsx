@@ -273,7 +273,12 @@ export function SortButton({
         >
           <ArrowUpDown aria-hidden />
         </Button>
-        <DialogContent title="Sort posts" footer={null}>
+        <DialogContent
+          title="Sort posts"
+          // Each choice applies at once, so there's nothing to discard.
+          changed={false}
+          footer={null}
+        >
           <RadioGroup
             label="Sort posts"
             hideLabel

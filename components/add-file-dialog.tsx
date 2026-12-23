@@ -344,7 +344,8 @@ export function AddFileDialog({
     <Dialog open={open} onOpenChange={close}>
       <DialogContent
         title="Add file"
-        changed={uploads.length > 0 || address.trim() !== ""}
+        // Closing over an upload or a link adds nothing, so it doesn't ask.
+        changed={false}
         footer={
           <>
             <DialogClose asChild>

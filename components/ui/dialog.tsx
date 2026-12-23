@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
@@ -50,9 +51,10 @@ export function DialogContent({
   /**
    * Something in it isn't saved, so Escape, the x and the backdrop ask before
    * they close it. Its own Cancel (`DialogClose`) doesn't. Left out, the dialog
-   * sees for itself whether what's typed or picked in it differs from how it
-   * opened. Give it for choices that aren't in a form, and false for a dialog
-   * that applies each choice at once or has nothing to save.
+   * sees for itself whether what's typed or chosen in it differs from how it
+   * opened. Give it for what isn't a field, such as a list of people picked, or
+   * for a form that goes away for an "Are you sure?" and comes back. Give false
+   * for a dialog that applies each choice at once or has nothing to save.
    */
   changed?: boolean;
 }) {
@@ -62,10 +64,13 @@ export function DialogContent({
   const content = useRef<HTMLDivElement>(null);
   /** The control last used, to go back to after "Keep editing". */
   const lastUsed = useRef<HTMLElement>(null);
+  /** The link pressed in it, to follow after "Discard". */
+  const leaving = useRef<HTMLAnchorElement>(null);
 
   function keepEditing() {
     // Shown again first: something hidden can't take focus.
     flushSync(() => setAsking(false));
+    leaving.current = null;
     const back = lastUsed.current?.isConnected ? lastUsed : content;
     back.current?.focus();
   }
@@ -85,6 +90,18 @@ export function DialogContent({
     e.preventDefault();
     setAsking(true);
   }
+
+  /** A link to another page takes the dialog away too. */
+  function onLink(e: MouseEvent<HTMLElement>) {
+    const link = (e.target as Element).closest<HTMLAnchorElement>("a[href]");
+    if (!link || link.target || link === leaving.current) return;
+    if (!e.currentTarget.contains(link)) return;
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    onClosing(e);
+    if (!e.defaultPrevented) return;
+    e.stopPropagation();
+    leaving.current = link;
+  }
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay
@@ -103,6 +120,7 @@ export function DialogContent({
         onCloseAutoFocus={(e) => {
           onCloseAutoFocus(e);
           setAsking(false);
+          leaving.current = null;
         }}
         // Radix hears Escape before the field does, so without this it would
         // close the dialog while the field's list is still open.
@@ -158,6 +176,7 @@ export function DialogContent({
         {/* Hidden, not taken away, while it asks: what was typed is kept. */}
         <div
           className={asking ? "hidden" : "contents"}
+          onClickCapture={onLink}
           onFocusCapture={(e) => {
             if (e.currentTarget.contains(e.target)) lastUsed.current = e.target;
           }}
@@ -186,7 +205,9 @@ export function DialogContent({
               Keep editing
             </Button>
             <DialogPrimitive.Close asChild>
-              <Button variant="danger">Discard</Button>
+              <Button variant="danger" onClick={() => leaving.current?.click()}>
+                Discard
+              </Button>
             </DialogPrimitive.Close>
           </DialogFooter>
         )}
