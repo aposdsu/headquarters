@@ -10,7 +10,7 @@ export type ActionWrites = {
   name: string;
   /** The tables it can write, by their name in the schema. */
   tables: string[];
-  /** Whether it sets `permissionGiversCheck`. */
+  /** Whether it sets `permissionGiversCheck`, to anything but false. */
   checked: boolean;
 };
 
@@ -122,13 +122,19 @@ export function actionWrites(
           );
         const name = property("name");
         const run = property("run");
+        const check = property("permissionGiversCheck");
         found.push({
           name:
             name && ts.isPropertyAssignment(name)
               ? name.initializer.getText().slice(1, -1)
               : file,
           tables: run ? writes(run) : [],
-          checked: property("permissionGiversCheck") !== undefined,
+          checked:
+            check !== undefined &&
+            !(
+              ts.isPropertyAssignment(check) &&
+              check.initializer.kind === ts.SyntaxKind.FalseKeyword
+            ),
         });
       }
       ts.forEachChild(node, look);
