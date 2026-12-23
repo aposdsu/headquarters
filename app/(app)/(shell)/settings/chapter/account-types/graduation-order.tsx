@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { toast } from "sonner";
 import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
@@ -36,11 +36,38 @@ function OpenGraduationOrderSection(props: Props) {
   return <OrderForm key={useKeptPage().loads} {...props} />;
 }
 
+/** Keeps the order through signing in again; built again for another `base`. */
+function KeptOrder({
+  box,
+  order,
+  base,
+  onRestore,
+}: {
+  box: RefObject<HTMLElement | null>;
+  order: string[];
+  base: string[];
+  onRestore: (ids: string[]) => void;
+}) {
+  useKeptRows(box, {
+    label: "Graduation order",
+    rows: rowsOf(order),
+    saved: rowsOf(base),
+    nameOf: () => "",
+    onRestore: (rows) => onRestore(rows.map((r) => r.key)),
+  });
+  return null;
+}
+
 function OrderForm({ types, saved }: Props) {
   const [picked, setOrder] = useState(saved.accountTypeIds);
   // What it was picked from. When the saved order changes, it shows that one,
   // unless something is picked and not saved yet.
   const [from, setFrom] = useState(saved.accountTypeIds);
+  // The saved order that what's picked is kept against if the session ends:
+  // the one it opened with, then this form's own save or one it took on. Not
+  // someone else's under what's picked, or a type they added would look like
+  // one taken off here.
+  const [base, setBase] = useState(saved.accountTypeIds);
   /** What this form last sent, until the page shows what's saved since. */
   const [sent, setSent] = useState<string[] | null>(null);
   /** Someone else saved another order under what's picked. */
@@ -58,10 +85,14 @@ function OrderForm({ types, saved }: Props) {
     setSent(null);
     // Their own save, which the list can be changed again before: what's
     // picked now stays.
-    if (sent && same(sent, saved.accountTypeIds)) setBehind(false);
-    else if (same(picked, from)) setOrder(saved.accountTypeIds);
-    // Not when it only lost a type that was deleted, or is what they saved.
-    else if (!same(listed(from), saved.accountTypeIds)) {
+    if (sent && same(sent, saved.accountTypeIds)) {
+      setBehind(false);
+      setBase(saved.accountTypeIds);
+    } else if (same(picked, from)) {
+      setOrder(saved.accountTypeIds);
+      setBase(saved.accountTypeIds);
+    } else if (!same(listed(from), saved.accountTypeIds)) {
+      // Not when it only lost a type that was deleted, or is what they saved.
       setBehind(!same(order, saved.accountTypeIds));
     }
   }
@@ -72,15 +103,6 @@ function OrderForm({ types, saved }: Props) {
   const rest = types.filter((t) => !order.includes(t.id));
 
   const box = useRef<HTMLElement>(null);
-  useKeptRows(box, {
-    label: "Graduation order",
-    rows: rowsOf(order),
-    saved: rowsOf(saved.accountTypeIds),
-    nameOf: () => "",
-    // An account type kept may be gone.
-    onRestore: (rows) =>
-      setOrder(rows.map((r) => r.key).filter((id) => byId.has(id))),
-  });
 
   function move(from: number, by: 1 | -1) {
     const next = [...order];
@@ -117,6 +139,14 @@ function OrderForm({ types, saved }: Props) {
   return (
     <form onSubmit={save} className="mt-8">
       {leaving.question}
+      <KeptOrder
+        key={base.join()}
+        box={box}
+        order={order}
+        base={base}
+        // An account type kept may be gone.
+        onRestore={(ids) => setOrder(listed(ids))}
+      />
       <h2 className={TYPE.sectionTitle}>Graduation order</h2>
       <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
         The order Graduate members moves people along, like Potential New Member
