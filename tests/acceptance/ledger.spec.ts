@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
+import { ledgerEntries } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
@@ -34,6 +36,11 @@ import {
 // CSV" is a text button on tablet and desktop, a 40px icon button on phones.
 // Every test makes its own category and dates its entries in 2099 (the filter test, in a year of its own), filtering
 // by those dates, so no other test's entries are counted.
+//
+// The ledger shows 50 entries to start. Phones add 50 more with "Show 50 more",
+// kept in the address as ?show=100. Tablet and desktop page the table: "Rows per
+// page" (25, 50 or 100), "1–50 of 120", "Previous" and "Next", kept as ?page=2
+// and ?size=25. Changing a filter drops page and show and keeps size.
 
 needsDatabase();
 
@@ -411,4 +418,343 @@ test("Confirm a tablet's ledger filters share one line with Download CSV at the 
   await expect(download).toBeVisible();
   expect((await category.boundingBox())!.width).toBe(200);
   await shot(page, testInfo, "tablet-ledger-filters-1023");
+});
+
+/** A year no other test or run is likely to use. */
+const ownYear = (t: string) => 3000 + (parseInt(t.slice(0, 5), 16) % 6000);
+
+const pad = (i: number) => String(i).padStart(3, "0");
+
+/**
+ * $1.00 in, `count` times, recorded one second apart and put straight into the
+ * database: "Row 000" is the oldest, so the newest comes first on screen.
+ */
+async function seedRows(
+  keeper: { id: string },
+  t: string,
+  category: string,
+  count: number,
+  dateOf: (i: number) => string,
+) {
+  await getDb()
+    .insert(ledgerEntries)
+    .values(
+      Array.from({ length: count }, (_, i) => ({
+        direction: "in",
+        cents: 100,
+        enteredOn: dateOf(i),
+        category,
+        note: `Row ${pad(i)} ${t}`,
+        recordedByMemberId: keeper.id,
+        recordedAt: new Date(Date.UTC(2020, 0, 1, 0, 0, i)),
+      })),
+    );
+}
+
+const address = (y: number, category: string, more = "") =>
+  `${LEDGER}&from=${y}-01-01&to=${y}-12-31&category=${encodeURIComponent(category)}${more}`;
+
+const entryRows = (page: Page, t: string) =>
+  main(page)
+    .getByRole("row")
+    .filter({ hasText: new RegExp(`Row \\d{3} ${t}`) });
+
+const param = (page: Page, name: string) =>
+  new URL(page.url()).searchParams.get(name);
+
+const said = (page: Page, text: string) =>
+  main(page).getByText(text, { exact: true });
+
+/** The count, the net and the Total row are of everything that matches. */
+async function expectWholeTotals(page: Page) {
+  await expect(main(page).getByText("120 entries")).toBeVisible();
+  await expect(main(page).getByText("Net $120.00")).toBeVisible();
+  await expect(main(page).getByRole("row", { name: /^Total/ })).toContainText(
+    "$120.00",
+  );
+}
+
+test("Confirm a phone's ledger shows 50 entries, then Show 50 more and Show the last add the rest, keeping the totals, the focus and how many are shown", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only phones show more instead of paging.");
+  const t = tag();
+  const y = ownYear(t);
+  const category = `More ${t}`;
+  const keeper = await makeLedgerKeeper(`Keeper${t}`);
+  await seedRows(keeper, t, category, 120, () => `${y}-03-04`);
+  await signIn(context, keeper.email);
+  await page.goto(address(y, category));
+
+  await expect(entryRows(page, t)).toHaveCount(50);
+  await expect(said(page, "50 of 120")).toBeVisible();
+  await expectWholeTotals(page);
+  await expect(page.getByText("Rows per page")).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: /^(Previous|Next)$/ }),
+  ).toHaveCount(0);
+
+  await click(page.getByRole("button", { name: "Show 50 more" }));
+  await expect(entryRows(page, t)).toHaveCount(100);
+  await expect(said(page, "100 of 120")).toBeVisible();
+  await expect(
+    page.getByText("Showing 100 of 120.", { exact: true }),
+  ).toBeAttached();
+  // Newest first, so the 51st entry is "Row 069": focus is on its date.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const el = document.activeElement;
+        return {
+          tag: el?.tagName,
+          text: el?.textContent ?? "",
+          row: el?.closest("tr, [role=row]")?.textContent ?? "",
+        };
+      }),
+    )
+    .toMatchObject({
+      tag: "BUTTON",
+      text: expect.stringMatching(/Mar 4/),
+      row: expect.stringContaining(`Row 069 ${t}`),
+    });
+  await expectWholeTotals(page);
+  expect(param(page, "show")).toBe("100");
+  await shot(page, testInfo, "ledger showing 100");
+
+  await page.reload();
+  await expect(entryRows(page, t)).toHaveCount(100);
+  await page.goto("/");
+  await page.goBack();
+  await expect(entryRows(page, t)).toHaveCount(100);
+
+  await click(page.getByRole("button", { name: "Show the last 20" }));
+  await expect(entryRows(page, t)).toHaveCount(120);
+  await expect(said(page, "That's all 120.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Show / })).toHaveCount(0);
+  await expectWholeTotals(page);
+
+  // A changed filter starts again at 50.
+  await filterBy(page, { from: `${y}-01-02`, to: `${y}-12-31` });
+  await expect(entryRows(page, t)).toHaveCount(50);
+  await expect(said(page, "50 of 120")).toBeVisible();
+  expect(param(page, "show")).toBeNull();
+});
+
+test("Confirm a phone's ledger shows a chip for each filter that differs from the start, each taking its own off, and Clear filters takes all off", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only phones show filter chips.");
+  const t = tag();
+  const y = ownYear(t);
+  const [a, b] = [`Alpha ${t}`, `Beta ${t}`];
+  const keeper = await makeLedgerKeeper(`Keeper${t}`);
+  await seedRows(keeper, t, a, 1, () => `${y}-02-10`);
+  await seedRows(keeper, t, b, 1, () => `${y}-02-11`);
+  await signIn(context, keeper.email);
+  await page.goto(LEDGER);
+  const chips = page.getByRole("button", { name: /^Remove filter: / });
+  const categoryChip = page.getByRole("button", {
+    name: `Remove filter: Category ${a}`,
+  });
+  const datesChip = page.getByRole("button", {
+    name: /^Remove filter: Dates Feb 1(, \d{4})? – Feb 28(, \d{4})?$/,
+  });
+  await expect(filterButtonOf(page)).toBeVisible();
+  await expect(chips).toHaveCount(0);
+
+  const narrow = () =>
+    filterBy(page, { from: `${y}-02-01`, to: `${y}-02-28`, category: a });
+  await narrow();
+  await expect(categoryChip).toContainText(a);
+  await expect(datesChip).toContainText("Feb 28");
+  await expect(chips).toHaveCount(2);
+  await shot(page, testInfo, "ledger filter chips");
+
+  await click(categoryChip);
+  await expect(categoryChip).toHaveCount(0);
+  await expect(datesChip).toBeVisible();
+  await expect(main(page).getByText("2 entries")).toBeVisible();
+  expect(param(page, "category")).toBeNull();
+
+  await narrow();
+  await click(datesChip);
+  await expect(datesChip).toHaveCount(0);
+  await expect(categoryChip).toBeVisible();
+  // This term holds nothing in that category.
+  await expect(entryRows(page, t)).toHaveCount(0);
+  expect(param(page, "from")).toBeNull();
+  expect(param(page, "to")).toBeNull();
+
+  await narrow();
+  await expect(chips).toHaveCount(2);
+  const clear = page
+    .getByRole("link", { name: "Clear filters" })
+    .or(page.getByRole("button", { name: "Clear filters" }));
+  await click(clear.first());
+  await expect(chips).toHaveCount(0);
+  for (const name of ["from", "to", "category"]) {
+    await expect.poll(() => param(page, name)).toBeNull();
+  }
+});
+
+const filterButtonOf = (page: Page) =>
+  main(page).getByRole("button", { name: /^Filter/ });
+
+test("Confirm a tablet's and a desktop's ledger pages through the entries with 25, 50 or 100 rows per page, keeping the size when a filter changes", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones show more instead of paging.");
+  test.setTimeout(120_000);
+  const t = tag();
+  const y = ownYear(t);
+  const category = `Pages ${t}`;
+  const keeper = await makeLedgerKeeper(`Keeper${t}`);
+  // The 60 newest are a day later than the rest.
+  await seedRows(keeper, t, category, 120, (i) =>
+    i < 60 ? `${y}-03-04` : `${y}-03-05`,
+  );
+  await signIn(context, keeper.email);
+
+  const size = main(page).getByRole("combobox", { name: "Rows per page" });
+  const previous = main(page).getByRole("button", {
+    name: "Previous",
+    exact: true,
+  });
+  const next = main(page).getByRole("button", { name: "Next", exact: true });
+  const newest = main(page).getByText(`Row 119 ${t}`);
+  const fiftyFirst = main(page).getByText(`Row 069 ${t}`);
+
+  for (const width of [1280, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(address(y, category));
+    await expect(entryRows(page, t)).toHaveCount(50);
+    await expect(said(page, "1–50 of 120")).toBeVisible();
+    await expect(previous).toBeDisabled();
+    await expect(page.getByRole("button", { name: /^Show / })).toHaveCount(0);
+    expect(
+      (await size.locator("option").allInnerTexts()).map((o) => o.trim()),
+    ).toEqual(["25", "50", "100"]);
+    await expect(size).toHaveValue("50");
+    await expectWholeTotals(page);
+
+    await click(next);
+    await expect(said(page, "51–100 of 120")).toBeVisible();
+    await expect(fiftyFirst).toBeVisible();
+    await expect(newest).toHaveCount(0);
+    expect(param(page, "page")).toBe("2");
+    await expectWholeTotals(page);
+    await page.reload();
+    await expect(said(page, "51–100 of 120")).toBeVisible();
+    await click(previous);
+    await expect(said(page, "1–50 of 120")).toBeVisible();
+  }
+  await shot(page, testInfo, "ledger paged");
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await size.selectOption("25");
+  await expect(said(page, "1–25 of 120")).toBeVisible();
+  await expect(entryRows(page, t)).toHaveCount(25);
+  await click(next);
+  await expect(said(page, "26–50 of 120")).toBeVisible();
+
+  await main(page).getByLabel("From", { exact: true }).fill(`${y}-03-05`);
+  await expect(said(page, "1–25 of 60")).toBeVisible();
+  expect(param(page, "page")).toBeNull();
+  expect(param(page, "size")).toBe("25");
+});
+
+test("Confirm a desktop's and a tablet's ledger offers Clear filters only while a filter differs from the start, beside Category or on its own line, with no chips", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones show chips instead.");
+  const t = tag();
+  const y = ownYear(t);
+  const category = `Clear ${t}`;
+  const keeper = await makeLedgerKeeper(`Keeper${t}`);
+  await seedRows(keeper, t, category, 1, () => `${y}-02-10`);
+  await signIn(context, keeper.email);
+  const clear = main(page).getByRole("link", { name: "Clear filters" });
+  const field = main(page).getByRole("combobox", { name: "Category" });
+
+  for (const width of [1280, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(LEDGER);
+    await expect(field).toBeVisible();
+    await expect(clear).toHaveCount(0);
+
+    await choose(page, "Category", category);
+    await expect(clear).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^Remove filter/ }),
+    ).toHaveCount(0);
+    const at = (await field.boundingBox())!;
+    const link = (await clear.boundingBox())!;
+    if (width === 1280) {
+      expect(link.x, "after Category").toBeGreaterThanOrEqual(at.x + at.width);
+      expect(
+        Math.abs(link.y + link.height / 2 - (at.y + at.height / 2)),
+        "on Category's line",
+      ).toBeLessThanOrEqual(8);
+    } else {
+      expect(link.y, "on its own line").toBeGreaterThanOrEqual(
+        at.y + at.height,
+      );
+    }
+    await shot(page, testInfo, `ledger clear filters ${width}`);
+    await click(clear);
+    await expect(clear).toHaveCount(0);
+    expect(param(page, "category")).toBeNull();
+  }
+});
+
+test("Confirm a ledger of 50 entries or fewer has nothing under it for more or for pages", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const y = ownYear(t);
+  const category = `Few ${t}`;
+  const keeper = await makeLedgerKeeper(`Keeper${t}`);
+  await seedRows(keeper, t, category, 50, () => `${y}-03-04`);
+  await signIn(context, keeper.email);
+  await page.goto(address(y, category));
+
+  await expect(entryRows(page, t)).toHaveCount(50);
+  await expect(
+    main(page)
+      .getByText(/That's all|of 50\b|Rows per page/)
+      .filter({ visible: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /^(Show .*|Previous|Next)$/ }),
+  ).toHaveCount(0);
+});
+
+test("Confirm a ledger address with page numbers that make no sense shows the first 50", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const y = ownYear(t);
+  const category = `Junk ${t}`;
+  const keeper = await makeLedgerKeeper(`Keeper${t}`);
+  await seedRows(keeper, t, category, 60, () => `${y}-03-04`);
+  await signIn(context, keeper.email);
+
+  for (const junk of [
+    "&page=abc&size=7&show=xyz",
+    "&page=-1&size=All&show=-50",
+  ]) {
+    await page.goto(address(y, category, junk));
+    await expect(entryRows(page, t), junk).toHaveCount(50);
+    await expect(
+      said(page, isPhone(page) ? "50 of 60" : "1–50 of 60"),
+      junk,
+    ).toBeVisible();
+    await expect(main(page).getByText(`Row 059 ${t}`)).toBeVisible();
+  }
 });
