@@ -172,13 +172,30 @@ export type OwnTask = {
   closesOn: string;
   doneAt: Date | null;
   state: TaskState;
+  /** Where a form's answers stand once sent, and since when; null once approved. */
+  answers: { state: "submitted" | "sent-back"; at: Date } | null;
   /** Set on a task HQ adds for an event, which has no task of its own. */
   event?: Pick<EventTask, "what" | "href" | "doneBy" | "thenApproved">;
 };
 
+/** Where answers waiting for a decision, or sent back, stand and since when. */
+function answersOf(r: {
+  answers: string | null;
+  submittedAt: Date | null;
+  decidedAt: Date | null;
+}): OwnTask["answers"] {
+  if (r.answers === "submitted") {
+    return { state: "submitted", at: r.submittedAt! };
+  }
+  if (r.answers === "sent-back") {
+    return { state: "sent-back", at: r.decidedAt ?? r.submittedAt! };
+  }
+  return null;
+}
+
 /**
  * A member's tasks in a term, in the Tasks section's three tabs. To do puts
- * overdue first, then soonest due; Done and Closed are newest first. A task
+ * overdue first, then soonest due, and forms waiting for approval last; Done and Closed are newest first. A task
  * the member did stays in Done after it closes. Transitions' tasks are left
  * out unless `transitions` is set.
  */
@@ -199,6 +216,9 @@ export async function listOwnTasks(
       dueOn: tasks.dueOn,
       endsOn: terms.endsOn,
       doneAt: taskCompletions.doneAt,
+      answers: taskSubmissions.state,
+      submittedAt: taskSubmissions.submittedAt,
+      decidedAt: taskSubmissions.decidedAt,
     })
     .from(tasks)
     .innerJoin(terms, eq(terms.id, tasks.termId))
@@ -210,6 +230,15 @@ export async function listOwnTasks(
         eq(taskCompletions.memberId, memberId),
       ),
     )
+    // A task changed back from a form keeps its answers, which say nothing now.
+    .leftJoin(
+      taskSubmissions,
+      and(
+        eq(tasks.how, "form"),
+        eq(taskSubmissions.taskId, tasks.id),
+        eq(taskSubmissions.memberId, memberId),
+      ),
+    )
     .where(
       and(
         eq(tasks.termId, where.termId),
@@ -219,6 +248,14 @@ export async function listOwnTasks(
     );
   const own: OwnTask[] = rows.map((r) => {
     const closes = closesOn(r.dueOn, r.endsOn);
+    const state = taskState(
+      { dueOn: r.dueOn, closesOn: closes },
+      r.doneAt,
+      today,
+    );
+    const answers = answersOf(r);
+    // Once it's sent it isn't late, however long approving it takes.
+    const waits = answers?.state === "submitted";
     return {
       id: r.id,
       title: r.title,
@@ -226,7 +263,9 @@ export async function listOwnTasks(
       dueOn: r.dueOn,
       closesOn: closes,
       doneAt: r.doneAt,
-      state: taskState({ dueOn: r.dueOn, closesOn: closes }, r.doneAt, today),
+      state:
+        waits && (state === "due-soon" || state === "overdue") ? "open" : state,
+      answers,
     };
   });
   for (const t of await listEventTasks(db, memberId, where.termId)) {
@@ -239,6 +278,7 @@ export async function listOwnTasks(
       closesOn: t.day,
       doneAt: t.doneAt,
       state: t.doneAt ? "done" : "open",
+      answers: null,
       event: {
         what: t.what,
         href: t.href,
@@ -249,13 +289,15 @@ export async function listOwnTasks(
   }
   const byDue = (a: OwnTask, b: OwnTask) =>
     a.dueOn.localeCompare(b.dueOn) || a.title.localeCompare(b.title);
-  const overdueFirst = (a: OwnTask, b: OwnTask) =>
+  const waiting = (t: OwnTask) => Number(t.answers?.state === "submitted");
+  const inTurn = (a: OwnTask, b: OwnTask) =>
+    waiting(a) - waiting(b) ||
     Number(b.state === "overdue") - Number(a.state === "overdue") ||
     byDue(a, b);
   return {
     todo: own
       .filter((t) => t.state !== "done" && t.state !== "closed")
-      .sort(overdueFirst),
+      .sort(inTurn),
     done: own
       .filter((t) => t.state === "done")
       .sort((a, b) => b.doneAt!.getTime() - a.doneAt!.getTime()),
