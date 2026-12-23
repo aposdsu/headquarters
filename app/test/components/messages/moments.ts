@@ -4,6 +4,7 @@ import type {
   MessagesEvent,
 } from "@/lib/messages/contract";
 import type { ChatView } from "@/lib/messages/shapes";
+import { now } from "@/server/clock";
 import type { StandIn } from "@/app/(app)/(shell)/messages/stand-in-service";
 
 // A stand-in connection that can be slow, refuse, or lose its way on purpose,
@@ -29,7 +30,7 @@ export type Staged = Connection & {
 };
 
 /** When the service's day starts again: midnight UTC. */
-const nextDay = () => new Date().setUTCHours(24, 0, 0, 0);
+const nextDay = () => now().setUTCHours(24, 0, 0, 0);
 
 export function stage(
   standIn: StandIn,

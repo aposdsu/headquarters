@@ -18,6 +18,7 @@ import { buttonClass } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
+import { now as clockNow } from "@/server/clock";
 import { ChatPhoto } from "./chat-photo";
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { Message } from "./message";
@@ -373,7 +374,7 @@ function Talk({
     // The day of what's in sight floats at the top for a moment.
     const id = place.current.row?.dataset.at;
     if (left > FAR && id) {
-      setDay(dayName(Number(id), Date.now(), timeZone));
+      setDay(dayName(Number(id), clockNow().getTime(), timeZone));
       clearTimeout(hideDay.current);
       hideDay.current = setTimeout(() => setDay(null), 1200);
     }
