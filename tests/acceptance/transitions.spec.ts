@@ -28,7 +28,7 @@ needsDatabase();
 const STEPS = [
   "Change the backup phone number",
   "Change the backup email",
-  "Turn on two-step verification on your phone",
+  "Turn on 2-Step Verification on your phone",
   "Change the password",
 ];
 
@@ -443,4 +443,59 @@ test("Confirm a hand-over finishes by itself when the last person leaving goes a
   await expect(page.getByText(/Hand-over done\./)).toBeVisible();
   await shot(page, testInfo, "hand-over-finished-by-itself");
   expect(await hasRosterPermission(page)).toBe(true);
+});
+
+test("Confirm when the one leaving is removed before the incoming holder ticks, the incoming holder still has all four account steps, and the page speaks of anyone who no longer holds the position", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const keeper = await makeMember({ lastName: `Keep${t}`, signIn: true });
+  const out = await makeMember({ lastName: `Out${t}`, signIn: true });
+  const inc = await makeMember({ lastName: `In${t}`, signIn: true });
+  const position = await makePosition({
+    outgoing: [keeper, out],
+    account: true,
+  });
+  await signIn(context, SEEDED.admin);
+  await addNextTermHolder(page, position.url, keeper);
+  await addNextTermHolder(page, position.url, inc);
+  const url = await taskUrl(position.id);
+
+  await page.goto(position.url);
+  await click(page.getByRole("button", { name: `Remove ${memberName(out)}` }));
+  const confirm = page
+    .getByRole("dialog")
+    .or(page.getByRole("alertdialog"))
+    .first();
+  await click(confirm.getByRole("button", { name: "Remove", exact: true }));
+  await expect(confirm).toBeHidden();
+
+  await page.goto(url);
+  await click(page.getByRole("button", { name: "Complete it for them" }));
+  await expect(confirm).toContainText(
+    `The account steps aren't all done, so someone who no longer holds ${position.name} may still be able to sign in to ${position.account}.`,
+  );
+  await click(confirm.getByRole("button", { name: "Cancel" }));
+
+  await signInAs(context, inc.email);
+  await page.goto(url);
+  await expect(
+    page.getByText("First, take over the position account"),
+  ).toBeVisible();
+  for (const step of STEPS) {
+    await expect(page.getByRole("checkbox", { name: step })).toBeVisible();
+  }
+  await expect(
+    main(page).getByText(
+      `Then anyone who no longer holds ${position.name} can't sign in. Give the new one to ${memberName(keeper)}, in person.`,
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Tick off my part" }),
+  ).toBeDisabled();
+  await expect(
+    main(page).getByText("Finish the account steps first."),
+  ).toBeVisible();
+  await shot(page, testInfo, "hand-over-leaver-removed");
 });
