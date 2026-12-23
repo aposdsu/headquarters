@@ -9,6 +9,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { events, members } from "../db/schema.ts";
 import {
+  canSeeEvent,
   countsTowardProgress,
   getEvent,
   isFull,
@@ -165,6 +166,8 @@ export function weeklyEventsHandlers({
       }
       const waitlistOn = await isOn(db, "waiting-list", access);
       const lines = coming.flatMap((e) => {
+        // Its page wouldn't open for them, whatever place they have.
+        if (!canSeeEvent(access, e)) return [];
         const waitlist = (waitlistOn && waitlists.get(e.id)) || [];
         const waiting = waitingOn(
           { ...e, cancelled: false },
