@@ -27,8 +27,9 @@
 //     sweepTaskUploads(db) -> { deleted }: every upload left on a closed task or a
 //         task that's gone, object and all, one audit entry each from HQ. It runs
 //         in the daily work.
-//   getDownloadLink opens a task upload for its uploader and anyone with
-//   "approve-form-answers"; submissions read back with
+//   getTaskFileLink(db, actor, taskId, fileId) opens a file sent with that
+//   task's form for its uploader and anyone with "approve-form-answers", and
+//   answers not-found for any other; submissions read back with
 //   files: { [fileId]: { contentType, size, deletedAt, deleteReason } }.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { randomUUID } from "node:crypto";
@@ -351,8 +352,8 @@ async function world() {
     }
     return result;
   };
-  const link = (m: Id | null, fileId: string) =>
-    files.getDownloadLink(db, m && who(m), { fileId });
+  const link = (m: Id | null, task: { taskId: string }, fileId: string) =>
+    files.getTaskFileLink(db, m && who(m), task.taskId, fileId);
   const sweep = async () => {
     const { sweepTaskUploads } = await load("@root/server/task-uploads.ts");
     return (await sweepTaskUploads(db)) as { deleted: number };
@@ -594,20 +595,22 @@ describe("Uploading to a file question", () => {
 
 describe("Keeping uploaded files private", () => {
   it("Confirm only the member who uploaded a file and the people who approve answers can open it, and everyone else gets not-found", async () => {
-    const { w, file } = await sent();
+    const { w, task, file } = await sent();
     const admin = await w.person("Ada", "Admin");
     await w.insert(w.s.admins, { memberId: admin.id });
     const stand = await w.grantedOnly("Diego", "F", "approve-form-answers");
     for (const reader of [w.ana, w.approver, stand, admin]) {
-      const r = await w.link(reader, file);
+      const r = await w.link(reader, task, file);
       expect(r.ok, messages(r)).toBe(true);
       expect((await w.fake.storage.fetch(r.data.url)).status).toBe(200);
     }
     const downloader = await w.grantedOnly("Dee", "D", "download-csvs");
     for (const reader of [w.ben, w.outsider, w.maker, downloader]) {
-      expect((await w.link(reader, file)).error).toBe("not-found");
+      expect((await w.link(reader, task, file)).error).toBe("not-found");
     }
-    expect((await w.link(null, file)).error).toBe("not-signed-in");
+    expect((await w.link(null, task, file)).error).toBe("not-signed-in");
+    const other = await w.formTask({ title: "Waiver" });
+    expect((await w.link(w.approver, other, file)).error).toBe("not-found");
   });
 
   it("Confirm a file answer naming someone else's upload, an unfinished one, another task's, another kind of file or one already deleted is refused on the question and changes nothing", async () => {
@@ -739,8 +742,8 @@ describe("Deleting files after approval", () => {
       false,
       false,
     ]);
-    expect((await w.link(w.approver, mine)).error).toBe("not-found");
-    expect((await w.link(w.ana, mine)).error).toBe("not-found");
+    expect((await w.link(w.approver, task, mine)).error).toBe("not-found");
+    expect((await w.link(w.ana, task, mine)).error).toBe("not-found");
   });
 
   it("Confirm approving deletes nothing when the task's files are deleted as it closes, and saving the form again keeps that setting", async () => {
@@ -750,7 +753,7 @@ describe("Deleting files after approval", () => {
     expect((await w.resave(task)).ok).toBe(true);
     expect((await w.approve(w.ana, task)).filesDeleted).toBe(0);
     expect(await w.deleted(file)).toEqual([false]);
-    expect((await w.link(w.approver, file)).ok).toBe(true);
+    expect((await w.link(w.approver, task, file)).ok).toBe(true);
   });
 
   it("Confirm the setting can be changed back to deleting after approval, and only the two settings are taken", async () => {
@@ -817,7 +820,7 @@ describe("Deleting files after approval", () => {
     expect(r.ok, messages(r)).toBe(true);
     expect(await w.deleted(file)).toEqual([true]);
     expect((await w.record(file)).deletedAt).toEqual(before.deletedAt);
-    expect((await w.link(w.approver, file)).error).toBe("not-found");
+    expect((await w.link(w.approver, task, file)).error).toBe("not-found");
   });
 
   it("Confirm reopening an approval leaves the deleted files deleted, and the member can send again with the file's name still on their answer", async () => {
@@ -826,7 +829,7 @@ describe("Deleting files after approval", () => {
     await w.runQueue();
     await w.reopen(w.ana, task);
     expect(await w.deleted(file)).toEqual([true]);
-    expect((await w.link(w.approver, file)).error).toBe("not-found");
+    expect((await w.link(w.approver, task, file)).error).toBe("not-found");
 
     await w.send(w.ana, task, { Transcript: w.answer(file) });
     const row = await w.submission(w.ana, task);

@@ -30,10 +30,11 @@
 //       -> data { fileId, url }  url: presigned PUT on the bucket, for exactly
 //          this size and content type, valid for a short time
 //   confirmUpload(db, actor, { fileId }) -> data { fileId }
-//   getDownloadLink(db, actor, { fileId }) -> data { url }  one-hour GET link
 // server/actions/event-files.ts:
 //   discardEventUpload(db, actor, { fileId }) -> data { fileId }  deletes the
 //       actor's own event-file upload that isn't on an event ("events" switch)
+// server/storage/client.ts
+//   signDownload(bucket, key) -> a GET link that works for one hour
 // server/storage/sweep.ts
 //   sweepUnconfirmedUploads(db): Promise<{ deleted: number }>
 //       the daily sweep: uploads never confirmed after a day are deleted
@@ -321,24 +322,24 @@ describe("One-hour download link", () => {
     const me = await w.admin();
     const actor = { memberId: me.id };
     const { fileId, key } = await w.uploadAndConfirm(actor);
+    const { bucket } = (await w.files()).find((f) => f.id === fileId)!;
+    const { signDownload } = await load("@root/server/storage/client.ts");
 
-    const link = await w.actions.getDownloadLink(w.db, actor, { fileId });
-    expect(link.ok).toBe(true);
-
-    const first = await w.fake.storage.fetch(link.data.url);
+    const url = await signDownload(bucket, key);
+    const first = await w.fake.storage.fetch(url);
     expect(first.status).toBe(200);
     expect((await first.arrayBuffer()).byteLength).toBe(1000);
 
     // 59 minutes later it still works; 61 minutes later it doesn't.
     w.clock.pinClock(new Date(PINNED.getTime() + 59 * 60_000));
-    expect((await w.fake.storage.fetch(link.data.url)).status).toBe(200);
+    expect((await w.fake.storage.fetch(url)).status).toBe(200);
     w.clock.pinClock(new Date(PINNED.getTime() + 61 * 60_000));
-    expect((await w.fake.storage.fetch(link.data.url)).status).toBe(403);
+    expect((await w.fake.storage.fetch(url)).status).toBe(403);
 
     // The object itself is still there; a new link opens it again.
     expect(w.fake.has(key)).toBe(true);
-    const again = await w.actions.getDownloadLink(w.db, actor, { fileId });
-    expect((await w.fake.storage.fetch(again.data.url)).status).toBe(200);
+    const again = await signDownload(bucket, key);
+    expect((await w.fake.storage.fetch(again)).status).toBe(200);
   });
 });
 
@@ -350,10 +351,6 @@ describe("Signed in only", () => {
     const before = (await w.files()).length;
 
     expect(await w.request(null)).toEqual({
-      ok: false,
-      error: "not-signed-in",
-    });
-    expect(await w.actions.getDownloadLink(w.db, null, { fileId })).toEqual({
       ok: false,
       error: "not-signed-in",
     });
@@ -522,11 +519,7 @@ describe("Deleting goes through the record", () => {
     });
     expect(String(entries[0].summary).length).toBeGreaterThan(0);
 
-    // A deleted file has no download link, and deleting it again is refused
-    // without touching R2 again.
-    expect(
-      await w.actions.getDownloadLink(w.db, actor, { fileId: gone.fileId }),
-    ).toEqual({ ok: false, error: "not-found" });
+    // Deleting it again is refused without touching R2 again.
     expect(
       await discardEventUpload(w.db, actor, { fileId: gone.fileId }),
     ).toEqual({ ok: false, error: "not-found" });
