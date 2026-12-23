@@ -392,7 +392,7 @@ export async function moveTermStarts(tx: Database): Promise<void> {
           .from(scheduledJob)
           .where(
             and(
-              sql`${scheduledJob.key} like ${`${KIND}:`} || ${terms.id} || ':%'`,
+              sql`${scheduledJob.key} like ${`${KIND}:`}::text || ${terms.id}::text || ':%'`,
               isNull(scheduledJob.queuedAt),
             ),
           ),
