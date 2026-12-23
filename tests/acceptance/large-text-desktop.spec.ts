@@ -370,3 +370,48 @@ for (const [size, text] of [
     await shot(page, testInfo, `back-into-${size}-description`);
   });
 }
+
+/** The height of the box drawn around a field: its own, or its wrapper's. */
+const boxHeight = (field: Locator) =>
+  field.evaluate((el) => {
+    let box: Element = el;
+    while (!parseFloat(getComputedStyle(box).borderTopWidth))
+      box = box.parentElement!;
+    return box.getBoundingClientRect().height;
+  });
+
+for (const [device, width, normal] of [
+  ["tablet", 768, 40],
+  ["desktop", 1280, 32],
+] as const) {
+  test(`Confirm a ${device}'s dropdown with a short choice is as tall as a text field beside it, at normal size and at 200%`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    skipOnPhone(page);
+    await signIn(context, SEEDED.admin);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/admin/audit");
+    // A drawn select keeps a hidden <select> in the page, so only visible ones.
+    const dropdown = main(page)
+      .getByRole("combobox", { name: "Kind of change" })
+      .filter({ visible: true });
+    const field = main(page)
+      .getByRole("combobox", { name: "Person" })
+      .filter({ visible: true });
+    await dropdown.selectOption({ label: "Credit" });
+    await expect(field).toBeVisible();
+    await expect.poll(() => boxHeight(dropdown)).toBe(normal);
+    await expect.poll(() => boxHeight(field)).toBe(normal);
+
+    await enlarge(page, "page");
+    await expect
+      .poll(
+        async () =>
+          Math.abs((await boxHeight(dropdown)) - (await boxHeight(field))),
+        { message: "the dropdown and the text field are the same height" },
+      )
+      .toBeLessThanOrEqual(1);
+    await shot(page, testInfo, `large-dropdown-height-${device}`);
+  });
+}
