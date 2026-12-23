@@ -142,6 +142,7 @@ export function AssignForm({
     e.preventDefault();
     if (saving) return;
     if (!changed.length) {
+      setClash(null);
       toast.success("Saved.");
       return;
     }
