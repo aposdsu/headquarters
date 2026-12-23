@@ -1,8 +1,6 @@
 // The words the Messages screens put together: a chat's name, a gray line, a
 // time, and which parts of a message are addresses.
 
-import { TZDate } from "@date-fns/tz";
-import { differenceInCalendarDays, format } from "date-fns";
 import type {
   ChatItem,
   ChatView,
@@ -51,37 +49,85 @@ export const people = (count: number) =>
 
 // ---- Times, in the chapter's time zone ----
 
-const daysAgo = (at: TZDate, now: TZDate) => differenceInCalendarDays(now, at);
+const formats = new Map<string, Intl.DateTimeFormat>();
+function format(
+  at: number,
+  timeZone: string,
+  options: Intl.DateTimeFormatOptions,
+): string {
+  const key = timeZone + JSON.stringify(options);
+  const known = formats.get(key);
+  const made =
+    known ?? new Intl.DateTimeFormat("en-US", { ...options, timeZone });
+  if (!known) formats.set(key, made);
+  // Some browsers put a narrow space before "PM".
+  return made.format(at).replaceAll("\u202f", " ");
+}
+
+const DAY_MS = 24 * 60 * 60_000;
+/** The calendar day there, as a number that goes up by one each day. */
+function dayNumber(at: number, timeZone: string): number {
+  const numbers = {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  } as const;
+  const [month, day, year] = format(at, timeZone, numbers)
+    .split("/")
+    .map(Number) as [number, number, number];
+  return Date.UTC(year, month - 1, day) / DAY_MS;
+}
+const daysAgo = (at: number, now: number, timeZone: string) =>
+  dayNumber(now, timeZone) - dayNumber(at, timeZone);
 
 export const clockTime = (at: number, timeZone: string) =>
-  format(new TZDate(at, timeZone), "h:mm a");
+  format(at, timeZone, { hour: "numeric", minute: "2-digit" });
+
+/** "Mar 10". */
+export const shortDate = (at: number, timeZone: string) =>
+  format(at, timeZone, { month: "short", day: "numeric" });
 
 /** In the list: "2:14 PM", "Yesterday", "Sat", "Mar 10". */
 export function listTime(at: number, now: number, timeZone: string): string {
-  const then = new TZDate(at, timeZone);
-  const days = daysAgo(then, new TZDate(now, timeZone));
-  if (days <= 0) return format(then, "h:mm a");
+  const days = daysAgo(at, now, timeZone);
+  if (days <= 0) return clockTime(at, timeZone);
   if (days === 1) return "Yesterday";
-  return format(then, days < 7 ? "EEE" : "MMM d");
+  return days < 7
+    ? format(at, timeZone, { weekday: "short" })
+    : shortDate(at, timeZone);
 }
 
 /** In a chat: "Today", "Yesterday", "Fri, Mar 12". */
 export function dayName(at: number, now: number, timeZone: string): string {
-  const then = new TZDate(at, timeZone);
-  const today = new TZDate(now, timeZone);
-  const days = daysAgo(then, today);
+  const days = daysAgo(at, now, timeZone);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
-  return format(
-    then,
-    then.getFullYear() === today.getFullYear()
-      ? "EEE, MMM d"
-      : "EEE, MMM d, yyyy",
-  );
+  const year = { year: "numeric" } as const;
+  const sameYear = format(at, timeZone, year) === format(now, timeZone, year);
+  return format(at, timeZone, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    ...(!sameYear && year),
+  });
 }
 
 export const sameDay = (a: number, b: number, timeZone: string) =>
-  daysAgo(new TZDate(a, timeZone), new TZDate(b, timeZone)) === 0;
+  dayNumber(a, timeZone) === dayNumber(b, timeZone);
+
+/** When the day this moment is in began there. */
+export function dayStart(at: number, timeZone: string): number {
+  const [hours, minutes, seconds] = format(at, timeZone, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  })
+    .split(":")
+    .map(Number) as [number, number, number];
+  const since = ((hours * 60 + minutes) * 60 + seconds) * 1000;
+  return Math.floor(at / 1000) * 1000 - since;
+}
 
 // ---- What happened ----
 

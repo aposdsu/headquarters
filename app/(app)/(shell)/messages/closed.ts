@@ -1,9 +1,7 @@
-import { format } from "date-fns";
-import { TZDate } from "@date-fns/tz";
 import type { ConnectionState, Refusal } from "@/lib/messages/contract";
 import { may } from "@/lib/messages/may";
 import { LIMITS, type ChatView } from "@/lib/messages/shapes";
-import { clockTime, firstName } from "./words";
+import { clockTime, firstName, shortDate } from "./words";
 
 // When someone can't write in a chat, and why a message wasn't taken.
 
@@ -17,7 +15,7 @@ export function closedSays(
     return `Messages are paused until ${clockTime(connection.until, timeZone)}. HQ reached today's limit for messages. What you typed is kept.`;
   const { you, readOnly, settings } = chat;
   if (readOnly) {
-    const until = format(new TZDate(readOnly.until, timeZone), "MMM d");
+    const until = shortDate(readOnly.until, timeZone);
     return readOnly.why === "deleted"
       ? `This chat was deleted. You can read it until ${until}.`
       : `This chat's group was deleted. You can read it until ${until}.`;

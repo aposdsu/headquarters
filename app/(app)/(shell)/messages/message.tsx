@@ -87,7 +87,7 @@ export function Message({
             "flex max-w-[min(78%,27.5rem)] min-w-0 flex-col",
             mine ? "items-end" : "items-start",
             rises &&
-              "animate-in duration-[240ms] ease-[cubic-bezier(0.16,1,0.3,1)] fade-in-30 slide-in-from-bottom-7 motion-reduce:animate-none",
+              "transition-none fade-in-30 slide-in-from-bottom-7 motion-safe:animate-in motion-safe:duration-[240ms] motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)]",
           )}
         >
           {group && !mine && first ? (

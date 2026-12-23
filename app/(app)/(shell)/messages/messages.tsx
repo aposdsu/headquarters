@@ -209,7 +209,7 @@ function Panes() {
     <div
       className={cn(
         // Edge to edge, past the shell's own padding.
-        "-mx-4 md:-mx-6 md:-mb-6 md:grid md:h-[calc(100dvh-var(--app-bar))] md:grid-cols-[min(17.5rem,37vw)_minmax(0,1fr)] md:overflow-hidden lg:-mx-4 lg:-mb-4 lg:grid-cols-[min(20rem,28vw)_minmax(0,1fr)]",
+        "-mx-4 md:-mx-6 md:-mb-6 md:grid md:h-[calc(100dvh-var(--app-bar))] md:grid-cols-[min(17.5rem,37vw)_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden lg:-mx-4 lg:-mb-4 lg:grid-cols-[min(20rem,28vw)_minmax(0,1fr)]",
         about && "min-[83.1875rem]:grid-cols-[20rem_minmax(0,1fr)_20rem]",
       )}
     >

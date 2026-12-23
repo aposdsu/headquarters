@@ -337,10 +337,10 @@ function ChatRow({ chat }: { chat: ChatView }) {
               )}
             >
               {chatName(chat)}
-            </span>
+            </span>{" "}
             <RowIcon icon={Pin} says="Pinned" on={you.pinnedAt !== null} />
             <RowIcon icon={BellOff} says="Muted" on={you.mutedUntil !== null} />
-            <RowIcon icon={Archive} says="Archived" on={you.archived} />
+            <RowIcon icon={Archive} says="Archived" on={you.archived} />{" "}
             {chat.last && (
               <span
                 className={cn(
@@ -351,7 +351,7 @@ function ChatRow({ chat }: { chat: ChatView }) {
                 {listTime(chat.movedAt, now, timeZone)}
               </span>
             )}
-          </span>
+          </span>{" "}
           <span className="flex min-w-0 items-center gap-1.5">
             <span
               className={cn(
@@ -381,7 +381,7 @@ function ChatRow({ chat }: { chat: ChatView }) {
               ) : (
                 lastSays(chat, me, (id) => nameOf(id, chat.chatId), says)
               )}
-            </span>
+            </span>{" "}
             <Unread chat={chat} />
           </span>
         </span>
@@ -425,7 +425,7 @@ function RowIcon({
   return (
     <Fragment>
       <Icon aria-hidden className="size-3.5 shrink-0 text-fg-muted" />
-      <span className="sr-only">{says}</span>
+      <span className="sr-only">{says}</span>{" "}
     </Fragment>
   );
 }
