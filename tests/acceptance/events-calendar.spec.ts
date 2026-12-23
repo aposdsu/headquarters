@@ -61,7 +61,7 @@ import {
   signedInPage,
   MONTH,
 } from "./events-calendar-helpers";
-import { clickMenu } from "./held-navigation-helpers";
+import { clickMenu, holdPage } from "./held-navigation-helpers";
 import {
   makeAudience,
   makePoster,
@@ -3364,6 +3364,143 @@ test.describe("Swiping on a phone", () => {
         await expect(cell(13, 2).getByText(/^\+\d+$/)).toHaveCount(0);
         await shot(page, testInfo, `month-cells-${size.height}`);
       }
+    } finally {
+      await closeContext(context);
+    }
+  });
+
+  /**
+   * The loading shapes inside a day: filled boxes with no words, thicker than
+   * the grid's lines.
+   */
+  const loadingShapes = (day: Locator) =>
+    day.evaluate(
+      (el) =>
+        [...el.querySelectorAll("*")].filter((part) => {
+          const box = part.getBoundingClientRect();
+          return (
+            !part.textContent?.trim() &&
+            box.width >= 10 &&
+            box.height >= 4 &&
+            part.checkVisibility({ visibilityProperty: true }) &&
+            getComputedStyle(part).backgroundColor !== "rgba(0, 0, 0, 0)"
+          );
+        }).length,
+    );
+
+  /** What's marked as loading in the view on the screen, not one off it. */
+  const busy = (page: Page) =>
+    main(page).locator(
+      'xpath=.//*[@aria-busy="true"][not(ancestor-or-self::*[@inert])]',
+    );
+
+  test("Confirm a month swiped to before it has loaded shows as loading, never as empty, until its events arrive", async ({
+    browser,
+  }, testInfo) => {
+    const calendar = await makeCalendar();
+    const first = nextMonth();
+    const second = new Date(`${first}-15T12:00:00Z`);
+    second.setUTCMonth(second.getUTCMonth() + 1);
+    const month = second.toISOString().slice(0, 7);
+    const event = await makeCalendarEvent({
+      calendar,
+      starts: `${month}-12T10:00`,
+      ends: `${month}-12T11:00`,
+    });
+    const { context, page } = await asNewMember(browser, "Waiting");
+    try {
+      await openToTouch(page, "month", isoOf(1));
+      const load = await holdPage(page, "/events");
+      const touch = await finger(page);
+      await touch.flick({ x: 195, y: 650 }, 0, -200);
+      await expect(period(page)).toHaveText(monthTitle(first));
+      await touch.flick({ x: 195, y: 650 }, 0, -200);
+      await expect(period(page)).toHaveText(monthTitle(month));
+      await expect.poll(load.asked).toBeGreaterThan(0);
+
+      for (const day of ["01", "12", "28"]) {
+        const label = dayLabel(month, Number(day));
+        // No count of events at all, so never "0 events".
+        const cell = main(page).getByRole("button", {
+          name: `${label}, open in Day view`,
+          exact: true,
+        });
+        await expect(cell).toBeVisible();
+        const loading = cell.locator(
+          'xpath=ancestor-or-self::*[@aria-busy="true"][1]',
+        );
+        await expect(loading, `${label}: busy`).toHaveCount(1);
+        expect(await loadingShapes(loading), `${label}: one bar`).toBe(1);
+      }
+      await expect(
+        main(page).getByRole("button", { name: /, 0 events,/ }),
+      ).toHaveCount(0);
+      await shot(page, testInfo, "month-loading");
+
+      load.release();
+      await expect(
+        main(page).getByRole("button", {
+          name: `${dayLabel(month, 12)}, 1 event, open in Day view`,
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect
+        .poll(
+          async () => (await seen(main(page).getByText(event.title))).length,
+        )
+        .toBeGreaterThan(0);
+      await expect(busy(page)).toHaveCount(0);
+    } finally {
+      await closeContext(context);
+    }
+  });
+
+  test("Confirm a week swiped to on the strip before it has loaded shows its day as loading, never as empty, until its events arrive", async ({
+    browser,
+  }, testInfo) => {
+    const calendar = await makeCalendar();
+    const day = thursday();
+    const event = await makeCalendarEvent({
+      calendar,
+      starts: `${isoOf(day + 14)}T10:00`,
+      ends: `${isoOf(day + 14)}T11:00`,
+    });
+    const { context, page } = await asNewMember(browser, "Holding");
+    try {
+      await openToTouch(page, "day", isoOf(day));
+      const load = await holdPage(page, "/events");
+      const touch = await finger(page);
+      const box = (await stripDay(page, day).boundingBox())!;
+      const from = { x: 300, y: box.y + box.height / 2 };
+      await touch.flick(from, -170, 0);
+      await expect(period(page)).toHaveText(labelOf(day + 7));
+      await expect.poll(() => shownWeek(page)).toEqual(weekFrom(day + 3));
+      await touch.flick(from, -170, 0);
+      await expect(period(page)).toHaveText(labelOf(day + 14));
+      await expect.poll(() => shownWeek(page)).toEqual(weekFrom(day + 10));
+      await expect.poll(load.asked).toBeGreaterThan(0);
+
+      for (const name of await stripDays(page)) {
+        expect(name, "the strip while loading").not.toContain("no events");
+      }
+      await expect(busy(page)).toHaveCount(1);
+      expect(await loadingShapes(busy(page)), "two blocks").toBe(2);
+      await shot(page, testInfo, "day-loading");
+
+      load.release();
+      await expect
+        .poll(
+          async () => (await seen(main(page).getByText(event.title))).length,
+        )
+        .toBeGreaterThan(0);
+      await expect(busy(page)).toHaveCount(0);
+      // Now it's known which days have nothing on.
+      await expect(stripDay(page, day + 14)).toHaveAccessibleName(
+        labelOf(day + 14),
+      );
+      await expect(stripDay(page, day + 15)).toHaveAccessibleName(
+        `${labelOf(day + 15)}, no events`,
+      );
     } finally {
       await closeContext(context);
     }
