@@ -46,6 +46,7 @@ import {
   noteStopped,
   stopsOf,
 } from "@/server/stopped.ts";
+import { readSystemPage } from "@/server/system-page.ts";
 import { createTestDb } from "../support/db.ts";
 
 // What stops HQ's work at Google: noted at the first refusal, shown until
@@ -673,8 +674,18 @@ it("email counts as stopped for the permission to send, not for the one to read"
   api = refuses(403, "insufficientPermissions");
   await expect(ask("sending", "GET")).rejects.toThrow();
   expect(await emailState(t.db, env)).toBe("works");
+  expect(googleWarning(await status())).toBeNull();
   await expect(ask("sending")).rejects.toThrow();
   expect(await emailState(t.db, env)).toBe("stopped");
+  // Admins hear of it too, and can fix it themselves.
+  const warning = googleWarning(await status());
+  expect(warning).toMatchObject({
+    lead: "HQ can't send email.",
+    text: "The sending account doesn't have the permission to send. Connect it again and tick every box.",
+  });
+  expect(warning).not.toHaveProperty("noLink");
+  const page = await readSystemPage({ db: t.db, env, fetch: deps.fetch });
+  expect(page.needsLook).toContainEqual({ kind: "sending-cant-send" });
 });
 
 it("Try now asks nothing when nothing is stopped, only so often, and as an account that can answer", async () => {

@@ -101,13 +101,14 @@ export { storageFigures } from "./meter-alerts.ts";
 /** What needs a look about one of HQ's Google accounts, if anything does. */
 function accountTrouble<A extends GoogleAccount>(
   account: A,
-  { state }: Pick<AccountStatus, "state">,
+  { state, cantSend }: Pick<AccountStatus, "state" | "cantSend">,
 ) {
   if (state === "broken" || state === "unreadable") {
     return `${account}-disconnected` as const;
   }
   if (state === "refused") return `${account}-not-working` as const;
-  return state === "wrong-account" && (`${account}-wrong-account` as const);
+  if (state === "wrong-account") return `${account}-wrong-account` as const;
+  return cantSend === true && ("sending-cant-send" as const);
 }
 
 type Deps = { db: Database; fetch?: typeof fetch; env?: Env };

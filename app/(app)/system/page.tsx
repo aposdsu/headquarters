@@ -387,6 +387,13 @@ async function NeedsLook({ readings }: { readings: Readings }) {
           danger: true,
           text: "Background jobs not working",
         };
+      // Placeholder copy, not yet worded by the designer.
+      case "sending-cant-send":
+        return {
+          href: "#google-sending",
+          danger: true,
+          text: "Sending account needs reconnecting",
+        };
       case "sending-not-working":
         return {
           href: "#google-sending",

@@ -1,12 +1,7 @@
-import { eq } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { googleConnections } from "../db/schema.ts";
 import { loadGoogleStatus } from "../google/status.ts";
 import { cannotBeUsed } from "../google/warning.ts";
-import { stopsOf } from "../stopped.ts";
-
-const SEND = "https://www.googleapis.com/auth/gmail.send";
 
 type EmailState = "works" | "paused" | "stopped";
 
@@ -35,16 +30,7 @@ export async function emailState(
   db: Database,
   env: Record<string, string | undefined> = process.env,
 ): Promise<EmailState> {
-  const { state } = (await loadGoogleStatus(db, env)).sending;
-  if (cannotBeUsed(state)) return "stopped";
-  const [row] = await db
-    .select({ scopes: googleConnections.scopes })
-    .from(googleConnections)
-    .where(eq(googleConnections.account, "sending"));
-  const maySend = !row || row.scopes.length === 0 || row.scopes.includes(SEND);
-  const refused = (await stopsOf(db, ["sending"])).some(
-    (s) => s.reason === "permission",
-  );
-  if (!maySend || refused) return "stopped";
+  const { state, cantSend } = (await loadGoogleStatus(db, env)).sending;
+  if (cannotBeUsed(state) || cantSend) return "stopped";
   return state === "paused" ? "paused" : "works";
 }
