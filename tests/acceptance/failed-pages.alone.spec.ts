@@ -6,8 +6,8 @@ import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 
 // What a member sees when a page can't load. Each test takes a table away for
 // as long as it needs, which every page reading it would notice, so these run
-// apart from all other specs. The page fails as it would with the database out
-// of reach: the menu stays wherever HQ's frame could still be drawn.
+// apart from all other specs. The page fails as it would for a fault of HQ's
+// own: the menu stays wherever HQ's frame could still be drawn.
 
 const PAGE_FAILED =
   "Something went wrong on this page. Reload it to try again.";
@@ -81,6 +81,9 @@ test("Confirm a system page that can't load says so with the system menu still t
     await without("unrecorded_files", async () => {
       await page.goto("/system/files");
       await expect(failed(page)).toBeVisible();
+      // A page below a top-level one doesn't keep its own title, since that
+      // may be what failed.
+      await expect(title(page, "Something went wrong")).toBeVisible();
       await expect(page.getByRole("navigation").first()).toBeVisible();
       await shot(page, testInfo, "system-files-failed");
     });
