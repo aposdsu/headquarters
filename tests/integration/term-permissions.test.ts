@@ -234,14 +234,14 @@ const zone = (by: { memberId: string }, timeZone: string | null) =>
   changeChapterSettings(t.db, by, { timeZone });
 /** It's a day later there than in UTC. */
 const AHEAD = "Pacific/Auckland";
-const ZONE_REFUSED = {
+const zoneRefused = (name: string) => ({
   ...REFUSED,
   fieldErrors: {
     "": [
-      "Only someone who can change permissions can change the time zone, because it changes who else can.\nAsk an admin to do it.",
+      `Only someone who can change permissions can choose ${name} now, because it's a different day there and that changes who else can.\nAsk an admin to do it.`,
     ],
   },
-};
+});
 
 it("compares who can when the time zone moves today into another term", async () => {
   expect(await zone(w.officer, AHEAD)).toMatchObject(ok);
@@ -251,7 +251,7 @@ it("compares who can when the time zone moves today into another term", async ()
   expect(
     await dates(w.officer, w.fall, "2027-01-20", "2027-02-10"),
   ).toMatchObject(ok);
-  expect(await zone(w.officer, null)).toEqual(ZONE_REFUSED);
+  expect(await zone(w.officer, null)).toEqual(zoneRefused("UTC"));
   expect((await getChapterSettings(t.db)).timeZone).toBe(AHEAD);
   expect(can(await loadAccess(t.db, w.lou), "change-permissions")).toBe(false);
 
@@ -263,9 +263,19 @@ it("compares who can when the time zone alone ends a term", async () => {
   await dates(w.admin, w.spring, "2027-01-19", "2027-02-10");
   expect(await zone(w.officer, "America/Los_Angeles")).toMatchObject(ok);
   await louGivesThisTerm();
-  expect(await zone(w.officer, AHEAD)).toEqual(ZONE_REFUSED);
+  expect(await zone(w.officer, AHEAD)).toEqual(zoneRefused("Auckland"));
   expect(await zone(w.officer, "America/New_York")).toMatchObject(ok);
   expect(await zone(w.admin, AHEAD)).toMatchObject(ok);
+});
+
+it("names a US time zone as its own list does", async () => {
+  // Midday in Hawaii is still the last day; just after midnight UTC isn't.
+  pinClock(new Date("2027-02-11T03:00:00Z"));
+  await dates(w.admin, w.spring, "2027-02-11", "2027-05-14");
+  await louGivesThisTerm();
+  expect(await zone(w.officer, "Pacific/Honolulu")).toEqual(
+    zoneRefused("Hawaii time"),
+  );
 });
 
 it("lets the first admin set the time zone before there's a term", async () => {
@@ -332,28 +342,6 @@ const carriesOver = async () => {
     .values({ name: "start-a-term", state: "everyone" });
   clearSwitchCache();
 };
-const next = { name: "Next", startsOn: "2027-02-11", endsOn: "2027-05-14" };
-
-it("compares which term the next one would carry over", async () => {
-  await carriesOver();
-  expect(
-    await dates(w.officer, w.spring, "2027-01-19", "2027-02-10"),
-  ).toMatchObject(ok);
-  expect(await createTerm(t.db, w.officer, next)).toMatchObject(ok);
-  const back = [w.spring, "2026-01-20", "2026-05-15"] as const;
-  expect(await dates(w.officer, ...back)).toEqual(REFUSED);
-  expect(await dates(w.admin, ...back)).toMatchObject(ok);
-});
-
-it("compares it for a term already waiting to start, by its roles alone too", async () => {
-  await carriesOver();
-  await t.db.delete(positionHolders);
-  const later = { name: "Next", startsOn: "2027-08-23", endsOn: "2027-12-14" };
-  expect(await createTerm(t.db, w.officer, later)).toMatchObject(ok);
-  expect(await dates(w.officer, w.spring, "2026-01-20", "2026-05-15")).toEqual(
-    REFUSED,
-  );
-});
 
 it("lets an officer add next term when this one lets anyone change permissions", async () => {
   await carriesOver();

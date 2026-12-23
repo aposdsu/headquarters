@@ -55,7 +55,7 @@ import { getQStash } from "./jobs/qstash.ts";
 import { timeJob } from "./jobs/schedule.ts";
 import { lockMembers } from "./members/lock.ts";
 import { memberName, memberNameColumns } from "./members/name.ts";
-import { lastWithRecords, waitingToStart } from "./term-source.ts";
+import { rememberTerm, termToCopy, waitingToStart } from "./term-source.ts";
 import { termIncludingToday } from "./terms.ts";
 
 // Starting a term. Statuses, positions, given roles and requirements are kept
@@ -124,7 +124,7 @@ export type SwitchOnTerm = {
   id: string;
   name: string;
   startsOn: string;
-  /** The term before it. */
+  /** The term it carries over, as the terms are now. */
   from: string | null;
   /** Whoever turns the switch on chooses, or it's settled. */
   what: "choose" | "carry" | "leave";
@@ -163,6 +163,8 @@ export async function termsAtSwitchOn(db: Database): Promise<SwitchOnTerm[]> {
     .leftJoin(termStarts, eq(termStarts.termId, terms.id))
     .orderBy(asc(terms.startsOn));
   const settledBefore = all.some(({ start }) => start?.settledAt);
+  const copied = await termToCopy(db);
+  const last = copied === "deleted" ? undefined : copied;
   return all.flatMap(({ term, start, people, statuses }, i): SwitchOnTerm[] => {
     if (start?.carriedAt || term.endsOn < today) return [];
     const daysAway = differenceInCalendarDays(
@@ -174,14 +176,17 @@ export async function termsAtSwitchOn(db: Database): Promise<SwitchOnTerm[]> {
       if (start?.leftAloneBecause) return start.leftAloneBecause;
       if (settledAt) return daysAway <= 0 ? "began-while-off" : null;
       if (daysAway <= 0 || term.isCurrent) return "under-way";
-      return i === 0 ? "first" : null;
+      return i === 0 && !last ? "first" : null;
     })();
+    // One still ahead runs before this one does.
+    const ahead = all[i - 1]?.term;
     return [
       {
         id: term.id,
         name: term.name,
         startsOn: term.startsOn,
-        from: all[i - 1]?.term.name ?? null,
+        from:
+          (ahead && ahead.startsOn > today ? ahead.name : last?.name) ?? null,
         what: because ? "leave" : settledBefore ? "carry" : "choose",
         because,
         settledOn:
@@ -208,6 +213,7 @@ export async function settleTermsAtSwitchOn(
   chosen: { carry: string[]; leave: string[] } = { carry: [], leave: [] },
 ): Promise<{ carry: string[]; leave: string[] }> {
   await lockLastAdminCheck(tx);
+  await rememberTerm(tx, { orLatest: true });
   const shown = await termsAtSwitchOn(tx);
   const choices = shown.filter((t) => t.what === "choose");
   const answered = [...chosen.carry, ...chosen.leave];
@@ -280,7 +286,7 @@ export async function afterTermChange(
       .where(lt(terms.startsOn, term.startsOn))
       .limit(1);
     // Nothing to carry over, or no use for it.
-    if (!earlier || term.endsOn < today) return;
+    if (!(earlier || (await termToCopy(tx))) || term.endsOn < today) return;
     await tx.insert(termStarts).values({ termId, settledAt: now() });
   }
   const [start] = await tx
@@ -355,8 +361,14 @@ export const termStartHandlers = (): Handlers => ({
     startDue(db, z.object({ termId: z.uuid() }).parse(payload).termId),
 });
 
-/** The daily check: starts a term that has begun and was missed. */
-export const startDueTerms: DailyTask = ({ db }) => startDue(db);
+/** The daily check: remembers the term today is in, and starts one that has begun and was missed. */
+export const startDueTerms: DailyTask = async ({ db }) => {
+  await db.transaction(async (tx) => {
+    await lockLastAdminCheck(tx);
+    await rememberTerm(tx);
+  });
+  await startDue(db);
+};
 
 /**
  * What carries over to a term unless an officer chose otherwise. It's the same
@@ -454,9 +466,16 @@ async function startTerm(
     .for("update");
   if (!term || !start) return;
   if (because !== "made-current" && !(await isDue(tx, term))) return;
-  const from = await lastWithRecords(tx, term.startsOn);
-  // The terms before it have been deleted since, so there's nothing to carry.
+  await rememberTerm(tx);
+  const from = await termToCopy(tx);
   if (!from) return;
+  if (from === "deleted") {
+    await tx
+      .update(termStarts)
+      .set({ leftAloneBecause: "source-deleted" })
+      .where(eq(termStarts.termId, termId));
+    return timeStart(tx, termId, null);
+  }
 
   const choices = await loadChoices(tx, termId);
   const gotStatus = await carryStatuses(tx, term, from);
@@ -509,8 +528,8 @@ async function carryRequirementsEarly(
     .from(termStarts)
     .where(eq(termStarts.termId, term.id))
     .for("update");
-  const from = await lastWithRecords(tx, term.startsOn);
-  if (start.requirementsCarriedAt || !from) return;
+  const from = await termToCopy(tx);
+  if (start.requirementsCarriedAt || !from || from === "deleted") return;
   const at = now();
   const audit = await carryRequirements(
     tx,

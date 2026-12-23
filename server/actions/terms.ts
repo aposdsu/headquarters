@@ -8,6 +8,7 @@ import type { Database } from "../db/index.ts";
 import { terms } from "../db/schema.ts";
 import { TERM_REFUSAL } from "../permissions/givers.ts";
 import { termUsage } from "../term-records.ts";
+import { rememberTerm } from "../term-source.ts";
 import { afterTermChange } from "../term-start.ts";
 import {
   changingTerm,
@@ -145,9 +146,6 @@ export const createTerm = defineAction({
     await lockTerms(tx);
     await checkNameFree(tx, input.name);
     await checkDates(tx, input.startsOn, input.endsOn);
-    const refusal = input.isCurrent
-      ? TERM_REFUSAL.current(input.name)
-      : TERM_REFUSAL.dates;
     const add = async () => {
       const [made] = await tx
         .insert(terms)
@@ -161,7 +159,13 @@ export const createTerm = defineAction({
       if (input.isCurrent) await makeCurrent(tx, made.id, input.replaces);
       return made;
     };
-    const term = await changingTerm(tx, actor, PERMISSION, refusal, add);
+    const term = await changingTerm(
+      tx,
+      actor,
+      PERMISSION,
+      TERM_REFUSAL.dates,
+      add,
+    );
     await afterTermChange(tx, term.id, "created", actor.memberId);
     if (input.isCurrent) {
       await afterTermChange(tx, term.id, "made-current", actor.memberId);
@@ -208,7 +212,8 @@ export const updateTerm = defineAction({
         tx,
         actor,
         PERMISSION,
-        TERM_REFUSAL.current(input.name ?? term.name),
+        // The mark by itself changes nobody's permissions, so this never shows.
+        TERM_REFUSAL.dates,
         () => makeCurrent(tx, term.id, input.replaces),
       );
       if (!term.isCurrent) {
@@ -315,6 +320,7 @@ export const deleteTerm = defineAction({
   lastAdminCheck: true,
   permissionGiversCheck: true,
   run: async ({ tx, input }) => {
+    await rememberTerm(tx);
     const [term] = await tx
       .select({ id: terms.id, name: terms.name, isCurrent: terms.isCurrent })
       .from(terms)

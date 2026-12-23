@@ -9,6 +9,7 @@ import {
   sql,
   type SQLWrapper,
 } from "drizzle-orm";
+import { timeZoneSummary } from "../../lib/time-zones.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
@@ -26,7 +27,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
-import { lastWithRecords } from "../term-source.ts";
+import { termToCopy } from "../term-source.ts";
 import { can, type Access } from "./check.ts";
 import { holdersOf } from "./last-admin.ts";
 import type { Permission } from "./list.ts";
@@ -42,9 +43,10 @@ const GIVES: Permission = "change-permissions";
  * The grants that have the permission, and the statuses, each with the term
  * it's for. A status has it from any it builds on.
  */
-const carriers = (today: string) => sql`
+const carriers = (today: string, copied?: string) => sql`
   open_terms as (
     select ${terms.id} as id from ${terms} where ${terms.endsOn} >= ${today}
+      ${copied ? sql`or ${terms.id} = ${copied}` : sql``}
   ),
   giving as (
     select ${grants.id} as id, ${grants.termId} as term_id,
@@ -79,16 +81,21 @@ const isOpen = (termId: SQLWrapper) =>
  * permission in any such term, because a finished hand-over gives next term's
  * holders what it has this term. What's held in an ended term counts by what
  * it gave then, and so does a position handed over from one. Removing or restoring someone doesn't turn on those.
- * An override that takes the permission away counts like one that adds it.
+ * An override that takes the permission away counts like one that adds it. The
+ * term the next start copies counts as one that hasn't ended, except with
+ * `openOnly`, which goes by the dates alone.
  */
 export async function permissionGivings(
   db: Database,
   { openOnly = false } = {},
 ): Promise<Set<string>> {
+  // What a term has that hasn't started yet, it's about to get from this one.
+  const copied = openOnly ? undefined : await termToCopy(db);
+  const from = typeof copied === "object" ? copied.id : undefined;
   const heldIn = positionHolders.termId;
   const typeIn = memberAccountTypes.termId;
   const { rows } = (await db.execute(sql`
-    with recursive ${carriers(await today(db))},
+    with recursive ${carriers(await today(db), from)},
     held as (
       select ${admins.memberId} as member_id, 'admin' as by, true as open
       from ${admins}
@@ -143,10 +150,7 @@ export async function permissionGivings(
 
 /** What a term's dates, and what day it is, decide about who can change permissions. */
 export type TermGivings = {
-  /**
-   * Who can today, everything that lets someone in a term that hasn't ended, and
-   * what the next term to start would carry over that does.
-   */
+  /** Who can today, and everything that lets someone in a term that hasn't ended. */
   lines: Set<string>;
   /**
    * Today's term's last day, when anyone in that term can today, or anyone it
@@ -154,47 +158,6 @@ export type TermGivings = {
    */
   until: string | null;
 };
-
-/**
- * What the next term to start would carry over that lets anyone change
- * permissions: the roles given, and who has what they're given to, since the
- * new term may have either already.
- */
-async function carriedNext(db: Database, day: string): Promise<string[]> {
-  const from = await lastWithRecords(db);
-  if (!from) return [];
-  const { rows } = (await db.execute(sql`
-    with recursive ${carriers(day)},
-    counts as (select id from open_terms union select ${from.id}::uuid)
-    select 'role ' || concat_ws(' ', group_id, position_id, account_type_id, member_id) as line
-    from giving where term_id = ${from.id}
-    union
-    select 'position ' || ${positionHolders.positionId} || ' ' || ${positionHolders.memberId}
-    from ${positionHolders}
-    join ${positions} on ${positions.id} = ${positionHolders.positionId}
-      and ${positions.deletedAt} is null
-    where ${positionHolders.termId} = ${from.id} and (
-      exists (
-        select 1 from ${positionOverrides}
-        where ${positionOverrides.positionId} = ${positions.id}
-          and ${positionOverrides.permission} = ${GIVES}
-      ) or exists (
-        select 1 from giving
-        where (giving.position_id = ${positions.id}
-            or giving.group_id = ${positions.groupId})
-          and giving.term_id in (select id from counts)
-      )
-    )
-    union
-    select 'status ' || ${memberAccountTypes.accountTypeId} || ' ' || ${memberAccountTypes.memberId}
-    from ${memberAccountTypes}
-    where ${memberAccountTypes.termId} = ${from.id} and exists (
-      select 1 from giving_types
-      where giving_types.id = ${memberAccountTypes.accountTypeId}
-        and giving_types.term_id in (select id from counts)
-    )`)) as { rows: { line: string }[] };
-  return rows.map((row) => `next ${row.line}`);
-}
 
 export async function termGivings(db: Database): Promise<TermGivings> {
   const day = await today(db);
@@ -230,11 +193,7 @@ export async function termGivings(db: Database): Promise<TermGivings> {
             ))),
     );
   return {
-    lines: new Set([
-      ...open,
-      ...[...holders].map((id) => `${id} today`),
-      ...(await carriedNext(db, day)),
-    ]),
+    lines: new Set([...open, ...[...holders].map((id) => `${id} today`)]),
     until: term && inIt ? term.endsOn : null,
   };
 }
@@ -351,13 +310,11 @@ const only = (what: string, why: string) =>
 const WHO_ELSE = "it changes who else can";
 const ASK_AN_ADMIN = "Ask an admin to do it.";
 
-/** Why someone can't save a term's dates, make one current or change what day it is. */
+/** Why someone can't save a term's dates, or choose a time zone where it's another day. */
 export const TERM_REFUSAL = {
   dates: `${only("save these dates", "they change who else can")}\n${ASK_AN_ADMIN}`,
-  // Placeholder copy, not yet worded by the designer.
-  timeZone: `${only("change the time zone", "it changes who else can")}\n${ASK_AN_ADMIN}`,
-  current: (name: string) =>
-    `${only(`make ${name} current`, "that changes who else can")}\n${ASK_AN_ADMIN}`,
+  timeZone: (zone: string) =>
+    `${only(`choose ${timeZoneSummary(zone)} now`, "it's a different day there and that changes who else can")}\n${ASK_AN_ADMIN}`,
 };
 
 /** Why statuses such as "Active" can't be given or taken away. */
