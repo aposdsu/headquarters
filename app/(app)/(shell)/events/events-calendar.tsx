@@ -51,7 +51,7 @@ import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
 import { TABLET_UP } from "@/lib/use-media";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn, saved, within15s } from "@/lib/utils";
-import { ROOM_NOW } from "@/lib/waiting-words";
+import { PASSED_OVER, ROOM_NOW } from "@/lib/waiting-words";
 import type { ActionResult } from "@/server/actions/define";
 import type { ViewEntry, ViewName } from "@/server/calendar-period";
 import type { Show } from "@/server/calendar-view";
@@ -3081,23 +3081,25 @@ function EventPopover({
         ? "You're signed up."
         : entry.waiting?.kind === "held"
           ? `A spot is held for you until ${entry.waiting.until}.`
-          : entry.waiting
-            ? [
-                `You're ${ordinal(entry.waiting.place)} on the waiting list.`,
-                entry.action === "sign-up" ? ROOM_NOW : opens,
-              ]
-                .filter(Boolean)
-                .join(" ")
-            : entry.action === "join" && entry.waitingCount > 0
-              ? `Full. ${entry.waitingCount} ${entry.waitingCount === 1 ? "person is" : "people are"} waiting.`
-              : opens
-                ? opens
-                : entry.window === "locked"
-                  ? "Sign-ups are locked."
-                  : entry.attendanceLimit !== null
-                    ? `${spotsOf(entry.spotsTaken, entry.attendanceLimit)} taken.`
-                    : // Placeholder copy, not yet worded by the designer.
-                      `${entry.spotsTaken} signed up.`;
+          : entry.passedOver
+            ? PASSED_OVER
+            : entry.waiting
+              ? [
+                  `You're ${ordinal(entry.waiting.place)} on the waiting list.`,
+                  entry.action === "sign-up" ? ROOM_NOW : opens,
+                ]
+                  .filter(Boolean)
+                  .join(" ")
+              : entry.action === "join" && entry.waitingCount > 0
+                ? `Full. ${entry.waitingCount} ${entry.waitingCount === 1 ? "person is" : "people are"} waiting.`
+                : opens
+                  ? opens
+                  : entry.window === "locked"
+                    ? "Sign-ups are locked."
+                    : entry.attendanceLimit !== null
+                      ? `${spotsOf(entry.spotsTaken, entry.attendanceLimit)} taken.`
+                      : // Placeholder copy, not yet worded by the designer.
+                        `${entry.spotsTaken} signed up.`;
   return (
     <Popover.Root open onOpenChange={(open) => !open && onClose()}>
       <Popover.Anchor virtualRef={{ current: anchor }} />

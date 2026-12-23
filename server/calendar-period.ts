@@ -230,6 +230,7 @@ export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
               ),
             }
           : (chapter?.waiting ?? null),
+      passedOver: chapter?.passedOver ?? false,
       cancelled: !!chapter?.cancelledAt,
       suggestion: chapter?.suggestion ?? null,
       suggestedByMe: chapter?.suggestedByMe ?? false,
