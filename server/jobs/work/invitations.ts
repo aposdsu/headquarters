@@ -4,6 +4,7 @@ import {
   sendInvitationEmail,
 } from "../../email/invite.ts";
 import {
+  bookHeldInvitations,
   INVITATIONS_OPEN_KIND,
   INVITE_BATCH_KIND,
   INVITE_EMAIL_KIND,
@@ -19,4 +20,8 @@ export default {
     // The moment the ones held until HQ opens are due.
     [INVITATIONS_OPEN_KIND]: openInvitations(),
   },
+  daily: [
+    // The delivery for the ones held until HQ opens, when none is booked.
+    { order: 5, task: ({ db, qstash }) => bookHeldInvitations(db, qstash) },
+  ],
 } satisfies Work;

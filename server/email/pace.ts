@@ -1,7 +1,8 @@
 import { eq, sql } from "drizzle-orm";
-import { now } from "../clock.ts";
+import { now, pause } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { rateLimits } from "../db/schema.ts";
+import { usesFakeGoogle } from "../google/urls.ts";
 import { stopIfOutOfTime } from "../jobs/outbox.ts";
 import { turnFor, type Turn } from "../jobs/priority.ts";
 
@@ -20,9 +21,15 @@ const TURN_MS = Math.ceil(60_000 / 45);
 // than 55 emails in a minute.
 const AHEAD: Record<Turn, number> = { "at-once": 9, invitation: 2, rest: 0 };
 
-/** Takes a turn now and answers 0, or how long to wait before asking again. */
-async function takeTurn(db: Database, turn: Turn): Promise<number> {
-  const at = now().getTime();
+/**
+ * Whether emails take turns: always with the real Gmail. A server running on
+ * the fake Google has no limit to keep to, and tests would wait for nothing.
+ */
+export const takesTurns = (env?: Record<string, string | undefined>) =>
+  !usesFakeGoogle(env);
+
+/** Takes a turn at `at` and answers 0, or how long to wait before asking again. */
+async function takeTurn(db: Database, turn: Turn, at: number): Promise<number> {
   const latest = at + AHEAD[turn] * TURN_MS;
   // `lastRequest` holds when the turns taken so far run out. One statement, so
   // two deliveries never take the same turn.
@@ -50,8 +57,6 @@ async function takeTurn(db: Database, turn: Turn): Promise<number> {
   return Math.max(1, (row?.until ?? at) - latest);
 }
 
-const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-
 /**
  * Waits until an email of this kind may be sent. When that's later than this
  * delivery can run, its row stops here and carries on in the next one.
@@ -62,10 +67,14 @@ export async function waitForTurn(
   sleep: (ms: number) => Promise<void> = pause,
 ): Promise<void> {
   const turn = turnFor(emailKind);
+  // Time has passed by at least as much as was waited, so this ends even when
+  // a test holds the clock still.
+  let at = now().getTime();
   for (;;) {
-    const wait = await takeTurn(db, turn);
+    const wait = await takeTurn(db, turn, at);
     if (wait === 0) return;
     stopIfOutOfTime(wait);
     await sleep(wait);
+    at = Math.max(at + wait, now().getTime());
   }
 }

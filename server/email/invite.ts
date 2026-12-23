@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
-import { now } from "../clock.ts";
+import { now, pause } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { invitations, members, outbox } from "../db/schema.ts";
 import {
@@ -13,8 +13,10 @@ import {
   invitationToSend,
   markNotSent,
 } from "../invitations.ts";
+import { GoogleRequestFailed } from "../google/client.ts";
 import { Waiting, type Handler } from "../jobs/outbox.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
+import { isEmailBouncing } from "./bounces.ts";
 import { escapeHtml, link, sendEmails, type Email } from "./send.ts";
 
 // The email with an invitation's link, queued by the invitation actions.
@@ -104,6 +106,10 @@ async function emailInvitation(
       }),
     ],
   });
+  // Gmail wouldn't take the address, which marks it as bouncing.
+  if (await isEmailBouncing(db, row.id)) {
+    await markNotSent(db, token, "bouncing");
+  }
 }
 
 export function sendInvitationEmail(send: Send = sendEmails): Handler {
@@ -131,12 +137,20 @@ export function sendInvitationBatch(send: Send = sendEmails): Handler {
     // One job key for the whole batch, so Gmail's failure notices are checked
     // once for it and not once for every person.
     const jobKey = `${INVITE_BATCH_KIND}:${batchId}`;
+    let refused: GoogleRequestFailed | undefined;
     for (const { invitationId, token } of batch) {
       if (!token) continue;
-      await step(emailStep(invitationId), () =>
-        emailInvitation(db, send, jobKey, { invitationId, token }),
-      );
+      try {
+        await step(emailStep(invitationId), () =>
+          emailInvitation(db, send, jobKey, { invitationId, token }),
+        );
+      } catch (error) {
+        // Gmail won't take this one email, so the others still go first.
+        if (!(error instanceof GoogleRequestFailed && error.email)) throw error;
+        refused ??= error;
+      }
     }
+    if (refused) throw refused;
     await db
       .update(outbox)
       .set({
@@ -165,8 +179,7 @@ const OpenPayload = z.object({ due: z.iso.datetime() });
  * looked too early would leave them until the daily sweep, so it waits.
  */
 export function openInvitations(
-  sleep: (ms: number) => Promise<void> = (ms) =>
-    new Promise((resolve) => setTimeout(resolve, ms)),
+  sleep: (ms: number) => Promise<void> = pause,
 ): Handler {
   return async ({ payload }) => {
     const { due } = OpenPayload.parse(payload);

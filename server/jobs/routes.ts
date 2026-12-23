@@ -50,7 +50,7 @@ export async function handleDeliver(
     forJob: body.success ? body.data.job : undefined,
     limitMs: DELIVERY_MS,
   });
-  const asked = await askForTheRest(qstash!, result);
+  const asked = await askForTheRest(qstash!, "delivery", result);
   // A failure answers 500, so QStash calls again with growing waits.
   return result.failed || !asked
     ? text("Some work failed", 500)
@@ -70,7 +70,7 @@ export async function handleSweep(
   await askInCaseThisDies(request, qstash!);
   const result = await processOutbox(db, handlers, { limitMs: SWEEP_MS });
 
-  let failed = !(await askForTheRest(qstash!, result));
+  let failed = !(await askForTheRest(qstash!, "sweep", result));
   for (const task of tasks) {
     try {
       await task({ db, qstash });
@@ -98,6 +98,7 @@ export async function jobCallsToday(db: Database): Promise<number> {
  */
 async function askForTheRest(
   qstash: QStashClient,
+  after: "delivery" | "sweep",
   { more, heldUntil }: { more?: true; heldUntil?: Date },
 ): Promise<boolean> {
   try {
@@ -105,8 +106,9 @@ async function askForTheRest(
       await qstash.publish({
         url: appUrl(DELIVER_PATH),
         body: {},
-        // Deliveries that run out of time together go on as one.
-        deduplicationId: `more-${Math.floor(now().getTime() / 60_000)}`,
+        // Deliveries that run out of time together go on as one. The sweep's
+        // is its own: only it gives the rows left to it their tries back.
+        deduplicationId: `more-${after}-${Math.floor(now().getTime() / 60_000)}`,
       });
     }
     if (heldUntil) await askAfter(qstash, heldUntil);

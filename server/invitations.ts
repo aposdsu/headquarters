@@ -23,7 +23,7 @@ import {
   scheduledJob,
 } from "./db/schema.ts";
 import { queueSideEffect } from "./jobs/outbox.ts";
-import { appUrl, getQStash } from "./jobs/qstash.ts";
+import { appUrl, getQStash, type QStashClient } from "./jobs/qstash.ts";
 import { scheduleJob } from "./jobs/schedule.ts";
 import { memberName, memberNameColumns } from "./members/name.ts";
 
@@ -149,7 +149,10 @@ export async function moveHeldInvitations(tx: Database, from: Date) {
  * holding some or moving them: it goes by what's stored, and replaces one
  * booked for another time.
  */
-export async function bookHeldInvitations(tx: Database) {
+export async function bookHeldInvitations(
+  tx: Database,
+  qstash: QStashClient | null = getQStash(),
+) {
   const [held] = await tx
     .select({ due: min(invitations.sentAt) })
     .from(invitations)
@@ -172,7 +175,7 @@ export async function bookHeldInvitations(tx: Database) {
       ),
     );
   if (!due || !key) return;
-  await scheduleJob(tx, getQStash(), {
+  await scheduleJob(tx, qstash, {
     key,
     kind: INVITATIONS_OPEN_KIND,
     payload: { due: due.toISOString() },

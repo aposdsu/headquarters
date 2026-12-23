@@ -15,15 +15,15 @@ import {
   GoogleConnectionBroken,
   GoogleDailyLimit,
   googleRequest,
+  GoogleRequestFailed,
   type GoogleDeps,
 } from "../google/client.ts";
 import { readRefreshToken } from "../google/tokens.ts";
-import { usesFakeGoogle } from "../google/urls.ts";
 import { madeProgress, stopIfOutOfTime, Waiting } from "../jobs/outbox.ts";
 import { scheduleJob } from "../jobs/schedule.ts";
 import { slotFor } from "../jobs/slots.ts";
 import { appUrl, getQStash } from "../jobs/qstash.ts";
-import { waitForTurn } from "./pace.ts";
+import { takesTurns, waitForTurn } from "./pace.ts";
 
 // The one way HQ sends email: built with nodemailer's message
 // composer and sent through the Gmail API as HQ's sending account. Called
@@ -81,7 +81,8 @@ const BOUNCE_CHECK_AFTER_MINUTES = 30;
  * Each email waits its turn under Gmail's limit a minute, and when the
  * delivery runs out of time the rest go in the next one. With no sending
  * account set or connected they all wait, without a turn or a record, until
- * an admin connects it.
+ * an admin connects it. An address Gmail won't take is marked as bouncing,
+ * and an email it won't take for another reason fails after the rest are sent.
  */
 export async function sendEmails(
   { db, jobKey, emails }: { db: Database; jobKey: string; emails: Email[] },
@@ -118,10 +119,9 @@ export async function sendEmails(
     ).map((record) => [record.address, record]),
   );
 
-  const paced =
-    deps?.paced ??
-    (process.env.NODE_ENV === "production" && !usesFakeGoogle(deps?.env));
+  const paced = takesTurns(deps?.env);
   let connected = false;
+  let refused: GoogleRequestFailed | undefined;
   for (const [address, email] of byAddress) {
     const before = records.get(address);
     if (before?.sentAt) continue;
@@ -151,9 +151,27 @@ export async function sendEmails(
         deps,
       );
     } catch (error) {
-      // Google ended the connection at this email, so it reached nobody.
-      if (error instanceof GoogleConnectionBroken && !before) {
+      const email =
+        error instanceof GoogleRequestFailed ? error.email : undefined;
+      // Google ended the connection at this email, or refused its address, so
+      // it reached nobody.
+      if (
+        email === "recipient" ||
+        (error instanceof GoogleConnectionBroken && !before)
+      ) {
         await db.delete(emailSends).where(eq(emailSends.id, record.id));
+      }
+      if (email === "recipient") {
+        // As a failure notice for it would, until an officer corrects it.
+        await db
+          .update(members)
+          .set({ emailBouncedAt: now() })
+          .where(eq(sql`lower(${members.email})`, address));
+        continue;
+      }
+      if (email === "other") {
+        refused ??= error as GoogleRequestFailed;
+        continue;
       }
       if (!(error instanceof GoogleDailyLimit)) throw error;
       // Gmail's limit runs over a rolling 24 hours; the next chapter day's
@@ -183,6 +201,7 @@ export async function sendEmails(
     timing: "deadline",
     due,
   });
+  if (refused) throw refused;
 }
 
 async function recordTry(

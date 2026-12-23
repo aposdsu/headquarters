@@ -9,6 +9,12 @@ export function now(): Date {
   return new Date(pinned ?? Date.now());
 }
 
+/** Waits `ms`, or not at all while a test holds the clock still. */
+export function pause(ms: number): Promise<void> {
+  if (pinned !== null) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export function pinClock(date: Date): void {
   if (process.env.NODE_ENV === "production") {
     throw new Error("The clock can't be pinned in production.");

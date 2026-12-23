@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, isNotNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { maxDuration as deliverLimit } from "@/app/api/jobs/deliver/route.ts";
 import { maxDuration as sweepLimit } from "@/app/api/jobs/sweep/route.ts";
@@ -28,6 +28,7 @@ import {
   groupEmailHandlers,
 } from "@/server/email/group-email.ts";
 import { openInvitations, sendInvitationBatch } from "@/server/email/invite.ts";
+import { takesTurns } from "@/server/email/pace.ts";
 import { sendEmails } from "@/server/email/send.ts";
 import {
   WEEKLY_EVENTS_KIND,
@@ -43,6 +44,7 @@ import {
   INVITE_BATCH_KIND,
   INVITE_BATCH_SIZE,
   invitationExpiry,
+  listInvitations,
   moveHeldInvitations,
   newInvitationToken,
 } from "@/server/invitations.ts";
@@ -56,6 +58,7 @@ import {
 } from "@/server/jobs/outbox.ts";
 import { inOrder, PRIORITY_KINDS } from "@/server/jobs/priority.ts";
 import { handleDeliver, handleSweep } from "@/server/jobs/routes.ts";
+import invitationWork from "@/server/jobs/work/invitations.ts";
 import { createNotificationEmailHandler } from "@/server/notifications/email.ts";
 import { sendNotification } from "@/server/notifications/send.ts";
 import { createFakeQstash, qstashRequest } from "../acceptance/fake-qstash.ts";
@@ -133,11 +136,10 @@ async function neverSetUp() {
 
 const pass = (ms: number) => pinClock(new Date(now().getTime() + ms));
 
-/** Gmail with its own time to answer, and the pace kept as in production. */
+/** Gmail with its own time to answer. A wait moves the clock and takes no time. */
 function google(): GoogleDeps {
   return {
     env,
-    paced: true,
     sleep: async (ms) => pass(ms),
     errors: { captureException: () => {} } as unknown as GoogleDeps["errors"],
     fetch: (async (url: string, init?: RequestInit) => {
@@ -583,6 +585,102 @@ describe("a sending account that isn't ready", () => {
   });
 });
 
+describe("an email Gmail won't take", () => {
+  /** Refuses the emails to these addresses, with this answer. */
+  const refusing = (
+    to: string[],
+    status: number,
+    error: object,
+  ): GoogleDeps => {
+    const deps = google();
+    return {
+      ...deps,
+      fetch: (async (url: string, init?: RequestInit) => {
+        if (url === SEND) {
+          const { raw } = JSON.parse(init!.body as string) as { raw: string };
+          const message = Buffer.from(raw, "base64url").toString("utf8");
+          if (to.some((address) => message.includes(address))) {
+            return Response.json({ error }, { status });
+          }
+        }
+        return deps.fetch!(url, init);
+      }) as typeof fetch,
+    };
+  };
+  const badAddress = {
+    message: "Invalid To header",
+    errors: [{ reason: "invalidArgument" }],
+  };
+  const badMessage = {
+    message: "Invalid something",
+    errors: [{ reason: "invalidArgument" }],
+  };
+  const BAD = "waiting3@example.test";
+  const batches = (deps: GoogleDeps): Handlers => ({
+    [INVITE_BATCH_KIND]: sendInvitationBatch((input) =>
+      sendEmails(input, deps),
+    ),
+  });
+
+  it("for its address shows as not sent, and the rest of the invitations go", async () => {
+    await invited(25, START);
+    const handlers = batches(refusing([BAD], 400, badAddress));
+    expect(await processOutbox(t.db, handlers)).toMatchObject({
+      processed: 1,
+      failed: 0,
+    });
+    everyoneOnce(24);
+    const states = await listInvitations(t.db);
+    expect(states.filter((i) => i.state === "bouncing")).toMatchObject([
+      { email: BAD, notSentReason: "bouncing" },
+    ]);
+    // It reached nobody, so correcting the address keeps their link.
+    expect(await t.db.$count(emailSends, eq(emailSends.address, BAD))).toBe(0);
+  });
+
+  it("for its address doesn't stop a group email either", async () => {
+    const email = await groupEmail(await people(25, false));
+    await email.batches();
+    const handlers = groupEmailHandlers({
+      google: refusing([BAD], 400, badAddress),
+    });
+    expect(await processOutbox(t.db, handlers)).toMatchObject({
+      processed: 1,
+      failed: 0,
+    });
+    everyoneOnce(24);
+  });
+
+  it("for another reason is tried again after the rest have gone", async () => {
+    await invited(25, START);
+    expect(
+      await processOutbox(t.db, batches(refusing([BAD], 400, badMessage))),
+    ).toMatchObject({ processed: 0, failed: 1 });
+    everyoneOnce(24);
+    expect(
+      (await listInvitations(t.db)).every((i) => i.state === "waiting"),
+    ).toBe(true);
+    await processOutbox(t.db, batches(google()));
+    everyoneOnce(25);
+  });
+
+  it.each([
+    ["the permission", 403, "insufficientPermissions"],
+    ["the account", 400, "failedPrecondition"],
+    ["the sign-in", 401, "authError"],
+  ])("stops the batch when it's about %s", async (_what, status, reason) => {
+    await invited(25, START);
+    const deps = refusing([BAD], status, { errors: [{ reason }] });
+    expect(await processOutbox(t.db, batches(deps))).toMatchObject({
+      failed: 1,
+    });
+    expect(sent).toHaveLength(3);
+    expect(await t.db.$count(members, isNotNull(members.emailBouncedAt))).toBe(
+      0,
+    );
+  });
+});
+
 describe("invitations held until HQ opens", () => {
   const OPENS = new Date("2027-01-01T08:00:00Z"); // Midnight in Los Angeles
   const booked = async () =>
@@ -613,6 +711,18 @@ describe("invitations held until HQ opens", () => {
     expect(sent[0]!.at).toBeGreaterThanOrEqual(OPENS.getTime());
     expect(sent.at(-1)!.at - OPENS.getTime()).toBeLessThan(2 * 60 * SECOND);
   }, 60_000);
+
+  it("are booked by the daily sweep when nothing had booked them", async () => {
+    await invited(3, OPENS);
+    expect(await booked()).toEqual([]);
+    const { daily } = invitationWork;
+    const qstash = createFakeQstash();
+    for (const { task } of [...daily, ...daily])
+      await task({ db: t.db, qstash });
+    expect((await booked()).map((j) => j.runAt)).toEqual([OPENS]);
+    // Within 7 days, so QStash has it already, and only once.
+    expect(qstash.published).toHaveLength(1);
+  });
 
   it("move with the time zone, with one delivery booked", async () => {
     await invited(3, OPENS);
@@ -672,7 +782,7 @@ it("asks once for the rest when several deliveries run out of time together", as
   await handleDeliver(qstashRequest(DELIVER), { db: t.db, qstash, handlers });
   const [first] = qstash.published;
   expect(first!.deduplicationId).toBe(
-    `more-${Math.floor(now().getTime() / 60_000)}`,
+    `more-delivery-${Math.floor(now().getTime() / 60_000)}`,
   );
 }, 60_000);
 
@@ -692,12 +802,82 @@ describe("the pace", () => {
     return now().getTime() - from - 700;
   };
 
+  it("sends 50 emails at 45 a minute", async () => {
+    const deps = google();
+    await sendEmails(
+      {
+        db: t.db,
+        jobKey: "fifty",
+        emails: Array.from({ length: 50 }, (_, i) => ({
+          kind: "group-email",
+          to: { address: `fifty${i}@example.test` },
+          subject: "S",
+          text: "t",
+          html: "h",
+        })),
+      },
+      deps,
+    );
+    everyoneOnce(50);
+    expect(mostInAMinute()).toBe(45);
+    const took = sent.at(-1)!.at - sent[0]!.at;
+    expect(took).toBeGreaterThan(65 * SECOND);
+    expect(took).toBeLessThan(67 * SECOND);
+  });
+
+  it("ends when a test holds the clock still, without waiting", async () => {
+    const { fetch } = google();
+    const still: GoogleDeps = {
+      env,
+      fetch: (async (url: string, init?: RequestInit) => {
+        const answer = await fetch!(url, init);
+        pinClock(START);
+        return answer;
+      }) as typeof globalThis.fetch,
+    };
+    for (let i = 0; i < 20; i++) {
+      await sendEmails(
+        {
+          db: t.db,
+          jobKey: `still-${i}`,
+          emails: [
+            {
+              kind: "group-email",
+              to: { address: `still${i}@example.test` },
+              subject: "S",
+              text: "t",
+              html: "h",
+            },
+          ],
+        },
+        still,
+      );
+    }
+    everyoneOnce(20);
+  });
+
   it("lets a password reset and an invitation go ahead of emails to everyone", async () => {
     for (let i = 0; i < 5; i++) await one("group-email");
     // Behind others, one waits; someone waiting at a screen doesn't.
     expect(await waited("group-email")).toBeGreaterThan(0);
     expect(await waited("password-reset-email")).toBe(0);
     expect(await waited("invite-email")).toBe(0);
+  });
+
+  it.each([
+    ["production, with the real Google", { NODE_ENV: "production" }, true],
+    [
+      "a production build on the fake Google",
+      {
+        NODE_ENV: "production",
+        APP_TEST_PAGES: "1",
+        GOOGLE_TEST_URL: "http://localhost:4010",
+      },
+      false,
+    ],
+    ["tests, where a wait takes no time", { NODE_ENV: "test" }, true],
+  ])("is kept in %s: %o %s", (_where, settings, paced) => {
+    expect(takesTurns(settings)).toBe(paced);
   });
 
   it("keeps other emails back while invitations go out, and a password reset ahead of both", async () => {
