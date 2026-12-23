@@ -8,6 +8,7 @@ import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
+  eventAttendanceDecisions,
   eventCredits,
   events,
   eventSignUps,
@@ -960,6 +961,7 @@ test("Confirm Overview's Requirements box, above Who's behind, gives each requir
   ]);
   const tallies = await makeRequirement(`Tallies ${t}`, "counter");
   const extra = await makeRequirement(`Extra ${t}`, "hours");
+  const turnout = await makeRequirement(`Turnout ${t}`, "percentage");
   const people = await Promise.all(
     Array.from({ length: 9 }, (_, i) =>
       makeMember({ lastName: `Card${i}${t}`, typeId: type.id }),
@@ -974,8 +976,42 @@ test("Confirm Overview's Requirements box, above Who's behind, gives each requir
   await addCredit(tallies.id, people[0]!.id, 40);
   await addCredit(tallies.id, people[1]!.id, 6);
   await addCredit(extra.id, people[0]!.id, 12 * 60);
+  // A closed meeting that counts for the percentage requirement nobody owes,
+  // with three of them there.
+  const db = getDb();
+  const [term] = await db
+    .select({ startsOn: terms.startsOn })
+    .from(terms)
+    .where(eq(terms.id, THIS_TERM));
+  const startsAt = new Date(`${term!.startsOn}T18:00:00Z`);
+  startsAt.setUTCDate(startsAt.getUTCDate() + 1);
+  const [meeting] = await db
+    .insert(events)
+    .values({
+      title: `Turnout meeting ${t}`,
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 1_800_000),
+      closedAt: startsAt,
+      closeApprovedAt: startsAt,
+    })
+    .returning({ id: events.id });
 
   try {
+    await db.insert(eventCredits).values({
+      eventId: meeting!.id,
+      kind: "attending",
+      position: 0,
+      requirementId: turnout.id,
+      amount: 1,
+    });
+    await db.insert(eventAttendanceDecisions).values(
+      people.slice(0, 3).map((m) => ({
+        eventId: meeting!.id,
+        memberId: m.id,
+        decision: "approved" as const,
+      })),
+    );
+
     await signIn(context, officer.email);
     // Read on both sides of the load, in case the week turns at midnight.
     const weekBefore = await weekOf(THIS_TERM);
@@ -1025,10 +1061,13 @@ test("Confirm Overview's Requirements box, above Who's behind, gives each requir
     ]);
     await expect(meetingRow).not.toContainText("average attendance");
 
-    // Nobody owes these: the count alone, and no bar.
+    // Nobody owes these: the count alone, and no bar. Attendance is only
+    // worked out for those who owe a percentage requirement, so it has no
+    // count to give, and a zero would say nobody came.
     for (const [r, words] of [
       [tallies, "46 this term"],
       [extra, "12h this term"],
+      [turnout, "Nobody owes this yet"],
     ] as const) {
       const row = requirementRow(page, r);
       await says(row, [r.name, words]);
@@ -1037,10 +1076,20 @@ test("Confirm Overview's Requirements box, above Who's behind, gives each requir
       await expect(row.getByRole("link")).toHaveCount(1);
     }
 
-    const listedRows = await box.getByRole("listitem").allInnerTexts();
-    const at = [service, eventsDone, chats, meetings, tallies, extra].map((r) =>
-      listedRows.findIndex((text) => text.includes(r.name)),
+    await expect(requirementRow(page, turnout)).not.toContainText(
+      "0 this term",
     );
+
+    const listedRows = await box.getByRole("listitem").allInnerTexts();
+    const at = [
+      service,
+      eventsDone,
+      chats,
+      meetings,
+      tallies,
+      extra,
+      turnout,
+    ].map((r) => listedRows.findIndex((text) => text.includes(r.name)));
     expect(at, "the chapter's order").toEqual([...at].sort((a, b) => a - b));
 
     const above = (await box.boundingBox())!;
@@ -1050,6 +1099,7 @@ test("Confirm Overview's Requirements box, above Who's behind, gives each requir
   } finally {
     // So they don't fill Who's behind for other runs.
     for (const m of people) await removeMember(m.id);
+    await db.delete(events).where(eq(events.id, meeting!.id));
   }
 });
 
