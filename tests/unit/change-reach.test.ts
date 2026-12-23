@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { EVERY_REQUEST, mapEntry, reachIn } from "@/scripts/change-reach.ts";
-import { picked, pickNotice, planQueue } from "@/scripts/e2e-specs.ts";
+import { closest, picked, pickNotice, planQueue } from "@/scripts/e2e-specs.ts";
 
 // Which browser specs can notice a change, in a small made-up app.
 
@@ -187,6 +187,14 @@ describe("what a run does with them", () => {
     expect(pickNotice([none!, some!])).toBeNull();
     expect(picked([some!, all!])).toBe("all");
     expect(pickNotice([some!, all!])).toContain("proxy.ts");
+  });
+
+  it("puts the specs closest to the change first, for a pull request that can't run them all", () => {
+    const by = (specs: "all" | string[]) => ({ file: "", why: "", specs });
+    // "a" is all one file reaches, and "c" is reached by two.
+    expect(
+      closest([by(["a"]), by(["b", "c", "d"]), by(["c", "d"]), by("all")]),
+    ).toEqual(["a", "c", "d", "b"]);
   });
 
   it("gives the queue all that was picked, and every spec once that's most of them", () => {

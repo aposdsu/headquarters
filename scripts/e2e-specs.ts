@@ -98,6 +98,19 @@ export const picked = (reaches: Reach[]): "all" | string[] =>
     ? "all"
     : sorted(reaches.flatMap((r) => r.specs));
 
+/**
+ * The specs the changed files pick by name, the closest to the change first: a
+ * file that picks few says more about each of them than one that picks many.
+ */
+export function closest(reaches: Reach[]): string[] {
+  const score = new Map<string, number>();
+  for (const { specs } of reaches)
+    if (specs !== "all")
+      for (const spec of specs)
+        score.set(spec, (score.get(spec) ?? 0) + 1 / specs.length);
+  return sorted(score.keys()).sort((a, b) => score.get(b)! - score.get(a)!);
+}
+
 /** Why this change runs what it runs, for a notice on the run. */
 export function pickNotice(reaches: Reach[]): string | null {
   const unplaced = reaches.filter((r) => r.unplaced).map((r) => r.file);
@@ -256,7 +269,9 @@ function main(base: string, mode: "pull request" | "queue" | "everything") {
       : {
           ...planSpecs({
             own,
-            mapped,
+            // What the map lists for the change itself, then what else it can
+            // reach, so a change too wide for the runners still runs some.
+            mapped: [...new Set([...mapped, ...closest(found)])],
             importers: all === "all" ? specs : all,
             tests,
           }),
