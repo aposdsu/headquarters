@@ -1453,8 +1453,10 @@ describe("Adding an email to a person who has none", () => {
     expect(await w.singleRows()).toHaveLength(queuedBefore + 2);
 
     await w.deliver();
+    // Liam's old address had his invitation, so it's told that it moved.
     expect(w.delivered.slice(sentBefore).sort()).toEqual([
       "liam.new@example.test",
+      "liam.patel@example.test",
       "nia@example.test",
     ]);
     const mails = w.mails();

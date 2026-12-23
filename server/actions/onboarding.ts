@@ -1,4 +1,4 @@
-import { and, eq, ne, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "../auth.ts";
 import { createAccount } from "../accounts.ts";
@@ -158,7 +158,11 @@ export const saveAboutYou = defineAction({
   audit,
 });
 
-/** Step 2: the phone number and contact email, both required. */
+/**
+ * Step 2: the phone number, required. Their email isn't asked for: it's also
+ * what they sign in with, so it changes only in Settings, once a link sent to
+ * the new address is opened.
+ */
 export const saveContact = defineAction({
   name: "members.onboard-contact",
   input: z.object({
@@ -168,37 +172,10 @@ export const saveContact = defineAction({
       .min(1, "Enter your phone number.")
       .max(30, "Keep the phone number to 30 characters or fewer.")
       .regex(/^[0-9+().\-\s]+$/, "Enter a phone number, like (619) 555-0134."),
-    email: z
-      .string()
-      .trim()
-      .max(254)
-      .pipe(z.email("Enter an email address, like name@example.com.")),
   }),
   permission: "any-member",
   run: async ({ tx, actor, input }) => {
     const reached = await reachedStep(tx, actor.memberId, 2);
-    const [taken] = await tx
-      .select({ id: members.id })
-      .from(members)
-      .where(
-        and(
-          sql`lower(${members.email}) = lower(${input.email})`,
-          ne(members.id, actor.memberId),
-        ),
-      );
-    if (taken) {
-      throw new InvalidInput("email", "Another member already has this email.");
-    }
-    // A bounce was about the address it happened to.
-    await tx
-      .update(members)
-      .set({ emailBouncedAt: null })
-      .where(
-        and(
-          eq(members.id, actor.memberId),
-          sql`lower(${members.email}) is distinct from lower(${input.email})`,
-        ),
-      );
     await tx.update(members).set(input).where(eq(members.id, actor.memberId));
     const steps = (await detailFields(tx)).length ? 3 : 2;
     return advance(tx, actor.memberId, 2, reached, steps);

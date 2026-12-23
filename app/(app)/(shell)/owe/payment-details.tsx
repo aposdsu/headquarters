@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { CodeToCopy } from "@/components/codes";
 import { TYPE } from "@/components/ui/type";
-import { dueDay, dueLabel, dueNow } from "@/lib/due-label";
+import { chargeLabel, dueDay, dueNow } from "@/lib/due-label";
 import { money } from "@/lib/money";
 import { dayDate } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
@@ -121,7 +121,7 @@ export function DueDates({
             <dd className="shrink-0 tabular-nums">
               {dueNow(c, today) ? (
                 "Now"
-              ) : dueLabel(dueDay(c), today) === "Overdue" ? (
+              ) : chargeLabel(c, today) === "Overdue" ? (
                 <span className="font-semibold text-danger-fg">Overdue</span>
               ) : (
                 dayDate(dueDay(c))

@@ -7,11 +7,15 @@ import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { loadSwitchAdmins } from "@/server/features/switches";
 import { pickerMembers } from "@/server/groups";
+import { loadMemberNames } from "@/server/members/name";
+import { permissionGivers } from "@/server/members/sign-in-guard";
 import { whoCanChangePermissions } from "@/server/permissions/last-admin";
 import { listAdmins } from "@/server/roles";
+import { twoStepResetOffer, withTwoStep } from "@/server/two-step";
 import { AddAdmin, AdminsBox } from "../../(shell)/permissions/admins";
 import { Page } from "../../_shell/page-frame";
-import { dropAdmin, makeAdmin } from "./actions";
+import { dropAdmin, makeAdmin, resetTwoStep } from "./actions";
+import { OtherResets } from "./others";
 import { SwitchAdmins } from "./switch-admins";
 import { requireSystemPage } from "@/server/system-page-access";
 
@@ -50,6 +54,24 @@ export default async function AdminsPage() {
     ],
   );
   const ids = new Set(admins.map((a) => a.memberId));
+  // Whose two-step sign-in only the system admin can reset: the admins, and
+  // anyone else who can change permissions.
+  const holders = (await isOn(db, "force-password-reset", null))
+    ? [...(await permissionGivers(db, await withTwoStep(db)))]
+    : [];
+  const names = await loadMemberNames(db, holders);
+  const offers = new Map(
+    await Promise.all(
+      holders.map(async (id) => [id, await twoStepResetOffer(db, id)] as const),
+    ),
+  );
+  const others = holders.flatMap((memberId) => {
+    const offer = offers.get(memberId);
+    const person = names.get(memberId);
+    return offer && person && !ids.has(memberId)
+      ? [{ memberId, name: person.name, initials: person.initials, offer }]
+      : [];
+  });
   const people = everyone.filter((m) => !ids.has(m.id));
   const add = (phone: boolean) => (
     <AddAdmin
@@ -80,6 +102,7 @@ export default async function AdminsPage() {
       <AdminsBox
         variant="system"
         admins={admins.map((a) => ({
+          twoStep: offers.get(a.memberId) ?? undefined,
           memberId: a.memberId,
           name: a.name,
           initials: a.initials,
@@ -87,7 +110,9 @@ export default async function AdminsPage() {
         }))}
         last={can.size === 1 && ids.has([...can][0]) ? [...can][0] : null}
         remove={dropAdmin}
+        resetTwoStep={resetTwoStep}
       />
+      <OtherResets people={others} />
       <SwitchAdmins
         chosen={switchAdmins}
         admins={admins

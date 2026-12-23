@@ -22,11 +22,7 @@ import {
 } from "../lib/report-filters.ts";
 import { Forbidden } from "./actions/define.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
-import {
-  chapterDayStart,
-  chapterToday,
-  formatChapterTime,
-} from "./chapter-time.ts";
+import { chapterDayStart, formatChapterTime } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import {
   eventAttendanceDecisions,
@@ -37,7 +33,7 @@ import {
   profileAnswers,
   requirements,
 } from "./db/schema.ts";
-import { loadOwesTable, storeOrdersOwed, withStoreOrders } from "./dues.ts";
+import { loadWhoOwes } from "./who-owes.ts";
 import { loadMemberNames } from "./members/name.ts";
 import { type Access, can } from "./permissions/check.ts";
 import {
@@ -176,15 +172,8 @@ async function listedMembers(
   request: ContactRequest,
 ): Promise<string[]> {
   if (request.list === "who-owes") {
-    const { timeZone } = await getChapterSettings(db);
-    return filterOwes(
-      withStoreOrders(
-        await loadOwesTable(db, request.termId),
-        await storeOrdersOwed(db, access),
-      ),
-      request.filters ?? {},
-      chapterToday(timeZone),
-    ).map((r) => r.memberId);
+    const { rows } = await loadWhoOwes(db, access, request.termId);
+    return filterOwes(rows, request.filters ?? {}).map((r) => r.memberId);
   }
   const { members: rows } = await progressReport(db, access, request.termId);
   return filterProgress(rows, {
