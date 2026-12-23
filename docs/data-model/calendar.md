@@ -20,11 +20,11 @@ erDiagram
 
 ### Tables
 
-**`calendars`**: a chapter **Calendar**, published as a public Google calendar owned by HQ's calendar account. Owner: `server/actions/calendars.ts`. Key: `requirement_id` (unique, set for a requirement's calendar, cascade), `name`, `color` (HQ's own, never sent to Google), `google_calendar_id` (once the outbox made it). Delete: hard; its events move back to their main requirement's calendar.
+**`calendars`**: a chapter **Calendar**, published as a Google calendar owned by HQ's calendar account: public when everyone in the chapter can see it, private otherwise. The daily check makes a private one private again if Google lets anyone read it. Owner: `server/actions/calendars.ts`. Key: `requirement_id` (unique, set for a requirement's calendar, cascade), `name`, `color` (HQ's own, never sent to Google), `google_calendar_id` (once the outbox made it). Delete: hard; its events move back to their main requirement's calendar.
 
 **`calendar_editors`**: who can edit a calendar, like sharing a Google calendar: creating, changing, cancelling and deleting every event on it, and giving others edit access. Shaped as `calendar_audiences`: `calendar_id` → calendars cascade; one of `role_id` (→ roles cascade, since roles are deleted for good), `position_id`, `group_id` or `member_id` (cascade). Positions are the usual choice, so access follows an officer handover. "Edit all calendars" covers every calendar without rows.
 
-**`google_event_copies`**: which Google calendar holds an event's copy. Primary key `event_id`, with no foreign key, so a copy can still be deleted after the event is gone.
+**`google_event_copies`**: which Google calendar holds an event's copy. Primary key `event_id`, with no foreign key, so a copy can still be deleted after the event is gone. `placeInGoogle` (`server/calendars.ts`) says which calendar an event belongs on: its own, or HQ's private one (its Google id is the `privateGoogleCalendar` key in `chapter_settings`) when `mayBeOnGoogle` says no. An event is marked `events.keep_off_public` when it leaves a calendar only some people can see (`watchCalendars`), and from then on goes only on private ones.
 
 **`hidden_calendars`** (code: `hiddenGoogleCalendars`): a member's own Google calendars they hid in HQ. Only Google's calendar id, never a name or event. Disconnecting deletes them.
 

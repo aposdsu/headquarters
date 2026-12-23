@@ -10,7 +10,11 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { getCalendar, type CalendarAudience } from "./calendars.ts";
+import {
+  getCalendar,
+  mayBeOnGoogle,
+  type CalendarAudience,
+} from "./calendars.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -332,8 +336,8 @@ function googleEventPage(eventId: string, googleCalendarId: string): string {
 
 /**
  * The event's public Google link, for whoever can edit it. Null for anyone
- * else, on a calendar only some people see, and until Google has the event on
- * the calendar it's on now.
+ * else, on a calendar only some people see, for an event kept off public
+ * calendars, and until Google has the event on the calendar it's on now.
  */
 export async function publicLinkOf(
   db: Database,
@@ -342,6 +346,7 @@ export async function publicLinkOf(
 ): Promise<string | null> {
   if (!event.calendarId || !canEditEvent(access, event)) return null;
   if (event.calendarWhoCanSee !== "everyone") return null;
+  if (!mayBeOnGoogle(event, true)) return null;
   const [copy] = await db
     .select({ googleCalendarId: googleEventCopies.googleCalendarId })
     .from(googleEventCopies)

@@ -395,6 +395,12 @@ type FormProps = {
   requirements: Requirement[];
   /** The calendars it can go on, by name. */
   calendars: CalendarChoice[];
+  /**
+   * Null while HQ doesn't keep Google's calendars. `keptOffPublic`: the event is
+   * or was on a calendar only some people can see, so it never goes on a public
+   * Google calendar.
+   */
+  inGoogle: { keptOffPublic: boolean } | null;
   people: PickableMember[];
   /** How many members "Everyone in the chapter" is. */
   covers: number;
@@ -454,6 +460,7 @@ function FormBody({
   initial,
   requirements,
   calendars,
+  inGoogle,
   people,
   covers,
   audienceChoices,
@@ -691,6 +698,20 @@ function FormBody({
       ? mainRequirement && `Shows on the ${mainRequirement.name} calendar.`
       : picked &&
         `Shows on ${picked.name}.${picked.seenBy ? ` Only ${picked.seenBy} can see it.` : ""}`;
+  // A calendar for everyone is public in Google, as every requirement's is.
+  const publicInGoogle =
+    inGoogle !== null && (calendar === "main" || (picked && !picked.seenBy));
+  // Placeholder copy, not yet worded by the designer.
+  const notPublicLine =
+    publicInGoogle && inGoogle.keptOffPublic
+      ? "It won't be on a public Google calendar, because it was on one only some people can see."
+      : null;
+  const calendarLines = calendarLine && (
+    <>
+      <span className="block">{calendarLine}</span>
+      {notPublicLine && <span className="block">{notPublicLine}</span>}
+    </>
+  );
   // Its main requirement's calendar has to be one they can edit, unless a
   // saved event stays where it is.
   const staysPut =
@@ -1403,9 +1424,9 @@ function FormBody({
                       ? (mainRequirement?.name ?? "Main requirement's calendar")
                       : picked?.name}
                   </p>
-                  {calendarLine && (
+                  {calendarLines && (
                     <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
-                      {calendarLine}
+                      {calendarLines}
                     </p>
                   )}
                 </div>
@@ -1413,7 +1434,7 @@ function FormBody({
                 <Field
                   id="event-calendar"
                   label="Calendar"
-                  below={calendarLine || undefined}
+                  below={calendarLines || undefined}
                   error={errors.calendar}
                 >
                   {(props) => (
@@ -1434,9 +1455,22 @@ function FormBody({
                 id="event-whoCanSee"
                 label="Who can see it"
                 below={
-                  seeSome
-                    ? "Only the account types, groups and positions you choose."
-                    : "Every member can see it and its details."
+                  seeSome ? (
+                    <>
+                      <span className="block">
+                        Only the account types, groups and positions you choose.
+                      </span>
+                      {publicInGoogle && !inGoogle.keptOffPublic && (
+                        // Placeholder copy, not yet worded by the designer.
+                        <span className="block">
+                          This only applies in HQ. The event&apos;s details are
+                          still on the chapter&apos;s public Google calendar.
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    "Every member can see it and its details."
+                  )
                 }
                 error={errors.whoCanSee}
               >

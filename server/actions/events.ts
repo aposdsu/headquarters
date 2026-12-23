@@ -38,6 +38,7 @@ import {
   eventsWithCalendar,
   loadCalendarAudiences,
   queueEventSync,
+  watchCalendars,
   whoCanSeeCalendar,
 } from "../calendars.ts";
 import { queueMemberCopy } from "../google/member-copies.ts";
@@ -1099,6 +1100,10 @@ export const updateEvent = withCheckedLinks(
         input.id,
         ...others.map((o) => o.id),
       ]);
+      const markMoved = await watchCalendars(tx, [
+        input.id,
+        ...others.map((o) => o.id),
+      ]);
 
       const wallOf = (at: Date) =>
         formatChapterTime(at, timeZone, "yyyy-MM-dd'T'HH:mm");
@@ -1275,6 +1280,7 @@ export const updateEvent = withCheckedLinks(
           }
         }
       }
+      await markMoved();
       if (changed.attendanceLimit || changed.time || changed.signUpsLock) {
         // A higher limit, or a later close, can open spots to the waiting
         // list. Every date changed is locked already.

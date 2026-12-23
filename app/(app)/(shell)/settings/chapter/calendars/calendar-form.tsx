@@ -658,8 +658,9 @@ export function CalendarForm({
               </Field>
               {calendar?.audience.kind !== "everyone" && (
                 <p className={cn("text-fg-muted", TYPE.small)}>
-                  Each event keeps who could see it, so moving them shows them
-                  to nobody new.
+                  {/* Placeholder copy, not yet worded by the designer. */}
+                  Each event keeps who could see it in HQ, and none of them goes
+                  on a public Google calendar.
                 </p>
               )}
             </div>

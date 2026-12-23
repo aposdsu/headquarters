@@ -28,7 +28,11 @@ import { listGroups, pickerMembers } from "@/server/groups";
 import { getLinkedSet, linkChoices } from "@/server/linked-events";
 import { loadMemberNames } from "@/server/members/name";
 import { weekRange } from "@/server/free-time";
-import { calendarsToEdit, listCalendars } from "@/server/calendars";
+import {
+  calendarsToEdit,
+  googleCalendarsOn,
+  listCalendars,
+} from "@/server/calendars";
 import { can, editsACalendar, type Access } from "@/server/permissions/check";
 import { canSeeCalendar } from "@/server/audience";
 import { profileViewer } from "@/server/profile-fields";
@@ -385,6 +389,13 @@ export async function loadFormData(
     chairsCanEdit: access.chairsCanEdit,
     requirements,
     calendars,
+    inGoogle: (await googleCalendarsOn(db))
+      ? {
+          keptOffPublic:
+            event !== null &&
+            (event.keepOffPublic || event.calendarWhoCanSee !== "everyone"),
+        }
+      : null,
     people,
     covers: people.length,
     audienceChoices,
