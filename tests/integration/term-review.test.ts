@@ -586,7 +586,11 @@ it("asks officers at home to review a term from 14 days before, until they have"
 it("says why nothing carries over once the term it would copy is deleted", async () => {
   await t.db
     .insert(chapterSettings)
-    .values({ name: "lastTerm", value: crypto.randomUUID() });
+    .values({ name: "lastTerm", value: crypto.randomUUID() })
+    .onConflictDoUpdate({
+      target: chapterSettings.name,
+      set: { value: crypto.randomUUID() },
+    });
   // In a break, so no term with records includes today.
   pinClock(new Date("2027-06-10T19:00:00Z"));
   expect(await loadTermReview(t.db, ids.fall)).toMatchObject({
@@ -626,4 +630,25 @@ it("tells the officers of a term that started without a review, who can change s
     ].sort(),
   );
   expect(told.map((n) => n.memberId)).not.toContain(plain.id);
+});
+
+it("says at home that a term starts empty because the one it would copy is gone, before and after its first day", async () => {
+  const fall = async () =>
+    (await termsToReady(t.db)).find((r) => r.id === ids.fall);
+  pinClock(new Date("2027-08-10T19:00:00Z"));
+  expect((await fall())?.sourceDeleted).toBe(false);
+  await t.db
+    .insert(chapterSettings)
+    .values({ name: "lastTerm", value: crypto.randomUUID() })
+    .onConflictDoUpdate({
+      target: chapterSettings.name,
+      set: { value: crypto.randomUUID() },
+    });
+  expect(await fall()).toMatchObject({
+    sourceDeleted: true,
+    unreviewed: false,
+  });
+  await start();
+  pinClock(new Date("2027-08-24T19:00:00Z"));
+  expect(await fall()).toMatchObject({ sourceDeleted: true, started: true });
 });

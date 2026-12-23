@@ -14,7 +14,9 @@ const term = (gap: Partial<Gap> = {}, empty: string[] = []) => ({
     ...gap,
   },
   empty,
+  started: false,
   unreviewed: false,
+  sourceDeleted: false,
 });
 const lacks = (
   who: "board" | "treasurer",
@@ -113,4 +115,18 @@ it("asks someone who can change settings to review a term that's nearly here, la
     detail: "It starts by itself, with last term's officers",
   });
   expect(readyRows(due, { ...EVERYTHING, settings: false })).toHaveLength(1);
+});
+
+it("says first why a term starts empty when the one it would carry over was deleted", () => {
+  const empty = { ...term({ nobody: ["board"] }), sourceDeleted: true };
+  expect(readyRows(empty, EVERYTHING).map((r) => r.title)).toEqual([
+    "Nothing carries over to this term",
+    "Nobody is on the executive board yet",
+  ]);
+  expect(readyRows({ ...empty, started: true }, EVERYTHING)[0]).toEqual({
+    href: "/settings/chapter/terms/spring/start",
+    title: "Nothing carried over to this term",
+    detail: "The term it would carry over was deleted, so set this one up",
+  });
+  expect(readyRows(empty, { ...EVERYTHING, settings: false })).toHaveLength(1);
 });
