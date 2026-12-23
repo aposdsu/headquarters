@@ -46,13 +46,16 @@ export type Handlers = Record<string, Handler>;
  * Work that can't go out until something outside the row changes, such as a
  * Google account an admin has to reconnect, or Gmail's daily limit passing.
  * The row stays pending without counting an attempt, so it isn't left to the
- * daily sweep and goes out, in its turn, on the first delivery after that.
+ * daily sweep and goes out, in its turn, on the first delivery after that. Only
+ * one left until a time counts each wait (LeftUntil).
  */
 export class Waiting extends Error {}
 
 /**
- * Work its service asked to be left until a time. The row is held until then,
- * so no delivery tries it before, and a delivery is asked for once that's over.
+ * Work its service asked to be left until a time. The row is held until then, so
+ * no delivery tries it before. Whoever throws this saves a job first that wakes a
+ * delivery after it: a request to QStash alone could get lost. Each wait counts
+ * as a try, so one its service never takes is left to the daily sweep in the end.
  */
 export class LeftUntil extends Waiting {
   readonly until: Date;
@@ -86,6 +89,7 @@ export const ROUTE_LIMIT_MS = 300 * 1000;
 // A delivery holds a row this long: longer than it can run, so past it that
 // delivery has died and another may take the row over.
 const CLAIM_MS = ROUTE_LIMIT_MS + 60 * 1000;
+const CLOCKS_DIFFER_MS = 60 * 1000;
 
 // QStash's clock and ours can differ by a moment, so a job counts as due this
 // close to its slot when the call is its own. Otherwise that call could find
@@ -291,8 +295,6 @@ export async function transactionThenDeliver<T>(
  * getting something done, and `heldUntil` when the last hold ends of the rows
  * other deliveries have: the caller asks for another delivery for either. One
  * that got nothing done doesn't ask, or it would go on asking all day.
- * `waits` are the times rows were left until just now, for the caller to ask for
- * a delivery after each. Later ones that find those rows held don't ask again.
  * `notTaken` says work asked for another delivery and QStash didn't take it.
  */
 export async function processOutbox(
@@ -314,7 +316,6 @@ export async function processOutbox(
   failed: number;
   more?: true;
   heldUntil?: Date;
-  waits?: Date[];
   notTaken?: true;
 }> {
   const until =
@@ -342,7 +343,6 @@ export async function processOutbox(
   let processed = 0;
   let failed = 0;
   let heldUntil: Date | undefined;
-  const waits: Date[] = [];
   const delivery: Delivery = { until, progress: false };
   const rows = inOrder(pending);
   // The first row the time ran out on.
@@ -374,10 +374,11 @@ export async function processOutbox(
         .select({ until: outbox.claimedUntil })
         .from(outbox)
         .where(and(eq(outbox.id, id), isNull(outbox.doneAt)));
-      // One held for longer than a delivery can is waiting for its time, and
-      // the delivery that left it has asked for the next.
+      // One held for longer than a delivery can is waiting for its time, which
+      // has a job of its own. Servers' clocks can differ by a moment.
       const isWaiting =
-        other?.until && other.until.getTime() > now().getTime() + CLAIM_MS;
+        other?.until &&
+        other.until.getTime() > now().getTime() + CLAIM_MS + CLOCKS_DIFFER_MS;
       if (
         other?.until &&
         !isWaiting &&
@@ -424,7 +425,6 @@ export async function processOutbox(
       if (error instanceof Waiting) {
         if (error instanceof OutOfTime) stoppedAt ??= i;
         const until = error instanceof LeftUntil ? error.until : null;
-        if (until) waits.push(until);
         await db
           .update(outbox)
           .set({ lastError: error.message, claimedUntil: until })
@@ -479,14 +479,7 @@ export async function processOutbox(
         ),
       );
   }
-  return {
-    processed,
-    failed,
-    more,
-    heldUntil,
-    ...(waits.length > 0 && { waits }),
-    notTaken: delivery.notTaken,
-  };
+  return { processed, failed, more, heldUntil, notTaken: delivery.notTaken };
 }
 
 async function queueDueJobs(db: Database, forJob?: string): Promise<void> {

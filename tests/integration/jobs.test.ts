@@ -6,7 +6,6 @@ import { defineAction } from "@/server/actions/define.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import { admins, members, outbox } from "@/server/db/schema.ts";
 import {
-  LeftUntil,
   processOutbox,
   queueSideEffect,
   Waiting,
@@ -230,48 +229,6 @@ it("skips a row another delivery is working on", async () => {
     failed: 0,
   });
   expect(calls).toBe(1);
-});
-
-it("asks once for a delivery after the time work was left until, for each time there is", async () => {
-  const qstash = createFakeQstash();
-  const hour = 60 * 60_000;
-  const at = (ms: number) => new Date(NOW.getTime() + ms);
-  let tries = 0;
-  const handlers = {
-    // Two of the three are for the same 5 minutes.
-    push: async ({ payload }: { payload: unknown }) => {
-      tries++;
-      throw new LeftUntil(at((payload as { ms: number }).ms), "Later.");
-    },
-  };
-  for (const ms of [hour, hour + 1000, 2 * hour])
-    await queueSideEffect(t.db, {
-      key: `k${ms}`,
-      kind: "push",
-      payload: { ms },
-    });
-  const deliver = async () =>
-    (
-      await handleDeliver(qstashRequest("/api/jobs/deliver"), {
-        db: t.db,
-        qstash,
-        handlers,
-      })
-    ).status;
-
-  expect(await deliver()).toBe(200);
-  const asked = () => qstash.published.map((m) => m.delaySeconds!);
-  expect(asked()).toHaveLength(2);
-  for (const [i, wait] of [hour, 2 * hour].entries()) {
-    expect(asked()[i]).toBeGreaterThan(wait / 1000);
-    expect(asked()[i]).toBeLessThanOrEqual((wait + 5 * 60_000) / 1000);
-  }
-
-  // Deliveries meanwhile leave them alone, and ask for nothing.
-  pinClock(at(hour / 2));
-  expect(await deliver()).toBe(200);
-  expect(tries).toBe(3);
-  expect(asked()).toHaveLength(2);
 });
 
 it("counts today's calls from QStash for the System page, and not refused ones", async () => {
