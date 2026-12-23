@@ -1337,18 +1337,40 @@ test.describe("What officers are told about a new term", () => {
     await expect(ask.getByText(UNREVIEWED)).toHaveCount(0);
   });
 
+  test("Confirm making a term current when no term is current asks before it starts, and Cancel changes nothing", async ({
+    page,
+  }) => {
+    await endFall();
+    const term = await addTerm({ startsOn: addDays(today, 10) });
+    await sql("update terms set is_current = false where is_current");
+    const current = () => sql("select id from terms where is_current");
+    const words = `${term.name} starts now, with what's ticked in What carries over. Officers get their permissions on ${monthDay(term.startsOn)}, its first day.`;
+
+    let ask = await askToMakeCurrent(page, term);
+    await expect(ask.getByText(words, { exact: false })).toBeVisible();
+    await click(ask.getByRole("button", { name: "Cancel" }));
+    await expect(ask).toBeHidden();
+    expect(await current()).toEqual([]);
+
+    ask = await askToMakeCurrent(page, term);
+    await click(ask.getByRole("button", { name: "Make current" }));
+    await expect.poll(current).toEqual([{ id: term.id }]);
+  });
+
   test("Confirm adding a term that already includes today asks first, Cancel adds nothing, and agreeing starts it and opens its record", async ({
     page,
   }, testInfo) => {
-    await endFall();
+    // It began yesterday: a first day of today is worded as today.
+    await fallEndsIn(-2);
+    const yesterday = addDays(today, -1);
     const name = `Term ${tag()}`;
-    await submitTerm(page, name, today);
+    await submitTerm(page, name, yesterday);
     const ask = dialog(page);
     await expect(ask.getByText(`Start ${name} now?`)).toBeVisible();
     await expect(
       ask.getByText(
         new RegExp(
-          `Its first day was (\\w{3}, )?${monthDay(today)}\\. Last term's officers, roles, requirements and statuses carry over as soon as you save\\.`,
+          `Its first day was (\\w{3}, )?${monthDay(yesterday)}\\. Last term's officers, roles, requirements and statuses carry over as soon as you save\\.`,
         ),
       ),
     ).toBeVisible();

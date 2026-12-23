@@ -319,12 +319,13 @@ async function world({ state = "everyone" as State } = {}) {
   ) =>
     (await ok(terms.createTerm(db, actor, { name, startsOn, endsOn, starts })))
       .id as string;
-  const markCurrent = async (termId: string) =>
+  const markCurrent = async (termId: string, starts?: boolean) =>
     ok(
       terms.updateTerm(db, actor, {
         termId,
         isCurrent: true,
         replaces: await currentId(),
+        starts,
       }),
     );
   const dates = (
@@ -1665,7 +1666,7 @@ describe("Made current", () => {
     const w = await world();
     const fall = await w.create();
     w.at(BREAK);
-    await w.markCurrent(fall);
+    await w.markCurrent(fall, true);
 
     expect(await w.records(fall)).toEqual(STARTING);
     expect(await w.startRow(fall)).toMatchObject({
@@ -2464,6 +2465,71 @@ describe("A save that would start a term asks first", () => {
       w.at(MID_TERM);
       const id = await w.create();
       await w.expectNothingCopied(id);
+    });
+  }
+
+  for (const none of [false, true]) {
+    const where = none
+      ? "with no term current"
+      : "in a break, while last term is still current";
+
+    /** June, with no term including today. */
+    const inTheBreak = async () => {
+      const w = await world();
+      w.at(BREAK);
+      if (none) await w.sql("update terms set is_current = false");
+      const current = async () =>
+        (await w.sql("select name from terms where is_current")).map(
+          (r: any) => r.name,
+        );
+      return {
+        w,
+        current,
+        before: await current(),
+        replaces: none ? undefined : (w.spring.id as string),
+      };
+    };
+
+    it(`Confirm making a term current ${where} is refused until starting it is agreed, and nothing changes`, async () => {
+      const { w, current, before, replaces } = await inTheBreak();
+      const fall = await w.create();
+      const input = { termId: fall, isCurrent: true, replaces };
+
+      refused(await w.terms.updateTerm(w.db, w.actor, input));
+      expect(await current()).toEqual(before);
+      await w.expectNothingCopied(fall);
+
+      await w.ok(w.terms.updateTerm(w.db, w.actor, { ...input, starts: true }));
+      expect(await current()).toEqual(["Fall 2027"]);
+      expect(await w.records(fall)).toEqual(STARTING);
+    });
+
+    it(`Confirm adding a term as the current one ${where} is refused until starting it is agreed, and nothing is saved`, async () => {
+      const { w, current, before, replaces } = await inTheBreak();
+      const named = await terms(w);
+      const input = { ...fallInput, isCurrent: true, replaces };
+
+      refused(await w.terms.createTerm(w.db, w.actor, input));
+      expect(await terms(w)).toEqual(named);
+      expect(await current()).toEqual(before);
+      expect(await w.hqAudit()).toEqual([]);
+
+      // Agreeing to the start doesn't stand in for naming the term it ends.
+      if (!none) {
+        const unnamed = await w.terms.createTerm(w.db, w.actor, {
+          ...input,
+          replaces: undefined,
+          starts: true,
+        });
+        expect(unnamed.ok, JSON.stringify(unnamed)).toBe(false);
+        expect(await terms(w)).toEqual(named);
+      }
+
+      const made = await w.ok(
+        w.terms.createTerm(w.db, w.actor, { ...input, starts: true }),
+      );
+      expect(await current()).toEqual(["Fall 2027"]);
+      expect(await w.records(made.id)).toEqual(STARTING);
     });
   }
 
