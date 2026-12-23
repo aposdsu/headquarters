@@ -407,10 +407,13 @@ describe("asking again", () => {
     expect(sends()).toBe(3);
   });
 
-  it("books another time when Google is down as it's asked", async () => {
+  it.each([
+    ["Google is down", () => new Response("{}", { status: 503 })],
+    ["the API is off", refuses(403, "accessNotConfigured")],
+  ])("stays stopped and books another time when %s", async (_, answer) => {
     api = refuses(403, "domainPolicy");
     await expect(ask("sending")).rejects.toThrow();
-    api = () => new Response("{}", { status: 503 });
+    api = answer;
     await nobodySaves(25);
     expect(await booked()).toEqual([40]);
     expect((await status()).sending.stopped!.since).toEqual(START);
@@ -772,6 +775,19 @@ it("Try now says what the page does when Google's answer is about the read or a 
     state: "connected",
     missingAccess: false,
   });
+  // Refusing the account its own calendar or mailbox isn't about the read.
+  for (const [account, answer, why] of [
+    ["calendar", refuses(403, "forbidden"), "refused"],
+    ["calendar", refuses(403, "accessNotConfigured"), "refused"],
+    ["calendar", refuses(403, "rateLimitExceeded"), "no-answer"],
+    ["sending", refuses(400, "failedPrecondition"), "refused"],
+  ] as const) {
+    expect(await pressed(account, answer)).toEqual({
+      tried: { works: false, why },
+      state: "refused",
+      missingAccess: false,
+    });
+  }
   const noPermission = refuses(403, "insufficientPermissions");
   expect(await pressed("calendar", noPermission)).toEqual({
     tried: { works: false, why: "refused" },
@@ -782,6 +798,15 @@ it("Try now says what the page does when Google's answer is about the read or a 
   expect(await pressed("sending", noPermission)).toMatchObject({
     tried: works,
     missingAccess: true,
+  });
+  // Its mailbox can be read, but no email can go out.
+  api = noPermission;
+  await expect(ask("sending")).rejects.toThrow();
+  expect(
+    await pressed("sending", () => Response.json({ id: "x" })),
+  ).toMatchObject({
+    tried: { works: false, why: "refused" },
+    state: "connected",
   });
 });
 

@@ -461,6 +461,15 @@ async function ask(
         : undefined,
     );
   }
+  // The small read is the same each time and asks only for the account's own,
+  // so refusing it is about the account, such as when the API is turned off.
+  if (
+    request.isAskingAgain &&
+    [400, 403].includes(response.status) &&
+    !lacksPermission(response)
+  ) {
+    refuseFailed(response);
+  }
   // Any other answer is about what was asked, so the account can be used.
   await clear(account, change ? "change" : "read", stopsEverything);
   if (lacksPermission(response)) {
