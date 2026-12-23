@@ -88,6 +88,7 @@
     "groups-and-positions",
     "loading-screens",
     "position-overrides",
+    "position-page",
     "transitions"
   ],
   "app/(app)/(shell)/help": ["help-page"],
