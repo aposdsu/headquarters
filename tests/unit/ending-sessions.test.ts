@@ -12,6 +12,8 @@ const ENDS = [
   /\bdelete\(\s*(?:\w+\.)?sessions\s*,?\s*\)/g,
   // Better Auth: deleteSession, deleteSessions, deleteUserSessions.
   /\bdelete(?:User)?Sessions?\b(?=\s*\()/g,
+  // Better Auth's own endpoints, called from the server.
+  /\brevoke(?:Other)?Sessions?\b(?=\s*\()/g,
   // The table's own name, in SQL written by hand.
   /\bdelete\s+from\s+(?:"?public"?\.)?"?session\b"?/gi,
 ];
@@ -54,6 +56,8 @@ it("finds every way of ending sessions, and nothing else", () => {
     "ctx.context.internalAdapter.deleteSession(token)",
     "internalAdapter.deleteUserSessions(id)",
     "internalAdapter.deleteSessions(tokens)",
+    "auth.api.revokeSession({ headers })",
+    "auth.api.revokeOtherSessions({ headers })",
     'sql`delete from "session" where user_id = 1`',
   ]) {
     expect(ways(line), line).toHaveLength(1);
@@ -61,6 +65,7 @@ it("finds every way of ending sessions, and nothing else", () => {
   for (const line of [
     "deleteSessionCookie(ctx, true)",
     "endSessions(tx, id)",
+    "revokeSessionsOnPasswordReset: true",
     "tx.delete(sessionNotes)",
     'sql`delete from "session_notes"`',
   ]) {

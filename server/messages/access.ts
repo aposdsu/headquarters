@@ -5,6 +5,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { accounts, admins, members } from "../db/schema.ts";
 import { isOnForAnyone, whoHas } from "../features/check.ts";
+import { transactionThenDeliver } from "../jobs/outbox.ts";
 import { getTwoStepSettings } from "../two-step.ts";
 import { resendDirectChats } from "./chats.ts";
 import { queueAccessEnded, queueFollow, queueMembers } from "./queue.ts";
@@ -94,7 +95,8 @@ export async function followLater(
   { lost, gained }: { lost: string[]; gained: string[] },
 ) {
   if (!messagesService()) return;
-  await db.transaction((tx) => tell(tx, { lost, gained }));
+  // Delivered at once: this runs in a delivery that has already read its list.
+  await transactionThenDeliver(db, (tx) => tell(tx, { lost, gained }));
 }
 
 /**
@@ -119,6 +121,20 @@ export async function followNewDay(db: Database): Promise<void> {
       ),
       today,
     );
+  });
+}
+
+/**
+ * Sends everyone's state once a day. The service lets in only the members it
+ * has heard of, so this is what repairs one it missed: the switch was on
+ * before HQ had a service, say.
+ */
+export async function tellEveryone(db: Database): Promise<void> {
+  if (!messagesService()) return;
+  const today = chapterToday((await getChapterSettings(db)).timeZone);
+  // One job for all of them, and one a day however often the sweep runs.
+  await db.transaction(async (tx) => {
+    await queueMembers(tx, [...(await whoMayUse(tx))], `everyone:${today}`);
   });
 }
 

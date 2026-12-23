@@ -93,7 +93,8 @@ export async function makeChat(
       isAdmin: chat.kind === "group" && memberId === chat.startedBy,
     })),
   );
-  await queueChat(tx, made!);
+  // Whoever starts it waits for the service to have it, so that's sent there.
+  await queueChat(tx, made!, [], { tryNow: false });
   return made!;
 }
 

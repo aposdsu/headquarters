@@ -1,5 +1,6 @@
 import { getActor } from "@/server/actions/actor";
 import { getDb } from "@/server/db";
+import { ServiceUnavailable } from "@/server/messages/service";
 import { messagesToken } from "@/server/messages/token";
 import { isSameOrigin } from "@/server/same-origin";
 
@@ -18,6 +19,11 @@ export async function POST(request: Request) {
   const db = getDb();
   const actor = await getActor(request.headers, db);
   if (!actor) return answer({ error: "not-signed-in" }, 401);
-  const token = await messagesToken(db, actor);
-  return token ? answer(token) : answer({ error: "not-found" }, 404);
+  try {
+    const token = await messagesToken(db, actor);
+    return token ? answer(token) : answer({ error: "not-found" }, 404);
+  } catch (error) {
+    if (!(error instanceof ServiceUnavailable)) throw error;
+    return answer({ error: "unavailable" }, 503);
+  }
 }

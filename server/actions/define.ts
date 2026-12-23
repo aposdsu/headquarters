@@ -29,7 +29,7 @@ import {
 import type { Permission } from "../permissions/list.ts";
 import { isOn } from "../features/check.ts";
 import type { Feature } from "../features/list.ts";
-import { deliverSoon, queuedWorkIn } from "../jobs/outbox.ts";
+import { deliverQueued } from "../jobs/outbox.ts";
 import { keepingAccessInStep } from "../messages/access.ts";
 
 // Every change in HQ is an action: it checks who is asking,
@@ -383,8 +383,9 @@ async function perform<S extends z.ZodType, T>(
       ? (tx: Database) => keepingAccessInStep(tx, () => runs(tx))
       : runs;
   try {
-    let queued = false;
+    let committed: object | undefined;
     const data = await db.transaction(async (tx) => {
+      committed = tx;
       const work = () =>
         spec.lastAdminCheck
           ? keepingSomeoneWhoCanChangePermissions(tx, () => run(tx))
@@ -395,11 +396,10 @@ async function perform<S extends z.ZodType, T>(
       for (const entry of entries) {
         await recordAudit(tx, actor, { action: spec.name, ...entry }, at);
       }
-      queued = queuedWorkIn(tx);
       return result;
     });
     // Work queued in the outbox goes out once the change has committed.
-    if (queued) await deliverSoon();
+    if (committed) await deliverQueued(db, committed);
     return { ok: true, data };
   } catch (error) {
     if (error instanceof NotFound) return { ok: false, error: "not-found" };

@@ -54,7 +54,10 @@ class FakeSocket implements Socket {
   ) {}
   send(data: unknown) {
     this.sent.push(String(data));
+    if (data === PING && this.answers) setTimeout(() => this.says(PONG));
   }
+  /** Whether pings are answered, as the service does while it's there. */
+  answers = true;
   /** The tab let go of it. */
   close() {
     this.readyState = 3;
@@ -150,7 +153,7 @@ function setUp() {
   };
   const live = createLive(ME, browser);
 
-  function use(options: Omit<LiveOptions, "me"> = {}) {
+  function join(options: Omit<LiveOptions, "me"> = {}) {
     const connection = live.connect(options);
     const states: ConnectionState["is"][] = [connection.state.is];
     const events: MessagesEvent[] = [];
@@ -164,10 +167,10 @@ function setUp() {
     get last() {
       return sockets.at(-1)!;
     },
-    use,
+    join,
     /** One use of it, already open. */
     async open(options?: Omit<LiveOptions, "me">) {
-      const it = use(options);
+      const it = join(options);
       await settle(1);
       expect(it.connection.state).toEqual({ is: "open" });
       return it;
@@ -208,7 +211,7 @@ const texts = (socket: FakeSocket) =>
 
 it("asks HQ for a token and offers it to the service, never in the address", async () => {
   const t = setUp();
-  const { connection, states } = t.use();
+  const { connection, states } = t.join();
   expect(connection.state).toEqual({ is: "connecting" });
   await settle(1);
   expect(states).toEqual(["connecting", "open"]);
@@ -219,7 +222,7 @@ it("asks HQ for a token and offers it to the service, never in the address", asy
 it("waits for HQ while HQ waits for the service", async () => {
   const t = setUp();
   t.world.hq = "slow";
-  const { connection } = t.use();
+  const { connection } = t.join();
   await settle(7_001);
   expect(connection.state).toEqual({ is: "open" });
   expect(t.world.asked).toBe(1);
@@ -227,7 +230,7 @@ it("waits for HQ while HQ waits for the service", async () => {
 
 it("holds the first list and chat, and messages in order, until it's open", async () => {
   const t = setUp();
-  const { connection } = t.use();
+  const { connection } = t.join();
   const first = [list(), open("chat-1"), write("one"), write("two")];
   expect(first.map((command) => connection.send(command))).toEqual([
     "waiting",
@@ -258,7 +261,7 @@ it("passes on what arrives, but never the pass", async () => {
 it("has one connection however many use it, until the last closes", async () => {
   const t = setUp();
   const a = await t.open();
-  const b = t.use();
+  const b = t.join();
   expect(b.connection.state).toEqual({ is: "open" });
   await settle(1);
   expect(t.sockets).toHaveLength(1);
@@ -336,7 +339,6 @@ it("waits longer each time it can't stay open", async () => {
 
   // A minute without trouble, and the next comes at once again.
   await settle(MINUTE);
-  t.last.says(PONG);
   const before = t.sockets.length;
   t.last.shuts(1001);
   await settle(1);
@@ -380,7 +382,7 @@ it.each([
 ] as const)("stops after 5 tokens in an hour when %s", async (_, trouble) => {
   const t = setUp();
   Object.assign(t.world, trouble);
-  const { connection, states } = t.use();
+  const { connection, states } = t.join();
   const waiting = write("one");
   connection.send(waiting);
   await settle(HOUR);
@@ -401,7 +403,7 @@ it.each([
 it("starts over when the tab is opened again or the device is back online", async () => {
   const t = setUp();
   t.world.service = "down";
-  const { connection } = t.use();
+  const { connection } = t.join();
   await settle(HOUR);
   t.see(false);
   await settle(HOUR);
@@ -452,7 +454,6 @@ it("pings only while it's on screen, and takes no answer for a lost connection",
   const [socket] = t.sockets;
   await settle(45_000);
   expect(socket!.pings).toBe(1);
-  socket!.says(PONG);
   await settle(20_000);
   t.see(false);
   await settle(10 * MINUTE);
@@ -460,6 +461,7 @@ it("pings only while it's on screen, and takes no answer for a lost connection",
   expect(connection.state).toEqual({ is: "open" });
 
   // Back on screen it asks at once, and this time nothing answers.
+  socket!.answers = false;
   t.see(true);
   expect(socket!.pings).toBe(2);
   await settle(9_999);
@@ -540,7 +542,7 @@ it("stops, and says so, when HQ says they're signed out", async () => {
   expect(t.world.typed).toEqual([`limit ${ME}`, "drop expired"]);
 
   const second = vi.fn();
-  t.use({ onSignedOut: second });
+  t.join({ onSignedOut: second });
   await settle();
   expect(second).toHaveBeenCalledOnce();
 
@@ -554,7 +556,7 @@ it("never takes a refused connection for being signed out", async () => {
   const t = setUp();
   const onSignedOut = vi.fn();
   t.world.service = "down";
-  t.use({ onSignedOut });
+  t.join({ onSignedOut });
   await settle(HOUR);
   expect(onSignedOut).not.toHaveBeenCalled();
 });
@@ -562,7 +564,7 @@ it("never takes a refused connection for being signed out", async () => {
 it("asks once when they can't use Messages", async () => {
   const t = setUp();
   t.world.hq = 404;
-  const { connection } = t.use();
+  const { connection } = t.join();
   await settle(HOUR);
   expect(t.world.asked).toBe(1);
   expect(connection.state).toEqual({ is: "stopped" });
@@ -604,9 +606,9 @@ it("gives nothing of theirs to whoever signed in since", async () => {
   const t = setUp();
   const onGone = vi.fn();
   const { connection } = await t.open({ onGone });
-  t.last.shuts(CLOSED.signInAgain);
-  connection.send(write("private"));
   t.world.hq = "someone-else";
+  t.last.shuts(CLOSED.signInAgain);
+  expect(connection.send(write("private"))).toBe("waiting");
   await settle(HOUR);
   expect(t.sockets).toHaveLength(1);
   expect(onGone).toHaveBeenCalledOnce();
@@ -634,7 +636,7 @@ it.each([
     const t = setUp();
     Object.assign(t.world, trouble);
     const onGone = vi.fn();
-    const { connection, events } = t.use({ onGone });
+    const { connection, events } = t.join({ onGone });
     connection.send(write("private"));
     await settle(ms);
     const { asked } = t.world;
@@ -651,7 +653,7 @@ it.each([
     t.network(true);
     t.restored();
     const again = vi.fn();
-    t.use({ onGone: again });
+    t.join({ onGone: again });
     await settle(HOUR);
     expect(again).toHaveBeenCalledOnce();
     expect(t.world.asked).toBe(asked);

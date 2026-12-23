@@ -9,7 +9,9 @@ const ME = "member-me";
 const token = `${btoa(JSON.stringify({ memberId: ME }))}.signature`;
 const typed: Typed = { drafts: { "chat-1": "Private" }, unsent: [] };
 
-function memoryStorage(changed = (_key: string, _value: string | null) => {}) {
+function memoryStorage(
+  changed: (key: string, value: string | null) => void = () => {},
+) {
   const items = new Map<string, string>();
   return {
     get length() {

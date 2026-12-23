@@ -29,15 +29,25 @@ import {
 } from "@/server/features/check.ts";
 import { changeSwitch } from "@/server/features/command.ts";
 import { handlers } from "@/server/jobs/handlers.ts";
-import { processOutbox } from "@/server/jobs/outbox.ts";
-import { followNewDay, whoMayUse } from "@/server/messages/access.ts";
+import {
+  processOutbox,
+  queueSideEffect,
+  transactionThenDeliver,
+} from "@/server/jobs/outbox.ts";
+import {
+  followNewDay,
+  tellEveryone,
+  whoMayUse,
+} from "@/server/messages/access.ts";
 import {
   chatPeople,
   findChat,
   leaveChats,
   makeChat,
 } from "@/server/messages/chats.ts";
+import { ServiceUnavailable } from "@/server/messages/service.ts";
 import { loadChatState } from "@/server/messages/state.ts";
+import { messagesToken } from "@/server/messages/token.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -55,6 +65,7 @@ let n = 0;
 
 beforeEach(async () => {
   vi.stubEnv("APP_SWITCHES", undefined);
+  vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3000");
   vi.stubEnv("MESSAGES_URL", URL_);
   vi.stubEnv("MESSAGES_SECRET", STAND_IN_SECRETS.current);
   clearSwitchCache();
@@ -81,6 +92,14 @@ async function person(firstName = "Pat") {
     .returning({ id: members.id });
   return member!.id;
 }
+
+const emailOf = async (id: string) =>
+  (
+    await t.db
+      .select({ email: members.email })
+      .from(members)
+      .where(eq(members.id, id))
+  )[0]!.email!;
 
 async function switchTo(
   state: "off" | "some" | "everyone",
@@ -418,6 +437,55 @@ it("says nothing about devices while Messages is off, and nothing at all without
   expect(await t.db.$count(outbox)).toBe(0);
 });
 
+it("tells the service who someone is before giving them a token, and gives none when it can't", async () => {
+  await switchTo("everyone");
+  const a = await person("Ana");
+  const actor = { memberId: a };
+  expect(service.held.member(a)).toBeNull();
+  expect(await messagesToken(t.db, actor)).not.toBeNull();
+  const first = service.held.member(a)!;
+  expect(first).toMatchObject({ mayUse: true });
+  expect(first.name).toContain("Ana");
+
+  await t.db
+    .update(members)
+    .set({ preferredFirstName: "Annie" })
+    .where(eq(members.id, a));
+  await messagesToken(t.db, actor);
+  const second = service.held.member(a)!;
+  expect(second.name).toContain("Annie");
+  expect(second.version).toBeGreaterThan(first.version);
+  // Called at once each time, with no job for any of them.
+  expect(await t.db.$count(outbox)).toBe(0);
+
+  service.answerCalls("fail");
+  await expect(messagesToken(t.db, actor)).rejects.toThrow(ServiceUnavailable);
+});
+
+it("sends everyone who may use Messages once a day, so the switch can go on before there's a service", async () => {
+  vi.stubEnv("MESSAGES_URL", undefined);
+  await switchTo("off");
+  const [a, b, c] = [await person(), await person(), await person()];
+  await changeSwitch(t.db, "messages", "some", [
+    "member:" + (await emailOf(a)),
+    "member:" + (await emailOf(b)),
+  ]);
+  await t.db.delete(outbox);
+  await tellEveryone(t.db);
+  expect(await t.db.$count(outbox)).toBe(0);
+
+  vi.stubEnv("MESSAGES_URL", URL_);
+  clearSwitchCache();
+  await tellEveryone(t.db);
+  await tellEveryone(t.db);
+  expect(await t.db.$count(outbox)).toBe(1);
+  await deliver();
+  for (const id of [a, b]) {
+    expect(service.held.member(id)?.mayUse).toBe(true);
+  }
+  expect(service.held.member(c)).toBeNull();
+});
+
 it("follows a switch changed from the command line, where there's no service to ask", async () => {
   await switchTo("everyone");
   const [a, b] = [await person("Ana"), await person("Ben")];
@@ -432,6 +500,65 @@ it("follows a switch changed from the command line, where there's no service to 
   for (const id of [a, b]) {
     expect(service.held.member(id)?.mayUse).toBe(false);
   }
+});
+
+it("tells the service as soon as a change is saved, with nothing to deliver it, and leaves the job when that fails", async () => {
+  await switchTo("everyone");
+  await switchTo("everyone", [], "push-notifications");
+  const a = await person();
+  const actor = { memberId: a };
+  const device = (name: string) => ({
+    endpoint: `https://fcm.googleapis.com/${name}`,
+    keys: { p256dh: "key", auth: "auth" },
+  });
+  const held = () => service.held.member(a)?.devices.length;
+  await subscribePush(t.db, actor, device("one"));
+  await vi.waitFor(async () => {
+    expect(held()).toBe(1);
+    expect(await queued("messages-member")).toEqual([]);
+  });
+
+  service.answerCalls("fail");
+  expect((await subscribePush(t.db, actor, device("two"))).ok).toBe(true);
+  expect(await queued("messages-member")).toHaveLength(1);
+  service.answerCalls("answer");
+  await deliver();
+  expect(held()).toBe(2);
+});
+
+it("carries on past a call that's refused, and leaves the rest to a delivery when nothing works", async () => {
+  const save = (calls: { key: string; works: boolean }[]) => {
+    const tried: string[] = [];
+    return transactionThenDeliver(t.db, async (tx) => {
+      for (const { key, works } of calls) {
+        await queueSideEffect(tx, { key, kind: "made-up", payload: {} }, () => {
+          tried.push(key);
+          return works ? Promise.resolve() : Promise.reject(new Error("no"));
+        });
+      }
+      return tried;
+    });
+  };
+  const waiting = async () =>
+    (
+      await t.db
+        .select({ key: outbox.key })
+        .from(outbox)
+        .where(isNull(outbox.doneAt))
+        .orderBy(outbox.key)
+    ).map((r) => r.key);
+
+  await save([
+    { key: "a", works: false },
+    { key: "b", works: true },
+  ]);
+  await vi.waitFor(async () => expect(await waiting()).toEqual(["a"]));
+
+  const tried = await save(
+    ["c", "d", "e", "f"].map((key) => ({ key, works: false })),
+  );
+  await vi.waitFor(() => expect(tried).toEqual(["c", "d", "e"]));
+  expect(await waiting()).toEqual(["a", "c", "d", "e", "f"]);
 });
 
 it("follows the day a term begins or ends by its dates alone", async () => {

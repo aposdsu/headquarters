@@ -101,14 +101,24 @@ export function queuedWorkIn(tx: object): boolean {
   return queuedIn.has(tx);
 }
 
+type Try = (db: Database) => Promise<void>;
+// What each transaction queued that's also tried as soon as it commits.
+const triedIn = new WeakMap<object, { key: string; run: Try }[]>();
+
 /**
  * Queue work outside HQ inside the caller's transaction, so it exists only if
  * the change commits. Queueing a key that's already there is ignored; the
  * answer says whether this call queued it.
+ *
+ * `tryNow` is the same work, tried once as soon as the change commits and the
+ * request is answered: for what can't wait for a delivery, and a copy of HQ
+ * with no QStash. The row stays for the next delivery if that fails, so it must
+ * be safe to do twice. Only for a transaction that `deliverQueued` follows.
  */
 export async function queueSideEffect(
   tx: Database,
   work: { key: string; kind: string; payload: unknown },
+  tryNow?: Try,
 ): Promise<boolean> {
   const queued = await tx
     .insert(outbox)
@@ -116,7 +126,42 @@ export async function queueSideEffect(
     .onConflictDoNothing()
     .returning({ id: outbox.id });
   queuedIn.add(tx);
+  if (tryNow && queued.length > 0) {
+    const tries = triedIn.get(tx) ?? [];
+    triedIn.set(tx, [...tries, { key: work.key, run: tryNow }]);
+  }
   return queued.length > 0;
+}
+
+/** Sends out what a transaction queued, once it has committed. */
+export async function deliverQueued(db: Database, tx: object): Promise<void> {
+  if (!queuedWorkIn(tx)) return;
+  const tries = triedIn.get(tx);
+  if (tries) waitUntil(tryInTurn(db, tries));
+  await deliverSoon();
+}
+
+/** Failed tries after which the rest are left to a delivery. */
+const TRIES_FAILED = 3;
+
+async function tryInTurn(
+  db: Database,
+  tries: readonly { key: string; run: Try }[],
+): Promise<void> {
+  let failed = 0;
+  for (const { key, run } of tries) {
+    try {
+      await run(db);
+      await db
+        .update(outbox)
+        .set({ doneAt: now() })
+        .where(and(eq(outbox.key, key), isNull(outbox.doneAt)));
+    } catch {
+      // The row is still there, and a delivery reports what keeps failing. One
+      // that's refused doesn't stop the rest, but a service that's down does.
+      if (++failed === TRIES_FAILED) return;
+    }
+  }
 }
 
 /**
@@ -143,13 +188,12 @@ export async function transactionThenDeliver<T>(
   db: Database,
   work: (tx: Database) => Promise<T>,
 ): Promise<T> {
-  let queued = false;
-  const result = await db.transaction(async (tx) => {
-    const done = await work(tx);
-    queued = queuedWorkIn(tx);
-    return done;
+  let committed: object | undefined;
+  const result = await db.transaction((tx) => {
+    committed = tx;
+    return work(tx);
   });
-  if (queued) waitUntil(deliverSoon());
+  if (committed) waitUntil(deliverQueued(db, committed));
   return result;
 }
 
