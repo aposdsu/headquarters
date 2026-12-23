@@ -1,6 +1,10 @@
 import type { Locator, Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
+import { groups } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { pickAudience } from "./audience-picker-helpers";
+import { makeAudienceEvent } from "./events-helpers";
 import {
   chooseOption,
   expectClearOfBar,
@@ -13,7 +17,7 @@ import {
   scrollToTheEnd,
 } from "./form-errors-helpers";
 import { grantOnly } from "./invitations-helpers";
-import { makeMember, tag } from "./roster-helpers";
+import { makeAccountType, makeMember, tag } from "./roster-helpers";
 import { SEEDED, click, isPhone, needsDatabase } from "./shell-helpers";
 import {
   makeFormTask,
@@ -227,4 +231,91 @@ test("Confirm an empty credit just above the save bar is shown, with its error c
 
   await expectClearOfBar(page, form.credit, form.creditError);
   await expectDescribedBy(form.credit, form.creditError);
+});
+
+test("Confirm adding a member with an email someone already has puts focus on Email, with why clear of the bar", async ({
+  context,
+  page,
+}) => {
+  const other = await makeMember({ lastName: `Taken${tag()}` });
+  await signIn(context, SEEDED.admin);
+  await page.goto("/members/new");
+  await page.getByLabel("First name", { exact: true }).fill("Second");
+  await page.getByLabel("Last name", { exact: true }).fill(`Copy${tag()}`);
+  const email = page.getByLabel(/^Email/);
+  await email.fill(other.email);
+  await page.getByLabel("Status", { exact: true }).selectOption({ index: 1 });
+  // The page is short, so this makes the window short too.
+  await putJustAboveBar(page, email);
+  await click(saveButton(page, "Add member"));
+
+  const why = page.getByText("A member already has this email.");
+  await expectClearOfBar(page, email, why);
+});
+
+/** An event's edit form, and the selects for who it's for. */
+async function openAudience(page: Page) {
+  const id = await makeAudienceEvent({ title: `Who ${tag()}` });
+  await page.goto(`/events/${id}/edit`);
+  const select = (label: string) =>
+    page.getByLabel(label, { exact: true }).filter({ visible: true }).first();
+  await expect(select("Who can see it")).toBeVisible();
+  return {
+    see: select("Who can see it"),
+    signUp: select("Who can sign up"),
+  };
+}
+
+test("Confirm a sign-up choice that can't see the event puts focus on its Remove button, with why clear of the bar and read with it", async ({
+  context,
+  page,
+}) => {
+  const seers = await makeAccountType(`Seers ${tag()}`);
+  const blind = await makeAccountType(`Blind ${tag()}`);
+  await signIn(context, SEEDED.exec);
+  const form = await openAudience(page);
+  await chooseOption(form.signUp, "Only some people");
+  await pickAudience(page, 0, blind.name);
+  await chooseOption(form.see, "Only some people");
+  await pickAudience(page, 0, seers.name);
+  const remove = page.getByRole("button", {
+    name: `Remove ${blind.name}`,
+    exact: true,
+  });
+  await putJustAboveBar(page, remove);
+  await click(saveButton(page, "Save changes"));
+
+  const why = page
+    .getByText(`${blind.name} can't see this event.`)
+    .filter({ visible: true })
+    .last();
+  await expectClearOfBar(page, remove, why);
+  await expectDescribedBy(remove, why);
+});
+
+test("Confirm choosing a group deleted since the form opened puts focus on Who can see it, with why clear of the bar", async ({
+  context,
+  page,
+}) => {
+  const name = `Gone group ${tag()}`;
+  const [group] = await getDb()
+    .insert(groups)
+    .values({ name })
+    .returning({ id: groups.id });
+  await signIn(context, SEEDED.exec);
+  const form = await openAudience(page);
+  await chooseOption(form.see, "Only some people");
+  await pickAudience(page, 0, name);
+  await getDb().$client.query(
+    "update groups set deleted_at = now() where id = $1",
+    [group!.id],
+  );
+  await scrollToTheEnd(page);
+  await click(saveButton(page, "Save changes"));
+
+  await expectClearOfBar(
+    page,
+    form.see,
+    page.getByText("A choice here was removed. Choose again."),
+  );
 });
