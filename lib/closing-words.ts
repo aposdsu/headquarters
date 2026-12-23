@@ -64,6 +64,8 @@ export function lostCreditWords(
         : req.name,
     ),
   );
+  // Placeholder copy for when they don't all lose the same ("Service and
+  // Fellowship credit"), not yet worded by the designer.
   return `${members.size === 1 ? "1 member loses" : `${members.size} members lose`} ${words}${same ? "" : " credit"}.`;
 }
 

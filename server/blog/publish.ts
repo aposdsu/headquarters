@@ -1,16 +1,10 @@
-import { and, eq, isNotNull, like } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 import { z } from "zod";
 import type { BlogFields } from "../../lib/blog.ts";
 import { audienceMembers } from "../announcements.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import {
-  blogPostCategories,
-  blogPosts,
-  notifications,
-  outbox,
-  scheduledJob,
-} from "../db/schema.ts";
+import { blogPostCategories, blogPosts, notifications } from "../db/schema.ts";
 import type { Handler } from "../jobs/outbox.ts";
 import { getQStash } from "../jobs/qstash.ts";
 import { timeJob } from "../jobs/schedule.ts";
@@ -77,17 +71,8 @@ export async function timePost(
   postId: string,
   due: Date | null,
 ): Promise<void> {
-  const key = jobKey(postId);
-  // A job that has run would keep its key, and a post that was unpublished
-  // could never be scheduled again.
-  await tx
-    .delete(scheduledJob)
-    .where(and(eq(scheduledJob.key, key), isNotNull(scheduledJob.queuedAt)));
-  await tx
-    .delete(outbox)
-    .where(and(eq(outbox.key, `job:${key}`), isNotNull(outbox.doneAt)));
   await timeJob(tx, getQStash(), {
-    key,
+    key: jobKey(postId),
     kind: PUBLISH_KIND,
     payload: { postId },
     timing: "reminder",
