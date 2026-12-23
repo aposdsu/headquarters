@@ -461,6 +461,48 @@ describe("where the member stands", () => {
     });
   });
 
+  it("Confirm someone in line is told there's room only when a spot is free and they may sign up", async () => {
+    const w = await world();
+    const me = await w.member();
+    const [first, second] = [await w.member(), await w.member()];
+    const inLine = async (
+      over: Record<string, unknown>,
+      then?: (id: string) => Promise<unknown>,
+    ) => {
+      const id = await w.event({ attendanceLimit: 2, ...over });
+      await w.signUp(id, first.id);
+      await then?.(id);
+      await w.wait(id, me.id, "2027-03-09T20:00:00Z");
+      return (await w.card(me, id))!.standing;
+    };
+
+    expect(await inLine({})).toEqual({ is: "waiting", place: 1, room: true });
+    // Room is told whatever their place in line.
+    expect(
+      await inLine({}, (id) => w.wait(id, second.id, "2027-03-08T20:00:00Z")),
+    ).toEqual({ is: "waiting", place: 2, room: true });
+    // Full, so there's nothing to say about room.
+    expect(await inLine({ attendanceLimit: 1 })).toEqual({
+      is: "waiting",
+      place: 1,
+    });
+    // The last spot is held for someone else, so it isn't free.
+    expect(
+      await inLine({}, (id) =>
+        w.wait(
+          id,
+          second.id,
+          "2027-03-08T20:00:00Z",
+          new Date("2027-03-11T00:00:00Z"),
+        ),
+      ),
+    ).toEqual({ is: "waiting", place: 2 });
+    // They see it, but only the committee may sign up.
+    expect(await inLine({ whoCanSignUp: w.only })).toEqual({
+      is: "not-for-you",
+    });
+  });
+
   it("Confirm the earlier of two states wins where both are true", async () => {
     const w = await world();
     const me = await w.member();

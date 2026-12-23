@@ -667,10 +667,14 @@ test("Confirm a waiting-list place and a held spot show once, labelled, in Home'
 
 /**
  * A member on the waiting list of an event with one spot, with its popover open
- * in Month. `held` holds the spot for them for two more hours; otherwise someone
- * has the spot and another member is ahead of them in line.
+ * in Month. "held" holds the spot for them for two more hours; "room" leaves the
+ * spot free with them still in line; "behind" gives someone else the spot and
+ * puts another member ahead of them in line.
  */
-async function openPopover(browser: Browser, held: boolean) {
+async function openPopover(
+  browser: Browser,
+  state: "held" | "behind" | "room",
+) {
   const db = getDb();
   const month = ownMonth();
   const ev = await makeCalendarEvent({
@@ -679,7 +683,10 @@ async function openPopover(browser: Browser, held: boolean) {
     attendanceLimit: 1,
   });
   const me = await makeMember({ lastName: `Popover${tag()}`, signIn: true });
-  if (held) {
+  if (state === "room") {
+    // No action leaves someone waiting while there is room.
+    await db.insert(eventWaitlist).values({ eventId: ev.id, memberId: me.id });
+  } else if (state === "held") {
     await db.insert(eventWaitlist).values({
       eventId: ev.id,
       memberId: me.id,
@@ -760,7 +767,7 @@ test("Confirm the popover for a held spot says until when and offers Accept spot
   browser,
 }, testInfo) => {
   skipPhones();
-  const s = await openPopover(browser, true);
+  const s = await openPopover(browser, "held");
   try {
     await expect(
       s.popover.getByText(/^A spot is held for you until .+\.$/),
@@ -781,7 +788,7 @@ test("Confirm the popover for a waiting-list place says which place and offers L
   browser,
 }, testInfo) => {
   skipPhones();
-  const s = await openPopover(browser, false);
+  const s = await openPopover(browser, "behind");
   try {
     await expect(
       s.popover.getByText("You're 2nd on the waiting list.", { exact: true }),
@@ -798,11 +805,40 @@ test("Confirm the popover for a waiting-list place says which place and offers L
   }
 });
 
+test("Confirm the popover for someone in line says there's room and offers Sign up, which takes them off the waiting list", async ({
+  browser,
+}, testInfo) => {
+  skipPhones();
+  const s = await openPopover(browser, "room");
+  try {
+    await expect(
+      s.popover.getByText(
+        "You're 1st on the waiting list. There's room now, so you can sign up.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(
+      s.popover.getByRole("link", { name: "Open event" }),
+    ).toBeVisible();
+    await expect(s.button("Sign up")).toBeVisible();
+    await expect(s.button("Leave waiting list")).toHaveCount(0);
+    await shot(s.page, testInfo, "popover-waiting-with-room");
+
+    await click(s.button("Sign up"));
+    await expect.poll(s.mine).toEqual({ signedUp: 1, waiting: 0 });
+    await expect(
+      s.popover.getByText("You're signed up.", { exact: true }),
+    ).toBeVisible();
+  } finally {
+    await s.context.close();
+  }
+});
+
 test("Confirm Accept spot on a popover whose hold has since run out says the spot isn't held anymore and signs nobody up", async ({
   browser,
 }, testInfo) => {
   skipPhones();
-  const s = await openPopover(browser, true);
+  const s = await openPopover(browser, "held");
   try {
     await expect(s.button("Accept spot")).toBeVisible();
     await getDb()
@@ -853,7 +889,7 @@ test("Confirm Leave waiting list on a popover for a member since moved in says t
   browser,
 }, testInfo) => {
   skipPhones();
-  const s = await openPopover(browser, false);
+  const s = await openPopover(browser, "behind");
   try {
     await expect(s.button("Leave waiting list")).toBeVisible();
     const [holder] = await activeIds(s.ev.id);
@@ -1130,7 +1166,7 @@ test("Confirm from the keyboard, Accept spot in the popover leaves focus on Canc
   browser,
 }) => {
   skipPhones();
-  const s = await openPopover(browser, true);
+  const s = await openPopover(browser, "held");
   try {
     await pressEnter(s.button("Accept spot"));
     await expect.poll(s.mine).toEqual({ signedUp: 1, waiting: 0 });
@@ -1162,7 +1198,7 @@ test("Confirm from the keyboard, Leave waiting list in the popover of a still fu
   browser,
 }) => {
   skipPhones();
-  const s = await openPopover(browser, false);
+  const s = await openPopover(browser, "behind");
   try {
     await pressEnter(s.button("Leave waiting list"));
     await expect.poll(async () => (await s.mine()).waiting).toBe(0);
@@ -1176,7 +1212,7 @@ test("Confirm from the keyboard, Leave waiting list in the popover of an event t
   browser,
 }) => {
   skipPhones();
-  const s = await openPopover(browser, false);
+  const s = await openPopover(browser, "behind");
   try {
     await expect(s.button("Leave waiting list")).toBeVisible();
     // The spot is freed and nobody else is in line.

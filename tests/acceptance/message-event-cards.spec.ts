@@ -7,7 +7,11 @@
 import type { Locator, Page, Route } from "@playwright/test";
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { events as eventTable, eventSignUps } from "../../server/db/schema.ts";
+import {
+  events as eventTable,
+  eventSignUps,
+  eventWaitlist,
+} from "../../server/db/schema.ts";
 import type { SharedEvent } from "../../lib/messages/shared-event.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
@@ -226,6 +230,113 @@ test("Confirm every state a card can be in says what was designed", async ({
   }
   await checkAccessibility(page);
   expect(await sidewaysScroll(page)).toBe(0);
+});
+
+const ROOM = "There's room now, so you can sign up.";
+
+test("Confirm a card for someone in line says there's room and offers Sign up, not leaving the list", async ({
+  page,
+}, testInfo) => {
+  const withRoom = madeUp(1, {
+    standing: { is: "waiting", place: 4, room: true },
+  });
+  const full = madeUp(2, {
+    spots: { taken: 20, limit: 20 },
+    standing: { is: "waiting", place: 4 },
+  });
+  await answerWith(page, [withRoom, full]);
+  await page.goto(PAGE);
+  await share(page, withRoom);
+  await share(page, full);
+  const cardOf = (event: SharedEvent) =>
+    log(page)
+      .locator("[data-row]")
+      .filter({ has: page.getByRole("link", { name: event.title }) });
+
+  const card = cardOf(withRoom);
+  const parts = [
+    card.getByText("You're 4th in line", { exact: true }),
+    card.getByText(ROOM, { exact: true }),
+    button(card, "Sign up"),
+  ];
+  const tops: number[] = [];
+  for (const part of parts) {
+    await expect(part).toBeVisible();
+    await part.scrollIntoViewIfNeeded();
+    // Measured from the card, so scrolling between readings doesn't count.
+    tops.push(
+      await part.evaluate(
+        (el) =>
+          el.getBoundingClientRect().top -
+          el.closest("[data-row]")!.getBoundingClientRect().top,
+      ),
+    );
+  }
+  expect(tops, "in line, then room, then the button").toEqual(
+    [...tops].sort((a, b) => a - b),
+  );
+  await expect(button(card, "Leave waiting list")).toHaveCount(0);
+  await expect(
+    card.getByRole("link", { name: "Leave waiting list" }),
+  ).toHaveCount(0);
+
+  await expect(
+    cardOf(full).getByText("You're 4th in line", { exact: true }),
+  ).toBeVisible();
+  await expect(cardOf(full).getByText(ROOM)).toHaveCount(0);
+  await expect(button(cardOf(full), "Sign up")).toHaveCount(0);
+  await checkAccessibility(page);
+  await shot(page, testInfo, "event-card-waiting-with-room");
+});
+
+test("Confirm signing up from a card while in line takes them off the list, and Undo leaves them on neither", async ({
+  context,
+  page,
+}) => {
+  test.skip(!switchOn("messages"), "Private messages are off.");
+  test.skip(!switchOn("waiting-list"), "Waiting lists are off.");
+  const t = tag();
+  const title = `Room again ${t}`;
+  const id = await makeAudienceEvent({ title });
+  await getDb()
+    .update(eventTable)
+    .set({ attendanceLimit: 2 })
+    .where(eq(eventTable.id, id));
+  const me = await makeMember({ lastName: `Room${t}`, signIn: true });
+  // No action leaves someone waiting while there is room.
+  await getDb().insert(eventWaitlist).values({ eventId: id, memberId: me.id });
+  const waiting = async () =>
+    (
+      await getDb()
+        .select()
+        .from(eventWaitlist)
+        .where(
+          and(eq(eventWaitlist.eventId, id), eq(eventWaitlist.memberId, me.id)),
+        )
+    ).length;
+  await signIn(context, me.email);
+  await page.goto("/messages");
+  await click(page.getByRole("link", { name: /^Jordan Lee/ }).first());
+  await box(page).fill(addressOf(page, id));
+  await expect(button(page, `Remove ${title}`)).toBeVisible();
+  await click(button(page, "Send"));
+
+  const card = log(page);
+  await expect(card.getByText("You're 1st in line")).toBeVisible();
+  await expect(card.getByText(ROOM)).toBeVisible();
+  await click(button(card, "Sign up"));
+  await expect(card.getByText("You're signed up")).toBeVisible();
+  await expect.poll(() => signedUp(id, me.id)).toBe(1);
+  await expect.poll(waiting).toBe(0);
+  await expect(card.getByText(ROOM)).toHaveCount(0);
+
+  await click(button(page, "Undo"));
+  await expect(button(card, "Sign up")).toBeVisible();
+  await expect(card.getByText("0 of 2 spots")).toBeVisible();
+  await expect(card.getByText(/in line/)).toHaveCount(0);
+  await expect(card.getByText(ROOM)).toHaveCount(0);
+  expect(await signedUp(id, me.id)).toBe(0);
+  expect(await waiting()).toBe(0);
 });
 
 test("Confirm a card says what the event overlaps, in light and dark", async ({
