@@ -75,7 +75,7 @@ They get only the emails meant for them: the invitation, and a notice when it mo
 - A notice marks a person's email as bouncing only when it gave up on them (`Action: failed`) because the address is no good (`5.1.1`, `5.1.2`, `5.1.3`, `5.1.6` or `5.1.10`), and only for an address HQ emailed in the last week or so. A full inbox, a spam block, our own sending limit and a server that's still being tried send the same kind of notice, so each person's own fields decide (changed 2026-12-23). The roster and the invitation list show the mark, and HQ stops emailing that address until an officer corrects it.
 - Emails someone is waiting for (password resets, sign-in codes, changes to a sign-in email) are always tried, marked or not.
 - A notice with no reason HQ can read marks nobody. Those, the failures of other kinds by code ("40 with 5.7.1", as when a school's server blocks us), and a read that marks more than 5 people are reported to error tracking as counts.
-- One read takes at most 100 notices, oldest first, and books the rest.
+- One read takes about 25 notices, so invitations keep their pace, oldest first, and books the rest.
 
 ### Every email
 

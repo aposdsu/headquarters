@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
 import { changeMemberEmail } from "@/server/actions/members.ts";
+import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   admins,
   chapterSettings,
@@ -396,19 +397,19 @@ it("stops when it's Google that's down, keeps what it read, and carries on after
   expect(await isEmailBouncing(t.db, w.sam.id)).toBe(true);
 });
 
-it("reads the oldest hundred of many, books the rest, and reads each once", async () => {
+it("reads the oldest of many, books the rest, and reads each once", async () => {
   const w = await setup();
   await w.connect();
-  const many = Array.from({ length: 230 }, (_, i) => ({
+  const many = Array.from({ length: 60 }, (_, i) => ({
     id: `n${i}`,
-    // Three came in the same second as the hundredth, so they go with it.
-    ago: 300 - (i > 99 && i < 103 ? 99 : i),
-    payload: good(i === 229 ? "pat@example.test" : "stranger@example.test"),
+    // Three came in the same second as the 25th, so they go with it.
+    ago: 300 - (i > 24 && i < 28 ? 24 : i),
+    payload: good(i === 59 ? "pat@example.test" : "stranger@example.test"),
   }));
   const box = inbox(w, many);
   const deps = { ...w.deps, fetch: box.fetch };
   await readBounces(t.db, deps);
-  expect(box.read).toEqual(many.slice(0, 103).map((n) => n.id));
+  expect(box.read).toEqual(many.slice(0, 28).map((n) => n.id));
   const booked = async () =>
     (await t.db.select().from(scheduledJob)).filter(
       (j) => j.kind === "bounce-check",
@@ -418,6 +419,59 @@ it("reads the oldest hundred of many, books the rest, and reads each once", asyn
   await readBounces(t.db, deps);
   expect(box.read).toEqual(many.map((n) => n.id));
   expect(await isEmailBouncing(t.db, w.pat.id)).toBe(true);
+});
+
+it.each(["Google says too fast", "the time runs out"])(
+  "loses none from one second when it stops part-way because %s",
+  async (why) => {
+    const w = await setup();
+    await w.connect();
+    const ids = ["pat", "sam", "admin"];
+    const box = inbox(
+      w,
+      ids.map((id) => ({ id, ago: 9, payload: good(`${id}@example.test`) })),
+    );
+    const errors = { captureException: () => {} };
+    const isTooFast = why.startsWith("Google");
+    const first = readBounces(t.db, {
+      ...w.deps,
+      errors,
+      fetch: (async (url: string, init?: RequestInit) => {
+        if (!url.includes("/sam")) return box.fetch(url, init);
+        if (isTooFast) return new Response("{}", { status: 429 });
+        const answer = await box.fetch(url, init);
+        pinClock(new Date(Date.now() + 61_000));
+        return answer;
+      }) as typeof fetch,
+    }).finally(unpinClock);
+    if (isTooFast) await expect(first).rejects.toThrow("429");
+    else await first;
+    expect(await isEmailBouncing(t.db, w.pat.id)).toBe(true);
+    expect(await isEmailBouncing(t.db, w.admin.id)).toBe(false);
+
+    await readBounces(t.db, { ...w.deps, fetch: box.fetch });
+    expect(await isEmailBouncing(t.db, w.sam.id)).toBe(true);
+    expect(await isEmailBouncing(t.db, w.admin.id)).toBe(true);
+  },
+);
+
+it("tries a notice once more when Google failed for a moment", async () => {
+  const w = await setup();
+  await w.connect();
+  let failures = 0;
+  const box = inbox(w, [{ id: "a", ago: 9, payload: good() }]);
+  await readBounces(t.db, {
+    ...w.deps,
+    errors: { captureException: () => {} },
+    fetch: (async (url: string, init?: RequestInit) => {
+      // As many as the client's own tries take.
+      if (url.includes("/a?format=full") && failures++ < 5) {
+        return new Response("{}", { status: 503 });
+      }
+      return box.fetch(url, init);
+    }) as typeof fetch,
+  });
+  expect(await isEmailBouncing(t.db, w.sam.id)).toBe(true);
 });
 
 it("marks only an address HQ has emailed lately, and keeps the day it first bounced", async () => {

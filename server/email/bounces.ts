@@ -10,6 +10,8 @@ import {
   GoogleConnectionBroken,
   GoogleDailyLimit,
   GoogleNeedsPermission,
+  GoogleRequestFailed,
+  GoogleUnavailable,
   googleRequest,
   type GoogleDeps,
 } from "../google/client.ts";
@@ -82,8 +84,9 @@ export async function isEmailBouncing(
 }
 
 // How much one read takes. The rest waits for the next, which it books, so
-// however many notices come, no delivery or sweep is held up by them.
-const MOST_NOTICES = 100;
+// however many notices come, no delivery or sweep is held up by them. Gmail
+// allows an account 6,000 units a minute: HQ sends at 4,500, and a notice is 60.
+const MOST_NOTICES = 25;
 const LONGEST_READ_MS = 60 * 1000;
 const MOST_PAGES = 10;
 
@@ -137,7 +140,7 @@ export async function readBounces(
   };
   let readTo: Date | null = null;
   const began = now().getTime();
-  const save = (until: Date) => saveRead(db, deps, seen, until);
+  const save = (until: Date | null) => saveRead(db, deps, seen, until);
 
   let done = 0;
   for (const id of ids) {
@@ -149,7 +152,7 @@ export async function readBounces(
       if (!next || !readTo || inSeconds(next) !== inSeconds(readTo)) break;
     }
     try {
-      const { notice, at } = await readOne(ask, id);
+      const { notice, at } = await readTwice(ask, id);
       for (const a of notice.badAddresses) seen.badAddresses.add(a);
       for (const code of notice.otherReasons) {
         seen.otherReasons.set(code, (seen.otherReasons.get(code) ?? 0) + 1);
@@ -158,11 +161,14 @@ export async function readBounces(
       if (at) readTo = at;
     } catch (error) {
       if (await isAboutGoogle(ask, error)) {
-        // What was read so far counts, and the rest is read another time.
-        if (readTo) await save(readTo);
+        // What was read so far counts, and the rest is read another time, from
+        // the last one's own second: this one may have come in it too.
+        if (readTo) {
+          await save(new Date(Math.max(inSeconds(readTo) - 1, after) * 1000));
+        }
         throw error;
       }
-      // Its own fault, whatever it is: it's never met again.
+      // Its own fault, whatever it is: it isn't read again.
       seen.unread++;
     }
     done++;
@@ -170,10 +176,13 @@ export async function readBounces(
 
   if (done === ids.length && !tooMany) return save(startedAt);
   // One that couldn't be read still has a date, so it isn't first next time.
-  readTo = (await arrivedAt(ask, ids[done - 1]!)) ?? readTo ?? startedAt;
-  // Gmail's search goes by the second, so a read always moves by one.
-  const second = Math.max(inSeconds(readTo), after + 1);
-  await save(new Date(second * 1000));
+  readTo = (await arrivedAt(ask, ids[done - 1]!)) ?? readTo;
+  if (!readTo) return save(null);
+  // Out of time, others from the last one's second may be left, so the next
+  // read starts with that second. It always moves by one, or it could go on
+  // reading the same ones.
+  const second = inSeconds(readTo) - (done < MOST_NOTICES ? 1 : 0);
+  await save(new Date(Math.max(second, after + 1) * 1000));
   await bookBounceCheck(db, addMinutes(now(), 1));
 }
 
@@ -213,6 +222,19 @@ async function arrivedAt(ask: Ask, id: string): Promise<Date | null> {
   }
 }
 
+/** Reads one, and once more when Google failed for a moment and is back. */
+async function readTwice(ask: Ask, id: string) {
+  try {
+    return await readOne(ask, id);
+  } catch (error) {
+    const isItself =
+      error instanceof GoogleBadResponse ||
+      error instanceof GoogleRequestFailed;
+    if (isItself || (await isAboutGoogle(ask, error))) throw error;
+    return readOne(ask, id);
+  }
+}
+
 async function readOne(ask: Ask, id: string) {
   const path = `/${encodeURIComponent(id)}`;
   const { payload, internalDate } = await ask(
@@ -248,6 +270,14 @@ async function isAboutGoogle(ask: Ask, error: unknown): Promise<boolean> {
     return true;
   }
   if (error instanceof GoogleBadResponse) return false;
+  // Refused or too fast. What's asked below costs less, so it could still pass.
+  if (
+    (error instanceof GoogleUnavailable ||
+      error instanceof GoogleRequestFailed) &&
+    (error.status === 429 || error.status === 403)
+  ) {
+    return true;
+  }
   try {
     await ask("?maxResults=1", ListAnswer);
     return false;
@@ -268,17 +298,19 @@ async function saveRead(
   db: Database,
   deps: GoogleDeps | undefined,
   { badAddresses, otherReasons, unread }: Seen,
-  until: Date,
+  until: Date | null,
 ): Promise<void> {
   const marked = await markBouncing(db, [...badAddresses]);
   // Only after everything is marked, so a read that fails is repeated.
-  await db
-    .insert(mailboxReads)
-    .values({ account: "sending", readUntil: until })
-    .onConflictDoUpdate({
-      target: mailboxReads.account,
-      set: { readUntil: until },
-    });
+  if (until) {
+    await db
+      .insert(mailboxReads)
+      .values({ account: "sending", readUntil: until })
+      .onConflictDoUpdate({
+        target: mailboxReads.account,
+        set: { readUntil: until },
+      });
+  }
 
   const errors = deps?.errors ?? createErrorClient(process.env);
   // Counts only, never who.
