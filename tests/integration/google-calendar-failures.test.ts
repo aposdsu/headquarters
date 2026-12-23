@@ -1299,16 +1299,106 @@ it("carries on in the next delivery with a deleted calendar's events when this o
     if (method === "POST" && path.endsWith("/move"))
       pinClock(new Date("2027-02-10T20:05:00Z"));
   };
-  expect(
-    await processOutbox(t.db, googleCalendarHandlers(deps()), {
-      limitMs: 60_000,
-    }),
-  ).toMatchObject({ failed: 0, more: true });
+  expect(await deliverFor(60_000)).toMatchObject({ failed: 0, more: true });
   expect(ids.map(holders).sort()).toEqual([["Open"], ["Service"]]);
 
   await settle();
   expect(ids.map(holders)).toEqual([["Service"], ["Service"]]);
 });
+
+/** Events of a deleted public calendar, each bound for a limited place or a public one, with only that left to do. */
+async function onDeletedCalendar(where: ("limited" | "public")[]) {
+  await connectedAsNow();
+  const open = await calendar("Open", everyone);
+  const passed = await calendar("Passed", onlyMe());
+  // HQ's own private calendar is in Google already.
+  const earlier = await event(open);
+  await edit(earlier, passed);
+  await edit(earlier, open);
+  await settle();
+  const ids: string[] = [];
+  while (ids.length < where.length) ids.push(await event(open));
+  await settle();
+  for (const [i, id] of ids.entries())
+    if (where[i] === "limited")
+      await t.db
+        .update(events)
+        .set({ keepOffPublic: true })
+        .where(eq(events.id, id));
+  for (const id of ids) expect(holders(id)).toEqual(["Open"]);
+  expect(
+    (await deleteCalendar(t.db, actor, { id: open, moveTo: null })).ok,
+  ).toBe(true);
+  expect(await left()).toHaveLength(1);
+  return ids;
+}
+
+/** Each move takes until the delivery's time is up. `refused` moves are answered with `reason`. */
+function slowMoves(refused: string[], reason: string) {
+  let at = new Date("2027-02-10T20:00:00Z").getTime();
+  meddle = ({ method, path }) => {
+    if (method !== "POST" || !path.endsWith("/move")) return;
+    at += 5 * 60_000;
+    pinClock(new Date(at));
+    if (refused.some((id) => path.includes(googleId(id))))
+      return answer(403, reason);
+  };
+}
+
+const deliverFor = (limitMs: number) =>
+  processOutbox(t.db, googleCalendarHandlers(deps()), { limitMs });
+
+/** Delivers for as long as a delivery asks for another, as QStash would. */
+async function deliverWhileAsked() {
+  for (let n = 1; n <= 12; n++) {
+    const { more } = await deliverFor(60_000);
+    if (!more) return n;
+  }
+  throw new Error("It never stops asking for another delivery.");
+}
+
+describe.each(["insufficientPermissions", "forbidden"])(
+  "when Google refuses moves as %s and time runs out after each",
+  (reason) => {
+    it("takes a limited event off a deleted public calendar though a refused one comes before it", async () => {
+      const ids = await onDeletedCalendar(["public", "limited"]);
+      slowMoves(ids, reason);
+      // There's time for only one of them, so the limited one goes first.
+      await deliverFor(60_000);
+      expect(publicHolders(ids[1]!)).toEqual([]);
+      await deliverWhileAsked();
+      expect(publicHolders(ids[1]!)).toEqual([]);
+      expect(holders(ids[0]!)).toEqual(["Open"]);
+    });
+
+    it("takes every limited event off, with several refused in a row", async () => {
+      const ids = await onDeletedCalendar([
+        "public",
+        "public",
+        "limited",
+        "limited",
+        "limited",
+      ]);
+      slowMoves(ids, reason);
+      await deliverWhileAsked();
+      expect(ids.slice(2).map(publicHolders)).toEqual([[], [], []]);
+    });
+
+    it("reaches the last event past several refused ones, then stops asking", async () => {
+      const ids = await onDeletedCalendar([
+        "public",
+        "public",
+        "public",
+        "public",
+      ]);
+      const last = ids.at(-1)!;
+      slowMoves(ids.slice(0, -1), reason);
+      await deliverWhileAsked();
+      expect(holders(last)).toEqual(["Service"]);
+      expect((await left()).length).toBeGreaterThan(0);
+    });
+  },
+);
 
 it("asks Google once whether a calendar is public, however many events have to leave it, and stops while Google is down", async () => {
   await connectedAsNow();

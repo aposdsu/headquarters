@@ -51,6 +51,7 @@ import type { DailyTask } from "../jobs/handlers.ts";
 import type { QStashClient } from "../jobs/qstash.ts";
 import {
   deliverSoon,
+  OutOfTime,
   queueSideEffect,
   stopIfOutOfTime,
   Waiting,
@@ -388,11 +389,14 @@ async function leavePublic(
 }
 
 /**
- * Which of several failures the work ends with. One that only waits isn't tried
- * again until something else changes, so it never hides one that can be.
+ * Which of several failures the work ends with: the one that's tried again
+ * soonest. An ordinary failure is, then running out of time. The rest wait
+ * until something else changes, so they never hide those.
  */
 const toThrow = (errors: unknown[]) =>
-  errors.find((error) => !(error instanceof Waiting)) ?? errors[0];
+  errors.find((error) => !(error instanceof Waiting)) ??
+  errors.find((error) => error instanceof OutOfTime) ??
+  errors[0];
 
 /** Nothing else asked of Google now would get through either. */
 const isDown = (error: unknown) =>
@@ -1123,7 +1127,9 @@ async function syncEvent(
 /**
  * Brings several events in line, each in its own step. One that fails doesn't
  * hold up the rest: its error is thrown after them. Those the delivery has no
- * time for carry on in the next one.
+ * time for carry on in the next one. The ones that aren't bound for a public
+ * calendar go first, since they may have to leave one, and among each kind
+ * those not tried yet, so ones that keep failing never keep others waiting.
  */
 async function syncEach(
   db: Database,
@@ -1133,15 +1139,42 @@ async function syncEach(
   options?: SyncOptions,
 ): Promise<void> {
   const failed: unknown[] = [];
-  for (const eventId of eventIds) {
+  const sync = async (eventId: string) => {
     try {
-      stopIfOutOfTime();
       await syncEvent(db, deps, step, eventId, `event:${eventId}:`, options);
     } catch (error) {
       // No other could go through either.
       if (error instanceof GoogleConnectionBroken) throw error;
       failed.push(error);
     }
+  };
+  const first: string[] = [];
+  const last: string[] = [];
+  for (const id of eventIds) {
+    const [event] = await db.select().from(events).where(eq(events.id, id));
+    const place = event && (await placeInGoogle(db, event));
+    (place?.isPublic ? last : first).push(id);
+  }
+  try {
+    for (const ids of [first, last]) {
+      const triedBefore: string[] = [];
+      for (const id of ids) {
+        stopIfOutOfTime();
+        let isNew = false as boolean;
+        await step(`event:${id}:tried`, async () => {
+          isNew = true;
+        });
+        if (isNew) await sync(id);
+        else triedBefore.push(id);
+      }
+      for (const id of triedBefore) {
+        stopIfOutOfTime();
+        await sync(id);
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof OutOfTime)) throw error;
+    failed.push(error);
   }
   if (failed.length > 0) throw toThrow(failed);
 }
