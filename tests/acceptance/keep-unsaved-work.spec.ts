@@ -906,9 +906,12 @@ test("Confirm a photo changed after a refused profile save shows the new photo, 
     await expectKept();
   } finally {
     // The member had no photo before, and other tests list every member.
+    // Marked deleted the way their own "Remove photo" does it.
     await sql(
-      "update stored_files set deleted_at = now() where kind = 'profile-photo' and belongs_to_id = $1",
-      [me.id],
+      `update stored_files
+          set deleted_at = now(), deleted_by = $1, delete_reason = 'Photo removed'
+        where kind = 'profile-photo' and belongs_to_id = $2 and deleted_at is null`,
+      [me.id, me.id],
     );
   }
 });
