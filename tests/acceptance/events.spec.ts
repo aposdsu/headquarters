@@ -761,6 +761,29 @@ test("Confirm a member who is signed up sees the status and Cancel sign-up toget
       );
     }
     await shot(page, testInfo, "signed-up-locked");
+
+    // The opening is moved past the lock, so sign-ups never will open, and the
+    // organiser leaves the chapter, so there is nobody to tell.
+    await getDb()
+      .update(events)
+      .set({ signUpsOpenAt: new Date(Date.now() + 24 * 60 * 60_000) })
+      .where(eq(events.id, ev.id));
+    await getDb()
+      .update(members)
+      .set({ removedAt: now() })
+      .where(eq(members.id, organiser.id));
+    await page.reload();
+    await expect(status).toBeVisible();
+    await expect(
+      page
+        .getByText("Sign-ups are locked.", { exact: true })
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+    await expect(page.getByText(/If you can't come, tell/)).toHaveCount(0);
+    await expect(
+      page.getByText(/Sign-ups open|Sign-ups aren't open yet/),
+    ).toHaveCount(0);
   } finally {
     await context.close();
   }
@@ -1469,6 +1492,28 @@ test("Confirm Submit attendance shows to a member on an ended event's list, and 
 
     await page.goto(`/events/${over.id}`);
     await expect(control(page, "Submit attendance").first()).toBeVisible();
+    // Signing up has locked too. On phones and tablets the bar is kept for
+    // where they stand and what to do, and the spots fact says it's locked;
+    // on desktop the action box says it.
+    if (isPhone(page)) {
+      const bar = page.locator("[data-bottom-bar]");
+      await expect(
+        control(bar, "Submit attendance").filter({ visible: true }),
+      ).toBeVisible();
+      // A narrow phone drops the "You're".
+      await expect(
+        bar.getByText(/^(You're s|S)igned up$/).filter({ visible: true }),
+      ).toBeVisible();
+      await expect(
+        bar.getByText(/Sign-ups are locked/).filter({ visible: true }),
+      ).toHaveCount(0);
+    }
+    await expect(
+      page
+        .getByText(/Sign-ups are locked/)
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
     await shot(page, testInfo, "submit-attendance-after-the-end");
 
     for (const ev of [upcoming, notMine, cancelled]) {
