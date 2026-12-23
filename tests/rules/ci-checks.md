@@ -1,6 +1,7 @@
 # CI checks
 
 - A new page folder goes into `.github/e2e-map.json` with the features whose specs cover it, or a change to it runs every spec; a feature left out of an entry can be missed until the nightly run.
+- A spec that reaches a page only by clicking goes into that page's line in the map, because nothing in its code says it opens it, so a change there would pass without running it.
 - A file no page imports that can change what a browser shows goes into the map by its own path, or into `scripts/change-reach.ts` when it shapes every page, because a file neither can place runs every spec.
 - A map entry names only the features whose specs open what's in it, because each feature it names makes all of them count for less when the runners can't take every spec.
 - A test known to be flaky is tagged `@quarantine` (`{ tag: "@quarantine" }`), with a ticket to fix it: it still runs and is listed in the job summary when it fails, but no longer fails the run, so it protects nothing until the tag comes off.
