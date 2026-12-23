@@ -211,7 +211,8 @@ it("stops a removed member's unaccepted invitation link working, and leaves them
   ]);
 });
 
-it("asks for another status when theirs was deleted while they were gone, and gives it in every term that hasn't ended", async () => {
+/** Jordan removed while an Associate, which has been deleted since. */
+async function removedWithADeletedStatus() {
   const db = t.db;
   const [gone, active] = await db
     .insert(accountTypes)
@@ -224,13 +225,25 @@ it("asks for another status when theirs was deleted while they were gone, and gi
       accountTypeId: gone.id,
     })),
   );
-  const actor = { memberId: ids.officer };
-  await removeMember(db, actor, { memberId: ids.jordan });
+  await removeMember(db, officer(), { memberId: ids.jordan });
   await db
     .update(accountTypes)
     .set({ deletedAt: new Date("2027-02-09T20:00:00Z") })
     .where(eq(accountTypes.id, gone.id));
+  return { gone, active };
+}
+const mayChangeStatuses = async () => {
+  const [role] = await t.db.select().from(roles);
+  await t.db
+    .insert(rolePermissions)
+    .values({ roleId: role.id, permission: "change-a-members-status" });
+};
 
+it("asks for another status when theirs was deleted while they were gone, gives it in every term that hasn't ended, and records it", async () => {
+  const db = t.db;
+  const { gone, active } = await removedWithADeletedStatus();
+  await mayChangeStatuses();
+  const actor = officer();
   const refusal = {
     ok: false,
     error: "invalid-input",
@@ -263,6 +276,63 @@ it("asks for another status when theirs was deleted while they were gone, and gi
   expect(types.get(ids.past)).toBe(gone.id);
   expect(types.get(ids.spring)).toBe(active.id);
   expect(types.get(ids.fall)).toBe(active.id);
+  const entries = await db
+    .select()
+    .from(auditLog)
+    .where(eq(auditLog.action, "members.restore"));
+  expect(entries.map((e) => [e.summary, e.recordId]).sort()).toEqual([
+    ["Changed a member's status to Active", ids.jordan],
+    ["Restored a removed member", ids.jordan],
+  ]);
+});
+
+it("gives nobody a new status through someone who can't change one, and says who can", async () => {
+  const { active } = await removedWithADeletedStatus();
+  for (const accountTypeId of [undefined, active.id]) {
+    expect(
+      await restoreMember(t.db, officer(), {
+        memberId: ids.jordan,
+        accountTypeId,
+      }),
+    ).toEqual({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: {
+        "": [
+          "Their old status was deleted. Someone who can change a member's status can restore them.",
+        ],
+      },
+    });
+  }
+  const [still] = await t.db
+    .select()
+    .from(members)
+    .where(eq(members.id, ids.jordan));
+  expect(still.removedAt).not.toBeNull();
+});
+
+it("says it changed nothing for someone already restored, and keeps the status they were given", async () => {
+  const { active } = await removedWithADeletedStatus();
+  await mayChangeStatuses();
+  const [other] = await t.db
+    .insert(accountTypes)
+    .values({ name: "Alumni" })
+    .returning();
+  const restore = (accountTypeId: string) =>
+    restoreMember(t.db, officer(), { memberId: ids.jordan, accountTypeId });
+  expect(await restore(active.id)).toMatchObject({
+    ok: true,
+    data: { changed: true },
+  });
+  expect(await restore(other.id)).toMatchObject({
+    ok: true,
+    data: { changed: false },
+  });
+  const now = await t.db
+    .select()
+    .from(memberAccountTypes)
+    .where(eq(memberAccountTypes.termId, ids.spring));
+  expect(now.map((n) => n.accountTypeId)).toEqual([active.id]);
 });
 
 it("restores someone whose status is still there without asking, and keeps it", async () => {

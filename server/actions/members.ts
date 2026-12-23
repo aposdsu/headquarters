@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { createAuth } from "../auth.ts";
 import { forgetAuthor } from "../blog/remove.ts";
@@ -66,6 +66,7 @@ import {
   Forbidden,
   InvalidInput,
   NotFound,
+  type Actor,
 } from "./define.ts";
 import { recordStatuses } from "./officer-table.ts";
 import { leaveUpcomingEvents } from "./waitlist.ts";
@@ -585,54 +586,71 @@ export const removeMember = defineAction({
 /**
  * A status can be deleted once only removed members have it, so someone coming
  * back can have none left: they get the one chosen in every term that hasn't
- * ended. Refuses, asking for one, when theirs is gone and none was chosen.
+ * ended, from someone who may change a member's status. Refuses when theirs is
+ * gone and none was chosen. Answers the new status's name, or null when theirs
+ * is still there.
  */
 async function replaceDeletedStatus(
   tx: Database,
+  actor: Actor,
   memberId: string,
   accountTypeId: string | undefined,
-) {
-  const gone = await tx
-    .select({ termId: terms.id, name: accountTypes.name })
+): Promise<string | null> {
+  const theirs = await tx
+    .select({
+      termId: memberAccountTypes.termId,
+      accountTypeId: memberAccountTypes.accountTypeId,
+    })
     .from(memberAccountTypes)
-    .innerJoin(
-      accountTypes,
-      eq(accountTypes.id, memberAccountTypes.accountTypeId),
-    )
     .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
     .where(
       and(
         eq(memberAccountTypes.memberId, memberId),
         inArray(memberAccountTypes.termId, await unendedTermIds(tx)),
-        isNotNull(accountTypes.deletedAt),
       ),
     )
     .orderBy(asc(terms.startsOn));
-  if (!gone.length) return;
-  // Held until this commits, so it can't be deleted meanwhile.
-  const [chosen] = accountTypeId
-    ? await tx
-        .select({ id: accountTypes.id })
-        .from(accountTypes)
-        .where(
-          and(
-            eq(accountTypes.id, accountTypeId),
-            isNull(accountTypes.deletedAt),
-          ),
-        )
-        .for("share")
-    : [];
-  if (!chosen) {
+  if (!theirs.length) return null;
+  // Held until this commits, so none of them can be deleted meanwhile, and in
+  // the order deleting one takes them, so the two never wait for each other.
+  const types = await tx
+    .select({
+      id: accountTypes.id,
+      name: accountTypes.name,
+      deletedAt: accountTypes.deletedAt,
+    })
+    .from(accountTypes)
+    .where(
+      inArray(accountTypes.id, [
+        ...theirs.map((t) => t.accountTypeId),
+        ...(accountTypeId ? [accountTypeId] : []),
+      ]),
+    )
+    .orderBy(asc(accountTypes.sortOrder), asc(accountTypes.name))
+    .for("share");
+  const typeOf = (id: string | undefined) => types.find((t) => t.id === id);
+  const gone = theirs.filter((t) => typeOf(t.accountTypeId)?.deletedAt);
+  if (!gone.length) return null;
+  if (!can(await loadAccess(tx, actor.memberId), "change-a-members-status")) {
+    // Placeholder copy, not yet worded by the designer.
+    throw new InvalidInput(
+      "",
+      "Their old status was deleted. Someone who can change a member's status can restore them.",
+    );
+  }
+  const chosen = typeOf(accountTypeId);
+  if (!chosen || chosen.deletedAt) {
     // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(
       "accountTypeId",
-      `Their status, ${gone[0].name}, was deleted. Choose another one.`,
+      `Their status, ${typeOf(gone[0].accountTypeId)!.name}, was deleted. Choose another one.`,
     );
   }
   for (const { termId } of gone) {
     await recordStatuses(tx, termId, [{ memberId, accountTypeId: chosen.id }]);
   }
   await followAccountTypes(tx, [memberId]);
+  return chosen.name;
 }
 
 /**
@@ -648,7 +666,7 @@ export const restoreMember = defineAction({
   }),
   permission: "remove-members",
   feature: "remove-members",
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const [member] = await tx
       .select({
         ...memberNameColumns,
@@ -656,32 +674,47 @@ export const restoreMember = defineAction({
         deletedAt: members.deletedAt,
       })
       .from(members)
-      .where(eq(members.id, input.memberId));
+      .where(eq(members.id, input.memberId))
+      // Two people restoring them at once: the second finds it done.
+      .for("update");
     if (!member) throw new NotFound("That member");
     // A deleted account has nothing left to sign in with.
     if (member.deletedAt) throw new Forbidden();
+    let newStatus: string | null = null;
     if (member.removedAt) {
       await tx
         .update(members)
         .set({ removedAt: null, removedByMemberId: null })
         .where(eq(members.id, member.id));
-      await replaceDeletedStatus(tx, member.id, input.accountTypeId);
+      newStatus = await replaceDeletedStatus(
+        tx,
+        actor,
+        member.id,
+        input.accountTypeId,
+      );
     }
     return {
       id: member.id,
       name: memberName(member),
       changed: member.removedAt !== null,
+      newStatus,
     };
   },
-  audit: (_input, member) =>
-    member.changed
-      ? {
-          summary: "Restored a removed member",
-          recordType: "member",
-          recordId: member.id,
-          recordName: member.name,
-        }
-      : null,
+  audit: (_input, member) => {
+    if (!member.changed) return null;
+    const entry = (summary: string) => ({
+      summary,
+      recordType: "member",
+      recordId: member.id,
+      recordName: member.name,
+    });
+    return [
+      entry("Restored a removed member"),
+      ...(member.newStatus
+        ? [entry(`Changed a member's status to ${member.newStatus}`)]
+        : []),
+    ];
+  },
 });
 
 /**
