@@ -60,18 +60,13 @@ export function countsLine(r: ProgressRow): string {
   const events = `Counts: events that give ${r.name} credit`;
   if (r.blockHandCredit) {
     if (!r.hasHandCredit) return `${events}.`;
-    // Placeholder copy, not yet worded by the designer: hand credit from
-    // before it was blocked.
-    return r.cap === null
-      ? "Events only. Credit already added by hand still counts."
-      : `Events only. Credit already added by hand counts up to ${amountFigure(r.kind, r.cap)}.`;
+    // From before it was blocked.
+    const upTo = r.cap === null ? "" : `, up to ${amountFigure(r.kind, r.cap)}`;
+    return `${events}. What officers added by hand before still counts${upTo}.`;
   }
-  if (r.cap !== null) {
-    return `${events}, and up to ${amountFigure(r.kind, r.cap)} an officer adds for ${r.name} outside the chapter.`;
-  }
-  // Placeholder copy, not yet worded by the designer: what counts when hand
-  // credit has no cap.
-  return `${events}, and any an officer adds for ${r.name} outside the chapter.`;
+  const byHand =
+    r.cap === null ? "anything" : `up to ${amountFigure(r.kind, r.cap)}`;
+  return `${events}, and ${byHand} an officer adds for ${r.name.toLocaleLowerCase()} outside the chapter.`;
 }
 
 /**

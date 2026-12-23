@@ -571,6 +571,11 @@ export type TargetChange = {
   cap?: { from: number | null; to: number | null; members: number };
   /** How it was counted, when the change counts it another way; `from` amounts are in its unit. */
   wasKind?: Kind;
+  /**
+   * How many adjusted members keep their own amount while their account type's
+   * changes. Left out when there are none.
+   */
+  keepOwn?: number;
   /** Members whose adjustment is removed because how it's counted changes. */
   unadjusted?: Named[];
   /** One row per account type whose own amount changes. */
@@ -693,6 +698,7 @@ export const describeTargetChange = defineRead({
       .select({
         memberId: memberAccountTypes.memberId,
         accountTypeId: memberAccountTypes.accountTypeId,
+        adjustedId: requirementOverrides.memberId,
       })
       .from(memberAccountTypes)
       .leftJoin(
@@ -706,7 +712,6 @@ export const describeTargetChange = defineRead({
       .where(
         and(
           eq(memberAccountTypes.termId, term.id),
-          isNull(requirementOverrides.memberId),
           inChapter(db, memberAccountTypes.memberId),
         ),
       );
@@ -734,10 +739,16 @@ export const describeTargetChange = defineRead({
     );
     const owed = (list: typeof was, typeId: string) =>
       list.find((r) => r.accountTypeId === typeId)?.amount ?? null;
+    let keepOwn = 0;
     for (const h of held) {
       const from = owed(was, h.accountTypeId);
       const to = owed(will, h.accountTypeId);
       if (kindChanges ? from === null && to === null : from === to) continue;
+      if (h.adjustedId) {
+        // A new kind drops their adjustment, so they're listed apart instead.
+        if (!kindChanges) keepOwn += 1;
+        continue;
+      }
       const row = rows.get(rowOf(h.accountTypeId) ?? "");
       const name = names.get(h.memberId);
       if (!row || !name) continue;
@@ -768,6 +779,7 @@ export const describeTargetChange = defineRead({
           ? { from: found.cap, to: cap, members: recounted }
           : undefined,
       changes,
+      ...(keepOwn ? { keepOwn } : {}),
       wasKind: kindChanges ? wasKind : undefined,
       unadjusted: kindChanges ? unadjusted : undefined,
     };
