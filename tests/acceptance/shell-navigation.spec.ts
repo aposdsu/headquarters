@@ -39,7 +39,7 @@ test("Confirm a phone shows an app bar with Open menu, the logo linking home, th
   await signIn(context, SEEDED.exec);
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Open menu" })).toBeVisible();
-  const logo = page.getByRole("link", { name: /HQ, home/ });
+  const logo = page.getByRole("link", { name: /App, home/ });
   await expect(logo).toBeVisible();
   const logoBox = (await logo.boundingBox())!;
   expect(

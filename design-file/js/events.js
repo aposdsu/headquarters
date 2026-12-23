@@ -479,7 +479,7 @@
     if (few) chapCals = ['Exec board'];
     var calErr = few && !onChap && !!(f.credit[0] && f.credit[0].r) && mainReq !== 'Chapter meetings';
     var calCtl = fld('Calendar', selCtl(ctx, st, 'cal', [[f.credit[0] && f.credit[0].r ? mainReq + ' (main requirement)' : 'Main requirement’s calendar', 'Service']].concat(chapCals.map(function (c) { return [c, c]; })), onChap ? f.cal : 'Service', { aria: 'Calendar', err: calErr,
-      help: calErr ? null : !onChap ? (f.credit[0] && f.credit[0].r ? 'Shows on the ' + mainReq + ' calendar.' + (st.keptOff && f.see === 'some' ? ' People outside the chapter can’t see it, because it was on a calendar only some people can see.' : '') : 'Shows on the calendar of the main requirement you choose.') : calLimit ? 'Shows on ' + f.cal + '. Only the executive board can see it.' : 'Shows on ' + f.cal + '. Everyone in the chapter can see it.' }),
+      help: calErr ? null : !onChap ? (f.credit[0] && f.credit[0].r ? 'Shows on the ' + mainReq + ' calendar.' + (st.keptOff && !(f.see !== 'some' && st.showOut) ? ' People outside the chapter can’t see it, because it was on a calendar only some people can see.' : '') : 'Shows on the calendar of the main requirement you choose.') : calLimit ? 'Shows on ' + f.cal + '. Only the executive board can see it.' : 'Shows on ' + f.cal + '. Everyone in the chapter can see it.' }) + (st.keptOff && f.see !== 'some' && !st.showOut ? '<div class="t-small" style="margin-top:4px"><a href="#" data-act="ev:set:showOut:true">Let people outside the chapter see it</a></div>' : ''),
       { err: calErr ? 'You can’t add events to the ' + mainReq + ' calendar. Choose another calendar, or a main requirement whose calendar you can edit.' : null });
     var details = locField(ctx, st, f) + rte(ctx, f, st.rteStep) + files +
       sec('Credit', credRows(ctx, onChap ? mix(st, { onChap: true }) : st, f, 'credit', 'Credit for attending', onChap ? f.cal + ' isn’t a requirement’s calendar, so credit is optional. The first row is the main requirement.' : 'The first is the main requirement: the event shows on its calendar. Credit can be 0, to count the event without giving credit.') +
@@ -491,7 +491,7 @@
     // What people outside the chapter can see (st.keptOff: the event came from a calendar for some people, so it's off the public one)
     var outside = function (t) { return '<div class="warn-line" style="margin:8px 0 0">' + I('circle-alert', 16) + '<span>' + t + '</span></div>'; };
     var seeNote = calLimit ? '' : f.see === 'some' ? (st.keptOff ? '' : outside('This only hides it in HQ. People outside the chapter can still see its title, time, place and description on the chapter’s public Google calendar. To hide it there too, choose a calendar only some people can see.'))
-      : st.keptOff ? outside('When you save, people outside the chapter can see its title, time, place and description too, on the chapter’s public Google calendar.') : '';
+      : st.keptOff && st.showOut ? outside('When you save, people outside the chapter can see its title, time, place and description too, on the chapter’s public Google calendar. <a href="#" data-act="ev:set:showOut:">Keep it hidden from them</a>') : '';
     var someSee = f.see === 'some', someSign = f.signup === 'some';
     var picker = function (chosen, covers) {
       return '<div class="ev-sub">' + U.input({ icon: 'search', ph: 'Search account types, groups and positions' }) + (chosen.length ? '<div class="box" style="margin-top:8px">' + chosen.map(function (c) { return U.chosen({ lead: U.av(null, d ? 24 : 32, { icon: c[0] }), name: c[1], meta: c[2], meta2: c[3] }); }).join('') + '</div>' : '') + (covers ? '<div class="t-small muted" style="margin-top:8px">' + covers + '</div>' : '') + '</div>';
@@ -549,8 +549,9 @@
       var which = st.which || '0';
       overlay = SCR.modal(ctx, { title: 'Change which events?', body: '<div class="radios" role="radiogroup" aria-label="Change which events?">' + U.radio(which === '0', 'This event', 'Only Thu, Mar 18 changes.', 'ev:set:which:0') + U.radio(which === '1', 'This and following events', 'Thu, Mar 18 and every date after it.', 'ev:set:which:1') + U.radio(which === '2', 'All events', 'Every date in the series.', 'ev:set:which:2') + '</div>',
         foot: foot(ctx, function (s) { return U.btn('Save changes', { v: 'primary', size: s, act: 'ev:fsaved:' + which }); }, cancelBtn()), stack: true });
-    } else if (st.overlay === 'public') {
-      overlay = confirmBox(ctx, { title: 'Let people outside the chapter see this event?', text: 'Its title, time, place and description go on the chapter’s public Google calendar. Until now, only some people could see it.', danger: function (s) { return U.btn('Save and show outside the chapter', { v: 'primary', size: s, act: 'ev:fsaved:0' }); }, cancel: cancelBtn() });
+    } else if (st.overlay === 'public' || st.overlay === 'public-many') {
+      var many = st.overlay === 'public-many';
+      overlay = confirmBox(ctx, { title: many ? 'Let people outside the chapter see these events?' : 'Let people outside the chapter see this event?', text: many ? 'The title, time, place and description of 8 dates go on the chapter’s public Google calendar. Until now, only some people could see them.' : 'Its title, time, place and description go on the chapter’s public Google calendar. Until now, only some people could see it.', danger: function (s) { return U.btn('Save and show outside the chapter', { v: 'primary', size: s, act: 'ev:fsaved:0' }); }, cancel: cancelBtn() });
     } else if (st.overlay === 'audience') {
       var gone = mlist(['zm', 'lp', 'en']);
       overlay = confirmBox(ctx, { title: 'Save these changes?', text: '3 people on the list aren’t in the new audience. They keep their spot unless you take them off the list.',
