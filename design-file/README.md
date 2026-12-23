@@ -41,6 +41,7 @@ Open `index.html` in a browser. Nothing needs installing or serving.
 | Free time, setup, app icon | The free-time heat map and its place on the create-event form, the setup checklist with its states and the admin's home box, and the app icon set. `js/milestone1.js` draws it |
 | APOonline features | The six features decided 2026-12-06: volunteering to chair and extra credit (the event form's People section, the event page's Volunteer to chair, the closing list's "Chair · +1h" and "Drove · +1h"), This week's events (its row in notification settings and the Sunday email), Group by PNM class on Leaderboards, Assign positions with the empty-positions flash, and the National ID and Graduation class built-in profile fields. The demo's jump list has them under "APOonline features" |
 | QA scenarios | Every scenario of the QA plan (2026-12-08), grouped by area, each with its test data set, what to look for and an Open button into the demo |
+| Messages | Private messages, off at launch: the list, a chat, writing, photos and links, event cards and polls, groups, blocking and reporting, the small window, and Message reports. The chat screens are one working page, `messages.html`: open it by itself to use it, or its Moments tab to jump to a state. Each frame here opens it at one moment, named in its address (`messages.html#v=phone&s=open:jl~info`). `js/messages-live.js` runs it; `js/messages.js` puts it in the frames and the demo, and draws the reports |
 | Page patterns | One example of each of the eight patterns |
 | Gaps | None open: every question the file once answered for itself is settled in `DESIGN.md` |
 
@@ -58,6 +59,7 @@ Every name, number, date, place, price and image is a placeholder.
 |---|---|
 | `css/app.css` | HQ's tokens and components, as `DESIGN.md` specifies them |
 | `css/viewer.css` | The canvas viewer, built from the same tokens |
+| `messages.html`, `css/messages.css`, `js/messages-live.js` | Messages, working on its own page. Its colors are `DESIGN.md`'s |
 | `js/screens.js` | The shell and every screen, drawn for a given width, theme and state. Also Search: its pages list with their everyday words, and the matching that fills its groups; the one-row page header, page widths, banners, the summary column, the details panel and the Settings sub-navigation |
 | `js/specimens.js` | The component sheets |
 | `js/catalog.js` | The pages and frames, the token pages and the Gaps list |
