@@ -43,7 +43,9 @@ export function IconSegmentedControl<V extends string>({
           aria-label={name}
           title={name}
           className={cn(
-            "flex h-10 w-11 items-center justify-center rounded-md border border-transparent text-fg-muted focus-visible:-outline-offset-2 lg:h-8 lg:w-9",
+            "relative flex h-9 w-11 items-center justify-center rounded-md border border-transparent text-fg-muted focus-visible:-outline-offset-2 md:h-10 lg:h-8 lg:w-9",
+            // The tap area is 44px tall whatever its height.
+            "before:absolute before:inset-x-0 before:-inset-y-1 md:before:-inset-y-0.5 lg:before:hidden",
             "data-[state=checked]:border-border-field data-[state=checked]:bg-canvas dark:data-[state=checked]:border-fg-muted",
           )}
         >

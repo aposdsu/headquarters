@@ -367,7 +367,7 @@ export function FilesList({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search files"
-          className="h-10 w-full rounded-md border border-border-field bg-canvas pr-3 pl-9 text-base leading-6 lg:h-8 lg:text-sm lg:leading-5"
+          className="h-9 w-full rounded-md border border-border-field bg-canvas pr-3 pl-9 text-base leading-6 md:h-10 lg:h-8 lg:text-sm lg:leading-5"
         />
       </label>
     </form>
