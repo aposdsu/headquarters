@@ -338,7 +338,7 @@
     var pad = function (h) { return '<div class="ts-pad">' + h + '</div>'; };
     var pos = U.box({ title: 'Positions', aside: '<span class="tnum">' + nOn + ' of ' + n.length + (done ? ' carried on' : ' carry on') + '</span>', body: intro('positions', 'Untick anyone who’s leaving. To put someone new in, name them in <a href="#" data-act="rsm:groups-assign:term=next">Assign positions</a>, and they replace whoever is here.') +
       (noExec ? pad(U.flash('attention', 'Nobody on the executive board carries on, so Fall 2027 starts with no officers.')) : '') + posRows + cut(n, posRow) + '<p class="ts-end t-small muted">Nobody ' + (done ? 'held' : 'holds') + ' Mentorship Lead, Sponsorship Lead or Publicity, so they ' + (done ? 'started' : 'start') + ' empty.</p>' });
-    var roles = U.box({ title: 'Roles given', body: intro('roles', 'What each position, group and person can do beyond every member. They’re added to any role already given for Fall 2027, so untick one that shouldn’t carry on.') + TS_ROLES.filter(function (r) { return kept(r[0]); }).map(roleRow).join('') + cut(TS_ROLES, roleRow) });
+    var roles = U.box({ title: 'Roles given', body: intro('roles', 'What each position, group and person can do beyond every member. They’re added to any role already given for Fall 2027, so untick one that shouldn’t carry over.') + TS_ROLES.filter(function (r) { return kept(r[0]); }).map(roleRow).join('') + cut(TS_ROLES, roleRow) });
     var reqs = U.box({ title: 'Requirements', body: intro('requirements', 'Their required amounts come with them. Adjustments for one member don’t.') + TS_REQS.filter(function (r) { return kept(r[0]); }).map(reqRow).join('') + cut(TS_REQS, reqRow) });
     var counts = { active: 51, alumni: st.nostatus ? 530 : 532 };
     var stat = U.box({ title: 'Statuses', aside: '<span class="tnum">615 members</span>', body: (done ? '' : note('Everyone keeps the status they have when Spring 2027 ends. Starting a term doesn’t graduate anyone.')) +
@@ -376,7 +376,7 @@
     var isNew = st.mode === 'new', cur = !!st.cur || st.mode === 'current', e = st.err, dis = st.datesOnly ? 'disabled' : '';
     var spring = cur || !!st.notcur;
     var title = isNew ? 'New term' : spring ? 'Spring 2027' : 'Fall 2027';
-    var first = isNew ? (e ? 'Aug 24, 2027' : '') : spring ? (st.overlay === 'outside' ? 'Mar 22, 2027' : 'Jan 26, 2027') : st.overlay === 'startdates' ? 'Aug 20, 2027' : 'Aug 24, 2027';
+    var first = isNew ? (e ? 'Aug 24, 2027' : '') : spring ? (st.overlay === 'outside' || st.givers ? 'Mar 22, 2027' : 'Jan 26, 2027') : st.overlay === 'startdates' ? 'Aug 20, 2027' : 'Aug 24, 2027';
     var last = isNew ? (e === 'dates' ? 'Aug 20, 2027' : e === 'overlap' ? 'Dec 17, 2027' : e ? 'Dec 17, 2027' : '') : spring ? (st.overlay === 'lastday' ? 'May 8, 2027' : 'May 14, 2027') : 'Dec 17, 2027';
     if (e === 'overlap') first = 'May 10, 2027';
     var lastErr = e === 'dates' ? 'Enter a last day after the first day.' : e === 'overlap' ? 'These dates overlap Spring 2027 (Jan 26 – May 14, 2027). Choose dates outside it.' : null;
@@ -400,6 +400,8 @@
     if (st.overlay === 'startdates') overlay = confirmIt(ctx, { title: 'Start Fall 2027 now?', text: 'With these dates it includes today, so what’s ticked in What carries over takes effect as soon as you save.', extra: '<p style="margin-top:12px">' + (st.datesOnly ? 'Nobody has reviewed what carries over, so last term’s officers carry on.' : 'Nobody has reviewed what carries over. <a href="#" data-go="ch-start">Review it first</a>') + '</p>', go: 'Save and start', green: true, act: st.datesOnly ? 'rst:ch-terms:reviewed:|Saved. Fall 2027 has started.' : 'rs:ch-start:done:dates' });
     // Dates that leave today out take every officer's permissions away at once, so the button is red.
     if (st.overlay === 'outside') overlay = confirmIt(ctx, { title: 'Spring 2027 won’t include today', text: 'Officers lose their permissions as soon as you save. Only admins have theirs until a term includes today.', go: 'Change dates', act: 'toast:Saved.' });
+    // New dates that change who can change permissions, saved by someone who can't
+    if (st.givers) form = U.flash('danger', 'Only someone who can change permissions can save these dates, because they change who else can.', 'Ask an admin to do it.') + '<div style="height:16px"></div>' + form;
     if (st.overlay === 'delete') overlay = confirmIt(ctx, { title: 'Delete Fall 2027?', text: 'It has no records yet.', go: 'Delete term', act: 'toast:Deleted.' });
     if (st.overlay === 'refuse') overlay = refuse(ctx, 'Fall 2027 can’t be deleted', '<p>These records belong to it:</p><div style="margin-top:16px">' + U.box({ body: U.row({ title: '18 members’ statuses' }) + U.row({ title: '14 positions held' }) + U.row({ title: 'Dues amounts' }) + U.row({ title: '3 hand-overs' }) }) + '</div>');
     var page = frame(ctx, CH, 'terms', title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Terms', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast, only: st.only });

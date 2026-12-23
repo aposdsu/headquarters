@@ -335,7 +335,7 @@
       return s * (x < y ? -1 : x > y ? 1 : 0) || U.name(M(a[0])).localeCompare(U.name(M(b[0])));
     });
   }
-  var nOn = function (st) { return (st.fMiss ? st.fMissAll ? 1 : 2 : 0) + (st.fStatus ? 1 : 0) + (st.fPos ? 1 : 0) + (st.fCls ? 1 : 0) + (st.fLast ? 1 : 0) + (st.qNoEmail ? 1 : 0) + (st.qBounce ? 1 : 0) + (st.q2fa ? 1 : 0) + otRows(st).length; };
+  var nOn = function (st) { return (st.fStatus ? 1 : 0) + (st.fPos ? 1 : 0) + (st.fCls ? 1 : 0) + (st.fLast ? 1 : 0) + (st.qNoEmail ? 1 : 0) + (st.qBounce ? 1 : 0) + (st.q2fa ? 1 : 0) + otRows(st).length; };
   var CLEAR = 'rsm:members:fMiss=|fMissAll=|fStatus=|fPos=|fCls=|fLast=|qNoEmail=false|qBounce=false|q2fa=false|frows=|saved=|fo=|emptyQuick=false';
 
   // A cell's content. The table is read only until "Edit table" (Kingsley, 2026-12-09): values, not fields. While editing (st.edit,
@@ -432,7 +432,7 @@
     var typN = OT !== BASE.table || q || n !== 1 ? null : st.qNoEmail ? 9 : { Active: 52, 'Potential New Member': 18, Alumni: 531 }[st.fStatus];
     var rows = otFiltered(st), nRows = st.emptyQuick ? 0 : typN || rows.length, shownRows = pageOf(ctx, st, rows), sel = st.sel === 'page' ? shownRows.map(function (r) { return r[0]; }) : otSel(st), selAll = !!st.selAll, nSel = selAll ? OT_TOTAL : sel.length;
     var pageIds = shownRows.map(function (r) { return r[0]; }), pageSel = pageIds.length && pageIds.every(function (id) { return sel.indexOf(id) >= 0; });
-    var flagged = !!(q || n), nHid = selAll ? 0 : sel.filter(function (id) { return pageIds.indexOf(id) < 0; }).length; // selected, but not on screen
+    var flagged = !!(q || n || st.fMiss), nHid = selAll ? 0 : sel.filter(function (id) { return pageIds.indexOf(id) < 0; }).length; // selected, but not on screen
     var cbx = function (on, label, act) { return '<span class="cb' + (on ? ' on' : '') + '" role="checkbox" aria-checked="' + !!on + '" aria-label="' + esc(label) + '" data-act="' + act + '" tabindex="0">' + (on ? I('check', 16) : '') + '</span>'; };
     var toggle = function (id) { var on = sel.indexOf(id) >= 0, next = on ? sel.filter(function (x) { return x !== id; }) : sel.concat([id]); return 'rsm:members:sel=' + next.join(',') + '|selAll=false'; };
     var allAct = pageSel ? 'rsm:members:sel=|selAll=false' : 'rsm:members:sel=' + pageIds.join(',') + '|selAll=false';
@@ -582,7 +582,7 @@
     var ov = st.overlay, p = isP(ctx);
     if (ov === 'filter' && p) {
       // Typical's whole count for one everyday filter, as the table's own header gives it
-      var n = (OT !== BASE.table || st.q || nOn(st) !== 1 ? 0 : st.qNoEmail ? 9 : { Active: 52, 'Potential New Member': 18, Alumni: 531 }[st.fStatus]) || otFiltered(st).length, flagged = nOn(st) || st.q;
+      var n = (OT !== BASE.table || st.q || st.fMiss || nOn(st) !== 1 ? 0 : st.qNoEmail ? 9 : { Active: 52, 'Potential New Member': 18, Alumni: 531 }[st.fStatus]) || otFiltered(st).length, flagged = nOn(st) || st.fMiss || st.q;
       return SCR.sheet(ctx, { title: 'Filter members', body: filterBody(ctx, st), cls: 'tall', foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: CLEAR }) + U.btn('Show ' + (flagged ? n : OT_TOTAL) + ' members', { v: 'primary', size: 'lg', cls: 'grow', act: 'rsm:members:overlay=|fo=', attrs: { style: 'flex:1' } }) });
     }
     if (ov === 'cols' && p) return SCR.sheet(ctx, { title: 'Columns', body: colsBody(ctx, st), cls: 'tall' });
