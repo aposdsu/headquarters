@@ -2037,8 +2037,7 @@ async function creditTakenBack(
   );
   if (!lost) return null;
   return ids.length > 1
-    ? // Placeholder copy, not yet worded by the designer.
-      `The credit given by the dates that have already started is taken back: ${lost}`
+    ? `Credit from the dates that have already started is taken back: ${lost}`
     : `It has already started, so the credit it gave is taken back: ${lost}`;
 }
 
