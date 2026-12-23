@@ -60,7 +60,7 @@ export const chooseKind = (page: Page, option: string) =>
   chooseOption(page.getByLabel("How it's counted", { exact: true }), option);
 
 /** Where the highest bar fixed at the foot of the screen starts. */
-const barTop = (page: Page) =>
+export const barTop = (page: Page) =>
   page.evaluate(() => {
     const tops = [...document.querySelectorAll("[data-bottom-bar], nav")]
       .filter((el) => getComputedStyle(el).position === "fixed")

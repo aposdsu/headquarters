@@ -15,6 +15,7 @@ import {
   blogPosts,
   calendars,
   events,
+  eventSignUps,
   storedFiles,
 } from "../../server/db/schema.ts";
 import { seedGroups } from "../../server/db/seed.ts";
@@ -45,6 +46,7 @@ import {
 } from "./free-time-helpers";
 import { grantOnly, makeInviter } from "./invitations-helpers";
 import {
+  barTop,
   expectRefusedKindClear,
   expectTallAppBar,
   expectWrongAmountClear,
@@ -3267,6 +3269,12 @@ async function expectShiftTabStopsBelowAppBar(control: Locator, what: string) {
   await page.keyboard.press("Tab");
   await expect(control).not.toBeFocused();
   const bar = await appBarBottom(page);
+  // One taller than the room between the bars fills it, and the browser
+  // rightly leaves it where it is.
+  expect(
+    await control.evaluate((el) => el.getBoundingClientRect().height),
+    `set-up: ${what} fits between the bars`,
+  ).toBeLessThan((await barTop(page)) - bar - 4);
   await control.evaluate(
     (el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y),
     bar - 30,
@@ -3299,7 +3307,7 @@ async function expectScrolledBelowAppBar(target: Locator, what: string) {
   }).toPass({ timeout: 10_000 });
 }
 
-test("Confirm on a phone at 200%, Shift+Tab back to a file stops it wholly under an app bar made taller by a folder's long name", async ({
+test("Confirm on a phone at 200%, Shift+Tab back to a file's button stops it wholly under an app bar made taller by a folder's long name", async ({
   page,
 }) => {
   skipUnlessPhone(page);
@@ -3332,11 +3340,14 @@ test("Confirm on a phone at 200%, Shift+Tab back to a file stops it wholly under
       on.locator("[data-app-bar]").getByRole("link", { name: above.name }),
     ).toBeVisible();
     await expectTallAppBar(on);
-    const file = main(on)
+    // A file's whole tile is taller than the room between the bars, so this is
+    // the button that comes right after its link.
+    const button = main(on)
       .getByRole("link", { name: new RegExp(`Paper \\d ${t}`) })
       .filter({ visible: true })
-      .nth(2);
-    await expectShiftTabStopsBelowAppBar(file, "the file");
+      .nth(2)
+      .locator("xpath=following::button[1]");
+    await expectShiftTabStopsBelowAppBar(button, "the file's button");
   } finally {
     await large.close();
   }
@@ -3396,6 +3407,13 @@ test("Confirm on a phone at 200%, Shift+Tab back to a decision stops it wholly u
   skipUnlessPhone(page);
   const t = tag();
   const event = await endedEvent(await execMemberId());
+  // Enough people that the page scrolls a decision under the bar.
+  for (let i = 0; i < 8; i++) {
+    const member = await makeMember({ lastName: `Turnout${i}${t}` });
+    await getDb()
+      .insert(eventSignUps)
+      .values({ eventId: event.id, memberId: member.id });
+  }
   // The back link names the event.
   const name = `Spring service day at the food bank ${t}`;
   await getDb()
