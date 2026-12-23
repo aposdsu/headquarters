@@ -1,6 +1,9 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { reportedMessage } from "../../lib/messages/parts/reports.ts";
+import {
+  reportedMessage,
+  type ReportedMessage,
+} from "../../lib/messages/parts/reports.ts";
 import type { CallBody, CallName } from "../../lib/messages/contract.ts";
 import { NOTE_LENGTH } from "../../lib/messages/report-reasons.ts";
 import { messageId } from "../../lib/messages/shapes.ts";
@@ -42,8 +45,30 @@ import {
 // they never go in an audit entry, a log or an error.
 
 const FEATURE = "messages" as const;
-const note = z.string().trim().max(NOTE_LENGTH).optional();
+/**
+ * Postgres refuses these in text and JSON. Left in, anyone could write a
+ * message that can't be reported.
+ */
+const storable = (text: string) => text.replace(/[\0\p{Cs}]/gu, "\uFFFD");
+const note = z.string().trim().max(NOTE_LENGTH).transform(storable).optional();
 const uuid = z.uuid().lowercase();
+
+const storableMessage = (m: ReportedMessage): ReportedMessage => ({
+  ...m,
+  text: storable(m.text),
+  earlier: m.earlier.map((e) => ({ ...e, text: storable(e.text) })),
+  poll: m.poll && { options: m.poll.options.map(storable) },
+  files: m.files.map((f) => ({ ...f, name: storable(f.name) })),
+});
+
+/** A failed write's own error quotes what it was given, so this one takes its place. */
+async function withoutValues<T>(write: PromiseLike<T>): Promise<T> {
+  try {
+    return await write;
+  } catch {
+    throw new Error("Couldn't save a message report.");
+  }
+}
 
 /** One call to the messages service, refused in these words when it isn't answered. */
 async function ask<N extends CallName>(
@@ -195,13 +220,13 @@ const saveReport = defineAction({
       ? await groupDetails(tx, actor.memberId, input.chatId)
       : null;
     if (group && !details) throw new NotFound("That group");
-    const saved = await tx
+    const report = tx
       .insert(messageReports)
       .values({
         id: input.id,
         kind: group ? "group" : "message",
         chatId: input.chatId,
-        messages: input.messages,
+        messages: input.messages.map(storableMessage),
         groupDetails: details,
         reporterMemberId: actor.memberId,
         reportedMemberId: input.messages.at(-1)?.from ?? null,
@@ -210,6 +235,7 @@ const saveReport = defineAction({
       })
       .onConflictDoNothing()
       .returning({ id: messageReports.id });
+    const saved = await withoutValues(report);
     if (saved.length > 0) return { id: input.id, existing: false };
     // The same report, sent twice at once.
     const sent = await sentAlready(tx, actor.memberId, input);
@@ -308,7 +334,7 @@ export const closeReport = defineAction({
       lock: true,
     });
     if (report.closedAt) return { changed: false };
-    await tx
+    const closing = tx
       .update(messageReports)
       .set({
         closedAt: now(),
@@ -316,6 +342,7 @@ export const closeReport = defineAction({
         closingNote: input.note || null,
       })
       .where(eq(messageReports.id, reportId));
+    await withoutValues(closing);
     return { changed: true };
   },
   audit: (input, r) =>
