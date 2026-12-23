@@ -268,6 +268,7 @@ function inbox(
       );
       const messages = arrived
         .filter((n) => Math.floor(at(n) / 1000) > after)
+        .reverse()
         .sort((a, b) => at(b) - at(a))
         .map(({ id }) => ({ id }));
       return json({ messages });
@@ -400,13 +401,14 @@ it("reads the oldest hundred of many, books the rest, and reads each once", asyn
   await w.connect();
   const many = Array.from({ length: 230 }, (_, i) => ({
     id: `n${i}`,
-    ago: 300 - i,
+    // Three came in the same second as the hundredth, so they go with it.
+    ago: 300 - (i > 99 && i < 103 ? 99 : i),
     payload: good(i === 229 ? "pat@example.test" : "stranger@example.test"),
   }));
   const box = inbox(w, many);
   const deps = { ...w.deps, fetch: box.fetch };
   await readBounces(t.db, deps);
-  expect(box.read).toEqual(many.slice(0, 100).map((n) => n.id));
+  expect(box.read).toEqual(many.slice(0, 103).map((n) => n.id));
   const booked = async () =>
     (await t.db.select().from(scheduledJob)).filter(
       (j) => j.kind === "bounce-check",

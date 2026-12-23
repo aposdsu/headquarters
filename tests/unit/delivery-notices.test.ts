@@ -214,6 +214,14 @@ it("without a report, goes by the other server's answer when the notice names on
   ).toEqual(["pat@example.org"]);
 });
 
+it("says when its words quote a reason, but not about whom", () => {
+  const n = notice("", {
+    text: "550 5.1.1 Unknown",
+    headers: { "X-Failed-Recipients": "pat@example.org, sam@example.org" },
+  });
+  expect(readNotice(n)).toMatchObject({ badAddresses: [], understood: false });
+});
+
 it("says when it can't read a reason, such as our own sending limit's notice", () => {
   const n = notice("", {
     text: "You have reached a limit for sending mail. Your message was not sent.",

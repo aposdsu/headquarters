@@ -92,13 +92,14 @@ export function readNotice(message: Part): Notice {
   ];
   const codes = answers(text);
   const other = codes.find((code) => !isBadAddress(code));
+  if (other !== undefined) {
+    return { badAddresses: [], otherReasons: [other], understood: true };
+  }
+  const isClear = named.length === 1 && codes.length > 0;
   return {
-    badAddresses:
-      named.length === 1 && codes.length > 0 && other === undefined
-        ? named
-        : [],
-    otherReasons: other === undefined ? [] : [other],
-    understood: codes.length > 0,
+    badAddresses: isClear ? named : [],
+    otherReasons: [],
+    understood: isClear,
   };
 }
 

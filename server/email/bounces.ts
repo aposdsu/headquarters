@@ -1,5 +1,5 @@
 import { addMinutes } from "date-fns";
-import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -121,6 +121,14 @@ export async function readBounces(
       deps,
     );
   const { ids, tooMany } = await listNotices(ask, after);
+  if (tooMany) {
+    (deps?.errors ?? createErrorClient(process.env)).captureException(
+      new Error(
+        `More than ${ids.length} delivery failure notices are waiting. HQ skips the oldest.`,
+      ),
+      { properties: { check: "bounces" } },
+    );
+  }
 
   const seen: Seen = {
     badAddresses: new Set(),
@@ -131,10 +139,15 @@ export async function readBounces(
   const began = now().getTime();
   const save = (until: Date) => saveRead(db, deps, seen, until);
 
-  const taken = ids.slice(0, MOST_NOTICES);
   let done = 0;
-  for (const id of taken) {
+  for (const id of ids) {
     if (now().getTime() - began >= LONGEST_READ_MS) break;
+    // The next read starts after a whole second, so the ones that came in the
+    // same second as the last go with it.
+    if (done >= MOST_NOTICES) {
+      const next = await arrivedAt(ask, id);
+      if (!next || !readTo || inSeconds(next) !== inSeconds(readTo)) break;
+    }
     try {
       const { notice, at } = await readOne(ask, id);
       for (const a of notice.badAddresses) seen.badAddresses.add(a);
@@ -157,12 +170,14 @@ export async function readBounces(
 
   if (done === ids.length && !tooMany) return save(startedAt);
   // One that couldn't be read still has a date, so it isn't first next time.
-  readTo = (await arrivedAt(ask, taken[done - 1]!)) ?? readTo ?? startedAt;
+  readTo = (await arrivedAt(ask, ids[done - 1]!)) ?? readTo ?? startedAt;
   // Gmail's search goes by the second, so a read always moves by one.
-  const second = Math.max(Math.floor(readTo.getTime() / 1000), after + 1);
+  const second = Math.max(inSeconds(readTo), after + 1);
   await save(new Date(second * 1000));
   await bookBounceCheck(db, addMinutes(now(), 1));
 }
+
+const inSeconds = (time: Date) => Math.floor(time.getTime() / 1000);
 
 type Ask = <T>(path: string, schema: z.ZodType<T>) => Promise<T>;
 
@@ -360,7 +375,8 @@ export function createBounceCheckTask(deps?: GoogleDeps): DailyTask {
           and(
             eq(outbox.kind, BOUNCE_CHECK_KIND),
             isNull(outbox.doneAt),
-            isNull(outbox.claimedUntil),
+            // Not one that's running now. A run that broke off leaves its time.
+            or(isNull(outbox.claimedUntil), lte(outbox.claimedUntil, now())),
           ),
         );
     } catch (error) {
