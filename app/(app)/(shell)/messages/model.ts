@@ -85,6 +85,8 @@ export type State = {
   drafts: Readonly<Record<string, string>>;
   /** Why the last message to a chat was refused, for the line above the box. */
   refused: Readonly<Record<string, { why: Refusal; until?: number }>>;
+  /** What the parts keep for themselves, by the part's name (`model.keep`). */
+  kept: Readonly<Record<string, unknown>>;
 };
 
 const NOWHERE: Room = {
@@ -117,7 +119,14 @@ const START: State = {
   unsent: [],
   drafts: {},
   refused: {},
+  kept: {},
 };
+
+function without<T>(all: Readonly<Record<string, T>>, key: string) {
+  const rest = { ...all };
+  delete rest[key];
+  return rest;
+}
 
 /** A command as the screens write it: the model numbers it. */
 type Unnumbered<C> = C extends unknown ? Omit<C, "requestId"> : never;
@@ -312,15 +321,7 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     if (item.kind === "message" && isNews) {
       next.last = item;
       next.movedAt = item.at;
-      if (!counts)
-        // Writing in a chat reads it, in this tab or another.
-        next.you = {
-          ...chat.you,
-          unread: 0,
-          markedUnread: false,
-          mentionedBy: null,
-        };
-      else if (!item.hidden)
+      if (counts && !item.hidden)
         next.you = { ...chat.you, unread: chat.you.unread + 1 };
     } else if (item.kind === "line" && chat.last?.kind !== "message") {
       next.last = item;
@@ -360,13 +361,36 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       setList({ ids: new Set([...state.list.ids, chatId]) });
   }
 
+  /** It's true in every chat, so an open one closes its box at once. */
+  function onYou(you: EventOf<"you">["you"]) {
+    const { maySend } = you;
+    const chats = Object.fromEntries(
+      Object.entries(state.chats).map(([id, chat]) => [
+        id,
+        { ...chat, you: { ...chat.you, maySend } },
+      ]),
+    );
+    set({ you, chats });
+  }
+
   function onSent({ requestId, chatId, messageId, n, at }: EventOf<"sent">) {
     sends.delete(requestId);
     const one = state.unsent.find((unsent) => unsent.id === messageId);
     if (!one || !state.you) return;
     // The tab that sent it gets only this answer, so it draws the message from
     // what it sent.
-    onMessage(asSent(one, state.you.memberId, n, at, state.rooms[chatId]));
+    const { items } = state.rooms[chatId] ?? NOWHERE;
+    onMessage(asSent(one, state.you.memberId, items, { n, at }));
+    // Writing in the chat on screen reads it. Any other keeps what's new.
+    const chat = state.chats[chatId];
+    if (!chat || opened?.chatId !== chatId) return;
+    const you = {
+      ...chat.you,
+      unread: 0,
+      markedUnread: false,
+      mentionedBy: null,
+    };
+    set({ chats: { ...state.chats, [chatId]: { ...chat, you } } });
   }
 
   function onRefused(event: EventOf<"refused">) {
@@ -407,7 +431,7 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
         onChanged(event);
         break;
       case "you":
-        set({ you: event.you });
+        onYou(event.you);
         break;
       case "sent":
         onSent(event);
@@ -536,6 +560,12 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     reconnect: () => connection?.retry(),
 
     ask,
+    /**
+     * Keeps something of a part's own, such as the message being edited, and
+     * draws the page again. Read it with `model.state.kept[name]`.
+     */
+    keep: (name: string, value: unknown) =>
+      set({ kept: { ...state.kept, [name]: value } }),
 
     retryList() {
       if (state.connection.is === "stopped") connection?.retry();
@@ -580,8 +610,10 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
         at: now(),
         state: "sending",
       };
-      const { [chatId]: _, ...refused } = state.refused;
-      set({ unsent: [...state.unsent, one], refused });
+      set({
+        unsent: [...state.unsent, one],
+        refused: without(state.refused, chatId),
+      });
       deliver(id);
     },
     sendAgain: deliver,
@@ -595,28 +627,34 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       return () => set({ unsent: state.unsent.toSpliced(at, 0, one) });
     },
     setDraft(chatId: string, text: string) {
-      const { [chatId]: _, ...drafts } = state.drafts;
-      const { [chatId]: why, ...others } = state.refused;
+      const drafts = without(state.drafts, chatId);
+      const until = state.refused[chatId]?.until;
       // A day's limit still holds, whatever is typed next.
-      const holds = why?.until !== undefined && why.until > now();
+      const holds = until !== undefined && until > now();
       set({
         drafts: text ? { ...drafts, [chatId]: text } : drafts,
-        refused: holds ? state.refused : others,
+        refused: holds ? state.refused : without(state.refused, chatId),
       });
     },
   };
 }
 
-/** A message as its sender sees it, from what they sent. */
-function asSent(
-  { id, chatId, text, extras }: Unsent,
+/**
+ * A message as its sender sees it, from what they sent: while it's on its way,
+ * and once the service has it.
+ */
+export function asSent(
+  { id, chatId, text, extras, at: writtenAt }: Unsent,
   from: string,
-  n: number,
-  at: number,
-  room: Room | undefined,
+  items: readonly ChatItem[] = [],
+  // After everything else, until the service gives it its place.
+  { n, at }: { n: number; at: number } = {
+    n: Number.MAX_SAFE_INTEGER,
+    at: writtenAt,
+  },
 ): MessageView {
   const { event, poll, replyTo, mentions = [], silent = false } = extras;
-  const quoted = room?.items.find((item) => item.id === replyTo);
+  const quoted = items.find((item) => item.id === replyTo);
   return {
     kind: "message",
     id,

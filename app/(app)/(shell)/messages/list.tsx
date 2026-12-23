@@ -23,8 +23,8 @@ import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto, PersonPhoto } from "./chat-photo";
-import { useMessages, useModel, useNow } from "./context";
-import { inOrder as chatsInOrder, type Only } from "./model";
+import { useMessages, useModel, useNow, useParts, useTools } from "./context";
+import { asSent, inOrder as chatsInOrder, type Only } from "./model";
 import { inOrder, type RowSays } from "./part";
 import {
   CHAT_WIDTHS,
@@ -35,7 +35,7 @@ import {
   StillLoading,
 } from "./states";
 import { useStartChat } from "./use-start-chat";
-import { chatName, lastSays, listTime } from "./words";
+import { chatName, lastSays, listTime, messageSays } from "./words";
 
 // The list of chats: a header, a search, filters once they help, and a row for
 // each chat.
@@ -256,13 +256,17 @@ function More({ onSeen }: { onSeen: () => void }) {
 
 /** What a row says besides its last message: an unsent one, or what's typed. */
 function useOwnWords(chat: ChatView): RowSays | null {
-  const { model, parts, nav } = useMessages();
+  const { nav, me, says } = useMessages();
+  const parts = useParts();
+  const tools = useTools();
   const draft = useModel((state) => state.drafts[chat.chatId]);
   const unsent = useModel((state) =>
     state.unsent.findLast(
       (one) => one.chatId === chat.chatId && one.state !== "sending",
     ),
   );
+  // One without words says what it holds, as it will once it's sent.
+  const unsentWords = unsent ? messageSays(asSent(unsent, me), says) : "";
   const own: { order: number; says: () => RowSays | null }[] = [
     {
       order: 30,
@@ -275,34 +279,36 @@ function useOwnWords(chat: ChatView): RowSays | null {
       order: 40,
       says: () =>
         unsent?.state === "failed"
-          ? { lead: "Not sent:", words: unsent.text, tone: "danger" }
+          ? { lead: "Not sent:", words: unsentWords, tone: "danger" }
           : null,
     },
     {
       order: 50,
       says: () =>
-        unsent ? { words: `Waiting to send: ${unsent.text}` } : null,
+        unsent ? { words: `Waiting to send: ${unsentWords}` } : null,
     },
   ];
   const all = [...own, ...parts.flatMap(({ rowSays }) => rowSays ?? [])].sort(
     (a, b) => a.order - b.order,
   );
-  for (const { says } of all) {
-    const words = says({ chat, model });
+  for (const one of all) {
+    const words = one.says({ chat, ...tools });
     if (words) return words;
   }
   return null;
 }
 
 function ChatRow({ chat }: { chat: ChatView }) {
-  const { model, parts, nav, me, timeZone, nameOf, says } = useMessages();
+  const { nav, me, timeZone, nameOf, says } = useMessages();
+  const parts = useParts();
+  const tools = useTools();
   const now = useNow();
   const own = useOwnWords(chat);
   const { you } = chat;
   const current = nav.view.chatId === chat.chatId;
   const to = { chatId: chat.chatId, about: false };
   const isNew = you.unread > 0 || you.markedUnread;
-  const actions = inOrder(parts.map((p) => p.rowActions?.({ chat, model })));
+  const actions = inOrder(parts.map((p) => p.rowActions?.({ chat, ...tools })));
 
   function open(e: MouseEvent) {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
@@ -333,10 +339,10 @@ function ChatRow({ chat }: { chat: ChatView }) {
               )}
             >
               {chatName(chat)}
-            </span>
+            </span>{" "}
             <RowIcon icon={Pin} says="Pinned" on={you.pinnedAt !== null} />
             <RowIcon icon={BellOff} says="Muted" on={you.mutedUntil !== null} />
-            <RowIcon icon={Archive} says="Archived" on={you.archived} />
+            <RowIcon icon={Archive} says="Archived" on={you.archived} />{" "}
             {chat.last && (
               <span
                 className={cn(
@@ -347,7 +353,7 @@ function ChatRow({ chat }: { chat: ChatView }) {
                 {listTime(chat.movedAt, now, timeZone)}
               </span>
             )}
-          </span>
+          </span>{" "}
           <span className="flex min-w-0 items-center gap-1.5">
             <span
               className={cn(
@@ -377,7 +383,7 @@ function ChatRow({ chat }: { chat: ChatView }) {
               ) : (
                 lastSays(chat, me, (id) => nameOf(id, chat.chatId), says)
               )}
-            </span>
+            </span>{" "}
             <Unread chat={chat} />
           </span>
         </span>
@@ -421,7 +427,7 @@ function RowIcon({
   return (
     <Fragment>
       <Icon aria-hidden className="size-3.5 shrink-0 text-fg-muted" />
-      <span className="sr-only">{says}</span>
+      <span className="sr-only">{says}</span>{" "}
     </Fragment>
   );
 }

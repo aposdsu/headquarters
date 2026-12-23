@@ -974,17 +974,28 @@ test("Confirm chats slide in and sent messages rise, and with reduced motion not
   }
 });
 
-test.describe("without JavaScript", () => {
-  test.use({ javaScriptEnabled: false });
-
-  test("Confirm the page without JavaScript says Messages need it", async ({
-    page,
-  }) => {
-    await page.goto(PAGE);
-    await expect(
-      page.getByText(
-        "Messages need JavaScript. Turn it on in your browser to read and send them.",
-      ),
-    ).toBeVisible();
+test("Confirm the page without JavaScript says Messages need it", async ({
+  browser,
+  viewport,
+}) => {
+  // A context of its own: the shared page is checked with axe, which can't run
+  // where scripts are off.
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    viewport,
   });
+  try {
+    const page = await context.newPage();
+    await page.goto(PAGE);
+    // Found by tag: text locators skip everything inside <noscript>.
+    const note = page.locator("noscript p").filter({ visible: true });
+    await expect(note, "one note").toHaveCount(1);
+    await expect(note).toHaveText(
+      "Messages need JavaScript. Turn it on in your browser to read and send them.",
+    );
+    // Nothing in the list can load, so it isn't drawn.
+    await expect(list(page)).toBeHidden();
+  } finally {
+    await context.close();
+  }
 });

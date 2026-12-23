@@ -3,19 +3,14 @@
 import { CircleAlert, Ellipsis } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { TYPE } from "@/components/ui/type";
 import { withUndo } from "@/components/ui/undo";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { PersonPhoto } from "./chat-photo";
-import { useMessages } from "./context";
-import { inOrder, type Choice } from "./part";
+import { useMessages, useParts, useTools } from "./context";
+import { MessageOptions } from "./message-options";
+import { inOrder } from "./part";
 import type { Row, Said } from "./rows";
 import { TextButton } from "./states";
 import {
@@ -47,7 +42,9 @@ export function Message({
   /** The chat is being swiped to show every message's time. */
   times: boolean;
 }) {
-  const { model, parts, me, timeZone, nameOf } = useMessages();
+  const { me, timeZone, nameOf } = useMessages();
+  const parts = useParts();
+  const tools = useTools();
   const { message, unsent } = said;
   const mine = said.from === me;
   const group = chat.kind !== "direct";
@@ -58,7 +55,7 @@ export function Message({
   const shown = message && !message.gone && !message.hidden ? message : null;
   const at = shown && { chat, message: shown, mine };
   const options = at
-    ? inOrder(parts.map((part) => part.options?.({ ...at, model })))
+    ? inOrder(parts.map((part) => part.options?.({ ...at, ...tools })))
     : [];
 
   return (
@@ -69,6 +66,10 @@ export function Message({
         // Links and buttons in a message do their own thing.
         if ((e.target as Element).closest("a, button")) return;
         if (window.matchMedia("(pointer: coarse)").matches) onTap(said.id);
+      }}
+      onDoubleClick={(e) => {
+        if (!at || (e.target as Element).closest("a, button")) return;
+        for (const part of parts) part.onDoubleTap?.({ ...at, ...tools });
       }}
       className={cn("group/message relative px-3", first ? "mt-3" : "mt-0.5")}
     >
@@ -86,7 +87,7 @@ export function Message({
             "flex max-w-[min(78%,27.5rem)] min-w-0 flex-col",
             mine ? "items-end" : "items-start",
             rises &&
-              "animate-in duration-[240ms] ease-[cubic-bezier(0.16,1,0.3,1)] fade-in-30 slide-in-from-bottom-7 motion-reduce:animate-none",
+              "transition-none fade-in-30 slide-in-from-bottom-7 motion-safe:animate-in motion-safe:duration-[240ms] motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)]",
           )}
         >
           {group && !mine && first ? (
@@ -110,14 +111,15 @@ export function Message({
                 UnderMessage && <UnderMessage key={i} {...at} />,
             )}
         </div>
-        {options.length > 0 && (
-          <Options
+        {at && options.length > 0 && (
+          <MessageOptions
+            at={at}
             label={`Options for ${mine ? "your" : `${name}'s`} message, ${time}`}
             options={options}
             className="size-7 self-center rounded-full opacity-0 group-hover/message:opacity-100 hover:bg-control-hover focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:hidden"
           >
             <Ellipsis aria-hidden className="size-4" />
-          </Options>
+          </MessageOptions>
         )}
         <span
           aria-hidden
@@ -144,14 +146,15 @@ export function Message({
       {tapped && !unsent && (
         <Under mine={mine} group={group}>
           <span className="tabular-nums">{time}</span>
-          {options.length > 0 && (
-            <Options
+          {at && options.length > 0 && (
+            <MessageOptions
+              at={at}
               label="Options"
               options={options}
               className="relative min-h-6 px-2 font-semibold text-link before:absolute before:inset-x-0 before:-inset-y-2.5"
             >
               Options
-            </Options>
+            </MessageOptions>
           )}
         </Under>
       )}
@@ -219,41 +222,6 @@ function UnsentLine({
   );
 }
 
-function Options({
-  label,
-  options,
-  className,
-  children,
-}: {
-  label: string;
-  options: readonly Choice[];
-  className: string;
-  children: ReactNode;
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={label}
-        className={cn("flex shrink-0 items-center justify-center", className)}
-      >
-        {children}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent>
-        {options.map(({ label: words, icon: Icon, danger, choose }) => (
-          <DropdownMenuItem
-            key={words}
-            onSelect={choose}
-            className={cn(danger && "text-danger-fg [&_svg]:text-current")}
-          >
-            <Icon aria-hidden />
-            {words}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 /** What a message holds, and its words in a bubble. */
 function Content({
   said,
@@ -269,10 +237,10 @@ function Content({
   last: boolean;
 }) {
   const { parts } = useMessages();
-  const { message, text } = said;
-  const gone = message?.gone
-    ? goneSays(message.gone, mine)
-    : message?.hidden
+  const { view, text } = said;
+  const gone = view.gone
+    ? goneSays(view.gone, mine)
+    : view.hidden
       ? "Message from someone you blocked."
       : null;
   if (gone) {
@@ -287,15 +255,14 @@ function Content({
       </p>
     );
   }
-  const holds = message
-    ? inOrder(parts.map((part) => part.holds)).filter((one) => one.has(message))
-    : [];
+  const holds = inOrder(parts.map((part) => part.holds)).filter((one) =>
+    one.has(view),
+  );
   const draw = (place: "above" | "under" | "instead") =>
-    message &&
     holds
       .filter((one) => one.place === place)
       .map(({ Show }, i) => (
-        <Show key={i} chat={chat} message={message} mine={mine} />
+        <Show key={i} chat={chat} message={view} mine={mine} />
       ));
   const words = !holds.some((one) => one.place === "instead") && text.trim();
   return (
@@ -315,7 +282,8 @@ function Content({
   );
 }
 
-function Bubble({
+/** Words in a bubble, for a part that draws a message in its own way too. */
+export function Bubble({
   text,
   mine,
   first,

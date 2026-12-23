@@ -7,7 +7,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
   type RefObject,
 } from "react";
 import { toast } from "sonner";
@@ -20,7 +19,7 @@ import { Chat } from "./chat";
 import { MessagesProvider, useMessages, type Messages } from "./context";
 import { ChatList } from "./list";
 import { createModel } from "./model";
-import type { ScreenPart } from "./part";
+import type { PartSheet, ScreenPart } from "./part";
 import type { MessagesService, Person } from "./service";
 import { Sheets } from "./sheets";
 import { Nothing } from "./states";
@@ -52,10 +51,7 @@ export function MessagesPage({
     null,
   );
   const [peopleFailed, setPeopleFailed] = useState(false);
-  const [extra, setExtra] = useState<{
-    title: string;
-    body: ReactNode;
-  } | null>(null);
+  const [extra, setExtra] = useState<PartSheet | null>(null);
   const nav = useView(addresses);
   const { chatId } = nav.view;
 
@@ -212,8 +208,9 @@ function Panes() {
   return (
     <div
       className={cn(
-        // Edge to edge, past the shell's own padding.
-        "-mx-4 md:-mx-6 md:-mb-6 md:grid md:h-[calc(100dvh-var(--app-bar))] md:grid-cols-[min(17.5rem,37vw)_minmax(0,1fr)] md:overflow-hidden lg:-mx-4 lg:-mb-4 lg:grid-cols-[min(20rem,28vw)_minmax(0,1fr)]",
+        // Edge to edge, past the shell's own padding. Without JavaScript nothing
+        // in it would ever load.
+        "-mx-4 md:-mx-6 md:-mb-6 md:grid md:h-[calc(100dvh-var(--app-bar))] md:grid-cols-[min(17.5rem,37vw)_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden lg:-mx-4 lg:-mb-4 lg:grid-cols-[min(20rem,28vw)_minmax(0,1fr)] noscript:hidden",
         about && "min-[83.1875rem]:grid-cols-[20rem_minmax(0,1fr)_20rem]",
       )}
     >
@@ -273,8 +270,8 @@ function useKeyboardRoom(
     const fit = () => {
       // Zoomed in, the page is meant to be bigger than what's in sight.
       if (view.scale > 1.01) return;
-      el.style.height = `${view.height}px`;
-      el.style.top = `${view.offsetTop}px`;
+      el.style.setProperty("height", `${view.height}px`);
+      el.style.setProperty("top", `${view.offsetTop}px`);
     };
     fit();
     view.addEventListener("resize", fit);
