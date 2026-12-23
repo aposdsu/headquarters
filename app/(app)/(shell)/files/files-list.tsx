@@ -353,7 +353,7 @@ export function FilesList({
     <form
       role="search"
       onSubmit={(e) => e.preventDefault()}
-      className="min-w-0 flex-1"
+      className="min-w-32 flex-1"
     >
       <label className="relative block">
         <span className="sr-only">Search files</span>
@@ -392,40 +392,42 @@ export function FilesList({
           />
         </div>
       )}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {searchBox}
-        {desktop ? (
-          <>
-            <DesktopFilters
-              address={asked}
-              adders={adders}
-              onChange={reshape}
-            />
-            <SortMenu address={asked} iconOnly={false} onSort={sortTo} />
-          </>
-        ) : (
-          <>
-            <SortMenu address={asked} iconOnly={!tablet} onSort={sortTo} />
-            {tablet ? (
-              <FilterPopover
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          {desktop ? (
+            <>
+              <DesktopFilters
                 address={asked}
                 adders={adders}
                 onChange={reshape}
-                onClear={clearFilters}
               />
-            ) : (
-              <FilterSheet
-                address={asked}
-                adders={adders}
-                total={total}
-                open={panel}
-                onOpen={setPanel}
-                onChange={reshape}
-                onClear={clearFilters}
-              />
-            )}
-          </>
-        )}
+              <SortMenu address={asked} iconOnly={false} onSort={sortTo} />
+            </>
+          ) : (
+            <>
+              <SortMenu address={asked} iconOnly={!tablet} onSort={sortTo} />
+              {tablet ? (
+                <FilterPopover
+                  address={asked}
+                  adders={adders}
+                  onChange={reshape}
+                  onClear={clearFilters}
+                />
+              ) : (
+                <FilterSheet
+                  address={asked}
+                  adders={adders}
+                  total={total}
+                  open={panel}
+                  onOpen={setPanel}
+                  onChange={reshape}
+                  onClear={clearFilters}
+                />
+              )}
+            </>
+          )}
+        </div>
       </div>
       <Chips
         address={asked}

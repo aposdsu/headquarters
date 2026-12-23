@@ -23,7 +23,7 @@ const loading = (seesDues = true) =>
     ),
   );
 /** Beside the table on desktop, rather than on phones alone. */
-const BESIDE = "lg:grid-cols-[minmax(0,1fr)_296px]";
+const BESIDE = "lg:grid-cols-[minmax(0,1fr)_var(--side-column)]";
 
 it("holds the totals' place while Money loads", () => {
   expect(loading()).toContain('<aside aria-label="Totals"');

@@ -152,7 +152,7 @@ export default async function BlogPostPage({
         </>
       )}
       {/* The sticky bar's room at the end of the page. */}
-      {post.can.approve && <div aria-hidden className="h-[69px] lg:hidden" />}
+      {post.can.approve && <div aria-hidden className="h-17.25 lg:hidden" />}
     </Page>
   );
 }

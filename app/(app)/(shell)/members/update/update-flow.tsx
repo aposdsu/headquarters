@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { useAddressCheck } from "@/components/address-check";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { DownloadCsvButton } from "@/components/download-csv-button";
-import { Button, buttonClass } from "@/components/ui/button";
+import { Button, buttonClass, wrapsLabel } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
   FileUploadField,
@@ -229,6 +229,7 @@ export function UpdateFlow({
               <div className="mt-3">
                 <DownloadCsvButton
                   label="Download member list"
+                  className={wrapsLabel}
                   download={() => downloadList({})}
                 />
               </div>

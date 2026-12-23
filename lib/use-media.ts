@@ -2,9 +2,12 @@
 
 import { useSyncExternalStore } from "react";
 
-/** Tablets from 768px, desktop from 1024px. */
-export const TABLET_UP = "(min-width: 768px)";
-export const DESKTOP = "(min-width: 1024px)";
+/**
+ * Tablets from 768px, desktop from 1024px. In rem like Tailwind's breakpoints,
+ * which move with the browser's text size, so scripts and styles always agree.
+ */
+export const TABLET_UP = "(min-width: 48rem)";
+export const DESKTOP = "(min-width: 64rem)";
 
 /**
  * Whether the media query matches, kept up to date. The server and the first

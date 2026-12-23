@@ -175,7 +175,7 @@ export function TimePicker({
           // when its field loses focus, which would leave focus nowhere.
           tabIndex={-1}
           className={cn(
-            "absolute top-full z-50 mt-1 max-h-[264px] w-[200px] overflow-y-auto rounded-md border border-border-default bg-popover p-1 text-popover-foreground shadow-overlay",
+            "absolute top-full z-50 mt-1 max-h-[264px] w-50 overflow-y-auto rounded-md border border-border-default bg-popover p-1 text-popover-foreground shadow-overlay",
             fromRight ? "right-0" : "left-0",
           )}
         >

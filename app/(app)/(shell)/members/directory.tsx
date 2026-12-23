@@ -248,12 +248,12 @@ export function MembersDirectory({
               JavaScript. Turn it on in your browser to use them.
             </p>
           </noscript>
-          <div className="my-4 flex items-center gap-2">
+          <div className="my-4 flex flex-wrap items-center gap-2">
             <form
               action="/members"
               role="search"
               onSubmit={(e) => e.preventDefault()}
-              className="min-w-0 flex-1"
+              className="min-w-32 flex-1"
             >
               {tab !== tabs[0].value && (
                 <input type="hidden" name="tab" value={tab} />
@@ -279,24 +279,26 @@ export function MembersDirectory({
                 />
               </label>
             </form>
-            {choices && (
-              <DirectoryFilterButton
-                wide={tablet}
-                choices={choices}
-                filter={filter}
-                count={found.length + others.length}
-                onChange={(next) => {
-                  setFilter(next);
-                  setPage(0);
-                }}
+            <div className="flex max-w-full flex-wrap items-center gap-2">
+              {choices && (
+                <DirectoryFilterButton
+                  wide={tablet}
+                  choices={choices}
+                  filter={filter}
+                  count={found.length + others.length}
+                  onChange={(next) => {
+                    setFilter(next);
+                    setPage(0);
+                  }}
+                />
+              )}
+              <IconSegmentedControl
+                label="View"
+                value={view}
+                segments={VIEWS}
+                onChange={changeView}
               />
-            )}
-            <IconSegmentedControl
-              label="View"
-              value={view}
-              segments={VIEWS}
-              onChange={changeView}
-            />
+            </div>
           </div>
 
           {choices && (
@@ -797,7 +799,7 @@ function ChosenMember({
   onClose: () => void;
 }) {
   return (
-    <aside aria-label="Chosen member" className="w-[296px] shrink-0">
+    <aside aria-label="Chosen member" className="w-(--side-column) shrink-0">
       <div className="relative rounded-md border border-border-default bg-canvas p-4">
         <button
           type="button"

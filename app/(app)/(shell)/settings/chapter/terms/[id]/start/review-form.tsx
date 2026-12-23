@@ -8,11 +8,12 @@ import { refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
+import { useRefusedField } from "@/components/use-refused-field";
 import { cn, within15s } from "@/lib/utils";
 import type { CarryOver } from "@/server/term-review";
 import { FormButtons } from "../../../../../members/form-buttons";
 import { saveReview } from "../../../../actions";
-import { useKeptPage } from "./kept-page";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import {
   GrantsBox,
   holderKey,
@@ -23,6 +24,9 @@ import {
 } from "./boxes";
 
 const LIST = "/settings/chapter/terms";
+
+type Refusal =
+  { why: "saved-first" | "not-theirs"; message: string } | { why: "started" };
 
 /** Which parts this officer can choose. */
 export type Can = {
@@ -50,16 +54,13 @@ export function ReviewForm({
   savedToast: string;
 }) {
   const router = useRouter();
-  const { keep, showLatest } = useKeptPage();
+  const { keep, showLatest, refused: notSaved, notice } = useKeptPage();
   const { term } = carryOver;
   // Only what they've changed, so the rest follows what the page was sent.
   const [changed, setChanged] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
-  const [refused, setRefused] = useState<
-    | { why: "saved-first" | "not-theirs"; message: string }
-    | { why: "started" }
-    | null
-  >(null);
+  const [refused, setRefused] = useState<Refusal | null>(null);
+  const focusRefused = useRefusedField();
   const over = refused?.why === "started";
 
   const isTicked = (key: string, carry: boolean) => changed[key] ?? carry;
@@ -103,6 +104,11 @@ export function ReviewForm({
       : []),
   ];
 
+  function refuse(refusal: Refusal) {
+    setRefused(refusal);
+    focusRefused("refused");
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving) return;
@@ -125,7 +131,7 @@ export function ReviewForm({
         result.error === "invalid-input" &&
         result.fieldErrors.seenReviewedAt
       ) {
-        setRefused({
+        refuse({
           why: "saved-first",
           message: result.fieldErrors.seenReviewedAt[0]!,
         });
@@ -133,15 +139,15 @@ export function ReviewForm({
         result.error === "invalid-input" &&
         result.fieldErrors.fromTermId
       ) {
-        setRefused({
+        refuse({
           why: "saved-first",
           message: result.fieldErrors.fromTermId[0]!,
         });
       } else if (refusalOf(result)) {
-        setRefused({ why: "not-theirs", message: refusalOf(result)! });
+        refuse({ why: "not-theirs", message: refusalOf(result)! });
       } else if (result.error === "closed") {
-        setRefused({ why: "started" });
-      } else {
+        refuse({ why: "started" });
+      } else if (!notSaved(result.error)) {
         throw new Error(result.error);
       }
     } catch {
@@ -160,6 +166,10 @@ export function ReviewForm({
         {`What carries over to ${term.name}`}
       </h3>
       {!over && <p className={cn("text-fg-muted", TYPE.small)}>{intro}</p>}
+      {/* When it has only changed, the refusal below says who saved it. */}
+      {notice !== "changed" && (
+        <KeptNotice thing="term" busy={saving} className="mt-4" />
+      )}
       {carryOver.reviewedFrom && !refused && (
         <Flash variant="attention" className="mt-4">
           {`This was reviewed with what ${carryOver.reviewedFrom} had. ${term.name} carries over from ${carryOver.from.name} now, so review it again.`}
@@ -167,6 +177,8 @@ export function ReviewForm({
       )}
       {refused && (
         <Flash
+          id="refused"
+          tabIndex={-1}
           variant="danger"
           className="mt-4 whitespace-pre-line"
           action={

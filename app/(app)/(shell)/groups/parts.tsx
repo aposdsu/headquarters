@@ -105,7 +105,7 @@ export function DetailGrid({
   remove?: ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-1 items-start gap-4 pb-24 [grid-template-areas:'head'_'side'_'main'_'remove'] md:grid-cols-[minmax(0,1fr)_256px] md:gap-x-6 md:[grid-template-areas:'head_side'_'main_side'_'remove_.'] lg:grid-cols-[minmax(0,1fr)_296px] lg:grid-rows-[auto_auto_1fr] lg:pb-0 lg:[grid-template-areas:'head_side'_'main_side'_'main_remove']">
+    <div className="grid grid-cols-1 items-start gap-4 pb-24 [grid-template-areas:'head'_'side'_'main'_'remove'] lg:grid-cols-[minmax(0,1fr)_var(--side-column)] lg:grid-rows-[auto_auto_1fr] lg:gap-x-6 lg:pb-0 lg:[grid-template-areas:'head_side'_'main_side'_'main_remove'] tablet-side:grid-cols-[minmax(0,1fr)_256px] tablet-side:gap-x-6 tablet-side:[grid-template-areas:'head_side'_'main_side'_'remove_.']">
       <div className="flex flex-col gap-1 [grid-area:head] empty:hidden">
         {head}
       </div>
@@ -126,11 +126,11 @@ export const sideButton =
 
 /** Holds the primary action: the sticky action bar on phones and tablets, the top of the right column on desktop. */
 export const actionBar =
-  "max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[calc(48px+env(safe-area-inset-bottom))] max-lg:z-20 max-lg:flex max-lg:min-h-[69px] max-lg:items-center max-lg:border-t max-lg:border-border-default max-lg:bg-canvas max-lg:px-4 max-lg:py-3 min-[480px]:max-lg:bottom-[calc(56px+env(safe-area-inset-bottom))] md:max-lg:bottom-0 md:max-lg:left-24 md:max-lg:px-6";
+  "max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[calc(3rem+env(safe-area-inset-bottom))] max-lg:z-20 max-lg:flex max-lg:min-h-17.25 max-lg:flex-wrap max-lg:items-center max-lg:border-t max-lg:border-border-default max-lg:bg-canvas max-lg:px-4 max-lg:py-3 min-[30rem]:max-lg:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:max-lg:bottom-0 md:max-lg:left-24 md:max-lg:px-6";
 
 /** The primary action's button inside `actionBar`. */
 export const actionBarButton =
-  "max-lg:h-11 max-lg:flex-1 max-lg:font-semibold md:max-lg:flex-none lg:w-full";
+  "max-lg:h-11 max-md:h-auto max-md:min-h-11 max-md:shrink max-md:py-1 max-md:whitespace-normal max-lg:flex-1 max-lg:font-semibold md:max-lg:flex-none lg:w-full";
 
 /** The facts box: a list of short facts. */
 export function Facts({ facts }: { facts: string[] }) {

@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { LogoMark } from "@/components/logo-mark";
 import { RefusalFlash, refusalOf } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
+import { Button, wrapsLabel } from "@/components/ui/button";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { TYPE } from "@/components/ui/type";
@@ -287,7 +287,7 @@ export function GeneralForm({
   );
 
   return (
-    <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+    <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
       <RefusalFlash className="mb-4">{refused}</RefusalFlash>
       <div className="flex flex-col gap-4">
         <Field
@@ -409,7 +409,7 @@ export function GeneralForm({
                 onChange={(e) => set("color")(e.target.value)}
                 autoComplete="off"
                 spellCheck={false}
-                className={cn(fieldClass(errors.color), "w-[136px]")}
+                className={cn(fieldClass(errors.color), "w-34 min-w-0")}
               />
             </div>
           )}
@@ -430,11 +430,11 @@ export function GeneralForm({
             <span className="min-w-0 flex-1 truncate font-semibold">
               {fullAppName(fields.name.trim() || "…")}
             </span>
-            <span className="text-[13px] leading-[18px] text-fg-muted lg:text-xs">
+            <span className="text-[0.8125rem] leading-4.5 text-fg-muted lg:text-xs">
               Preview
             </span>
           </div>
-          <p className="mt-1 text-[13px] leading-[18px] text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]">
+          <p className="mt-1 text-[0.8125rem] leading-4.5 text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5">
             HQ puts white or dark letters on the color, whichever is easier to
             read.
           </p>
@@ -490,7 +490,7 @@ export function GeneralForm({
       <div className="mt-6 hidden gap-2 lg:flex">{buttons(false)}</div>
       <div
         data-bottom-bar
-        className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
+        className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
       >
         {buttons(true)}
       </div>
@@ -590,6 +590,7 @@ function LogoField({
               busy={upload.state === "uploading"}
               onClick={() => fileInput.current?.click()}
               aria-describedby={hintId}
+              className={wrapsLabel}
             >
               {upload.state !== "uploading" && <Upload aria-hidden />}
               {upload.state === "uploading" ? "Uploading…" : "Upload logo"}

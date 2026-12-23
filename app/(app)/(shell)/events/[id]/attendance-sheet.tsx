@@ -103,7 +103,7 @@ export function AttendanceSheet({
   ) => {
     const error = typos[field] ? TIME_TYPO : refusal[field]?.[0];
     return (
-      <div className="min-w-0 flex-1">
+      <div className="min-w-28 flex-1">
         <label htmlFor={`attendance-${field}`} className="block font-semibold">
           {label}
         </label>
@@ -201,7 +201,7 @@ export function AttendanceSheet({
             </Field>
           ) : (
             // Room for the list of times, which opens under its field.
-            <div className="flex min-h-72 items-start gap-3">
+            <div className="flex min-h-72 flex-wrap content-start items-start gap-3">
               {time("arrived", "Arrived", arrived, setArrived)}
               {time("left", "Left", left, setLeft)}
             </div>

@@ -1,6 +1,40 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* The sidebar when its pinned top and bottom would leave the list less than
+   three items' height: it scrolls as one. Narrow, its top has two rows. */
+@custom-variant short-sidebar {
+  @container (max-height: 18rem) or ((max-width: 17rem) and (max-height: 22rem)) {
+    @slot;
+  }
+}
+
+/* Tablets, while the main column keeps 15rem beside a 256px side column, or
+   beside the store item's 296px photo. SideColumnRoom sets the attributes. */
+@custom-variant tablet-side {
+  @media (width >= 48rem) and (width < 64rem) {
+    :where(html:not([data-no-side-column])) & {
+      @slot;
+    }
+  }
+}
+@custom-variant tablet-photo {
+  @media (width >= 48rem) and (width < 64rem) {
+    :where(html:not([data-no-side-photo])) & {
+      @slot;
+    }
+  }
+}
+
+/* Settings with its menu beside the group's page, on tablets and desktop. */
+@custom-variant settings-menu {
+  @media (width >= 48rem) {
+    :where(html:not([data-no-settings-menu])) & {
+      @slot;
+    }
+  }
+}
+
 /* Color tokens: light here, dark below, so HQ follows the device. The shadcn
    variables, then HQ's own tokens. Only the tokens a built screen uses so far;
    add the rest as screens need them. */
@@ -25,6 +59,10 @@
   --input: #818b98;
   --ring: #0969da;
   --radius: 6px;
+  /* 280px at normal text size. It grows with the text, up to 28% of the window. */
+  --sidebar-width: min(17.5rem, 28vw);
+  /* A page's side column on desktop: 296px at normal text size, up to 29%. */
+  --side-column: min(18.5rem, 29vw);
   --sidebar: #ffffff;
   --sidebar-foreground: #1f2328;
   --sidebar-accent: #eff2f5;
@@ -351,7 +389,7 @@
   /* The same 4px. A page with bars at the bottom sets more (useBottomBars). */
   scroll-padding-bottom: 4px;
 }
-@media (max-width: 1023px) and (min-height: 500px) {
+@media (max-width: 63.9375rem) and (min-height: 500px) {
   :root:has([data-app-bar]) {
     --app-bar: 3.5rem;
   }
@@ -366,6 +404,8 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+  /* A word too long for its box goes on the next line rather than being cut. */
+  overflow-wrap: break-word;
 }
 
 /* Outside Tailwind's layers, so it beats a plain outline-none. Where a box shows
@@ -390,8 +430,8 @@ body {
 
 /* Reading pages (/about, /privacy): styled like a GitHub README. */
 .reading-text {
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 1rem;
+  line-height: 1.5rem;
 }
 .reading-text > * + * {
   margin-top: 16px;
@@ -410,25 +450,25 @@ body {
   padding-bottom: 8px;
 }
 .reading-text h1 {
-  font-size: 24px;
-  line-height: 32px;
+  font-size: 1.5rem;
+  line-height: 2rem;
 }
 .reading-text h2 {
-  font-size: 20px;
-  line-height: 28px;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
 }
 .reading-text h3 {
-  font-size: 20px;
-  line-height: 25px;
+  font-size: 1.25rem;
+  line-height: 1.5625rem;
 }
-@media (min-width: 768px) {
+@media (min-width: 48rem) {
   .reading-text h1 {
-    font-size: 32px;
-    line-height: 40px;
+    font-size: 2rem;
+    line-height: 2.5rem;
   }
   .reading-text h2 {
-    font-size: 24px;
-    line-height: 30px;
+    font-size: 1.5rem;
+    line-height: 1.875rem;
   }
 }
 .reading-text :is(p, ul, ol) {
@@ -451,7 +491,7 @@ body {
 }
 .reading-text code {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 /* A table inside a box. */
 .reading-text table {
@@ -468,8 +508,8 @@ body {
   background: var(--canvas-subtle);
   border-bottom: 1px solid var(--border-default);
   color: var(--fg-muted);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
   font-weight: 600;
   text-align: left;
 }
@@ -488,7 +528,7 @@ body {
 .help-text h2 {
   scroll-margin-top: calc(72px - var(--top-room));
 }
-@media (max-width: 767px) {
+@media (max-width: 47.9375rem) {
   .help-text > ul:first-of-type {
     padding-left: 0;
     list-style: none;
@@ -513,19 +553,19 @@ body {
 /* Small type in fg-muted: phone 13/18, tablet 14/20, desktop 12/18. */
 .reading-small {
   color: var(--fg-muted);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
 }
-@media (min-width: 768px) {
+@media (min-width: 48rem) {
   .reading-small {
-    font-size: 14px;
-    line-height: 20px;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
   }
 }
-@media (min-width: 1024px) {
+@media (min-width: 64rem) {
   .reading-small {
-    font-size: 12px;
-    line-height: 18px;
+    font-size: 0.75rem;
+    line-height: 1.125rem;
   }
 }
 .reading-small a {
@@ -605,17 +645,17 @@ body {
 @media (scripting: none) {
   /* <main> is left empty, so it mustn't fill the screen above the content. */
   body:has(> div[id^="S:"]) {
-    padding-bottom: calc(48px + env(safe-area-inset-bottom));
+    padding-bottom: calc(3rem + env(safe-area-inset-bottom));
 
     > main {
       flex: none;
       padding-bottom: 0;
     }
 
-    @media (min-width: 480px) {
-      padding-bottom: calc(56px + env(safe-area-inset-bottom));
+    @media (min-width: 30rem) {
+      padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
     }
-    @media (min-width: 768px) {
+    @media (min-width: 48rem) {
       padding-bottom: 24px;
     }
   }
@@ -623,18 +663,18 @@ body {
   /* <main>'s side padding and type, on each piece that landed after it. */
   main ~ div[id^="S:"] {
     margin: 0 16px;
-    font-size: 15px;
-    line-height: 22px;
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
 
-    @media (min-width: 768px) {
+    @media (min-width: 48rem) {
       margin-right: 24px;
       margin-left: 120px;
     }
-    @media (min-width: 1024px) {
+    @media (min-width: 64rem) {
       margin-right: 16px;
-      margin-left: 296px;
-      font-size: 14px;
-      line-height: 20px;
+      margin-left: calc(var(--sidebar-width) + 1rem);
+      font-size: 0.875rem;
+      line-height: 1.25rem;
     }
   }
 
@@ -643,7 +683,7 @@ body {
     margin-top: 16px;
   }
 
-  @media (min-width: 1024px) {
+  @media (min-width: 64rem) {
     main[data-collapsed] ~ div[id^="S:"] {
       margin-left: 72px;
     }
@@ -651,7 +691,7 @@ body {
 
   /* Settings' content goes beside the list of groups, not under it: the list
      gives up its height, and the content moves past its width. */
-  @media (min-width: 768px) {
+  @media (min-width: 48rem) {
     main:has(nav[aria-label="Settings"] ~ div template[id^="B:"]) {
       nav[aria-label="Settings"] {
         height: 0;
@@ -664,7 +704,7 @@ body {
     }
   }
 
-  @media (min-width: 1024px) {
+  @media (min-width: 64rem) {
     main:has(nav[aria-label="Settings"] ~ div template[id^="B:"]) {
       ~ div[id^="S:"] {
         margin-left: 540px;

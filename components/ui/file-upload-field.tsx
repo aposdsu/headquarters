@@ -145,13 +145,13 @@ export function FileUploadField({
       )}
       {file && (
         <ul className="mt-2 overflow-hidden rounded-md border border-border-default">
-          <li className="flex items-center gap-3 px-4 py-3">
+          <li className="flex flex-wrap items-center gap-3 px-4 py-3">
             {preview ?? (
               <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-canvas-subtle outline outline-1 -outline-offset-1 outline-border-muted">
                 <FileSpreadsheet aria-hidden className="size-4 text-fg-muted" />
               </span>
             )}
-            <span className="min-w-0 flex-1">
+            <span className="min-w-20 flex-1">
               <span className={cn("block truncate", TYPE.itemTitle)}>
                 {file.name}
               </span>

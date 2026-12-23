@@ -44,7 +44,7 @@ export function BreadcrumbPath({
     : steps;
   return (
     <nav aria-label={label}>
-      <ol className="flex flex-wrap items-center gap-y-0.5 leading-[22px] lg:leading-5">
+      <ol className="flex flex-wrap items-center gap-y-0.5 leading-5.5 lg:leading-5">
         {shown.map((step, i) => (
           <li key={step?.href ?? "more"} className="flex">
             {i > 0 && (
@@ -58,7 +58,7 @@ export function BreadcrumbPath({
                   <Button
                     size="small"
                     aria-label={`Show ${hidden.length} more`}
-                    className="h-[22px] min-w-7"
+                    className="h-5.5 min-w-7"
                   >
                     <Ellipsis aria-hidden className="size-3.5" />
                   </Button>

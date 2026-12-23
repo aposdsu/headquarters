@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
+import { KeptPage } from "@/components/kept-page";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
+import { notFoundOrKept } from "@/server/kept-page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { countSubmissions, getTask, getTaskForm } from "@/server/tasks";
@@ -22,9 +24,11 @@ export default async function TaskFormPage({
   if (!access || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
   if (!can(access, "create-tasks")) {
     return (
-      <Page title="Form" width="form">
-        <NoPermission />
-      </Page>
+      <KeptPage lost="not-allowed">
+        <Page title="Form" width="form">
+          <NoPermission />
+        </Page>
+      </KeptPage>
     );
   }
   const db = getDb();
@@ -32,19 +36,22 @@ export default async function TaskFormPage({
     getTask(db, id),
     getTaskForm(db, access, id),
   ]);
-  if (!task || !form) notFound();
+  if (!task || !form) return notFoundOrKept();
   const answered = await countSubmissions(db, id);
+  const version = JSON.stringify([form, task.deleteUploads]);
   return (
-    <FormEditor
-      // Starts again from what's saved when that changes.
-      key={JSON.stringify([form, task.deleteUploads])}
-      taskId={id}
-      taskTitle={task.title}
-      form={form}
-      deleteUploads={task.deleteUploads}
-      answered={answered}
-    >
-      <NeedsJavaScript />
-    </FormEditor>
+    <KeptPage version={version}>
+      <FormEditor
+        // Starts again from what's saved when that changes.
+        key={version}
+        taskId={id}
+        taskTitle={task.title}
+        form={form}
+        deleteUploads={task.deleteUploads}
+        answered={answered}
+      >
+        <NeedsJavaScript />
+      </FormEditor>
+    </KeptPage>
   );
 }

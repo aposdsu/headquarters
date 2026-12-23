@@ -176,7 +176,7 @@ export function DuesForm({
             type="date"
             value={dueOn}
             onChange={(e) => setDueOn(e.target.value)}
-            className={cn(fieldClass(errors.dueOn), "md:w-[200px]")}
+            className={cn(fieldClass(errors.dueOn), "md:w-50")}
           />
         )}
       </Field>

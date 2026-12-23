@@ -15,6 +15,7 @@ import { buttonClass } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import type { HomeBlock, HomeBlockId } from "@/server/home-blocks";
+import { useHomeColumns } from "../../_shell/side-column-room";
 import { saveHomeBlocks } from "./actions";
 import { BlockLoading } from "./block-loading";
 import { CustomizeHome } from "./customize-home";
@@ -24,7 +25,7 @@ import { CustomizeHome } from "./customize-home";
 // left and right, and stack in one on phones. A change in Customize home
 // shows here at once and is saved to the member's account.
 
-const WIDE = "(min-width: 768px)";
+const WIDE = "(min-width: 48rem)";
 
 /** Whether the screen is a tablet or wider. The server draws the wide layout. */
 function useWide() {
@@ -72,6 +73,7 @@ export function HomeBlocks({
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
   const wide = useWide();
+  const columns = useHomeColumns();
   // Saves go one after another, so the last change is the one that's kept.
   const queue = useRef(Promise.resolve());
   const waiting = useRef(0);
@@ -156,7 +158,7 @@ export function HomeBlocks({
         {customize}
       </div>
       {above}
-      {wide ? (
+      {wide && columns ? (
         <Columns items={items} />
       ) : (
         <div className="flex flex-col gap-4">

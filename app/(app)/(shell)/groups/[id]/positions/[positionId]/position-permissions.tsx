@@ -207,9 +207,9 @@ export function PositionPermissions({
         {overrides.map((o) => (
           <li
             key={o.id}
-            className="flex min-h-14 items-center gap-3 border-t border-border-muted px-4 py-2"
+            className="flex min-h-14 flex-wrap items-center gap-3 border-t border-border-muted px-4 py-2"
           >
-            <span className="min-w-0 flex-1">
+            <span className="min-w-20 flex-1">
               <span className={cn(TYPE.itemTitle, "block")}>
                 {labelOf(o.permission)}
               </span>

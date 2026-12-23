@@ -33,7 +33,7 @@ export default async function WelcomeLayout({
         </SignOutForm>
       </header>
       {/* Room below for the action bar on phones and tablets. */}
-      <main className="mx-auto w-full max-w-[688px] px-4 pt-4 pb-[calc(85px+env(safe-area-inset-bottom))] md:px-6 md:pt-6 lg:max-w-[704px] lg:px-8 lg:pt-8 lg:pb-8">
+      <main className="mx-auto w-full max-w-[688px] px-4 pt-4 pb-[calc(5.3125rem+env(safe-area-inset-bottom))] md:px-6 md:pt-6 lg:max-w-[704px] lg:px-8 lg:pt-8 lg:pb-8">
         {children}
       </main>
       <SignedOut owner={actor.memberId} />

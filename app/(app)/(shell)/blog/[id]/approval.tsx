@@ -15,7 +15,9 @@ import { approve, sendBack } from "../actions";
 import { useOnLeave } from "../use-on-leave";
 import { dayAndTime } from "../when";
 
-const barButton = "max-lg:h-11 max-lg:px-4 max-lg:font-semibold";
+/** In the bottom bar its label wraps rather than being cut. */
+const barButton =
+  "max-lg:h-auto md:max-lg:h-auto max-lg:min-h-11 max-lg:px-4 max-lg:py-1 max-lg:font-semibold max-lg:whitespace-normal";
 
 /** A post that waits for approval: what a publisher may do, or its author's wait. */
 export function Approval({
@@ -80,7 +82,10 @@ export function Approval({
         action={
           <div
             data-bottom-bar
-            className={cn("flex gap-2 lg:basis-full lg:pl-6", actionBar)}
+            className={cn(
+              "flex gap-2 max-lg:flex-wrap lg:basis-full lg:pl-6",
+              actionBar,
+            )}
           >
             <Button
               variant="primary"

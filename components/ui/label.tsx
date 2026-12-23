@@ -21,7 +21,7 @@ export function StatusLabel({
   return (
     <span
       className={cn(
-        "inline-flex h-[22px] shrink-0 items-center rounded-full border px-2 whitespace-nowrap",
+        "inline-flex h-5.5 shrink-0 items-center rounded-full border px-2 whitespace-nowrap",
         TYPE.label,
         VARIANT[variant],
       )}
@@ -37,7 +37,7 @@ export function Counter({ children }: { children: ReactNode }) {
   return (
     <span
       className={cn(
-        "inline-flex h-5 min-w-[22px] items-center justify-center rounded-full bg-counter-bg px-[7px] text-fg-default tabular-nums",
+        "inline-flex h-5 min-w-5.5 items-center justify-center rounded-full bg-counter-bg px-[7px] text-fg-default tabular-nums",
         TYPE.label,
       )}
     >

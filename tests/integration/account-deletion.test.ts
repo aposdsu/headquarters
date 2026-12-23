@@ -19,6 +19,8 @@ import { addTimelineNote } from "@/server/actions/timeline.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import * as schema from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import { revokeGoogleCalendar } from "@/server/google/revoke.ts";
+import { processOutbox } from "@/server/jobs/outbox.ts";
 import {
   countDeleted,
   finishDeletions,
@@ -427,6 +429,10 @@ async function fillEverything() {
     accountId: GOOGLE_ADDRESS,
     providerId: "google-calendar",
     userId: "jordan-account",
+    refreshToken: await symmetricEncrypt({
+      key: APP_SECRET,
+      data: "token-now",
+    }),
     createdAt: AT,
     updatedAt: AT,
   });
@@ -732,6 +738,18 @@ async function fillEverything() {
     email: ADDRESS,
     number: 1,
   });
+  // They disconnected this Google account before, and Google wasn't told yet.
+  await work(
+    "google-calendar-revoke:before",
+    "google-calendar-revoke",
+    {
+      connectionId: "before",
+      token: await symmetricEncrypt({ key: APP_SECRET, data: "token-before" }),
+      googleAccountId: GOOGLE_ADDRESS,
+      disconnectedBy: memberId,
+    },
+    {},
+  );
   await work("theirs", "notification-email", {
     notificationId: crypto.randomUUID(),
     subject: "Jordan Quillfeather paid more than they owe",
@@ -857,6 +875,34 @@ describe("deleting an account", () => {
     expect(work.get("alert")).toMatchObject({
       emails: [{ address: "maya@example.test" }],
     });
+  });
+
+  it("still tells Google about every calendar they connected, an earlier disconnect's included, with no address or id of theirs in the work", async () => {
+    await fillEverything();
+    await remove();
+    const waiting = await t.db
+      .select()
+      .from(s.outbox)
+      .where(eq(s.outbox.kind, "google-calendar-revoke"));
+    expect(waiting.map((r) => [r.key, r.doneAt]).sort()).toEqual([
+      ["google-calendar-revoke:before", null],
+      ["google-calendar-revoke:google-calendar", null],
+    ]);
+    for (const row of waiting) {
+      expect(JSON.stringify(row)).not.toContain(GOOGLE_ADDRESS);
+      expect(JSON.stringify(row)).not.toContain(jordan);
+    }
+
+    const revoked: (string | null)[] = [];
+    await processOutbox(t.db, {
+      "google-calendar-revoke": revokeGoogleCalendar({
+        fetch: async (_url, init) => {
+          revoked.push(new URLSearchParams(String(init?.body)).get("token"));
+          return Response.json({});
+        },
+      }),
+    });
+    expect(revoked.sort()).toEqual(["token-before", "token-now"]);
   });
 
   it("keeps who a group email went to when that was one of their saved filters, and deletes their other filters", async () => {
