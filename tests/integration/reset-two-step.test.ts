@@ -1,5 +1,5 @@
 import { eq, like } from "drizzle-orm";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createAccount } from "@/server/accounts.ts";
 import {
   resetAdminTwoStepAsSystemAdmin,
@@ -142,18 +142,83 @@ const cookiesFrom = (res: Response) =>
     .join("; ");
 
 /** Sets up an authenticator app straight after signing in, as the page does. */
-async function setUp(who: { email: string }) {
+const setUp = async (who: { email: string }) =>
+  (await setUpApp(who)).backupCodes;
+
+async function setUpApp(who: { email: string }) {
   const cookie = cookiesFrom(await signIn(who.email));
   const made = (await (await post("/two-step/setup", {}, cookie)).json()) as {
     totpURI: string;
     backupCodes: string[];
   };
   const secret = new URL(made.totpURI).searchParams.get("secret")!;
-  const code = totpCode(base32(secret), Date.now());
-  const done = await post("/two-factor/verify-totp", { code }, cookie);
+  const code = () => totpCode(base32(secret), Date.now());
+  const done = await post("/two-factor/verify-totp", { code: code() }, cookie);
   expect(done.status).toBe(200);
-  return made.backupCodes;
+  return { backupCodes: made.backupCodes, code };
 }
+
+describe("a new password set from a link, after ten wrong codes", () => {
+  /** Someone at the code step, and the ways through it. */
+  async function atCodeStep() {
+    const pat = await member("Pat");
+    const app = await setUpApp(pat);
+    let password = PASSWORD;
+    const tryCode = async (way: string, code: string) => {
+      const signedIn = await post("/sign-in/email", {
+        email: pat.email,
+        password,
+      });
+      expect(signedIn.status).toBe(200);
+      const path = `/two-factor/verify-${way}`;
+      return (await post(path, { code }, cookiesFrom(signedIn))).status;
+    };
+    return {
+      byApp: () => tryCode("totp", app.code()),
+      byBackupCode: () => tryCode("backup-code", app.backupCodes.pop()!),
+      /** Wrong codes until every kind is refused. */
+      async tenWrong() {
+        for (let i = 0; i < 10; i++) await tryCode("totp", "000000");
+        expect(await tryCode("totp", "000000")).toBe(429);
+        expect(await tryCode("backup-code", "wrong-codes")).toBe(429);
+      },
+      async setNewPassword(newPassword: string) {
+        await post("/request-password-reset", {
+          email: pat.email,
+          redirectTo: "/reset-password",
+        });
+        const links = (await t.db.select().from(outbox)).flatMap((row) => {
+          const { url } = row.payload as { url?: string };
+          return url ? [url] : [];
+        });
+        const token = new URL(links.at(-1)!).pathname.split("/").pop();
+        const set = await post("/reset-password", { token, newPassword });
+        expect(set.status).toBe(200);
+        password = newPassword;
+      },
+    };
+  }
+
+  it("lets them in at once with a backup code or the authenticator app", async () => {
+    const pat = await atCodeStep();
+    await pat.tenWrong();
+    await pat.setNewPassword("a-new-password-1");
+    expect(await pat.byBackupCode()).toBe(200);
+    expect(await pat.byApp()).toBe(200);
+  });
+
+  it("does so only so often in a day", async () => {
+    const pat = await atCodeStep();
+    for (let i = 0; i < 3; i++) {
+      await pat.tenWrong();
+      await pat.setNewPassword(`a-new-password-${i}`);
+    }
+    await pat.tenWrong();
+    await pat.setNewPassword("a-new-password-4");
+    expect(await pat.byApp()).toBe(429);
+    expect(await pat.byBackupCode()).toBe(429);
+  });
+});
 
 /** The key inside an otpauth link is the secret in base32. */
 function base32(text: string) {
