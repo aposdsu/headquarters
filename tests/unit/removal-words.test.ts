@@ -12,7 +12,7 @@ const nothing: RemovalImpact = {
   tasks: { count: 0, titles: [] },
   owedCents: null,
   losesCalendars: false,
-  keepsCalendars: [],
+  keepsCalendars: { emails: 0, why: [] },
 };
 
 test("says one or several of each thing removing a member ends", () => {
@@ -62,7 +62,7 @@ test("sums it up on one line, with the money only when it's known", () => {
       tasks: { count: 0, titles: [] },
       owedCents: 5500,
       losesCalendars: false,
-      keepsCalendars: [],
+      keepsCalendars: { emails: 0, why: [] },
     }),
   ).toBe("Leaves 1 position, comes off 3 sign-ups, owes $55.00");
   expect(removalSummary({ ...nothing, owedCents: "hidden" })).toBe(
@@ -73,17 +73,26 @@ test("sums it up on one line, with the money only when it's known", () => {
   ).toBe("2 open tasks no longer apply");
 });
 
-test("says why an address keeps its calendars, and where that's set", () => {
-  expect(keepsCalendarsLine([])).toBeNull();
+test("says why emails of theirs keep their calendars, and where to change it", () => {
+  expect(keepsCalendarsLine({ emails: 0, why: [] })).toBeNull();
   expect(
-    keepsCalendarsLine([
-      { as: "contact" },
-      { as: "position", name: "Treasurer" },
-    ]),
+    keepsCalendarsLine({
+      emails: 1,
+      why: [{ as: "position", name: "Treasurer" }],
+    }),
   ).toEqual({
-    title: "An address of theirs keeps any Google calendars shared with it",
+    title: "One of their emails keeps its Google calendars",
+    detail: "It's also Treasurer's account. Change it on that position's page.",
+  });
+  expect(
+    keepsCalendarsLine({
+      emails: 2,
+      why: [{ as: "contact" }, { as: "advisor" }],
+    }),
+  ).toEqual({
+    title: "2 of their emails keep their Google calendars",
     detail:
-      "It's the chapter's contact address, set in Chapter settings › General. It's the account of the position Treasurer, set on the position's page.",
+      "It's also the chapter's contact address. Change it in Settings, under General. It's also the advisor's address. The system admin can change it.",
   });
 });
 

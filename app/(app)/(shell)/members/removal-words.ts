@@ -1,6 +1,6 @@
 import { plural } from "@/lib/family-tree";
 import { money } from "@/lib/money";
-import type { KeptAddress } from "@/server/members/addresses";
+import type { KeptCalendars } from "@/server/members/addresses";
 import type { RemovalImpact } from "@/server/members/removal-impact";
 
 // How the confirmations say what removing a member ends.
@@ -48,19 +48,22 @@ export function removalSummary(impact: RemovalImpact): string {
   return line[0].toUpperCase() + line.slice(1);
 }
 
-// Placeholder copy, not yet worded by the designer.
-/** Why Google keeps sharing with an address of theirs, and where to change it. */
-export function keepsCalendarsLine(kept: KeptAddress[]) {
-  if (!kept.length) return null;
-  const whys = kept.map((k) =>
-    k.as === "contact"
-      ? "It's the chapter's contact address, set in Chapter settings › General."
-      : k.as === "advisor"
-        ? "It's the advisor's address, which the system admin sets with the alerts."
-        : `It's the account of the position ${k.name}, set on the position's page.`,
-  );
+/** Why emails of theirs keep their calendars, and where to change it. */
+export function keepsCalendarsLine({ emails, why }: KeptCalendars) {
+  if (!emails) return null;
   return {
-    title: "An address of theirs keeps any Google calendars shared with it",
-    detail: whys.join(" "),
+    title:
+      emails === 1
+        ? "One of their emails keeps its Google calendars"
+        : `${emails} of their emails keep their Google calendars`,
+    detail: why
+      .map((k) =>
+        k.as === "contact"
+          ? "It's also the chapter's contact address. Change it in Settings, under General."
+          : k.as === "advisor"
+            ? "It's also the advisor's address. The system admin can change it."
+            : `It's also ${k.name}'s account. Change it on that position's page.`,
+      )
+      .join(" "),
   };
 }

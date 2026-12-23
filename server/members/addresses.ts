@@ -185,24 +185,36 @@ const positionAccounts = (db: Database) =>
 export type KeptAddress =
   { as: "contact" } | { as: "advisor" } | { as: "position"; name: string };
 
-/** Why addresses of someone leaving keep their calendars, where an officer can change that. */
-export async function whyKept(
+export type KeptCalendars = {
+  /** How many of their addresses keep their calendars. */
+  emails: number;
+  why: KeptAddress[];
+};
+
+/** Which addresses of someone leaving keep their calendars, where that can be changed, and why. */
+export async function whatIsKept(
   db: Database,
   leaving: Leaving,
-): Promise<KeptAddress[]> {
+): Promise<KeptCalendars> {
   const theirs = new Set(await everyAddressOf(db, leaving));
-  if (!theirs.size) return [];
-  const isTheirs = (a: string | null) =>
-    a !== null && theirs.has(a.trim().toLowerCase());
   const { contactEmail } = await getChapterSettings(db);
   const { advisor } = await ownerAddresses(db);
-  return [
-    ...(isTheirs(contactEmail) ? [{ as: "contact" as const }] : []),
-    ...(advisor.some(isTheirs) ? [{ as: "advisor" as const }] : []),
-    ...(await positionAccounts(db))
-      .filter((p) => isTheirs(p.email))
-      .map((p) => ({ as: "position" as const, name: p.name })),
+  const uses: [string | null, KeptAddress][] = [
+    [contactEmail, { as: "contact" }],
+    ...advisor.map((a): [string, KeptAddress] => [a, { as: "advisor" }]),
+    ...(await positionAccounts(db)).map((p): [string | null, KeptAddress] => [
+      p.email,
+      { as: "position", name: p.name },
+    ]),
   ];
+  const kept = uses.flatMap(([address, why]) => {
+    const email = address?.trim().toLowerCase();
+    return email && theirs.has(email) ? [{ email, why }] : [];
+  });
+  return {
+    emails: new Set(kept.map((k) => k.email)).size,
+    why: kept.map((k) => k.why),
+  };
 }
 
 /**

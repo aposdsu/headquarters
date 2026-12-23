@@ -1,6 +1,13 @@
 "use client";
 
-import { Archive, Newspaper, Trash2, User, UserMinus } from "lucide-react";
+import {
+  Archive,
+  Calendar,
+  Newspaper,
+  Trash2,
+  User,
+  UserMinus,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,7 +18,7 @@ import { Flash } from "@/components/ui/flash";
 import { within15s } from "@/lib/utils";
 import type { BlogImpact } from "@/server/blog/read";
 import { deleteMemberAccount } from "./actions";
-import { removalSummary } from "./removal-words";
+import { keepsCalendarsLine, removalSummary } from "./removal-words";
 import {
   Change,
   ChangesBox,
@@ -60,6 +67,7 @@ export function DeleteDialog({
   );
   const impact = typeof answer === "object" ? answer : null;
   const ready = offer.removed || impact !== null;
+  const keeps = impact && keepsCalendarsLine(impact.keepsCalendars);
 
   if (offer.lastAdmin) {
     return (
@@ -158,6 +166,7 @@ export function DeleteDialog({
               detail="The family tree, their profile and reports they shared"
             />
             {offer.blog && <BlogChange {...offer.blog} />}
+            {keeps && <Change icon={Calendar} {...keeps} />}
           </ul>
         </ChangesBox>
         <form

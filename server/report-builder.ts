@@ -141,7 +141,8 @@ const number = (value: number, shown = String(value)) => ({
 });
 const day = (iso: string) => ({ text: shortDate(iso), sort: iso });
 const blank = { text: "", sort: null };
-const person = (id: string, name: string, hasProfile = true) =>
+/** A member, linked to their profile unless their account was deleted. */
+const person = (id: string, name: string, hasProfile: boolean) =>
   text(name, hasProfile ? `/members/${id}` : undefined);
 
 const SHORT_LABELS: Record<string, string> = {
@@ -163,7 +164,9 @@ async function memberRows(db: Database, access: Access): Promise<ReportData> {
       cells: Object.fromEntries(
         r.cells.map((value, i) => [
           details.keys[i]!,
-          details.keys[i] === "name" ? person(r.memberId, value) : text(value),
+          details.keys[i] === "name"
+            ? person(r.memberId, value, true)
+            : text(value),
         ]),
       ),
     })),
@@ -285,7 +288,7 @@ async function creditRows(db: Database, period: Period) {
       return {
         id: `${s.memberId}:${s.requirementId}`,
         cells: {
-          member: person(s.memberId, name),
+          member: person(s.memberId, name, true),
           requirement: text(s.requirement),
           hours: hours ? number(s.n, formatDuration(s.n)) : blank,
           count: hours ? blank : number(s.n),
@@ -370,7 +373,7 @@ async function moneyRows(db: Database, access: Access, { termId }: Period) {
     .map((r): ReportRow => ({
       id: r.memberId,
       cells: {
-        member: person(r.memberId, r.name),
+        member: person(r.memberId, r.name, true),
         owes: number(r.owedCents, money(r.owedCents)),
         "next-due": r.nextDue ? day(r.nextDue) : blank,
         dues: number(r.duesCents, money(r.duesCents)),

@@ -555,10 +555,13 @@ it("says calendars stop being shared only when HQ shared one with them", async (
   const sam = await leaver(EMAIL);
   expect(await told(sam)).toEqual({
     losesCalendars: false,
-    keepsCalendars: [],
+    keepsCalendars: { emails: 0, why: [] },
   });
   await share();
-  expect(await told(sam)).toEqual({ losesCalendars: true, keepsCalendars: [] });
+  expect(await told(sam)).toEqual({
+    losesCalendars: true,
+    keepsCalendars: { emails: 0, why: [] },
+  });
 });
 
 it("says why an address of theirs keeps its calendars", async () => {
@@ -569,11 +572,14 @@ it("says why an address of theirs keeps its calendars", async () => {
   await NEEDED[0]![1](EMAIL);
   expect(await told(sam)).toEqual({
     losesCalendars: false,
-    keepsCalendars: [
-      { as: "contact" },
-      { as: "advisor" },
-      { as: "position", name: "Treasurer" },
-    ],
+    keepsCalendars: {
+      emails: 1,
+      why: [
+        { as: "contact" },
+        { as: "advisor" },
+        { as: "position", name: "Treasurer" },
+      ],
+    },
   });
 });
 

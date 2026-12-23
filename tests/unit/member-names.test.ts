@@ -6,6 +6,8 @@ import { expect, test } from "vitest";
 // records. Everywhere else it's "Former member" (loadNamesOrFormer). So each
 // function that turns a member into a name is sorted below, and a new one
 // fails here until someone decides which it is.
+// It looks at whole functions and at names only: a second name in a function
+// that's already listed, and a link to a deleted person's profile, aren't noticed.
 
 /** The chapter's own records: the name stays, as plain text. */
 const RECORD = [
@@ -51,6 +53,10 @@ const RECORD = [
   "server/tasks.ts › readSubmissions",
   "server/tasks.ts › taskFrom",
   "server/transitions.ts › loadTransition",
+  // Who removed someone, added an admin or connected Google may be gone since.
+  "server/members/removal.ts › listRemoved",
+  "server/roles.ts › listAdmins",
+  "server/google/status.ts › loadGoogleStatus",
 ];
 
 /** Only names people who are still in the chapter, or removed but not deleted. */
@@ -77,7 +83,6 @@ const HERE = [
   "server/features/command.ts › candidates",
   "server/features/store.ts › loadAudience",
   "server/features/switches.ts › loadSwitchAdmins",
-  "server/google/status.ts › loadGoogleStatus",
   "server/group-email.ts › coveredMembers",
   "server/group-email.ts › getGroupEmail",
   "server/group-email.ts › groupEmailForm",
@@ -86,13 +91,11 @@ const HERE = [
   "server/invitations.ts › listInvitations",
   "server/leaderboard.ts › loadLeaderboards",
   "server/members/details.ts › loadMemberDetails",
-  "server/members/removal.ts › listRemoved",
   "server/members/roster.ts › loadRoster",
   "server/members/update-plan.ts › planMemberUpdate",
   "server/profile-fields.ts › loadShownFields",
   "server/progress.ts › progressReport",
   "server/report-builder.ts › creditRows",
-  "server/roles.ts › listAdmins",
   "server/search.ts › findMembers",
   "server/tasks.ts › audienceNamer",
   "server/tasks.ts › whosDone",
