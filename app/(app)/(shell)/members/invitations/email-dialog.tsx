@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { within15s } from "@/lib/utils";
 import type { EmailOwner } from "@/server/invitations";
+import { sentOrHeld } from "../invitations-go-out";
 import { changeEmail } from "./actions";
 import { EmailField } from "./email-form";
 
@@ -49,7 +50,12 @@ export function EmailDialog({
     try {
       const result = await within15s(changeEmail({ memberId, email }));
       if (result.ok) {
-        toast.success(`Invitation sent to ${email.trim()}.`);
+        toast.success(
+          sentOrHeld(
+            result.data.heldUntil,
+            `Invitation sent to ${email.trim()}.`,
+          ),
+        );
         onClose();
         return;
       }

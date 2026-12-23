@@ -6,6 +6,7 @@ import { ImportNeedsJavaScript } from "../import-needs-javascript";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAddressCheck } from "@/components/address-check";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { DownloadCsvButton } from "@/components/download-csv-button";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -149,14 +150,19 @@ export function UpdateFlow({
       `${count(linked.length, "member gets", "members get")} a link to confirm a new sign-in email`,
   ].filter(Boolean);
 
+  const { withCheck, question } = useAddressCheck();
+
   async function save() {
     if (!sheet || !checked || saving) return;
     setSaving(true);
     setRefused(null);
     try {
-      const result = await within15s(
-        runUpdate({ id: checked.updateId, ...sheet }),
+      const result = await withCheck((addressesChecked) =>
+        within15s(
+          runUpdate({ id: checked.updateId, ...sheet }, addressesChecked),
+        ),
       );
+      if (!result) return;
       if (!result.ok) {
         const why = refusalOf(result);
         if (!why) throw new Error(result.error);
@@ -189,6 +195,7 @@ export function UpdateFlow({
 
   return (
     <Page title={TITLE[step - 1]!} width="list" titleInContent>
+      {question}
       <div className={cn("max-w-[640px]", step === 2 && "max-w-none")}>
         <div className="max-w-[640px]">
           <ImportNeedsJavaScript />

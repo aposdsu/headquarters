@@ -94,6 +94,11 @@ The order inside the milestone, so that each step stands on the one before:
 
 Broken into tickets right after milestone 1, so any ticket with nothing blocking it can start early. Their contents are the brief's sections 4 to 9. Proposals and "with approval" grants moved to Later on 2026-12-04, so they're in no milestone. Most of their tickets wait on milestone 1's project skeleton and permission check, so in practice they get going once those are merged.
 
+Added to milestone 3 on 2026-12-22, to finish the report card the brief promises (section 9):
+
+- #772: the chapter's total and progress on each requirement, with the term's members summed up, on Reports › Overview.
+- #773: which profile fields each member is missing, on Reports › Profiles.
+
 ## Risks
 
 | Risk | What we do about it |

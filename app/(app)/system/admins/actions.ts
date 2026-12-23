@@ -10,11 +10,12 @@ import {
   allowSwitchChangesAsSystemAdmin,
   removeSwitchChangesAsSystemAdmin,
 } from "@/server/actions/feature-switches";
-import type { ActionResult } from "@/server/actions/define";
+import type { ActionOptions, ActionResult } from "@/server/actions/define";
 import { resetAdminTwoStepAsSystemAdmin } from "@/server/actions/two-step";
 import { getAuth } from "@/server/auth";
 import { getDb, type Database } from "@/server/db";
 import { isOn } from "@/server/features/check";
+import { askAbout, type CheckedAddress } from "@/server/members/address-check";
 import type { Feature } from "@/server/features/list";
 import { systemAdminVisit } from "@/server/system-admin";
 
@@ -23,9 +24,14 @@ import { systemAdminVisit } from "@/server/system-admin";
 // sign-in done, before calling the action.
 
 async function asSystemAdmin<T>(
-  action: (db: Database, input: unknown) => Promise<ActionResult<T>>,
+  action: (
+    db: Database,
+    input: unknown,
+    options?: ActionOptions,
+  ) => Promise<ActionResult<T>>,
   input: unknown,
   feature: Feature | null = "roles-and-grants",
+  options?: ActionOptions,
 ): Promise<ActionResult<T>> {
   const db = getDb();
   const visit = await systemAdminVisit(await headers(), db, getAuth());
@@ -33,13 +39,15 @@ async function asSystemAdmin<T>(
   if (feature && !(await isOn(db, feature, null))) {
     return { ok: false, error: "not-found" };
   }
-  const result = await action(db, input);
+  const result = await action(db, input, options);
   if (result.ok) refresh();
   return result;
 }
 
-export const makeAdmin = async (input: { memberId: string }) =>
-  asSystemAdmin(addAdminAsSystemAdmin, input);
+export const makeAdmin = async (
+  input: { memberId: string },
+  checked: CheckedAddress[] = [],
+) => asSystemAdmin(addAdminAsSystemAdmin, input, undefined, askAbout(checked));
 export const dropAdmin = async (input: { memberId: string }) =>
   asSystemAdmin(removeAdminAsSystemAdmin, input);
 // Feature switches aren't behind a switch, so neither is who may change them.

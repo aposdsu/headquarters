@@ -3,7 +3,7 @@
 import {
   Briefcase,
   Calendar,
-  CalendarX2,
+  CalendarX,
   ListChecks,
   MapPin,
   Undo2,
@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -261,7 +262,7 @@ export function ChangesBox({
 /** A facts row for each thing removing them ends, and what they still owe. */
 function Changes({ impact }: { impact: RemovalImpact }) {
   const { positions, events, tasks } = removalLines(impact);
-  const keeps = keepsCalendarsLine(impact.keepsCalendars);
+  const keeps = keepsCalendarsLine(impact.keepsCalendars, "remove them");
   const owed = typeof impact.owedCents === "number" ? impact.owedCents : null;
   return (
     <ul className="divide-y divide-border-muted">
@@ -280,12 +281,11 @@ function Changes({ impact }: { impact: RemovalImpact }) {
           detail="Leaves Who owes what. It comes back if they're restored."
         />
       )}
-      {/* Placeholder copy, not yet worded by the designer. */}
       {impact.losesCalendars && (
         <Change
-          icon={CalendarX2}
-          title="Google stops sharing the chapter's calendars with them"
-          detail="Restoring them doesn't share them again."
+          icon={CalendarX}
+          title="Loses the Google calendars shared with them"
+          detail="If they're restored, someone has to share them again."
         />
       )}
       {keeps && <Change icon={Calendar} {...keeps} />}
@@ -340,6 +340,7 @@ export function RestoreButton({
   const [late, setLate] = useState<LostStatus | null>(null);
   const [status, setStatus] = useState("");
   const [error, setError] = useState<string>();
+  const [refused, setRefused] = useState<string | null>(null);
   const lost = late ?? known;
   const stuck = lost !== null && lost.choices === null;
 
@@ -347,6 +348,7 @@ export function RestoreButton({
     setLate(null);
     setStatus("");
     setError(undefined);
+    setRefused(null);
     setOpen(next);
   }
 
@@ -358,6 +360,12 @@ export function RestoreButton({
       const result = await within15s(
         restore({ memberId, ...(status && { accountTypeId: status }) }),
       );
+      // About them, or the status just chosen, and not about the one they lost.
+      if (refusalOf(result) && (status || !("lost" in result))) {
+        setRefused(refusalOf(result));
+        setBusy(false);
+        return;
+      }
       if ("lost" in result) {
         setLate(result.lost);
         setStatus("");
@@ -370,10 +378,15 @@ export function RestoreButton({
       if (result.data.changed) {
         toast.success(`Restored. ${name} can sign in again.`);
       } else {
-        // Placeholder copy, not yet worded by the designer.
-        toast(
-          `${name} had already been restored${status ? ", so the status you chose wasn't saved" : ""}.`,
-        );
+        const done = `${name} had already been restored`;
+        if (status) {
+          toast.info(
+            `${done}, so the status you chose wasn't saved. Check theirs in Members.`,
+            { duration: Infinity, closeButton: true },
+          );
+        } else {
+          toast.info(`${done}.`);
+        }
       }
       setOpen(false);
       router.refresh();
@@ -432,6 +445,7 @@ export function RestoreButton({
                     value={status}
                     onChange={(e) => {
                       setStatus(e.target.value);
+                      setRefused(null);
                       setError(undefined);
                     }}
                     className={fieldClass(error)}
@@ -446,6 +460,9 @@ export function RestoreButton({
                 )}
               </Field>
             )}
+            <RefusalFlash className={lost?.choices ? "mt-3" : ""}>
+              {refused}
+            </RefusalFlash>
           </DialogContent>
         )}
       </Dialog>

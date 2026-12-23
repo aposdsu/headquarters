@@ -766,6 +766,8 @@ describe("what a term's records are", () => {
       from pg_constraint c
       join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
       where c.contype = 'f' and c.confrelid = 'terms'::regclass
+        -- Rows that go with the term, or forget it, don't stop it being deleted.
+        and c.confdeltype = 'a'
       order by 1`)) as unknown as { rows: { name: string }[] };
     return rows.map((r) => r.name);
   };

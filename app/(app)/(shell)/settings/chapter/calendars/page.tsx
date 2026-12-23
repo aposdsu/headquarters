@@ -5,7 +5,11 @@ import { buttonClass } from "@/components/ui/button";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
-import { listCalendars, type CalendarSummary } from "@/server/calendars";
+import {
+  listCalendars,
+  openingOf,
+  type CalendarSummary,
+} from "@/server/calendars";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
@@ -23,6 +27,7 @@ import { formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
 import { timeAgo } from "@/lib/time-ago";
 import { NoPermission } from "../../frame";
+import { warnsNotOpen } from "./opening";
 import { audienceWords } from "./who-can-see";
 
 // Settings › Chapter › Calendars: every calendar the chapter has, the
@@ -70,10 +75,13 @@ function Row({
   calendar,
   line,
   locked,
+  notOpenYet,
 }: {
   calendar: CalendarSummary;
   line: string;
   locked: boolean;
+  /** It's for everyone, and still isn't public in Google. */
+  notOpenYet: boolean;
 }) {
   return (
     <li className="border-border-muted not-first:border-t">
@@ -87,7 +95,16 @@ function Row({
           style={{ backgroundColor: `var(--cal-${calendar.color})` }}
         />
         <span className="min-w-0 flex-1">
-          <span className={cn(TYPE.itemTitle, "block")}>{calendar.name}</span>
+          <span className="flex items-center justify-between gap-2">
+            <span className={TYPE.itemTitle}>{calendar.name}</span>
+            {notOpenYet && (
+              // On its own background: the attention color is too faint on a
+              // hovered row.
+              <StatusLabel variant="attention" className="bg-canvas">
+                Not open yet
+              </StatusLabel>
+            )}
+          </span>
           <span
             className={cn("flex items-center gap-1 text-fg-muted", TYPE.small)}
           >
@@ -118,6 +135,10 @@ export default async function CalendarsPage() {
     (await listRequirements(db)).map((r, i) => [r.id, i] as const),
   );
   const own = all.filter((c) => !c.requirementId);
+  const notOpen = new Set<string>();
+  for (const c of all) {
+    if (await warnsNotOpen(db, openingOf(c))) notOpen.add(c.id);
+  }
   // Null while subscribed calendars are switched off for this member, and
   // for a calendar's editor: nobody edits a subscribed calendar in HQ.
   const theirs =
@@ -178,6 +199,7 @@ export default async function CalendarsPage() {
                 calendar={c}
                 line={`Everyone in the chapter · ${upcoming(c.upcomingEvents)}`}
                 locked={false}
+                notOpenYet={notOpen.has(c.id)}
               />
             ))}
           </Box>
@@ -204,6 +226,7 @@ export default async function CalendarsPage() {
                   calendar={c}
                   line={`${whoCanSee(c)} · ${upcoming(c.upcomingEvents)}`}
                   locked={c.audience !== "everyone"}
+                  notOpenYet={notOpen.has(c.id)}
                 />
               ))
             )}

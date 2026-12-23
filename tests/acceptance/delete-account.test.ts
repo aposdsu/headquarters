@@ -436,7 +436,9 @@ describe("Deleting the last person who can change permissions", () => {
     const first = await w.admin();
     const second = await w.admin();
 
-    expect((await w.del(officer.id, first.id)).ok).toBe(true);
+    // The other admin deletes the first, since it changes who can change
+    // permissions.
+    expect((await w.del(second.id, first.id)).ok).toBe(true);
     expect(await w.del(officer.id, second.id)).toMatchObject({
       ok: false,
       error: "invalid-input",
