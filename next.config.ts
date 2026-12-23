@@ -8,6 +8,11 @@ import {
 
 const nextConfig: NextConfig = {
   /* config options here */
+  env: {
+    // Whether lib/messages/load-stand-in.ts has anything to load. Written into
+    // the code as it's built, so the live site's files leave the stand-in out.
+    APP_STAND_IN: process.env.VERCEL_ENV === "production" ? "" : "1",
+  },
   experimental: {
     agentFeedback: true,
   },

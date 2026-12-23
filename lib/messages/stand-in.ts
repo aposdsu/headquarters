@@ -1,0 +1,797 @@
+// A messages service that answers from memory, for building and testing screens
+// and HQ's side without the real one. It keeps to the same contract, asks the
+// same `may` and checks the same signatures. It does what every chat needs:
+// lists, opening, older messages, sending and reading. A command another
+// feature adds is refused.
+//
+// It never goes to the live site: screens reach it through load-stand-in.ts.
+
+import {
+  LIMITS,
+  matchCall,
+  readBody,
+  readCommand,
+  STATUS_PATH,
+  type CallAnswer,
+  type CallBody,
+  type CallName,
+  type ChatItem,
+  type ChatPerson,
+  type ChatState,
+  type ChatView,
+  type Command,
+  type CommandOf,
+  type Connection,
+  type ConnectionState,
+  type Line,
+  type MemberState,
+  type MessagesEvent,
+  type MessageView,
+  type PersonView,
+  type Refusal,
+  type ServiceSettings,
+} from "./contract.ts";
+import { mayPost, whyNot, type MayChat, type MayPerson } from "./may.ts";
+import { accessEnded, checkCall, signInAgainAt, type Secrets } from "./sign.ts";
+import { madeUp, type MadeUp } from "./stand-in-chats.ts";
+
+export { CHATS, MEMBERS } from "./stand-in-chats.ts";
+
+/** A made-up secret, for the stand-in and tests only. */
+export const STAND_IN_SECRETS: Secrets = {
+  current: "stand-in-messages-secret-for-tests-only",
+};
+
+/** How the connections behave. */
+export type Behavior = {
+  /** Everything arrives this much later. */
+  slowMs: number;
+  offline: boolean;
+  /** Every command is refused with "failed". */
+  failing: boolean;
+  pausedUntil: number | null;
+};
+
+/** How HQ's calls are treated: answered, refused with 500, or never answered. */
+export type CallBehavior = "answer" | "fail" | "silent";
+
+type Message = {
+  kind: "message";
+  id: string;
+  n: number;
+  at: number;
+  from: string;
+  sent: Omit<CommandOf<"send">, "type" | "requestId" | "chatId" | "messageId">;
+};
+type SavedLine = {
+  kind: "line";
+  id: string;
+  n: number;
+  at: number;
+  line: Line;
+};
+type Item = Message | SavedLine;
+
+type Chat = {
+  id: string;
+  state: ChatState;
+  items: Item[];
+  /** The number of the last message each member has read. */
+  read: Map<string, number>;
+};
+
+/** One connection, from the service's side. */
+type Tab = {
+  memberId: string;
+  signedInAt: number;
+  tell(event: MessagesEvent): void;
+  set(state: ConnectionState): void;
+};
+
+export type StandIn = {
+  /** A tab's connection for this member, already signed in. */
+  connect(memberId: string): Connection;
+  behave(change: Partial<Behavior>): void;
+  answerCalls(how: CallBehavior): void;
+  /** Answers HQ's signed calls: give it to HQ's code in place of `fetch`. */
+  fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>;
+  /** Someone else writes, whatever the chat allows. */
+  write(message: { chatId: string; from: string; text: string }): void;
+  /** Sends any event to a member's tabs, for what the stand-in doesn't do itself. */
+  tell(memberId: string, event: MessagesEvent): void;
+  /** What HQ's calls have left it holding, for tests. */
+  readonly held: {
+    chat(id: string): ChatState | null;
+    /** The lines saved for a chat, in the order they came. */
+    lines(id: string): Line[];
+    member(id: string): MemberState | null;
+    readonly settings: ServiceSettings | null;
+  };
+};
+
+export function createStandIn({
+  secrets = STAND_IN_SECRETS,
+  now = Date.now,
+  start = madeUp(now()),
+}: {
+  secrets?: Secrets;
+  now?: () => number;
+  /** The members, chats and messages it starts with; `null` for none. */
+  start?: MadeUp | null;
+} = {}): StandIn {
+  const chats = new Map<string, Chat>();
+  const members = new Map<string, MemberState>();
+  const endedAt = new Map<string, number>();
+  const tabs = new Set<Tab>();
+  let settings: ServiceSettings | null = null;
+  let calls: CallBehavior = "answer";
+  const behavior: Behavior = {
+    slowMs: 0,
+    offline: false,
+    failing: false,
+    pausedUntil: null,
+  };
+
+  // ---- What a member may see ----
+
+  const personIn = (chat: Chat, memberId: string) =>
+    chat.state.people.find((p) => p.memberId === memberId);
+  const mayPerson = (person: ChatPerson): MayPerson => ({
+    inChat: person.inChat,
+    isAdmin: person.isAdmin,
+    lets: person.lets,
+    maySend: members.get(person.memberId)?.maySend ?? false,
+  });
+  const sizeOf = (chat: Chat) =>
+    chat.state.people.filter((p) => p.inChat).length;
+  const mayChat = (chat: Chat): MayChat => ({
+    kind: chat.state.kind,
+    size: sizeOf(chat),
+    readOnly: chat.state.readOnly,
+    takesMessages: chat.state.takesMessages,
+  });
+  const canSee = (person: ChatPerson, item: Item) =>
+    person.periods.some(
+      ({ from, until }) =>
+        item.at >= from && (until === null || item.at <= until),
+    );
+  const visible = (chat: Chat, person: ChatPerson) =>
+    chat.items.filter((item) => canSee(person, item));
+  const hasBlocked = (memberId: string, other: string) =>
+    members.get(memberId)?.blocked.includes(other) ?? false;
+
+  const personView = (person: ChatPerson): PersonView => ({
+    memberId: person.memberId,
+    name: person.name,
+    isAdmin: person.isAdmin,
+    gone: person.gone,
+  });
+  /** Who's in it now, which someone who's out of it isn't told. */
+  const peopleView = (chat: Chat, viewer: ChatPerson) =>
+    viewer.inChat
+      ? chat.state.people.filter((p) => p.inChat).map(personView)
+      : [];
+
+  function quoteOf(
+    chat: Chat,
+    person: ChatPerson,
+    messageId: string,
+  ): MessageView["replyTo"] {
+    const quoted = chat.items.find((item) => item.id === messageId);
+    if (quoted?.kind !== "message" || !canSee(person, quoted))
+      return { state: "earlier", messageId };
+    if (hasBlocked(person.memberId, quoted.from))
+      return { state: "blocked", messageId };
+    return {
+      state: "shown",
+      messageId,
+      from: quoted.from,
+      at: quoted.at,
+      text: quoted.sent.text,
+      holds: {
+        photos: 0,
+        file: null,
+        poll: quoted.sent.poll !== undefined,
+        eventId: quoted.sent.event ?? null,
+      },
+    };
+  }
+
+  function itemView(chat: Chat, person: ChatPerson, item: Item): ChatItem {
+    const { id, n, at } = item;
+    if (item.kind === "line")
+      return { kind: "line", id, chatId: chat.id, n, at, line: item.line };
+    const { sent, from } = item;
+    return {
+      kind: "message",
+      id,
+      chatId: chat.id,
+      n,
+      at,
+      from,
+      text: sent.text,
+      gone: null,
+      editedAt: null,
+      hidden: hasBlocked(person.memberId, from),
+      silent: sent.silent ?? false,
+      replyTo: sent.replyTo ? quoteOf(chat, person, sent.replyTo) : null,
+      mentions: sent.mentions ?? [],
+      files: [],
+      card: sent.event ? { kind: "event", eventId: sent.event } : null,
+      poll: sent.poll
+        ? {
+            options: sent.poll.options.map((text) => ({ text, votes: 0 })),
+            many: sent.poll.many,
+            voters: 0,
+            yours: [],
+            endedAt: null,
+          }
+        : null,
+      reactions: [],
+    };
+  }
+
+  function unreadOf(chat: Chat, person: ChatPerson): Message[] {
+    const read = chat.read.get(person.memberId) ?? 0;
+    return visible(chat, person).filter(
+      (item): item is Message =>
+        item.kind === "message" &&
+        item.n > read &&
+        item.from !== person.memberId &&
+        !hasBlocked(person.memberId, item.from),
+    );
+  }
+
+  function chatView(chat: Chat, person: ChatPerson): ChatView {
+    const { state } = chat;
+    const items = visible(chat, person);
+    const messages = items.filter((item) => item.kind === "message");
+    const last = messages.at(-1) ?? items.at(-1);
+    const unread = unreadOf(chat, person);
+    return {
+      chatId: chat.id,
+      kind: state.kind,
+      name: state.name,
+      description: state.description,
+      photo: null,
+      everyone: state.everyone,
+      event: state.event,
+      settings: state.settings,
+      readOnly: state.readOnly,
+      takesMessages: state.takesMessages,
+      size: sizeOf(chat),
+      first: state.people
+        .filter(
+          (p) =>
+            p.memberId !== person.memberId &&
+            (p.inChat || state.kind === "direct"),
+        )
+        .slice(0, 4)
+        .map(personView),
+      you: {
+        ...mayPerson(person),
+        lets: person.lets,
+        leftHow: person.leftHow,
+        unread: unread.length,
+        markedUnread: false,
+        mentionedBy:
+          unread.find((m) =>
+            m.sent.mentions?.some((one) => one.memberId === person.memberId),
+          )?.from ?? null,
+        mutedUntil: null,
+        mentionsThrough: true,
+        pinnedAt: null,
+        archived: false,
+      },
+      last: last ? itemView(chat, person, last) : null,
+      movedAt: last?.at ?? person.periods.at(-1)?.from ?? 0,
+      pinned: null,
+    };
+  }
+
+  const youOf = (memberId: string, state: MemberState) => ({
+    memberId,
+    maySend: state.maySend,
+    showSeen: state.showSeen,
+    showOnline: state.showOnline,
+    blocked: state.blocked,
+  });
+
+  // ---- Telling tabs ----
+
+  const tabsOf = (memberId: string) =>
+    [...tabs].filter((tab) => tab.memberId === memberId);
+
+  function save(chat: Chat, item: Omit<Message, "n"> | Omit<SavedLine, "n">) {
+    const saved = { ...item, n: (chat.items.at(-1)?.n ?? 0) + 1 } as Item;
+    chat.items.push(saved);
+    for (const person of chat.state.people) {
+      if (!canSee(person, saved)) continue;
+      const event: MessagesEvent = {
+        type: "message",
+        item: itemView(chat, person, saved),
+      };
+      for (const tab of tabsOf(person.memberId)) tab.tell(event);
+    }
+    return saved;
+  }
+
+  // ---- What a browser asks ----
+
+  function answer(tab: Tab, command: Command): MessagesEvent {
+    const { requestId } = command;
+    const refuse = (why: Refusal): MessagesEvent => ({
+      type: "refused",
+      requestId,
+      why,
+    });
+    const member = members.get(tab.memberId);
+    if (behavior.failing || !member) return refuse("failed");
+
+    if (command.type === "list") return list(tab.memberId, member, command);
+    if (command.type === "leave" || command.type === "visible")
+      return { type: "done", requestId };
+    // What's left is about one chat, and the person's place in it comes first.
+    if (!("chatId" in command)) return refuse("bad-request");
+    const chat = chats.get(command.chatId);
+    const person = chat && personIn(chat, tab.memberId);
+    if (!chat || !person) return refuse("not-found");
+
+    const items = visible(chat, person);
+    const view = (some: Item[]) =>
+      some.map((item) => itemView(chat, person, item));
+    const hidden = chat.items.some(
+      (item) => item.n < (items[0]?.n ?? Infinity) && !canSee(person, item),
+    );
+    const size = LIMITS.messagesAtATime;
+
+    switch (command.type) {
+      case "open": {
+        let from = Math.max(0, items.length - size);
+        let to = items.length;
+        if (command.around) {
+          const middle = items.findIndex((item) => item.id === command.around);
+          if (middle === -1) return refuse("gone");
+          from = Math.max(0, middle - size / 2);
+          to = middle + size / 2 + 1;
+        }
+        return {
+          type: "chat",
+          requestId,
+          chat: chatView(chat, person),
+          people: peopleView(chat, person),
+          items: view(items.slice(from, to)),
+          older: from > 0,
+          newer: to < items.length,
+          hidden: hidden && from === 0,
+          firstUnread: unreadOf(chat, person)[0]?.id ?? null,
+        };
+      }
+      case "older": {
+        const end = items.findIndex((item) => item.id === command.before);
+        if (end === -1) return refuse("gone");
+        const from = Math.max(0, end - size);
+        return {
+          type: "page",
+          requestId,
+          chatId: chat.id,
+          items: view(items.slice(from, end)),
+          more: from > 0,
+          hidden: hidden && from === 0,
+        };
+      }
+      case "newer": {
+        const from = items.findIndex((item) => item.id === command.after) + 1;
+        if (from === 0) return refuse("gone");
+        return {
+          type: "page",
+          requestId,
+          chatId: chat.id,
+          items: view(items.slice(from, from + size)),
+          more: from + size < items.length,
+          hidden: false,
+        };
+      }
+      case "send":
+        return send(tab, chat, person, command);
+      case "read": {
+        const upTo = items.find((item) => item.id === command.upTo);
+        if (!upTo) return refuse("gone");
+        const read = chat.read.get(tab.memberId) ?? 0;
+        if (upTo.n > read) {
+          chat.read.set(tab.memberId, upTo.n);
+          for (const other of tabsOf(tab.memberId))
+            other.tell({
+              type: "changed",
+              chatId: chat.id,
+              messages: [],
+              chat: chatView(chat, person),
+              people: null,
+            });
+        }
+        return { type: "done", requestId };
+      }
+      default:
+        return refuse("bad-request");
+    }
+  }
+
+  function list(
+    memberId: string,
+    member: MemberState,
+    command: CommandOf<"list">,
+  ): MessagesEvent {
+    const all = [...chats.values()]
+      .flatMap((chat) => {
+        const person = personIn(chat, memberId);
+        return person && person.leftHow !== "left"
+          ? [chatView(chat, person)]
+          : [];
+      })
+      .sort((a, b) => b.movedAt - a.movedAt);
+    const words = command.search?.trim().toLowerCase();
+    const shown = all.filter(
+      (chat) =>
+        (command.only !== "unread" || chat.you.unread > 0) &&
+        (command.only !== "groups" || chat.kind !== "direct") &&
+        command.only !== "archived" &&
+        (!words ||
+          [chat.name ?? "", ...chat.first.map((p) => p.name)].some((name) =>
+            name.toLowerCase().includes(words),
+          )),
+    );
+    const from = command.after
+      ? shown.findIndex((chat) => chat.chatId === command.after) + 1
+      : 0;
+    const to = from + LIMITS.chatsAtATime;
+    return {
+      type: "list",
+      requestId: command.requestId,
+      you: youOf(memberId, member),
+      chats: shown.slice(from, to),
+      more: to < shown.length,
+      unread: all.filter((chat) => chat.you.unread > 0).length,
+      archived: 0,
+      archivedUnread: 0,
+    };
+  }
+
+  function send(
+    tab: Tab,
+    chat: Chat,
+    person: ChatPerson,
+    command: CommandOf<"send">,
+  ): MessagesEvent {
+    const { type: _type, requestId, chatId, messageId, ...sent } = command;
+    const refuse = (why: Refusal): MessagesEvent => ({
+      type: "refused",
+      requestId,
+      why,
+    });
+    const answered = (message: Item): MessagesEvent => ({
+      type: "sent",
+      requestId,
+      chatId,
+      messageId,
+      n: message.n,
+      at: message.at,
+    });
+    for (const other of chats.values()) {
+      const there = other.items.find((item) => item.id === messageId);
+      if (!there) continue;
+      // The same message again. Anyone else's id says nothing about it.
+      return other === chat &&
+        there.kind === "message" &&
+        there.from === tab.memberId
+        ? answered(there)
+        : refuse("bad-request");
+    }
+    if (!mayPost(mayPerson(person), mayChat(chat), sent))
+      return refuse(
+        whyNot(mayPerson(person), mayChat(chat), "write") ?? "not-allowed",
+      );
+    // Files are never here to send: nothing gave them an address.
+    if (sent.files?.length) return refuse("bad-request");
+    const message = save(chat, {
+      kind: "message",
+      id: messageId,
+      at: now(),
+      from: tab.memberId,
+      sent,
+    });
+    chat.read.set(tab.memberId, message.n);
+    return answered(message);
+  }
+
+  // ---- A tab's side ----
+
+  /** How a tab's connection is doing, from how the service is behaving. */
+  function currentState(): ConnectionState {
+    if (behavior.offline) return { is: "offline" };
+    if (behavior.pausedUntil !== null)
+      return { is: "paused", until: behavior.pausedUntil };
+    return { is: "open" };
+  }
+
+  function connect(memberId: string): Connection {
+    const eventListeners = new Set<(event: MessagesEvent) => void>();
+    const stateListeners = new Set<(state: ConnectionState) => void>();
+    const waiting: Command[] = [];
+    let lastList: Command | null = null;
+    let lastOpen: Command | null = null;
+    let state: ConnectionState = { is: "connecting" };
+
+    const later = (run: () => void) => setTimeout(run, behavior.slowMs);
+    const tab: Tab = {
+      memberId,
+      signedInAt: now(),
+      tell(event) {
+        if (state.is !== "open") return;
+        // A copy, as a real connection would give.
+        const copy = structuredClone(event);
+        later(() => {
+          if (!tabs.has(tab) || state.is !== "open") return;
+          for (const listener of eventListeners) listener(copy);
+        });
+      },
+      set(next) {
+        const opened = next.is === "open" && state.is !== "open";
+        const again = opened && state.is !== "connecting";
+        state = next;
+        for (const listener of stateListeners) listener(state);
+        if (!opened) return;
+        if (again && lastList) deliver(lastList);
+        if (again && lastOpen) deliver(lastOpen);
+        for (const command of waiting.splice(0)) deliver(command);
+      },
+    };
+
+    function deliver(command: Command) {
+      later(() => {
+        if (!tabs.has(tab) || state.is !== "open") return;
+        const read = readCommand(JSON.stringify(command));
+        tab.tell(
+          read.ok
+            ? answer(tab, read.value)
+            : { type: "refused", requestId: read.requestId, why: read.why },
+        );
+      });
+    }
+
+    function start() {
+      tab.signedInAt = now();
+      tabs.add(tab);
+      later(() => {
+        if (!tabs.has(tab)) return;
+        const ended = endedAt.get(memberId);
+        const letIn =
+          members.get(memberId)?.mayUse &&
+          !(ended !== undefined && accessEnded(tab.signedInAt, ended));
+        tab.set(letIn ? currentState() : { is: "stopped" });
+        if (!letIn) tabs.delete(tab);
+      });
+    }
+    start();
+
+    const listen = <T>(to: Set<T>, listener: T) => {
+      to.add(listener);
+      return () => void to.delete(listener);
+    };
+    return {
+      get state() {
+        return state;
+      },
+      send(command) {
+        if (command.type === "list") lastList = command;
+        if (command.type === "open") lastOpen = command;
+        if (command.type === "leave") lastOpen = null;
+        if (state.is === "open") {
+          deliver(command);
+          return "sent";
+        }
+        const asksForScreen =
+          state.is === "connecting" &&
+          (command.type === "list" || command.type === "open");
+        if (
+          asksForScreen ||
+          (command.type === "send" && state.is !== "paused")
+        ) {
+          waiting.push(command);
+          return "waiting";
+        }
+        return "not-sent";
+      },
+      onEvent: (listener) => listen(eventListeners, listener),
+      onState: (listener) => listen(stateListeners, listener),
+      retry() {
+        if (state.is !== "stopped") return;
+        tab.set({ is: "reconnecting" });
+        start();
+      },
+      close() {
+        tabs.delete(tab);
+        eventListeners.clear();
+        stateListeners.clear();
+      },
+    };
+  }
+
+  // ---- HQ's calls ----
+
+  const takes: {
+    [N in CallName]?: (body: CallBody<N>, about: string) => CallAnswer<N>;
+  } = {
+    chat({ state, lines }, id) {
+      const chat = chats.get(id) ?? {
+        id,
+        state,
+        items: [],
+        read: new Map<string, number>(),
+      };
+      const before = chats.has(id) ? chat.state : null;
+      chats.set(id, chat);
+      const newer = !before || state.version > before.version;
+      if (newer) chat.state = state;
+      // A line is saved by its key even when the state beside it is old.
+      for (const line of lines) {
+        if (chat.items.some((item) => item.id === line.key)) continue;
+        save(chat, { kind: "line", id: line.key, at: line.at, line });
+      }
+      if (newer) {
+        for (const person of chat.state.people)
+          for (const tab of tabsOf(person.memberId))
+            tab.tell({
+              type: "changed",
+              chatId: id,
+              messages: [],
+              chat: chatView(chat, person),
+              people: peopleView(chat, person),
+            });
+      }
+      return { version: chat.state.version };
+    },
+    member(state, id) {
+      const held = members.get(id);
+      if (held && held.version >= state.version)
+        return { version: held.version };
+      members.set(id, state);
+      for (const tab of tabsOf(id)) {
+        tab.tell({ type: "you", you: youOf(id, state) });
+        if (!state.mayUse) end(tab, now());
+      }
+      return { version: state.version };
+    },
+    settings(next) {
+      if (!settings || next.version > settings.version) settings = next;
+      return { version: settings.version };
+    },
+    close({ memberIds, endedAt: at }) {
+      for (const id of memberIds) {
+        const latest = Math.max(at, endedAt.get(id) ?? 0);
+        endedAt.set(id, latest);
+        for (const tab of tabsOf(id))
+          if (accessEnded(tab.signedInAt, latest)) end(tab, latest);
+      }
+      return { ok: true };
+    },
+    versions({ chats: theirs }) {
+      const known = new Map(theirs.map((chat) => [chat.id, chat.version]));
+      return {
+        send: theirs
+          .filter((chat) => chats.get(chat.id)?.state.version !== chat.version)
+          .map((chat) => chat.id),
+        unknown: [...chats.keys()].filter((id) => !known.has(id)),
+      };
+    },
+  };
+
+  function end(tab: Tab, at: number) {
+    tab.tell({ type: "ended", askAgainAt: signInAgainAt(at) });
+    setTimeout(() => {
+      tab.set({ is: "stopped" });
+      tabs.delete(tab);
+    }, behavior.slowMs);
+  }
+
+  async function handle(
+    input: string | URL | Request,
+    init?: RequestInit,
+  ): Promise<Response> {
+    const request = new Request(input, init);
+    if (calls === "silent") {
+      // Until whoever asked gives up.
+      return new Promise((_, reject) => {
+        const stop = () => reject(request.signal.reason);
+        if (request.signal.aborted) stop();
+        request.signal.addEventListener("abort", stop);
+      });
+    }
+    if (calls === "fail") return Response.json({ ok: false }, { status: 500 });
+
+    const { pathname, search } = new URL(request.url);
+    if (request.method === "GET" && pathname === STATUS_PATH)
+      return Response.json({
+        ok: behavior.pausedUntil === null,
+        pausedUntil: behavior.pausedUntil,
+      });
+    const match = matchCall("service", request.method, pathname);
+    const body = await request.text();
+    const signed = await checkCall(
+      secrets,
+      { method: request.method, path: pathname + search, body },
+      request.headers,
+      now(),
+      match?.call.key,
+    );
+    if (!signed) return Response.json({ ok: false }, { status: 401 });
+    if (!match) return Response.json({ ok: false }, { status: 404 });
+    const { name } = match.call;
+    const take = takes[name] as
+      ((body: unknown, about: string | null) => unknown) | undefined;
+    if (!take) return Response.json({ ok: false }, { status: 501 });
+    const read = readBody(name, body);
+    if (!read.ok)
+      return Response.json({ ok: false, reason: read.reason }, { status: 400 });
+    return Response.json(take(read.value, match.about));
+  }
+
+  if (start) {
+    for (const { id, state } of start.members) members.set(id, state);
+    for (const { id, state } of start.chats)
+      chats.set(id, { id, state, items: [], read: new Map() });
+    const items = [
+      ...start.messages.map((message) => ({ ...message, line: null })),
+      ...start.chats.flatMap(({ id, lines }) =>
+        lines.map((line) => ({ chatId: id, at: line.at, line })),
+      ),
+    ].sort((a, b) => a.at - b.at);
+    items.forEach((item, i) => {
+      const chat = chats.get(item.chatId);
+      if (!chat) return;
+      if (item.line) {
+        const { key: id, at } = item.line;
+        save(chat, { kind: "line", id, at, line: item.line });
+      } else {
+        const { from, at, text } = item;
+        const id = `made-up-${i}`;
+        save(chat, { kind: "message", id, at, from, sent: { text } });
+      }
+    });
+    // Everything but each chat's newest message has been read.
+    for (const chat of chats.values())
+      for (const { memberId } of chat.state.people)
+        chat.read.set(memberId, chat.items.length - 1);
+  }
+
+  return {
+    connect,
+    behave(change) {
+      Object.assign(behavior, change);
+      for (const tab of tabs) tab.set(currentState());
+    },
+    answerCalls(how) {
+      calls = how;
+    },
+    fetch: handle,
+    write({ chatId, from, text }) {
+      const chat = chats.get(chatId);
+      if (!chat) throw new Error("The stand-in has no chat with that id.");
+      const id = crypto.randomUUID();
+      save(chat, { kind: "message", id, at: now(), from, sent: { text } });
+    },
+    tell(memberId, event) {
+      for (const tab of tabsOf(memberId)) tab.tell(event);
+    },
+    held: {
+      chat: (id) => chats.get(id)?.state ?? null,
+      lines: (id) =>
+        (chats.get(id)?.items ?? []).flatMap((item) =>
+          item.kind === "line" ? [item.line] : [],
+        ),
+      member: (id) => members.get(id) ?? null,
+      get settings() {
+        return settings;
+      },
+    },
+  };
+}
