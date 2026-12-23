@@ -69,13 +69,6 @@ function refusal(
   };
 }
 
-/** While QStash refuses HQ's token, for when no Google account needs a warning. */
-export const JOBS_WARNING: GoogleWarning = {
-  lead: "Reminders may go out late.",
-  text: "Reminders and waiting lists wait until someone saves something in HQ, or until 6:00 AM. Ask the system admin to fix it. The System page tells them how.",
-  noLink: true,
-};
-
 /** The warning for the accounts that need reconnecting, or null when none does. */
 export function googleWarning(status: {
   sending: Status;

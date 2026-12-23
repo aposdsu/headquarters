@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { adminsWarning, pushWarning } from "@/server/admins-warning.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import { chapterSettings, outbox } from "@/server/db/schema.ts";
 import { sendEmails } from "@/server/email/send.ts";
@@ -17,7 +18,7 @@ import { tryNow } from "@/server/google/try-now.ts";
 import { googleWarning } from "@/server/google/warning.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { dropOldTries } from "@/server/rate-limit.ts";
-import { stopsOf } from "@/server/stopped.ts";
+import { clearStopped, noteStopped, stopsOf } from "@/server/stopped.ts";
 import { createTestDb } from "../support/db.ts";
 
 // What stops HQ's work at Google: noted at the first refusal, shown until
@@ -293,6 +294,46 @@ it("held emails wait without a try, are counted, and go out once Try now finds i
   expect(await deliver()).toMatchObject({ processed: 3 });
   expect((await status()).sending.waiting).toBe(0);
   expect(await emailState(t.db, env)).toBe("works");
+});
+
+it("one warning shows at a time: Google's, then late reminders, then push", async () => {
+  const warned = async () =>
+    (await adminsWarning(t.db, { push: true, env: { ...env, ...pushKeys } }))
+      ?.lead;
+  const pushKeys = { VAPID_PUBLIC_KEY: "x", VAPID_PRIVATE_KEY: "y" };
+  api = refuses(403, "domainPolicy");
+  await expect(ask("sending")).rejects.toThrow();
+  await noteStopped(t.db, "jobs", "token-refused");
+  expect(await warned()).toBe("HQ can't send email.");
+  await clearStopped(t.db, "sending");
+  expect(await warned()).toBe("Reminders may go out late.");
+  await clearStopped(t.db, "jobs");
+  expect(await warned()).toBe("Push notifications have stopped.");
+  expect(await adminsWarning(t.db, { push: false, env })).toBeNull();
+});
+
+it.each([
+  ["nothing is wrong", {}, null],
+  [
+    "one maker refuses the key and another takes it",
+    { refused: [{ maker: "Apple", since: START }], reached: 3 },
+    "Some devices don't get push notifications.",
+  ],
+  [
+    "no device has the key",
+    { devices: 0, reached: 0, otherKey: 4 },
+    "Push notifications have stopped.",
+  ],
+  ["some devices already have the new key", { otherKey: 4 }, null],
+])("the push warning when %s", (_, status, lead) => {
+  const fine = {
+    keysWrong: false,
+    refused: [],
+    devices: 5,
+    reached: 5,
+    otherKey: 0,
+  };
+  expect(pushWarning({ ...fine, ...status })?.lead ?? null).toBe(lead);
 });
 
 it("email stays paused past the time HQ asks again, until one goes through", async () => {
