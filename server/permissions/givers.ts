@@ -1,4 +1,13 @@
-import { and, eq, inArray, notExists, sql, type SQLWrapper } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gte,
+  inArray,
+  lte,
+  notExists,
+  sql,
+  type SQLWrapper,
+} from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
@@ -82,7 +91,7 @@ export async function permissionGivings(
       select ${admins.memberId} as member_id, 'admin' as by, true as open
       from ${admins}
       union all
-      select member_id, 'grant ' || id, true from giving
+      select member_id, 'grant ' || id || ' ' || term_id, true from giving
       where member_id is not null and ${isOpen(sql`term_id`)}
       union all
       select ${positionHolders.memberId},
@@ -130,21 +139,40 @@ export async function permissionGivings(
   return new Set(rows.map((r) => r.line));
 }
 
-/**
- * What a term's dates decide: who can change permissions today, and everything
- * that lets someone change them in a term that hasn't ended.
- */
-export async function givingsByTerm(db: Database): Promise<Set<string>> {
-  const today = await holdersOf(db, GIVES);
-  return new Set([
-    ...(await permissionGivings(db, { openOnly: true })),
-    ...[...today].map((id) => `${id} today`),
-  ]);
+/** What a term's dates decide about who can change permissions. */
+export type TermGivings = {
+  /** Who can today, and everything that lets someone in a term that hasn't ended. */
+  lines: Set<string>;
+  /** Today's term's last day, when anyone in that term can today. */
+  until: string | null;
+};
+
+export async function termGivings(db: Database): Promise<TermGivings> {
+  const day = await today(db);
+  const holders = await holdersOf(db, GIVES);
+  const open = await permissionGivings(db, { openOnly: true });
+  const [term] = await db
+    .select({ id: terms.id, endsOn: terms.endsOn })
+    .from(terms)
+    .where(and(lte(terms.startsOn, day), gte(terms.endsOn, day)));
+  const inIt = [...open]
+    .map((line) => line.split(" "))
+    .some(([id, , , termId]) => termId === term?.id && holders.has(id!));
+  return {
+    lines: new Set([...open, ...[...holders].map((id) => `${id} today`)]),
+    until: term && inIt ? term.endsOn : null,
+  };
 }
 
-/** Whether two readings differ. */
-export const givingsDiffer = (a: Set<string>, b: Set<string>) =>
-  a.size !== b.size || [...a].some((line) => !b.has(line));
+/**
+ * Whether a change to a term alters who can change permissions, now or in a
+ * term that hasn't ended. An earlier last day for today's term does, since they
+ * lose it sooner; a later one only lets them carry on.
+ */
+export const termGivingsDiffer = (before: TermGivings, after: TermGivings) =>
+  before.lines.size !== after.lines.size ||
+  [...before.lines].some((line) => !after.lines.has(line)) ||
+  (before.until !== null && after.until !== null && after.until < before.until);
 
 /** The statuses that let whoever has them now change permissions, id to name. */
 export async function givingStatuses(
@@ -248,8 +276,12 @@ const only = (what: string, why: string) =>
 const WHO_ELSE = "it changes who else can";
 const ASK_AN_ADMIN = "Ask an admin to do it.";
 
-// Placeholder copy, not yet worded by the designer.
-export const TERM_REFUSAL = `${only("do this", WHO_ELSE)}\n${ASK_AN_ADMIN}`;
+/** Why someone can't save a term's dates, or make one current. */
+export const TERM_REFUSAL = {
+  dates: `${only("save these dates", "they change who else can")}\n${ASK_AN_ADMIN}`,
+  current: (name: string) =>
+    `${only(`make ${name} current`, "that changes who else can")}\n${ASK_AN_ADMIN}`,
+};
 
 /** Why statuses such as "Active" can't be given or taken away. */
 export const statusRefusal = (names: string[]) =>

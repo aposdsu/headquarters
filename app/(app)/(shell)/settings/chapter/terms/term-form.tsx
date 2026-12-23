@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
-import { refusalOf, toastRefusal } from "@/components/refusal";
+import { RefusalFlash, refusalOf, toastRefusal } from "@/components/refusal";
 import {
   noPermissionsToday,
   outsideToday,
@@ -16,7 +16,7 @@ import {
   type TermRecords,
 } from "@/lib/term-changes";
 import { within15s } from "@/lib/utils";
-import { removeTerm, saveTerm } from "../../actions";
+import { readTermRefusal, removeTerm, saveTerm } from "../../actions";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 
@@ -88,6 +88,7 @@ export function TermForm({
   const [errors, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   // What saving asks first, one question after the other.
   const [asking, setAsking] = useState<{
     questions: TermQuestion[];
@@ -112,6 +113,11 @@ export function TermForm({
       others: terms,
       today,
     });
+
+  function refuse(why: string | null) {
+    setRefused(why);
+    window.scrollTo({ top: 0 });
+  }
 
   async function save(agreed: Agreed = {}) {
     setAsking(null);
@@ -147,7 +153,7 @@ export function TermForm({
             agreed,
           );
         } else if (refusalOf(result)) {
-          toastRefusal(result, "");
+          refuse(refusalOf(result));
         } else {
           setChecked(true);
           setErrors({
@@ -167,7 +173,7 @@ export function TermForm({
     }
   }
 
-  function submit(event: React.FormEvent) {
+  async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
     const found = check(fields);
@@ -180,9 +186,29 @@ export function TermForm({
       document.getElementById(`term-${first}`)?.focus();
       return;
     }
+    setRefused(null);
     const questions = asked(others);
-    if (questions.length) ask(questions);
-    else void save();
+    if (!questions.length) return save();
+    // A refusal comes before any question about the dates.
+    const { startsOn, endsOn } = fields;
+    if (term && (startsOn !== term.startsOn || endsOn !== term.endsOn)) {
+      setSaving(true);
+      try {
+        const answer = await within15s(
+          readTermRefusal({ termId: term.id, startsOn, endsOn }),
+          { read: true },
+        );
+        if (!answer.ok) throw new Error(answer.error);
+        if (answer.data) return refuse(answer.data);
+      } catch {
+        // Placeholder copy, not yet worded by the designer.
+        toast.error("Couldn't save your changes. Try again.");
+        return;
+      } finally {
+        setSaving(false);
+      }
+    }
+    ask(questions);
   }
 
   async function remove() {
@@ -221,6 +247,7 @@ export function TermForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+      <RefusalFlash className="mb-4">{refused}</RefusalFlash>
       <h3 className="mb-4 text-base leading-6 font-semibold">
         {term ? term.name : "New term"}
       </h3>

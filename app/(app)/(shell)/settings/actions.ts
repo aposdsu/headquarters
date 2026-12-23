@@ -35,6 +35,7 @@ import {
   changeTermDates,
   createTerm,
   deleteTerm,
+  readDatesRefusal,
   updateTerm,
 } from "@/server/actions/terms";
 import {
@@ -214,6 +215,11 @@ export async function saveTerm(input: unknown) {
     throw error;
   }
   return saved;
+}
+
+/** Why the dates would be refused, before the form asks anything about them. */
+export async function readTermRefusal(input: unknown) {
+  return readDatesRefusal(getDb(), await getRequestActor(), input);
 }
 
 export async function removeTerm(input: unknown) {

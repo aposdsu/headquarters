@@ -6,14 +6,17 @@ import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import { terms } from "../db/schema.ts";
+import { TERM_REFUSAL } from "../permissions/givers.ts";
 import { termUsage } from "../term-records.ts";
 import { afterTermChange } from "../term-start.ts";
 import {
   changingTerm,
   defineAction,
+  defineRead,
   InvalidInput,
   lockLastAdminCheck,
   NotFound,
+  type Actor,
 } from "./define.ts";
 
 // Terms. Naming a term and making
@@ -26,6 +29,7 @@ import {
 export { termUsage };
 
 const PERMISSION = "change-chapter-settings";
+const DATES = "change-term-dates";
 
 const day = z.iso.date("Enter a date.");
 const termName = z
@@ -141,7 +145,10 @@ export const createTerm = defineAction({
     await lockTerms(tx);
     await checkNameFree(tx, input.name);
     await checkDates(tx, input.startsOn, input.endsOn);
-    const term = await changingTerm(tx, actor, PERMISSION, async () => {
+    const refusal = input.isCurrent
+      ? TERM_REFUSAL.current(input.name)
+      : TERM_REFUSAL.dates;
+    const add = async () => {
       const [made] = await tx
         .insert(terms)
         .values({
@@ -153,7 +160,8 @@ export const createTerm = defineAction({
       // First, so it can refuse: starting a term makes it current without asking.
       if (input.isCurrent) await makeCurrent(tx, made.id, input.replaces);
       return made;
-    });
+    };
+    const term = await changingTerm(tx, actor, PERMISSION, refusal, add);
     await afterTermChange(tx, term.id, "created", actor.memberId);
     if (input.isCurrent) {
       await afterTermChange(tx, term.id, "made-current", actor.memberId);
@@ -196,8 +204,12 @@ export const updateTerm = defineAction({
     // The current term stays current until another is made current: with
     // none, requirements would be empty.
     if (input.isCurrent === true) {
-      await changingTerm(tx, actor, PERMISSION, () =>
-        makeCurrent(tx, term.id, input.replaces),
+      await changingTerm(
+        tx,
+        actor,
+        PERMISSION,
+        TERM_REFUSAL.current(input.name ?? term.name),
+        () => makeCurrent(tx, term.id, input.replaces),
       );
       if (!term.isCurrent) {
         await afterTermChange(tx, term.id, "made-current", actor.memberId);
@@ -214,6 +226,43 @@ export const updateTerm = defineAction({
   audit: audit("Changed a term"),
 });
 
+type NewDates = { termId: string; startsOn: string; endsOn: string };
+
+async function setDates(tx: Database, actor: Actor, input: NewDates) {
+  const { termId, startsOn, endsOn } = input;
+  await checkDates(tx, startsOn, endsOn, termId);
+  await changingTerm(tx, actor, DATES, TERM_REFUSAL.dates, () =>
+    tx.update(terms).set({ startsOn, endsOn }).where(eq(terms.id, termId)),
+  );
+}
+
+/** Thrown to undo what was only tried. */
+class Undo extends Error {}
+
+/**
+ * Why these dates would be refused for changing who can change permissions, or
+ * null. The form reads it before it asks anything about them. Nothing's saved.
+ */
+export const readDatesRefusal = defineRead({
+  input: z.object({ termId: z.uuid(), startsOn: day, endsOn: day }),
+  permission: DATES,
+  feature: "chapter-setup",
+  run: async ({ db, actor, input }): Promise<string | null> => {
+    try {
+      return await db.transaction(async (tx) => {
+        await lockLastAdminCheck(tx);
+        await setDates(tx, actor, input);
+        throw new Undo();
+      });
+    } catch (error) {
+      if (error instanceof Undo) return null;
+      if (!(error instanceof InvalidInput)) throw error;
+      // Dates that are wrong in themselves are the save's to refuse.
+      return error.field === "" ? error.message : null;
+    }
+  },
+});
+
 export const changeTermDates = defineAction({
   name: "terms.change-dates",
   input: z.object({
@@ -223,7 +272,7 @@ export const changeTermDates = defineAction({
     /** They were told officers lose their permissions today, and said yes. */
     confirmed: z.boolean().optional(),
   }),
-  permission: "change-term-dates",
+  permission: DATES,
   feature: "chapter-setup",
   // What it writes there is HQ starting the term: it carries over only what
   // last term's holders had, as the admin who switched that on allowed. Their own
@@ -243,7 +292,8 @@ export const changeTermDates = defineAction({
       .where(eq(terms.id, input.termId))
       .for("update");
     if (!term) throw new NotFound("That term");
-    await checkDates(tx, input.startsOn, input.endsOn, term.id);
+    // Before the question below, so nobody answers one and is then refused.
+    await setDates(tx, actor, input);
     const today = chapterToday((await getChapterSettings(tx)).timeZone);
     if (!input.confirmed && leavesToday(term, input, today)) {
       throw new InvalidInput(
@@ -251,12 +301,6 @@ export const changeTermDates = defineAction({
         `${term.name} won't include today, so officers lose their permissions as soon as you save.`,
       );
     }
-    await changingTerm(tx, actor, "change-term-dates", () =>
-      tx
-        .update(terms)
-        .set({ startsOn: input.startsOn, endsOn: input.endsOn })
-        .where(eq(terms.id, term.id)),
-    );
     await afterTermChange(tx, term.id, "dates-changed", actor.memberId);
     return term;
   },

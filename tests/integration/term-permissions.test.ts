@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import {
   changeTermDates,
   createTerm,
+  readDatesRefusal,
   updateTerm,
 } from "@/server/actions/terms.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
@@ -30,7 +31,7 @@ const REFUSED = {
   error: "invalid-input",
   fieldErrors: {
     "": [
-      "Only someone who can change permissions can do this, because it changes who else can.\nAsk an admin to do it.",
+      "Only someone who can change permissions can save these dates, because they change who else can.\nAsk an admin to do it.",
     ],
   },
 };
@@ -145,6 +146,8 @@ it("takes someone who can to end a term that lets anyone, or move it off today",
   for (const [startsOn, endsOn] of [
     ["2027-01-19", "2027-02-09"],
     ["2027-02-11", "2027-05-14"],
+    // Still ahead, and sooner.
+    ["2027-01-19", "2027-05-13"],
   ] as const) {
     expect(await dates(w.officer, w.spring, startsOn, endsOn)).toEqual(REFUSED);
     expect(await dates(w.admin, w.spring, startsOn, endsOn)).toMatchObject(ok);
@@ -185,4 +188,40 @@ it("leaves every other change of terms to whoever had it", async () => {
   expect(
     await dates(w.officer, w.fall, "2028-01-18", "2028-05-12"),
   ).toMatchObject(ok);
+});
+
+it("refuses before it asks about today, and says so without saving", async () => {
+  await louGivesThisTerm();
+  const later = {
+    termId: w.spring,
+    startsOn: "2027-02-11",
+    endsOn: "2027-05-14",
+  };
+  expect(await changeTermDates(t.db, w.officer, later)).toEqual(REFUSED);
+  expect(await readDatesRefusal(t.db, w.officer, later)).toEqual({
+    ok: true,
+    data: REFUSED.fieldErrors[""][0],
+  });
+  for (const [by, change] of [
+    [w.admin, later],
+    [w.officer, { ...later, startsOn: "2027-01-19", endsOn: "2027-05-21" }],
+    // The save says what's wrong with these.
+    [w.officer, { ...later, endsOn: "2026-01-01" }],
+  ] as const) {
+    expect(await readDatesRefusal(t.db, by, change)).toEqual({
+      ok: true,
+      data: null,
+    });
+  }
+  const [spring] = await t.db
+    .select()
+    .from(terms)
+    .where(eq(terms.id, w.spring));
+  expect(spring).toMatchObject({
+    startsOn: "2027-01-19",
+    endsOn: "2027-05-14",
+  });
+  expect(await changeTermDates(t.db, w.admin, later)).toMatchObject({
+    fieldErrors: { confirmed: [expect.any(String)] },
+  });
 });

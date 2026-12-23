@@ -499,7 +499,7 @@ describeOnPostgres("Overlapping requests", () => {
       fieldErrors: {
         "": [
           expect.stringContaining(
-            "Only someone who can change permissions can do this",
+            "Only someone who can change permissions can save these dates",
           ),
         ],
       },
