@@ -972,7 +972,7 @@ export function createStandIn({
       return { removed: true };
     },
     "report-links": ({ fileIds }) => ({
-      files: fileIds.map((id) => ({ id, addresses: null })),
+      files: [...new Set(fileIds)].map((id) => ({ id, addresses: null })),
     }),
     "delete-report"(_, id) {
       reports.delete(id);
