@@ -202,7 +202,7 @@ function Stands({ event }: { event: SharedEvent }) {
             aria-hidden
             className="size-4.5 shrink-0 text-success-fg"
           />
-          {"You're signed up"}
+          <span>{"You're signed up"}</span>
           <span className="ml-auto">{link("View event")}</span>
         </span>
       );
