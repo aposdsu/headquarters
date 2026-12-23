@@ -20,12 +20,10 @@ export function leftAloneLine(
       : `Nothing carries over to ${term.name}. That was chosen when HQ began doing this. ${setUp}, before it starts on ${dayDate(term.startsOn)}.`;
   }
   if (because === "source-deleted" || because === "first") {
-    // Placeholder copy, not yet worded by the designer.
-    const why =
-      because === "first"
-        ? `no term before it ${begun ? "had" : "has"} anything to carry over`
-        : "the term it would carry over was deleted";
-    return `Nothing ${begun ? "carried" : "carries"} over to ${term.name}, because ${why}. ${setUp}.`;
+    const deleted = "the term before it was deleted";
+    return begun
+      ? `Nothing carried over to ${term.name}, because ${because === "first" ? "no term before it had anything set up" : deleted}. ${setUp}.`
+      : `Nothing carries over to ${term.name}, because ${because === "first" ? "no term before it has anything set up yet" : deleted}. ${setUp}, before it starts on ${dayDate(term.startsOn)}.`;
   }
   const why =
     because === "began-while-off"
@@ -98,8 +96,7 @@ export function alreadySetLines(
 export function withoutStatusLine(n: number, term: string, started: boolean) {
   const have = n === 1 ? "1 member has" : `${n} members have`;
   return started
-    ? // Placeholder copy, not yet worded by the designer.
-      `${have} no status in ${term}.`
+    ? `${have} no status in ${term}.`
     : `${have} no status, so they start ${term} without one.`;
 }
 

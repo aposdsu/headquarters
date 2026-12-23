@@ -30,6 +30,7 @@ HQ carries over only a term that's been settled for it in `term_starts`. A term 
 - **When the switch goes on for everyone,** for the terms there already:
   - One that has begun or is current is left alone.
   - The first time, each other term is a choice for whoever turns it on. It starts ticked, or unticked when it starts within 7 days and nobody has reviewed it, because there's little time to look it over.
+  - One with nothing to carry over, because no term before it has anything set up or that term was deleted, isn't a choice. The first time it's left alone. After that it waits, since another term can still run before its first day.
   - After the first time, a term added while the switch was off is carried over like any other.
   - A term that was to be carried over but began while the switch was off is left alone, whatever was ticked. Officers have set it up by hand by then.
 
