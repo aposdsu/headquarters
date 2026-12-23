@@ -481,6 +481,8 @@ test("Confirm a calendar Google is still opening says so on its page, then warns
   context,
   page,
 }, testInfo) => {
+  // Two dozen page loads, each with its accessibility check.
+  test.slow();
   const c = await openingCalendar(tag());
   const flash = `People outside the chapter can't see ${c.name} yet.`;
   const said = (words: string) => main(page).getByText(words).first();

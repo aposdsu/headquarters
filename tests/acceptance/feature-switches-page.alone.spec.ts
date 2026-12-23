@@ -824,6 +824,8 @@ test.describe("turning on Start a new term", () => {
     context,
   }, testInfo) => {
     await emptySpring();
+    // Terms can't share a day, so Fall ends before Spring is moved up to it.
+    await fallEnds(today);
     await springStarts(3);
     const admin = await signInSwitchAdmin(context);
     await page.goto(at("start-a-term"));

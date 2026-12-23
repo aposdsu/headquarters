@@ -512,6 +512,8 @@ test("Confirm saving what an account type builds on asks once about everyone it 
     const save = async () => {
       await page.goto(`/settings/chapter/account-types/${from.id}`);
       await page.getByLabel("Builds on").selectOption({ label: to.name });
+      // The type was made with a name alone, and the form needs both to save.
+      await page.getByLabel("Name for more than one").fill(from.name);
       await click(page.getByRole("button", { name: "Save changes" }).first());
       // It first says what the change gives the type's members.
       const gives = page.getByRole("dialog").filter({
