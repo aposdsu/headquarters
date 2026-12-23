@@ -1011,7 +1011,7 @@ function SignUpList({
             : event.signedUpIds.length}
         </Counter>
         {editable && (
-          <span className="ml-auto flex items-center gap-2">
+          <span className="ml-auto flex flex-wrap items-center gap-2">
             {addable && (
               <span className="hidden md:contents">
                 <AddPeople

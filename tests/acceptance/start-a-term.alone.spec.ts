@@ -10,6 +10,7 @@ import { checkAccessibility, test, expect } from "../support/test";
 import { makeMember, tag } from "./roster-helpers";
 import { holdSetupState } from "./setup-checklist-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { GONE_HEADING } from "./title-helpers";
 
 // The page where officers review what carries over to a new term, the record it
 // becomes once the term starts, and the warnings, questions and lines about it
@@ -1264,8 +1265,15 @@ test("Confirm with Start a new term switched off there's no review page and no w
     "Only when the run leaves Start a new term off.",
   );
   await signIn(context, SEEDED.admin);
-  const res = await page.goto(reviewPath(SPRING));
-  expect(res?.status()).toBe(404);
+  await page.goto(reviewPath(SPRING));
+  // The page has begun to arrive before it finds there's nothing to show, so
+  // the answer is a 200 that says it's gone.
+  await expect(page.getByRole("heading", { name: GONE_HEADING })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /What carr(ies|ied) over/ }),
+  ).toHaveCount(0);
+  await expect(save(page)).toHaveCount(0);
+  await expect(main(page).getByRole("checkbox")).toHaveCount(0);
   await page.goto(`${TERMS}/${SPRING}`);
   await expect(page.getByLabel("First day")).toBeVisible();
   await expect(rowLink(page)).toHaveCount(0);

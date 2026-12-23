@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { useRefusedField } from "@/components/use-refused-field";
+import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
 import { Affected, plural } from "../groups/parts";
 import { FormButtons } from "../members/form-buttons";
@@ -86,6 +88,7 @@ export function TaskForm({
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+  const focusRefused = useRefusedField();
   const [covers, setCovers] = useState<number | null>(task?.covers ?? null);
   // What saving would change, and which question about it is on screen.
   const [change, setChange] = useState<{
@@ -152,12 +155,9 @@ export function TaskForm({
     if (!values.dueOn) found.dueOn = "Choose a due date.";
     if (values.chosen.length === 0) found.audience = "Choose who it's for.";
     setErrors(found);
-    const first = (["title", "dueOn", "audience"] as const).find(
-      (k) => found[k],
-    );
-    if (first)
-      document.getElementById(first)?.scrollIntoView({ block: "center" });
-    return !first;
+    const wrong = Object.keys(found);
+    focusField(...wrong);
+    return !wrong.length;
   }
 
   async function submit(event: React.FormEvent) {
@@ -233,13 +233,17 @@ export function TaskForm({
       }
       if (result.error === "invalid-input") {
         const f = result.fieldErrors;
-        setErrors({
+        const found: Errors = {
           title: f.title?.[0],
           dueOn: f.dueOn?.[0],
           termId: f.termId?.[0],
           approver: f.approverMemberId?.[0],
           audience: f.audience?.[0] ?? f[""]?.[0],
-        });
+        };
+        setErrors(found);
+        focusRefused(
+          ...(Object.keys(found) as (keyof Errors)[]).filter((k) => found[k]),
+        );
         setAsking(null);
       } else {
         throw new Error(result.error);
@@ -320,8 +324,11 @@ export function TaskForm({
                 : covers !== null && `Covers ${plural(covers, "member")}`
             }
           >
-            {() => (
+            {(props) => (
               <MemberPicker
+                id={props.id}
+                describedBy={props["aria-describedby"]}
+                error={errors.audience}
                 members={choices}
                 chosen={values.chosen}
                 onChange={(ids) => set("chosen", ids)}

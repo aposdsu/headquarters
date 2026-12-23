@@ -99,9 +99,9 @@ export function CategoriesBox({ categories }: { categories: Category[] }) {
     <>
       <section
         aria-labelledby="blog-categories"
-        className="overflow-hidden rounded-md border border-border-default"
+        className="@container overflow-hidden rounded-md border border-border-default"
       >
-        <div className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
+        <div className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2 @max-[16rem]:flex-wrap">
           <h3 id="blog-categories" className={TYPE.sectionTitle}>
             Categories
           </h3>
