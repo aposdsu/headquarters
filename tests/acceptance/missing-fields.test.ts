@@ -489,6 +489,50 @@ describe("Who is left out", () => {
   });
 });
 
+describe("What Membership's table is given", () => {
+  async function table(w: World, memberId: string) {
+    const access = await (
+      await load("@root/server/permissions/check.ts")
+    ).loadAccess(w.db, memberId);
+    const viewer = await (
+      await load("@root/server/profile-fields.ts")
+    ).profileViewer(w.db, access);
+    const loaded = await (
+      await load("@root/server/members/table.ts")
+    ).loadOfficerTable(w.db, access, viewer);
+    return (id: string) =>
+      loaded.members.find((m: Any) => m.id === id).missing as
+        string[] | undefined;
+  }
+
+  it("Confirm someone who may open Profiles gets each member's missing fields, those of the left-out status too", async () => {
+    const w = await world();
+    const phone = await w.builtIn("phone");
+    const active = await w.status("Active", "Actives", 0);
+    const last = await w.status("Alumni", "Alumni", 1);
+    const now = await w.member("Ava", "Now", { phone: null });
+    await w.setStatus(now.id, active.id);
+    const past = await w.member("Ben", "Past", { phone: null });
+    await w.setStatus(past.id, last.id);
+
+    const missing = await table(w, w.viewer.id);
+
+    expect(missing(now.id)).toEqual([phone]);
+    expect(missing(past.id)).toEqual([phone]);
+    expect(missing(w.viewer.id)).toEqual([]);
+    expect(ids((await w.report()).missing)).toEqual([now.id]);
+  });
+
+  it("Confirm someone who may not open Profiles isn't told what anyone is missing", async () => {
+    const w = await world();
+    const manager = await w.member("Pat", "Manager");
+    await w.grant(manager.id, "manage-the-roster");
+    const ava = await w.member("Ava", "Lin", { phone: null });
+
+    expect((await table(w, manager.id))(ava.id)).toBeUndefined();
+  });
+});
+
 describe("The file", () => {
   async function file(w: World) {
     const r = await w.download(w.viewer.id);

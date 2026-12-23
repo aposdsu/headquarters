@@ -59,6 +59,8 @@ const fix = (box: ReturnType<typeof missingBox>) =>
   box.getByRole("link", { name: "Fix in Membership" });
 const chip = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
+const filterButton = (page: Page) =>
+  page.getByRole("button", { name: /^Filter/ });
 
 test("Confirm an officer with View reports and Edit member details has a Profiles tab, and a Profiles box on Overview that opens it", async ({
   context,
@@ -295,6 +297,8 @@ test("Confirm Fix in Membership from Missing fields opens Membership on the memb
   const only = chip(page, "Missing any field, remove");
   await expect(only).toBeVisible();
   await expect(only).toContainText("Missing any field");
+  // What the link narrows to isn't one of the filters the button counts.
+  await expect(filterButton(page)).toHaveAccessibleName("Filter");
   await searchField(page).fill(t);
   await expect(row(page, `Pat ${missing.lastName}`)).toBeVisible();
   await expect(row(page, `Pat ${complete.lastName}`)).toHaveCount(0);
@@ -355,8 +359,11 @@ test("Confirm Fix in Membership from Email bounces opens Membership on the membe
   const link = fix(bouncesBox(page));
   await expect(link).toHaveAttribute("href", `${TABLE}?bounces=1`);
   await click(link);
-  const only = chip(page, "Only Email bounces, remove");
-  await expect(only).toBeVisible();
+  const only = chip(page, "Email bounces, remove");
+  await expect(only).toHaveText("Email bounces");
+  // An ordinary filter, so the button counts it, and no status is left out.
+  await expect(chip(page, /, remove$/)).toHaveCount(1);
+  await expect(filterButton(page)).toHaveAccessibleName(/^Filter\s*1$/);
   await searchField(page).fill(t);
   await expect(row(page, `Pat ${bouncing.lastName}`)).toBeVisible();
   await expect(row(page, `Pat ${fine.lastName}`)).toHaveCount(0);
