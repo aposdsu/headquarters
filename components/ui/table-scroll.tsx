@@ -34,7 +34,8 @@ export function TableScroll({
     };
   }, []);
   return (
-    <div className="relative">
+    // Its sticky column stays under a row that sticks to the page above it.
+    <div className="relative isolate">
       <div
         ref={box}
         {...(label && { role: "region", "aria-label": label, tabIndex: 0 })}
