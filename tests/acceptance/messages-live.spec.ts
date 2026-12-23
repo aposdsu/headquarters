@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { sessions } from "../../server/db/schema.ts";
+import { chatMembers, sessions } from "../../server/db/schema.ts";
 import { expect, test } from "../support/test";
 import {
   anyBox,
@@ -888,4 +888,123 @@ test("Confirm a tablet with large text shows Messages one thing at a time, and a
     await expect(anyBox(page)).toHaveCount(0);
     await expect.poll(() => barsInReach(page)).toContain("data-rail");
   }
+});
+
+test("Confirm on a phone HQ's own bars are back on the page you go to from an open chat", async ({
+  browser,
+}, testInfo) => {
+  test.skip(
+    !testInfo.project.name.startsWith("phone"),
+    "A phone's chat takes the whole screen",
+  );
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const chat = await liveChat(alice, bob);
+  const { page } = await browserFor(browser, testInfo, alice);
+  // A chat is in the list once something is written in it.
+  await openChat(page, chat.id, bob.name);
+  await send(page, bob.name, "See you on Saturday.");
+  await page.goto("/");
+
+  // Every move from here is inside the app. A page stays in the document,
+  // hidden, after it's left, and a reload would drop it along with whatever it
+  // still does to the bars.
+  await page.evaluate(() => Object.assign(window, { notReloaded: true }));
+  await follow(page, "Messages");
+  await click(row(page, bob.name));
+  await expect(box(page, bob.name)).toBeVisible();
+  await expect
+    .poll(() => barsInReach(page), "bars in reach under a chat")
+    .toEqual([]);
+
+  // Straight from the chat back to Home, without passing the list.
+  await page.evaluate(() => history.go(-2));
+  await expect(page).toHaveURL((url) => url.pathname === "/");
+  await expect(anyBox(page)).toBeHidden();
+  await expect
+    .poll(() => barsInReach(page), "bars in reach on Home")
+    .toEqual(["data-app-bar", "data-bottom-bar"]);
+  expect(
+    await page.evaluate(() => "notReloaded" in window),
+    "the page wasn't loaded again",
+  ).toBe(true);
+  await shot(page, testInfo, "messages-bars-back");
+});
+
+/** The chats this member is in, as HQ has them. */
+const chatsOf = (memberId: string) =>
+  getDb().select().from(chatMembers).where(eq(chatMembers.memberId, memberId));
+
+const onlyTheTwoOfYou =
+  "Only the two of you can read this. Messages are deleted after 12 months.";
+
+test("Confirm an address naming who to write to only opens New message searched for them, and starts nothing until they're chosen", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const { page } = await browserFor(browser, testInfo, alice);
+  await page.goto(`/messages?with=${bob.id}`);
+
+  const dialog = page.getByRole("dialog", { name: "New message" });
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog
+      .getByRole("searchbox", { name: "Search members" })
+      .or(dialog.getByRole("textbox", { name: "Search members" }))
+      .or(dialog.getByRole("combobox", { name: "Search members" })),
+  ).toHaveValue(bob.name);
+  const them = dialog.getByRole("button", { name: startsWith(bob.name) });
+  await expect(them).toBeVisible();
+  // Counted though the dialog hides what's behind it.
+  await expect(
+    page.getByRole("textbox", { name: /^Message /, includeHidden: true }),
+  ).toHaveCount(0);
+  await expect(page).toHaveURL(
+    (url) => url.pathname === "/messages" && !url.searchParams.has("with"),
+  );
+  expect(await chatsOf(bob.id), "no chat is made yet").toEqual([]);
+  await shot(page, testInfo, "messages-with-someone");
+
+  await click(them);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(box(page, bob.name)).toBeVisible();
+  await expect(page.getByRole("log")).toHaveText(onlyTheTwoOfYou);
+  expect(await chatsOf(bob.id)).toHaveLength(1);
+});
+
+test("Confirm Message on a profile does the same thing each time it's pressed", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const { page } = await browserFor(browser, testInfo, alice);
+  const profile = `/members/${bob.id}`;
+  await page.goto(profile);
+  const main = page.getByRole("main");
+  const message = main
+    .getByRole("button", { name: "Message", exact: true })
+    .or(main.getByRole("link", { name: "Message", exact: true }));
+  const aChat = /^\/messages\/[0-9a-f-]{36}$/;
+
+  // Messages stays in the document, hidden, after it's left, with whatever it
+  // remembered. A reload would drop it.
+  await page.evaluate(() => Object.assign(window, { notReloaded: true }));
+  await click(message);
+  await expect(box(page, bob.name)).toBeVisible();
+  await expect(page).toHaveURL((url) => aChat.test(url.pathname));
+  const chat = new URL(page.url()).pathname;
+
+  // Back, as often as it takes to be on the profile again.
+  for (let i = 0; i < 3 && new URL(page.url()).pathname !== profile; i++) {
+    await page.goBack();
+  }
+  await expect(page).toHaveURL((url) => url.pathname === profile);
+  await expect(box(page, bob.name)).toBeHidden();
+
+  await click(message);
+  await expect(page).toHaveURL((url) => url.pathname === chat);
+  await expect(box(page, bob.name)).toBeVisible();
+  expect(
+    await page.evaluate(() => "notReloaded" in window),
+    "the page wasn't loaded again",
+  ).toBe(true);
+  await shot(page, testInfo, "messages-profile-button-again");
 });
