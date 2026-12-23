@@ -2,7 +2,7 @@
 // screen, so these are Vitest integration tests (PGlite); the end-to-end
 // sign-in helper is the Playwright spec accounts-and-sessions.spec.ts. Project modules are loaded with load() so a
 // missing module fails only the test that needs it.
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -235,5 +235,279 @@ describe("Invite-only", () => {
     // And signing in as that address does not work.
     const signedIn = await signIn(auth, "walkin@example.test", PASSWORD);
     expect(signedIn.status).toBeGreaterThanOrEqual(400);
+  });
+});
+
+// ---- the emails about passwords --------------------------------------------
+
+describe("Emails about passwords", () => {
+  const KIND = "password-changed-email";
+  const NEXT = "another-long-made-up-password";
+  // Thursday 4:12 PM in the chapter's zone.
+  const AT = new Date("2027-03-18T23:12:00Z");
+
+  let switches: string | undefined;
+  beforeEach(() => {
+    switches = process.env.APP_SWITCHES;
+    process.env.APP_SWITCHES = "on";
+  });
+  afterEach(async () => {
+    if (switches === undefined) delete process.env.APP_SWITCHES;
+    else process.env.APP_SWITCHES = switches;
+    (await load("@root/server/clock.ts")).unpinClock();
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+  });
+
+  async function world() {
+    (await load("@root/server/clock.ts")).pinClock(AT);
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const w = await setup();
+    const db = w.db;
+    const s = await load("@root/server/db/schema.ts");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const insert = async (table: unknown, values: any) =>
+      (await db.insert(table).values(values).returning())[0];
+    await db.insert(s.chapterSettings).values([
+      { name: "name", value: "APO" },
+      { name: "timeZone", value: "America/Los_Angeles" },
+    ]);
+    await insert(s.terms, {
+      name: "Spring 2027",
+      startsOn: "2027-01-19",
+      endsOn: "2027-05-14",
+      isCurrent: true,
+    });
+    const type = await insert(s.accountTypes, { name: "Active" });
+    const officer = await insert(s.members, {
+      firstName: "Alex",
+      lastName: "Kim",
+      email: "alex.kim@example.test",
+    });
+    await insert(s.admins, { memberId: officer.id });
+    const as = { memberId: officer.id as string };
+
+    const rows = async (kind: string) =>
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ((await db.select().from(s.outbox)) as any[]).filter(
+        (r) => r.kind === kind,
+      );
+
+    /** Sends what's queued, and answers the emails about passwords. */
+    const sent = async () => {
+      const { processOutbox } = await load("@root/server/jobs/outbox.ts");
+      const { handlers } = await load("@root/server/jobs/handlers.ts");
+      const { sendPasswordChangedEmail } = await load(
+        "@root/server/email/password-changed.ts",
+      );
+      expect(Object.keys(handlers)).toContain(KIND);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const emails: any[] = [];
+      await processOutbox(db, {
+        ...Object.fromEntries(
+          Object.keys(handlers).map((kind) => [kind, async () => {}]),
+        ),
+        [KIND]: sendPasswordChangedEmail(
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          async (mail: any) => void emails.push(...mail.emails),
+        ),
+      });
+      return emails;
+    };
+
+    /** Signs in and answers the cookies, or null when refused. */
+    const cookies = async (email: string, password: string) => {
+      const res = await signIn(w.auth, email, password);
+      return res.status === 200
+        ? res.headers
+            .getSetCookie()
+            .map((c) => c.split(";")[0])
+            .join("; ")
+        : null;
+    };
+    const changePassword = (cookie: string) =>
+      w.auth.handler(
+        new Request(`${ORIGIN}/api/auth/change-password`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: ORIGIN,
+            "x-forwarded-for": freshIp(),
+            cookie,
+          },
+          body: JSON.stringify({
+            currentPassword: PASSWORD,
+            newPassword: NEXT,
+            revokeOtherSessions: true,
+          }),
+        }),
+      ) as Promise<Response>;
+
+    return {
+      ...w,
+      s,
+      insert,
+      type,
+      as,
+      rows,
+      sent,
+      cookies,
+      changePassword,
+    };
+  }
+
+  /** Invites Jordan, and accepts the newest link through the app's own action. */
+  async function joined(
+    w: Awaited<ReturnType<typeof world>>,
+    { resent }: { resent: boolean },
+  ) {
+    const invitations = await load("@root/server/actions/invitations.ts");
+    const { acceptInvitation } = await load(
+      "@root/server/actions/onboarding.ts",
+    );
+    const email = "jordan.lee@example.test";
+    const invited = await invitations.inviteMember(w.db, w.as, {
+      firstName: "Jordan",
+      lastName: "Lee",
+      email,
+      accountTypeId: w.type.id,
+    });
+    expect(invited.ok, JSON.stringify(invited)).toBe(true);
+    const links = async () =>
+      (await w.rows("invite-email")).map(
+        (r) => r.payload as { invitationId: string; token: string },
+      );
+    const [first] = await links();
+    let { token } = first!;
+    if (resent) {
+      const again = await invitations.resendInvitation(w.db, w.as, {
+        invitationId: first!.invitationId,
+      });
+      expect(again.ok, JSON.stringify(again)).toBe(true);
+      token = (await links()).find((l) => l.token !== first!.token)!.token;
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const member = ((await w.db.select().from(w.s.members)) as any[]).find(
+      (m) => m.email === email,
+    );
+    const accepted = await acceptInvitation(
+      w.db,
+      { memberId: member.id },
+      { token, password: PASSWORD },
+    );
+    expect(accepted.ok, JSON.stringify(accepted)).toBe(true);
+    return { id: member.id as string, email };
+  }
+
+  it.each([
+    ["the invitation", false],
+    ["an invitation whose link was sent again", true],
+  ])(
+    "Confirm accepting %s queues no email about a password, and changing it later sends just Password changed",
+    async (_, resent) => {
+      const w = await world();
+      const m = await joined(w, { resent });
+      expect(await w.rows(KIND)).toEqual([]);
+
+      const cookie = await w.cookies(m.email, PASSWORD);
+      expect((await w.changePassword(cookie!)).status).toBe(200);
+
+      expect(await w.rows(KIND)).toHaveLength(1);
+      const emails = await w.sent();
+      expect(emails).toHaveLength(1);
+      expect(emails[0]).toMatchObject({
+        to: { address: m.email },
+        subject: "Your APO App password was changed",
+      });
+      expect(emails[0].text).toContain("Hi Jordan,");
+      expect(emails[0].text).toContain(
+        "Your password was changed on Thu, Mar 18 at 4:12 PM. If that wasn't you, reset it now:",
+      );
+      expect(emails[0].text).not.toContain("A password was set");
+    },
+  );
+
+  it("Confirm removing a member and bringing them back keeps their password and sends no email about it", async () => {
+    const w = await world();
+    const members = await load("@root/server/actions/members.ts");
+    const email = "jordan.lee@example.test";
+    const { id: accountId } = await w.create(email);
+    const m = await w.insert(w.s.members, {
+      firstName: "Jordan",
+      lastName: "Lee",
+      email,
+      accountId,
+    });
+
+    const removed = await members.removeMember(w.db, w.as, { memberId: m.id });
+    expect(removed.ok, JSON.stringify(removed)).toBe(true);
+    expect(await w.rows(KIND)).toEqual([]);
+    const back = await members.restoreMember(w.db, w.as, { memberId: m.id });
+    expect(back.ok, JSON.stringify(back)).toBe(true);
+
+    expect(await w.rows(KIND)).toEqual([]);
+    expect(await w.cookies(email, PASSWORD)).not.toBeNull();
+  });
+
+  it("Confirm a member whose Google sign-in a new email disconnected, with no password, is told at the new address when they set one", async () => {
+    const w = await world();
+    const members = await load("@root/server/actions/members.ts");
+    const { confirmEmailChange } = await load(
+      "@root/server/actions/email-change.ts",
+    );
+    const old = "jordan.lee@example.test";
+    const next = "jordan.new@example.test";
+    const { id: accountId } = await w.create(old);
+    const m = await w.insert(w.s.members, {
+      firstName: "Jordan",
+      lastName: "Lee",
+      email: old,
+      accountId,
+    });
+    // They have only ever signed in with Google.
+    await w.client.query(
+      `delete from account where user_id = '${accountId}' and provider_id = 'credential'`,
+    );
+    await w.insert(w.s.signInMethods, {
+      id: `google-${accountId}`,
+      accountId: "google-subject",
+      providerId: "google",
+      userId: accountId,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const asked = await members.changeMemberEmail(w.db, w.as, {
+      memberId: m.id,
+      email: next,
+    });
+    expect(asked.ok, JSON.stringify(asked)).toBe(true);
+    const [link] = await w.rows("email-change-confirm");
+    const token = String(link.payload.url).split("/confirm-email/")[1];
+
+    const confirmed = await confirmEmailChange(w.db, token);
+    expect(confirmed).toMatchObject({
+      ok: true,
+      data: { googleDisconnected: true },
+    });
+    expect(await w.rows(KIND)).toEqual([]);
+    const set = await post(
+      w.auth,
+      "reset-password",
+      { token: confirmed.data.setPasswordToken, newPassword: NEXT },
+      freshIp(),
+    );
+    expect(set.status).toBe(200);
+
+    expect(await w.rows(KIND)).toHaveLength(1);
+    const emails = await w.sent();
+    expect(emails).toHaveLength(1);
+    expect(emails[0]).toMatchObject({
+      to: { address: next },
+      subject: "A password was set for your APO App account",
+    });
+    expect(emails[0].text).toContain("Hi Jordan,");
+    expect(emails[0].text).toContain(
+      "A password was set for your APO App account on Thu, Mar 18 at 4:12 PM. You can sign in with it and your email. If that wasn't you, reset it now:",
+    );
+    expect(await w.cookies(next, NEXT)).not.toBeNull();
   });
 });
