@@ -555,15 +555,30 @@ async function organiserScreen(browser: Browser, base: string, scene: Scene) {
 
 /** How hard the database and HQ's own limits were pushed, seen every second. */
 function watch(db: Scene["db"], sql: (typeof import("drizzle-orm"))["sql"]) {
-  const most = { connections: 0, flood: 0, passwords: 0 };
+  const most = {
+    connections: 0,
+    /** Queries running at one moment, and of those, waiting for another. */
+    running: 0,
+    waiting: 0,
+    /** The longest any had been running when looked at. */
+    longestMs: 0,
+    flood: 0,
+    passwords: 0,
+  };
   const look = async () => {
     try {
-      const { rows } = await db.execute<typeof most>(sql`select
-        (select count(*)::int from pg_stat_activity
-          where datname = current_database() and application_name = 'hq') as connections,
+      const { rows } = await db.execute<typeof most>(sql`with hq as (
+          select * from pg_stat_activity
+          where datname = current_database() and application_name = 'hq')
+        select
+        (select count(*)::int from hq) as connections,
+        (select count(*)::int from hq where state = 'active') as running,
+        (select count(*)::int from hq where state = 'active' and wait_event_type = 'Lock') as waiting,
+        (select coalesce(max(extract(epoch from clock_timestamp() - query_start) * 1000), 0)::int
+          from hq where state = 'active') as "longestMs",
         coalesce((select max(count) from rate_limit where key like 'flood|%'), 0)::int as flood,
         coalesce((select max(count) from rate_limit where key like 'password-network|%'), 0)::int as passwords`);
-      for (const key of ["connections", "flood", "passwords"] as const)
+      for (const key of Object.keys(most) as (keyof typeof most)[])
         most[key] = Math.max(most[key], rows[0]![key]);
     } catch {
       // The next look is a second away.
@@ -571,6 +586,31 @@ function watch(db: Scene["db"], sql: (typeof import("drizzle-orm"))["sql"]) {
   };
   const looking = setInterval(() => void look(), 1_000);
   return { most, stop: () => clearInterval(looking) };
+}
+
+/**
+ * What the app's server used in all: processor time in seconds, and the most
+ * memory in megabytes. Null where this computer can't say.
+ */
+function serverUse(pid: number): { seconds: number; megabytes: number } | null {
+  const [command, args] =
+    process.platform === "win32"
+      ? [
+          "powershell",
+          [
+            "-NoProfile",
+            "-Command",
+            `$p = Get-Process -Id ${pid}; "$($p.TotalProcessorTime.TotalSeconds) $($p.PeakWorkingSet64 / 1MB)"`,
+          ],
+        ]
+      : ["ps", ["-o", "cputimes=,rss=", "-p", `${pid}`]];
+  const { stdout } = spawnSync(command, args, { encoding: "utf8" });
+  const [seconds, memory] = (stdout ?? "").trim().split(/\s+/).map(Number);
+  if (!Number.isFinite(seconds) || !Number.isFinite(memory)) return null;
+  return {
+    seconds: seconds!,
+    megabytes: process.platform === "win32" ? memory! : memory! / 1024,
+  };
 }
 
 /** Closes the event as its organiser, and says whose credit is right. */
@@ -622,11 +662,14 @@ async function rehearse(
   browser: Browser,
   scene: Scene,
   messages: () => number,
+  server: number,
 ): Promise<Rehearsal> {
   const { db, s, people, eventId } = scene;
   const { and, count, eq, sql } = await import("drizzle-orm");
   const { ONE_NETWORK } = await import("../server/sign-in-limits.ts");
   const random = numbers(826);
+  // Making the event can hand over work of its own.
+  const messagesBefore = messages();
   const calls: Kept[] = [];
 
   console.log("Opening the organiser's screen and the first phone...");
@@ -641,6 +684,8 @@ async function rehearse(
   await context.close();
   stopIfAsked();
   const watching = watch(db, sql);
+  const usedBefore = serverUse(server);
+  const startedAt = Date.now();
 
   // The first phone has been through it all; the others come together.
   const others = people.slice(1).map((person, i) => {
@@ -722,11 +767,13 @@ async function rehearse(
         return answer.data?.outcome ?? "no answer";
       };
       // Gone before HQ can answer: it may or may not have saved.
-      if (weak) await send({ meant: true, giveUpAfter: 20 });
+      if (weak) await send({ meant: true, giveUpAfter: 5 });
       answers.push(...(await Promise.all(twice ? [send(), send()] : [send()])));
     }),
   );
   const checkInSeconds = (Date.now() - from) / 1000;
+  const used = serverUse(server);
+  const busySeconds = (Date.now() - startedAt) / 1000;
   screen.close();
   watching.stop();
   stopIfAsked();
@@ -753,6 +800,10 @@ async function rehearse(
   console.log("The organiser closes the event...");
   const rightCredit = await closeAndCredit(scene, [...listed.keys()]);
 
+  const queued = await db
+    .select({ kind: s.outbox.kind, rows: count() })
+    .from(s.outbox)
+    .groupBy(s.outbox.kind);
   const [emails] = await db
     .select({ rows: count() })
     .from(s.outbox)
@@ -782,6 +833,7 @@ async function rehearse(
       late: others.filter((o) => o.late).length,
       twice: others.filter((o) => o.twice).length,
       weak: others.filter((o) => o.weak).length,
+      lost: calls.filter((c) => c.meant && c.status === 0).length,
     },
     calls,
     limits: [
@@ -808,7 +860,7 @@ async function rehearse(
       },
       {
         what: "QStash messages",
-        used: messages(),
+        used: messages() - messagesBefore,
         limit: 1_000,
         per: "a day",
         past: "work for later waits, or HQ does it itself",
@@ -853,7 +905,14 @@ async function rehearse(
       ...(strange.length
         ? [`Answers nobody should get: ${[...new Set(strange)].join(", ")}.`]
         : []),
-      `HQ used at most ${watching.most.connections} database connections at once, and the organiser's screen showed ${screen.shown.length} codes.`,
+      `The database: at most ${watching.most.connections} connections from HQ at once, ${watching.most.running} queries running and ${watching.most.waiting} waiting for another. The longest seen had been running ${watching.most.longestMs} ms.`,
+      ...(used && usedBefore
+        ? [
+            `The server: ${(used.seconds - usedBefore.seconds).toFixed(0)} seconds of processor time in ${busySeconds.toFixed(0)}, and at most ${used.megabytes.toFixed(0)} MB of memory.`,
+          ]
+        : []),
+      `The organiser's screen showed ${screen.shown.length} codes.`,
+      `Work queued for later, closing included: ${queued.length ? queued.map((q) => `${q.rows} ${q.kind}`).join(", ") : "none"}.`,
       "Times are this computer's, for every phone but the first. The live site is further from its database, and can start more servers.",
       "Not counted: calls QStash makes back to HQ, retries, PostHog (off here), and the hours the live database would stay awake.",
     ],
@@ -878,11 +937,16 @@ try {
   const { seen } = qstash;
   const port = await freePort();
   const base = `http://localhost:${port}`;
+  // For the app and for this script, which closes the event itself.
   const own = {
     DATABASE_URL: address,
     DATABASE_URL_UNPOOLED: address,
     BETTER_AUTH_SECRET: "rehearsal-only-secret-not-used-anywhere-else",
     BETTER_AUTH_URL: base,
+    QSTASH_URL: qstash.url,
+    QSTASH_TOKEN: "made-up",
+    QSTASH_CURRENT_SIGNING_KEY: "made-up",
+    QSTASH_NEXT_SIGNING_KEY: "made-up",
   };
   const env: NodeJS.ProcessEnv = {
     ...PLAIN,
@@ -893,10 +957,6 @@ try {
     DATABASE_URL: `${address}?application_name=hq`,
     CHAPTER_NAME: "APO",
     CHAPTER_CONTACT_EMAIL: "contact@example.org",
-    QSTASH_URL: qstash.url,
-    QSTASH_TOKEN: "made-up",
-    QSTASH_CURRENT_SIGNING_KEY: "made-up",
-    QSTASH_NEXT_SIGNING_KEY: "made-up",
   };
   pnpm(["db:migrate"], env);
   pnpm(["db:seed"], env);
@@ -924,7 +984,13 @@ try {
     await sleep(500);
   }
   browser = await chromium.launch();
-  const result = await rehearse(base, browser, scene, () => seen.messages);
+  const result = await rehearse(
+    base,
+    browser,
+    scene,
+    () => seen.messages,
+    app.pid!,
+  );
   const text = report(result);
   console.log(`\n${text}\n\nWhat the app said: ${log}`);
   if (options.out) writeFileSync(options.out, `${text}\n`);

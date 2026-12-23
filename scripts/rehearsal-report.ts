@@ -37,7 +37,14 @@ export type Rehearsal = {
   /** Members on the list more than once, or with the wrong credit. */
   twice: number;
   rightCredit: number;
-  acted: { mistyped: number; late: number; twice: number; weak: number };
+  acted: {
+    mistyped: number;
+    late: number;
+    twice: number;
+    weak: number;
+    /** Of the weak ones, how many really never saw HQ's first answer. */
+    lost: number;
+  };
   calls: Call[];
   limits: Limit[];
   notes: string[];
@@ -127,7 +134,7 @@ const table = (head: string[], rows: string[][]) =>
 
 /** The whole report, in Markdown. */
 export function report(r: Rehearsal): string {
-  const { mistyped, late, twice, weak } = r.acted;
+  const { mistyped, late, twice, weak, lost } = r.acted;
   const timings = (kind: Call["kind"]) =>
     table(
       ["What", "Times", "Half within", "95% within", "Slowest"],
@@ -147,7 +154,7 @@ export function report(r: Rehearsal): string {
     `**${wentWell(r) ? "Everyone got in." : "Something went wrong."}**`,
     [
       `- Signed in: ${r.signedIn} of ${r.people}, in ${Math.round(r.signInSeconds)} seconds. ${mistyped} mistyped their password first.`,
-      `- Checked in: ${r.checkedIn} of ${r.people}, in ${Math.round(r.checkInSeconds)} seconds. ${late} scanned a code that had run out, ${twice} sent it twice, and ${weak} had a weak connection and lost the answer once.`,
+      `- Checked in: ${r.checkedIn} of ${r.people}, in ${Math.round(r.checkInSeconds)} seconds. ${late} scanned a code that had run out, ${twice} sent it twice, and ${weak} had a weak connection: ${lost} of them lost HQ's first answer and tried again.`,
       `- On the list more than once: ${r.twice}.`,
       `- Right credit once the event was closed: ${r.rightCredit} of ${r.people}.`,
     ].join("\n"),

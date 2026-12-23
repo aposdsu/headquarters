@@ -29,7 +29,7 @@ const good: Rehearsal = {
   checkInSeconds: 120,
   twice: 0,
   rightCredit: 3,
-  acted: { mistyped: 1, late: 1, twice: 1, weak: 1 },
+  acted: { mistyped: 1, late: 1, twice: 1, weak: 1, lost: 1 },
   calls: [call()],
   limits: [
     { what: "Messages", used: 40, limit: 1_000, per: "a day", past: "wait" },
