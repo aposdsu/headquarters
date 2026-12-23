@@ -35,6 +35,7 @@ export function Field({
   info,
   aside,
   hint,
+  noteId,
   error,
   below,
   children,
@@ -48,6 +49,11 @@ export function Field({
   /** Right-aligned on the label's line, such as "Forgot password?". */
   aside?: ReactNode;
   hint?: string;
+  /**
+   * The id of a line `children` shows beside the control, such as who sees the
+   * answer, so a screen reader reads it with the field.
+   */
+  noteId?: string;
   error?: ReactNode;
   /**
    * A line under the control, such as the chosen option's description or
@@ -58,6 +64,7 @@ export function Field({
 }) {
   const describedBy = [
     hint && `${id}-hint`,
+    noteId,
     error ? `${id}-error` : below ? `${id}-below` : null,
   ]
     .filter(Boolean)

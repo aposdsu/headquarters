@@ -275,5 +275,6 @@ it("offers push only once both keys are set", async () => {
   expect(await loadPushSetup(t.db, access)).toEqual({
     publicKey: "public",
     endpoints: [],
+    stopped: [],
   });
 });
