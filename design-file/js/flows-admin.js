@@ -55,14 +55,19 @@
       intro: 'One term is current. Requirements use it, and so does everything else between terms. Officers have their permissions from a term’s first day to its last, unless a hand-over moves them sooner.',
       lanes: [
         { label: 'The usual way', steps: [
-          st('ch-terms', { noSummer: true }, 'Terms', 'Newest first. The current term has the Current label.', 'Taps <b>New term</b>', 'New term', D),
-          st('ch-term', { mode: 'new' }, 'New term', 'Name, first day and last day.', 'Fills in Summer 2027, taps <b>Create term</b>', 'Create term', d('tn')),
-          st('ch-terms', { toast: U.toast('Created Summer 2027.') }, 'Created', 'Summer 2027 is at the top, newest first.', 'Taps the new term', 'Summer 2027', D),
-          st('ch-term', {}, 'Summer 2027', 'Not current yet.', 'Ticks <b>This is the current term</b>', 'This is the current term', D),
-          st('ch-term', { overlay: 'current' }, 'Make Summer 2027 the current term?', 'Spring 2027 stops being current.', 'Taps <b>Make current</b>', 'Make current', D)] },
+          st('ch-terms', { noNext: true }, 'Terms', 'Newest first. The current term has the Current label.', 'Taps <b>New term</b>', 'New term', D),
+          st('ch-term', { mode: 'new' }, 'New term', 'Name, first day and last day.', 'Fills in Fall 2027, taps <b>Create term</b>', 'Create term', d('tn')),
+          st('ch-start', { toast: U.toast('Created Fall 2027.') }, 'What carries over to Fall 2027', 'It opens by itself. Everyone who’s staying is ticked.', 'Unticks anyone leaving, taps <b>Save choices</b>', 'Save choices', D),
+          st('ch-terms', { reviewed: true, toast: U.toast('Saved. Fall 2027 starts with these on Aug 24.') }, 'Saved', 'Fall 2027 starts by itself on its first day.', 'Taps the new term', 'Fall 2027', D),
+          st('ch-term', { reviewed: true }, 'Fall 2027', 'Not current yet. To move requirements early, someone can make it current.', 'Ticks <b>This is the current term</b>', 'This is the current term', D),
+          st('ch-term', { reviewed: true, overlay: 'current' }, 'Make Fall 2027 the current term?', 'Spring 2027 stops being current.', 'Taps <b>Make current</b>', 'Make current', D),
+          st('ch-start', { moved: true }, 'Requirements have moved', 'What carries over shows them as done. The rest waits for the first day.', null, null, D)] },
         { label: 'Last day before the first', from: 'tn', act: 'Taps <b>Create term</b>', steps: [st('ch-term', { mode: 'new', err: 'dates' }, 'Dates refused', '“Enter a last day after the first day.”', null, null, D)] },
         { label: 'The dates overlap another term', from: 'tn', act: 'Taps <b>Create term</b>', steps: [st('ch-term', { mode: 'new', err: 'overlap' }, 'Overlaps Spring 2027', 'Names the other term and its dates.', null, null, D)] },
         { label: 'The name is taken', from: 'tn', act: 'Taps <b>Create term</b>', steps: [st('ch-term', { mode: 'new', err: 'name' }, 'Name taken', '“There’s already a term called Spring 2027.”', null, null, D)] },
+        { label: 'Nobody reviews it', steps: [
+          st('ch-terms', { near: true }, '14 days before', 'Terms says so, and people with “Change chapter settings” get a notification and an email. Again 3 days before.', 'Nobody opens it. The first day comes', null, D),
+          st('ch-start', { done: 'unreviewed' }, 'Started without a review', 'Last term’s officers carry on, and the same people are told to check who holds what.', null, null, D)] },
         { label: 'No terms yet', steps: [st('ch-terms', { empty: true }, 'No terms yet', 'Add the term you’re in now, then make it current.', 'Taps <b>New term</b>', 'New term', D), st('ch-term', { mode: 'new' }, 'New term', null, null, null, D)] },
         { label: 'No term is current', steps: [st('ch-terms', { nocurrent: true }, 'No current term', 'A flash asks for the term you’re in to be made current.', 'Taps the term it is now', 'Spring 2027', D), st('ch-term', { notcur: true, first: true }, 'Spring 2027', 'They tick “This is the current term”. No other term is current, so it saves without asking.', 'Taps <b>Save changes</b>', 'Save changes', D)] }
       ] },
@@ -76,10 +81,10 @@
         { label: 'Dates that leave today out', steps: [st('ch-term', { cur: true, overlay: 'outside' }, 'Spring 2027 won’t include today', 'Officers lose their permissions as soon as it’s saved.', null, 'Change dates', D)] },
         { label: 'Someone who can change only the dates', steps: [st('ch-term', { cur: true, datesOnly: true, only: ['Terms'] }, 'Dates only', 'An officer with only “Change term dates”: under Chapter, Settings shows them just Terms, and the name and the current checkbox are disabled.', null, null, { size: 'desktop', role: 'officer-only' })] },
         { label: 'Deleting a term nobody used', steps: [
-          st('ch-term', {}, 'Summer 2027', null, 'Taps <b>Delete term…</b>', 'Delete term…', d('del')),
-          st('ch-term', { overlay: 'delete' }, 'Delete Summer 2027?', '“It has no records yet.”', 'Taps <b>Delete term</b>', 'Delete term', DL),
-          st('ch-terms', { noSummer: true, toast: U.toast('Deleted.') }, 'Deleted', 'Summer 2027 is off the list.', null, null, D)] },
-        { label: 'Records belong to it', from: 'del', act: 'Taps <b>Delete term…</b>', steps: [st('ch-term', { overlay: 'refuse' }, 'Summer 2027 can’t be deleted', 'Lists its records with counts. Only a Close button.', null, null, D)] }
+          st('ch-term', {}, 'Fall 2027', null, 'Taps <b>Delete term…</b>', 'Delete term…', d('del')),
+          st('ch-term', { overlay: 'delete' }, 'Delete Fall 2027?', '“It has no records yet.”', 'Taps <b>Delete term</b>', 'Delete term', DL),
+          st('ch-terms', { noNext: true, toast: U.toast('Deleted.') }, 'Deleted', 'Fall 2027 is off the list.', null, null, D)] },
+        { label: 'Records belong to it', from: 'del', act: 'Taps <b>Delete term…</b>', steps: [st('ch-term', { overlay: 'refuse' }, 'Fall 2027 can’t be deleted', 'Lists its records with counts. Only a Close button.', null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-types', title: 'Account types and what they build on', who: ['Admin'], ref: 'Chapter settings › Account types',
       intro: 'A type that builds on another also gets every role given to that type. The order of the list is the order of the tabs in Members.',
