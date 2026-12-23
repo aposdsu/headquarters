@@ -191,6 +191,7 @@ export function MemberSearch({
   const [active, setActive] = useState(0);
   const listId = useId();
   const list = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const needle = search.trim().toLocaleLowerCase();
   const found = needle
     ? members.filter(
@@ -212,6 +213,14 @@ export function MemberSearch({
     : found;
   const shown = matches.slice(0, MAX_SHOWN);
   const optionId = (i: number) => `${listId}-${i}`;
+
+  // In a dialog the results can open below what's in sight. The field comes
+  // last, so it stays in sight when there isn't room for both.
+  useEffect(() => {
+    if (!floating || !open) return;
+    list.current?.scrollIntoView({ block: "nearest" });
+    field.current?.scrollIntoView({ block: "nearest" });
+  }, [floating, open, search]);
 
   // Closing clears the search, so the next search starts afresh.
   const [wasOpen, setWasOpen] = useState(open);
@@ -374,6 +383,7 @@ export function MemberSearch({
           className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
         />
         <input
+          ref={field}
           type="text"
           role="combobox"
           aria-label={label}
