@@ -539,7 +539,7 @@ export async function whatWillCarry(
     if (!from) continue;
     const choices = await loadChoices(db, term.id);
     const holders = await decideHolders(db, term, from, choices);
-    const given = await decideGrants(db, from, choices);
+    const given = await decideGrants(db, term, from, choices);
     carrying.push({
       to: term.id,
       from: from.id,
@@ -548,7 +548,9 @@ export async function whatWillCarry(
           h.carry ? `${h.positionId} ${h.memberId}` : [],
         ),
       ),
-      grantIds: new Set(given.flatMap((g) => (g.carry ? g.grant.id : []))),
+      grantIds: new Set(
+        given.flatMap((g) => (g.carry && !g.already ? g.grant.id : [])),
+      ),
     });
   }
   return carrying;
