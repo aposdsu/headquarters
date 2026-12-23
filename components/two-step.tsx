@@ -52,7 +52,7 @@ export function CodeField({
   value: string;
   onChange: (value: string) => void;
   error?: string;
-  input: React.RefObject<HTMLInputElement | null>;
+  input: CodeInput;
 }) {
   return (
     <Field id="code" label={label} error={error}>
@@ -234,19 +234,18 @@ export const setupLine = (emailed: Emailed, to: string) =>
     ? `Enter the 6-digit code we emailed to ${to}.`
     : notSentLine(emailed, to);
 
+type CodeInput = React.RefObject<HTMLInputElement | null>;
+
 /**
- * The code step of a sign-in: the authenticator app's code, a backup code or
- * an emailed one. Emailed codes go out when that way is chosen.
+ * Moves focus to the code field when the button that had it has gone, or is
+ * `leaving`. Someone who has moved on to something else stays there.
  */
-export function CodeStep({
-  step: { mode, emailed },
-  methods,
-  onMode,
-  onDone,
-  onFlash,
-  onExpired,
-  onEmailed,
-}: {
+function focusCode(input: CodeInput, leaving?: Element) {
+  const at = document.activeElement;
+  if (!at || at === document.body || at === leaving) input.current?.focus();
+}
+
+type CodeStepProps = {
   step: CodeState;
   methods: CodeMethods;
   onMode: (mode: CodeMode) => void;
@@ -255,18 +254,47 @@ export function CodeStep({
   onExpired: (message: string) => void;
   /** News of an emailed code, where they're allowed. */
   onEmailed?: (news: Emailed) => void;
-}) {
+};
+
+/**
+ * The code step of a sign-in: the authenticator app's code, a backup code or
+ * an emailed one. Each way in starts afresh, with focus on its code field once
+ * another was open.
+ */
+export function CodeStep(props: CodeStepProps) {
+  const { mode } = props.step;
+  const input = useRef<HTMLInputElement>(null);
+  const open = useRef(mode);
+  useEffect(() => {
+    if (open.current === mode) return;
+    open.current = mode;
+    focusCode(input);
+  }, [mode]);
+  return <WayIn key={mode} {...props} input={input} />;
+}
+
+/** One way in. Emailed codes go out when that way is chosen. */
+function WayIn({
+  step: { mode, emailed },
+  methods,
+  onMode,
+  onDone,
+  onFlash,
+  onExpired,
+  onEmailed,
+  input,
+}: CodeStepProps & { input: CodeInput }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [wait, startWait] = useWait();
   /** The first code was sent, or couldn't be: until then there's no other to ask for. */
   const [tried, setTried] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
   const backup = mode === "backup";
   const sending = useRef(false);
 
-  async function emailCode() {
+  /** `from` is the button pressed, which the wait takes the place of. */
+  async function emailCode(from?: Element) {
     if (sending.current) return;
     sending.current = true;
     onFlash(undefined);
@@ -277,7 +305,9 @@ export function CodeStep({
     if (problem === "expired") return onExpired(SIGN_IN_AGAIN);
     onFlash(problem?.flash);
     onEmailed?.(problem ? "failed" : "sent");
-    if (!problem) startWait();
+    if (problem) return;
+    startWait();
+    if (from) focusCode(input, from);
   }
 
   // Choosing emailed codes sends one.
@@ -355,7 +385,11 @@ export function CodeStep({
             // Placeholder copy, not yet worded by the designer.
             <p className="text-fg-muted">Send another code in {clock(wait)}</p>
           ) : (
-            <button type="button" onClick={emailCode} className={authLinkClass}>
+            <button
+              type="button"
+              onClick={(event) => emailCode(event.currentTarget)}
+              className={authLinkClass}
+            >
               {sendLink(emailed, "Send another code")}
             </button>
           ))}
@@ -363,12 +397,7 @@ export function CodeStep({
           <button
             key={link.to}
             type="button"
-            onClick={() => {
-              setError(undefined);
-              setCode("");
-              setTried(false);
-              onMode(link.to);
-            }}
+            onClick={() => onMode(link.to)}
             className={authLinkClass}
           >
             {link.label}
@@ -482,7 +511,7 @@ export function useSetupCode(
       input={input}
     />
   );
-  return { field, busy, verify };
+  return { field, input, busy, verify };
 }
 
 /** Setting up an authenticator app in the sign-in layout's panel. */
@@ -525,11 +554,13 @@ export function useEmailedCode(
   emailed: Emailed,
   onFlash: (message: string | undefined) => void,
   onEmailed: (news: Emailed) => void,
+  input: CodeInput,
 ) {
   const [wait, startWait] = useWait();
   const [tried, setTried] = useState(false);
   const sending = useRef(false);
-  async function send() {
+  /** `from` is the button pressed, which the wait takes the place of. */
+  async function send(from?: Element) {
     if (sending.current) return;
     sending.current = true;
     onFlash(undefined);
@@ -544,14 +575,20 @@ export function useEmailedCode(
         : problem?.flash,
     );
     onEmailed(problem ? "failed" : "sent");
-    if (!problem) startWait();
+    if (problem) return;
+    startWait();
+    if (from) focusCode(input, from);
   }
   // Until the first was sent, or couldn't be, there's no other to ask for.
   const link =
     !tried && emailed === "sending" ? null : wait > 0 ? (
       <span className="text-fg-muted">Send a new code in {clock(wait)}</span>
     ) : (
-      <button type="button" onClick={send} className={authLinkClass}>
+      <button
+        type="button"
+        onClick={(event) => send(event.currentTarget)}
+        className={authLinkClass}
+      >
         {sendLink(emailed, "Send a new code")}
       </button>
     );
@@ -573,12 +610,12 @@ export function EmailedSetup({
   onFlash: (message: string | undefined) => void;
   onEmailed: (news: Emailed) => void;
 }) {
-  const { field, busy, verify } = useSetupCode(
+  const { field, input, busy, verify } = useSetupCode(
     "/two-factor/verify-otp",
     onVerified,
     onFlash,
   );
-  const { send, link } = useEmailedCode(emailed, onFlash, onEmailed);
+  const { send, link } = useEmailedCode(emailed, onFlash, onEmailed, input);
   const sent = useRef(false);
   useEffect(() => {
     if (sent.current) return;
