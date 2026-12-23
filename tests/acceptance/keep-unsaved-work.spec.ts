@@ -237,7 +237,18 @@ test("Confirm on a phone, a save from the bottom of a long form for a deleted re
   await expect(notice).toBeInViewport();
 });
 
-test("Confirm on a phone, a refused save from the bottom of a long form that someone else changed brings the notice into view with focus", async ({
+/** A save from the bottom of a long form, refused at a field near its top. */
+async function refuseKindFromTheEnd(page: Page) {
+  await typeRefusedRequirement(page);
+  await fillToTheEnd(page);
+  await saveRefusedRequirement(page);
+
+  const kind = field(page, "How it's counted");
+  await expect(kind).toBeFocused();
+  await expect(kind).toBeInViewport();
+}
+
+test("Confirm on a phone, a refused save from the bottom of a long form that someone else changed puts focus on the refused field, not the notice", async ({
   context,
   page,
 }) => {
@@ -249,13 +260,51 @@ test("Confirm on a phone, a refused save from the bottom of a long form that som
     r.id,
     `Renamed ${tag()}`,
   ]);
-  await typeRefusedRequirement(page);
-  await fillToTheEnd(page);
-  await saveRefusedRequirement(page);
+  await refuseKindFromTheEnd(page);
 
-  const notice = flash(page, CHANGED);
-  await expect(notice).toBeFocused();
-  await expect(notice).toBeInViewport();
+  await expectChangedNotice(page);
+  await expect(flash(page, CHANGED)).not.toBeFocused();
+});
+
+test("Confirm on a phone, a refused save from the bottom of a long form nobody else changed puts focus on the refused field with no notice", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isPhone(page), "Only a phone's screen is this far from the top.");
+  const r = await requirementWithCredit();
+  await signIn(context, SEEDED.exec);
+  await page.goto(`${r.path}/edit`);
+  await refuseKindFromTheEnd(page);
+
+  await expect(changedFlash(page)).toHaveCount(0);
+});
+
+test("Confirm a question opened while someone else's change is showing has the focus, and Cancel gives it back to Save changes", async ({
+  context,
+  page,
+}) => {
+  const r = await requirementWithCredit();
+  await signIn(context, SEEDED.exec);
+  await page.goto(`${r.path}/edit`);
+  await sql("update requirements set name = $2 where id = $1", [
+    r.id,
+    `Renamed ${tag()}`,
+  ]);
+  await typeRefusedRequirement(page);
+  await saveRefusedRequirement(page);
+  await expectChangedNotice(page);
+
+  await chooseKind(page, "Hours and minutes");
+  await field(page, "Cap on outside credit (Optional)").fill("30m");
+  // By keyboard: not every browser focuses a button that's clicked.
+  await button(page, "Save changes").press("Enter");
+
+  const ask = page.getByRole("dialog", { name: "Save the new cap?" });
+  await expect(ask).toBeVisible();
+  await expectFocusInside(ask);
+  await click(ask.getByRole("button", { name: "Cancel" }));
+  await expect(ask).toHaveCount(0);
+  await expect(button(page, "Save changes")).toBeFocused();
 });
 
 test("Confirm with someone else's change showing, a field with its own error keeps the focus it takes", async ({

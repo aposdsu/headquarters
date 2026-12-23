@@ -1,8 +1,17 @@
 import type { Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
 import pg from "pg";
 import { addDays } from "../../lib/term-dates.ts";
 import { getDb } from "../../server/db/index.ts";
-import { groups, positionHolders, positions } from "../../server/db/schema.ts";
+import {
+  grants,
+  groups,
+  positionHolders,
+  positions,
+  rolePermissions,
+  roles,
+  terms,
+} from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
@@ -32,6 +41,7 @@ import {
 import { holdSetupState, setPositions } from "./setup-checklist-helpers";
 import { makeMember as makeOfficer } from "./signed-out-helpers";
 import { SEEDED, click, control, needsDatabase } from "./shell-helpers";
+import { whileChangingPermissions } from "./two-step-reset-helpers";
 
 // What someone typed or chose stays when their save is refused or asks first,
 // even when the reply brings back a newer page: on a profile field, a term,
@@ -250,6 +260,121 @@ test("Confirm a refused name for a term nobody else changed stays with no notice
   await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
   await page.goto(`${TERMS}/${term.id}`);
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(typed);
+});
+
+/**
+ * A long-over term in which someone can change permissions, so an officer who
+ * can't is refused as a whole when they move it to years far ahead.
+ */
+async function withTermThatGivesPermissions(
+  body: (term: { id: string; name: string }) => Promise<void>,
+) {
+  const db = getDb();
+  const t = tag();
+  const holder = await makeMember({ lastName: `Holds${t}` });
+  const year = 1100 + Math.floor(Math.random() * 700);
+  // Held so no test that counts who can change permissions sees the role.
+  await whileChangingPermissions([], async () => {
+    const name = `Old term ${t}`;
+    const [term] = await db
+      .insert(terms)
+      .values({
+        name,
+        startsOn: `${year}-01-10`,
+        endsOn: `${year}-05-20`,
+      })
+      .returning({ id: terms.id });
+    const [role] = await db
+      .insert(roles)
+      .values({ name: `Gives permissions ${t}` })
+      .returning({ id: roles.id });
+    try {
+      await db
+        .insert(rolePermissions)
+        .values({ roleId: role!.id, permission: "change-permissions" });
+      await db
+        .insert(grants)
+        .values({ roleId: role!.id, termId: term!.id, memberId: holder.id });
+      await body({ id: term!.id, name });
+    } finally {
+      await db.delete(grants).where(eq(grants.roleId, role!.id));
+      await db
+        .delete(rolePermissions)
+        .where(eq(rolePermissions.roleId, role!.id));
+      await db.delete(roles).where(eq(roles.id, role!.id));
+      await db.delete(terms).where(eq(terms.id, term!.id));
+    }
+  });
+}
+
+/** Someone else renames the open term, then these dates are refused. */
+async function expectRefusedDatesFocusChanged(page: Page, id: string) {
+  const first = page.getByLabel("First day").filter({ visible: true });
+  const last = lastDay(page).filter({ visible: true });
+  await expect(first).toBeVisible();
+  await sql("update terms set name = $2 where id = $1", [
+    id,
+    `Renamed term ${tag()}`,
+  ]);
+  const year = 3000 + Math.floor(Math.random() * 6000);
+  await first.fill(`${year}-08-10`);
+  await last.fill(`${year}-12-10`);
+  await pressRenewing(page, save(page));
+
+  await expect(
+    page.getByText(/can save these dates/).filter({ visible: true }),
+  ).toBeVisible();
+  await expect(flash(page, CHANGED)).toBeFocused();
+  await expect(first).toHaveValue(`${year}-08-10`);
+  await expect(last).toHaveValue(`${year}-12-10`);
+}
+
+test("Confirm a term's dates refused as a whole after someone else changed it put focus on the changed notice", async ({
+  context,
+  page,
+}) => {
+  const officer = await makeOfficer("change-term-dates");
+  await context.clearCookies();
+  await signIn(context, officer.email);
+  await withTermThatGivesPermissions(async (term) => {
+    await page.goto(`${TERMS}/${term.id}`);
+    await expectRefusedDatesFocusChanged(page, term.id);
+  });
+});
+
+test("Confirm after deleting a term from its question, a refused save of another someone else changed still puts focus on the notice", async ({
+  context,
+  page,
+}) => {
+  const officer = await makeOfficer(
+    "change-chapter-settings",
+    "change-term-dates",
+  );
+  await context.clearCookies();
+  await signIn(context, officer.email);
+  await withTermThatGivesPermissions(async (term) => {
+    await openTerm(page);
+    // Gone after a reload, which would also drop the page being left.
+    await page.evaluate(() => {
+      document.documentElement.dataset.sameDocument = "yes";
+    });
+    await click(button(page, "Delete term…"));
+    await click(
+      page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Delete term", exact: true }),
+    );
+    await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
+    await click(
+      page.getByRole("main").getByRole("link", { name: new RegExp(term.name) }),
+    );
+    await expect(page).toHaveURL(new RegExp(`${TERMS}/${term.id}$`));
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-same-document",
+      "yes",
+    );
+    await expectRefusedDatesFocusChanged(page, term.id);
+  });
 });
 
 // ---- Treasurer and President ---------------------------------------------------
