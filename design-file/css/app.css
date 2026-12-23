@@ -3537,3 +3537,60 @@
 .app-ui.sz-phone .at-tbl .sticky-col .who { align-items: flex-start; }
 .app-ui .mn-ltools.at-err { margin-bottom: 0; }
 .app-ui .at-rowerr { margin: 4px 0 16px; }
+
+/* ---------- Messages (DESIGN.md › Layout › Messages) ---------- */
+.app-ui .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The page fills the screen; only the list and the messages scroll. */
+.app-ui .main:has(.ms-page) { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.app-ui .main:has(.ms-page) > .content, .app-ui .main:has(.ms-page) > .content > .no-ph { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; }
+.app-ui .main:has(.ms-page) > .content > .bn-top > .banner { margin: 0; }
+/* The working screens (messages.html). A tablet's is as wide as the screen, its empty rail under HQ's own. */
+.app-ui .ms-live { display: block; width: 100%; height: 100%; border: 0; background: var(--canvas); }
+.app-ui.sz-tablet .ms-page { overflow: hidden; }
+.app-ui.sz-tablet .ms-page .ms-live { flex: none; width: calc(100% + 96px); min-width: 768px; margin-left: -96px; }
+.app-ui .ms-page { flex: 1; min-height: 0; display: flex; }
+/* The Messages tab's count */
+.app-ui .tb-ic { position: relative; display: inline-flex; }
+.app-ui .tb-ic .badge { position: absolute; left: 14px; top: -6px; }
+/* Messages sit at the bottom of the space, newest last, and the pane opens scrolled to the end. */
+.app-ui .ms-day { align-self: center; padding: 16px 0 4px; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; color: var(--fg-muted); }
+.app-ui .ms-day:first-child { padding-top: 0; }
+/* A message's options: tap or click the message. The same button for keyboards and screen readers shows when it has focus. */
+.app-ui .linkbtn { padding: 0; border: 0; background: none; color: var(--link); font: inherit; cursor: pointer; text-decoration: underline; position: relative; }
+.app-ui.sz-phone .linkbtn::after, .app-ui.sz-tablet .linkbtn::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
+.app-ui .ms-fine { margin-top: 16px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
+/* Reactions: small pills under a message; yours has the accent border. The six to choose from sit under an opened message. */
+.app-ui .ms-bar:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+/* Messages: photos, files, previews, replies, mentions, search, a pinned message and the emoji picker */
+.app-ui .ms-phs { display: grid; place-items: center; width: 280px; max-width: 100%; aspect-ratio: 4 / 3; border-radius: 12px; background: var(--avatar-bg); color: var(--fg-muted); }
+.app-ui .ms-phs.n1 { grid-template-columns: 1fr; }
+.app-ui .ms-phs.n3 > :first-child { grid-column: 1 / -1; aspect-ratio: 2 / 1; }
+.app-ui .ms-rhide { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; padding: 12px; border: 1px dashed var(--border-default); border-radius: 6px; background: var(--canvas); }
+.app-ui .ms-rph { margin-top: 8px; }
+.app-ui .ms-dock { position: absolute; z-index: 20; right: 24px; bottom: 0; display: flex; align-items: flex-end; gap: 16px; pointer-events: none; }
+.app-ui .ms-win { pointer-events: auto; width: 360px; height: 560px; max-height: calc(100% - 24px); border: 1px solid var(--border-default); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--canvas); box-shadow: var(--overlay-shadow); overflow: hidden; }
+.app-ui .ms-bar { pointer-events: auto; display: flex; align-items: center; gap: 8px; width: 288px; height: 40px; padding: 0 12px; border: 1px solid var(--border-default); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--canvas-subtle); color: var(--fg-default); box-shadow: var(--overlay-shadow); cursor: pointer; }
+.app-ui .ms-bar:hover { background: var(--control-hover); }
+.app-ui .ms-bar .i { color: var(--fg-muted); }
+.app-ui .ms-bar b { font-weight: 600; }
+.app-ui .ms-bar .chev { margin-left: auto; }
+.app-ui:has(.ms-dock) .main { padding-bottom: 64px; }
+.app-ui:has(.ms-dock) .toast-slot { bottom: 56px !important; }
+/* Message reports */
+.app-ui .ms-rpage { display: grid; gap: 16px; margin-top: 16px; }
+.app-ui.sz-desktop .ms-rpage { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
+.app-ui .ms-raside { display: grid; gap: 16px; }
+.app-ui .ms-raside > .box { margin-top: 0; }
+.app-ui.sz-phone .ms-raside, .app-ui.sz-tablet .ms-raside { order: -1; }
+.app-ui .ms-rt { display: flex; flex-direction: column; padding-bottom: 8px; }
+.app-ui .ms-rt .ms-day { padding: 12px 0 4px; }
+.app-ui .ms-rl { display: flex; gap: 8px; padding: 8px 16px; overflow-wrap: anywhere; }
+.app-ui .ms-rl.flag { background: var(--danger-muted); }
+.app-ui .ms-rl.flag .lbl { background: var(--canvas); }
+.app-ui .ms-rh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.app-ui .ms-rh span { font-size: var(--fs-small); color: var(--fg-muted); }
+.app-ui .ms-rh .lbl .lt { color: var(--danger-fg); }
+.app-ui .ms-rside { padding: 16px; display: grid; gap: 12px; }
+.app-ui .ms-ract { display: flex; flex-wrap: wrap; gap: 8px; }
+.app-ui .ms-off { display: flex; gap: 8px; }
+.app-ui .ms-off .i { flex: none; margin-top: 2px; color: var(--danger-fg); }

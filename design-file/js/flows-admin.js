@@ -29,7 +29,7 @@
         { label: 'Removing the logo', from: 'up', act: 'Taps <b>Remove logo</b>', steps: [st('ch-general', { logo: 'uploaded', overlay: 'rmlogo' }, 'Remove the logo?', 'HQ shows the placeholder mark until another is uploaded.', 'Taps <b>Remove logo</b>', 'Remove logo', DL), st('ch-general', {}, 'The placeholder mark', null, null, null, D)] }
       ] },
     { page: 'Chapter and system admin', id: 'adm-links', title: 'Changing the menu', who: ['Admin'], ref: 'Chapter settings › Menu',
-      intro: 'Which pages everyone’s menu shows, in what order, and the chapter’s own links (decided 2026-12-06; groups, Kingsley 2026-12-08). Pages move and hide within their group: Your pages, Chapter, Officer. Home is always first; on phones it and the next three of its group are the tabs. Each change saves on its own.',
+      intro: 'Which pages everyone’s menu shows, in what order, and the chapter’s own links (decided 2026-12-06; groups, Kingsley 2026-12-08). Pages move and hide within their group: Your pages, Chapter, Officer. Home is always first; on phones this group is the tabs at the bottom. Each change saves on its own.',
       lanes: [
         { label: 'Hiding a page', steps: [
           st('ch-menu', {}, 'Menu', 'Your pages, Chapter, Officer, then Links.', 'Turns off <b>Show</b> for Leaderboards', 'Show', Object.assign({}, d('mn'), { hitN: 5 })),
@@ -37,7 +37,7 @@
         { label: 'Moving a page', from: 'mn', act: 'Taps <b>…</b> on What I owe', steps: [
           st('ch-menu', { menu: 'owe' }, 'A page’s menu', 'Dragging the handle moves it too.', 'Taps <b>Move up</b>', 'Move up', D),
           st('ch-menu', { order: 'events.owe.tasks', toast: U.toast('Moved.') }, 'Moved', 'What I owe is the second phone tab now.', null, null, D)] },
-        { label: 'On a phone', steps: [st('ch-menu', {}, 'Menu', '“Phone tab” marks the three pages after Home. Membership and Groups and positions can move but not hide.', null, null, null)] },
+        { label: 'On a phone', steps: [st('ch-menu', {}, 'Menu', '“Phone tab” marks the pages after Home. Membership and Groups and positions can move but not hide.', null, null, null)] },
         { label: 'Adding a link', steps: [
           st('ch-menu', {}, 'The Links box', 'Under the pages. Links open in a new tab.', 'Taps <b>Add link</b>', 'Add link', { size: 'desktop', id: 'ln', scroll: 860 }),
           st('ch-menu', { overlay: 'add' }, 'Add a link', 'A name as it shows in the menu, and an address.', 'Types Instagram and its address, taps <b>Add link</b>', 'Add link', { size: 'desktop', id: 'add', hitLast: true }),
