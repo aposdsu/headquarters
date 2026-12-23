@@ -139,10 +139,16 @@ function main(base: string) {
   const left = merge_base_commit.sha;
   if (![head, left].every((commit) => COMMIT.test(commit)))
     throw new Error("GitHub answered with something other than a commit.");
+  // Only in a clone that's cut short already, as CI's is: fetched this way into a
+  // whole one, git would forget everything before these commits.
+  const short =
+    execFileSync("git", ["rev-parse", "--is-shallow-repository"], {
+      encoding: "utf8",
+    }).trim() === "true";
   execFileSync("git", [
     "fetch",
     "--no-tags",
-    "--depth=1",
+    ...(short ? ["--depth=1"] : []),
     "origin",
     left,
     head,
