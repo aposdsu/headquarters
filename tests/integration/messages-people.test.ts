@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createStandIn, STAND_IN_SECRETS } from "@/lib/messages/stand-in.ts";
+import { startChat } from "@/server/actions/messages.ts";
 import { saveMemberRows } from "@/server/actions/officer-table.ts";
 import { savePreference } from "@/server/actions/preferences.ts";
 import { subscribePush, unsubscribePush } from "@/server/actions/push.ts";
@@ -491,6 +492,33 @@ it("sends everyone who may use Messages once a day, so the switch can go on befo
     expect(service.held.member(id)?.mayUse).toBe(true);
   }
   expect(service.held.member(c)).toBeNull();
+});
+
+it("calls someone whose account was deleted a former member, in their chats and when one can't be started", async () => {
+  await switchTo("everyone");
+  const [a, b, c] = [await person("Ana"), await person("Ben"), await person()];
+  const chat = await group([a, b, c]);
+  await t.db
+    .update(members)
+    .set({ accountId: null, removedAt: TODAY, deletedAt: TODAY })
+    .where(eq(members.id, b));
+  const state = (await loadChatState(t.db, chat.id))!;
+  expect(state.people.find((p) => p.memberId === b)).toMatchObject({
+    name: "Former member",
+    gone: "account-deleted",
+  });
+  const start = (memberIds: string[]) =>
+    startChat(t.db, { memberId: a }, { id: crypto.randomUUID(), memberIds });
+  expect(await start([b])).toMatchObject({
+    fieldErrors: {
+      "cant-get-messages": ["Former member can't get messages right now."],
+    },
+  });
+  expect(await start([c, b])).toMatchObject({
+    fieldErrors: {
+      "cant-get-messages": ["Former member can't be added to this group."],
+    },
+  });
 });
 
 it("sends nothing of a row in the officer table that's refused, and what a saved one changed only once it's saved", async () => {

@@ -3,13 +3,9 @@ import { z } from "zod";
 import { LIMITS } from "../../lib/messages/shapes.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { chats, members, outbox } from "../db/schema.ts";
+import { chats, outbox } from "../db/schema.ts";
 import { holdMembership } from "../members/lock.ts";
-import {
-  memberName,
-  memberNameColumns,
-  shownFirstName,
-} from "../members/name.ts";
+import { loadNamesOrFormer } from "../members/name.ts";
 import { whoMayUse } from "../messages/access.ts";
 import {
   findChat,
@@ -132,16 +128,13 @@ async function everyoneCanGetMessages(
   const can = await whoMayUse(tx, { memberIds });
   const cannot = memberIds.find((id) => !can.has(id));
   if (!cannot) return;
-  const [member] = await tx
-    .select(memberNameColumns)
-    .from(members)
-    .where(eq(members.id, cannot));
+  const member = (await loadNamesOrFormer(tx, [cannot])).get(cannot);
   if (!member) throw new NotFound("That member");
   throw refuse(
     "cant-get-messages",
     kind === "direct"
-      ? `${shownFirstName(member)} can't get messages right now.`
-      : `${memberName(member)} can't be added to this group.`,
+      ? `${member.firstName} can't get messages right now.`
+      : `${member.name} can't be added to this group.`,
   );
 }
 
