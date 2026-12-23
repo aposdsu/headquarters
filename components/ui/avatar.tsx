@@ -18,6 +18,17 @@ const SIZE = {
 
 export type AvatarSize = keyof typeof SIZE;
 
+/** The person icon for someone with no name to show, in each avatar size. */
+const FORMER_ICON: Record<AvatarSize, string> = {
+  24: "size-3",
+  32: "size-4",
+  40: "size-4",
+  64: "size-7",
+  // A profile's avatar is 96px, and 128px on desktop.
+  96: "size-10 lg:size-14",
+  128: "size-14",
+};
+
 export function MemberAvatar({
   initials,
   size,
@@ -29,6 +40,9 @@ export function MemberAvatar({
   photoUrl?: string | null;
   className?: string;
 }) {
+  if (!initials && !photoUrl) {
+    return <FormerMemberAvatar size={size} className={className} />;
+  }
   return (
     <span
       aria-hidden
@@ -49,16 +63,23 @@ export function MemberAvatar({
  * Someone whose account was deleted: a person icon and no initials. The words
  * "Former member" beside it say who.
  */
-export function FormerMemberAvatar({ size }: { size: 24 | 32 | 40 }) {
+export function FormerMemberAvatar({
+  size,
+  className,
+}: {
+  size: AvatarSize;
+  className?: string;
+}) {
   return (
     <span
       aria-hidden
       className={cn(
         "flex shrink-0 items-center justify-center rounded-full bg-avatar-bg text-fg-muted shadow-[inset_0_0_0_1px_var(--logo-outline)]",
         SIZE[size],
+        className,
       )}
     >
-      <User className={size === 24 ? "size-3" : "size-4"} />
+      <User className={FORMER_ICON[size]} />
     </span>
   );
 }

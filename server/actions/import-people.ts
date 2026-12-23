@@ -1,4 +1,4 @@
-import { and, inArray, isNull, sql } from "drizzle-orm";
+import { and, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -27,6 +27,7 @@ import {
   readExportRow,
   type ExportPerson,
 } from "../members/apoonline-export.ts";
+import { deletedApoonlineId } from "../members/apoonline-id.ts";
 import { lockMembers } from "../members/lock.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { listProfileFields } from "../profile-fields.ts";
@@ -183,6 +184,8 @@ async function apoonlineMembers(db: Database, people: Person[]) {
   if (ids.length === 0) {
     return new Map<string, { id: string; removed: boolean }>();
   }
+  // A deleted account keeps only a mark of its ID.
+  const deletedIds = new Map(ids.map((id) => [deletedApoonlineId(id), id]));
   const found = await db
     .select({
       id: members.id,
@@ -190,10 +193,10 @@ async function apoonlineMembers(db: Database, people: Person[]) {
       removedAt: members.removedAt,
     })
     .from(members)
-    .where(inArray(members.apoonlineId, ids));
+    .where(inArray(members.apoonlineId, [...ids, ...deletedIds.keys()]));
   return new Map(
     found.map((f) => [
-      f.apoonlineId!,
+      deletedIds.get(f.apoonlineId!) ?? f.apoonlineId!,
       { id: f.id, removed: f.removedAt !== null },
     ]),
   );
@@ -202,18 +205,25 @@ async function apoonlineMembers(db: Database, people: Person[]) {
 const nameKey = (first: string, last: string) =>
   `${first} ${last}`.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
 
-type SameName = "in-hq" | "in-file";
+type SameName = "in-hq" | "deleted" | "in-file";
+
+/** Whether HQ itself has the name, so the officer has to have seen it. */
+const isInHq = (same: SameName | null) =>
+  same === "in-hq" || same === "deleted";
 
 // Placeholder copy, not yet worded by the designer.
 const SAME_NAME: Record<SameName, string> = {
   "in-hq":
     "Same name as someone already in HQ. Check they aren't the same person.",
+  deleted:
+    "Same name as someone whose account was deleted. Check they aren't the same person.",
   "in-file": "Same name as another row. Check they aren't the same person.",
 };
 
 /**
  * For each row that would make a member, whether someone else has the same
- * name, in HQ or in the file. Nothing but their name shows that a second
+ * name, in HQ, in the file, or on an account that was deleted, whose APOonline
+ * mark stops matching if HQ's secret changes. Nothing but their name shows that a second
  * APOonline account, someone invited by hand, or a row without an email from a
  * file that was already imported is the same person. Two people can share a
  * name, so the officer decides.
@@ -223,21 +233,26 @@ async function sameNames(
   people: Person[],
   results: ImportResult[],
 ): Promise<(SameName | null)[]> {
-  const inHq = new Set(
-    (
-      await db
-        .select({
-          first: members.firstName,
-          preferred: members.preferredFirstName,
-          last: members.lastName,
-        })
-        .from(members)
-        .where(isNull(members.removedAt))
-    ).flatMap((m) => [
-      nameKey(m.first, m.last),
-      nameKey(m.preferred ?? m.first, m.last),
-    ]),
-  );
+  const found = await db
+    .select({
+      first: members.firstName,
+      preferred: members.preferredFirstName,
+      last: members.lastName,
+      deletedAt: members.deletedAt,
+    })
+    .from(members)
+    .where(or(isNull(members.removedAt), isNotNull(members.deletedAt)));
+  const namesOf = (deleted: boolean) =>
+    new Set(
+      found
+        .filter((m) => (m.deletedAt !== null) === deleted)
+        .flatMap((m) => [
+          nameKey(m.first, m.last),
+          nameKey(m.preferred ?? m.first, m.last),
+        ]),
+    );
+  const inHq = namesOf(false);
+  const deleted = namesOf(true);
   const keys = people.map((p, i) =>
     p.name && importable(results[i])
       ? nameKey(p.name.firstName, p.name.lastName)
@@ -250,6 +265,7 @@ async function sameNames(
   return keys.map((key) => {
     if (!key) return null;
     if (inHq.has(key)) return "in-hq";
+    if (deleted.has(key)) return "deleted";
     return inFile.get(key)! > 1 ? "in-file" : null;
   });
 }
@@ -349,7 +365,7 @@ export const previewPeopleImport = defineRead({
           result,
           // The officer has to act on these; the other warnings need nothing.
           toCheck: sameName !== null,
-          nameInHq: sameName === "in-hq",
+          nameInHq: isInHq(sameName),
           warnings: [...(sameName ? [SAME_NAME[sameName]] : []), ...dropped],
         };
       }),
@@ -418,7 +434,7 @@ export const importPeople = defineAction({
     const shared = await sameNames(tx, rows, results);
     const changed = sent.some((r, i) =>
       importable(results[i])
-        ? r.wouldImport === false || (shared[i] === "in-hq" && !r.nameInHq)
+        ? r.wouldImport === false || (isInHq(shared[i]) && !r.nameInHq)
         : results[i] !== "existing" && r.wouldImport,
     );
     if (changed) {

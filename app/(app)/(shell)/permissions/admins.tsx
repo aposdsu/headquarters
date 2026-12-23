@@ -134,6 +134,7 @@ export function AddAdmin({
         size={iconOnly ? "icon" : undefined}
         aria-label={iconOnly ? "Add an admin" : undefined}
         onClick={() => {
+          setChosen(null);
           setError(undefined);
           setOpen(true);
         }}

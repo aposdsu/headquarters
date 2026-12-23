@@ -1,6 +1,13 @@
 "use client";
 
-import { ChevronRight, CircleCheck, ListChecks, Zap } from "lucide-react";
+import {
+  ChevronRight,
+  CircleCheck,
+  FileText,
+  ListChecks,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,12 +18,12 @@ import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn, within15s } from "@/lib/utils";
 import type { TaskState } from "@/server/tasks";
 import { tick, untick } from "./actions";
-import { STATE_LABEL } from "./state-label";
+import { ANSWERS_LABEL, STATE_LABEL } from "./state-label";
 
 // The Tasks section of Requirements: To do, Done and Closed, each a box of
 // task rows. A row's checkbox ticks the task off at once, with Undo; the rest
-// of the row opens the task. The dues task ticks itself off and a hand-over
-// is done on its own page, so neither row has a checkbox.
+// of the row opens the task. The dues task ticks itself off, and a hand-over
+// and a form are done on their own page, so none of them has a checkbox.
 
 export type TaskRowView = {
   id: string;
@@ -28,6 +35,10 @@ export type TaskRowView = {
   auto?: boolean;
   /** A position's hand-over, done on its page, so its row has no checkbox. */
   handOver?: boolean;
+  /** Done by a form, so its row has no checkbox. */
+  form?: boolean;
+  /** Where the form's answers stand once they're sent. */
+  answers?: "submitted" | "sent-back";
   /** Where the row goes when that isn't the task's own page. */
   href?: string;
 };
@@ -129,7 +140,9 @@ export function TaskItems({
         t.auto ? (
           <AutoLead done={t.state === "done"} />
         ) : t.handOver ? (
-          <HandOverLead done={t.state === "done"} />
+          <PageLead icon={ListChecks} done={t.state === "done"} />
+        ) : t.form ? (
+          <PageLead icon={FileText} done={t.state === "done"} />
         ) : (
           <Checkbox
             label={t.title}
@@ -157,14 +170,14 @@ function AutoLead({ done }: { done: boolean }) {
 }
 
 /**
- * A hand-over, done on its page: its mark, or a check once it's done. It's
- * decorative, since the row's metadata line says it in words.
+ * A hand-over or a form, done on its page: its mark, or a check once it's
+ * done. It's decorative, since the rest of the row says where it stands.
  */
-function HandOverLead({ done }: { done: boolean }) {
+function PageLead({ icon: Icon, done }: { icon: LucideIcon; done: boolean }) {
   return done ? (
     <CircleCheck aria-hidden className="size-4 text-done-fg" />
   ) : (
-    <ListChecks aria-hidden className="size-4 text-fg-muted" />
+    <Icon aria-hidden className="size-4 text-fg-muted" />
   );
 }
 
@@ -181,7 +194,10 @@ export function TaskRow({
   /** In one of two columns, where a tablet's is as narrow as a phone. */
   halfWidth?: boolean;
 }) {
-  const label = STATE_LABEL[task.state];
+  const label =
+    task.answers && task.state !== "done" && task.state !== "closed"
+      ? ANSWERS_LABEL[task.answers]
+      : STATE_LABEL[task.state];
   const leadBox = (
     <span className="flex h-11 w-5 shrink-0 items-center justify-center lg:h-12">
       {lead}
@@ -198,7 +214,9 @@ export function TaskRow({
   const body = (
     <>
       <span className="col-start-1 row-start-1 min-w-0">
-        <span className={cn("block", TYPE.itemTitle)}>{task.title}</span>
+        <span className={cn("block wrap-anywhere", TYPE.itemTitle)}>
+          {task.title}
+        </span>
         <span className={cn("block text-fg-muted", TYPE.small)}>
           {task.meta}
         </span>
@@ -227,14 +245,14 @@ export function TaskRow({
       />
     </>
   );
-  // A hand-over's row has nothing to tick, so the whole row is one link.
-  if (task.handOver) {
+  // With nothing to tick, the whole row is one link.
+  if (task.handOver || task.form) {
     return (
       <li className="border-border-muted not-first:border-t">
         <Link
           href={href}
           prefetch={false}
-          className="flex items-start gap-3 pl-4 hover:bg-control-hover"
+          className="flex items-start gap-3 pl-4 focus-inside hover:bg-control-hover"
         >
           {leadBox}
           <span className={grid}>{body}</span>
@@ -248,7 +266,7 @@ export function TaskRow({
       <Link
         href={href}
         prefetch={false}
-        className={cn(grid, "hover:bg-control-hover")}
+        className={cn(grid, "focus-inside hover:bg-control-hover")}
       >
         {body}
       </Link>

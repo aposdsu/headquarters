@@ -2,6 +2,8 @@
 
 import {
   Briefcase,
+  Calendar,
+  CalendarX2,
   ListChecks,
   MapPin,
   Undo2,
@@ -15,14 +17,16 @@ import { toast } from "sonner";
 import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
 import { money } from "@/lib/money";
 import { cn, within15s } from "@/lib/utils";
 import type { RemovalImpact } from "@/server/members/removal-impact";
+import type { LostStatus } from "@/server/members/removal";
 import { removeFromChapter, restore, whatRemovingChanges } from "./actions";
-import { removalLines } from "./removal-words";
+import { keepsCalendarsLine, removalLines } from "./removal-words";
 
 // Removing a member from the chapter and restoring them: the confirmation
 // with what changes, the refusal for the chapter's only admin, and Restore.
@@ -152,7 +156,10 @@ export function LastAdminDialog({
           <>
             They&apos;re the chapter&apos;s only admin, and someone has to be
             able to change permissions. Make another member an admin in{" "}
-            <Link href="/permissions?tab=admins" className="text-link">
+            <Link
+              href="/permissions?tab=admins"
+              className="text-link underline"
+            >
               Permissions
             </Link>{" "}
             first.
@@ -255,6 +262,7 @@ export function ChangesBox({
 /** A facts row for each thing removing them ends, and what they still owe. */
 function Changes({ impact }: { impact: RemovalImpact }) {
   const { positions, events, tasks } = removalLines(impact);
+  const keeps = keepsCalendarsLine(impact.keepsCalendars);
   const owed = typeof impact.owedCents === "number" ? impact.owedCents : null;
   return (
     <ul className="divide-y divide-border-muted">
@@ -273,6 +281,15 @@ function Changes({ impact }: { impact: RemovalImpact }) {
           detail="Leaves Who owes what. It comes back if they're restored."
         />
       )}
+      {/* Placeholder copy, not yet worded by the designer. */}
+      {impact.losesCalendars && (
+        <Change
+          icon={CalendarX2}
+          title="Google stops sharing the chapter's calendars with them"
+          detail="Restoring them doesn't share them again."
+        />
+      )}
+      {keeps && <Change icon={Calendar} {...keeps} />}
     </ul>
   );
 }
@@ -301,33 +318,72 @@ export function Change({
   );
 }
 
-/** "Restore…" and its confirmation, on the Removed tab and a removed member's profile. */
+/**
+ * "Restore…" and its confirmation, on the Removed tab and a removed member's
+ * profile. Someone whose status was deleted while they were away needs another
+ * one, from an officer who may give it.
+ */
 export function RestoreButton({
   memberId,
   name,
+  lost: known,
   className,
 }: {
   memberId: string;
   name: string;
+  lost: LostStatus | null;
   className?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Deleted since the page loaded, which only restoring them finds out.
+  const [late, setLate] = useState<LostStatus | null>(null);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState<string>();
   const [refused, setRefused] = useState<string | null>(null);
+  const lost = late ?? known;
+  const stuck = lost !== null && lost.choices === null;
+
+  function toggle(next: boolean) {
+    setLate(null);
+    setStatus("");
+    setError(undefined);
+    setRefused(null);
+    setOpen(next);
+  }
 
   async function confirm() {
     if (busy) return;
+    if (lost && !status) return setError("Choose a status.");
     setBusy(true);
     try {
-      const result = await within15s(restore({ memberId }));
-      if (refusalOf(result)) {
+      const result = await within15s(
+        restore({ memberId, ...(status && { accountTypeId: status }) }),
+      );
+      // About them, or the status just chosen, and not about the one they lost.
+      if (refusalOf(result) && (status || !("lost" in result))) {
         setRefused(refusalOf(result));
         setBusy(false);
         return;
       }
+      if ("lost" in result) {
+        setLate(result.lost);
+        setStatus("");
+        // Theirs went just now, or the one chosen did: either way, choose again.
+        setError(status ? "Choose a status." : undefined);
+        setBusy(false);
+        return;
+      }
       if (!result.ok) throw new Error(result.error);
-      toast.success(`Restored. ${name} can sign in again.`);
+      if (result.data.changed) {
+        toast.success(`Restored. ${name} can sign in again.`);
+      } else {
+        // Placeholder copy, not yet worded by the designer.
+        toast(
+          `${name} had already been restored${status ? ", so the status you chose wasn't saved" : ""}.`,
+        );
+      }
       setOpen(false);
       router.refresh();
     } catch {
@@ -339,36 +395,72 @@ export function RestoreButton({
 
   return (
     <>
-      <Button size="small" className={className} onClick={() => setOpen(true)}>
+      <Button size="small" className={className} onClick={() => toggle(true)}>
         <Undo2 aria-hidden />
         Restore…
       </Button>
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          if (busy) return;
-          setRefused(null);
-          setOpen(next);
-        }}
-      >
-        <DialogContent
-          title={`Restore ${name}?`}
-          description="They can sign in again. Their old positions, sign-ups and tasks don't come back."
-          onInteractOutside={(e) => busy && e.preventDefault()}
-          onEscapeKeyDown={(e) => busy && e.preventDefault()}
-          footer={
-            <>
+      <Dialog open={open} onOpenChange={(next) => !busy && toggle(next)}>
+        {stuck ? (
+          <DialogContent
+            hideX
+            title={`${name} can't be restored yet`}
+            description={`Their status, ${lost.name}, was deleted, and you can't give them another. Ask an admin to restore them.`}
+            footer={
               <DialogClose asChild>
-                <Button disabled={busy}>Cancel</Button>
+                <Button>Close</Button>
               </DialogClose>
-              <Button variant="primary" busy={busy} onClick={confirm}>
-                {busy ? "Restoring…" : "Restore"}
-              </Button>
-            </>
-          }
-        >
-          <RefusalFlash>{refused}</RefusalFlash>
-        </DialogContent>
+            }
+          />
+        ) : (
+          <DialogContent
+            title={`Restore ${name}?`}
+            description="They can sign in again. Their old positions, sign-ups, tasks and shared Google calendars don't come back."
+            onInteractOutside={(e) => busy && e.preventDefault()}
+            onEscapeKeyDown={(e) => busy && e.preventDefault()}
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button disabled={busy}>Cancel</Button>
+                </DialogClose>
+                <Button variant="primary" busy={busy} onClick={confirm}>
+                  {busy ? "Restoring…" : "Restore"}
+                </Button>
+              </>
+            }
+          >
+            {lost?.choices && (
+              <Field
+                id="restore-status"
+                label="Status"
+                hint={`Theirs, ${lost.name}, was deleted.`}
+                error={error}
+              >
+                {(props) => (
+                  <select
+                    {...props}
+                    value={status}
+                    onChange={(e) => {
+                      setStatus(e.target.value);
+                      setRefused(null);
+                      setError(undefined);
+                    }}
+                    className={fieldClass(error)}
+                  >
+                    <option value="">Choose a status</option>
+                    {lost.choices!.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            )}
+            <RefusalFlash className={lost?.choices ? "mt-3" : ""}>
+              {refused}
+            </RefusalFlash>
+          </DialogContent>
+        )}
       </Dialog>
     </>
   );

@@ -1053,6 +1053,7 @@ export async function getMoneyMember(
       preferredFirstName: members.preferredFirstName,
       lastName: members.lastName,
       email: members.email,
+      deletedAt: members.deletedAt,
       status: accountTypes.name,
     })
     .from(members)
@@ -1076,5 +1077,6 @@ export async function getMoneyMember(
     initials: memberInitials(m),
     email: m.email,
     status: m.status,
+    hasProfile: m.deletedAt === null,
   };
 }

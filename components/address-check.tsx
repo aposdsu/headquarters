@@ -59,6 +59,8 @@ export function useAddressCheck(): {
     >
       {asking && (
         <DialogContent
+          // Going back is one of its two answers, with nothing to discard.
+          changed={false}
           title={
             one
               ? `Is this ${asking.people[0]!.name}'s email?`

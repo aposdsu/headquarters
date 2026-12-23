@@ -48,6 +48,7 @@ import {
   NotFound,
   type Actor,
 } from "./define.ts";
+import { refuseChangedSince } from "./changed-since.ts";
 
 // Joining and leaving a full event's waiting list, answering a spot held for
 // the member, and changing the sign-up list as someone who can edit the
@@ -424,6 +425,19 @@ export const removeFromEventList = defineAction({
 const clock = z.string().refine(isClockTime, "Enter a time like 08:00.");
 const HOLD_ERROR = "Enter a hold from 1 to 48 hours.";
 
+const waitlistSettings = z.object({
+  askFirst: z.boolean().optional(),
+  holdHours: z
+    .number(HOLD_ERROR)
+    .min(1, HOLD_ERROR)
+    .max(MAX_HOLD_HOURS, HOLD_ERROR)
+    .optional(),
+  waking: z
+    .object({ start: clock, end: clock })
+    .refine(isWakingWindow, "Enter an end time after the start time.")
+    .optional(),
+});
+
 /**
  * The chapter's waiting-list rules: whether members may choose "Ask me
  * first", and how long a held spot waits, counting only waking hours. Holds
@@ -431,24 +445,20 @@ const HOLD_ERROR = "Enter a hold from 1 to 48 hours.";
  */
 export const saveWaitlistSettings = defineAction({
   name: "chapter-settings.waiting-list",
-  input: z.object({
-    askFirst: z.boolean(),
-    holdHours: z
-      .number(HOLD_ERROR)
-      .min(1, HOLD_ERROR)
-      .max(MAX_HOLD_HOURS, HOLD_ERROR)
-      .optional(),
-    waking: z
-      .object({ start: clock, end: clock })
-      .refine(isWakingWindow, "Enter an end time after the start time.")
-      .optional(),
-  }),
+  // Only the settings that change, with what the page showed for them, so a
+  // page that's out of date can't undo someone else's change.
+  input: waitlistSettings.extend({ loaded: waitlistSettings.optional() }),
   permission: "change-chapter-settings",
   feature: FEATURE,
-  run: async ({ tx, input }) => {
-    const rows: { name: string; value: string }[] = [
-      { name: WAITLIST_SETTING_ROWS.askFirst, value: String(input.askFirst) },
-    ];
+  run: async ({ tx, input: { loaded, ...input } }) => {
+    refuseChangedSince(input, loaded, await getWaitlistSettings(tx));
+    const rows: { name: string; value: string }[] = [];
+    if (input.askFirst !== undefined) {
+      rows.push({
+        name: WAITLIST_SETTING_ROWS.askFirst,
+        value: String(input.askFirst),
+      });
+    }
     if (input.holdHours !== undefined) {
       rows.push({
         name: WAITLIST_SETTING_ROWS.holdHours,

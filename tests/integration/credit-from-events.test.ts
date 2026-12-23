@@ -186,7 +186,8 @@ it("doesn't tell someone the name of an event they can't see", async () => {
   const rows = await list(plain);
   expect(rows).toMatchObject([{ fromEvent: true, event: null }]);
   const html = tab(rows);
-  expect(html).toContain("From an event");
+  expect(html).toContain("From an event you can&#x27;t see");
+  expect(html).not.toContain("<a ");
   expect(html).not.toContain("Added by hand");
   expect(html).not.toContain("Pledge review");
   // Whoever can see it still gets the name.

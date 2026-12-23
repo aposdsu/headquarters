@@ -5,6 +5,7 @@
     "announcements-popups",
     "bug-reports",
     "home-blocks",
+    "home-term-ready",
     "notifications-bell-and-opening",
     "search",
     "setup-checklist",
@@ -88,6 +89,7 @@
     "groups-and-positions",
     "loading-screens",
     "position-overrides",
+    "position-page",
     "transitions",
     "who-gives-permissions"
   ],
@@ -275,7 +277,11 @@
     "notifications",
     "posthog"
   ],
-  "app/(app)/(shell)/setup": ["chapter-settings", "setup-checklist"],
+  "app/(app)/(shell)/setup": [
+    "chapter-settings",
+    "home-term-ready",
+    "setup-checklist"
+  ],
   "app/(app)/(shell)/store": ["file-picker-focus", "store"],
   "app/(app)/(shell)/tasks": [
     "ended-session-links",

@@ -700,6 +700,10 @@ async function world() {
     leave,
     reminderKey,
     // tasks
+    tasksActions,
+    creator,
+    grantedOnly,
+    insert,
     madeTask,
     changeTask,
     done,
@@ -1355,6 +1359,68 @@ describe(
       ).toEqual([[ana.email, "Overdue: Sign the risk waiver"]]);
     });
 
+    it("Confirm a member whose form is waiting for approval is reminded of nothing, and one whose form was sent back is reminded again", async () => {
+      const w = await world();
+      await w.insert(w.s.featureSwitches, {
+        name: "form-builder",
+        state: "everyone",
+      });
+      (await load("@root/server/features/check.ts")).clearSwitchCache();
+      const waits = await w.member({ type: w.actives });
+      const sentBack = await w.member({ type: w.actives });
+      const unsent = await w.member({ type: w.actives });
+      const reviewer = await w.grantedOnly("approve-form-answers");
+      const id = await w.madeTask({ how: "form" });
+      const ok = (r: Rec) => {
+        expect(r.ok, JSON.stringify(r)).toBe(true);
+        return r;
+      };
+      ok(
+        await w.tasksActions.saveForm(w.db, w.creator, {
+          taskId: id,
+          questions: [{ kind: "short", label: "Full name", required: true }],
+        }),
+      );
+      const [question] = await w.db.select().from(w.s.taskQuestions);
+      for (const m of [waits, sentBack]) {
+        ok(
+          await w.tasksActions.submitForm(
+            w.db,
+            { memberId: m.id },
+            { taskId: id, answers: { [question.id]: "Test" } },
+          ),
+        );
+      }
+      const toldOf = async (kind: string) =>
+        (await w.noticesOf(kind)).map((x) => x.memberId).sort();
+
+      expect((await w.remindAt(THREE_DAYS, `task-due:${id}`)).failed).toBe(
+        false,
+      );
+      expect(await toldOf("task-due")).toEqual([unsent.id]);
+
+      ok(
+        await w.tasksActions.sendBackSubmission(w.db, reviewer, {
+          taskId: id,
+          memberId: sentBack.id,
+          note: "Sign page 2.",
+        }),
+      );
+      expect((await w.remindAt(OVERDUE, `task-overdue:${id}`)).failed).toBe(
+        false,
+      );
+      expect(await toldOf("task-overdue")).toEqual(
+        [sentBack.id, unsent.id].sort(),
+      );
+      expect(
+        w
+          .sent()
+          .filter((m) => m.subject.startsWith("Overdue"))
+          .map((m) => m.to)
+          .sort(),
+      ).toEqual([sentBack.email, unsent.email].sort());
+    });
+
     it("Confirm the dues task gets no 3 day reminder, only the notice that it is overdue, and not for a member whose dues are paid", async () => {
       const w = await world();
       const jordan = await w.member({ type: w.actives }); // owes
@@ -1645,6 +1711,103 @@ describe("Telling members they are behind", { timeout: 120_000 }, () => {
     expect(rows.find((r: Rec) => r.requirementId === service.id)).toMatchObject(
       { term: 16 * H, waiting: 2 * H, status: "behind" },
     );
+  });
+
+  it("Confirm a percentage requirement the member can't meet is named only once a later meeting that counts is scheduled or two weeks or less are left", async () => {
+    const CANT =
+      "You can't meet Meetings this term. Ask an officer what you can do.";
+    /** Four missed meetings; ana is also behind on Service, ben isn't. */
+    const cast = async () => {
+      const w = await world();
+      const service = await w.requirement("Service", "hours", 100 * H);
+      const meetings = await w.requirement("Meetings", "percentage", 75);
+      const ana = await w.member({ type: w.actives });
+      const ben = await w.member({ type: w.actives });
+      await w.credit(service, ben, 100 * H);
+      const meeting = async (day: string, closed: boolean) => {
+        const startsAt = new Date(`${day}T20:00:00Z`);
+        const at = closed ? startsAt : null;
+        const [e] = await w.db
+          .insert(w.s.events)
+          .values({
+            title: "Weekly sit-down",
+            startsAt,
+            endsAt: new Date(startsAt.getTime() + 3_600_000),
+            closedAt: at,
+            closeApprovedAt: at,
+          })
+          .returning();
+        await w.db.insert(w.s.eventCredits).values({
+          eventId: e.id,
+          kind: "attending",
+          position: 0,
+          requirementId: meetings.id,
+          amount: 1,
+        });
+      };
+      for (const day of ["25", "26", "27", "28"]) {
+        await meeting(`2027-01-${day}`, true);
+      }
+      const textFor = async (key: string) => {
+        const notice = (await w.noticesOf("falling-behind")).find(
+          (x) => keyOf(x) === key,
+        );
+        expect(notice, key).toBeDefined();
+        return textOf(notice!);
+      };
+      return { ...w, ana, ben, meeting, textFor };
+    };
+
+    // 21 days before the end, so both kinds of notice go, with nothing more
+    // scheduled that counts: more meetings may still be.
+    const early = await cast();
+    must(
+      await early.chapterActions.changeChapterSettings(
+        early.db,
+        early.settingsOfficer,
+        { behindEmailDays: 21 },
+      ),
+    );
+    await early.sweepDay("2027-04-23");
+    expect((await early.noticesOf("falling-behind")).map(keyOf).sort()).toEqual(
+      [
+        early.behindEmail(early.ana),
+        early.behindWeek(early.ana, "2027-04-18"),
+      ].sort(),
+    );
+    for (const x of await early.noticesOf("falling-behind")) {
+      expect(textOf(x)).toContain("Service");
+      expect(textOf(x)).not.toContain("Meetings");
+    }
+    expect(early.sent().filter((m) => m.text.includes("Meetings"))).toEqual([]);
+
+    // A later meeting is scheduled, and attending it wouldn't be enough.
+    await early.meeting("2027-05-05", false);
+    await early.sweepDay("2027-04-26");
+    const anas = await early.textFor(early.behindWeek(early.ana, "2027-04-25"));
+    expect(anas).toContain(CANT);
+    expect(anas).toContain("Service");
+    expect(
+      await early.textFor(early.behindWeek(early.ben, "2027-04-25")),
+    ).toContain(CANT);
+
+    // Two weeks left and still nothing scheduled: both notices name it.
+    const late = await cast();
+    await late.sweepDay("2027-04-30");
+    for (const key of [
+      late.behindWeek(late.ana, "2027-04-25"),
+      late.behindEmail(late.ana),
+    ]) {
+      const text = await late.textFor(key);
+      expect(text, key).toContain(CANT);
+      expect(text, key).toContain("Service");
+    }
+    for (const key of [
+      late.behindWeek(late.ben, "2027-04-25"),
+      late.behindEmail(late.ben),
+    ]) {
+      expect(await late.textFor(key), key).toContain(CANT);
+    }
   });
 
   it("Confirm the chapter's number of days is saved, applies from then on, and the email goes that many days before the term ends", async () => {

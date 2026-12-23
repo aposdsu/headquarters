@@ -66,6 +66,7 @@ export const NOTIFICATION_ICONS = [
   "map-pin",
   "megaphone",
   "newspaper",
+  "rotate-ccw",
   "shopping-bag",
   "trash-2",
   "wallet",

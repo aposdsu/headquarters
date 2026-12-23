@@ -7,6 +7,7 @@ import { getDb } from "../../server/db/index.ts";
 import {
   calendars,
   eventCredits,
+  events,
   eventSignUps,
   eventWaitlist,
   hiddenChapterCalendars,
@@ -44,6 +45,7 @@ import {
   needsDatabase,
   shot,
 } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 
 // The waiting list, screens: joining the waiting list of a full event, being
 // on it, moving in, a spot held for the member, and the organiser changing the
@@ -385,9 +387,29 @@ test("Confirm the organiser adds two members to a full event past its limit with
   await signIn(context, SEEDED.exec);
   await page.goto(`/events/${ev.id}`);
 
-  await click(visible(control(page, "Add people")));
   const d = dialog(page, "Add people");
+
+  // Someone chosen and not yet added: Escape asks before letting them go.
+  const search = d.getByRole("combobox", { name: "Search members" });
+  const chosen = d.getByRole("button", { name: /^Remove / });
+  await click(visible(control(page, "Add people")));
+  await search.fill(a!.lastName);
+  await click(d.getByRole("option", { name: new RegExp(a!.lastName) }));
+  // The first Escape is for the results.
+  await page.keyboard.press("Escape");
+  await expect(d.getByRole("option")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(search).toBeFocused();
+  await expect(chosen).toHaveCount(1);
+  // Focus coming back to the field doesn't open the results again.
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+
+  await click(visible(control(page, "Add people")));
   await expect(d).toBeVisible();
+  await expect(chosen).toHaveCount(0);
   for (const m of [a!, b!]) {
     await d.getByRole("combobox", { name: "Search members" }).fill(m.lastName);
     await click(d.getByRole("option", { name: new RegExp(m.lastName) }));
@@ -1002,5 +1024,229 @@ test("Confirm joining from the event page after a spot freed up says the event h
     await shot(page, testInfo, "event-page-has-room");
   } finally {
     await me.context.close();
+  }
+});
+
+// ---- keyboard focus in the popover -----------------------------------------------
+
+/** Presses a popover button from the keyboard alone. */
+async function pressEnter(button: Locator) {
+  await expect(button).toBeEnabled();
+  await button.focus();
+  await button.page().keyboard.press("Enter");
+}
+
+/**
+ * Focus is on this control of the popover, not the page body, and one more key
+ * press keeps both the focus and the popover where they are.
+ */
+async function focusHeld(
+  popover: Locator,
+  control: Locator,
+  key: "Tab" | "Shift+Tab" = "Shift+Tab",
+) {
+  await expect(control).toBeFocused();
+  await control.page().keyboard.press(key);
+  await expect(popover.locator(":focus")).toHaveCount(1);
+  await expect(popover).toBeVisible();
+}
+
+/**
+ * The month calendar with the popover open for an event with room, the member
+ * signed up for it or not.
+ */
+async function openRoomPopover(browser: Browser, signedUp: boolean) {
+  const month = ownMonth();
+  const ev = await makeCalendarEvent({
+    starts: `${month}-27T14:00`,
+    ends: `${month}-27T16:00`,
+    attendanceLimit: 5,
+  });
+  const me = await asNewMember(browser, `Focus${tag()}`);
+  if (signedUp) await signUpAll(ev.id, [me.member.id]);
+  const page = me.page;
+  await open(page, "month", `${month}-01`);
+  const name = new RegExp(ev.title);
+  const entry = main(page).getByRole("button", { name }).first();
+  const popover = page.getByRole("dialog", { name });
+  await clickUntil(entry, () => expect(popover).toBeVisible());
+  const button = (label: string) =>
+    popover.getByRole("button", { name: label, exact: true });
+  return { ...me, ev, entry, popover, button };
+}
+
+test("Confirm from the keyboard, Accept spot in the popover leaves focus on Cancel sign-up, in the popover", async ({
+  browser,
+}) => {
+  skipPhones();
+  const s = await openPopover(browser, true);
+  try {
+    await pressEnter(s.button("Accept spot"));
+    await expect.poll(s.mine).toEqual({ signedUp: 1, waiting: 0 });
+    await focusHeld(s.popover, s.button("Cancel sign-up"));
+  } finally {
+    await s.context.close();
+  }
+});
+
+test("Confirm from the keyboard, Sign up and then Cancel sign-up in the popover each leave focus on the button that replaced them", async ({
+  browser,
+}) => {
+  skipPhones();
+  const s = await openRoomPopover(browser, false);
+  try {
+    await pressEnter(s.button("Sign up"));
+    await expect.poll(() => activeIds(s.ev.id)).toEqual([s.member.id]);
+    await focusHeld(s.popover, s.button("Cancel sign-up"));
+
+    await pressEnter(s.button("Cancel sign-up"));
+    await expect.poll(() => activeIds(s.ev.id)).toEqual([]);
+    await focusHeld(s.popover, s.button("Sign up"));
+  } finally {
+    await s.context.close();
+  }
+});
+
+test("Confirm from the keyboard, Leave waiting list in the popover of a still full event leaves focus on Join waiting list", async ({
+  browser,
+}) => {
+  skipPhones();
+  const s = await openPopover(browser, false);
+  try {
+    await pressEnter(s.button("Leave waiting list"));
+    await expect.poll(async () => (await s.mine()).waiting).toBe(0);
+    await focusHeld(s.popover, s.button("Join waiting list"));
+  } finally {
+    await s.context.close();
+  }
+});
+
+test("Confirm from the keyboard, Leave waiting list in the popover of an event that now has room leaves focus on Sign up", async ({
+  browser,
+}) => {
+  skipPhones();
+  const s = await openPopover(browser, false);
+  try {
+    await expect(s.button("Leave waiting list")).toBeVisible();
+    // The spot is freed and nobody else is in line.
+    await freeSpot(s.ev.id);
+    const others = (await waitingIds(s.ev.id)).filter((id) => id !== s.me.id);
+    for (const id of others) {
+      await getDb()
+        .delete(eventWaitlist)
+        .where(
+          and(
+            eq(eventWaitlist.eventId, s.ev.id),
+            eq(eventWaitlist.memberId, id),
+          ),
+        );
+    }
+    await pressEnter(s.button("Leave waiting list"));
+    await expect.poll(s.mine).toEqual({ signedUp: 0, waiting: 0 });
+    await focusHeld(s.popover, s.button("Sign up"));
+  } finally {
+    await s.context.close();
+  }
+});
+
+test("Confirm from the keyboard, closing or cancelling the popover's Join waiting list dialog brings the popover back with focus on Join waiting list, and joining with focus on Leave waiting list", async ({
+  browser,
+}) => {
+  skipPhones();
+  const s = await openFullPopover(browser, 2);
+  try {
+    const { page, popover } = s;
+    const join = popover.getByRole("button", {
+      name: "Join waiting list",
+      exact: true,
+    });
+    const d = dialog(page, "Join waiting list");
+    const openDialog = async () => {
+      await pressEnter(join);
+      await expect(d.getByText("You'd be 3rd in line.")).toBeVisible();
+      await expect(popover).toHaveCount(0);
+    };
+
+    await openDialog();
+    await page.keyboard.press("Escape");
+    await expect(d).toHaveCount(0);
+    await focusHeld(popover, join);
+
+    await openDialog();
+    await pressEnter(d.getByRole("button", { name: "Cancel" }));
+    await expect(d).toHaveCount(0);
+    await focusHeld(popover, join);
+    expect(await waitingIds(s.ev.id)).not.toContain(s.member.id);
+
+    await openDialog();
+    await pressEnter(d.getByRole("button", { name: "Join waiting list" }));
+    await expect(d).toHaveCount(0);
+    await expect
+      .poll(async () => (await waitingIds(s.ev.id)).at(-1))
+      .toBe(s.member.id);
+    // Without the popover being opened again.
+    await expect(
+      popover.getByText("You're 3rd on the waiting list."),
+    ).toBeVisible();
+    await focusHeld(
+      popover,
+      popover.getByRole("button", { name: "Leave waiting list" }),
+    );
+  } finally {
+    await s.context.close();
+  }
+});
+
+test("Confirm from the keyboard, a refused Cancel sign-up that leaves no button in the popover moves focus to the event's title", async ({
+  browser,
+}) => {
+  skipPhones();
+  const s = await openRoomPopover(browser, true);
+  try {
+    await expect(s.button("Cancel sign-up")).toBeVisible();
+    // Sign-ups lock after the popover opened.
+    await getDb()
+      .update(events)
+      .set({ signUpsLockAt: new Date(Date.now() - 60_000) })
+      .where(eq(events.id, s.ev.id));
+
+    await pressEnter(s.button("Cancel sign-up"));
+    await expect(s.button("Cancel sign-up")).toHaveCount(0);
+    expect(await activeIds(s.ev.id)).toEqual([s.member.id]);
+    await focusHeld(
+      s.popover,
+      s.popover.getByRole("link", { name: s.ev.title, exact: true }),
+      "Tab",
+    );
+  } finally {
+    await s.context.close();
+  }
+});
+
+test("Confirm from the keyboard, closing the popover with Escape or its Close button puts focus on the event on the calendar, where Enter opens it again", async ({
+  browser,
+}) => {
+  skipPhones();
+  const s = await openRoomPopover(browser, false);
+  try {
+    const { page, popover, entry } = s;
+    const reopen = async () => {
+      await expect(popover).toHaveCount(0);
+      await expect(entry).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(popover).toBeVisible();
+      await expect(popover.locator(":focus")).toHaveCount(1);
+    };
+
+    await expect(popover.locator(":focus")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await reopen();
+
+    await pressEnter(
+      popover.getByRole("button", { name: "Close", exact: true }),
+    );
+    await reopen();
+  } finally {
+    await s.context.close();
   }
 });

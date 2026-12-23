@@ -1,8 +1,7 @@
-import { and, asc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
-import { getChapterSettings } from "./chapter-settings.ts";
-import { chapterToday } from "./chapter-time.ts";
+import { and, asc, count, eq, isNull } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
-import { accountTypes, memberAccountTypes, terms } from "./db/schema.ts";
+import { accountTypes, memberAccountTypes, members } from "./db/schema.ts";
+import { termForToday } from "./terms.ts";
 
 // The chapter's account types (Chapter settings › Account types): their
 // order, what each builds on, and how many members have each this term.
@@ -18,30 +17,22 @@ export type AccountTypeRow = {
 };
 
 /**
- * "This term": the term whose dates include today in the chapter's time zone
- * (what the permission check reads) or the one marked current.
+ * How many members have each account type in a term, by account type id: this
+ * term when left out. One term only, since someone can have one type this term
+ * and another next term, and would count under both. Members removed from the
+ * chapter aren't counted, as they aren't on the Members list.
  */
-async function thisTerm(db: Database) {
-  const today = chapterToday((await getChapterSettings(db)).timeZone);
-  return or(
-    and(lte(terms.startsOn, today), gte(terms.endsOn, today)),
-    eq(terms.isCurrent, true),
-  );
-}
-
-/** How many members have each account type this term, by account type id. */
-export async function memberCounts(db: Database): Promise<Map<string, number>> {
+export async function memberCounts(
+  db: Database,
+  termId?: string,
+): Promise<Map<string, number>> {
+  const term = termId ?? (await termForToday(db))?.id;
+  if (!term) return new Map();
   const rows = await db
-    .select({
-      id: memberAccountTypes.accountTypeId,
-      count:
-        sql<number>`count(distinct ${memberAccountTypes.memberId})`.mapWith(
-          Number,
-        ),
-    })
+    .select({ id: memberAccountTypes.accountTypeId, count: count() })
     .from(memberAccountTypes)
-    .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
-    .where(await thisTerm(db))
+    .innerJoin(members, eq(members.id, memberAccountTypes.memberId))
+    .where(and(eq(memberAccountTypes.termId, term), isNull(members.removedAt)))
     .groupBy(memberAccountTypes.accountTypeId);
   return new Map(rows.map((r) => [r.id, r.count]));
 }
@@ -101,11 +92,13 @@ export function builtOnChain(
 
 /**
  * Why an account type can't be deleted, in words for the member, or null
- * when it can: members have it this term, or another type builds on it.
+ * when it can: members have it this term (or `when`), or another type builds
+ * on it.
  */
 export function deleteRefusal(
   type: { id: string; name: string; memberCount: number },
   types: { id: string; name: string; buildsOnId: string | null }[],
+  when = "this term",
 ): string | null {
   const builder = types.find((t) => t.buildsOnId === type.id);
   if (builder) {
@@ -113,7 +106,7 @@ export function deleteRefusal(
   }
   if (type.memberCount > 0) {
     const n = type.memberCount;
-    return `${n} ${n === 1 ? "member has" : "members have"} it this term. Give them another account type first.`;
+    return `${n} ${n === 1 ? "member has" : "members have"} it ${when}. Give them another status first.`;
   }
   return null;
 }

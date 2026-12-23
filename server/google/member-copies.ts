@@ -9,12 +9,12 @@ import {
   events,
   memberCalendarAdding,
   memberEventCopies,
-  terms,
 } from "../db/schema.ts";
 import { fromWallClock } from "../events.ts";
 import { isOn } from "../features/check.ts";
 import { queueSideEffect, type Handlers, type Step } from "../jobs/outbox.ts";
 import { appUrl } from "../jobs/qstash.ts";
+import { getTerm, termForToday } from "../terms.ts";
 import { googleBody, googleEventId } from "./calendar-sync.ts";
 import {
   AccessEnded,
@@ -373,15 +373,16 @@ export async function addableCalendars(
   }
 }
 
-/** The events the member is signed up for, not cancelled, that start in the current term. */
+/**
+ * The events the member is signed up for, not cancelled, that start in this
+ * term: the one today is in, or between terms the one marked current.
+ */
 async function signedUpThisTerm(
   db: Database,
   memberId: string,
 ): Promise<string[]> {
-  const [term] = await db
-    .select({ startsOn: terms.startsOn, endsOn: terms.endsOn })
-    .from(terms)
-    .where(eq(terms.isCurrent, true));
+  const thisTerm = await termForToday(db);
+  const term = thisTerm && (await getTerm(db, thisTerm.id));
   if (!term) return [];
   const { timeZone } = await getChapterSettings(db);
   const from = fromWallClock(`${term.startsOn}T00:00`, timeZone);

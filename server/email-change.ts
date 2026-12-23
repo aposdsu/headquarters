@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, isNotNull, isNull, like, ne, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, like, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { maskEmail } from "../lib/sign-in.ts";
 import { appName, getChapterSettings } from "./chapter-settings.ts";
@@ -90,6 +90,18 @@ export async function getPendingEmailChange(
     .where(eq(verifications.identifier, PREFIX + memberId));
   const [row] = await (lock ? query.for("update") : query);
   return row && row.expiresAt > now() ? read(row) : null;
+}
+
+/** The address a member's change is to, even once its link has expired. */
+export async function pendingEmailOf(
+  db: Database,
+  memberId: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ value: verifications.value, expiresAt: verifications.expiresAt })
+    .from(verifications)
+    .where(eq(verifications.identifier, PREFIX + memberId));
+  return row ? read(row).email : null;
 }
 
 /** Whether another account or member already uses the address, in any letter case. */
@@ -266,6 +278,28 @@ export async function resendEmailChange(
     sentAt,
     expiresAt: expiryFrom(sentAt),
   };
+}
+
+/** The addresses other current members are changing to, while the link they were sent works. */
+export async function pendingEmailsBut(
+  db: Database,
+  memberId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ value: verifications.value, expiresAt: verifications.expiresAt })
+    .from(verifications)
+    .innerJoin(
+      members,
+      eq(verifications.identifier, sql`${PREFIX}::text || ${members.id}::text`),
+    )
+    .where(
+      and(
+        ne(members.id, memberId),
+        isNull(members.removedAt),
+        gt(verifications.expiresAt, now()),
+      ),
+    );
+  return rows.map((r) => read(r).email);
 }
 
 /** Drops the member's waiting change; true when there was one. */

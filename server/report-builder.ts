@@ -38,6 +38,7 @@ import { countsTowardProgress } from "./events.ts";
 import { isOn } from "./features/check.ts";
 import { loadMemberDetails } from "./members/details.ts";
 import {
+  FORMER_MEMBER,
   loadMemberNames,
   memberName,
   memberNameColumns,
@@ -140,7 +141,9 @@ const number = (value: number, shown = String(value)) => ({
 });
 const day = (iso: string) => ({ text: shortDate(iso), sort: iso });
 const blank = { text: "", sort: null };
-const person = (id: string, name: string) => text(name, `/members/${id}`);
+/** A member, linked to their profile unless their account was deleted. */
+const person = (id: string, name: string, hasProfile: boolean) =>
+  text(name, hasProfile ? `/members/${id}` : undefined);
 
 const SHORT_LABELS: Record<string, string> = {
   email: "Email",
@@ -161,7 +164,9 @@ async function memberRows(db: Database, access: Access): Promise<ReportData> {
       cells: Object.fromEntries(
         r.cells.map((value, i) => [
           details.keys[i]!,
-          details.keys[i] === "name" ? person(r.memberId, value) : text(value),
+          details.keys[i] === "name"
+            ? person(r.memberId, value, true)
+            : text(value),
         ]),
       ),
     })),
@@ -283,7 +288,7 @@ async function creditRows(db: Database, period: Period) {
       return {
         id: `${s.memberId}:${s.requirementId}`,
         cells: {
-          member: person(s.memberId, name),
+          member: person(s.memberId, name, true),
           requirement: text(s.requirement),
           hours: hours ? number(s.n, formatDuration(s.n)) : blank,
           count: hours ? blank : number(s.n),
@@ -341,7 +346,7 @@ async function attendanceRows(db: Database, access: Access, p: Period) {
         {
           id: `${member.memberId}:${e.id}`,
           cells: {
-            member: person(member.memberId, member.name),
+            member: person(member.memberId, member.name, member.hasProfile),
             event: text(e.title, `/events/${e.id}`),
             date: day(e.day),
             mark: text(MARK_WORDS[mark]),
@@ -368,7 +373,7 @@ async function moneyRows(db: Database, access: Access, { termId }: Period) {
     .map((r): ReportRow => ({
       id: r.memberId,
       cells: {
-        member: person(r.memberId, r.name),
+        member: person(r.memberId, r.name, true),
         owes: number(r.owedCents, money(r.owedCents)),
         "next-due": r.nextDue ? day(r.nextDue) : blank,
         dues: number(r.duesCents, money(r.duesCents)),
@@ -484,7 +489,10 @@ export async function listSavedReports(
   if (!can(access, "view-reports")) throw new Forbidden();
   const [rows, { timeZone }, withMoney] = await Promise.all([
     db
-      .select({ report: savedReports, owner: memberNameColumns })
+      .select({
+        report: savedReports,
+        owner: { ...memberNameColumns, deletedAt: members.deletedAt },
+      })
       .from(savedReports)
       .innerJoin(members, eq(members.id, savedReports.memberId))
       .where(
@@ -516,7 +524,7 @@ export async function listSavedReports(
         shared: report.shared,
         mine,
         canChange: mine || access.isAdmin,
-        ownerName: memberName(owner),
+        ownerName: owner.deletedAt ? FORMER_MEMBER : memberName(owner),
         savedOn: formatChapterTime(report.createdAt, timeZone, "yyyy-MM-dd"),
       };
     });

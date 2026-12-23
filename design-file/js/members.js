@@ -649,6 +649,9 @@
     return modal(ctx, { title: 'Edit ' + n + (n === 1 ? ' member' : ' members'), cls: 'wide tall', body: U.field({ label: 'Field', input: fieldSel }) + U.field({ label: c.t, input: control }) + '<div style="margin-top:16px">' + who + '</div>', foot: foot(ctx, greenBtn('Edit ' + nCh + mem, 'rsx:members:overlay,sel,selAll,bf,bv:,,false,,:Updated ' + nCh + mem + '.', { disabled: !nCh })) });
   }
 
+  // Invitations that were due and couldn't go out, one for each reason (DESIGN.md › Invitations tab › Not sent)
+  var NOT_SENT = [['gl', 'grace.liu@example.edu', 'Not sent Jan 1. Their email was bouncing.'], ['lp', 'liam.patel@example.edu', 'Not sent Jan 1. They weren’t in the chapter that day.'], ['zm', 'zoe.martinez@example.edu', 'Not sent Jan 1. They had no email that day.'], ['rc', 'ryan.cooper@example.edu', 'Not sent Jan 1. Their link had run out.'], ['kt', 'kai.tanaka@example.edu', 'Their email was changed, so the old invitation stopped.']].map(function (x) { return { id: x[0], email: x[1], st: 'notsent', when: x[2], sent: '—', exp: '—' }; });
+  INV_LBL.notsent = ['attention', 'Not sent']; SHOW.notsent = 'Not sent (5)'; SHOW_EMPTY.notsent = 'Every invitation went out.';
   function invitations(ctx, st) {
     var d = isD(ctx), show = st.show || 'open';
     if (st.empty || !INVITES.length) return '<div style="height:16px"></div>' + U.box({ body: U.empty({ icon: 'mail', title: 'No invitations yet', text: 'Invite people one at a time, or import a spreadsheet.', btn: U.btn('Invite someone', { size: bsz(ctx), act: 'rs:members:overlay:invite' }) }) });
@@ -657,10 +660,12 @@
       : st.sent ? [INVITES[4]].concat(INVITES.filter(function (x, i) { return i !== 4; })) : INVITES;
     if (st.canceled) pool = pool.filter(function (x) { return x.id !== 'lp'; });
     var list = pool.filter(function (x) { return show === 'all' || (show === 'open' ? x.st !== 'accepted' : x.st === show); });
+    if (show === 'notsent') list = NOT_SENT;
     if (st.emptyShow) list = [];
     // The visible button is each state's quickest fix; the "…" holds the rest, for every invitation not accepted yet.
     var button = function (x) {
       if (x.st === 'bounce') return U.btn('Fix email', { size: 'sm', act: 'rsm:members:overlay=fix|who=' + x.id });
+      if (x.st === 'notsent') return U.btn('Resend', { size: 'sm', act: 'rsx:members:overlay::Invitation sent to ' + x.email + '.' });
       if (x.st === 'expired') return U.btn('Resend', { size: 'sm', act: 'rsx:members:overlay::Sent a new invitation. The old link no longer works.' });
       if (x.st === 'none') return U.btn('Add email', { size: 'sm', act: 'rsm:members:overlay=add|who=' + x.id });
       return '';
@@ -668,7 +673,7 @@
     var more2 = function (x, i, all) {
       if (x.st === 'accepted') return '';
       var open = st.overlay === 'waitmenu' && (st.who || 'lp') === x.id, items = [];
-      if (x.st === 'waiting' || x.st === 'expired') items.push('<a href="#" class="menu-item" role="menuitem" data-act="rsx:members:overlay::Sent a new invitation. The old link no longer works.">' + I('mail', 16) + 'Resend invitation</a>');
+      if (x.st === 'waiting' || x.st === 'expired' || x.st === 'notsent') items.push('<a href="#" class="menu-item" role="menuitem" data-act="rsx:members:overlay::' + (x.st === 'notsent' ? 'Invitation sent to ' + x.email + '.' : 'Sent a new invitation. The old link no longer works.') + '">' + I('mail', 16) + 'Resend invitation</a>');
       items.push('<a href="#" class="menu-item" role="menuitem" data-act="rsm:members:overlay=' + (x.st === 'none' ? 'add' : 'change') + '|who=' + x.id + '">' + I('pencil', 16) + (x.st === 'none' ? 'Add email' : 'Change email') + '</a>', '<div class="menu-div" role="separator"></div>',
         '<a href="#" class="menu-item danger" role="menuitem" data-act="rsm:members:overlay=cancelinv|who=' + x.id + '">' + I('trash-2', 16) + 'Cancel invitation…</a>');
       return '<span class="menu-anchor r' + (i > 2 && i > all - 3 ? ' up' : '') + '">' + more(ctx, nm(x.id), 'rsm:members:overlay=' + (open ? '' : 'waitmenu') + '|who=' + x.id) + (open ? '<div class="popover menu open-in" role="menu" aria-label="More for ' + esc(nm(x.id)) + '">' + items.join('') + '</div>' : '') + '</span>';
@@ -678,7 +683,7 @@
     else if (d) { // the table
       body = '<div class="tbl-wrap' + (st.overlay === 'waitmenu' ? ' rs-menu-open' : '') + '"><table class="tbl"><thead><tr><th>Name</th><th>Email</th><th>Invitation</th><th>Sent</th><th>Expires</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>' + list.map(function (x, i) {
         var l = INV_LBL[x.st];
-        var email = x.email ? (x.st === 'bounce' ? esc(x.email) + '<div class="t-small danger-text">' + x.when + '</div>' : esc(x.email)) : '<span class="muted">No email</span>';
+        var email = x.email ? (x.st === 'bounce' ? esc(x.email) + '<div class="t-small danger-text">' + x.when + '</div>' : esc(x.email) + (x.st === 'notsent' ? '<div class="t-small muted">' + x.when + '</div>' : '')) : '<span class="muted">No email</span>';
         var nameH = x.st === 'accepted' ? '<a href="#" class="strong mb-name" data-go="profile:' + x.id + '">' + esc(nm(x.id)) + '</a>' : '<span class="strong">' + esc(nm(x.id)) + '</span>';
         return '<tr><td class="nw">' + nameH + '</td><td>' + email + '</td><td>' + U.lbl(l[0], l[1]) + '</td><td class="nw tnum">' + (x.st === 'none' ? x.when : x.sent) + '</td><td class="nw">' + (x.st === 'expired' || x.st === 'accepted' ? x.exp.replace(/^(Expired|Accepted) /, '$1 ') : x.exp) + '</td><td class="r"><span class="mb-iacts">' + button(x) + more2(x, i, list.length) + '</span></td></tr>';
       }).join('') + '</tbody></table></div>';
@@ -773,6 +778,9 @@
       var none = !n;
       return modal(ctx, { title: 'Graduate ' + list.length + (list.length === 1 ? ' member' : ' members'), cls: 'wide tall', body: gbody, foot: foot(ctx, greenBtn('Graduate ' + n + (n === 1 ? ' member' : ' members'), 'rsx:members:overlay,sel:,:Graduated ' + n + (n === 1 ? ' member.' : ' members.'), { disabled: none })) });
     }
+    // Omar's status was deleted while they were away: restore-status asks for one; restore-noperm is for an officer who can't give one
+    if (ov === 'restore-status') return modal(ctx, { title: 'Restore Omar Haddad?', body: '<p>They can sign in again. Their old positions, sign-ups and tasks don’t come back.</p><div style="margin-top:16px">' + U.field({ label: 'Status', hint: 'Theirs, Honorary, was deleted.', inp: { value: '', ph: 'Choose a status', select: true, state: st.err ? 'error' : '' }, err: st.err ? 'Choose a status.' : null }) + '</div>', foot: foot(ctx, greenBtn('Restore', 'rsm:members:err=true')) });
+    if (ov === 'restore-noperm') { var clo = U.btn('Close', { size: isD(ctx) ? 'md' : 'lg', act: 'close-overlay', attrs: { 'data-autofocus': '' } }); return modal(ctx, { title: 'Omar Haddad can’t be restored yet', body: '<p>Their status, Honorary, was deleted, and you can’t give them another. Ask an admin to restore them.</p>', foot: clo }); }
     if (ov === 'restore') return modal(ctx, { title: 'Restore Omar Haddad?', body: '<p>They can sign in again. Their old positions, sign-ups and tasks don’t come back.</p>', foot: foot(ctx, greenBtn('Restore', 'rsx:members:overlay::Restored. Omar Haddad can sign in again.')) });
     if (ov === 'lastadmin') return lastAdmin(ctx, 'Diego Flores', 'removed');
     return '';
@@ -979,9 +987,9 @@
     var ov = st.overlay, name = U.name(mm), d = isD(ctx);
     if (!ov) return '';
     if (ov === 'menu' || ov === 'menu-google' || ov === 'menu-admin') return ''; // drawn under its button (S.memberProfile)
-    if (ov === 'remove' || ov === 'remove-none' || ov === 'remove-nomoney') {
+    if (ov === 'remove' || ov === 'remove-none' || ov === 'remove-nomoney' || ov === 'remove-cal') {
       var rows = ov === 'remove-none' ? U.emptyRow('No positions, upcoming sign-ups or open tasks.') :
-        U.fact('briefcase', 'Leaves 1 position', 'Historian, Spring 2027') + U.fact('map-pin', 'Comes off 3 upcoming sign-ups', 'Beach cleanup at Mission Bay, Thu, Mar 18, and 2 more') + U.fact('list-checks', '2 open tasks no longer apply', 'Spring transcript, Read the chapter bylaws') + (ov === 'remove-nomoney' ? '' : U.fact('wallet', 'Still owes $123.00', 'Leaves Who owes what. It comes back if they’re restored.'));
+        U.fact('briefcase', 'Leaves 1 position', 'Historian, Spring 2027') + U.fact('map-pin', 'Comes off 3 upcoming sign-ups', 'Beach cleanup at Mission Bay, Thu, Mar 18, and 2 more') + U.fact('list-checks', '2 open tasks no longer apply', 'Spring transcript, Read the chapter bylaws') + (ov === 'remove-nomoney' ? '' : U.fact('wallet', 'Still owes $123.00', 'Leaves Who owes what. It comes back if they’re restored.') + (ov !== 'remove-cal' ? '' : U.fact('calendar-x', 'Loses the Google calendars shared with them', 'If they’re restored, someone has to share them again.') + U.fact('calendar', 'An email of theirs keeps its Google calendars', 'It’s also where replies to HQ’s emails go. If that should change, change it in Settings, under General, before you remove them.')));
       return modal(ctx, { title: 'Remove ' + name + ' from the chapter?', body: '<p>They’re signed out and can’t sign in. Their history and their place in the family tree stay, and you can restore them later.</p><div style="margin-top:16px">' + whatChanges(rows) + '</div>' + (ov === 'remove-nomoney' ? '<p class="t-small muted" style="margin-top:8px">You can’t see what they owe. Check with the Treasurer first.</p>' : ''),
         foot: foot(ctx, dangerBtn('Remove from chapter', 'rsx:profile:removed:true:Removed. Jordan Lee can’t sign in.')) });
     }
