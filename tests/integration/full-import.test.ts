@@ -22,11 +22,13 @@ import { pinClock, unpinClock } from "@/server/clock.ts";
 import { featureSwitches } from "@/server/db/schema.ts";
 import { seed, seedAccountTypes, seedMembers } from "@/server/db/seed.ts";
 import {
+  openInvitations,
   sendInvitationBatch,
   sendInvitationEmail,
 } from "@/server/email/invite.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import {
+  INVITATIONS_OPEN_KIND,
   INVITE_BATCH_KIND,
   INVITE_EMAIL_KIND,
   listInvitations,
@@ -250,6 +252,7 @@ it("emails nobody before January 1, then everyone with an email once, including 
     processOutbox(c.db, {
       [INVITE_EMAIL_KIND]: sendInvitationEmail(send),
       [INVITE_BATCH_KIND]: sendInvitationBatch(send),
+      [INVITATIONS_OPEN_KIND]: openInvitations(),
     });
   for (const early of ["2026-12-28T20:05:00Z", "2027-01-01T07:59:59Z"]) {
     pinClock(new Date(early));

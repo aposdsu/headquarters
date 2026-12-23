@@ -209,20 +209,27 @@ async function groupEmail(memberIds: string[]) {
   };
 }
 
-/** Plays QStash: makes each call HQ asked for, at its time, until none is left. */
+/** Plays QStash: makes the calls HQ asked for, soonest first, until none is left. */
 async function playQstash(
   handlers: Handlers,
   qstash: ReturnType<typeof createFakeQstash>,
 ) {
   const runs: number[] = [];
   const seen = new Set<string>();
-  let next = 0;
-  while (next < qstash.published.length) {
-    const call = qstash.published[next++]!;
-    if (call.deduplicationId && seen.has(call.deduplicationId)) continue;
-    if (call.deduplicationId) seen.add(call.deduplicationId);
-    pass(call.delaySeconds * SECOND);
-    const from = now().getTime();
+  const waiting: number[] = [];
+  let read = 0;
+  for (;;) {
+    for (const call of qstash.published.slice(read)) {
+      const id = call.deduplicationId;
+      if (id && seen.has(id)) continue;
+      if (id) seen.add(id);
+      waiting.push(now().getTime() + call.delaySeconds * SECOND);
+    }
+    read = qstash.published.length;
+    const next = waiting.sort((a, b) => a - b).shift();
+    if (next === undefined) break;
+    const from = Math.max(now().getTime(), next);
+    pinClock(new Date(from));
     const answer = await handleDeliver(qstashRequest(DELIVER), {
       db: t.db,
       qstash,
@@ -643,6 +650,7 @@ describe("an email Gmail won't take", () => {
     [INVITE_BATCH_KIND]: sendInvitationBatch((input) =>
       sendEmails(input, deps),
     ),
+    "bounce-check": async () => {},
   });
   const nobodyMarked = async () =>
     expect(await t.db.$count(members, isNotNull(members.emailBouncedAt))).toBe(
@@ -835,6 +843,7 @@ describe("an email Gmail won't take", () => {
           [EVENT_CANCELLED_KIND]: sendEventCancelledEmails(send),
           [EVENT_CHANGED_KIND]: sendEventChangedNotices(send),
           push: async () => {},
+          "bounce-check": async () => {},
         };
       };
       for (let tries = 0; tries <= DELIVERY_MAX_ATTEMPTS; tries++) {
