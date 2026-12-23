@@ -147,7 +147,9 @@ test("Confirm a PDF an officer uploads goes straight from the browser to Google 
       dialog.getByRole("textbox", { name: "Name in HQ" }),
     ).toHaveValue(name);
     await expect(
-      dialog.getByText("Only changes the name in HQ."),
+      dialog.getByText(
+        "Its name in Drive starts the same. Renaming it later changes only its name in HQ.",
+      ),
     ).toBeVisible();
     await expect(
       dialog.getByText(

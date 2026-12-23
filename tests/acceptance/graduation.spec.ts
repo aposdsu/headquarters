@@ -38,6 +38,7 @@ import {
   openMenu,
   shot,
 } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { optionTexts } from "./select-helpers";
 
 // The graduation order on Settings > Chapter > Account types, the officer
@@ -727,7 +728,7 @@ test("Confirm Graduate… leaves alone anyone whose status or next step changed 
   expect(await statusNow(joined[1]!.id, THIS_TERM)).toBe(pledge.id);
 });
 
-test("Confirm a graduation that didn't save says so and stays open, and saving again after another officer graduated the same people moves nobody", async ({
+test("Confirm a graduation that didn't save says so and stays open, and saving again after another officer graduated the same people moves nobody, and closing over another term picked asks first", async ({
   context,
   page,
 }, testInfo) => {
@@ -741,6 +742,25 @@ test("Confirm a graduation that didn't save says so and stays open, and saving a
   await signIn(context, officer.email);
   await openTable(page, t);
   const dialog = await openGraduate(page, [newest, active]);
+
+  // The term is a choice like any other: closing asks only once it's changed.
+  const term = dialog.getByRole("combobox", { name: "Term" });
+  const opened = await term.inputValue();
+  const reopen = () => click(page.getByRole("button", { name: "Graduate…" }));
+  await page.keyboard.press("Escape");
+  await expectNoDialog(page);
+  await reopen();
+  await term.focus();
+  await term.selectOption(NEXT_TERM);
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(term).toHaveValue(NEXT_TERM);
+  await expect(term).toBeFocused();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await reopen();
+  await expect(term).toHaveValue(opened);
 
   // The save never reaches the server.
   await page.route("**/*", (route) =>

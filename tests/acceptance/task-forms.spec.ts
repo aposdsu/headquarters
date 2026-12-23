@@ -1,4 +1,4 @@
-import type { Browser, Page, TestInfo } from "@playwright/test";
+import type { Browser, BrowserContext, Page, TestInfo } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { checkAccessibility, test, expect } from "../support/test";
@@ -30,6 +30,15 @@ import {
 } from "./task-forms-preview-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { onePagePdf } from "./test-files";
+import { LAST_TERM } from "./roster-helpers";
+import {
+  expectGone,
+  recordDialogs,
+  asksBeforeLeaving,
+  signOut,
+  storedInBrowser,
+} from "./sign-out-helpers";
+import { expectUnderlined } from "./link-underline-helpers";
 
 // Forms on tasks, screens: "A form" in the task form's "How it's done", the form
 // editor (/tasks/{id}/form), the member's form (/tasks/{id}/answer) and the task
@@ -55,8 +64,8 @@ import { onePagePdf } from "./test-files";
 //   "Required" switch. A closed question is a link row "1. Full name". A new form
 //   has no questions until "Add question";
 // - when members have answered, the editor shows "12 members have sent answers.
-//   Changing a question changes it for them too, and removing one removes their
-//   answers to it.", with their number;
+//   Removing a question, or changing its type, removes their answers to it,
+//   files included.", with their number, and saving such a change asks first;
 // - the task page of a form task has the green "Fill in the form" (a link or
 //   button) which opens /tasks/{id}/answer; the questions there are fields named
 //   by the question, a choice question's options are radios, a checkboxes
@@ -153,7 +162,7 @@ test("Confirm an officer creates a task done by a form, builds questions of ever
   await signIn(context, officer.email);
   await page.goto("/tasks/new");
   await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Due date").fill(inDays(5));
+  await page.getByLabel("Due date", { exact: true }).fill(inDays(5));
   const picker = page.getByRole("combobox", {
     name: /Search account types, groups, positions and members/,
   });
@@ -493,7 +502,7 @@ test("Confirm an officer opening a form that members have answered sees the warn
   await page.goto(`/tasks/${task.id}/form`);
   await expect(
     page.getByText(
-      /2 members have sent answers\. Changing a question changes it for them too, and removing one removes their answers to it\./,
+      /2 members have sent answers\. Removing a question, or changing its type, removes their answers to it, files included\./,
     ),
   ).toBeVisible();
   await shot(page, testInfo, "form-editor-with-answers");
@@ -656,6 +665,14 @@ test("Confirm Preview in the form editor's header opens the form as a member see
   await expect(
     page.getByText("Members fill this in from the task."),
   ).toBeVisible();
+  await expectUnderlined(page, link);
+  // Back to the task is in that line on desktop only.
+  if (!isPhone(page)) {
+    await expectUnderlined(
+      page,
+      page.getByRole("link", { name: "Back to the task" }),
+    );
+  }
 
   const dialog = await openFormPreview(page);
   await expect(
@@ -951,4 +968,389 @@ test("Confirm the preview of a form with no questions says so and offers only Cl
     dialog.getByRole("button", { name: "Send answers" }),
   ).toHaveCount(0);
   await closePreview(page, "Close");
+});
+
+test("Confirm saving a change that removes answers asks first with each question and its count, Cancel changing nothing, while rewording, moving or adding saves at once", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience("Ann");
+  const officer = await makeOfficer();
+  const task = await makeFormTask({
+    officer,
+    members: [a.member],
+    questions: FORM_QUESTIONS,
+    title: `Transcript ${a.t}`,
+  });
+  await sendAnswers(
+    task.id,
+    a.member,
+    byId(task.questions, {
+      "Full name": "Ann Lee",
+      Notes: "None.",
+      "Shirt size": "M",
+    }),
+  );
+  const answers = async () =>
+    Object.values(
+      (await readSubmissions(task.id))[0]!.answers as Record<string, string>,
+    ).sort();
+  const labels = async () => (await readQuestions(task.id)).map((q) => q.label);
+  const save = page.getByRole("button", { name: "Save form" });
+  const ask = page
+    .getByRole("dialog", { name: "Save this form?" })
+    .or(page.getByRole("alertdialog", { name: "Save this form?" }));
+  await signIn(context, officer.email);
+
+  // Reworded, moved and added to: nothing is lost, so nothing is asked.
+  await page.goto(`/tasks/${task.id}/form`);
+  await openQuestion(page, /1\. Full name/, "Full name");
+  await questionField(page).fill("Legal name");
+  await click(page.getByRole("button", { name: "Move down" }));
+  await addQuestion(page, { label: "Phone number" });
+  await click(save);
+  await expect
+    .poll(labels)
+    .toEqual(["Notes", "Legal name", "Shirt size", "Phone number"]);
+  await expect(ask).toHaveCount(0);
+  expect(await answers()).toEqual(["Ann Lee", "M", "None."]);
+
+  // One removed and one given another type.
+  await page.goto(`/tasks/${task.id}/form`);
+  await openQuestion(page, /1\. Notes/, "Notes");
+  await click(page.getByRole("button", { name: "More", exact: true }));
+  await click(page.getByRole("menuitem", { name: "Delete" }));
+  // Deleting a question opens the one that takes its place.
+  await expect(questionField(page)).toHaveValue("Legal name");
+  await page
+    .getByRole("combobox", { name: "Type", exact: true })
+    .selectOption({ label: "Date" });
+  await click(save);
+
+  await expect(ask).toContainText(
+    "Answers members sent to these questions are removed, approved ones included. This can't be undone.",
+  );
+  for (const text of [
+    "Notes",
+    "Removed · 1 answer",
+    "Legal name",
+    "Type changed · 1 answer",
+    "Nobody is asked to answer again.",
+  ]) {
+    await expect(ask).toContainText(text);
+  }
+  await expect(ask).toHaveAccessibleDescription(
+    /Answers members sent to these questions are removed, approved ones included\. This can't be undone\./,
+  );
+  await shot(page, testInfo, "remove-answers-question");
+  await click(ask.getByRole("button", { name: "Cancel" }));
+  await expect(ask).toBeHidden();
+  expect(await labels()).toEqual([
+    "Notes",
+    "Legal name",
+    "Shirt size",
+    "Phone number",
+  ]);
+  expect(await answers()).toEqual(["Ann Lee", "M", "None."]);
+
+  await click(save);
+  await click(ask.getByRole("button", { name: "Save and remove answers" }));
+  await expect
+    .poll(labels)
+    .toEqual(["Legal name", "Shirt size", "Phone number"]);
+  await expect.poll(answers).toEqual(["M"]);
+});
+
+const stillHere = (page: Page) =>
+  MAIN(page).getByText(
+    /^Your answers from \w{3}, \w{3} \d{1,2} are still here\.$/,
+  );
+
+/** A member on the answer page of a form with no sections. */
+async function filling(context: BrowserContext, page: Page) {
+  const a = await newAudience("Keeps");
+  const officer = await makeOfficer();
+  const task = await makeFormTask({
+    officer,
+    members: [a.member],
+    questions: FORM_QUESTIONS,
+    title: `Transcript ${a.t}`,
+  });
+  await signIn(context, a.member.email);
+  await page.goto(`/tasks/${task.id}/answer`);
+  return { a, officer, task };
+}
+
+async function typeAnswers(page: Page, t: string) {
+  const typed = [`Name ${t}`, `Notes ${t}`];
+  await page.getByLabel("Full name").fill(typed[0]!);
+  await click(page.getByRole("radio", { name: "M", exact: true }));
+  // Left last, with the field still focused: nothing waits for it to be left.
+  await page.getByLabel("Notes").pressSequentially(typed[1]!);
+  return typed;
+}
+
+async function expectAnswers(page: Page, typed: string[]) {
+  await expect(page.getByLabel("Full name")).toHaveValue(typed[0]!);
+  await expect(page.getByLabel("Notes")).toHaveValue(typed[1]!);
+  await expect(
+    page.getByRole("radio", { name: "M", exact: true }),
+  ).toBeChecked();
+  await expect(stillHere(page)).toBeVisible();
+}
+
+test("Confirm what a member types in a form without sections is all there after Cancel, a reload or closing the tab, and leaving never asks", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { a, task } = await filling(context, page);
+  const answer = `/tasks/${task.id}/answer`;
+  // Typed in a tab of its own, which is closed. The test's page leaves the form.
+  await page.goto(`/tasks/${task.id}`);
+  const tab = await context.newPage();
+  const asked = recordDialogs(tab);
+  await tab.goto(answer);
+  await expect(tab.getByLabel("Full name")).toBeVisible();
+  await expect(stillHere(tab)).toHaveCount(0);
+
+  const typed = await typeAnswers(tab, a.t);
+  expect(await asksBeforeLeaving(tab)).toBe(false);
+  await click(control(tab, /^Cancel$/).first());
+  await expect(tab).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  await tab.goto(answer);
+  await expectAnswers(tab, typed);
+  await shot(tab, testInfo, "answers-still-here");
+
+  await tab.reload();
+  await expectAnswers(tab, typed);
+
+  await tab.close();
+  await page.goto(answer);
+  await expectAnswers(page, typed);
+  expect(asked, "the browser asked before leaving").toEqual([]);
+});
+
+test("Confirm sending a form clears what was kept on the device, and so does signing out", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { a, officer, task } = await filling(context, page);
+  const typed = await typeAnswers(page, a.t);
+  await click(page.getByRole("button", { name: "Send answers" }));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  await expect.poll(() => storedInBrowser(page)).not.toContain(typed[0]);
+  await page.goto(`/tasks/${task.id}/answer`);
+  await expect(page.getByLabel("Full name")).toHaveValue(typed[0]!);
+  await expect(stillHere(page)).toHaveCount(0);
+
+  const another = await makeFormTask({
+    officer,
+    members: [a.member],
+    questions: FORM_QUESTIONS,
+    title: `Second ${a.t}`,
+  });
+  await page.goto(`/tasks/${another.id}/answer`);
+  const unsent = await typeAnswers(page, `second ${a.t}`);
+  await page.goto("/");
+  await signOut(
+    page,
+    isPhone(page) ? "the menu drawer" : "the account menu",
+    a.member.lastName,
+  );
+  await expectGone(page, unsent);
+  await shot(page, testInfo, "kept-answers-gone");
+});
+
+test("Confirm a member whose task closed while they were typing gets what they typed to copy, there again on coming back and gone on signing out", async ({
+  context,
+  page,
+}, testInfo) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { a, task } = await filling(context, page);
+  const typed = await typeAnswers(page, a.t);
+  // It closes under them: moved to a term that has ended.
+  await getDb().$client.query(
+    "update tasks set term_id = $2, due_on = '2026-03-01' where id = $1",
+    [task.id, LAST_TERM],
+  );
+  await click(page.getByRole("button", { name: "Send answers" }));
+
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  const main = MAIN(page);
+  const expectKept = async () => {
+    await expect(
+      main.getByRole("heading", { name: "What you typed" }),
+    ).toBeVisible();
+    for (const text of typed) {
+      // The form just left stays in the page, hidden.
+      await expect(
+        main.getByText(text).filter({ visible: true }),
+      ).toBeVisible();
+    }
+    await expect(
+      main.getByText(
+        "Only you can see this, on this device, until you sign out.",
+      ),
+    ).toBeVisible();
+  };
+  await expect(
+    page.getByText("This task closed before your answers were sent."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Ask an officer if you can still send them."),
+  ).toBeVisible();
+  await expectKept();
+  await shot(page, testInfo, "closed-while-typing");
+  await click(main.getByRole("button", { name: "Copy" }));
+  await expect(page.getByText("Copied.")).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  for (const text of typed) expect(copied).toContain(text);
+  expect(await readSubmissions(task.id)).toEqual([]);
+
+  await page.goto("/tasks");
+  await page.goto(`/tasks/${task.id}`);
+  await expectKept();
+
+  await page.goto("/");
+  await signOut(
+    page,
+    isPhone(page) ? "the menu drawer" : "the account menu",
+    a.member.lastName,
+  );
+  await expectGone(page, typed);
+});
+
+test("Confirm answers approved while a member was editing them show as approved, saying once that the changes weren't sent, and the changes return if they're reopened", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience("Late");
+  const officer = await makeOfficer();
+  const task = await makeFormTask({
+    officer,
+    members: [a.member],
+    questions: FORM_QUESTIONS,
+    title: `Transcript ${a.t}`,
+  });
+  const sent = `Sent ${a.t}`;
+  const edit = `Edited ${a.t}`;
+  await sendAnswers(
+    task.id,
+    a.member,
+    byId(task.questions, { "Full name": sent, "Shirt size": "M" }),
+  );
+  await signIn(context, a.member.email);
+  await page.goto(`/tasks/${task.id}/answer`);
+  await page.getByLabel("Full name").fill(edit);
+
+  const actions = await import("../../server/actions/tasks.ts");
+  const officerDoes = async (
+    action: "approveSubmission" | "reopenSubmission",
+  ) => {
+    const r = await actions[action](
+      getDb(),
+      { memberId: officer.id },
+      { taskId: task.id, memberId: a.member.id },
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r));
+  };
+  await officerDoes("approveSubmission");
+  await click(page.getByRole("button", { name: "Send answers" }));
+
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  const main = MAIN(page);
+  const flash = page.getByText("Your changes weren't sent.");
+  await expect(flash).toBeVisible();
+  await expect(
+    page.getByText(
+      "Your answers were approved first. If they're wrong, ask an officer to reopen them.",
+    ),
+  ).toBeVisible();
+  await expect(
+    main.getByText("Approved", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(main.getByText(sent)).toBeVisible();
+  await expect(main.getByText(edit)).toHaveCount(0);
+  await shot(page, testInfo, "approved-while-editing");
+
+  await page.reload();
+  await expect(main.getByText(sent)).toBeVisible();
+  await expect(flash).toHaveCount(0);
+
+  await officerDoes("reopenSubmission");
+  await page.reload();
+  await click(control(page, "Edit answers").first());
+  await expect(page.getByLabel("Full name")).toHaveValue(edit);
+});
+
+/** Moves the task to a term that has ended, so it has closed. */
+const closeTask = (taskId: string) =>
+  getDb().$client.query(
+    "update tasks set term_id = $2, due_on = '2026-03-01' where id = $1",
+    [taskId, LAST_TERM],
+  );
+
+async function expectClosedWithTyped(page: Page, typed: string) {
+  const main = MAIN(page);
+  await expect(
+    page.getByText("This task closed before your answers were sent."),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("heading", { name: "What you typed" }),
+  ).toBeVisible();
+  // The form just left stays in the page, hidden.
+  await expect(
+    main.getByText(typed, { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+}
+
+test("Confirm an edit refused because the task closed is still shown, as what you typed, after an officer approves the answers sent earlier", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { a, officer, task } = await filling(context, page);
+  await sendAnswers(
+    task.id,
+    a.member,
+    byId(task.questions, { "Full name": "First", "Shirt size": "M" }),
+  );
+  const edit = `Edit ${a.t}`;
+  await page.reload();
+  await page.getByLabel("Full name").fill(edit);
+  await closeTask(task.id);
+  await click(page.getByRole("button", { name: "Send answers" }));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  await expectClosedWithTyped(page, edit);
+
+  const { approveSubmission } = await import("../../server/actions/tasks.ts");
+  const r = await approveSubmission(
+    getDb(),
+    { memberId: officer.id },
+    { taskId: task.id, memberId: a.member.id },
+  );
+  expect(r).toMatchObject({ ok: true });
+  await page.reload();
+  await expectClosedWithTyped(page, edit);
+  await shot(page, testInfo, "closed-edit-after-approval");
+});
+
+test("Confirm answers typed in one browser after they were sent from another, on a task that then closed, still end on the task page with what was typed", async ({
+  context,
+  page,
+}) => {
+  const { a, task } = await filling(context, page);
+  const here = `Typed here ${a.t}`;
+  await page.getByLabel("Full name").fill(here);
+  await click(page.getByRole("radio", { name: "M", exact: true }));
+  await sendAnswers(
+    task.id,
+    a.member,
+    byId(task.questions, { "Full name": "Sent elsewhere", "Shirt size": "S" }),
+  );
+  await closeTask(task.id);
+
+  await click(page.getByRole("button", { name: "Send answers" }));
+
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  await expectClosedWithTyped(page, here);
 });

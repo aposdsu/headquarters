@@ -16,7 +16,11 @@ import {
   taskSubmissions,
   unrecordedFiles,
 } from "../db/schema.ts";
-import { loadMemberNames } from "../members/name.ts";
+import {
+  FORMER_MEMBER,
+  loadMemberNames,
+  loadNamesOrFormer,
+} from "../members/name.ts";
 import { fileAnswersOf, type Answers } from "../task-form-model.ts";
 import { TASK_SUBMISSION } from "../task-uploads.ts";
 import { getStorageUsed } from "./check.ts";
@@ -89,6 +93,14 @@ export const KIND_LABELS: Record<string, { many: string; one: string }> = {
   unknown: { many: "No record", one: "Unknown" },
 };
 
+/** Kinds that are the uploader's own, not something done for the chapter. */
+const OWN_FILES = new Set([
+  "profile-photo",
+  "check-in-photo",
+  "task-upload",
+  "blog-image",
+]);
+
 const KIND_ORDER = [...STORED_FILE_KINDS, "backup"];
 
 const label = (kind: string) => KIND_LABELS[kind] ?? KIND_LABELS.unknown!;
@@ -123,6 +135,17 @@ export async function listStoredFiles(
     ? await db.select().from(blogPosts)
     : [];
   const postsById = new Map(blogRows.map((p) => [p.id, p]));
+  const people = files
+    .flatMap((f) => [
+      f.uploadedBy,
+      f.deletedBy,
+      f.belongsToId,
+      ...(f.belongsToType === TASK_SUBMISSION
+        ? [f.belongsToId.split(":")[1]]
+        : []),
+    ])
+    .filter((id): id is string => !!id && uuid.test(id));
+  const orFormer = await loadNamesOrFormer(db, people);
   const [eventRows, attached, memberRows, uploaders, sharedRows, sentRows] =
     await Promise.all([
       eventIds.length
@@ -160,12 +183,7 @@ export async function listStoredFiles(
               ),
             )
         : [],
-      loadMemberNames(
-        db,
-        files
-          .flatMap((f) => [f.uploadedBy, f.deletedBy, f.belongsToId])
-          .filter((id): id is string => !!id && uuid.test(id)),
-      ),
+      loadMemberNames(db, people),
       sharedIds.length
         ? db
             .select({
@@ -216,6 +234,13 @@ export async function listStoredFiles(
   const nameOf = (id: string | null) =>
     id ? (uploaders.get(id)?.name ?? null) : null;
 
+  // Whoever added a file to an event or for the chapter is part of its record.
+  // Who a deleted account's own files were from isn't.
+  const uploaderOf = (f: (typeof files)[number]) =>
+    OWN_FILES.has(f.kind) && f.uploadedBy
+      ? (orFormer.get(f.uploadedBy)?.name ?? null)
+      : nameOf(f.uploadedBy);
+
   const rows: StoredFileRow[] = [];
   for (const f of files) {
     if (f.deletedAt && !deleted) continue;
@@ -235,10 +260,10 @@ export async function listStoredFiles(
           : event.description.includes(`data-file-id="${f.id}"`);
     } else if (f.belongsToType.startsWith("member-photo-")) {
       if (memberExists.has(f.belongsToId)) {
-        const name = nameOf(f.belongsToId);
+        const name = orFormer.get(f.belongsToId)?.name;
         belongsTo = {
           label: `${name}'s profile`,
-          href: `/members/${f.belongsToId}`,
+          href: name === FORMER_MEMBER ? null : `/members/${f.belongsToId}`,
         };
         inUse = f.kind === "profile-photo" && !!f.confirmedAt;
         if (inUse) locked = "profile-photo";
@@ -256,7 +281,7 @@ export async function listStoredFiles(
       const [taskId = "", memberId = ""] = f.belongsToId.split(":");
       const title = taskTitles.get(taskId);
       if (title) {
-        const sender = nameOf(memberId);
+        const sender = orFormer.get(memberId)?.name;
         belongsTo = {
           label: sender ? `${title}, ${sender}` : title,
           href: `/tasks/${taskId}/members`,
@@ -304,7 +329,7 @@ export async function listStoredFiles(
       belongsTo,
       size: f.size,
       uploadedAt: f.createdAt,
-      uploadedBy: nameOf(f.uploadedBy),
+      uploadedBy: uploaderOf(f),
       status: f.deletedAt ? "deleted" : inUse ? "in-use" : "not-in-use",
       locked,
       deletedAt: f.deletedAt,

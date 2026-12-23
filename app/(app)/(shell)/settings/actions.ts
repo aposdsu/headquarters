@@ -4,6 +4,7 @@ import { refresh, updateTag } from "next/cache";
 import {
   lockLastAdminCheck,
   type Action,
+  type ActionOptions,
   type ActionResult,
 } from "@/server/actions/define";
 import {
@@ -43,6 +44,7 @@ import {
 } from "@/server/actions/profile-fields";
 import { setVenmoAccount } from "@/server/actions/store";
 import { getDb } from "@/server/db";
+import { askAbout, type CheckedAddress } from "@/server/members/address-check";
 import { getTerm, listTerms } from "@/server/terms";
 import { isOn } from "@/server/features/check";
 import { deliverSoon } from "@/server/jobs/outbox";
@@ -53,8 +55,12 @@ import { getRequestActor } from "@/server/request";
 // signed in (the actions hold every rule), then refreshes the page, so the
 // menu and the app bar change at once.
 
-async function run<T>(action: Action<T>, input: unknown) {
-  const result = await action(getDb(), await getRequestActor(), input);
+async function run<T>(
+  action: Action<T>,
+  input: unknown,
+  options?: ActionOptions,
+) {
+  const result = await action(getDb(), await getRequestActor(), input, options);
   if (result.ok) refresh();
   return result;
 }
@@ -209,8 +215,11 @@ export async function removeTerm(input: unknown) {
 
 export const addAccountType = async (input: unknown) =>
   run(createAccountType, input);
-export const changeAccountType = async (input: unknown) =>
-  run(editAccountType, input);
+/** Comes back with the addresses to check, if any, until they're `checked`. */
+export const changeAccountType = async (
+  input: unknown,
+  checked: CheckedAddress[] = [],
+) => run(editAccountType, input, askAbout(checked));
 /** What the form's confirmation lists. Nothing is saved, so nothing refreshes. */
 export const previewBuildsOn = async (input: unknown) =>
   readBuildsOnChange(getDb(), await getRequestActor(), input);
@@ -248,6 +257,16 @@ export async function saveEvents(input: unknown) {
     chairCredit,
     closeTaskTo,
   } = (input ?? {}) as Record<string, unknown>;
+  // Only what the page changed, so what someone else changed since stays.
+  const rules = Object.fromEntries(
+    Object.entries({
+      chairsCanEditEvents,
+      cancelAfterStart,
+      closeNeedsApproval,
+      chairCredit,
+      closeTaskTo,
+    }).filter(([, value]) => value !== undefined),
+  );
   const db = getDb();
   const actor = await getRequestActor();
   if (
@@ -262,15 +281,10 @@ export async function saveEvents(input: unknown) {
       if (waitlist !== undefined) {
         await step(saveWaitlistSettings(tx, actor, waitlist));
       }
-      return step(
-        changeChapterSettings(tx, actor, {
-          chairsCanEditEvents,
-          cancelAfterStart,
-          closeNeedsApproval,
-          chairCredit,
-          closeTaskTo,
-        }),
-      );
+      if (Object.keys(rules).length === 0) {
+        return { ok: true, data: null } as const;
+      }
+      return step(changeChapterSettings(tx, actor, rules));
     });
   } catch (error) {
     if (error instanceof Refused) return error.result;

@@ -104,7 +104,7 @@ export default async function AuditLogPage({
   }
 
   const people = await db
-    .select(memberNameColumns)
+    .select({ ...memberNameColumns, deletedAt: members.deletedAt })
     .from(members)
     .orderBy(asc(memberNameSql));
   const names = new Map(people.map((m) => [m.id, m]));
@@ -122,7 +122,11 @@ export default async function AuditLogPage({
     summary: e.summary,
     recordKind: e.recordType.replace(/[-_]/g, " "),
     recordName: e.recordName,
-    href: e.recordType === "member" ? `/members/${e.recordId}` : null,
+    // A deleted account has no profile to open.
+    href:
+      e.recordType === "member" && !names.get(e.recordId)?.deletedAt
+        ? `/members/${e.recordId}`
+        : null,
   }));
 
   return (

@@ -8,6 +8,7 @@ import { eventSignUps, notifications } from "../../server/db/schema.ts";
 import { makeAudienceEvent } from "./events-helpers";
 import { makeMember } from "./roster-helpers";
 import { control, click, needsDatabase, shot } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 
 // Carpools, screens: the Carpools row on the event page, /events/{id}/carpools,
 // and the Offer to drive sheet. Server rules are in carpools.test.ts; with the
@@ -110,6 +111,55 @@ test("Confirm a member signed up for an event offers to drive with 3 seats and t
     await expect(d.page.getByRole("link", { name: /^Carpools/ })).toContainText(
       "You're driving · 3 seats left",
     );
+  } finally {
+    await d.context.close();
+  }
+});
+
+test("Confirm Escape over an open Leaving at list closes only the list, and the next Escape asks only if a time or something else was changed", async ({
+  browser,
+}, testInfo) => {
+  const ev = await newEvent();
+  const d = await person(browser, ev, "Drew");
+  try {
+    const { page } = d;
+    await page.goto(`/events/${ev.id}/carpools`);
+    const open = () => click(control(page, "Offer to drive").first());
+    const sheet = page.getByRole("dialog", { name: "Offer to drive" });
+    const time = sheet.getByRole("combobox", { name: "Leaving at" });
+    const list = page.getByRole("listbox");
+    const closeList = async () => {
+      await expect(list).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(list).toBeHidden();
+      await expect(sheet).toBeVisible();
+      await expect(time).toBeFocused();
+    };
+
+    // Nothing chosen: the list, then the sheet, with no question.
+    await open();
+    await click(time);
+    await closeList();
+    await page.keyboard.press("Escape");
+    await expectNoDialog(page);
+
+    await open();
+    await click(time);
+    await click(page.getByRole("option", { name: "3:00 PM", exact: true }));
+    await expect(time).toHaveValue("3:00 PM");
+    await click(time);
+    await closeList();
+    await shot(page, testInfo, "time-list-closed");
+    await page.keyboard.press("Escape");
+    await answerDiscard(page, "Keep editing");
+    await expect(time).toBeFocused();
+    await expect(time).toHaveValue("3:00 PM");
+    // The x, since focus coming back may have opened the list again.
+    await click(sheet.getByRole("button", { name: "Close", exact: true }));
+    await answerDiscard(page, "Discard");
+    await expectNoDialog(page);
+    await open();
+    await expect(time).toHaveValue("");
   } finally {
     await d.context.close();
   }

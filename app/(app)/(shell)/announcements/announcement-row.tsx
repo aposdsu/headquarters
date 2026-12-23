@@ -58,7 +58,7 @@ export function AnnouncementRow({
   return (
     <li
       id={`announcement-${view.id}`}
-      className="grid scroll-mt-[calc(64px-var(--app-bar))] grid-cols-[32px_1fr] gap-x-3 border-border-muted px-4 py-3 not-first:border-t"
+      className="grid scroll-mt-[calc(64px-var(--top-room))] grid-cols-[32px_1fr] gap-x-3 border-border-muted px-4 py-3 not-first:border-t"
     >
       <MemberAvatar
         initials={view.poster.initials}

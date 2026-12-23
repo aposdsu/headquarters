@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { setDues } from "@/server/actions/dues.ts";
 import {
@@ -7,8 +7,16 @@ import {
   removeMember,
   restoreMember,
 } from "@/server/actions/members.ts";
-import { saveSwitchAsSystemAdmin } from "@/server/actions/feature-switches.ts";
-import { createTerm, deleteTerm, updateTerm } from "@/server/actions/terms.ts";
+import {
+  saveSwitchAsSystemAdmin,
+  saveSwitchFor,
+} from "@/server/actions/feature-switches.ts";
+import {
+  changeTermDates,
+  createTerm,
+  deleteTerm,
+  updateTerm,
+} from "@/server/actions/terms.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accountTypes,
@@ -25,6 +33,7 @@ import {
   positions,
   rolePermissions,
   roles,
+  scheduledJob,
   taskAudiences,
   tasks,
   terms,
@@ -142,13 +151,15 @@ const addFall = async () =>
       }),
     )
   ).id;
-const nightBefore = async (termId: string) => {
-  at(NIGHT_BEFORE);
-  await handlers["term-start"]!({
+const runJob = (termId: string) =>
+  handlers["term-start"]!({
     payload: { termId },
     step: async (_name, run) => void (await run()),
     db: t.db,
   });
+const nightBefore = async (termId: string) => {
+  at(NIGHT_BEFORE);
+  await runJob(termId);
 };
 const statusIn = async (termId: string, memberId: string) =>
   (
@@ -395,4 +406,59 @@ it("starts a term at once when the switch comes back on after its job, the same 
     saveSwitchAsSystemAdmin(t.db, { name: "start-a-term", state: "everyone" }),
   );
   expect(await statusIn(fall, ids.officer)).toBe(ids.active);
+});
+
+it("starts a term whose job is called a second before its time", async () => {
+  const fall = await addFall();
+  at("2027-08-23T06:44:59Z");
+  await runJob(fall);
+  expect(await statusIn(fall, ids.officer)).toBe(ids.active);
+});
+
+it("times a term again when its date moves, even once its job has run", async () => {
+  const fall = await addFall();
+  // It ran while the switch was off, say, so it did nothing.
+  await t.db.update(scheduledJob).set({ queuedAt: new Date() });
+  await done(
+    changeTermDates(t.db, actor(), {
+      termId: fall,
+      startsOn: "2027-08-30",
+      endsOn: "2027-12-17",
+    }),
+  );
+  const waiting = async () =>
+    (
+      await t.db
+        .select({ runAt: scheduledJob.runAt })
+        .from(scheduledJob)
+        .where(isNull(scheduledJob.queuedAt))
+    ).map((j) => j.runAt.toISOString());
+  expect(await waiting()).toEqual(["2027-08-30T06:45:00.000Z"]);
+  await done(
+    changeTermDates(t.db, actor(), {
+      termId: fall,
+      startsOn: "2027-09-07",
+      endsOn: "2027-12-17",
+    }),
+  );
+  // The one for the date before is gone.
+  expect(await waiting()).toEqual(["2027-09-07T06:45:00.000Z"]);
+});
+
+it("answers nobody but who may change switches, whatever they send", async () => {
+  await addFall();
+  const input = { name: "start-a-term", state: "everyone", terms: "none" };
+  expect(await saveSwitchFor(t.db, { memberId: ids.officer }, input)).toEqual({
+    ok: false,
+    error: "forbidden",
+  });
+  expect(await saveSwitchFor(t.db, null, input)).toEqual({
+    ok: false,
+    error: "not-signed-in",
+  });
+  // Someone who may is told what there is to choose now.
+  expect(await saveSwitchFor(t.db, "system-admin", input)).toMatchObject({
+    ok: false,
+    terms: [{ name: "Spring 2027" }, { name: "Fall 2027" }],
+  });
 });

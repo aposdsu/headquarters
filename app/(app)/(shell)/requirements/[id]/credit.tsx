@@ -325,9 +325,7 @@ export function CreditTab({
     : credits;
   const from = (c: ShownCredit) => {
     if (!c.fromEvent) return addedBy(c);
-    // Placeholder copy, not yet worded by the designer: an event the viewer
-    // can't see.
-    if (!c.event) return "From an event";
+    if (!c.event) return "From an event you can't see";
     return (
       <Link
         href={`/events/${c.event.id}`}

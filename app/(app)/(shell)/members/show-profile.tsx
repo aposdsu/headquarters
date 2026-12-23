@@ -58,8 +58,6 @@ export async function showProfile(memberId: string | null) {
   if (profile.deletedAt) {
     return (
       <DeletedProfile
-        name={profile.name}
-        initials={profile.initials}
         on={formatChapterTime(profile.deletedAt, timeZone, "MMM d")}
       />
     );

@@ -7,8 +7,11 @@ import {
   type TreeIndex,
   type TreeLink,
 } from "../../lib/family-tree.ts";
-import { loadTreeNames } from "../family-tree.ts";
-import { loadMemberNames, type MemberName } from "../members/name.ts";
+import {
+  loadMemberNames,
+  loadNamesOrFormer,
+  type MemberName,
+} from "../members/name.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { defineAction, Forbidden, InvalidInput, NotFound } from "./define.ts";
 
@@ -105,7 +108,7 @@ async function replaceLinks(
   for (const id of ids) {
     const [big, little] = side === "bigs" ? [id, memberId] : [memberId, id];
     if (tree.isBelow(big, little)) {
-      const said = await loadTreeNames(tx, [big, little]);
+      const said = await loadNamesOrFormer(tx, [big, little]);
       throw new InvalidInput(side, below(said.get(big)!, said.get(little)!));
     }
   }

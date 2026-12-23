@@ -248,7 +248,15 @@
 .app-ui .btn.icon.sm { width: 28px; } .app-ui .btn.icon.md { width: 32px; } .app-ui .btn.icon.lg { width: 40px; }
 .app-ui .btn.full { width: 100%; }
 .app-ui .btn[disabled], .app-ui .btn.is-disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
-.app-ui .btn.is-loading { cursor: not-allowed; opacity: 0.5; pointer-events: none; }
+/* Busy: its own colours go to 50%, never the whole button, so its focus ring stays at full strength */
+.app-ui .btn.is-loading { --bb: var(--button-default); --bd: var(--border-default); --bf: var(--button-default-fg); cursor: not-allowed; pointer-events: none; background: color-mix(in srgb, var(--bb) 50%, var(--canvas)); border-color: color-mix(in srgb, var(--bd) 50%, transparent); }
+.app-ui .btn.is-loading > *, .app-ui .btn.is-loading > .i { color: color-mix(in srgb, var(--bf) 50%, var(--canvas)); } /* not opacity: white on green would turn pale green */
+.app-ui .btn.is-loading:not(.primary, .danger, .danger-outline, .linkish) > .i { --bf: var(--fg-muted); } /* icons there are fg-muted */
+.app-ui .btn.primary.is-loading { --bb: var(--button-primary); --bd: var(--primary-border); --bf: var(--on-emphasis); }
+.app-ui .btn.danger.is-loading { --bb: var(--button-danger); --bd: var(--primary-border); --bf: var(--on-emphasis); }
+.app-ui .btn.danger-outline.is-loading { --bf: var(--danger-fg); }
+.app-ui .btn.linkish.is-loading { --bf: var(--link); }
+.app-ui .btn.is-loading:is(.invisible, .linkish, .icon) { background: transparent; border-color: transparent; }
 .sz-phone .app-ui .btn::after, .app-ui.sz-phone .btn::after, .app-ui.sz-tablet .btn::after {
   /* every button keeps a 44x44 tap area on phones */
   content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
@@ -382,6 +390,11 @@
 .app-ui .flash > .i, .app-ui .flash .f-txt > .i { margin-top: calc((var(--lh-body) - 16px) / 2); color: var(--link); }
 .app-ui .flash .f-main { flex: 1; min-width: 0; }
 .app-ui .flash.has-act { padding-left: 40px; }
+/* Two people editing: a row for each part both changed; its buttons go under the text when it would have less than 240px */
+.app-ui .evf-clash { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.app-ui .evf-clash li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.app-ui .evf-clash li > span:first-child { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.app-ui .evf-clash-b { flex: none; display: flex; gap: 8px; }
 .app-ui .flash.has-act .f-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .app-ui .flash .f-txt { position: relative; flex: 1 1 240px; min-width: 0; }
 .app-ui .flash .f-txt > .i { position: absolute; left: -24px; top: 0; }
@@ -511,7 +524,7 @@
 .app-ui .av-btn::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
 .app-ui .body-row { flex: 1; display: flex; min-height: 0; }
 .app-ui .main { flex: 1; min-width: 0; padding: var(--page-pad); }
-.app-ui.viewport .main-scroll { overflow-y: auto; overflow-x: hidden; }
+.app-ui.viewport .main-scroll { overflow-y: auto; overflow-x: hidden; scroll-padding-block: 4px; } /* a control scrolled into view stops clear of the edges, so its whole focus ring shows */
 .app-ui .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 .app-ui .content { margin: 0; width: 100%; max-width: 1280px; } /* The shell › Page width: up to 1280px on the page's left edge */
 .app-ui .content.full { max-width: none; } /* tables, the calendar's grids and home: the whole width */
@@ -818,9 +831,11 @@
 .app-ui .box .row.is-focus, .app-ui .box .row-link:focus-visible, .app-ui .box .fact.is-focus { outline-offset: -2px; }
 .app-ui .tabs .tab.is-focus, .app-ui .tabs .tab:focus-visible { outline: none; }
 .app-ui .tabs .tab.is-focus .tab-in, .app-ui .tabs .tab:focus-visible .tab-in { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.app-ui .nav-item:focus-visible, .app-ui .seg:focus-visible, .app-ui .rail-item:focus-visible, .app-ui .acct-btn:focus-visible, .app-ui .sbm-item:focus-visible, .app-ui .sbm-acct:focus-visible, .app-ui :is(.sb-tools, .sbm-tools) :is(.ibtn, .bell):focus-visible { outline-offset: -2px; }
+.app-ui .nav-item:focus-visible, .app-ui .seg:focus-visible, .app-ui .rail-item:focus-visible, .app-ui .acct-btn:focus-visible, .app-ui .sbm-item:focus-visible, .app-ui .sbm-acct:focus-visible { outline-offset: -2px; }
 .app-ui .tb-item { border-radius: 10px; }
 .app-ui .tb-item:focus-visible { outline-offset: -6px; } /* 4px in, clear of the current tab's line; 10px here draws 6px corners */
+.app-ui .box:has(.tbl-wrap:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; } /* a table that scrolls sideways: its box shows the ring */
+.app-ui .box .tbl-wrap:focus-visible { outline: none; }
 /* A search field shares its row and can shrink */
 .app-ui .searchrow .inp { min-width: 0; }
 /* Image placeholder: icon and caption together, centred */
@@ -1362,6 +1377,16 @@
 .app-ui .ad-pop { position: absolute; z-index: 41; max-width: 280px; padding: 12px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-default); }
 .app-ui .ad-dlgform .field + .field { margin-top: 16px; }
 .app-ui .ad-del { margin-top: 32px; }
+.app-ui .su-need { flex: none; color: var(--attention-fg); display: inline-flex; margin-top: calc((var(--lh-body) - 16px) / 2); }
+/* Start a new term: a checkbox (or its icon) and two lines a row, notes above and below the rows */
+.app-ui .ts-row { align-items: flex-start; gap: 8px; }
+.app-ui label.ts-row { cursor: pointer; }
+.app-ui .ts-row > .cb, .app-ui .ts-row > .i { flex: none; margin-top: calc((var(--lh-body) - 16px) / 2); }
+.app-ui .ts-row > .i { color: var(--fg-muted); }
+.app-ui .ts-note { margin: 0; padding: 12px 16px; }
+.app-ui .ts-pad { padding: 0 16px 12px; }
+.app-ui .ts-end { margin: 0; padding: 12px 16px; border-top: 1px solid var(--border-muted); }
+.app-ui .ts-count { justify-content: space-between; min-height: 0; }
 .app-ui .ad-dis { opacity: 0.5; pointer-events: none; }
 .app-ui .ad-tipwrap { position: relative; display: inline-flex; align-items: center; align-self: center; }
 .app-ui .f-label .right .ad-tipwrap, .app-ui .f-label .ad-tipwrap { margin-left: -4px; }
@@ -2122,7 +2147,7 @@
 .app-ui .sb-tools .bell, .app-ui .sbm-tools .bell { width: 32px; min-width: 32px; padding: 0; justify-content: center; border-color: transparent; background: transparent; }
 .app-ui .sb-tools .bell:hover, .app-ui .sbm-tools .bell:hover, .app-ui .sb-tools .bell.cur, .app-ui .sbm-tools .bell.cur { background: var(--control-hover); }
 .app-ui .sb-tools .bell::after, .app-ui .sbm-tools .bell::after { display: none; } /* desktop: a pointer, no tap area */
-.app-ui .sb-tools .bell .badge { position: absolute; top: -2px; right: -2px; height: 16px; min-width: 16px; padding: 0 4px; font-size: 12px; line-height: 16px; font-weight: 600; box-shadow: 0 0 0 2px var(--canvas); }
+.app-ui .sb-tools .bell .badge { position: absolute; top: 2px; right: 2px; height: 16px; min-width: 16px; padding: 0 4px; font-size: 12px; line-height: 16px; font-weight: 600; box-shadow: 0 0 0 2px var(--canvas); }
 .app-ui .sb-tip { position: absolute; z-index: 45; white-space: nowrap; pointer-events: none; }
 /* Search in the app bar: a bordered 32px square like the bell, with a 44px tap area */
 .app-ui .sq-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: 6px; border: 1px solid var(--border-default); background: var(--button-default); color: var(--fg-muted); cursor: pointer; }
@@ -3250,7 +3275,14 @@
 .app-ui .tbl .cm-in { margin: 2px 0 0 24px; }
 .app-ui .grid-tiles.cm-ftiles { padding-bottom: 0; }
 .app-ui .cm-ftile { position: relative; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 4px 8px 12px; border: 1px solid var(--border-muted); border-radius: 6px; cursor: pointer; min-width: 0; }
-.app-ui .cm-ftile:hover { background: var(--control-hover); }
+.app-ui .cm-ftile:hover, .app-ui .cm-ftile.is-hover { background: var(--control-hover); }
+/* Large icons, on desktop: a folder's handle takes its icon's place; a file's sits on its preview */
+.app-ui .cm-fic { position: relative; flex: none; display: inline-flex; width: 20px; height: 20px; }
+.app-ui .cm-fic .cm-grip { position: absolute; inset: 0; align-items: center; justify-content: center; opacity: 0; }
+.app-ui .cm-ftile:is(:hover, :focus-within, .is-hover) .cm-fic > .i { opacity: 0; }
+.app-ui .cm-ftile:is(:hover, :focus-within, .is-hover) .cm-grip, .app-ui .tile:is(:hover, :focus-within, .is-hover) .cm-tgrip { opacity: 1; }
+.app-ui .tile-prev { position: relative; }
+.app-ui .cm-tgrip { position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 6px; background: var(--canvas); opacity: 0; }
 .app-ui .cm-fnm { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .app-ui .cm-ftile .nm { max-width: 100%; min-width: 0; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-ui .cm-ftile .cm-more { margin: 0; align-self: center; }
@@ -3349,7 +3381,7 @@
    the top right corner with a 2px ring in the app bar's colour. The 44px tap area stays. */
 .app-ui .appbar .bell { width: 32px; min-width: 32px; padding: 0; justify-content: center; border-color: transparent; background: transparent; }
 .app-ui .appbar .bell:hover, .app-ui .appbar .bell.cur { background: var(--control-hover); }
-.app-ui .appbar .bell .badge { position: absolute; top: -2px; right: -2px; height: 16px; min-width: 16px; padding: 0 4px; font-size: 12px; line-height: 16px; font-weight: 600; box-shadow: 0 0 0 2px var(--canvas-subtle); }
+.app-ui .appbar .bell .badge { position: absolute; top: 2px; right: 2px; height: 16px; min-width: 16px; padding: 0 4px; font-size: 12px; line-height: 16px; font-weight: 600; box-shadow: 0 0 0 2px var(--canvas-subtle); }
 /* Phones: Search at the top of More, shaped like the search field it opens. */
 .app-ui .more-search { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 12px; margin-bottom: 8px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--field-bg, var(--canvas)); color: var(--fg-muted); font: inherit; text-align: left; cursor: pointer; }
 .app-ui .more-search:hover { border-color: var(--border-strong, var(--border-default)); }

@@ -1294,3 +1294,119 @@ describe("The month-calendar switch", () => {
     expect((await w.calendarOf(w.service)).color).toBe("purple");
   });
 });
+
+// ---- one requirement's events ------------------------------------------------
+
+/** The member owes Service as an Active; Fellowship asks nothing of them. */
+async function owingService() {
+  const w = await world();
+  await w.insert(w.s.featureSwitches, {
+    name: "waiting-list",
+    state: "everyone",
+  });
+  (await load("@root/server/features/check.ts")).clearSwitchCache();
+  const [term] = await w.db.select().from(w.s.terms);
+  const type = async (name: string) =>
+    (await w.insert(w.s.accountTypes, { name, pluralName: `${name}s` })).id;
+  const active = await type("Active");
+  const other = await type("Alumni");
+  const m = await w.member();
+  await w.insert(w.s.memberAccountTypes, {
+    memberId: m.id,
+    termId: term.id,
+    accountTypeId: active,
+  });
+  await w.insert(w.s.requirementTargets, {
+    requirementId: w.service,
+    termId: term.id,
+    accountTypeId: active,
+    amount: 600,
+  });
+  const { loadCreditEvents } = await load("@root/server/credit-events.ts");
+  const { loadAccess } = await load("@root/server/permissions/check.ts");
+  const read = async (requirementId: string) =>
+    loadCreditEvents(w.db, await loadAccess(w.db, m.id), requirementId);
+  const on = (title: string, day: string, over = {}) =>
+    w.create({
+      title,
+      starts: `${day}T14:00`,
+      ends: `${day}T16:00`,
+      ...over,
+    });
+  return { ...w, m, other, read, on };
+}
+
+describe("One requirement's events", () => {
+  it("Confirm they are every event from today to the term's last day that gives its credit and the member can still sign up for, hidden calendars and full waiting lists included", async () => {
+    const w = await owingService();
+    const actor = { memberId: w.m.id };
+    const someone = await w.member();
+
+    const open = await w.on("Open", "2027-02-12");
+    const lastDay = await w.on("Last day", "2027-05-14");
+    const both = await w.on("Both", "2027-03-02", {
+      attendCredit: [
+        { requirementId: w.fellowship, credit: "1h" },
+        { requirementId: w.service, credit: "1h" },
+      ],
+    });
+    const full = await w.on("Full", "2027-03-03");
+
+    const signedUp = await w.on("Signed up", "2027-02-13");
+    const waiting = await w.on("Waiting", "2027-02-14");
+    await w.on("Past", "2027-02-02");
+    await w.on("After the term", "2027-05-15");
+    await w.on("Locked", "2027-02-20", { signUpsLock: "2027-02-09T12:00" });
+    const cancelled = await w.on("Cancelled", "2027-02-21");
+    await w.on("Other credit", "2027-02-22", {
+      attendCredit: [{ requirementId: w.fellowship, credit: "1h" }],
+    });
+    await w.on("Not theirs to see", "2027-02-23", {
+      whoCanSee: { accountTypeIds: [w.other] },
+    });
+    await w.on("Not theirs to join", "2027-02-24", {
+      whoCanSignUp: { accountTypeIds: [w.other] },
+    });
+
+    for (const id of [full, waiting]) {
+      await w.db
+        .update(w.s.events)
+        .set({ attendanceLimit: 1 })
+        .where(eq(w.s.events.id, id));
+      await w.insert(w.s.eventSignUps, { eventId: id, memberId: someone.id });
+    }
+    await w.insert(w.s.eventWaitlist, { eventId: waiting, memberId: w.m.id });
+    expect(
+      (await w.events.signUpForEvent(w.db, actor, { id: signedUp })).ok,
+    ).toBe(true);
+    expect(
+      (
+        await w.events.cancelEvent(
+          w.db,
+          { memberId: w.creator.id },
+          { id: cancelled },
+        )
+      ).ok,
+    ).toBe(true);
+    const hidden = await w.view.setCalendarHidden(w.db, actor, {
+      calendarId: (await w.calendarOf(w.service)).id,
+      hidden: true,
+    });
+    expect(hidden.ok, JSON.stringify(hidden)).toBe(true);
+
+    const r = await w.read(w.service);
+    expect(r.requirement).toMatchObject({ id: w.service, name: "Service" });
+    expect(r.from).toBeDefined();
+    expect(r.to).toBeDefined();
+    expect([...r.eventIds].sort()).toEqual([open, lastDay, both, full].sort());
+  });
+
+  it("Confirm a requirement the member doesn't owe, or one that doesn't exist, gives nothing at all", async () => {
+    const w = await owingService();
+    await w.on("Fellowship night", "2027-02-12", {
+      attendCredit: [{ requirementId: w.fellowship, credit: "1h" }],
+    });
+    expect(await w.read(w.fellowship)).toBeNull();
+    expect(await w.read("00000000-0000-4000-8000-000000000000")).toBeNull();
+  });
+});

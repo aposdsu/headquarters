@@ -235,6 +235,7 @@ export function WhoCanEdit({
       >
         <DialogContent
           title="Add editors"
+          changed={chosen.length > 0}
           className="h-[90dvh] md:h-[min(560px,90dvh)] md:max-w-[480px]"
           footer={
             <PickerFooter count={chosen.length}>

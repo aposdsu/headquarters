@@ -105,10 +105,12 @@ export function SwitchForm({
       }),
     ).catch(() => null);
     setBusy(false);
-    if (result && "terms" in result) {
+    if (result && !result.ok && result.terms) {
       setChanged({
         terms: result.terms,
-        message: result.fieldErrors.terms[0],
+        message:
+          (result.error === "invalid-input" && result.fieldErrors.terms?.[0]) ||
+          "",
       });
       setConfirm("everyone");
       return;

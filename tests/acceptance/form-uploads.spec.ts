@@ -17,8 +17,9 @@ import {
   sendAnswers,
   type Question,
 } from "./task-forms-helpers";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import { click, control, needsDatabase, shot } from "./shell-helpers";
 import { onePagePdf } from "./test-files";
+import { LAST_TERM } from "./roster-helpers";
 
 // File upload questions, screens and the download route: building one in the
 // form editor with the setting for when files are deleted, uploading from the
@@ -392,7 +393,7 @@ test("Confirm a replacement that fails to upload shows as failed beside the file
       route.request().method() === "PUT" ? route.abort() : route.continue(),
     );
     await choose(page, () => click(replace), "second.pdf");
-    await expect(question.getByText("Upload failed.")).toBeVisible();
+    await expect(question.getByText("Couldn't upload.")).toBeVisible();
     await expect(question.getByText("second.pdf")).toBeVisible();
     await expect(question.getByText("first.pdf")).toBeVisible();
     await expect(replace).toBeVisible();
@@ -407,7 +408,7 @@ test("Confirm a replacement that fails to upload shows as failed beside the file
   }
 });
 
-test("Confirm a file in a form's saved draft is still there to send after it's removed or replaced and the page is reloaded", async ({
+test("Confirm a form's kept draft has a file removed or replaced as the member left it after a reload, and sends that", async ({
   context,
   page,
 }, testInfo) => {
@@ -420,7 +421,7 @@ test("Confirm a file in a form's saved draft is still there to send after it's r
     members: [a.member],
     questions: [],
   });
-  // Only a form with sections keeps this draft, saved on changing section.
+  // Two sections, so the draft is saved on changing section as well as on typing.
   const [first, last] = [randomUUID(), randomUUID()];
   const { saveForm } = await import("../../server/actions/tasks.ts");
   const saved = await saveForm(
@@ -490,8 +491,8 @@ test("Confirm a file in a form's saved draft is still there to send after it's r
     await expect.poll(() => pending.size).toBe(0);
 
     await page.reload();
-    await expect(button(transcript, "Remove transcript.pdf")).toBeVisible();
-    await expect(button(resume, "Remove resume.pdf")).toBeVisible();
+    await expect(button(resume, "Remove newer.pdf")).toBeVisible();
+    await expect(button(transcript, "Remove transcript.pdf")).toHaveCount(0);
     await shot(page, testInfo, "draft files after a reload");
     await click(next);
     await click(page.getByRole("button", { name: "Send answers" }));
@@ -499,10 +500,10 @@ test("Confirm a file in a form's saved draft is still there to send after it's r
     const [one, two] = await readQuestions(task.id);
     await expect
       .poll(async () => (await readSubmissions(task.id))[0]?.answers)
-      .toMatchObject({
-        [one!.id]: { name: "transcript.pdf" },
-        [two!.id]: { name: "resume.pdf" },
-      });
+      .toMatchObject({ [two!.id]: { name: "newer.pdf" } });
+    expect((await readSubmissions(task.id))[0]!.answers).not.toHaveProperty(
+      one!.id,
+    );
   } finally {
     await tidyUploads(task.id);
   }
@@ -674,5 +675,164 @@ test("Confirm approving a task whose files go when it closes keeps the file open
     expect(upload!.deletedAt).toBeNull();
   } finally {
     await tidyUploads(s.task.id);
+  }
+});
+
+test("Confirm an uploaded file is still in the form after a reload before sending, and shows as not sent if the task closes first", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { task, question } = await answering(context, page);
+  try {
+    const pick = question
+      .getByRole("button", { name: /^choose (a )?file$/i })
+      .filter({ visible: true });
+    await choose(page, () => click(pick), "kept.pdf");
+    const remove = question.getByRole("button", {
+      name: "Remove kept.pdf",
+      exact: true,
+    });
+    await expect(remove).toBeVisible();
+    await page.reload();
+    await expect(remove).toBeVisible();
+    await expect(page.getByLabel("Full name")).toHaveValue("Fran");
+
+    await getDb().$client.query(
+      "update tasks set term_id = $2, due_on = '2026-03-01' where id = $1",
+      [task.id, LAST_TERM],
+    );
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+    await expect(
+      main(page).getByRole("heading", { name: "What you typed" }),
+    ).toBeVisible();
+    // The form just left stays in the page, hidden.
+    await expect(
+      main(page).getByText("kept.pdf").filter({ visible: true }),
+    ).toBeVisible();
+    await expect(
+      main(page)
+        .getByText("Not sent", { exact: true })
+        .filter({ visible: true }),
+    ).toBeVisible();
+    await shot(page, testInfo, "file not sent");
+  } finally {
+    await tidyUploads(task.id);
+  }
+});
+
+test("Confirm removing an answered file question asks with its count of answers and files, and reopening after approval deleted a file says it doesn't come back", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await sentTranscript("when-task-closes");
+  const kept = await sentTranscript();
+  try {
+    await signIn(context, s.officer.email);
+    await page.goto(`/tasks/${s.task.id}/form`);
+    await click(
+      page
+        .getByRole("link", { name: /2\. Transcript/ })
+        .or(page.getByRole("button", { name: /2\. Transcript/ }))
+        .first(),
+    );
+    await click(page.getByRole("button", { name: "More", exact: true }));
+    await click(page.getByRole("menuitem", { name: "Delete" }));
+    await click(page.getByRole("button", { name: "Save form" }));
+    const ask = page.getByRole("dialog").or(page.getByRole("alertdialog"));
+    await expect(ask).toContainText("Removed · 1 answer and 1 file");
+    await click(ask.getByRole("button", { name: "Cancel" }));
+
+    await context.clearCookies();
+    await signIn(context, kept.officer.email);
+    await page.goto(kept.submissionPath);
+    await click(page.getByRole("button", { name: "Approve", exact: true }));
+    await expect(answerRow(page, kept.name)).toContainText(DELETED);
+    await click(
+      page.getByRole("button", { name: /^Reopen/ }).filter({ visible: true }),
+    );
+    await expect(ask).toHaveAccessibleDescription(
+      /is told\.\s*The file they sent was deleted when it was approved/,
+    );
+    await expect(ask).toContainText(
+      "The file they sent was deleted when it was approved, and it doesn't come back. If you need it again, send the answers back after you reopen them.",
+    );
+    await shot(page, testInfo, "reopen after a deleted file");
+  } finally {
+    await tidyUploads(s.task.id);
+    await tidyUploads(kept.task.id);
+  }
+});
+
+test("Confirm a file that approving deleted shows as deleted in the form once the answers are reopened", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await sentTranscript();
+  try {
+    await signIn(context, s.a.member.email);
+    await page.goto(`/tasks/${s.task.id}/answer`);
+    // An edit left unsent, kept with the file on it.
+    await page.getByLabel("Full name").fill("Fran again");
+    await page.goto(`/tasks/${s.task.id}`);
+
+    const actions = await import("../../server/actions/tasks.ts");
+    for (const action of ["approveSubmission", "reopenSubmission"] as const) {
+      const r = await actions[action](
+        getDb(),
+        { memberId: s.officer.id },
+        { taskId: s.task.id, memberId: s.a.member.id },
+      );
+      expect(r).toMatchObject({ ok: true });
+    }
+
+    await page.goto(`/tasks/${s.task.id}/answer`);
+    const question = page.getByRole("group", {
+      name: "Transcript",
+      exact: true,
+    });
+    await expect(question).toContainText(s.name);
+    await expect(question.getByText("Deleted", { exact: true })).toBeVisible();
+    await expect(
+      question.getByRole("link", { name: new RegExp(s.name) }),
+    ).toHaveCount(0);
+    await shot(page, testInfo, "deleted-file-in-form");
+  } finally {
+    await tidyUploads(s.task.id);
+  }
+});
+
+test("Confirm leaving while a file uploads and coming back shows no upload stuck, and the file can be chosen again", async ({
+  context,
+  page,
+}) => {
+  const { task, question } = await answering(context, page);
+  try {
+    // The file's bytes never arrive.
+    await page.route(`${r2URL}/**`, (route) =>
+      route.request().method() === "PUT" ? undefined : route.continue(),
+    );
+    const pick = question
+      .getByRole("button", { name: /^choose (a )?file$/i })
+      .filter({ visible: true });
+    const started = page.waitForRequest(
+      (r) => r.method() === "PUT" && r.url().startsWith(r2URL),
+    );
+    await choose(page, () => click(pick), "slow.pdf");
+    await started;
+    await click(control(page, /^Cancel$/).first());
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+    await page.unroute(`${r2URL}/**`);
+    await page.goto(`/tasks/${task.id}/answer`);
+
+    await expect(page.getByLabel("Full name")).toHaveValue("Fran");
+    await expect(page.getByText(/Uploading/)).toHaveCount(0);
+    await expect(page.getByRole("progressbar")).toHaveCount(0);
+    await choose(page, () => click(pick), "slow.pdf");
+    await expect(
+      question.getByRole("button", { name: "Remove slow.pdf", exact: true }),
+    ).toBeVisible();
+  } finally {
+    await tidyUploads(task.id);
   }
 });

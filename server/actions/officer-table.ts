@@ -14,6 +14,7 @@ import {
 } from "../db/schema.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { deliverSoon } from "../jobs/outbox.ts";
+import type { AddressToCheck } from "../members/address-check.ts";
 import { lockMembers } from "../members/lock.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { can, loadAccess } from "../permissions/check.ts";
@@ -25,6 +26,7 @@ import {
   InvalidInput,
   lockLastAdminCheck,
   NotFound,
+  type ActionOptions,
   type ActionResult,
   type Actor,
 } from "./define.ts";
@@ -133,6 +135,7 @@ export const setMemberStatus = defineAction({
   permission: "change-a-members-status",
   feature: "roster",
   lastAdminCheck: true,
+  permissionGiversCheck: "row",
   run: async ({ tx, input }) => {
     const member = await named(tx, input.memberId);
     const [type] = await tx
@@ -168,6 +171,7 @@ export const setMemberPositions = defineAction({
   permission: "manage-groups-and-positions",
   feature: "groups-and-positions",
   lastAdminCheck: true,
+  permissionGiversCheck: "row",
   run: async ({ tx, actor, input }) => {
     const member = await named(tx, input.memberId);
     const term = await currentTerm(tx);
@@ -232,7 +236,13 @@ const rowSchema = z.object({
 const rowsSchema = z.array(rowSchema).max(2000);
 
 export type RowChange = z.input<typeof rowSchema>;
-export type RowFailure = { memberId: string; field: string; message: string };
+export type RowFailure = {
+  memberId: string;
+  field: string;
+  message: string;
+  /** Not saved until these addresses are checked: ask, then save it again. */
+  check?: AddressToCheck[];
+};
 export type SaveRowsResult = {
   saved: string[];
   failed: RowFailure[];
@@ -251,9 +261,9 @@ const GONE = "This can't be changed any more. Reload the page.";
 
 class Refused extends Error {
   readonly failure: Omit<RowFailure, "memberId">;
-  constructor(field: string, message: string) {
+  constructor(field: string, message: string, check?: AddressToCheck[]) {
     super(message);
-    this.failure = { field, message };
+    this.failure = { field, message, ...(check && { check }) };
   }
 }
 
@@ -264,6 +274,7 @@ async function saveRow(
   row: z.output<typeof rowSchema>,
   /** Without "Manage the roster" only a status can be changed. */
   manages: boolean,
+  options?: ActionOptions,
 ) {
   const { memberId } = row;
   if (!manages) {
@@ -279,7 +290,11 @@ async function saveRow(
     if (result.ok) return result.data;
     if (result.error === "invalid-input") {
       const [key, messages] = Object.entries(result.fieldErrors)[0]!;
-      throw new Refused(field === "answers" ? key : field, messages[0]!);
+      throw new Refused(
+        field === "answers" ? key : field,
+        messages[0]!,
+        result.check,
+      );
     }
     throw new Refused(field, result.error === "forbidden" ? FORBIDDEN : GONE);
   }
@@ -295,19 +310,23 @@ async function saveRow(
   if (row.status !== undefined) {
     check(
       "status",
-      await setMemberStatus(tx, actor, {
-        memberId,
-        accountTypeId: row.status,
-      }),
+      await setMemberStatus(
+        tx,
+        actor,
+        { memberId, accountTypeId: row.status },
+        options,
+      ),
     );
   }
   if (row.positionIds !== undefined) {
     check(
       "position",
-      await setMemberPositions(tx, actor, {
-        memberId,
-        positionIds: row.positionIds,
-      }),
+      await setMemberPositions(
+        tx,
+        actor,
+        { memberId, positionIds: row.positionIds },
+        options,
+      ),
     );
   }
   if (row.answers && Object.keys(row.answers).length) {
@@ -327,26 +346,29 @@ export async function saveMemberRows(
   db: Database,
   actor: Actor | null,
   input: unknown,
+  options?: ActionOptions,
 ): Promise<SaveRowsResult | null> {
   const rows = rowsSchema.safeParse(input);
   if (!actor || !rows.success) return null;
-  // Every change from the table also needs "Manage the roster", whatever else
-  // the row needs, except a status, which its own permission covers.
-  const access = await loadAccess(db, actor.memberId);
-  const manages = can(access, "manage-the-roster");
-  if (!manages && !can(access, "change-a-members-status")) return null;
   const result: SaveRowsResult = {
     saved: [],
     failed: [],
     invited: [],
     linked: [],
   };
-  await db.transaction(async (tx) => {
-    // A status or positions change takes it, maybe after an earlier row has
-    // locked its member.
-    if (rows.data.some((r) => r.status || r.positionIds)) {
+  const allowed = await db.transaction(async (tx) => {
+    // A change of email, status or positions takes it, maybe after an earlier
+    // row has locked its member.
+    if (
+      rows.data.some((r) => r.email !== undefined || r.status || r.positionIds)
+    ) {
       await lockLastAdminCheck(tx);
     }
+    // Every change from the table also needs "Manage the roster", whatever
+    // else the row needs, except a status, which its own permission covers.
+    const access = await loadAccess(tx, actor.memberId);
+    const manages = can(access, "manage-the-roster");
+    if (!manages && !can(access, "change-a-members-status")) return false;
     // Together and in one order, so this can't deadlock with a change to dues.
     await lockMembers(
       tx,
@@ -355,7 +377,7 @@ export async function saveMemberRows(
     for (const row of rows.data) {
       try {
         const sent = await tx.transaction((one) =>
-          saveRow(one, actor, row, manages),
+          saveRow(one, actor, row, manages, options),
         );
         result.saved.push(row.memberId);
         if (sent.invited) result.invited.push(sent.invited);
@@ -365,7 +387,9 @@ export async function saveMemberRows(
         result.failed.push({ memberId: row.memberId, ...error.failure });
       }
     }
+    return true;
   });
+  if (!allowed) return null;
   // The actions above asked for delivery before this commit, so ask again. A
   // status change can tell money officers about a member's dues.
   if (

@@ -47,13 +47,13 @@ Making it current while another term includes today carries only the requirement
 
 ### Once, and all or nothing
 
-One transaction takes the lock that every change of terms takes, then holds the term's rows, then the members. It stops if the term has already started. A job that runs twice, or at the same moment as an officer making the term current, waits and then finds it done.
+One transaction takes the lock that every change of terms takes, then holds the term's rows, then the members. Once it holds them it reads the dates again, so a term being moved later at that moment doesn't start, and it stops if the term has already started. Adding a member and importing people take the same first lock, so someone added at that moment has a status in the new term too. A job that runs twice, or at the same moment as an officer making the term current, waits and then finds it done.
 
 ### Who did it
 
 The record of changes says HQ did it, with an entry for each position and each given role, so an admin can see exactly who was carried over. `term_starts` keeps whose change set it off, and `term_start_choices` keeps what was carried and what was left out.
 
-HQ carries over positions and roles that can change permissions, as it does any other. That gives nobody anything they didn't have last term.
+HQ carries over positions and roles that can change permissions, as it does any other. Everywhere else, only someone who can change permissions may change who else can. Here it's HQ's own work, allowed by the admin who switched it on, and it gives nobody anything they didn't have last term. So it isn't refused when the officer who added the term, moved its dates or made it current can't change permissions themselves.
 
 ## Consequences
 

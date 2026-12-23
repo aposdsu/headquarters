@@ -104,9 +104,10 @@ export const markAccepted = (memberId: string) =>
     [memberId],
   );
 
+/** Sent eight days ago, with a link that ran out yesterday. */
 export const markExpired = (memberId: string) =>
   getDb().$client.query(
-    "update invitations set expires_at = now() - interval '1 day' where member_id = $1",
+    "update invitations set sent_at = now() - interval '8 days', expires_at = now() - interval '1 day' where member_id = $1",
     [memberId],
   );
 

@@ -694,3 +694,42 @@ describe("editing and deleting", () => {
     expect(again).toEqual({ ok: false, error: "not-found" });
   });
 });
+
+describe("two positions with one name", () => {
+  it("Confirm an announcement's row writes each with its group when both are chosen, and just the name when one is", async () => {
+    const w = await world();
+    const holder = await w.member();
+    const position = async (group: string) => {
+      const g = await w.insert(w.s.groups, { name: group });
+      const p = await w.insert(w.s.positions, {
+        groupId: g.id,
+        name: "Warden",
+      });
+      await w.insert(w.s.positionHolders, {
+        positionId: p.id,
+        memberId: holder.id,
+        termId: w.term.id,
+      });
+      return p.id as string;
+    };
+    const east = await position("East House");
+    const west = await position("West House");
+    const rowFor = async (text: string, positionIds: string[]) => {
+      const r = await w.post({
+        text,
+        audience: { kind: "custom", positionIds },
+      });
+      expect(r.ok).toBe(true);
+      const rows = await w.reads.listAnnouncements(w.db, holder.id, {});
+      return rows.find((a: { text: string }) => a.text === text)!
+        .audienceLine as string;
+    };
+
+    // The server keeps no order for the two.
+    expect([
+      "Warden (East House), Warden (West House)",
+      "Warden (West House), Warden (East House)",
+    ]).toContain(await rowFor("Both wardens", [east, west]));
+    expect(await rowFor("One warden", [east])).toBe("Warden");
+  });
+});

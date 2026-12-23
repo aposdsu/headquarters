@@ -139,7 +139,7 @@
     // st.early: setup finished before the current term starts, so nothing it gives works yet.
     var early = st.early ? '<p class="t-small muted" style="margin-top:8px">These start on Jan 26, the first day of Spring 2027. Until then, only admins can do them.</p>' : '';
     if (s === 'done') {
-      main = U.flash('success', '<b>Setup is finished.</b>', 'Kingsley Ramos finished it on Thu, Dec 10. Starting permissions were given then.' + (st.early ? ' They start on Jan 26, the first day of Spring 2027. Until then, only admins can do them.' : '')) + (st.noRoles ? '<div style="margin-top:16px">' + U.flash('attention', 'The executive board and the Treasurer have no roles for Fall 2027, so they can’t do what officers do in it.', 'Give them roles in <a href="#" data-go="permissions">Permissions, under Grants</a>.') + '</div>' : '') + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>' +
+      main = U.flash('success', '<b>Setup is finished.</b>', 'Kingsley Ramos finished it on Thu, Dec 10. Starting permissions were given then.' + (st.early ? ' They start on Jan 26, the first day of Spring 2027. Until then, only admins can do them.' : '')) + (st.gaps ? '<div style="margin-top:16px">' + U.flash('attention', '<div>Nobody is on the executive board in Fall 2027 yet.</div><div>The Treasurer can’t manage dues and fees, manage the ledger or manage the store in Fall 2027.</div>', 'Name someone in <a href="#" data-act="rsm:groups-assign:term=next">Assign positions</a>. Give them roles in <a href="#" data-go="permissions">Permissions, under Grants</a>.') + '</div>' : '') + (st.noRoles ? '<div style="margin-top:16px">' + U.flash('attention', 'The executive board and the Treasurer have no roles for Fall 2027, so they can’t do what officers do in it.', 'Give them roles in <a href="#" data-go="permissions">Permissions, under Grants</a>.') + '</div>' : '') + '<div style="margin-top:16px">' + steps(ctx, done) + '</div>' +
         '<p class="t-small muted" style="margin-top:8px">Changing a step later doesn’t change anyone’s permissions, but the Treasurer and President decide who sees every budget. Change permissions in <a href="#" style="text-decoration:underline" data-go="permissions">Permissions</a>.</p>';
     } else {
       main = progress(n) + '<div style="margin-top:16px">' + steps(ctx, done, noTerm) + '</div>';
@@ -181,6 +181,21 @@
     return U.box({ title: 'Set up APO HQ', aside: done + ' of ' + req.length + ' done', body: '<div class="row" style="display:block"><div class="pbar meter" style="margin:4px 0 0"><i style="width:' + Math.round(done / req.length * 100) + '%"></i></div></div>' +
       U.fact('circle', '<span class="row-title">Next: ' + esc(next[0]) + '</span>', esc(next[1]), { link: true, act: 'go:' + go }) + '<a class="row row-link" href="#" style="color:var(--link)" data-go="setup">See all steps</a>' });
   };
+  // Getting a term ready (DESIGN.md › Setup checklist › Getting a term ready): the same place, once setup is finished.
+  // st.ready: officers | review | next | now
+  S.readyHome = function (ctx, st) {
+    var k = (st && st.ready) || 'officers', assign = 'rsm:groups-assign:term=' + (k === 'now' ? '' : 'next');
+    var rows = { officers: [['Nobody is on the executive board yet', 'Name someone in Assign positions', assign], ['The Treasurer can’t manage dues and fees, manage the ledger or manage the store', 'Give them roles in Permissions, under Grants', 'go:permissions']],
+      review: [['Nobody has reviewed what carries over', 'It starts by itself, with last term’s officers', 'go:ch-start']],
+      next: [['There’s no term after Spring 2027', 'Only admins have their permissions until the next one starts', 'rs:ch-term:mode:new']],
+      now: [['Apart from admins, nobody on the executive board can manage shared files', 'Give them roles in Permissions, under Grants', 'go:permissions'], ['3 positions have nobody', 'Mentorship Lead, Sponsorship Lead and Publicity', assign]] }[k];
+    var box = U.box({ title: k === 'next' ? 'Add the next term' : k === 'now' ? 'Get Spring 2027 ready' : 'Get Fall 2027 ready', aside: k === 'next' ? 'Spring 2027 ends May 14' : k === 'now' ? 'Started Jan 26' : 'Starts Aug 24',
+      body: rows.map(function (r) { return U.row({ lead: '<span class="su-need">' + I('circle-alert', 16) + '</span>', title: esc(r[0]), meta: esc(r[1]), link: true, act: r[2] }); }).join('') });
+    var r = S.home(ctx, {});
+    r.body = r.body.replace(/(<div class="home-term">[\s\S]*?<\/div>)/, '$1<div class="su-home">' + box + '</div>');
+    return r;
+  };
+  S['ready-home'] = S.readyHome;
   S.setupHome = function (ctx) {
     if (D.inSetup) return S.home(ctx, {}); // home already shows the box while setup isn't finished (test data: New chapter)
     var box = S.setupBox(ctx);

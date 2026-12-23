@@ -96,6 +96,13 @@ export function periodFor(
   };
 }
 
+/** One list of the days from `first` to `last`, whatever months they're in. */
+export function daysBetween(first: string, last: string): string[] {
+  const days: string[] = [];
+  for (let d = first; d <= last; d = shift(d, 1)) days.push(d);
+  return days;
+}
+
 /** An entry as the page draws it. */
 export type ViewEntry = {
   key: string;

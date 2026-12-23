@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { RELOAD_TO_SEE } from "../../lib/event-changes.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import {
   attendanceCredit,
@@ -165,6 +166,20 @@ export const saveDecisions = defineAction({
   name: "events.save-decisions",
   input: z.object({
     eventId: z.uuid(),
+    /**
+     * The event's credits as the page shows them. The answer's amounts are by
+     * the same keys, so a page showing other credits has to reload.
+     */
+    credits: z
+      .array(
+        z.object({
+          key: z.string().max(40),
+          requirementId: z.uuid(),
+          amount: z.int(),
+        }),
+      )
+      .max(100)
+      .optional(),
     decisions: z
       .array(
         z.object({
@@ -176,10 +191,7 @@ export const saveDecisions = defineAction({
           amounts: z
             .record(z.string().max(40), z.number().int().min(0).max(MAX_AMOUNT))
             .nullish(),
-          /**
-           * The requirement each changed credit was for on the page, by the
-           * same keys, since a page can be older than the event's credits.
-           */
+          /** The requirement of each changed amount, from an older page. */
           requirements: z.record(z.string().max(40), z.uuid()).optional(),
           drove: z.boolean().optional(),
           /**
@@ -220,17 +232,20 @@ export const saveDecisions = defineAction({
     const requirementOf = new Map(
       rows.map((r) => [creditKey(r.kind, r.position), r.requirementId]),
     );
+    const other = (key: string, id: string) => requirementOf.get(key) !== id;
     if (
+      (input.credits &&
+        (input.credits.length !== rows.length ||
+          input.credits.some(
+            (c) =>
+              other(c.key, c.requirementId) ||
+              amountsOf.get(c.key) !== c.amount,
+          ))) ||
       input.decisions.some((d) =>
-        Object.entries(d.requirements ?? {}).some(
-          ([key, id]) => requirementOf.get(key) !== id,
-        ),
+        Object.entries(d.requirements ?? {}).some(([k, id]) => other(k, id)),
       )
     ) {
-      throw new InvalidInput(
-        "",
-        "This has changed since you opened it. Reload the page to see it.",
-      );
+      throw new InvalidInput("", RELOAD_TO_SEE);
     }
     // The event is locked, so nobody changes these before they're saved.
     const before = new Map(
