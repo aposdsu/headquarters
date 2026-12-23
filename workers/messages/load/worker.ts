@@ -142,11 +142,14 @@ export class ChapterMessages extends Chapter {
   }
 }
 
-/** Everything here is made up, so an error's own words can be shown. */
+/**
+ * What Cloudflare said went wrong, which is what the limits part is there to
+ * find out. It's told only to whoever signed the call, about made-up data.
+ */
 const failureOf = (error: unknown): Failure =>
   error instanceof Error
     ? { name: error.name, message: error.message }
-    : { name: typeof error, message: String(error) };
+    : { name: "unknown", message: "" };
 
 type Ask =
   | { do: "usage" }
