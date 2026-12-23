@@ -31,6 +31,12 @@ export type TotalsChoice = "shown" | "hidden";
  */
 export const lastSeen = new Map<TotalsTab, TotalsChoice>();
 
+/**
+ * The tab being opened from another, until it has. The loading screen reads it
+ * here, because it can't wait for the address.
+ */
+export const opening: { tab: string | null } = { tab: null };
+
 const TotalsContext = createContext<{
   hidden: boolean;
   toggle: () => void;
