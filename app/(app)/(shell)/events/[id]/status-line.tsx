@@ -13,10 +13,10 @@ export function Status({
   children: ReactNode;
 }) {
   return (
-    <div className="min-w-0 flex-1">
+    <div className="min-w-20 flex-1">
       <p className="flex items-start gap-2 [&_svg]:mt-[3px] [&_svg]:size-4 [&_svg]:shrink-0 lg:[&_svg]:mt-0.5">
         {icon}
-        <span className="min-w-0 truncate font-semibold">{children}</span>
+        <span className="min-w-0 font-semibold wrap-anywhere">{children}</span>
       </p>
       {under && <p className={cn("pl-6 text-fg-muted", TYPE.small)}>{under}</p>}
     </div>

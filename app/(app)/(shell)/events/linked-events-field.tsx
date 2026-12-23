@@ -95,9 +95,9 @@ export function LinkedEventsField({
               return (
                 <li
                   key={part.id}
-                  className="flex items-center gap-3 px-4 py-2.5 not-first:border-t not-first:border-border-muted md:py-3"
+                  className="flex flex-wrap items-center gap-3 px-4 py-2.5 not-first:border-t not-first:border-border-muted md:py-3"
                 >
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-20 flex-1">
                     <span className={cn("block truncate", TYPE.itemTitle)}>
                       {name}
                     </span>

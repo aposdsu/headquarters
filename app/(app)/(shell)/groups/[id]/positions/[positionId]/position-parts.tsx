@@ -147,10 +147,10 @@ export function Holders({
         {holders.map((h) => (
           <li
             key={h.id}
-            className="flex min-h-14 items-center gap-3 border-t border-border-muted px-4 py-2 first:border-0"
+            className="flex min-h-14 flex-wrap items-center gap-3 border-t border-border-muted px-4 py-2 first:border-0"
           >
             <MemberAvatar initials={h.initials} size={32} />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-20 flex-1">
               <span className={cn(TYPE.itemTitle, "block truncate")}>
                 {h.name}
               </span>

@@ -60,7 +60,7 @@ export default async function TermsPage() {
         aria-labelledby="terms-heading"
         className="overflow-hidden rounded-md border border-border-default"
       >
-        <header className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
+        <header className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
           <h3 id="terms-heading" className="text-base leading-6 font-semibold">
             Terms
           </h3>

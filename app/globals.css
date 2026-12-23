@@ -404,6 +404,8 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+  /* A word too long for its box goes on the next line rather than being cut. */
+  overflow-wrap: break-word;
 }
 
 /* Outside Tailwind's layers, so it beats a plain outline-none. Where a box shows

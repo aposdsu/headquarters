@@ -85,7 +85,7 @@ export function WeekRow({
   return (
     <div
       className={cn(
-        "sticky top-0 z-10 flex items-center gap-1 border-b border-border-default bg-canvas py-1.5 pr-2 pl-1",
+        "sticky top-0 z-10 flex flex-wrap items-center gap-1 border-b border-border-default bg-canvas py-1.5 pr-2 pl-1",
         className,
       )}
     >
@@ -98,7 +98,7 @@ export function WeekRow({
       >
         <ChevronLeft aria-hidden />
       </Control>
-      <h2 className="flex-1 text-center text-base leading-6 font-semibold lg:pl-1 lg:text-left">
+      <h2 className="min-w-24 flex-1 text-center text-base leading-6 font-semibold lg:pl-1 lg:text-left">
         {range}
       </h2>
       <Control

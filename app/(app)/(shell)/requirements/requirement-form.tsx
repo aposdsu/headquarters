@@ -449,7 +449,7 @@ function Form({
             onChange={setColor}
             hint="Its calendar and credit labels use this color."
           />
-          <div className="mt-2 flex items-center gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <span className={cn("text-fg-muted", TYPE.small)}>Preview</span>
             <RequirementLabel color={color}>
               {name.trim() || "…"} {kind === "hours" ? "3h" : "1"}
@@ -861,9 +861,9 @@ function Targets({
             return (
               <li
                 key={t.id}
-                className="flex items-start gap-4 border-t border-border-muted px-4 py-3 first:border-0"
+                className="flex flex-wrap items-start gap-4 border-t border-border-muted px-4 py-3 first:border-0"
               >
-                <div className="min-w-0 flex-1 pt-2 lg:pt-1.5">
+                <div className="min-w-20 flex-1 pt-2 lg:pt-1.5">
                   <label htmlFor={id} className={cn("block", TYPE.itemTitle)}>
                     {t.name}
                   </label>
@@ -880,7 +880,14 @@ function Targets({
                     </span>
                   )}
                 </div>
-                <div className={kind === "hours" ? "w-[120px]" : undefined}>
+                <div
+                  className={
+                    kind === "hours"
+                      ? "w-[120px]"
+                      : // Words under the amount wrap instead of moving it.
+                        "max-w-[calc(100%-6rem)] min-w-min"
+                  }
+                >
                   <div className="flex items-center gap-2">
                     <input
                       id={id}

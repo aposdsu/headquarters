@@ -143,9 +143,9 @@ export function WebsiteFields({
               if (file) void crop.choose(file);
             }}
           />
-          <div className="mt-2 flex items-center gap-3 rounded-md border border-border-default px-4 py-3">
+          <div className="mt-2 flex flex-wrap items-center gap-3 rounded-md border border-border-default px-4 py-3">
             <CoverThumb url={shown ? (images[shown] ?? null) : null} />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-20 flex-1">
               <span className={cn("block", TYPE.itemTitle)}>{name}</span>
               <span className={cn("block text-fg-muted", TYPE.small)}>
                 {detail}

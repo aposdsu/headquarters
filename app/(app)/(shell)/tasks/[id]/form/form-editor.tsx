@@ -717,13 +717,13 @@ function ClosedQuestion({
       onClick={onOpen}
       className={cn(
         box,
-        "flex min-h-14 w-full items-center gap-2 px-4 py-3 text-left hover:bg-control-hover",
+        "flex min-h-14 w-full flex-wrap items-center gap-2 px-4 py-3 text-left hover:bg-control-hover",
         problems.label || problems.options || problems.loop
           ? "border-danger-fg"
           : "border-border-default",
       )}
     >
-      <span className="min-w-0 flex-1">
+      <span className="min-w-20 flex-1">
         <span className={cn("block truncate", TYPE.itemTitle)}>
           {number}. {q.label.trim() || UNTITLED}
         </span>
