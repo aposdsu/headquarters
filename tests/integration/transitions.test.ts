@@ -217,6 +217,47 @@ it("undoes the steps and tick of an incoming holder who is swapped for someone e
   expect(row.completedAt).toBeNull();
 });
 
+it("undoes the incoming tick when the one who did the account steps is replaced", async () => {
+  await t.db
+    .update(positions)
+    .set({ accountEmail: "president@example.test" })
+    .where(eq(positions.id, ids.position));
+  // Grace and Sam both come in: Grace does the steps, Sam ticks it off.
+  const transition = await start([ids.grace, ids.sam]);
+  const input = { transitionId: transition.id };
+  const doSteps = async (memberId: string) => {
+    for (const step of ACCOUNT_STEPS) {
+      const marked = await markTransitionStep(t.db, as(memberId), {
+        ...input,
+        step,
+        done: true,
+      });
+      expect(marked.ok).toBe(true);
+    }
+  };
+  await doSteps(ids.grace);
+  expect((await tickOffTransition(t.db, as(ids.sam), input)).ok).toBe(true);
+
+  const removed = await removeHolder(t.db, as(ids.maya), {
+    positionId: ids.position,
+    termId: ids.next,
+    memberId: ids.grace,
+  });
+  expect(removed.ok).toBe(true);
+  expect(await t.db.select().from(positionTransitionSteps)).toEqual([]);
+
+  // Maya's tick doesn't finish it: Sam does the steps, then ticks again.
+  expect(await tickOffTransition(t.db, as(ids.maya), input)).toMatchObject({
+    ok: true,
+    data: { finished: false },
+  });
+  await doSteps(ids.sam);
+  expect(await tickOffTransition(t.db, as(ids.sam), input)).toMatchObject({
+    ok: true,
+    data: { finished: true },
+  });
+});
+
 it("keeps it in step when the officer table or a removal changes the holders", async () => {
   const transition = await start();
   const audience = async () =>
