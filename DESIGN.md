@@ -1649,7 +1649,7 @@ Designed 2026-12-04 as its own page: the **You** group, for a member's own accou
 - **The table:** one box holding a table (see Table):
   - **Every notification always shows in HQ** (the bell and the notifications page), so the table has no In app column. A small `fg-muted` line above the table says "Everything shows in HQ. Choose where else it reaches you."
   - **Header row**, sticky: an empty first cell (with the accessible text "Notification"), then "Push" and "Email", centred.
-  - **Group rows** in the picker's heading style (`canvas-subtle`, small 600 `fg-muted`, 6px 16px padding), across the whole row: Events, Progress, Tasks and forms, Money, Chapter news, For officers.
+  - **Group rows** in the picker's heading style (`canvas-subtle`, small 600 `fg-muted`, 6px 16px padding), across the whole row: Events, Progress, Tasks and forms, Money, Messages (while it's switched on), Chapter news, For officers.
   - **"This week's events"** (decided 2026-12-06), the last row of Events: second line "Every Sunday at 6:00 PM, the events you can sign up for in the coming week." Email only (its Push checkbox is replaced by a `fg-muted` dash), on to start.
   - **A row per kind:** the kind in body type (it wraps), an optional second line in small `fg-muted`, and a checkbox per channel, centred in its column. 12px 16px padding.
   - **Columns:** each channel column is 52px on phones and tablets (each checkbox keeps a 44px tap target) and 72px on desktop. The kind takes the rest. It fits from 360px wide. Narrower, it scrolls sideways with the kind column sticky, as tables do.
@@ -1673,12 +1673,14 @@ Designed 2026-12-04 as its own page: the **You** group, for a member's own accou
   | Tasks and forms | A form you sent is approved or sent back | Or reopened after it was approved | On | Off |
   | Money | Dues are coming due, or a late fee is added | | On | On |
   | Money | A store order is marked paid | | Off | On |
+  | Messages | Someone messages you (while Messages is switched on) | The email comes at most once a day, in the morning, if you haven't opened it by then. | On | Off |
   | Chapter news | An announcement is posted | One with an Urgent banner always comes as push. | Off | Off |
   | Chapter news | A blog post is published (built in milestone 4) | | Off | Off |
   | Chapter news | Your blog post is published or sent back (built in milestone 4) | | On | On |
   | Chapter news | Meeting minutes are posted or updated | | Off | Off |
   | Chapter news | A file is added to shared files | | Off | Off |
   | Chapter news | A file you shared stopped opening | | On | On |
+  | For officers | A member reports a message (while Messages is switched on; for the executive board and admins) | | On | On |
   | For officers | An event is waiting for you to close it | | On | Off |
   | For officers | A form is waiting for your approval | | On | Off |
   | For officers | A blog post is waiting for your approval (built in milestone 4; with "Publish blog posts") | | On | Off |
@@ -1703,7 +1705,8 @@ Designed 2026-12-04 as its own page: the **You** group, for a member's own accou
 **Google Calendar**: "Google Calendar settings" from Screens designed so far, unchanged, as this group's page. While it loads: the account row and each box's rows as skeletons.
 
 **Privacy** (ADR 0015)
-- One box, "Recordings":
+- While Messages is switched on, a "Messages" box and "People you blocked" follow this one (Layout › Messages › Settings).
+- A "Recordings" box:
   - the switch row "Record my visits", on to start. It saves when it changes, with the toast "Saved.";
   - under it, inside the box, small `fg-muted`: "HQ records how members use it, so bugs and confusing screens get fixed. Names, numbers and everything you type show as blank blocks, and HQ never tells the recording service who you are. Recordings are kept for up to 30 days." and a "Privacy notice" link;
   - off: that text reads "Your visits aren't recorded. When something breaks, HQ still sends an error report, without your name or anything you typed." and the "Privacy notice" link.
@@ -4416,7 +4419,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Order:** pinned chats first, then the rest, each with the latest message first. Only a message moves a chat: never a reaction, an edit, a vote, a pin, a new name or someone joining. The list never reorders under a finger.
 - **Time:** "2:14 PM" today, "Yesterday", the weekday within a week ("Sat"), then "Mar 10".
 - **Filters** (buttons, 36px high with a 44px target): All, Unread, Groups, once there are more than 8 chats. Archived joins them while something is archived, with how many are unread. Under Unread, "Mark all read", with Undo; it leaves archived chats alone.
-- **Swipes on phones:** right shows Unread and Pin, left shows Mute and Archive, 76px each. Past 55% of the width, Unread or Archive happens at once. The first is `accent-emphasis`, the rest dark gray. Press and hold, or the "…" button on desktop, opens the same choices with words, and Delete chat.
+- **Swipes** (phones only): right shows Unread and Pin, left shows Mute and Archive, 76px each. Past 55% of the width, Unread or Archive happens at once. The first is `accent-emphasis`, the rest dark gray. Press and hold on phones and tablets, or the "…" button on desktop, opens the same choices with words, and Delete chat.
 - **Search** filters chats and people as you type. "People" lists members you haven't written to. It finds archived chats too. Nothing: "No chats or people match "{search}"."
 - 30 load at a time as the list scrolls, with two skeleton rows at the bottom.
 
@@ -4435,7 +4438,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Runs:** messages from one person within 5 minutes sit 2px apart. In a group, the name is above the first and a 30px photo beside the last. Two people with one first name show their full names. Tapping the photo opens that person: Message, View profile, Block, and for group admins Make a group admin and Remove.
 - **Day and time** in the middle after an hour's gap: "Today 2:30 PM", "Fri, Mar 12 4:02 PM". While scrolling, the day floats at the top for a moment.
 - **What happened** is a centred `fg-muted` line: "Hannah Park added Aisha Mohammed", "Grace Liu left", "You named the group Spring formal", "Noah Williams pinned a message", "Noah Williams cancelled the event".
-- **The time of any message:** tapping it on a phone, with "Options" beside it; swiping the chat left shows them all; pointing at it on desktop.
+- **The time of any message:** tapping it on a phone or tablet, with "Options" beside it; swiping the chat left shows them all; pointing at it on desktop.
 - **What a message holds:** words, emoji, photos, files, one link's card, an event or a poll. Line breaks are kept. More than about 900 characters folds, with "Read more". Web addresses open in a new tab, email addresses the email app, and US phone numbers written with spaces, dots, dashes or parentheses the phone app. Nothing else is formatted.
 - **One to three emoji and nothing else** show at 40px with no bubble.
 - **New:** opening a chat with unread messages puts an `accent-emphasis` line with "New" above the first, and starts there.
@@ -4477,8 +4480,9 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 **Links**
 - **The page's own card,** for the first link in a message (Kingsley, 2026-12-22: "We should implement the actual card for any link when available"): its picture on top, wide (1.91 to 1) or square, whichever is nearer, then its title on up to two lines and the site's real address. A video's picture has a play mark. All cards are 300px wide at most.
 - **A small card** (56px picture or `globe`, title, address) when the page has a title but no picture, or one under 200px wide.
-- **A plain link** when the page gives nothing. HQ never makes up a title, and never shows what a sign-in page calls itself. A private Google file shows its name only when HQ can read it for the sender.
-- This is larger than the Link preview card elsewhere in HQ (Components › Link preview card), because that's how members see links in their other chat apps. It reads pages the same way.
+- **A plain link** when the page gives nothing. HQ never makes up a title, and never shows what a sign-in page calls itself.
+- **A private Google file:** only the sender sees its name, above the box, when HQ can read it for them, with "Only people given access can open this. Share it so anyone with the link can view." Once it's sent, everyone gets a plain link: a card would give the file's name to people who can't open it.
+- This is larger than the Link preview card elsewhere in HQ (Components › Link preview card), because that's how members see links in their other chat apps. It reads pages by the same rules.
 - **Before sending,** the card shows above the box. Its x keeps the plain link. **After,** the sender's options have "Remove preview", for everyone, with Undo.
 - **A link sent alone** shows only its card. Copy gives the full link. HQ's own pages have no card, except events.
 - HQ reads the page once, when the link is pasted, and everyone sees that copy, so the other site never learns who looked. HQ keeps no count of which sites are shared.
@@ -4527,13 +4531,13 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 **The pinned message:** one for each chat, in a 44px `canvas-subtle` bar under the header with who wrote it and its first line. Tapping it goes there. "Pin for everyone", or "Replace the pinned message"; both, and "Unpin for everyone", have Undo and leave a line in a group. Anyone in the chat can, except in a group of more than 20 people, where only group admins can. Deleting the message unpins it.
 
 **A message's options**
-- **Press and hold** on a phone, or "Options" after a tap; "…" beside the message on desktop, shown on hover and focus, or a right-click. The message lifts out of a faded chat with the reactions above it and the list under it. Double-tapping adds a heart.
+- **Press and hold** on a phone or tablet, or "Options" after a tap; "…" beside the message on desktop, shown on hover and focus, or a right-click. The message lifts out of a faded chat with the reactions above it and the list under it. Double-tapping adds a heart.
 - **Reactions:** 👍 ❤️ 😂 🎉 😮 😢, then `smile-plus` ("More emoji"). One each: another replaces it, and the same one takes it back. They never notify, mark a chat unread or move it. Emoji are what the member sends, so Messages is the one place they're content.
 - **They show** as 26px pills over the bubble's lower edge, each with its count; yours has an `accent-emphasis` border and `accent-muted` fill. More than four kinds: the three most used, always yours among them, then "+5". Tapping one opens who reacted, by photo and name, with "React with 😂" or "Remove yours".
 - **The list:** Reply, Edit (yours, for 5 minutes), Copy, Remove preview (yours), Pin, End poll (yours), then Delete (yours) or Report (someone else's) in `danger-fg`.
 - **Editing** changes the words only, in the box: "Editing your message" with "Cancel", and `check` to save. Photos waiting to be sent stay out of sight until it's done. The message then says "Edited", unless nothing changed. If the 5 minutes run out first, the text stays in the box: "It's been more than 5 minutes, so that message can't be changed. You can send this as a new one."
 - **Deleting** works at any time: "Delete this message?", "It's deleted for everyone in the chat, and they see "Message deleted" in its place. Someone may already have read it." and "HQ keeps it out of sight for 14 days in case someone reports it, then erases it." In its place, a dashed bubble: "Message deleted", or "You deleted this message."
-- **Someone else's deleted message** still opens for those 14 days, with Report as its only option. The report shows "This message was deleted. HQ can still send it with your report." in place of the text.
+- **Someone else's deleted message** still opens for those 14 days, with Report as its only option.
 - Where a member can't write (blocked, removed, paused, sending off), there's no Reply, reaction, Pin or vote. Copy, Report and deleting their own still work.
 
 **New message** (a dialog; a sheet on phones)
@@ -4569,11 +4573,13 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Someone may be unsafe** also shows "Help right now", "In danger: call 911. To talk to someone at any hour, about yourself or a friend, call or text 988."
 - Always under it: "The executive board and admins get this message, the 10 before it (yours included), any photos and files in them, and your name. Jordan isn't told, even if they're on the board. If someone is in danger, call 911."
 - **Sent:** "Report sent", "The executive board and admins were told. One of them will look at it and may contact you.", with "Done" and "Block Jordan too". The message's options then say "Reported", which opens "You reported this message" instead of asking again.
+- Someone else's deleted message can be reported for 14 days, with "This message was deleted. HQ can still send it with your report." in place of its text.
 - Someone who left or was removed can still report a message they could see.
 
 **Message reports** (`/message-reports`, `flag`, last in the Officer group, for the executive board and admins)
 - **The list:** tabs Open (with a counter) and Closed. A row: the reported member, then what's wrong, who reported it and when. Closed rows add who closed it and what was done. Empty: "No open reports." "When a member reports a message, it shows here and you're notified."
 - **A report:** the title "Report about Ryan Cooper". "The message and the 10 before it" lists them plainly, not as bubbles, each with its name and time. The reported one has a `danger-muted` background and a danger "Reported" label. An edited one adds "Before the edit: …". Photos stay hidden, "1 photo, hidden until you choose to see it." with "Show photo", because a reported one may be upsetting. Files are tiles, as in the chat. A side column (on top on phones and tablets) holds "About this report" and "What you can do".
+- **A report about a group** has the title "Report about the group Spring formal". In place of messages it lists the name, photo and description as they were when it was reported, each with who set it and when. The photo is hidden until "Show photo". "Turn off sending" is there for the person who set what was reported, and names them.
 - **Under it:** "Only the executive board and admins can open this, and the audit log records each time someone does. HQ deletes it on Mar 15, 2028."
 - **Close report** (green): "What was done" (optional, seen only by people who can open reports), and "Zoe is told that someone looked at the report, not what was done." A closed report can be reopened.
 - **Turn off sending** (danger outline): "Turn off sending for Ryan Cooper?", "Ryan can't write messages, react or start chats until someone turns it back on. Ryan sees that sending is off and is asked to talk to the executive board.", "Ryan can still read messages and use the rest of HQ." Afterwards the box says since when, with "Turn on sending".
@@ -4592,7 +4598,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 
 **Settings**
 - **Privacy** adds a "Messages" box: "Show when I've seen a message or I'm typing", with "Groups of more than 20 people never show who has seen a message." and "If you turn this off, you don't see it for other people either." (off: "Nobody sees when you've read a message or are typing, and you don't see it for them."), "Show when I'm online", with "People you can message see a green dot while you have HQ open. If you turn this off, you don't see it for other people either." (off: "Nobody sees when you have HQ open, and you don't see it for them."), and, on desktop, "Show the Messages bar on every page". Then "People you blocked", with "Unblock" on each. Nobody: "You haven't blocked anyone. You can block someone from your chat with them."
-- **Notifications** adds a "Messages" group: "Someone messages you" (push on, email off, with "The email comes at most once a day, in the morning, if you haven't opened it by then."), and for people who can open reports, "A member reports a message" (both on).
+- **Notifications** adds a "Messages" group with "Someone messages you" (push on, email off, with "The email comes at most once a day, in the morning, if you haven't opened it by then."). For officers gets "A member reports a message" (both on), for people who can open reports.
 
 **Paused until the reset.** HQ's message service has a daily limit, which starts again at 5:00 PM in summer and 4:00 PM in winter, Pacific time. If it's reached:
 - the list has an attention band, "Messages are paused until 5:00 PM. HQ reached today's limit. Nothing you sent is lost.";
@@ -4608,7 +4614,8 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Every swipe and press has a button that does the same.** With reduce motion on, nothing slides, grows or fades.
 
 **Accessibility**
-- The messages are a `role="log"` region. A new one is added to it, never by drawing the list again, so it's read out once as "Jordan Lee: Yep, bringing the good camera." Seen and typing aren't announced.
+- The messages are a `role="log"` region. A new one is added to it, never by drawing the list again, so it's read out once as "Jordan Lee: Yep, bringing the good camera." Seen and typing sit after that region, with `aria-live="off"`, and aren't announced.
+- Small controls keep a 44px place to tap on phones and tablets: the x on a photo, a chosen person, a reaction, a text button.
 - Opening a chat puts focus in the box on desktop, and on the chat's name on phones, so the keyboard doesn't cover it.
 - Every message's options can be reached with Tab, the arrow keys move through them, and Escape closes them and returns to the message.
 - At 200% text the names get a line of their own. On a phone turned sideways the whole list scrolls.
