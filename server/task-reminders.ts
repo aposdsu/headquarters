@@ -184,7 +184,8 @@ export function taskReminderHandlers(): Handlers {
         const actions: NotificationAction[] =
           task.how === "tick" ? ["mark-done"] : [];
         await sendNotificationToMembers(tx, memberIds, {
-          key: `${kind}:${taskId}`,
+          // One of each a member for each due date, however often it's saved.
+          key: `${kind}:${taskId}:${task.dueOn}`,
           category: "tasks",
           kind,
           icon: kind === DUE_KIND ? "clock" : "circle-alert",
