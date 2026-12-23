@@ -422,7 +422,7 @@ export function NotificationsView({
             window.scrollTo({ top: 0 });
             showHeld();
           }}
-          className="fixed top-[72px] left-1/2 z-20 flex h-8 -translate-x-1/2 items-center gap-1 rounded-full bg-accent-emphasis px-3 text-xs font-semibold text-white shadow-overlay lg:top-4 lg:left-[calc(50%+148px)]"
+          className="fixed top-[calc(var(--app-bar)+1rem)] left-1/2 z-20 flex h-8 -translate-x-1/2 items-center gap-1 rounded-full bg-accent-emphasis px-3 text-xs font-semibold text-white shadow-overlay lg:left-[calc(50%+148px)]"
         >
           <ArrowUp aria-hidden className="size-4" />
           {held.length === 1

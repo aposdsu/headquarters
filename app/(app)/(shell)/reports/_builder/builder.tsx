@@ -11,7 +11,13 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+  type CSSProperties,
+} from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { DownloadCsvButton } from "@/components/download-csv-button";
@@ -568,12 +574,10 @@ export function Builder({
           aria-busy={loading}
           // On phones a control reached from below stops clear of the two rows
           // that stick under the app bar, or at the top of a short window.
-          className="mt-4 overflow-clip rounded-md border border-border-default bg-canvas max-md:mb-24 max-md:[&_:is(a,button)]:scroll-mt-24"
+          className="mt-4 overflow-clip rounded-md border border-border-default bg-canvas max-md:mb-24 max-md:[&_:is(a,button)]:scroll-mt-[calc(var(--view-switch)+3rem)]"
+          style={{ "--view-switch": `${switchHeight}px` } as CSSProperties}
         >
-          <div
-            className="flex min-h-12 items-center border-b border-border-default bg-canvas-subtle px-4 py-2 max-md:sticky max-md:z-10"
-            style={{ top: `calc(var(--app-bar) + ${switchHeight}px)` }}
-          >
+          <div className="flex min-h-12 items-center border-b border-border-default bg-canvas-subtle px-4 py-2 max-md:sticky max-md:top-[calc(var(--app-bar)+var(--view-switch))] max-md:z-10">
             <h2
               id="report-box"
               className={cn(TYPE.sectionTitle, "tabular-nums")}

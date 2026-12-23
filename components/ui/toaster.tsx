@@ -19,7 +19,18 @@ const RING_ROOM = 4;
 function useBottomBars() {
   const [height, setHeight] = useState(0);
   useEffect(() => {
+    // A bar changes height without the page's elements changing when the text
+    // size does.
+    const sizes = new ResizeObserver(() => measure());
+    const watched = new WeakSet<Element>();
     const measure = () => {
+      for (const bar of document.querySelectorAll(
+        "[data-app-bar], [data-bottom-bar]",
+      )) {
+        if (watched.has(bar)) continue;
+        watched.add(bar);
+        sizes.observe(bar);
+      }
       const tops = [...document.querySelectorAll("[data-bottom-bar]")]
         .filter((bar) => getComputedStyle(bar).position === "fixed")
         .map((bar) => bar.getBoundingClientRect())
@@ -52,6 +63,7 @@ function useBottomBars() {
     window.addEventListener("resize", measure);
     return () => {
       changes.disconnect();
+      sizes.disconnect();
       window.removeEventListener("resize", measure);
       document.body.style.paddingBottom = "";
       document.documentElement.style.scrollPaddingBottom = "";
