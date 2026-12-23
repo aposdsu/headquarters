@@ -315,12 +315,13 @@ test("Confirm signing in as a different account, or with one of Google's boxes l
 
   await page.waitForURL(new RegExp(`${SCREEN}`));
   const main = page.getByRole("main");
-  const missing = main
-    .getByRole("alert")
-    .or(main.getByRole("status"))
-    .filter({ hasText: "View your email messages and settings" });
-  await expect(missing).toBeVisible();
-  await expect(missing).not.toContainText("Send email on your behalf");
+  const missing = main.getByRole("alert").filter({
+    hasText:
+      "The box that lets HQ read bounces wasn't ticked on Google's page.",
+  });
+  await expect(missing).toContainText(
+    "Connect the sending account again and tick every box.",
+  );
   await expect(tryAgain).toBeVisible();
   await expect(box(page).getByText("Not connected")).toHaveCount(2);
   await shot(page, testInfo, "missing-permission-refused");

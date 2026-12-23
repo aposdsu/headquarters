@@ -491,6 +491,11 @@ test("Confirm when Google won't share an uploaded file just yet, Try again adds 
     await fileInput(dialog).setInputFiles(pdfFile(`${name}.pdf`, pdfOf(2000)));
     await expect(uploadDone(dialog)).toBeVisible();
     await click(addButton(dialog));
+    await expect(
+      dialog.getByText(
+        "Google is getting too many files from HQ at once. Try again in a few minutes.",
+      ),
+    ).toBeVisible();
     await expect(tryAgain).toBeVisible();
     expect(await rowNamed(name), "nothing is added yet").toBeNull();
     await shot(page, testInfo, "sharing-too-fast");

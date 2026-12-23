@@ -15,8 +15,9 @@
 //   server/actions/shared-files.ts   (permission "manage-shared-files", feature "shared-files")
 //     startSharedFileUpload(db, actor, { name, size, contentType })
 //       data: { status: "ready", sessionUrl } | { status: "not-set-up" } | { status: "not-working" }
-//       | { status: "google-unavailable" } | { status: "drive-full" } | { status: "shared-drive-full" }
-//       | { status: "sharing-too-fast" }
+//       | { status: "google-unavailable" } | { status: "reconnect" } | { status: "folder-gone" }
+//       | { status: "drive-full" } | { status: "shared-drive-full" } | { status: "too-fast" }
+//       | { status: "not-allowed" }
 //     finishSharedFileUpload(db, actor, { driveFileId, name, folderId? })
 //       data: { status: "added", id, name }, or any status of startSharedFileUpload's but "ready";
 //       a Drive file HQ's files account didn't put in the upload folder is error "not-found"
@@ -31,9 +32,14 @@
 //       Drive, or in its trash, is error "not-found" before any session starts; one in another folder is fine
 //     finishSharedFileVersion(db, actor, { fileId })     reads the file's new date once the bytes are in
 //       data: { status: "updated", id, name }, or any status of startSharedFileUpload's but "ready"
-//     "not-set-up": no folder, or the files account isn't connected, lost access or is the wrong account.
-//     "drive-full", "shared-drive-full", "sharing-too-fast": Google's 403 for a full Drive, a full shared
-//     drive, or sharing the file too often just now. Any other 403 is "not-set-up".
+//     "not-set-up": only when the files account was never connected or no folder was ever chosen.
+//     "not-working": the key or a setting HQ needs is missing or wrong.
+//     "reconnect": Google ended the account's access, it's connected as another account, it lacks a
+//     permission, or Google answers 401.
+//     "folder-gone": the chosen folder can't be used (403 or 404 when starting a new file).
+//     "drive-full", "shared-drive-full": Google's 403 for a full Drive or a full shared drive.
+//     "too-fast": uploading or sharing too often just now (Google's 403 for a rate limit, or 429).
+//     "not-allowed": Google Workspace doesn't let HQ use Drive, or won't let anyone open the file.
 //     "google-unavailable": Google answered 5xx or not at all. A kind or size HQ doesn't take is
 //     "invalid-input", under `contentType` or `size`.
 //   server/actions/upload-settings.ts
@@ -432,36 +438,43 @@ describe("Starting an upload", () => {
   const notReady: [
     string,
     (w: Awaited<ReturnType<typeof world>>) => unknown,
+    "not-set-up" | "reconnect",
   ][] = [
     [
       "no upload folder is chosen",
       (w) => w.setSetting("sharedFileUploadFolderId", null),
+      "not-set-up",
     ],
     [
       "the files account was never connected",
       (w) => w.db.delete(w.s.googleConnections),
+      "not-set-up",
     ],
     [
       "Google ended its access earlier",
       (w) => w.db.update(w.s.googleConnections).set({ brokenAt: new Date() }),
+      "reconnect",
     ],
     [
       "it's connected as another Google account",
       (w) => w.connect(`somebody-else-${w.mark}@example.test`),
+      "reconnect",
     ],
   ];
-  for (const [what, change] of notReady)
-    it(`Confirm uploads say they aren't set up when ${what}, and nothing is started`, async () => {
+  // "Not set up" is only for what was never done: an account that was connected
+  // and can't be used now needs an admin to reconnect it, not a folder chosen.
+  for (const [what, change, status] of notReady)
+    it(`Confirm uploads answer ${status} when ${what}, and nothing is started`, async () => {
       const w = await world();
       await change(w);
       expect(await w.start()).toEqual({
         ok: true,
-        data: { status: "not-set-up" },
+        data: { status },
       });
       expect(await w.sessions()).toEqual([]);
     });
 
-  it("Confirm when Google turns out to have ended the files account's access, the upload says it isn't set up and the account is marked disconnected", async () => {
+  it("Confirm when Google turns out to have ended the files account's access, the upload says the account needs reconnecting and the account is marked disconnected", async () => {
     const w = await world();
     // The fake only revokes a token it has seen used.
     await w.start();
@@ -472,7 +485,7 @@ describe("Starting an upload", () => {
     expect(revoked.ok).toBe(true);
     expect(await w.start()).toEqual({
       ok: true,
-      data: { status: "not-set-up" },
+      data: { status: "reconnect" },
     });
     expect((await w.tokens.getGoogleConnection(w.db, "files")).status).toBe(
       "broken",
@@ -668,7 +681,10 @@ describe("Finishing an upload", () => {
       driveFileId,
       name: "Locked",
     });
-    expect(r.ok && r.data.status === "added", JSON.stringify(r)).toBe(false);
+    expect(r, JSON.stringify(r)).toMatchObject({
+      ok: true,
+      data: { status: "not-allowed" },
+    });
     expect(await w.files()).toEqual([]);
     expect(await w.notices()).toEqual([]);
 
@@ -682,7 +698,7 @@ describe("Finishing an upload", () => {
     await drive.mode(later.driveFileId, "sharing-too-fast");
     expect(await finish()).toMatchObject({
       ok: true,
-      data: { status: "sharing-too-fast" },
+      data: { status: "too-fast" },
     });
     expect(await w.files()).toEqual([]);
     expect(await w.notices()).toEqual([]);
