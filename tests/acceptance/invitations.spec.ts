@@ -817,10 +817,13 @@ test("Confirm after Resend by keyboard, from the button or the menu, focus is on
     const more = invitationRow(page, person.name).getByRole("button", {
       name: `More for ${person.name}`,
     });
-    await expect(
-      page.getByText(`Invitation sent to ${person.email}.`),
-    ).toBeVisible();
+    const toast = page.getByText(
+      "Sent a new invitation. The old link no longer works.",
+    );
+    await expect(toast).toBeVisible();
     await expect(more).toBeFocused();
+    // Gone before the next one, or it would pass for it.
+    await expect(toast).toHaveCount(0, { timeout: 15_000 });
   }
 });
 

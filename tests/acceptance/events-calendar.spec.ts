@@ -1771,10 +1771,13 @@ test("Confirm a requirement's events list only what the member can still sign up
   const calendar = await makeCalendar("red");
   const { member, type } = await owes(calendar.requirementId);
   const outsiders = await makeAccountType(`Outsiders ${tag()}`);
+  // Tomorrow afternoon: an event a few hours from now can cross midnight, and
+  // then has a row on each day.
+  const tomorrow = (await hoursFromNow(24)).slice(0, 10);
   const soon = {
     calendar,
-    starts: await hoursFromNow(1),
-    ends: await hoursFromNow(2),
+    starts: `${tomorrow}T14:00`,
+    ends: `${tomorrow}T16:00`,
     whoCanSee: { accountTypeIds: [type.id] },
   };
   const open_ = await makeCalendarEvent(soon);
@@ -1959,13 +1962,16 @@ test("Confirm a requirement's events list one whose sign-ups haven't opened yet,
 }, testInfo) => {
   const calendar = await makeCalendar("green");
   const { member, type } = await owes(calendar.requirementId);
+  // Tomorrow afternoon: an event a few hours from now can cross midnight, and
+  // then has a row on each day.
+  const tomorrow = (await hoursFromNow(24)).slice(0, 10);
   const soon = {
     calendar,
-    starts: await hoursFromNow(3),
-    ends: await hoursFromNow(4),
+    starts: `${tomorrow}T14:00`,
+    ends: `${tomorrow}T16:00`,
     whoCanSee: { accountTypeIds: [type.id] },
   };
-  const opens = await hoursFromNow(2);
+  const opens = `${tomorrow}T09:00`;
   const notOpen = await makeCalendarEvent({ ...soon, signUpsOpen: opens });
   const openNow = await makeCalendarEvent({
     ...soon,
@@ -2020,8 +2026,10 @@ async function notOpenYet(month: string) {
   });
   const theirs = await makeCalendarEvent(on(24));
   const signedUp = await makeCalendarEvent(on(25));
+  // Seen by the member's type too, but signed up for by the outsiders alone.
   const cannotJoin = await makeCalendarEvent({
     ...on(26),
+    whoCanSee: { accountTypeIds: [type.id, outsiders.id] },
     whoCanSignUp: { accountTypeIds: [outsiders.id] },
   });
   const cancelled = await makeCalendarEvent(on(27));

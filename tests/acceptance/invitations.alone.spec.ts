@@ -29,7 +29,11 @@ test("Confirm the Not sent filter with nothing in it says every invitation went 
   context,
   page,
 }) => {
-  const officer = await makeInviter(`Inviter${tag()}`);
+  const t = tag();
+  const officer = await makeInviter(`Inviter${t}`);
+  // With no invitations at all the page has no list to filter, so one went out.
+  const type = await makeAccountType(`Invitee${t}`);
+  await seedInvitation(officer, { lastName: `Went${t}`, typeId: type.id });
   await signIn(context, officer.email);
   await openInvitations(page);
   await showOnly(page, /^Not sent \(0\)/);

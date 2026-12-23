@@ -208,6 +208,10 @@ export function InvitationsView({
     });
   }
 
+  // Resend waits for its menu to close. An answer that came while the menu was
+  // still fading would find the focus in it, and then nothing would have it.
+  const resendOnClose = useRef(false);
+
   const more = (item: InvitationItem) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild disabled={busy === item.id}>
@@ -220,8 +224,20 @@ export function InvitationsView({
           <Ellipsis aria-hidden className="text-fg-muted" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
-        <DropdownMenuItem onSelect={() => void resendTo(item)}>
+      <DropdownMenuContent
+        align="end"
+        className="min-w-48"
+        onCloseAutoFocus={() => {
+          if (!resendOnClose.current) return;
+          resendOnClose.current = false;
+          void resendTo(item);
+        }}
+      >
+        <DropdownMenuItem
+          onSelect={() => {
+            resendOnClose.current = true;
+          }}
+        >
           Resend invitation
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setEditing(item)}>
