@@ -10,7 +10,8 @@ import {
   needsDatabase,
   shot,
 } from "./shell-helpers";
-import { back } from "./discard-helpers";
+import { back, expectNoDialog } from "./discard-helpers";
+import { followLinkAway, keepEditing } from "./leaving-helpers";
 import { optionTexts } from "./select-helpers";
 import {
   LAST_TERM,
@@ -557,11 +558,25 @@ test("Confirm a member can save Edit profile again in the same visit, opened fro
   await openEdit();
   await expect(phone).toHaveValue("555-0101");
   await expect(save).toBeEnabled();
+  // Nothing changed, so Cancel goes to the profile without asking.
+  await click(
+    page
+      .getByRole("button", { name: "Cancel", exact: true })
+      .filter({ visible: true }),
+  );
+  await expect(page).toHaveURL(profile);
+  await expectNoDialog(page);
+
+  await openEdit();
   await saveNumber("555-0102");
 
   await back(page);
   await expect(page).toHaveURL(edit);
   await expect(save).toBeEnabled();
+  await phone.fill("555-0103");
+  await followLinkAway(page);
+  await keepEditing(page);
+  await expect(page).toHaveURL(edit);
   await saveNumber("555-0103");
 });
 

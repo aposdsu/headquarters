@@ -282,7 +282,11 @@ test("Confirm a new role that was saved never asks, on the page it goes to or ba
 
     await back(page);
     await atPath(page, "/permissions/roles/new");
-    await expect(nameField(page)).toBeVisible();
+    // Empty and ready for another role.
+    await expect(nameField(page)).toHaveValue("");
+    await expect(
+      page.getByRole("button", { name: "Create role", exact: true }),
+    ).toBeEnabled();
     expect(await asksBeforeLeaving(page)).toBe(false);
     const target = await followLinkAway(page);
     await atPath(page, target);
