@@ -201,7 +201,7 @@
     }
     if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove ' + esc(linkWho) + ' from the menu?', text: 'Members stop seeing it in their menu.', go: 'Remove link', act: 'rsm:ch-menu:overlay=|removed=' + gone.concat([linkWho]).filter(Boolean).join('|') + '|toast=Removed.' });
     var body = pagesBox + chapterBox + officerBox + linksBox + addBtnBelow(ctx, 'Add link', 'rs:ch-menu:overlay:add');
-    return frame(ctx, CH, 'menu', 'Menu', body, { lead: 'Pages move and hide within their group. Home is always first; on phones it and the next three of its group are the tabs at the bottom, and every page is in the menu.', overlay: overlay, toast: st.toast });
+    return frame(ctx, CH, 'menu', 'Menu', body, { lead: 'Pages move and hide within their group. Home is always first; on phones this group is the tabs at the bottom, and every page is in the menu.', overlay: overlay, toast: st.toast });
   };
   S.chLinks = function (ctx, st) { return S.chMenu(ctx, st); };
 
@@ -889,7 +889,7 @@
     var form = '<div class="field" role="radiogroup" aria-label="Most people in a group"><div class="f-label"><span>Most people in a group</span></div>' + U.radio(!set, 'Everyone in the chapter', null, 'rs:ss-messages:set:') + U.radio(!!set, 'A set number', null, 'rs:ss-messages:set:1') +
       (set ? '<div style="margin:8px 0 0 24px">' + U.field({ hint: 'Counts everyone in the group, including the person who started it.', inp: { value: st.err ? '2' : '40', suffix: 'people', state: st.err ? 'error' : '', cls: 'ad-num w' }, err: st.err ? 'Enter a number from 3 to 500.' : null }) + '</div>' : '') + '</div>' +
       '<p class="t-small muted" style="margin-top:24px">Groups that are already bigger keep everyone, but nobody can be added.</p>' +
-      '<div style="margin-top:24px">' + U.field({ label: 'Space for photos and files', hint: 'They share HQ’s file storage, which has 10 GB free. When the space runs out, members can still send text.', inp: { value: st.gberr ? '0' : '5', suffix: 'GB', state: st.gberr ? 'error' : '', cls: 'ad-num w' }, err: st.gberr ? 'Enter a number from 1 to 100.' : null }) + '<p class="t-small muted" style="margin-top:8px">1.2 GB used.</p></div>';
+      '<div style="margin-top:24px">' + U.field({ label: 'Space for photos and files', hint: 'They share HQ’s file storage: 10 GB is free, and more costs about 2 cents per GB a month. When the space runs out, members can still send text.', inp: { value: st.gberr ? '0' : '5', suffix: 'GB', state: st.gberr ? 'error' : '', cls: 'ad-num w' }, err: st.gberr ? 'Enter a number from 1 to 100.' : null }) + '<p class="t-small muted" style="margin-top:8px">1.2 GB used.</p></div>';
     var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', 'toast:Saved.');
     return frame(ctx, SYSM, 'messages', 'Messages', '<div class="form ad-form">' + form + '</div>', { bar: b.bar, deskFoot: b.deskFoot, toast: st.toast });
   };

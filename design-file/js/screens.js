@@ -37,13 +37,13 @@ window.SCR = (function () {
     if (ctx.size === 'phone') {
       var pl = p.back ? '<a class="back" href="#" data-act="back">' + I('chevron-left', 20) + '<span>' + esc(p.back) + '</span></a>'
         : '<button type="button" class="ibtn ab-menu" aria-label="Open menu" aria-haspopup="dialog" data-act="more">' + I('panel-left', 20) + '</button><a class="ab-mark" href="#" data-go="' + (p.sys ? 'system' : 'home') + '" aria-label="' + esc(D.chapter.app) + ', home">' + U.mark(28) + '</a>';
-      return '<header class="appbar phone">' + pl + '<div class="end">' + msgBtn(ctx, p) + curBell(U.bell(p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread), p) +
+      return '<header class="appbar phone">' + pl + '<div class="end">' + curBell(U.bell(p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread), p) +
         '<span class="av-btn" role="button" tabindex="0" aria-label="Account menu" data-act="account">' + (p.sys ? U.av(null, 32, { icon: 'shield' }) : U.av(p.me || ME(), 32)) + '</span></div></header>';
     }
     var left = p.back
       ? '<a class="back" href="#" data-act="back">' + I('chevron-left', 20) + '<span>' + esc(p.back) + '</span></a>'
       : '<a class="home" href="#" data-go="' + (p.sys ? 'system' : 'home') + '">' + U.mark(28) + '<span class="appname">' + esc(D.chapter.app) + '</span></a>';
-    return '<header class="appbar">' + left + '<div class="end">' + (p.sys ? '' : srchBtn('sq-btn')) + msgBtn(ctx, p) + curBell(U.bell(p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread), p) +
+    return '<header class="appbar">' + left + '<div class="end">' + (p.sys ? '' : srchBtn('sq-btn')) + curBell(U.bell(p.sys ? 0 : ctx.unread == null ? 3 : ctx.unread), p) +
       '<span class="av-btn" role="button" tabindex="0" aria-label="Account menu" data-act="account">' + (p.sys ? U.av(null, 32, { icon: 'shield' }) : U.av(p.me || ME(), 32)) + '</span></div></header>';
   }
   // Search (DESIGN.md › Components › Search): a bordered square in the app bar, an invisible icon button in the sidebar.
@@ -58,22 +58,24 @@ window.SCR = (function () {
   function memberNav(ctx) { var h = hiddenKeys(ctx), m = ctx && ctx.menu; return [MEMBER_NAV[0]].concat(byOrder(MEMBER_NAV.slice(1), m && m.order)).concat(msgsOn(ctx) ? [['messages', 'Messages', 'message-square', MSGS.unread(ctx)]] : []).filter(function (t) { return h.indexOf(t[0]) < 0; }); }
   // Messages (js/messages.js) is behind a feature switch that's off at launch: ctx.msgs turns it on for its own frames and the demo.
   function msgsOn(ctx) { return !!(ctx && ctx.msgs && window.MSGS); }
-  function msgBtn(ctx, p) { if (!msgsOn(ctx) || p.sys) return ''; var n = MSGS.unread(ctx); return U.bell(n).replace('class="bell', 'class="bell ms-ab' + (p.nav === 'messages' ? ' cur' : '')).replace('aria-label="Notifications', 'aria-label="Messages').replace(' new"', ' unread"').replace('data-go="notifications"', 'data-go="messages"' + (p.nav === 'messages' ? ' aria-current="page"' : '')).replace(I('bell', 16), I('message-square', 16)); }
   // The Chapter group: reordered and hidden within itself (ctx.menu.corder).
   function chapterNav(ctx) { var h = hiddenKeys(ctx), m = ctx && ctx.menu; return byOrder(CHAPTER_NAV, m && m.corder).filter(function (t) { return h.indexOf(t[0]) < 0; }); }
-  function tabsFor(ctx) { return memberNav(ctx).slice(0, 4).map(function (t) { return TAB_NAMES[t[0]] ? [t[0], TAB_NAMES[t[0]], t[2]] : t; }).concat([['more', 'More', 'menu']]); }
+  function tabsFor(ctx) { return memberNav(ctx).slice(0, 5).map(function (t) { return TAB_NAMES[t[0]] ? [t[0], TAB_NAMES[t[0]], t[2]] : t; }).concat([['more', 'More', 'menu']]); }
   // 'none': a page that isn't in the menu (your own profile, a page you can't open), and the notifications page: nothing is current.
   function tabKey(nav, ctx) { nav = navKey(nav); if (nav === 'none' || nav === 'notifications') return null; return (ctx ? tabsFor(ctx) : TABS).some(function (t) { return t[0] === nav; }) ? nav : 'more'; }
+  // The Messages tab carries its count, as the bell does.
+  function msgLabel(ctx, t) { var n = t[0] === 'messages' ? MSGS.unread(ctx) : 0; return n ? ' aria-label="Messages, ' + n + ' unread"' : ''; }
+  function msgIcon(ctx, t) { var n = t[0] === 'messages' ? MSGS.unread(ctx) : 0; return n ? '<span class="tb-ic">' + I(t[2], 24) + '<span class="badge" aria-hidden="true"><span class="lt">' + n + '</span></span></span>' : I(t[2], 24); }
   function tabbar(ctx, p) {
     var items = p.sys ? SYS_NAV : tabsFor(ctx).filter(function (t) { return t[0] !== 'more'; }), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
     return '<nav class="tabbar' + (items.length === 4 ? ' four' : items.length === 3 ? ' three' : '') + '" aria-label="Main">' + items.map(function (t) {
-      return '<a href="#" class="tb-item' + (t[0] === cur ? ' cur' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + (t[0] === cur ? ' aria-current="page"' : '') + ' title="' + t[1] + '">' + I(t[2], 24) + '<span class="tb-lbl">' + t[1] + '</span></a>';
+      return '<a href="#" class="tb-item' + (t[0] === cur ? ' cur' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + (t[0] === cur ? ' aria-current="page"' : '') + ' title="' + t[1] + '"' + msgLabel(ctx, t) + '>' + msgIcon(ctx, t) + '<span class="tb-lbl">' + t[1] + '</span></a>';
     }).join('') + '</nav>';
   }
   function rail(ctx, p) {
     var items = p.sys ? SYS_NAV : tabsFor(ctx), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
     return '<nav class="rail" aria-label="Main">' + items.map(function (t) {
-      return '<a href="#" class="rail-item' + (t[0] === cur ? ' cur' : '') + (t[1].length > 14 ? ' two' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + '>' + I(t[2], 24) + '<span>' + t[1] + '</span></a>';
+      return '<a href="#" class="rail-item' + (t[0] === cur ? ' cur' : '') + (t[1].length > 14 ? ' two' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + msgLabel(ctx, t) + '>' + msgIcon(ctx, t) + '<span>' + t[1] + '</span></a>';
     }).join('') + '</nav>';
   }
   function showOfficer(ctx) { return ctx.role !== 'member'; }
