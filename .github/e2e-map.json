@@ -169,6 +169,7 @@
   "app/(app)/(shell)/reports": [
     "attendance-report",
     "buttons-and-dialogs",
+    "missing-fields",
     "report-builder",
     "report-builder-signed-out",
     "reports",

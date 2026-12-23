@@ -149,10 +149,13 @@ export function TotalsLayout(props: { boxes: ReactNode; children: ReactNode }) {
 export function TotalsGrid({
   hidden,
   boxes,
+  after,
   children,
 }: {
   hidden: boolean;
   boxes: ReactNode;
+  /** A box under the others on desktop, and under the tab below it. */
+  after?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -160,6 +163,7 @@ export function TotalsGrid({
       className={cn(
         "grid grid-cols-1 items-start gap-4",
         !hidden && "lg:grid-cols-[minmax(0,1fr)_296px] lg:gap-x-6",
+        after && "lg:grid-rows-[auto_1fr]",
       )}
     >
       <aside
@@ -172,7 +176,17 @@ export function TotalsGrid({
       >
         {boxes}
       </aside>
-      <div className="min-w-0 lg:col-start-1 lg:row-start-1">{children}</div>
+      <div
+        className={cn(
+          "min-w-0 lg:col-start-1 lg:row-start-1",
+          after && "lg:row-span-2",
+        )}
+      >
+        {children}
+      </div>
+      {after && (
+        <div className="min-w-0 lg:col-start-2 lg:row-start-2">{after}</div>
+      )}
     </div>
   );
 }

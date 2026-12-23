@@ -29,6 +29,11 @@ export type TableMember = {
   /** Whether the officer may change this member's email. */
   emailEditable: boolean;
   bounced: boolean;
+  /**
+   * The ids of the fields the chapter asks for that they haven't filled in;
+   * absent when the officer may not see who is missing what.
+   */
+  missing?: string[];
   /** "Mar 12", or null for never. */
   lastSignedIn: string | null;
 };
@@ -40,6 +45,8 @@ export type Filter = {
   signedIn: "" | "7" | "30" | "not-30" | "never";
   bounces: boolean;
   twoStepOff: boolean;
+  /** Missing a field the chapter asks for: "any", or that field's id. */
+  missing?: string;
   rows: { column: string; condition: string; value: string }[];
 };
 
@@ -55,6 +62,8 @@ export type OfficerTable = {
   /** The officer's own saved filters, by name. */
   filters: { id: string; name: string; filter: Filter }[];
   termName: string | null;
+  /** The fields the chapter asks every member for, for `Filter.missing`. */
+  askedFields: { id: string; name: string }[];
   /** What "Graduate…" needs, or null when it isn't offered. */
   graduation: Graduation | null;
 };
@@ -447,6 +456,14 @@ export function matches(
     if (!ok) return false;
   }
   if (filter.bounces && !m.bounced) return false;
+  if (
+    filter.missing &&
+    !(filter.missing === "any"
+      ? m.missing?.length
+      : m.missing?.includes(filter.missing))
+  ) {
+    return false;
+  }
   if (filter.twoStepOff && m.values["two-step"] !== "off") return false;
   return filter.rows.filter(rowIsOn).every((r) => {
     const column =

@@ -84,8 +84,11 @@ export function OfficerTableView({
   now,
   canUpdate,
   canDownload,
+  opensOn,
 }: {
   table: OfficerTable;
+  /** The filters it starts with, from the address. */
+  opensOn: Pick<Filter, "missing" | "bounces">;
   /** The officer's own member id. */
   self: string;
   /** May change something here: the roster, or members' statuses. */
@@ -109,7 +112,10 @@ export function OfficerTableView({
 
   const [search, setSearch] = useState("");
   const searchField = useRef<HTMLInputElement>(null);
-  const [filter, setFilter] = useState<Filter>(NO_FILTER);
+  const [filter, setFilter] = useState<Filter>({
+    ...NO_FILTER,
+    ...opensOn,
+  });
   const [sort, setSort] = useState<{ id: string; direction: 1 | -1 }>({
     id: "status",
     direction: 1,
@@ -296,7 +302,7 @@ export function OfficerTableView({
     }
   }
 
-  const chips = chipList(filter, byId);
+  const chips = chipList(filter, byId, table.askedFields);
 
   const header = (column: Column) => {
     const on = sort.id === column.id;
@@ -955,7 +961,11 @@ export function OfficerTableView({
 }
 
 /** One chip per filter that's on, with the filter as it is without it. */
-function chipList(filter: Filter, columns: ReadonlyMap<string, Column>) {
+function chipList(
+  filter: Filter,
+  columns: ReadonlyMap<string, Column>,
+  askedFields: OfficerTable["askedFields"],
+) {
   const chips: {
     key: string;
     name: string;
@@ -996,6 +1006,20 @@ function chipList(filter: Filter, columns: ReadonlyMap<string, Column>) {
       name: "Only",
       value,
       without: { ...filter, [key]: false },
+    });
+  }
+  if (filter.missing) {
+    const field = askedFields.find((f) => f.id === filter.missing);
+    chips.push({
+      key: "missing",
+      name: "Missing",
+      // Placeholder copy, not yet worded by the designer. A saved filter can
+      // outlive the chapter asking for its field.
+      value:
+        filter.missing === "any"
+          ? "any field"
+          : (field?.name ?? "a field your chapter no longer asks for"),
+      without: { ...filter, missing: undefined },
     });
   }
   filter.rows.forEach((row, at) => {

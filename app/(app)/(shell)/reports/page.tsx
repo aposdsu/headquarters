@@ -1,14 +1,22 @@
+import { ChevronRight } from "lucide-react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Page } from "@/app/(app)/_shell/page-frame";
+import { TYPE } from "@/components/ui/type";
 import { chapterProgress } from "@/lib/chapter-progress";
 import { dayDate, termWeek } from "@/lib/term-dates";
+import { cn } from "@/lib/utils";
 import { whosBehind } from "@/lib/whos-behind";
-import { viewProgressReport } from "@/server/actions/reports";
+import {
+  viewProfilesToFix,
+  viewProgressReport,
+} from "@/server/actions/reports";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
+import { seesProfilesToFix } from "@/server/missing-fields";
 import { can } from "@/server/permissions/check";
 import { copyableFields } from "@/server/reports";
 import { getRequestAccess, getRequestActor } from "@/server/request";
@@ -44,7 +52,10 @@ export default async function ReportsPage({ searchParams }: Props) {
     return <CustomReports term={asked} />;
   }
   const { terms, term } = await reportTerm(db, asked);
-  const tabs = <ReportsTabs current="overview" builder term={asked} />;
+  const fixes = seesProfilesToFix(access);
+  const tabs = (
+    <ReportsTabs current="overview" builder profiles={fixes} term={asked} />
+  );
   if (!term) {
     return (
       <Page title="Reports" width="list">
@@ -54,9 +65,11 @@ export default async function ReportsPage({ searchParams }: Props) {
       </Page>
     );
   }
-  const result = await viewProgressReport(db, await getRequestActor(), {
-    termId: term.id,
-  });
+  const actor = await getRequestActor();
+  const [result, profiles] = await Promise.all([
+    viewProgressReport(db, actor, { termId: term.id }),
+    fixes ? viewProfilesToFix(db, actor, {}) : null,
+  ]);
   if (!result.ok) notFound();
   const rows = whosBehind(result.data);
   const { requirements, members } = chapterProgress(result.data);
@@ -103,6 +116,36 @@ export default async function ReportsPage({ searchParams }: Props) {
               { name: "Met everything", figure: count(members.met) },
             ]}
           />
+        }
+        after={
+          profiles?.ok && (
+            <TotalsBox
+              id="profiles-to-fix"
+              title="Profiles"
+              rows={[
+                {
+                  name: "Missing fields",
+                  figure: count(profiles.data.missing.length),
+                },
+                {
+                  name: "Email bounces",
+                  figure: count(profiles.data.bounces.length),
+                },
+              ]}
+            >
+              <Link
+                href={`/reports/profiles${asked ? `?term=${encodeURIComponent(asked)}` : ""}`}
+                prefetch={false}
+                className={cn(
+                  "flex items-center justify-between border-t border-border-muted px-4 py-2.5 text-link hover:bg-control-hover max-lg:min-h-11",
+                  TYPE.body,
+                )}
+              >
+                See who
+                <ChevronRight aria-hidden className="size-4 text-fg-muted" />
+              </Link>
+            </TotalsBox>
+          )
         }
       >
         <div className="flex flex-col gap-4">

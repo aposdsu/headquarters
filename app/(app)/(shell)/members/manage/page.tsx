@@ -12,11 +12,17 @@ import { loadForRequest } from "./load";
 import { OfficerTableView } from "./officer-table";
 
 // Membership's Members tab: the officer table, where officers change member
-// records one at a time or many at once.
+// records one at a time or many at once. Reports' lists of profiles to fix open
+// it on the same people: ?missing=any, ?missing={field id} or ?bounces=1.
 export const instant = false;
-export default async function ManageMembersPage() {
+type Props = { searchParams: Promise<{ missing?: string; bounces?: string }> };
+
+export default async function ManageMembersPage({ searchParams }: Props) {
   await requireFeature("roster");
-  const loaded = await loadForRequest();
+  const [loaded, { missing, bounces }] = await Promise.all([
+    loadForRequest(),
+    searchParams,
+  ]);
   if (!loaded) {
     return (
       <Page title="Membership" width="full">
@@ -34,8 +40,21 @@ export default async function ManageMembersPage() {
       : ([null, []] as const),
     removedTabCount(db, access),
   ]);
+  // A field nobody is asked for any more would list no one.
+  const known =
+    missing === "any"
+      ? table.askedFields.length > 0
+      : table.askedFields.some((f) => f.id === missing);
+  const opensOn = {
+    missing: known ? missing : undefined,
+    // Only those who run the roster see whose email bounces here.
+    bounces: bounces === "1" && can(access, "manage-the-roster"),
+  };
   return (
     <OfficerTableView
+      // A link here from Reports starts the filters afresh.
+      key={`${opensOn.missing ?? ""}:${opensOn.bounces}`}
+      opensOn={opensOn}
       table={table}
       self={access.memberId}
       canEdit={
