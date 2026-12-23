@@ -574,13 +574,16 @@ describe("Started without a review", () => {
     });
   });
 
-  it("Confirm a term added late, so it starts at once, says so too", async () => {
+  it("Confirm a term added late, so it starts at once, says so to everyone else with Change chapter settings, not to whoever added it", async () => {
     const w = await world();
+    // In the break only admins have the permission, so there's a second one.
+    await w.insert(w.s.admins, { memberId: w.officer.id });
     w.at(on("2027-08-30"));
     const fall = await w.add("Fall 2027", "2027-08-23", "2027-12-17", true);
-    expect(
-      (await w.notices("term-started-unreviewed")).map((x: any) => x.href),
-    ).toContain(`/groups/assign?term=${fall}`);
+    expect(await w.told("term-started-unreviewed")).toEqual([w.officer.id]);
+    expect((await w.notices("term-started-unreviewed"))[0]!.href).toBe(
+      `/groups/assign?term=${fall}`,
+    );
   });
 
   it("Confirm a term someone reviewed starts without saying anything", async () => {
