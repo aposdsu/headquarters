@@ -135,6 +135,35 @@ export async function givingStatuses(
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 
+/**
+ * Which of these positions give their holders the permission in any of these
+ * terms, or in one that hasn't ended. An override counts whichever way it goes.
+ */
+export async function givesPermissions(
+  db: Database,
+  positionIds: string[],
+  termIds: string[],
+): Promise<string[]> {
+  if (!positionIds.length) return [];
+  const { rows } = (await db.execute(sql`
+    with recursive ${carriers(await today(db))}
+    select ${positions.id} as id from ${positions}
+    where ${inArray(positions.id, positionIds)} and (
+      exists (
+        select 1 from ${positionOverrides}
+        where ${positionOverrides.positionId} = ${positions.id}
+          and ${positionOverrides.permission} = ${GIVES}
+      ) or exists (
+        select 1 from giving
+        where (giving.position_id = ${positions.id}
+            or giving.group_id = ${positions.groupId})
+          and (${isOpen(sql`giving.term_id`)}
+            or ${inArray(sql`giving.term_id`, termIds)})
+      )
+    )`)) as { rows: { id: string }[] };
+  return rows.map((r) => r.id);
+}
+
 /** The people `after` has a line for that `before` doesn't. */
 export const newlyGiving = (before: Set<string>, after: Set<string>) => [
   ...new Set(

@@ -6,11 +6,7 @@ import { now } from "../clock.ts";
 import { termStartChoices, termStarts, terms } from "../db/schema.ts";
 import type { Database } from "../db/index.ts";
 import { can, loadAccess, type Access } from "../permissions/check.ts";
-import {
-  givingCauses,
-  giversOnly,
-  permissionGivings,
-} from "../permissions/givers.ts";
+import { giversOnly, givesPermissions } from "../permissions/givers.ts";
 import type { Permission } from "../permissions/list.ts";
 import { loadTermReview } from "../term-review.ts";
 import { startingTicks } from "../term-start.ts";
@@ -65,6 +61,9 @@ export const reviewStart = defineAction({
     // The order starting a term takes them in, so it either sees these
     // choices or has started before they're read.
     await lockLastAdminCheck(tx);
+    // What they may do can have changed while this waited.
+    const access = await loadAccess(tx, actor.memberId);
+    if (!can(access, "change-chapter-settings")) throw new Forbidden();
     const [term] = await tx
       .select({ id: terms.id, name: terms.name })
       .from(terms)
@@ -94,26 +93,26 @@ export const reviewStart = defineAction({
       if (kindOf(c) === "requirement" && requirementsMoved) return [];
       return { choice: c, ...tick };
     });
-    const access = await loadAccess(tx, actor.memberId);
-    for (const { choice: c, carry } of sent) {
-      if (c.carry !== carry && !can(access, NEEDS[kindOf(c)])) {
-        throw new Forbidden();
-      }
+    const theirs = sent.filter(({ choice: c }) =>
+      can(access, NEEDS[kindOf(c)]),
+    );
+    if (sent.some((s) => s.choice.carry !== s.carry && !theirs.includes(s))) {
+      throw new Forbidden();
     }
 
     await checkGivers(
       tx,
       access,
-      review.carryOver.from.id,
-      sent.flatMap(({ choice: c, carry }) =>
-        "positionId" in c && c.carry !== carry ? c : [],
+      [review.carryOver.from.id, term.id],
+      theirs.flatMap(({ choice: c, carry }) =>
+        "positionId" in c && c.carry !== carry ? c.positionId : [],
       ),
     );
 
     // What the page didn't send, a part they can't change say, stays.
     const ids = (kind: ReturnType<typeof kindOf>) =>
-      sent.flatMap(({ choice: c }) => (kindOf(c) === kind ? keyOf(c) : []));
-    const people = sent.flatMap(({ choice: c }) =>
+      theirs.flatMap(({ choice: c }) => (kindOf(c) === kind ? keyOf(c) : []));
+    const people = theirs.flatMap(({ choice: c }) =>
       "positionId" in c
         ? and(
             eq(termStartChoices.positionId, c.positionId),
@@ -143,11 +142,16 @@ export const reviewStart = defineAction({
       .insert(termStarts)
       .values({ termId: term.id, ...saved })
       .onConflictDoUpdate({ target: termStarts.termId, set: saved });
-    const differ = sent.filter(({ choice: c, starts }) => c.carry !== starts);
-    if (differ.length) {
-      await tx
-        .insert(termStartChoices)
-        .values(differ.map(({ choice: c }) => ({ termId: term.id, ...c })));
+    // Every one, as they saw it, so a status that changes later doesn't bring
+    // back someone they left out.
+    if (theirs.length) {
+      await tx.insert(termStartChoices).values(
+        theirs.map(({ choice: c, starts }) => ({
+          termId: term.id,
+          ...c,
+          startedTicked: starts,
+        })),
+      );
     }
     return term;
   },
@@ -167,20 +171,15 @@ export const reviewStart = defineAction({
 async function checkGivers(
   tx: Database,
   access: Access,
-  fromTermId: string,
-  changed: { positionId: string; memberId: string }[],
+  termIds: string[],
+  positionIds: string[],
 ): Promise<void> {
-  if (!changed.length || can(access, "change-permissions")) return;
-  const before = await permissionGivings(tx);
-  const after = new Set(before);
-  for (const { positionId, memberId } of changed) {
-    after.delete(`${memberId} position ${positionId} ${fromTermId}`);
-  }
-  const causes = await givingCauses(tx, before, after);
-  if (causes) {
-    throw new InvalidInput(
-      "",
-      await giversOnly(tx, access, causes, "assign-positions"),
-    );
-  }
+  if (can(access, "change-permissions")) return;
+  const giving = await givesPermissions(tx, positionIds, termIds);
+  if (!giving.length) return;
+  const causes = { people: [], back: false, positions: giving, statuses: [] };
+  throw new InvalidInput(
+    "",
+    await giversOnly(tx, access, causes, "assign-positions"),
+  );
 }

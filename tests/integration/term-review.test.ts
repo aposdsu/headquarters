@@ -320,7 +320,11 @@ it("counts a role that lets holders change permissions when it's given only for 
     .set({ endsOn: "2027-03-31" })
     .where(eq(terms.id, ids.spring));
   expect(
-    await givesPermissions(t.db, [ids.president, ids.historian], ids.fall),
+    await givesPermissions(
+      t.db,
+      [ids.president, ids.historian],
+      [ids.spring, ids.fall],
+    ),
   ).toEqual([ids.president]);
 });
 

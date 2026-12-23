@@ -63,6 +63,8 @@ export type GrantRow = {
     name: string;
   };
   carry: boolean;
+  /** They have it for the new term already, so there's nothing to choose. */
+  already: boolean;
 };
 
 export type RequirementRow = {
@@ -218,7 +220,7 @@ async function willCarryOver(
   const [holders, given, { reviewed, moved }, layout, types] =
     await Promise.all([
       decideHolders(db, term, from, choices),
-      decideGrants(db, from, choices),
+      decideGrants(db, term, from, choices),
       saves(db, start),
       loadLayout(db, term.id),
       listAccountTypes(db),
@@ -266,16 +268,20 @@ async function willCarryOver(
     groups: grouped.filter((g) => g.rows.length),
     hasBoard: layout.groups.some((g) => g.isExecutiveBoard),
     empty,
-    grants: given.map(({ grant, role, to, carry }) => ({
+    grants: given.map(({ grant, role, to, carry, already }) => ({
       grantId: grant.id,
       role,
       holder: { kind: holderKind(grant), name: to },
       carry,
+      already,
     })),
+    // Once they've moved, only what was decided then.
     requirements: await requirementRows(
       db,
       from.id,
-      (id) => choices({ requirementId: id }) ?? startsTicked.requirement(),
+      (id) =>
+        choices({ requirementId: id }) ??
+        (moved ? undefined : startsTicked.requirement()),
     ),
     statuses: await statusesGoingIn(db, term, from),
   };
@@ -472,11 +478,16 @@ async function carriedOver(
           (g.member ? memberName(g.member) : ""),
       },
       carry: g.carry,
+      already: false,
     })),
     requirements: await requirementRows(db, from.id, (id) =>
       kept({ requirementId: id }),
     ),
-    statuses: { ...now, alreadySet: [] },
+    statuses: {
+      ...now,
+      types: start.statusesAtStart ?? now.types,
+      alreadySet: [],
+    },
   };
 }
 
@@ -509,8 +520,9 @@ export async function loadReviewRows(
     const state = pageFor(term, start, all[i - 1]?.term, today);
     if (!state) return;
     const by = start?.reviewedByMemberId;
+    const from = all.find((t) => t.term.id === start?.fromTermId);
     rows.set(term.id, {
-      from: all[i - 1]!.term.name,
+      from: (from ?? all[i - 1]!).term.name,
       state,
       past: term.startsOn <= today || state === "started",
       reviewed: start?.reviewedAt

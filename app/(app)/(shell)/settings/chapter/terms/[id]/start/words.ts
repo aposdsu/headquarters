@@ -36,6 +36,12 @@ export const amountsLine = ({
     ...amounts.map((a) => `${a.accountType} ${amountFigure(unit, a.amount)}`),
   ].join(" · ");
 
+/** For a role its holder already has for the new term. */
+export const alreadyLine = (
+  grant: CarryOver["grants"][number],
+  term: string,
+): string => `${grantLine(grant, true)}, already given for ${term}`;
+
 /** "Group: Executive Board", or for one person, why it starts unticked. */
 export function grantLine(
   { holder }: CarryOver["grants"][number],

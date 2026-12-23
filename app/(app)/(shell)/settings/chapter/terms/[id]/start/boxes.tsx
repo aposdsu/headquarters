@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import type { CarryOver, PositionRow } from "@/server/term-review";
 import { Box } from "../../../../../groups/parts";
 import {
+  alreadyLine,
   alreadySetLines,
   amountsLine,
   emptyLine,
@@ -253,7 +254,7 @@ function PositionGroup({
 }
 
 export function GrantsBox({
-  carryOver: { grants, started },
+  carryOver: { term, grants, started },
   ticks,
   note,
 }: {
@@ -266,16 +267,25 @@ export function GrantsBox({
     <Box title="Roles given">
       {note && <Note>{note}</Note>}
       {byOutcome(grants, started !== null, (rows) =>
-        rows.map((g) => (
-          <TickRow
-            key={g.grantId}
-            id={g.grantId}
-            carry={g.carry}
-            ticks={ticks}
-            title={g.role}
-            detail={grantLine(g, started !== null)}
-          />
-        )),
+        rows.map((g) =>
+          g.already ? (
+            <IconRow
+              key={g.grantId}
+              icon={<UserCheck aria-hidden className="size-4" />}
+              title={g.role}
+              detail={alreadyLine(g, term.name)}
+            />
+          ) : (
+            <TickRow
+              key={g.grantId}
+              id={g.grantId}
+              carry={g.carry}
+              ticks={ticks}
+              title={g.role}
+              detail={grantLine(g, started !== null)}
+            />
+          ),
+        ),
       )}
     </Box>
   );

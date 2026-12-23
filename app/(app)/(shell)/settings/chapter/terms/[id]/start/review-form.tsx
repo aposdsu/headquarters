@@ -86,10 +86,12 @@ export function ReviewForm({
         )
       : []),
     ...(can.grants
-      ? carryOver.grants.map(({ grantId, carry }) => ({
-          grantId,
-          carry: isTicked(grantId, carry),
-        }))
+      ? carryOver.grants
+          .filter((g) => !g.already)
+          .map(({ grantId, carry }) => ({
+            grantId,
+            carry: isTicked(grantId, carry),
+          }))
       : []),
     ...(can.requirements && !moved
       ? carryOver.requirements.map(({ requirementId, carry }) => ({
@@ -189,8 +191,7 @@ export function ReviewForm({
           note={note(
             can.grants,
             "change permissions",
-            // Placeholder copy from "A role", not yet worded by the designer.
-            `What each position, group and person can do beyond every member. A role goes to everyone who had it last term, beside anyone already given it for ${term.name}. If only the new person should have it, untick the others.`,
+            `What each position, group and person can do beyond every member. They're added to any role already given for ${term.name}, so untick one that shouldn't carry over.`,
           )}
         />
         <RequirementsBox
