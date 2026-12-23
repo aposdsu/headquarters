@@ -257,7 +257,7 @@ export function AddCredit({
                     maxLength={40}
                     inputMode="numeric"
                     autoComplete="off"
-                    className={cn(fieldClass(errors.amount), "w-[72px]")}
+                    className={cn(fieldClass(errors.amount), "w-18")}
                   />
                 )}
               </Field>

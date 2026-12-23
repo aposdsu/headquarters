@@ -29,9 +29,9 @@ import { DeleteAccountTypeDialog, rosterTab } from "./delete-dialog";
 // row's "…" menu. Each change saves on its own.
 
 const small =
-  "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
+  "text-[0.8125rem] leading-4.5 md:text-sm md:leading-5 lg:text-xs lg:leading-4.5";
 const itemTitle =
-  "text-[15px] leading-5 font-semibold md:leading-[22px] lg:text-sm lg:leading-5";
+  "text-[0.9375rem] leading-5 font-semibold md:leading-5.5 lg:text-sm lg:leading-5";
 
 /** "1st", "2nd", "11th", "22nd". */
 function ordinal(n: number) {
@@ -163,7 +163,7 @@ export function AccountTypesList({
           >
             Account types
           </h3>
-          <span className="min-w-[22px] rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
+          <span className="min-w-5.5 rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
             {types.length}
           </span>
           <div className="ml-auto hidden md:block">{add()}</div>

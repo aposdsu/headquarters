@@ -85,7 +85,7 @@ export function BudgetSide({
   return (
     <>
       {keeps && (
-        <div className={cn(actionBar, "md:max-lg:flex")}>
+        <div data-bottom-bar className={cn(actionBar, "md:max-lg:flex")}>
           <Button
             variant="primary"
             className={actionBarButton}

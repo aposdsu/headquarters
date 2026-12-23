@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { devices, type Page } from "@playwright/test";
 import { and, eq, gt, gte, inArray, lte } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
@@ -11,6 +11,7 @@ import {
 } from "../../server/db/schema.ts";
 import { chapterToday } from "../../server/chapter-time.ts";
 import { signIn } from "../support/auth";
+import { cutShort, enlarge, largeTextBrowser } from "./large-text-helpers";
 import { makeMember, tag } from "./roster-helpers";
 import { escapeRegExp } from "./shared-files-helpers";
 import { SEEDED, click, shot } from "./shell-helpers";
@@ -1023,3 +1024,52 @@ filesTest(
     await expect(page.getByText(UPLOADS_OFF)).toHaveCount(0);
   },
 );
+
+test("Confirm on a phone at 200% each account's row with Continue with Google keeps its words at least 100px wide, with the button whole and under them", async ({}, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("desktop"), "Phone rules");
+  const { context, close } = await largeTextBrowser("browser", {
+    ...devices["Pixel 7"],
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    await signIn(context, SEEDED.admin);
+    const page = await context.newPage();
+    await page.goto(SCREEN);
+    const rows = box(page)
+      .getByRole("listitem")
+      .filter({
+        has: page.getByRole("button", { name: "Continue with Google" }),
+      });
+    // The sending and calendar accounts have an address and aren't connected.
+    await expect(rows).toHaveCount(2);
+    await enlarge(page, "browser");
+    await shot(page, testInfo, "large-text-google-accounts");
+
+    for (const row of await rows.all()) {
+      const words = row.getByRole("paragraph");
+      const name = (await words.first().textContent())!.trim();
+      const button = row.getByRole("button", { name: "Continue with Google" });
+      // Words squeezed to a letter a line are still inside the page, so their
+      // width is what's measured.
+      let bottom = 0;
+      for (const line of await words.all()) {
+        const at = (await line.boundingBox())!;
+        expect
+          .soft(at.width, `${name}: "${await line.textContent()}" width`)
+          .toBeGreaterThanOrEqual(100);
+        bottom = Math.max(bottom, at.y + at.height);
+      }
+      const at = (await button.boundingBox())!;
+      expect
+        .soft(at.y, `${name}: the button is under the words`)
+        .toBeGreaterThanOrEqual(bottom - 1);
+      expect.soft(await cutShort(button), `${name}: the button`).toEqual([]);
+      expect.soft(at.x, `${name}: starts on screen`).toBeGreaterThanOrEqual(0);
+      expect
+        .soft(at.x + at.width, `${name}: ends on screen`)
+        .toBeLessThanOrEqual(390);
+    }
+  } finally {
+    await close();
+  }
+});

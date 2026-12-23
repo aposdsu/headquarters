@@ -167,7 +167,7 @@ export function DateInput({
       type="date"
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className={cn(fieldClass(error), "md:w-[200px]")}
+      className={cn(fieldClass(error), "md:w-50")}
     />
   );
 }

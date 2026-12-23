@@ -706,9 +706,9 @@ async function Backups({ readings }: { readings: Readings }) {
   const { newestAt, hoursAgo, overdue } = await readings.backups;
   const timeZone = await readings.timeZone;
   return (
-    <div className="flex items-center gap-3 px-4 py-4">
+    <div className="flex flex-wrap items-center gap-3 px-4 py-4">
       <Archive aria-hidden className="size-4 shrink-0 text-fg-muted" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-20 flex-1">
         <p className={TYPE.itemTitle}>
           {newestAt
             ? `Last backup ${formatChapterTime(newestAt, timeZone, "EEE, MMM d, h:mm a")}`

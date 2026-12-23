@@ -857,31 +857,58 @@ async function offersForEach(page: Page, names: string[]) {
 }
 
 /**
- * Checks the closed "For each" box cuts none of its choice off. An ellipsis
- * leaves the element's text whole, so this compares widths. Exactly one result
- * means the element that would cut the text was found and measured.
+ * Checks the closed "For each" box shows the whole of its choice, on as many
+ * lines as it needs: one element holds the words, nothing from it out to the
+ * box ends them in an ellipsis or has more in it than shows, and every line is
+ * inside the box's edges. An ellipsis leaves the element's text whole, so the
+ * text alone says nothing.
  */
 async function showsWholeChoice(page: Page, choice: string) {
   const box = select(page, "For each");
   await expect(box).toHaveText(choice);
   await expect
     .poll(() =>
-      box.evaluate(
-        (el, choice) =>
-          [...el.querySelectorAll("*")]
-            .filter(
-              (part) =>
-                part.textContent === choice &&
-                getComputedStyle(part).textOverflow === "ellipsis",
+      box.evaluate((el, choice) => {
+        const holders = [el, ...el.querySelectorAll("*")].filter(
+          (part) =>
+            part.textContent === choice &&
+            ![...part.children].some((child) => child.textContent === choice),
+        );
+        const cut: string[] = [];
+        for (const holder of holders) {
+          const range = document.createRange();
+          range.selectNodeContents(holder);
+          const lines = [...range.getClientRects()];
+          const edges = el.getBoundingClientRect();
+          if (!lines.length || !holder.checkVisibility()) cut.push("not shown");
+          // Half a pixel is rounding.
+          if (
+            lines.some(
+              (line) =>
+                line.left < edges.left - 0.5 ||
+                line.right > edges.right + 0.5 ||
+                line.top < edges.top - 0.5 ||
+                line.bottom > edges.bottom + 0.5,
             )
-            .map(
-              (part) =>
-                part.clientWidth > 0 && part.scrollWidth <= part.clientWidth,
-            ),
-        choice,
-      ),
+          )
+            cut.push("past the box's edges");
+          for (let at: Element | null = holder; at; at = at.parentElement) {
+            const style = getComputedStyle(at);
+            if (style.textOverflow === "ellipsis") cut.push("an ellipsis");
+            // An inline element has no size of its own to overflow.
+            if (
+              style.display !== "inline" &&
+              (at.scrollWidth > at.clientWidth ||
+                at.scrollHeight > at.clientHeight)
+            )
+              cut.push(`more than shows in a ${at.tagName.toLowerCase()}`);
+            if (at === el) break;
+          }
+        }
+        return { holders: holders.length, cut };
+      }, choice),
     )
-    .toEqual([true]);
+    .toEqual({ holders: 1, cut: [] });
 }
 
 /** The page scrolls up and down only: it's no wider than the screen. */

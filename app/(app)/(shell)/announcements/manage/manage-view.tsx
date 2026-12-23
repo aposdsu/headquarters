@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button, buttonClass } from "@/components/ui/button";
+import { Button, buttonClass, wrapsLabel } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -115,7 +115,11 @@ export function ManageView({
   const newButton = (
     <Link
       href="/announcements/manage/new"
-      className={cn(buttonClass("primary"), "max-md:h-11")}
+      className={buttonClass(
+        "primary",
+        "control",
+        cn(wrapsLabel, "max-md:min-h-11"),
+      )}
     >
       <Plus aria-hidden />
       New announcement

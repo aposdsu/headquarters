@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { isLive } from "@/lib/posthog";
 import { getDb } from "@/server/db";
 import { posthogConfigForRequest } from "@/server/recording";
+import { BottomBarRoom } from "./bottom-bar-room";
 import { PostHogLoader } from "./posthog-loader";
 
 // Pages that depend on who's signed in, starting with `/` (the sign-in screen
@@ -13,6 +14,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       {children}
+      <BottomBarRoom />
       <Suspense>
         <PostHog />
       </Suspense>

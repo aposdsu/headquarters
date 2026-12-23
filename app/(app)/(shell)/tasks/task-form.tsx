@@ -252,7 +252,7 @@ export function TaskForm({
 
   return (
     <>
-      <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+      <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
         <div className="flex flex-col gap-4">
           <Field id="title" label="Title" error={errors.title}>
             {(props) => (
@@ -283,7 +283,7 @@ export function TaskForm({
                 {...props}
                 value={values.termId}
                 onChange={(e) => set("termId", e.target.value)}
-                className={cn(fieldClass(errors.termId), "md:w-[200px]")}
+                className={cn(fieldClass(errors.termId), "md:w-50")}
               >
                 {terms.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -305,7 +305,7 @@ export function TaskForm({
                 type="date"
                 value={values.dueOn}
                 onChange={(e) => set("dueOn", e.target.value)}
-                className={cn(fieldClass(errors.dueOn), "md:w-[200px]")}
+                className={cn(fieldClass(errors.dueOn), "md:w-50")}
               />
             )}
           </Field>
@@ -338,7 +338,7 @@ export function TaskForm({
                 {...props}
                 value={values.how}
                 onChange={(e) => set("how", e.target.value as Values["how"])}
-                className={cn(fieldClass(), "md:w-[320px]")}
+                className={cn(fieldClass(), "md:w-80")}
               >
                 <option value="tick">They tick it off</option>
                 {(formBuilder || values.how === "form") && (

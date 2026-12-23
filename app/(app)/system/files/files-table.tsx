@@ -470,7 +470,7 @@ export function FilesTable({
               </ul>
               <div className="hidden overflow-x-auto lg:block">
                 <table className="w-full text-sm leading-5">
-                  <thead className="bg-canvas-subtle text-xs leading-[18px] text-fg-muted">
+                  <thead className="bg-canvas-subtle text-xs leading-4.5 text-fg-muted">
                     <tr className="h-9 text-left">
                       <th className="w-12 px-4">
                         <Checkbox
@@ -694,13 +694,13 @@ function FileListRow(props: RowProps) {
   return (
     <li
       tabIndex={-1}
-      className="flex items-start gap-3 px-4 py-2.5 tabular-nums not-first:border-t not-first:border-border-muted md:py-3"
+      className="flex flex-wrap items-start gap-3 px-4 py-2.5 tabular-nums not-first:border-t not-first:border-border-muted md:py-3"
     >
       <span className="mt-0.5 flex shrink-0">
         <RowCheckbox {...props} />
       </span>
       <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-20 flex-1">
         <p className={cn("break-all", TYPE.itemTitle)}>{r.name}</p>
         <p className={cn("text-fg-muted", TYPE.small)}>
           {r.kindLabel} · {size(r)}

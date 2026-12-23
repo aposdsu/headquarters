@@ -234,14 +234,22 @@ export async function termsAtSwitchOn(db: Database): Promise<SwitchOnTerm[]> {
  */
 export async function settleTermsAtSwitchOn(
   tx: Database,
-  chosen: { carry: string[]; leave: string[] } = { carry: [], leave: [] },
+  chosen: {
+    carry: string[];
+    leave: string[];
+    firstDays?: Record<string, string>;
+  } = { carry: [], leave: [] },
 ): Promise<{ carry: string[]; leave: string[] }> {
   await lockLastAdminCheck(tx);
   await rememberTerm(tx, { orLatest: true });
   const shown = await termsAtSwitchOn(tx);
   const choices = shown.filter((t) => t.what === "choose");
   const answered = [...chosen.carry, ...chosen.leave];
+  // The question says when each one starts, and ticks them by it.
+  const { firstDays } = chosen;
+  const moved = firstDays && shown.some((t) => firstDays[t.id] !== t.startsOn);
   if (
+    moved ||
     answered.length !== choices.length ||
     choices.some((t) => !answered.includes(t.id))
   ) {

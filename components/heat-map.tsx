@@ -103,7 +103,7 @@ export function HeatMap({
       />
 
       <div className="px-2 pt-2 pb-1">
-        <table className="w-full table-fixed border-separate border-spacing-0.5">
+        <table className="w-full table-fixed border-separate border-spacing-0.5 wrap-normal">
           <caption className="sr-only">
             {label}, {range}. Each cell is how many people are free in that half
             hour.
@@ -121,7 +121,7 @@ export function HeatMap({
                   className="pb-1.5 text-center text-xs leading-4 font-medium text-fg-muted"
                 >
                   <span className="block lg:inline">{format(d, "EEE")}</span>
-                  <span className="block text-[15px] leading-5 font-semibold text-fg-default lg:ml-[3px] lg:inline lg:text-xs">
+                  <span className="block text-[0.9375rem] leading-5 font-semibold text-fg-default lg:ml-[3px] lg:inline lg:text-xs">
                     {format(d, "d")}
                   </span>
                 </th>
@@ -133,7 +133,7 @@ export function HeatMap({
               <tr key={slot}>
                 <th
                   scope="row"
-                  className="pr-1 text-right text-xs leading-[22px] font-medium whitespace-nowrap text-fg-muted lg:pr-2 lg:leading-[18px]"
+                  className="pr-1 text-right text-xs leading-5.5 font-medium whitespace-nowrap text-fg-muted lg:pr-2 lg:leading-4.5"
                 >
                   {slot % 2 === 0 ? (
                     hourLabel(slot)
@@ -147,14 +147,14 @@ export function HeatMap({
                   const cell = cells[day * SLOTS + slot]!;
                   const count = cell.free;
                   if (count === null || count === undefined) {
-                    return <td key={day} className="h-[22px] lg:h-[18px]" />;
+                    return <td key={day} className="h-5.5 lg:h-4.5" />;
                   }
                   const start = cell.start;
                   return (
                     <td
                       key={day}
                       className={cn(
-                        "h-[22px] rounded-[3px] text-center text-xs leading-[22px] font-medium tabular-nums lg:h-[18px] lg:leading-[18px]",
+                        "h-5.5 rounded-[3px] text-center text-xs leading-5.5 font-medium tabular-nums lg:h-4.5 lg:leading-4.5",
                         STEP[heatStep(count, connected)],
                         RING,
                       )}
@@ -196,7 +196,7 @@ export function HeatMapSkeleton() {
             key={i}
             aria-hidden
             className={cn(
-              "h-[22px] animate-pulse rounded-[3px] bg-canvas-subtle motion-reduce:animate-none lg:h-[18px]",
+              "h-5.5 animate-pulse rounded-[3px] bg-canvas-subtle motion-reduce:animate-none lg:h-4.5",
               i % 8 === 0 && "bg-transparent",
             )}
           />
