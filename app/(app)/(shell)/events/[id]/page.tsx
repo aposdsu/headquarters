@@ -15,7 +15,6 @@ import { Flash } from "@/components/ui/flash";
 import { Counter } from "@/components/ui/label";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
-import { durationInWords } from "@/lib/duration";
 import {
   ANSWER_WORDS,
   guestAnswersAreFresh,
@@ -25,7 +24,6 @@ import {
 import { checkInWindow } from "@/lib/check-in-times";
 import { richTextPreviewLinks } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
-import { clockWords } from "@/lib/waking-hours";
 import { googleTemplateUrl } from "@/server/add-to-calendar";
 import { publicLinkOf } from "@/server/calendar-sharing";
 import { getCalendar } from "@/server/calendars";
@@ -78,7 +76,12 @@ import {
 } from "@/server/google/member-copies";
 import { pickerSetup } from "@/server/google/picker";
 import { keptPreviews } from "@/server/links/previews";
-import { loadMemberNames, type MemberName } from "@/server/members/name";
+import {
+  loadMemberNames,
+  loadNamesOrFormer,
+  organiserOf,
+  type MemberName,
+} from "@/server/members/name";
 import { loadPhotoUrls } from "@/server/members/photos";
 import type { Access } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
@@ -88,6 +91,7 @@ import { pickerMembers } from "@/server/groups";
 import { getLinkedSet, type LinkedSet } from "@/server/linked-events";
 import { profileViewer } from "@/server/profile-fields";
 import {
+  askFirstHint,
   closesSoon,
   getWaitlistSettings,
   loadWaitlist,
@@ -186,7 +190,6 @@ export default async function EventPage({
   ] = await Promise.all([
     getChapterSettings(db),
     loadMemberNames(db, [
-      ...(event.organiserId ? [event.organiserId] : []),
       ...(event.cancelled?.byId ? [event.cancelled.byId] : []),
       ...(event.closedById ? [event.closedById] : []),
       ...event.chairIds,
@@ -220,7 +223,7 @@ export default async function EventPage({
   const guests = guestsOn ? event.guests : [];
   // The organiser and chairs add guests, with or without edit access.
   const addsGuests = guestsOn && runs && event.cancelled === null;
-  const organiser = event.organiserId ? names.get(event.organiserId) : null;
+  const organiser = await organiserOf(db, event);
   const cancelledBy = event.cancelled?.byId
     ? names.get(event.cancelled.byId)
     : null;
@@ -503,7 +506,7 @@ export default async function EventPage({
         editable) && <NeedsJavaScript />}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:gap-x-8">
         <div className="flex min-w-0 flex-col gap-4 lg:col-start-1">
-          <EventPeople organiser={organiser ?? null} chairs={chairs} />
+          <EventPeople organiser={organiser} chairs={chairs} />
           <div className="flex flex-col gap-2">
             <CreditLine
               title="Credit"
@@ -759,8 +762,6 @@ async function waitingList(
     standing.kind === "held" && standing.holdUntil > at
       ? when(standing.holdUntil)
       : null;
-  const hours = durationInWords(Math.round(settings.holdHours * 60));
-  const counting = `counting only ${clockWords(settings.waking.start)} to ${clockWords(settings.waking.end)}`;
   return {
     count: list.length,
     heldUntil,
@@ -781,9 +782,7 @@ async function waitingList(
                   : "You get the next spot at once.",
             }
           : { kind: "none", nextPlace: list.length + 1 },
-      askFirstHint: settings.askFirst
-        ? `HQ holds the spot for you for ${hours}, ${counting}. In the last 3 hours before sign-ups close, you're moved in at once.`
-        : null,
+      askFirstHint: askFirstHint(settings),
     },
   };
 }
@@ -805,7 +804,9 @@ async function carpoolsLine(
   const standing = standingOf(cars, access.memberId, dropped);
   const driver =
     standing.kind === "riding"
-      ? (await loadMemberNames(db, [standing.driverId])).get(standing.driverId)
+      ? (await loadNamesOrFormer(db, [standing.driverId])).get(
+          standing.driverId,
+        )
       : null;
   const own = cars.find((c) => c.driverId === access.memberId);
   return {

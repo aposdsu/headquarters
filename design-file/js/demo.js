@@ -79,7 +79,8 @@ window.DEMO = (function () {
     var e = D.events.filter(function (x) { return x.id === id; })[0];
     var p = D.past.filter(function (x) { return x.id === id; })[0];
     if (p) return id === 'p1' ? (S.closed ? 'closed' : 'to-close') : 'closed';
-    if (!e && (D.calOnly || []).some(function (x) { return x.id === id; })) return 'none';
+    var only = (D.calOnly || []).filter(function (x) { return x.id === id; })[0];
+    if (!e && only) return only.my === 'notopen' ? 'notopen' : 'none';
     if (!e) return null; // not in this test data set: the event page says it doesn't exist
     var my = S.my[id];
     if (S.loading === id) return 'loading';

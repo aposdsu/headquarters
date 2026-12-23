@@ -262,7 +262,7 @@ export function FamilyFacts({
               <button
                 type="button"
                 onClick={() => onAllLines(scope)}
-                className="flex min-h-11 w-full items-center px-4 py-2 text-left text-link"
+                className="flex min-h-11 w-full items-center px-4 py-2 text-left text-link focus-inside"
               >
                 All lines in the {familyName(family)}
               </button>
@@ -270,7 +270,7 @@ export function FamilyFacts({
             <li className="border-t border-border-muted">
               <Link
                 href={`/members/family-tree/everyone/${family.id}`}
-                className="flex min-h-11 items-center gap-3 px-4 py-2 text-link"
+                className="flex min-h-11 items-center gap-3 px-4 py-2 text-link focus-inside"
               >
                 <Users aria-hidden className="size-4" />
                 Everyone in the {familyName(family)}

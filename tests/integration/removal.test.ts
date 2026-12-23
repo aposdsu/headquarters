@@ -1,12 +1,15 @@
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { removeMember, restoreMember } from "@/server/actions/members.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
+  accountTypes,
   auditLog,
   featureSwitches,
   grants,
   groups,
   invitations,
+  memberAccountTypes,
   members,
   positionHolders,
   positions,
@@ -25,6 +28,7 @@ import {
   countMembers,
   countRemoved,
   listRemoved,
+  lostStatuses,
 } from "@/server/members/removal.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { search } from "@/server/search.ts";
@@ -206,4 +210,167 @@ it("stops a removed member's unaccepted invitation link working, and leaves them
   expect((await listInvitations(t.db)).map((i) => i.memberId)).toEqual([
     invited.id,
   ]);
+});
+
+/** Jordan removed while an Associate, which has been deleted since. */
+async function removedWithADeletedStatus() {
+  const db = t.db;
+  const [gone, active] = await db
+    .insert(accountTypes)
+    .values([{ name: "Associate" }, { name: "Active" }])
+    .returning();
+  await db.insert(memberAccountTypes).values(
+    [ids.past, ids.spring, ids.fall].map((termId) => ({
+      memberId: ids.jordan,
+      termId,
+      accountTypeId: gone.id,
+    })),
+  );
+  await removeMember(db, officer(), { memberId: ids.jordan });
+  await db
+    .update(accountTypes)
+    .set({ deletedAt: new Date("2027-02-09T20:00:00Z") })
+    .where(eq(accountTypes.id, gone.id));
+  return { gone, active };
+}
+const mayChangeStatuses = async () => {
+  const [role] = await t.db
+    .select()
+    .from(roles)
+    .where(eq(roles.name, "Remover"));
+  await t.db
+    .insert(rolePermissions)
+    .values({ roleId: role.id, permission: "change-a-members-status" });
+};
+
+it("asks for another status when theirs was deleted while they were gone, gives it in every term that hasn't ended, and records it", async () => {
+  const db = t.db;
+  const { gone, active } = await removedWithADeletedStatus();
+  await mayChangeStatuses();
+  const actor = officer();
+  const refusal = {
+    ok: false,
+    error: "invalid-input",
+    fieldErrors: {
+      accountTypeId: ["Choose a status."],
+    },
+  };
+  const restore = (accountTypeId?: string) =>
+    restoreMember(db, actor, { memberId: ids.jordan, accountTypeId });
+  expect(await restore()).toEqual(refusal);
+  expect(await restore(gone.id)).toEqual(refusal);
+  const [still] = await db
+    .select()
+    .from(members)
+    .where(eq(members.id, ids.jordan));
+  expect(still.removedAt).not.toBeNull();
+
+  const r = await restore(active.id);
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  const types = new Map(
+    (
+      await db
+        .select()
+        .from(memberAccountTypes)
+        .where(eq(memberAccountTypes.memberId, ids.jordan))
+    ).map((row) => [row.termId, row.accountTypeId]),
+  );
+  expect(types.get(ids.past)).toBe(gone.id);
+  expect(types.get(ids.spring)).toBe(active.id);
+  expect(types.get(ids.fall)).toBe(active.id);
+  const entries = await db
+    .select()
+    .from(auditLog)
+    .where(eq(auditLog.action, "members.restore"));
+  expect(entries.map((e) => [e.summary, e.recordId]).sort()).toEqual([
+    ["Changed a member's status to Active", ids.jordan],
+    ["Restored a removed member", ids.jordan],
+  ]);
+});
+
+it("gives nobody a new status through someone who can't change one, and says who can", async () => {
+  const { active } = await removedWithADeletedStatus();
+  for (const accountTypeId of [undefined, active.id]) {
+    expect(
+      await restoreMember(t.db, officer(), {
+        memberId: ids.jordan,
+        accountTypeId,
+      }),
+    ).toEqual({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: {
+        "": [
+          "Their status, Associate, was deleted, and you can't give them another. Ask an admin to restore them.",
+        ],
+      },
+    });
+  }
+  const [still] = await t.db
+    .select()
+    .from(members)
+    .where(eq(members.id, ids.jordan));
+  expect(still.removedAt).not.toBeNull();
+});
+
+it("says it changed nothing for someone already restored, and keeps the status they were given", async () => {
+  const { active } = await removedWithADeletedStatus();
+  await mayChangeStatuses();
+  const [other] = await t.db
+    .insert(accountTypes)
+    .values({ name: "Alumni" })
+    .returning();
+  const restore = (accountTypeId: string) =>
+    restoreMember(t.db, officer(), { memberId: ids.jordan, accountTypeId });
+  expect(await restore(active.id)).toMatchObject({
+    ok: true,
+    data: { changed: true },
+  });
+  expect(await restore(other.id)).toMatchObject({
+    ok: true,
+    data: { changed: false },
+  });
+  const now = await t.db
+    .select()
+    .from(memberAccountTypes)
+    .where(eq(memberAccountTypes.termId, ids.spring));
+  expect(now.map((n) => n.accountTypeId)).toEqual([active.id]);
+});
+
+it("restores someone whose status is still there without asking, and keeps it", async () => {
+  const db = t.db;
+  const [active, other] = await db
+    .insert(accountTypes)
+    .values([{ name: "Active" }, { name: "Associate" }])
+    .returning();
+  await db.insert(memberAccountTypes).values({
+    memberId: ids.jordan,
+    termId: ids.spring,
+    accountTypeId: active.id,
+  });
+  const actor = { memberId: ids.officer };
+  await removeMember(db, actor, { memberId: ids.jordan });
+  const r = await restoreMember(db, actor, {
+    memberId: ids.jordan,
+    accountTypeId: other.id,
+  });
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  const [row] = await db.select().from(memberAccountTypes);
+  expect(row.accountTypeId).toBe(active.id);
+});
+
+it("knows beforehand whose status was deleted, and offers another only to someone who can give one", async () => {
+  const { active } = await removedWithADeletedStatus();
+  const lost = async () =>
+    lostStatuses(t.db, await loadAccess(t.db, ids.officer));
+  expect([...(await lost())]).toEqual([
+    [ids.jordan, { name: "Associate", choices: null }],
+  ]);
+  await mayChangeStatuses();
+  expect((await lost()).get(ids.jordan)?.choices).toEqual([
+    { id: active.id, name: "Active" },
+  ]);
+  // A term that's over keeps the old status, so it isn't missing.
+  pinClock(new Date("2028-02-10T20:00:00Z"));
+  expect((await lost()).size).toBe(0);
 });

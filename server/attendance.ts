@@ -28,9 +28,16 @@ export type Tally = {
   done: number;
   /** Counted events that aren't done. */
   left: number;
+  /** Left events that aren't over. */
+  toCome: number;
   excused: number;
   /** Left events they're signed up for that aren't over. */
   signedUp: number;
+  /**
+   * Left events that are over and not counted yet: ones they were signed up
+   * for, and closed ones where the closer approved them.
+   */
+  waiting: number;
 };
 
 export const NO_EVENTS: Readonly<Tally> = {
@@ -38,8 +45,10 @@ export const NO_EVENTS: Readonly<Tally> = {
   total: 0,
   done: 0,
   left: 0,
+  toCome: 0,
   excused: 0,
   signedUp: 0,
+  waiting: 0,
 };
 
 /**
@@ -47,7 +56,10 @@ export const NO_EVENTS: Readonly<Tally> = {
  * (part of an event rounds up), and whether what's still needed is more than
  * half of those left, or more than all of them.
  */
-export function against(percent: number, t: Tally) {
+export function against(
+  percent: number,
+  t: Pick<Tally, "total" | "attended" | "left">,
+) {
   // Never -0, which a required 0 would otherwise round to.
   const needed = Math.max(0, Math.ceil((t.total * percent) / 100 - 1e-9));
   const still = Math.max(0, needed - t.attended);
@@ -88,6 +100,7 @@ export async function tallies(
       id: events.id,
       startsAt: events.startsAt,
       endsAt: events.endsAt,
+      closedAt: events.closedAt,
       approvedAt: events.closeApprovedAt,
       whoCanSee: events.whoCanSee,
       whoCanSignUp: events.whoCanSignUp,
@@ -231,7 +244,11 @@ export async function tallies(
           if (decision === "approved") t.attended++;
         } else {
           t.left++;
-          if (e.endsAt > at && signed) t.signedUp++;
+          if (e.endsAt > at) t.toCome++;
+          // Closed and waiting for its approval, only the approved will count.
+          if (e.closedAt ? decision === "approved" : signed && e.endsAt <= at) {
+            t.waiting++;
+          } else if (signed && e.endsAt > at) t.signedUp++;
         }
       }
     }

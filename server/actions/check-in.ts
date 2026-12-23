@@ -37,6 +37,7 @@ import {
   storedFiles,
 } from "../db/schema.ts";
 import { linkKind } from "../../lib/locations.ts";
+import { refuseChangedSince } from "./changed-since.ts";
 import {
   canSeeEvent,
   getEvent,
@@ -504,21 +505,28 @@ export const checkInByHand = defineAction({
       : null,
 });
 
+const checkInSettings = z.object({
+  qr: z.boolean(),
+  photo: z.boolean(),
+  typed: z.boolean(),
+  nearMeters: z.union(NEAR_METERS.map((m) => z.literal(m))),
+  withoutSignUp: z.boolean(),
+}) satisfies z.ZodType<CheckInSettings>;
+
 export const saveCheckInSettings = defineAction({
   name: "check-in.settings",
-  input: z.object({
-    qr: z.boolean(),
-    photo: z.boolean(),
-    typed: z.boolean(),
-    nearMeters: z.union(NEAR_METERS.map((m) => z.literal(m))),
-    withoutSignUp: z.boolean(),
-  }) satisfies z.ZodType<CheckInSettings>,
+  // Only the settings that change, with what the page showed for them, so a
+  // page that's out of date can't undo someone else's change.
+  input: checkInSettings.partial().extend({
+    loaded: checkInSettings.partial().optional(),
+  }),
   permission: "change-chapter-settings",
   feature: FEATURE,
-  run: async ({ tx, input }) => {
-    for (const key of Object.keys(
-      CHECK_IN_SETTING_ROWS,
-    ) as (keyof CheckInSettings)[]) {
+  run: async ({ tx, input: { loaded, ...input } }) => {
+    const before = await getCheckInSettings(tx);
+    refuseChangedSince(input, loaded, before);
+    for (const key of Object.keys(input) as (keyof typeof input)[]) {
+      if (input[key] === undefined) continue;
       const name = CHECK_IN_SETTING_ROWS[key];
       const value = String(input[key]);
       await tx
@@ -526,9 +534,9 @@ export const saveCheckInSettings = defineAction({
         .values({ name, value })
         .onConflictDoUpdate({ target: chapterSettings.name, set: { value } });
     }
-    return input;
+    return { ...before, ...input };
   },
-  audit: (settings) => ({
+  audit: (_input, settings) => ({
     summary: anyWayOn(settings)
       ? "Changed the check-in settings"
       : "Turned off every way to check in",

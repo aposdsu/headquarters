@@ -27,6 +27,7 @@ import { chapterToday, formatChapterTime } from "../chapter-time.ts";
 import { toCsv } from "../csv.ts";
 import { isOn } from "../features/check.ts";
 import { currentTerm } from "../requirements.ts";
+import { holdMembership } from "../members/lock.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { can, loadAccess } from "../permissions/check.ts";
@@ -57,6 +58,7 @@ import {
   deleteUploads,
   deleteUploadsOf,
   TASK_SUBMISSION,
+  readUploads,
   UPLOAD_DELETED,
   uploadsOf,
   usableUploads,
@@ -294,18 +296,7 @@ export const updateTask = defineAction({
     // members approved when it was a form before are done, even if they
     // unticked it since.
     if (task.how === "form" && before.how !== "form") {
-      const approved = await tx
-        .select({
-          memberId: taskSubmissions.memberId,
-          decidedAt: taskSubmissions.decidedAt,
-        })
-        .from(taskSubmissions)
-        .where(
-          and(
-            eq(taskSubmissions.taskId, task.id),
-            eq(taskSubmissions.state, "approved"),
-          ),
-        );
+      const approved = await approvedFor(tx, task.id);
       await tx.delete(taskCompletions).where(
         and(
           eq(taskCompletions.taskId, task.id),
@@ -469,7 +460,10 @@ const downloadInput = z.object({
   filter: z
     .object({
       tab: z.enum(WHO_TABS).default("all"),
-      search: z.string().max(200).optional(),
+      search: z
+        .string()
+        .max(200, "Use 200 characters or fewer in the search.")
+        .optional(),
     })
     .default({ tab: "all" }),
 });
@@ -586,21 +580,38 @@ export const viewManagedTasks = defineRead({
   },
 });
 
+/** Members whose answers were approved, who stay done when a task becomes a form. */
+const approvedFor = (db: Database, taskId: string) =>
+  db
+    .select({
+      memberId: taskSubmissions.memberId,
+      decidedAt: taskSubmissions.decidedAt,
+    })
+    .from(taskSubmissions)
+    .where(
+      and(
+        eq(taskSubmissions.taskId, taskId),
+        eq(taskSubmissions.state, "approved"),
+      ),
+    );
+
 /**
- * What saving a new audience for a task would change: the members who'd get
- * it and those who'd lose it, by name, for the form's confirmation.
+ * What saving a change to a task would do, for the form's confirmations: the
+ * members who'd get it and those who'd lose it, by name, and how many members'
+ * ticks go when it becomes a form.
  */
 export const describeAudienceChange = defineRead({
   input: z.object({
     id: z.uuid(),
     termId: z.uuid(),
     audience: audienceInput,
+    how: taskFields.shape.how.optional(),
   }),
   permission: "create-tasks",
   feature: FEATURE,
   run: async ({ db, input }) => {
     const [task] = await db
-      .select({ termId: tasks.termId })
+      .select({ termId: tasks.termId, how: tasks.how })
       .from(tasks)
       .where(eq(tasks.id, input.id));
     if (!task) throw new NotFound("That task");
@@ -617,7 +628,21 @@ export const describeAudienceChange = defineRead({
       ids
         .flatMap((id) => names.get(id)?.name ?? [])
         .sort((a, b) => a.localeCompare(b));
-    return { gain: named(gain), lose: named(lose) };
+    let ticks = 0;
+    if (input.how === "form" && task.how !== "form") {
+      const approved = await approvedFor(db, input.id);
+      ticks = await db.$count(
+        taskCompletions,
+        and(
+          eq(taskCompletions.taskId, input.id),
+          notInArray(
+            taskCompletions.memberId,
+            approved.map((a) => a.memberId),
+          ),
+        ),
+      );
+    }
+    return { gain: named(gain), lose: named(lose), ticks };
   },
 });
 
@@ -746,23 +771,99 @@ function questionColumns(
   };
 }
 
+const formInput = z.object({
+  taskId: z.uuid(),
+  sections: z.array(sectionInput).max(MAX_SECTIONS).default([]),
+  questions: z.array(questionInput).max(MAX_QUESTIONS),
+});
+
+/** The task whose form this is, refusing one that isn't done by a form. */
+async function formTask(db: Database, id: string, lock = false) {
+  const found = db
+    .select({ id: tasks.id, title: tasks.title, how: tasks.how })
+    .from(tasks)
+    .where(eq(tasks.id, id));
+  const [task] = await (lock ? found.for("no key update") : found);
+  if (task?.how !== "form") throw new NotFound("That form");
+  return task;
+}
+
+/**
+ * The saved questions a new version of the form takes answers from: those it
+ * leaves out, and those whose kind now wants a different shape of answer (text
+ * becoming checkboxes or a date).
+ */
+function questionsLosingAnswers(
+  saved: (typeof taskQuestions.$inferSelect)[],
+  questions: FormInput["questions"],
+) {
+  const kinds = new Map(questions.map((q) => [q.id, q.kind]));
+  return saved
+    .filter((q) => {
+      const kind = kinds.get(q.id);
+      return !kind || answerShape(kind) !== answerShape(q.kind);
+    })
+    .map((q) => ({
+      ...q,
+      change: kinds.has(q.id) ? ("type" as const) : ("removed" as const),
+    }));
+}
+
+/**
+ * What saving a changed form would remove, for the editor's confirmation: each
+ * question members have answered that would lose those answers, as saved now.
+ */
+export const describeFormChange = defineRead({
+  input: formInput,
+  permission: "create-tasks",
+  feature: "form-builder",
+  run: async ({ db, input }) => {
+    const task = await formTask(db, input.taskId);
+    const [saved, submissions] = await Promise.all([
+      db
+        .select()
+        .from(taskQuestions)
+        .where(eq(taskQuestions.taskId, task.id))
+        .orderBy(taskQuestions.position),
+      db
+        .select({ answers: taskSubmissions.answers })
+        .from(taskSubmissions)
+        .where(eq(taskSubmissions.taskId, task.id)),
+    ]);
+    const sent = submissions.map((s) => s.answers as Answers);
+    const uploads = await readUploads(db, sent);
+    const removed = questionsLosingAnswers(saved, input.questions)
+      .map(({ id, label, change }) => {
+        const answers = sent.flatMap((all) => (id in all ? [all[id]!] : []));
+        return {
+          id,
+          label,
+          change,
+          answers: answers.length,
+          files: answers.filter(
+            (a) => isFileAnswer(a) && uploads.get(a.fileId)?.deletedAt === null,
+          ).length,
+        };
+      })
+      .filter((q) => q.answers > 0);
+    return { removed };
+  },
+});
+
 export const saveForm = defineAction({
   name: "tasks.save-form",
-  input: z.object({
-    taskId: z.uuid(),
-    sections: z.array(sectionInput).max(MAX_SECTIONS).default([]),
-    questions: z.array(questionInput).max(MAX_QUESTIONS),
+  input: formInput.extend({
+    // The questions the officer was asked about, whose answers may go.
+    removesAnswers: z.array(z.uuid()).max(MAX_QUESTIONS).default([]),
     // Left as it is when it isn't sent.
     deleteUploads: z.enum(DELETE_UPLOADS).optional(),
   }),
   permission: "create-tasks",
   feature: "form-builder",
   run: async ({ tx, actor, input }) => {
-    const [task] = await tx
-      .select({ id: tasks.id, title: tasks.title, how: tasks.how })
-      .from(tasks)
-      .where(eq(tasks.id, input.taskId));
-    if (task?.how !== "form") throw new NotFound("That form");
+    // Waits for answers being sent, and makes new ones wait, so none is stored
+    // against the form as it was.
+    const task = await formTask(tx, input.taskId, true);
 
     checkSectionsNamed(input);
 
@@ -796,6 +897,41 @@ export const saveForm = defineAction({
       .select()
       .from(taskQuestions)
       .where(eq(taskQuestions.taskId, task.id));
+    // Answers go with a question that's removed or reshaped, and so do the files
+    // that answered it. Locked, so an approval meanwhile doesn't delete the same
+    // files.
+    const losing = new Set(
+      questionsLosingAnswers(saved, input.questions).map((q) => q.id),
+    );
+    const submissions = losing.size
+      ? (
+          await tx
+            .select({
+              memberId: taskSubmissions.memberId,
+              answers: taskSubmissions.answers,
+            })
+            .from(taskSubmissions)
+            .where(eq(taskSubmissions.taskId, task.id))
+            .for("update")
+        ).filter((s) =>
+          Object.keys(s.answers as Answers).some((id) => losing.has(id)),
+        )
+      : [];
+    const unasked = [...losing].filter(
+      (id) => !input.removesAnswers.includes(id),
+    );
+    if (
+      submissions.some((s) =>
+        unasked.some((id) => id in (s.answers as Answers)),
+      )
+    ) {
+      // The editor asks when it's refused this way, so nobody reads the message.
+      throw new InvalidInput(
+        "removesAnswers",
+        "Members have answered a question this removes or changes.",
+      );
+    }
+
     const had = new Map(saved.map((q) => [q.id, q]));
     const used = new Set<string>();
     const rows = input.questions.map((q, position) => {
@@ -849,55 +985,29 @@ export const saveForm = defineAction({
       ),
     );
 
-    // Answers go with a removed question, and with a question whose kind now
-    // wants a different shape of answer (text becoming checkboxes or a date).
-    // So do the files that answered it.
-    const gone = new Set(removed);
-    const reshaped = new Set(
-      rows
-        .filter(
-          (r) =>
-            answerShape(r.kind) !== answerShape(had.get(r.id)?.kind ?? r.kind),
-        )
-        .map((r) => r.id),
-    );
-    if (gone.size || reshaped.size) {
-      const submissions = await tx
-        .select({
-          memberId: taskSubmissions.memberId,
-          answers: taskSubmissions.answers,
-        })
-        .from(taskSubmissions)
-        .where(eq(taskSubmissions.taskId, task.id))
-        // Answers sent meanwhile aren't written over with older ones.
-        .for("update");
-      for (const s of submissions) {
-        const answers = s.answers as Answers;
-        const kept = Object.fromEntries(
-          Object.entries(answers).filter(
-            ([id]) => !gone.has(id) && !reshaped.has(id),
+    for (const s of submissions) {
+      const answers = s.answers as Answers;
+      const kept = Object.fromEntries(
+        Object.entries(answers).filter(([id]) => !losing.has(id)),
+      );
+      await tx
+        .update(taskSubmissions)
+        .set({ answers: kept })
+        .where(
+          and(
+            eq(taskSubmissions.taskId, task.id),
+            eq(taskSubmissions.memberId, s.memberId),
           ),
         );
-        if (Object.keys(kept).length === Object.keys(answers).length) continue;
-        await tx
-          .update(taskSubmissions)
-          .set({ answers: kept })
-          .where(
-            and(
-              eq(taskSubmissions.taskId, task.id),
-              eq(taskSubmissions.memberId, s.memberId),
-            ),
-          );
-        const still = new Set(fileAnswersOf(kept).map((f) => f.fileId));
-        await deleteUploads(
-          tx,
-          fileAnswersOf(answers)
-            .map((f) => f.fileId)
-            .filter((id) => !still.has(id)),
-          actor.memberId,
-          UPLOAD_DELETED.unused,
-        );
-      }
+      const still = new Set(fileAnswersOf(kept).map((f) => f.fileId));
+      await deleteUploads(
+        tx,
+        fileAnswersOf(answers)
+          .map((f) => f.fileId)
+          .filter((id) => !still.has(id)),
+        actor.memberId,
+        UPLOAD_DELETED.unused,
+      );
     }
     return { id: task.id, title: task.title };
   },
@@ -911,6 +1021,7 @@ export const saveForm = defineAction({
 
 /** The form task a member is filling in, refusing one it isn't for or that has closed. */
 async function forAnswering(tx: Database, taskId: string, memberId: string) {
+  // Shared, so members send at once while a change to the form waits its turn.
   const [task] = await tx
     .select({
       id: tasks.id,
@@ -922,7 +1033,8 @@ async function forAnswering(tx: Database, taskId: string, memberId: string) {
     })
     .from(tasks)
     .innerJoin(terms, eq(terms.id, tasks.termId))
-    .where(eq(tasks.id, taskId));
+    .where(eq(tasks.id, taskId))
+    .for("share", { of: tasks });
   if (task?.how !== "form") throw new NotFound("That form");
   if (!(await isTaskFor(tx, task.id, memberId))) throw new Forbidden();
   if ((await taskToday(tx)) > closesOn(task.dueOn, task.endsOn)) {
@@ -1067,6 +1179,10 @@ export const submitForm = defineAction({
   permission: "any-member",
   feature: "form-builder",
   run: async ({ tx, actor, input }) => {
+    // Held first, so nothing they send outlasts their account being deleted.
+    if (!(await holdMembership(tx, [actor.memberId])).length) {
+      throw new Forbidden();
+    }
     const task = await forAnswering(tx, input.taskId, actor.memberId);
     const owner = { taskId: task.id, memberId: actor.memberId };
     // Sends from two tabs take turns, so neither keeps a file the other deletes.
@@ -1218,6 +1334,9 @@ async function lockSubmission(
   tx: Database,
   { taskId, memberId }: z.output<typeof submissionInput>,
 ) {
+  // The member before their answers, as deleting an account locks them, so
+  // the two never wait on each other.
+  await holdMembership(tx, [memberId]);
   const [found] = await tx
     .select({
       taskId: tasks.id,
@@ -1227,10 +1346,12 @@ async function lockSubmission(
       termEndsOn: terms.endsOn,
       state: taskSubmissions.state,
       submittedAt: taskSubmissions.submittedAt,
+      accountDeletedAt: members.deletedAt,
     })
     .from(taskSubmissions)
     .innerJoin(tasks, eq(tasks.id, taskSubmissions.taskId))
     .innerJoin(terms, eq(terms.id, tasks.termId))
+    .innerJoin(members, eq(members.id, taskSubmissions.memberId))
     .where(
       and(
         eq(taskSubmissions.taskId, taskId),
@@ -1239,6 +1360,8 @@ async function lockSubmission(
     )
     .for("update", { of: taskSubmissions });
   if (!found) throw new NotFound("Those answers");
+  // The answers went with the account, so there's nothing left to decide on.
+  if (found.accountDeletedAt) throw new Closed("Those answers");
   const names = await loadMemberNames(tx, [memberId]);
   return { ...found, memberName: names.get(memberId)?.name ?? "a member" };
 }
@@ -1375,7 +1498,7 @@ export const reopenSubmission = defineAction({
   input: submissionInput,
   permission: "approve-form-answers",
   feature: "form-builder",
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const sent = await lockSubmission(tx, input);
     if (sent.state !== "approved" || (await taskToday(tx)) > sent.termEndsOn) {
       throw new Closed("Those answers");
@@ -1397,6 +1520,24 @@ export const reopenSubmission = defineAction({
           eq(taskCompletions.memberId, sent.memberId),
         ),
       );
+    if (sent.memberId !== actor.memberId) {
+      const names = await loadMemberNames(tx, [actor.memberId]);
+      await sendNotification(tx, {
+        key: `form-reopened:${sent.taskId}:${sent.memberId}:${now().getTime()}`,
+        memberId: sent.memberId,
+        category: "tasks",
+        kind: "form-reopened",
+        icon: "rotate-ccw",
+        text: [
+          { text: names.get(actor.memberId)?.name ?? "An officer", bold: true },
+          { text: " reopened your " },
+          { text: sent.title, bold: true },
+          { text: ". It's waiting for approval again." },
+        ],
+        href: `/tasks/${sent.taskId}`,
+        email: { subject: `${sent.title} is waiting for approval again` },
+      });
+    }
     return sent;
   },
   audit: (_input, sent) => ({

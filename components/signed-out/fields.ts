@@ -174,8 +174,11 @@ export const scopeOf = (element: Element) =>
 
 const scopes = () => [...document.querySelectorAll<HTMLElement>(SCOPES)];
 
-/** A form's fields, named by their labels: "Name", then "Name 2" for a second. */
-function fieldsIn(scope: HTMLElement): Field[] {
+/**
+ * A form's fields, named by their labels: "Name", then "Name 2" for a second.
+ * Outside a form, the choices are left out, or are all there is with `choices`.
+ */
+function fieldsIn(scope: HTMLElement, choices = false): Field[] {
   const inForm = scope instanceof HTMLFormElement;
   const seen = new Map<string, number>();
   const fields: Field[] = [];
@@ -184,7 +187,7 @@ function fieldsIn(scope: HTMLElement): Field[] {
     // What it sets is kept with the page's own state.
     if (element.closest("[data-kept-with-page]")) continue;
     const control = controlOf(element);
-    if (!control || (control.choice && !inForm)) continue;
+    if (!control || (!!control.choice && !inForm) !== choices) continue;
     const label = control.label ?? nameOf(element);
     const secret = isSecretField({
       type: element.getAttribute("type") ?? "",
@@ -226,7 +229,12 @@ function placedId(scope: HTMLElement): string {
 }
 
 /** What a form held before the member changed anything. */
-type Start = { values: Map<string, unknown>; opened: string };
+type Start = {
+  values: Map<string, unknown>;
+  /** Choices outside a form, which aren't kept but can be lost with a dialog. */
+  choices: Map<string, unknown>;
+  opened: string;
+};
 const starts = new WeakMap<HTMLElement, Start>();
 
 /** Kept fields a restored form shows only once what they're about is chosen again. */
@@ -257,12 +265,17 @@ export function noteStart(scope: HTMLElement) {
     start =
       sent && !sent.scope.isConnected && sent.values === valuesOf(scope)
         ? sent.start
-        : { values: new Map(), opened: opening(scope) };
+        : { values: new Map(), choices: new Map(), opened: opening(scope) };
     starts.set(scope, start);
   }
   for (const field of fieldsIn(scope)) {
     if (!start.values.has(field.name)) {
       start.values.set(field.name, field.get());
+    }
+  }
+  for (const field of fieldsIn(scope, true)) {
+    if (!start.choices.has(field.name)) {
+      start.choices.set(field.name, field.get());
     }
   }
 }
@@ -293,6 +306,17 @@ function changesIn(scope: HTMLElement): KeptForm | null {
 
 /** Whether the form differs from how it was before anything was typed. */
 export const isChanged = (scope: HTMLElement) => changesIn(scope) !== null;
+
+/** Whether anything typed or chosen in this dialog differs from how it opened. */
+export function isDialogChanged(dialog: HTMLElement) {
+  const before = starts.get(dialog)?.choices;
+  return (
+    [dialog, ...dialog.querySelectorAll("form")].some(isChanged) ||
+    fieldsIn(dialog, true).some(
+      ({ name, get }) => before?.has(name) && !same(before.get(name), get()),
+    )
+  );
+}
 
 /** Remembers a form as it's sent, in memory only. */
 export function noteSent(scope: HTMLElement) {

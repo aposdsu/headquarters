@@ -1,3 +1,5 @@
+import { getChapterSettings } from "@/server/chapter-settings";
+import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
@@ -14,11 +16,16 @@ export default async function NewTermPage() {
   if (!access || !can(access, "change-chapter-settings")) {
     return <NoPermission />;
   }
-  const current = (await listTerms(getDb())).find((t) => t.isCurrent);
+  const db = getDb();
+  const [terms, { timeZone }] = await Promise.all([
+    listTerms(db),
+    getChapterSettings(db),
+  ]);
   return (
     <TermForm
       term={null}
-      currentName={current?.name ?? null}
+      others={terms}
+      today={chapterToday(timeZone)}
       canRename
       canChangeDates={can(access, "change-term-dates")}
       usage={[]}

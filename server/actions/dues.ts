@@ -27,6 +27,7 @@ import {
   loadAccounts,
   paidByCharge,
   termSlug,
+  isEarlierTerm,
   whoOwesReport,
   type Account,
   type ChargeRef,
@@ -881,7 +882,10 @@ export const setLateFees = defineAction({
 
 /** What Who owes what's search and Filter panel hold, for the file and Copy emails. */
 export const owesFilters = z.object({
-  search: z.string().max(200).optional(),
+  search: z
+    .string()
+    .max(200, "Use 200 characters or fewer in the search.")
+    .optional(),
   accountTypeId: z.uuid().optional(),
   overdueOnly: z.boolean().optional(),
   show: z.enum(OWES_SHOWS).optional(),
@@ -920,13 +924,15 @@ export const downloadWhoOwes = defineAction({
       .where(eq(terms.id, input.termId));
     if (!term) throw new NotFound("That term");
     const filters = input.filters ?? {};
-    const [rows, { timeZone }, store] = await Promise.all([
+    const [rows, onlyTerm, storeOn] = await Promise.all([
       whoOwesReport(tx, access, input.termId, {
         paidUp: (filters.show ?? "owe") !== "owe",
       }),
-      getChapterSettings(tx),
+      isEarlierTerm(tx, input.termId),
       isOn(tx, "store", access),
     ]);
+    // An order isn't from any term, so an earlier term's file has none.
+    const store = storeOn && !onlyTerm;
     return {
       fileName: `who-owes-${termSlug(term.name)}.csv`,
       csv: toCsv([
@@ -942,7 +948,7 @@ export const downloadWhoOwes = defineAction({
           "Payments",
           "Changed dues",
         ],
-        ...filterOwes(rows, filters, chapterToday(timeZone)).map((r) => [
+        ...filterOwes(rows, filters).map((r) => [
           r.name,
           r.accountType ?? "",
           moneyText(r.owedCents),
@@ -958,12 +964,7 @@ export const downloadWhoOwes = defineAction({
               ),
             )
             .join("; "),
-          r.changes
-            .map(
-              (c) =>
-                `${c.name}: ${moneyText(c.fromCents)} to ${moneyText(c.toCents)}`,
-            )
-            .join("; "),
+          r.changes.some((c) => c.termId === input.termId) ? "Yes" : "",
         ]),
       ]),
     };

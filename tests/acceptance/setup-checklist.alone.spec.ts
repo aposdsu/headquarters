@@ -1,7 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { checkAccessibility, test, expect } from "../support/test";
+import { addDays, shortDate } from "../../lib/term-dates.ts";
+import { getChapterSettings } from "../../server/chapter-settings.ts";
+import { chapterToday } from "../../server/chapter-time.ts";
 import { getDb } from "../../server/db/index.ts";
+import { defaultPermissions } from "../../server/permissions/list.ts";
+import { seedGroups, seedPositions, seedTerms } from "../../server/db/seed.ts";
 import { THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import {
   holdSetupState,
@@ -31,7 +36,10 @@ import {
 // test's own that nobody holds), then puts everything back. The executive board
 // chosen is always the seeded one, so it never changes for other specs. While
 // setup is unfinished every admin's menu and home page change, so this file also
-// runs apart from all other specs.
+// runs apart from all other specs. Some tests also take the current mark off
+// the terms, or move the current term's first day, which are put back the same
+// way. One takes this term's grants away, and one adds a term of
+// its own and marks it current. A run that's killed doesn't put things back.
 //
 // Manual check (every spec shares groups and positions, so it can't be shown
 // here): in a chapter with no positions, the Executive board and Treasurer row
@@ -41,6 +49,14 @@ needsDatabase();
 
 let release: (() => Promise<void>) | undefined;
 let chapter: Unfinished | undefined;
+/** The term whose current mark a test took off. */
+let unmarkedTerm: string | undefined;
+/** The current term's first day as it was before a test moved it. */
+let movedFirstDay: string | undefined;
+/** A copy of the grants a test took away, as JSON. */
+let takenGrants: string | undefined;
+/** A term a test added and marked current, and the roles it gave there. */
+let addedTerm: { id: string; roles: string[] } | undefined;
 
 test.beforeEach(async ({}, testInfo) => {
   if (!process.env.DATABASE_URL) return;
@@ -49,6 +65,42 @@ test.beforeEach(async ({}, testInfo) => {
 });
 test.afterEach(async () => {
   try {
+    if (unmarkedTerm) {
+      await getDb().$client.query(
+        "update terms set is_current = true where id = $1",
+        [unmarkedTerm],
+      );
+      unmarkedTerm = undefined;
+    }
+    if (movedFirstDay) {
+      await getDb().$client.query(
+        "update terms set starts_on = $2 where id = $1",
+        [seedTerms.fall2026.id, movedFirstDay],
+      );
+      movedFirstDay = undefined;
+    }
+    if (takenGrants) {
+      await getDb().$client.query(
+        `insert into grants select * from json_populate_recordset(null::grants, $1::json)
+           on conflict do nothing`,
+        [takenGrants],
+      );
+      takenGrants = undefined;
+    }
+    if (addedTerm) {
+      const { $client } = getDb();
+      const { id, roles } = addedTerm;
+      addedTerm = undefined;
+      await $client.query("delete from position_holders where term_id = $1", [
+        id,
+      ]);
+      await $client.query("delete from grants where term_id = $1", [id]);
+      await $client.query("delete from roles where id = any($1)", [roles]);
+      await $client.query("delete from terms where id = $1", [id]);
+      await $client.query("update terms set is_current = true where id = $1", [
+        seedTerms.fall2026.id,
+      ]);
+    }
     await chapter?.restore();
   } finally {
     await release?.();
@@ -110,7 +162,7 @@ test("Confirm an admin's home page shows how far setup is and the next step, wit
 }, testInfo) => {
   await signIn(context, SEEDED.admin);
   await page.goto("/");
-  await expect(shown(page, /^Set up .+ HQ$/)).toBeVisible();
+  await expect(shown(page, /^Set up .+ App$/)).toBeVisible();
   await expect(shown(page, "4 of 5 done")).toBeVisible();
   await expect(
     main(page).getByRole("link", {
@@ -141,12 +193,12 @@ test("Confirm the checklist shows each step, whether it's done, and a link to wh
   await page.goto("/setup");
   const m = main(page);
   await expect(
-    page.getByRole("heading", { name: /^Set up .+ HQ$/ }).first(),
+    page.getByRole("heading", { name: /^Set up .+ App$/ }).first(),
   ).toBeVisible();
   await expect(
     shown(
       page,
-      /Get .+ HQ ready before you invite members\. You can come back to any step\./,
+      /Get .+ App ready before you invite members\. You can come back to any step\./,
     ),
   ).toBeVisible();
   await expect(shown(page, /4 of 5 required steps done/)).toBeVisible();
@@ -324,6 +376,8 @@ test("Confirm finishing setup asks first with the permissions it gives, then sho
   await expect(
     page.getByRole("heading", { name: "Home" }).first(),
   ).toBeVisible();
+  // The box loads by itself, so wait for it before saying it's empty.
+  await expect(page.getByTestId("home-setup")).toHaveCount(1);
   await expect(homeBoxLink(page)).toHaveCount(0);
   const menu = await openMenu(page);
   await expectMenuOrder(page, menu, [
@@ -362,6 +416,11 @@ test("Confirm someone who isn't an admin sees no setup box and no permission for
       await expect(
         page.getByRole("heading", { name: "Home" }).first(),
       ).toBeVisible();
+      // Someone who can change permissions has the box, which loads by itself;
+      // the others may have no element for it.
+      if (email === helper.email) {
+        await expect(page.getByTestId("home-setup")).toHaveCount(1);
+      }
       await expect(homeBoxLink(page)).toHaveCount(0);
       for (const path of ["/setup", "/setup/leaders"]) {
         await page.goto(path);
@@ -420,4 +479,366 @@ test("Confirm setup asks which position is the President beside the Treasurer, a
 
   await page.goto("/setup/leaders");
   await expect(president.locator("option:checked")).toHaveText(name);
+});
+
+test("Confirm with no term marked current the checklist says to make Fall 2026 current, and its button opens that term", async ({
+  context,
+  page,
+}, testInfo) => {
+  unmarkedTerm = seedTerms.fall2026.id;
+  await getDb().$client.query(
+    "update terms set is_current = false where is_current",
+  );
+  await signIn(context, SEEDED.admin);
+  await page.goto("/setup");
+
+  await expect(
+    shown(page, "Open Fall 2026 and make it current."),
+  ).toBeVisible();
+  const open = main(page).getByRole("link", {
+    name: "Open Fall 2026",
+    exact: true,
+  });
+  await expect(open).toHaveAttribute(
+    "href",
+    `/settings/chapter/terms/${seedTerms.fall2026.id}`,
+  );
+  await shot(page, testInfo, "setup-term-not-marked");
+  await press(open);
+  await expect(page).toHaveURL(
+    new RegExp(`/settings/chapter/terms/${seedTerms.fall2026.id}$`),
+  );
+});
+
+/**
+ * Puts Fall 2026's first day a few days ahead, so no term includes today;
+ * returns that day as the screens write it, such as "May 8".
+ */
+async function startCurrentTermLater() {
+  const { $client } = getDb();
+  const { timeZone } = await getChapterSettings(getDb());
+  const { rows } = await $client.query(
+    "select starts_on::text as day from terms where id = $1",
+    [seedTerms.fall2026.id],
+  );
+  movedFirstDay = (rows as { day: string }[])[0]!.day;
+  // Still ahead if the run passes midnight, and before the term's last day.
+  const ahead = addDays(chapterToday(timeZone), 3);
+  await $client.query("update terms set starts_on = $2 where id = $1", [
+    seedTerms.fall2026.id,
+    ahead,
+  ]);
+  return shortDate(ahead).replace(/, \d+$/, "");
+}
+
+const top = async (target: Locator) => (await target.boundingBox())!.y;
+
+/**
+ * The box of each line these words take inside the element. Two sentences in
+ * one paragraph share the element's box, so it can't say which is read first.
+ */
+const linesOf = (holder: Locator, words: string) =>
+  holder.evaluate((element, words) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const nodes: Text[] = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+    const start = nodes
+      .map((node) => node.data)
+      .join("")
+      .indexOf(words);
+    if (start < 0) throw new Error(`"${words}" isn't in this element`);
+    const range = document.createRange();
+    let passed = 0;
+    for (const node of nodes) {
+      const next = passed + node.length;
+      if (start >= passed && start < next) {
+        range.setStart(node, start - passed);
+      }
+      const end = start + words.length;
+      if (end > passed && end <= next) range.setEnd(node, end - passed);
+      passed = next;
+    }
+    return Array.from(range.getClientRects(), (box) => box.toJSON() as DOMRect);
+  }, words);
+
+test("Confirm with the current term still ahead, the checklist and the finish confirmation say when officers get their permissions", async ({
+  context,
+  page,
+}, testInfo) => {
+  const day = await startCurrentTermLater();
+  await chooseTreasurer(chapter!.position.id);
+  await signIn(context, SEEDED.admin);
+  await page.goto("/setup");
+
+  const note = shown(
+    page,
+    `Officers can't use their permissions until ${day}, when this term starts. If it has already started, change its first day.`,
+  );
+  await expect(note).toBeVisible();
+  const title = (name: string) =>
+    main(page).getByText(name, { exact: true }).first();
+  expect(await top(note)).toBeGreaterThan(await top(title("Terms")));
+  expect(await top(note)).toBeLessThan(await top(title("Account types")));
+
+  const later = `These start on ${day}, the first day of Fall 2026. Until then, only admins can do them.`;
+  const sentence = shown(page, later);
+  await expect(sentence).toBeVisible();
+  if (isPhone(page)) {
+    // Read after the hint: further along its last line, or on a line below.
+    const hint = "Roles and invitations can wait until after.";
+    const above = shown(page, hint);
+    await expect(above).toBeVisible();
+    const before = (await linesOf(above, hint)).at(-1)!;
+    const after = (await linesOf(sentence, later))[0]!;
+    const down = after.top - before.top;
+    expect(
+      down > before.height / 2 ||
+        (down > -before.height / 2 && after.left >= before.right - 1),
+      "the sentence is read after the line saying what can wait",
+    ).toBe(true);
+  } else {
+    const above = shown(page, "Finishing gives");
+    await expect(above).toBeVisible();
+    expect(await top(sentence)).toBeGreaterThan(await top(above));
+  }
+  await shot(page, testInfo, "setup-term-starts-later");
+
+  await press(finishButton(page));
+  const confirm = dialog(page);
+  await expect(confirm).toContainText(later);
+  await shot(page, testInfo, "finish-confirmation-term-starts-later");
+  await press(confirm.getByRole("button", { name: "Cancel" }));
+  await expect(confirm).toBeHidden();
+});
+
+test("Confirm finishing setup with the current term still ahead says the permissions start on its first day", async ({
+  context,
+  page,
+}, testInfo) => {
+  const day = await startCurrentTermLater();
+  await chooseTreasurer(chapter!.position.id);
+  await signIn(context, SEEDED.admin);
+  await page.goto("/setup");
+  await press(finishButton(page));
+  await press(finishButton(dialog(page)));
+  await expect(dialog(page)).toBeHidden();
+
+  await expect(
+    page
+      .getByText(
+        new RegExp(
+          `They start on ${day}, the first day of Fall 2026\\. Until then, only admins can do them\\.$`,
+        ),
+      )
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await shot(page, testInfo, "setup-finished-term-starts-later");
+});
+
+/** The sentence for officers with no permission of any kind in a term. */
+const noRoles = (who: string, term: string) =>
+  `${who} no roles for ${term}, so they can't do what officers do in it.`;
+const BOARD = "The executive board has";
+const TREASURER = "The Treasurer has";
+const BOTH = "The executive board and the Treasurer have";
+
+async function markFinished() {
+  await chooseTreasurer(chapter!.position.id);
+  await getDb().$client.query(
+    "insert into chapter_settings (name, value) values ('setupFinishedAt', $1)",
+    [new Date().toISOString()],
+  );
+}
+
+const assignLink = (page: Page, termId: string) =>
+  main(page).locator(`a[href="/groups/assign?term=${termId}"]`);
+const grantsLink = (page: Page, termId: string) =>
+  main(page).locator(`a[href="/permissions?tab=grants&term=${termId}"]`);
+
+/** Each piece of text is on the page, after the one before it. */
+async function inOrder(page: Page, pieces: string[]) {
+  for (const piece of pieces) await expect(shown(page, piece)).toBeVisible();
+  const text = (await main(page).innerText()).replace(/\s+/g, " ");
+  let from = 0;
+  for (const piece of pieces) {
+    const at = text.indexOf(piece, from);
+    expect(at, `"${piece}" comes next`).toBeGreaterThanOrEqual(0);
+    from = at + piece.length;
+  }
+}
+
+test("Confirm a finished checklist says when the officers have no roles for this term, linking to that term's grants", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { $client } = getDb();
+  await markFinished();
+  const neither = noRoles(BOTH, "Fall 2026");
+  await signIn(context, SEEDED.admin);
+  await page.goto("/setup");
+  const finished = shown(page, "Setup is finished.");
+  await expect(finished).toBeVisible();
+  // The Treasurer chosen here is a position nobody holds and nothing is given.
+  await inOrder(page, [
+    "Nobody holds Treasurer in Fall 2026 yet.",
+    noRoles(TREASURER, "Fall 2026"),
+    "Name someone in Assign positions.",
+    "Give them roles in Permissions, under Grants.",
+  ]);
+  await expect(main(page).getByText(noRoles(BOARD, "Fall 2026"))).toHaveCount(
+    0,
+  );
+
+  // The copy is kept before anything is removed. Every grant goes, so that no
+  // board member has any permission left this term.
+  const { rows } = await $client.query(
+    "select coalesce(json_agg(x), '[]')::text as rows from grants x where term_id = $1",
+    [THIS_TERM],
+  );
+  takenGrants = (rows as { rows: string }[])[0]!.rows;
+  await $client.query("delete from grants where term_id = $1", [THIS_TERM]);
+
+  await page.reload();
+  const warning = shown(page, neither);
+  await expect(warning).toBeVisible();
+  expect(await top(warning)).toBeGreaterThan(await top(finished));
+  await shot(page, testInfo, "setup-finished-no-roles");
+  const toGrants = grantsLink(page, THIS_TERM);
+  await expect(toGrants).toHaveText("Permissions, under Grants");
+  await press(toGrants);
+  await expect(page).toHaveURL(
+    new RegExp(`/permissions\\?tab=grants&term=${THIS_TERM}$`),
+  );
+});
+
+test("Confirm a finished checklist names who nobody holds and what the officers lack for a coming term, with links to fill and give them", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { $client } = getDb();
+  await markFinished();
+
+  const name = `Gap ${tag()}`;
+  await $client.query("update terms set is_current = false where is_current");
+  const added = await $client.query(
+    `insert into terms (name, starts_on, ends_on, is_current)
+       values ($1, '2031-01-10', '2031-05-10', true) returning id`,
+    [name],
+  );
+  const term = (added.rows as { id: string }[])[0]!.id;
+  addedTerm = { id: term, roles: [] };
+
+  const officer = await makeMember({ lastName: name, signIn: true });
+  const hold = (positionId: string) =>
+    $client.query(
+      "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+      [positionId, officer.id, term],
+    );
+  const vacate = () =>
+    $client.query("delete from position_holders where term_id = $1", [term]);
+  const give = async (
+    permissions: string[],
+    column: "group_id" | "position_id",
+    holder: string,
+  ) => {
+    const role = await $client.query(
+      "insert into roles (name) values ($1) returning id",
+      [`${name} ${addedTerm!.roles.length + 1}`],
+    );
+    const id = (role.rows as { id: string }[])[0]!.id;
+    addedTerm!.roles.push(id);
+    for (const permission of permissions) {
+      await $client.query(
+        "insert into role_permissions (role_id, permission) values ($1, $2)",
+        [id, permission],
+      );
+    }
+    await $client.query(
+      `insert into grants (role_id, term_id, ${column}) values ($1, $2, $3)`,
+      [id, term, holder],
+    );
+  };
+
+  const neither = noRoles(BOTH, name);
+
+  await signIn(context, SEEDED.admin);
+  await page.goto("/setup");
+  await inOrder(page, [
+    `Nobody is on the executive board or holds Treasurer in ${name} yet.`,
+    neither,
+    "Name someone in Assign positions.",
+    "Give them roles in Permissions, under Grants.",
+  ]);
+  await expect(assignLink(page, term)).toHaveText("Assign positions");
+  await expect(grantsLink(page, term)).toHaveText("Permissions, under Grants");
+  await shot(page, testInfo, "setup-finished-term-empty");
+
+  await hold(chapter!.position.id);
+  await page.reload();
+  await inOrder(page, [
+    `Nobody is on the executive board in ${name} yet.`,
+    neither,
+  ]);
+
+  await vacate();
+  await hold(seedPositions.president.id);
+  const missing = [
+    "delete-an-account",
+    "set-requirements",
+    "create-tasks",
+    "approve-form-answers",
+    "publish-blog-posts",
+    "manage-shared-files",
+    "view-reports",
+  ];
+  await give(
+    ["manage-the-ledger", "manage-the-store"],
+    "position_id",
+    chapter!.position.id,
+  );
+  await page.reload();
+  await inOrder(page, [
+    noRoles(BOARD, name),
+    `The Treasurer can't manage dues and fees in ${name}.`,
+  ]);
+
+  await give(
+    defaultPermissions("executive-board").filter((p) => !missing.includes(p)),
+    "group_id",
+    seedGroups.executiveBoard.id,
+  );
+  await page.reload();
+  await inOrder(page, [
+    `Nobody holds Treasurer in ${name} yet.`,
+    `Nobody on the executive board can delete an account, set requirements, create tasks or do 4 other things in ${name}.`,
+    `The Treasurer can't manage dues and fees in ${name}.`,
+    "Name someone in Assign positions.",
+    "Give them roles in Permissions, under Grants.",
+  ]);
+  await shot(page, testInfo, "setup-finished-term-some-missing");
+
+  // Two missing are both named.
+  await give(missing.slice(2), "group_id", seedGroups.executiveBoard.id);
+  await give(["manage-dues-and-fees"], "position_id", chapter!.position.id);
+  await page.reload();
+  await inOrder(page, [
+    `Nobody on the executive board can delete an account or set requirements in ${name}.`,
+  ]);
+  await expect(main(page).getByText("The Treasurer can't")).toHaveCount(0);
+
+  // With everything given only the empty position is left to say.
+  await give(missing.slice(0, 2), "group_id", seedGroups.executiveBoard.id);
+  await page.reload();
+  await expect(assignLink(page, term)).toHaveText("Assign positions");
+  await expect(grantsLink(page, term)).toHaveCount(0);
+
+  await hold(chapter!.position.id);
+  await page.reload();
+  await expect(shown(page, "Setup is finished.")).toBeVisible();
+  // The Terms step still names the term, so only the notices are looked at.
+  await expect(
+    main(page).getByRole("status").filter({ hasText: name }),
+  ).toHaveCount(0);
+  await expect(assignLink(page, term)).toHaveCount(0);
 });

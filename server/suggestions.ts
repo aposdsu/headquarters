@@ -21,7 +21,11 @@ import {
   type EventDetail,
 } from "./events.ts";
 import { formatDuration } from "../lib/duration.ts";
-import { loadMemberNames } from "./members/name.ts";
+import {
+  FORMER_MEMBER,
+  loadMemberNames,
+  loadNamesOrFormer,
+} from "./members/name.ts";
 import { sendNotificationToMembers } from "./notifications/send.ts";
 import { withNotificationsOn } from "./notifications/switch.ts";
 import {
@@ -245,7 +249,7 @@ export async function listSuggestions(
     .orderBy(asc(eventCredits.position));
   const [requirementsOf, names] = await Promise.all([
     requirementsById(db, [...new Set(credits.map((c) => c.requirementId))]),
-    loadMemberNames(
+    suggesterNames(
       db,
       theirs.flatMap((e) => (e.byId ? [e.byId] : [])),
     ),
@@ -256,7 +260,7 @@ export async function listSuggestions(
     startsAt: e.startsAt,
     allDay: e.allDay,
     suggestedAt: e.suggestedAt,
-    suggestedBy: (byId && names.get(byId)?.name) ?? "A former member",
+    suggestedBy: names(byId),
     credit: credits.flatMap((c) => {
       const r = c.eventId === e.id && requirementsOf.get(c.requirementId);
       if (!r) return [];
@@ -318,4 +322,19 @@ export async function eventsAtSameTime(
     });
   }
   return found;
+}
+
+/**
+ * Who suggested each event, by member id: "A former member" for someone HQ no
+ * longer has or whose account was deleted.
+ */
+export async function suggesterNames(
+  db: Database,
+  memberIds: string[],
+): Promise<(id: string | null) => string> {
+  const names = await loadNamesOrFormer(db, memberIds);
+  return (id) => {
+    const name = id && names.get(id)?.name;
+    return name && name !== FORMER_MEMBER ? name : "A former member";
+  };
 }

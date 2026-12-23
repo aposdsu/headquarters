@@ -172,6 +172,8 @@ function Cropper({
   return (
     <DialogContent
       title={words.title}
+      // The photo chosen, which isn't a field.
+      changed={photo !== null}
       footer={
         <>
           <DialogClose asChild>

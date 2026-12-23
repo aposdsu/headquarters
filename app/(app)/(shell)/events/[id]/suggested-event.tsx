@@ -15,10 +15,11 @@ import {
   type EventDetail,
 } from "@/server/events";
 import { keptPreviews } from "@/server/links/previews";
-import { loadMemberNames } from "@/server/members/name";
+import { loadMemberNames, organiserOf } from "@/server/members/name";
 import { canEditCalendar, type Access } from "@/server/permissions/check";
 import {
   eventsAtSameTime,
+  suggesterNames,
   suggesterToTell,
   waitsForOthers,
 } from "@/server/suggestions";
@@ -73,9 +74,7 @@ export async function SuggestedEvent({
     getChapterSettings(db),
     loadMemberNames(db, [
       ...event.chairIds,
-      ...[event.organiserId, suggestion.byId, suggestion.decidedById].filter(
-        (id) => id !== null,
-      ),
+      ...[suggestion.byId, suggestion.decidedById].filter((id) => id !== null),
     ]),
     requirementsById(
       db,
@@ -94,8 +93,9 @@ export async function SuggestedEvent({
   ]);
   const day = (d: Date) => formatChapterTime(d, timeZone, "EEE, MMM d");
   const nameOf = (id: string | null) => (id ? names.get(id) : undefined);
-  const suggester = nameOf(suggestion.byId);
-  const suggestedBy = suggester?.name ?? "A former member";
+  const suggestedBy = (
+    await suggesterNames(db, suggestion.byId ? [suggestion.byId] : [])
+  )(suggestion.byId);
   const decidedBy = nameOf(suggestion.decidedById)?.name ?? "A former member";
   const passed = event.ends <= now();
   const suggestedOn = day(event.createdAt);
@@ -115,7 +115,7 @@ export async function SuggestedEvent({
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:gap-x-8">
         <div className="flex min-w-0 flex-col gap-4 lg:col-start-1">
           <EventPeople
-            organiser={nameOf(event.organiserId) ?? null}
+            organiser={await organiserOf(db, event)}
             chairs={event.chairIds.flatMap((id) => names.get(id) ?? [])}
           />
           <div className="flex flex-col gap-2">
