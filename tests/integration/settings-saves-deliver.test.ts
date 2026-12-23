@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { saveEvents, saveTerm } from "@/app/(app)/(shell)/settings/actions";
 import { createStandIn, STAND_IN_SECRETS } from "@/lib/messages/stand-in.ts";
-import { pinClock, unpinClock } from "@/server/clock.ts";
+import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accounts,
   admins,
@@ -63,7 +63,7 @@ beforeEach(async () => {
   vi.stubEnv("MESSAGES_SECRET", STAND_IN_SECRETS.current);
   pinClock(new Date("2027-02-10T20:00:00Z"));
   clearSwitchCache();
-  service = createStandIn({ start: null });
+  service = createStandIn({ start: null, now: () => now().getTime() });
   vi.stubGlobal("fetch", service.fetch);
   t = await createTestDb();
   app.db = t.db;
