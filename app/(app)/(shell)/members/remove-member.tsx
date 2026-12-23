@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -340,6 +341,7 @@ export function RestoreButton({
   const [late, setLate] = useState<LostStatus | null>(null);
   const [status, setStatus] = useState("");
   const [error, setError] = useState<string>();
+  const [refused, setRefused] = useState<string | null>(null);
   const lost = late ?? known;
   const stuck = lost !== null && lost.choices === null;
 
@@ -347,6 +349,7 @@ export function RestoreButton({
     setLate(null);
     setStatus("");
     setError(undefined);
+    setRefused(null);
     setOpen(next);
   }
 
@@ -358,6 +361,12 @@ export function RestoreButton({
       const result = await within15s(
         restore({ memberId, ...(status && { accountTypeId: status }) }),
       );
+      // About them, or the status just chosen, and not about the one they lost.
+      if (refusalOf(result) && (status || !("lost" in result))) {
+        setRefused(refusalOf(result));
+        setBusy(false);
+        return;
+      }
       if ("lost" in result) {
         setLate(result.lost);
         setStatus("");
@@ -432,6 +441,7 @@ export function RestoreButton({
                     value={status}
                     onChange={(e) => {
                       setStatus(e.target.value);
+                      setRefused(null);
                       setError(undefined);
                     }}
                     className={fieldClass(error)}
@@ -446,6 +456,9 @@ export function RestoreButton({
                 )}
               </Field>
             )}
+            <RefusalFlash className={lost?.choices ? "mt-3" : ""}>
+              {refused}
+            </RefusalFlash>
           </DialogContent>
         )}
       </Dialog>

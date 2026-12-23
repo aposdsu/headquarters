@@ -44,6 +44,7 @@ const COLUMNS: Record<string, string> = {
   "members.account_id": "Emptied on their row; the row keeps the name.",
   "members.removed_by_member_id": did,
   "members.deleted_by_member_id": did,
+  "members.email_corrected_by_member_id": did,
   // Signing in.
   "user.email": "Goes with the account's row.",
   "user.password_reset_forced_at": "Goes with the account's row.",

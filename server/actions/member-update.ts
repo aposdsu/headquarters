@@ -13,6 +13,8 @@ import {
 } from "../invitations.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
+import { correctedBy } from "../members/address-check.ts";
+import { loadAccess } from "../permissions/check.ts";
 import { lockMembers } from "../members/lock.ts";
 import {
   NoIdColumn,
@@ -133,6 +135,7 @@ export const updateMembers = defineAction({
   feature: "invitations",
   // A status change can take away the last person who can change permissions.
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     const { writes } = await plan(tx, actor.memberId, input);
     // Together and in one order, so this can't deadlock with a change to dues.
@@ -140,6 +143,7 @@ export const updateMembers = defineAction({
       tx,
       writes.map((w) => w.memberId),
     );
+    const corrector = correctedBy(await loadAccess(tx, actor.memberId));
     let links = 0;
     const moved: string[] = [];
     for (const w of writes) {
@@ -149,7 +153,10 @@ export const updateMembers = defineAction({
           .set({
             ...w.columns,
             // A corrected address gets email again.
-            ...(w.columns.email && { emailBouncedAt: null }),
+            ...(w.columns.email && {
+              emailBouncedAt: null,
+              emailCorrectedByMemberId: corrector,
+            }),
           })
           .where(eq(members.id, w.memberId));
       }

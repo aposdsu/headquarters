@@ -41,6 +41,7 @@ import {
   firstEmailRefused,
   givesPermissions,
 } from "../members/sign-in-guard.ts";
+import { correctedBy } from "../members/address-check.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
 import { removalImpact } from "../members/removal-impact.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
@@ -67,6 +68,8 @@ import {
   Forbidden,
   InvalidInput,
   NotFound,
+  accessNow,
+  lockLastAdminCheck,
   type Actor,
 } from "./define.ts";
 import { recordStatuses } from "./officer-table.ts";
@@ -167,6 +170,7 @@ export const addMember = defineAction({
   }),
   permission: "manage-the-roster",
   feature: "roster",
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const id = input.id ?? randomUUID();
     const [existing] = await tx
@@ -323,7 +327,8 @@ export const changeMemberEmail = defineAction({
   // Which permission depends on whether the member signs in; checked in run.
   permission: "any-member",
   run: async ({ tx, actor, input }) => {
-    const access = await loadAccess(tx, actor.memberId);
+    await lockLastAdminCheck(tx);
+    const access = await accessNow(tx, actor);
     const [target] = await tx
       .select({
         ...memberNameColumns,
@@ -402,9 +407,15 @@ export const changeMemberEmail = defineAction({
     if (taken) {
       throw new InvalidInput("email", "Another member already has this email.");
     }
+    const changed =
+      target.recordEmail?.toLowerCase() !== input.email.toLowerCase();
     const [member] = await tx
       .update(members)
-      .set({ email: input.email, emailBouncedAt: null })
+      .set({
+        email: input.email,
+        emailBouncedAt: null,
+        ...(changed && { emailCorrectedByMemberId: correctedBy(access) }),
+      })
       .where(eq(members.id, input.memberId))
       .returning(memberNameColumns);
     if (!member) throw new NotFound("That member");
@@ -439,11 +450,7 @@ export const changeMemberEmail = defineAction({
         newEmail: input.email,
       });
       if (invited) await sendAgain(tx, pending.id, actor.memberId);
-      else if (
-        target.recordEmail?.toLowerCase() !== input.email.toLowerCase()
-      ) {
-        await replaceSentLink(tx, pending);
-      }
+      else if (changed) await replaceSentLink(tx, pending);
     }
     return {
       id: member.id,
@@ -554,6 +561,7 @@ export const removeMember = defineAction({
   permission: "remove-members",
   feature: "remove-members",
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     // Nobody removes themself: the menu never offers it on their own record.
     if (input.memberId === actor.memberId) throw new Forbidden();
@@ -662,6 +670,7 @@ export const restoreMember = defineAction({
   }),
   permission: "remove-members",
   feature: "remove-members",
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     const [member] = await tx
       .select({
@@ -727,6 +736,7 @@ export const deleteAccount = defineAction({
   permission: "delete-an-account",
   feature: "remove-members",
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     // Nobody deletes themself: the menu never offers it on their own record.
     if (input.memberId === actor.memberId) throw new Forbidden();
@@ -932,7 +942,16 @@ export const saveProfileAnswers = defineAction({
       return f;
     };
 
-    const onMember: Partial<typeof members.$inferInsert> = {};
+    const onMember: Partial<
+      Pick<
+        typeof members.$inferInsert,
+        | "preferredFirstName"
+        | "pronouns"
+        | "phone"
+        | "birthdayMonth"
+        | "birthdayDay"
+      >
+    > = {};
     if (input.preferredFirstName !== undefined) {
       onMember.preferredFirstName = input.preferredFirstName;
     }
