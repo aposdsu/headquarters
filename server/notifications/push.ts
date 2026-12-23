@@ -7,9 +7,18 @@ import type { Database } from "../db/index.ts";
 import { notifications, pushSubscriptions } from "../db/schema.ts";
 import { createErrorClient, type ErrorClient } from "../errors.ts";
 import { isOn } from "../features/check.ts";
-import { transactionThenDeliver, type Handler } from "../jobs/outbox.ts";
+import {
+  DUE_EARLY_MS,
+  LeftUntil,
+  transactionThenDeliver,
+  type Handler,
+} from "../jobs/outbox.ts";
+import { getQStash } from "../jobs/qstash.ts";
+import { scheduleJob } from "../jobs/schedule.ts";
+import { slotFor } from "../jobs/slots.ts";
 import { membersChanged } from "../messages/access.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { believedWait, retryAfterTime } from "../retry-after.ts";
 import { offerStands } from "../waitlist.ts";
 import { wordsNow } from "./late.ts";
 import {
@@ -182,7 +191,7 @@ export function createPushHandler(
             });
           } catch (error) {
             const refusal = refusalOf(error);
-            if (refusal === null) throw error;
+            if (refusal === null) throw asksToWait(error) ?? error;
             await step(refusedStep(id), async () => {});
             if (refusal === "gone") {
               await db.delete(pushSubscriptions).where(device);
@@ -226,7 +235,13 @@ export function createPushHandler(
         failures.push(error);
       }
     }
-    if (failures.length > 0) throw failures[0];
+    if (failures.length === 0) return;
+    // Nothing is tried again before the last of the times they asked for.
+    const [wait] = failures
+      .filter((f) => f instanceof LeftUntil)
+      .toSorted((a, b) => b.until.getTime() - a.until.getTime());
+    if (wait) await wakeAfter(db, wait.until);
+    throw wait ?? failures[0];
   };
 }
 
@@ -256,6 +271,41 @@ async function pushIsOn(db: Database, memberId: string): Promise<boolean> {
   return (
     (await isOn(db, "notifications", access)) &&
     (await isOn(db, "push-notifications", access))
+  );
+}
+
+export const PUSH_WAIT_KIND = "push-wait";
+
+/** The delivery this wakes sends every push whose wait is over, so there's nothing else to do. */
+export const sendWaitingPushes: Handler = async () => {};
+
+/**
+ * Books a delivery for once a wait is over: one for every push whose wait ends
+ * in the same slot. It's saved, so it isn't lost when QStash is down. QStash may
+ * call a moment before the slot, so the slot is at least that long after the
+ * wait, or the push would still be held then.
+ */
+async function wakeAfter(db: Database, until: Date) {
+  const due = slotFor("deadline", new Date(until.getTime() + DUE_EARLY_MS));
+  await scheduleJob(db, getQStash(), {
+    key: `${PUSH_WAIT_KIND}:${due.toISOString()}`,
+    kind: PUSH_WAIT_KIND,
+    payload: {},
+    timing: "deadline",
+    due,
+  });
+}
+
+/** The wait a push service asks for, when it says it's getting too many or is down. */
+function asksToWait(error: unknown): LeftUntil | null {
+  const { statusCode, headers } = (error ?? {}) as {
+    statusCode?: unknown;
+    headers?: Record<string, string | undefined>;
+  };
+  const until = believedWait([retryAfterTime(headers?.["retry-after"] ?? "")]);
+  return (
+    until &&
+    new LeftUntil(until, `A push service answered ${statusCode}: try later.`)
   );
 }
 
