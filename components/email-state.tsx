@@ -12,8 +12,10 @@ import { cn } from "@/lib/utils";
 export function useEmailState(asked: number): "works" | "paused" | "stopped" {
   const [state, setState] = useState<"works" | "paused" | "stopped">("works");
   useEffect(() => {
-    const leaving = new AbortController();
-    fetch("/api/email-state", { signal: leaving.signal })
+    // Given up when the page is left, or after 15 seconds.
+    const waiting = new AbortController();
+    const tooLong = setTimeout(() => waiting.abort(), 15_000);
+    fetch("/api/email-state", { signal: waiting.signal })
       .then((answer) => answer.json())
       .then((answer: { email?: unknown }) => {
         const { email } = answer;
@@ -21,8 +23,9 @@ export function useEmailState(asked: number): "works" | "paused" | "stopped" {
           setState(email);
         }
       })
-      .catch(() => {});
-    return () => leaving.abort();
+      .catch(() => {})
+      .finally(() => clearTimeout(tooLong));
+    return () => waiting.abort();
   }, [asked]);
   return state;
 }
