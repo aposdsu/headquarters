@@ -6,11 +6,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
+import { FilterChip } from "@/components/ui/filter-chip";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import { money } from "@/lib/money";
-import { dayDate } from "@/lib/term-dates";
+import { dayDate, shortDate } from "@/lib/term-dates";
 import { cn, within15s } from "@/lib/utils";
+import { ShowMore, TablePages } from "../list-paging";
 import { TablePanel } from "../members/manage/table-panel";
 import { downloadLedger } from "./actions";
 import {
@@ -41,8 +43,9 @@ export type LedgerView = {
   start: { from: string; to: string };
   /** Anything in the ledger at all, filters aside. */
   anyEntries: boolean;
-  page: number;
-  pages: number;
+  /** The first entry's place among those the filters match, and rows per page. */
+  offset: number;
+  size: number;
 };
 
 const ALL = "\u0000all";
@@ -78,6 +81,7 @@ export function Ledger({
     const next = new URLSearchParams(sent.current ?? params);
     next.set("tab", "ledger");
     next.delete("page");
+    next.delete("show");
     for (const [k, val] of Object.entries(patch)) {
       if (val) next.set(k, val);
       else next.delete(k);
@@ -85,9 +89,8 @@ export function Ledger({
     sent.current = next;
     router.replace(`${path}?${next}`, { scroll: false });
   };
-  const changed =
-    Number(v.from !== v.start.from || v.to !== v.start.to) +
-    Number(Boolean(v.category));
+  const otherDates = v.from !== v.start.from || v.to !== v.start.to;
+  const changed = Number(otherDates) + Number(Boolean(v.category));
   const clear = () => go({ from: null, to: null, category: null });
 
   async function download() {
@@ -160,6 +163,17 @@ export function Ledger({
             className="w-full"
           />
         </label>
+        {/* After Category on desktop, and on a line of its own on tablets. */}
+        {changed > 0 && <span className="order-last basis-full lg:hidden" />}
+        {changed > 0 && (
+          <button
+            type="button"
+            onClick={clear}
+            className="text-link max-lg:order-last max-lg:min-h-11 lg:h-8"
+          >
+            Clear filters
+          </button>
+        )}
         {canDownload && (
           <Button className="ml-auto" busy={downloading} onClick={download}>
             <Download aria-hidden />
@@ -214,6 +228,27 @@ export function Ledger({
           </Button>
         )}
       </div>
+      {changed > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-3 md:hidden">
+          {v.category && (
+            <FilterChip
+              name="Category"
+              value={v.category}
+              onRemove={() => go({ category: null })}
+            />
+          )}
+          {otherDates && (
+            <FilterChip
+              name="Dates"
+              value={daysShown(v)}
+              onRemove={() => go({ from: null, to: null })}
+            />
+          )}
+          <button type="button" onClick={clear} className="text-link">
+            Clear filters
+          </button>
+        </div>
+      )}
 
       <section
         aria-label="Ledger"
@@ -267,7 +302,7 @@ export function Ledger({
                   <Th className="max-lg:hidden">Recorded by</Th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody id="ledger-entries">
                 {v.entries.map((e) => {
                   const out = e.direction === "out";
                   return (
@@ -339,25 +374,20 @@ export function Ledger({
         )}
       </section>
 
-      {v.pages > 1 && (
-        <nav
-          aria-label="Pages"
-          className="mt-4 flex items-center justify-between gap-2"
-        >
-          <Button disabled={v.page <= 1} onClick={() => goPage(v.page - 1)}>
-            Previous
-          </Button>
-          <span className={cn("text-fg-muted", TYPE.small)}>
-            Page {v.page} of {v.pages}
-          </span>
-          <Button
-            disabled={v.page >= v.pages}
-            onClick={() => goPage(v.page + 1)}
-          >
-            Next
-          </Button>
-        </nav>
-      )}
+      <ShowMore
+        className="md:hidden"
+        offset={v.offset}
+        shown={v.entries.length}
+        total={v.count}
+        rows="#ledger-entries button"
+      />
+      <TablePages
+        className="max-md:hidden"
+        offset={v.offset}
+        shown={v.entries.length}
+        total={v.count}
+        size={v.size}
+      />
 
       {open && (
         <EntryDialog
@@ -372,13 +402,15 @@ export function Ledger({
       )}
     </div>
   );
+}
 
-  function goPage(page: number) {
-    const next = new URLSearchParams(params);
-    next.set("tab", "ledger");
-    next.set("page", String(page));
-    router.replace(`${path}?${next}`, { scroll: false });
-  }
+/** "Feb 1 – Feb 28", with the years when they aren't the term's own. */
+function daysShown({ from, to, start }: LedgerView): string {
+  const year = (day: string) => day.slice(0, 4);
+  const plain = year(from) === year(to) && year(from) === year(start.from);
+  return [from, to]
+    .map((day) => (plain ? shortDate(day).slice(0, -6) : shortDate(day)))
+    .join(" – ");
 }
 
 /** A date field that shows what was picked while the page catches up. */

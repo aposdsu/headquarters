@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { z } from "zod";
 import { SkeletonRows } from "@/components/ui/skeleton";
+import { readPaging } from "@/lib/paging";
 import { listBudgets, seesAnyBudget, seesEveryBudget } from "@/server/budgets";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
@@ -44,10 +45,11 @@ type Props = {
     to?: string;
     category?: string;
     page?: string;
+    size?: string;
+    show?: string;
   }>;
 };
 
-const PAGE_SIZE = 50;
 // Filters typed into the address that aren't a real day or a single category
 // fall back to the term's dates and every category.
 const dayOr = (value: unknown, fallback: string) =>
@@ -165,15 +167,14 @@ export default async function MoneyPage({ searchParams }: Props) {
     const from = dayOr(query.from, term.startsOn);
     const to = dayOr(query.to, term.endsOn);
     const category = z.string().catch("").parse(query.category);
-    const page = Math.max(1, Number(query.page) || 1);
+    const { size, ...range } = readPaging(query);
     // Add entry offers this term's budgets, whichever term is shown.
     const [ledger, categories, anyEntries, options] = await Promise.all([
       listLedger(db, {
         from,
         to,
         category: category || undefined,
-        limit: PAGE_SIZE,
-        offset: (page - 1) * PAGE_SIZE,
+        ...range,
       }),
       listCategories(db),
       ledgerHasEntries(db),
@@ -215,8 +216,8 @@ export default async function MoneyPage({ searchParams }: Props) {
             category,
             start: { from: term.startsOn, to: term.endsOn },
             anyEntries,
-            page,
-            pages: Math.max(1, Math.ceil(ledger.count / PAGE_SIZE)),
+            offset: range.offset,
+            size,
           }}
           categories={categories}
           budgets={options}
