@@ -9,7 +9,10 @@ import {
   storedFiles,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { sweepLinkPictures } from "@/server/links/pictures.ts";
+import {
+  PICTURES_MAX_BYTES,
+  sweepLinkPictures,
+} from "@/server/links/pictures.ts";
 import type { LinkPreview } from "@/server/links/preview.ts";
 import { previewImage, previewLink } from "@/server/links/previews.ts";
 import { runDailyStorageCheck } from "@/server/storage/check.ts";
@@ -145,6 +148,23 @@ it("keeps showing the old copy once the other site stops answering", async () =>
   process.env.LINK_TEST_ADDRESS = "127.0.0.1:1";
   const picture = await previewImage(t.db, me, PAGE, "image");
   expect(Buffer.from(picture!.body)).toEqual(PNG);
+});
+
+it("shows a picture without keeping it once the kept ones take up all they may", async () => {
+  await t.db.insert(storedFiles).values({
+    key: "link-pictures/others",
+    bucket: "hq-test-private",
+    kind: "link-picture",
+    size: PICTURES_MAX_BYTES,
+    contentType: "image/png",
+    confirmedAt: now(),
+    belongsToType: "link-preview",
+    belongsToId: PAGE,
+  });
+  const picture = await previewImage(t.db, me, PAGE, "image");
+  expect(Buffer.from(picture!.body)).toEqual(PNG);
+  expect(fake.keys()).toEqual([]);
+  expect(await t.db.select().from(storedFiles)).toHaveLength(1);
 });
 
 it("records each picture in Stored files, deletes it a month after it was last read, and reads it again if it's opened later", async () => {

@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TABLET_UP, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
-import type { FamilySight } from "@/server/family-sight";
+import type { PnmSight } from "@/server/family-sight";
 import { WhatPnmsSee } from "./what-pnms-see";
 
 // Membership's "What PNMs see" and "Import": new people from a spreadsheet,
@@ -61,7 +61,7 @@ export function ImportMenu({
   add: boolean;
   update: boolean;
   /** What PNMs see now, for someone who may change it; null leaves it out. */
-  pnmsSee: FamilySight | null;
+  pnmsSee: PnmSight | null;
 }) {
   const wide = useMedia(TABLET_UP);
   const [open, setOpen] = useState(false);

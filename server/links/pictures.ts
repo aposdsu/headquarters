@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, isNull, lt } from "drizzle-orm";
+import { and, eq, isNull, lt, ne, sum } from "drizzle-orm";
 import { recordAudit } from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -24,6 +24,8 @@ const DAY = 24 * HOUR;
 export const PICTURE_FRESH_MS = 7 * DAY;
 /** A picture nobody has made HQ read for this long is deleted. */
 export const PICTURE_KEPT_MS = 30 * DAY;
+/** What all of them may take up together, of the 10 GB HQ's files have. */
+export const PICTURES_MAX_BYTES = 500 * 1024 * 1024;
 /** How often one picture may be read, which is what one that won't load costs. */
 export const TRIES_PER_PICTURE = { max: 3, seconds: 60 * 60 };
 /** How many pictures one member may make HQ read. */
@@ -73,6 +75,9 @@ export async function linkPicture(
   // The other site is down or has taken it away: the old copy still shows.
   if (!read.ok || read.body.length === 0) return copy();
 
+  const picture = { body: read.body, contentType: read.contentType };
+  const others = await bytesKept(db, key);
+  if (others + read.body.length > PICTURES_MAX_BYTES) return picture;
   try {
     const { bucket } = await putObject(key, read.body, read.contentType);
     const row = {
@@ -97,7 +102,22 @@ export async function linkPicture(
   } catch (error) {
     logError("Couldn't keep a link's picture", error);
   }
-  return { body: read.body, contentType: read.contentType };
+  return picture;
+}
+
+/** What the kept pictures take up, leaving out the one at this key. */
+async function bytesKept(db: Database, key: string): Promise<number> {
+  const [row] = await db
+    .select({ bytes: sum(storedFiles.size) })
+    .from(storedFiles)
+    .where(
+      and(
+        eq(storedFiles.kind, KIND),
+        isNull(storedFiles.deletedAt),
+        ne(storedFiles.key, key),
+      ),
+    );
+  return Number(row?.bytes ?? 0);
 }
 
 /** Part of the daily sweep: deletes pictures nobody has made HQ read lately. */

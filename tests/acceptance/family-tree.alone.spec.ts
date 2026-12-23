@@ -85,6 +85,9 @@ test("Confirm an officer with Manage families chooses in Membership whether PNMs
     const lines = dialog.getByRole("switch", {
       name: "Lines, bigs and littles",
     });
+    await expect(
+      dialog.getByText(/members whose status is .*Potential New Member/),
+    ).toBeVisible();
     await expect(families).not.toBeChecked();
     await expect(lines).not.toBeChecked();
     await checkAccessibility(page);

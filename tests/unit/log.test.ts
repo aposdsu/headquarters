@@ -66,6 +66,15 @@ it("leaves out a value Postgres quotes in its own message", () => {
   }
 });
 
+it("stops when two errors each name the other as their cause", () => {
+  const first = new Error("first");
+  const second = new Error("second", { cause: first });
+  first.cause = second;
+  const text = describeError(first);
+  expect(text).toContain("Caused by Error: second");
+  expect(text.match(/Caused by/g)).toHaveLength(5);
+});
+
 it("writes errors that Next.js and packages log the same way, and leaves the rest alone", () => {
   const lines: unknown[][] = [];
   const add = (...args: unknown[]) => void lines.push(args);

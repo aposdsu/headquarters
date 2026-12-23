@@ -46,15 +46,24 @@ export async function whatPnmsSee(db: Database): Promise<FamilySight> {
   };
 }
 
+export type PnmSight = FamilySight & {
+  /** The status that makes someone a PNM, by name; none when HQ can't tell. */
+  statuses: string[];
+};
+
 /** What PNMs see, for someone who may change it while the tree is on; null for anyone else. */
 export async function pnmSightFor(
   db: Database,
   access: Access,
-): Promise<FamilySight | null> {
-  return can(access, "manage-families") &&
-    (await isOn(db, "family-tree", access))
-    ? whatPnmsSee(db)
-    : null;
+): Promise<PnmSight | null> {
+  if (
+    !can(access, "manage-families") ||
+    !(await isOn(db, "family-tree", access))
+  ) {
+    return null;
+  }
+  const [shown, types] = await Promise.all([whatPnmsSee(db), pnmTypes(db)]);
+  return { ...shown, statuses: types.map((t) => t.name) };
 }
 
 /** What this member sees: everything, unless they're a PNM who doesn't run the tree. */
@@ -74,6 +83,27 @@ export async function familySight(
 const CALLED_PNM = /^(potential new members?|pnms?)$/i;
 const calledPnm = (type: { name: string; pluralName: string }) =>
   CALLED_PNM.test(type.name.trim()) || CALLED_PNM.test(type.pluralName.trim());
+
+/**
+ * The chapter's account types for PNMs: the ones called that, or else the
+ * first step of its graduation order, for a chapter with its own word.
+ */
+async function pnmTypes(db: Database): Promise<{ id: string; name: string }[]> {
+  const types = await db
+    .select({
+      id: accountTypes.id,
+      name: accountTypes.name,
+      pluralName: accountTypes.pluralName,
+      place: accountTypes.graduationPlace,
+    })
+    .from(accountTypes)
+    .where(isNull(accountTypes.deletedAt))
+    .orderBy(asc(accountTypes.graduationPlace));
+  const called = types.filter(calledPnm);
+  if (called.length) return called;
+  const order = types.filter((t) => t.place !== null);
+  return order.length > 1 ? order.slice(0, 1) : [];
+}
 
 /**
  * Whether the member's status this term is Potential New Member. Someone with
@@ -107,21 +137,9 @@ async function isPnm(db: Database, memberId: string): Promise<boolean> {
     statuses.find((s) => s.termId === term?.id) ??
     statuses.find((s) => s.startsOn > today) ??
     statuses.at(-1)!;
-  if (calledPnm(status)) return true;
-
-  // A chapter that calls them something else: the first step of its
-  // graduation order.
-  const types = await db
-    .select({
-      id: accountTypes.id,
-      name: accountTypes.name,
-      pluralName: accountTypes.pluralName,
-      place: accountTypes.graduationPlace,
-    })
-    .from(accountTypes)
-    .where(isNull(accountTypes.deletedAt))
-    .orderBy(asc(accountTypes.graduationPlace));
-  if (types.some(calledPnm)) return false;
-  const order = types.filter((t) => t.place !== null);
-  return order.length > 1 && order[0]!.id === status.typeId;
+  return (
+    // A deleted type still counts for whoever has it.
+    calledPnm(status) ||
+    (await pnmTypes(db)).some((t) => t.id === status.typeId)
+  );
 }
