@@ -84,7 +84,8 @@ export function ResetRequired() {
           busy={busy}
           disabled={wait > 0}
           onClick={send}
-          className="mt-4 h-10 w-full lg:h-10"
+          size="page"
+          className="mt-4"
         >
           {wait > 0 ? `Send it again in ${clock(wait)}` : "Send the link again"}
         </Button>

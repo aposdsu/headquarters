@@ -84,7 +84,8 @@ export function Unsubscribe() {
         <Button
           busy={undoing}
           onClick={() => void undo()}
-          className="mt-4 h-10 w-full lg:h-10"
+          size="page"
+          className="mt-4"
         >
           Undo
         </Button>
@@ -125,10 +126,7 @@ export function Unsubscribe() {
           <Flash variant="danger" className="mt-4">
             HQ didn&apos;t answer. Check your connection and try again.
           </Flash>
-          <Button
-            onClick={() => void open()}
-            className="mt-4 h-10 w-full lg:h-10"
-          >
+          <Button onClick={() => void open()} size="page" className="mt-4">
             Try again
           </Button>
         </>

@@ -82,7 +82,7 @@ function AppForm({
         </Flash>
       )}
       <div className={BOX}>
-        <AuthenticatorKey uri={uri} />
+        <AuthenticatorKey uri={uri} inApp />
         <hr className="border-border-default" />
         <p>
           <strong>2.</strong> Enter the 6-digit code the app shows.
@@ -192,6 +192,7 @@ export function NewCodes() {
       codes={handover.codes}
       button="Done"
       className={BOX}
+      inApp
       onDone={() => back(handover.saved)}
     />
   );

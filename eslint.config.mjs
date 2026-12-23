@@ -27,26 +27,31 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // The shared buttons name a size at each width, so a size set beside one
-    // loses to theirs at every width it doesn't name itself.
+    // components/ui/button.tsx names a size for each width, so a size set beside
+    // one of its buttons loses to that at every width it doesn't name itself.
     files: ["app/**/*.tsx", "components/**/*.tsx"],
     rules: {
       "no-restricted-syntax": [
         "error",
         ...[
-          'JSXOpeningElement:has(JSXAttribute[name.name="size"] Literal[value="icon"]) JSXAttribute[name.name="className"]',
+          'JSXOpeningElement:has(> JSXAttribute[name.name="size"][value.value="icon"]) > JSXAttribute[name.name="className"]',
           'CallExpression[callee.name="buttonClass"][arguments.1.value="icon"]',
         ].map((button) => ({
-          selector: `${button} Literal[value=/(^|\\s)(size|w|h)-/]:not([value=/\\smd:(size|w|h)-.*\\slg:(size|w|h)-/])`,
+          // One only phones show (md:hidden) has no other width to lose at.
+          selector: `${button} Literal[value=/(^|\\s)(size|w|h)-/]:not([value=/\\smd:(size|w|h)-.*\\slg:(size|w|h)-/]):not([value=/(^|\\s)md:hidden(\\s|$)/])`,
           message:
-            "The shared icon button's md: and lg: sizes win over this one. Name all three, such as size-8 md:size-8 lg:size-8.",
+            "The icon size in components/ui/button.tsx has md: and lg: sizes that win over this one. Name all three, such as size-8 md:size-8 lg:size-8.",
         })),
-        {
-          selector:
-            "Literal[value=/(^|\\s)max-lg:(size|w|h)-/]:not([value=/(^|\\s)md:(max-lg:)?(size|w|h)-/])",
+        ...[
+          "JSXOpeningElement[name.name=/Button$/] > JSXAttribute[name.name='className']",
+          'CallExpression[callee.name="buttonClass"]',
+          // A bar's button classes, kept in a constant.
+          "VariableDeclarator[id.name=/[bB]arButton$/]",
+        ].map((button) => ({
+          selector: `${button} Literal[value=/(^|\\s)max-lg:(size|w|h)-/]:not([value=/(^|\\s)md:(max-lg:)?(size|w|h)-/])`,
           message:
-            "A shared button's md: size wins over max-lg: on a tablet. Name it there too, such as max-lg:h-11 md:max-lg:h-11.",
-        },
+            "The md: size in components/ui/button.tsx wins over max-lg: on a tablet. Name it there too, such as max-lg:h-11 md:max-lg:h-11.",
+        })),
       ],
     },
   },

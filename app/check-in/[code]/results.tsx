@@ -53,7 +53,7 @@ export function ScanResult({
   const back = eventId && (
     <Link
       href={`/events/${eventId}`}
-      className={buttonClass("default", "control", "mt-4 h-10 w-full lg:h-10")}
+      className={buttonClass("default", "page", "mt-4")}
     >
       Back to the event
     </Link>
@@ -62,14 +62,7 @@ export function ScanResult({
   const askOrganiser = "Ask the organiser to check you in.";
   const sendPhoto = (href: string | null) =>
     href && (
-      <Link
-        href={href}
-        className={buttonClass(
-          "primary",
-          "control",
-          "mt-4 h-10 w-full lg:h-10",
-        )}
-      >
+      <Link href={href} className={buttonClass("primary", "page", "mt-4")}>
         Send a photo instead
       </Link>
     );
@@ -78,7 +71,8 @@ export function ScanResult({
       variant="primary"
       busy={retry.busy}
       onClick={retry.onRetry}
-      className="mt-4 h-10 w-full lg:h-10"
+      size="page"
+      className="mt-4"
     >
       {retry.busy ? "Trying again…" : "Try again"}
     </Button>

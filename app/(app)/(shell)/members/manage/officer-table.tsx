@@ -36,7 +36,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldError } from "@/components/ui/field";
+import { Field, FieldError, searchLabel } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
@@ -607,7 +607,7 @@ export function OfficerTableView({
       />
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <label className="relative block min-w-[min(12rem,100%)] flex-1">
+        <label className={cn(searchLabel, "min-w-[min(12rem,100%)] flex-1")}>
           <span className="sr-only">Search members</span>
           <Search
             aria-hidden
