@@ -721,7 +721,7 @@ describe("Updating component pictures from a pull request", () => {
   });
 });
 
-describe("The map from app folders to specs", () => {
+describe("The map from app folders and shared files to specs", () => {
   const MAP = ".github/e2e-map.json";
   const load = () => JSON.parse(read(MAP)) as SpecMap;
   const specFiles = () =>
@@ -729,23 +729,26 @@ describe("The map from app folders to specs", () => {
       .filter((f) => f.endsWith(".spec.ts"))
       .map((f) => `tests/acceptance/${f}`);
 
-  it("Confirm every folder in the map exists and every feature in it has a spec", () => {
+  it("Confirm every folder and shared file in the map exists and every feature in it has a spec", () => {
     const entries = Object.entries(load());
     expect(entries.length).toBeGreaterThan(0);
     const specs = new Set(specFiles());
-    for (const [folder, features] of entries) {
-      expect(folder).toMatch(/^app(\/[^/]+)*$/);
+    for (const [key, features] of entries) {
+      // Inside app/ only folders are listed, and outside it only single files.
+      const inApp = key === "app" || key.startsWith("app/");
+      expect(key).toMatch(/^[^/]+(\/[^/]+)*$/);
+      const found = statSync(at(key), { throwIfNoEntry: false });
       expect(
-        existsSync(at(folder)) && statSync(at(folder)).isDirectory(),
-        `${folder} is a folder`,
+        inApp ? found?.isDirectory() : found?.isFile(),
+        `${key} is a ${inApp ? "folder" : "file"}`,
       ).toBe(true);
-      expect(Array.isArray(features), folder).toBe(true);
+      expect(Array.isArray(features), key).toBe(true);
       for (const name of features)
         expect(
           ["", ".alone", ".switches-off", ".alone.switches-off"].some((s) =>
             specs.has(spec(`${name}${s}`)),
           ),
-          `${folder}: ${name} has a spec file`,
+          `${key}: ${name} has a spec file`,
         ).toBe(true);
     }
   });
@@ -758,6 +761,25 @@ describe("The map from app folders to specs", () => {
     const got = mappedSpecs([form], map, specFiles());
     expect(got.specs).toContain(spec("events"));
     expect(got.unmapped).toEqual([]);
+  });
+
+  it("Confirm a changed shared file named in the map picks its features' specs, and one beside it that isn't named picks nothing and isn't reported", async () => {
+    const { mappedSpecs } = await planner();
+    const button = "components/ui/button.tsx";
+    const beside = "components/ui/unlisted.tsx";
+    const map: SpecMap = { "app/events": ["events"], [button]: ["guests"] };
+    const specs = ["events", "guests", "guests.switches-off"].map(spec);
+    expect(mappedSpecs([button], map, specs)).toEqual({
+      specs: ["guests", "guests.switches-off"].map(spec),
+      unmapped: [],
+    });
+    expect(mappedSpecs([beside], map, specs)).toEqual({
+      specs: [],
+      unmapped: [],
+    });
+    expect(mappedSpecs([button], load(), specFiles()).specs).toContain(
+      spec("buttons-and-dialogs"),
+    );
   });
 });
 
