@@ -1,5 +1,5 @@
 import type { ChatItem, MessageView } from "@/lib/messages/shapes";
-import type { Unsent } from "./model";
+import { asSent, type Unsent } from "./model";
 import { sameDay } from "./words";
 
 // A chat's messages as rows: which ones belong together, and what goes between.
@@ -14,6 +14,9 @@ export type Said = {
   from: string;
   at: number;
   text: string;
+  /** What it holds, whether or not it was sent yet. */
+  view: MessageView;
+  /** The service has it, so something can be done with it. */
   message: MessageView | null;
   unsent: Unsent | null;
 };
@@ -57,6 +60,7 @@ export function rowsOf(
             from: item.from,
             at: item.at,
             text: item.text,
+            view: item,
             message: item,
             unsent: null,
           } satisfies Said),
@@ -66,6 +70,7 @@ export function rowsOf(
       from: me,
       at: one.at,
       text: one.text,
+      view: asSent(one, me, items),
       message: null,
       unsent: one,
     })),
