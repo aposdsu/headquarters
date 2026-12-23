@@ -1,10 +1,19 @@
 import { randomUUID } from "node:crypto";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
-import { TREE, bigOf, card, signInAs, world } from "./family-tree-helpers";
+import { makePublisher, seedPost, titleLink } from "./blog-helpers";
+import {
+  FAMILIES,
+  TREE,
+  bigOf,
+  card,
+  signInAs,
+  world,
+} from "./family-tree-helpers";
+import { reachByKeyboard } from "./focus-ring-helpers";
 import { sidewaysScroll } from "./layout-helpers";
 import { holdSetupState } from "./setup-checklist-helpers";
 import {
@@ -697,4 +706,228 @@ test("Confirm a failed sign-out shows an error toast that stays until dismissed,
   // Still signed in.
   await page.reload();
   await expect(account.first()).toBeVisible();
+});
+
+// --- Focus on a page's heading after moving to it ------------------------------
+
+type Move = {
+  /** What was done, for the test's name. */
+  by: string;
+  /** Signs in, opens the page to leave and returns where the move goes. */
+  start: (page: Page) => Promise<{
+    path: string;
+    go: () => Promise<unknown>;
+    /** Something only the loaded page has. */
+    arrived: Locator;
+  }>;
+  /** The loading screen draws no heading, because the page's own is in its content. */
+  noHeadingYet?: boolean;
+};
+
+const visibleLink = (page: Page, name: string | RegExp) =>
+  page
+    .getByRole("link", { name, exact: true })
+    .filter({ visible: true })
+    .first();
+
+const MENU_LINK: Move = {
+  by: "a menu link",
+  start: async (page) => {
+    await signIn(page.context(), SEEDED.exec);
+    await page.goto("/");
+    const menu = await openMenu(page);
+    return {
+      path: "/groups",
+      go: () =>
+        click(
+          menu
+            .getByRole("link", { name: "Groups and positions", exact: true })
+            .filter({ visible: true }),
+        ),
+      arrived: page
+        .getByRole("main")
+        .getByRole("link", { name: /Executive Board/ }),
+    };
+  },
+};
+
+const MOVES: Move[] = [
+  {
+    by: "saving a new family",
+    start: async (page) => {
+      const family = `Focus ${randomUUID().slice(0, 8)}`;
+      await signIn(page.context(), SEEDED.admin);
+      await page.goto(`${FAMILIES}/new`);
+      await page
+        .getByRole("textbox", { name: "Name", exact: true })
+        .fill(family);
+      return {
+        path: FAMILIES,
+        go: () => click(page.getByRole("button", { name: "Save" })),
+        arrived: page
+          .getByRole("main")
+          .getByRole("link", { name: new RegExp(family) }),
+      };
+    },
+  },
+  MENU_LINK,
+  {
+    by: "a row in the list of families",
+    start: async (page) => {
+      const family = await (await world()).family("Focus");
+      await signIn(page.context(), SEEDED.admin);
+      await page.goto(FAMILIES);
+      const row = visibleLink(page, new RegExp(family.name));
+      await row.scrollIntoViewIfNeeded();
+      return {
+        path: `${FAMILIES}/${family.id}`,
+        go: () => click(row),
+        arrived: page.getByRole("heading", { level: 1, name: family.title }),
+      };
+    },
+  },
+  {
+    by: "a post in the blog's feed",
+    start: async (page) => {
+      const publisher = await makePublisher();
+      const title = `Focus ${randomUUID().slice(0, 8)}`;
+      const id = await seedPost(publisher, title, "published");
+      await signIn(page.context(), publisher.email);
+      await page.goto("/blog");
+      return {
+        path: `/blog/${id}`,
+        go: () => click(titleLink(page, title)),
+        arrived: page.getByRole("heading", { level: 1, name: title }),
+      };
+    },
+    noHeadingYet: true,
+  },
+  {
+    by: "a group in Settings, which keeps one frame around its pages",
+    start: async (page) => {
+      await signIn(page.context(), SEEDED.exec);
+      await page.goto("/settings");
+      return {
+        path: "/settings/privacy",
+        go: () => click(visibleLink(page, /^Privacy/)),
+        arrived: page.getByRole("switch", { name: "Record my visits" }),
+      };
+    },
+  },
+];
+
+const title = (page: Page) =>
+  page.getByRole("heading", { level: 1 }).filter({ visible: true });
+const loadingScreen = (page: Page) =>
+  page.getByRole("main").locator("[aria-busy]").filter({ visible: true });
+
+/** Lets the page draw, and anything that moves focus then do so. */
+const drawn = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        let frames = 5;
+        const next = () =>
+          frames-- > 0 ? requestAnimationFrame(next) : done();
+        next();
+      }),
+  );
+
+/**
+ * Makes the move with the page's own content held back, and returns once its
+ * loading screen is showing, which is drawn from what the app fetched ahead.
+ */
+async function moveWithPageHeld(page: Page, { start }: Move) {
+  const ahead = { sent: 0, done: 0 };
+  const isAhead = (request: Request) => {
+    const headers = request.headers();
+    return !!(
+      headers["next-router-prefetch"] || headers["next-router-segment-prefetch"]
+    );
+  };
+  const paths: string[] = [];
+  page.on("request", (request) => {
+    if (isAhead(request)) ahead.sent++;
+  });
+  for (const ended of ["requestfinished", "requestfailed"] as const)
+    page.on(ended as "requestfinished", (request) => {
+      if (!isAhead(request)) return;
+      ahead.done++;
+      paths.push(new URL(request.url()).pathname);
+    });
+  const { path, go, arrived } = await start(page);
+
+  // Everything fetched ahead is here: the page's own, and no more on the way.
+  let before = -1;
+  await expect
+    .poll(
+      () => {
+        const quiet = ahead.sent === ahead.done && ahead.done === before;
+        before = ahead.done;
+        return quiet && paths.some((p) => p.startsWith(path));
+      },
+      { message: `${path} is fetched ahead`, intervals: [500] },
+    )
+    .toBe(true);
+
+  let held = 0;
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    (url) => url.pathname === path,
+    async (route) => {
+      if (isAhead(route.request())) return route.fallback();
+      held++;
+      await released;
+      await route.continue().catch(() => {});
+    },
+  );
+  await go();
+  await expect(page).toHaveURL((url) => url.pathname === path);
+  await expect(loadingScreen(page).first(), "the loading screen").toBeVisible();
+  await expect.poll(() => held, "the page is held back").toBeGreaterThan(0);
+  await expect(arrived, "the page hasn't arrived").toHaveCount(0);
+  return {
+    arrive: async () => {
+      release();
+      await expect(arrived).toBeVisible();
+      await expect(loadingScreen(page)).toHaveCount(0);
+      await drawn(page);
+    },
+  };
+}
+
+test.describe("focus after moving to a page that loads slowly", () => {
+  // A service worker's requests can't be held back by the test.
+  test.use({ serviceWorkers: "block" });
+
+  for (const move of MOVES)
+    test(`Confirm after ${move.by} the new page's heading has focus once the page takes its loading screen's place`, async ({
+      page,
+    }, testInfo) => {
+      const { arrive } = await moveWithPageHeld(page, move);
+      if (!move.noHeadingYet)
+        await expect
+          .soft(title(page), "the loading screen's heading has focus")
+          .toBeFocused();
+      await arrive();
+      await shot(page, testInfo, "heading-focus-after-loading");
+      await expect(title(page), "the page's heading has focus").toBeFocused();
+    });
+
+  test("Confirm focus the member moved to a menu link stays there when the page takes its loading screen's place", async ({
+    page,
+  }, testInfo) => {
+    const { arrive } = await moveWithPageHeld(page, MENU_LINK);
+    await expect(page.getByRole("dialog"), "the drawer is closed").toHaveCount(
+      0,
+    );
+    const events = page
+      .getByRole("navigation", { name: isPhone(page) ? "Main pages" : "Menu" })
+      .getByRole("link", { name: "Events", exact: true });
+    await reachByKeyboard(page, events);
+    await arrive();
+    await shot(page, testInfo, "moved-focus-stays");
+    await expect(events, "focus is where the member put it").toBeFocused();
+  });
 });

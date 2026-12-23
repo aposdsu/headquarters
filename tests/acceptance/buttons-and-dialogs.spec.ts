@@ -10,6 +10,7 @@ import { makeMember as makeCalendarMember } from "./calendar-helpers";
 import { officer } from "./closing-helpers";
 import { execMemberId } from "./events-helpers";
 import { option, searchIn } from "./member-filters-helpers";
+import { painted, reachByKeyboard } from "./focus-ring-helpers";
 import { officerWith, query } from "./officer-table-helpers";
 import { THIS_TERM, makeAccountType, makeMember } from "./roster-helpers";
 import {
@@ -1254,3 +1255,59 @@ test("Confirm a menu's button that is busy opens no menu when pressed by pointer
   await expect(menu).toHaveCount(0);
   await expect(button).toBeFocused();
 });
+
+for (const scheme of ["light", "dark"] as const)
+  test(`Confirm a busy button's focus ring has at least 3:1 contrast with the page around it while the button stays faded, in ${scheme} mode`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    // Still, so the spinner is the same in every picture.
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    const family = `Ring ${tag()}`;
+    await signIn(context, SEEDED.admin);
+    await page.goto("/members/family-tree/families/new");
+    const name = page.getByRole("textbox", { name: "Name", exact: true });
+    await name.fill(family);
+    const save = page.getByRole("button", { name: /^(Save|Saving…)$/ });
+    const ready = await painted(page, save);
+    await reachByKeyboard(page, save);
+    expect(
+      (await painted(page, save)).ring,
+      "the ring before it's busy",
+    ).toBeGreaterThanOrEqual(3);
+
+    const saves = await holdFirst(page, family);
+    await page.keyboard.press("Enter");
+    await expect.poll(saves.sent).toBe(1);
+    await expectBusy(save);
+    await name.focus();
+    const faded = await painted(page, save);
+    await reachByKeyboard(page, save);
+    const focused = await painted(page, save);
+    await shot(page, testInfo, `busy-focus-ring-${scheme}`);
+    await expectBusy(save);
+
+    /** The furthest any of red, green and blue is from what it should be. */
+    const off = (color: number[], from: number[]) =>
+      Math.max(...color.map((v, i) => Math.abs(v - from[i]!)));
+    const halfway = ready.fill.map((v, i) => (v + ready.around[i]!) / 2);
+    expect
+      .soft(off(faded.fill, halfway), "without focus it's half faded")
+      .toBeLessThanOrEqual(4);
+    expect
+      .soft(off(focused.fill, halfway), "with focus it's as faded")
+      .toBeLessThanOrEqual(4);
+    expect
+      .soft(off(focused.average, faded.average), "its words are as faded too")
+      .toBeLessThanOrEqual(6);
+    expect
+      .soft(focused.ring, "the ring while it's busy")
+      .toBeGreaterThanOrEqual(3);
+
+    saves.fail();
+    await expect(
+      page.getByText("Couldn't save. Reload the page and try again.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+  });

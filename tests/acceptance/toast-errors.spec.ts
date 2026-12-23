@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
-import { expect, test } from "../support/test";
+import { checkAccessibility, expect, test } from "../support/test";
 import {
   entries,
   makeOfficer,
@@ -8,8 +8,10 @@ import {
   seedFile,
   seedFolder,
   tag,
+  toasts,
 } from "./shared-files-helpers";
-import { click, needsDatabase, SEEDED, shot } from "./shell-helpers";
+import { reachByKeyboard } from "./focus-ring-helpers";
+import { click, isPhone, needsDatabase, SEEDED, shot } from "./shell-helpers";
 
 // Toasts are raised here by copying an email on the profile page: the
 // browser's clipboard is replaced with one that refuses or accepts. The tests
@@ -201,4 +203,131 @@ test("Confirm someone typing in a field who clicks a toast's button keeps typing
   await expect(search).toHaveValue(moved.name);
   await expect(entries(page, moved.name)).toHaveCount(1);
   await shot(page, testInfo, "typing-after-undo");
+});
+
+// --- Several toasts at once ---------------------------------------------------
+// They stack, each one behind the newest and drawn a little smaller, until the
+// stack is opened.
+
+const dismissOn = (toast: Locator) =>
+  toast.getByRole("button", { name: "Dismiss" });
+
+/** Three error toasts, stacked, with the pointer away from them. */
+async function stackThree(page: Page) {
+  await copyEmail(page, { fails: true });
+  await expect(toasts(page)).toHaveCount(1);
+  for (const count of [2, 3]) {
+    await click(page.getByRole("button", { name: "Copy email" }));
+    await expect(toasts(page)).toHaveCount(count);
+  }
+  await page.mouse.move(0, 0);
+}
+
+/**
+ * The buttons on toasts that a press can reach, as "full size" or what's wrong:
+ * smaller than a finger or a pointer needs, or partly behind another toast.
+ */
+const reachable = (page: Page) =>
+  page.getByRole("region", { name: /^Notifications/ }).evaluate(
+    (region, least) => {
+      const found: string[] = [];
+      for (const button of region.querySelectorAll("button")) {
+        if (
+          !button.checkVisibility({
+            opacityProperty: true,
+            visibilityProperty: true,
+          })
+        )
+          continue;
+        const { left, top, width, height } = button.getBoundingClientRect();
+        const hit = (x: number, y: number) =>
+          button.contains(
+            document.elementFromPoint(left + x * width, top + y * height),
+          );
+        const parts = [0.05, 0.25, 0.5, 0.75, 0.95];
+        if (!parts.some((x) => parts.some((y) => hit(x, y)))) continue;
+        // The middle of each edge, because the corners are round.
+        const whole = parts.every((p) => hit(p, 0.5) && hit(0.5, p));
+        const size = `${width.toFixed(1)}x${height.toFixed(1)}`;
+        if (Math.min(width, height) < least - 0.1)
+          found.push(`${size}, smaller than ${least}`);
+        else found.push(whole ? "full size" : `${size}, partly covered`);
+      }
+      return found;
+    },
+    isPhone(page) ? 44 : 28,
+  );
+
+/** What's wrong with the buttons a press can reach: nothing, when it's only whole ones. */
+async function wrongButtons(page: Page) {
+  const buttons = await reachable(page);
+  if (buttons.length === 0) return ["no button on the front toast"];
+  return buttons.filter((button) => button !== "full size");
+}
+
+async function dismissAll(page: Page) {
+  for (let left = await toasts(page).count(); left > 0; left--) {
+    await click(dismissOn(toasts(page).first()));
+    await expect(toasts(page)).toHaveCount(left - 1);
+  }
+}
+
+test("Confirm every button that can be pressed on a stack of error toasts has its full size, and the page passes the accessibility check", async ({
+  page,
+}, testInfo) => {
+  await stackThree(page);
+  await expect
+    .configure({ soft: true })
+    .poll(() => wrongButtons(page))
+    .toEqual([]);
+  await shot(page, testInfo, "stacked-toasts");
+  await checkAccessibility(page);
+  await dismissAll(page);
+});
+
+test("Confirm dismissing the front one of a stack of error toasts brings the next one forward with its button at full size", async ({
+  page,
+}, testInfo) => {
+  await stackThree(page);
+  // Kept as elements, because the toasts all read the same.
+  const next = await toasts(page).nth(1).elementHandle();
+  await click(dismissOn(toasts(page).first()));
+  await page.mouse.move(0, 0);
+  await expect(toasts(page)).toHaveCount(2);
+  expect(
+    await toasts(page)
+      .first()
+      .evaluate((el, was) => el === was, next),
+    "the next toast is in front",
+  ).toBe(true);
+  await expect.poll(() => wrongButtons(page)).toEqual([]);
+  await shot(page, testInfo, "next-toast-forward");
+  await click(dismissOn(toasts(page).first()));
+  await expect(toasts(page), "its button works").toHaveCount(1);
+  await dismissAll(page);
+});
+
+const ALL_THREE = ["full size", "full size", "full size"];
+
+test("Confirm resting the pointer on a stack of error toasts, or tapping it on a phone, opens it with every button at full size", async ({
+  page,
+}, testInfo) => {
+  await stackThree(page);
+  const words = toasts(page).first().getByText(ERROR);
+  if (isPhone(page)) await words.tap();
+  else await words.hover();
+  await expect.poll(() => reachable(page)).toEqual(ALL_THREE);
+  await shot(page, testInfo, "open-stack");
+  await checkAccessibility(page);
+  await dismissAll(page);
+});
+
+test("Confirm keyboard focus on a stack of error toasts opens it with every button at full size", async ({
+  page,
+}, testInfo) => {
+  await stackThree(page);
+  await reachByKeyboard(page, dismissOn(toasts(page).first()));
+  await expect.poll(() => reachable(page)).toEqual(ALL_THREE);
+  await shot(page, testInfo, "open-stack-from-keyboard");
+  await dismissAll(page);
 });
