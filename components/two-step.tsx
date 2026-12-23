@@ -146,6 +146,19 @@ export type CodeMethods = {
 export const firstMode = (methods: CodeMethods): CodeMode =>
   methods.app ? "app" : methods.email ? "email" : "backup";
 
+/**
+ * What a code that didn't work is told. HQ can't tell a used backup code from
+ * a mistyped one, so it never says a code was used: someone locked out would
+ * cross off a good one.
+ */
+export const wrongCodeText = (mode: CodeMode) =>
+  ({
+    app: WRONG_CODE,
+    backup:
+      "That code didn't work. Check it, or try another one: each works once.",
+    email: WRONG_EMAILED,
+  })[mode];
+
 /** The line under the code step's heading. */
 export function codeLine(mode: CodeMode, to?: string) {
   if (mode === "email") {
@@ -226,14 +239,7 @@ export function CodeStep({
     onFlash(result.flash);
     if (result.codeExpired) setError(EXPIRED_EMAILED);
     if (result.wrong) {
-      // Better Auth doesn't say whether a backup code was used or mistyped.
-      setError(
-        backup
-          ? "That code has already been used."
-          : mode === "email"
-            ? WRONG_EMAILED
-            : WRONG_CODE,
-      );
+      setError(wrongCodeText(mode));
       setCode("");
     }
     input.current?.focus();

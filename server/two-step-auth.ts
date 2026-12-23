@@ -19,8 +19,9 @@ import { BACKUP_CODE_COUNT, INVALID_CODE } from "../lib/two-step.ts";
 import { staticAppName } from "../lib/reading-page.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
-import { twoFactors } from "./db/schema.ts";
+import { accounts, twoFactors } from "./db/schema.ts";
 import { SIGN_IN_PROVIDER } from "./google/sign-in.ts";
+import { apartSince } from "./members/sign-in-guard.ts";
 import { checkTotp, totpUri } from "./totp.ts";
 import {
   hasAuthenticatorApp,
@@ -95,11 +96,20 @@ export async function twoStepRules(db: Database, ctx: HookContext) {
 /** Where a sign-in goes when the rules require setting up first. */
 export const SETUP_PATH = "/two-step/setup";
 
-/** Whether an account may get emailed codes. */
+/**
+ * Whether an account may get emailed codes. Someone with an authenticator app
+ * gets none for a day after an officer changed their email; for someone with
+ * only emailed codes they're the one way in.
+ */
 async function mayEmailCodes(db: Database, id: string, rule: TwoStepRule) {
   if (rule.level === "off" || rule.systemAdmin) return false;
-  if (rule.email) return true;
-  return rule.setUp && !(await hasAuthenticatorApp(db, id));
+  if (!(await hasAuthenticatorApp(db, id))) return rule.email || rule.setUp;
+  if (!rule.email) return false;
+  const [account] = await db
+    .select({ changedAt: accounts.emailChangedByOfficerAt })
+    .from(accounts)
+    .where(eq(accounts.id, id));
+  return !account?.changedAt || account.changedAt <= apartSince();
 }
 
 /**
@@ -202,7 +212,8 @@ function isFresh(ctx: HookContext, createdAt: Date) {
   return now().getTime() - new Date(createdAt).getTime() < freshAge * 1000;
 }
 
-const changeKey = (accountId: string) => `two-step-change-${accountId}`;
+/** The waiting change of an account's authenticator app. */
+export const changeKey = (accountId: string) => `two-step-change-${accountId}`;
 /** Wrong codes allowed for one new authenticator app before starting again. */
 const CHANGE_TRIES = 5;
 

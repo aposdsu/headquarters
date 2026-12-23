@@ -653,3 +653,218 @@ describe("An officer changes a member's sign-in email", () => {
     expect(await w.outbox("email-change-notice")).toHaveLength(0);
   });
 });
+
+const verificationRows = async (w: Awaited<ReturnType<typeof world>>) =>
+  (await w.db.select().from(w.s.verifications)) as any[];
+/** A password reset link already sent to this account. */
+const sentResetLink = (
+  w: Awaited<ReturnType<typeof world>>,
+  identifier: string,
+  accountId: string,
+) =>
+  w.insert(w.s.verifications, {
+    id: identifier,
+    identifier: `reset-password:${identifier}`,
+    value: accountId,
+    expiresAt: new Date(NOW.getTime() + DAY),
+  });
+const sessionsOf = async (
+  w: Awaited<ReturnType<typeof world>>,
+  accountId: string,
+) =>
+  ((await w.db.select().from(w.s.sessions)) as any[]).filter(
+    (r) => r.userId === accountId,
+  );
+
+describe("An officer's link depends on the officer", () => {
+  for (const [what, lose] of [
+    [
+      "no longer has the permission to force a password reset",
+      (w: any, officer: { id: string }) =>
+        w.client.query("delete from grants where member_id = $1", [officer.id]),
+    ],
+    [
+      "has been removed from the chapter",
+      (w: any, officer: { id: string }) =>
+        w.client.query("update members set removed_at = $2 where id = $1", [
+          officer.id,
+          NOW.toISOString(),
+        ]),
+    ],
+  ] as const) {
+    it(`Confirm an officer's link says it has expired, and changes nothing, once that officer ${what}`, async () => {
+      const w = await world();
+      const officer = await w.grantOnly(FORCE);
+      const m = await w.member();
+      expect((await w.officerChange(officer, m.id, NEW)).ok).toBe(true);
+      const [token] = await w.tokens(m);
+      await lose(w, officer);
+
+      expect(await w.confirm(token!)).toMatchObject({
+        ok: false,
+        error: "expired",
+      });
+      expect(await w.accountEmail(m.accountId)).toBe(m.email);
+      expect(await w.memberEmail(m.id)).toBe(m.email);
+      expect((await w.signIn(m.email, PASSWORD)).status).toBe(200);
+      expect(await w.outbox("email-changed")).toHaveLength(0);
+    });
+  }
+});
+
+describe("Confirming a new sign-in email ends what was sent or signed in before", () => {
+  for (const who of ["their own", "an officer's"] as const) {
+    const start = async (w: Awaited<ReturnType<typeof world>>) => {
+      const officer = await w.grantOnly(FORCE);
+      const m = await w.member();
+      const sent =
+        who === "their own"
+          ? await w.request(m, NEW)
+          : await w.officerChange(officer, m.id, NEW);
+      expect(sent.ok, JSON.stringify(sent)).toBe(true);
+      return { m, token: (await w.tokens(m))[0]! };
+    };
+
+    it(`Confirm opening the link for ${who} change stops password reset links already sent and signs the account out everywhere`, async () => {
+      const w = await world();
+      const { m, token } = await start(w);
+      const other = await w.member();
+      await sentResetLink(w, "sent-before-the-change", m.accountId);
+      await sentResetLink(w, "someone-elses", other.accountId);
+      for (const one of [m, m, other]) {
+        expect((await w.signIn(one.email, PASSWORD)).status).toBe(200);
+      }
+      expect(await sessionsOf(w, m.accountId)).toHaveLength(2);
+
+      expect((await w.confirm(token)).ok).toBe(true);
+
+      const left = (await verificationRows(w)).map((r) => r.identifier);
+      expect(left).not.toContain("reset-password:sent-before-the-change");
+      expect(left).toContain("reset-password:someone-elses");
+      expect(await sessionsOf(w, m.accountId)).toHaveLength(0);
+      expect(await sessionsOf(w, other.accountId)).toHaveLength(1);
+    });
+
+    it(`Confirm the browser that opens the link for ${who} change stays signed in when it already was`, async () => {
+      const w = await world();
+      const { m, token } = await start(w);
+      for (let i = 0; i < 2; i++) await w.signIn(m.email, PASSWORD);
+      const [here] = await sessionsOf(w, m.accountId);
+
+      const r = await w.ec.confirmEmailChange(w.db, token, {
+        sessionId: here.id,
+        device: null,
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      expect(
+        (await sessionsOf(w, m.accountId)).map((row: any) => row.id),
+      ).toEqual([here.id]);
+    });
+  }
+});
+
+describe("Trying passwords on Change email", () => {
+  const TOO_MANY = "Too many tries. Wait a few seconds and try again.";
+  const wrong = (w: Awaited<ReturnType<typeof world>>, m: { id: string }) =>
+    w.request(m, NEW, "not-the-password");
+
+  it("Confirm after 3 wrong passwords in 10 seconds even the right one has to wait, and works 10 seconds later", async () => {
+    const w = await world();
+    const m = await w.member();
+    const other = await w.member();
+    for (let i = 0; i < 3; i++) {
+      expect((await wrong(w, m)).fieldErrors.password).toEqual([MSG.password]);
+    }
+
+    const held = await w.request(m, NEW);
+    expect(held).toMatchObject({ ok: false, error: "invalid-input" });
+    expect(held.fieldErrors.password).toEqual([TOO_MANY]);
+    expect(await w.outbox("email-change-confirm")).toHaveLength(0);
+    // The wait is that member's alone.
+    expect((await w.request(other, "theirs@example.test")).ok).toBe(true);
+
+    w.clock.pinClock(new Date(NOW.getTime() + 11_000));
+    const later = await w.request(m, NEW);
+    expect(later.ok, JSON.stringify(later)).toBe(true);
+  });
+
+  it("Confirm refusals that aren't about the password don't count towards the wait", async () => {
+    const w = await world();
+    const m = await w.member();
+    const other = await w.member();
+    for (const address of ["not-an-email", m.email, other.email]) {
+      for (let i = 0; i < 2; i++) {
+        expect((await w.request(m, address)).ok).toBe(false);
+      }
+    }
+    expect((await wrong(w, m)).fieldErrors.password).toEqual([MSG.password]);
+    const r = await w.request(m, NEW);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+  });
+});
+
+describe("Sending a waiting change's link again", () => {
+  const removePermissions = (
+    w: Awaited<ReturnType<typeof world>>,
+    officer: { id: string },
+  ) => w.client.query("delete from grants where member_id = $1", [officer.id]);
+  const resend = async (
+    w: Awaited<ReturnType<typeof world>>,
+    by: { id: string },
+    m: { id: string; accountId: string },
+  ) => {
+    const before = await w.tokens(m);
+    const r = await w.ec.resendEmailChange(w.db, w.as(by), { memberId: m.id });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    return (await w.tokens(m)).find((t: string) => !before.includes(t))!;
+  };
+  /** One officer asks for a change and another sends its link again. */
+  const resentBySecond = async () => {
+    const w = await world();
+    const first = await w.grantOnly(FORCE);
+    const second = await w.grantOnly(FORCE);
+    const m = await w.member();
+    expect((await w.officerChange(first, m.id, NEW)).ok).toBe(true);
+    const token = await resend(w, second, m);
+    expect(
+      (await w.lib.getPendingEmailChange(w.db, m.id)).requestedByMemberId,
+    ).toBe(second.id);
+    return { w, first, second, m, token };
+  };
+
+  it("Confirm an officer who sends another officer's link again takes the change on, and it works when the first can no longer force a password reset", async () => {
+    const { w, first, m, token } = await resentBySecond();
+    await removePermissions(w, first);
+    expect(await w.confirm(token)).toMatchObject({
+      ok: true,
+      data: { email: NEW, byOfficer: true },
+    });
+    expect(await w.accountEmail(m.accountId)).toBe(NEW);
+  });
+
+  it("Confirm the link an officer sent again stops working when that officer can no longer force a password reset", async () => {
+    const { w, second, m, token } = await resentBySecond();
+    await removePermissions(w, second);
+    expect(await w.confirm(token)).toMatchObject({
+      ok: false,
+      error: "expired",
+    });
+    expect(await w.accountEmail(m.accountId)).toBe(m.email);
+  });
+
+  it("Confirm a change the member asked for stays theirs when an officer sends its link again", async () => {
+    const w = await world();
+    const officer = await w.grantOnly(FORCE);
+    const m = await w.member();
+    expect((await w.request(m, NEW)).ok).toBe(true);
+    const token = await resend(w, officer, m);
+    expect(
+      (await w.lib.getPendingEmailChange(w.db, m.id)).requestedByMemberId,
+    ).toBe(m.id);
+    await removePermissions(w, officer);
+    expect(await w.confirm(token)).toMatchObject({
+      ok: true,
+      data: { email: NEW, byOfficer: false },
+    });
+  });
+});
