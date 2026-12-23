@@ -631,7 +631,7 @@ test("Confirm a graduation order changed by someone else keeps what was chosen w
   await expect(page.getByText(REFUSED).first()).toBeVisible();
   expect(await listed(page)).toEqual([first.name, second.name, third.name]);
   await expectChangedNotice(page);
-  // The toast at the bottom already says so, so focus isn't pulled away.
+  // Why it was refused is said on its own, so this notice doesn't take focus.
   await expect(flash(page, CHANGED)).not.toBeFocused();
 
   await takeTheLatest(page);
@@ -941,22 +941,64 @@ for (const [form, path, submit] of [
   });
 }
 
-test("Confirm a graduation order with an account type deleted meanwhile keeps what was chosen and says it's gone, with focus on why", async ({
+test("Confirm Treasurer and President whose saved Treasurer was deleted meanwhile say only to reload, not that saving replaces theirs, and save with a live Treasurer", async ({
+  page,
+}) => {
+  const { purser, chief } = await openPositions(page);
+  await select(page, "President").selectOption(chief.id);
+  await sql("update positions set deleted_at = now() where id = $1", [
+    purser.id,
+  ]);
+  // It may first ask who starts and stops seeing every budget.
+  const agreeOr = async (outcome: Locator) => {
+    await expect(outcome.or(ask(page)).first()).toBeVisible();
+    if (await ask(page).isVisible()) {
+      await click(ask(page).getByRole("button", { name: "Save changes" }));
+    }
+    await expect(ask(page)).toHaveCount(0);
+    await expect(outcome).toBeVisible();
+  };
+  await pressRenewing(page, save(page).first());
+  await agreeOr(flash(page, STALE));
+
+  // Saving these picks would be refused again, so nothing offers it.
+  await expect(replacesWarning(page)).toHaveCount(0);
+  await expect(loadLatest(page)).toHaveCount(0);
+  await expect(picked(page, "Treasurer")).toHaveText(new RegExp(purser.name));
+  await expect(picked(page, "President")).toHaveText(new RegExp(chief.name));
+
+  await select(page, "Treasurer").selectOption(chief.id);
+  await click(save(page).first());
+  await agreeOr(savedToast(page));
+  expect(await chosenPositions()).toEqual([
+    { name: "presidentPositionId", value: chief.id },
+    { name: "treasurerPositionId", value: chief.id },
+  ]);
+});
+
+test("Confirm a graduation order with account types deleted meanwhile keeps what was chosen and names them, with focus on why", async ({
   page,
 }) => {
   const { first, second, third } = await openOrder(page);
   await addToOrder(page, third.name);
-  await sql("update account_types set deleted_at = now() where id = $1", [
-    third.id,
-  ]);
+  const chosen = [first.name, second.name, third.name];
+  const remove = (id: string) =>
+    sql("update account_types set deleted_at = now() where id = $1", [id]);
+  const refused = async (why: string) => {
+    await expectWhyAtTop(page, why, button(page, "Add an account type"));
+    expect(await listed(page)).toEqual(chosen);
+  };
+  await remove(third.id);
   await pressRenewing(page, save(page));
-
-  await expectWhyAtTop(
-    page,
-    "This account type isn't in HQ anymore.",
-    button(page, "Add an account type"),
+  await refused(
+    `${third.name} isn't in HQ anymore. Take it out of the order, then save again.`,
   );
-  expect(await listed(page)).toEqual([first.name, second.name, third.name]);
+
+  await remove(second.id);
+  await click(save(page));
+  await refused(
+    `${second.name} and ${third.name} aren't in HQ anymore. Take them out of the order, then save again.`,
+  );
   expect(
     await sql(
       "select id from account_types where graduation_place is not null order by graduation_place",
