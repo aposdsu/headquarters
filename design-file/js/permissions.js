@@ -246,6 +246,7 @@
     // Someone else changed the same position (DESIGN.md › Components › Forms › Two people editing the same thing)
     var asB = function (t) { return U.btn(t, { size: d ? 'sm' : 'md', aria: t + ' for Treasurer', act: 'rs:groups-assign:clash:' }); };
     var clash = !st.clash ? '' : U.flash('danger', '<b>This changed while you had it open, so nothing was saved.</b>', 'What you chose is still here. Choose which to keep.', { extra: '<ul class="evf-clash"><li><span><a href="#" class="ul">Treasurer</a>: Priya Raman changed it to Grace Liu.</span><span class="evf-clash-b">' + asB('Use theirs') + asB('Keep mine') + '</span></li></ul>' }) + '<div style="height:16px"></div>';
+    if (st.givers) clash = U.flash('danger', 'Only someone who can change permissions can do this, because President lets its holders change them.', 'Leave President as it was to save the rest, or ask an admin.') + '<div style="height:16px"></div>';
     var body = head(ctx, 'Assign positions') + clash + '<div class="form">' + termField + '</div><div style="height:24px"></div>' + boxes +
       (d ? '<div class="btn-row" style="margin-top:32px">' + save('md') + cancel('md') + '</div>' : '');
     // Taking someone off this term asks first; so does changing the term with unsaved changes.
@@ -257,7 +258,11 @@
     var leaveB = function (sz) { return U.btn('Leave', { v: 'danger', size: sz, act: 'rsm:groups-assign:overlay=|off=|term=next' }); }, keepB = function (sz) { return U.btn('Keep editing', { size: sz, act: 'close-overlay' }); };
     var leaveAsk = SCR.modal(ctx, { title: 'Leave without saving?', body: '<p>Your changes won’t be saved.</p>', foot: d ? keepB('md') + leaveB('md') : leaveB('lg') + keepB('lg'), stack: true });
     var pmSheet = ctx.size === 'phone' && st.pmenu ? SCR.sheet(ctx, { title: st.pmenu.split(':').slice(1).join(':'), body: '<a href="#" class="menu-item" data-act="rsm:groups-assign:pmenu=|overlay=move|mvp=' + st.pmenu + '|mvto=">' + I('folder-input', 16) + 'Move to another group…</a>' }) : '';
-    return { nav: 'groups', back: d ? null : 'Groups and positions', width: 'form', body: body, actionBar: save('bar', 'grow') + cancel('bar'), overlay: st.overlay === 'move' ? moveDialog(ctx, st, 'groups-assign') : st.overlay === 'save' ? saveAsk : st.overlay === 'leave' ? leaveAsk : pmSheet, toast: movedToast(st, 'groups-assign') || st.toast };
+    // Before someone with no account can change permissions: is the address an officer corrected theirs?
+    var pmBtn = function (t, v) { return function (sz) { return U.btn(t, { v: v, size: sz, act: 'close-overlay' }); }; }, right = pmBtn('It’s right, save', 'primary'), goB = pmBtn('Go back');
+    var addrAsk = st.overlay !== 'address' ? '' : SCR.modal(ctx, { title: 'Is this Grace Liu’s email?', body: '<p>Grace hasn’t made an account yet. Whoever opens the invitation sent to this address will be able to change permissions, so check it with Grace in person or by phone first.</p><div style="margin-top:16px">' +
+      U.box({ body: '<div class="row"><div class="row-main"><div class="row-title">Grace Liu</div><div style="overflow-wrap:anywhere">grace.liu@example.edu</div><div class="row-meta">Changed by Priya Raman, Mar 12</div></div></div>' }) + '</div><p class="t-small muted" style="margin-top:12px">If it’s wrong, go back and change it in <a href="#" data-go="invitations">Membership, under Invitations</a>.</p>', foot: d ? goB('md') + right('md') : right('lg') + goB('lg'), stack: true });
+    return { nav: 'groups', back: d ? null : 'Groups and positions', width: 'form', body: body, actionBar: save('bar', 'grow') + cancel('bar'), overlay: addrAsk ? addrAsk : st.overlay === 'move' ? moveDialog(ctx, st, 'groups-assign') : st.overlay === 'save' ? saveAsk : st.overlay === 'leave' ? leaveAsk : pmSheet, toast: movedToast(st, 'groups-assign') || st.toast };
   };
 
   /* ================= A position's page ================= */
