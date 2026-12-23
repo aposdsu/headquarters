@@ -60,7 +60,6 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
       row.kind,
       {
         key: row.key,
-        via: "email",
         memberId: row.memberId,
         href: row.href,
         text,

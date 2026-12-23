@@ -4,6 +4,7 @@ import { ChevronDown, Ellipsis, History, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { withUndo } from "@/components/ui/undo";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { ScheduleDialog } from "@/components/schedule-dialog";
@@ -41,6 +42,7 @@ import { richTextFileIds, withImageLinks } from "@/lib/rich-text";
 import { onSaveAnswers } from "@/lib/signed-out";
 import { cn, saved, within15s } from "@/lib/utils";
 import type { EditorPost } from "@/server/blog/read";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { Page } from "../../../_shell/page-frame";
 import { actionBar } from "../../groups/parts";
 import {
@@ -59,7 +61,6 @@ import type { EditorData } from "./load-editor";
 import { SaveLine } from "./save-line";
 import { TagsField } from "./tags-field";
 import { uploadBlogImage } from "./upload-image";
-import { useOnLeave } from "../use-on-leave";
 import { useAutosave, type Newer } from "./use-autosave";
 import { useImageCrop } from "./use-image-crop";
 import { VersionHistory } from "./version-history";
@@ -120,18 +121,16 @@ const barButton =
 type Props = { data: EditorData; post?: EditorPost };
 
 /**
- * Writes a new post, or edits `post`. The app keeps a page it left as it was,
- * so without the key New post would open the last one again and write over it.
- * Going back still finds the words where they were.
+ * Writes a new post, or edits `post`. Opened again as it was left, New post
+ * would write over the last one.
  */
-export function PostEditor(props: Props) {
-  const { bfcacheId } = useRouter();
+export const PostEditor = startsAfresh(function PostEditor(props: Props) {
   return props.post ? (
-    <Editor key={bfcacheId} id={props.post.id} {...props} />
+    <Editor id={props.post.id} {...props} />
   ) : (
-    <NewPost key={bfcacheId} {...props} />
+    <NewPost {...props} />
   );
-}
+});
 
 /**
  * A new post's id stays with its place in the browser's history. Reloading, or

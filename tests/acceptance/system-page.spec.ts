@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
 import { checkAccessibility, expect } from "../support/test";
 import {
   addSentEmails,
@@ -36,6 +37,10 @@ import {
 //   hours, 71.3 of 100 used, within limit", "..., runs out early" or "...,
 //   limit reached"; the data
 //   transfer meter is named "Data transfer" and measured against 5 GB.
+// - Data on pace to pass 5 GB, but not there yet, reads as the hours do: "runs
+//   out early" in the meter's words, "Runs out <Mar 18> at this pace" in place
+//   of "Resets ...", and a "Data transfer runs out <Mar 18>" link to #database
+//   in what needs a look. The day is the chapter's.
 // - The header's line reads "Read when you opened this page, <time>." with a
 //   "Read again" link; Neon is read when the page opens and on "Read again",
 //   never on a timer.
@@ -60,6 +65,27 @@ const withinLimit = {
 const runsOutEarly = { hours: 90, periodDaysAgo: 10 };
 
 const meter = (page: Page, name: RegExp) => page.getByRole("meter", { name });
+
+/**
+ * The day `daysAhead` days after the page was read, as "Mar 18" in the
+ * chapter's time zone, as a pattern. The page was read between `since` and now,
+ * so when that spans midnight either day matches.
+ */
+async function chapterDays(since: number, daysAhead: number) {
+  const { rows } = await getDb().$client.query(
+    "select value from chapter_settings where name = 'timeZone'",
+  );
+  const format = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: (rows[0]?.value as string) || "America/Los_Angeles",
+  });
+  const ahead = daysAhead * 86_400_000;
+  const days = [since - 60_000, Date.now() + 60_000].map((at) =>
+    format.format(at + ahead),
+  );
+  return `(?:${[...new Set(days)].join("|")})`;
+}
 const refused = async (page: Page, path = "/system") => {
   const res = await page.goto(path);
   const text = (await page.locator("body").innerText()).toLowerCase();
@@ -142,19 +168,37 @@ test("Confirm a month on pace to run out shows Runs out early with the date, the
   shared,
 }, testInfo) => {
   void shared;
-  await setNeon(runsOutEarly);
+  // 4 of 5 GB ten days into the period, so data is running out early too.
+  await setNeon({ ...runsOutEarly, transferBytes: 4_000_000_000 });
   await setBackups([30]);
   await signInMember(context, { admin: true, grant: true });
+  const opened = Date.now();
   await page.goto("/system");
 
   await expect(meter(page, /Compute hours/)).toHaveAttribute(
     "aria-valuetext",
     /Compute hours, 90 of 100 used, runs out early/,
   );
-  await expect(page.getByText("Runs out early", { exact: true })).toBeVisible();
+  await expect(meter(page, /Data transfer/)).toHaveAttribute(
+    "aria-valuetext",
+    /Data transfer, .* of 5 GB used, runs out early/,
+  );
   await expect(
-    page.getByText(/Runs out \w{3} \d{1,2} at this pace/),
+    page.getByText("Runs out early", { exact: true }).first(),
   ).toBeVisible();
+  // 90 of 100 hours in 10 days run out 10/9 days from now, and 4 of 5 GB run
+  // out 2.5 days from now, so the two are never on the same day.
+  const hoursDay = await chapterDays(opened, 10 / 9);
+  const dataDay = await chapterDays(opened, 2.5);
+  for (const day of [hoursDay, dataDay])
+    await expect(
+      page.getByText(new RegExp(`Runs out ${day} at this pace`)),
+    ).toBeVisible();
+  await expect(box(page, "Database").getByText(/Resets /)).toHaveCount(0);
+  const dataLink = page.getByRole("link", {
+    name: new RegExp(`Data transfer runs out ${dataDay}`),
+  });
+  await expect(dataLink).toHaveAttribute("href", /#database$/);
   await expect(
     page.getByText(
       /The paid plan would cost about \$\d+\.\d\d for the rest of [A-Z][a-z]+\./,
@@ -503,7 +547,7 @@ async function expectDangerNote(note: Locator) {
 const dangerLink = (page: Page, name: string | RegExp) =>
   page.getByRole("alert").getByRole("link", { name });
 
-test("Confirm emails at the daily limit show Limit reached, a full red bar, Back at midnight and that HQ is holding emails", async ({
+test("Confirm 2,000 emails by HQ's own count, with Gmail still taking them, read Near the limit, and nothing says HQ holds any", async ({
   page,
   context,
   shared,
@@ -515,21 +559,20 @@ test("Confirm emails at the daily limit show Limit reached, a full red bar, Back
   await page.goto("/system");
 
   const email = box(page, "Email");
-  await expect(email.getByText("Limit reached", { exact: true })).toBeVisible();
+  await expect(
+    email.getByText("Near the limit", { exact: true }),
+  ).toBeVisible();
   await expect(meter(page, /Emails sent today/)).toHaveAttribute(
     "aria-valuetext",
-    "Emails sent today, 2,000 of 2,000 used, limit reached",
+    "Emails sent today, 2,000 of 2,000 used, near the limit",
   );
-  await expectFullRedBar(page, /Emails sent today/);
-  await expectDangerNote(email.getByText("Back at midnight", { exact: true }));
   await expect(
-    email.getByText("HQ is holding emails and sends them then."),
+    email.getByText("Gmail can stop at any time", { exact: true }),
   ).toBeVisible();
-  await expect(email.getByText(/Runs out/)).toHaveCount(0);
-  await expect(dangerLink(page, /^Emails /)).toBeVisible();
-  await expect(dangerLink(page, /run out around/)).toHaveCount(0);
+  await expect(email.getByText(/holding|Back at|Runs out/)).toHaveCount(0);
+  await expect(dangerLink(page, /^Emails /)).toHaveCount(0);
   await checkAccessibility(page);
-  await shot(page, testInfo, "email-limit-reached");
+  await shot(page, testInfo, "email-near-limit");
 });
 
 test("Confirm background jobs at the daily limit show Limit reached with when they're back, and the summary says used up until then", async ({

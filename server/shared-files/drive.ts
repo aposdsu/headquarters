@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { googleUrl } from "../google/urls.ts";
+import { EmailVerified } from "../google/verified.ts";
 
 // HQ's reads and one change in Google Drive for shared files. Each call is
 // one the member's own request waits for, made with the short-lived
@@ -107,7 +108,7 @@ export async function readDriveFile(
   }
 }
 
-/** The address the token signs in, or null when Google doesn't say. */
+/** The address the token signs in, or null when Google doesn't say or vouch for it. */
 export async function readSignedInAddress(
   token: string,
   fetcher: typeof fetch = fetch,
@@ -119,7 +120,7 @@ export async function readSignedInAddress(
     });
     if (!response.ok) return null;
     const parsed = z
-      .object({ email: z.string() })
+      .object({ email: z.string(), email_verified: EmailVerified })
       .safeParse(await response.json());
     return parsed.success ? parsed.data.email.toLowerCase() : null;
   } catch {

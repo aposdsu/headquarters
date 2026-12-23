@@ -36,7 +36,7 @@ import { deliverSoon, queuedWorkIn, type Handler } from "../jobs/outbox.ts";
 import { getQStash } from "../jobs/qstash.ts";
 import { rescheduleJob, scheduleJob } from "../jobs/schedule.ts";
 import { loadMemberNames } from "../members/name.ts";
-import { sendNotification } from "../notifications/send.ts";
+import { sendNotificationToMembers } from "../notifications/send.ts";
 import { loadAccess } from "../permissions/check.ts";
 import {
   removeStoredFileAfterCommit,
@@ -462,48 +462,45 @@ async function publish(tx: Database, id: string): Promise<boolean> {
   const urgent = row.bannerTone === "urgent";
   const firstLine = row.text.split("\n")[0]!.trim();
   const execBoard = row.audience.kind === "executive-board";
-  // ponytail: one insert per member, so a few hundred for Everyone; batch
-  // them if posting to the whole chapter gets slow.
-  for (const memberId of await audienceMembers(tx, row.audience)) {
-    if (memberId === row.postedBy) continue;
-    await sendNotification(tx, {
-      key: `${jobKey(id)}:${memberId}`,
-      memberId,
-      category: "announcements",
-      kind: "announcement",
-      icon: "megaphone",
-      text: [
-        { text: name, bold: true },
-        {
-          text: urgent
-            ? ` posted an urgent announcement: ${firstLine}`
-            : important
-              ? ` posted an important announcement: ${firstLine}`
-              : " posted an announcement.",
-        },
-      ],
-      href: `/announcements#announcement-${id}`,
-      // Placeholder copy, not yet worded by the designer. Sent only to
-      // members who turned announcement emails on.
-      email: {
-        subject: `${execBoard ? "Exec board: " : ""}${
-          urgent
-            ? `Urgent: ${firstLine}`
-            : important
-              ? `Important announcement from ${name}`
-              : `New announcement from ${name}`
-        }`,
+  const told = (await audienceMembers(tx, row.audience)).filter(
+    (memberId) => memberId !== row.postedBy,
+  );
+  await sendNotificationToMembers(tx, told, {
+    key: jobKey(id),
+    category: "announcements",
+    kind: "announcement",
+    icon: "megaphone",
+    text: [
+      { text: name, bold: true },
+      {
+        text: urgent
+          ? ` posted an urgent announcement: ${firstLine}`
+          : important
+            ? ` posted an important announcement: ${firstLine}`
+            : " posted an announcement.",
       },
-      // An Urgent banner is what makes it come as push whatever the member
-      // chose; the notification keeps the tone for that.
-      announcement: {
-        tone: row.bannerTone as BannerTone | null,
-        priority: important ? "important" : "standard",
-        popup: row.popupTitle !== null,
-        execBoard,
-      },
-    });
-  }
+    ],
+    href: `/announcements#announcement-${id}`,
+    // Placeholder copy, not yet worded by the designer. Sent only to
+    // members who turned announcement emails on.
+    email: {
+      subject: `${execBoard ? "Exec board: " : ""}${
+        urgent
+          ? `Urgent: ${firstLine}`
+          : important
+            ? `Important announcement from ${name}`
+            : `New announcement from ${name}`
+      }`,
+    },
+    // An Urgent banner is what makes it come as push whatever the member
+    // chose; the notification keeps the tone for that.
+    announcement: {
+      tone: row.bannerTone as BannerTone | null,
+      priority: important ? "important" : "standard",
+      popup: row.popupTitle !== null,
+      execBoard,
+    },
+  });
   return true;
 }
 

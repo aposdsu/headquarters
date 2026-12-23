@@ -28,21 +28,35 @@ Events go to `https://us.i.posthog.com`, with the project's public token [T1].
 
 **Never sent:** what someone typed, cookies, addresses with their questions, database values, or who was signed in.
 
+## The settings answer
+
+When the browser's package starts, it asks PostHog for the project's settings: `GET https://us-assets.i.posthog.com/array/<token>/config`. **It sends no taps until that answer says whether they're wanted** [T4].
+
+| `autocapture_opt_out` in the answer | Taps |
+|---|---|
+| `false` | Sent |
+| `true` | Not sent: Autocapture is off in the project's settings |
+| Missing, or no answer at all | **Not sent, and nothing says why.** Unless this browser got a `true` or `false` on an earlier visit: it remembers that one |
+
+PostHog's server always puts it in, and `elementsChainAsString: true` for nearly every project [T5]. That second one leaves the list `$elements` out of a tap, so only the line of text in `$elements_chain` says what was tapped.
+
+Page views, errors and recordings don't go by `autocapture_opt_out`.
+
 ## What comes back
 
 | Answer | Meaning | What happens |
 |---|---|---|
 | 200 | Taken | Nothing |
-| 200 with `exceptions_over_quota` beside an error, or `quota_limited` on the older address | Over the plan's amount, so that part wasn't kept [T2, T3] | Lost |
+| 200 with `exceptions_over_quota` beside an error, or `quota_limited` on the older address | Over the plan's amount, so that part wasn't kept [T2, T3] | Lost. **For an error from HQ's server,** the System page says so for a month |
 | 400 | An event is broken. **The whole request is refused,** the good ones too [T1] | Lost |
-| 402 | On the newer address: over the amount, and nothing left to keep [T3] | Lost |
+| 402 | On the newer address: over the amount, and nothing left to keep [T3] | The same |
 | 5xx, or no answer | PostHog's own trouble | **Unknown:** how often the packages try again. *Find out:* read their code, or stop a local server in the middle |
 
-**Which address:** the server's package, `posthog-node` 6.8.4, uses PostHog's newer one, `/i/v1/analytics/events`. That was seen by running it. **Unknown:** which one the browser's package uses. *Find out:* look at one request in the browser on the live site. Recordings have an amount of their own, and only the browser sees that answer.
+**Which address:** the server's package, `posthog-node` 6.8.4, uses PostHog's newer one, `/i/v1/analytics/events`. That was seen by running it. The browser's package, `posthog-js` 1.458.2, starts with the older `/e/`, and then uses the address in PostHog's settings answer (below). In PostHog's published code that's `/i/v0/e/`, older too [T4, T5]. **Unknown:** whether our project gets another one. *Find out:* look at that answer on the live site. Recordings have an amount of their own, and only the browser sees that answer.
 
 A request can be 20 MB at most [T1].
 
-**What a person notices:** nothing, in every case.
+**What a person notices:** members, nothing. The system admin sees on the System page: "PostHog dropped an error report on ...", with the day, and that new ones may not arrive until the month starts again. HQ notes it at most once a day (`server/errors.ts`, `server/error-quota.ts`).
 
 ## When an answer is lost
 
@@ -50,7 +64,7 @@ An error could be counted twice. Harmless.
 
 ## What a mock has to be able to do
 
-Keep what was sent, so a test can prove that no name, address or typed text is in it. Answer 200, 200 with `exceptions_over_quota`, 402, 400, 500 and nothing, and for the older address 200 with `quota_limited`. The page has to work the same in every case.
+Keep what was sent, so a test can prove that no name, address or typed text is in it. Answer the settings request with both `autocapture_opt_out: false` and `elementsChainAsString: true`, or no tap arrives, or it arrives in a shape the real one doesn't have. Answer 200, 200 with `exceptions_over_quota`, 402, 400, 500 and nothing, and for the older address 200 with `quota_limited`. The page has to work the same in every case.
 
 ## Sources
 
@@ -61,3 +75,5 @@ Read on 2026-12-23. These pages don't show when they were updated.
 | T1 | [Sending events](https://posthog.com/docs/api/capture) |
 | T2 | [The API, with its limits](https://posthog.com/docs/api) |
 | T3 | [Capture v1](https://posthog.com/docs/api/capture-v1), the newer address |
+| T4 | The package itself, as installed: `posthog-js` 1.458.2 and `@posthog/browser-common` 0.16.1 (`onRemoteConfig` and `isEnabled` in `autocapture.js`) |
+| T5 | PostHog's server code: [remote_config.py](https://github.com/PostHog/posthog/blob/master/posthog/models/remote_config.py), last changed 2026-12-04, and [ingestion.py](https://github.com/PostHog/posthog/blob/master/posthog/settings/ingestion.py) for the address |

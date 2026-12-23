@@ -48,5 +48,5 @@ erDiagram
 ### Actions
 
 - **events** (`events.ts`, feature `events`): `events.create` (createEvent) · in run (edit access to the calendar it goes on); `events.update` · in run (`canEditEvent`), with a scope for series dates; `events.sign-up`, `events.cancel-sign-up`, `events.save-sign-up-note`, `events.volunteer-to-chair`, `events.submit-attendance` · any-member, checked against `canSeeEvent`/`mayJoinEvent`. Landing (#108): `events.cancel`, `events.delete` · in run, with reads `describeEventCancel`, `describeEventDelete`. [Edit access per calendar](build-plan.md#edit-access-per-calendar-switch-events) has the rules for create, update, cancel and delete.
-- **event files** (`event-files.ts`): `events.add-files`, `events.remove-file` · in run.
+- **event files** (`event-files.ts`): `events.add-files`, `events.remove-file`, `events.discard-upload` (the uploader, for one not on an event) · in run.
 - **check-in** (`check-in.ts`, feature `check-in`): `check-in.open` · in run (organiser, chairs, close-events); `check-in.scan` · any-member; `check-in.by-hand` · in run; `check-in.settings` · change-chapter-settings; read `checkInScreen`.

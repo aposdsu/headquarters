@@ -8,12 +8,14 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
+import { reasonFor } from "@/lib/refusals";
 import { cn, within15s } from "@/lib/utils";
 import {
   cancelSignInEmail,
   changeSignInEmail,
   resendSignInEmail,
 } from "./actions";
+import { useMarkEmailWorking } from "./mark-email-working";
 
 // An officer changing a member's sign-in email, from the "…" menu on their
 // profile and from Edit profile. Nothing switches until the member opens the
@@ -28,12 +30,17 @@ export type SignInEmail = {
   admin: boolean;
   /** Google sign-in is connected; opening the link disconnects it. */
   google: boolean;
+  /**
+   * Their address bounces: which, since when ("Mar 13"), and whether the
+   * viewer can say it works.
+   */
+  bounce: { email: string; on: string; canMarkWorking: boolean } | null;
   /** A change waiting to be confirmed, and the day its link was sent ("Mar 15"). */
   waiting: { email: string; sentOn: string } | null;
 };
 
 /** A link-styled button, with a 44px tap target on touch screens. */
-const LINK =
+export const LINK =
   "relative text-link before:absolute before:inset-x-0 before:top-1/2 before:min-h-11 before:-translate-y-1/2 hover:underline disabled:opacity-50 lg:before:hidden pointer-coarse:before:block";
 
 export function ChangeSignInEmailDialog({
@@ -53,7 +60,9 @@ export function ChangeSignInEmailDialog({
 }) {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [saving, setBusy] = useState(false);
+  const { marking, markEmailWorking } = useMarkEmailWorking();
+  const busy = saving || marking;
   // Saved apart from the form, so a page kept by a refused save shows it too.
   const { showLatest } = useKeptPage();
 
@@ -96,13 +105,21 @@ export function ChangeSignInEmailDialog({
   }
 
   async function act(
-    action: (input: { memberId: string }) => Promise<{ ok: boolean }>,
+    action: (input: {
+      memberId: string;
+    }) => Promise<{ ok: boolean; fieldErrors?: Record<string, string[]> }>,
     done: string,
   ) {
     if (busy) return;
     setBusy(true);
     try {
       const result = await within15s(action({ memberId }));
+      const why = reasonFor(result);
+      if (why) {
+        toast.error(why);
+        setBusy(false);
+        return;
+      }
       if (!result.ok) throw new Error("refused");
       showLatest();
       toast.success(done);
@@ -116,7 +133,7 @@ export function ChangeSignInEmailDialog({
     setBusy(false);
   }
 
-  const { waiting } = signIn;
+  const { waiting, bounce } = signIn;
   // The address they already sign in with needs no link.
   const same =
     signIn.record !== null &&
@@ -135,15 +152,15 @@ export function ChangeSignInEmailDialog({
             </DialogClose>
             <Button
               variant="primary"
-              busy={busy}
+              busy={saving}
               disabled={Boolean(waiting) && !email.trim()}
               onClick={() => void send()}
             >
               {same
-                ? busy
+                ? saving
                   ? "Saving…"
                   : "Save"
-                : busy
+                : saving
                   ? "Sending…"
                   : "Send link"}
             </Button>
@@ -221,6 +238,34 @@ export function ChangeSignInEmailDialog({
                 {firstName} can connect a Google account with the new address
                 afterwards.
               </p>
+            </Flash>
+          )}
+          {bounce && (
+            <Flash variant="attention">
+              <p className="wrap-anywhere">
+                Emails to {bounce.email} have bounced since {bounce.on}.
+              </p>
+              <p className={cn("text-fg-muted", TYPE.small)}>
+                If {firstName} says the address works, there&apos;s no need to
+                change it.
+              </p>
+              {bounce.canMarkWorking && (
+                <Button
+                  type="button"
+                  size="small"
+                  busy={marking}
+                  disabled={busy}
+                  onClick={async () => {
+                    if (!(await markEmailWorking(memberId))) return;
+                    setEmail("");
+                    setError(undefined);
+                    onOpenChange(false);
+                  }}
+                  className="mt-2"
+                >
+                  Mark email as working
+                </Button>
+              )}
             </Flash>
           )}
           <Field

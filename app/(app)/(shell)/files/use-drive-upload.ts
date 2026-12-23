@@ -11,11 +11,15 @@ import {
   MAX_UPLOAD_MB,
   uploadType,
 } from "@/server/shared-files/uploadable";
+import type { UploadProblem } from "@/server/shared-files/uploads";
 import { cancelUpload } from "./actions";
 
 // One file on its way to the chapter's Drive. HQ starts the upload, the
 // browser sends the file to Google, and an upload that isn't kept is given up,
 // so nothing of it stays in Drive.
+
+/** What leaves nothing to do but close the dialog. */
+type Stuck = Exclude<UploadProblem, "google-unavailable" | "too-fast">;
 
 export type UploadState =
   | { state: "empty" }
@@ -26,7 +30,7 @@ export type UploadState =
   /** The connection dropped: it can go on from there. */
   | { state: "stopped"; file: File }
   | { state: "unavailable"; file: File }
-  | { state: "not-set-up"; file: File }
+  | { state: Stuck | "too-fast"; file: File }
   /** The member can't upload anymore, or what it was for is gone. */
   | { state: "cant"; gone: boolean };
 
@@ -36,8 +40,7 @@ type Start = (file: {
   contentType: string;
 }) => Promise<
   ActionResult<
-    | { status: "ready"; sessionUrl: string }
-    | { status: "not-set-up" | "google-unavailable" }
+    { status: "ready"; sessionUrl: string } | { status: UploadProblem }
   >
 >;
 
@@ -49,6 +52,18 @@ type Run = {
   sessionUrl: string | null;
   driveFileId: string | null;
 };
+
+/** Whether an upload has got to where closing the dialog is all that's left. */
+export const isStuck = ({ state }: UploadState): boolean =>
+  ![
+    "empty",
+    "refused",
+    "uploading",
+    "ready",
+    "stopped",
+    "unavailable",
+    "too-fast",
+  ].includes(state);
 
 const giveUp = (sessionUrl: string) =>
   void cancelUpload({ sessionUrl }).catch(() => {});
@@ -159,12 +174,12 @@ export function useDriveUpload(
     await send(run, false, holdLast);
   }
 
-  /** HQ found the chapter's Drive out of reach. */
-  function fail(status: "not-set-up" | "google-unavailable") {
+  /** HQ couldn't use the chapter's Drive. */
+  function fail(status: UploadProblem) {
     const run = current.current;
     if (!run) return;
     setUpload({
-      state: status === "not-set-up" ? status : "unavailable",
+      state: status === "google-unavailable" ? "unavailable" : status,
       file: run.file,
     });
   }
@@ -173,6 +188,8 @@ export function useDriveUpload(
     upload,
     begin,
     fail,
+    /** Whether the whole file is in Drive, so only adding it is left. */
+    arrived: () => Boolean(current.current?.driveFileId),
     /** Goes on from where it stopped, or starts again when Google never had it. */
     async retry() {
       const run = current.current;

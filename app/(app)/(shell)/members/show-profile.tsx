@@ -3,6 +3,7 @@ import { z } from "zod";
 import { blogImpact } from "@/server/blog/read";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
+import { loadBounces } from "@/server/members/email-bounces";
 import { loadProfile } from "@/server/members/roster";
 import { resetBlockedBy } from "@/server/forced-reset";
 import { lostStatuses, mayOpenRemoved } from "@/server/members/removal";
@@ -65,6 +66,9 @@ export async function showProfile(memberId: string | null) {
 
   // The "…" menu's items, each with its permission and switch, and none for
   // a removed member until they're restored.
+  const bounce = viewer.managesRoster
+    ? (await loadBounces(db, profile.id)).get(profile.id)
+    : undefined;
   let forceReset: ForceResetOffer | undefined;
   if (
     access &&
@@ -75,7 +79,7 @@ export async function showProfile(memberId: string | null) {
   ) {
     forceReset = {
       blocked: await resetBlockedBy(db, profile.id),
-      signIn: await signInEmail(profile.id),
+      signIn: await signInEmail(profile.id, viewer.managesRoster),
       twoStep: await twoStepResetOffer(db, profile.id),
     };
   }
@@ -122,6 +126,7 @@ export async function showProfile(memberId: string | null) {
           : undefined
       }
       forceReset={forceReset}
+      bouncedOn={bounce?.on}
       remove={remove}
       deleteAccount={deleteAccount}
       removed={
@@ -159,6 +164,7 @@ export async function showProfile(memberId: string | null) {
 /** A member's sign-in email, for an officer changing it; null without an account. */
 export async function signInEmail(
   memberId: string,
+  managesRoster: boolean,
 ): Promise<SignInEmail | null> {
   const db = getDb();
   const [account] = await db
@@ -171,12 +177,14 @@ export async function signInEmail(
     .innerJoin(accounts, eq(accounts.id, members.accountId))
     .where(eq(members.id, memberId));
   if (!account) return null;
-  const [google, waiting, { timeZone }, admin] = await Promise.all([
+  const [google, waiting, { timeZone }, admin, bounces] = await Promise.all([
     hasGoogleSignIn(db, account.id),
     getPendingEmailChange(db, memberId),
     getChapterSettings(db),
     givesPermissions(db, memberId),
+    loadBounces(db, memberId),
   ]);
+  const bounce = bounces.get(memberId);
   return {
     current: account.email,
     record:
@@ -185,6 +193,7 @@ export async function signInEmail(
         : account.record,
     admin,
     google,
+    bounce: bounce ? { ...bounce, canMarkWorking: managesRoster } : null,
     waiting: waiting && {
       email: waiting.email,
       sentOn: formatChapterTime(waiting.sentAt, timeZone, "MMM d"),

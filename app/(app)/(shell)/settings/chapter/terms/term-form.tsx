@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -67,7 +69,9 @@ function check({ name, startsOn, endsOn }: Fields): Errors {
   return errors;
 }
 
-export function TermForm({
+export const TermForm = startsAfresh(OpenTermForm);
+
+function OpenTermForm({
   term,
   others,
   today,
@@ -102,6 +106,10 @@ export function TermForm({
   const [errors, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: fields,
+    saving,
+  });
   const { keep, showLatest, leave, refused: notSaved } = useKeptPage();
   const [refused, setRefused] = useState<string | null>(null);
   const focusRefused = useRefusedField();
@@ -181,6 +189,7 @@ export function TermForm({
               ? `Saved. ${name} has started.`
               : "Saved.",
         );
+        leaving.saved();
         showLatest();
         router.push(opens ? `${LIST}/${id}/start` : LIST);
       } else if (result.error === "invalid-input") {
@@ -301,6 +310,7 @@ export function TermForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       <KeptNotice thing="term" replaces={false} busy={saving} />
       <RefusalFlash id="refused" className="mb-4">
         {refused}
@@ -551,7 +561,7 @@ export function TermForm({
         <Button
           variant={bar ? "invisible" : "default"}
           size={bar ? "bar" : "control"}
-          onClick={() => router.push(LIST)}
+          onClick={() => leaving.go(LIST)}
           disabled={saving}
         >
           Cancel

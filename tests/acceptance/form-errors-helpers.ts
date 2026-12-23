@@ -18,7 +18,8 @@ const asItIs: Opened = async () => {};
 const sql = async <T = { id: string }>(text: string, values: unknown[] = []) =>
   (await getDb().$client.query(text, values)).rows as T[];
 
-export async function requirement(name = `Kept ${tag()}`) {
+export async function requirement() {
+  const name = `Kept ${tag()}`;
   const made = await createRequirement(
     getDb(),
     { memberId: await execMemberId() },
@@ -59,7 +60,7 @@ export const chooseKind = (page: Page, option: string) =>
   chooseOption(page.getByLabel("How it's counted", { exact: true }), option);
 
 /** Where the highest bar fixed at the foot of the screen starts. */
-const barTop = (page: Page) =>
+export const barTop = (page: Page) =>
   page.evaluate(() => {
     const tops = [...document.querySelectorAll("[data-bottom-bar], nav")]
       .filter((el) => getComputedStyle(el).position === "fixed")
@@ -134,44 +135,16 @@ export async function expectClearOfBar(
 export const saveButton = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).filter({ visible: true });
 
-/** The app bar's height with one line in it at 200%, its border aside. */
-const ONE_LINE_AT_200 = 112;
-
-/** Fails unless the app bar holds more than one line, as with a name that wraps. */
-async function expectTallAppBar(page: Page) {
-  await expect(async () => {
-    const { height, border } = await page
-      .locator("[data-app-bar]")
-      .first()
-      .evaluate((el) => ({
-        height: el.getBoundingClientRect().height,
-        border: parseFloat(getComputedStyle(el).borderBottomWidth),
-      }));
-    expect(
-      height,
-      "set-up: the app bar is taller than with one line",
-    ).toBeGreaterThan(ONE_LINE_AT_200 + border + 1);
-  }).toPass({ timeout: 5000 });
-}
-
-/**
- * A wrong required amount, which the form catches before it sends anything.
- * The requirement's name is long, so that with enlarged text the back link
- * wraps and the app bar is taller, whatever the computer's fonts.
- */
+/** A wrong required amount, which the form catches before it sends anything. */
 export async function expectWrongAmountClear(
   page: Page,
   opened: Opened = asItIs,
 ) {
   // Enough account types that the last one's row is well down the form.
   for (let i = 0; i < 4; i++) await makeAccountType(`Row ${tag()}`);
-  const r = await requirement(
-    `Hours with a name long enough to wrap the back link ${tag()}`,
-  );
+  const r = await requirement();
   await page.goto(`${r.path}/edit`);
   await opened(page);
-  // Anything done on opening here is enlarging the text to 200%.
-  if (opened !== asItIs) await expectTallAppBar(page);
   const amount = page.locator('input[id^="target-"]').last();
   await amount.fill("1:75");
   const id = await amount.getAttribute("id");

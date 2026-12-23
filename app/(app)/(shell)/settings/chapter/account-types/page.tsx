@@ -40,12 +40,7 @@ export default async function AccountTypesPage() {
         order={graduationOn ? order.accountTypeIds : null}
       />
       {graduationOn && types.length > 0 && (
-        <GraduationOrderSection
-          // Starts again from what's saved when the types or the order change.
-          key={version}
-          types={types}
-          saved={order}
-        />
+        <GraduationOrderSection types={types} saved={order} />
       )}
     </KeptPage>
   );

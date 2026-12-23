@@ -10,9 +10,9 @@ import { tick, untick } from "../actions";
 // A task's primary action for the member it's for: green "Mark as done", or
 // once done, "Mark as not done".
 
+const CLOSED = "This task has closed, so it can't be changed.";
 // Placeholder copy, not yet worded by the designer.
 const FAILED = "Couldn't change the task. Try again.";
-const CLOSED = "This task has closed, so it can't be changed.";
 
 export function MarkDone({ id, done }: { id: string; done: boolean }) {
   const [busy, setBusy] = useState(false);

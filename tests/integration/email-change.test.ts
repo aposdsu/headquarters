@@ -493,6 +493,58 @@ it("limits wrong passwords when changing your own email", async () => {
   expect(await ask(right)).toMatchObject({ ok: true });
 });
 
+it("sends five links to a new email in 15 minutes and twenty in a day, however they're asked for", async () => {
+  const pat = await member("pat");
+  const other = await member("other");
+  const password = "a-long-made-up-password";
+  const ask = (who: string, email = "pat.new@example.test") =>
+    requestEmailChange(t.db, { memberId: who }, { email, password });
+  const again = () =>
+    resendEmailChange(t.db, { memberId: pat.id }, { memberId: pat.id });
+  const links = async () =>
+    (await t.db.select().from(outbox)).filter((r) => r.kind === CONFIRM_KIND)
+      .length;
+
+  expect(await ask(pat.id)).toMatchObject({ ok: true });
+  for (let i = 0; i < 3; i++) expect(await again()).toMatchObject({ ok: true });
+  // Asking for another address is one more link, not a new start.
+  expect(await ask(pat.id, "pat.two@example.test")).toMatchObject({ ok: true });
+  const sent = await links();
+  const soon = "Too many tries. Wait 15 minutes and try again.";
+  expect(await again()).toMatchObject({
+    ok: false,
+    fieldErrors: { "": [soon] },
+  });
+  expect(await ask(pat.id)).toMatchObject({
+    ok: false,
+    fieldErrors: { email: [soon] },
+  });
+  expect(await links()).toBe(sent);
+  // The change that's waiting still is, and nobody else is held up.
+  expect((await getPendingEmailChange(t.db, pat.id))?.email).toBe(
+    "pat.two@example.test",
+  );
+  expect(await ask(other.id, "other.new@example.test")).toMatchObject({
+    ok: true,
+  });
+
+  for (let quarter = 1; quarter <= 3; quarter++) {
+    pinClock(new Date(NOW + quarter * 15 * 60_000));
+    for (let i = 0; i < 5; i++) {
+      expect(await again()).toMatchObject({ ok: true });
+    }
+  }
+  pinClock(new Date(NOW + 4 * 15 * 60_000));
+  expect(await again()).toMatchObject({
+    ok: false,
+    fieldErrors: {
+      "": [
+        "Too many tries today. Try again tomorrow, or ask an officer for help.",
+      ],
+    },
+  });
+});
+
 it("tells the old address by whether an invitation reached it, not by when it was made", async () => {
   await t.db
     .insert(featureSwitches)

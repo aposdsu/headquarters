@@ -1,8 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { RefusalFlash, refusalOf, toastRefusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
@@ -13,6 +15,7 @@ import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
 import { PERMISSIONS } from "@/server/permissions/list";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { Affected, plural } from "../groups/parts";
 import { FormButtons } from "../members/form-buttons";
 import { newRole, removeRole, saveRole } from "./actions";
@@ -56,7 +59,12 @@ export type RoleFormRole = {
   covers: number;
 };
 
-export function RoleForm({
+/** What an empty form holds, as the check before leaving compares it. */
+const NOTHING = ["", []];
+
+export const RoleForm = startsAfresh(OpenRoleForm);
+
+function OpenRoleForm({
   role,
   hidden,
 }: {
@@ -70,12 +78,18 @@ export function RoleForm({
   const [errors, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [name.trim(), [...chosen].sort()],
+    saving,
+  });
+  // Saved and gone back to, it's ready to be saved again.
+  useOnLeave(() => setSaving(false));
   const [confirming, setConfirming] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const shown = (permissions: string[]) =>
     permissions.filter((p) => !hidden.includes(p));
   // One id for this form, so a double submit or a retry makes one role.
-  const [id] = useState(() => crypto.randomUUID());
+  const [id, setId] = useState(() => crypto.randomUUID());
 
   const change = (nextName: string, nextChosen: string[]) => {
     setName(nextName);
@@ -120,7 +134,17 @@ export function RoleForm({
         setConfirming(false);
         // Placeholder copy, not yet worded by the designer.
         toast.success(role ? "Saved." : "Role created.");
-        router.push("/permissions");
+        leaving.saved(role ? undefined : NOTHING);
+        // Gone back to after making one, it's empty, with a new id, for the next.
+        startTransition(() => {
+          if (!role) {
+            setName("");
+            setChosen([]);
+            setChecked(false);
+            setId(crypto.randomUUID());
+          }
+          router.push("/permissions");
+        });
         return;
       }
       if (refusalOf(result)) {
@@ -152,6 +176,7 @@ export function RoleForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       {/* Placeholder copy, not yet worded by the designer. */}
       <NeedsJavaScript>
         Saving a role needs JavaScript. Turn it on in your browser to save it.
@@ -237,7 +262,7 @@ export function RoleForm({
         submit={role ? "Save changes" : "Create role"}
         busy={saving && !confirming}
         busyLabel={role ? "Saving…" : "Creating…"}
-        onCancel={() => router.push("/permissions")}
+        onCancel={() => leaving.go("/permissions")}
       />
       {role && (
         <Dialog

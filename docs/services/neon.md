@@ -48,7 +48,9 @@ A failed change is never half saved: each one is a single transaction. When an a
 
 ### Why it matters
 
-The month's compute and the data sent out each have an amount [N2], and this is how HQ sees how much is left.
+The month's compute and the data sent out each have an amount [N2], and this is how HQ sees how much is left. Both are watched the same way:
+- **By email:** the daily check writes to the people the system admin chose, when a level they set is reached and when the month is on pace to run out, once for each. Reasons that come up on the same day share one email. Compute and data each have their own. In the first three days of a month there's no pace yet.
+- **On the System page:** how much is used, and the day it runs out when it's on pace to. After that, the day it's back.
 
 ### The request
 

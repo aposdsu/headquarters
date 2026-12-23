@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useAddressCheck } from "@/components/address-check";
 import { PickOne, type PickableKind } from "@/components/member-picker";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -10,6 +12,7 @@ import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { plural } from "../../../groups/parts";
 import { FormButtons } from "../../../members/form-buttons";
 import { newGrant } from "../../actions";
@@ -40,7 +43,9 @@ const HOLDER_FIELD: Record<Holder, string> = {
 
 type Errors = { roleId?: string; holder?: string; termId?: string };
 
-export function GrantForm({
+export const GrantForm = startsAfresh(OpenGrantForm);
+
+function OpenGrantForm({
   roles,
   terms,
   defaults,
@@ -60,6 +65,12 @@ export function GrantForm({
   const [termId, setTermId] = useState(defaults.termId);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [roleId, holder, termId],
+    saving,
+  });
+  // Saved and gone back to, it's ready to be saved again.
+  useOnLeave(() => setSaving(false));
 
   const counts = reach[termId] ?? {};
   const covers = (c: Choice) =>
@@ -108,6 +119,7 @@ export function GrantForm({
         toast.success(
           `Granted ${role} to ${chosen.called ?? chosen.name} for ${term}.`,
         );
+        leaving.saved();
         router.push(`/permissions?tab=grants&term=${termId}`);
         return;
       }
@@ -135,6 +147,7 @@ export function GrantForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       {question}
       {/* Placeholder copy, not yet worded by the designer. */}
       <NeedsJavaScript>
@@ -222,7 +235,7 @@ export function GrantForm({
         submit="Grant role"
         busy={saving}
         busyLabel="Granting…"
-        onCancel={() => router.push("/permissions?tab=grants")}
+        onCancel={() => leaving.go("/permissions?tab=grants")}
       />
     </form>
   );

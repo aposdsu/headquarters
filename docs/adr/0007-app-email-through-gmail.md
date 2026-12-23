@@ -47,7 +47,7 @@ What HQ sends:
 ### Split by job, not by volume
 
 - One sending account has room for more than twice HQ's busiest expected day.
-- HQ doesn't count email to hold any back (the client's decision, 2026-12-03): its busiest day is about 1,000. Emails sent today show on the System page next to Gmail's 2,000, and the system admin can turn on an alert. If Gmail ever refuses a message for being over its daily limit, the outbox tries it again the next day.
+- HQ doesn't count email to hold any back (the client's decision, 2026-12-03): its busiest day is about 1,000. Emails sent today show on the System page next to Gmail's 2,000, and the system admin can turn on an alert. If Gmail refuses an email for a limit, HQ holds the rest and tries one again when Gmail says to, or after 15 minutes, then 30, then 1 hour, then every 2 hours, the most urgent first. Google says the limit can last several hours, over a rolling day of its own. Once one goes through, they all go. An email someone has just asked for, such as a password reset, always gets a try at once (changed 2026-12-23; it used to wait for the next day). The first refusal of each limit is reported with Google's answer, without addresses, because Google doesn't document its whole shape.
 - Large invitation runs, group emails and the Sunday email go out in batches through the outbox.
 - **At Gmail's pace** (added 2026-12-22). Gmail lets one account send about 60 emails a minute: 6,000 quota units, at 100 an email. HQ sends 45 a minute, so 600 invitations take about 14 minutes. Every delivery takes turns through one row in the database, so several at once stay under the limit together. Other emails wait while invitations go out. Password resets and sign-in codes go ahead of both, up to 10 at once. Gmail says "too fast" with a 429 or a 403, and HQ waits and tries again for either.
 - If HQ ever needs more, a second sending account is added and HQ spreads mail across both. That isn't built now. New kinds of email get a new subject line, not a new account.
@@ -70,9 +70,11 @@ They get only the emails meant for them: the invitation, and a notice when it mo
 
 ### Delivery failures (bounces)
 
-- Gmail puts a delivery failure notice from "Mail Delivery Subsystem" in the sending account's inbox, and sometimes in spam.
-- HQ reads new notices, spam included, 30 to 45 minutes after sending email (as one job for each 15-minute slot) and in the daily sweep. It reads only what arrived since the last check.
-- A failure marks that person's email as bouncing. The roster and the invitation list show it, and HQ stops emailing that address until an officer corrects it.
+- When an email can't be delivered, a notice comes back to the sending account. HQ reads the new ones soon after it sends email, and once a day.
+- When a notice says an address doesn't work, the roster and the invitation list show "Email bounces", and HQ stops emailing that address. An officer corrects it, or marks it as working, and email starts again.
+- A full inbox, a blocked email or a server that's slow to answer doesn't mark anyone, and neither does a notice HQ can't be sure of.
+- Emails someone is waiting for (password resets, sign-in codes, changes to a sign-in email) are always tried, marked or not.
+- What HQ leaves out, and a read that marks many people at once, is reported to error tracking as counts, naming nobody.
 
 ### Every email
 
