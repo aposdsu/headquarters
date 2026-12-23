@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, Plus, Send } from "lucide-react";
+import { Check, CircleAlert, LoaderCircle, Plus, Send } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { closedSays, problemWith } from "./closed";
 import { useMessages, useModel } from "./context";
 import type { SendExtras } from "./model";
-import { inOrder, type Box } from "./part";
+import { inOrder, type Box, type Taken } from "./part";
 import { TextButton } from "./states";
 import { chatName, firstName, people } from "./words";
 
@@ -63,13 +63,20 @@ export function MessageBox({ chat, open }: { chat: ChatView; open: boolean }) {
 function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
   const { model, parts, nav, timeZone } = useMessages();
   const { chatId } = chat;
-  const text = useModel((state) => state.drafts[chatId] ?? "");
-  const refused = useModel((state) => state.refused[chatId]);
+  const draft = useModel((state) => state.drafts[chatId] ?? "");
+  // The parts don't change while the page is up, so the hooks keep their order.
+  const taken = parts
+    .map((part) => part.useTaken?.({ chat, model }))
+    .reduce<Taken | null>((first, one) => first ?? one ?? null, null);
+  const text = taken?.text ?? draft;
+  const whyRefused = useModel((state) => state.refused[chatId]);
+  const refused = taken ? undefined : whyRefused;
   const field = useRef<HTMLTextAreaElement>(null);
   const problemId = useId();
   const problem = problemWith(text, refused, timeZone);
 
-  const setText = (next: string) => model.setDraft(chatId, next);
+  const setText = (next: string) =>
+    taken ? taken.setText(next) : model.setDraft(chatId, next);
   const box: Box = {
     text,
     setText,
@@ -92,16 +99,17 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
   const commands = inOrder(parts.map((part) => part.commands)).filter(
     (command) => may(chat.you, chat, command.needs ?? "write"),
   );
-  const beginning = /^\/(\w*)$/.exec(text);
+  const beginning = taken ? null : /^\/(\w*)$/.exec(text);
   const listed = beginning
     ? commands.filter((command) =>
         command.name.startsWith(beginning[1]!.toLowerCase()),
       )
     : [];
   const picked = Math.min(chosen, listed.length - 1);
-  const plus = may(chat.you, chat, "add")
-    ? inOrder(parts.map((part) => part.plus))
-    : [];
+  const plus =
+    !taken && may(chat.you, chat, "add")
+      ? inOrder(parts.map((part) => part.plus))
+      : [];
 
   // As tall as what's typed, up to five lines.
   useLayoutEffect(() => {
@@ -129,6 +137,10 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
 
   function send() {
     const words = text.trim();
+    if (taken) {
+      if (words && !problem?.stops) taken.save();
+      return;
+    }
     const typed = /^\/(\w+)(?:\s+([\s\S]*))?$/.exec(words);
     const command =
       typed && commands.find((one) => one.name === typed[1]!.toLowerCase());
@@ -163,11 +175,16 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
       e.preventDefault();
       send();
     }
+    if (e.key === "Escape" && taken) taken.cancel();
+    if (e.key === "ArrowUp" && !text && !taken && !touch()) {
+      e.preventDefault();
+      for (const part of parts) part.onUpArrow?.({ chat, model });
+    }
   }
 
   const ready =
     !problem?.stops &&
-    (text.trim() !== "" || Object.keys(sendsWith()).length > 0);
+    (text.trim() !== "" || (!taken && Object.keys(sendsWith()).length > 0));
   const name = chatName(chat);
   return (
     <div
@@ -175,9 +192,24 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
       data-bottom-bar="in-page"
       className="shrink-0 bg-canvas pb-[env(safe-area-inset-bottom)]"
     >
-      {parts.map(
-        ({ AboveBox }, i) =>
-          AboveBox && <AboveBox key={i} chat={chat} box={box} />,
+      {taken ? (
+        <div className={cn("flex items-center gap-2.5 px-4 pt-2", TYPE.body)}>
+          <taken.icon aria-hidden className="size-4.5 shrink-0 text-fg-muted" />
+          <span className="min-w-0 flex-1 font-semibold">{taken.says}</span>
+          <TextButton
+            onClick={() => {
+              taken.cancel();
+              field.current?.focus();
+            }}
+          >
+            Cancel
+          </TextButton>
+        </div>
+      ) : (
+        parts.map(
+          ({ AboveBox }, i) =>
+            AboveBox && <AboveBox key={i} chat={chat} box={box} />,
+        )
       )}
       {problem && (
         <p
@@ -264,7 +296,8 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
         </span>
         <button
           type="submit"
-          aria-label="Send"
+          aria-label={taken?.saves ?? "Send"}
+          aria-busy={taken?.saving || undefined}
           disabled={!ready}
           className={cn(
             "flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-default",
@@ -273,7 +306,16 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
               : "text-fg-muted opacity-60",
           )}
         >
-          <Send aria-hidden className="size-5" />
+          {taken?.saving ? (
+            <LoaderCircle
+              aria-hidden
+              className="size-5 animate-spin motion-reduce:animate-none"
+            />
+          ) : taken ? (
+            <Check aria-hidden className="size-5" />
+          ) : (
+            <Send aria-hidden className="size-5" />
+          )}
         </button>
       </form>
     </div>

@@ -20,6 +20,7 @@ export type Moment =
   | "chat-failed"
   | "cannot-open"
   | "no-answer"
+  | "change-failed"
   | "older-failed"
   | "older-slow";
 
@@ -95,6 +96,10 @@ export function stage(
         return type === "open" ? "not-found" : null;
       case "no-answer":
         return type === "send" ? "hold" : null;
+      case "change-failed":
+        return type === "react" || type === "edit" || type === "delete"
+          ? "refuse"
+          : null;
       case "older-failed":
         return type === "older" ? "refuse" : null;
       case "older-slow":

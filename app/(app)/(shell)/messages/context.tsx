@@ -15,6 +15,13 @@ import type { Nav } from "./use-view";
 // What every piece of the Messages screens reaches: the model, who's who, where
 // the member is, and the parts other features add.
 
+export type PartSheet = {
+  title: string;
+  body: ReactNode;
+  /** Its buttons. */
+  footer?: ReactNode;
+};
+
 export type Messages = {
   model: MessagesModel;
   service: MessagesService | null;
@@ -28,7 +35,7 @@ export type Messages = {
   loadPeople: () => void;
   nav: Nav;
   /** Opens a sheet with a part's own content, which Back closes. */
-  showSheet: (sheet: { title: string; body: ReactNode }) => void;
+  showSheet: (sheet: PartSheet) => void;
   /** Someone's name wherever they're met, "Former member" when nobody knows it. */
   nameOf: (memberId: string, chatId?: string) => string;
   /** What a message without words says on one line. */

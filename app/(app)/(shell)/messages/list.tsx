@@ -284,11 +284,15 @@ function useOwnWords(chat: ChatView): RowSays | null {
         unsent ? { words: `Waiting to send: ${unsent.text}` } : null,
     },
   ];
-  const all = [...own, ...parts.flatMap(({ rowSays }) => rowSays ?? [])].sort(
-    (a, b) => a.order - b.order,
-  );
-  for (const { says } of all) {
-    const words = says({ chat, model });
+  // The parts don't change while the page is up, so the hooks keep their order.
+  const theirs = parts
+    .flatMap(({ rowSays }) => rowSays ?? [])
+    .map(({ order, useSays }) => {
+      const words = useSays({ chat, model });
+      return { order, says: () => words };
+    });
+  for (const { says } of inOrder([own, theirs])) {
+    const words = says();
     if (words) return words;
   }
   return null;

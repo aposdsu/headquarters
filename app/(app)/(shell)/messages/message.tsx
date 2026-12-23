@@ -1,21 +1,22 @@
 "use client";
 
 import { CircleAlert, Ellipsis } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
-import { toast } from "sonner";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Fragment,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
+import { toast } from "sonner";
 import { TYPE } from "@/components/ui/type";
 import { withUndo } from "@/components/ui/undo";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { PersonPhoto } from "./chat-photo";
 import { useMessages } from "./context";
-import { inOrder, type Choice } from "./part";
+import { MessageOptions, useHasOptions } from "./message-options";
+import { inOrder } from "./part";
 import type { Row, Said } from "./rows";
 import { TextButton } from "./states";
 import {
@@ -28,6 +29,17 @@ import {
 } from "./words";
 
 // One message: its bubble, what it holds, and what's under it.
+
+/** A finger held this long opens a message's options, unless it moves this far. */
+const HOLD_MS = 450;
+const STILL_PX = 10;
+/** Two taps this close together are one double tap. */
+const DOUBLE_MS = 300;
+
+const coarse = () => window.matchMedia("(pointer: coarse)").matches;
+/** Links and buttons in a message do their own thing. */
+const isControl = (target: EventTarget) =>
+  (target as Element).closest("a, button") !== null;
 
 export function Message({
   chat,
@@ -57,20 +69,71 @@ export function Message({
   const time = clockTime(said.at, timeZone);
   const shown = message && !message.gone && !message.hidden ? message : null;
   const at = shown && { chat, message: shown, mine };
-  const options = at
-    ? inOrder(parts.map((part) => part.options?.({ ...at, model })))
-    : [];
+  const hasOptions = useHasOptions(at);
+  const [open, setOpen] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
+  /** What opened the options, or could have. */
+  const opener = useRef<HTMLButtonElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const held = useRef<{ x: number; y: number; timer: number } | null>(null);
+  const tappedAt = useRef(0);
+
+  function openOptions(from: HTMLButtonElement | null) {
+    if (!hasOptions) return;
+    opener.current = from;
+    setOpen(true);
+  }
+  function letGo() {
+    if (held.current) clearTimeout(held.current.timer);
+    held.current = null;
+  }
+  function press(e: PointerEvent) {
+    letGo();
+    if (e.pointerType === "mouse" || !hasOptions || isControl(e.target)) return;
+    const timer = window.setTimeout(() => {
+      held.current = null;
+      openOptions(null);
+    }, HOLD_MS);
+    held.current = { x: e.clientX, y: e.clientY, timer };
+  }
+  function moved(e: PointerEvent) {
+    const from = held.current;
+    if (!from) return;
+    if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > STILL_PX) letGo();
+  }
+  function tap() {
+    const twice = Date.now() - tappedAt.current < DOUBLE_MS;
+    tappedAt.current = twice ? 0 : Date.now();
+    if (twice && at)
+      for (const part of parts) part.onDoubleTap?.({ ...at, model });
+    onTap(said.id);
+  }
 
   return (
     <div
       data-row={said.id}
       data-at={said.at}
       onClick={(e) => {
-        // Links and buttons in a message do their own thing.
-        if ((e.target as Element).closest("a, button")) return;
-        if (window.matchMedia("(pointer: coarse)").matches) onTap(said.id);
+        if (!isControl(e.target) && coarse()) tap();
       }}
-      className={cn("group/message relative px-3", first ? "mt-3" : "mt-0.5")}
+      onPointerDown={press}
+      onPointerMove={moved}
+      onPointerUp={letGo}
+      onPointerCancel={letGo}
+      onContextMenu={(e) => {
+        // A link's own menu opens it in a new tab.
+        if (!hasOptions || isControl(e.target)) return;
+        e.preventDefault();
+        letGo();
+        openOptions(more.current);
+      }}
+      className={cn(
+        "group/message relative px-3",
+        first ? "mt-3" : "mt-0.5",
+        // Holding a message is for its options, not for choosing its words.
+        hasOptions &&
+          "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
+      )}
     >
       <div
         className={cn("flex items-end gap-2", mine && "flex-row-reverse")}
@@ -82,6 +145,7 @@ export function Message({
           </span>
         )}
         <div
+          ref={body}
           className={cn(
             "flex max-w-[min(78%,27.5rem)] min-w-0 flex-col",
             mine ? "items-end" : "items-start",
@@ -110,14 +174,18 @@ export function Message({
                 UnderMessage && <UnderMessage key={i} {...at} />,
             )}
         </div>
-        {options.length > 0 && (
-          <Options
-            label={`Options for ${mine ? "your" : `${name}'s`} message, ${time}`}
-            options={options}
-            className="size-7 self-center rounded-full opacity-0 group-hover/message:opacity-100 hover:bg-control-hover focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:hidden"
+        {hasOptions && (
+          <button
+            ref={more}
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            aria-label={`Options for ${mine ? "your" : `${name}'s`} message, ${time}`}
+            onClick={(e) => openOptions(e.currentTarget)}
+            className="flex size-7 shrink-0 items-center justify-center self-center rounded-full opacity-0 group-hover/message:opacity-100 hover:bg-control-hover focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:hidden"
           >
             <Ellipsis aria-hidden className="size-4" />
-          </Options>
+          </button>
         )}
         <span
           aria-hidden
@@ -144,18 +212,28 @@ export function Message({
       {tapped && !unsent && (
         <Under mine={mine} group={group}>
           <span className="tabular-nums">{time}</span>
-          {options.length > 0 && (
-            <Options
-              label="Options"
-              options={options}
-              className="relative min-h-6 px-2 font-semibold text-link before:absolute before:inset-x-0 before:-inset-y-2.5"
+          {hasOptions && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={open}
+              onClick={(e) => openOptions(e.currentTarget)}
+              className="relative min-h-6 shrink-0 px-2 font-semibold text-link before:absolute before:inset-x-0 before:-inset-y-2.5"
             >
               Options
-            </Options>
+            </button>
           )}
         </Under>
       )}
       {unsent && <UnsentLine id={unsent.id} state={unsent.state} />}
+      {open && at && (
+        <MessageOptions
+          at={at}
+          body={body}
+          back={opener}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -216,41 +294,6 @@ function UnsentLine({
         Delete
       </TextButton>
     </Under>
-  );
-}
-
-function Options({
-  label,
-  options,
-  className,
-  children,
-}: {
-  label: string;
-  options: readonly Choice[];
-  className: string;
-  children: ReactNode;
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={label}
-        className={cn("flex shrink-0 items-center justify-center", className)}
-      >
-        {children}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent>
-        {options.map(({ label: words, icon: Icon, danger, choose }) => (
-          <DropdownMenuItem
-            key={words}
-            onSelect={choose}
-            className={cn(danger && "text-danger-fg [&_svg]:text-current")}
-          >
-            <Icon aria-hidden />
-            {words}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
 

@@ -142,6 +142,8 @@ export type StandIn = {
   /** What HQ's calls have left it holding, for tests. */
   readonly held: {
     chat(id: string): ChatState | null;
+    /** The id of the newest message in a chat that says exactly this now. */
+    messageSaying(chatId: string, text: string): string | null;
     /** The lines saved for a chat, in the order they came. */
     lines(id: string): Line[];
     member(id: string): MemberState | null;
@@ -982,6 +984,15 @@ export function createStandIn({
     },
     held: {
       chat: (id) => chats.get(id)?.state ?? null,
+      messageSaying: (chatId, text) =>
+        chats
+          .get(chatId)
+          ?.items.findLast(
+            (item) =>
+              item.kind === "message" &&
+              !item.deleted &&
+              item.sent.text === text,
+          )?.id ?? null,
       lines: (id) =>
         (chats.get(id)?.items ?? []).flatMap((item) =>
           item.kind === "line" ? [item.line] : [],

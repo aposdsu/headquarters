@@ -9,7 +9,9 @@ import type { ScreenPart } from "@/app/(app)/(shell)/messages/part";
 import type { MessagesService } from "@/app/(app)/(shell)/messages/service";
 import { standInService } from "@/app/(app)/(shell)/messages/stand-in-service";
 import type { Addresses } from "@/app/(app)/(shell)/messages/use-view";
+import { callPath } from "@/lib/messages/contract";
 import { loadStandIn } from "@/lib/messages/load-stand-in";
+import { signCall } from "@/lib/messages/sign";
 import type { StandIn } from "@/lib/messages/stand-in";
 import { CHAT_IDS, EVERYONE, madeUpChats, PEOPLE, type ChatKey } from "./chats";
 import { stage, type Moment, type Staged } from "./moments";
@@ -17,7 +19,14 @@ import { stage, type Moment, type Staged } from "./moments";
 /** What a test can make happen, sent as a "messages-test" event on the window. */
 type Happening =
   | { kind: "receive"; chat: ChatKey; from: keyof typeof PEOPLE; text: string }
-  | { kind: "offline" | "online" | "reconnecting" | "answer" };
+  | { kind: "offline" | "online" | "reconnecting" | "answer" }
+  /** Someone changes a message, named by its words now. */
+  | (Change & { kind: "react"; emoji: string })
+  | (Change & { kind: "edit"; text: string })
+  | (Change & { kind: "delete" })
+  /** An officer turns this member's sending off. */
+  | { kind: "sending-off" };
+type Change = { chat: ChatKey; from: keyof typeof PEOPLE; message: string };
 
 const nameOf = (chatId: string) =>
   Object.entries(CHAT_IDS).find(([, id]) => id === chatId)?.[0] ?? chatId;
@@ -118,6 +127,46 @@ async function readAll(standIn: StandIn, chatIds: readonly string[]) {
   connection.close();
 }
 
+function change(
+  standIn: StandIn,
+  it: Extract<Happening, { kind: "react" | "edit" | "delete" }>,
+) {
+  const chatId = CHAT_IDS[it.chat];
+  const messageId = standIn.held.messageSaying(chatId, it.message);
+  if (!messageId) throw new Error(`Nothing in ${it.chat} says that.`);
+  const at = { chatId, messageId };
+  const why = standIn.change(
+    PEOPLE[it.from].id,
+    it.kind === "react"
+      ? { type: "react", ...at, emoji: it.emoji }
+      : it.kind === "edit"
+        ? { type: "edit", ...at, text: it.text }
+        : { type: "delete", ...at },
+  );
+  if (why) throw new Error(`The stand-in refused it: ${why}.`);
+}
+
+/** As HQ says it, in a signed call. */
+async function turnSendingOff(standIn: StandIn) {
+  const module = await loadStandIn();
+  const state = standIn.held.member(PEOPLE.ak.id);
+  if (!module || !state) return;
+  const call = {
+    method: "PUT",
+    path: callPath("member", PEOPLE.ak.id),
+    body: JSON.stringify({
+      ...state,
+      version: state.version + 1,
+      maySend: false,
+    }),
+  };
+  await standIn.fetch(`https://messages.invalid${call.path}`, {
+    method: call.method,
+    body: call.body,
+    headers: await signCall(module.STAND_IN_SECRETS, call, Date.now()),
+  });
+}
+
 function listen(standIn: StandIn, staged: Staged) {
   const happen = (e: Event) => {
     const it = (e as CustomEvent<Happening>).detail;
@@ -128,6 +177,14 @@ function listen(standIn: StandIn, staged: Staged) {
           from: PEOPLE[it.from].id,
           text: it.text,
         });
+        break;
+      case "react":
+      case "edit":
+      case "delete":
+        change(standIn, it);
+        break;
+      case "sending-off":
+        void turnSendingOff(standIn);
         break;
       case "offline":
         standIn.behave({ offline: true });

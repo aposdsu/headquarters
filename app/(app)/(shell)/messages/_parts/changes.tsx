@@ -1,0 +1,170 @@
+"use client";
+
+import { Copy, Pencil, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { TYPE } from "@/components/ui/type";
+import type { ChatView, MessageView } from "@/lib/messages/shapes";
+import { cn } from "@/lib/utils";
+import { canEdit, changingOf } from "../changing/model";
+import { useChanging } from "../changing/use-changing";
+import { useMessages, useModel } from "../context";
+import type { MessagesModel } from "../model";
+import type { Choice, ScreenPart } from "../part";
+
+// Copying a message's words, and editing or deleting your own.
+
+type At = { chat: ChatView; message: MessageView };
+
+const paused = (model: MessagesModel) => model.state.connection.is === "paused";
+
+function copy(text: string) {
+  // An insecure page has no clipboard.
+  const copied = navigator.clipboard?.writeText(text) ?? Promise.reject();
+  copied.then(
+    () => toast.success("Copied."),
+    () => toast.error("Couldn't copy. Try again."),
+  );
+}
+
+function Edited({ message, mine }: At & { mine: boolean }) {
+  if (message.editedAt === null) return null;
+  return (
+    <span
+      className={cn(
+        "px-3 pt-0.5 text-fg-muted",
+        TYPE.small,
+        mine && "self-end",
+      )}
+    >
+      Edited
+    </span>
+  );
+}
+
+/** The words whose 5 minutes ran out, now in the box to send as a new message. */
+function TooLate({ chat }: { chat: ChatView }) {
+  const { chatId } = chat;
+  const late = useChanging((state) => state.tooLate[chatId]);
+  const draft = useModel((state) => state.drafts[chatId]);
+  if (!late || late !== draft) return null;
+  return (
+    <p role="alert" className={cn("px-4 pt-2 text-attention-fg", TYPE.body)}>
+      It’s been more than 5 minutes, so that message can’t be changed. You can
+      send this as a new one.
+    </p>
+  );
+}
+
+function DeleteQuestion() {
+  return (
+    <div className={cn("grid gap-2 pb-1", TYPE.body)}>
+      <p>
+        It’s deleted for everyone in the chat, and they see “Message deleted” in
+        its place. Someone may already have read it.
+      </p>
+      <p>
+        HQ keeps it out of sight for 14 days in case someone reports it, then
+        erases it.
+      </p>
+    </div>
+  );
+}
+
+function DeleteButtons({ message }: { message: MessageView }) {
+  const { model, nav } = useMessages();
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <Button onClick={nav.closeSheet}>Cancel</Button>
+      <Button
+        variant="danger"
+        busy={busy}
+        onClick={async () => {
+          if (busy) return;
+          setBusy(true);
+          await changingOf(model).remove(message);
+          nav.closeSheet();
+        }}
+      >
+        {busy ? "Deleting…" : "Delete message"}
+      </Button>
+    </>
+  );
+}
+
+/** The newest message of theirs in this chat that can still be edited. */
+function lastToEdit(chat: ChatView, model: MessagesModel) {
+  const me = model.state.you?.memberId;
+  const items = model.state.rooms[chat.chatId]?.items ?? [];
+  const last = items.findLast(
+    (item) => item.kind === "message" && item.from === me && !item.gone,
+  );
+  return me && last?.kind === "message" && canEdit(chat, last, true, Date.now())
+    ? last
+    : null;
+}
+
+export default {
+  UnderMessage: Edited,
+  AboveBox: TooLate,
+  options({ chat, message, mine, model, showSheet }) {
+    const all: ({ order: number } & Choice)[] = [];
+    if (canEdit(chat, message, mine, Date.now()) && !paused(model))
+      all.push({
+        order: 20,
+        label: "Edit",
+        icon: Pencil,
+        choose: () => changingOf(model).startEditing(message),
+      });
+    if (message.text.trim())
+      all.push({
+        order: 30,
+        label: "Copy",
+        icon: Copy,
+        choose: () => copy(message.text),
+      });
+    if (mine && !paused(model))
+      all.push({
+        order: 90,
+        label: "Delete",
+        icon: Trash2,
+        danger: true,
+        choose: () =>
+          showSheet({
+            title: "Delete this message?",
+            body: <DeleteQuestion />,
+            footer: <DeleteButtons message={message} />,
+          }),
+      });
+    return all;
+  },
+  useTaken({ chat, model }) {
+    const { chatId } = chat;
+    const editing = useChanging((state) => state.editing[chatId]);
+    if (!editing) return null;
+    const changing = changingOf(model);
+    return {
+      says: "Editing your message",
+      icon: Pencil,
+      text: editing.text,
+      setText: (text) => changing.setEdited(chatId, text),
+      saves: "Save",
+      save: () => void changing.saveEdited(chatId),
+      saving: editing.saving,
+      cancel: () => changing.stopEditing(chatId),
+    };
+  },
+  onUpArrow({ chat, model }) {
+    const last = lastToEdit(chat, model);
+    if (last && !paused(model)) changingOf(model).startEditing(last);
+  },
+  rowSays: {
+    order: 20,
+    useSays({ chat }) {
+      const editing = useChanging((state) => state.editing[chat.chatId]);
+      return editing ? { lead: "Editing:", words: editing.text } : null;
+    },
+  },
+} satisfies ScreenPart;

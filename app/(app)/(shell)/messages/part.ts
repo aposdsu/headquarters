@@ -9,6 +9,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import type { ChatView, MessageView, Thing } from "@/lib/messages/shapes";
+import type { Messages } from "./context";
 import type { MessagesModel, SendExtras } from "./model";
 
 type Ordered = { order: number };
@@ -41,6 +42,21 @@ type InList = InChat & { model: MessagesModel };
 type InMessage = InChat & { message: MessageView; mine: boolean };
 type InBox = InChat & { box: Box };
 
+/** Something else being written in the box for now, such as a change to a message. */
+export type Taken = {
+  /** Said above the box: "Editing your message". */
+  says: string;
+  icon: LucideIcon;
+  text: string;
+  setText: (text: string) => void;
+  /** Its button's name, in Send's place. */
+  saves: string;
+  save: () => void;
+  saving: boolean;
+  /** Puts back what was in the box before. */
+  cancel: () => void;
+};
+
 /** "**Draft:** Do you want them", or words alone. */
 export type RowSays = {
   lead?: string;
@@ -68,11 +84,24 @@ export type ScreenPart = {
   UnderMessage?: ComponentType<InMessage>;
   /** What can be done with a message; none when it can't be. */
   options?: (
-    at: InMessage & { model: MessagesModel },
+    at: InMessage & Pick<Messages, "model" | "showSheet">,
   ) => readonly (Ordered & Choice)[];
+
+  /** Over a message's options: the reactions to choose from. */
+  AboveOptions?: ComponentType<InMessage & { close: () => void }>;
+  /** Two quick taps on a message, on a phone or tablet. */
+  onDoubleTap?: (at: InMessage & { model: MessagesModel }) => void;
 
   // ---- The box ----
 
+  /**
+   * Takes the box over while it answers something: its text shows and what was
+   * typed waits, with nothing else above the box. It's a hook, called each time
+   * the box is drawn.
+   */
+  useTaken?: (at: InChat & { model: MessagesModel }) => Taken | null;
+  /** The up arrow in an empty box on a computer. */
+  onUpArrow?: (at: InChat & { model: MessagesModel }) => void;
   /** What `plus` offers. */
   plus?: readonly (Ordered & {
     label: string;
@@ -125,8 +154,11 @@ export type ScreenPart = {
 
   // ---- The list ----
 
-  /** In place of a chat's last message; the lowest order that isn't null shows. */
-  rowSays?: Ordered & { says: (at: InList) => RowSays | null };
+  /**
+   * In place of a chat's last message; the lowest order that isn't null shows.
+   * It's a hook, called each time a row is drawn.
+   */
+  rowSays?: Ordered & { useSays: (at: InList) => RowSays | null };
   /** What a row's "…", a long press and its swipes offer. */
   rowActions?: (at: InList) => readonly (Ordered & Choice)[];
   /** On a person's photo: the green dot. */
