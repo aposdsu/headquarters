@@ -45,15 +45,16 @@ import {
   signInAvailable,
 } from "./google/sign-in.ts";
 import { googleConsentOrigin, googleUrl } from "./google/urls.ts";
-import { deliverSoon, queueSideEffect } from "./jobs/outbox.ts";
-import { loadAccess } from "./permissions/check.ts";
 import {
-  forgetAfterPasswordChange,
-  forgetDevices,
-  forgetSignedOutDevice,
-} from "./notifications/devices.ts";
+  deliverSoon,
+  queueSideEffect,
+  transactionThenDeliver,
+} from "./jobs/outbox.ts";
+import { loadAccess } from "./permissions/check.ts";
+import { forgetSignedOutDevice } from "./notifications/devices.ts";
 import { refuseForcedReset } from "./forced-reset.ts";
 import { refuseRemovedMember } from "./members/removal.ts";
+import { endSessions, endSessionsAfterPasswordChange } from "./sessions.ts";
 import { endPasswordOnlySessions, systemAdminRules } from "./system-admin.ts";
 import {
   hqTwoStep,
@@ -112,17 +113,28 @@ export function authOptions(db: Database) {
       // A new password ends a reset an officer forced, and push on the
       // devices it signed out.
       onPasswordReset: async ({ user }) => {
-        await forgetDevices(db, user.id);
-        await db
-          .update(accounts)
-          .set({ passwordResetForcedAt: null })
-          .where(eq(accounts.id, user.id));
+        await transactionThenDeliver(db, async (tx) => {
+          await tx
+            .update(accounts)
+            .set({ passwordResetForcedAt: null })
+            .where(eq(accounts.id, user.id));
+          await endSessions(tx, user.id);
+        });
       },
     },
     // Names live on the member record and email changes need a confirmation
     // link, which HQ's own code sends, so Better Auth's own edit endpoints are off.
     // Disconnecting Google sign-in is HQ's own action, which keeps a way in.
-    disabledPaths: ["/update-user", "/change-email", "/unlink-account"],
+    // Its ways of ending sessions are off too: they would leave push and
+    // messages reaching a browser that was signed out.
+    disabledPaths: [
+      "/update-user",
+      "/change-email",
+      "/unlink-account",
+      "/revoke-session",
+      "/revoke-sessions",
+      "/revoke-other-sessions",
+    ],
     session: {
       // The session is read from the signed cookie for 5 minutes, so reading
       // it needs no query. Finding the member also looks the session's row up,
@@ -193,7 +205,7 @@ export function authOptions(db: Database) {
       }),
       after: createAuthMiddleware(async (ctx) => {
         await endPasswordOnlySessions(db, ctx);
-        await forgetAfterPasswordChange(db, ctx);
+        await endSessionsAfterPasswordChange(db, ctx);
         return twoStepAfterPassword(db, ctx);
       }),
     },

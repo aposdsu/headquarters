@@ -6,13 +6,7 @@ import {
   twoStepSummary,
 } from "../../lib/two-step.ts";
 import type { Database } from "../db/index.ts";
-import {
-  accounts,
-  members,
-  sessions,
-  twoFactors,
-  verifications,
-} from "../db/schema.ts";
+import { accounts, members, twoFactors, verifications } from "../db/schema.ts";
 import { now } from "../clock.ts";
 import { cancelEmailChange } from "../email-change.ts";
 import { queueTwoStepResetEmail } from "../email/two-step-reset.ts";
@@ -25,7 +19,8 @@ import {
   givesPermissions,
   twoStepResetHeld,
 } from "../members/sign-in-guard.ts";
-import { forgetDevices } from "../notifications/devices.ts";
+import { keepingAccessInStep } from "../messages/access.ts";
+import { endSessions } from "../sessions.ts";
 import { changeKey } from "../two-step-auth.ts";
 import { saveTwoStepSettings } from "../two-step.ts";
 import {
@@ -63,7 +58,9 @@ const input = z
 export const saveTwoStepSettingsAsSystemAdmin = defineSystemAction({
   name: "accounts.two-step-settings",
   input,
-  run: ({ tx, input }) => saveTwoStepSettings(tx, input),
+  // Someone it's now required of can't open anything until they set it up.
+  run: ({ tx, input }) =>
+    keepingAccessInStep(tx, () => saveTwoStepSettings(tx, input)),
   audit: (input) => ({
     summary: `Set two-step sign-in to ${twoStepSummary(input).toLowerCase()}`,
     recordType: "two-step-settings",
@@ -139,8 +136,7 @@ async function clearTwoStep(
         ),
       ),
     );
-  await tx.delete(sessions).where(eq(sessions.userId, accountId));
-  await forgetDevices(tx, accountId);
+  await endSessions(tx, accountId);
   await queueTwoStepResetEmail(tx, {
     memberId,
     byMemberId,

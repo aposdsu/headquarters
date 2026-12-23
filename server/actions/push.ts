@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { pushSubscriptions } from "../db/schema.ts";
+import { membersChanged } from "../messages/access.ts";
 import { defineAction } from "./define.ts";
 
 // Turning push on and off for the phone or computer a member is using. Its
@@ -48,11 +49,21 @@ export const subscribePush = defineAction({
       p256dh: input.keys.p256dh,
       auth: input.keys.auth,
     };
+    const [before] = await tx
+      .select({ memberId: pushSubscriptions.memberId })
+      .from(pushSubscriptions)
+      .where(eq(pushSubscriptions.endpoint, input.endpoint));
     await tx
       .insert(pushSubscriptions)
       .values({ endpoint: input.endpoint, ...owner })
       // On a shared device, push goes to whoever turned it on last.
       .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: owner });
+    await membersChanged(tx, [
+      actor.memberId,
+      ...(before && before.memberId !== actor.memberId
+        ? [before.memberId]
+        : []),
+    ]);
     return { memberId: actor.memberId };
   },
   audit: (_input, { memberId }) =>
@@ -74,6 +85,7 @@ export const unsubscribePush = defineAction({
         ),
       )
       .returning({ id: pushSubscriptions.id });
+    if (gone.length > 0) await membersChanged(tx, [actor.memberId]);
     return { memberId: actor.memberId, changed: gone.length > 0 };
   },
   audit: (_input, { memberId, changed }) =>
