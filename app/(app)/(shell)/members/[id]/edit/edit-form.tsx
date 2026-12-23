@@ -132,7 +132,14 @@ export function EditProfileForm({
   const focusWrong = useRefusedField();
   const [saving, setSaving] = useState(false);
   const leaving = useAskBeforeLeaving({
-    typed: [preferred.trim(), values, choices, pronounChoice, month, day],
+    typed: [
+      NAMES.map((n) => names[n].trim()),
+      values,
+      choices,
+      pronounChoice,
+      month,
+      day,
+    ],
     saving,
   });
   const { keep, showLatest } = useKeptPage();
@@ -602,7 +609,7 @@ export function EditProfileForm({
         submit="Save changes"
         busy={saving}
         busyLabel="Saving…"
-        onCancel={() => router.push(`/members/${memberId}`)}
+        onCancel={() => leaving.go(`/members/${memberId}`)}
       />
     </form>
   );

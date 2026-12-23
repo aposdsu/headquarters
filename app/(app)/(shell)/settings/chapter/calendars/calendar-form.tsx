@@ -164,10 +164,6 @@ export function CalendarForm({
   const [errors, setErrors] = useState<Errors>({});
   const focusRefused = useRefusedField();
   const [saving, setSaving] = useState(false);
-  const leaving = useAskBeforeLeaving({
-    typed: [name.trim(), color, kind, [...typeIds].sort(), [...chosen].sort()],
-    saving,
-  });
   const [change, setChange] = useState<Change | null>(null);
   const [allLosing, setAllLosing] = useState(false);
   /** What the confirmation said wasn't true anymore, so it says it again. */
@@ -236,6 +232,18 @@ export function CalendarForm({
   const tickedWithBuilders = typeIds.some((t) =>
     types.some((o) => o.chain.includes(t)),
   );
+
+  const leaving = useAskBeforeLeaving({
+    typed: [name.trim(), color, kind, [...typeIds].sort(), [...chosen].sort()],
+    // Against what was last saved, so someone else's change isn't one of ours.
+    ...(base && {
+      changed:
+        name.trim() !== base.name ||
+        color !== base.color ||
+        !sameAudience(audience(), base.audience),
+    }),
+    saving,
+  });
 
   function check(): Errors {
     const found: Errors = {};

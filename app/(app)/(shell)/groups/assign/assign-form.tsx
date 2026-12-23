@@ -1,6 +1,7 @@
 "use client";
 
 import { CircleAlert } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
@@ -65,6 +66,7 @@ export function AssignForm({
   const [saved, setSaved] = useState<Record<string, string[]>>(initial);
   const [holders, setHolders] = useState<Record<string, string[]>>(initial);
   const [saving, setSaving] = useState(false);
+  const router = useRouter();
   const { withCheck, question } = useAddressCheck();
   const [confirming, setConfirming] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);

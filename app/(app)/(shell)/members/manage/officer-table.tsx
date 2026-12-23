@@ -20,6 +20,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
+import { openPage } from "@/lib/leaving-page";
 import { useAddressCheck } from "@/components/address-check";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
@@ -374,13 +375,17 @@ export function OfficerTableView({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-48">
-        <DropdownMenuItem onSelect={() => router.push(`/members/${m.id}`)}>
+        <DropdownMenuItem
+          onSelect={() => openPage(() => router.push(`/members/${m.id}`))}
+        >
           <User aria-hidden />
           View profile
         </DropdownMenuItem>
         {!tablet && canEdit && m.id !== self && (
           <DropdownMenuItem
-            onSelect={() => router.push(`/members/manage/${m.id}`)}
+            onSelect={() =>
+              openPage(() => router.push(`/members/manage/${m.id}`))
+            }
           >
             <Pencil aria-hidden />
             Edit details
@@ -957,8 +962,8 @@ export function OfficerTableView({
           term={table.termName}
           profilesOn
           onClose={() => setInviting(false)}
-          onInvited={() => router.push("/members/invitations")}
-          onShowInvitation={() => router.push("/members/invitations")}
+          onInvited={() => go("/members/invitations")}
+          onShowInvitation={() => go("/members/invitations")}
         />
       )}
     </Page>

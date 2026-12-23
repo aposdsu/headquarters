@@ -179,16 +179,6 @@ function Form({
   const focusRefused = useRefusedField();
   const partToFocus = useRef<string | null>(null);
 
-  const changed =
-    name !== (saved?.name ?? "") ||
-    color !== (saved?.color ?? newColor) ||
-    kind !== (saved?.kind ?? "hours") ||
-    blocked !== (saved?.blockHandCredit ?? false) ||
-    cap !== (saved?.cap ?? "") ||
-    targetsChanged(targets, saved?.targets ?? {}) ||
-    JSON.stringify(parts.map((p) => p.name)) !==
-      JSON.stringify(saved?.parts.map((p) => p.name) ?? []);
-
   // Checked on save, then on each change once shown.
   const errors: Errors = checked
     ? {
@@ -199,7 +189,26 @@ function Form({
       }
     : refused;
 
-  const { go, question } = useAskBeforeLeaving({ changed, saving });
+  const {
+    go,
+    question,
+    saved: nowSaved,
+  } = useAskBeforeLeaving({
+    typed: [
+      name,
+      color,
+      kind,
+      blocked,
+      cap,
+      // One left empty is the same as one never typed in.
+      Object.entries(targets)
+        .map(([id, amount]) => [id, amount.trim()] as const)
+        .filter(([, amount]) => amount)
+        .sort(([a], [b]) => a.localeCompare(b)),
+      parts.map((p) => p.name),
+    ],
+    saving,
+  });
 
   useEffect(() => {
     if (!partToFocus.current) return;
@@ -309,6 +318,7 @@ function Form({
       if (result.ok) {
         setAffects(null);
         toast.success("Saved.");
+        nowSaved();
         startTransition(() => {
           if (saved) setSaving(false);
           else created();
