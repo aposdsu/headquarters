@@ -530,9 +530,9 @@ export async function queueInvitationEmail(
 
 /**
  * What a new link sets on its invitation, and the token it holds. A `sentAt`
- * still to come holds the email until then.
+ * still to come holds the email until then. `actorId` is null when no member
+ * made it: the recovery command did.
  */
-/** `actorId` is null when no member made it: the recovery command did. */
 export function newLink(actorId: string | null, sentAt = now()) {
   const { token, tokenHash } = newInvitationToken();
   return {

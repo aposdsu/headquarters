@@ -232,7 +232,7 @@ export async function addFirstMember(
     const [member] = await tx
       .insert(members)
       .values({ firstName, lastName, email })
-      .returning({ id: members.id, ...memberNameColumns });
+      .returning(memberNameColumns);
     await tx.insert(admins).values({ memberId: member!.id });
     const { token, columns } = newLink(null);
     await tx.insert(invitations).values({ memberId: member!.id, ...columns });
@@ -264,7 +264,6 @@ export async function renewFirstMemberLink(db: Database): Promise<FirstMember> {
     const [member, another] = await tx
       .select({
         ...memberNameColumns,
-        id: members.id,
         email: members.email,
         accountId: members.accountId,
         removedAt: members.removedAt,

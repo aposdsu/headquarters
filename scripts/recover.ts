@@ -32,9 +32,9 @@ if (!process.env.DATABASE_URL) {
   process.exit(1);
 }
 const forMember = values["first-member"];
-if (forMember && !process.env.BETTER_AUTH_URL) {
+if (forMember && !isAppAddress(process.env.BETTER_AUTH_URL)) {
   console.error(
-    "Set BETTER_AUTH_URL to HQ's own address first, the one members open, so the link leads there. Nothing was changed.",
+    "Set BETTER_AUTH_URL to HQ's own address first, the one members open, starting with https://, so the link leads there. Nothing was changed.",
   );
   process.exit(1);
 }
@@ -59,6 +59,16 @@ const {
 } = await import("../server/recovery.ts");
 
 const db = getDb();
+
+/** Whether a link can lead there: https, or HQ on this computer. */
+function isAppAddress(address: string | undefined): boolean {
+  if (!address || !URL.canParse(address)) return false;
+  const { protocol, hostname } = new URL(address);
+  return (
+    protocol === "https:" || (protocol === "http:" && hostname === "localhost")
+  );
+}
+
 async function firstMember() {
   const made = values["new-link"]
     ? await renewFirstMemberLink(db)
@@ -74,6 +84,8 @@ async function firstMember() {
   );
   console.log(`Email: ${made.email}`);
   console.log(`Link to set their password: ${made.link}`);
+  // On its own line: a mistyped address is easy to miss inside the link.
+  console.log(`The link's site: ${new URL(made.link).host}`);
   console.log(
     `It's shown only now, and works once, until ${made.expiresAt.toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" })} on this computer's clock. Turn on the Invitations feature switch before opening it.`,
   );
