@@ -2,6 +2,7 @@ import { and, eq, gt, isNull, lt } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { scheduledJob } from "../db/schema.ts";
+import { logError } from "../log.ts";
 import { DELIVER_PATH } from "./outbox.ts";
 import { appUrl, type QStashClient } from "./qstash.ts";
 import { slotFor, type Timing } from "./slots.ts";
@@ -136,7 +137,7 @@ async function handOver(
   } catch (error) {
     // The job stays waiting: the sweep before its slot hands it over, and
     // any delivery after its slot carries it out.
-    console.error(`Couldn't hand job ${job.id} to QStash`, error);
+    logError(`Couldn't hand job ${job.id} to QStash`, error);
     return;
   }
   await db

@@ -21,6 +21,7 @@ import {
 } from "./google/status.ts";
 import type { GoogleAccount } from "./google/tokens.ts";
 import { jobCallsToday } from "./jobs/routes.ts";
+import { logError } from "./log.ts";
 import { EMAILS_A_DAY, JOBS_A_DAY, STORAGE_BYTES } from "./meter-alerts.ts";
 import { getStorageUsed } from "./storage/check.ts";
 
@@ -52,7 +53,7 @@ async function attempt<T>(reading: () => Promise<T>): Promise<T | null> {
       }),
     ]);
   } catch (error) {
-    console.error("The System page couldn't read a count", error);
+    logError("The System page couldn't read a count", error);
     return null;
   } finally {
     clearTimeout(timer);

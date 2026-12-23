@@ -2,6 +2,7 @@ import { attachDatabasePool } from "@vercel/functions";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import pg from "pg";
+import { logError } from "../log.ts";
 import * as schema from "./schema.ts";
 
 export { schema };
@@ -32,7 +33,7 @@ export function getDb() {
     // here; without a listener Node treats it as a crash. The pool replaces
     // the connection on the next query.
     pool.on("error", (error) => {
-      console.error("Idle database connection failed", error);
+      logError("Idle database connection failed", error);
     });
     attachDatabasePool(pool);
     db = drizzle({ client: pool, schema });
