@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createAccount } from "@/server/accounts.ts";
 import { createAuth } from "@/server/auth.ts";
-import { featureSwitches, members } from "@/server/db/schema.ts";
+import { accounts, featureSwitches, members } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import {
   CALENDAR_PROVIDER,
@@ -11,8 +11,9 @@ import { ADDING_SCOPE } from "@/server/google/member-copies.ts";
 import { SIGN_IN_PROVIDER } from "@/server/google/sign-in.ts";
 import { createTestDb } from "../support/db.ts";
 
-// What a member's own Google account is asked for: signing in and connecting
-// a calendar are separate, and each asks only for its own.
+// What a member's own Google account is asked for, and what a request may say
+// about it: signing in and connecting a calendar are separate, and each asks
+// only for its own.
 
 const BASE = "http://localhost:3000";
 const EMAIL = "pat@example.test";
@@ -57,6 +58,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   clearSwitchCache();
   await t.close();
 });
@@ -130,21 +132,58 @@ it.each(["signing in", "connecting Google sign-in"] as const)(
   },
 );
 
+/** Everything else the sign-in library reads from a request, and one it doesn't know. */
+const EXTRAS: Record<string, unknown> = {
+  scopes: [EXTRA],
+  additionalParams: { hd: "example.org" },
+  additionalData: { requestSignUp: true },
+  loginHint: "sam@example.test",
+  requestSignUp: true,
+  newUserCallbackURL: "/",
+  disableRedirect: true,
+  idToken: { token: "a.b.c", accessToken: "access" },
+  providerId: SIGN_IN_PROVIDER,
+  anythingElse: "x",
+};
+
 it.each(
   (Object.keys(ways) as Way[]).flatMap((way) =>
-    (
-      [
-        ["a permission", { scopes: [EXTRA] }],
-        ["one permission more", { scopes: ["email", EXTRA] }],
-        ["an address parameter", { additionalParams: { hd: "example.org" } }],
-        ["who to sign in as", { loginHint: "sam@example.test" }],
-      ] as const
-    ).map(([what, added]) => [way, what, added] as const),
+    Object.keys(EXTRAS).map((field) => [way, field] as const),
   ),
-)("refuses %s with %s added to the request", async (way, _, added) => {
+)("refuses %s with %s in the request", async (way, field) => {
   await turn("everyone", "google-calendars", "calendar-adding");
-  await startsNothing(await start(way, added), 400);
+  await startsNothing(await start(way, { [field]: EXTRAS[field] }), 400);
 });
+
+it.each(
+  (Object.keys(ways) as Way[]).flatMap((way) =>
+    ["callbackURL", "errorCallbackURL"].map((field) => [way, field] as const),
+  ),
+)(
+  "goes back only to one of the app's own pages: %s, %s",
+  async (way, field) => {
+    for (const elsewhere of [
+      "https://example.org/",
+      "//example.org/",
+      "/\\example.org/",
+      "/.//example.org/",
+      "/\t/example.org/",
+      "javascript:alert(1)",
+      "settings/account",
+      "/api/auth/sign-out",
+      `${BASE}/settings/account`,
+      ["/"],
+      null,
+    ]) {
+      const response = await start(way, { [field]: elsewhere });
+      expect([400, 403], String(elsewhere)).toContain(response.status);
+      expect(await response.text()).not.toContain("accounts.google.com");
+    }
+    expect(
+      await asked(await start(way, { [field]: "/settings?from=google" })),
+    ).not.toHaveLength(0);
+  },
+);
 
 it("asks to add events only when connecting a calendar, and only while adding is on", async () => {
   const adding = { scopes: [ADDING_SCOPE] };
@@ -165,6 +204,47 @@ it("starts nothing with Google while its switch is off", async () => {
   await turn("off", "google-sign-in", "calendar-reading");
   for (const way of Object.keys(ways) as Way[])
     await startsNothing(await start(way), 404);
+});
+
+it("makes no account for someone the chapter hasn't invited", async () => {
+  cookie = "";
+  const started = await start("signing in", { errorCallbackURL: "/" });
+  const { url } = (await started.json()) as { url: string };
+  const state = new URL(url).searchParams.get("state")!;
+  vi.stubGlobal("fetch", async (input: string | URL | Request) =>
+    String(input instanceof Request ? input.url : input).includes("/token")
+      ? Response.json({
+          access_token: "at",
+          token_type: "Bearer",
+          expires_in: 3600,
+        })
+      : Response.json({
+          sub: "a-stranger",
+          email: "stranger@example.test",
+          email_verified: true,
+          name: "Sam Stranger",
+        }),
+  );
+  const back = await auth.handler(
+    new Request(
+      `${BASE}/api/auth/callback/${SIGN_IN_PROVIDER}?${new URLSearchParams({ state, code: "c" })}`,
+      {
+        headers: {
+          "x-forwarded-for": `198.51.100.${++n}`,
+          cookie: started.headers
+            .getSetCookie()
+            .map((c) => c.split(";")[0])
+            .join("; "),
+        },
+      },
+    ),
+  );
+  expect(back.headers.get("location")).toMatch(/^\/\?error=signup_disabled/);
+  expect(back.headers.getSetCookie().join()).not.toContain("session_token");
+  expect((await t.db.select().from(accounts)).map((a) => a.email)).toEqual([
+    EMAIL,
+  ]);
+  expect(await t.db.select().from(members)).toHaveLength(1);
 });
 
 it("never signs in with a calendar connection", async () => {
