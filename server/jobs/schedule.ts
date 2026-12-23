@@ -160,11 +160,14 @@ export async function moveWaitingJobs(
   }
 }
 
-/** Hands QStash every waiting job due before the next sweep: the sweep's part. */
+/**
+ * Hands QStash every waiting job due before the next sweep: the sweep's part.
+ * Answers how many QStash didn't take.
+ */
 export async function handOverJobs(
   db: Database,
   qstash: QStashClient | null,
-): Promise<void> {
+): Promise<number> {
   const waiting = await db
     .select({
       id: scheduledJob.id,
@@ -181,15 +184,18 @@ export async function handOverJobs(
         lt(scheduledJob.runAt, new Date(now().getTime() + UNTIL_NEXT_SWEEP_MS)),
       ),
     );
-  for (const job of waiting) await handOver(db, qstash, job);
+  let left = 0;
+  for (const job of waiting) if (!(await handOver(db, qstash, job))) left++;
+  return left;
 }
 
+/** False when QStash didn't take it. With no QStash there's nothing to hand it to. */
 async function handOver(
   db: Database,
   qstash: QStashClient | null,
   job: { id: string; key: string; runAt: Date },
-): Promise<void> {
-  if (!qstash) return;
+): Promise<boolean> {
+  if (!qstash) return true;
   try {
     await qstash.publish({
       url: appUrl(DELIVER_PATH),
@@ -202,10 +208,11 @@ async function handOver(
     // The job stays waiting: the sweep before its slot hands it over, and
     // any delivery after its slot carries it out.
     console.error(`Couldn't hand job ${job.id} to QStash`, error);
-    return;
+    return false;
   }
   await db
     .update(scheduledJob)
     .set({ handedOverAt: now() })
     .where(eq(scheduledJob.id, job.id));
+  return true;
 }

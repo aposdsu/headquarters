@@ -436,6 +436,46 @@ describe("reminders already waiting", () => {
     expect(sent).toEqual([{ job: `event-reminder:${soon.id}` }]);
   });
 
+  it("hands reminders over though the schedule is refused, and tries again only what QStash didn't take", async () => {
+    const first = await event({ startsAt: at("2027-02-12T03:00:00Z") });
+    const second = await event({ startsAt: at("2027-02-12T04:00:00Z") });
+    await timeEventReminders(t.db, [first.id, second.id]);
+    await change(EASTERN);
+    const [one, two] = [first, second].map((e) => `event-reminder:${e.id}`);
+
+    let refused: string | null = two;
+    let scheduled = 0;
+    qstash = {
+      publish: async ({ body }) => {
+        const { job } = body as { job: string };
+        if (job === refused) throw new Error("Refused");
+        sent.push(job);
+      },
+      verify: async () => true,
+    };
+    let scheduleFails = true;
+    const follow = () =>
+      createSweepScheduleHandler(() => ({
+        list: async () => [],
+        create: async () => {
+          if (scheduleFails) throw new Error("No schedule");
+          scheduled++;
+        },
+        delete: async () => {},
+      }))({ db: t.db } as never);
+
+    await expect(follow()).rejects.toThrow("No schedule");
+    expect(sent).toEqual([one]);
+
+    scheduleFails = false;
+    await expect(follow()).rejects.toThrow("didn't take 1");
+    expect(scheduled).toBe(1);
+
+    refused = null;
+    await follow();
+    expect(sent).toEqual([one, two]);
+  });
+
   it("sends an all-day event's reminder at once when the day starts before its old time", async () => {
     const day = {
       allDay: true,

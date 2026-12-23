@@ -350,8 +350,8 @@ export async function afterTermChange(
 }
 
 /**
- * Times the term's job, or takes it away. Each night has its own, since one
- * that has run can't be timed again.
+ * Times the term's job, or takes it away. Each night has its own, so one that
+ * has run for another night isn't touched.
  */
 async function timeStart(
   tx: Database,
