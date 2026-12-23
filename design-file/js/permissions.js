@@ -475,14 +475,15 @@
   };
 
   /* ================= The hand-over task ================= */
-  // st.who: incoming | outgoing | admin ; st.steps: 0-4 ; st.out: ticked ; st.mine: ticked ; st.done ; st.ended ; st.noAccount ; st.overlay: complete ; st.noOut: nobody leaves, so there's no outgoing side
+  // st.who: incoming | outgoing | admin ; st.steps: 0-4 ; st.out: ticked ; st.mine: ticked ; st.done ; st.ended ; st.noAccount ; st.overlay: complete ; st.noOut: nobody leaves, so there's no outgoing side ('gone': the last one leaving has gone, and still knows the password)
   S.pmHandover = function (ctx, st) {
     st = st || {};
-    var d = isD(ctx), who = st.who || 'incoming', steps = st.steps == null ? 2 : +st.steps, done = st.done === true, ended = st.ended === true, acct = !st.noAccount, noOut = st.noOut === true;
+    var d = isD(ctx), who = st.who || 'incoming', steps = st.steps == null ? 2 : +st.steps, done = st.done === true, ended = st.ended === true, acct = !st.noAccount, gone = st.noOut === 'gone', noOut = st.noOut === true || gone;
     if (done) steps = 4;
     var STEPS = [['Change the backup phone number', 'In the account’s Google settings, under Security. Use your own number.'], ['Change the backup email', 'Use your own email, not the outgoing holder’s.'], ['Turn on 2-Step Verification on your phone', 'Remove the outgoing holders’ phones.'], ['Change the password', 'Then the outgoing holders can’t sign in. Give the new one to Ethan Nguyen, in person.']];
     // Nobody leaves: the account isn't changing hands, so there's nothing to change or remove. Whoever holds it now shares the password.
-    if (noOut) { STEPS = [['Get the password from Ethan Nguyen', 'Then add your own phone to its 2-Step Verification, and leave the others as they are.']]; steps = Math.min(steps, 1); }
+    if (gone) { STEPS[1][1] = 'Use your own email.'; STEPS[2][1] = 'Remove the phone of anyone who no longer holds Treasurer, and leave Ethan Nguyen’s.'; STEPS[3][1] = 'Then anyone who no longer holds Treasurer can’t sign in. Give the new one to Ethan Nguyen, in person.'; }
+    else if (noOut) { STEPS = [['Get the password from Ethan Nguyen', 'Then add your own phone to its 2-Step Verification, and leave the others as they are.']]; steps = Math.min(steps, 1); }
     var stepRows = STEPS.map(function (s, i) {
       var ok = i < steps, canTick = who === 'incoming' && !done && !ended;
       // An incoming holder ticks each step, and can untick it; everyone else reads the same list.
@@ -494,7 +495,7 @@
     var outTicked = st.out === true || done || (who === 'outgoing' && st.mine === true);
     var inTicked = done || (who === 'incoming' && st.mine === true);
     var tickRow = function (t, ticked, by, waiting) { return '<div class="pm-step' + (ticked ? ' ok' : '') + '">' + I(ticked ? 'circle-check' : 'circle', 20) + '<div class="row-main"><div class="row-title">' + t + '</div><div class="row-meta">' + (ticked ? 'Ticked off by ' + by : 'Waiting for ' + waiting) + '</div></div></div>'; };
-    var accountBox = acct ? U.box({ title: noOut ? 'Get the position account' : 'First, take over the position account', body: '<div class="pm-note t-small muted"><span class="t-mono pm-addr">treasurer@aposdsu.org</span> · for ' + NEXT + '’s holders</div>' + (who === 'incoming' && !done && !ended && !noOut ? '<div class="pm-pad">' + U.flash('info', 'Do these signed in to treasurer@aposdsu.org.') + '</div>' : '<div style="height:12px"></div>') + stepRows }) : '';
+    var accountBox = acct ? U.box({ title: noOut && !gone ? 'Get the position account' : 'First, take over the position account', body: '<div class="pm-note t-small muted"><span class="t-mono pm-addr">treasurer@aposdsu.org</span> · for ' + NEXT + '’s holders</div>' + (who === 'incoming' && !done && !ended && (!noOut || gone) ? '<div class="pm-pad">' + U.flash('info', 'Do these signed in to treasurer@aposdsu.org.') + '</div>' : '<div style="height:12px"></div>') + stepRows }) : '';
     var tickBox = U.box({ title: 'Hand it over', body: (noOut ? '' : tickRow('Outgoing holders', outTicked, 'Maya Chen, Mar 12', 'Maya Chen')) + tickRow('Incoming holders', inTicked, 'Grace Liu, Mar 12', 'Grace Liu') });
     var facts = U.box({ body: (noOut ? '' : U.fact('user', 'Outgoing <b class="strong">Maya Chen</b>')) + U.fact('user-check', 'Incoming <b class="strong">Grace Liu</b>') + U.fact('users', 'Ethan Nguyen holds Treasurer in both terms and keeps its permissions.') });
     var flash = done ? U.flash('success', 'Hand-over done. Grace Liu has Treasurer’s permissions now.' + (noOut ? '' : ' Maya Chen’s have ended.'))
@@ -511,7 +512,7 @@
       if (mine) return '<span class="t-small muted">You ticked it off. Waiting for ' + (who === 'incoming' ? 'Maya Chen' : 'Grace Liu') + '.</span>';
       if (who === 'admin') return U.btn('Complete it for them', { icon: 'user-check', size: sz, full: !grow && d, act: rs('handover', 'overlay', 'complete') });
       var b = U.btn('Tick off my part', { v: 'primary', size: sz, cls: grow ? 'grow' : '', full: !grow && d, disabled: blocked, act: who === 'incoming' && (st.out === true || noOut) ? 'rs:handover:done:true' : 'rs:handover:mine:true' });
-      return b + (blocked ? '<span class="t-small muted pm-why">Finish the account steps first.</span>' : '');
+      return b + (blocked ? '<span class="t-small muted pm-why">' + (noOut && !gone ? 'Get the position account first.' : 'Finish the account steps first.') + '</span>' : '');
     };
     var forThem = who !== 'admin' && !done && !ended && st.exec ? U.btn('Complete it for them', { v: 'invisible', icon: 'user-check', act: rs('handover', 'overlay', 'complete') }) : '';
     var main = '<h1 class="t-page">Hand over Treasurer</h1>' + sub + '<div class="labels" style="margin-top:8px">' + label + '</div>' + (flash ? '<div style="margin-top:16px">' + flash + '</div>' : '');
@@ -520,7 +521,7 @@
       ? '<div class="detail"><div>' + main + '<div class="stack" style="margin-top:24px">' + accountBox + tickBox + '</div></div><div class="side">' + (d && action('lg') ? '<div style="display:flex;flex-direction:column;gap:8px">' + action('lg') + doesP + '</div>' : '') + facts + (forThem ? '<div>' + forThem + '</div>' : '') + '</div></div>'
       : main + '<div class="stack" style="margin-top:16px">' + facts + accountBox + tickBox + '</div>' + (forThem ? '<div style="margin-top:16px">' + forThem + '</div>' : '');
     var ov = st.overlay === 'complete' ? confirm(ctx, noOut ? 'Complete the hand-over without Grace Liu?' : 'Complete the hand-over without Maya Chen?', noOut ? 'Grace Liu gets Treasurer’s permissions now, before ' + NEXT + ' starts. Nobody loses theirs. This is recorded in the audit log.' : 'Maya Chen loses Treasurer’s permissions now, and Grace Liu gets them, before ' + NEXT + ' starts. This is recorded in the audit log.',
-      steps < 4 && acct && !noOut ? U.flash('attention', 'The account steps aren’t all done, so the outgoing holders may still be able to sign in to treasurer@aposdsu.org.') : '',
+      steps < 4 && acct && (!noOut || gone) ? U.flash('attention', 'The account steps aren’t all done, so ' + (gone ? 'someone who no longer holds Treasurer' : 'the outgoing holders') + ' may still be able to sign in to treasurer@aposdsu.org.') : '',
       function (sz) { return U.btn('Complete hand-over', { v: 'primary', size: sz, act: 'rs:handover:done:true' }); }) : '';
     var bar = d || done || ended ? null : action('bar', true);
     return { nav: 'tasks', back: 'Requirements', body: body, actionBar: bar, overlay: ov, toast: st.toast };
