@@ -146,6 +146,8 @@ An app the Workspace admin has marked as trusted skips the boxes, and gets every
 
 **About "What a person notices":** read from the code of HQ's screens, not seen running.
 
+**How long HQ waits:** 5 seconds to ask Google who someone is, and 10 for connecting and disconnecting HQ's own accounts and calendars. For signing in, `better-auth` makes the requests and decides.
+
 ## When an answer is lost
 
 - **Trading the code:** a code works once [G1], so asking again fails. The person presses the button again. Google may have made a refresh token nobody has. It counts towards the 100.

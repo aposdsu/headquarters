@@ -64,6 +64,8 @@ All start with `https://www.googleapis.com/calendar/v3`. "Permission" is the one
 
 **About "What a person notices":** read from the code of HQ's screens, not seen running.
 
+**How long HQ waits:** 5 seconds for everything a page needs, and 30 for everything one copy needs.
+
 ## When an answer is lost
 
 Reading: ask again. Adding, changing and removing: do it again, because we choose the ID. The member isn't told twice, since Google doesn't tell them at all.

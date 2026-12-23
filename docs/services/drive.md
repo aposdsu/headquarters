@@ -92,6 +92,8 @@ Google's own window, from two of Google's scripts [D4].
 
 **About "What a person notices":** read from the code of HQ's screens, not seen running.
 
+**How long HQ waits:** 8 seconds for a file's details or sharing, and 4 for each step of an upload, asked once. In the browser, 15 seconds without any progress counts as a broken connection.
+
 ## Addresses that aren't in Google's API
 
 HQ also uses these. None of them is on the pages here, so **they can change without notice**:
