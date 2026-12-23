@@ -113,7 +113,9 @@ export default async function EventsPage({ searchParams }: Props) {
                   ? "Changing the view or date and filtering need JavaScript. Turn it on in your browser to use them, or"
                   : "The calendar needs JavaScript. Turn it on in your browser, or"}{" "}
                 <Link href="/events?view=list" className="text-link underline">
-                  see events in a list
+                  {asked === "credit"
+                    ? "see all events in a list"
+                    : "see events in a list"}
                 </Link>
                 .
               </>
