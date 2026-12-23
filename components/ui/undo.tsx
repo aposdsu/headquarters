@@ -20,7 +20,6 @@ function Hint({ seen }: { seen: boolean }) {
   const mac = navigator.platform.startsWith("Mac");
   return (
     <span className="contents pointer-coarse:hidden">
-      {/* Placeholder copy for a Mac's key, not yet worded by the designer. */}
       <span className="sr-only">
         {`Press ${mac ? "Option" : "Alt"}+T, then Enter, to undo.`}
       </span>
