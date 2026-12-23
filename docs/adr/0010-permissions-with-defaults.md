@@ -30,6 +30,7 @@ A few rules in the brief were written as facts about who can do something, such 
   | Manage dues and fees, which includes lowering one member's dues with a note only money officers see. This replaced "Waive dues" (question 14, 2026-12-03) on 2026-12-04, when the client dropped dues waivers | The Treasurer position |
   | Manage the ledger (money in and out, and its CSV). Added on 2026-12-17 from the brief's roles table, where the Treasurer tracks the ledger, and its money section, where the Treasurer records spending | The Treasurer position |
   | Manage the store (items, orders, marking orders paid and picked up). Added on 2026-12-17: the client chose a permission of its own over sharing "Manage dues and fees", so the chapter can give the store to someone else without showing them members' dues (Decisions needed 39) | The Treasurer position |
+  | Manage chapter chats (make a chat for groups, positions and account types, and choose who's in it, who can do what there and its group admins). Added on 2026-12-22 for private messages. It never lets anyone read a chat they aren't in | The executive board group |
 
 - HQ creates these default grants when a chapter finishes the setup checklist, once it has said which group is its executive board.
 - Admins can change them on the permissions screens like any other grant. Grants "with approval" and proposals moved to the brief's Later list on 2026-12-04.
