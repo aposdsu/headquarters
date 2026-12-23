@@ -21,6 +21,7 @@ import {
   openMenu,
   shot,
 } from "./shell-helpers";
+import { expectCameUpOver, places, settle } from "./toast-still-helpers";
 
 needsDatabase();
 
@@ -79,6 +80,26 @@ const scrollLog = (page: Page, to: "top" | "bottom" | "stay" | number) =>
     else if (where !== "stay") target.scrollTop = bottom - where;
     return target.scrollTop;
   }, to);
+
+/**
+ * Sends a message that never goes through, and gives back a way to raise a
+ * toast without moving the focus: deleting it, by a click that focuses nothing.
+ */
+async function unsentMessage(page: Page) {
+  await page.clock.install();
+  await open(page, { chat: "jl", moment: "no-answer" });
+  await send(page, "Jordan Lee", "Never mind this one");
+  await page.clock.runFor(16_000);
+  await expect(page.getByText("Not sent.")).toBeVisible();
+  return async () => {
+    await button(page, "Delete").evaluate((el: HTMLElement) => el.click());
+    const shown = page.locator("[data-sonner-toast]");
+    await expect(shown).toBeVisible();
+    await page.mouse.move(0, 0);
+    await settle(page);
+    return shown;
+  };
+}
 
 const yOf = async (target: Locator) => (await target.boundingBox())!.y;
 
@@ -1271,4 +1292,43 @@ test("Confirm on a phone swiping back from the left edge shows what's underneath
   );
   await expect(row(page, "Jordan Lee")).toBeVisible();
   await expect(anyBox(page)).toHaveCount(0);
+});
+
+test("Confirm on a tablet a toast coming and going moves nothing while the chat's messages have the focus", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "Sets its own screen size.");
+  await page.setViewportSize({ width: 834, height: 1112 });
+  const raise = await unsentMessage(page);
+  const messages = page.getByRole("group", { name: "Messages in this chat" });
+  await messages.focus();
+  const watched = [messages, box(page, "Jordan Lee")];
+  const start = (await messages.boundingBox())!;
+  const before = await places(page, watched);
+
+  const shown = await raise();
+  await expect(messages).toBeFocused();
+  await expectCameUpOver(shown, start);
+  expect(await places(page, watched)).toEqual(before);
+
+  await expect(shown).toHaveCount(0, { timeout: 15_000 });
+  await settle(page);
+  expect(await places(page, watched)).toEqual(before);
+});
+
+test("Confirm on a phone a toast over the open chat's message box doesn't scroll the page behind the chat", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "The chat covers the page.");
+  const raise = await unsentMessage(page);
+  const field = box(page, "Jordan Lee");
+  await field.focus();
+  const start = (await field.boundingBox())!;
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  const before = await scrollY();
+
+  const shown = await raise();
+  await expect(field).toBeFocused();
+  await expectCameUpOver(shown, start);
+  expect(await scrollY()).toBe(before);
 });

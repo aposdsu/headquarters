@@ -3,12 +3,15 @@
 // making room so its last control can scroll clear. Edit profile raises both
 // toasts used here: a save that fails stays on the form, with its action bar,
 // and a save that works lands on the profile, which has only the tab bar.
+// Text being typed stays where it is when a toast comes up over it.
 // The sizes are set here, so these run once, not once per project.
 import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
+import { expectSaved, makeWriter, postField, titleField } from "./blog-helpers";
 import { makeMember, tag } from "./roster-helpers";
 import { click, needsDatabase } from "./shell-helpers";
+import { expectCameUpOver, places, settle } from "./toast-still-helpers";
 
 needsDatabase();
 
@@ -133,4 +136,51 @@ test("Confirm on a phone a toast on a page with only the tab bar sits 8px above 
   await page.screenshot({
     path: testInfo.outputPath("toast-above-tab-bar.png"),
   });
+});
+
+test("Confirm on a phone a toast that comes up over a long post being typed leaves the page where it was", async ({
+  context,
+  page,
+}) => {
+  await page.setViewportSize({ width: PHONE.width, height: 540 });
+  const writer = await makeWriter();
+  await signIn(context, writer.email);
+  await page.goto("/blog/new");
+  await titleField(page).fill(`Beach cleanup ${tag()}`);
+  const post = postField(page);
+  await post.fill("We picked up litter at Mission Bay.\n".repeat(40));
+  await expectSaved(page);
+  // The post's box starts a little way under the app bar and runs past the
+  // bottom of the screen.
+  const appBar = (await page.getByRole("banner").boundingBox())!;
+  await post.evaluate(
+    (el, to) =>
+      window.scrollBy({
+        top: el.getBoundingClientRect().top - to,
+        behavior: "instant",
+      }),
+    appBar.y + appBar.height + 100,
+  );
+  await post.evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
+  const start = (await post.boundingBox())!;
+  const before = await places(page, [post]);
+
+  // A file that isn't a picture is refused in a toast, and choosing it leaves
+  // the focus in the post.
+  await page.locator('input[type="file"][accept="image/*"]').setInputFiles({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("not a picture"),
+  });
+  const shown = page.locator("[data-sonner-toast]");
+  await expect(shown).toBeVisible();
+  await settle(page);
+
+  await expect(post).toBeFocused();
+  await expectCameUpOver(shown, start);
+  // More of the post than fits between the app bar and the toast.
+  expect(start.height).toBeGreaterThan(
+    (await shown.boundingBox())!.y - (appBar.y + appBar.height),
+  );
+  expect(await places(page, [post])).toEqual(before);
 });
