@@ -74,7 +74,9 @@ What Google does when someone signs in with it, and when an account is connected
 
 ## Request 3: a new access token
 
-As in `gmail.md`, request 1. **When a refresh token stops working** [G5]:
+`POST https://oauth2.googleapis.com/token` with `grant_type=refresh_token`, `refresh_token`, `client_id` and `client_secret` [G2]. The answer is like request 2's, without a new refresh token: `examples/google-sign-in/token-ok.json`.
+
+**When a refresh token stops working** [G5]:
 - The person took the access away
 - Nobody used it for six months
 - The password changed, when the permissions include Gmail. So only the sending account

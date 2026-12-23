@@ -36,7 +36,7 @@ The limits HQ uses now are in `server/auth.ts`. They can differ from these.
 | What | What a person notices | What to do |
 |---|---|---|
 | The database is down | Nobody can sign in, and people who are signed in can't open pages | See `neon.md` |
-| Gmail is down | Emailed codes and links to set a password are late. The app and backup codes still work | See `gmail.md` |
+| Gmail is down | Emailed codes and links to set a password are late. The app and backup codes still work | Wait, or use another kind of code |
 | `BETTER_AUTH_SECRET` is replaced | Everyone has to sign in again. Codes from an app and saved Google connections can't be read any more | Better Auth can keep the old one beside the new one [B4]. See `docs/environment-variables.md` before touching it |
 | `BETTER_AUTH_URL` doesn't match the site's address | Signing in is refused, and links in emails go to the wrong place | Fix the setting |
 | The package has a security fix | Nothing | Update it before anything else. This package decides who gets in |
