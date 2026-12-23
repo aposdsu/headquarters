@@ -590,6 +590,43 @@ describe("an email offering a held spot", () => {
         expect(await inHq()).toHaveLength(1);
       });
 
+      it("that reached a phone before the server stopped isn't", async () => {
+        await t.db.insert(pushSubscriptions).values({
+          memberId: ana,
+          endpoint: "https://fcm.googleapis.com/fcm/send/ana-laptop",
+          p256dh: "p256dh",
+          auth: "auth",
+        });
+        await reallyOffered({ email: false, push: true }, pushFrom);
+        // The second device's push never comes back, so the job never ends.
+        pushed
+          .mockResolvedValueOnce(undefined)
+          .mockReturnValueOnce(new Promise(() => {}));
+        void deliver(sentAt);
+        await vi.waitFor(() => expect(pushed).toHaveBeenCalledTimes(2));
+
+        await deliver(held);
+        expect(await waitingRows()).toBe(0);
+        expect(await inHq()).toHaveLength(1);
+      });
+
+      it("that arrived isn't, when Gmail's daily limit holds the email past the hold", async () => {
+        await reallyOffered({ email: true, push: true }, pushFrom);
+        vi.mocked(sendEmails).mockRejectedValue(
+          new OverDailyLimit(at("2027-02-11T00:00")),
+        );
+        await deliver(sentAt);
+        expect(pushed).toHaveBeenCalledTimes(1);
+        expect(sendEmails).toHaveBeenCalled();
+
+        await deliver(held);
+        vi.mocked(sendEmails).mockReset();
+        await deliver(at("2027-02-11T06:00"));
+        expect(await waitingRows()).toBe(0);
+        expect(emailed()).toEqual([]);
+        expect(await inHq()).toHaveLength(1);
+      });
+
       it("that their old phone refused for good, and their other device didn't get, is", async () => {
         await t.db.insert(pushSubscriptions).values({
           memberId: ana,

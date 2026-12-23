@@ -31,7 +31,7 @@ import { deliverSoon, queuedWorkIn, type Handler } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
 import { scheduleJob } from "./jobs/schedule.ts";
 import { slotFor } from "./jobs/slots.ts";
-import { PUSH_REACHED } from "./notifications/model.ts";
+import { reachedOne } from "./notifications/model.ts";
 import { sendNotification } from "./notifications/send.ts";
 import { loadAccess } from "./permissions/check.ts";
 
@@ -401,14 +401,10 @@ async function hold(
   });
 }
 
-/**
- * Whether the offer was emailed after all, or, for a push that's late, had
- * already gone to one of their devices.
- */
+/** Whether the offer was emailed after all, or a push got to one of their devices. */
 async function offerWentOut(
   tx: Database,
   notificationId: string,
-  via: "email" | "push",
 ): Promise<boolean> {
   const [emailed] = await tx
     .select({ id: emailSends.id })
@@ -419,7 +415,7 @@ async function offerWentOut(
         isNotNull(emailSends.sentAt),
       ),
     );
-  if (emailed || via === "email") return emailed !== undefined;
+  if (emailed) return true;
   const [push] = await tx
     .select({ done: outbox.doneSteps })
     .from(outbox)
@@ -430,7 +426,7 @@ async function offerWentOut(
         `job:push:${notificationId}`,
       ]),
     );
-  return !!push && push.done.includes(PUSH_REACHED);
+  return !!push && reachedOne(push.done);
 }
 
 /**
@@ -443,7 +439,6 @@ export async function tellSpotGone(
   db: Database,
   offer: {
     key: string;
-    via: "email" | "push";
     memberId: string;
     href: string | null;
   },
@@ -481,7 +476,7 @@ export async function tellSpotGone(
     ) {
       return false;
     }
-    if (await offerWentOut(tx, made.id, offer.via)) return false;
+    if (await offerWentOut(tx, made.id)) return false;
     const { timeZone } = await getChapterSettings(tx);
     const until = formatChapterTime(heldUntil, timeZone, "h:mm a EEE, MMM d");
     const canJoin =
