@@ -251,6 +251,38 @@ test("Confirm an event with spots left offers Sign up and no waiting list", asyn
   }
 });
 
+test("Confirm a member waiting for an event with room can sign up from its page, which takes them off the waiting list", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeLimitedEvent(2);
+  const me = await asNewMember(browser, `Passed${ev.t}`);
+  try {
+    // No action leaves someone waiting while there is room.
+    await getDb()
+      .insert(eventWaitlist)
+      .values({ eventId: ev.id, memberId: me.member.id });
+    const page = me.page;
+    await page.goto(`/events/${ev.id}`);
+    const place = isPhone(page)
+      ? "You're 1st in line"
+      : "You're 1st on the waiting list";
+    await expect(visible(page.getByText(place, { exact: true }))).toBeVisible();
+    await expect(visible(control(page, "Sign up"))).toBeVisible();
+    await expect(visible(control(page, "Leave waiting list"))).toBeVisible();
+    await shot(page, testInfo, "waiting-with-room");
+
+    await click(visible(control(page, "Sign up")));
+    await expect(page.getByText("You're signed up").first()).toBeVisible();
+    await expect(
+      control(page, "Leave waiting list").filter({ visible: true }),
+    ).toHaveCount(0);
+    expect(await activeIds(ev.id)).toEqual([me.member.id]);
+    expect(await waitingIds(ev.id)).toEqual([]);
+  } finally {
+    await me.context.close();
+  }
+});
+
 test("Confirm a member waiting is moved in and told at once when a member cancels, and the event page then says they're signed up", async ({
   browser,
 }, testInfo) => {
