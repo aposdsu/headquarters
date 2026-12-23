@@ -3,6 +3,7 @@
 // own Google connection. Not a test file.
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
+import { NOT_OPENING } from "../../server/calendars.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   calendarAudiences,
@@ -54,9 +55,11 @@ export async function seedEvent(calendar?: { id: string; googleId: string }) {
       [eventId],
     );
     const id = (rows[0] as { id: string }).id;
+    // Already open in Google: a requirement's calendar starts out waiting to be
+    // made public, and gives out no address until HQ has opened it.
     await db
       .update(calendars)
-      .set({ googleCalendarId: googleIdFor(tag) })
+      .set({ googleCalendarId: googleIdFor(tag), ...NOT_OPENING })
       .where(eq(calendars.id, id));
     on = { id, googleId: googleIdFor(tag) };
   }
