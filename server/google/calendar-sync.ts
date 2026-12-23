@@ -1872,6 +1872,67 @@ async function seesOneBy(db: Database, deps: Deps, madeBy: Address) {
   return false;
 }
 
+type Kept = {
+  /** Null for HQ's own private one, which has no calendar in HQ. */
+  id: string | null;
+  googleCalendarId: string | null;
+  googleMadeBy: Address;
+};
+
+/**
+ * Keeps the connected address as the maker of the calendars it owns: for the
+ * ones from before that was kept, and for ones handed over to a new account,
+ * where the old address would never be connected again. The ones without a maker
+ * stay so while another without one can't be found, since only they can say that
+ * it's gone.
+ */
+async function keepMaker(
+  db: Database,
+  owned: Kept[],
+  missing: Kept[],
+  connected: string,
+) {
+  const other = owned.filter(
+    ({ googleMadeBy }) =>
+      googleMadeBy === null || !sameAddress(googleMadeBy, connected),
+  );
+  if (other.length === 0) return;
+  const needed =
+    missing.some(({ googleMadeBy }) => googleMadeBy === null) ||
+    // One deleted in HQ, still waiting to be deleted in Google.
+    (await db.$count(
+      outbox,
+      and(
+        eq(outbox.kind, CALENDAR_DELETE_KIND),
+        isNull(outbox.doneAt),
+        sql`${outbox.payload}->>'googleCalendarId' is not null`,
+        sql`${outbox.payload}->>'googleMadeBy' is null`,
+      ),
+    )) > 0;
+  for (const { id, googleCalendarId, googleMadeBy } of other) {
+    if (googleMadeBy === null && needed) continue;
+    if (id) {
+      await db
+        .update(calendars)
+        .set({ googleMadeBy: connected })
+        .where(
+          and(
+            eq(calendars.id, id),
+            eq(calendars.googleCalendarId, googleCalendarId!),
+          ),
+        );
+    } else {
+      await db
+        .insert(chapterSettings)
+        .values({ name: PRIVATE_CALENDAR_BY_ROW, value: connected })
+        .onConflictDoUpdate({
+          target: chapterSettings.name,
+          set: { value: connected },
+        });
+    }
+  }
+}
+
 /** Notes that Google couldn't find this calendar today. */
 async function noteMissing(db: Database, googleCalendarId: string) {
   const { days, lastOn } = googleCalendarsMissing;
@@ -2103,8 +2164,8 @@ export async function checkGoogleCalendars(
   type Missing = (typeof made)[number] & { since: Date; days: number };
   const missing: Missing[] = [];
   const found: typeof made = [];
-  /** Who made the chapter calendars that HQ's account sees as their owner. */
-  const owned: Address[] = [];
+  /** Those HQ's account is shown as their owner. */
+  const owned: typeof made = [];
   for (const calendar of made) {
     const googleCalendarId = calendar.googleCalendarId!;
     let copies: GoogleEvent[];
@@ -2154,9 +2215,8 @@ export async function checkGoogleCalendars(
       continue;
     }
     found.push(calendar);
-    // Google may show one that's public to any account. HQ's own private one is
-    // never enough by itself.
-    if (isOwner && calendar.id) owned.push(calendar.googleMadeBy);
+    // Google may show one that's public to any account.
+    if (isOwner) owned.push(calendar);
     await forgetMissing(db, googleCalendarId);
     for (const copy of copies) {
       if (copy.status === "cancelled") continue;
@@ -2182,8 +2242,12 @@ export async function checkGoogleCalendars(
     }
   }
   const connected = await connectedAddress(db, deps);
-  const isReallyGone = ({ googleMadeBy }: Missing) =>
-    owned.some((by) => provesGone(by, googleMadeBy, connected));
+  // HQ's own private one is never enough by itself.
+  const isReallyGone = (gone: Missing) =>
+    owned.some(
+      ({ id, googleMadeBy }) =>
+        id && provesGone(googleMadeBy, gone.googleMadeBy, connected),
+    );
   const unexplained: Missing[] = [];
   for (const calendar of missing) {
     if (calendar.days < MISSING_DAYS) continue;
@@ -2207,6 +2271,7 @@ export async function checkGoogleCalendars(
       googleHref: GOOGLE_PAGE,
     });
   }
+  if (connected) await keepMaker(db, owned, missing, connected);
   const notFound = new Set(missing.map((c) => c.googleCalendarId));
   // Copies missing from their calendar, or left behind on another one. Nothing
   // can be said of the copies on a calendar Google can't find.
