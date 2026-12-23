@@ -20,7 +20,8 @@ export function isLive(env: PostHogEnv): boolean {
 /**
  * The browser's PostHog settings, or null to load nothing. Only a signed-in
  * member on the live site gets PostHog. A member who turned recording off
- * still reports errors, but isn't recorded.
+ * still reports errors, but isn't recorded, and neither are their pages and
+ * taps (countVisits).
  */
 export function posthogBrowserConfig(
   env: PostHogEnv,
@@ -45,8 +46,25 @@ export function posthogBrowserConfig(
       mask_all_text: true,
       mask_all_element_attributes: true,
       mask_personal_data_properties: true,
+      // Where a visit came from is the last page's address, or another site's.
+      save_referrer: false,
+      save_campaign_params: false,
+      // HQ uses none of these. Feature flags would send the first page's
+      // address, and the browser's log can hold anything.
+      advanced_disable_feature_flags: true,
+      disable_surveys: true,
+      disable_product_tours: true,
+      disable_conversations: true,
+      enable_recording_console_log: false,
+      logs: { captureConsoleLogs: false },
       disable_session_recording: !member.recordVisits,
-      session_recording: { maskAllInputs: true, maskTextSelector: "*" },
+      session_recording: {
+        maskAllInputs: true,
+        maskTextSelector: "*",
+        recordHeaders: false,
+        recordBody: false,
+        captureCanvas: { recordCanvas: false },
+      },
     },
   };
 }
@@ -58,10 +76,20 @@ type PostHogLike = {
 
 /** PostHog in this page, once it has started. */
 let running: PostHogLike | undefined;
+let countsVisits = false;
+
+/**
+ * Whether anything but an error may be sent: not for a member who turned
+ * recording off, nor on a page outside the signed-in ones.
+ */
+export function countVisits(on: boolean) {
+  countsVisits = on;
+}
 
 /**
  * Loads posthog-js once the page is ready, so it never slows the first load,
  * and starts it. It never calls identify: PostHog isn't told who anyone is.
+ * Everything it sends is cleaned first.
  */
 export async function startBrowserPostHog<P extends PostHogLike>({
   config,
@@ -73,8 +101,20 @@ export async function startBrowserPostHog<P extends PostHogLike>({
   load: () => Promise<P>;
 }): Promise<P> {
   await ready;
-  const posthog = await load();
-  posthog.init(config.apiKey, config.options);
+  const [posthog, { cleaning }] = await Promise.all([
+    load(),
+    import("./posthog-clean.ts"),
+  ]);
+  posthog.init(
+    config.apiKey,
+    cleaning(
+      { ...config.options, api_host: config.apiHost },
+      {
+        origin: globalThis.location?.origin ?? "",
+        sends: (event) => countsVisits || event === "$exception",
+      },
+    ),
+  );
   running = posthog;
   return posthog;
 }

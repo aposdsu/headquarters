@@ -32,6 +32,8 @@ import {
   watchRequests,
 } from "./keep-unsaved-work-helpers";
 import { keepRows } from "./chapter-settings-helpers";
+import { leave } from "./leaving-helpers";
+import { asksBeforeLeaving } from "./sign-out-helpers";
 import {
   LIST as FIELDS,
   cleanUpFields,
@@ -171,6 +173,7 @@ test("Confirm leaving a profile field after a refused save and coming back shows
 
   // Through HQ's own links, so nothing is loaded from nothing.
   await click(control(main(page), "Cancel").filter({ visible: true }).first());
+  await leave(page);
   await expect(page).toHaveURL(new RegExp(`${FIELDS}$`));
   await click(control(main(page), new RegExp(field.name)).first());
   await expect(fieldName(page)).toHaveValue(field.name);
@@ -427,6 +430,7 @@ test("Confirm coming back to a term after its name was refused leaves focus alon
 
   // Through HQ's own links, so the page is kept as it was left.
   await click(control(main(page), "Cancel").filter({ visible: true }).first());
+  await leave(page);
   await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
   const settled = watchRequests(page);
   await click(control(main(page), new RegExp(term.name)).first());
@@ -693,6 +697,112 @@ const rowMenu = (page: Page, name: string) =>
     .getByRole("button", { name: `More for ${name}`, exact: true })
     .filter({ visible: true })
     .first();
+
+/**
+ * A third type picked for the order and not saved, with four types next to each
+ * other at the end of the list above: the two in the order, the one picked and
+ * one outside it. With `refused`, a save has been refused first, because a type
+ * also picked was deleted meanwhile.
+ */
+async function pickedOrder(page: Page, refused: boolean) {
+  const places = await sql<{ id: string; at: number }>(
+    "select id, sort_order as at from account_types",
+  );
+  undo.push(async () => {
+    for (const { id, at } of places) {
+      await sql("update account_types set sort_order = $2 where id = $1", [
+        id,
+        at,
+      ]);
+    }
+  });
+  const { first, second, third } = await openOrder(page);
+  const spare = await makeAccountType(`Spare ${tag()}`);
+  const doomed = await makeAccountType(`Doomed ${tag()}`);
+  undo.push(() =>
+    sql("update account_types set deleted_at = now() where id = any($1)", [
+      [spare.id, doomed.id],
+    ]),
+  );
+  for (const [i, type] of [first, second, third, spare].entries()) {
+    await sql("update account_types set sort_order = $2 where id = $1", [
+      type.id,
+      100_000 + i,
+    ]);
+  }
+  await page.reload();
+  await addToOrder(page, third.name);
+  if (refused) {
+    await addToOrder(page, doomed.name);
+    await sql("update account_types set deleted_at = now() where id = $1", [
+      doomed.id,
+    ]);
+    await pressRenewing(page, save(page));
+    await expect(page.getByText(REFUSED).first()).toBeVisible();
+  }
+  /** The order on screen, leaving aside the type deleted to refuse the save. */
+  const kept = async () =>
+    (await listed(page)).filter((name) => name !== doomed.name);
+  await expect.poll(kept).toEqual([first.name, second.name, third.name]);
+  return { first, second, third, spare, kept };
+}
+
+async function deleteType(page: Page, name: string) {
+  await click(rowMenu(page, name));
+  await click(page.getByRole("menuitem", { name: "Delete…" }));
+  const dialog = page.getByRole("dialog", { name: `Delete ${name}?` });
+  await click(dialog.getByRole("button", { name: "Delete account type" }));
+  await expect(dialog).toBeHidden();
+  await expect(rowMenu(page, name)).toHaveCount(0);
+}
+
+for (const [when, refused] of [
+  ["", false],
+  [" after a refused save", true],
+] as const) {
+  test(`Confirm a graduation order picked and not saved${when} stays picked when an account type is moved in the list above`, async ({
+    page,
+  }) => {
+    const { first, second, third, kept } = await pickedOrder(page, refused);
+    const y = async (name: string) =>
+      (await rowMenu(page, name).boundingBox())?.y ?? NaN;
+    const settled = watchRequests(page);
+    await click(rowMenu(page, first.name));
+    await click(page.getByRole("menuitem", { name: "Move down" }));
+    await expect(page.getByText("Moved.", { exact: true })).toBeVisible();
+    await expect
+      .poll(async () => (await y(second.name)) < (await y(first.name)))
+      .toBe(true);
+    await settled();
+    expect(await kept()).toEqual([first.name, second.name, third.name]);
+    expect(await asksBeforeLeaving(page)).toBe(true);
+  });
+
+  test(`Confirm a graduation order picked and not saved${when} stays picked when an account type outside it is deleted`, async ({
+    page,
+  }) => {
+    const { first, second, third, spare, kept } = await pickedOrder(
+      page,
+      refused,
+    );
+    const settled = watchRequests(page);
+    await deleteType(page, spare.name);
+    await settled();
+    expect(await kept()).toEqual([first.name, second.name, third.name]);
+    expect(await asksBeforeLeaving(page)).toBe(true);
+  });
+
+  test(`Confirm a graduation order picked and not saved${when} loses only the deleted type when one in it is deleted`, async ({
+    page,
+  }) => {
+    const { first, second, third, kept } = await pickedOrder(page, refused);
+    const settled = watchRequests(page);
+    await deleteType(page, second.name);
+    await settled();
+    expect(await kept()).toEqual([first.name, third.name]);
+    expect(await asksBeforeLeaving(page)).toBe(true);
+  });
+}
 
 test("Confirm an account type moved after a refused graduation order shows in its new place", async ({
   page,
@@ -1002,7 +1112,8 @@ test("Confirm Treasurer and President whose saved Treasurer was deleted meanwhil
   await sql("update positions set deleted_at = now() where id = $1", [
     purser.id,
   ]);
-  // It may first ask who starts and stops seeing every budget.
+  // A save that goes through may first ask who starts and stops seeing every
+  // budget.
   const agreeOr = async (outcome: Locator) => {
     await expect(outcome.or(ask(page)).first()).toBeVisible();
     if (await ask(page).isVisible()) {
@@ -1012,7 +1123,9 @@ test("Confirm Treasurer and President whose saved Treasurer was deleted meanwhil
     await expect(outcome).toBeVisible();
   };
   await pressRenewing(page, save(page).first());
-  await agreeOr(flash(page, STALE));
+  // Refused straight away: no question about budgets comes first.
+  await expect(flash(page, STALE)).toBeVisible();
+  await expect(ask(page)).toHaveCount(0);
 
   // Saving these picks would be refused again, so nothing offers it.
   await expect(replacesWarning(page)).toHaveCount(0);

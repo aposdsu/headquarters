@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { waitsForSwitchText } from "@/components/waits-for-switch";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
@@ -125,6 +126,15 @@ export function TwoStepForm({
   const [kindsError, setKindsError] = useState<string>();
   const [confirm, setConfirm] = useState<TwoStepChange[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: fields,
+    saving: busy,
+    // The page can be kept for going back to, so its choices go too.
+    onLeave: () => {
+      setFields(saved);
+      setKindsError(undefined);
+    },
+  });
 
   const setEveryone = (everyone: TwoStepLevel) =>
     setFields({ ...fields, everyone, admins: higher(fields.admins, everyone) });
@@ -141,6 +151,7 @@ export function TwoStepForm({
       return;
     }
     toast.success("Saved.");
+    leaving.saved();
     router.refresh();
   }
 
@@ -175,6 +186,7 @@ export function TwoStepForm({
       noValidate
       className="flex flex-col gap-4 pb-24 lg:pb-0"
     >
+      {leaving.question}
       {!switchedOn && (
         <Flash variant="info">
           {waitsForSwitchText("Two-step sign-in for members")}
@@ -251,11 +263,7 @@ export function TwoStepForm({
           // Placeholder copy, not yet worded by the designer.
           busyLabel="Saving…"
           busy={busy && !confirm}
-          onCancel={() => {
-            setFields(saved);
-            setKindsError(undefined);
-            router.push("/system/settings");
-          }}
+          onCancel={() => leaving.go("/system/settings")}
         />
       )}
       <Dialog

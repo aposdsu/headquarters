@@ -10,7 +10,11 @@ import {
 } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
 import type { TextPart } from "./model.ts";
-import { sendNotification } from "./send.ts";
+import {
+  sendNotification,
+  sendNotifications,
+  type NewNotification,
+} from "./send.ts";
 
 // Telling a member their attendance was decided, or their credit changed.
 
@@ -134,7 +138,7 @@ export async function tellAttendance(
   // A later close, after a reopening, tells them again.
   const key = `attendance:${event.id}:${event.closedAt!.toISOString()}`;
   const name = { text: event.title, bold: true };
-  for (const { memberId, decision } of decisions) {
+  const all = decisions.map(({ memberId, decision }): NewNotification => {
     const amounts = creditOf(memberId);
     const told: {
       kind:
@@ -175,7 +179,7 @@ export async function tellAttendance(
               ],
               subject: `Excused: ${event.title}, ${day}`,
             };
-    await sendNotification(tx, {
+    return {
       key: `${key}:${memberId}`,
       memberId,
       category: "attendance",
@@ -184,8 +188,9 @@ export async function tellAttendance(
       text: told.text,
       href: `/events/${event.id}`,
       email: { subject: told.subject },
-    });
-  }
+    };
+  });
+  await sendNotifications(tx, all);
 
   // Chairs given extra credit without being approved as attending.
   const approved = new Set(

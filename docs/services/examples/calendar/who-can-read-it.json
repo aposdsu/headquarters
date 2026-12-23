@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "id": "default",
+      "role": "reader",
+      "scope": {
+        "type": "default"
+      }
+    },
+    {
+      "id": "user:guest@example.test",
+      "role": "reader",
+      "scope": {
+        "type": "user",
+        "value": "guest@example.test"
+      }
+    }
+  ]
+}

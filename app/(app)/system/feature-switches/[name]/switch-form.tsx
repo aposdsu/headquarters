@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { MemberPicker } from "@/components/member-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -75,6 +76,10 @@ export function SwitchForm({
   const [error, setError] = useState(false);
   const [confirm, setConfirm] = useState<SwitchState | null>(null);
   const [busy, setBusy] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [state, state === "some" && [...chosen].sort()],
+    saving: busy,
+  });
   // The terms as they were when a save found they'd changed, with what it said.
   const [changed, setChanged] = useState<{
     terms: SwitchOnTerm[];
@@ -127,6 +132,7 @@ export function SwitchForm({
       return;
     }
     setStored(state);
+    leaving.saved();
     toast.success("Saved.");
     router.refresh();
   }
@@ -164,6 +170,7 @@ export function SwitchForm({
 
   return (
     <form onSubmit={submit} noValidate>
+      {leaving.question}
       <fieldset>
         <legend className={TYPE.label}>Who sees it</legend>
         {STATES.map((o) => (
@@ -224,7 +231,7 @@ export function SwitchForm({
         // Placeholder copy, not yet worded by the designer.
         busyLabel="Saving…"
         busy={busy && !confirm}
-        onCancel={() => router.push("/system/feature-switches")}
+        onCancel={() => leaving.go("/system/feature-switches")}
       />
       <Dialog
         open={confirm !== null}

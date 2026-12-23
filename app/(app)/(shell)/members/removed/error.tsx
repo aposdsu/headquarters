@@ -1,8 +1,5 @@
 "use client";
 
-import { PageFailed } from "../states";
+import { pageFailed } from "@/app/(app)/_shell/failed";
 
-// The Removed tab failed to load. The shell around it still works.
-export default function RemovedFailed({ retry }: { retry: () => void }) {
-  return <PageFailed title="Membership" retry={retry} />;
-}
+export default pageFailed("Membership");

@@ -477,6 +477,9 @@ test("Confirm a member near the organiser's phone who scans the current code and
     await expect(
       m.page.getByRole("heading", { name: "You're checked in" }),
     ).toBeVisible();
+    await expect(
+      m.page.getByRole("heading", { name: "You're checked in" }),
+    ).toBeFocused();
     await shot(m.page, testInfo, "scan-checked-in");
 
     await expect(
@@ -518,6 +521,9 @@ test("Confirm when the check-in request can't reach HQ the scan page says so ins
     await expect(
       m.page.getByRole("heading", { name: "Couldn't check you in" }),
     ).toBeVisible();
+    await expect(
+      m.page.getByRole("heading", { name: "Couldn't check you in" }),
+    ).toBeFocused();
     expect(dropped, "the request was dropped").toBeGreaterThan(0);
     await expect(
       m.page.getByText(
@@ -535,6 +541,9 @@ test("Confirm when the check-in request can't reach HQ the scan page says so ins
     await expect(
       m.page.getByRole("heading", { name: "You're checked in" }),
     ).toBeVisible();
+    await expect(
+      m.page.getByRole("heading", { name: "You're checked in" }),
+    ).toBeFocused();
     await expect(m.page.locator("html")).toHaveAttribute(
       "data-same-scan",
       "yes",
@@ -691,6 +700,9 @@ test("Confirm a member who has already checked in and scans again is told so and
     await expect(
       m.page.getByRole("heading", { name: "You're already checked in" }),
     ).toBeVisible();
+    await expect(
+      m.page.getByRole("heading", { name: "You're already checked in" }),
+    ).toBeFocused();
     await expect(
       MAIN(org.page)
         .getByRole("listitem")
@@ -896,6 +908,9 @@ test("Confirm scanning a code for an event whose check-in has closed says when i
         await expect(
           m.page.getByRole("heading", { name: heading }),
         ).toBeVisible();
+        await expect(
+          m.page.getByRole("heading", { name: heading }),
+        ).toBeFocused();
         await expect(m.page.getByText(line).first()).toBeVisible();
       } finally {
         await org.close();
@@ -1505,6 +1520,9 @@ test("Confirm a member too far to check in by scanning sends a photo that is mad
       m.page.getByRole("heading", { name: "Photo sent" }),
     ).toBeVisible();
     await expect(
+      m.page.getByRole("heading", { name: "Photo sent" }),
+    ).toBeFocused();
+    await expect(
       m.page.getByText("The organiser reviews it when they close the event."),
     ).toBeVisible();
     await shot(m.page, testInfo, "photo-sent");
@@ -1576,6 +1594,9 @@ test("Confirm the typed-code page asks for all 6 characters, refuses a wrong cod
     await expect(
       m.page.getByRole("heading", { name: "You're checked in" }),
     ).toBeVisible();
+    await expect(
+      m.page.getByRole("heading", { name: "You're checked in" }),
+    ).toBeFocused();
     await shot(m.page, testInfo, "typed-code-page-checked-in");
     await expect(
       MAIN(org.page)

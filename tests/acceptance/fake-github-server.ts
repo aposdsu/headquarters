@@ -16,6 +16,8 @@
 // id as its issuer and no more than 10 minutes long.
 // The tests' control API:
 //   GET  /__fake/issues      every issue filed: {number, title, body, labels, html_url}
+// Set `dropLabels` (in-process only) to file issues without their labels and say nothing, as GitHub
+// does when the app may not set them.
 // Creating an issue whose title or body holds "[github-down]" answers 503, so
 // one test can see GitHub down without affecting tests running beside it.
 import { generateKeyPairSync, createPublicKey, verify } from "node:crypto";
@@ -90,8 +92,8 @@ const send = (res: ServerResponse, status: number, body: unknown) => {
 
 /**
  * Starts the fake on `port` (0: any free port). Set `down` to make every
- * GitHub call answer 503, and `loseAnswer` to have the next issue filed but
- * its answer never arrive.
+ * GitHub call answer 503, `loseAnswer` to have the next issue filed but its
+ * answer never arrive, and `dropLabels` to have issues filed with no labels.
  */
 export async function startFakeGitHub(port = 0) {
   const issues: FakeIssue[] = [];
@@ -101,6 +103,7 @@ export async function startFakeGitHub(port = 0) {
     issues,
     down: false,
     loseAnswer: false,
+    dropLabels: false,
     close: async () => {},
   };
 
@@ -167,7 +170,7 @@ export async function startFakeGitHub(port = 0) {
           number,
           title: title ?? "",
           body: body ?? "",
-          labels: labels ?? [],
+          labels: fake.dropLabels ? [] : (labels ?? []),
           html_url,
         });
         if (fake.loseAnswer) {

@@ -1,8 +1,5 @@
 "use client";
 
-import { PageFailed } from "../members/states";
+import { pageFailed } from "@/app/(app)/_shell/failed";
 
-// A Permissions page that failed to load. The shell around it still works.
-export default function PermissionsFailed({ retry }: { retry: () => void }) {
-  return <PageFailed title="Permissions" retry={retry} />;
-}
+export default pageFailed("Permissions");

@@ -24,7 +24,11 @@ import {
   twoFactors,
   verifications,
 } from "./db/schema.ts";
-import { RESET_EMAIL_KIND, resetEmailKey } from "./email/password-reset.ts";
+import {
+  RESET_EMAIL_KIND,
+  RESET_LINK_MINUTES,
+  resetEmailKey,
+} from "./email/password-reset.ts";
 import {
   CODE_MINUTES,
   TWO_STEP_CODE_KIND,
@@ -75,7 +79,7 @@ import { staticAppName } from "../lib/reading-page.ts";
 
 export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH };
 /** How long a link to set a new password works. */
-export const RESET_LINK_SECONDS = 60 * 60;
+export const RESET_LINK_SECONDS = RESET_LINK_MINUTES * 60;
 
 /**
  * HQ's Better Auth settings. Better Auth reads its

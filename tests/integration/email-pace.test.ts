@@ -30,13 +30,13 @@ import {
 } from "@/server/email/group-email.ts";
 import { openInvitations, sendInvitationBatch } from "@/server/email/invite.ts";
 import { takesTurns } from "@/server/email/pace.ts";
-import { sendEmails } from "@/server/email/send.ts";
+import { OverDailyLimit, sendEmails } from "@/server/email/send.ts";
 import {
   WEEKLY_EVENTS_KIND,
   weeklyEventsHandlers,
 } from "@/server/email/weekly-events.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { GoogleUnavailable, type GoogleDeps } from "@/server/google/client.ts";
+import type { GoogleDeps } from "@/server/google/client.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { groupEmailKey } from "@/server/group-email.ts";
 import {
@@ -209,6 +209,16 @@ async function groupEmail(memberIds: string[]) {
   };
 }
 
+/** A group email's own work, and the look at the mailbox each email books. */
+const groupEmailWork = (deps = google()): Handlers => ({
+  ...groupEmailHandlers({ google: deps }),
+  "bounce-check": async () => {},
+});
+
+/** Whether QStash was asked for a delivery itself, not for a job at its slot. */
+const isDelivery = ({ body }: { body: unknown }) =>
+  !(body as { job?: string }).job;
+
 /** Plays QStash: makes the calls HQ asked for, soonest first, until none is left. */
 async function playQstash(
   handlers: Handlers,
@@ -269,13 +279,11 @@ describe("a delivery's time", () => {
       await email[queued]();
       const qstash = createFakeQstash();
       await qstash.publish({ url: DELIVER, body: {} });
-      const runs = await playQstash(
-        groupEmailHandlers({ google: google() }),
-        qstash,
-      );
+      const runs = await playQstash(groupEmailWork(), qstash);
 
       everyoneOnce(320);
-      expect(runs.length).toBeGreaterThan(1);
+      // The last one is only for the look at the mailbox.
+      expect(runs.length).toBeGreaterThan(2);
       expect(Math.max(...runs)).toBeLessThan(ROUTE_LIMIT_MS);
       expect(mostInAMinute()).toBeLessThanOrEqual(55);
       const left = await t.db.select().from(outbox);
@@ -302,7 +310,7 @@ describe("a delivery's time", () => {
     const answer = await handleSweep(qstashRequest("/api/jobs/sweep"), {
       db: t.db,
       qstash,
-      handlers: groupEmailHandlers({ google: google() }),
+      handlers: groupEmailWork(),
       tasks: [async () => void (tasksAt = now().getTime() - START.getTime())],
     });
     expect(answer.status).toBe(200);
@@ -310,7 +318,7 @@ describe("a delivery's time", () => {
     expect(tasksAt).toBeLessThan(ROUTE_LIMIT_MS / 2);
     expect(qstash.published).toHaveLength(1);
 
-    await playQstash(groupEmailHandlers({ google: google() }), qstash);
+    await playQstash(groupEmailWork(), qstash);
     everyoneOnce(200);
   }, 60_000);
 });
@@ -321,7 +329,7 @@ describe("a delivery that's cut off", () => {
     async (queued) => {
       const email = await groupEmail(await people(60));
       await email[queued]();
-      const handlers = groupEmailHandlers({ google: google() });
+      const handlers = groupEmailWork();
       const qstash = createFakeQstash();
       const deps = { db: t.db, qstash, handlers };
 
@@ -342,7 +350,7 @@ describe("a delivery that's cut off", () => {
       };
       void handleDeliver(qstashRequest(DELIVER), {
         ...deps,
-        handlers: groupEmailHandlers({ google: cutOff }),
+        handlers: groupEmailWork(cutOff),
       });
       await died;
       gmail = take;
@@ -352,7 +360,7 @@ describe("a delivery that's cut off", () => {
       pinClock(new Date(START.getTime() + ROUTE_LIMIT_MS + 12 * SECOND));
       const retry = await handleDeliver(qstashRequest(DELIVER), deps);
       expect(retry.status).toBe(200);
-      const later = qstash.published.at(-1)!;
+      const later = qstash.published.filter(isDelivery).at(-1)!;
       expect(later.delaySeconds).toBeGreaterThan(0);
       const [held] = await t.db
         .select({ until: outbox.claimedUntil })
@@ -955,8 +963,8 @@ describe("an email Gmail won't take", () => {
   it.each([
     // It waits for an admin to connect the account again, so it's no failure.
     ["a permission", 403, "insufficientPermissions", 0],
+    ["the sign-in", 401, "authError", 0],
     ["the account", 400, "failedPrecondition", 1],
-    ["the sign-in", 401, "authError", 1],
   ])(
     "stops the batch when it's about %s",
     async (_what, status, reason, failed) => {
@@ -1130,11 +1138,11 @@ describe("the pace", () => {
     await handleDeliver(qstashRequest(DELIVER), {
       db: t.db,
       qstash,
-      handlers: groupEmailHandlers({ google: still }),
+      handlers: groupEmailWork(still),
     });
     // Time that never passes isn't taken from the delivery's own.
     everyoneOnce(200);
-    expect(qstash.published).toEqual([]);
+    expect(qstash.published.filter(isDelivery)).toEqual([]);
   }, 60_000);
 
   it("starts again when the stored turn is further ahead than any can be", async () => {
@@ -1207,11 +1215,10 @@ describe("the pace", () => {
       expect(refusals).toBe(2);
       expect(sent.map((s) => s.to)).toEqual(["pat@example.test"]);
 
+      // Still too fast after every wait: it's held, with the others.
       gmail = () =>
         Response.json({ error: { errors: [{ reason }] } }, { status });
-      await expect(one("group-email")).rejects.toBeInstanceOf(
-        GoogleUnavailable,
-      );
+      await expect(one("group-email")).rejects.toBeInstanceOf(OverDailyLimit);
     },
   );
 

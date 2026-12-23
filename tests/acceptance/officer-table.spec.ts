@@ -1195,4 +1195,79 @@ test("Confirm on a member's edit page, after a save refused for a taken email, p
   await expect(page).toHaveURL(new RegExp(`${TABLE}([?].*)?$`));
   expect(await w.held()).toEqual([w.mine]);
   expect((await memberNow(w.member.id)).email).toBe(w.free);
+
+  // Going back to the saved form, neither refusal is still on it.
+  await expect(
+    page.getByRole("heading", { name: "Membership", level: 1 }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(
+    page.getByRole("heading", { name: `Edit ${w.name}`, level: 1 }),
+  ).toBeVisible();
+  await expect(email).toHaveValue(w.free);
+  await expect(main(page).getByText(w.refusal)).toHaveCount(0);
+  await expect(main(page).locator('[aria-invalid="true"]')).toHaveCount(0);
+});
+
+test("Confirm going Back to a member's edit page after saving a new position shows it, and changing the position again saves", async ({
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only a phone's row menu opens the edit page.");
+  const t = tag();
+  const officer = await officerWith(...ALL);
+  const [first, second] = await getDb()
+    .insert(positions)
+    .values(
+      [`First ${t}`, `Second ${t}`].map((name) => ({
+        groupId: seedGroups.service.id,
+        name,
+      })),
+    )
+    .returning({ id: positions.id });
+  const member = await makeMember({ lastName: `Back${t}` });
+  const name = full(`Back${t}`);
+  const held = async () =>
+    (
+      await query(
+        "select position_id from position_holders where member_id = $1 and term_id = $2",
+        [member.id, THIS_TERM],
+      )
+    ).map((r) => r.position_id);
+  const heading = page.getByRole("heading", {
+    name: `Edit ${name}`,
+    level: 1,
+  });
+  const position = page.getByRole("combobox", { name: "Position" });
+  const chosen = (which: string) =>
+    page.getByRole("button", { name: `Remove ${which} ${t}` });
+  const save = page.getByRole("button", { name: "Save changes" });
+  const saved = page.getByText("Saved.", { exact: true });
+  const table = new RegExp(`${TABLE}([?].*)?$`);
+
+  await signInAndOpen(page, officer, t);
+  await click(row(page, name).getByRole("button"));
+  await click(page.getByRole("menuitem", { name: "Edit details" }));
+  await expect(heading).toBeVisible();
+  await pick(position, `First ${t}`);
+  await click(save);
+  await expect(saved).toBeVisible();
+  await expect(page).toHaveURL(table);
+  expect(await held()).toEqual([first!.id]);
+  // So the next "Saved." can only be the second save's.
+  await expect(saved).toHaveCount(0, { timeout: 15_000 });
+
+  await page.goBack();
+  await expect(heading).toBeVisible();
+  await expect(chosen("First")).toBeVisible();
+  await click(chosen("First"));
+  await pick(position, `Second ${t}`);
+  await expect(chosen("Second")).toBeVisible();
+  await click(save);
+  await expect(saved).toBeVisible();
+  await expect(page).toHaveURL(table);
+  await expect(page.getByText("Their positions changed meanwhile")).toHaveCount(
+    0,
+  );
+  await shot(page, testInfo, "saved-again-after-going-back");
+  expect(await held()).toEqual([second!.id]);
 });

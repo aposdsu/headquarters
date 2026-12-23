@@ -17,10 +17,13 @@ export function UploadProgress({
   upload,
   onRetry,
   onChoose,
+  orLink = true,
 }: {
   upload: Exclude<UploadState, { state: "empty" | "cant" }>;
   onRetry: () => void;
   onChoose: (file: File) => void;
+  /** Attaching a link is another way, which a new version doesn't have. */
+  orLink?: boolean;
 }) {
   const { file } = upload;
   const type = uploadType(file.name, file.type) ?? file.type;
@@ -37,7 +40,12 @@ export function UploadProgress({
           </span>
         </span>
       </div>
-      <Status upload={upload} onRetry={onRetry} onChoose={onChoose} />
+      <Status
+        upload={upload}
+        onRetry={onRetry}
+        onChoose={onChoose}
+        orLink={orLink}
+      />
     </div>
   );
 }
@@ -46,6 +54,7 @@ function Status({
   upload,
   onRetry,
   onChoose,
+  orLink,
 }: Parameters<typeof UploadProgress>[0]) {
   switch (upload.state) {
     case "uploading":
@@ -84,6 +93,7 @@ function Status({
       );
     case "stopped":
     case "unavailable":
+    case "too-fast":
       return (
         <Flash
           variant="danger"
@@ -93,9 +103,7 @@ function Status({
             </Button>
           }
         >
-          {upload.state === "stopped"
-            ? "The upload stopped. Try again."
-            : "Google didn't answer. Try again in a minute."}
+          {TRY_AGAIN[upload.state]}
         </Flash>
       );
     case "not-set-up":
@@ -105,8 +113,47 @@ function Status({
           HQ keeps them. You can attach a link instead.
         </Flash>
       );
+    case "not-working":
+      return (
+        <Flash variant="danger">
+          HQ can&apos;t upload files right now. Ask the system admin to fix it.
+          The System page tells them how. You can attach a link instead.
+        </Flash>
+      );
+    default:
+      return (
+        <Flash variant="danger">
+          {REFUSED[upload.state]}
+          {orLink && " You can attach a link instead."}
+        </Flash>
+      );
   }
 }
+
+const TRY_AGAIN = {
+  stopped: "The upload stopped. Try again.",
+  unavailable: "Google didn't answer. Try again in a minute.",
+  "too-fast":
+    "Google is getting too many files from HQ at once. Try again in a few minutes.",
+};
+
+/** What Google refused, and who can put it right. */
+const REFUSED = {
+  "drive-full":
+    "The chapter's Google storage is full. Ask whoever manages the chapter's Google Workspace to make room.",
+  "shared-drive-full":
+    "The chapter's shared drive has as many files as Google allows. Ask whoever manages the chapter's Google Workspace to clear some out.",
+  reconnect:
+    "HQ can't upload files right now. Ask an admin to reconnect the files account in Settings.",
+  "folder-gone":
+    "HQ can't add files to its folder anymore. Ask the system admin to choose it again.",
+  "not-allowed":
+    "Google Workspace doesn't let HQ use Drive. Ask whoever manages the chapter's Google Workspace to allow it.",
+  "cant-share":
+    "Google won't let HQ share this file with anyone who has the link. Ask whoever manages the chapter's Google Workspace to allow it.",
+  "cant-change":
+    "Google won't let HQ change this file. Ask whoever manages the chapter's shared drive to check that HQ's files account can edit it, or add this version as a new file.",
+};
 
 function ChooseAnother({ onChoose }: { onChoose: (file: File) => void }) {
   const input = useRef<HTMLInputElement>(null);

@@ -1,7 +1,6 @@
-// What the CI checks do before a change reaches the merge queue: which
-// end-to-end specs a pull request runs and on how many runners, what happens to
-// flaky and quarantined tests, where Vitest runs, and how component pictures are
-// updated. No YAML parser is installed as a direct dependency, so the workflow checks read text.
+// What the CI checks do: which end-to-end specs a pull request, the merge queue
+// and the nightly run run and on how many runners, what happens to flaky and
+// quarantined tests, where Vitest runs, and how component pictures are updated. No YAML parser is installed as a direct dependency, so the workflow checks read text.
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -53,6 +52,17 @@ type Planner = {
     tests: Record<string, number>;
   }): { specs: string[]; shards: number; left: string[] };
   leftNotice(left: string[], own: string[]): string;
+  planQueue(
+    picked: "all" | string[],
+    tests: Record<string, number>,
+  ): { full: boolean; specs: string[]; shards: number };
+  reaches(changed: string[]): {
+    file: string;
+    specs: "all" | string[];
+    unplaced?: true;
+  }[];
+  picked(reaches: unknown[]): "all" | string[];
+  pickNotice(reaches: unknown[]): string | null;
 };
 
 const SCRIPT = "scripts/e2e-specs.ts";
@@ -898,7 +908,11 @@ const REPORTER = "tests/support/ci-reporter.ts";
 // folder, with only the CI reporter and a line reporter.
 function runPlaywright(
   files: Record<string, string>,
-  { summary, teardown }: { summary?: string; teardown?: string } = {},
+  {
+    summary,
+    teardown,
+    actions,
+  }: { summary?: string; teardown?: string; actions?: boolean } = {},
 ) {
   expect(existsSync(at(REPORTER)), `${REPORTER} exists`).toBe(true);
   const dir = tempDir();
@@ -927,7 +941,9 @@ function runPlaywright(
     );
   const env = { ...process.env };
   delete env.GITHUB_STEP_SUMMARY;
+  delete env.GITHUB_ACTIONS;
   if (summary) env.GITHUB_STEP_SUMMARY = summary;
+  if (actions) env.GITHUB_ACTIONS = "true";
   const r = spawnSync(
     process.execPath,
     [
@@ -938,7 +954,12 @@ function runPlaywright(
     ],
     { cwd: ROOT, env, encoding: "utf8", timeout: 150_000 },
   );
-  return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
+  const failed = path.join(dir, "out", "failed-specs.txt");
+  return {
+    code: r.status,
+    out: `${r.stdout ?? ""}${r.stderr ?? ""}`,
+    failedSpecs: existsSync(failed) ? readFileSync(failed, "utf8") : null,
+  };
 }
 
 const PASSES = "test('always fine', () => { expect(1).toBe(1); });";
@@ -1055,7 +1076,24 @@ describe("Reporting flaky and quarantined tests", () => {
     timeout,
   );
 
-  it("Confirm CI adds the reporter and retries a failed test only in the merge queue", async () => {
+  it(
+    "Confirm on a runner the files of the specs that failed are written down, without the quarantined ones",
+    () => {
+      const r = runPlaywright(
+        {
+          "passes.spec.js": PASSES,
+          "wobbly.spec.js": FLAKY,
+          "shelved.spec.js": QUARANTINED,
+          "broken.spec.js": BROKEN,
+        },
+        { actions: true },
+      );
+      expect(r.failedSpecs, r.out).toBe("broken.spec.js\n");
+    },
+    timeout,
+  );
+
+  it("Confirm CI adds the reporter and retries a failed test only in the merge queue and the nightly run", async () => {
     const before = { ...process.env };
     const load = async (event: string) => {
       vi.stubEnv("CI", "true");
@@ -1066,12 +1104,14 @@ describe("Reporting flaky and quarantined tests", () => {
     try {
       for (const event of [
         "merge_group",
+        "schedule",
         "pull_request",
         "workflow_dispatch",
       ]) {
         const config = await load(event);
         expect(JSON.stringify(config.reporter), event).toContain("ci-reporter");
-        if (event === "merge_group") expect(config.retries).toBeGreaterThan(0);
+        if (event === "merge_group" || event === "schedule")
+          expect(config.retries, event).toBeGreaterThan(0);
         else expect(config.retries, event).toBe(0);
       }
     } finally {
@@ -1182,13 +1222,12 @@ describe("The ci workflow", () => {
     const sharded = [...jobs.values()].filter(
       (job) =>
         job.includes("--shard=") &&
-        /^\s+matrix:/m.test(job) &&
-        !/^ {4}if:.*==\s*'merge_group'/m.test(job),
+        job.includes("fromJSON(needs.e2e-plan.outputs.shards)"),
     );
     expect(
       sharded.length,
-      "a job outside the merge queue splits its specs over a matrix",
-    ).toBeGreaterThan(0);
+      "a job splits the picked specs over the planned runners",
+    ).toBe(1);
     const needs = jobs.get("ci")?.match(/^ {4}needs:\s*\[([^\]]*)\]/m)?.[1];
     const needed = (needs ?? "").split(",").map((n) => n.trim());
     for (const id of jobs.keys())
@@ -1272,7 +1311,7 @@ describe("The ci workflow", () => {
       expect(found[0]).not.toMatch(/:\s*write|write-all/);
       const condition = found[0].match(/^ {4}if:\s*(.+)$/m)?.[1] ?? "";
       expect(condition, "it only runs on a condition").not.toBe("");
-      // So it's skipped with the picking job: on docs only, and in the queue.
+      // So it's skipped with the picking job, on docs only.
       expect(condition).not.toMatch(/\b(always|cancelled|failure)\s*\(/);
       expect(found[0]).toMatch(
         new RegExp(`^ {4}needs:.*\\b${picking}\\b`, "m"),
@@ -1284,10 +1323,10 @@ describe("The ci workflow", () => {
           .replace(/^\$\{\{([\s\S]*)\}\}$/, "$1")
           .replaceAll(`needs.${picking}`, "plan")});`,
       );
-      return (shards: string, left: string) =>
+      return (shards: string, left: string, full: string) =>
         Boolean(
           evaluate(
-            { outputs: { shards, left } },
+            { outputs: { shards, left, full } },
             { event_name: "pull_request" },
           ),
         );
@@ -1295,17 +1334,18 @@ describe("The ci workflow", () => {
     const tooMany = shows(NONE_RAN);
     const nothing = shows(NONE_PICKED);
     // GitHub reads an output that was never written as empty.
-    for (const [what, shards, left, named] of [
-      ["every spec was left", "[]", "7", NONE_RAN],
-      ["no spec was picked", "[]", "0", NONE_PICKED],
-      ["every spec ran", "[1]", "0", null],
-      ["some specs ran", "[1,2]", "7", null],
-      ["the picking job was skipped", "", "", null],
+    for (const [what, shards, left, full, named] of [
+      ["every picked spec was left", "[]", "7", "false", NONE_RAN],
+      ["no spec was picked", "[]", "0", "false", NONE_PICKED],
+      ["every picked spec ran", "[1]", "0", "false", null],
+      ["some specs ran", "[1,2]", "7", "false", null],
+      ["the whole suite runs", "[]", "0", "true", null],
+      ["the picking job was skipped", "", "", "", null],
     ] as const) {
-      expect(tooMany(shards, left), `${what}: too many`).toBe(
+      expect(tooMany(shards, left, full), `${what}: too many`).toBe(
         named === NONE_RAN,
       );
-      expect(nothing(shards, left), `${what}: picks none`).toBe(
+      expect(nothing(shards, left, full), `${what}: picks none`).toBe(
         named === NONE_PICKED,
       );
     }
@@ -1414,7 +1454,18 @@ describe("The ci workflow", () => {
       expect(other).not.toMatch(specs);
   });
 
-  it("Confirm a merge queue run never has more than 18 jobs side by side", () => {
+  it("Confirm a merge queue run never has more than 18 jobs side by side, with the whole suite or the most picked specs", async () => {
+    // The most runners the queue plans before it takes the whole suite instead.
+    const { planQueue } = await planner();
+    let picked = 0;
+    for (let tests = 1; tests < 100_000; tests += 100) {
+      const plan = planQueue([spec("x")], { [spec("x")]: tests });
+      if (plan.full) break;
+      picked = Math.max(picked, plan.shards);
+    }
+    expect(picked, "picked specs run in the queue").toBeGreaterThan(0);
+    const shards = Array.from({ length: picked }, (_, i) => i + 1);
+
     const { jobs } = workflow("ci.yml");
     const needs = new Map(
       [...jobs].map(([id, job]) => {
@@ -1429,6 +1480,9 @@ describe("The ci workflow", () => {
     const runners = (id: string) => {
       const matrix = jobs.get(id)!.match(/^ {6}matrix:.*(\n {7,}.*)*/m)?.[0];
       if (!matrix) return 1;
+      // As many as the picking job says.
+      if (matrix.includes("fromJSON(needs.e2e-plan.outputs.shards)"))
+        return picked;
       const lists = [...matrix.matchAll(/^ {8}[\w-]+:\s*\[([^\]]*)\]/gm)];
       const entries = matrix.match(/^ {10}- /gm)?.length ?? 0;
       expect(
@@ -1441,42 +1495,65 @@ describe("The ci workflow", () => {
       );
     };
 
-    // The jobs a queued change runs when everything has changed. Without a
-    // status function, a job is also left out when one it needs was.
-    const outputs = { docs_only: "", screenshots: "true", messages: "true" };
-    const event = { cancelled: false, failed: false, event: "merge_group" };
-    const runs = (id: string): boolean => {
-      const condition = jobs.get(id)!.match(/^ {4}if:\s*(.+)$/m)?.[1] ?? "true";
-      const waits = /\b(always|cancelled|failure)\s*\(/.test(condition);
-      return (
-        (waits || needs.get(id)!.every(runs)) &&
-        jobRuns(condition, {
-          ...event,
-          needs: Object.fromEntries(
-            [...jobs.keys()].map((other) => [other, { outputs }]),
-          ),
-        })
-      );
-    };
-
     const after = (id: string): string[] =>
       needs.get(id)!.flatMap((other) => [other, ...after(other)]);
-    // The largest group of jobs none of which waits for another in it.
-    let most = { count: 0, jobs: [] as string[] };
-    const grow = (rest: string[], group: string[], count: number) => {
-      if (count > most.count) most = { count, jobs: group };
-      rest.forEach((id, i) => {
-        const free = group.every(
-          (one) => !after(id).includes(one) && !after(one).includes(id),
-        );
-        if (free) grow(rest.slice(i + 1), [...group, id], count + runners(id));
-      });
-    };
-    grow([...jobs.keys()].filter(runs), [], 0);
 
+    /** The largest group of jobs that can run side by side for one plan. */
+    const busiest = (plan: Record<string, string>) => {
+      const changes = {
+        docs_only: "",
+        screenshots: "true",
+        messages: "true",
+      };
+      const outputs = Object.fromEntries(
+        [...jobs.keys()].map((id) => [
+          id,
+          { outputs: id === "e2e-plan" ? plan : changes },
+        ]),
+      );
+      // Without a status function, a job is also left out when one it needs was.
+      const runs = (id: string): boolean => {
+        const condition =
+          jobs.get(id)!.match(/^ {4}if:\s*(.+)$/m)?.[1] ?? "true";
+        const waits = /\b(always|cancelled|failure)\s*\(/.test(condition);
+        return (
+          (waits || needs.get(id)!.every(runs)) &&
+          jobRuns(condition, {
+            cancelled: false,
+            failed: false,
+            event: "merge_group",
+            needs: outputs,
+          })
+        );
+      };
+      // None of a group waits for another in it.
+      let most = { count: 0, jobs: [] as string[] };
+      const grow = (rest: string[], group: string[], count: number) => {
+        if (count > most.count) most = { count, jobs: group };
+        rest.forEach((id, i) => {
+          const free = group.every(
+            (one) => !after(id).includes(one) && !after(one).includes(id),
+          );
+          if (free)
+            grow(rest.slice(i + 1), [...group, id], count + runners(id));
+        });
+      };
+      grow([...jobs.keys()].filter(runs), [], 0);
+      return most;
+    };
+
+    const whole = busiest({ full: "true", shards: "[]", left: "0" });
     // The whole suite alone takes 14, so fewer would mean jobs went uncounted.
-    expect(most.count).toBeGreaterThan(14);
-    expect(most.count, most.jobs.join(", ")).toBeLessThanOrEqual(18);
+    expect(whole.count).toBeGreaterThan(14);
+    expect(whole.count, whole.jobs.join(", ")).toBeLessThanOrEqual(18);
+    const some = busiest({
+      full: "false",
+      shards: JSON.stringify(shards),
+      left: "0",
+    });
+    expect(some.jobs).toContain("e2e-changed");
+    expect(some.jobs).not.toContain("e2e");
+    expect(some.count, some.jobs.join(", ")).toBeLessThanOrEqual(18);
   });
 
   it("Confirm the merge queue splits each width over more than two runners with every part run", () => {
@@ -1766,6 +1843,7 @@ function jobRuns(
     cancelled: boolean;
     failed: boolean;
     event: string;
+    ref?: string;
     needs?: Record<string, { outputs: Record<string, string> }>;
   },
 ) {
@@ -1789,7 +1867,7 @@ function jobRuns(
       () => run.cancelled,
       () => !run.cancelled && !run.failed,
       () => run.failed,
-      { event_name: run.event },
+      { event_name: run.event, ref_name: run.ref },
       run.needs,
     ),
   );
@@ -1885,11 +1963,10 @@ describe("The required ci check", () => {
     );
     const bash = bashPath();
 
-    // Docs only, no component drawn and no specs picked: the run that lets the
-    // most jobs be skipped.
+    // Docs only, no component drawn and no plan: the run that lets the most jobs
+    // be skipped.
     const check = (
       results: Record<string, string>,
-      event: string,
       run: Record<string, string> = {},
     ) => {
       const needs = Object.fromEntries(
@@ -1904,8 +1981,8 @@ describe("The required ci check", () => {
           CHANGES: needs.changes.result,
           DOCS_ONLY: "true",
           SCREENSHOTS: "",
-          SHARDS: "[]",
-          EVENT: event,
+          SHARDS: "",
+          FULL: "",
           ...run,
         },
       });
@@ -1916,13 +1993,11 @@ describe("The required ci check", () => {
 
   it("Confirm the required check fails when a job it needs failed or was cancelled, even where a skip is allowed", () => {
     const { needed, check } = requiredCheck();
-    for (const event of ["pull_request", "merge_group"]) {
-      const skipped = check({ changes: "success" }, event);
-      expect(skipped.code, skipped.out).toBe(0);
-    }
+    const skipped = check({ changes: "success" });
+    expect(skipped.code, skipped.out).toBe(0);
     for (const id of needed)
       for (const result of ["failure", "cancelled"]) {
-        const r = check({ changes: "success", [id]: result }, "pull_request");
+        const r = check({ changes: "success", [id]: result });
         expect(r.code, `${id} ${result}: ${r.out}`).toBe(1);
         expect(r.out).toContain(`${id} didn't pass (${result})`);
       }
@@ -1932,16 +2007,16 @@ describe("The required ci check", () => {
     const unread = "Couldn't read which jobs ran";
     // Nothing else is wrong, so only the reading can fail it.
     const { check: failing } = requiredCheck({ jq: "return 5" });
-    const failed = failing({ changes: "success" }, "pull_request");
+    const failed = failing({ changes: "success" });
     expect(failed.code, `jq failed: ${failed.out}`).not.toBe(0);
 
     const { check: silent } = requiredCheck({ jq: "true" });
-    const empty = silent({ changes: "success" }, "pull_request");
+    const empty = silent({ changes: "success" });
     expect(empty.code, `jq said nothing: ${empty.out}`).toBe(1);
     expect(empty.out).toContain(unread);
 
     const { check } = requiredCheck();
-    const none = check({ changes: "success" }, "pull_request", { NEEDS: "{}" });
+    const none = check({ changes: "success" }, { NEEDS: "{}" });
     expect(none.code, `no jobs listed: ${none.out}`).toBe(1);
     expect(none.out).toContain(unread);
   }, 120_000);
@@ -1958,25 +2033,23 @@ describe("The required ci check", () => {
     const passed = Object.fromEntries(needed.map((id) => [id, "success"]));
     const neither = { [tooMany]: "skipped", [nothing]: "skipped" };
     const run = (results: Record<string, string>, shards: string) =>
-      check({ ...passed, e2e: "skipped", ...results }, "pull_request", {
-        DOCS_ONLY: "",
-        SCREENSHOTS: "true",
-        SHARDS: shards,
-      });
+      check(
+        { ...passed, e2e: "skipped", ...results },
+        {
+          DOCS_ONLY: "",
+          SCREENSHOTS: "true",
+          SHARDS: shards,
+          FULL: "false",
+        },
+      );
 
     const ran = run(neither, "[1]");
     expect(ran.code, ran.out).toBe(0);
-    const queued = check(
-      {
-        ...passed,
-        ...neither,
-        "e2e-plan": "skipped",
-        "e2e-changed": "skipped",
-      },
-      "merge_group",
-      { DOCS_ONLY: "", SCREENSHOTS: "true", SHARDS: "" },
+    const whole = check(
+      { ...passed, ...neither, "e2e-changed": "skipped" },
+      { DOCS_ONLY: "", SCREENSHOTS: "true", SHARDS: "[]", FULL: "true" },
     );
-    expect(queued.code, queued.out).toBe(0);
+    expect(whole.code, whole.out).toBe(0);
 
     for (const shown of [tooMany, nothing]) {
       const said = { ...neither, "e2e-changed": "skipped" };
@@ -1992,6 +2065,63 @@ describe("The required ci check", () => {
     const quick = run({ ...neither, quick: "skipped" }, "[1]");
     expect(quick.code, quick.out).toBe(1);
   }, 120_000);
+  it.each([
+    [
+      "the plan failed",
+      { "e2e-plan": "failure", "e2e-changed": "skipped", e2e: "skipped" },
+      { SHARDS: "", FULL: "" },
+      "e2e-plan didn't pass (failure)",
+    ],
+    [
+      "the plan was skipped",
+      { "e2e-plan": "skipped", "e2e-changed": "skipped", e2e: "skipped" },
+      { SHARDS: "", FULL: "" },
+      "didn't pass (skipped)",
+    ],
+    [
+      "the plan passed and wrote nothing",
+      { "e2e-changed": "skipped", e2e: "skipped" },
+      { SHARDS: "", FULL: "" },
+      "didn't pass (skipped)",
+    ],
+    [
+      "the plan asked for every spec and they were skipped",
+      { "e2e-changed": "skipped", e2e: "skipped" },
+      { SHARDS: "[]", FULL: "true" },
+      "e2e didn't pass (skipped)",
+    ],
+    [
+      "the plan picked specs and they were skipped",
+      { "e2e-changed": "skipped", e2e: "skipped" },
+      { SHARDS: "[1,2]", FULL: "false" },
+      "e2e-changed didn't pass (skipped)",
+    ],
+  ])(
+    "Confirm the required check fails when %s",
+    (_, results, plan, said) => {
+      expect(ciJob()).toMatch(
+        /^ {10}SHARDS:\s*\$\{\{\s*needs\.e2e-plan\.outputs\.shards\s*\}\}\s*$/m,
+      );
+      expect(ciJob()).toMatch(
+        /^ {10}FULL:\s*\$\{\{\s*needs\.e2e-plan\.outputs\.full\s*\}\}\s*$/m,
+      );
+      const { needed, check } = requiredCheck();
+      const passed = Object.fromEntries(needed.map((id) => [id, "success"]));
+      const r = check(
+        {
+          ...passed,
+          "e2e-none": "skipped",
+          "e2e-nothing": "skipped",
+          ...results,
+        },
+        { DOCS_ONLY: "", SCREENSHOTS: "true", ...plan },
+      );
+      expect(r.code, r.out).toBe(1);
+      expect(r.out).toContain(said);
+    },
+    60_000,
+  );
+
   it("Confirm the required check counts the messages job, and passes it skipped only when nothing it's made of changed", () => {
     const { needed, check } = requiredCheck();
     expect(needed).toContain("messages");
@@ -1999,29 +2129,30 @@ describe("The required ci check", () => {
       /^ {10}MESSAGES:\s*\$\{\{\s*needs\.changes\.outputs\.messages\s*\}\}\s*$/m,
     );
     const passed = Object.fromEntries(needed.map((id) => [id, "success"]));
-    const run = (result: string, messages: string, event: string) =>
-      check({ ...passed, messages: result }, event, {
-        DOCS_ONLY: "",
-        SCREENSHOTS: "true",
-        SHARDS: "[1]",
-        MESSAGES: messages,
-      });
+    const run = (result: string, messages: string) =>
+      check(
+        { ...passed, messages: result },
+        {
+          DOCS_ONLY: "",
+          SCREENSHOTS: "true",
+          SHARDS: "[1]",
+          FULL: "false",
+          MESSAGES: messages,
+        },
+      );
 
-    for (const event of ["pull_request", "merge_group"]) {
-      const green = run("success", "true", event);
-      expect(green.code, green.out).toBe(0);
-      for (const result of ["skipped", "failure", "cancelled"]) {
-        const r = run(result, "true", event);
-        expect(r.code, `${result}: ${r.out}`).toBe(1);
-        expect(r.out).toContain(`messages didn't pass (${result})`);
-      }
+    const green = run("success", "true");
+    expect(green.code, green.out).toBe(0);
+    for (const result of ["skipped", "failure", "cancelled"]) {
+      const r = run(result, "true");
+      expect(r.code, `${result}: ${r.out}`).toBe(1);
+      expect(r.out).toContain(`messages didn't pass (${result})`);
     }
-    const other = run("skipped", "", "pull_request");
+    const other = run("skipped", "");
     expect(other.code, other.out).toBe(0);
     // Without knowing what changed, a skip says nothing.
     const unknown = check(
       { ...passed, changes: "failure", messages: "skipped" },
-      "pull_request",
       { DOCS_ONLY: "", SCREENSHOTS: "true", SHARDS: "[1]", MESSAGES: "" },
     );
     expect(unknown.code, unknown.out).toBe(1);
@@ -2087,8 +2218,9 @@ describe("The messages service's checks", () => {
     writeFileSync(
       script,
       [
-        // Git answers with the made-up change and fetches nothing.
-        'git() { case "$1" in diff) printf "%s\\n" "$FILES" ;; rev-parse) echo base ;; fetch) ;; *) return 9 ;; esac; }',
+        // Git answers with the made-up change and where main is, and fetches
+        // nothing.
+        'git() { case "$1" in diff) printf "%s\\n" "$FILES" ;; rev-parse) echo base ;; ls-remote) [ "$3" = refs/heads/main ] || return 9; printf "main-now\\trefs/heads/main\\n" ;; fetch) ;; *) return 9 ;; esac; }',
         ...body,
       ].join("\n"),
     );
@@ -2100,12 +2232,20 @@ describe("The messages service's checks", () => {
         FILES: files.join("\n"),
         GITHUB_EVENT_NAME: event,
         GITHUB_OUTPUT: slashes(output),
-        QUEUE_BASE: "base",
+        // What GitHub says the queued change was merged onto.
+        QUEUE_BASE: "queued-ahead",
       },
     });
     expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
     return readFileSync(output, "utf8").split(/\r?\n/);
   }
+
+  it("Confirm a queued change is compared with main, not with the queued change ahead of it", () => {
+    expect(changes(["app/page.tsx"], "merge_group")).toContain("base=main-now");
+    expect(workflow("ci.yml").jobs.get("changes")).not.toMatch(
+      /merge_group\.base_sha/,
+    );
+  });
 
   it("Confirm CI checks the messages service when it or what it shares with the app changes, and always in the merge queue", () => {
     for (const file of [
@@ -2243,5 +2383,302 @@ describe("The messages service's checks", () => {
     const { config, error } = ts.parseConfigFileTextToJson(file, read(file));
     expect(error).toBeUndefined();
     expect(config.observability?.logs?.invocation_logs).toBe(false);
+  });
+});
+
+describe("Picking the specs for a change to this repository", () => {
+  const FILES = {
+    job: "server/jobs/work/group-email.ts",
+    script: "scripts/nightly-cause.ts",
+    workflow: ".github/workflows/backup.yml",
+    page: "app/(app)/(shell)/events/page.tsx",
+    component: "components/ui/button.tsx",
+    unknown: "infra/thing.unknown",
+  };
+  type Found = ReturnType<Planner["reaches"]>[number];
+  let plan: Planner;
+  let found: Record<keyof typeof FILES, Found>;
+
+  // Reading who imports what takes a while, so once for all of them.
+  beforeAll(async () => {
+    plan = await planner();
+    for (const [what, file] of Object.entries(FILES))
+      if (what !== "unknown") expect(existsSync(at(file)), file).toBe(true);
+    const all = plan.reaches(Object.values(FILES));
+    found = Object.fromEntries(
+      Object.keys(FILES).map((what, i) => [what, all[i]]),
+    ) as typeof found;
+  }, 120_000);
+
+  const specCount = () =>
+    readdirSync(at("tests/acceptance")).filter((f) => f.endsWith(".spec.ts"))
+      .length;
+
+  // Some browser specs run the jobs themselves, so those can notice one.
+  it("Confirm a change to a background job runs the specs that run the job and only a small part of the suite", () => {
+    const { specs } = found.job;
+    expect(specs).not.toBe("all");
+    expect(specs).toContain(spec("group-email"));
+    expect(specs).not.toContain(spec("events"));
+    expect(specs.length).toBeLessThan(specCount() / 4);
+  });
+
+  it.each(["script", "workflow"] as const)(
+    "Confirm a change to a %s runs no browser spec",
+    (what) => {
+      expect(found[what].specs).toEqual([]);
+      expect(plan.picked([found[what]])).toEqual([]);
+    },
+  );
+
+  it("Confirm a change to a page's own file runs that page's specs and not the whole suite", () => {
+    const { specs } = found.page;
+    expect(specs).not.toBe("all");
+    expect(specs).toEqual(
+      expect.arrayContaining(["events", "events-calendar"].map(spec)),
+    );
+    expect(specs).not.toContain(spec("about-privacy"));
+  });
+
+  it("Confirm a change to a shared component runs the whole suite", () => {
+    expect(found.component.specs).toBe("all");
+  });
+
+  it("Confirm a file that can't be placed runs the whole suite, and the run names it", () => {
+    expect(found.unknown).toMatchObject({ specs: "all", unplaced: true });
+    expect(plan.pickNotice([found.unknown])).toContain(FILES.unknown);
+  });
+
+  // Specs reach these through addresses they put together from constants.
+  describe("by a form's address", () => {
+    const APP = "app/(app)/(shell)";
+    const FORMS = [
+      [
+        "General settings",
+        "settings/chapter/general/page.tsx",
+        "leaving-forms",
+      ],
+      [
+        "Check-in settings",
+        "settings/chapter/check-in/page.tsx",
+        "leaving-forms",
+      ],
+      ["Events settings", "settings/chapter/events/page.tsx", "leaving-forms"],
+      ["Positions", "settings/chapter/positions/page.tsx", "leaving-forms"],
+      [
+        "account type",
+        "settings/chapter/account-types/new/page.tsx",
+        "leaving-forms",
+      ],
+      [
+        "profile field",
+        "settings/chapter/profile-fields/new/page.tsx",
+        "leaving-forms",
+      ],
+      ["term", "settings/chapter/terms/new/page.tsx", "leaving-forms"],
+      ["calendar", "settings/chapter/calendars/new/page.tsx", "leaving-forms"],
+      [
+        "announcement",
+        "announcements/manage/announcement-form.tsx",
+        "leaving-forms",
+      ],
+      ["requirement", "requirements/requirement-form.tsx", "save-again"],
+    ].map(([form, file, feature]) => ({
+      form: form!,
+      file: `${APP}/${file}`,
+      feature: feature!,
+    }));
+    let reached: Found[];
+    beforeAll(() => {
+      for (const { file } of FORMS)
+        expect(existsSync(at(file)), file).toBe(true);
+      reached = plan.reaches(FORMS.map(({ file }) => file));
+    }, 120_000);
+
+    it.each(FORMS.map((f, i) => [f.form, f.feature, i] as const))(
+      "Confirm a change to the %s form runs %s",
+      (_, feature, i) => {
+        expect(reached[i]!.specs).not.toBe("all");
+        expect(reached[i]!.specs).toContain(spec(feature));
+      },
+    );
+  });
+
+  // What's in these folders is gathered into a list, so nothing that imports a
+  // file by name changes when it goes.
+  describe("that takes a file out of a gathered folder", () => {
+    const EXISTING = "server/jobs/work/backups.ts";
+    const PAGES = ["menu-entries", "route-rules", "features/entries"].map(
+      (folder) => `server/${folder}/a-file-that-is-gone.ts`,
+    );
+    const JOB = "server/jobs/work/a-file-that-is-gone.ts";
+    let reached: Found[];
+    beforeAll(() => {
+      expect(existsSync(at(EXISTING)), EXISTING).toBe(true);
+      reached = plan.reaches([EXISTING, JOB, ...PAGES]);
+    }, 120_000);
+
+    it.each(PAGES.map((file, i) => [file, i + 2] as const))(
+      "Confirm deleting %s runs the whole suite",
+      (_, i) => {
+        expect(reached[i]!.specs).toBe("all");
+      },
+    );
+
+    it("Confirm deleting a background job runs what a change to another job runs", () => {
+      const [existing, gone] = reached;
+      expect(gone!.specs).not.toBe("all");
+      expect(gone!.specs.length).toBeGreaterThan(0);
+      expect(gone!.specs).toEqual(existing!.specs);
+    });
+  });
+});
+
+describe("The nightly run of everything", () => {
+  const nightly = () => workflow("nightly.yml");
+
+  it("Confirm it starts every night, never on a push or a pull request", () => {
+    const { head } = nightly();
+    const on = head.match(/^on:.*(\n([ \t]+.*)?)*/m)?.[0] ?? "";
+    expect(
+      [...on.matchAll(/^ {2}([\w-]+):/gm)].map((m) => m[1]).sort(),
+    ).toEqual(["schedule", "workflow_dispatch"]);
+    expect(on).toMatch(/cron:\s*"43 10 \* \* \*"/);
+  });
+
+  it("Confirm it runs all of the ci checks with every browser spec", () => {
+    const callers = [...nightly().jobs.values()].filter((job) =>
+      /^ {4}uses:\s*\.\/\.github\/workflows\/ci\.yml\s*$/m.test(job),
+    );
+    expect(callers).toHaveLength(1);
+    expect(callers[0]).toMatch(/^ {6}everything:\s*true\s*$/m);
+    expect(callers[0]).not.toMatch(/^ {4}if:/m);
+
+    const ci = workflow("ci.yml");
+    expect(ci.head).toMatch(/^ {2}workflow_call:/m);
+    // The word the picking job hands the script, as GitHub works it out.
+    const mode = ci.jobs
+      .get("e2e-plan")!
+      .match(/^ {10}MODE:\s*\$\{\{(.*)\}\}\s*$/m)?.[1];
+    expect(mode, "the picking job says how to pick").toBeDefined();
+    const said = (everything: boolean, event: string) =>
+      new Function("inputs", "github", `return (${mode});`)(
+        { everything },
+        { event_name: event },
+      );
+    expect(said(true, "schedule")).toBe("--everything");
+    expect(said(true, "workflow_dispatch")).toBe("--everything");
+    expect(said(false, "merge_group")).toBe("--queue");
+    expect(said(false, "pull_request")).toBe("");
+  });
+
+  it("Confirm asked for everything, the picking script asks for the whole suite", () => {
+    const output = path.join(tempDir(), "output");
+    writeFileSync(output, "");
+    const r = spawnSync(
+      process.execPath,
+      [
+        "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+        at(SCRIPT),
+        "HEAD",
+        "--everything",
+      ],
+      {
+        cwd: ROOT,
+        encoding: "utf8",
+        timeout: 60_000,
+        env: { ...process.env, GITHUB_OUTPUT: output },
+      },
+    );
+    expect(r.status, r.stderr).toBe(0);
+    expect(readFileSync(output, "utf8").split("\n")).toEqual(
+      expect.arrayContaining(["full=true", "shards=[]", "left=0"]),
+    );
+  }, 90_000);
+
+  it("Confirm it looks for what broke a spec only after a failure on main, and can't write to the repository's contents", () => {
+    const { text, head, jobs } = nightly();
+    const cause = [...jobs.values()].filter((job) =>
+      job.includes("scripts/nightly-cause.ts"),
+    );
+    expect(cause).toHaveLength(1);
+    const condition = cause[0].match(/^ {4}if:\s*(.+)$/m)?.[1] ?? "";
+    const runs = (ref: string, failed: boolean) =>
+      jobRuns(condition, {
+        cancelled: false,
+        failed,
+        event: "schedule",
+        ref,
+      });
+    expect(runs("main", true), condition).toBe(true);
+    expect(runs("main", false), condition).toBe(false);
+    expect(runs("some-branch", true), condition).toBe(false);
+
+    expect(head).toMatch(/^permissions:\s*\n {2}contents:\s*read\s*$/m);
+    expect(text).not.toMatch(/contents:\s*write|write-all/);
+    expect(cause[0]).not.toMatch(/:\s*write\s*$/m);
+    expect(cause[0]).toMatch(/^ {10}persist-credentials:\s*false\s*$/m);
+    expect(text).not.toMatch(/\bsecrets\b|git push/);
+  });
+
+  it("Confirm it shares no group with a run by hand on main, and nothing cancels it", () => {
+    const block =
+      workflow("ci.yml").head.match(/^concurrency:(\n[ \t]+.*)+/m)?.[0] ?? "";
+    const value = (key: string) => {
+      const line = block.match(new RegExp(`^ {2}${key}:\\s*(.+)$`, "m"))?.[1];
+      expect(line, `concurrency sets ${key}`).toBeDefined();
+      // The text with each expression worked out, for one run.
+      return (event: string, everything?: boolean) =>
+        line!.replace(/\$\{\{(.*?)\}\}/g, (_, expression: string) =>
+          String(
+            new Function(
+              "inputs",
+              "github",
+              "format",
+              `return (${expression});`,
+            )(
+              { everything },
+              {
+                event_name: event,
+                ref_name: "main",
+                repository_owner: "owner",
+                event: { pull_request: { head: {} } },
+              },
+              (text: string, ...parts: string[]) =>
+                text.replace(/\{(\d+)\}/g, (__, n) => parts[Number(n)]!),
+            ),
+          ),
+        );
+    };
+    const group = value("group");
+    const cancels = value("cancel-in-progress");
+    const byHand = group("workflow_dispatch");
+    for (const event of ["schedule", "workflow_dispatch"]) {
+      expect(group(event, true), event).not.toBe(byHand);
+      expect(cancels(event, true), event).toBe("false");
+    }
+    expect(cancels("pull_request")).toBe("true");
+  });
+
+  it("Confirm the pages each spec opened are checked even when a browser test failed", () => {
+    const pages = [...nightly().jobs.values()].filter((job) =>
+      job.includes("scripts/opened-pages.ts"),
+    );
+    expect(pages).toHaveLength(1);
+    const condition = pages[0]!.match(/^ {4}if:\s*(.+)$/m)?.[1] ?? "";
+    const runs = (failed: boolean, cancelled = false) =>
+      jobRuns(condition, { cancelled, failed, event: "schedule", ref: "main" });
+    expect(runs(true), condition).toBe(true);
+    expect(runs(false), condition).toBe(true);
+    expect(runs(false, true), "a cancelled run").toBe(false);
+    expect(pages[0]).toMatch(/^ {4}needs:\s*everything\s*$/m);
+
+    // A shard with a failed test still hands over what its specs opened.
+    const kept = workflow("ci.yml")
+      .jobs.get("e2e")!
+      .split(/^ {6}- /m)
+      .find((step) => step.includes("name: opened-pages-"));
+    expect(kept, "the browser jobs keep the pages").toBeDefined();
+    expect(kept).toMatch(/if:.*!cancelled\(\)/);
   });
 });

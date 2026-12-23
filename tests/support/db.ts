@@ -36,9 +36,16 @@ async function makeTemplate(): Promise<PGlite> {
 export async function createTestDb() {
   template ??= makeTemplate();
   const client: PGliteInterface = await (await template).clone();
-  const db = drizzle({ client: client as PGlite, schema });
+  const queries: string[] = [];
+  const db = drizzle({
+    client: client as PGlite,
+    schema,
+    logger: { logQuery: (query) => queries.push(query) },
+  });
   return {
     db: db as unknown as Database,
+    /** Every query made through `db`, in order. */
+    queries,
     client,
     close: () => client.close(),
   };

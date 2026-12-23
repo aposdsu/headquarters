@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
@@ -131,6 +132,10 @@ export function FormEditor({
   const [deleteUploads, setDeleteUploads] = useState(savedDeleteUploads);
   const [problems, setProblems] = useState<Record<string, Problems>>({});
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [items, deleteUploads],
+    saving,
+  });
   const { keep, showLatest, refused } = useKeptPage();
   // The questions whose answers this save would remove, while it asks.
   const [removed, setRemoved] = useState<Removed | null>(null);
@@ -279,6 +284,7 @@ export function FormEditor({
       );
       if (result.ok) {
         toast.success("Saved.");
+        leaving.saved();
         // The page is kept for when the member comes back, ready to save again.
         startTransition(() => {
           setSaving(false);
@@ -373,6 +379,7 @@ export function FormEditor({
         noValidate
         className="pb-17.25 lg:pb-0"
       >
+        {leaving.question}
         <div className="flex flex-col gap-4">
           <KeptNotice thing="task" busy={saving} className="" />
           <div ref={box} className="flex flex-col gap-4">
@@ -471,7 +478,7 @@ export function FormEditor({
           busy={saving}
           busyLabel="Saving…"
           quiet
-          onCancel={() => router.push(`/tasks/${taskId}`)}
+          onCancel={() => leaving.go(`/tasks/${taskId}`)}
         />
       </form>
       <Dialog
