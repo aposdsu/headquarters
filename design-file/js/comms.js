@@ -848,6 +848,7 @@
       full: ['The chapter’s Google storage is full. Ask whoever manages the chapter’s Google Workspace to make room.', null, null],
       busy: ['Google is getting too many files from HQ at once. Try again in a few minutes.', 'Try again', again],
       lost: ['HQ can’t upload files right now. Ask an admin to reconnect the files account in Settings.', null, null],
+      nochange: ['Google won’t let HQ change this file. Ask whoever manages the chapter’s shared drive to check that HQ’s files account can edit it, or add this version as a new file.', null, null],
       nosetup: ['Uploads aren’t set up yet. Ask the system admin to choose where HQ keeps them.', null, null]
     };
     var p = PROB[u], body, buttons;
