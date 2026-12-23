@@ -1,0 +1,254 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  callPath,
+  type CallBody,
+  type ChatState,
+  type Command,
+  type ConnectionState,
+  type EventOf,
+  type EventType,
+  type MessagesEvent,
+} from "@/lib/messages/contract";
+import { signCall } from "@/lib/messages/sign";
+import {
+  CHATS,
+  MEMBERS,
+  STAND_IN_SECRETS,
+  createStandIn,
+  type StandIn,
+} from "@/lib/messages/stand-in";
+
+const NOW = Date.UTC(2027, 1, 10, 20);
+const { maya, jordan, hannah, noah, ryan } = MEMBERS;
+
+beforeEach(() => {
+  vi.useFakeTimers({
+    now: NOW,
+    toFake: ["setTimeout", "clearTimeout", "Date"],
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const settle = () => vi.advanceTimersByTimeAsync(10);
+
+type Asked<C = Command> = C extends Command ? Omit<C, "requestId"> : never;
+
+/** A tab, open once this returns. */
+async function tabOf(service: StandIn, memberId: string) {
+  const connection = service.connect(memberId);
+  const events: MessagesEvent[] = [];
+  const states: ConnectionState["is"][] = [];
+  connection.onEvent((event) => events.push(event));
+  connection.onState((state) => states.push(state.is));
+  await settle();
+  const send = (command: Asked) =>
+    connection.send({ ...command, requestId: crypto.randomUUID() } as Command);
+  async function ask<T extends EventType>(command: Asked, answer: T) {
+    send(command);
+    await settle();
+    const event = events.findLast((e) => e.type === answer);
+    expect(event, answer).toBeDefined();
+    return event as EventOf<T>;
+  }
+  return { connection, events, states, send, ask };
+}
+
+const say = (chatId: string, text: string) => ({
+  type: "send" as const,
+  chatId,
+  messageId: crypto.randomUUID(),
+  text,
+});
+
+/** HQ sends a chat's state. */
+async function put(service: StandIn, chatId: string, state: ChatState) {
+  const path = callPath("chat", chatId);
+  const sent: CallBody<"chat"> = { state, lines: [] };
+  const body = JSON.stringify(sent);
+  const headers = await signCall(
+    STAND_IN_SECRETS,
+    { method: "PUT", path, body },
+    Date.now(),
+  );
+  const url = `https://messages.test${path}`;
+  const answer = await service.fetch(url, { method: "PUT", headers, body });
+  expect(answer.status).toBe(200);
+  await settle();
+}
+
+describe("Someone who's out of a chat", () => {
+  /** Hannah's group once Maya is taken out of it, and then changed without her. */
+  async function changedWithoutMaya() {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    const before = service.held.chat(CHATS.formal)!;
+    const without: ChatState = {
+      ...before,
+      version: 2,
+      people: before.people.map((p) =>
+        p.memberId === maya
+          ? {
+              ...p,
+              inChat: false,
+              leftHow: "removed",
+              periods: [{ from: p.periods[0].from, until: Date.now() }],
+            }
+          : p,
+      ),
+    };
+    await put(service, CHATS.formal, without);
+    const told = tab.events.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    await put(service, CHATS.formal, {
+      ...without,
+      version: 3,
+      name: "Without Maya",
+      description: "Changed",
+      people: [
+        ...without.people.filter((p) => p.memberId !== noah),
+        {
+          ...without.people[0],
+          memberId: ryan,
+          name: "Ryan Cooper",
+          isAdmin: false,
+        },
+      ],
+    });
+    return { service, tab, before, without, told };
+  }
+
+  it("is told they're out, then nothing about later changes", async () => {
+    const { tab, told } = await changedWithoutMaya();
+    const last = tab.events[told - 1];
+    expect(last).toMatchObject({
+      type: "changed",
+      chat: { you: { inChat: false, leftHow: "removed" } },
+      people: [],
+    });
+    expect(tab.events).toHaveLength(told);
+  });
+
+  it("keeps seeing the chat as it was when they went", async () => {
+    const { tab } = await changedWithoutMaya();
+    const { chat } = await tab.ask(
+      { type: "open", chatId: CHATS.formal },
+      "chat",
+    );
+    expect(chat).toMatchObject({
+      name: "Spring formal",
+      description: "Tickets, tables and rides",
+      size: 5,
+    });
+    expect(chat.first.map((p) => p.name)).toEqual([
+      "Hannah Park",
+      "Priya Raman",
+      "Noah Williams",
+      "Aisha Mohammed",
+    ]);
+  });
+
+  it("can't find it by what it's called or who's in it now", async () => {
+    const { tab } = await changedWithoutMaya();
+    const found = async (search: string) =>
+      (await tab.ask({ type: "list", search }, "list")).chats.map(
+        (c) => c.chatId,
+      );
+    expect(await found("without maya")).toEqual([]);
+    expect(await found("spring formal")).toEqual([CHATS.formal]);
+    expect(await found("ryan")).not.toContain(CHATS.formal);
+  });
+
+  it("sees it as it is once they're back", async () => {
+    const { service, tab, before } = await changedWithoutMaya();
+    await put(service, CHATS.formal, {
+      ...before,
+      version: 4,
+      name: "Welcome back",
+    });
+    const { chat, people } = await tab.ask(
+      { type: "open", chatId: CHATS.formal },
+      "chat",
+    );
+    expect(chat.name).toBe("Welcome back");
+    expect(people).toHaveLength(5);
+  });
+});
+
+describe("Searching the list", () => {
+  it("finds a chat by anyone in it, however many there are", async () => {
+    const tab = await tabOf(createStandIn(), maya);
+    const { chats } = await tab.ask(
+      { type: "list", search: "member 25" },
+      "list",
+    );
+    expect(chats.map((c) => c.chatId)).toEqual([CHATS.chapter]);
+    expect(chats[0].first.map((p) => p.name)).not.toContain("Member 25");
+  });
+});
+
+describe("Mentions", () => {
+  it("are kept only for people in the chat", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    const inIt = { memberId: hannah, start: 0, length: 7 };
+    const notInIt = { memberId: jordan, start: 8, length: 7 };
+    await tab.ask(
+      {
+        ...say(CHATS.formal, "@Hannah @Jordan"),
+        mentions: [inIt, notInIt],
+      },
+      "sent",
+    );
+    const { items } = await tab.ask(
+      { type: "open", chatId: CHATS.formal },
+      "chat",
+    );
+    expect(items.at(-1)).toMatchObject({ mentions: [inIt] });
+  });
+});
+
+describe("A connection that's lost", () => {
+  it("can be reconnecting, while messages wait and nothing else does", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    service.behave({ lost: "reconnecting" });
+    expect(tab.connection.state).toEqual({ is: "reconnecting" });
+    expect(tab.send(say(CHATS.jordan, "Soon"))).toBe("waiting");
+    expect(tab.send({ type: "typing", chatId: CHATS.jordan })).toBe("not-sent");
+    service.behave({ lost: null });
+    await settle();
+    expect(tab.events.filter((e) => e.type === "sent")).toHaveLength(1);
+  });
+
+  it("can give up until it's tried again, and keeps what waited", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    service.behave({ lost: "stopped" });
+    expect(tab.connection.state).toEqual({ is: "stopped" });
+    expect(tab.send(say(CHATS.jordan, "Later"))).toBe("waiting");
+
+    tab.connection.retry();
+    await settle();
+    expect(tab.states).toEqual(["open", "stopped", "reconnecting", "stopped"]);
+
+    service.behave({ lost: null });
+    await settle();
+    expect(tab.connection.state).toEqual({ is: "open" });
+    expect(tab.events.filter((e) => e.type === "sent")).toHaveLength(1);
+  });
+
+  it("takes no new message while it's paused, and sends one that waited after", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    service.behave({ offline: true });
+    expect(tab.send(say(CHATS.jordan, "Before the pause"))).toBe("waiting");
+    service.behave({ offline: false, pausedUntil: NOW + 60_000 });
+    expect(tab.send(say(CHATS.jordan, "During it"))).toBe("not-sent");
+    expect(tab.events.filter((e) => e.type === "sent")).toHaveLength(0);
+    service.behave({ pausedUntil: null });
+    await settle();
+    expect(tab.events.filter((e) => e.type === "sent")).toHaveLength(1);
+  });
+});
