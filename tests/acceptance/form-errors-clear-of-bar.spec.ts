@@ -1,13 +1,16 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
+  chooseOption,
   expectClearOfBar,
   expectRefusedKindClear,
   expectWrongAmountClear,
   expectWrongPriceClear,
   putJustAboveBar,
+  requirement,
   saveButton,
+  scrollToTheEnd,
 } from "./form-errors-helpers";
 import { grantOnly } from "./invitations-helpers";
 import { makeMember, tag } from "./roster-helpers";
@@ -146,4 +149,82 @@ test("Confirm a choice question with no options puts focus on Add option, with i
   await click(saveButton(page, "Save form"));
 
   await expectClearOfBar(page, add, added.locator('[id$="-options-error"]'));
+});
+
+/**
+ * A new event's form. Making the requirement first gives the officer a
+ * calendar they can add to, and something to give credit for.
+ */
+async function openNewEvent(page: Page) {
+  const made = await requirement();
+  await page.goto("/events/new");
+  const title = page.getByLabel("Title", { exact: true });
+  await expect(title).toBeVisible();
+  const row = page.getByRole("group", {
+    name: "Credit for attending",
+    exact: true,
+  });
+  return {
+    title,
+    requirement: made.name,
+    pick: row.getByLabel("Requirement").first(),
+    credit: row.getByLabel("Credit", { exact: true }).first(),
+    creditError: page.locator("#credit-attendCredit-0-error"),
+  };
+}
+
+/** A screen reader says why along with the field. */
+async function expectDescribedBy(field: Locator, error: Locator) {
+  const words = (await error.innerText()).trim();
+  expect(words, "the error says something").not.toBe("");
+  await expect(field).toHaveAccessibleDescription(
+    new RegExp(words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+  );
+}
+
+test("Confirm a new event with no title and an empty credit row puts focus on the title, first on the page", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  const form = await openNewEvent(page);
+  await scrollToTheEnd(page);
+  await click(saveButton(page, "Create event"));
+
+  await expect(form.creditError).toBeVisible();
+  await expectClearOfBar(page, form.title, page.locator("#event-title-error"));
+});
+
+test("Confirm a wrong attendance limit just above the save bar is shown, with its error clear of the bar and read with it", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  const form = await openNewEvent(page);
+  await form.title.fill(`Limit ${tag()}`);
+  await chooseOption(form.pick, form.requirement);
+  await form.credit.fill("1");
+  const limit = page.getByLabel(/^Attendance limit/);
+  await limit.fill("0");
+  await putJustAboveBar(page, limit);
+  await click(saveButton(page, "Create event"));
+
+  const error = page.locator("#event-attendanceLimit-error");
+  await expectClearOfBar(page, limit, error);
+  await expectDescribedBy(limit, error);
+});
+
+test("Confirm an empty credit just above the save bar is shown, with its error clear of the bar and read with it", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  const form = await openNewEvent(page);
+  await form.title.fill(`Credit ${tag()}`);
+  await chooseOption(form.pick, form.requirement);
+  await putJustAboveBar(page, form.credit);
+  await click(saveButton(page, "Create event"));
+
+  await expectClearOfBar(page, form.credit, form.creditError);
+  await expectDescribedBy(form.credit, form.creditError);
 });
