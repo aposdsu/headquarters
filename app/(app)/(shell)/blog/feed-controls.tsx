@@ -269,7 +269,7 @@ export function SortButton({
           size="icon"
           aria-label={`Sort, ${SORT_WORDS[sort]}`}
           onClick={() => setOpen(true)}
-          className="size-11"
+          className="size-11 md:size-11"
         >
           <ArrowUpDown aria-hidden />
         </Button>

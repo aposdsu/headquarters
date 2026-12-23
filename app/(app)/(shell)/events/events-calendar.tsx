@@ -1264,7 +1264,7 @@ function ColorMenu({
     <Popover.Root>
       <Popover.Trigger
         aria-label={label}
-        className={buttonClass("invisible", "icon", "size-8")}
+        className={buttonClass("invisible", "icon", "size-8 md:size-8")}
       >
         <Palette aria-hidden />
       </Popover.Trigger>
@@ -2927,7 +2927,7 @@ function SubscribedPopover({
       <Dot entry={entry} size="size-2.5" />
     </span>
   );
-  const close = buttonClass("invisible", "icon", "size-8");
+  const close = buttonClass("invisible", "icon", "size-8 md:size-8");
   if (phone) {
     return (
       <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
@@ -3132,7 +3132,7 @@ function EventPopover({
             </Link>
             <Popover.Close
               aria-label="Close"
-              className={buttonClass("invisible", "icon", "size-8")}
+              className={buttonClass("invisible", "icon", "size-8 md:size-8")}
             >
               <X aria-hidden />
             </Popover.Close>
