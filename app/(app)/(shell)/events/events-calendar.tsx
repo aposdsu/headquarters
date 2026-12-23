@@ -2219,11 +2219,11 @@ function TimeGrid({
                       <button
                         key={d}
                         type="button"
-                        aria-label={`${dayLabel(d)}, open in Day view`}
                         onClick={() => onDay(d)}
                         className="flex h-8 items-center justify-center gap-1 text-xs leading-[18px] focus-inside hover:bg-control-hover"
                       >
                         {label}
+                        <Spoken>, open in Day view</Spoken>
                       </button>
                     ) : (
                       <span
