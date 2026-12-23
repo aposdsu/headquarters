@@ -722,9 +722,11 @@ async function savedNames(id: string) {
 }
 
 /**
- * How many times these words show with one box: from its top to the top of the
- * next, since the line sits beside its box on wider screens and under it on
- * phones. Counted by place, since other fields further down say the same words.
+ * How many times these words show with one box: a line counts when its middle
+ * is at or below the box's top and above the next box's top. That holds beside
+ * the box on wider screens, where a wrapped line can start above it, and under
+ * it on phones. Counted by place, since other fields further down say the same
+ * words.
  */
 async function linesBetween(
   page: Page,
@@ -740,7 +742,8 @@ async function linesBetween(
     .filter({ visible: true });
   for (const line of await matches.all()) {
     const at = (await line.boundingBox())!;
-    if (at.y >= from.y - 1 && at.y < to.y - 1) found++;
+    const middle = at.y + at.height / 2;
+    if (middle >= from.y && middle < to.y) found++;
   }
   return found;
 }

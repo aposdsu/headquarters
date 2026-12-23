@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import {
   addFee,
   changeDues,
@@ -2657,13 +2657,20 @@ test("Confirm Remove fee… on a fee with money paid toward it only says why, on
     memberIds: [riley.id, unpaid.id],
   });
 
-  const openRemove = async (fee: string) => {
-    await click(page.getByRole("button", { name: `More for ${fee}` }));
+  // On a member's account a part-paid fee has its own menu in "To pay" and in
+  // "History", so there the menu is opened from the "To pay" row.
+  const openRemove = async (fee: string, scope: Page | Locator = page) => {
+    await click(scope.getByRole("button", { name: `More for ${fee}` }));
     await click(page.getByRole("menuitem", { name: "Remove fee…" }));
   };
   /** The dialog that can't remove it: the reason, and "Close" alone. */
-  const expectRefusal = async (why: string, name: string, fee = retreat) => {
-    await openRemove(fee);
+  const expectRefusal = async (
+    why: string,
+    name: string,
+    fee = retreat,
+    scope: Page | Locator = page,
+  ) => {
+    await openRemove(fee, scope);
     const refusal = page.getByRole("dialog", {
       name: `${fee} can't be removed`,
     });
@@ -2698,6 +2705,8 @@ test("Confirm Remove fee… on a fee with money paid toward it only says why, on
   await expectRefusal(
     `Jordan Lee${t} has paid $20.00 toward it. Remove that payment first.`,
     "fee this member paid toward",
+    retreat,
+    boxHeaded(page, "To pay"),
   );
   await openMoneyByLinks(page, "Dues and fees");
   await expectRefusal(
@@ -2708,14 +2717,14 @@ test("Confirm Remove fee… on a fee with money paid toward it only says why, on
 
   // A member who paid nothing can still be let off the same fee.
   await page.goto(`/money/members/${unpaid.id}`);
-  await openRemove(retreat);
+  await openRemove(retreat, boxHeaded(page, "To pay"));
   const ask = page.getByRole("dialog", { name: `Remove ${retreat}?` });
   await expect(ask.getByRole("button", { name: "Remove fee" })).toBeVisible();
   await click(ask.getByRole("button", { name: "Cancel" }));
   await expectNoDialog(page);
 
   await page.goto(`/money/members/${jordan.id}`);
-  await openRemove(photo);
+  await openRemove(photo, boxHeaded(page, "To pay"));
   const remove = page.getByRole("dialog", { name: `Remove ${photo}?` });
   await expect(remove.getByText(`Jordan Lee${t} won't owe it.`)).toBeVisible();
   await click(remove.getByRole("button", { name: "Remove fee" }));

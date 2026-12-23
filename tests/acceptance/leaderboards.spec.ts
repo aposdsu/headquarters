@@ -719,10 +719,15 @@ test("Confirm on a phone and a tablet the leaderboard's tabs stay under the app 
   await expectTabsStuck(page, bar);
   await shot(page, testInfo, "leaderboard-tabs-stuck");
 
-  const other = tabRow(page)
-    .getByRole("tab", { selected: false })
-    .filter({ hasNotText: /^More/ })
-    .first();
+  // Many boards: the row may be scrolled sideways, or hold the rest under
+  // "More". So press a tab beside the current one: the one before it, or the
+  // one after when the current tab is the first.
+  const tabs = tabRow(page).getByRole("tab").filter({ hasNotText: /^More/ });
+  const current = await tabs.evaluateAll((all) =>
+    all.findIndex((tab) => tab.getAttribute("aria-selected") === "true"),
+  );
+  expect(current, "a tab is current").toBeGreaterThanOrEqual(0);
+  const other = tabs.nth(current > 0 ? current - 1 : 1);
   const name = (await other.innerText()).trim();
   await expect(other).toBeInViewport();
   await click(other);
@@ -754,7 +759,13 @@ test("Confirm on a phone and a tablet moving back up a leaderboard grouped by cl
   await closeFilter(page);
   await expect(row(page, `Fall ${year}`)).toBeVisible();
 
-  await MAIN(page).locator("a[href], button").last().focus();
+  // The layout this width doesn't use is in the page too, hidden.
+  const lowest = MAIN(page)
+    .locator("a[href], button")
+    .filter({ visible: true })
+    .last();
+  await lowest.focus();
+  await expect(lowest).toBeFocused();
   let below = 0;
   let onTabs = false;
   for (let i = 0; i < 80 && !onTabs; i++) {

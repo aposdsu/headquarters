@@ -32,6 +32,7 @@ const RECORD = [
   "server/credit.ts › listCredits",
   "server/dues.ts › getMoneyMember",
   "server/dues.ts › loadAccounts",
+  "server/dues.ts › paidTowardFees",
   "server/event-tasks.ts › listEventTasks",
   "server/features/command.ts › listSwitches",
   "server/features/switches.ts › changeLog",

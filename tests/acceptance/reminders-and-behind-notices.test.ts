@@ -1517,11 +1517,24 @@ describe(
       expect(new Set(before.map((x) => x.memberId))).toEqual(
         new Set([ana.id, ben.id]),
       );
+      // The other task is due the same day, so its reminders have gone out
+      // too: one row of each kind for each member, and no more.
       const untouched = buttons(await rowsAbout(other));
-      expect(untouched.map((x) => x.actions)).toEqual([
-        ["mark-done"],
-        ["mark-done"],
-      ]);
+      const each = (rows: { memberId: unknown; kind: unknown }[]) =>
+        rows.map((x) => `${x.memberId} ${x.kind}`).sort();
+      expect(each(untouched)).toEqual(
+        each(
+          [ana, ben].flatMap((m) =>
+            ["task-added", "task-due", "task-overdue"].map((kind) => ({
+              memberId: m.id,
+              kind,
+            })),
+          ),
+        ),
+      );
+      for (const row of untouched) {
+        expect(row.actions, `${row.kind}`).toEqual(["mark-done"]);
+      }
 
       await w.changeTask(id, { how: "form" });
 
