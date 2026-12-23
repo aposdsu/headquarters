@@ -6,6 +6,7 @@ import { ImportNeedsJavaScript } from "../import-needs-javascript";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useAddressCheck } from "@/components/address-check";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { DownloadCsvButton } from "@/components/download-csv-button";
@@ -95,6 +96,13 @@ export function UpdateFlow({
     setChecked(null);
     setDone(null);
   }
+
+  // Its own steps aren't leaving: they share one address.
+  const leaving = useAskBeforeLeaving({
+    changed: sheet !== null,
+    saving,
+    onLeave: remove,
+  });
 
   async function choose(chosen: File) {
     remove();
@@ -196,6 +204,7 @@ export function UpdateFlow({
   return (
     <Page title={TITLE[step - 1]!} width="list" titleInContent>
       {question}
+      {leaving.question}
       <div className={cn("max-w-[640px]", step === 2 && "max-w-none")}>
         <div className="max-w-[640px]">
           <ImportNeedsJavaScript />
@@ -253,7 +262,7 @@ export function UpdateFlow({
               disabled={!!file && !sheet}
               cancelLabel="Cancel"
               quiet
-              onCancel={() => router.push("/members/manage")}
+              onCancel={() => leaving.go("/members/manage")}
             />
           </form>
         )}

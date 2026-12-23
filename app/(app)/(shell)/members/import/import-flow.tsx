@@ -6,6 +6,7 @@ import { ImportNeedsJavaScript } from "../import-needs-javascript";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { refusalOf, toastRefusal } from "@/components/refusal";
 import { buttonClass } from "@/components/ui/button";
@@ -268,6 +269,13 @@ export function ImportFlow({
     setChecked(null);
   }
 
+  // Its own steps aren't leaving: they share one address.
+  const leaving = useAskBeforeLeaving({
+    changed: sheet !== null,
+    saving: importing,
+    onLeave: remove,
+  });
+
   function setField(column: number, field: Field) {
     // A field belongs to one column: giving it to this one frees the other.
     setMapping((m) =>
@@ -451,6 +459,7 @@ export function ImportFlow({
 
   return (
     <Page title={TITLE[step - 1]} width="list" titleInContent>
+      {leaving.question}
       <div className={cn("max-w-[640px]", step === 3 && "max-w-none")}>
         <ImportNeedsJavaScript />
         <div className="max-w-[640px]">{stepNote}</div>
@@ -490,7 +499,7 @@ export function ImportFlow({
               busyLabel="Reading…"
               cancelLabel="Cancel"
               quiet
-              onCancel={() => router.push("/members/invitations")}
+              onCancel={() => leaving.go("/members/invitations")}
             />
           </form>
         )}
