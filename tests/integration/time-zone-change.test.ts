@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   changeChapterSettings,
   describeTimeZoneChange,
@@ -10,8 +10,13 @@ import { pinClock, unpinClock } from "@/server/clock.ts";
 import * as s from "@/server/db/schema.ts";
 import { scheduleDuesReminder } from "@/server/dues-reminders.ts";
 import { createWeeklyEventsTask } from "@/server/email/weekly-events.ts";
-import { timeEventReminders } from "@/server/event-reminders.ts";
+import {
+  eventReminderHandlers,
+  timeEventReminders,
+} from "@/server/event-reminders.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import type { QStashClient } from "@/server/jobs/qstash.ts";
+import { createSweepScheduleHandler } from "@/server/jobs/sweep-schedule.ts";
 import { timeTaskReminders } from "@/server/task-reminders.ts";
 import { afterTermChange } from "@/server/term-start.ts";
 import { createTestDb } from "../support/db.ts";
@@ -19,6 +24,14 @@ import { createTestDb } from "../support/db.ts";
 // What a new chapter time zone does to what's already saved. Timed events keep
 // the moment they start; whole days stay on their day, and a reminder that goes
 // at a time of day goes at that time in the new zone.
+
+/** What was sent to QStash, while a test has one. */
+const sent: unknown[] = [];
+let qstash: QStashClient | null = null;
+vi.mock("@/server/jobs/qstash.ts", async (original) => ({
+  ...(await original<typeof import("@/server/jobs/qstash.ts")>()),
+  getQStash: () => qstash,
+}));
 
 const PACIFIC = "America/Los_Angeles";
 const HAWAII = "Pacific/Honolulu";
@@ -67,6 +80,8 @@ afterEach(async () => {
   else process.env.APP_SWITCHES = savedSwitches;
   clearSwitchCache();
   unpinClock();
+  sent.length = 0;
+  qstash = null;
   await t.close();
 });
 
@@ -388,6 +403,100 @@ describe("reminders already waiting", () => {
     expect(runs(twoHours.id)).toEqual(at("2027-02-20T01:00:00Z"));
     // Its day starts at midnight in the new zone.
     expect(reads(runs(allDay.id), HAWAII)).toBe("2027-02-19 22:00");
+  });
+
+  it("saves the new times without waiting for QStash, then hands over the ones due before the next sweep", async () => {
+    // Tomorrow, and next week.
+    const soon = await event({ startsAt: at("2027-02-12T03:00:00Z") });
+    const later = await event({ startsAt: at("2027-02-20T03:00:00Z") });
+    const steady = await event({
+      startsAt: at("2027-02-12T03:00:00Z"),
+      reminder: "2-hours-before",
+    });
+    await timeEventReminders(t.db, [soon.id, later.id, steady.id]);
+    await t.db
+      .update(s.scheduledJob)
+      .set({ handedOverAt: at("2027-02-09T00:00:00Z") });
+    qstash = {
+      publish: async ({ body }) => void sent.push(body),
+      verify: async () => true,
+    };
+
+    await change(EASTERN);
+    // Only the call for a delivery, which comes after the change is saved.
+    expect(sent).toEqual([{}]);
+
+    sent.length = 0;
+    await createSweepScheduleHandler(() => ({
+      list: async () => [],
+      create: async () => {},
+      delete: async () => {},
+    }))({ db: t.db } as never);
+    // The one counted back from the start didn't move, so QStash has it already.
+    expect(sent).toEqual([{ job: `event-reminder:${soon.id}` }]);
+  });
+
+  it("sends an all-day event's reminder at once when the day starts before its old time", async () => {
+    const day = {
+      allDay: true,
+      startsAt: at("2027-02-20T08:00:00Z"),
+      endsAt: at("2027-02-21T08:00:00Z"),
+    };
+    // 7 PM on the 19th in Tokyo: past its new time, and the day starts at midnight.
+    pinClock(at("2027-02-19T10:00:00Z"));
+    const e = await event(day);
+    await timeEventReminders(t.db, [e.id]);
+    await change("Asia/Tokyo");
+    expect((await waiting()).get(`event-reminder:${e.id}`)!.runAt).toEqual(
+      at("2027-02-19T10:00:00Z"),
+    );
+  });
+
+  it("reminds once for the day it's on, and again when the event then moves to another day", async () => {
+    await t.db
+      .insert(s.featureSwitches)
+      .values({ name: "notifications", state: "everyone" });
+    clearSwitchCache();
+    const e = await event({ startsAt: at("2027-02-12T03:00:00Z") });
+    await t.db
+      .insert(s.eventSignUps)
+      .values({ eventId: e.id, memberId: admin.memberId });
+    await timeEventReminders(t.db, [e.id]);
+    const key = `event-reminder:${e.id}`;
+    const remind = async () => {
+      await t.db
+        .update(s.scheduledJob)
+        .set({ queuedAt: new Date() })
+        .where(eq(s.scheduledJob.key, key));
+      await eventReminderHandlers()["event-reminder"]({
+        payload: { eventId: e.id },
+        db: t.db,
+      } as never);
+      return t.db.$count(
+        s.notifications,
+        eq(s.notifications.kind, "event-reminder"),
+      );
+    };
+    pinClock(at("2027-02-11T02:00:00Z"));
+    expect(await remind()).toBe(1);
+
+    // Two hours before it would go there.
+    await change(HAWAII);
+    expect(await remind()).toBe(1);
+
+    await t.db
+      .update(s.events)
+      .set({
+        startsAt: at("2027-02-19T03:00:00Z"),
+        endsAt: at("2027-02-19T04:00:00Z"),
+      })
+      .where(eq(s.events.id, e.id));
+    await timeEventReminders(t.db, [e.id]);
+    expect(reads((await waiting()).get(key)!.runAt, HAWAII)).toBe(
+      "2027-02-17 18:00",
+    );
+    pinClock(at("2027-02-18T04:00:00Z"));
+    expect(await remind()).toBe(2);
   });
 
   it("moves a task's and the dues' reminders to 9 AM in the new zone", async () => {

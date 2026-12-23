@@ -98,7 +98,11 @@ export async function movingTimes(
   };
 }
 
-/** Call it once the new zone is saved, in the same transaction. */
+/**
+ * Call it once the new zone is saved, in the same transaction. Nothing here
+ * waits for QStash: the daily sweep's move, queued with it, hands over the
+ * reminders due soon once it's committed.
+ */
 export async function followTimeZone(tx: Database, from: string, to: string) {
   if (from === to) return;
   const wholeDays = await tx
@@ -120,6 +124,7 @@ export async function followTimeZone(tx: Database, from: string, to: string) {
   await scheduleAttendanceNotices(
     tx,
     wholeDays.map((e) => e.id),
+    null,
   );
   await moveEventReminders(tx);
   await moveTaskReminders(tx);

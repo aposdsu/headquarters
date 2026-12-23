@@ -1,7 +1,8 @@
 import { getChapterSettings } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import type { Handler } from "./outbox.ts";
-import { appUrl } from "./qstash.ts";
+import { appUrl, getQStash } from "./qstash.ts";
+import { handOverJobs } from "./schedule.ts";
 
 // The daily sweep's QStash schedule: one schedule, 6:00 am in
 // the chapter's time zone. The production build sets it (scripts/
@@ -48,15 +49,19 @@ export async function syncSweepSchedule(
 }
 
 /**
- * The outbox handler that moves the schedule after a time zone change. With
- * no QStash it throws, so the row waits until QStash is set up.
+ * The outbox handler that moves the schedule after a time zone change, then
+ * hands over the jobs due before the next sweep, since the change only saved
+ * their new times. With no QStash it throws, so the row waits until QStash is
+ * set up.
  */
 export function createSweepScheduleHandler(
   getSchedules: () => QStashSchedules | null,
+  qstash = getQStash,
 ): Handler {
   return async ({ db }) => {
     const schedules = getSchedules();
     if (!schedules) throw new Error("QStash isn't set up.");
     await syncSweepSchedule(db, schedules);
+    await handOverJobs(db, qstash());
   };
 }

@@ -83,14 +83,15 @@ const dueOf = (
 /** Moves the reminders already waiting, after the chapter's time zone changed. */
 export async function moveEventReminders(tx: Database): Promise<void> {
   const { timeZone } = await getChapterSettings(tx);
-  await moveWaitingJobs(tx, getQStash(), [EVENT_REMINDER_KIND], async (job) => {
+  await moveWaitingJobs(tx, [EVENT_REMINDER_KIND], async (job) => {
     const { eventId } = payload.parse(job.payload);
     const [row] = await tx
       .select(timing)
       .from(events)
       .where(eq(events.id, eventId));
     const due = row && dueOf(row, timeZone);
-    return due ? { due } : null;
+    // An all-day event's start moves too, so its old reminder can be after it.
+    return due ? { due, before: row.startsAt } : null;
   });
 }
 

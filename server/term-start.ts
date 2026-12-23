@@ -5,7 +5,6 @@ import {
   count,
   desc,
   eq,
-  exists,
   gt,
   gte,
   inArray,
@@ -354,7 +353,12 @@ export async function afterTermChange(
  * Times the term's job, or takes it away. Each night has its own, since one
  * that has run can't be timed again.
  */
-async function timeStart(tx: Database, termId: string, due: Date | null) {
+async function timeStart(
+  tx: Database,
+  termId: string,
+  due: Date | null,
+  qstash = getQStash(),
+) {
   const key = `${KIND}:${termId}:${due?.getTime()}`;
   await tx
     .delete(scheduledJob)
@@ -366,7 +370,7 @@ async function timeStart(tx: Database, termId: string, due: Date | null) {
       ),
     );
   if (!due) return;
-  await timeJob(tx, getQStash(), {
+  await timeJob(tx, qstash, {
     key,
     kind: KIND,
     payload: { termId },
@@ -383,24 +387,24 @@ async function timeStart(tx: Database, termId: string, due: Date | null) {
 export async function moveTermStarts(tx: Database): Promise<void> {
   const { timeZone } = await getChapterSettings(tx);
   const booked = await tx
-    .select({ id: terms.id, startsOn: terms.startsOn })
+    .select({
+      id: terms.id,
+      startsOn: terms.startsOn,
+      runAt: scheduledJob.runAt,
+    })
     .from(terms)
-    .where(
-      exists(
-        tx
-          .select({ id: scheduledJob.id })
-          .from(scheduledJob)
-          .where(
-            and(
-              sql`${scheduledJob.key} like ${`${KIND}:`}::text || ${terms.id}::text || ':%'`,
-              isNull(scheduledJob.queuedAt),
-            ),
-          ),
+    .innerJoin(
+      scheduledJob,
+      and(
+        sql`${scheduledJob.key} like ${`${KIND}:`}::text || ${terms.id}::text || ':%'`,
+        isNull(scheduledJob.queuedAt),
       ),
     );
   for (const term of booked) {
     const due = nightBefore(term, timeZone);
-    if (due > now()) await timeStart(tx, term.id, due);
+    if (due <= now() || due.getTime() === term.runAt.getTime()) continue;
+    // Handed over once the change is committed (sweep-schedule.ts).
+    await timeStart(tx, term.id, due, null);
   }
 }
 
