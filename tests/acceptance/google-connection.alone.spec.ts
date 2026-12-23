@@ -19,6 +19,7 @@ import {
   INTERNAL_CLIENT_ID,
   SCREEN,
   BROKEN_AT,
+  FAKE,
   accountButton,
   authRequests,
   expect,
@@ -152,6 +153,13 @@ const reconnect = (page: Page) =>
     .getByRole("link", { name: "Reconnect" })
     .or(page.getByRole("button", { name: "Reconnect" }));
 
+/** The tokens the fake Google has been asked to revoke for this account. */
+async function revokedFor(address: string): Promise<string[]> {
+  return (
+    await fetch(`${FAKE}/__fake/revoked?address=${encodeURIComponent(address)}`)
+  ).json();
+}
+
 async function expectNoAccess(page: Page, path: string) {
   const res = await page.goto(path);
   const text = (await page.locator("body").innerText()).toLowerCase();
@@ -263,6 +271,7 @@ test("Confirm signing in as a different account is refused, with a message sayin
   page,
 }, testInfo) => {
   const other = "priya.raman@example.test";
+  const revokedBefore = (await revokedFor(other)).length;
   await signIn(context, SEEDED.admin);
   await page.goto(SCREEN);
   await click(accountButton(page, "sending", "Continue with Google"));
@@ -282,6 +291,37 @@ test("Confirm signing in as a different account is refused, with a message sayin
   await expect(box(page).getByText("Not connected")).toHaveCount(2);
   await shot(page, testInfo, "wrong-account-refused");
   expect(await savedConnection("sending")).toBeNull();
+  // Not one of the app's accounts, so the access it just gave is handed back.
+  expect((await revokedFor(other)).length).toBe(revokedBefore + 1);
+});
+
+test("Confirm signing in as the sending account for the calendar account is refused without taking back the sending account's access", async ({
+  context,
+  page,
+}) => {
+  await seedConnection("sending", false);
+  const revokedBefore = await revokedFor(ADDRESS.sending);
+  await signIn(context, SEEDED.admin);
+  await page.goto(SCREEN);
+  await click(accountButton(page, "calendar", "Continue with Google"));
+  await signInOnGoogle(page, ADDRESS.sending);
+
+  await page.waitForURL(new RegExp(`${SCREEN}`));
+  await expect(
+    page.getByText(
+      `You signed in as ${ADDRESS.sending}. Sign in as ${ADDRESS.calendar} to connect the calendar account.`,
+    ),
+  ).toBeVisible();
+  await expect(
+    box(page)
+      .getByRole("listitem")
+      .filter({ hasText: "Sending account" })
+      .getByText("Connected", { exact: true }),
+  ).toBeVisible();
+  // Google ends everything an account has given when one token is revoked.
+  expect(await revokedFor(ADDRESS.sending)).toEqual(revokedBefore);
+  expect((await savedConnection("sending"))?.brokenAt).toBeNull();
+  expect(await savedConnection("calendar")).toBeNull();
 });
 
 test("Confirm a revoked sending account shows Reconnect and how many emails are waiting", async ({
