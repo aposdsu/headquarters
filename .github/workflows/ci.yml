@@ -254,7 +254,7 @@ jobs:
       - run: echo "Open e2e (pick specs) to see what this change was compared with."
 
   e2e-changed:
-    name: e2e (changed specs ${{ matrix.shard }}/${{ strategy.job-total }})
+    name: "e2e (changed specs ${{ matrix.shard }}/${{ strategy.job-total }}${{ needs.e2e-plan.outputs.left != '0' && format(', {0} spec files left to the merge queue', needs.e2e-plan.outputs.left) || '' }})"
     needs: [changes, e2e-plan]
     if: needs.e2e-plan.outputs.shards != '[]' && github.event_name != 'merge_group'
     runs-on: ubuntu-24.04

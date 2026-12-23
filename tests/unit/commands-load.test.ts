@@ -4,9 +4,17 @@ import { expect, test } from "vitest";
 
 // These commands run in plain Node, which can't load every package the app's
 // build can. One import too many, anywhere below them, stops them as they start.
-const COMMANDS = ["recover", "finish-deletions", "migrate", "seed", "switch"];
+const COMMANDS = [
+  "recover",
+  "finish-deletions",
+  "migrate",
+  "seed",
+  "switch",
+  "qstash-schedule",
+  "drive-key-check",
+];
 
-test.each(COMMANDS)("everything pnpm %s uses loads in plain Node", (name) => {
+test.each(COMMANDS)("scripts/%s.ts loads in plain Node", (name) => {
   const script = readFileSync(`scripts/${name}.ts`, "utf8");
   const modules = [
     ...new Set(
