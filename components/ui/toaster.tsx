@@ -58,13 +58,19 @@ function useOpenForKeyboard() {
   useEffect(() => {
     const el = area.current!;
     let inside = false;
+    const act = (as: "mousemove" | "mouseout") =>
+      el
+        .querySelector("[data-sonner-toaster]")
+        ?.dispatchEvent(new MouseEvent(as, { bubbles: true }));
     const check = () => {
       const now = el.contains(document.activeElement);
       if (now === inside) return;
       inside = now;
-      el.querySelector("[data-sonner-toaster]")?.dispatchEvent(
-        new MouseEvent(now ? "mousemove" : "mouseout", { bubbles: true }),
-      );
+      act(now ? "mousemove" : "mouseout");
+    };
+    // A real pointer leaving closes the stack, though the keyboard is still in it.
+    const pointerLeft = () => {
+      if (inside) act("mousemove");
     };
     // Focus is nowhere for a moment on its way from one toast to the next.
     const left = () => setTimeout(check);
@@ -73,10 +79,12 @@ function useOpenForKeyboard() {
     changes.observe(el, { childList: true, subtree: true });
     el.addEventListener("focusin", check);
     el.addEventListener("focusout", left);
+    el.addEventListener("mouseleave", pointerLeft);
     return () => {
       changes.disconnect();
       el.removeEventListener("focusin", check);
       el.removeEventListener("focusout", left);
+      el.removeEventListener("mouseleave", pointerLeft);
     };
   }, []);
   return area;

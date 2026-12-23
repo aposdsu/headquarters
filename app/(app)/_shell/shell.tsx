@@ -153,8 +153,9 @@ function SkipLink() {
 
 /** The page's title. Pages left a moment ago stay in the document, hidden. */
 const pageTitle = () =>
-  [...document.querySelectorAll<HTMLElement>("h1")].find((h) =>
-    h.checkVisibility(),
+  [...document.querySelectorAll<HTMLElement>("h1")].find(
+    // Not checkVisibility(), which iPhones before iOS 17.4 don't have.
+    (h) => h.getClientRects().length > 0,
   );
 
 /**
