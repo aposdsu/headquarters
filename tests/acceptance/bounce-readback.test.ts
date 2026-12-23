@@ -7,26 +7,35 @@
 //   server/email/bounces.ts (new)
 //     readBounces(db, deps?: GoogleDeps): Promise<void>
 //       Reads failure notices that arrived in the "sending" account's mailbox
-//       since the last read, spam included, and marks a member's email as
-//       bouncing only when a notice gave up on them ("Action: failed") because
-//       the address is no good (status 5.1.x, but not 5.1.5, 5.1.7 or 5.1.8,
-//       which aren't about a bad recipient address). Each person in a notice
-//       is judged by their own fields. A full inbox, a block, a mailbox turned
-//       off, network trouble, any 4.x.x and a bare 5.0.0 mark nobody. A notice
-//       with no reason HQ can read marks nobody and is reported to
-//       deps.errors, naming nobody. The address match ignores letter case and
-//       unknown addresses are ignored. Gmail, read-only, through googleRequest:
+//       since the last read, spam included, oldest first and at most 100 at a
+//       time; with more waiting it books another "bounce-check". It marks a
+//       member's email as bouncing only when a notice gave up on them
+//       ("Action: failed") with status 5.1.1, 5.1.2, 5.1.3, 5.1.6 or 5.1.10
+//       (no other code), and HQ emailed that address in the last 8 days (a row
+//       in email_sends). An address already marked keeps the day it was first
+//       marked. A notice that is only words, naming one person and quoting
+//       such a code, marks them too. Each person in a notice is judged by
+//       their own fields, and a report inside the returned email isn't the
+//       notice's own. deps.errors gets the other failures as counts by code
+//       ("40 with 5.7.1", property "reasons") and the notices with no readable
+//       reason (property "notices"), naming nobody. A notice that can't be
+//       read doesn't stop the ones after it and isn't read again. The address
+//       match ignores letter case and unknown addresses are ignored. Gmail,
+//       read-only, through googleRequest:
 //         GET https://gmail.googleapis.com/gmail/v1/users/me/messages
 //             ?q=...after:<epoch seconds>...  and includeSpamTrash=true
 //             (or "in:anywhere" in q)
-//         GET .../users/me/messages/<id>  (format full)
+//         GET .../users/me/messages/<id>  (format full; a date alone may be
+//             asked for with format=minimal)
 //         GET .../users/me/messages/<id>/attachments/<attachmentId>  (when
 //             Gmail keeps the delivery report apart from the message)
 //       Who and why come from the notice's message/delivery-status part.
 //       "After" is epoch seconds in q; a notice already read is never fetched
 //       again. The last-read time is kept in the database.
 //     createBounceCheckHandler(deps?): Handler   outbox kind "bounce-check"
-//     createBounceCheckTask(deps?): DailyTask    the daily sweep's task
+//     createBounceCheckTask(deps?): DailyTask    the daily sweep's last task.
+//       The sweep leaves "bounce-check" outbox rows to it: it reads the
+//       mailbox and marks them done.
 //     isEmailBouncing(db, memberId): Promise<boolean>
 //   server/jobs/handlers.ts: handlers["bounce-check"] and one more dailyTasks
 //     entry, both calling readBounces.
@@ -102,7 +111,14 @@ type Part = {
   parts?: Part[];
 };
 
-type Mail = { id: string; at: string; spam: boolean; payload: Part };
+type Mail = {
+  id: string;
+  at: string;
+  spam: boolean;
+  payload: Part;
+  /** Listed, but Gmail answers 404 when it's read. */
+  gone?: boolean;
+};
 
 type NoticeOptions = {
   spam?: boolean;
@@ -290,11 +306,23 @@ async function world() {
         u.searchParams.get("includeSpamTrash") === "true" ||
         q.includes("in:anywhere");
       const after = Number(/after:(\d+)/.exec(q)?.[1] ?? 0);
-      const messages = mailbox
+      // Gmail lists the newest first, 100 to a page unless asked for more.
+      const found = mailbox
         .filter((n) => withSpam || !n.spam)
         .filter((n) => new Date(n.at).getTime() / 1000 > after)
+        .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
         .map((n) => ({ id: n.id, threadId: n.id }));
-      return json(messages.length ? { messages } : { resultSizeEstimate: 0 });
+      const from = Number(u.searchParams.get("pageToken") ?? 0);
+      const to = from + Number(u.searchParams.get("maxResults") ?? 100);
+      const messages = found.slice(from, to);
+      return json(
+        messages.length
+          ? {
+              messages,
+              ...(to < found.length ? { nextPageToken: String(to) } : {}),
+            }
+          : { resultSizeEstimate: 0 },
+      );
     }
     const apart = /\/messages\/([^/]+)\/attachments\/([^/]+)$/.exec(u.pathname);
     const id = apart?.[1] ?? u.pathname.split("/").pop()!;
@@ -307,12 +335,17 @@ async function world() {
       }
       return json(textBody(kept));
     }
+    const internalDate = String(new Date(n.at).getTime());
+    if (u.searchParams.get("format") === "minimal") {
+      return json({ id, threadId: id, internalDate });
+    }
+    if (n.gone) return new Response("{}", { status: 404 });
     fetched.push(id);
     return json({
       id,
       threadId: id,
       labelIds: [n.spam ? "SPAM" : "INBOX"],
-      internalDate: String(new Date(n.at).getTime()),
+      internalDate,
       snippet: "There was a problem delivering your message",
       payload: n.payload,
     });
@@ -355,6 +388,35 @@ async function world() {
       { db, jobKey, emails: addresses.map((a) => mailTo(a, kind)) },
       deps,
     );
+  // HQ has emailed these lately: each send leaves its row in email_sends and
+  // books a check. What went out isn't counted by the test that follows.
+  let earlier = 0;
+  const emailed = async (addresses: string[], at: Date = SENT) => {
+    const before = clock.now();
+    clock.pinClock(at);
+    await sendBatch(addresses, `earlier:${++earlier}`);
+    clock.pinClock(before);
+    sentRaw.length = 0;
+  };
+  // Everything that reached error tracking, as text.
+  const told = () =>
+    reported
+      .map(({ error, options }) => {
+        const e = error as Error;
+        return [
+          String(e),
+          e.stack,
+          JSON.stringify({ ...e, cause: String(e.cause) }),
+          JSON.stringify(options),
+        ].join("\n");
+      })
+      .join("\n")
+      .toLowerCase();
+  const properties = (name: string): string[] =>
+    reported.flatMap(({ options }) => {
+      const value = (options as any)?.properties?.[name];
+      return value === undefined ? [] : [String(value)];
+    });
   const wasSentTo = (address: string) =>
     sentRaw.some((raw) =>
       raw
@@ -389,6 +451,10 @@ async function world() {
     report,
     post,
     reported,
+    told,
+    properties,
+    emailed,
+    mailbox,
     sendBatch,
     wasSentTo,
     bouncing,
@@ -440,6 +506,11 @@ describe("Delivery failures read back", () => {
 
   it("Confirm a failure notice for a member's address marks that member's email as bouncing", async () => {
     const w = await world();
+    await w.emailed([
+      "Pat.Bounce@example.test",
+      "sam@example.test",
+      "lee@example.test",
+    ]);
     w.mail("pat.bounce@example.test", "n1", "2027-02-10T20:10:00Z");
     w.mail("stranger@example.test", "n2", "2027-02-10T20:11:00Z");
     expect(await w.bouncing(w.pat.id)).toBe(false);
@@ -449,16 +520,21 @@ describe("Delivery failures read back", () => {
     expect(await w.bouncing(w.lee.id)).toBe(false);
   });
 
-  it("Confirm only a notice that gave up because the address is no good marks it, so a full inbox, a block, a mailbox turned off, network trouble, a temporary failure and a bare 5.0.0 mark nobody", async () => {
+  it("Confirm only a notice that gave up with a code saying nobody will ever get mail there marks an address, so a full inbox, a block, a mailbox turned off, network trouble, a temporary failure and a bare 5.0.0 mark nobody", async () => {
     const w = await world();
     const cases = [
-      ...["5.1.0", "5.1.1", "5.1.2", "5.1.3", "5.1.6", "5.1.10"].map(
-        (status) => ({ status, action: "failed" as const, marks: true }),
-      ),
+      ...["5.1.1", "5.1.2", "5.1.3", "5.1.6", "5.1.10"].map((status) => ({
+        status,
+        action: "failed" as const,
+        marks: true,
+      })),
       ...[
+        "5.1.0", // about an address, without saying what
+        "5.1.4",
         "5.1.5", // the address was fine
         "5.1.7", // the sender's own address
         "5.1.8",
+        "5.1.9",
         "5.2.1", // mailbox turned off
         "5.2.2", // inbox full
         "4.2.2",
@@ -487,6 +563,7 @@ describe("Delivery failures read back", () => {
         { address, action: c.action, status: c.status },
       ]);
     }
+    await w.emailed(people.map((p) => p.address));
     await w.read();
 
     const got: string[] = [];
@@ -504,6 +581,7 @@ describe("Delivery failures read back", () => {
 
   it("Confirm a temporary failure marks nobody, even when the other server's answer in it reads like a bad address", async () => {
     const w = await world();
+    await w.emailed(["sam@example.test"]);
     w.report("n1", "2027-02-10T20:10:00Z", [
       {
         address: "sam@example.test",
@@ -519,6 +597,11 @@ describe("Delivery failures read back", () => {
 
   it("Confirm each person in one notice is judged by their own fields, even when the notice's header names them all", async () => {
     const w = await world();
+    await w.emailed([
+      "Pat.Bounce@example.test",
+      "sam@example.test",
+      "lee@example.test",
+    ]);
     w.report("n1", "2027-02-10T20:10:00Z", [
       noSuchMailbox("pat.bounce@example.test"),
       {
@@ -538,12 +621,15 @@ describe("Delivery failures read back", () => {
     expect(await w.bouncing(w.pat.id)).toBe(true);
     expect(await w.bouncing(w.sam.id)).toBe(false);
     expect(await w.bouncing(w.lee.id)).toBe(false);
-    // Every reason could be read, so there's nothing to report.
-    expect(w.reported).toEqual([]);
+    // The full inbox is counted. Every reason could be read, and whoever is
+    // still being tried hasn't failed.
+    expect(w.properties("reasons")).toEqual(["1 with 5.2.2"]);
+    expect(w.properties("notices")).toEqual([]);
   });
 
   it("Confirm a report is read without the header that names who failed, and when Gmail keeps it apart from the message", async () => {
     const w = await world();
+    await w.emailed(["Pat.Bounce@example.test", "sam@example.test"]);
     w.report(
       "n1",
       "2027-02-10T20:10:00Z",
@@ -564,23 +650,10 @@ describe("Delivery failures read back", () => {
 
   it("Confirm a notice with no reason HQ can read marks nobody and is reported without naming anyone", async () => {
     const w = await world();
-    // Everything that would reach error tracking.
-    const told = () =>
-      w.reported
-        .map(({ error, options }) => {
-          const e = error as Error;
-          return [
-            String(e),
-            e.stack,
-            JSON.stringify({ ...e, cause: String(e.cause) }),
-            JSON.stringify(options),
-          ].join("\n");
-        })
-        .join("\n")
-        .toLowerCase();
+    await w.emailed(["Pat.Bounce@example.test", "sam@example.test"]);
     const namesNobody = () => {
       for (const who of ["pat.bounce", "sam@", "@example"]) {
-        expect(told()).not.toContain(who);
+        expect(w.told()).not.toContain(who);
       }
     };
 
@@ -596,7 +669,7 @@ describe("Delivery failures read back", () => {
     w.clock.pinClock(new Date("2027-02-10T20:15:00Z"));
     await w.read();
     expect(await w.bouncing(w.pat.id)).toBe(false);
-    expect(w.reported.length).toBeGreaterThan(0);
+    expect(w.properties("notices")).toEqual(["1"]);
     namesNobody();
 
     // A report that says it gave up, but not why.
@@ -608,12 +681,13 @@ describe("Delivery failures read back", () => {
     await w.read();
     expect(w.fetched).toEqual(["n1", "n2"]);
     expect(await w.bouncing(w.sam.id)).toBe(false);
-    expect(w.reported.length).toBeGreaterThan(0);
+    expect(w.properties("notices")).toEqual(["1"]);
     namesNobody();
   });
 
   it("Confirm a marked address still gets the emails someone is waiting for and no others, and stays marked", async () => {
     const w = await world();
+    await w.emailed(["Pat.Bounce@example.test"]);
     w.mail("pat.bounce@example.test", "n1", "2027-02-10T20:10:00Z");
     await w.read();
     const address = "Pat.Bounce@example.test";
@@ -642,6 +716,7 @@ describe("Delivery failures read back", () => {
 
   it("Confirm an email queued to a bouncing address isn't sent, and the others still are", async () => {
     const w = await world();
+    await w.emailed(["Pat.Bounce@example.test"]);
     w.mail("pat.bounce@example.test", "n1", "2027-02-10T20:10:00Z");
     await w.read();
     await w.sendBatch(["Pat.Bounce@example.test", "sam@example.test"]);
@@ -655,6 +730,7 @@ describe("Delivery failures read back", () => {
 
   it("Confirm saving a corrected address clears the bouncing mark and email to it resumes", async () => {
     const w = await world();
+    await w.emailed(["Pat.Bounce@example.test"]);
     w.mail("pat.bounce@example.test", "n1", "2027-02-10T20:10:00Z");
     await w.read();
     expect(await w.bouncing(w.pat.id)).toBe(true);
@@ -687,8 +763,212 @@ describe("Delivery failures read back", () => {
     expect(w.wasSentTo("pat.fixed@example.test")).toBe(true);
   });
 
+  it("Confirm a notice naming a member HQ hasn't emailed in the last 8 days doesn't mark them", async () => {
+    const w = await world();
+    const daysBefore = (days: number) =>
+      new Date(SENT.getTime() - days * 24 * 60 * 60 * 1000);
+    await w.emailed(["Pat.Bounce@example.test"], daysBefore(7));
+    await w.emailed(["sam@example.test"], daysBefore(9));
+    w.mail("pat.bounce@example.test", "n1", "2027-02-10T20:10:00Z");
+    w.mail("sam@example.test", "n2", "2027-02-10T20:11:00Z");
+    w.mail("lee@example.test", "n3", "2027-02-10T20:12:00Z"); // never emailed
+    await w.read();
+    expect(await w.bouncing(w.pat.id)).toBe(true);
+    expect(await w.bouncing(w.sam.id)).toBe(false);
+    expect(await w.bouncing(w.lee.id)).toBe(false);
+  });
+
+  it("Confirm an address that bounces again keeps the day it first bounced", async () => {
+    const w = await world();
+    const markedAt = async () => {
+      const rows = (await w.db.select().from(w.s.members)) as any[];
+      return rows.find((m) => m.id === w.pat.id).emailBouncedAt as Date;
+    };
+    await w.emailed(["Pat.Bounce@example.test"]);
+    w.mail("pat.bounce@example.test", "n1", "2027-02-10T20:10:00Z");
+    w.clock.pinClock(new Date("2027-02-10T20:15:00Z"));
+    await w.read();
+    const first = await markedAt();
+    expect(first).toBeTruthy();
+
+    w.clock.pinClock(new Date("2027-02-12T16:00:00Z"));
+    await w.sendBatch(
+      ["Pat.Bounce@example.test"],
+      "reset:1",
+      "password-reset-email",
+    );
+    w.mail("pat.bounce@example.test", "n2", "2027-02-12T16:05:00Z");
+    w.clock.pinClock(new Date("2027-02-12T16:45:00Z"));
+    await w.read();
+    expect(w.fetched).toEqual(["n1", "n2"]);
+    expect(await markedAt()).toEqual(first);
+  });
+
+  it("Confirm failures that aren't a bad address are reported as counts by code, naming nobody", async () => {
+    const w = await world();
+    await w.emailed([
+      "Pat.Bounce@example.test",
+      "sam@example.test",
+      "lee@example.test",
+      "plain@example.test",
+      "admin@example.test",
+    ]);
+    const failed = (address: string, status: string): Person => ({
+      address,
+      action: "failed",
+      status,
+    });
+    w.report("n1", "2027-02-10T20:10:00Z", [
+      failed("sam@example.test", "5.7.1"),
+    ]);
+    w.report("n2", "2027-02-10T20:11:00Z", [
+      failed("lee@example.test", "5.7.1"),
+      failed("plain@example.test", "5.2.2"),
+      { address: "admin@example.test", action: "delayed", status: "4.4.1" },
+    ]);
+    w.mail("pat.bounce@example.test", "n3", "2027-02-10T20:12:00Z");
+    await w.read();
+
+    const reasons = w.properties("reasons");
+    expect(reasons).toHaveLength(1);
+    expect(reasons[0]).toContain("2 with 5.7.1");
+    expect(reasons[0]).toContain("1 with 5.2.2");
+    expect(reasons[0]).not.toContain("5.1.1"); // a bad address, so marked
+    expect(reasons[0]).not.toContain("4.4.1"); // still being tried
+    for (const who of ["pat.bounce", "sam@", "lee@", "plain@", "@example"]) {
+      expect(w.told()).not.toContain(who);
+    }
+  });
+
+  it("Confirm one read takes the 100 oldest notices and another check reads the rest", async () => {
+    const w = await world();
+    await w.emailed(["Pat.Bounce@example.test", "sam@example.test"]);
+    const ids = Array.from({ length: 101 }, (_, i) => `n${i}`);
+    ids.forEach((id, i) => {
+      const to =
+        i === 0
+          ? "pat.bounce@example.test"
+          : i === 100
+            ? "sam@example.test"
+            : `stranger${i}@example.test`;
+      const at = Date.parse("2027-02-10T20:10:00Z") + i * 1000;
+      w.mail(to, id, new Date(at).toISOString());
+    });
+    const now = new Date("2027-02-10T23:00:00Z");
+    w.clock.pinClock(now);
+    await w.read();
+    expect(w.fetched).toEqual(ids.slice(0, 100));
+    expect(await w.bouncing(w.pat.id)).toBe(true);
+    expect(await w.bouncing(w.sam.id)).toBe(false);
+
+    const jobs = (await w.db.select().from(w.s.scheduledJob)) as any[];
+    const next = jobs.find(
+      (j) => j.kind === "bounce-check" && new Date(j.runAt) > now,
+    );
+    expect(next, "another check is booked").toBeTruthy();
+    w.clock.pinClock(new Date(next.runAt));
+    expect((await w.deliver()).failed).toBe(0);
+    expect(w.fetched).toEqual(ids);
+    expect(await w.bouncing(w.sam.id)).toBe(true);
+  });
+
+  it("Confirm a notice that can't be read doesn't stop the ones after it, and isn't read again", async () => {
+    const w = await world();
+    await w.emailed(["Pat.Bounce@example.test", "sam@example.test"]);
+    w.mail("sam@example.test", "broken", "2027-02-10T20:10:00Z");
+    w.mailbox[0]!.gone = true;
+    w.mail("pat.bounce@example.test", "next", "2027-02-10T20:11:00Z");
+    const asked = () =>
+      w.mailCalls.filter((c) => c.url.includes("/messages/broken")).length;
+    w.clock.pinClock(new Date("2027-02-10T20:15:00Z"));
+    await w.read();
+    expect(await w.bouncing(w.pat.id)).toBe(true);
+    expect(w.properties("notices")).toEqual(["1"]);
+    const once = asked();
+    expect(once).toBeGreaterThan(0);
+
+    w.clock.pinClock(new Date("2027-02-10T20:45:00Z"));
+    await w.read();
+    expect(asked()).toBe(once);
+  });
+
+  it("Confirm a report inside the returned email isn't taken for the notice's own", async () => {
+    const w = await world();
+    await w.emailed(["Pat.Bounce@example.test", "sam@example.test"]);
+    const returned: Part = {
+      mimeType: "message/rfc822",
+      headers: [{ name: "Content-Type", value: "message/rfc822" }],
+      body: { size: 0 },
+      parts: [reportNotice([noSuchMailbox("pat.bounce@example.test")])],
+    };
+    const own = reportNotice([
+      { address: "sam@example.test", action: "delayed", status: "4.4.1" },
+    ]);
+    own.parts![2] = returned;
+    w.post("n1", "2027-02-10T20:10:00Z", own);
+    w.post("n2", "2027-02-10T20:11:00Z", {
+      mimeType: "multipart/mixed",
+      headers: noticeHeaders("multipart/mixed", []),
+      body: { size: 0 },
+      parts: [textPart("text/plain", "Your message is attached."), returned],
+    });
+    await w.read();
+    expect(w.fetched).toHaveLength(2);
+    expect(await w.bouncing(w.pat.id)).toBe(false);
+    expect(await w.bouncing(w.sam.id)).toBe(false);
+  });
+
+  it("Confirm the daily sweep leaves a waiting check to its own read of the mailbox, which finishes it", async () => {
+    const w = await world();
+    const { handleSweep } = await load("@root/app/api/jobs/sweep/route.ts");
+    await w.emailed(["Pat.Bounce@example.test"]);
+    w.mail("pat.bounce@example.test", "n1", "2027-02-10T20:10:00Z");
+    w.clock.pinClock(new Date("2027-02-11T14:00:00Z"));
+    let ran = 0;
+    const res: Response = await handleSweep(qstashRequest("/api/jobs/sweep"), {
+      db: w.db,
+      qstash: createFakeQstash(),
+      handlers: { "bounce-check": async () => void ran++ },
+      tasks: [w.bounces.createBounceCheckTask(w.deps)],
+    });
+    expect(res.status).toBe(200);
+    expect(ran).toBe(0);
+    expect(w.listed).toHaveLength(1);
+    expect(await w.bouncing(w.pat.id)).toBe(true);
+    const rows = (await w.db.select().from(w.s.outbox)) as any[];
+    const checks = rows.filter((r) => r.kind === "bounce-check");
+    expect(checks).toHaveLength(1);
+    expect(checks[0].doneAt).toBeTruthy();
+  });
+
+  it("Confirm the daily sweep also finishes a check that an earlier run started and never finished", async () => {
+    const w = await world();
+    const { handleSweep } = await load("@root/app/api/jobs/sweep/route.ts");
+    await w.db.insert(w.s.outbox).values({
+      key: "bounce-check:2027-02-10T20:45:00.000Z",
+      kind: "bounce-check",
+      payload: {},
+      attempts: 5,
+      // The run that held it stopped without letting go, and its hold is over.
+      claimedUntil: new Date("2027-02-10T20:52:00Z"),
+    });
+    w.clock.pinClock(new Date("2027-02-11T14:00:00Z"));
+    const res: Response = await handleSweep(qstashRequest("/api/jobs/sweep"), {
+      db: w.db,
+      qstash: createFakeQstash(),
+      handlers: {},
+      tasks: [w.bounces.createBounceCheckTask(w.deps)],
+    });
+    expect(res.status).toBe(200);
+    expect(w.listed).toHaveLength(1);
+    const rows = (await w.db.select().from(w.s.outbox)) as any[];
+    const check = rows.find((r) => r.kind === "bounce-check");
+    expect(check.doneAt).toBeTruthy();
+  });
+
   it("Confirm the daily sweep reads only the notices that arrived since the last check", async () => {
     const w = await world();
+    await w.emailed(["Pat.Bounce@example.test", "sam@example.test"]);
     const { handleSweep } = await load("@root/app/api/jobs/sweep/route.ts");
     w.mail("pat.bounce@example.test", "old", "2027-02-10T20:10:00Z");
     w.clock.pinClock(SLOT);
