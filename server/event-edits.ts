@@ -208,6 +208,14 @@ function partsOf(f: EventFields): Record<EventPart, string> {
 const calendarKey = (f: EventFields) =>
   f.calendarId ?? `main:${f.attendCredit[0]?.requirementId}`;
 
+/** Its own calendar choice and audiences, whatever the main requirement is. */
+const ownAudience = (f: EventFields) =>
+  [
+    f.calendarId ?? null,
+    audienceKey(f.whoCanSee),
+    audienceKey(f.whoCanSignUp),
+  ].join("|");
+
 export type MergedEdit = {
   /** The fields to save: what the person changed, the rest as it is now. */
   fields: EventFields;
@@ -262,8 +270,16 @@ export async function mergeEdit(
     ...(loaded.reminder === undefined && { reminder: undefined }),
   });
   const changed = new Set(EVENT_PARTS.filter((p) => mine[p] !== then[p]));
+  // Both only gave it another main requirement, whose calendar it follows:
+  // that's the credit's row to choose, not one of its own.
+  const onlyFollows = [liveSent, liveNow].every(
+    (f) => ownAudience(f) === ownAudience(liveLoaded),
+  );
   const clashing = [...changed].filter(
-    (p) => then[p] !== current[p] && mine[p] !== current[p],
+    (p) =>
+      then[p] !== current[p] &&
+      mine[p] !== current[p] &&
+      !(p === "audience" && onlyFollows),
   );
 
   const take = <T>(part: EventPart, theirs: T, ours: T) =>
@@ -478,7 +494,7 @@ async function changeWords(
     case "locations":
       return [
         event.locations.length
-          ? `changed it to ${event.locations.map((l) => (l.note ? `${l.text} (${l.note})` : l.text)).join(", ")}`
+          ? `changed it to ${placesInWords(event.locations.map((l) => l.text))}`
           : "took it off",
       ];
     case "description":
@@ -532,7 +548,11 @@ async function changeWords(
     case "checkIn":
       return [
         "changed when it opens and closes",
-        `It opens ${lower(OPENS_LABELS[event.checkInOpens])} and closes ${
+        `It opens ${
+          event.checkInOpens === "30-before-start"
+            ? "30 minutes before"
+            : lower(OPENS_LABELS[event.checkInOpens])
+        } and closes ${
           event.checkInCloses === "at-end"
             ? "when the event ends"
             : lower(CLOSES_LABELS[event.checkInCloses])
@@ -548,6 +568,12 @@ async function changeWords(
       ];
   }
 }
+
+/** "Mariner's Point and Scripps Park", or the first "and 2 more". */
+const placesInWords = (places: string[]) =>
+  places.length > 2
+    ? `${places[0]} and ${places.length - 1} more`
+    : places.join(" and ");
 
 const listed = (names: string[]) =>
   new Intl.ListFormat("en-US", { type: "conjunction" }).format(names);
@@ -598,10 +624,26 @@ async function creditInWords(
     .join(", ");
 }
 
+/** An audience with everything it chose deleted. */
+function nobodyLeft(a: Audience): string {
+  const kinds = [
+    ["account type", a.accountTypeIds],
+    ["group", a.groupIds],
+    ["position", a.positionIds],
+  ] as const;
+  const [kind] = kinds.find(([, ids]) => ids.length)!;
+  return `nobody chosen, since ${
+    audienceKeys(a).length === 1
+      ? `the ${kind} was`
+      : // Placeholder copy, not yet worded by the designer.
+        "everything chosen was"
+  } deleted`;
+}
+
 /** Who can see it, who can sign up, and its calendar's name. */
 async function audienceInWords(tx: Database, event: EventDetail) {
   // One after another: inside a transaction they share one connection.
-  const names = async (a: Audience) => {
+  const names = async (a: Audience, stored: Audience) => {
     const found: string[] = [];
     for (const [table, name, ids] of [
       [accountTypes, accountTypes.pluralName, a.accountTypeIds],
@@ -615,8 +657,7 @@ async function audienceInWords(tx: Database, event: EventDetail) {
         .where(inArray(table.id, ids));
       found.push(...rows.map((r) => r.name));
     }
-    // Everything chosen has been deleted.
-    return found.join(", ") || "Nobody";
+    return found.join(", ") || nobodyLeft(stored);
   };
   const [shown] = (await withoutDeleted(tx, [event])) as [EventDetail];
   const [calendar] = event.calendarId
@@ -626,10 +667,12 @@ async function audienceInWords(tx: Database, event: EventDetail) {
         .where(eq(calendars.id, event.calendarId))
     : [];
   return [
-    shown.whoCanSee === "everyone" ? "Everyone" : await names(shown.whoCanSee),
+    shown.whoCanSee === "everyone"
+      ? "Everyone"
+      : await names(shown.whoCanSee, event.whoCanSee as Audience),
     shown.whoCanSignUp === "everyone-who-can-see"
       ? "Everyone who can see it"
-      : await names(shown.whoCanSignUp),
+      : await names(shown.whoCanSignUp, event.whoCanSignUp as Audience),
     calendar?.name ?? "None",
   ] as const;
 }

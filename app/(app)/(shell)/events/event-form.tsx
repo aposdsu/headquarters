@@ -353,7 +353,7 @@ function focusField(id: string) {
 type Loaded = { values: EventValues; at: number };
 
 /** One set of values with a part taken from another. */
-function withPart(
+export function withPart(
   into: EventValues,
   from: EventValues,
   part: EventPart,
@@ -365,11 +365,44 @@ function withPart(
 export const samePart = (a: EventValues, b: EventValues, part: EventPart) =>
   VALUES_OF[part].every((key) => comparable(a, key) === comparable(b, key));
 
-/** A description without its image links, which are signed afresh each time. */
-const comparable = (v: EventValues, key: keyof EventValues) =>
-  key === "description"
-    ? sanitizeRichText(v.description)
+/**
+ * A value to compare: a description without its image links, which are signed
+ * afresh each time, and lists of people and choices in any order.
+ */
+function comparable(v: EventValues, key: keyof EventValues): string {
+  if (key === "description") return sanitizeRichText(v.description);
+  if (key === "whoCanSee" || key === "whoCanSignUp") {
+    const audience = v[key];
+    return typeof audience === "string"
+      ? audience
+      : JSON.stringify([...audienceKeys(audience)].sort());
+  }
+  return key === "chairIds" || key === "chairCredits"
+    ? JSON.stringify(v[key].map((x) => JSON.stringify(x)).sort())
     : JSON.stringify(v[key]);
+}
+
+/**
+ * After a refused save: the parts this member left alone that someone else
+ * changed, to fill in, and what the form counts as shown from here on. A part
+ * with a row to choose from is never filled in, even when the member didn't
+ * touch the field itself: the calendar follows the main requirement, so
+ * changing that one is a change to who it's for.
+ */
+export function catchUpWith(
+  mine: EventValues,
+  loaded: EventValues,
+  theirs: EventValues,
+  choosing: readonly EventPart[],
+): { fill: EventPart[]; loaded: EventValues } {
+  const left = EVENT_PARTS.filter(
+    (part) => !choosing.includes(part) && samePart(mine, loaded, part),
+  );
+  return {
+    fill: left.filter((part) => !samePart(theirs, loaded, part)),
+    loaded: left.reduce((all, part) => withPart(all, theirs, part), loaded),
+  };
+}
 
 const idsOf = (a: Audience | string) =>
   typeof a === "string"
@@ -733,6 +766,8 @@ function FormBody({
   } | null>(null);
   // Every one of those is chosen, and nothing is saved yet.
   const [chosen, setChosen] = useState(false);
+  // What was last chosen, for a screen reader.
+  const [heard, setHeard] = useState("");
   // Parts the last refused save brought up to date.
   const [caughtUp, setCaughtUp] = useState<EventPart[]>([]);
   const [checked, setChecked] = useState(false);
@@ -744,8 +779,8 @@ function FormBody({
   // Comes back with what was typed after signing in again: what's typed was
   // changed from this, not from the event as it is by then.
   const loadedRef = useRef<HTMLSpanElement>(null);
-  /** The last toast offering Undo, which goes with the save. */
-  const undo = useRef<string | number | undefined>(undefined);
+  /** The toasts offering Undo, which go with the save. */
+  const undos = useRef<(string | number)[]>([]);
   useKeptControl(loadedRef, {
     label: "What the event showed",
     get: () => loaded,
@@ -1265,29 +1300,25 @@ function FormBody({
     // By what can be chosen now: a group made or deleted since counts the same
     // on every side.
     setAudienceChoices(now.choices);
-    const mine = asShown(valuesNow(), now.choices);
     const theirs = asShown(now.values, now.choices);
-    let values = asShown(loaded.values, now.choices);
-    const updated: EventPart[] = [];
-    for (const part of EVENT_PARTS) {
-      if (!samePart(mine, values, part)) continue;
-      if (!samePart(theirs, values, part)) {
-        show(theirs, part);
-        updated.push(part);
-      }
-      values = withPart(values, theirs, part);
-    }
+    const { fill, loaded: values } = catchUpWith(
+      asShown(valuesNow(), now.choices),
+      asShown(loaded.values, now.choices),
+      theirs,
+      parts.map((p) => p.part),
+    );
+    for (const part of fill) show(theirs, part);
     setLoaded({ values, at: loaded.at });
-    setCaughtUp(parts.length ? [] : updated);
+    setCaughtUp(fill);
     setChosen(false);
     setClash(
       parts.length ? { parts, theirs: { values: theirs, at: now.at } } : null,
     );
-    return updated.length > 0;
+    return fill.length > 0;
   }
 
   /** Settles a part both changed. Either way the member has now seen theirs. */
-  function settle({ part, by }: Clash, keep: "mine" | "theirs") {
+  function settle({ part, by, said }: Clash, keep: "mine" | "theirs") {
     if (!clash) return;
     const { theirs } = clash;
     if (keep === "theirs") {
@@ -1295,15 +1326,24 @@ function FormBody({
       show(theirs.values, part);
       const whose =
         by === "You"
-          ? // Placeholder copy, not yet worded by the designer.
-            "your change from the other window"
+          ? "your other change"
           : by === "Someone else"
-            ? "someone else's change"
+            ? "the other change"
             : `${by}'s change`;
-      undo.current = toast(`${PARTS[part].name} now has ${whose}.`, {
-        action: { label: "Undo", onClick: () => show(typed, part) },
-      });
+      undos.current.push(
+        toast(`${PARTS[part].name} now has ${whose}.`, {
+          duration: 8000,
+          action: { label: "Undo", onClick: () => show(typed, part) },
+        }),
+      );
     }
+    // Focus moves on at once, so what was chosen is said as well.
+    // Placeholder copy, not yet worded by the designer.
+    setHeard(
+      keep === "theirs"
+        ? `${PARTS[part].name}: ${said}`
+        : `${PARTS[part].name} stays as you have it on the form.`,
+    );
     const at = clash.parts.findIndex((p) => p.part === part);
     const parts = clash.parts.filter((p) => p.part !== part);
     setLoaded((l) => ({
@@ -1367,7 +1407,7 @@ function FormBody({
                   : "Event created.",
           );
         }
-        if (undo.current !== undefined) toast.dismiss(undo.current);
+        for (const id of undos.current) toast.dismiss(id);
         router.push(`/events/${result.data.id}`);
         onSaved();
         return;
@@ -1439,6 +1479,14 @@ function FormBody({
       ? seriesSentence(built.repeat, built.dates, start.date)
       : null;
   const chosenPeople = people.filter((p) => chairIds.includes(p.id));
+  // The save failed over a part this member left alone, with nothing to choose.
+  const refusedOverLatest = caughtUp.length > 0 && !clash && !chosen;
+  const alsoLatest = caughtUp.length > 0 && (
+    <span className={cn("mt-3 block text-fg-muted", TYPE.small)}>
+      These also show the latest:{" "}
+      <PartLinks parts={caughtUp} onOpen={() => setTab("details")} />
+    </span>
+  );
 
   return (
     <Page
@@ -1458,7 +1506,7 @@ function FormBody({
         noValidate
         className="pb-[69px] lg:pb-0"
       >
-        {problems.length > 1 && !caughtUp.length && (
+        {problems.length > 1 && !refusedOverLatest && (
           <Flash variant="danger" className="mb-4">
             <span className="block font-semibold">
               Fix {problems.length} problems before saving.
@@ -1466,7 +1514,7 @@ function FormBody({
             <ProblemList problems={problems} />
           </Flash>
         )}
-        {caughtUp.length > 0 && (
+        {refusedOverLatest && (
           <Flash variant="danger" className="mb-4">
             <span
               id="event-clash"
@@ -1476,13 +1524,11 @@ function FormBody({
               {CHANGED_MEANWHILE}
             </span>
             <span className="block">
-              What you typed is still here. These now show the latest:{" "}
-              {caughtUp.map((part, i) => (
-                <Fragment key={part}>
-                  {i > 0 && ", "}
-                  <PartLink part={part} onOpen={() => setTab("details")} />
-                </Fragment>
-              ))}
+              What you typed is still here.{" "}
+              {caughtUp.length === 1
+                ? "This now shows the latest: "
+                : "These now show the latest: "}
+              <PartLinks parts={caughtUp} onOpen={() => setTab("details")} />
             </span>
             {problems.length > 0 && <ProblemList problems={problems} />}
           </Flash>
@@ -1517,7 +1563,10 @@ function FormBody({
                     key={c.part}
                     className="flex flex-wrap items-center gap-2"
                   >
-                    <span className="min-w-0 flex-[1_1_240px] wrap-anywhere">
+                    <span
+                      id={`event-clash-said-${c.part}`}
+                      className="min-w-0 flex-[1_1_240px] wrap-anywhere"
+                    >
                       <PartLink
                         part={c.part}
                         onOpen={() => setTab("details")}
@@ -1529,6 +1578,7 @@ function FormBody({
                         id={`event-clash-${c.part}`}
                         size="small"
                         aria-label={`${use} for ${name}`}
+                        aria-describedby={`event-clash-said-${c.part}`}
                         onClick={() => settle(c, "theirs")}
                       >
                         {use}
@@ -1536,6 +1586,7 @@ function FormBody({
                       <Button
                         size="small"
                         aria-label={`${keep} for ${name}`}
+                        aria-describedby={`event-clash-said-${c.part}`}
                         onClick={() => settle(c, "mine")}
                       >
                         {keep}
@@ -1545,6 +1596,7 @@ function FormBody({
                 );
               })}
             </ul>
+            {alsoLatest}
           </Flash>
         )}
         {chosen && (
@@ -1552,8 +1604,12 @@ function FormBody({
             <span id="event-clash" tabIndex={-1} className="block">
               Nothing is saved yet. Save when you&apos;re ready.
             </span>
+            {alsoLatest}
           </Flash>
         )}
+        <span role="status" className="sr-only">
+          {heard}
+        </span>
 
         {!saved && needsApproval && (
           <Flash variant="info" className="mb-4">
@@ -2333,6 +2389,22 @@ function PartLink({ part, onOpen }: { part: EventPart; onOpen: () => void }) {
       {name}
     </a>
   );
+}
+
+/** Several of them, "Date and time, Check-in". */
+function PartLinks({
+  parts,
+  onOpen,
+}: {
+  parts: EventPart[];
+  onOpen: () => void;
+}) {
+  return parts.map((part, i) => (
+    <Fragment key={part}>
+      {i > 0 && ", "}
+      <PartLink part={part} onOpen={onOpen} />
+    </Fragment>
+  ));
 }
 
 /** Each problem as a link to its field. */
