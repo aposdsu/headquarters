@@ -173,21 +173,6 @@ export async function noteGoogleRefused(
   stored: string,
   isSignIn = false,
 ): Promise<boolean> {
-  // Which of the two it was. A call that works answers a refused sign-in, but
-  // says nothing of a permission that other calls need.
-  if (isSignIn) {
-    await db
-      .insert(rateLimits)
-      .values({
-        id: crypto.randomUUID(),
-        key: signInKey(account),
-        count: 1,
-        lastRequest: now().getTime(),
-      })
-      .onConflictDoNothing();
-  } else {
-    await db.delete(rateLimits).where(eq(rateLimits.key, signInKey(account)));
-  }
   const noted = await db
     .update(googleConnections)
     .set({ refusedAt: now() })
@@ -199,6 +184,22 @@ export async function noteGoogleRefused(
       ),
     )
     .returning({ account: googleConnections.account });
+  // Which of the two it was. A call that works answers a refused sign-in, but
+  // says nothing of a permission that other calls need, so once one of those
+  // was refused, that's what counts.
+  if (!isSignIn) {
+    await db.delete(rateLimits).where(eq(rateLimits.key, signInKey(account)));
+  } else if (noted.length > 0) {
+    await db
+      .insert(rateLimits)
+      .values({
+        id: crypto.randomUUID(),
+        key: signInKey(account),
+        count: 1,
+        lastRequest: now().getTime(),
+      })
+      .onConflictDoNothing();
+  }
   return noted.length > 0;
 }
 
