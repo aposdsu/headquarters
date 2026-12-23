@@ -27,8 +27,8 @@ type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
 const MINUTE = 60;
 
-/** Every endpoint, for one network: only a flood reaches it. */
-const FLOOD = { window: MINUTE, max: 600 };
+/** Every request from one network together: only a flood reaches it. */
+const FLOOD = { window: MINUTE, max: 1_500 };
 
 /** Better Auth's own limits, counted as HQ counts, in place of its built-in ones. */
 export const floodLimits = (db: Database) =>
@@ -36,8 +36,13 @@ export const floodLimits = (db: Database) =>
     // On everywhere, not only in production, so tests check the real limits.
     enabled: true,
     customStorage: {
+      // Better Auth's key is the network, then the path. A path can be made up,
+      // so a count for each would never stop adding rows.
       consume: async (key, { max, window }) => ({
-        allowed: await takeTry(db, key, { max, seconds: window }),
+        allowed: await takeTry(db, `flood|${key.split("|")[0]}`, {
+          max,
+          seconds: window,
+        }),
         retryAfter: null,
       }),
     },
@@ -45,7 +50,8 @@ export const floodLimits = (db: Database) =>
       // Reading a session only reads a cookie; counting it would write to the
       // database on every check and keep it awake.
       "/get-session": false,
-      "*": FLOOD,
+      // Two stars: one stops at a slash, so it matches no path at all.
+      "**": FLOOD,
     },
   }) satisfies BetterAuthOptions["rateLimit"];
 
@@ -65,16 +71,19 @@ const field = (ctx: HookContext, name: string) => {
   return typeof value === "string" ? value : undefined;
 };
 
+// The network's own limit comes first in each list: once it's reached, an
+// address that was only made up leaves no row behind.
+
 /** Wrong passwords. Someone on one network can't use up another's tries. */
 function signingIn(ctx: HookContext, email: string): Limit[] {
   const account = `password|${typed(email)}`;
   const from = network(ctx);
   const seconds = 10 * MINUTE;
   return [
-    { key: `${account}|${from}`, max: 10, seconds },
-    { key: `${account}|`, max: 30, seconds },
     // Many accounts tried with a password each.
     { key: `password-network|${from}`, max: 300, seconds },
+    { key: `${account}|${from}`, max: 10, seconds },
+    { key: `${account}|`, max: 30, seconds },
   ];
 }
 
@@ -83,16 +92,18 @@ function askingForReset(ctx: HookContext, email: string): Limit[] {
   const account = typed(email);
   const seconds = 15 * MINUTE;
   return [
+    { key: `reset-network|${network(ctx)}`, max: 200, seconds },
     { key: `reset|${account}`, max: 5, seconds },
     { key: `reset-today|${account}`, max: 20, seconds: LONGEST_SECONDS },
-    { key: `reset-network|${network(ctx)}`, max: 200, seconds },
   ];
 }
 
-/** Wrong passwords where someone signed in is asked for theirs. */
-const confirming = (accountId: string): Limit[] => [
-  { key: `own-password|${accountId}`, max: 10, seconds: 10 * MINUTE },
-];
+/** Wrong passwords where someone signed in is asked for theirs, on any screen. */
+export const ownPassword = (accountId: string): Limit => ({
+  key: `own-password|${accountId}`,
+  max: 10,
+  seconds: 10 * MINUTE,
+});
 
 /** Each kind of code apart, so one used up leaves the others. */
 const CODES = [
@@ -122,6 +133,8 @@ async function take(db: Database, limits: Limit[]): Promise<void> {
 
 /** Better Auth's before hook, ahead of anything that looks an account up. */
 export async function takeSignInTry(db: Database, ctx: HookContext) {
+  // HQ's own call, such as an officer's reset, is nobody's try.
+  if (!ctx.request) return;
   const email = field(ctx, "email");
   if (ctx.path === "/sign-in/email") {
     if (email !== undefined) await take(db, signingIn(ctx, email));
@@ -129,7 +142,7 @@ export async function takeSignInTry(db: Database, ctx: HookContext) {
     if (email !== undefined) await take(db, askingForReset(ctx, email));
   } else if (asksForPassword(ctx)) {
     const session = await getSessionFromCtx(ctx);
-    if (session) await take(db, confirming(session.user.id));
+    if (session) await take(db, [ownPassword(session.user.id)]);
   }
 }
 
@@ -145,7 +158,7 @@ export const takeEmailedCode = (db: Database, accountId: string) =>
 
 /** Better Auth's after hook: only wrong passwords and codes count. */
 export async function giveSignInTryBack(db: Database, ctx: HookContext) {
-  if (ctx.context.returned instanceof APIError) return;
+  if (!ctx.request || ctx.context.returned instanceof APIError) return;
   if (ctx.path === "/sign-in/email") {
     const email = field(ctx, "email");
     if (email !== undefined) await giveTriesBack(db, signingIn(ctx, email));
@@ -156,10 +169,10 @@ export async function giveSignInTryBack(db: Database, ctx: HookContext) {
   const session = ctx.context.newSession ?? (await getSessionFromCtx(ctx));
   if (!session) return;
   const { id } = session.user;
-  await giveTriesBack(db, code ? checking(ctx.path, id) : confirming(id));
+  await giveTriesBack(db, code ? checking(ctx.path, id) : [ownPassword(id)]);
 }
 
-/** A new password starts the count again, so nobody else's tries hold them up. */
+/** For a new or reset password: nobody else's tries hold its owner up. */
 export async function forgetWrongPasswords(db: Database, email: string) {
   await db
     .delete(rateLimits)

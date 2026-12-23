@@ -1,11 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SYSTEM_LOGIN, SYSTEM_LOGIN_HEADER } from "@/lib/sign-in.ts";
 import { createAccount } from "@/server/accounts.ts";
+import { requestEmailChange } from "@/server/actions/email-change.ts";
+import { forcePasswordReset } from "@/server/actions/members.ts";
 import { createAuth } from "@/server/auth.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accounts,
+  admins,
+  featureSwitches,
   members,
   outbox,
   rateLimits,
@@ -13,7 +18,9 @@ import {
   twoFactors,
   verifications,
 } from "@/server/db/schema.ts";
+import { clearSwitchCache } from "@/server/features/check.ts";
 import { dropOldTries } from "@/server/rate-limit.ts";
+import { recoverSystemAdmin } from "@/server/recovery.ts";
 import { saveTwoStepSettings } from "@/server/two-step.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -39,6 +46,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   unpinClock();
+  clearSwitchCache();
   vi.unstubAllEnvs();
   await t.close();
 });
@@ -129,6 +137,27 @@ describe("A meeting on one network", () => {
     expect(got.filter((status) => status !== 200)).toEqual([]);
   }, 60_000);
 
+  it("counts a network's requests together, so made-up paths and addresses don't pile up", async () => {
+    for (let i = 0; i < 20; i++) await post(`/made-up-${i}`, {});
+    const keys = async () =>
+      (await t.db.select().from(rateLimits)).map((r) => r.key).sort();
+    expect(await keys()).toEqual([`flood|${ROOM}`]);
+    const full = (key: string, count: number) => ({
+      id: key,
+      key: `${key}|${ROOM}`,
+      count,
+      lastRequest: now().getTime(),
+    });
+    await t.db
+      .insert(rateLimits)
+      .values([full("password-network", 300), full("reset-network", 200)]);
+    for (let i = 0; i < 5; i++) {
+      expect(await signIn(`made-up-${i}@example.test`)).toBe(429);
+      expect(await ask(`made-up-${i}@example.test`)).toBe(429);
+    }
+    expect(await keys()).toHaveLength(3);
+  });
+
   it("opens Google and answers reset links for all of them", async () => {
     const got: number[] = [];
     for (let i = 0; i < 150; i++) {
@@ -211,6 +240,59 @@ describe("Guessing a password", () => {
     expect(await signIn(email!, newPassword)).toBe(200);
   });
 
+  it("counts it with every other screen that asks for it", async () => {
+    const [email] = await people(1);
+    const cookie = cookiesFrom(
+      await post("/sign-in/email", { email, password: PASSWORD }),
+    );
+    for (let i = 0; i < 10; i++) {
+      const res = await post(
+        "/change-password",
+        { currentPassword: "guess", newPassword: "another-password" },
+        ROOM,
+        cookie,
+      );
+      expect(res.status).toBe(400);
+    }
+    const [member] = await t.db.select().from(members);
+    expect(
+      await requestEmailChange(
+        t.db,
+        { memberId: member!.id },
+        { email: "new@example.test", password: PASSWORD },
+      ),
+    ).toMatchObject({
+      fieldErrors: {
+        password: ["Too many tries. Try again in a few minutes."],
+      },
+    });
+  });
+
+  it("starts again for the system admin login the recovery command resets", async () => {
+    const made = await recoverSystemAdmin(t.db, {
+      email: "admin@example.test",
+    });
+    const enter = async (password: string) =>
+      (
+        await auth.handler(
+          new Request(`${BASE}/api/auth/sign-in/email`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              origin: BASE,
+              "x-forwarded-for": ROOM,
+              [SYSTEM_LOGIN_HEADER]: SYSTEM_LOGIN,
+            },
+            body: JSON.stringify({ email: made.email, password }),
+          }),
+        )
+      ).status;
+    for (let i = 0; i < 10; i++) await enter("guess");
+    expect(await enter(made.password)).toBe(429);
+    const { password } = await recoverSystemAdmin(t.db, { reset: true });
+    expect(await enter(password)).toBe(200);
+  });
+
   it("stops where someone signed in is asked for their password", async () => {
     const [email] = await people(1);
     const cookie = cookiesFrom(
@@ -247,6 +329,39 @@ describe("Asking for a reset link", () => {
     expect(await t.db.select().from(outbox)).toHaveLength(20);
     wait(24 * 60 * MINUTE);
     expect(await ask(email!)).toBe(200);
+  });
+});
+
+describe("An officer's reset", () => {
+  it("goes out however many links were asked for, and starts the count again", async () => {
+    await t.db
+      .insert(featureSwitches)
+      .values({ name: "force-password-reset", state: "everyone" });
+    clearSwitchCache();
+    const [, email] = await people(2);
+    const [officer, member] = await t.db
+      .select()
+      .from(members)
+      .orderBy(asc(members.lastName));
+    await t.db.insert(admins).values({ memberId: officer!.id });
+    for (let i = 0; i < 20; i++) {
+      expect(await ask(email!)).toBe(200);
+      if (i % 5 === 4) wait(15 * MINUTE);
+    }
+    expect(await ask(email!)).toBe(429);
+    for (let i = 0; i < 10; i++) await signIn(email!, "guess");
+    expect(await signIn(email!)).toBe(429);
+
+    expect(
+      await forcePasswordReset(
+        t.db,
+        { memberId: officer!.id },
+        { memberId: member!.id },
+      ),
+    ).toMatchObject({ ok: true });
+    expect(await t.db.select().from(outbox)).toHaveLength(21);
+    // The old password is told it was reset, not to wait.
+    expect(await signIn(email!)).not.toBe(429);
   });
 });
 
