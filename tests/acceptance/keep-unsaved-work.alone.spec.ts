@@ -345,7 +345,7 @@ test("Confirm Treasurer and President keep the picks and say why when the permis
   context,
   page,
 }) => {
-  const officer = await makeOfficer("change-chapter-settings");
+  const officer = await makeOfficer("change-permissions");
   await context.clearCookies();
   await signIn(context, officer.email);
   const { purser, chief } = await openPositions(page);

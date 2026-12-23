@@ -150,14 +150,16 @@ test("Confirm the question about who a requirement's change affects also says so
     r.id,
     `Renamed ${tag()}`,
   ]);
-  await field(page, "Cap on outside credit").fill("2h");
+  await field(page, "Cap on outside credit (Optional)").fill("30m");
   await pressRenewing(page, button(page, "Save changes"));
 
   const ask = page.getByRole("dialog", { name: "Save the new cap?" });
   await expect(ask).toBeVisible();
   await expectNoticeInside(ask);
   await click(ask.getByRole("button", { name: "Cancel" }));
-  await expect(field(page, "Cap on outside credit")).toHaveValue("2h");
+  await expect(field(page, "Cap on outside credit (Optional)")).toHaveValue(
+    "30m",
+  );
   await expect(field(page, "Name")).toHaveValue(r.name);
   await expectChangedNotice(page);
 });
@@ -489,6 +491,42 @@ test("Confirm choosing a photo keeps what was typed when someone else changed th
   await expect(description(page)).toHaveValue("Warm and striped.");
   await expect(field(page, "Name")).toHaveValue(item.name);
   await expectChangedNotice(page);
+});
+
+test("Confirm deleting a store item from its own page goes to the Store and stays, never saying it isn't in HQ anymore", async ({
+  context,
+  page,
+}) => {
+  const item = await storeItem();
+  await signIn(context, item.manager.email);
+  await page.goto(`${item.path}/edit`);
+  await click(button(page, "Delete item…"));
+  // Watched from here, so a message that only flashes past counts too.
+  await page.evaluate((words) => {
+    new MutationObserver(() => {
+      if (document.body.innerText.includes(words)) {
+        document.documentElement.dataset.saidGone = "yes";
+      }
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  }, gone("item"));
+  await pressRenewing(
+    page,
+    page.getByRole("dialog").getByRole("button", {
+      name: "Delete item",
+      exact: true,
+    }),
+  );
+
+  await expect(page).toHaveURL(/\/store$/);
+  await expect(
+    page.getByRole("heading", { name: "Store", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByText(gone("item"))).toHaveCount(0);
+  await expect(page.locator("html")).not.toHaveAttribute("data-said-gone");
 });
 
 test("Confirm someone whose permission was taken away keeps what was typed and is told why, and opening the page again refuses them", async ({
