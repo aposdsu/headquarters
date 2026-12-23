@@ -104,11 +104,6 @@ export async function loadChatState(
   return {
     version: chat.version,
     kind: chat.kind,
-    // Until someone writes in it, only whoever started it is told of it.
-    startedBy:
-      chat.kind === "direct" || chat.kind === "group"
-        ? (chat.startedByMemberId ?? undefined)
-        : undefined,
     name: chat.name,
     description: chat.description,
     photo: chat.photoFileId,
