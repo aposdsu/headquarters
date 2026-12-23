@@ -74,7 +74,12 @@ beforeEach(async () => {
   ]) {
     await t.db.insert(featureSwitches).values({ name, state: "everyone" });
   }
-  await setTwoStep("optional");
+  await saveTwoStepSettings(t.db, {
+    everyone: "optional",
+    admins: "optional",
+    app: true,
+    email: true,
+  });
   bystander = await person();
 });
 afterEach(async () => {
@@ -87,14 +92,6 @@ afterEach(async () => {
     await t.close();
   }
 });
-
-const setTwoStep = (level: "optional" | "required") =>
-  saveTwoStepSettings(t.db, {
-    everyone: level,
-    admins: level,
-    app: true,
-    email: true,
-  });
 
 const post = (...of: [string, unknown, Browser?, Record<string, string>?]) =>
   call("POST", ...of);
@@ -416,7 +413,8 @@ it("a confirmed email change keeps only the browser that opened the link, when i
       .select()
       .from(outbox)
       .where(eq(outbox.kind, CONFIRM_KIND));
-    const { token } = queued!.payload as { token: string };
+    const { url } = queued!.payload as { url: string };
+    const token = url.slice(url.lastIndexOf("/") + 1);
     expect(await confirmEmailChange(t.db, token, browser)).toMatchObject({
       ok: true,
     });
