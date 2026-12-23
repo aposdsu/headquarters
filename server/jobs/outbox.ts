@@ -20,6 +20,8 @@ export type Handler = (work: {
   payload: unknown;
   step: Step;
   db: Database;
+  /** If this fails too, the row is left to the daily sweep. */
+  lastTry?: boolean;
 }) => Promise<void>;
 
 /** What carries out each kind of work, by the row's `kind`. */
@@ -240,7 +242,12 @@ export async function processOutbox(
       const handler = handlers[row.kind];
       if (!handler) throw new Error(`Nothing carries out "${row.kind}".`);
       await running.run(delivery, () =>
-        handler({ payload: row.payload, step, db }),
+        handler({
+          payload: row.payload,
+          step,
+          db,
+          lastTry: row.attempts + 1 >= DELIVERY_MAX_ATTEMPTS,
+        }),
       );
       await db
         .update(outbox)

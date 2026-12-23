@@ -11,6 +11,7 @@ import { memberName, memberNameColumns } from "../members/name.ts";
 import { wants } from "../notifications/preferences.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { Refusals } from "./refusals.ts";
 import { escapeHtml, link, sendEmails, type Email } from "./send.ts";
 
 // The email to everyone signed up when an event is cancelled: one outbox row
@@ -162,6 +163,7 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
     }
 
     let queued = false;
+    const refusals = new Refusals();
     for (const [memberId, person] of people) {
       const mine = dates.filter((d) => person.ids.has(d.id));
       for (const date of mine) {
@@ -190,24 +192,30 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
       ) {
         continue;
       }
-      await step(`email:${memberId}`, () =>
-        send({
-          db,
-          jobKey,
-          emails: [
-            eventCancelledEmail({
-              to: { name: person.name, address },
-              dates: mine,
-              timeZone,
-              cancelledBy,
-              message,
-            }),
-          ],
-        }),
-      );
+      try {
+        await step(`email:${memberId}`, async () => {
+          await send({
+            db,
+            jobKey,
+            emails: [
+              eventCancelledEmail({
+                to: { name: person.name, address },
+                dates: mine,
+                timeZone,
+                cancelledBy,
+                message,
+              }),
+            ],
+          });
+          refusals.went();
+        });
+      } catch (error) {
+        refusals.pass(error);
+      }
     }
     // The pushes are rows of their own, for a delivery after this one.
     if (queued) await deliverSoon();
+    refusals.finish();
   };
 }
 

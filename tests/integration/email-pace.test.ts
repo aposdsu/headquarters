@@ -60,6 +60,10 @@ import { inOrder, PRIORITY_KINDS } from "@/server/jobs/priority.ts";
 import { handleDeliver, handleSweep } from "@/server/jobs/routes.ts";
 import invitationWork from "@/server/jobs/work/invitations.ts";
 import { createNotificationEmailHandler } from "@/server/notifications/email.ts";
+import {
+  EVENT_CHANGED_KIND,
+  sendEventChangedNotices,
+} from "@/server/notifications/event-changed.ts";
 import { sendNotification } from "@/server/notifications/send.ts";
 import { createFakeQstash, qstashRequest } from "../acceptance/fake-qstash.ts";
 import { createTestDb } from "../support/db.ts";
@@ -423,6 +427,25 @@ describe("a delivery that's cut off", () => {
   });
 });
 
+async function eventWith(memberIds: string[], cancelled = false) {
+  const startsAt = new Date(START.getTime() + 2 * 24 * 3600 * SECOND);
+  const [event] = await t.db
+    .insert(events)
+    .values({
+      title: "Trivia night",
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 3600 * SECOND),
+      cancelledAt: cancelled ? START : null,
+    })
+    .returning();
+  if (memberIds.length) {
+    await t.db
+      .insert(eventSignUps)
+      .values(memberIds.map((memberId) => ({ eventId: event!.id, memberId })));
+  }
+  return event!.id;
+}
+
 /** An import's invitations for `count` people, due at `due`. */
 async function invited(count: number, due: Date) {
   const ids = await people(count, false);
@@ -607,77 +630,159 @@ describe("an email Gmail won't take", () => {
       }) as typeof fetch,
     };
   };
-  const badAddress = {
-    message: "Invalid To header",
+  // Gmail's words when it can't use an address, and when HQ built the email
+  // wrong: they're the same, so neither says anything about the address.
+  const refusal = {
+    message: "Recipient address required",
     errors: [{ reason: "invalidArgument" }],
   };
-  const badMessage = {
-    message: "Invalid something",
-    errors: [{ reason: "invalidArgument" }],
-  };
-  const BAD = "waiting3@example.test";
+  const EVERYONE = [""];
+  const ONE = "waiting3@example.test";
   const batches = (deps: GoogleDeps): Handlers => ({
     [INVITE_BATCH_KIND]: sendInvitationBatch((input) =>
       sendEmails(input, deps),
     ),
   });
+  const nobodyMarked = async () =>
+    expect(await t.db.$count(members, isNotNull(members.emailBouncedAt))).toBe(
+      0,
+    );
+  const states = async () => {
+    const list = await listInvitations(t.db);
+    return (state: string) => list.filter((i) => i.state === state);
+  };
 
-  it("for its address shows as not sent, and the rest of the invitations go", async () => {
+  it("goes to nobody and marks nobody when every email is at fault, and all 600 go once it's fixed", async () => {
+    await invited(600, START);
+    const broken = batches(refusing(EVERYONE, 400, refusal));
+    const qstash = createFakeQstash();
+    const deps = { db: t.db, qstash };
+    for (let i = 0; i < DELIVERY_MAX_ATTEMPTS + 1; i++) {
+      await handleDeliver(qstashRequest(DELIVER), {
+        ...deps,
+        handlers: broken,
+      });
+    }
+    const sweep = (handlers: Handlers) =>
+      handleSweep(qstashRequest("/api/jobs/sweep"), {
+        ...deps,
+        handlers,
+        tasks: [],
+      });
+    await sweep(broken);
+    expect(sent).toEqual([]);
+    await nobodyMarked();
+    expect((await states())("waiting")).toHaveLength(600);
+    expect(await t.db.$count(emailSends)).toBe(0);
+
+    const fixedAt = now().getTime();
+    const working = inviting();
+    await sweep(working);
+    await playQstash(working, qstash);
+    everyoneOnce(600);
+    expect(sent.at(-1)!.at - fixedAt).toBeLessThan(20 * 60 * SECOND);
+  }, 180_000);
+
+  it("stops a batch after three refusals when none has gone out", async () => {
+    let asked = 0;
+    const deps = refusing(EVERYONE, 400, refusal);
+    const counting: GoogleDeps = {
+      ...deps,
+      fetch: (async (url: string, init?: RequestInit) => {
+        if (url === SEND) asked++;
+        return deps.fetch!(url, init);
+      }) as typeof fetch,
+    };
     await invited(25, START);
-    const handlers = batches(refusing([BAD], 400, badAddress));
+    await processOutbox(t.db, batches(counting));
+    expect(asked).toBe(3);
+
+    asked = 0;
+    await t.db.delete(outbox);
+    await (await groupEmail(await people(25))).batches();
+    await processOutbox(t.db, groupEmailHandlers({ google: counting }));
+    expect(asked).toBe(3);
+  });
+
+  it("leaves the other 24 sent and nobody marked, then shows as not sent when its tries are used up", async () => {
+    await invited(25, START);
+    const handlers = batches(refusing([ONE], 400, refusal));
+    for (let tries = 1; tries < DELIVERY_MAX_ATTEMPTS; tries++) {
+      expect(await processOutbox(t.db, handlers)).toMatchObject({ failed: 1 });
+      everyoneOnce(24);
+      expect((await states())("not-sent")).toEqual([]);
+    }
     expect(await processOutbox(t.db, handlers)).toMatchObject({
       processed: 1,
       failed: 0,
     });
     everyoneOnce(24);
-    const states = await listInvitations(t.db);
-    expect(states.filter((i) => i.state === "bouncing")).toMatchObject([
-      { email: BAD, notSentReason: "bouncing" },
-    ]);
-    // It reached nobody, so correcting the address keeps their link.
-    expect(await t.db.$count(emailSends, eq(emailSends.address, BAD))).toBe(0);
+    await nobodyMarked();
+    expect((await states())("not-sent").map((i) => i.email)).toEqual([ONE]);
+    // It reached nobody, so correcting the address tells the old one nothing.
+    expect(await t.db.$count(emailSends, eq(emailSends.address, ONE))).toBe(0);
   });
 
-  it("for its address doesn't stop a group email either", async () => {
-    const email = await groupEmail(await people(25, false));
-    await email.batches();
-    const handlers = groupEmailHandlers({
-      google: refusing([BAD], 400, badAddress),
-    });
-    expect(await processOutbox(t.db, handlers)).toMatchObject({
-      processed: 1,
-      failed: 0,
-    });
-    everyoneOnce(24);
-  });
-
-  it("for another reason is tried again after the rest have gone", async () => {
+  it("goes at a later try when it was only refused for a while", async () => {
     await invited(25, START);
-    expect(
-      await processOutbox(t.db, batches(refusing([BAD], 400, badMessage))),
-    ).toMatchObject({ processed: 0, failed: 1 });
-    everyoneOnce(24);
-    expect(
-      (await listInvitations(t.db)).every((i) => i.state === "waiting"),
-    ).toBe(true);
+    await processOutbox(t.db, batches(refusing([ONE], 400, refusal)));
     await processOutbox(t.db, batches(google()));
     everyoneOnce(25);
   });
 
+  it("doesn't stop a group email", async () => {
+    await (await groupEmail(await people(25, false))).batches();
+    expect(
+      await processOutbox(
+        t.db,
+        groupEmailHandlers({ google: refusing([ONE], 400, refusal) }),
+      ),
+    ).toMatchObject({ failed: 1 });
+    everyoneOnce(24);
+    await nobodyMarked();
+  });
+
+  it.each([EVENT_CANCELLED_KIND, EVENT_CHANGED_KIND])(
+    "doesn't stop the others hearing about an event (%s)",
+    async (kind) => {
+      vi.stubEnv("BETTER_AUTH_SECRET", "s".repeat(32));
+      const cancelled = kind === EVENT_CANCELLED_KIND;
+      const eventId = await eventWith(await people(6), cancelled);
+      await queueSideEffect(t.db, {
+        key: "event",
+        kind,
+        payload: cancelled
+          ? { eventIds: [eventId] }
+          : {
+              at: START.toISOString(),
+              changes: [{ eventId, time: true, place: false }],
+            },
+      });
+      const deps = refusing(["m3@example.test"], 400, refusal);
+      const send: typeof sendEmails = (input) => sendEmails(input, deps);
+      expect(
+        await processOutbox(t.db, {
+          [EVENT_CANCELLED_KIND]: sendEventCancelledEmails(send),
+          [EVENT_CHANGED_KIND]: sendEventChangedNotices(send),
+          push: async () => {},
+        }),
+      ).toMatchObject({ failed: 1 });
+      everyoneOnce(5);
+    },
+  );
+
   it.each([
-    ["the permission", 403, "insufficientPermissions"],
+    ["a permission", 403, "insufficientPermissions"],
     ["the account", 400, "failedPrecondition"],
     ["the sign-in", 401, "authError"],
   ])("stops the batch when it's about %s", async (_what, status, reason) => {
     await invited(25, START);
-    const deps = refusing([BAD], status, { errors: [{ reason }] });
+    const deps = refusing([ONE], status, { errors: [{ reason }] });
     expect(await processOutbox(t.db, batches(deps))).toMatchObject({
       failed: 1,
     });
     expect(sent).toHaveLength(3);
-    expect(await t.db.$count(members, isNotNull(members.emailBouncedAt))).toBe(
-      0,
-    );
+    await nobodyMarked();
   });
 });
 
@@ -835,26 +940,17 @@ describe("the pace", () => {
         return answer;
       }) as typeof globalThis.fetch,
     };
-    for (let i = 0; i < 20; i++) {
-      await sendEmails(
-        {
-          db: t.db,
-          jobKey: `still-${i}`,
-          emails: [
-            {
-              kind: "group-email",
-              to: { address: `still${i}@example.test` },
-              subject: "S",
-              text: "t",
-              html: "h",
-            },
-          ],
-        },
-        still,
-      );
-    }
-    everyoneOnce(20);
-  });
+    await (await groupEmail(await people(200))).oneRow();
+    const qstash = createFakeQstash();
+    await handleDeliver(qstashRequest(DELIVER), {
+      db: t.db,
+      qstash,
+      handlers: groupEmailHandlers({ google: still }),
+    });
+    // Time that never passes isn't taken from the delivery's own.
+    everyoneOnce(200);
+    expect(qstash.published).toEqual([]);
+  }, 60_000);
 
   it("lets a password reset and an invitation go ahead of emails to everyone", async () => {
     for (let i = 0; i < 5; i++) await one("group-email");
@@ -965,27 +1061,6 @@ describe("what goes first", () => {
 });
 
 describe("someone who hasn't accepted their invitation", () => {
-  async function eventWith(memberIds: string[], cancelled = false) {
-    const startsAt = new Date(START.getTime() + 2 * 24 * 3600 * SECOND);
-    const [event] = await t.db
-      .insert(events)
-      .values({
-        title: "Trivia night",
-        startsAt,
-        endsAt: new Date(startsAt.getTime() + 3600 * SECOND),
-        cancelledAt: cancelled ? START : null,
-      })
-      .returning();
-    if (memberIds.length) {
-      await t.db
-        .insert(eventSignUps)
-        .values(
-          memberIds.map((memberId) => ({ eventId: event!.id, memberId })),
-        );
-    }
-    return event!.id;
-  }
-
   it("gets no Sunday email, and the others each get one across batches", async () => {
     vi.stubEnv("BETTER_AUTH_SECRET", "s".repeat(32));
     await people(EMAIL_BATCH_SIZE * 2 + 5);

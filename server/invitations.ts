@@ -309,7 +309,7 @@ export async function invitationToSend(db: Database, token: string) {
 export async function markNotSent(
   db: Database,
   token: string,
-  reason: NotSentReason,
+  reason: NotSentReason | null,
 ) {
   await db
     .update(invitations)

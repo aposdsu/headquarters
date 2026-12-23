@@ -4,6 +4,7 @@ import { appName, getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import { events, eventSignUps, members } from "../db/schema.ts";
+import { Refusals } from "../email/refusals.ts";
 import { sendEmails } from "../email/send.ts";
 import { isOn } from "../features/check.ts";
 import {
@@ -179,6 +180,7 @@ export function sendEventChangedNotices(send = sendEmails): Handler {
       .orderBy(asc(members.id));
 
     let queued = false;
+    const refusals = new Refusals();
     for (const memberId of new Set(signedUp.map((s) => s.id))) {
       const rows = signedUp.filter((s) => s.id === memberId);
       const made: (ReturnType<typeof notice> & { id: string })[] = [];
@@ -212,7 +214,7 @@ export function sendEventChangedNotices(send = sendEmails): Handler {
         continue;
       }
       const [first, ...rest] = made;
-      await send({
+      const email = {
         db,
         jobKey,
         emails: [
@@ -230,9 +232,16 @@ export function sendEventChangedNotices(send = sendEmails): Handler {
             app: appName(settings),
           }),
         ],
-      });
+      };
+      try {
+        await send(email);
+        refusals.went();
+      } catch (error) {
+        refusals.pass(error);
+      }
     }
     // The pushes are rows of their own, for a delivery after this one.
     if (queued) await deliverSoon();
+    refusals.finish();
   };
 }

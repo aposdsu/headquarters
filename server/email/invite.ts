@@ -13,10 +13,9 @@ import {
   invitationToSend,
   markNotSent,
 } from "../invitations.ts";
-import { GoogleRequestFailed } from "../google/client.ts";
 import { Waiting, type Handler } from "../jobs/outbox.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
-import { isEmailBouncing } from "./bounces.ts";
+import { refusedOneEmail, Refusals } from "./refusals.ts";
 import { escapeHtml, link, sendEmails, type Email } from "./send.ts";
 
 // The email with an invitation's link, queued by the invitation actions.
@@ -55,7 +54,7 @@ type Send = typeof sendEmails;
 /**
  * Emails one invitation's current link. Nothing is sent once a newer link or
  * an acceptance makes this one pointless. One whose time hasn't come waits in
- * the outbox. One that can't go (they're removed, have no address or one that
+ * the outbox. Answers true once it's sent. One that can't go (they're removed, have no address or one that
  * bounces, or the link ran out first) shows as not sent.
  */
 async function emailInvitation(
@@ -63,7 +62,7 @@ async function emailInvitation(
   send: Send,
   jobKey: string,
   { invitationId, token }: { invitationId: string; token: string },
-) {
+): Promise<boolean | void> {
   const current = await invitationToSend(db, token);
   if (current?.id !== invitationId) return;
   if (current.sentAt > now()) {
@@ -106,18 +105,20 @@ async function emailInvitation(
       }),
     ],
   });
-  // Gmail wouldn't take the address, which marks it as bouncing.
-  if (await isEmailBouncing(db, row.id)) {
-    await markNotSent(db, token, "bouncing");
-  }
+  return true;
 }
 
 export function sendInvitationEmail(send: Send = sendEmails): Handler {
-  return async ({ payload, db }) => {
+  return async ({ payload, db, lastTry }) => {
     const { invitationId, sendId, token } = Payload.parse(payload);
     if (!token) return;
     const key = `${INVITE_EMAIL_KIND}:${invitationId}:${sendId}`;
-    await emailInvitation(db, send, key, { invitationId, token });
+    try {
+      await emailInvitation(db, send, key, { invitationId, token });
+    } catch (error) {
+      if (!lastTry || !refusedOneEmail(error)) throw error;
+      await markNotSent(db, token, null);
+    }
     await forgetToken(db, key, { invitationId, sendId });
   };
 }
@@ -130,27 +131,30 @@ const BatchPayload = z.object({
 /**
  * One outbox row holds a batch of an import's invitations: one step per
  * person, so a retry after a failure emails only the people not yet reached.
+ * Someone whose email Gmail still refuses at the last try shows as not sent.
  */
 export function sendInvitationBatch(send: Send = sendEmails): Handler {
-  return async ({ payload, step, db }) => {
+  return async ({ payload, step, db, lastTry }) => {
     const { batchId, invitations: batch } = BatchPayload.parse(payload);
     // One job key for the whole batch, so Gmail's failure notices are checked
     // once for it and not once for every person.
     const jobKey = `${INVITE_BATCH_KIND}:${batchId}`;
-    let refused: GoogleRequestFailed | undefined;
+    const refusals = new Refusals();
+    const refused: string[] = [];
     for (const { invitationId, token } of batch) {
       if (!token) continue;
       try {
-        await step(emailStep(invitationId), () =>
-          emailInvitation(db, send, jobKey, { invitationId, token }),
-        );
+        await step(emailStep(invitationId), async () => {
+          if (await emailInvitation(db, send, jobKey, { invitationId, token }))
+            refusals.went();
+        });
       } catch (error) {
-        // Gmail won't take this one email, so the others still go first.
-        if (!(error instanceof GoogleRequestFailed && error.email)) throw error;
-        refused ??= error;
+        refusals.pass(error);
+        refused.push(token);
       }
     }
-    if (refused) throw refused;
+    if (!lastTry) refusals.finish();
+    for (const token of refused) await markNotSent(db, token, null);
     await db
       .update(outbox)
       .set({

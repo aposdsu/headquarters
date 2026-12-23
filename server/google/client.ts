@@ -59,17 +59,10 @@ export class GoogleRequestFailed extends Error {
   readonly status: number;
   /** Google's machine-readable reason, such as "rateLimitExceeded". */
   readonly reason?: string;
-  /**
-   * For an email Gmail won't take as it is: whether that's its recipient's
-   * address, or something else in it. Unset when it's about more than that
-   * one email, such as HQ's sign-in or a limit.
-   */
-  readonly email?: "recipient" | "other";
-  constructor(status: number, reason?: string, email?: "recipient" | "other") {
+  constructor(status: number, reason?: string) {
     super(`Google answered ${status}.`);
     this.status = status;
     this.reason = reason;
-    this.email = email;
     this.name = "GoogleRequestFailed";
   }
 }
@@ -316,21 +309,8 @@ function isDailyLimit({ status, json }: Answer): boolean {
 }
 
 function refuseFailed({ status, json }: Answer) {
-  if (status < 200 || status > 299) {
-    throw new GoogleRequestFailed(
-      status,
-      reasonOf(json),
-      refusedEmail(status, json),
-    );
-  }
-}
-
-// Gmail refuses one email with a 400 for an invalid argument. The message is
-// only read here: it can quote an address.
-function refusedEmail(status: number, json: unknown) {
-  if (status !== 400 || reasonOf(json) !== "invalidArgument") return undefined;
-  const message = ErrorAnswer.safeParse(json).data?.error.message ?? "";
-  return /\bto header\b|\brecipient\b/i.test(message) ? "recipient" : "other";
+  if (status < 200 || status > 299)
+    throw new GoogleRequestFailed(status, reasonOf(json));
 }
 
 function checked<T>(answer: Answer, schema: z.ZodType<T>): T {

@@ -107,6 +107,7 @@ await sendEmails({
 - It writes a record per job and person (`email_sends`) before calling Gmail and marks it sent after, so a retried job sends only to the people it hadn't reached. Don't wrap it in a `step`.
 - From is the chapter's sender name (or the app's name) at the sending address; Reply-To is `replyTo` or the chapter's contact address. With `unsubscribe` the email gets the one-click unsubscribe headers and the "Turn off these emails · Notification settings" footer; otherwise pass `footer` for the line DESIGN.md gives that email.
 - It keeps to Gmail's limit a minute across every delivery (`server/email/pace.ts`). `server/jobs/priority.ts` says which kinds go first: add a kind someone waits for at a screen, or one that goes to many people.
+- When Gmail refuses one email, the rest still go and then it throws. A handler that calls it once per person does the same with `Refusals` (`server/email/refusals.ts`).
 - With no sending account set or connected, the row waits (`Waiting`) without a try, and goes out as soon as an admin connects it.
 - If Gmail refuses for being over its daily limit, the person's record is held until the next chapter day and the row waits (`Waiting`, no attempt counted); the next day's sweep sends it. A Gmail outage throws as usual, so the row is retried.
 - Ask `wants` (`server/notifications/preferences.ts`) before a notice, as `sendNotification` does: it's false for someone who hasn't accepted their invitation, who gets only the emails about it.

@@ -55,6 +55,8 @@ What HQ sends:
 - **Before the sending account is connected**, emails wait without using up their tries. Connecting it starts them at once.
 - **Invitations held until HQ opens** have a delivery booked for that moment, so they don't depend on something else happening that night. It moves with the chapter's time zone.
 
+- **When Gmail refuses one email**, the others in its batch still go, and it's tried again later. Its answer doesn't say whether the address or the email is at fault, so it never marks an address as bouncing: only a failure notice does. If the first three of a batch are refused, HQ takes the fault to be its own and stops the batch. An invitation still refused at the last try shows as "Not sent".
+
 ### People who haven't accepted their invitation
 
 They get only the emails meant for them: the invitation, and a notice when it moves to another address. Reminders, notices, announcements and the Sunday email start once they have an account, and what HQ would have told them is in the app by then. A group email still goes to everyone the officer chose (added 2026-12-22).

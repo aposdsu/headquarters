@@ -28,6 +28,10 @@ const AHEAD: Record<Turn, number> = { "at-once": 9, invitation: 2, rest: 0 };
 export const takesTurns = (env?: Record<string, string | undefined>) =>
   !usesFakeGoogle(env);
 
+// No wait is ever longer than this, since nobody takes a turn further ahead.
+// Only a test that holds the clock still sees one, for time that doesn't pass.
+const LONGEST_WAIT_MS = (AHEAD["at-once"] + 1) * TURN_MS;
+
 /** Takes a turn at `at` and answers 0, or how long to wait before asking again. */
 async function takeTurn(db: Database, turn: Turn, at: number): Promise<number> {
   const latest = at + AHEAD[turn] * TURN_MS;
@@ -73,7 +77,7 @@ export async function waitForTurn(
   for (;;) {
     const wait = await takeTurn(db, turn, at);
     if (wait === 0) return;
-    stopIfOutOfTime(wait);
+    stopIfOutOfTime(Math.min(wait, LONGEST_WAIT_MS));
     await sleep(wait);
     at = Math.max(at + wait, now().getTime());
   }
