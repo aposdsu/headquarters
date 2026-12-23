@@ -38,6 +38,10 @@ export const FAKE = googleURL;
 export const INTERNAL_CLIENT_ID = "e2e-internal-client";
 /** The app servers' own token key, from playwright.config.ts. */
 export const SERVER_KEY = "ZTJlLW9ubHktMzItYnl0ZXMta2V5LWZvci10ZXN0cyE=";
+/** A key the app servers don't have: a token saved with it can't be read. */
+export const OTHER_KEY = Buffer.alloc(32, 9).toString("base64");
+export const UNREADABLE =
+  "HQ's saved sign-in to this account doesn't work anymore.";
 
 /** When Google ended the access in the broken-state tests: Mar 14, 9:20 AM in the chapter's zone. */
 export const BROKEN_AT = new Date("2026-03-14T16:20:00Z");

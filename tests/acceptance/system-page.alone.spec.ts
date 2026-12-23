@@ -5,6 +5,8 @@ import { chapterSettings, googleConnections } from "../../server/db/schema.ts";
 import { checkAccessibility, expect } from "../support/test";
 import {
   BROKEN_TEXT,
+  OTHER_KEY,
+  UNREADABLE,
   queueWaiting,
   saveConnection,
   seedConnection,
@@ -149,4 +151,28 @@ test("Confirm the System page says an account without a permission the app asks 
       exact: true,
     }),
   ).toHaveCount(1);
+});
+
+test("Confirm the System page says an account's saved sign-in doesn't work when the app can't read it", async ({
+  page,
+  context,
+  shared,
+}, testInfo) => {
+  void shared;
+  await setBackups([30]);
+  await saveConnection("sending", "notifications@example.test", OTHER_KEY);
+  await signInMember(context, { admin: true, grant: true });
+  await page.goto("/system");
+
+  const google = box(page, "Google connection");
+  await expect(google.getByText("Disconnected", { exact: true })).toHaveCount(
+    1,
+  );
+  await expect(google.getByText(UNREADABLE)).toBeVisible();
+  await expect(google.getByText(/Google ended/)).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Sending account disconnected" }),
+  ).toBeVisible();
+  await checkAccessibility(page);
+  await shot(page, testInfo, "google-unreadable");
 });
