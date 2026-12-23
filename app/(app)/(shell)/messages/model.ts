@@ -122,6 +122,12 @@ const START: State = {
   kept: {},
 };
 
+function without<T>(all: Readonly<Record<string, T>>, key: string) {
+  const rest = { ...all };
+  delete rest[key];
+  return rest;
+}
+
 /** A command as the screens write it: the model numbers it. */
 type Unnumbered<C> = C extends unknown ? Omit<C, "requestId"> : never;
 export type Asked = Unnumbered<Command>;
@@ -591,8 +597,10 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
         at: now(),
         state: "sending",
       };
-      const { [chatId]: _, ...refused } = state.refused;
-      set({ unsent: [...state.unsent, one], refused });
+      set({
+        unsent: [...state.unsent, one],
+        refused: without(state.refused, chatId),
+      });
       deliver(id);
     },
     sendAgain: deliver,
@@ -606,13 +614,13 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       return () => set({ unsent: state.unsent.toSpliced(at, 0, one) });
     },
     setDraft(chatId: string, text: string) {
-      const { [chatId]: _, ...drafts } = state.drafts;
-      const { [chatId]: why, ...others } = state.refused;
+      const drafts = without(state.drafts, chatId);
+      const until = state.refused[chatId]?.until;
       // A day's limit still holds, whatever is typed next.
-      const holds = why?.until !== undefined && why.until > now();
+      const holds = until !== undefined && until > now();
       set({
         drafts: text ? { ...drafts, [chatId]: text } : drafts,
-        refused: holds ? state.refused : others,
+        refused: holds ? state.refused : without(state.refused, chatId),
       });
     },
   };

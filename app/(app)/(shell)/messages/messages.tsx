@@ -273,8 +273,8 @@ function useKeyboardRoom(
     const fit = () => {
       // Zoomed in, the page is meant to be bigger than what's in sight.
       if (view.scale > 1.01) return;
-      el.style.height = `${view.height}px`;
-      el.style.top = `${view.offsetTop}px`;
+      el.style.setProperty("height", `${view.height}px`);
+      el.style.setProperty("top", `${view.offsetTop}px`);
     };
     fit();
     view.addEventListener("resize", fit);
