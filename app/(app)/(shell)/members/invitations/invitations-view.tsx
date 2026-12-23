@@ -383,11 +383,11 @@ export function InvitationsView({
                     className="flex gap-2 border-border-muted px-4 py-3 not-first:border-t"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={cn(
                             TYPE.itemTitle,
-                            "min-w-0 flex-1 truncate",
+                            "min-w-20 flex-1 truncate",
                           )}
                         >
                           {nameCell(item)}

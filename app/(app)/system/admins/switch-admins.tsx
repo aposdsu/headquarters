@@ -62,10 +62,10 @@ export function SwitchAdmins({
         {chosen.map((a) => (
           <li
             key={a.memberId}
-            className="flex min-h-14 items-center gap-3 border-t border-border-muted px-4 py-2"
+            className="flex min-h-14 flex-wrap items-center gap-3 border-t border-border-muted px-4 py-2"
           >
             <MemberAvatar initials={a.initials} size={32} />
-            <span className={cn("min-w-0 flex-1 truncate", TYPE.itemTitle)}>
+            <span className={cn("min-w-20 flex-1 truncate", TYPE.itemTitle)}>
               {a.name}
             </span>
             <Button

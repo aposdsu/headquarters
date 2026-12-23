@@ -444,7 +444,7 @@ export function NotificationsView({
         >
           {(refreshing ? [] : sections).map((group) => (
             <div key={group.heading}>
-              <h2 className="border-y border-border-default bg-canvas-subtle px-4 py-2 text-[13px] leading-[18px] text-fg-muted first:border-t-0 md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]">
+              <h2 className="border-y border-border-default bg-canvas-subtle px-4 py-2 text-[0.8125rem] leading-4.5 text-fg-muted first:border-t-0 md:text-sm md:leading-5 lg:text-xs lg:leading-4.5">
                 {group.heading}
               </h2>
               <ul>
@@ -479,7 +479,7 @@ export function NotificationsView({
             </div>
           )}
           {!hasMore && !refreshing && items.length > 0 && (
-            <p className="border-t border-border-default px-4 py-3 text-center text-[13px] leading-[18px] text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]">
+            <p className="border-t border-border-default px-4 py-3 text-center text-[0.8125rem] leading-4.5 text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5">
               That&apos;s everything from the last 12 months.
             </p>
           )}

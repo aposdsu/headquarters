@@ -27,7 +27,7 @@
   function headAction(ctx, text, go, act) { return !isP(ctx) ? U.btn(text, { v: 'primary', size: 'lg', icon: 'plus', go: go, act: act }) : U.btn('', { v: 'icon', icon: 'plus', aria: text, size: 'lg', go: go, act: act }); }
   function bar2(ctx, green, other) { return { actionBar: isD(ctx) ? null : green('bar', 'grow') + (other ? other('bar') : ''), foot: isD(ctx) ? '<div class="btn-row" style="margin-top:24px">' + green('md') + (other ? other('md') : '') + '</div>' : '' }; }
   function confirmBox(ctx, o) {
-    var body = '<p>' + o.text + '</p>' + (o.affected ? '<div style="margin-top:16px">' + o.affected + '</div>' : '') + (o.after || '');
+    var body = '<p>' + o.text + '</p>' + (o.top ? '<div style="margin:16px 0 -4px">' + o.top + '</div>' : '') + (o.affected ? '<div style="margin-top:16px">' + o.affected + '</div>' : '') + (o.after || '');
     var cancel = function (size) { return U.btn('Cancel', { act: o.cancelAct || 'close-overlay', size: size, attrs: { 'data-autofocus': '' } }); };
     if (!isP(ctx)) return SCR.dialog(ctx, { title: o.title, body: body, foot: cancel('md') + o.go('md') });
     return SCR.sheet(ctx, { title: o.title, body: body, foot: o.go('lg') + cancel('lg'), stack: true });
@@ -243,6 +243,9 @@
       (!st.blocked && kind !== 'pct' ? '<div style="margin-top:16px">' + U.field({ label: 'Cap on outside credit', opt: true, hint: 'Credit added by hand counts up to this much a term. Leave it empty for no cap.', input: kind === 'hours' ? amountFields(ctx, capV, { aria: 'Cap on outside credit', err: capBad ? 'Enter a length of time, like 1:30 or 1h 30m.' : null }) : U.input({ value: '1', style: 'width:72px' }) }) + '</div>' : '') + '</div>';
     var del = edit ? '<div class="form-section"><h2 class="t-section">Delete requirement</h2><p class="f-hint">Its credit and required amounts are deleted for every term.</p>' + U.btn('Delete requirement…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:' + R + ':overlay:delete' }) + '</div>' : '';
     var flash = probs.length ?U.flash('danger', 'Fix ' + probs.length + (probs.length === 1 ? ' problem' : ' problems') + ' before saving.', probs.join('<br>')) + '<div class="set-gap"></div>' : '';
+    // st.kept: the save was refused, and what was typed stays (DESIGN.md › Forms › A refused save keeps what was typed): changed | gone | perm
+    var changed = U.flash('danger', 'This has changed since you opened it. If you save, your version replaces theirs.', null, { extra: '<div style="margin-top:8px">' + U.btn('Load the latest', { size: isD(ctx) ? 'sm' : 'md', act: 'rsm:' + R + ':kept=|overlay=|capTyped=5h' }) + '</div>' });
+    if (st.kept) flash = (st.kept === 'changed' ? changed : U.flash('danger', st.kept === 'gone' ? 'This requirement isn’t in HQ anymore.' : 'You don’t have permission to do that.')) + '<div class="set-gap"></div>' + flash;
     var green = function (size, cls) { return U.btn(edit ? 'Save changes' : 'Create requirement', { v: 'primary', size: size, cls: cls, act: edit ? 'rs:' + R + ':overlay:targets' : 'go:req' }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'requirements' }); };
     var b = bar2(ctx, green, cancel);
@@ -258,7 +261,7 @@
         after: st.zero ? '' : '<p class="t-small muted" style="margin-top:8px">1 adjusted member keeps their own amount.</p>',
         go: function (size) { return U.btn('Save new amounts', { v: 'primary', size: size, act: 'rst:' + R + ':overlay:|Saved.' }); }, cancelAct: 'rs:' + R + ':overlay:' });
     }
-    if (st.overlay === 'cap') overlay = confirmBox(ctx, { title: 'Save the new cap?', text: 'The cap goes from 5h to 2h. That changes what counts for 11 members. 3 more will be behind. Nobody is notified.',
+    if (st.overlay === 'cap') overlay = confirmBox(ctx, { title: 'Save the new cap?', text: 'The cap goes from 5h to 2h. That changes what counts for 11 members. 3 more will be behind. Nobody is notified.', top: st.kept === 'changed' ? changed : '',
       go: function (size) { return U.btn('Save new cap', { v: 'primary', size: size, act: 'rst:' + R + ':overlay:|Saved.' }); }, cancelAct: 'rs:' + R + ':overlay:' });
     if (st.overlay === 'capnew') overlay = confirmBox(ctx, { title: 'Save the new cap?', text: 'Credit added by hand will count up to 5h a member. Until now it all counted. That changes what counts for 11 members. 3 more will be behind. Nobody is notified.',
       go: function (size) { return U.btn('Save new cap', { v: 'primary', size: size, act: 'rst:' + R + ':overlay:|Saved.' }); }, cancelAct: 'rs:' + R + ':overlay:' });

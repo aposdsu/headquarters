@@ -5,11 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button, buttonClass } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { useRefusedField } from "@/components/use-refused-field";
+import { focusField } from "@/lib/focus-field";
 import { keySaved } from "@/lib/kept-rows";
 import { cn, within15s } from "@/lib/utils";
 import type { Choices } from "@/server/free-time";
@@ -78,17 +81,20 @@ export function FieldForm({
   const [asked, setAsked] = useState(editing?.askDuringOnboarding ?? false);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+  const { keep, showLatest, refused } = useKeptPage();
   const [deleting, setDeleting] = useState(false);
+  const focusRefused = useRefusedField();
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
     if (!name.trim()) {
       setErrors({ name: "Give the field a name." });
-      document.getElementById("name")?.focus();
+      focusField("name");
       return;
     }
     setSaving(true);
+    keep();
     try {
       const input = {
         id,
@@ -106,6 +112,7 @@ export function FieldForm({
       );
       if (result.ok) {
         toast.success("Saved.");
+        showLatest();
         router.push(LIST);
         return;
       }
@@ -121,11 +128,19 @@ export function FieldForm({
         );
         if (other) next.form = other[1][0];
         setErrors(next);
-      } else if (result.error === "not-found") {
-        // Placeholder copy, not yet worded by the designer.
-        setErrors({
-          form: "This field was deleted. Go back to the list.",
-        });
+        focusRefused(
+          next.name
+            ? "name"
+            : next.options
+              ? options.length
+                ? "option-0"
+                : "add-option"
+              : next.audience
+                ? "audience"
+                : "refused",
+        );
+      } else if (refused(result.error)) {
+        setErrors({});
       } else {
         throw new Error(result.error);
       }
@@ -159,9 +174,12 @@ export function FieldForm({
   );
 
   return (
-    <form onSubmit={save} noValidate className="pb-[69px] lg:pb-0">
+    <form onSubmit={save} noValidate className="pb-17.25 lg:pb-0">
+      <KeptNotice thing="field" busy={saving} />
       {errors.form && (
         <div
+          id="refused"
+          tabIndex={-1}
           role="alert"
           className="mb-4 flex gap-2 rounded-md border border-danger-border bg-danger-muted px-4 py-3"
         >
@@ -327,7 +345,7 @@ export function FieldForm({
       <div className="mt-6 hidden gap-2 lg:flex">{buttons(false)}</div>
       <div
         data-bottom-bar
-        className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
+        className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
       >
         {buttons(true)}
       </div>
@@ -382,7 +400,10 @@ function Options({
         {options.map((option, i) => (
           <li key={option.key} className="flex items-center gap-2">
             <input
+              id={`option-${i}`}
               aria-label={`Option ${i + 1}`}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error && "options-error"}
               value={option.text}
               onChange={(e) =>
                 onChange(
@@ -409,7 +430,9 @@ function Options({
       </ul>
       {error && <FieldError id="options-error">{error}</FieldError>}
       <button
+        id="add-option"
         type="button"
+        aria-describedby={error && "options-error"}
         onClick={() => onChange([...options, newOption()])}
         className="mt-2 inline-flex min-h-11 items-center gap-1 text-link lg:min-h-8"
       >
@@ -537,7 +560,7 @@ function AudiencePicker({
           {picked.map((i) => (
             <li
               key={`${i.kind}:${i.id}`}
-              className="flex items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 py-0.5 text-xs leading-[18px] font-semibold"
+              className="flex items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 py-0.5 text-xs leading-4.5 font-semibold"
             >
               {i.called ?? i.label}
             </li>
@@ -550,7 +573,10 @@ function AudiencePicker({
           className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
         />
         <input
+          id="audience"
           type="search"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error && "audience-error"}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           aria-label="Search account types, groups and positions"
@@ -601,7 +627,7 @@ function AudiencePicker({
 function Group({ legend, children }: { legend: string; children: ReactNode }) {
   return (
     <fieldset className="flex flex-col pb-2">
-      <legend className="py-1 text-xs leading-[18px] font-semibold text-fg-muted">
+      <legend className="py-1 text-xs leading-4.5 font-semibold text-fg-muted">
         {legend}
       </legend>
       {children}

@@ -81,7 +81,7 @@ export function InfoButton({
         <PopoverContent
           align={align}
           collisionPadding={16}
-          className="max-w-[280px] p-3 text-xs leading-[18px]"
+          className="max-w-[280px] p-3 text-xs leading-4.5"
         >
           {children}
         </PopoverContent>

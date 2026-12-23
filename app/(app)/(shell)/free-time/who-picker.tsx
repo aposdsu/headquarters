@@ -105,7 +105,7 @@ export function WhoPicker({
           {picked.map((i) => (
             <li
               key={`${i.kind}:${i.id}`}
-              className="flex items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 py-0.5 text-xs leading-[18px] font-semibold"
+              className="flex items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 py-0.5 text-xs leading-4.5 font-semibold"
             >
               {i.called ?? i.label}
             </li>
@@ -144,7 +144,7 @@ export function WhoPicker({
           if (!rows.length) return null;
           return (
             <fieldset key={kind} className="flex flex-col pb-2">
-              <legend className="py-1 text-xs leading-[18px] font-semibold text-fg-muted">
+              <legend className="py-1 text-xs leading-4.5 font-semibold text-fg-muted">
                 {HEADING[kind]}
               </legend>
               {rows.map((i) => (

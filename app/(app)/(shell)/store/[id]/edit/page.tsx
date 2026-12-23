@@ -1,11 +1,14 @@
 import { notFound } from "next/navigation";
+import { KeptPage } from "@/components/kept-page";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
+import { notFoundOrKept } from "@/server/kept-page";
 import { getRequestAccess } from "@/server/request";
 import { getStoreItem, runsStore } from "@/server/store";
 import { Page } from "../../../../_shell/page-frame";
 import { NoPermission } from "../../../settings/frame";
 import { ItemForm } from "../../item-form";
+import { itemVersion } from "../../item-version";
 
 // Editing an item: the same form as New item, titled with its name.
 export const instant = false;
@@ -20,16 +23,20 @@ export default async function EditStoreItemPage({ params }: Props) {
   if (!access || !UUID.test(id)) notFound();
   if (!runsStore(access)) {
     return (
-      <Page title="Store" width="form">
-        <NoPermission />
-      </Page>
+      <KeptPage lost="not-allowed">
+        <Page title="Store" width="form">
+          <NoPermission />
+        </Page>
+      </KeptPage>
     );
   }
   const item = await getStoreItem(getDb(), { memberId: access.memberId }, id);
-  if (!item) notFound();
+  if (!item) return notFoundOrKept();
   return (
-    <Page title={item.name} width="form">
-      <ItemForm saved={item} />
-    </Page>
+    <KeptPage version={itemVersion(item)}>
+      <Page title={item.name} width="form">
+        <ItemForm saved={item} />
+      </Page>
+    </KeptPage>
   );
 }

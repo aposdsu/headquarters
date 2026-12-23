@@ -94,7 +94,7 @@ export function CheckboxRow({
         {detail && (
           <span
             id={`${id}-detail`}
-            className="block text-xs leading-[18px] text-fg-muted"
+            className="block text-xs leading-4.5 text-fg-muted"
           >
             {detail}
           </span>

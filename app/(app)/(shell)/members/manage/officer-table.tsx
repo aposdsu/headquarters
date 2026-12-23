@@ -587,7 +587,7 @@ export function OfficerTableView({
       />
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <label className="relative block min-w-48 flex-1">
+        <label className="relative block min-w-[min(12rem,100%)] flex-1">
           <span className="sr-only">Search members</span>
           <Search
             aria-hidden
@@ -878,7 +878,7 @@ export function OfficerTableView({
       {editing && unsaved > 0 && !desktop && (
         <div
           data-bottom-bar
-          className="fixed inset-x-0 bottom-0 z-20 flex min-h-[69px] items-center justify-end gap-2 border-t border-border-default bg-canvas px-6 py-3 md:left-24"
+          className="fixed inset-x-0 bottom-0 z-20 flex min-h-17.25 flex-wrap items-center justify-end gap-2 border-t border-border-default bg-canvas px-6 py-3 md:left-24"
         >
           <Button size="bar" disabled={saving} onClick={stopEditing}>
             Discard

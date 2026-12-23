@@ -58,7 +58,18 @@ export async function saveItem(input: unknown) {
   try {
     saved = await db.transaction(async (tx) => {
       if (typeof fields.newPhotoFileId === "string") {
-        await step(confirmUpload(tx, actor, { fileId: fields.newPhotoFileId }));
+        const { newPhotoFileId: fileId } = fields;
+        const upload = await confirmUpload(tx, actor, { fileId });
+        // One never saved is deleted after a day. It's the photo that's gone,
+        // not the item.
+        if (!upload.ok && upload.error === "not-found") {
+          throw new Refused({
+            ok: false,
+            error: "invalid-input",
+            fieldErrors: { photoFileId: ["Upload the photo again."] },
+          });
+        }
+        if (!upload.ok) throw new Refused(upload);
       }
       const { newPhotoFileId, itemId, ...item } = fields;
       const photo = { photoFileId: newPhotoFileId ?? item.photoFileId };

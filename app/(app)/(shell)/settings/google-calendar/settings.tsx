@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useFormStatus } from "react-dom";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, wrapsLabel } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
@@ -32,9 +32,9 @@ import {
 
 const PAGE = "/settings/google-calendar";
 const SMALL =
-  "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
+  "text-[0.8125rem] leading-4.5 md:text-sm md:leading-5 lg:text-xs lg:leading-4.5";
 const ITEM_TITLE =
-  "text-[15px] leading-5 font-semibold md:leading-[22px] lg:text-sm lg:leading-5";
+  "text-[0.9375rem] leading-5 font-semibold md:leading-5.5 lg:text-sm lg:leading-5";
 
 type Offer = { count: number; calendarName: string } | null;
 
@@ -139,7 +139,9 @@ function NotConnected() {
         people are free, never who or why.
       </p>
       <form action={connectGoogleCalendar} className="mt-2">
-        <ConnectButton variant="primary">Connect Google Calendar</ConnectButton>
+        <ConnectButton variant="primary" className={wrapsLabel}>
+          Connect Google Calendar
+        </ConnectButton>
       </form>
     </section>
   );

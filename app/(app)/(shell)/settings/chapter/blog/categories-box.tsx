@@ -115,9 +115,9 @@ export function CategoriesBox({ categories }: { categories: Category[] }) {
           {categories.map((c, i) => (
             <li
               key={c.id}
-              className="flex min-h-14 items-center gap-3 border-border-muted px-4 py-2 not-first:border-t"
+              className="flex min-h-14 flex-wrap items-center gap-3 border-border-muted px-4 py-2 not-first:border-t"
             >
-              <span className="min-w-0 flex-1">
+              <span className="min-w-20 flex-1">
                 <span className={cn("block truncate", TYPE.itemTitle)}>
                   {c.name}
                 </span>
