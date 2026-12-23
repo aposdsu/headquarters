@@ -19,7 +19,7 @@ import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { useHydrated, useMedia, TABLET_UP } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
-import { DATE_CHOICES, KINDS, type ActorKind } from "@/server/audit-kinds";
+import { DATE_CHOICES, type ActorKind } from "@/server/audit-kinds";
 
 // The audit log's screen: filters kept in the address, then a table on tablet
 // and desktop or rows on phones. It only reads; a record's link opens the record.
@@ -99,6 +99,7 @@ export function AuditView({
   pageSize,
   timeZoneLabel,
   people,
+  kinds,
   filters: applied,
 }: {
   rows: Row[];
@@ -107,6 +108,7 @@ export function AuditView({
   pageSize: number;
   timeZoneLabel: string;
   people: { value: string; label: string }[];
+  kinds: { value: string; label: string }[];
   filters: Filters;
 }) {
   const router = useRouter();
@@ -154,6 +156,7 @@ export function AuditView({
       action={path}
       filters={filters}
       people={people}
+      kinds={kinds}
       onChange={change}
       stacked={!wide}
     />
@@ -404,12 +407,14 @@ function FilterControls({
   action,
   filters,
   people,
+  kinds,
   onChange,
   stacked,
 }: {
   action: string;
   filters: Filters;
   people: { value: string; label: string }[];
+  kinds: { value: string; label: string }[];
   onChange: (patch: Partial<Filters>) => void;
   stacked: boolean;
 }) {
@@ -445,7 +450,7 @@ function FilterControls({
           className={fieldClass()}
         >
           <option value="">All changes</option>
-          {KINDS.map((k) => (
+          {kinds.map((k) => (
             <option key={k.value} value={k.value}>
               {k.label}
             </option>

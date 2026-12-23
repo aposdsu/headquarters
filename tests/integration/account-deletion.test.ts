@@ -227,6 +227,16 @@ const COLUMNS: Record<string, string> = {
   "blog_comment_likes.member_id": CLEARED,
   "blog_post_views.member_id": CLEARED,
   // Records of what HQ did.
+  "chats.started_by_member_id":
+    "Counts the chats someone started in the last hour. No screen shows it.",
+  "chats.deleted_by_member_id": did,
+  "chats.permissions": nobody,
+  "chats.details_set":
+    "Who set a chat's name, description or photo, for a report about it. It holds only their id.",
+  "chat_members.member_id":
+    "Their place in their chats, as Former member, so what they wrote can be found and erased.",
+  "chat_members.added_by_member_id":
+    "Who added someone to a chat, as Former member.",
   "audit_log.actor_member_id": "The record of changes.",
   "email_sends.address": "Their address is replaced, so totals still count it.",
   "outbox.payload":

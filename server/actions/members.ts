@@ -15,7 +15,6 @@ import {
   memberAccountTypes,
   members,
   profileAnswers,
-  sessions,
   signInMethods,
   storedFiles,
   systemGrants,
@@ -50,14 +49,15 @@ import {
 import { correctedBy } from "../members/address-check.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
 import { removalImpact } from "../members/removal-impact.ts";
+import { accountDeleted, resendDirectChats } from "../messages/chats.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
-import { forgetDevices } from "../notifications/devices.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import {
   canEdit,
   listProfileFields,
   type ProfileField,
 } from "../profile-fields.ts";
+import { endSessions } from "../sessions.ts";
 import { carryStatusChanges, statusesNotCarried } from "../term-start.ts";
 import { termForToday } from "../terms.ts";
 import {
@@ -544,8 +544,7 @@ export const forcePasswordReset = defineAction({
     if (!password) {
       throw new InvalidInput("memberId", "They sign in with Google only.");
     }
-    await tx.delete(sessions).where(eq(sessions.userId, member.accountId));
-    await forgetDevices(tx, member.accountId);
+    await endSessions(tx, member.accountId);
     await tx
       .update(accounts)
       .set({ passwordResetForcedAt: now() })
@@ -741,6 +740,7 @@ export const restoreMember = defineAction({
         member.id,
         input.accountTypeId,
       );
+      await resendDirectChats(tx, [member.id]);
     }
     return {
       id: member.id,
@@ -863,6 +863,7 @@ export const deleteAccount = defineAction({
         deletedByMemberId: actor.memberId,
       })
       .where(eq(members.id, member.id));
+    await accountDeleted(tx, member.id);
     return { id: member.id, name, changed: true };
   },
   // Only the name: nothing deleted is written down again here.

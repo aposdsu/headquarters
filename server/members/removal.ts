@@ -21,11 +21,12 @@ import {
   members,
   positionHolders,
   pushSubscriptions,
-  sessions,
   terms,
 } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
+import { leaveChats } from "../messages/chats.ts";
 import { can, type Access } from "../permissions/check.ts";
+import { endSessions } from "../sessions.ts";
 import { statusesNotCarried } from "../term-start.ts";
 import { syncTransitions } from "../transitions.ts";
 import { addressesToStopSharing } from "./addresses.ts";
@@ -70,7 +71,8 @@ export async function mayOpenRemoved(
  * leave their positions in terms that haven't ended, every session of theirs
  * ends, and they're marked removed, so they can't sign in again. Push stops
  * too: signed out, they couldn't turn it off themselves. Google stops sharing
- * the chapter's calendars with them.
+ * the chapter's calendars with them. They leave their chats, but for their
+ * one-to-ones, which take no more messages.
  */
 export async function removeFromChapter(
   tx: Database,
@@ -97,12 +99,12 @@ export async function removeFromChapter(
     .update(members)
     .set({ removedAt: now(), removedByMemberId: byMemberId })
     .where(eq(members.id, member.id));
+  // By member, so push stops for someone with no account too.
   await tx
     .delete(pushSubscriptions)
     .where(eq(pushSubscriptions.memberId, member.id));
-  if (member.accountId) {
-    await tx.delete(sessions).where(eq(sessions.userId, member.accountId));
-  }
+  if (member.accountId) await endSessions(tx, member.accountId);
+  await leaveChats(tx, member.id);
   await stopSharingWith(tx, await addressesToStopSharing(tx, member));
 }
 
