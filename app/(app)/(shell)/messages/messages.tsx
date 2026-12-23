@@ -181,10 +181,17 @@ function StartWith() {
 
 const pane =
   "flex min-h-0 min-w-0 flex-col bg-canvas md:border-l md:border-border-default";
-// On a phone a pane covers the screen, HQ's own bars included, and slides.
+// On a phone a pane covers the screen, HQ's own bars included, and slides. A
+// finger going sideways over it is ours (use-drag.ts); up, down and pinching
+// stay the browser's.
 const slides =
-  "max-md:fixed max-md:inset-x-0 max-md:top-0 max-md:z-40 max-md:h-dvh max-md:ease-[cubic-bezier(0.32,0.72,0,1)] max-md:motion-safe:transition-[transform,visibility] max-md:motion-safe:duration-300";
-const away = "max-md:invisible max-md:translate-x-full";
+  "max-md:fixed max-md:inset-x-0 max-md:top-0 max-md:z-40 max-md:h-dvh max-md:touch-pan-y max-md:touch-pinch-zoom max-md:ease-[cubic-bezier(0.32,0.72,0,1)] max-md:motion-safe:duration-300";
+// A pane coming in shows at once, or nothing in it could take focus yet. One
+// going away hides only after it has slid.
+const showing = "max-md:motion-safe:transition-transform";
+const hiding =
+  "max-md:invisible max-md:motion-safe:transition-[transform,translate,visibility]";
+const away = cn(hiding, "max-md:translate-x-full");
 
 function Panes() {
   const { nav } = useMessages();
@@ -193,6 +200,8 @@ function Panes() {
   const chatPane = useRef<HTMLElement>(null);
   const aboutPane = useRef<HTMLElement>(null);
   const [times, setTimes] = useState(false);
+  const [chatSwiping, setChatSwiping] = useState(false);
+  const [aboutSwiping, setAboutSwiping] = useState(false);
 
   // The chat a phone is sliding away stays drawn. Opening one again is a new
   // visit, which starts at what's new.
@@ -207,24 +216,27 @@ function Panes() {
   useDrag(chatPane, {
     enabled: !wide && chatId !== null && !about,
     onBack: nav.up,
+    onSwiping: setChatSwiping,
     onTimes: setTimes,
   });
   useDrag(aboutPane, {
     enabled: !wide && about,
     onBack: nav.up,
+    onSwiping: setAboutSwiping,
     onTimes: () => {},
   });
   useKeyboardRoom(chatPane, !wide && chatId !== null);
 
   // On a phone an open chat covers HQ's own bars (app/globals.css). Next keeps
   // this page in the document, hidden, after a link in it is followed, so this
-  // is set only while the page is showing: hiding it runs the cleanup.
+  // is set only while the page is showing: hiding it runs the cleanup. The bars
+  // are back while a finger takes the chat away, as the list is.
   useLayoutEffect(() => {
     const el = chatPane.current;
-    if (!el || !chatId) return;
+    if (!el || !chatId || chatSwiping) return;
     el.setAttribute("data-covers-page", "");
     return () => el.removeAttribute("data-covers-page");
-  }, [chatId]);
+  }, [chatId, chatSwiping]);
 
   // Back in the list, focus goes to the chat that was open.
   const left = useRef<string | null>(null);
@@ -251,7 +263,9 @@ function Panes() {
         className={cn(
           "max-md:motion-safe:transition-[visibility] max-md:motion-safe:duration-0",
           // Hidden only once the chat has slid over it.
-          chatId && "max-md:invisible max-md:motion-safe:delay-300",
+          chatId &&
+            !chatSwiping &&
+            "max-md:invisible max-md:motion-safe:delay-300",
         )}
       />
       <section
@@ -260,9 +274,12 @@ function Panes() {
         className={cn(
           pane,
           slides,
-          !chatId && away,
-          about && "max-md:invisible md:max-[83.1875rem]:hidden",
-          about && "max-md:motion-safe:delay-300",
+          !chatId
+            ? away
+            : about && !aboutSwiping
+              ? cn(hiding, "max-md:motion-safe:delay-300")
+              : showing,
+          about && "md:max-[83.1875rem]:hidden",
         )}
       >
         {shown ? (
@@ -279,7 +296,7 @@ function Panes() {
       <section
         ref={aboutPane}
         aria-label="About this chat"
-        className={cn(pane, slides, about ? "" : cn(away, "md:hidden"))}
+        className={cn(pane, slides, about ? showing : cn(away, "md:hidden"))}
       >
         {shown && <AboutChat key={shown} chatId={shown} open={about} />}
       </section>
