@@ -526,7 +526,12 @@ export type ConnectionState =
  */
 export interface Connection {
   readonly state: ConnectionState;
-  send(command: Command): void;
+  /**
+   * While it isn't open, a message waits and goes in order once it is, and
+   * anything else isn't sent. When it opens again, the last "list" and "open"
+   * are sent again by themselves, and so answered again.
+   */
+  send(command: Command): "sent" | "waiting" | "not-sent";
   /** Calls back with everything that arrives, until the answer is called. */
   onEvent(listener: (event: MessagesEvent) => void): () => void;
   onState(listener: (state: ConnectionState) => void): () => void;

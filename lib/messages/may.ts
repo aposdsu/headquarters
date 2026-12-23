@@ -2,6 +2,7 @@
 // action, HQ asks for the edits it saves itself, and the screens ask to decide
 // what to offer.
 
+import type { Refusal } from "./contract.ts";
 import {
   LIMITS,
   THINGS,
@@ -51,6 +52,19 @@ export function may(person: MayPerson, chat: MayChat, thing: Thing): boolean {
       // Every choice a setting has includes the group admins.
       return person.isAdmin || person.lets.includes(thing);
   }
+}
+
+/** Why `may` says no, or null when it says yes. */
+export function whyNot(
+  person: MayPerson,
+  chat: MayChat,
+  thing: Thing,
+): Refusal | null {
+  if (may(person, chat, thing)) return null;
+  if (!person.inChat) return "not-allowed";
+  if (!person.maySend) return "sending-off";
+  if (chat.readOnly !== null) return "read-only";
+  return chat.takesMessages ? "not-allowed" : "cant-get-messages";
 }
 
 /** The parts of a message that take more than writing. */
