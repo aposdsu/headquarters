@@ -54,8 +54,11 @@ export const members = pgTable(
     // as the contact email.
     email: text("email"),
     // Set when Gmail reported the email undelivered: HQ sends nothing to it
-    // until an officer saves a corrected address.
+    // until an officer saves a corrected address or says this one works.
     emailBouncedAt: timestamp("email_bounced_at", { withTimezone: true }),
+    // When an officer last said this address works; null for a new one. A
+    // notice about an email sent before then doesn't mark it again.
+    emailWorkingSince: timestamp("email_working_since", { withTimezone: true }),
     // Who last corrected the email of someone with no account yet, when it was
     // someone who can't change permissions: whoever gives this member that
     // permission is asked to check the address.

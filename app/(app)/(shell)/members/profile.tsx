@@ -60,6 +60,7 @@ export function MemberProfile({
   viewer,
   audienceNames,
   forceReset,
+  bouncedOn,
   permissionsHref,
   canMessage = false,
   remove,
@@ -79,6 +80,8 @@ export function MemberProfile({
   canMessage?: boolean;
   /** Set for officers who may force a password reset: in the "…" menu. */
   forceReset?: ForceResetOffer;
+  /** The day their email first bounced, for whoever can mark it as working: in the "…" menu. */
+  bouncedOn?: string;
   /** Set for officers who may remove members: in the "…" menu. */
   remove?: RemoveOffer;
   /** Set for officers who may delete accounts: in the "…" menu. */
@@ -316,16 +319,22 @@ export function MemberProfile({
             {removed.by && ` by ${removed.by}`}.
           </Flash>
         )}
-        {(message || edit || forceReset || remove || deleteAccount) && (
+        {(message ||
+          edit ||
+          forceReset ||
+          bouncedOn ||
+          remove ||
+          deleteAccount) && (
           <div className={cn("flex flex-wrap gap-2", LEFT)}>
             {message && <div className="min-w-20 flex-1">{message}</div>}
             {edit && <div className="min-w-20 flex-1">{edit}</div>}
-            {(forceReset || remove || deleteAccount) && (
+            {(forceReset || bouncedOn || remove || deleteAccount) && (
               <MemberMenu
                 memberId={p.id}
                 name={p.name}
                 firstName={p.firstName}
                 forceReset={forceReset}
+                bouncedOn={bouncedOn}
                 remove={remove}
                 deleteAccount={deleteAccount}
               />
