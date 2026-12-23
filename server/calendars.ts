@@ -240,6 +240,10 @@ export async function queuePrivateCalendarCreate(
 
 /** Where an event's copy goes in Google. */
 export type GooglePlace = {
+  /** The chapter's calendar; null for HQ's own private one. */
+  calendarId: string | null;
+  /** Anyone can read what's on it. */
+  isPublic: boolean;
   /** Null until the calendar is made there. */
   googleCalendarId: string | null;
   /** Queues making it; true when this call queued it. */
@@ -257,16 +261,18 @@ export async function placeInGoogle(
 ): Promise<GooglePlace | null> {
   const calendar = await eventCalendar(db, event.id);
   if (!calendar) return null;
-  if (
-    mayBeOnGoogle(event, true) ||
-    mayBeOnGoogle(event, await isForEveryone(db, calendar.id))
-  ) {
+  const isPublic = await isForEveryone(db, calendar.id);
+  if (mayBeOnGoogle(event, isPublic)) {
     return {
+      calendarId: calendar.id,
+      isPublic,
       googleCalendarId: calendar.googleCalendarId,
       queueCreate: () => queueCalendarCreate(db, calendar.id),
     };
   }
   return {
+    calendarId: null,
+    isPublic: false,
     googleCalendarId: await privateCalendarId(db),
     queueCreate: () => queuePrivateCalendarCreate(db),
   };
@@ -313,6 +319,33 @@ export async function watchCalendars(
       .set({ keepOffPublic: true })
       .where(inArray(events.id, left));
   };
+}
+
+/**
+ * Lets events kept off public Google calendars on them again, once someone has
+ * opened them to everyone in the chapter: those of these that everyone can
+ * see now, on a calendar for everyone. Answers which ones.
+ */
+export async function allowOnPublic(
+  tx: Database,
+  eventIds: string[],
+): Promise<string[]> {
+  const limited = await onLimitedCalendars(tx, eventIds);
+  const open = eventIds.filter((id) => !limited.has(id));
+  if (!open.length) return [];
+  const allowed = await tx
+    .update(events)
+    .set({ keepOffPublic: false })
+    .where(
+      and(
+        inArray(events.id, open),
+        eq(events.keepOffPublic, true),
+        isNull(events.whoCanSee),
+        isNull(events.suggestionState),
+      ),
+    )
+    .returning({ id: events.id });
+  return allowed.map((e) => e.id);
 }
 
 /** Who can see a calendar: its audience rows, or everyone in the chapter with none. */

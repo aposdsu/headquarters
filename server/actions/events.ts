@@ -35,6 +35,7 @@ import {
 import { sanitizeRichText } from "../../lib/rich-text.ts";
 import { scheduleAttendanceNotices } from "../attendance-notices.ts";
 import {
+  allowOnPublic,
   eventsWithCalendar,
   loadCalendarAudiences,
   queueEventSync,
@@ -1036,6 +1037,9 @@ export const updateEvent = withCheckedLinks(
         // Ignored for an event that doesn't repeat.
         applyTo,
         files: newEventFiles.default([]),
+        // They picked "Everyone in the chapter" themselves, rather than
+        // leaving it as it was.
+        choseEveryone: z.boolean().default(false),
       })
       .superRefine(checkFields),
     // Whoever can edit the event, and every date it reaches; checked
@@ -1281,6 +1285,12 @@ export const updateEvent = withCheckedLinks(
         }
       }
       await markMoved();
+      // Only this choice puts an event kept off public Google calendars back
+      // on one.
+      const opened =
+        input.choseEveryone && input.whoCanSee === "everyone"
+          ? await allowOnPublic(tx, [input.id, ...others.map((o) => o.id)])
+          : [];
       if (changed.attendanceLimit || changed.time || changed.signUpsLock) {
         // A higher limit, or a later close, can open spots to the waiting
         // list. Every date changed is locked already.
@@ -1354,8 +1364,10 @@ export const updateEvent = withCheckedLinks(
       }
       await queueEventChanged(tx, input.id, before, submitted.updatedAt);
       await queueEventSync(tx, input.id);
-      if (anyChange) {
-        for (const other of others) await queueEventSync(tx, other.id);
+      for (const other of others) {
+        if (anyChange || opened.includes(other.id)) {
+          await queueEventSync(tx, other.id);
+        }
       }
       // A reminder follows its event's start and its own choice, so it's
       // timed again only for the dates where one of them changed.

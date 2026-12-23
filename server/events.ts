@@ -212,7 +212,7 @@ export type EventDetail = {
   pickedCalendarId: string | null;
   /** Who can see that calendar; the event's own Who can see it narrows it. */
   calendarWhoCanSee: "everyone" | AudienceRow[];
-  /** It never goes on a public Google calendar. */
+  /** It stays off public Google calendars. */
   keepOffPublic: boolean;
   attendCredit: CreditRow[];
   runCredit: CreditRow[];

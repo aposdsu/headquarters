@@ -397,8 +397,8 @@ type FormProps = {
   calendars: CalendarChoice[];
   /**
    * Null while HQ doesn't keep Google's calendars. `keptOffPublic`: the event is
-   * or was on a calendar only some people can see, so it never goes on a public
-   * Google calendar.
+   * or was on a calendar only some people can see, so it stays off public Google
+   * calendars until someone opens it to everyone.
    */
   inGoogle: { keptOffPublic: boolean } | null;
   people: PickableMember[];
@@ -535,6 +535,8 @@ function FormBody({
       : [...a.accountTypeIds, ...a.groupIds, ...a.positionIds];
   const [calendar, setCalendar] = useState(initial.calendar);
   const [seeSome, setSeeSome] = useState(initial.whoCanSee !== "everyone");
+  // They picked "Everyone in the chapter" for the calendar chosen now.
+  const [choseEveryone, setChoseEveryone] = useState(false);
   const [seeIds, setSeeIds] = useState(() => idsOf(initial.whoCanSee));
   const [signSome, setSignSome] = useState(
     initial.whoCanSignUp !== "everyone-who-can-see",
@@ -703,7 +705,7 @@ function FormBody({
     inGoogle !== null && (calendar === "main" || (picked && !picked.seenBy));
   // Placeholder copy, not yet worded by the designer.
   const notPublicLine =
-    publicInGoogle && inGoogle.keptOffPublic
+    publicInGoogle && inGoogle.keptOffPublic && !choseEveryone
       ? "It won't be on a public Google calendar, because it was on one only some people can see."
       : null;
   const calendarLines = calendarLine && (
@@ -1025,6 +1027,7 @@ function FormBody({
             id: saved.id,
             ...fields,
             ...(scope && { applyTo: scope }),
+            choseEveryone,
           })
         : create({
             id: newId,
@@ -1443,6 +1446,7 @@ function FormBody({
                       value={calendar}
                       onChange={(v) => {
                         setCalendar(v);
+                        setChoseEveryone(false);
                         setChanged(true);
                       }}
                       options={calendarOptions}
@@ -1469,7 +1473,18 @@ function FormBody({
                       )}
                     </>
                   ) : (
-                    "Every member can see it and its details."
+                    <>
+                      <span className="block">
+                        Every member can see it and its details.
+                      </span>
+                      {publicInGoogle && choseEveryone && (
+                        // Placeholder copy, not yet worded by the designer.
+                        <span className="block">
+                          It will also show on the chapter&apos;s public Google
+                          calendar.
+                        </span>
+                      )}
+                    </>
                   )
                 }
                 error={errors.whoCanSee}
@@ -1480,6 +1495,7 @@ function FormBody({
                     value={seeSome ? "some" : "everyone"}
                     onChange={(v) => {
                       setSeeSome(v === "some");
+                      setChoseEveryone(v === "everyone");
                       setChanged(true);
                     }}
                     options={[
