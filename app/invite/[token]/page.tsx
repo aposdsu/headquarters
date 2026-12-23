@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { AuthScreen } from "@/components/auth-screen";
+import { authLinkClass, AuthScreen } from "@/components/auth-screen";
 import { buttonClass } from "@/components/ui/button";
+import { TYPE } from "@/components/ui/type";
 import { staticAppName } from "@/lib/reading-page";
+import { cn } from "@/lib/utils";
 import { getDb } from "@/server/db";
 import { readInvitationLink } from "@/server/invitations";
 import { invitationsOpen } from "@/server/onboarding";
@@ -40,30 +42,37 @@ async function inviteContent({ params }: PageProps<"/invite/[token]">) {
   if (!(await invitationsOpen(db))) notFound();
   const { token } = await params;
   const link = await readInvitationLink(db, token);
-  if (link.state !== "open") {
-    const used = link.state === "used";
+  // Anyone who has an account can't be invited again, so no officer can help.
+  if (link.state === "used") {
     return (
       <AuthScreen
-        heading={
-          used
-            ? "This invitation was already used"
-            : "This invitation has expired"
-        }
-        line="Ask an officer to send you a new one."
+        heading="You already have an account"
+        line="Sign in with the email your invitation went to."
       >
-        {used && (
-          <Link
-            href="/"
-            className={buttonClass(
-              "default",
-              "control",
-              "mt-4 h-10 w-full lg:h-10",
-            )}
-          >
-            Sign in
+        <Link
+          href="/"
+          className={buttonClass(
+            "default",
+            "control",
+            "mt-4 h-10 w-full lg:h-10",
+          )}
+        >
+          Sign in
+        </Link>
+        <p className={cn("mt-4 text-center", TYPE.small)}>
+          <Link href="/forgot-password" className={authLinkClass}>
+            Forgot password?
           </Link>
-        )}
+        </p>
       </AuthScreen>
+    );
+  }
+  if (link.state === "expired") {
+    return (
+      <AuthScreen
+        heading="This invitation has expired"
+        line="Open the newest invitation in your email. If that one doesn't work either, ask an officer to send another."
+      />
     );
   }
   return (
