@@ -24,6 +24,7 @@ import {
 } from "./roster-helpers";
 import {
   entries,
+  makeOfficer as makeSharedFilesOfficer,
   searchBox,
   seedFile,
   seedFolder,
@@ -869,7 +870,43 @@ test("Confirm the report builder's Report on and Filter show one whole focus rin
 const tileControl = (page: Page, name: string) =>
   entries(page, name, "icons").locator("a, button").first();
 
-test("Confirm a file tile with a picture and a folder tile in Large icons show a whole focus ring over what's in them", async ({
+/**
+ * The tile's other controls that lie on the 2px its ring takes at its edge,
+ * corners included, and how many of them are for dragging.
+ */
+const onTheRing = (control: Locator) =>
+  control.evaluate((own) => {
+    const edge = own.getBoundingClientRect();
+    const others = [...own.closest("li")!.querySelectorAll("*")]
+      .filter((el) => !own.contains(el) && !el.contains(own))
+      .map((el) => ({ el, cursor: getComputedStyle(el).cursor }))
+      .filter(
+        ({ el, cursor }) =>
+          el.matches("a, button") ||
+          (/grab|pointer/.test(cursor) &&
+            getComputedStyle(el.parentElement!).cursor !== cursor),
+      );
+    const over = others.filter(({ el }) => {
+      const box = el.getBoundingClientRect();
+      const apart =
+        box.right <= edge.left ||
+        box.left >= edge.right ||
+        box.bottom <= edge.top ||
+        box.top >= edge.bottom;
+      const within =
+        box.left >= edge.left + 1.5 &&
+        box.right <= edge.right - 1.5 &&
+        box.top >= edge.top + 1.5 &&
+        box.bottom <= edge.bottom - 1.5;
+      return box.width > 0 && !apart && !within;
+    });
+    return {
+      over: over.map(({ el }) => el.getAttribute("aria-label") || el.outerHTML),
+      handles: others.filter(({ cursor }) => cursor === "grab").length,
+    };
+  });
+
+test("Confirm a file tile with a picture and a folder tile in Large icons show a whole focus ring over what's in them, on Shared files and on Manage shared files", async ({
   context,
   page,
 }, testInfo) => {
@@ -883,23 +920,37 @@ test("Confirm a file tile with a picture and a folder tile in Large icons show a
   await signIn(context, member.email);
   await page.goto("/files");
   await showView(page, "icons");
-  const check = async (name: string) => {
-    await reachByKeyboard(page, tileControl(page, name));
+  const check = async (name: string, handles: number) => {
+    const control = tileControl(page, name);
+    await reachByKeyboard(page, control);
     await expectWholeRingInside(page, "its own", name);
+    expect(await onTheRing(control), name).toEqual({ over: [], handles });
     await shot(page, testInfo, `tile-focus-${name.split(" ")[0]}`);
   };
-  // A search lists files only, so the folder is checked before searching.
-  await check(`Folder ${mark}`);
+  /** The folder and the file, each with this many handles to drag it by. */
+  const checkTiles = async (handles: number) => {
+    // A search lists files only, so the folder is checked before searching.
+    await check(`Folder ${mark}`, handles);
 
-  await searchBox(page).fill(mark);
-  const picture = entries(page, `Pictured ${mark}`, "icons").locator("img");
-  await expect
-    .poll(() =>
-      picture.evaluate((img: HTMLImageElement) => img.naturalWidth > 0),
-    )
-    .toBe(true);
+    await searchBox(page).fill(mark);
+    const picture = entries(page, `Pictured ${mark}`, "icons").locator("img");
+    await expect
+      .poll(() =>
+        picture.evaluate((img: HTMLImageElement) => img.naturalWidth > 0),
+      )
+      .toBe(true);
+    await check(`Pictured ${mark}`, handles);
+  };
+  await checkTiles(0);
 
-  await check(`Pictured ${mark}`);
+  // Only a desktop drags, by a handle that shows while the tile has the focus.
+  if (isPhone(page)) return;
+  const officer = await makeSharedFilesOfficer(`Mover${mark}`);
+  await context.clearCookies();
+  await signIn(context, officer.email);
+  await page.goto("/files/manage");
+  await showView(page, "icons");
+  await checkTiles(1);
 });
 
 test("Confirm on a phone each card of the blog feed stops with its whole ring clear of both bars, going down and coming back, and coming back to the page doesn't move it", async ({
