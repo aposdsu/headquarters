@@ -22,6 +22,28 @@ export function unseenChat(
   return chat ? { startedBy: chat.started_by } : null;
 }
 
+/**
+ * Whether someone knows of a chat they are or were in. Someone who's out of a
+ * one-to-one or a group never did when nobody wrote while they were in it, even
+ * if someone has since.
+ */
+export function knowsOf(sql: SqlStorage, place: Visible): boolean {
+  const { chatId, memberId, seat, where, values } = place;
+  if (seat.inChat) {
+    const unseen = unseenChat(sql, chatId);
+    return !unseen || unseen.startedBy === memberId;
+  }
+  const [chat] = sql.exec<{ known: number }>(
+    `SELECT kind NOT IN ('direct', 'group') OR started_by IS ? OR EXISTS (
+       SELECT 1 FROM messages WHERE ${where} AND kind = 'message'
+     ) AS known FROM chats WHERE id = ?`,
+    memberId,
+    ...values(),
+    chatId,
+  );
+  return chat?.known === 1;
+}
+
 /** Shows a chat as it is now to those of the people with a tab open it's for. */
 export function showChat(
   chapter: Chapter,

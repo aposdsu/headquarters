@@ -191,6 +191,25 @@ it("agrees with itself on the edges of a period, live and in a query", async () 
   expect(live).toEqual(read);
 });
 
+it("tells nobody of a new chat because they read a gray line in it", async () => {
+  await putMember(ana);
+  await putMember(ben);
+  const chatId = uuid();
+  const line = { key: "made", at: Date.now(), what: "described" } as const;
+  await putChat(
+    chatId,
+    chatOf([seat(ana), seat(ben)], { startedBy: ana.memberId }),
+    [line],
+  );
+  const [tab, other] = [await connect(ben), await connect(ben)];
+  await openChat(tab, chatId);
+  await read(tab, chatId, line.key);
+  await list(tab);
+  await list(other);
+  const told = [...tab.events, ...other.events].map((event) => event.type);
+  expect(told).not.toContain("changed");
+});
+
 it("closes a member's connections when HQ says they may no longer use it", async () => {
   await newChat([ana, ben]);
   const [gone, stays] = [await connect(ana), await connect(ben)];
