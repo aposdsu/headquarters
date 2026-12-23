@@ -205,6 +205,7 @@
       // Only while closing needs a second approval (Kingsley, 2026-12-17; st.closeApproval): a fourth item names the state that shows the row.
       ['A closed event is waiting for your approval', '', [1, 0], 'closeApproval'],
       // For people with Manage calendars, only while subscribed calendars are switched on (st.subCals).
+      ['A new term needs you', 'To review before it starts, started without a review, or missing after the last one', [1, 1]],
       ['A subscribed calendar can’t be read', '', [1, 0], 'subCals']]]
   ];
   var CH = ['Push', 'Email'];
