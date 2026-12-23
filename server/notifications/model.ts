@@ -156,8 +156,20 @@ export const KEEP_MONTHS = 12;
 /** Where a notification that is unknown, or isn't the member's, sends them: the proxy answers it with HQ's not found page. */
 export const NOTIFICATION_GONE = "/notifications/gone";
 
-/**
- * The step that records that a push with devices still to try has reached one.
- * A device's own step is done too when the push service refused it for good.
- */
-export const PUSH_REACHED = "reached";
+/** The step a push's job has done for a device, whether it got there or was refused for good. */
+export const pushStep = (deviceId: string) => `push:${deviceId}`;
+
+/** Done inside that step when the push service refused the device for good. */
+export const refusedStep = (deviceId: string) => `refused:${deviceId}`;
+
+/** Whether a push whose job has done these steps was refused for good by any device. */
+export const refusedOne = (done: readonly string[]) =>
+  done.some((step) => step.startsWith(refusedStep("")));
+
+/** Whether a push whose job has done these steps got to any device. */
+export const reachedOne = (done: readonly string[]) =>
+  done.some(
+    (step) =>
+      step.startsWith(pushStep("")) &&
+      !done.includes(refusedStep(step.slice(pushStep("").length))),
+  );

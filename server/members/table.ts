@@ -29,7 +29,7 @@ import {
 } from "../graduation.ts";
 import { loadBounces } from "./email-bounces.ts";
 import { loadMissingFields, seesProfilesToFix } from "../missing-fields.ts";
-import { shownFirstName } from "./name.ts";
+import { memberNameColumns, shownFirstName } from "./name.ts";
 import { classStart } from "./pnm-class.ts";
 import { loadRoster, type Roster } from "./roster.ts";
 import { listSavedFilters } from "./saved-filters.ts";
@@ -90,9 +90,7 @@ export async function loadOfficerTable(
   ] = await Promise.all([
     db
       .select({
-        id: members.id,
-        firstName: members.firstName,
-        preferredFirstName: members.preferredFirstName,
+        ...memberNameColumns,
         accountId: members.accountId,
         birthdayMonth: members.birthdayMonth,
         birthdayDay: members.birthdayDay,
