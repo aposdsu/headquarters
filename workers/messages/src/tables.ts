@@ -1,0 +1,80 @@
+import type { StepsOf } from "./steps.ts";
+
+/**
+ * The tables every part shares. WITHOUT ROWID keeps a row and its key as one
+ * write: rows written are what the free plan runs out of first.
+ */
+export const tables: StepsOf = {
+  name: "shared",
+  steps: {
+    members: `CREATE TABLE members (
+      id TEXT PRIMARY KEY,
+      version INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      may_use INTEGER NOT NULL,
+      may_send INTEGER NOT NULL,
+      show_seen INTEGER NOT NULL,
+      show_online INTEGER NOT NULL,
+      blocked TEXT NOT NULL,
+      devices TEXT NOT NULL,
+      push TEXT NOT NULL
+    ) WITHOUT ROWID`,
+    chats: `CREATE TABLE chats (
+      id TEXT PRIMARY KEY,
+      version INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      name TEXT,
+      description TEXT,
+      photo TEXT,
+      takes_messages INTEGER NOT NULL,
+      everyone INTEGER NOT NULL,
+      event TEXT,
+      read_only TEXT
+    ) WITHOUT ROWID`,
+    seats: `CREATE TABLE seats (
+      member_id TEXT NOT NULL,
+      chat_id TEXT NOT NULL,
+      here INTEGER NOT NULL,
+      admin INTEGER NOT NULL,
+      allowed TEXT NOT NULL,
+      periods TEXT NOT NULL,
+      PRIMARY KEY (member_id, chat_id)
+    ) WITHOUT ROWID;
+    CREATE INDEX seats_by_chat ON seats (chat_id, here)`,
+    messages: `CREATE TABLE messages (
+      chat_id TEXT NOT NULL,
+      n INTEGER NOT NULL,
+      id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      sender_id TEXT,
+      text TEXT,
+      sent_at INTEGER NOT NULL,
+      edited_at INTEGER,
+      deleted_at INTEGER,
+      removed_at INTEGER,
+      line TEXT,
+      reply_to TEXT,
+      mentions TEXT,
+      card TEXT,
+      poll TEXT,
+      silent INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (chat_id, n)
+    ) WITHOUT ROWID;
+    CREATE UNIQUE INDEX messages_by_id ON messages (id)`,
+    due: `CREATE TABLE due (
+      at INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      what TEXT NOT NULL,
+      tries INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (at, kind, what)
+    ) WITHOUT ROWID`,
+    settings: `CREATE TABLE settings (
+      one INTEGER PRIMARY KEY CHECK (one = 1),
+      version INTEGER NOT NULL,
+      app_url TEXT,
+      app_name TEXT,
+      space_bytes INTEGER,
+      posthog TEXT
+    )`,
+  },
+};

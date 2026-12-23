@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "app-messages",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+  "durable_objects": {
+    "bindings": [
+      { "name": "CHAPTER", "class_name": "ChapterMessages" },
+      { "name": "LINK_READER", "class_name": "LinkReader" },
+    ],
+  },
+  "exports": {
+    "ChapterMessages": { "type": "durable-object", "storage": "sqlite" },
+    "LinkReader": { "type": "durable-object", "storage": "sqlite" },
+  },
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "app-messages-files" }],
+  "secrets": { "required": ["MESSAGES_SECRET"] },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      // Cloudflare's own record of each call keeps its address, and a file's
+      // address is a key to that file.
+      "invocation_logs": false,
+    },
+    "traces": { "enabled": false },
+  },
+}
