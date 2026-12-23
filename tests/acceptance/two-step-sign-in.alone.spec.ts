@@ -1135,3 +1135,17 @@ test("Confirm with the day's emailed codes used up and email the only way in, th
     }
   });
 });
+
+test("Confirm going back to the sign-in page from the code step leaves Forgot password empty", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  await atCodeStep(page, browser, baseURL!, async (m) => {
+    await m.goBack();
+    await click(m.getByRole("link", { name: "Forgot password?" }));
+    await expect(m).toHaveURL(/\/forgot-password/);
+    await expect(m.getByLabel("Email")).toHaveValue("");
+    await shot(m, testInfo, "forgot-password-after-leaving-the-code-step");
+  });
+});

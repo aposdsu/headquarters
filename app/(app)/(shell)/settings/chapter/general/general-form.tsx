@@ -131,7 +131,7 @@ function OpenGeneralForm({
     logo:
       logo.kind === "new" ? logo.fileId : logo.kind === "removed" ? "" : null,
   };
-  const leaving = useAskBeforeLeaving({ typed, saving });
+  const leaving = useAskBeforeLeaving({ typed, showsSaved: true, saving });
 
   // A link to this field (from a position with no domain to use) focuses it.
   useEffect(() => {

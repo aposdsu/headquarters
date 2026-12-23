@@ -7,10 +7,10 @@ import {
   isAPIError,
   type createAuthMiddleware,
 } from "better-auth/api";
-import { inArray, like } from "drizzle-orm";
+import { eq, inArray, like } from "drizzle-orm";
 import { TOO_MANY_TODAY, tooManyResets } from "../lib/sign-in.ts";
 import type { Database } from "./db/index.ts";
-import { rateLimits } from "./db/schema.ts";
+import { rateLimits, twoFactors } from "./db/schema.ts";
 import {
   giveTriesBack,
   LONGEST_SECONDS,
@@ -196,28 +196,39 @@ const emailedCodes = (accountId: string): Limit[] => [
 export const takeEmailedCode = (db: Database, accountId: string) =>
   take(db, emailedCodes(accountId));
 
-/** For an account whose two-step sign-in was reset: its codes start again. */
-export async function forgetEmailedCodes(db: Database, accountId: string) {
+/**
+ * For an account whose two-step sign-in was reset: the codes it's emailed and
+ * the ones it enters start again, Better Auth's own count of wrong ones too.
+ */
+export async function forgetCodes(db: Database, accountId: string) {
+  const limits = [
+    ...emailedCodes(accountId),
+    ...CODES.flatMap((path) => checking(path, accountId)),
+  ];
   await db.delete(rateLimits).where(
     inArray(
       rateLimits.key,
-      emailedCodes(accountId).map(({ key }) => key),
+      limits.map(({ key }) => key),
     ),
   );
+  await db
+    .update(twoFactors)
+    .set({ failedVerificationCount: 0, lockedUntil: null })
+    .where(eq(twoFactors.userId, accountId));
 }
 
 /**
- * For someone who set a new password from a link: codes sent to whoever had
- * the old one don't hold them up. Only so often, so there's still a most an
- * account can be sent in a day.
+ * For someone who set a new password from a link: codes that whoever had the
+ * old one was sent, or got wrong, don't hold them up. Only so often, so there's
+ * still a most in a day.
  */
-export async function forgetEmailedCodesForNewPassword(
+export async function forgetCodesForNewPassword(
   db: Database,
   accountId: string,
 ) {
   const again = { max: 3, seconds: LONGEST_SECONDS };
   if (await takeTry(db, `codes-again-today|${accountId}`, again)) {
-    await forgetEmailedCodes(db, accountId);
+    await forgetCodes(db, accountId);
   }
 }
 

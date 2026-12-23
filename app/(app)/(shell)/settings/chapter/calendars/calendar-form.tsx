@@ -248,6 +248,7 @@ function OpenCalendarForm({
         color !== base.color ||
         !sameAudience(audience(), base.audience),
     }),
+    showsSaved: !create,
     saving,
   });
 

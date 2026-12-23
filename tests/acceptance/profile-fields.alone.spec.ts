@@ -80,6 +80,7 @@ changingFieldsTest(
     await expect(dialog).toBeVisible();
     await click(dialog.getByRole("button", { name: "Delete field" }));
     await expect(page.getByText("Field deleted.")).toBeVisible();
-    await expect(page.getByText(name)).toHaveCount(0);
+    // Pages left a moment ago stay in the document, hidden.
+    await expect(page.getByText(name).filter({ visible: true })).toHaveCount(0);
   },
 );

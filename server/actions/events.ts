@@ -1442,11 +1442,12 @@ const changeEvent = withCheckedLinks(
         changed.time ||
         changed.signUpsLock ||
         changed.whoCanSee ||
+        changed.whoCanSignUp ||
         changed.calendar ||
         movesTo !== event.calendarId
       ) {
-        // A higher limit, a later close, or more people who can see it can
-        // open spots to the waiting list. Every date changed is locked already.
+        // A higher limit, a later close, or more people who can see it or sign
+        // up can open spots to the waiting list. Every date changed is locked already.
         await fillSpot(tx, input.id);
         if (anyChange) for (const other of others) await fillSpot(tx, other.id);
       }

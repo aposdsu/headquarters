@@ -24,6 +24,7 @@ function OpenMoneyForm({ saved }: { saved: string }) {
   const [saving, setSaving] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: account.trim(),
+    showsSaved: true,
     saving,
   });
   const focusRefused = useRefusedField();

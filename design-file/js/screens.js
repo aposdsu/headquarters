@@ -550,9 +550,13 @@ window.SCR = (function () {
       ? U.box({ title: 'My tasks', body: '<div style="padding:12px 16px">' + U.flash('danger', 'Couldn’t load your tasks.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: 'md', act: 'toast:Loaded.' }) + '</div>' }) + '</div>' })
       : U.box({ title: 'My tasks', cls: st.freshTasks ? 'fresh' : '', counter: st.loading ? null : st.empty || st.owesNothing ? 0 : open.length, body: st.loading ? U.skelRows(3) : st.empty || st.owesNothing ? U.emptyRow('No tasks right now.') : open.map(taskRow).join('') });
     var mine = D.events.filter(function (e) { return e.my === 'signed' || e.my === 'waiting' || e.my === 'held'; });
+    // A held spot runs out, so it comes first, whatever the event's date, with until when (DESIGN.md › My upcoming events box)
+    var heldOnes = mine.filter(function (e) { return e.my === 'held'; });
+    mine = heldOnes.concat(mine.filter(function (e) { return e.my !== 'held'; }));
+    var accept = function (e, row) { return e.my === 'held' && e.heldUntil ? row.replace('<div class="labels', '<div class="row-meta" style="color:var(--attention-fg);font-weight:600">Accept it by ' + e.heldUntil + '</div><div class="labels') : row; };
     var upcoming = U.box({ title: 'My upcoming events', body: st.loading ? U.skelRows(3) : st.empty || !mine.length
       ? '<div class="row-empty">You’re not signed up for anything.<div style="margin-top:8px">' + U.btn('Browse events', { go: 'events', size: 'md' }) + '</div></div>'
-      : mine.slice(0, 5).map(function (e) { return eventRow(e, { credit: false, clash: false, meta: e.date + ' · ' + e.time, meta2: e.place }); }).join('') + seeAll(mine) });
+      : mine.slice(0, Math.max(5, heldOnes.length)).map(function (e) { return accept(e, eventRow(e, { credit: false, clash: false, meta: e.date + ' · ' + e.time, meta2: e.place })); }).join('') + seeAll(mine) });
     var open2 = D.events.filter(function (e) { return e.my === 'none' && e.signed < e.cap && !e.locked; });
     var signup = U.box({ title: 'Events you can sign up for', body: st.loading ? U.skelRows(3) : st.empty || !open2.length ? U.emptyRow('No events open for sign-up.') : open2.slice(0, 5).map(function (e) {
       return eventRow(e, { credit: false, meta: e.date + ' · ' + e.time, meta2: (e.credit[0] && !/ 0$/.test(e.credit[0]) ? e.credit[0] : 'No credit') + ' · ' + (e.cap - e.signed) + (e.cap - e.signed === 1 ? ' spot left' : ' spots left') });

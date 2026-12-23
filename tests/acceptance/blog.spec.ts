@@ -66,6 +66,7 @@ import {
   titleField,
   titleLink,
 } from "./blog-helpers";
+import { watchLoads } from "./load-helpers";
 import { deleteAccountByOfficer, withSwitches } from "./delete-account-helpers";
 import { THIS_TERM } from "./roster-helpers";
 
@@ -330,6 +331,30 @@ test("Confirm a publisher sends a post back with a required note that shows abov
     page.getByText(`Published. ${writer.name} and members were notified.`),
   ).toBeVisible();
   await expect(button(page, "Approve and publish")).toHaveCount(0);
+});
+
+test("Confirm a writer who opens the editor of their post that waits for approval is taken to the post without the page loading a second time", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Where the address leads doesn't depend on width.");
+  const writer = await makeWriter();
+  const title = `Still waiting ${tag()}`;
+  const id = await seedPost(writer, title, "submitted");
+  await signIn(context, writer.email);
+  const loads = watchLoads(page, "redirects ignored");
+
+  const answer = await page.goto(`/blog/${id}/edit`);
+  expect(answer?.status()).toBe(200);
+  await expect(page).toHaveURL(new RegExp(`/blog/${id}$`));
+  expect(await loads.settled(), "page loads").toBe(1);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(
+    page.getByText("We picked up litter at Mission Bay."),
+  ).toBeVisible();
+  await expect(page.getByText(/Waiting for approval\./)).toBeVisible();
+  await expect(titleField(page)).toHaveCount(0);
+  await shot(page, testInfo, "waiting-post-from-its-editor");
 });
 
 test("Confirm Schedule in the split button takes a date and a quarter-hour, and the post shows as Scheduled in drafts", async ({

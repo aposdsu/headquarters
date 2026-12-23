@@ -45,6 +45,8 @@ export function SignInForm() {
 
   // Signing in starts a visit, so the news window may open on its first page.
   useEffect(() => sessionStorage.removeItem(POPUPS_SHOWN_KEY), []);
+  // The email kept for Forgot password is whoever's was here before.
+  useEffect(() => sessionStorage.removeItem(FORGOT_EMAIL_KEY), []);
   // What was typed before being signed out is only for the page signing in
   // goes back to.
   useEffect(() => {
@@ -169,12 +171,7 @@ export function SignInForm() {
             />
           )}
         </Field>
-        <Button
-          type="submit"
-          variant="primary"
-          busy={busy}
-          className="h-10 w-full lg:h-10"
-        >
+        <Button type="submit" variant="primary" busy={busy} size="page">
           {/* "Signing in…" is placeholder copy. */}
           {busy ? "Signing in…" : "Sign in"}
         </Button>

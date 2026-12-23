@@ -40,11 +40,7 @@ export function ResetForm() {
       >
         <Link
           href="/forgot-password"
-          className={buttonClass(
-            "primary",
-            "control",
-            "mt-4 h-10 w-full lg:h-10",
-          )}
+          className={buttonClass("primary", "page", "mt-4")}
         >
           Email me a new link
         </Link>
@@ -143,12 +139,7 @@ export function ResetForm() {
             />
           )}
         </Field>
-        <Button
-          type="submit"
-          variant="primary"
-          busy={busy}
-          className="h-10 w-full lg:h-10"
-        >
+        <Button type="submit" variant="primary" busy={busy} size="page">
           {busy ? "Saving…" : "Set password"}
         </Button>
       </EarlyForm>

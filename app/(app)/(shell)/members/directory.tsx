@@ -24,6 +24,7 @@ import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { mayCorrectAddress, onRestored } from "@/lib/navigation";
 import { DESKTOP, TABLET_UP, useHydrated, useMedia } from "@/lib/use-media";
+import { searchLabel } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import type { Roster, RosterMember } from "@/server/members/roster";
 import {
@@ -259,7 +260,7 @@ export function MembersDirectory({
                 <input type="hidden" name="tab" value={tab} />
               )}
               <input type="hidden" name="view" value={view} />
-              <label className="relative block">
+              <label className={searchLabel}>
                 <span className="sr-only">Search members</span>
                 <Search
                   aria-hidden
@@ -275,7 +276,7 @@ export function MembersDirectory({
                     setPage(0);
                   }}
                   placeholder="Search members"
-                  className="h-10 w-full rounded-md border border-border-field bg-canvas pr-3 pl-9 text-base leading-6 lg:h-8 lg:text-sm lg:leading-5"
+                  className="h-9 w-full rounded-md border border-border-field bg-canvas pr-3 pl-9 text-base leading-6 md:h-10 lg:h-8 lg:text-sm lg:leading-5"
                 />
               </label>
             </form>

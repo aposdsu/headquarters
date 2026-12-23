@@ -128,6 +128,7 @@ function OpenEventsForm({
   const [saving, setSaving] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: fields,
+    showsSaved: true,
     saving,
   });
   const { keep, showLatest } = useKeptPage();

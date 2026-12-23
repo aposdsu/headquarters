@@ -130,7 +130,7 @@ export const actionBar =
 
 /** The primary action's button inside `actionBar`. */
 export const actionBarButton =
-  "max-lg:h-11 max-md:h-auto max-md:min-h-11 max-md:shrink max-md:py-1 max-md:whitespace-normal max-lg:flex-1 max-lg:font-semibold md:max-lg:flex-none lg:w-full";
+  "max-lg:h-11 md:max-lg:h-11 max-md:h-auto max-md:min-h-11 max-md:shrink max-md:py-1 max-md:whitespace-normal max-lg:flex-1 max-lg:font-semibold md:max-lg:flex-none lg:w-full";
 
 /** The facts box: a list of short facts. */
 export function Facts({ facts }: { facts: string[] }) {

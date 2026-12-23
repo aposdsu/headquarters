@@ -48,6 +48,45 @@ function distance<T extends Row>(a: T[], b: T[]): number {
 }
 
 /**
+ * The kept rows under the keys and ids they're saved with now. A row added and
+ * then saved got its own from the server, and one with no id is keyed by its
+ * name, so what the form saved itself is found again by name: the same row
+ * first, then in the order they're in. A saved row is only ever one of them.
+ */
+function asSaved<T extends Row>(
+  kept: KeptRows<T>,
+  saved: T[],
+  nameOf: (row: T) => string,
+): KeptRows<T> {
+  const left = new Set(saved);
+  const found = new Map<string, T>();
+  const find = (fits: (was: T, is: T) => boolean) => {
+    for (const was of kept.saved) {
+      if (found.has(was.key)) continue;
+      const is = [...left].find((r) => fits(was, r));
+      if (!is) continue;
+      found.set(was.key, is);
+      left.delete(is);
+    }
+  };
+  const byKey = (row: T) => row.id !== undefined || nameOf(row) === "";
+  const sameName = (was: T, is: T) => !byKey(was) && nameOf(was) === nameOf(is);
+  find((was, is) => byKey(was) && was.key === is.key);
+  find((was, is) => sameName(was, is) && sameValues(was, is));
+  find(sameName);
+
+  const keys = new Set(saved.map((r) => r.key));
+  const under = (row: T): T => {
+    if (!kept.saved.some((r) => r.key === row.key)) return row;
+    const is = found.get(row.key);
+    if (is) return { ...row, key: is.key, ...(is.id && { id: is.id }) };
+    // Gone since, and its key may be another row's by now.
+    return keys.has(row.key) ? { ...row, key: `${row.key}-before` } : row;
+  };
+  return { rows: kept.rows.map(under), saved: kept.saved.map(under) };
+}
+
+/**
  * The rows to show once the member is back. Each of theirs is matched to at
  * most one saved row, never by place, and only the fields they changed are put
  * back: someone else may have changed the rest in the meantime.
@@ -60,10 +99,11 @@ function distance<T extends Row>(a: T[], b: T[]): number {
  * in.
  */
 export function mergeRows<T extends Row>(
-  kept: KeptRows<T>,
+  asKept: KeptRows<T>,
   saved: T[],
   nameOf: (row: T) => string,
 ): T[] {
+  const kept = asSaved(asKept, saved, nameOf);
   const unsaved = distance(kept.rows, saved);
   const landed = unsaved === 0 || unsaved < distance(kept.saved, saved);
   const before = new Map(kept.saved.map((r) => [r.key, r]));
