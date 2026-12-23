@@ -4,6 +4,10 @@ import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import { and, eq, like, sql } from "drizzle-orm";
 import { POPUPS_SHOWN_KEY } from "../../lib/announcements.ts";
+import {
+  FORGOT_EMAIL_KEY,
+  RESET_REQUIRED_EMAIL_KEY,
+} from "../../lib/sign-in.ts";
 import { sessionCookies, signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { createAccount } from "../../server/accounts.ts";
@@ -20,7 +24,7 @@ import {
 import { makeMember as makeAdder, seedFile } from "./shared-files-helpers";
 import { expectNoDialog } from "./discard-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
-import { asksBeforeLeaving } from "./sign-out-helpers";
+import { asksBeforeLeaving, signOut } from "./sign-out-helpers";
 
 // The sign-in screen at `/`, sign out, forgot and change password.
 // Home is `/` itself (no /home), the account page is Settings > Account
@@ -672,6 +676,55 @@ test("Confirm with the day's password changes used up, Change password says to t
     page.getByRole("heading", { name: "Change password" }),
   ).toBeVisible();
   await shot(page, testInfo, "change-password-too-many-today");
+});
+
+test("Confirm after signing out Forgot password opens empty, though Settings' link had filled it in before", async ({
+  context,
+  page,
+}, testInfo) => {
+  const m = await makeMember();
+  await context.addCookies(await freshSession(m.email));
+  await page.goto("/settings/account/password");
+  await click(page.getByRole("link", { name: "Forgot password?" }));
+  await expect(page.getByLabel("Email")).toHaveValue(m.email);
+
+  await page.goto("/");
+  await expectHome(page);
+  await signOut(page, "the account menu", "Pat");
+  expect(
+    await page.evaluate(
+      (keys) => keys.map((key) => sessionStorage.getItem(key)),
+      [FORGOT_EMAIL_KEY, RESET_REQUIRED_EMAIL_KEY],
+    ),
+  ).toEqual([null, null]);
+  await click(page.getByRole("link", { name: "Forgot password?" }));
+  await expect(page).toHaveURL(/\/forgot-password/);
+  await expect(page.getByLabel("Email")).toHaveValue("");
+  await shot(page, testInfo, "forgot-password-after-signing-out");
+});
+
+test("Confirm Forgot password keeps the filled-in email when sending fails", async ({
+  context,
+  page,
+}) => {
+  const m = await makeMember();
+  await context.addCookies(await freshSession(m.email));
+  await page.goto("/settings/account/password");
+  await click(page.getByRole("link", { name: "Forgot password?" }));
+  await expect(page.getByLabel("Email")).toHaveValue(m.email);
+
+  const send = "**/api/auth/request-password-reset";
+  await page.route(send, (route) => route.abort());
+  await click(page.getByRole("button", { name: "Email me a link" }));
+  await expect(page.getByText(/Couldn.t send the link/)).toBeVisible();
+  await expect(page.getByLabel("Email")).toHaveValue(m.email);
+
+  await page.unroute(send);
+  await click(page.getByRole("button", { name: "Email me a link" }));
+  await expect(
+    page.getByRole("heading", { name: "Check your email" }),
+  ).toBeVisible();
+  await resetLinkFor(m.id);
 });
 
 test("Confirm signing out ends the session and pages behind sign-in send the member to the sign-in screen at /", async ({
