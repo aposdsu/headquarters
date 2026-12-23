@@ -340,7 +340,11 @@ export const setPositionAccount = defineAction({
         .trim()
         .toLowerCase()
         // Placeholder copy, not yet worded by the designer.
-        .pipe(z.email("Enter an email address.").max(254)),
+        .pipe(
+          z
+            .email("Enter an email address.")
+            .max(254, "Enter an email address."),
+        ),
     })
     .strict(),
   permission: PERMISSION,
