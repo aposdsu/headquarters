@@ -20,7 +20,7 @@ import { fieldClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import { attendedWords } from "@/lib/attended-words";
-import { formatDuration } from "@/lib/duration";
+import { averageAttendance, totalFigure } from "@/lib/chapter-progress";
 import { money } from "@/lib/money";
 import {
   filterProgress,
@@ -59,30 +59,14 @@ const done = (m: ProgressReportRow, requirementId: string) => {
   return s.target ? s.term / s.target : s.target === 0 ? 1 : s.term;
 };
 
-/** "1,912h", "312": a column's total. */
-function totalFigure(kind: ProgressReportRequirement["kind"], n: number) {
-  return kind === "hours"
-    ? formatDuration(n).replace(/^\d+/, (hours) =>
-        Number(hours).toLocaleString("en-US"),
-      )
-    : n.toLocaleString("en-US");
-}
-
-/**
- * A percentage requirement's chapter figure: how much of the events done so
- * far the members went to, on average ("71%"); a muted "–" before any event
- * is done.
- */
-function averageAttendance(rows: ProgressReportRow[], requirementId: string) {
-  const rates = rows.flatMap((m) => {
-    const s = m.progress[requirementId];
-    return s?.attendance && s.attendance.done > 0
-      ? [s.term / s.attendance.done]
-      : [];
-  });
-  if (rates.length === 0) return <span className="text-fg-muted">–</span>;
-  const mean = rates.reduce((n, rate) => n + rate, 0) / rates.length;
-  return `${Math.round(mean * 100)}%`;
+/** The Chapter row's figure for a percentage requirement: "71%", or a muted "–". */
+function average(rows: ProgressReportRow[], requirementId: string) {
+  const percent = averageAttendance(rows, requirementId);
+  return percent === null ? (
+    <span className="text-fg-muted">–</span>
+  ) : (
+    `${percent}%`
+  );
 }
 
 const sorted = <T,>(rows: T[], by: (a: T, b: T) => number, up: boolean) =>
@@ -97,7 +81,10 @@ export function ProgressView({
   canDownload,
   tabs,
   onBehind,
+  sortBy,
 }: {
+  /** The requirement it opens sorted by, least done first. */
+  sortBy?: string;
   /** Opened from Who's behind, so Show starts on "Behind on something". */
   onBehind: boolean;
   /** Reports' tabs, under the header. */
@@ -119,13 +106,13 @@ export function ProgressView({
   const [type, setType] = useState("");
   const [filtering, setFiltering] = useState(false);
   const [sort, setSort] = useState<{ id: SortId; up: boolean }>({
-    id: "behind",
-    up: false,
+    id: sortBy ? `requirement:${sortBy}` : "behind",
+    up: Boolean(sortBy),
   });
 
   // Kept in the address, so the page doesn't start over in another term.
   const toTerm = (t: MoneyTerm) =>
-    `/reports/progress?term=${t.slug}${onBehind ? "&show=behind" : ""}`;
+    `/reports/progress?term=${t.slug}${onBehind ? "&show=behind" : ""}${sortBy ? `&sort=${sortBy}` : ""}`;
 
   const filters: ProgressFilters = {
     search,
@@ -147,7 +134,8 @@ export function ProgressView({
           return (a.accountType ?? "").localeCompare(b.accountType ?? "");
         default: {
           const id = sort.id.slice("requirement:".length);
-          return done(a, id) - done(b, id);
+          // Two members who don't owe it are level, not infinitely apart.
+          return done(a, id) - done(b, id) || 0;
         }
       }
     },
@@ -526,7 +514,7 @@ export function ProgressView({
                       className="px-3 py-2 whitespace-nowrap lg:px-4"
                     >
                       {r.kind === "percentage"
-                        ? averageAttendance(shown, r.requirementId)
+                        ? average(shown, r.requirementId)
                         : totalFigure(
                             r.kind,
                             shown.reduce(
