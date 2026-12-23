@@ -18,6 +18,7 @@ import {
   looksLikeEmail,
   maskEmail,
   postAuth,
+  tooManyResets,
 } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
 
@@ -60,7 +61,7 @@ export function ForgotForm({ app }: { app: string }) {
     }
     setFailed(
       answer.status === 429
-        ? "Too many tries. Wait 15 minutes and try again."
+        ? tooManyResets(answer.code)
         : // Placeholder copy, not yet worded by the designer.
           "Couldn't send the link. Check your connection and try again.",
     );

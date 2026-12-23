@@ -139,7 +139,7 @@ const request = defineAction({
   }),
 });
 
-/** As many as signing in allows: Better Auth's 3 in 10 seconds. */
+/** Only slows a script down: whoever this counts is signed in already. */
 const PASSWORD_TRIES = { max: 3, seconds: 10 };
 
 /** `request`, with a limit on wrong passwords. */

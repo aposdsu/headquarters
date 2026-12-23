@@ -24,6 +24,16 @@ export const RESET_REQUIRED = "PASSWORD_RESET_REQUIRED";
 /** What Better Auth answers for the right password of a member removed from the chapter. */
 export const MEMBER_REMOVED = "MEMBER_REMOVED";
 
+/** The answer once an address has been sent as many reset links as a day allows. */
+export const TOO_MANY_TODAY = "TOO_MANY_TODAY";
+
+/** What asking for a reset link too often is told, on every screen that asks. */
+export const tooManyResets = (code?: string) =>
+  code === TOO_MANY_TODAY
+    ? // Placeholder copy, not yet worded by the designer.
+      "Too many tries today. Try again tomorrow, or ask an officer to reset your password."
+    : "Too many tries. Wait 15 minutes and try again.";
+
 /**
  * The page to open after signing in: `next` when it's a page on this site,
  * otherwise home. Sign-in links can be shared, so `next` never leaves HQ.

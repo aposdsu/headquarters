@@ -56,7 +56,7 @@ erDiagram
 
 **`verification`** (code: `verifications`): Better Auth's one-time values (reset links, email change). Expires by `expires_at`.
 
-**`rate_limit`** (code: `rateLimits`): sign-in attempt counts shared by every server. Better Auth owns it.
+**`rate_limit`** (code: `rateLimits`): counts of tries for every limit on them, shared by every server (`server/rate-limit.ts`). `last_request` is when the first try counted was. The daily sweep deletes the ones whose time is over.
 
 **`terms`**: a named period with start and end dates. Owner: `server/actions/terms.ts`. Key: `name` (unique), `starts_on`, `ends_on` (inclusive), `is_current` (at most one). Terms never overlap (exclusion constraint `terms_no_overlap`, hand-written in `drizzle/0002_permissions.sql`), so at most one includes any day. Delete: hard delete, refused while anything per-term uses it (foreign keys without cascade).
 
