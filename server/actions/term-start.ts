@@ -73,6 +73,13 @@ export const reviewStart = defineAction({
       .for("update");
     if (!term) throw new NotFound("That term");
     const review = await loadTermReview(tx, term.id);
+    if (review.state === "left-alone" && review.because === "source-deleted") {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput(
+        "fromTermId",
+        `The term ${term.name} would carry over was deleted. Your choices weren't saved.`,
+      );
+    }
     if (review.state !== "carries" || review.carryOver.started) {
       throw new Closed("That term");
     }

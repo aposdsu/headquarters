@@ -29,6 +29,7 @@ import {
   inChapter,
   loadChoices,
   canCopy,
+  isReviewed,
   startsTicked,
   whyAlone,
   type Because,
@@ -479,7 +480,7 @@ async function carriedOver(
   return {
     term,
     from,
-    reviewed,
+    reviewed: isReviewed(start, start.fromTermId) ? reviewed : null,
     reviewedFrom: null,
     requirementsMoved: moved,
     started: { ...started!, because: start.carriedBecause! },
@@ -562,16 +563,18 @@ export async function loadReviewRows(
       else state = "left-alone";
     }
     const by = start?.reviewedByMemberId;
+    const counts = start && (!from || isReviewed(start, from.id));
     rows.set(term.id, {
       from: (from ?? before.term).name,
       state,
       past: term.startsOn <= today || state === "started",
-      reviewed: start?.reviewedAt
-        ? {
-            at: start.reviewedAt,
-            by: by ? (names.get(by)?.name ?? null) : null,
-          }
-        : null,
+      reviewed:
+        counts && start.reviewedAt
+          ? {
+              at: start.reviewedAt,
+              by: by ? (names.get(by)?.name ?? null) : null,
+            }
+          : null,
       startedAt: start?.carriedAt ?? null,
     });
   }
