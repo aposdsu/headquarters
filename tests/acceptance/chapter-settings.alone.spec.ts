@@ -502,3 +502,32 @@ test("Confirm saving General without touching Address for replies says only Save
     expect(await addressEntries()).toEqual(entries);
   });
 });
+
+test("Confirm saving General keeps a time zone changed since the page was opened, and stores one chosen on the page", async ({
+  context,
+  page,
+}, testInfo) => {
+  const kept = `officers-${tag()}@example.org`;
+  await withAddresses(testInfo, kept, async () => {
+    await setSetting("timeZone", "America/Chicago");
+    await signIn(context, SEEDED.admin);
+    await page.goto(GENERAL);
+    const zone = page.getByLabel("Time zone");
+    await expect(zone).toHaveValue("America/Chicago");
+
+    // Someone else changes it while this page is open.
+    await setSetting("timeZone", "America/Denver");
+    const name = `Delta ${tag()}`.slice(0, 24).trim();
+    await page.getByLabel("Name", { exact: true }).fill(name);
+    await saveGeneral(page);
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+    expect(await savedSetting("name")).toBe(name);
+    expect(await savedSetting("timeZone")).toBe("America/Denver");
+
+    await page.reload();
+    await zone.selectOption("America/New_York");
+    await saveGeneral(page);
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+    expect(await savedSetting("timeZone")).toBe("America/New_York");
+  });
+});
