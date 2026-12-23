@@ -69,6 +69,7 @@ import {
   twoStepRules,
 } from "./two-step-auth.ts";
 import { staticAppName } from "../lib/reading-page.ts";
+import { localPath } from "../lib/sign-in.ts";
 
 export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH };
 /** How long a link to set a new password works. */
@@ -273,23 +274,33 @@ export function authOptions(db: Database) {
   } satisfies BetterAuthOptions;
 }
 
+/** What HQ's own requests that start a Google sign-in or connection send. */
+const START_FIELDS = ["provider", "callbackURL", "errorCallbackURL"];
+
 /**
- * Google is asked only for what the settings above say. Better Auth would add
- * the permissions and address parameters a request names, and none of HQ's own
- * requests needs any but `allowed`.
+ * Refuses a request to start one that sends anything HQ's own don't. Better
+ * Auth reads much more from it, such as permissions to add, so what Google is
+ * asked for, and what comes of it, is only what the settings above say. It
+ * goes back only to one of HQ's own pages. `scopes` are the permissions it may
+ * add to the settings'.
  */
-function refuseExtras(body: unknown, allowed: string[] = []) {
-  const { scopes, additionalParams, loginHint } = (body ?? {}) as Record<
-    string,
-    unknown
-  >;
-  const asksMore = [scopes ?? []]
-    .flat()
-    .some((scope) => !allowed.includes(String(scope)));
-  if (asksMore || additionalParams !== undefined || loginHint !== undefined) {
-    throw new APIError("BAD_REQUEST");
+function refuseOtherFields(body: unknown, scopes: string[] = []) {
+  const sent = Object.entries((body ?? {}) as Record<string, unknown>);
+  for (const [field, value] of sent) {
+    const allowed =
+      field === "scopes"
+        ? Array.isArray(value) && value.every((s) => scopes.includes(s))
+        : START_FIELDS.includes(field) &&
+          (field === "provider" || isOwnPage(value));
+    if (!allowed) throw new APIError("BAD_REQUEST");
   }
 }
+
+/** A path to one of HQ's pages, already in the form `localPath` gives it. */
+const isOwnPage = (value: unknown) =>
+  typeof value === "string" &&
+  localPath(value) === value &&
+  !value.startsWith("/api/");
 
 /**
  * The calendar connection is only ever linked to a signed-in member, from
@@ -318,7 +329,7 @@ async function onlyLinkCalendars(
     if (access && (await isOn(db, "calendar-reading", access))) {
       // Adding events is asked for too, once HQ adds them.
       const adding = await addingSwitchedOn(db);
-      return refuseExtras(ctx.body, adding ? [ADDING_SCOPE] : []);
+      return refuseOtherFields(ctx.body, adding ? [ADDING_SCOPE] : []);
     }
   }
   throw new APIError("NOT_FOUND");
@@ -352,13 +363,13 @@ async function onlyWhileGoogleSignInIsOn(
       : [];
     const access = member ? await loadAccess(db, member.id) : null;
     if (access && (await isOn(db, "google-sign-in", access))) {
-      return refuseExtras(ctx.body);
+      return refuseOtherFields(ctx.body);
     }
   } else if (
     ctx.path === "/sign-in/social" ||
     ctx.path.startsWith("/callback/")
   ) {
-    if (await signInAvailable(db)) return refuseExtras(ctx.body);
+    if (await signInAvailable(db)) return refuseOtherFields(ctx.body);
   } else return;
   throw new APIError("NOT_FOUND");
 }
