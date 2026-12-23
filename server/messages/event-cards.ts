@@ -17,7 +17,13 @@ import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { eventCredits, members, requirements } from "../db/schema.ts";
+import {
+  eventChairs,
+  eventCredits,
+  eventSignUps,
+  members,
+  requirements,
+} from "../db/schema.ts";
 import { firstStanding, memberStanding } from "../event-standing.ts";
 import { canSeeEvent } from "../events.ts";
 import { isOn } from "../features/check.ts";
@@ -53,7 +59,10 @@ export async function sharedEvents(
   if (ids.length === 0 || !(await isOn(db, "events", access)))
     return { events: [], toCompare: [] };
   const audiences = await loadCalendarAudiences(db);
-  const rows = seenBy(access, await eventsById(db, audiences, [...ids]));
+  const rows = seenBy(
+    access,
+    await eventsById(db, access.memberId, audiences, [...ids]),
+  );
   if (rows.length === 0) return { events: [], toCompare: [] };
   const { timeZone } = await getChapterSettings(db);
   const waitlists = await isOn(db, "waiting-list", access);
@@ -152,7 +161,10 @@ export async function eventsToShare(
   const at = now();
   const audiences = await loadCalendarAudiences(db);
   const { timeZone } = await getChapterSettings(db);
-  return seenBy(access, await eventsBetween(db, audiences, at, null))
+  return seenBy(
+    access,
+    await eventsBetween(db, access.memberId, audiences, { from: at, to: null }),
+  )
     .filter((e) => e.startsAt > at && !e.cancelledAt)
     .sort(
       (a, b) =>
@@ -176,9 +188,12 @@ export async function everyoneSees(
   if (memberIds.length === 0 || !(await isOn(db, "events", access)))
     return true;
   const audiences = await loadCalendarAudiences(db);
-  const [event] = seenBy(access, await eventsById(db, audiences, [eventId]));
+  const [event] = seenBy(
+    access,
+    await eventsById(db, access.memberId, audiences, [eventId]),
+  );
   if (!event) return true;
-  const audience = audienceOf(event);
+  const audience = { ...audienceOf(event), ...(await whoIsIn(db, eventId)) };
   if (
     audience.whoCanSee === "everyone" &&
     audience.calendarWhoCanSee === "everyone"
@@ -203,7 +218,7 @@ const listed = (e: EventRow, timeZone: string): UpcomingEvent => ({
   id: e.id,
   title: e.title,
   when: whenWords(e, timeZone),
-  place: placeWords(e.locations),
+  place: placeWords(e),
 });
 
 /** "Thu, Mar 18 · 2:00–5:00 PM", or "Sat, Mar 27, 9:00 AM to Sun, Mar 28, 5:00 PM". */
@@ -222,12 +237,32 @@ function whenWords(e: EventRow, timeZone: string): string {
   return `${from} · ${time(e.startsAt, shared ? "h:mm" : "h:mm a")}–${time(e.endsAt, "h:mm a")}`;
 }
 
-function placeWords(locations: EventRow["locations"]): string | null {
-  const [first] = locations;
-  if (!first) return null;
+function placeWords({
+  place,
+  places,
+}: Pick<EventRow, "place" | "places">): string | null {
+  if (place === null) return null;
   // A call's address is long and says little, so its kind stands for it.
-  const name = linkKind(first.text) ?? first.text;
-  return locations.length > 1 ? `${name} +${locations.length - 1} more` : name;
+  const name = linkKind(place) ?? place;
+  return places > 1 ? `${name} +${places - 1} more` : name;
+}
+
+/** Everyone who chairs or signed up for an event: they see it whatever its calendar. */
+async function whoIsIn(db: Database, eventId: string) {
+  const chairs = await db
+    .select({ id: eventChairs.memberId })
+    .from(eventChairs)
+    .where(eq(eventChairs.eventId, eventId));
+  const signedUp = await db
+    .select({ id: eventSignUps.memberId })
+    .from(eventSignUps)
+    .where(
+      and(eq(eventSignUps.eventId, eventId), isNull(eventSignUps.cancelledAt)),
+    );
+  return {
+    chairIds: chairs.map((c) => c.id),
+    signedUpIds: signedUp.map((s) => s.id),
+  };
 }
 
 /** What coming to each event counts for: "Service · 3 hours". */

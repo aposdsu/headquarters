@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Field, fieldClass } from "@/components/ui/field";
 import { useRefusedField } from "@/components/use-refused-field";
@@ -50,6 +51,10 @@ export function AddMemberForm({
   const focusRefused = useRefusedField();
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: fields,
+    saving,
+  });
   // One id for this form, so a double submit or a retry adds one member.
   const [id] = useState(() => crypto.randomUUID());
   const set = (key: keyof Fields) => (value: string) => {
@@ -78,6 +83,7 @@ export function AddMemberForm({
       const result = await within15s(add({ id, ...fields }));
       if (result.ok) {
         toast.success("Member added.");
+        leaving.saved();
         router.push(`/members/${result.data.id}`);
         return;
       }
@@ -107,6 +113,7 @@ export function AddMemberForm({
 
   return (
     <form onSubmit={save} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       {/* Placeholder copy. Saving needs JavaScript, so say so instead of
           letting the button do nothing. */}
       <noscript>
@@ -186,7 +193,7 @@ export function AddMemberForm({
         submit="Add member"
         busy={saving}
         busyLabel="Adding…"
-        onCancel={() => router.push("/members")}
+        onCancel={() => leaving.go("/members")}
       />
     </form>
   );

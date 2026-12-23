@@ -1,0 +1,8 @@
+{
+  "project": {
+    "compute_time_seconds": 90000,
+    "data_transfer_bytes": 4900000000,
+    "consumption_period_start": "2027-01-01T00:00:00Z",
+    "consumption_period_end": "2027-02-01T00:00:00Z"
+  }
+}

@@ -891,15 +891,34 @@ test("Confirm who sees the middle name is always said under it, and under First 
   const underFirst = () => linesBetween(page, words, boxes.first, boxes.middle);
   const underMiddle = () => linesBetween(page, words, boxes.middle, boxes.last);
 
+  // The line is also read out with its box, as the box's description.
+  const line = /Only you and officers who manage members see this\./;
+
   await expect.poll(underMiddle).toBe(1);
   expect(await underFirst()).toBe(0);
+  await expect(boxes.middle).toHaveAccessibleDescription(line);
+  await expect(boxes.first).not.toHaveAccessibleDescription(line);
   await boxes.preferred.fill("Jo");
   await expect.poll(underFirst).toBe(1);
   expect(await underMiddle()).toBe(1);
+  await expect(boxes.first).toHaveAccessibleDescription(line);
+  await expect(boxes.middle).toHaveAccessibleDescription(line);
   await shot(page, testInfo, "who sees the first name");
   await boxes.preferred.fill("");
   await expect.poll(underFirst).toBe(0);
   expect(await underMiddle()).toBe(1);
+  await expect(boxes.first).not.toHaveAccessibleDescription(line);
+  await expect(boxes.middle).toHaveAccessibleDescription(line);
+
+  // A refused box is described by its error as well as the line.
+  await boxes.middle.fill("a".repeat(51));
+  await saveProfile(page);
+  const error = "Keep the middle name to 50 characters or fewer.";
+  await expect(page.getByText(error, { exact: true })).toBeVisible();
+  await expect(boxes.middle).toHaveAccessibleDescription(line);
+  await expect(boxes.middle).toHaveAccessibleDescription(
+    /Keep the middle name to 50 characters or fewer\./,
+  );
 });
 
 test("Confirm an officer is told who sees someone's middle name, and their first name once a preferred one is typed, by the member's first name", async ({

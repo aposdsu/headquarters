@@ -27,7 +27,7 @@ export const MEMBER_REMOVED = "MEMBER_REMOVED";
 /** The answer once an address has been sent as many reset links as a day allows. */
 export const TOO_MANY_TODAY = "TOO_MANY_TODAY";
 
-/** What asking for a reset link too often is told, on every screen that asks. */
+/** What asking for a reset link, or a link to a new email, too often is told, on every screen that asks. */
 export const tooManyResets = (code?: string) =>
   code === TOO_MANY_TODAY
     ? "Too many tries today. Try again tomorrow, or ask an officer for help."

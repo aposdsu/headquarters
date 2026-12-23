@@ -885,7 +885,9 @@
       var tot = '<tr class="tot"><td class="sticky-col strong">Total</td><td class="r tnum strong nw">' + all[0] + ' of ' + all[1] + '</td>' + evs.map(function (e, j) { var k = cnt(rows.map(function (r) { return r.c[j]; })); return '<td class="tnum strong nw">' + k[0] + ' of ' + k[1] + '</td>'; }).join('') + '</tr>';
       var cap = '<caption class="sr-only">Attendance across events, ' + (dates ? 'Feb 1 to Feb 28, 2027' : 'Jan 26 to May 14, 2027') + ', ' + (req ? esc(req) : 'all requirements') + '</caption>';
       box = U.box({ head: '<h2 class="t-section">' + rows.length + ' members</h2>', aside: '<span class="t-small muted">' + evs.length + (evs.length === 1 ? ' event' : ' events') + '</span>',
-        body: '<div style="position:relative"><div class="tbl-wrap"><table class="tbl at-tbl">' + cap + '<thead><tr>' + th + '</tr></thead><tbody>' + tr + tot + '</tbody></table></div>' + (evs.length > 4 || p ? '<span class="fade-edge"></span>' : '') + '</div>' });
+        body: '<div style="position:relative"><div class="tbl-wrap"><table class="tbl at-tbl" style="table-layout:fixed;min-width:0;width:' + ((p ? 8 : 11) + 7 + 8 * evs.length) + 'rem">' + cap +
+        // One width for every event column, so a full term draws quickly (DESIGN.md › Attendance across events)
+        '<colgroup><col style="width:' + (p ? 8 : 11) + 'rem"><col style="width:7rem">' + evs.map(function () { return '<col style="width:8rem">'; }).join('') + '</colgroup>' + '<thead><tr>' + th + '</tr></thead><tbody>' + tr + tot + '</tbody></table></div>' + (evs.length > 4 || p ? '<span class="fade-edge"></span>' : '') + '</div>' });
     }
     var ov = '';
     if (p && st.overlay === 'filter') ov = SCR.sheet(ctx, { title: 'Filter attendance', body: '<div class="form">' + U.field({ label: 'From', inp: { value: 'Mon, Feb 1' } }) + U.field({ label: 'To', inp: { value: 'Sun, Feb 28' } }) + U.field({ label: 'Requirement', inp: { value: 'Service', select: true } }) + '</div>',

@@ -17,7 +17,8 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { plural } from "@/lib/family-tree";
-import { saved } from "@/lib/utils";
+import { saved, within15s } from "@/lib/utils";
+import type { NotTickable } from "@/server/actions/tasks";
 import {
   filterCount,
   NO_FILTERS,
@@ -86,6 +87,14 @@ function lookingAtPage(): boolean {
 const PRESSED: Partial<Record<NotificationAction, string>> = {
   "accept-spot": "You're signed up.",
   "decline-spot": "Declined. The spot went to the next person.",
+};
+
+/** Why "Mark as done" can't work for them anymore. */
+const GONE: Record<NotTickable, string> = {
+  deleted: "This task isn't in HQ anymore.",
+  "not-for-you": "This task isn't for you anymore.",
+  closed: "This task has closed, so it can't be changed.",
+  changed: "This task changed. Open it to see what's left to do.",
 };
 
 export function NotificationsView({
@@ -321,10 +330,24 @@ export function NotificationsView({
   const press = (item: NotificationItem, action: NotificationAction) => {
     setBusyId(item.id);
     startTransition(async () => {
-      const ok = await saved(pressRowButton({ id: item.id, action }));
+      const result = await within15s(
+        pressRowButton({ id: item.id, action }),
+      ).catch(() => null);
       setBusyId(null);
-      if (!ok) {
+      if (!result?.ok) {
         toast.error("Couldn't do that. Try again.");
+        return;
+      }
+      if (result.data.gone) {
+        // The button could never work, so it goes from every notice about it.
+        toast.error(GONE[result.data.gone]);
+        setItems((list) =>
+          list.map((i) =>
+            i.id === item.id || (i.href === item.href && !i.actionDone)
+              ? { ...i, actions: [] }
+              : i,
+          ),
+        );
         return;
       }
       const said = PRESSED[action];
@@ -422,7 +445,7 @@ export function NotificationsView({
             window.scrollTo({ top: 0 });
             showHeld();
           }}
-          className="fixed top-[72px] left-1/2 z-20 flex h-8 -translate-x-1/2 items-center gap-1 rounded-full bg-accent-emphasis px-3 text-xs font-semibold text-white shadow-overlay lg:top-4 lg:left-[calc(50%+148px)]"
+          className="fixed top-[calc(var(--app-bar)+1rem)] left-1/2 z-20 flex h-8 -translate-x-1/2 items-center gap-1 rounded-full bg-accent-emphasis px-3 text-xs font-semibold text-white shadow-overlay lg:left-[calc(50%+148px)]"
         >
           <ArrowUp aria-hidden className="size-4" />
           {held.length === 1

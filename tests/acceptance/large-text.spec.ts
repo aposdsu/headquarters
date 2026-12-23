@@ -14,12 +14,20 @@ import {
   accountTypes,
   blogPosts,
   calendars,
+  events,
+  eventSignUps,
   storedFiles,
 } from "../../server/db/schema.ts";
 import { seedGroups } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
+import {
+  makeAudience,
+  makePoster,
+  seedAnnouncement,
+  toAccountTypes,
+} from "./announcements-helpers";
 import {
   makePublisher,
   makeWriter,
@@ -38,6 +46,7 @@ import {
 } from "./free-time-helpers";
 import { grantOnly, makeInviter } from "./invitations-helpers";
 import {
+  barTop,
   expectRefusedKindClear,
   expectWrongAmountClear,
   expectWrongPriceClear,
@@ -53,8 +62,15 @@ import {
   seen as seenNow,
 } from "./large-text-helpers";
 import { lineCount, sidewaysScroll } from "./layout-helpers";
-import { makeMember as makeNotified } from "./notifications-helpers";
-import { makeAccountType, makeMember, tag } from "./roster-helpers";
+import {
+  comeBack,
+  makeMember as makeNotified,
+  note,
+  noteMany,
+  openNotifications,
+  row as notificationRow,
+} from "./notifications-helpers";
+import { makeAccountType, makeMany, makeMember, tag } from "./roster-helpers";
 import {
   chooseFile,
   columnSelect,
@@ -65,8 +81,9 @@ import {
   openImport,
 } from "./people-import-helpers";
 import { addFilter, pickSetting, showColumns } from "./report-builder-helpers";
+import { membersReport } from "./reports-helpers";
 import { openSearch, result } from "./search-helpers";
-import { seedFile } from "./shared-files-helpers";
+import { seedFile, seedFolder } from "./shared-files-helpers";
 import { memberIdOf, seedSubscribed } from "./subscribed-calendar-helpers";
 import {
   SEEDED,
@@ -3260,4 +3277,453 @@ test("Confirm on a tablet at 200% the sign-up list's header buttons, New account
     await expectAtLeast(value, 200, (await value.textContent())!);
   }
   await expectOnPage(page, "chapter calendar");
+});
+
+// ---- what's scrolled to stops below the app bar -----------------------------------
+
+const appBarBottom = (page: Page) =>
+  page
+    .locator("[data-app-bar]")
+    .evaluate((el) => el.getBoundingClientRect().bottom);
+
+/**
+ * Tabs on from a control, scrolls until the control is 30px under the app bar
+ * and Tabs back to it, which has to bring all of it out from under the bar.
+ * With rows stuck under the app bar, `rows` says where the lowest one ends, and
+ * the same goes for that edge.
+ */
+async function expectShiftTabStopsBelowAppBar(
+  control: Locator,
+  what: string,
+  rows?: () => Promise<number>,
+) {
+  const page = control.page();
+  const top = () => control.evaluate((el) => el.getBoundingClientRect().top);
+  await control.focus();
+  await page.keyboard.press("Tab");
+  await expect(control).not.toBeFocused();
+  const bar = await (rows ? rows() : appBarBottom(page));
+  // One taller than the room between the bars fills it, and the browser
+  // rightly leaves it where it is.
+  expect(
+    await control.evaluate((el) => el.getBoundingClientRect().height),
+    `set-up: ${what} fits between the bars and rows`,
+  ).toBeLessThan((await barTop(page)) - bar - 4);
+  await control.evaluate(
+    (el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y),
+    bar - 30,
+  );
+  expect(await top(), `set-up: ${what} starts covered`).toBeLessThan(bar - 20);
+  await page.keyboard.press("Shift+Tab");
+
+  await expect(control).toBeFocused();
+  await expect
+    .poll(top, { message: `${what} is wholly below what covers the top` })
+    .toBeGreaterThanOrEqual(bar - 1);
+}
+
+/** Following a link to part of a page scrolls it up to just under the app bar. */
+async function expectScrolledBelowAppBar(target: Locator, what: string) {
+  const page = target.page();
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
+  await expect(async () => {
+    const { top } = await boxOf(target);
+    expect(top, `${what} starts below the app bar`).toBeGreaterThanOrEqual(
+      (await appBarBottom(page)) - 1,
+    );
+    expect(top, `${what} was scrolled to`).toBeLessThan(
+      PHONE.viewport.height / 2,
+    );
+  }).toPass({ timeout: 10_000 });
+}
+
+test("Confirm on a phone at 200%, Shift+Tab back to a file's button stops it wholly under the app bar with a folder's long name in its back link", async ({
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const t = tag();
+  const member = await makeMember({ lastName: `Reads${t}`, signIn: true });
+  // The back link names the folder above, which the page only knows once loaded.
+  const above = await seedFolder({
+    name: `Chapter records every officer keeps ${t}`,
+    createdBy: member.id,
+  });
+  const folder = await seedFolder({
+    name: `Minutes ${t}`,
+    createdBy: member.id,
+    parentId: above.id,
+  });
+  for (let i = 0; i < 8; i++) {
+    await seedFile({
+      name: `Paper ${i} ${t}`,
+      kind: "file",
+      addedBy: member.id,
+      folderId: folder.id,
+    });
+  }
+  const large = await largePhone(member.email);
+  try {
+    const on = large.page;
+    await on.goto(`/files/${folder.slug}`);
+    await enlarge(on, "browser");
+    await expect(
+      on.locator("[data-app-bar]").getByRole("link", { name: above.name }),
+    ).toBeVisible();
+    // A file's whole tile is taller than the room between the bars, so this is
+    // the button that comes right after its link.
+    const button = main(on)
+      .getByRole("link", { name: new RegExp(`Paper \\d ${t}`) })
+      .filter({ visible: true })
+      .nth(2)
+      .locator("xpath=following::button[1]");
+    await expectShiftTabStopsBelowAppBar(button, "the file's button");
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm on a phone at 200%, a long name in the back link takes two lines and no more, and the link is still called by the whole name", async ({
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const t = tag();
+  const member = await makeMember({ lastName: `Back${t}`, signIn: true });
+  const above = await seedFolder({
+    name: `Chapter records every officer keeps ${t}`,
+    createdBy: member.id,
+  });
+  const folder = await seedFolder({
+    name: `Minutes ${t}`,
+    createdBy: member.id,
+    parentId: above.id,
+  });
+  const large = await largePhone(member.email);
+  try {
+    const on = large.page;
+    await on.goto(`/files/${folder.slug}`);
+    await enlarge(on, "browser");
+    const bar = on.locator("[data-app-bar]");
+    const back = bar.locator(`a[href="/files/${above.slug}"]`);
+    await expect(back).toHaveAccessibleName(above.name);
+    const words = back.getByText(above.name, { exact: true });
+    await expect(async () => {
+      const name = await words.evaluate((el) => ({
+        line: parseFloat(getComputedStyle(el).lineHeight),
+        shown: el.getBoundingClientRect().height,
+        whole: el.scrollHeight,
+      }));
+      expect(
+        name.whole / name.line,
+        "set-up: the whole name takes four lines or more",
+      ).toBeGreaterThan(3.5);
+      expect(Math.round(name.shown / name.line), "lines shown").toBe(2);
+      // No taller than two lines need, or than the bar is with one.
+      const { height, needs } = await bar.evaluate((el, line) => {
+        const style = getComputedStyle(el);
+        return {
+          height: el.getBoundingClientRect().height,
+          needs:
+            Math.max(parseFloat(style.minHeight), 2 * line) +
+            parseFloat(style.borderBottomWidth),
+        };
+      }, name.line);
+      expect(height, "the app bar's height").toBeLessThanOrEqual(needs + 1);
+    }).toPass({ timeout: 5000 });
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm on a phone at 200%, a link to an announcement shows its row below the app bar", async ({
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const t = tag();
+  const poster = await makePoster("Linked");
+  // Only this reader's type sees them, so no other test's pages change.
+  const { type, readers } = await makeAudience("Linked");
+  const ids: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    ids.push(
+      await seedAnnouncement(poster, {
+        text: `Notice ${i} ${t}: bring your pin and your card to the meeting.`,
+        audience: toAccountTypes(type),
+      }),
+    );
+  }
+  const large = await largePhone(readers[0]!.email);
+  try {
+    // Newest first, so there are rows enough under this one to scroll it up.
+    await large.page.goto(`/announcements#announcement-${ids[5]}`);
+    await enlarge(large.page, "browser");
+    await expectScrolledBelowAppBar(
+      large.page.locator(`#announcement-${ids[5]}`),
+      "the announcement",
+    );
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm on a phone at 200%, a link to a section of the help page shows its heading below the app bar", async ({
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const large = await largePhone(SEEDED.exec);
+  try {
+    await large.page.goto("/help#signing-up");
+    await enlarge(large.page, "browser");
+    await expectScrolledBelowAppBar(
+      large.page.locator("#signing-up"),
+      "the section's heading",
+    );
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm on a phone at 200%, Shift+Tab back to a decision stops it wholly under the app bar with an event's long name in its back link", async ({
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const t = tag();
+  const event = await endedEvent(await execMemberId());
+  // Enough people that the page scrolls a decision under the bar.
+  for (let i = 0; i < 8; i++) {
+    const member = await makeMember({ lastName: `Turnout${i}${t}` });
+    await getDb()
+      .insert(eventSignUps)
+      .values({ eventId: event.id, memberId: member.id });
+  }
+  // The back link names the event.
+  const name = `Spring service day at the food bank ${t}`;
+  await getDb()
+    .update(events)
+    .set({ title: name })
+    .where(eq(events.id, event.id));
+  const large = await largePhone(SEEDED.exec);
+  try {
+    const on = large.page;
+    await on.goto(`/events/${event.id}/close`);
+    await enlarge(on, "browser");
+    await expect(
+      on.locator("[data-app-bar]").getByRole("link", { name }),
+    ).toBeVisible();
+    // The second person's, so there's someone above and below.
+    const decision = main(on)
+      .getByLabel(/^Decision for /)
+      .filter({ visible: true })
+      .nth(1)
+      .getByRole("radio")
+      .first();
+    await expectShiftTabStopsBelowAppBar(decision, "the decision");
+  } finally {
+    await large.close();
+  }
+});
+
+/** The box of the row that sticks on a phone and holds this. */
+const stuckRow = (part: Locator) =>
+  part.evaluate((el) => {
+    let at: Element = el;
+    while (getComputedStyle(at).position !== "sticky") {
+      if (!at.parentElement) throw new Error("it is in no sticky row");
+      at = at.parentElement;
+    }
+    const { top, bottom } = at.getBoundingClientRect();
+    return { top, bottom };
+  });
+
+test("Confirm on a phone at normal size and 200%, a long report's view switch and count stick one under the other below the app bar, and at 200% Shift+Tab back to a member stops below both", async ({
+  context,
+  page,
+}) => {
+  skipUnlessPhone(page);
+  test.slow();
+  const mark = tag();
+  const viewer = await officer(`Stuck${mark}`, "view-reports");
+  const type = await makeAccountType(`Stuck type ${mark}`);
+  const listed = `Held${mark}`;
+  await makeMany(listed, 30, type.id);
+  const report = await membersReport(viewer, listed);
+
+  const check = async (on: Page, size: string) => {
+    await expect(
+      main(on).getByRole("link", { name: new RegExp(listed) }),
+    ).toHaveCount(30);
+    // Half way down, well past where both rows start to stick.
+    await on.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight / 2),
+    );
+    expect(await on.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+    await expect(async () => {
+      const bar = await appBarBottom(on);
+      const views = await stuckRow(
+        main(on).getByRole("radiogroup", { name: "View" }),
+      );
+      const count = await stuckRow(
+        main(on).getByRole("heading", { name: "30 members" }),
+      );
+      expect(views.top, `${size}: the switch`).toBeGreaterThanOrEqual(bar - 1);
+      expect(count.top, `${size}: the count`).toBeGreaterThanOrEqual(
+        views.bottom - 1,
+      );
+      expect(
+        count.top - views.bottom,
+        `${size}: the gap between the two`,
+      ).toBeLessThanOrEqual(2);
+    }).toPass({ timeout: 5000 });
+  };
+
+  await signIn(context, viewer.email);
+  await page.goto(`/reports/${report}`);
+  await check(page, "normal size");
+
+  const large = await largePhone(viewer.email);
+  try {
+    await large.page.goto(`/reports/${report}`);
+    await enlarge(large.page, "browser");
+    await check(large.page, "200%");
+
+    // A member half way down, so both rows are stuck over where it was.
+    const member = main(large.page)
+      .getByRole("link", { name: new RegExp(listed) })
+      .nth(15);
+    const count = main(large.page).getByRole("heading", { name: "30 members" });
+    await expectShiftTabStopsBelowAppBar(
+      member,
+      "the member's link",
+      async () => (await stuckRow(count)).bottom,
+    );
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm text enlarged on a page that's already open leaves the column headers stuck below the taller app bar", async ({
+  context,
+  page,
+}) => {
+  skipOnPhone(page);
+  // Narrow enough for the app bar, and wide enough that the notification
+  // settings keep their column headers with text at 200%.
+  await page.setViewportSize({ width: 760, height: 844 });
+  const member = await makeNotified();
+  await signIn(context, member.email);
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", {
+      configurable: true,
+      get: () => "denied",
+    });
+  });
+  await page.goto("/settings/notifications");
+  // The last part of the page to arrive, so nothing changes after this.
+  await expect(
+    page.getByText("This browser blocks notifications from HQ."),
+  ).toBeVisible();
+  const header = main(page).getByRole("columnheader", {
+    name: "Push",
+    exact: true,
+  });
+  await expect(header).toBeVisible();
+
+  await enlarge(page, "page");
+  await expect(header).toBeVisible();
+  await main(page)
+    .getByRole("table")
+    .evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top + 300));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+  await expect(async () => {
+    const bar = await appBarBottom(page);
+    expect(bar, "set-up: the app bar grew with the text").toBeGreaterThan(100);
+    const top = await header.evaluate((el) => el.getBoundingClientRect().top);
+    expect(top, "the header is below the app bar").toBeGreaterThanOrEqual(
+      bar - 1,
+    );
+  }).toPass({ timeout: 5000 });
+});
+
+test("Confirm on a phone, an app bar that changes height on an open page takes the column headers with it, and Shift+Tab back to a checkbox stops below both", async ({
+  context,
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const member = await makeNotified();
+  await signIn(context, member.email);
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", {
+      configurable: true,
+      get: () => "denied",
+    });
+  });
+  await page.goto("/settings/notifications");
+  // The last part of the page to arrive, so nothing changes after this.
+  await expect(
+    page.getByText("This browser blocks notifications from HQ."),
+  ).toBeVisible();
+  const header = main(page).getByRole("columnheader", {
+    name: "Push",
+    exact: true,
+  });
+  await expect(header).toBeVisible();
+
+  // The bar alone, with the text as it was and nothing else on the page new.
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>("[data-app-bar]")!.style.minHeight =
+      "150px";
+  });
+  const table = main(page).getByRole("table");
+  await table.evaluate((el) =>
+    window.scrollBy(0, el.getBoundingClientRect().top + 100),
+  );
+  expect(
+    await table.evaluate((el) => el.getBoundingClientRect().top),
+    "set-up: the table's top has scrolled under the app bar",
+  ).toBeLessThan(100);
+  await expect(async () => {
+    const bar = await appBarBottom(page);
+    expect(bar, "set-up: the app bar is the taller one").toBeGreaterThan(140);
+    const top = await header.evaluate((el) => el.getBoundingClientRect().top);
+    expect(
+      Math.abs(top - bar),
+      "the header sits at the app bar's bottom edge",
+    ).toBeLessThanOrEqual(1);
+  }).toPass({ timeout: 5000 });
+
+  await expectShiftTabStopsBelowAppBar(
+    main(page)
+      .getByRole("checkbox", { name: /, Email$/ })
+      .nth(3),
+    "the checkbox",
+    () => header.evaluate((el) => el.getBoundingClientRect().bottom),
+  );
+});
+
+test("Confirm on a phone at 200%, the button for a notification that has just arrived is wholly below the app bar", async ({
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const member = await makeNotified();
+  await noteMany(member, 60);
+  const large = await largePhone(member.email);
+  try {
+    const on = large.page;
+    await openNotifications(on);
+    await enlarge(on, "browser");
+    // Down the list, where a new one waits behind a button.
+    await notificationRow(on, "Item 045.").scrollIntoViewIfNeeded();
+    await note(member, { text: "Brand new one." });
+    await comeBack(on);
+    const button = control(on, "1 new notification");
+    await expect(button).toBeVisible();
+    await expect
+      .poll(() => button.evaluate((el) => el.getBoundingClientRect().top), {
+        message: "the button is below the app bar",
+      })
+      .toBeGreaterThanOrEqual((await appBarBottom(on)) - 1);
+  } finally {
+    await large.close();
+  }
 });

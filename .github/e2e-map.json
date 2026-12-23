@@ -4,16 +4,20 @@
     "announcements-banners",
     "announcements-popups",
     "bug-reports",
+    "dues",
     "failed-pages",
     "home-blocks",
     "home-term-ready",
+    "loading-screens",
+    "member-progress",
     "notifications-bell-and-opening",
     "search",
     "setup-checklist",
     "shell-appearance",
     "shell-navigation",
     "toast-errors",
-    "toast-position"
+    "toast-position",
+    "waiting-list"
   ],
   "app/(app)/(shell)/admin": [
     "audit-log",
@@ -26,6 +30,7 @@
     "announcements-popups",
     "announcements-popups-onboarding",
     "file-picker-focus",
+    "leaving-forms",
     "shell-keyboard-focus"
   ],
   "app/(app)/(shell)/blog": ["blog", "file-picker-focus", "focus-rings"],
@@ -199,6 +204,7 @@
     "requirement-targets",
     "requirements",
     "requirements-behind-count",
+    "save-again",
     "tasks"
   ],
   "app/(app)/(shell)/search": [
@@ -405,6 +411,7 @@
     "feature-switches",
     "file-picker-focus",
     "focus-rings",
+    "posthog",
     "system-settings",
     "testing-label",
     "tooltips",
@@ -418,6 +425,14 @@
   ],
   "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],
   "app/unsubscribe": ["notifications", "notifications-unsubscribe"],
+  "content/about-page.md": [
+    "about-privacy",
+    "help-page",
+    "installable-app",
+    "shell-keyboard-focus"
+  ],
+  "content/help-page.md": ["help-page", "shell-keyboard-focus"],
+  "content/privacy-notice.md": ["about-privacy"],
   "components/kept-page.tsx": ["keep-unsaved-work", "start-a-term"],
   "components/ui/button.tsx": [
     "bug-reports",
@@ -431,6 +446,50 @@
     "sign-in-email-change",
     "stored-files"
   ],
+  "proxy.ts": [
+    "ended-session-links",
+    "failed-pages",
+    "installable-app",
+    "shell-navigation",
+    "sign-in",
+    "system-admin-login",
+    "system-page-access"
+  ],
+  "server/actions/define.ts": [
+    "audit-log",
+    "ended-session-links",
+    "error-check",
+    "save-again",
+    "signed-out-forms"
+  ],
+  "server/auth.ts": [
+    "accounts-and-sessions",
+    "delete-account",
+    "force-password-reset",
+    "google-sign-in",
+    "onboarding",
+    "sign-in",
+    "sign-in-email-change",
+    "system-admin-login",
+    "two-step-sign-in"
+  ],
+  "server/features/check.ts": ["feature-switches", "feature-switches-page"],
+  "server/features/page.ts": ["feature-switches", "feature-switches-page"],
+  "server/permissions/check.ts": [
+    "admin-role",
+    "permission-sources",
+    "position-overrides",
+    "roles-and-grants",
+    "who-gives-permissions"
+  ],
+  "server/recording.ts": ["error-check", "posthog"],
+  "server/request.ts": [
+    "ended-session-links",
+    "permission-sources",
+    "shell-navigation",
+    "sign-in"
+  ],
+  "server/system-gate.ts": ["system-admin-login", "system-page-access"],
   "server/sessions.ts": [
     "accounts-and-sessions",
     "force-password-reset",

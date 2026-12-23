@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { members, sharedFiles } from "../db/schema.ts";
@@ -15,7 +15,9 @@ import { holdersOf } from "../permissions/last-admin.ts";
 // Every morning HQ opens each shared file, and each event's minutes, the way a
 // member's browser would, without anyone's account. One that no longer opens
 // is marked and whoever added it is told once; one that opens again loses its
-// mark.
+// mark. A file uploaded from HQ also gets the date it last changed in Drive: a
+// new version can reach Drive with HQ never hearing of it, when Google didn't
+// answer or the page was closed.
 
 const FEATURE = "shared-files";
 // Asked at once, so a few hundred files take seconds.
@@ -35,7 +37,7 @@ export type LinkToCheck = {
 
 type Checked = Pick<
   typeof sharedFiles.$inferSelect,
-  "id" | "driveFileId" | "addedByMemberId" | "unavailableAt"
+  "id" | "driveFileId" | "addedByMemberId" | "unavailableAt" | "uploaded"
 >;
 
 /** Every shared file; none while the feature is off. On for some people only still counts. */
@@ -49,12 +51,13 @@ async function sharedFilesToCheck(db: Database): Promise<LinkToCheck[]> {
       resourceKey: sharedFiles.resourceKey,
       addedByMemberId: sharedFiles.addedByMemberId,
       unavailableAt: sharedFiles.unavailableAt,
+      uploaded: sharedFiles.uploaded,
     })
     .from(sharedFiles)
     .orderBy(sharedFiles.addedAt);
   return files.map((file) => ({
     ...file,
-    save: (found) => save(db, file, found.opens === "yes"),
+    save: (found) => save(db, file, found),
   }));
 }
 
@@ -131,13 +134,22 @@ function whatWentWrong(unknown: Unknown[], of: number): string {
 async function save(
   db: Database,
   file: Checked,
-  opens: boolean,
+  found: Known,
 ): Promise<boolean> {
   const at = now();
+  const opens = found.opens === "yes";
+  const changedAt = opens && file.uploaded ? found.modifiedAt : null;
   if (opens || file.unavailableAt) {
     await db
       .update(sharedFiles)
-      .set({ checkedAt: at, ...(opens ? { unavailableAt: null } : {}) })
+      .set({
+        checkedAt: at,
+        ...(opens ? { unavailableAt: null } : {}),
+        // Never back: it can be recorded while this runs.
+        ...(changedAt && {
+          fileModifiedAt: sql`greatest(${sharedFiles.fileModifiedAt}, ${changedAt.toISOString()}::timestamptz)`,
+        }),
+      })
       .where(eq(sharedFiles.id, file.id));
     return false;
   }

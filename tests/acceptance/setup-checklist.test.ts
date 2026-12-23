@@ -1057,6 +1057,29 @@ describe("naming the executive board and the Treasurer", () => {
     expect(await chosen()).toEqual([first.id]);
   });
 
+  it("Confirm asking what new leaders would change refuses a deleted Treasurer or President position as not found", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    const { president, money } = await w.ready();
+    const preview = () =>
+      w.actions.previewPositions(w.db, w.actor, {
+        positionId: money.id,
+        presidentPositionId: president.id,
+      });
+    const remove = (id: string, deletedAt: Date | null) =>
+      w.db
+        .update(w.s.positions)
+        .set({ deletedAt })
+        .where(eq(w.s.positions.id, id));
+    await w.ok(preview());
+
+    for (const gone of [money, president]) {
+      await remove(gone.id, NOW);
+      expect(await preview()).toMatchObject({ ok: false, error: "not-found" });
+      await remove(gone.id, null);
+    }
+  });
+
   it("Confirm only someone who can change permissions can choose the leaders or finish setup, and neither works while chapter setup is switched off", async () => {
     const w = await world();
     const { eq } = await load("drizzle-orm");

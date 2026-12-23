@@ -5,14 +5,15 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { buttonClass } from "@/components/ui/button";
-import { Flash } from "@/components/ui/flash";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { DESKTOP, TABLET_UP, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
+import { FailedFlash, type Failure } from "../../_shell/failed";
 import { Page } from "../../_shell/page-frame";
 import { actionBar, actionBarButton, Box } from "../groups/parts";
+import { ShowMore, TablePages } from "../list-paging";
 
 export type SentRow = {
   id: string;
@@ -65,11 +66,23 @@ function ListFrame({ children }: { children: ReactNode }) {
  * The emails sent, as rows on phones and tablets and a table on desktop.
  * One layout at a time, so each subject is on the page once.
  */
-export function SentList({ emails }: { emails: SentRow[] }) {
+export function SentList({
+  emails,
+  total,
+  offset,
+  size,
+}: {
+  emails: SentRow[];
+  /** Every email sent, not only the ones here. */
+  total: number;
+  /** The first one's place among them, and the table's rows per page. */
+  offset: number;
+  size: number;
+}) {
   const desktop = useMedia(DESKTOP);
   return (
     <ListFrame>
-      {emails.length === 0 ? (
+      {total === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
           <Mail aria-hidden className="size-6 text-fg-muted" />
           <h2 className="text-base leading-6 font-semibold">
@@ -80,15 +93,32 @@ export function SentList({ emails }: { emails: SentRow[] }) {
           </p>
         </div>
       ) : (
-        <Box title="Sent" count={emails.length}>
+        <>
+          <Box title="Sent" count={total}>
+            {desktop ? (
+              <li>
+                <SentTable emails={emails} />
+              </li>
+            ) : (
+              emails.map((e) => <SentItem key={e.id} e={e} />)
+            )}
+          </Box>
           {desktop ? (
-            <li>
-              <SentTable emails={emails} />
-            </li>
+            <TablePages
+              offset={offset}
+              shown={emails.length}
+              total={total}
+              size={size}
+            />
           ) : (
-            emails.map((e) => <SentItem key={e.id} e={e} />)
+            <ShowMore
+              offset={offset}
+              shown={emails.length}
+              total={total}
+              rows="[data-sent-email]"
+            />
           )}
-        </Box>
+        </>
       )}
     </ListFrame>
   );
@@ -138,19 +168,10 @@ export function SentLoading() {
 }
 
 /** A Group email page that failed to load. The shell around it still works. */
-export function SentFailed({ retry }: { retry: () => void }) {
+export function SentFailed(failure: Failure) {
   return (
     <ListFrame>
-      <Flash
-        variant="danger"
-        action={
-          <button type="button" onClick={retry} className={buttonClass()}>
-            Try again
-          </button>
-        }
-      >
-        HQ couldn&rsquo;t load this page. Check your connection and try again.
-      </Flash>
+      <FailedFlash {...failure} />
     </ListFrame>
   );
 }
@@ -160,6 +181,7 @@ function SentItem({ e }: { e: SentRow }) {
     <li className="border-border-muted not-first:border-t">
       <Link
         href={href(e.id)}
+        data-sent-email
         className="block px-4 py-3 focus-inside hover:bg-control-hover"
       >
         <span className="flex flex-wrap items-start gap-2">

@@ -1,8 +1,5 @@
 "use client";
 
-import { PageFailed } from "../../members/states";
+import { pageFailed } from "@/app/(app)/_shell/failed";
 
-// The page failed to load. The shell around it still works.
-export default function Failed({ retry }: { retry: () => void }) {
-  return <PageFailed title="Report" retry={retry} />;
-}
+export default pageFailed("Report");

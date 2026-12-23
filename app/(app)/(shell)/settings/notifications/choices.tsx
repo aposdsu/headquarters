@@ -33,7 +33,7 @@ const CHANNEL_LABELS: Record<Channel, string> = {
 const SAVED_TOAST = "notification-choice";
 
 const HEADER =
-  "sticky top-14 z-10 border-b border-border-default bg-canvas-subtle py-2 font-semibold text-fg-muted lg:top-0 [@media(max-height:499px)]:top-0";
+  "sticky top-(--app-bar) z-10 border-b border-border-default bg-canvas-subtle py-2 font-semibold text-fg-muted";
 const CHANNEL_COLUMN = "w-13 text-center lg:w-18";
 
 export function NotificationChoices({

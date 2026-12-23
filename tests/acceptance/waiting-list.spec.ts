@@ -219,11 +219,9 @@ test("Confirm a member of a full event sees how many are waiting, joins the wait
       visible(page.getByText(/^You're 2nd (in line|on the waiting list)$/)),
     ).toBeVisible();
     await expect(visible(control(page, "Leave waiting list"))).toBeVisible();
-    if (!isPhone(page)) {
-      await expect(
-        page.getByText("You get the next spot at once.", { exact: true }),
-      ).toBeVisible();
-    }
+    await expect(
+      visible(page.getByText("You get the next spot at once.")),
+    ).toBeVisible();
     expect(await waitingIds(ev.id)).toEqual([early!.id, me.member.id]);
     await shot(page, testInfo, "on-the-waiting-list");
 
@@ -246,6 +244,55 @@ test("Confirm an event with spots left offers Sign up and no waiting list", asyn
     await expect(
       control(me.page, "Join waiting list").filter({ visible: true }),
     ).toHaveCount(0);
+  } finally {
+    await me.context.close();
+  }
+});
+
+test("Confirm a member waiting for an event with room can sign up from its page, which takes them off the waiting list", async ({
+  browser,
+}, testInfo) => {
+  const ev = await makeLimitedEvent(2);
+  const me = await asNewMember(browser, `Passed${ev.t}`);
+  try {
+    // No action leaves someone waiting while there is room.
+    await getDb()
+      .insert(eventWaitlist)
+      .values({ eventId: ev.id, memberId: me.member.id });
+    const page = me.page;
+    await page.goto(`/events/${ev.id}`);
+    const room = "There's room now, so you can sign up.";
+    if (isPhone(page)) {
+      await expect(
+        visible(page.getByText(`You're 1st in line. ${room}`)),
+      ).toBeVisible();
+    } else {
+      for (const words of ["You're 1st on the waiting list", room]) {
+        await expect(
+          visible(page.getByText(words, { exact: true })),
+        ).toBeVisible();
+      }
+    }
+    await expect(visible(control(page, "Sign up"))).toBeVisible();
+    await expect(visible(control(page, "Leave waiting list"))).toBeVisible();
+    if (isPhone(page)) {
+      // The phone's bar holds the two buttons and no status.
+      await expect(
+        page
+          .locator("[data-bottom-bar]")
+          .getByText(/in line/)
+          .filter({ visible: true }),
+      ).toHaveCount(0);
+    }
+    await shot(page, testInfo, "waiting-with-room");
+
+    await click(visible(control(page, "Sign up")));
+    await expect(page.getByText("You're signed up").first()).toBeVisible();
+    await expect(
+      control(page, "Leave waiting list").filter({ visible: true }),
+    ).toHaveCount(0);
+    expect(await activeIds(ev.id)).toEqual([me.member.id]);
+    expect(await waitingIds(ev.id)).toEqual([]);
   } finally {
     await me.context.close();
   }

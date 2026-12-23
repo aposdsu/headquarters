@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import {
   MemberPicker,
   PickOne,
@@ -88,6 +89,10 @@ export function TaskForm({
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: { ...values, chosen: [...values.chosen].sort() },
+    saving,
+  });
   const focusRefused = useRefusedField();
   const [covers, setCovers] = useState<number | null>(task?.covers ?? null);
   // What saving would change, and which question about it is on screen.
@@ -216,6 +221,7 @@ export function TaskForm({
       );
       if (result.ok) {
         toast.success("Saved.");
+        leaving.saved();
         // A task done by a form goes on to build it; any other to the task,
         // where officers reach Who's done and Edit task.
         const id = task?.id ?? key;
@@ -257,6 +263,7 @@ export function TaskForm({
   return (
     <>
       <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+        {leaving.question}
         <div className="flex flex-col gap-4">
           <Field id="title" label="Title" error={errors.title}>
             {(props) => (
@@ -388,7 +395,7 @@ export function TaskForm({
           busyLabel="Saving…"
           quiet
           onCancel={() =>
-            router.push(task ? `/tasks/${task.id}` : "/requirements?tab=tasks")
+            leaving.go(task ? `/tasks/${task.id}` : "/requirements?tab=tasks")
           }
         />
       </form>

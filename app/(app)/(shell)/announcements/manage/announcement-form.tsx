@@ -10,6 +10,7 @@ import {
   type FormEvent,
 } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import {
   EditableLinkPreviewCard,
   LinkPreviewSkeleton,
@@ -18,7 +19,6 @@ import { MemberPicker } from "@/components/member-picker";
 import { ScheduleDialog } from "@/components/schedule-dialog";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
-import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -50,7 +50,6 @@ import {
 } from "@/lib/included-types";
 import { lastingError } from "@/lib/lasting-error";
 import { prepareUpload } from "@/lib/prepare-upload";
-import { useLeaving } from "@/lib/use-leaving";
 import { cn, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import type { AnnouncementDraft } from "@/server/announcements";
@@ -168,8 +167,6 @@ function Form({ data, draft }: Props) {
   const [scheduling, setScheduling] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  /** Where they were going when asked "Leave without saving?". */
-  const [leaving, setLeaving] = useState<string | null>(null);
 
   // "Show from" starts as now, on the quarter hour just gone.
   const today = chapterWhen(data.nowIso, data.timeZone);
@@ -203,13 +200,12 @@ function Form({ data, draft }: Props) {
   useEffect(
     () => () => {
       setSaving(false);
-      setLeaving(null);
     },
     [],
   );
 
   // Anything typed or chosen counts as a change to ask about before leaving.
-  const typed = JSON.stringify([
+  const typed = [
     text,
     image?.fileId ?? image?.name,
     description,
@@ -221,21 +217,8 @@ function Form({ data, draft }: Props) {
     banner,
     popup,
     removed,
-  ]);
-  const [asOpened] = useState(typed);
-  const changed = typed !== asOpened;
-  useEffect(() => {
-    if (!changed || saving) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [changed, saving]);
-  useLeaving((link, click) => {
-    // Another site's link leaves the app, which the browser asks about.
-    if (!changed || saving || link.origin !== window.location.origin) return;
-    click.preventDefault();
-    setLeaving(link.pathname + link.search + link.hash);
-  });
+  ];
+  const { go, saved, question } = useAskBeforeLeaving({ typed, saving });
 
   const lone = loneLinks(text);
   const shownCards = cards.filter(
@@ -450,6 +433,7 @@ function Form({ data, draft }: Props) {
             },
           },
         );
+        saved();
         router.push(posted ? MANAGE : `${MANAGE}?tab=scheduled`);
         return;
       }
@@ -461,6 +445,7 @@ function Form({ data, draft }: Props) {
               ? `Scheduled for ${whenLabel(postAt)}.`
               : "Posted.",
         );
+        saved();
         router.push(postAt ? `${MANAGE}?tab=scheduled` : MANAGE);
         return;
       }
@@ -777,34 +762,13 @@ function Form({ data, draft }: Props) {
           <Button
             variant="invisible"
             disabled={saving}
-            onClick={() => (changed ? setLeaving(MANAGE) : router.push(MANAGE))}
+            onClick={() => go(MANAGE)}
           >
             Cancel
           </Button>
         </div>
       </form>
-      <Dialog
-        open={leaving !== null}
-        onOpenChange={(open) => !open && setLeaving(null)}
-      >
-        <DialogContent
-          title="Leave without saving?"
-          description="Your changes won't be saved."
-          footer={
-            <>
-              <DialogClose asChild>
-                <Button>Keep editing</Button>
-              </DialogClose>
-              <Button
-                variant="danger"
-                onClick={() => leaving && router.push(leaving)}
-              >
-                Leave
-              </Button>
-            </>
-          }
-        />
-      </Dialog>
+      {question}
       {scheduling && (
         <ScheduleDialog
           title="Schedule the announcement"

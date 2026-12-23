@@ -4,6 +4,7 @@ import { appName, getChapterSettings } from "../chapter-settings.ts";
 import { accounts, outbox } from "../db/schema.ts";
 import type { Handler } from "../jobs/outbox.ts";
 import { escapeHtml, sendEmails, type Email } from "./send.ts";
+import { isTooLate } from "./too-late.ts";
 
 // The email with a two-step sign-in code, queued by Better Auth's sendOTP
 // (server/auth.ts) when a member asks for one.
@@ -58,7 +59,7 @@ export function sendTwoStepCodeEmail(
       .select({ address: accounts.email })
       .from(accounts)
       .where(eq(accounts.id, accountId));
-    if (account) {
+    if (account && !(await isTooLate(db, key, CODE_MINUTES))) {
       const app = appName(await getChapterSettings(db));
       await send({
         db,

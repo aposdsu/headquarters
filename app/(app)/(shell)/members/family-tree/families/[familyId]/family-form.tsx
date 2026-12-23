@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberPicker, type PickableMember } from "@/components/member-picker";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -40,6 +41,10 @@ export function FamilyForm({
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [name.trim(), [...lines].sort()],
+    saving: busy,
+  });
   const members = starters
     .filter((s) => lines.includes(s.id))
     .reduce((sum, s) => sum + s.size, 0);
@@ -56,6 +61,7 @@ export function FamilyForm({
       );
       if (result.ok) {
         toast("Saved.");
+        leaving.saved();
         router.push(LIST);
       } else {
         setErrors(
@@ -94,6 +100,7 @@ export function FamilyForm({
     <Page title={family ? `${family.name} family` : "New family"} width="form">
       <NeedsJavaScript />
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+        {leaving.question}
         {errors[""] && <FieldError id="form-error">{errors[""][0]}</FieldError>}
         <Field id="name" label="Name" error={errors.name?.[0]}>
           {(field) => (

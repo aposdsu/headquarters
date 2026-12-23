@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave, type Refusal } from "@/components/refused-save";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -39,6 +40,10 @@ export function LeadersForm({
   });
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [groupId, chosen],
+    saving,
+  });
   const { keep, showLatest } = useKeptPage();
   const { refuse, clear, why } = useRefusedSave();
 
@@ -59,6 +64,7 @@ export function LeadersForm({
       );
       if (!result.ok) return result;
       toast.success("Saved.");
+      leaving.saved();
       showLatest();
       router.push("/setup");
     } catch {
@@ -107,6 +113,7 @@ export function LeadersForm({
 
   return (
     <form noValidate onSubmit={save} className="pb-24 lg:pb-0">
+      {leaving.question}
       <KeptNotice busy={saving} />
       {why}
       <div className="flex flex-col gap-4">
@@ -143,7 +150,7 @@ export function LeadersForm({
         submit="Save"
         busy={saving}
         busyLabel="Saving…"
-        onCancel={() => router.push("/setup")}
+        onCancel={() => leaving.go("/setup")}
       />
       {access.dialog}
     </form>

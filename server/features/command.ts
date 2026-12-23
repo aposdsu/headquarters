@@ -268,5 +268,8 @@ export async function changeSwitch(
       at,
     );
   });
-  return { waits: follows && !(await deliverSoon()) };
+  // This ends with the command, so it can't do the app's work in its place.
+  return {
+    waits: follows && !(await deliverSoon(undefined, { here: false })),
+  };
 }
