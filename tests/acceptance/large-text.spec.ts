@@ -63,7 +63,14 @@ import {
   seen as seenNow,
 } from "./large-text-helpers";
 import { lineCount, sidewaysScroll } from "./layout-helpers";
-import { makeMember as makeNotified } from "./notifications-helpers";
+import {
+  comeBack,
+  makeMember as makeNotified,
+  note,
+  noteMany,
+  openNotifications,
+  row as notificationRow,
+} from "./notifications-helpers";
 import { makeAccountType, makeMany, makeMember, tag } from "./roster-helpers";
 import {
   chooseFile,
@@ -3283,32 +3290,36 @@ const appBarBottom = (page: Page) =>
 /**
  * Tabs on from a control, scrolls until the control is 30px under the app bar
  * and Tabs back to it, which has to bring all of it out from under the bar.
+ * With rows stuck under the app bar, `rows` says where the lowest one ends, and
+ * the same goes for that edge.
  */
-async function expectShiftTabStopsBelowAppBar(control: Locator, what: string) {
+async function expectShiftTabStopsBelowAppBar(
+  control: Locator,
+  what: string,
+  rows?: () => Promise<number>,
+) {
   const page = control.page();
   const top = () => control.evaluate((el) => el.getBoundingClientRect().top);
   await control.focus();
   await page.keyboard.press("Tab");
   await expect(control).not.toBeFocused();
-  const bar = await appBarBottom(page);
+  const bar = await (rows ? rows() : appBarBottom(page));
   // One taller than the room between the bars fills it, and the browser
   // rightly leaves it where it is.
   expect(
     await control.evaluate((el) => el.getBoundingClientRect().height),
-    `set-up: ${what} fits between the bars`,
+    `set-up: ${what} fits between the bars and rows`,
   ).toBeLessThan((await barTop(page)) - bar - 4);
   await control.evaluate(
     (el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y),
     bar - 30,
   );
-  expect(await top(), `set-up: ${what} starts under the bar`).toBeLessThan(
-    bar - 20,
-  );
+  expect(await top(), `set-up: ${what} starts covered`).toBeLessThan(bar - 20);
   await page.keyboard.press("Shift+Tab");
 
   await expect(control).toBeFocused();
   await expect
-    .poll(top, { message: `${what} is wholly under the app bar` })
+    .poll(top, { message: `${what} is wholly below what covers the top` })
     .toBeGreaterThanOrEqual(bar - 1);
 }
 
@@ -3476,7 +3487,7 @@ const stuckRow = (part: Locator) =>
     return { top, bottom };
   });
 
-test("Confirm on a phone at normal size and 200%, a long report's view switch and count stick one under the other, below the app bar", async ({
+test("Confirm on a phone at normal size and 200%, a long report's view switch and count stick one under the other below the app bar, and at 200% Shift+Tab back to a member stops below both", async ({
   context,
   page,
 }) => {
@@ -3526,6 +3537,87 @@ test("Confirm on a phone at normal size and 200%, a long report's view switch an
     await large.page.goto(`/reports/${report}`);
     await enlarge(large.page, "browser");
     await check(large.page, "200%");
+
+    // A member half way down, so both rows are stuck over where it was.
+    const member = main(large.page)
+      .getByRole("link", { name: new RegExp(listed) })
+      .nth(15);
+    const count = main(large.page).getByRole("heading", { name: "30 members" });
+    await expectShiftTabStopsBelowAppBar(
+      member,
+      "the member's link",
+      async () => (await stuckRow(count)).bottom,
+    );
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm text enlarged on a page that's already open leaves the column headers stuck below the taller app bar", async ({
+  context,
+  page,
+}) => {
+  skipOnPhone(page);
+  // Narrow enough for the app bar, and wide enough that the notification
+  // settings keep their column headers with text at 200%.
+  await page.setViewportSize({ width: 760, height: 844 });
+  const member = await makeNotified();
+  await signIn(context, member.email);
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", {
+      configurable: true,
+      get: () => "denied",
+    });
+  });
+  await page.goto("/settings/notifications");
+  // The last part of the page to arrive, so nothing changes after this.
+  await expect(
+    page.getByText("This browser blocks notifications from HQ."),
+  ).toBeVisible();
+  const header = main(page).getByRole("columnheader", {
+    name: "Push",
+    exact: true,
+  });
+  await expect(header).toBeVisible();
+
+  await enlarge(page, "page");
+  await expect(header).toBeVisible();
+  await main(page)
+    .getByRole("table")
+    .evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top + 300));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+  await expect(async () => {
+    const bar = await appBarBottom(page);
+    expect(bar, "set-up: the app bar grew with the text").toBeGreaterThan(100);
+    const top = await header.evaluate((el) => el.getBoundingClientRect().top);
+    expect(top, "the header is below the app bar").toBeGreaterThanOrEqual(
+      bar - 1,
+    );
+  }).toPass({ timeout: 5000 });
+});
+
+test("Confirm on a phone at 200%, the button for a notification that has just arrived is wholly below the app bar", async ({
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const member = await makeNotified();
+  await noteMany(member, 60);
+  const large = await largePhone(member.email);
+  try {
+    const on = large.page;
+    await openNotifications(on);
+    await enlarge(on, "browser");
+    // Down the list, where a new one waits behind a button.
+    await notificationRow(on, "Item 045.").scrollIntoViewIfNeeded();
+    await note(member, { text: "Brand new one." });
+    await comeBack(on);
+    const button = control(on, "1 new notification");
+    await expect(button).toBeVisible();
+    await expect
+      .poll(() => button.evaluate((el) => el.getBoundingClientRect().top), {
+        message: "the button is below the app bar",
+      })
+      .toBeGreaterThanOrEqual((await appBarBottom(on)) - 1);
   } finally {
     await large.close();
   }
