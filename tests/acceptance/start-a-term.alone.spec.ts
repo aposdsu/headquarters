@@ -783,6 +783,8 @@ test.describe("Reviewing what carries over", () => {
     );
 
     const settled = watchRequests(page);
+    // The reply then renews the cookie, and brings the newest page with it.
+    await page.context().clearCookies({ name: /session_data/ });
     await click(save(page));
     const refused = main(page).getByText(
       /Avery Lin saved this at \d{1,2}:\d{2}\s[AP]M, after you opened it\. Your choices weren't saved\./,
