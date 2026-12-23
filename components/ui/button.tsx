@@ -6,15 +6,15 @@ import { cn } from "@/lib/utils";
 // tablets and 32px on desktop; "small" is 28px everywhere; "bar" is the
 // sticky action bar's 44px. Every one keeps a 44px tap area on touch screens.
 
+// A busy button's veil (in buttonClass) covers its border too, but never reaches
+// past a button without one, onto the focus ring.
+const BORDER = "border aria-busy:focus-visible:after:-inset-px";
+
 const VARIANT = {
-  primary:
-    "border border-button-primary-border bg-button-primary font-medium text-white hover:bg-button-primary-hover disabled:hover:bg-button-primary aria-busy:hover:bg-button-primary",
-  default:
-    "border border-border-default bg-button-default font-medium text-button-default-fg hover:bg-control-hover disabled:hover:bg-button-default aria-busy:hover:bg-button-default [&_svg]:text-fg-muted",
-  danger:
-    "border border-button-primary-border bg-button-danger font-medium text-white hover:bg-button-danger-hover disabled:hover:bg-button-danger aria-busy:hover:bg-button-danger",
-  "danger-outline":
-    "border border-border-default bg-button-default font-medium text-danger-fg hover:bg-control-hover disabled:hover:bg-button-default aria-busy:hover:bg-button-default",
+  primary: `${BORDER} border-button-primary-border bg-button-primary font-medium text-white hover:bg-button-primary-hover disabled:hover:bg-button-primary aria-busy:hover:bg-button-primary`,
+  default: `${BORDER} border-border-default bg-button-default font-medium text-button-default-fg hover:bg-control-hover disabled:hover:bg-button-default aria-busy:hover:bg-button-default [&_svg]:text-fg-muted`,
+  danger: `${BORDER} border-button-primary-border bg-button-danger font-medium text-white hover:bg-button-danger-hover disabled:hover:bg-button-danger aria-busy:hover:bg-button-danger`,
+  "danger-outline": `${BORDER} border-border-default bg-button-default font-medium text-danger-fg hover:bg-control-hover disabled:hover:bg-button-default aria-busy:hover:bg-button-default`,
   invisible:
     "font-medium text-fg-default hover:bg-control-hover disabled:hover:bg-transparent aria-busy:hover:bg-transparent",
 };
@@ -32,7 +32,7 @@ const SIZE = {
  * right column shows as an invisible one: full width, its words on the left.
  */
 export const INVISIBLE_ON_DESKTOP =
-  "lg:w-full lg:justify-start lg:border-0 lg:bg-transparent lg:text-fg-default lg:hover:bg-control-hover lg:disabled:hover:bg-transparent lg:aria-busy:hover:bg-transparent lg:[&_svg]:text-current";
+  "lg:w-full lg:justify-start lg:border-0 lg:aria-busy:focus-visible:after:inset-0 lg:bg-transparent lg:text-fg-default lg:hover:bg-control-hover lg:disabled:hover:bg-transparent lg:aria-busy:hover:bg-transparent lg:[&_svg]:text-current";
 
 export type ButtonProps = ComponentProps<"button"> & {
   variant?: keyof typeof VARIANT;
@@ -54,7 +54,7 @@ export function buttonClass(
     "relative inline-flex shrink-0 items-center justify-center gap-2 rounded-md whitespace-nowrap select-none disabled:cursor-not-allowed disabled:opacity-50 aria-busy:cursor-not-allowed aria-busy:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
     // Opacity would fade the focus ring too, so a busy button with the ring is
     // faded by a veil of the page's color over it instead.
-    "aria-busy:focus-visible:opacity-100 aria-busy:focus-visible:after:absolute aria-busy:focus-visible:after:-inset-px aria-busy:focus-visible:after:rounded-[inherit] aria-busy:focus-visible:after:bg-canvas/50",
+    "aria-busy:focus-visible:opacity-100 aria-busy:focus-visible:after:absolute aria-busy:focus-visible:after:inset-0 aria-busy:focus-visible:after:rounded-[inherit] aria-busy:focus-visible:after:bg-canvas/50",
     "before:absolute before:top-1/2 before:left-1/2 before:size-full before:min-h-11 before:min-w-11 before:-translate-1/2 lg:before:hidden pointer-coarse:before:block",
     VARIANT[variant],
     SIZE[size],

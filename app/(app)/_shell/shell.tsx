@@ -182,7 +182,8 @@ function FocusTitleOnNavigate() {
       const nowhere = !at || at === document.body;
       // Until there's a title, focus may still be on the menu that led here, or
       // back on its button once it closes.
-      const onMenu = !reached && !at?.closest("main, [role=dialog]");
+      const onMenu =
+        !reached && !at?.closest("main, [role=dialog], [role=menu]");
       // Without a scroll: they may have started down the page by now.
       if (nowhere || onMenu) focusTitle({ preventScroll: true });
     };
@@ -190,7 +191,7 @@ function FocusTitleOnNavigate() {
     const stop = () => {
       changes.disconnect();
       document.removeEventListener("focusin", moved);
-      document.removeEventListener("keydown", tabbed);
+      document.removeEventListener("keydown", pressed);
       document.removeEventListener("pointerdown", stop);
     };
     const moved = ({ target }: FocusEvent) => {
@@ -198,13 +199,14 @@ function FocusTitleOnNavigate() {
       if (reached || (target as Element).closest("main")) stop();
       else follow();
     };
-    const tabbed = ({ key }: KeyboardEvent) => {
-      if (key === "Tab") stop();
+    const pressed = ({ key, repeat }: KeyboardEvent) => {
+      // The Enter that led here can still be held down.
+      if (!repeat && ["Tab", "Enter", " "].includes(key)) stop();
     };
     focusTitle();
     changes.observe(document.body, { childList: true, subtree: true });
     document.addEventListener("focusin", moved);
-    document.addEventListener("keydown", tabbed);
+    document.addEventListener("keydown", pressed);
     document.addEventListener("pointerdown", stop);
     return () => {
       stop();

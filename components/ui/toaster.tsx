@@ -58,15 +58,19 @@ function useOpenForKeyboard() {
   useEffect(() => {
     const el = area.current!;
     let inside = false;
+    const stack = () => el.querySelector("[data-sonner-toaster]");
     const act = (as: "mousemove" | "mouseout") =>
-      el
-        .querySelector("[data-sonner-toaster]")
-        ?.dispatchEvent(new MouseEvent(as, { bubbles: true }));
+      stack()?.dispatchEvent(new MouseEvent(as, { bubbles: true }));
+    // On every toast it reaches, so one Escape closed opens again.
+    const entered = () => {
+      inside = true;
+      act("mousemove");
+    };
     const check = () => {
-      const now = el.contains(document.activeElement);
-      if (now === inside) return;
-      inside = now;
-      act(now ? "mousemove" : "mouseout");
+      if (!inside || el.contains(document.activeElement)) return;
+      inside = false;
+      // A pointer still resting on the stack keeps it open.
+      if (!stack()?.matches(":hover")) act("mouseout");
     };
     // A real pointer leaving closes the stack, though the keyboard is still in it.
     const pointerLeft = () => {
@@ -77,12 +81,12 @@ function useOpenForKeyboard() {
     // A toast that goes with the focus in it doesn't say the focus left.
     const changes = new MutationObserver(check);
     changes.observe(el, { childList: true, subtree: true });
-    el.addEventListener("focusin", check);
+    el.addEventListener("focusin", entered);
     el.addEventListener("focusout", left);
     el.addEventListener("mouseleave", pointerLeft);
     return () => {
       changes.disconnect();
-      el.removeEventListener("focusin", check);
+      el.removeEventListener("focusin", entered);
       el.removeEventListener("focusout", left);
       el.removeEventListener("mouseleave", pointerLeft);
     };
