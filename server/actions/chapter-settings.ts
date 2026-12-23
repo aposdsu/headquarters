@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
+  CHAPTER_SETTING_DEFAULTS,
   CHAPTER_SETTING_LABELS,
   type ChapterSettingName,
   chapterSettingsSchema,
@@ -44,6 +45,9 @@ export const changeChapterSettings = defineAction({
       value === null ? [] : [{ name, value: String(value) }],
     );
     const held = await importSendTime(tx);
+    const refusal = TERM_REFUSAL.timeZone(
+      input.timeZone ?? CHAPTER_SETTING_DEFAULTS.timeZone,
+    );
     const write = async () => {
       if (cleared.length) {
         await tx
@@ -61,7 +65,7 @@ export const changeChapterSettings = defineAction({
       }
     };
     await (zone
-      ? changingTerm(tx, actor, PERMISSION, TERM_REFUSAL.timeZone, write)
+      ? changingTerm(tx, actor, PERMISSION, refusal, write)
       : write());
     if (zone) {
       if (held.invitationsOn) await moveHeldInvitations(tx, held.sentAt);

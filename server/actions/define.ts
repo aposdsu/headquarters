@@ -11,6 +11,7 @@ import {
   whoCanChangePermissions,
 } from "../permissions/last-admin.ts";
 import { can, loadAccess, type Access } from "../permissions/check.ts";
+import { rememberTerm } from "../term-source.ts";
 import {
   addressesToCheck,
   type AddressToCheck,
@@ -486,11 +487,11 @@ async function keepingWhoGivesPermissions<T>(
 }
 
 /**
- * Someone's own change to a term, whose dates decide when its positions and
- * roles count, to which one is current, or to the time zone, which decides what
- * day it is. Refused with `refusal`, and undone, when it changes who can change
- * permissions and they can't. Call it with the lock held, and before what HQ
- * does by itself once the term has changed, which isn't theirs.
+ * Someone's own change to a term's dates, which decide when its positions and
+ * roles count, or to the time zone, which decides what day it is. Refused with
+ * `refusal`, and undone, when it changes who can change permissions and they
+ * can't. Call it with the lock held, and before what HQ does by itself once the
+ * term has changed, which isn't theirs.
  */
 export async function changingTerm<T>(
   tx: Database,
@@ -500,6 +501,8 @@ export async function changingTerm<T>(
   change: () => Promise<T>,
 ): Promise<T> {
   const access = await accessNow(tx, actor, permission);
+  // Before it changes which term today is in.
+  await rememberTerm(tx);
   if (can(access, "change-permissions")) return change();
   const before = await termGivings(tx);
   const result = await change();

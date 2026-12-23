@@ -8,8 +8,10 @@ import type { Database } from "../db/index.ts";
 import { terms } from "../db/schema.ts";
 import { TERM_REFUSAL } from "../permissions/givers.ts";
 import { termUsage } from "../term-records.ts";
+import { rememberTerm } from "../term-source.ts";
 import { afterTermChange } from "../term-start.ts";
 import {
+  accessNow,
   changingTerm,
   defineAction,
   defineRead,
@@ -145,23 +147,23 @@ export const createTerm = defineAction({
     await lockTerms(tx);
     await checkNameFree(tx, input.name);
     await checkDates(tx, input.startsOn, input.endsOn);
-    const refusal = input.isCurrent
-      ? TERM_REFUSAL.current(input.name)
-      : TERM_REFUSAL.dates;
-    const add = async () => {
-      const [made] = await tx
-        .insert(terms)
-        .values({
-          name: input.name,
-          startsOn: input.startsOn,
-          endsOn: input.endsOn,
-        })
-        .returning({ id: terms.id, name: terms.name });
-      // First, so it can refuse: starting a term makes it current without asking.
-      if (input.isCurrent) await makeCurrent(tx, made.id, input.replaces);
-      return made;
-    };
-    const term = await changingTerm(tx, actor, PERMISSION, refusal, add);
+    const [term] = await changingTerm(
+      tx,
+      actor,
+      PERMISSION,
+      TERM_REFUSAL.dates,
+      () =>
+        tx
+          .insert(terms)
+          .values({
+            name: input.name,
+            startsOn: input.startsOn,
+            endsOn: input.endsOn,
+          })
+          .returning({ id: terms.id, name: terms.name }),
+    );
+    // First, so it can refuse: starting a term makes it current without asking.
+    if (input.isCurrent) await makeCurrent(tx, term.id, input.replaces);
     await afterTermChange(tx, term.id, "created", actor.memberId);
     if (input.isCurrent) {
       await afterTermChange(tx, term.id, "made-current", actor.memberId);
@@ -182,8 +184,8 @@ export const updateTerm = defineAction({
   permission: "change-chapter-settings",
   feature: "chapter-setup",
   // What it writes there is HQ starting the term: it carries over only what
-  // last term's holders had, as the admin who switched that on allowed. Their own
-  // change to the term goes through `changingTerm`, and anything else added here
+  // last term's holders had, as the admin who switched that on allowed. The mark
+  // changes nobody's permissions, which go by the dates. Anything else added here
   // that writes them has to be checked.
   permissionGiversCheck: false,
   run: async ({ tx, actor, input }) => {
@@ -204,13 +206,10 @@ export const updateTerm = defineAction({
     // The current term stays current until another is made current: with
     // none, requirements would be empty.
     if (input.isCurrent === true) {
-      await changingTerm(
-        tx,
-        actor,
-        PERMISSION,
-        TERM_REFUSAL.current(input.name ?? term.name),
-        () => makeCurrent(tx, term.id, input.replaces),
-      );
+      // Permissions go by the dates, so the mark isn't compared.
+      await accessNow(tx, actor, PERMISSION);
+      await rememberTerm(tx);
+      await makeCurrent(tx, term.id, input.replaces);
       if (!term.isCurrent) {
         await afterTermChange(tx, term.id, "made-current", actor.memberId);
       }
@@ -315,6 +314,7 @@ export const deleteTerm = defineAction({
   lastAdminCheck: true,
   permissionGiversCheck: true,
   run: async ({ tx, input }) => {
+    await rememberTerm(tx);
     const [term] = await tx
       .select({ id: terms.id, name: terms.name, isCurrent: terms.isCurrent })
       .from(terms)
