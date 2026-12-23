@@ -24,7 +24,11 @@ import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto, PersonPhoto } from "./chat-photo";
-import { blockedOther, useBlocked, useRowChat } from "./blocking/use-blocked";
+import {
+  blockedOther,
+  useHiddenInLines,
+  useRowChat,
+} from "./blocking/use-blocked";
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { asSent, inOrder as chatsInOrder, type Only } from "./model";
 import { inOrder, type RowSays } from "./part";
@@ -316,7 +320,7 @@ function ChatRow({ chat }: { chat: ChatView }) {
   const now = useNow();
   const own = useOwnWords(chat);
   const blocked = useModel((state) => blockedOther(state, chat) !== null);
-  const blockedNow = useBlocked();
+  const hiddenInLines = useHiddenInLines();
   const row = useRowChat(chat);
   const { you } = chat;
   const current = nav.view.chatId === chat.chatId;
@@ -401,7 +405,7 @@ function ChatRow({ chat }: { chat: ChatView }) {
                   me,
                   (id) => nameOf(id, chat.chatId),
                   says,
-                  blockedNow,
+                  hiddenInLines,
                 )
               )}
             </span>{" "}

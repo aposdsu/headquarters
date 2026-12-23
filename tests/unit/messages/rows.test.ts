@@ -219,7 +219,11 @@ describe("gray lines", () => {
     ],
   ])("says neither who nor what a blocked person did, %#", (line, words) =>
     expect(
-      lineSays({ key: "k", at: START, ...line } as never, nameOf, ["h"]),
+      lineSays(
+        { key: "k", at: START, ...line } as never,
+        nameOf,
+        (id) => id === "h",
+      ),
     ).toBe(words),
   );
 });

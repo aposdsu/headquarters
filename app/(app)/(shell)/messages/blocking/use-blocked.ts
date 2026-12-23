@@ -47,6 +47,16 @@ export function useRowChat(chat: ChatView): ChatView {
   return { ...chat, last: { ...last, hidden } };
 }
 
+/**
+ * Whose part in a gray line is left out: someone this member blocked. Until
+ * this tab has been told who that is, everyone else's is.
+ */
+export function useHiddenInLines(): (memberId: string) => boolean {
+  const { me } = useMessages();
+  const you = useModel((state) => state.you);
+  return (memberId) => (you ? you.blocked.includes(memberId) : memberId !== me);
+}
+
 /** A message as this member is shown it: hidden or not, unless they chose Show. */
 export function useHidden(
   chat: ChatView,
