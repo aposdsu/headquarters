@@ -200,7 +200,7 @@ test("Confirm a member with Google connected chooses Sign in with Google on the 
 
   await expectHome(page);
   await expect(
-    page.getByRole("heading", { name: "Sign in to APO HQ" }),
+    page.getByRole("heading", { name: "Sign in to APO App" }),
   ).toHaveCount(0);
   await shot(page, info, "signed-in-with-google");
   // The session is theirs: Settings opens for them.

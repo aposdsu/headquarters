@@ -483,16 +483,13 @@ export async function tellSpotGone(
       category: "events",
       kind: "spot-gone",
       icon: "clock",
-      // Placeholder copy, not yet worded by the designer.
       text: [
-        {
-          text: `Sorry, we couldn't ${offer.via === "email" ? "email" : "reach"} you in time. A spot at `,
-        },
+        { text: "Sorry, HQ couldn't tell you in time. A spot at " },
         { text: event.title, bold: true },
         {
           text: ` was held for you until ${until}, and it's gone now.${
             canJoin
-              ? " You can still join the waiting list, or sign up if there's room."
+              ? " You can join the waiting list again, or sign up if there's room."
               : ""
           }`,
         },

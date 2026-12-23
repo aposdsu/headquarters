@@ -37,7 +37,7 @@
 //       Each copy: from the sending account, Reply-To the officer's members.email (not the
 //       chapter's contact address), To the member alone, the subject as written, with the
 //       member's first name in place of {first name} in both the HTML and plain text parts,
-//       a footer "<Officer name> sent this to <audience> through APO HQ. Reply to reach
+//       a footer "<Officer name> sent this to <audience> through APO App. Reply to reach
 //       <first name>." and no unsubscribe link or List-Unsubscribe header.
 //   server/jobs/handlers.ts   the real `handlers` has the row's kind.
 //   server/group-email.ts   (reads take the viewer's Access from loadAccess)
@@ -593,7 +593,7 @@ describe("what each copy says and where replies go", SLOW, () => {
     expect(m!.text.toLowerCase()).not.toContain("unsubscribe");
     expect(m!.html.toLowerCase()).not.toContain("unsubscribe");
     expect(m!.text).toMatch(
-      /Priya Raman sent this to Actives through APO HQ\. Reply to reach Priya\./,
+      /Priya Raman sent this to Actives through APO App\. Reply to reach Priya\./,
     );
     expect(m!.html).toMatch(/Priya Raman sent this to Actives through/);
   });
@@ -871,7 +871,7 @@ describe("who the footer says it went to", SLOW, () => {
     await w.send({ audience: w.to({ accountTypeIds: [actives.id] }) });
     for (const part of await footers(w)) {
       expect(part).toContain(
-        "sent this to Actives, Half actives through APO HQ",
+        "sent this to Actives, Half actives through APO App",
       );
     }
   });
@@ -886,7 +886,7 @@ describe("who the footer says it went to", SLOW, () => {
     });
     for (const part of await footers(w)) {
       expect(part).toContain(
-        "sent this to Actives, Chair, Half actives through APO HQ",
+        "sent this to Actives, Chair, Half actives through APO App",
       );
     }
   });
@@ -914,7 +914,7 @@ describe("who the footer says it went to", SLOW, () => {
     expect(r.ok).toBe(true);
     for (const part of await footers(w)) {
       expect(part).toContain(
-        "sent this to Actives, Old friends, Service and 2 more through APO HQ",
+        "sent this to Actives, Old friends, Service and 2 more through APO App",
       );
     }
   });
@@ -950,7 +950,7 @@ describe("two positions with one name", SLOW, () => {
     };
     const saysTo = (part: string, ...orders: string[]) =>
       expect(
-        orders.some((o) => part.includes(`sent this to ${o} through APO HQ`)),
+        orders.some((o) => part.includes(`sent this to ${o} through APO App`)),
         part,
       ).toBe(true);
 

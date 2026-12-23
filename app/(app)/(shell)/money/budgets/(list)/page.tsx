@@ -1,5 +1,5 @@
 import { requireFeature } from "@/server/features/page";
-import MoneyPage from "../page";
+import MoneyPage from "../../(tabs)/page";
 
 // The Money page's Budgets tab, at an address of its own.
 export const instant = false;

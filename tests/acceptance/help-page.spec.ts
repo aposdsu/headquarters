@@ -20,7 +20,7 @@ import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
 /** The sections in the order the page shows them: [heading, anchor]. */
 const SECTIONS = [
   ["Signing in", "signing-in"],
-  ["Adding HQ to your home screen", "home-screen"],
+  ["Adding the app to your home screen", "home-screen"],
   ["Checking your progress", "progress"],
   ["Signing up for events", "signing-up"],
   ["Checking in", "checking-in"],
@@ -182,10 +182,10 @@ test("Confirm signed out /help has the reading pages' header and footer, no app 
   const aboutHeader = (await page.getByRole("banner").boundingBox())!;
 
   await page.goto("/help");
-  await expect(page).toHaveTitle(/APO HQ/);
+  await expect(page).toHaveTitle(/APO App/);
   const header = page.getByRole("banner");
   await expect(
-    header.getByRole("link", { name: /APO HQ/ }).first(),
+    header.getByRole("link", { name: /APO App/ }).first(),
   ).toHaveAttribute("href", "/");
   await expect(header.getByRole("link", { name: "Sign in" })).toHaveAttribute(
     "href",

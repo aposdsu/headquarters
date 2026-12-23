@@ -212,6 +212,8 @@ export type EventDetail = {
   pickedCalendarId: string | null;
   /** Who can see that calendar; the event's own Who can see it narrows it. */
   calendarWhoCanSee: "everyone" | AudienceRow[];
+  /** It stays off public Google calendars. */
+  keepOffPublic: boolean;
   attendCredit: CreditRow[];
   runCredit: CreditRow[];
   driverCredit: CreditRow[];
@@ -389,6 +391,7 @@ export async function getEvent(
     calendarId,
     pickedCalendarId: event.calendarId,
     calendarWhoCanSee: calendarRows.length ? calendarRows : "everyone",
+    keepOffPublic: event.keepOffPublic,
     attendCredit,
     runCredit: rows("running"),
     driverCredit: rows("driving"),

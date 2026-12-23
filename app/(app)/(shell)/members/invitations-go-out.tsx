@@ -39,6 +39,10 @@ export function goOutAt({ at, timeZone }: Held, deviceZone?: string) {
   };
 }
 
+/** After sending one person's: `sent`, or when it goes out while it waits. */
+export const sentOrHeld = (held: HeldUntil | undefined, sent: string) =>
+  held ? `Their invitation goes out on ${heldDay(held)}.` : sent;
+
 /** The last step's sentence. */
 export function invitationsWentOut(held: HeldUntil, deviceZone?: string) {
   if (!held) return "Invitations go out over the next few minutes.";

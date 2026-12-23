@@ -7,6 +7,7 @@ import { getDb } from "../../server/db/index.ts";
 import { eventGuests, eventSignUps, outbox } from "../../server/db/schema.ts";
 import { createEvent } from "../../server/actions/events.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { execMemberId } from "./events-helpers";
 import { makeMember } from "./roster-helpers";
 import {
@@ -152,7 +153,7 @@ async function addNamed(page: Page, name: string) {
   await expect(d.getByText(name)).toBeVisible();
 }
 
-test("Confirm someone who can edit the event adds two guests by name only, and the sign-up list then shows them first, each with a Guest label and no answer, and counts them", async ({
+test("Confirm someone who can edit the event adds two guests by name only, after switching sides closes without a question and a typed or listed name asks first, and the sign-up list then shows them first, each with a Guest label and no answer, and counts them", async ({
   context,
   page,
 }, testInfo) => {
@@ -166,6 +167,29 @@ test("Confirm someone who can edit the event adds two guests by name only, and t
   await openAddGuests(page);
   const d = dialog(page);
   await expect(segment(d, "By email")).toBeVisible();
+  // Only changing how guests are added leaves nothing to lose.
+  await click(segment(d, "By name only"));
+  await page.keyboard.press("Escape");
+  await expectNoDialog(page);
+
+  await openAddGuests(page);
+  await click(segment(d, "By name only"));
+  const typed = d.getByLabel("Name", { exact: true });
+  await typed.fill(guests[0]);
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(typed).toHaveValue(guests[0]);
+  // A guest on the list still asks, on either side.
+  await click(d.getByRole("button", { name: "Add", exact: true }));
+  await expect(d.getByText(guests[0])).toBeVisible();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await click(segment(d, "By email"));
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+
+  await openAddGuests(page);
   await click(segment(d, "By name only"));
   for (const name of guests) await addNamed(page, name);
   await shot(page, testInfo, "add-guests-dialog");

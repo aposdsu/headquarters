@@ -58,7 +58,7 @@ test("Confirm opening an invitation link and setting a password makes the person
 }, testInfo) => {
   const invited = await invitePerson();
   await checkBothModes(page, invited.link);
-  await expect(heading(page, /^Join .*HQ$/)).toBeVisible();
+  await expect(heading(page, /^Join .*App$/)).toBeVisible();
   await expect(page.getByText(invited.email)).toBeVisible();
   await expect(passwordField(page)).toHaveAccessibleDescription(/8/);
   await shot(page, testInfo, "invitation");
@@ -108,7 +108,7 @@ test("Confirm onboarding asks for names and pronouns, then phone, saves them wit
 
   // No menu: only the app's name and a way out.
   const header = page.getByRole("banner");
-  await expect(header.getByText(/HQ$/)).toBeVisible();
+  await expect(header.getByText(/App$/)).toBeVisible();
   await expect(buttonOrLink(page, "Sign out")).toBeVisible();
   await expect(button(page, "Open menu")).toHaveCount(0);
   await expect(
@@ -284,7 +284,7 @@ test("Confirm a member who signs out halfway through onboarding returns to the s
   expect((await memberState(invited.memberId)).pronouns).toBe("ze/zir");
 
   await click(buttonOrLink(page, "Sign out"));
-  await expect(heading(page, "Sign in to APO HQ")).toBeVisible();
+  await expect(heading(page, "Sign in to APO App")).toBeVisible();
   // Signing out loads the screen afresh: what's typed before it's ready is lost.
   await clickReady(page.getByLabel("Email"));
   await page.getByLabel("Email").fill(invited.email);
@@ -357,7 +357,7 @@ test("Confirm a used invitation link says it was already used and to ask an offi
   await expect(passwordField(page)).toHaveCount(0);
   await shot(page, testInfo, "invitation-used");
   await click(buttonOrLink(page, "Sign in"));
-  await expect(heading(page, "Sign in to APO HQ")).toBeVisible();
+  await expect(heading(page, "Sign in to APO App")).toBeVisible();
   expect(await accountsFor(invited.email)).toHaveLength(1);
 });
 

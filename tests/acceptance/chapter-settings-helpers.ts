@@ -35,6 +35,7 @@ const SAVED_BY_GENERAL = [
   "color",
   "workspaceDomain",
   "progressSoFar",
+  "contactEmail",
 ];
 
 // Every row that saving Settings › Chapter › Events writes, the waiting list's

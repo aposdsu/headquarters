@@ -703,6 +703,7 @@ export function FeeDialog({
         <Confirm
           open={confirming}
           onCancel={() => setConfirming(false)}
+          discardBehind={close}
           title={`Change ${f.name.trim()} to ${typeof cents === "number" ? money(cents) : ""}?`}
           button="Change fee"
           variant="primary"
@@ -726,11 +727,14 @@ export function Confirm({
   variant = "danger",
   busy,
   onConfirm,
+  discardBehind,
   children,
   more,
 }: {
   open: boolean;
   onCancel: () => void;
+  /** Closes the form it took the place of, when that has unsaved changes. */
+  discardBehind?: () => void;
   title: string;
   button: string;
   variant?: "danger" | "primary";
@@ -746,6 +750,7 @@ export function Confirm({
       <DialogContent
         title={title}
         description={children}
+        discardBehind={discardBehind}
         footer={
           <>
             <Button disabled={busy} onClick={onCancel}>

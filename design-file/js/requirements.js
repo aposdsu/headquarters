@@ -260,6 +260,10 @@
     }
     if (st.overlay === 'cap') overlay = confirmBox(ctx, { title: 'Save the new cap?', text: 'The cap goes from 5h to 2h. That changes what counts for 11 members. 3 more will be behind. Nobody is notified.',
       go: function (size) { return U.btn('Save new cap', { v: 'primary', size: size, act: 'rst:' + R + ':overlay:|Saved.' }); }, cancelAct: 'rs:' + R + ':overlay:' });
+    if (st.overlay === 'capnew') overlay = confirmBox(ctx, { title: 'Save the new cap?', text: 'Credit added by hand will count up to 5h a member. Until now it all counted. That changes what counts for 11 members. 3 more will be behind. Nobody is notified.',
+      go: function (size) { return U.btn('Save new cap', { v: 'primary', size: size, act: 'rst:' + R + ':overlay:|Saved.' }); }, cancelAct: 'rs:' + R + ':overlay:' });
+    if (st.overlay === 'capnone') overlay = confirmBox(ctx, { title: 'Save without a cap?', text: 'All credit added by hand will count, not only the first 5h. That changes what counts for 11 members. 4 fewer will be behind. Nobody is notified.',
+      go: function (size) { return U.btn('Save without a cap', { v: 'primary', size: size, act: 'rst:' + R + ':overlay:|Saved.' }); }, cancelAct: 'rs:' + R + ':overlay:' });
     if (st.overlay === 'delete' || st.overlay === 'deleteblocked') {
       var blocked = st.overlay === 'deleteblocked';
       overlay = confirmBox(ctx, { title: 'Delete Service?', text: 'These change for every term:',
