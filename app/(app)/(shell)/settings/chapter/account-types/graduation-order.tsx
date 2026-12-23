@@ -3,6 +3,7 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +32,7 @@ export function GraduationOrderSection({
 }) {
   const [order, setOrder] = useState(saved.accountTypeIds);
   const [saving, setSaving] = useState(false);
+  const { keep, showLatest, refused } = useKeptPage();
 
   const byId = new Map(types.map((t) => [t.id, t]));
   const rest = types.filter((t) => !order.includes(t.id));
@@ -56,12 +58,18 @@ export function GraduationOrderSection({
     event.preventDefault();
     if (saving) return;
     setSaving(true);
+    keep();
     try {
       const result = await within15s(
         saveGraduationOrder({ accountTypeIds: order }),
       );
+      if (!result.ok && result.error === "forbidden") {
+        refused(result.error);
+        return;
+      }
       if (!result.ok) throw new Error(result.error);
       toast.success("Saved.");
+      showLatest();
     } catch {
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save your changes. Try again.");
@@ -77,6 +85,7 @@ export function GraduationOrderSection({
         The order Graduate members moves people along, like Potential New Member
         to Active to Alumni.
       </p>
+      <KeptNotice busy={saving} toasts className="mt-4" />
 
       <section
         ref={box}

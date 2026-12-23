@@ -11,9 +11,14 @@ import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
-import { can } from "@/server/permissions/check";
+import { notFoundOrKept } from "@/server/kept-page";
+import { can, type Access } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
-import { loadTermReview, type CarryOver } from "@/server/term-review";
+import {
+  loadTermReview,
+  type CarryOver,
+  type TermReview,
+} from "@/server/term-review";
 import { loadToDo, type ToDo } from "@/server/term-to-do";
 import { NoPermission } from "../../../../frame";
 import {
@@ -23,7 +28,7 @@ import {
   StatusesBox,
   type Ticks,
 } from "./boxes";
-import { KeptPage } from "./kept-page";
+import { KeptPage } from "@/components/kept-page";
 import { ReviewForm } from "./review-form";
 import { ToDoBox } from "./to-do";
 import { introLine, movedLine, startedLine } from "./time-words";
@@ -40,13 +45,13 @@ export default async function StartPage({
   await requireFeature("chapter-setup");
   await requireFeature("start-a-term");
   const { id } = await params;
-  return <KeptPage>{await showTerm(id)}</KeptPage>;
-}
-
-async function showTerm(id: string): Promise<ReactNode> {
   const access = await getRequestAccess();
   if (!access || !can(access, "change-chapter-settings")) {
-    return <NoPermission />;
+    return (
+      <KeptPage lost="not-allowed">
+        <NoPermission />
+      </KeptPage>
+    );
   }
   if (!z.uuid().safeParse(id).success) notFound();
   const db = getDb();
@@ -54,7 +59,16 @@ async function showTerm(id: string): Promise<ReactNode> {
     loadTermReview(db, id),
     getChapterSettings(db),
   ]);
-  if (review.state === "none") notFound();
+  if (review.state === "none") return notFoundOrKept();
+  return <KeptPage>{await showTerm(review, access, timeZone)}</KeptPage>;
+}
+
+async function showTerm(
+  review: Exclude<TermReview, { state: "none" }>,
+  access: Access,
+  timeZone: string,
+): Promise<ReactNode> {
+  const db = getDb();
   if (review.state === "another-first") {
     const { term, first } = review;
     return (

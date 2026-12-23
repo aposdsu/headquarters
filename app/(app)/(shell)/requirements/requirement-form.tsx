@@ -6,6 +6,7 @@ import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ColorField } from "@/components/color-field";
 import { DurationField } from "@/components/duration-field";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { RequirementLabel } from "@/components/requirement-label";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
@@ -171,6 +172,7 @@ function Form({
   const [refused, setRefused] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const { keep, showLatest, refused: notSaved } = useKeptPage();
   const [leaving, setLeaving] = useState(false);
   const partToFocus = useRef<string | null>(null);
 
@@ -248,6 +250,7 @@ function Form({
         (hasCap && cap.trim() !== saved.cap))
     ) {
       setSaving(true);
+      keep();
       try {
         const result = await within15s(
           describeTargets({
@@ -259,6 +262,10 @@ function Form({
           }),
           { read: true },
         );
+        if (!result.ok && notSaved(result.error)) {
+          setSaving(false);
+          return;
+        }
         if (!result.ok) throw new Error(result.error);
         if (result.data.members > 0 || result.data.cap) {
           setAffects(result.data);
@@ -277,6 +284,7 @@ function Form({
 
   async function send() {
     setSaving(true);
+    keep();
     const fields = {
       name: name.trim(),
       color,
@@ -307,6 +315,7 @@ function Form({
         startTransition(() => {
           if (saved) setSaving(false);
           else created();
+          showLatest();
           router.push(`/requirements/${result.data.id}`);
         });
         return;
@@ -322,6 +331,8 @@ function Form({
           targets: f.targets?.[0],
           form: f[""]?.[0],
         });
+      } else if (notSaved(result.error)) {
+        setAffects(null);
       } else {
         throw new Error(result.error);
       }
@@ -372,6 +383,7 @@ function Form({
 
   return (
     <form onSubmit={save} noValidate className="pt-2 pb-[69px] lg:pb-0">
+      <KeptNotice thing="requirement" busy={saving} />
       {problems.length > 1 && (
         <Flash variant="danger" className="mb-4">
           <span className="block font-semibold">
@@ -644,16 +656,18 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
   const [changes, setChanges] = useState<Changes | null>(null);
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const { keep, leave, refused } = useKeptPage();
 
   async function open() {
     if (loading) return;
     setLoading(true);
+    keep();
     try {
       const result = await within15s(describeDelete({ id: saved.id }), {
         read: true,
       });
-      if (!result.ok) throw new Error(result.error);
-      setChanges(result.data);
+      if (result.ok) setChanges(result.data);
+      else if (!refused(result.error)) throw new Error(result.error);
     } catch {
       // Placeholder copy, not yet worded by the designer.
       toast.error(`Couldn't delete ${name}. Try again.`);
@@ -664,9 +678,16 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
   async function confirm() {
     if (deleting) return;
     setDeleting(true);
+    keep();
     try {
       const result = await within15s(remove({ id: saved.id }));
+      if (!result.ok && refused(result.error)) {
+        setChanges(null);
+        setDeleting(false);
+        return;
+      }
       if (!result.ok) throw new Error(result.error);
+      leave();
       toast.success(`Deleted ${name}.`);
       router.push("/requirements");
     } catch {
@@ -1031,6 +1052,7 @@ function SaveAmounts({
             </>
           }
         >
+          <KeptNotice thing="requirement" className="mb-3" />
           {change.wasKind && (change.unadjusted?.length ?? 0) > 0 && (
             <p className="mb-3">
               Adjustments for one member are removed, because they were in{" "}

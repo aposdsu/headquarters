@@ -41,7 +41,14 @@ const input = z
     accountTypeIds: ids,
     memberIds: ids,
     /** For "Start a new term": which terms they chose HQ carries over. */
-    terms: z.object({ carry: ids, leave: ids }).optional(),
+    terms: z
+      .object({
+        carry: ids,
+        leave: ids,
+        /** The first day the question showed for each term, by its id. */
+        firstDays: z.record(z.uuid(), z.iso.date()).optional(),
+      })
+      .optional(),
   })
   .strict()
   .refine(
