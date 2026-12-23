@@ -92,7 +92,8 @@ export async function fileBugIssue(
     token,
   );
   const issue =
-    recent.find((i) => i.body?.trimEnd().endsWith(mark)) ??
+    // The oldest is the report, whatever a later issue holds.
+    recent.findLast((i) => i.body?.trimEnd().endsWith(mark)) ??
     (await call<Issue>(`/repos/${repo}/issues`, token, {
       title,
       body: `${body}\n\n${mark}`,

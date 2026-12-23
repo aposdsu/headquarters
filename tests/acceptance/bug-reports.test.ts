@@ -295,7 +295,7 @@ describe("GitHub down", () => {
     expect(github.issues).toHaveLength(1);
   });
 
-  it("Confirm sending a report again after GitHub filed it but its answer was lost files no second issue, even one closed since or filed without its label, and links to the first", async () => {
+  it("Confirm sending a report again after GitHub filed it but its answer was lost files no second issue, even one closed since or filed without its label, and links to the first even when a newer issue copies it", async () => {
     const w = await world();
     const me = await w.member();
     const key = randomUUID();
@@ -311,11 +311,21 @@ describe("GitHub down", () => {
     expect((await w.report(me.actor)).ok).toBe(true);
     expect(github.issues).toHaveLength(2);
 
+    // Someone else files a newer issue holding a copy of the report's hidden
+    // mark. The first issue with it is still the member's.
+    const number = github.issues.length + 1;
+    github.issues.push({
+      ...github.issues[0],
+      number,
+      closed: false,
+      html_url: github.issues[0].html_url.replace(/\d+$/, String(number)),
+    });
+
     expect(await w.report(me.actor, { key })).toMatchObject({
       ok: true,
       data: { url: github.issues[0].html_url },
     });
-    expect(github.issues).toHaveLength(2);
+    expect(github.issues).toHaveLength(3);
     // It counts as sent now, so once more doesn't ask GitHub.
     github.down = true;
     expect((await w.report(me.actor, { key })).ok).toBe(true);

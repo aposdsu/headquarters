@@ -14,7 +14,11 @@ import {
   saveGoogleConnection,
   type GoogleAccount,
 } from "@/server/google/tokens.ts";
-import { shareUpload, startUpload } from "@/server/shared-files/uploads.ts";
+import {
+  readUpload,
+  shareUpload,
+  startUpload,
+} from "@/server/shared-files/uploads.ts";
 import { INSUFFICIENT } from "../acceptance/fake-google-scopes.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -138,13 +142,39 @@ it.each([
   expect(await upload()).toBe(problem);
 });
 
-it("says Workspace doesn't allow it only when sharing is refused for good", async () => {
+it("says Google won't let HQ change a file whose new version it refuses, and that it's gone only when it is", async () => {
+  await connect("files");
+  const version = async (name: string) => {
+    vi.stubGlobal(
+      "fetch",
+      refusing(published(name), Number(name.split("-")[1])),
+    );
+    return [
+      await readUpload(t.db, "file-0123456789", null),
+      await startUpload(t.db, {
+        fileId: "file-0123456789",
+        size: 1000,
+        contentType: "application/pdf",
+      }),
+    ];
+  };
+  expect(await version("error-403-may-not-change-file")).toEqual([
+    "cant-change",
+    "cant-change",
+  ]);
+  expect(await version("error-404-not-found")).toEqual([
+    "not-found",
+    "not-found",
+  ]);
+});
+
+it("says Workspace doesn't allow sharing only when it's refused for good", async () => {
   await connect("files");
   const share = (name: string) => {
     vi.stubGlobal("fetch", refusing(published(name)));
     return shareUpload(t.db, "file-0123456789");
   };
-  expect(await share("error-403-may-not-change-file")).toBe("not-allowed");
+  expect(await share("error-403-may-not-change-file")).toBe("cant-share");
   expect(await share("error-403-sharing-too-fast")).toBe("too-fast");
 });
 

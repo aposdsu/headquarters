@@ -17,7 +17,7 @@
 //       data: { status: "ready", sessionUrl } | { status: "not-set-up" } | { status: "not-working" }
 //       | { status: "google-unavailable" } | { status: "reconnect" } | { status: "folder-gone" }
 //       | { status: "drive-full" } | { status: "shared-drive-full" } | { status: "too-fast" }
-//       | { status: "not-allowed" }
+//       | { status: "not-allowed" } | { status: "cant-share" } | { status: "cant-change" }
 //     finishSharedFileUpload(db, actor, { driveFileId, name, folderId? })
 //       data: { status: "added", id, name }, or any status of startSharedFileUpload's but "ready";
 //       a Drive file HQ's files account didn't put in the upload folder is error "not-found"
@@ -39,7 +39,9 @@
 //     "folder-gone": the chosen folder can't be used (403 or 404 when starting a new file).
 //     "drive-full", "shared-drive-full": Google's 403 for a full Drive or a full shared drive.
 //     "too-fast": uploading or sharing too often just now (Google's 403 for a rate limit, or 429).
-//     "not-allowed": Google Workspace doesn't let HQ use Drive, or won't let anyone open the file.
+//     "not-allowed": Google Workspace doesn't let HQ use Drive at all.
+//     "cant-share": Google refuses for good to let anyone open the uploaded file.
+//     "cant-change": Google won't let HQ change the file a new version is for.
 //     "google-unavailable": Google answered 5xx or not at all. A kind or size HQ doesn't take is
 //     "invalid-input", under `contentType` or `size`.
 //   server/actions/upload-settings.ts
@@ -683,7 +685,7 @@ describe("Finishing an upload", () => {
     });
     expect(r, JSON.stringify(r)).toMatchObject({
       ok: true,
-      data: { status: "not-allowed" },
+      data: { status: "cant-share" },
     });
     expect(await w.files()).toEqual([]);
     expect(await w.notices()).toEqual([]);

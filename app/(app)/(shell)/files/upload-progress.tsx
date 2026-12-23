@@ -149,6 +149,10 @@ const REFUSED = {
     "HQ can't add files to its folder anymore. Ask the system admin to choose it again.",
   "not-allowed":
     "Google Workspace doesn't let HQ use Drive. Ask whoever manages the chapter's Google Workspace to allow it.",
+  "cant-share":
+    "Google won't let HQ share this file with anyone who has the link. Ask whoever manages the chapter's Google Workspace to allow it.",
+  "cant-change":
+    "Google won't let HQ change this file. Ask whoever manages the chapter's shared drive to check that HQ's files account can edit it, or add this version as a new file.",
 };
 
 function ChooseAnother({ onChoose }: { onChoose: (file: File) => void }) {

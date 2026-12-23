@@ -57,8 +57,12 @@ export type UploadProblem =
   | "shared-drive-full"
   /** Too much uploading or sharing at once: it works again in a while. */
   | "too-fast"
-  /** The chapter's Google Workspace doesn't let HQ do it. */
-  | "not-allowed";
+  /** The chapter's Google Workspace doesn't let HQ use Drive. */
+  | "not-allowed"
+  /** It doesn't let HQ open the file to anyone with the link. */
+  | "cant-share"
+  /** Google won't let HQ change the file a new version is for. */
+  | "cant-change";
 
 export type UploadSetup =
   | { state: "ready"; folderId: string; address: string }
@@ -216,9 +220,10 @@ export async function startUpload(
     return asked.ok ? { sessionUrl: asked.ok } : "google-unavailable";
   }
   // For a new file it's the folder HQ can't see or add to.
-  if (asked.failed === "refused" || asked.failed === "not-found") {
+  if (asked.failed === "not-found")
     return version ? "not-found" : "folder-gone";
-  }
+  if (asked.failed === "refused")
+    return version ? "cant-change" : "folder-gone";
   return asked.failed;
 }
 
@@ -255,7 +260,7 @@ const readFile = (db: Database, id: string) =>
 
 /**
  * A file HQ uploaded: to this folder, or with null, wherever it is in Drive
- * now. "not-found" for anything else.
+ * now, for a new version of it. "not-found" for anything else.
  */
 export async function readUpload(
   db: Database,
@@ -264,7 +269,8 @@ export async function readUpload(
 ): Promise<DriveUpload | UploadProblem | "not-found"> {
   const read = await readFile(db, id);
   if (!("ok" in read)) {
-    return read.failed === "refused" ? "not-found" : read.failed;
+    if (read.failed !== "refused") return read.failed;
+    return folderId === null ? "cant-change" : "not-found";
   }
   const file = read.ok;
   return file.trashed ||
@@ -319,7 +325,7 @@ export async function shareUpload(
   });
   if ("ok" in shared) return "shared";
   // The chapter's Google Workspace doesn't let this account share files.
-  if (shared.failed === "refused") return "not-allowed";
+  if (shared.failed === "refused") return "cant-share";
   return shared.failed === "not-found" ? "google-unavailable" : shared.failed;
 }
 
