@@ -61,7 +61,7 @@ Some services need the same value in two places. The table below says where, and
 | [`NEXT_PUBLIC_POSTHOG_KEY`](#usage-and-errors-posthog) | Sends usage and errors to PostHog | Vercel: Production | No | No |
 | [`NEXT_PUBLIC_POSTHOG_HOST`](#usage-and-errors-posthog) | PostHog's address | Vercel: Production | No | No |
 | [`POSTHOG_API_KEY`](#usage-and-errors-posthog) | Makes error reports readable | Vercel: Production | Yes | No |
-| [`POSTHOG_PROJECT_ID`](#usage-and-errors-posthog) | Which PostHog project gets them | Vercel: Production | No | No |
+| [`POSTHOG_PROJECT_ID`](#usage-and-errors-posthog) | Which PostHog project gets them | Vercel: Production | No | Yes, while `POSTHOG_API_KEY` is set |
 | [`GITHUB_APP_ID`](#bug-reports-github-app) | Which GitHub App files bug reports | Vercel: Production | No | No, but bug reports fail |
 | [`GITHUB_APP_PRIVATE_KEY`](#bug-reports-github-app) | Proves the app is that GitHub App | Vercel: Production | Yes | No, but bug reports fail |
 | [`GITHUB_APP_REPOSITORY`](#bug-reports-github-app) | Where bug reports go | Vercel: Production | No | No, but bug reports fail |
@@ -118,7 +118,7 @@ Any key a service gives out can be replaced by asking that service for another. 
 |---|---|
 | `BACKUP_PASSPHRASE` | Every backup. None can be opened without it |
 | `BETTER_AUTH_SECRET` (Production) | Everyone's two-step sign-in and connected Google Calendars, and the record that keeps deleted members from coming back in an APOonline import |
-| `GOOGLE_TOKEN_ENCRYPTION_KEY` | The app's access to its own Google accounts, until an admin connects each one again |
+| `GOOGLE_TOKEN_ENCRYPTION_KEY` | The app's access to its own Google accounts, so email, calendars and shared file uploads stop. The app goes on saying they're connected, so a developer has to clear the saved connections from the database before an admin can connect them again |
 | `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` | Push notifications for every member, until they turn them on again on each device |
 | `MESSAGES_SECRET` (Production and Preview) | Nothing for good. A new one has to go in two places at once |
 
@@ -130,7 +130,7 @@ A key has leaked if it was ever in a chat, a screenshot, a commit, a log or a ti
 2. Look for anything it was used for: Neon's and Cloudflare's logs, or the sent mail of the Google account.
 3. If members' data could have been read, tell the officers, who decide what members are told.
 
-Start with whichever of these leaked: `DATABASE_URL`, `BACKUP_DATABASE_URL`, `CLOUDFLARE_DEPLOY_TOKEN`, `BETTER_AUTH_SECRET` or the R2 keys. They open members' data.
+Start with whichever of these leaked, because each can open members' data: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BACKUP_DATABASE_URL`, `BETTER_AUTH_SECRET`, `MESSAGES_SECRET`, `CLOUDFLARE_DEPLOY_TOKEN`, `VERCEL_TOKEN` or the R2 keys.
 
 ## Each service, step by step
 
@@ -187,7 +187,7 @@ For the test database, do the same in `aposdsu-app-dev`, for Vercel's Preview en
 2. Save it in Vercel's Production entry and redeploy. Everyone is signed out.
 3. Get the system admin back in with `pnpm recover --reset` (the README's "Recovering the system admin login").
 4. For each member who used two-step sign-in, open the member and choose **Reset two-step sign-in…**, so they can set it up again.
-5. Ask members who connected a Google Calendar to connect it again.
+5. Ask members who connected a Google Calendar to choose **Disconnect Google Calendar…** in their settings, then connect it again. Until they disconnect, the page only says it couldn't load their calendars.
 6. At the next APOonline import, check the rows the preview warns about. The app no longer recognizes people whose accounts were deleted before the change.
 
 "Turn off these emails" links in email already sent stop working too. Replacing Preview's value only affects test accounts.
@@ -220,6 +220,8 @@ QStash runs the app's work in the background, such as sending email and the dail
 4. Go back to the card and press **Rotate Tokens**. The old token stops.
 
 **To replace the two signing keys:** press **Roll keys** in QStash. The "next" key becomes the current one, and QStash makes a new next one. Copy both into Vercel and redeploy. The app accepts either key, so jobs keep running meanwhile. **Never roll twice before redeploying:** the app would refuse every job.
+
+If the keys leaked, one roll isn't enough, because the old "next" key is now the current one. Roll, copy both into Vercel and redeploy, then do all three again.
 
 ### Uploaded files (Cloudflare R2)
 
@@ -273,14 +275,21 @@ They're Production only, because previews don't send email or change calendars.
 
 1. Sign in at console.cloud.google.com, choose `aposdsu-app-internal`, and open **Google Auth Platform › Clients › App internal**.
 2. Press **Add Secret** and copy the new one into Vercel. Both work until you turn the old one off.
-3. Redeploy. In the app, open **Settings › Google connection** and check that all three accounts still show as connected.
-4. Back in Google, press **Disable** on the old secret. If email still sends a day later, delete it.
+3. Redeploy, then check with a real email: ask for a password reset for your own account and wait for it to arrive. **Settings › Google connection** can't tell you, because it says "Connected" even when the secret is wrong.
+4. Back in Google, press **Disable** on the old secret, and check with another email. Then delete it.
 
 Making a new **client** instead of a new secret changes the ID as well. All three accounts then have to be connected again.
 
-**To replace `GOOGLE_TOKEN_ENCRYPTION_KEY`, only if it has leaked:** make a new random value, save it in Vercel and in the password manager, and redeploy. Email, calendars and shared file uploads stop until an admin opens **Settings › Google connection** and presses **Continue with Google** beside each account.
+**To replace `GOOGLE_TOKEN_ENCRYPTION_KEY`, only if it has leaked:** the order matters. The app offers to connect an account again only once it knows the old connection has ended, and it can't find that out after the key has changed.
 
-**To replace `GOOGLE_API_KEY`:** in the same project, open **APIs & Services › Credentials** and the key **App shared-file check**, and press **Rotate key**. The new one keeps the limit to the Drive API. Save it in Vercel, redeploy, add a shared file by link to check, then delete the previous key.
+1. Leave the old key in place. Sign in to Google as each of the three accounts, open myaccount.google.com/linkedapps, choose the app, and remove its access. Email, calendars and shared file uploads stop.
+2. In the app, open **Settings › Google connection** and wait until each account shows **Disconnected**. That happens the next time the app tries to use it, so ask for a password reset email, change an event and upload a shared file.
+3. Make a new random value, save it in Vercel and in the password manager, and redeploy.
+4. Press **Reconnect** beside each account. Email and calendar changes that were waiting go out.
+
+**To make `GOOGLE_API_KEY`:** in the same project, open **APIs & Services › Credentials › Create credentials › API key**. Name it, and under **API restrictions** limit it to the Google Drive API.
+
+**To replace it:** in the same project, open **APIs & Services › Credentials** and the key **App shared-file check**, and press **Rotate key**. The new one keeps the limit to the Drive API. Save it in Vercel, redeploy, add a shared file by link to check, then delete the previous key.
 
 ### Google, members signing in
 
@@ -306,7 +315,7 @@ Making a new **client** instead of a new secret changes the ID as well. All thre
 
 1. In the project folder, run `pnpm exec web-push generate-vapid-keys`.
 2. Save both in the password manager and in Vercel. Never change only one.
-3. Redeploy, then tell members to turn push off and on again in their notification settings.
+3. Redeploy, then tell members to turn push off and on again in their notification settings. Notifications to devices that haven't yet will fail, so expect errors for a while.
 
 ### Usage and errors (PostHog)
 
@@ -365,7 +374,7 @@ GitHub needs two names because both values sit in one environment there. Vercel 
 **To replace a shared password:** it must be the same in Vercel and GitHub, and different for live and previews.
 
 - **For previews, or before private messages are turned on:** make a new random value, save it in both places, run the deploy job, then redeploy the app or build a new preview.
-- **Once members are using messages:** use `MESSAGES_SECRET_NEXT`, a second value both sides accept. Set it to the new value on both sides and deploy both. Then swap the two values on both sides and deploy both again. A day later, remove `MESSAGES_SECRET_NEXT`. It isn't set anywhere the rest of the time.
+- **Once members are using messages:** use `MESSAGES_SECRET_NEXT`, a second value both sides accept. Set it to the new value on both sides and deploy both. Then swap the two values on both sides and deploy both again. A day later, remove `MESSAGES_SECRET_NEXT`. If the old value leaked, don't wait the day: it still works until you remove it. It isn't set anywhere the rest of the time.
 
 **To replace `CLOUDFLARE_DEPLOY_TOKEN`:** whoever has this token could read everyone's messages, so it's kept where only code on `main` can use it.
 
@@ -398,7 +407,7 @@ To restore a backup, follow "Restoring a backup" in the README.
 
 ### Building previews
 
-`VERCEL_TOKEN` lets `.github/workflows/preview.yml` build a preview on Vercel when a pull request gets the `preview` label. Without it, or once it has expired, that job fails and says so. The live site isn't affected.
+`VERCEL_TOKEN` lets `.github/workflows/preview.yml` build a preview on Vercel when a pull request gets the `preview` label. Without it, or once it has expired, that job fails and says so. The live site isn't affected. The Vercel team and project it builds for aren't secret, so their IDs are written in that file.
 
 **How we got it:** made in Vercel under the account that owns the project.
 
