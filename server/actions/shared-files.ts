@@ -29,6 +29,7 @@ import {
   shareUpload,
   startUpload,
   uploadSession,
+  notReady,
   uploadSetup,
   type UploadProblem,
 } from "../shared-files/uploads.ts";
@@ -283,7 +284,7 @@ export const startSharedFileUpload = defineRead({
   run: async ({ db, input }): Promise<Started> => {
     const contentType = takenType(input);
     const setup = await uploadSetup(db);
-    if (setup.state !== "ready") return { status: "not-set-up" };
+    if (setup.state !== "ready") return { status: notReady(setup) };
     const started = await startUpload(db, {
       name: input.name,
       size: input.size,
@@ -326,7 +327,7 @@ export const finishSharedFileUpload = defineAction({
     const folderId = input.folderId ?? null;
     await mustExist(tx, folderId);
     const setup = await uploadSetup(tx);
-    if (setup.state !== "ready") return { status: "not-set-up" as const };
+    if (setup.state !== "ready") return { status: notReady(setup) };
     const file = await readUpload(tx, input.driveFileId, setup.folderId);
     if (file === "not-found") throw new NotFound("That upload");
     if (typeof file === "string") return { status: file };
@@ -425,9 +426,8 @@ export const newSharedFileVersion = defineRead({
   run: async ({ db, input }): Promise<Started> => {
     const contentType = takenType(input);
     const file = await uploadedFile(db, input.fileId);
-    if ((await uploadSetup(db)).state !== "ready") {
-      return { status: "not-set-up" };
-    }
+    const setup = await uploadSetup(db);
+    if (setup.state !== "ready") return { status: notReady(setup) };
     // Drive swaps the content before HQ hears of it, so what would stop HQ
     // from finishing is found out first.
     const now = await readUpload(db, file.driveFileId, null);

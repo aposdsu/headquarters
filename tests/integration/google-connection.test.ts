@@ -385,8 +385,8 @@ it("holds work Google refuses for want of a permission, reports it once, and let
       scopes,
     }),
   ).toMatchObject({ ok: true, data: { waiting: 1 } });
-  expect(await sending()).toMatchObject({ missingAccess: false, waiting: 0 });
+  expect(await sending()).toMatchObject({ missingAccess: false, waiting: 1 });
   granted = true;
   expect(await deliver()).toMatchObject({ processed: 1 });
-  expect(await sending()).toMatchObject({ missingAccess: false });
+  expect(await sending()).toMatchObject({ missingAccess: false, waiting: 0 });
 });

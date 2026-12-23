@@ -3,6 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { chapterSettings, googleConnections } from "../db/schema.ts";
+import { createErrorClient } from "../errors.ts";
 import { logLine } from "../log.ts";
 import { ADDRESS_SETTING, sameAddress } from "./connect.ts";
 
@@ -117,12 +118,12 @@ export async function readRefreshToken(
   if (!row || row.brokenAt) return null;
   if (row.address && !sameAddress(row.email, row.address)) return null;
   if (!googleKeyWorks(env)) {
-    logOnce(env, KEY_NEEDED);
+    reportOnce(env, KEY_NEEDED);
     return null;
   }
   const refreshToken = tryDecrypt(row.refreshToken, env);
   if (refreshToken === null) {
-    logOnce(
+    reportOnce(
       env,
       `The saved token of HQ's ${account} Google account can't be read with GOOGLE_TOKEN_ENCRYPTION_KEY: the key was changed, or the token is damaged. Put the old key back, or connect the account again.`,
     );
@@ -200,13 +201,14 @@ function tryDecrypt(stored: string, env: Env): string | null {
 // What each server has said already, by the environment it runs with.
 const logged = new WeakMap<Env, Set<string>>();
 
-/** Logs a message once for each running server, since every piece of work finds the same. */
-function logOnce(env: Env, message: string) {
+/** Logs and reports a message once for each running server, since every piece of work finds the same. */
+function reportOnce(env: Env, message: string) {
   const said = logged.get(env) ?? new Set();
   logged.set(env, said);
   if (said.has(message)) return;
   said.add(message);
   logLine(message);
+  createErrorClient(process.env).captureException(new Error(message));
 }
 
 const KEY_NEEDED =
