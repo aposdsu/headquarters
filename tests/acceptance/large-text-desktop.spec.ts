@@ -60,11 +60,13 @@ test("Confirm at 1024px and 200% Search gives its results the page and opens the
   await shot(page, testInfo, "large-search-desktop");
 
   await click(filter);
+  // The dropdown sits inside its label, so only its role's name is its own.
   await page
-    .getByLabel("Member status", { exact: true })
-    .selectOption({ label: "Alum" });
+    .getByRole("dialog")
+    .getByRole("combobox", { name: "Member status", exact: true })
+    .selectOption({ label: "Alumni" });
   await expect(
-    main(page).getByRole("button", { name: /Member status Alum/ }),
+    main(page).getByRole("button", { name: /Member status Alumni/ }),
   ).toBeVisible();
 });
 
@@ -80,7 +82,10 @@ test("Confirm at 1024px and 200% the event form is one column with the right col
   const title = main(page)
     .getByLabel(/^Title/)
     .first();
-  const location = main(page).getByRole("combobox", { name: /^Location/ });
+  const location = main(page).getByRole("textbox", {
+    name: "Location",
+    exact: true,
+  });
   const description = main(page).getByRole("textbox", { name: "Description" });
   const reminder = main(page).getByRole("combobox", {
     name: "Reminder",
