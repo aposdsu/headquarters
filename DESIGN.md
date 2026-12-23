@@ -1070,7 +1070,7 @@ All in the sign-in page's layout: the 340px centred column, the 48px logo mark, 
   - "Email me a code" on the two-step step sends it. The step then reads "We emailed a 6-digit code to j•••••@example.edu. It works for 10 minutes.", with the same code field, the green "Verify", and links "Send another code" (after 60 seconds) and "Use a backup code". The line is true at every moment: "Sending a code to j•••••@example.edu…" until it's sent, and when it can't be, the step goes back to the way in they came from, with a danger flash, "Couldn't send the code. Try again." ("Check your connection and try again." only when no answer came back). With nothing to go back to (email is the only kind, or they asked for another code), the step stays, its line reads "We'll email a 6-digit code to j•••••@example.edu.", and the link is "Email me a code", with no wait.
   - Errors under the field: "That code isn't right. Check the email and try again." and "That code has expired. Send another code."
 - **The emails:** from "APO App" <notifications@app.aposdsu.org>, following the group email's HTML rules, with the footer "This email is about your APO App account, so it always comes." There's no unsubscribe link.
-  - **After the link "Reset your password",** in any of these, a last line (2026-12-23): "If the email with the link doesn't come, talk to an officer." The system admin's own login gets it without that line, since officers can't help with it.
+  - **After the link "Reset your password",** in any of these, a last line (2026-12-23): "If the email with the link doesn't come, talk to an officer." The system admin's own login gets neither the link nor that line, since Forgot password doesn't work for it and officers can't help. Its Password changed says: "Your password was changed on Thu, Mar 18 at 4:12 PM. If that wasn't you, run the recovery command. It sets a new password and signs out every device. HQ's README says how, under Recovering the system admin login."
 
 | Email | Subject | Body |
 |---|---|---|
@@ -5848,7 +5848,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
   | Changing your password | You've reached today's limit for changing your password. Try again tomorrow. |
   | Connecting Google Calendar | You've reached today's limit for connecting Google Calendar. Try again tomorrow. |
   | Two-step codes by email, with another way in | You've reached today's limit for codes by email. Use your authenticator app or a backup code. (only the ones they have) |
-  | Two-step codes by email, the only way in | You've reached today's limit for codes by email. Set a new password to sign in today, or try again tomorrow. ("Set a new password" is a link to Forgot password, with their email filled in; the system admin's login too) |
+  | Two-step codes by email, the only way in | You've reached today's limit for codes by email. Set a new password to sign in today, or try again tomorrow. ("Set a new password" is a link to Forgot password, with their email filled in. The system admin's login never gets codes by email, so it has no words here.) |
   | An officer changing members' sign-in emails | You've reached today's limit for changing sign-in emails. Try again tomorrow, or ask another officer. |
   | An officer resetting members' passwords | You've reached today's limit for resetting passwords. Try again tomorrow, or ask another officer. |
   | All officers together, sign-in emails | Officers have reached today's limit for changing sign-in emails. Try again tomorrow. |
