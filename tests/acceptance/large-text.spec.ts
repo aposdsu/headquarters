@@ -2365,15 +2365,22 @@ const offPage = (page: Page) =>
       const box = el.getBoundingClientRect();
       if (box.width <= 1 || box.height <= 1) continue;
       if (box.left >= -1 && box.right <= edge + 1) continue;
-      let scrolls = false;
+      let allowed = false;
       for (
-        let at = el.parentElement;
+        let at: Element | null = el;
         at && at !== root;
         at = at.parentElement
       ) {
-        scrolls ||= getComputedStyle(at).overflowX !== "visible";
+        const style = getComputedStyle(at);
+        // What scrolls can be brought into view, and a name that ends in an
+        // ellipsis or after its lines is shortened on purpose. A box that only
+        // hides what's past it cuts it off, so it doesn't count.
+        allowed ||=
+          (at !== el && /auto|scroll/.test(style.overflowX)) ||
+          style.textOverflow === "ellipsis" ||
+          style.webkitLineClamp !== "none";
       }
-      if (!scrolls) off.push(`${el.tagName} ${el.textContent!.slice(0, 30)}`);
+      if (!allowed) off.push(`${el.tagName} ${el.textContent!.slice(0, 30)}`);
     }
     return off.slice(0, 5);
   });
@@ -2488,7 +2495,9 @@ test("Confirm a tablet's Import keeps each column's name at least 100px wide, it
   for (const column of columns) {
     const choice = columnSelect(page, column);
     const row = main(page).getByRole("listitem").filter({ has: choice });
-    const name = row.getByText(column, { exact: true });
+    // The choice under it can show the same words.
+    const name = row.getByRole("paragraph").first();
+    await expect(name).toHaveText(column);
     await expectAtLeast(name, 100, column);
     expect
       .soft(
@@ -2512,7 +2521,8 @@ test("Confirm a tablet's blog card keeps its words at least 200px wide and clear
 }, testInfo) => {
   skipOnPhone(page);
   test.skip(!switchOn("blog"), "The blog is switched off in this run");
-  const writer = await makeWriter();
+  // Only a publisher may publish without approval.
+  const writer = await makePublisher();
   const t = tag();
   const title = `Covered ${t}`;
   const id = await seedPost(writer, title, "published");
@@ -2556,6 +2566,19 @@ test("Confirm a tablet's blog card keeps its words at least 200px wide and clear
   const cover = card.locator("img");
   await expect(cover).toBeVisible();
   await expectBeside(heading, cover, "normal size: the cover beside the words");
+
+  // A small desktop's feed is narrower than a tablet's, beside the Archive.
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await openFeed(page, t);
+  await expect(
+    main(page).getByRole("complementary").filter({ hasText: "Archive" }),
+  ).toBeVisible();
+  await expect(cover).toBeVisible();
+  await expectBeside(heading, cover, "1024px: the cover beside the words");
+  await shot(page, testInfo, "blog-card-1024");
+  await page.setViewportSize(TABLET);
+  await openFeed(page, t);
+  await expect(cover).toBeVisible();
 
   await enlarge(page, "page");
   await shot(page, testInfo, "large-blog-card");
@@ -2817,4 +2840,116 @@ test("Confirm on a tablet at 200% New account type fits the page, Add subscribed
     .toBeLessThanOrEqual(box.right + 1);
   expect.soft(column.right, "the last column shows").toBeGreaterThan(box.left);
   await expectOnPage(page, "audit log");
+
+  const region = main(page).getByRole("region", { name: "Audit log" });
+  const scrolled = () => region.evaluate((el) => el.scrollLeft);
+  expect(
+    await region.evaluate((el) => el.scrollWidth - el.clientWidth),
+    "the table is wider than its box",
+  ).toBeGreaterThan(0);
+  await region.evaluate((el) => (el.scrollLeft = 0));
+  await region.focus();
+  await expect(region).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(scrolled, { message: "right" }).toBeGreaterThan(0);
+  await region.evaluate((el) => (el.scrollLeft = el.scrollWidth));
+  const atEnd = await scrolled();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(scrolled, { message: "left" }).toBeLessThan(atEnd);
+});
+
+test("Confirm on a tablet at 200% the sign-up list's header buttons, New account type and Add category are whole, and a chapter calendar's details keep 200px", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipOnPhone(page);
+  test.setTimeout(120_000);
+  const t = tag();
+  // Someone signed up with an email and a phone, so there's both to copy.
+  const signedUp = await makeMember({
+    lastName: `Copied${t}`,
+    phone: "619-555-0142",
+  });
+  const event = await makeOpenEvent(`Contacts ${t}`);
+  const signed = await signUpForEvent(
+    getDb(),
+    { memberId: signedUp.id },
+    { id: event },
+  );
+  expect(signed.ok).toBe(true);
+  // A requirement comes with a calendar of its own.
+  const requirement = await createRequirement(
+    getDb(),
+    { memberId: await execMemberId() },
+    { name: `Own calendar ${t}`, kind: "hours" },
+  );
+  if (!requirement.ok) throw new Error(JSON.stringify(requirement));
+  const [calendar] = await getDb()
+    .select({ id: calendars.id })
+    .from(calendars)
+    .where(eq(calendars.requirementId, requirement.data.id));
+
+  await signIn(context, SEEDED.admin);
+  await page.setViewportSize(TABLET);
+  const window = {
+    left: 0,
+    top: -100_000,
+    right: TABLET.width,
+    bottom: 100_000,
+  };
+  const expectWhole = async (button: Locator, what: string) => {
+    expect.soft(await cutShort(button), `${what}: cut`).toEqual([]);
+    expect
+      .soft(inside(await boxOf(button), window), `${what}: on the page`)
+      .toBe(true);
+  };
+
+  await page.goto(`/events/${event}`);
+  const copy = main(page).getByRole("button", { name: "Copy emails" });
+  await expect(copy).toBeVisible();
+  await enlarge(page, "page");
+  await shot(page, testInfo, "large-sign-up-header");
+  // The buttons of the list's header: those in the nearest box around Copy
+  // emails that also holds the list's heading.
+  const header = main(page)
+    .locator("div")
+    .filter({ has: copy })
+    .filter({ has: page.getByRole("heading") })
+    .last();
+  const buttons = header.getByRole("button").filter({ visible: true });
+  await expect(buttons).not.toHaveCount(0);
+  for (const button of await buttons.all()) {
+    await expectWhole(
+      button,
+      (await button.textContent()) || "a header button",
+    );
+  }
+  await expectWhole(copy, "Copy emails");
+  await expectOnPage(page, "event");
+
+  const pages = [
+    ["/settings/chapter/account-types", "New account type"],
+    ...(switchOn("blog")
+      ? [["/settings/chapter/blog", "Add category"] as const]
+      : []),
+  ] as const;
+  for (const [path, name] of pages) {
+    await page.goto(path!);
+    const add = control(main(page), name!).filter({ visible: true });
+    await expect(add).toBeVisible();
+    await enlarge(page, "page");
+    await shot(page, testInfo, `large${path!.replaceAll("/", "-")}`);
+    await expectWhole(add, name!);
+    await expectOnPage(page, path!);
+  }
+
+  await page.goto(`/settings/chapter/calendars/${calendar!.id}`);
+  const values = main(page).getByRole("definition");
+  await expect(values.first()).toBeVisible();
+  await enlarge(page, "page");
+  await shot(page, testInfo, "large-chapter-calendar");
+  for (const value of await values.all()) {
+    await expectAtLeast(value, 200, (await value.textContent())!);
+  }
+  await expectOnPage(page, "chapter calendar");
 });
