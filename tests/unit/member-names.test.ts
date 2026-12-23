@@ -168,6 +168,8 @@ const AS_IT_HAPPENS = [
   "server/notifications/event-changed.ts › sendEventChangedNotices",
   "server/permissions/givers.ts › giversOnly",
   "server/suggestions.ts › tellEditors",
+  "server/term-start.ts › carryGrants",
+  "server/term-start.ts › carryHolders",
 ];
 
 /** Checks for a deleted account itself. */
