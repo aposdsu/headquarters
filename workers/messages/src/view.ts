@@ -21,10 +21,14 @@ export type MessageRow = {
   deleted_at: number | null;
   removed_at: number | null;
   line: string | null;
+  card: string | null;
   silent: number;
 };
 export const MESSAGE_COLUMNS =
-  "id, n, kind, sender_id, text, sent_at, edited_at, deleted_at, removed_at, line, silent";
+  "id, n, kind, sender_id, text, sent_at, edited_at, deleted_at, removed_at, line, card, silent";
+
+const parsed = <T>(value: string | null): T | null =>
+  value === null ? null : (JSON.parse(value) as T);
 
 /** What was said and what happened, as this person sees it. */
 export function itemsFor(
@@ -59,7 +63,7 @@ export function itemsFor(
       replyTo: null,
       mentions: [],
       files: [],
-      card: null,
+      card: gone ? null : parsed(row.card),
       poll: null,
       reactions: [],
     };
@@ -175,9 +179,6 @@ type ChatRow = {
   read_only: string | null;
   size: number;
 };
-
-const parsed = <T>(value: string | null): T | null =>
-  value === null ? null : (JSON.parse(value) as T);
 
 /** What kind of chat it is and how it looks now, or null before HQ has sent it. */
 export function lookOf(

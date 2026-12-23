@@ -8,6 +8,7 @@ import type {
   ChatState,
   CommandOf,
   MessagesEvent,
+  MessageView,
 } from "../../../../lib/messages/contract.ts";
 import { nextNumber } from "../numbers.ts";
 import { Refused, type Chapter, type Part } from "../part.ts";
@@ -94,7 +95,6 @@ function send(
   // Refused and not left out: whoever sent it would think it was all there.
   if (
     message.files?.length ||
-    message.event ||
     message.poll ||
     message.replyTo ||
     message.mentions?.length
@@ -104,15 +104,23 @@ function send(
   const at = Date.now();
   const n = nextNumber(sql, chatId);
   const silent = message.silent ?? false;
+  // Only which event it is: HQ says what each person may see of it, each time.
+  const card = message.event
+    ? JSON.stringify({
+        kind: "event",
+        eventId: message.event,
+      } satisfies MessageView["card"])
+    : null;
   sql.exec(
-    `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, silent)
-     VALUES (?, ?, ?, 'message', ?, ?, ?, ?)`,
+    `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, card, silent)
+     VALUES (?, ?, ?, 'message', ?, ?, ?, ?, ?)`,
     chatId,
     n,
     messageId,
     memberId,
     text,
     at,
+    card,
     silent ? 1 : 0,
   );
   const row: MessageRow = {
@@ -126,6 +134,7 @@ function send(
     deleted_at: null,
     removed_at: null,
     line: null,
+    card,
     silent: silent ? 1 : 0,
   };
   chapter.tellChat(
@@ -146,4 +155,16 @@ function send(
 }
 
 /** Sending a message, and passing it on. */
-export default { name: "sending", commands: { send } } satisfies Part;
+export default {
+  name: "sending",
+  commands: { send },
+  erased: {
+    message: ({ sql }, chatId, messageId) => {
+      sql.exec(
+        "UPDATE messages SET card = NULL WHERE chat_id = ? AND id = ?",
+        chatId,
+        messageId,
+      );
+    },
+  },
+} satisfies Part;
