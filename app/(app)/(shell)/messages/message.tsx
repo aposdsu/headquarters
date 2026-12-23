@@ -237,10 +237,10 @@ function Content({
   last: boolean;
 }) {
   const { parts } = useMessages();
-  const { message, text } = said;
-  const gone = message?.gone
-    ? goneSays(message.gone, mine)
-    : message?.hidden
+  const { view, text } = said;
+  const gone = view.gone
+    ? goneSays(view.gone, mine)
+    : view.hidden
       ? "Message from someone you blocked."
       : null;
   if (gone) {
@@ -255,15 +255,14 @@ function Content({
       </p>
     );
   }
-  const holds = message
-    ? inOrder(parts.map((part) => part.holds)).filter((one) => one.has(message))
-    : [];
+  const holds = inOrder(parts.map((part) => part.holds)).filter((one) =>
+    one.has(view),
+  );
   const draw = (place: "above" | "under" | "instead") =>
-    message &&
     holds
       .filter((one) => one.place === place)
       .map(({ Show }, i) => (
-        <Show key={i} chat={chat} message={message} mine={mine} />
+        <Show key={i} chat={chat} message={view} mine={mine} />
       ));
   const words = !holds.some((one) => one.place === "instead") && text.trim();
   return (
@@ -283,6 +282,7 @@ function Content({
   );
 }
 
+/** Words in a bubble, for a part that draws a message in its own way too. */
 export function Bubble({
   text,
   mine,
