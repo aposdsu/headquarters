@@ -1891,6 +1891,114 @@ describe("Telling members they are behind", { timeout: 120_000 }, () => {
     );
   });
 
+  /** Meetings requiring 75%, and a way to add one with who attended it. */
+  async function percentageCast() {
+    const w = await world();
+    const meetings = await w.requirement("Meetings", "percentage", 75);
+    const meeting = async (
+      day: string,
+      { closed = false, attended = [] as Person[], signedUp = [] as Person[] },
+    ) => {
+      const startsAt = new Date(`${day}T20:00:00Z`);
+      const at = closed ? startsAt : null;
+      const [e] = await w.db
+        .insert(w.s.events)
+        .values({
+          title: "Weekly sit-down",
+          startsAt,
+          endsAt: new Date(startsAt.getTime() + 3_600_000),
+          closedAt: at,
+          closeApprovedAt: at,
+        })
+        .returning();
+      await w.db.insert(w.s.eventCredits).values({
+        eventId: e.id,
+        kind: "attending",
+        position: 0,
+        requirementId: meetings.id,
+        amount: 1,
+      });
+      for (const m of attended) {
+        await w.db
+          .insert(w.s.eventAttendanceDecisions)
+          .values({ eventId: e.id, memberId: m.id, decision: "approved" });
+      }
+      for (const m of signedUp) {
+        await w.db
+          .insert(w.s.eventSignUps)
+          .values({ eventId: e.id, memberId: m.id });
+      }
+    };
+    /** Eight more, after the day the notices go. */
+    const stillToCome = async () => {
+      for (let day = 3; day <= 10; day++) {
+        await meeting(`2027-05-${String(day).padStart(2, "0")}`, {});
+      }
+    };
+    const toldBy = async (prefix: "behind-week" | "behind-email") =>
+      (await w.behindNotices(prefix)).map((x) => x.memberId).sort();
+    return { ...w, meeting, stillToCome, toldBy };
+  }
+
+  it('Confirm the weekly summary and the "You\'re behind" email go to a member under a percentage over the meetings held so far, not to one at or above it', async () => {
+    const w = await percentageCast();
+    const all = await w.member({ type: w.actives });
+    const at = await w.member({ type: w.actives });
+    const under = await w.member({ type: w.actives });
+    // Of the 4 held: all of them, 3 (the required 75%) and 2.
+    for (const [i, day] of ["25", "26", "27", "28"].entries()) {
+      await w.meeting(`2027-01-${day}`, {
+        closed: true,
+        attended: [all, ...(i < 3 ? [at] : []), ...(i < 2 ? [under] : [])],
+      });
+    }
+    await w.stillToCome();
+
+    // 14 days before the end, so both kinds of notice go.
+    await w.sweepDay("2027-04-30");
+
+    expect(await w.toldBy("behind-week")).toEqual([under.id]);
+    expect(await w.toldBy("behind-email")).toEqual([under.id]);
+    const mail = w.sent().filter((m) => /behind/i.test(m.subject));
+    expect([...new Set(mail.map((m) => m.to))]).toEqual([under.email]);
+  });
+
+  it("Confirm nobody is told they're behind on a percentage before the first meeting is done", async () => {
+    const w = await percentageCast();
+    await w.member({ type: w.actives });
+    await w.stillToCome();
+
+    await w.sweepDay("2027-04-30");
+
+    expect(await w.noticesOf("falling-behind")).toEqual([]);
+  });
+
+  it("Confirm meetings waiting to be counted that bring a member to the percentage of those held keep both notices from them", async () => {
+    const w = await percentageCast();
+    const enough = await w.member({ type: w.actives });
+    const short = await w.member({ type: w.actives });
+    // Each went to 1 of the 2 held.
+    await w.meeting("2027-01-25", { closed: true, attended: [enough, short] });
+    await w.meeting("2027-01-26", { closed: true });
+    // Over and not closed. Counting them, one has 3 of 4 (75%) and the other,
+    // signed up for only one, 2 of 3.
+    await w.meeting("2027-04-27", { signedUp: [enough, short] });
+    await w.meeting("2027-04-28", { signedUp: [enough] });
+    await w.stillToCome();
+
+    await w.sweepDay("2027-04-30");
+
+    expect(await w.toldBy("behind-week")).toEqual([short.id]);
+    expect(await w.toldBy("behind-email")).toEqual([short.id]);
+    // The row still goes by what's counted.
+    const { memberProgress } = await load("@root/server/progress.ts");
+    const [row] = await memberProgress(w.db, {
+      memberId: enough.id,
+      termId: w.term.id,
+    });
+    expect(row).toMatchObject({ term: 1, waiting: 2, status: "behind" });
+  });
+
   it("Confirm the chapter's number of days is saved, applies from then on, and the email goes that many days before the term ends", async () => {
     const w = await world();
     const { ana, ben } = await w.behindCast();
