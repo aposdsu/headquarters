@@ -209,7 +209,13 @@ export async function loadGoogleStatus(
                   ? "paused"
                   : "refused"
                 : "connected";
-    const stopped = state === "not-working" ? client : own;
+    // One that needs connecting again is that first, whatever else it met.
+    const stopped =
+      state === "not-working"
+        ? client
+        : state === "refused" || state === "paused"
+          ? own
+          : undefined;
     // Counted for one that works, too: what was held while it couldn't be used
     // stays held until the next delivery.
     const waiting = row ? await countWaiting(db, account) : 0;
