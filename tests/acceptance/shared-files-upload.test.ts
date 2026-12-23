@@ -1025,7 +1025,7 @@ describe("The upload folder", () => {
     expect((await w.start()).data.status).toBe("ready");
   });
 
-  it("Confirm something that isn't a folder HQ's files account can use is refused, and the folder chosen before stays", async () => {
+  it("Confirm something that isn't a folder HQ's files account can use is refused, saying HQ can't add files to it, and the folder chosen before stays", async () => {
     const w = await world();
     for (const [what, id] of [
       ["a file", await drive.put({ name: "Not a folder" })],
@@ -1036,7 +1036,12 @@ describe("The upload folder", () => {
       ["a folder in the trash", await drive.folder({ trashed: true })],
       ["nothing", `1${randomUUID().replace(/-/g, "")}`],
     ] as const)
-      expect((await choose(w, id)).ok, what).toBe(false);
+      expect(await choose(w, id), what).toMatchObject({
+        ok: false,
+        fieldErrors: {
+          folderId: ["HQ can't add files to that folder. Choose another one."],
+        },
+      });
     expect(await w.setting("sharedFileUploadFolderId")).toBe(w.folder);
   });
 });

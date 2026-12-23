@@ -42,7 +42,11 @@ for name, content in text.items():
 if not re.search(r"\b(close[sd]?|fix(e[sd])?|resolve[sd]?|part of)\s+#\d+", body, flags=re.I):
     errors.append("No ticket named: add a line 'Closes #<ticket>' (or 'Part of #<ticket>' for one of several PRs)")
 
-summary = text.get("Summary", "")
+# The line naming the ticket ("Part of #12, #34.") isn't one of the three sentences.
+TICKET_LINE = re.compile(
+    r"(?:^|(?<=[.!?]\s))(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of):?[ \t]+#\d+"
+    r"(?:[ \t]*(?:,|&|\band\b)[ \t]*#\d+)*\.?(?=\s|$)", re.I | re.M)
+summary = TICKET_LINE.sub("", text.get("Summary", "")).strip()
 if summary and len(re.findall(r"[.!?](\s|$)", summary)) > 3:
     errors.append("Summary is longer than 3 sentences")
 

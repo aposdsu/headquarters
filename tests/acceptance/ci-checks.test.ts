@@ -826,7 +826,7 @@ describe("The required ci check", () => {
         ).toBe(true);
   });
 
-  it("Confirm a cancelled pull request run does not start the required check, while a cancelled merge queue run still reports", () => {
+  it("Confirm a cancelled pull request or hand-started run does not start the required check, while a cancelled merge queue run still reports", () => {
     const found = condition();
     for (const failed of [true, false]) {
       const cancelled = (event: string) =>
@@ -834,6 +834,10 @@ describe("The required ci check", () => {
       expect(cancelled("pull_request"), `pull request: if: ${found}`).toBe(
         false,
       );
+      expect(
+        cancelled("workflow_dispatch"),
+        `started by hand: if: ${found}`,
+      ).toBe(false);
       expect(cancelled("merge_group"), `merge queue: if: ${found}`).toBe(true);
     }
   });

@@ -21,15 +21,26 @@ import { PhotoForm } from "./form";
 // the place or the group, and whoever closes the event reviews it.
 
 export const metadata: Metadata = {
-  title: "Check in with a photo",
   robots: { index: false },
 };
 
 export const instant = false;
 
-export default async function PhotoCheckInPage({
-  params,
-}: PageProps<"/check-in/[code]/photo">) {
+// The title is on the page, not in its metadata: Next.js keeps a page's metadata
+// when it turns out not to exist, next to the not-found page's own title.
+export default async function PhotoCheckInPage(
+  props: PageProps<"/check-in/[code]/photo">,
+) {
+  const content = await photoContent(props);
+  return (
+    <>
+      <title>Check in with a photo</title>
+      {content}
+    </>
+  );
+}
+
+async function photoContent({ params }: PageProps<"/check-in/[code]/photo">) {
   await requireFeature("check-in");
   const [{ code: eventId }, access] = await Promise.all([
     params,

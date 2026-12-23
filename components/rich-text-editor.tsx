@@ -38,6 +38,7 @@ import {
 import { RICH_TEXT } from "@/components/rich-text-style";
 import { TYPE } from "@/components/ui/type";
 import { CAPTION_MAX, sanitizeRichText } from "@/lib/rich-text";
+import { notAnImage } from "@/lib/prepare-upload";
 import { cn } from "@/lib/utils";
 
 // Rich-text editor: a toolbar over a text area the browser edits itself
@@ -430,7 +431,7 @@ export function RichTextEditor({
               changed();
             }}
             className={cn(
-              "overflow-y-auto px-3 py-2 outline-none",
+              "overflow-y-auto px-3 py-2 outline-none!",
               tall
                 ? "max-h-[calc(20lh+16px)] min-h-[calc(8lh+16px)] md:min-h-[calc(10lh+16px)]"
                 : "max-h-[calc(16lh+16px)] min-h-[calc(5lh+16px)]",
@@ -449,7 +450,10 @@ export function RichTextEditor({
             if (!file) return;
             if (!describeImages) return void addImage(file);
             keepPlace();
-            setDescribing(file);
+            // Before the member writes words for a file that can't be used.
+            void notAnImage(file).then((reason) =>
+              reason ? toast.error(reason) : setDescribing(file),
+            );
           }}
         />
         {describing && (

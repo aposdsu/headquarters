@@ -98,6 +98,7 @@ import {
   timesAndPlaces,
 } from "../notifications/event-changed.ts";
 import { sendNotification } from "../notifications/send.ts";
+import { holdMembership } from "../members/lock.ts";
 import { loadMemberNames } from "../members/name.ts";
 import {
   can,
@@ -1378,6 +1379,10 @@ export const volunteerToChair = defineAction({
     if (event.chairIds.includes(actor.memberId)) {
       return { id: event.id, title: event.title, added: false };
     }
+    // They can be removed from the chapter while this is on its way.
+    if (!(await holdMembership(tx, [actor.memberId])).length) {
+      throw new Forbidden();
+    }
     if (!hasRoomToVolunteer(event)) {
       // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("", "There's no room for another chair.");
@@ -1470,6 +1475,10 @@ export const signUpForEvent = defineAction({
     // Signing up again is safe: a retry finds it done and changes nothing.
     if (event.signedUpIds.includes(actor.memberId)) {
       return { id: event.id, title: event.title, added: false };
+    }
+    // They can be removed from the chapter while this is on its way.
+    if (!(await holdMembership(tx, [actor.memberId])).length) {
+      throw new Forbidden();
     }
     // The event's row is locked and the count read under it, so two members
     // after the last spot can't both take it.

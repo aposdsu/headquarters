@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  Archive,
-  Newspaper,
-  Trash2,
-  UserMinus,
-  type LucideIcon,
-} from "lucide-react";
+import { Archive, Newspaper, Trash2, UserMinus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -14,12 +8,16 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
-import { TYPE } from "@/components/ui/type";
-import { cn, within15s } from "@/lib/utils";
-import type { RemovalImpact } from "@/server/members/removal";
+import { within15s } from "@/lib/utils";
 import type { BlogImpact } from "@/server/blog/read";
 import { deleteMemberAccount } from "./actions";
-import { LastAdminDialog } from "./remove-member";
+import { removalSummary } from "./removal-words";
+import {
+  Change,
+  ChangesBox,
+  LastAdminDialog,
+  useRemovalImpact,
+} from "./remove-member";
 
 // Deleting a member's account: the confirmation with what changes, guarded by
 // typing their name because it can't be undone, and the refusal for the
@@ -27,8 +25,8 @@ import { LastAdminDialog } from "./remove-member";
 
 /** What the "…" menu needs to offer Delete account. */
 export type DeleteOffer = {
-  /** What removing them ends, or null when they're already removed. */
-  impact: RemovalImpact | null;
+  /** Already removed from the chapter, so deleting ends nothing more there. */
+  removed: boolean;
   /** What they wrote on the blog, while it's on. */
   blog?: BlogImpact;
   /** They're the only one who can change permissions: the refusal opens instead. */
@@ -56,6 +54,12 @@ export function DeleteDialog({
   const [busy, setBusy] = useState(false);
   // The last-admin refusal, when someone else's change got there first.
   const [refused, setRefused] = useState<string | null>(null);
+  const { answer, retry } = useRemovalImpact(
+    memberId,
+    open && !offer.removed && !offer.lastAdmin,
+  );
+  const impact = typeof answer === "object" ? answer : null;
+  const ready = offer.removed || impact !== null;
 
   if (offer.lastAdmin) {
     return (
@@ -70,7 +74,7 @@ export function DeleteDialog({
   const matches = loose(typed) === loose(name);
 
   async function remove() {
-    if (busy || !matches) return;
+    if (busy || !matches || !ready) return;
     setBusy(true);
     try {
       const result = await within15s(deleteMemberAccount({ memberId }));
@@ -90,7 +94,6 @@ export function DeleteDialog({
     setBusy(false);
   }
 
-  const positions = offer.impact?.positions.length ?? 0;
   return (
     <Dialog
       open={open}
@@ -116,7 +119,7 @@ export function DeleteDialog({
             <Button
               variant="danger"
               busy={busy}
-              disabled={!matches}
+              disabled={!matches || !ready}
               type="submit"
               form="delete-account-form"
             >
@@ -130,28 +133,13 @@ export function DeleteDialog({
             {refused}
           </Flash>
         )}
-        <section
-          aria-label="What changes"
-          className="overflow-hidden rounded-md border border-border-default"
-        >
-          <h3
-            className={cn(
-              "border-b border-border-default bg-canvas-subtle px-4 py-3",
-              TYPE.sectionTitle,
-            )}
-          >
-            What changes
-          </h3>
+        <ChangesBox answer={offer.removed ? null : answer} retry={retry}>
           <ul className="divide-y divide-border-muted">
-            {offer.impact && (
+            {impact && !offer.removed && (
               <Change
                 icon={UserMinus}
                 title="Removed from the chapter"
-                detail={
-                  positions === 0
-                    ? "No positions, upcoming sign-ups or open tasks"
-                    : `Leaves ${positions} ${positions === 1 ? "position" : "positions"}`
-                }
+                detail={removalSummary(impact)}
               />
             )}
             <Change
@@ -166,7 +154,7 @@ export function DeleteDialog({
             />
             {offer.blog && <BlogChange {...offer.blog} />}
           </ul>
-        </section>
+        </ChangesBox>
         <form
           id="delete-account-form"
           noValidate
@@ -222,25 +210,5 @@ function BlogChange({ drafts, stays }: BlogImpact) {
         .filter(Boolean)
         .join(" ")}
     />
-  );
-}
-
-function Change({
-  icon: Icon,
-  title,
-  detail,
-}: {
-  icon: LucideIcon;
-  title: string;
-  detail: string;
-}) {
-  return (
-    <li className="flex gap-3 px-4 py-3">
-      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
-      <span className="min-w-0">
-        <span className="block">{title}</span>
-        <span className={cn("block text-fg-muted", TYPE.small)}>{detail}</span>
-      </span>
-    </li>
   );
 }

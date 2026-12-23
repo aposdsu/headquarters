@@ -31,12 +31,16 @@ export function ReportsTabs({
           prefetch={false}
           aria-current={t.id === current ? "page" : undefined}
           className={cn(
-            "relative flex h-12 shrink-0 items-center rounded-md px-2 whitespace-nowrap hover:bg-control-hover",
+            "group relative flex h-12 shrink-0 items-center px-2 whitespace-nowrap outline-none!",
             t.id === current &&
               "font-semibold after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-tab-indicator",
           )}
         >
-          {t.label}
+          {/* The ring is on this shape, clear of the current tab's line and
+              of the row's edge, which cuts off anything outside it. */}
+          <span className="-mx-2 flex h-8 items-center rounded-md px-2 -outline-offset-2 outline-(--focus-ring) group-focus-visible:outline-2 hover:bg-control-hover">
+            {t.label}
+          </span>
         </Link>
       ))}
     </nav>

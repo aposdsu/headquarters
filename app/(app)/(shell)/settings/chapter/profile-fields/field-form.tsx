@@ -3,12 +3,14 @@
 import { CircleAlert, Plus, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button, buttonClass } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
+import { keySaved } from "@/lib/kept-rows";
 import { cn, within15s } from "@/lib/utils";
 import type { Choices } from "@/server/free-time";
 import type {
@@ -51,8 +53,15 @@ export function FieldForm({
   const [kind, setKind] = useState<ProfileField["kind"]>(
     editing?.kind ?? "short-text",
   );
-  const [options, setOptions] = useState<string[]>(
-    editing?.kind === "choice" && !builtIn ? editing.options : [""],
+  const savedOptions =
+    editing?.kind === "choice" && !builtIn
+      ? keySaved(
+          editing.options.map((text) => ({ text })),
+          optionName,
+        )
+      : [];
+  const [options, setOptions] = useState<Option[]>(() =>
+    savedOptions.length ? savedOptions : [newOption()],
   );
   const [visibility, setVisibility] = useState<Visibility>(
     editing?.visibility ?? "everyone",
@@ -85,7 +94,7 @@ export function FieldForm({
         id,
         name: name.trim(),
         kind,
-        options: options.map((o) => o.trim()),
+        options: options.map((o) => o.text.trim()),
         visibility,
         audience,
         whoDecides,
@@ -213,6 +222,7 @@ export function FieldForm({
         {kind === "choice" && !builtIn && (
           <Options
             options={options}
+            saved={savedOptions}
             onChange={(next) => {
               setOptions(next);
               setErrors((x) => ({ ...x, options: undefined }));
@@ -338,27 +348,48 @@ export function FieldForm({
   );
 }
 
+type Option = { key: string; text: string };
+
+const newOption = (): Option => ({ key: crypto.randomUUID(), text: "" });
+
+const optionName = (option: { text: string }) =>
+  option.text.trim().toLowerCase();
+
 /** A choice field's options: one text field each, with an x to remove it. */
 function Options({
   options,
+  saved,
   onChange,
   error,
 }: {
-  options: string[];
-  onChange: (options: string[]) => void;
+  options: Option[];
+  saved: Option[];
+  onChange: (options: Option[]) => void;
   error?: string;
 }) {
+  const box = useRef<HTMLFieldSetElement>(null);
+  useKeptRows(box, {
+    label: "Options",
+    rows: options,
+    saved,
+    nameOf: optionName,
+    onRestore: onChange,
+  });
   return (
-    <fieldset>
+    <fieldset ref={box}>
       <legend className="font-semibold">Options</legend>
       <ul className="mt-2 flex flex-col gap-2">
         {options.map((option, i) => (
-          <li key={i} className="flex items-center gap-2">
+          <li key={option.key} className="flex items-center gap-2">
             <input
               aria-label={`Option ${i + 1}`}
-              value={option}
+              value={option.text}
               onChange={(e) =>
-                onChange(options.map((o, j) => (j === i ? e.target.value : o)))
+                onChange(
+                  options.map((o) =>
+                    o.key === option.key ? { ...o, text: e.target.value } : o,
+                  ),
+                )
               }
               autoComplete="off"
               className={cn(fieldClass(error), "md:w-80")}
@@ -367,7 +398,9 @@ function Options({
               variant="invisible"
               size="icon"
               aria-label={`Remove option ${i + 1}`}
-              onClick={() => onChange(options.filter((_, j) => j !== i))}
+              onClick={() =>
+                onChange(options.filter((o) => o.key !== option.key))
+              }
             >
               <X aria-hidden />
             </Button>
@@ -377,7 +410,7 @@ function Options({
       {error && <FieldError id="options-error">{error}</FieldError>}
       <button
         type="button"
-        onClick={() => onChange([...options, ""])}
+        onClick={() => onChange([...options, newOption()])}
         className="mt-2 inline-flex min-h-11 items-center gap-1 text-link lg:min-h-8"
       >
         <Plus aria-hidden className="size-4" />

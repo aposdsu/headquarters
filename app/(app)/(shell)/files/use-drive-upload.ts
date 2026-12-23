@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sendToDrive } from "@/lib/drive-upload";
 import { fileSize } from "@/lib/file-detail";
+import { isSignedOut } from "@/lib/signed-out";
 import { within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import {
@@ -144,6 +145,8 @@ export function useDriveUpload(
     }
     if (current.current !== run) return void dropLate();
     if (!result.ok) {
+      // Signed in again, "Try again" starts it.
+      if (isSignedOut(result)) return setUpload({ state: "stopped", file });
       if (result.error === "invalid-input") {
         const { size, contentType } = result.fieldErrors;
         const why = size?.[0] ?? contentType?.[0];

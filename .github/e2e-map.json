@@ -23,9 +23,10 @@
     "announcements-banners",
     "announcements-popups",
     "announcements-popups-onboarding",
+    "file-picker-focus",
     "shell-keyboard-focus"
   ],
-  "app/(app)/(shell)/blog": ["blog"],
+  "app/(app)/(shell)/blog": ["blog", "file-picker-focus", "focus-rings"],
   "app/(app)/(shell)/calendar": ["ended-session-links", "events-calendar"],
   "app/(app)/(shell)/closing-queue": [
     "closing",
@@ -47,7 +48,9 @@
     "event-minutes",
     "events",
     "events-calendar",
+    "file-picker-focus",
     "find-a-time",
+    "focus-rings",
     "guests",
     "home-blocks",
     "hq-tasks",
@@ -95,6 +98,7 @@
     "delete-account",
     "ended-session-links",
     "family-tree",
+    "file-picker-focus",
     "flash",
     "graduation",
     "groups-and-positions",
@@ -122,7 +126,7 @@
     "people-import"
   ],
   "app/(app)/(shell)/members/invitations": ["invitations"],
-  "app/(app)/(shell)/members/update": ["member-update"],
+  "app/(app)/(shell)/members/update": ["file-picker-focus", "member-update"],
   "app/(app)/(shell)/menu": ["shell-navigation"],
   "app/(app)/(shell)/money": [
     "budgets",
@@ -236,6 +240,7 @@
   ],
   "app/(app)/(shell)/settings/chapter/general": [
     "chapter-settings",
+    "file-picker-focus",
     "percentage-progress",
     "workspace-domain"
   ],
@@ -268,11 +273,12 @@
     "posthog"
   ],
   "app/(app)/(shell)/setup": ["chapter-settings", "setup-checklist"],
-  "app/(app)/(shell)/store": ["store"],
+  "app/(app)/(shell)/store": ["file-picker-focus", "store"],
   "app/(app)/(shell)/tasks": [
     "ended-session-links",
     "form-review",
     "form-sections",
+    "form-uploads",
     "hq-tasks",
     "member-progress",
     "percentage-progress",
@@ -287,6 +293,7 @@
     "bug-reports",
     "buttons-and-dialogs",
     "ended-session-links",
+    "focus-rings",
     "push-notifications",
     "search",
     "shell-keyboard-focus",
@@ -316,6 +323,7 @@
   "app/announcements": ["announcements"],
   "app/api/auth": ["google-sign-in", "sign-in"],
   "app/api/blog": ["blog"],
+  "app/api/check-in": ["check-in"],
   "app/api/error-check": ["error-check"],
   "app/api/event-minutes": ["event-minutes"],
   "app/api/google": ["calendar-connection", "google-connection"],
@@ -347,6 +355,8 @@
     "accounts-and-sessions",
     "component-screenshots",
     "feature-switches",
+    "file-picker-focus",
+    "focus-rings",
     "system-settings",
     "testing-label",
     "tooltips",

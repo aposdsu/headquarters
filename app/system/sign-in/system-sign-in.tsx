@@ -1,7 +1,9 @@
 "use client";
 
+import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { useEffect, useRef, useState } from "react";
 import { AuthScreen, panelClass } from "@/components/auth-screen";
+import { EarlyForm } from "@/components/early-form";
 import {
   AuthenticatorSetup,
   BackupCodesStep,
@@ -96,6 +98,9 @@ export function SystemSignIn({ heading }: { heading: string }) {
           {flash}
         </Flash>
       )}
+      <NeedsJavaScriptNote>
+        Signing in needs JavaScript. Turn it on in your browser to continue.
+      </NeedsJavaScriptNote>
       {step.name === "password" && (
         <PasswordStep
           onFlash={setFlash}
@@ -194,8 +199,7 @@ function PasswordStep({
   }
 
   return (
-    // POST, so without JavaScript a password never lands in the address.
-    <form method="post" onSubmit={signIn} noValidate className={panelClass}>
+    <EarlyForm onSubmit={signIn} noValidate className={panelClass}>
       <Field id="email" label="Email" error={emailError}>
         {(props) => (
           <input
@@ -231,6 +235,6 @@ function PasswordStep({
         {/* "Signing in…" is placeholder copy. */}
         {busy ? "Signing in…" : "Sign in"}
       </Button>
-    </form>
+    </EarlyForm>
   );
 }

@@ -110,7 +110,7 @@ window.QA = (function () {
     ['busy', 'Officer table: Edit… on 50 selected', 'The page’s 50 rows selected, “Select all 600” in the bulk bar, and the Edit 50 members dialog.', 'members', { rs: { members: { sel: 'page', overlay: 'bulkedit' } } }, 'desktop'],
     ['busy', 'Officer table on a phone', '600 members: 50 rows, then “50 of 615” and Show 50 more; the Filter and Columns buttons keep to one line.', 'members', null, 'phone'],
     ['busy', 'Invitations', '40 invitations with Show at All (40): every status label, the bouncing ones with Fix email.', 'members', { rs: { members: { tab: 'invitations', show: 'all' } } }, 'desktop'],
-    ['busy', 'Removed', '12 removed, one with Account deleted and no Restore.', 'members', { rs: { members: { tab: 'removed' } } }, 'phone'],
+    ['busy', 'Removed', '12 removed, each with Restore.', 'members', { rs: { members: { tab: 'removed' } } }, 'phone'],
     ['edge', 'Members: the directory', 'José Ñúñez-García, Zoë O’Connor-Łukasiewicz, a 40-character name and no pronouns; Mai Ng’s missing phone and email show “—”.', 'roster', null, 'desktop'],
     ['edge', 'Members: several positions', 'Wilhelmina holds 5 positions: her row shows Historian and a “+4” label, whose tooltip lists all 5; the same on her card and in the officer table.', 'roster', { rs: { roster: { q: 'Wilhelmina' } } }, 'desktop'],
     ['edge', 'Members: several positions on a phone', 'Wilhelmina’s row: Historian and “+4” on the right, never wrapping the name.', 'roster', { rs: { roster: { q: 'Wilhelmina' } } }, 'phone'],
@@ -162,8 +162,8 @@ window.QA = (function () {
     ['busy', 'One requirement: Service', '476 members owe it, 50 a page, least done first; the summary column’s figures in the hundreds.', 'req', null, 'desktop'],
     ['busy', 'Service: Credit tab', '1,912 credits, 50 a page, event credit and hand credit with notes.', 'req', { rs: { req: { tab: 'credit' } } }],
     ['busy', 'Who’s done (officers)', '476 members, 41 overdue, 12 waiting, with pagination.', 'task-members'],
-    ['busy', 'What I owe', '6 things owed with a $315.00 total, a 6-row History and four due dates.', 'owe', null, 'desktop'],
-    ['busy', 'Money: Who owes what', '60 members owe $7,106.00: 50 rows, then pagination; the summary column in the thousands.', 'money', null, 'desktop'],
+    ['busy', 'What I owe', '6 things owed with a $295.00 total, a 6-row History and five due dates.', 'owe', null, 'desktop'],
+    ['busy', 'Money: Who owes what', '60 members owe $7,106.00, every one on the page; the summary column in the thousands, and Owed in all is the table’s total.', 'money', null, 'desktop'],
     ['busy', 'Leaderboards', 'About 540 members ranked, 50 a page with Rows per page; 12 board tabs.', 'leaderboards', null, 'desktop'],
     ['busy', 'Leaderboards on a phone', 'Every member on one page, the member’s own row included; the 12 board tabs scroll sideways.', 'leaderboards', null, 'phone'],
     ['busy', 'Leaderboards grouped by PNM class', 'One row per PNM class, ranked by average; the chip “Grouped by PNM class”.', 'leaderboards', { rs: { leaderboards: { group: true } } }, 'tablet'],
@@ -223,7 +223,7 @@ window.QA = (function () {
     ['edge', 'A sheet with the keyboard up', 'Rename file on a phone: the sheet sits above the keyboard with Save pinned over it; the 60-character name fills the field.', 'files', { rs: { files: { overlay: 'rename', rnName: 'Spring_2027_service_hours_master_spreadsheet_FINAL_v12_copy2', rnDrive: 'Spring_2027_service_hours_master_spreadsheet_FINAL_v12_copy2.xlsx' } } }, 'phone']
   ]);
   add('Forms and dialogs', [
-    ['edge', 'Event form: every error at once', 'No title, the end before the start, a series that ends too soon (“Pick an end date after the first one.”), check-in under 30 minutes and an audience clash, all shown together.', 'event-form', null, 'desktop'],
+    ['edge', 'Event form: every error at once', 'No title, the end before the start, a series that ends too soon (“Choose an end date after the event’s date.”), check-in under 30 minutes and an audience clash, all shown together.', 'event-form', null, 'desktop'],
     ['edge', 'Event form on a phone', 'The same errors in one column; Find a time says nobody has connected Google Calendar.', 'event-form', null, 'phone']
   ]);
 

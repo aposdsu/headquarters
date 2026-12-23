@@ -44,7 +44,7 @@
 //   longer opens begins with "Open in Google Drive" or "Open link".
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
-import { eq, isNotNull } from "drizzle-orm";
+import { eq, inArray, isNotNull } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
   grants,
@@ -386,9 +386,26 @@ export type Seeded = {
   driveId: string | null;
 };
 
+/** Files this worker dated ahead and hasn't taken out yet. */
+const datedAhead = new Set<string>();
+
+/**
+ * Takes out every file seeded with a date ahead of now, and its stars with it.
+ * Each spec that seeds one runs this after every test, passed or failed: left
+ * behind, they fill the list's first page ahead of the files later tests add.
+ */
+export async function removeDatedAhead() {
+  if (!datedAhead.size) return;
+  await getDb()
+    .delete(sharedFiles)
+    .where(inArray(sharedFiles.id, [...datedAhead]));
+  datedAhead.clear();
+}
+
 /**
  * An `addedAt` for a test that reads the list without searching it: dated ahead,
  * so the file stays on the first page however many others are added meanwhile.
+ * The spec takes it out again with `removeDatedAhead`.
  */
 export const aheadOfTheRest = () => new Date(Date.now() + 86_400_000);
 
@@ -444,6 +461,7 @@ export async function seedFile(f: SeedFile): Promise<Seeded> {
       slug,
     })
     .returning({ id: sharedFiles.id });
+  if (f.addedAt && f.addedAt.getTime() > Date.now()) datedAhead.add(row!.id);
   return { id: row!.id, name: f.name, title, slug, url, site, driveId };
 }
 
@@ -971,6 +989,17 @@ export const boxEntry = (
 
 export const starButton = (scope: Page | Locator, name: string) =>
   scope.getByRole("button", { name: `Star ${name}`, exact: true });
+
+/**
+ * Presses a star with the keyboard, then `item` in its menu for someone whose
+ * star opens one.
+ */
+export async function pressStar(star: Locator, item?: string) {
+  await star.press("Enter");
+  if (!item) return;
+  const choice = star.page().getByRole("menuitem", { name: item, exact: true });
+  await choice.press("Enter");
+}
 
 /**
  * Focuses something to open its tooltip. A tooltip closes when the page scrolls,
