@@ -34,6 +34,7 @@ import {
   useInvitationsFrom,
 } from "../invitations-go-out";
 import { useSteps } from "../use-steps";
+import { KEPT_FIRST } from "@/lib/kept-first";
 import { preview, runImport } from "./actions";
 import {
   accountTypeValues,
@@ -146,6 +147,18 @@ const LOOK_THROUGH: Record<"check" | "ready" | "wont" | "none", string> = {
   none: "Everyone in this file is already in HQ or can't be imported.",
 };
 
+/**
+ * What to say when an earlier try made people this one asked something else for,
+ * or null when it didn't. This one can still have added others.
+ */
+function keptWords(count: number, isAll?: true) {
+  if (count === 0) return null;
+  // Placeholder copy, not yet worded by the designer.
+  return isAll
+    ? KEPT_FIRST
+    : `Your first try did go through for ${people(count)}. What you changed for them after it wasn't saved.`;
+}
+
 /** Where the officer should look, now that the preview reads differently. */
 function whatChanged(
   before: Previewed,
@@ -170,6 +183,9 @@ function whatChanged(
   return "ready";
 }
 
+/** The file's rows, each with an id that stays the same however often it's sent. */
+type SheetRows = Sheet & { ids: string[] };
+
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 export function ImportFlow({
@@ -187,7 +203,7 @@ export function ImportFlow({
 }) {
   const [file, setFile] = useState<ChosenFile | null>(null);
   const [fileError, setFileError] = useState<string>();
-  const [sheet, setSheet] = useState<(Sheet & { ids: string[] }) | null>(null);
+  const [sheet, setSheet] = useState<SheetRows | null>(null);
   const [mapping, setMapping] = useState<Field[]>([]);
   const [isExport, setIsExport] = useState(false);
   // For an APOonline export: the HQ account type for each Account Type value.
@@ -318,9 +334,15 @@ export function ImportFlow({
   }
 
   /** The rows as HQ sees them now, or null while another import is saving. */
-  async function loadPreview(from: Sheet): Promise<Previewed | null> {
+  async function loadPreview(from: SheetRows): Promise<Previewed | null> {
     const result = await within15s(
-      preview({ rows: mappedRows(from, mapping, isExport), ...kindsInput() }),
+      preview({
+        rows: mappedRows(from, mapping, isExport).map((r, i) => ({
+          id: from.ids[i],
+          ...r,
+        })),
+        ...kindsInput(),
+      }),
       { read: true },
     );
     if (refusedFor(result, "saving")) return null;
@@ -383,6 +405,9 @@ export function ImportFlow({
       const { madeBefore, updated = 0, invitationsOn } = result.data;
       // An earlier try that timed out may have made them.
       const imported = result.data.imported + madeBefore;
+      const kept = keptWords(result.data.keptAsMade, result.keptFirst);
+      if (kept) toast.error(kept);
+      if (another && kept) return;
       if (another) {
         toast.success(
           imported === 0
@@ -413,7 +438,11 @@ export function ImportFlow({
   }
 
   /** Loads the preview again and says why nothing was imported. */
-  async function showChanged(from: Sheet, before: Previewed, asked: number) {
+  async function showChanged(
+    from: SheetRows,
+    before: Previewed,
+    asked: number,
+  ) {
     const fresh = await loadPreview(from);
     if (chosenFile.current !== asked) throw new Error("Another file.");
     if (!fresh) {
