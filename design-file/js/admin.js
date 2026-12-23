@@ -320,7 +320,8 @@
       : st.err === 'started' ? '' : st.moved ? 'HQ carries the rest over from Spring 2027 just before Fall 2027 starts on Tue, Aug 24. Nothing else changes until then.' : 'HQ carries these over from Spring 2027 just before Fall 2027 starts on Tue, Aug 24. Nothing changes until then.' + (st.reviewed ? ' Priya Raman reviewed this on Mar 15 at 4:12 PM.' : '');
     var title = st.wait ? 'What carries over to Spring 2028' : done ? 'What carried over to Fall 2027' : 'What carries over to Fall 2027';
     // st.before: the term was already under way when the feature was switched on, so nothing carried over
-    if (st.before) return frame(ctx, CH, 'terms', 'What carried over to Spring 2027', U.box({ title: 'Set it up', body: [['briefcase', 'Assign positions', '21 of 24 filled', 'rsm:groups-assign:term='], ['check', 'Give roles', 'Done', 'rsm:permissions:tab=grants'], ['check', 'Set requirements', 'Done', 'go:requirements'], ['users', 'Set statuses', '12 members have none', 'go:roster'], ['check', 'Set dues', 'Done', 'go:money-dues-form'], ['banknote', 'Set budgets', 'None for Spring 2027', 'go:money']].map(function (r) { return U.row({ lead: ic(r[0]), title: r[1], meta: r[2], link: true, act: r[3] }); }).join('') }), { back: 'Terms', lead: 'Nothing carried over to Spring 2027, because it was already under way when HQ began doing this. Set up what’s missing here.' });
+    if (st.before) return frame(ctx, CH, 'terms', st.before === 'hand' ? 'What carries over to Fall 2027' : 'What carried over to Spring 2027', U.box({ title: 'Set it up', body: (st.before === 'hand' ? [['briefcase', 'Assign positions', '2 of 24 filled', 'rsm:groups-assign:term=next'], ['key-round', 'Give roles', 'None for Fall 2027', 'rsm:permissions:tab=grants|term=Fall 2027'], ['clipboard-list', 'Set requirements', 'None for Fall 2027', 'go:requirements'], ['users', 'Set statuses', '614 members have none', 'go:roster'], ['wallet', 'Set dues', 'Not set for Fall 2027', 'go:money-dues-form'], ['banknote', 'Set budgets', 'None for Fall 2027', 'go:money']]
+      : [['briefcase', 'Assign positions', '21 of 24 filled', 'rsm:groups-assign:term='], ['check', 'Give roles', 'Done', 'rsm:permissions:tab=grants'], ['check', 'Set requirements', 'Done', 'go:requirements'], ['users', 'Set statuses', '12 members have none', 'go:roster'], ['check', 'Set dues', 'Done', 'go:money-dues-form'], ['banknote', 'Set budgets', 'None for Spring 2027', 'go:money']]).map(function (r) { return U.row({ lead: ic(r[0]), title: r[1], meta: r[2], link: true, act: r[3] }); }).join('') }), { back: 'Terms', lead: st.before === 'hand' ? 'Nothing carries over to Fall 2027, because people already had positions, roles or statuses in it when HQ began doing this. Set up what’s missing here, before it starts on Tue, Aug 24.' : 'Nothing carried over to Spring 2027, because it was already under way when HQ began doing this. Set up what’s missing here.' });
     if (st.wait) return frame(ctx, CH, 'terms', title, U.box({ body: U.empty({ icon: 'calendar-range', title: 'Fall 2027 starts first', text: 'What carries over to Spring 2028 shows here once Fall 2027 has started, on Aug 24.' }) }), { back: 'Terms' });
     var gap = '<div style="height:24px"></div>', smallBtn = function (t, act) { return { extra: '<div style="margin-top:8px">' + U.btn(t, { size: sm, act: act }) + '</div>' }; };
     if (st.loading) return frame(ctx, CH, 'terms', title, ['Positions', 'Roles given', 'Requirements', 'Statuses'].map(function (t) { return U.box({ title: t, body: U.skelRows(3) }); }).join(gap), { back: 'Terms', lead: lead });
@@ -541,7 +542,8 @@
     ['messages', 'Private messages', 'Messages between members', 0, '', 0, 'Never changed'],
     ['suggested-events', 'Suggested events', 'Events suggested from members’ free time', 0, '', 0, 'Never changed'],
     ['subscribed-calendars', 'Subscribed calendars', 'Adding calendars other chapters share, and their events on Events', 0, '', 0, 'Never changed'],
-    ['minutes', 'Meeting minutes', 'The Minutes box on an event’s page, and linking a Google Doc to it', 0, '', 0, 'Never changed']];
+    ['minutes', 'Meeting minutes', 'The Minutes box on an event’s page, and linking a Google Doc to it', 0, '', 0, 'Never changed'],
+    ['start-a-term', 'Start a new term', 'Reviewing what carries over to a new term, starting it by itself, and the reminders', 1, 'Testers', 6, 'Mar 9 by System admin']];
   function fswOf(key) { return FSW.filter(function (s) { return s[0] === key; })[0] || FSW[4]; }
   function fswLabel(s, v) { return v === 2 ? U.lbl('success', 'Everyone') : v === 1 ? U.lbl('accent', 'Some people') : U.lbl('', 'Off'); }
   function fswWho(s, v) { return v === 1 ? s[4] + ' · ' + s[5] + ' people' : ''; }
@@ -592,8 +594,15 @@
     }).join('') : U.emptyRow('No changes yet.');
     var changes = '<div style="margin-top:24px">' + U.box({ title: 'Changes', body: chRows }) + '</div>';
     var flash = st.ready || (s[0] === 'check-in' && st.state == null) ? U.flash('info', 'On for everyone since Feb 27. A developer can now take this switch out of HQ.') + '<div class="set-gap"></div>' : '';
+    // Start a new term settles the chapter's terms once: st.hand (Fall 2027 is being set up by hand, so it's left alone) ; st.soon (it starts within 7 days)
+    var isTerm = s[0] === 'start-a-term', HAND = 'people already have positions, roles or statuses in it';
+    var termBox = !isTerm || was === 2 ? '' : '<div style="margin-top:24px">' + U.box({ title: 'What happens to your terms', body: [['minus', 'Spring 2027', 'Left as it is: it’s under way'], st.hand ? ['circle-alert', 'Fall 2027', 'Left as it is: ' + HAND + '. Anything missing has to be set up before Aug 24.'] : ['check', 'Fall 2027', 'HQ carries it over from Spring 2027 on Aug 24']].map(function (r) {
+      return '<div class="row ts-row">' + (r[0] === 'circle-alert' ? '<span class="su-need">' + I(r[0], 16) + '</span>' : I(r[0], 16)) + '<div class="row-main"><div class="row-title">' + r[1] + '</div><div class="row-meta">' + r[2] + '</div></div></div>'; }).join('') }) + '</div>';
     var overlay = '';
-    if (st.overlay === 'everyone') overlay = confirmIt(ctx, { title: 'Turn on ' + s[1] + ' for everyone?', text: 'Every member sees it within a minute.', go: 'Turn on for everyone', green: true, act: 'toast:Saved.' });
+    if (st.overlay === 'everyone' && isTerm) overlay = confirmIt(ctx, { title: 'Turn on Start a new term for everyone?', go: 'Turn on for everyone', green: true, act: 'toast:Saved.',
+      text: st.soon ? '<b>Fall 2027 starts in 5 days, on Tue, Aug 24.</b> HQ will carry over last term’s officers, roles, requirements and statuses then, even if nobody has reviewed them. Ask an admin to review them today.' : st.hand ? 'HQ leaves Spring 2027 as it is.' : 'HQ will carry over Fall 2027 from Spring 2027 on Aug 24. It leaves Spring 2027 as it is.',
+      extra: (st.soon ? '<p style="margin-top:12px">It leaves Spring 2027 as it is.</p>' : st.hand ? '<p style="margin-top:12px">It leaves Fall 2027 as it is too, because ' + HAND + '. Anything missing has to be set up by hand before Aug 24.</p>' : '') + '<p style="margin-top:12px">HQ decides this once, now. Turning it off and on again won’t change it.</p>' });
+    else if (st.overlay === 'everyone') overlay = confirmIt(ctx, { title: 'Turn on ' + s[1] + ' for everyone?', text: 'Every member sees it within a minute.', go: 'Turn on for everyone', green: true, act: 'toast:Saved.' });
     if (st.overlay === 'off') overlay = confirmIt(ctx, { title: 'Turn off ' + s[1] + '?', text: s[0] === 'two-step-sign-in' ? 'Members sign in with only their password or Google within a minute. What they set up is kept.' : 'People stop seeing its pages within a minute. Nothing in it is deleted.', go: 'Turn off', act: 'toast:Saved.' });
     if (st.overlay === 'who') {
       var list = ['am', 'df', 'hp', 'jl', 'mc', 'mb', 'pr'].slice(0, s[5] || 6).map(function (id) { return who(id); }).sort(function (x, y) { return U.name(x) < U.name(y) ? -1 : 1; });
@@ -603,7 +612,7 @@
       overlay = isP(ctx) ? SCR.sheet(ctx, { title: 'Who sees it', body: wb, foot: close }) : SCR.dialog(ctx, { title: 'Who sees it', body: wb, foot: close });
     }
     var head = '<h1 class="t-page">' + esc(s[1]) + '</h1><p class="t-small muted" style="margin:4px 0 16px">' + esc(s[2]) + '</p>';
-    return { sys: true, nav: 'switches', back: 'Feature switches', width: 'form', body: head + flash + '<div class="form ad-form">' + radios + '</div>' + (d ? b.deskFoot : '') + changes, actionBar: b.bar, overlay: overlay, toast: st.toast };
+    return { sys: true, nav: 'switches', back: 'Feature switches', width: 'form', body: head + flash + '<div class="form ad-form">' + radios + '</div>' + termBox + (d ? b.deskFoot : '') + changes, actionBar: b.bar, overlay: overlay, toast: st.toast };
   };
 
   // What testers see: Reports (on for testers only) with the Testers label after its title. remaining.js draws Reports.
