@@ -411,6 +411,8 @@ export type TermToReady = {
   empty: string[];
   /** It's nearly here, and nobody has reviewed what carries over to it. */
   unreviewed: boolean;
+  /** Nothing carries over to it, because the term it would copy was deleted. */
+  sourceDeleted: boolean;
 };
 
 /**
@@ -440,7 +442,7 @@ export async function termsToReady(db: Database): Promise<TermToReady[]> {
         g.positions.filter((p) => !p.holderIds.length).map((p) => p.name),
       )
     : [];
-  const { unreviewed } = await termsComingUp(db);
+  const { unreviewed, sourceDeleted } = await termsComingUp(db);
   const soon = new Set(
     unreviewed.flatMap((u) => (u.days <= REVIEW_WITHIN ? u.term.id : [])),
   );
@@ -464,6 +466,8 @@ export async function termsToReady(db: Database): Promise<TermToReady[]> {
         },
         empty: unfilled,
         unreviewed: soon.has(term.id),
+        // Only while its officers can't work: someone may have set it up.
+        sourceDeleted: !!gap && sourceDeleted.includes(term.id),
       };
     });
 }

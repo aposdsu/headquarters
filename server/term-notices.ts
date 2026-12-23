@@ -34,11 +34,15 @@ export type ComingUp = {
   unreviewed: { term: Term; from: string; days: number }[];
   /** The last term, when there's none after it, while it runs or once it's over. */
   last: { term: Term; days: number } | null;
+  /** Terms nothing carries over to, because the one they'd copy was deleted. */
+  sourceDeleted: string[];
 };
 
 /** The two things an officer is reminded of while HQ starts terms by itself. */
 export async function termsComingUp(db: Database): Promise<ComingUp> {
-  if (!(await startsTermsByItself(db))) return { unreviewed: [], last: null };
+  if (!(await startsTermsByItself(db))) {
+    return { unreviewed: [], last: null, sourceDeleted: [] };
+  }
   const today = chapterToday((await getChapterSettings(db)).timeZone);
   const all = await db
     .select({ term: terms, start: termStarts })
@@ -68,6 +72,14 @@ export async function termsComingUp(db: Database): Promise<ComingUp> {
       last && last.startsOn <= today
         ? { term: last, days: daysBetween(today, last.endsOn) }
         : null,
+    sourceDeleted: all.flatMap(({ term, start }) => {
+      const waiting =
+        start?.settledAt && !start.leftAloneBecause && !start.carriedAt;
+      return start?.leftAloneBecause === "source-deleted" ||
+        (waiting && from === "deleted")
+        ? term.id
+        : [];
+    }),
   };
 }
 
