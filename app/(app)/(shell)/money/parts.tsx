@@ -127,7 +127,7 @@ export function MoneyRow({
         <Link
           href={href}
           prefetch={false}
-          className={cn(line, "hover:bg-control-hover")}
+          className={cn(line, "focus-inside hover:bg-control-hover")}
         >
           {body}
           <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />

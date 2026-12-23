@@ -145,6 +145,7 @@ const AS_IT_HAPPENS = [
   "server/actions/roles.ts › holderName",
   "server/actions/shared-files.ts › putInList",
   "server/actions/tasks.ts › lockSubmission",
+  "server/actions/tasks.ts › reopenSubmission",
   "server/actions/tasks.ts › sendBackSubmission",
   "server/actions/tasks.ts › submitForm",
   "server/actions/timeline.ts › named",

@@ -59,6 +59,7 @@ import {
   newAudience,
   sendAnswers,
 } from "./task-forms-helpers";
+import { expectUnderlined } from "./link-underline-helpers";
 
 // Deleting a member's account, screens: the "..." menu entry, the "What
 // changes" confirmation with its typed-name guard, the Removed tab (which
@@ -768,6 +769,7 @@ test("Confirm deleting the chapter's only admin opens the refusal dialog instead
       ),
     ).toBeVisible();
     await expect(d.getByRole("link", { name: "Permissions" })).toBeVisible();
+    await expectUnderlined(page, d.getByRole("link", { name: "Permissions" }));
     await expect(d.getByLabel(/^Type .* to confirm$/)).toHaveCount(0);
     await expect(
       d.getByRole("button", { name: "Delete account", exact: true }),

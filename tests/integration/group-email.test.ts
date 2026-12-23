@@ -9,9 +9,11 @@ import {
   grants,
   groupEmailAudiences,
   groupEmails,
+  groups,
   memberAccountTypes,
   members,
   outbox,
+  positions,
   rolePermissions,
   roles,
   terms,
@@ -21,6 +23,7 @@ import { clearSwitchCache } from "@/server/features/check.ts";
 import {
   audienceLines,
   getGroupEmail,
+  groupEmailChoices,
   groupEmailPreview,
   type Covered,
 } from "@/server/group-email.ts";
@@ -293,6 +296,61 @@ it("names the account types a chosen one brings, for the page, the list and the 
     .set({ deletedAt: NOW })
     .where(eq(accountTypes.name, "Half active"));
   expect((await audienceLines(t.db, [id])).get(id)).toBe("Actives");
+});
+
+it("offers each position with its group, since two can share a name", async () => {
+  const [board, service] = await t.db
+    .insert(groups)
+    .values([{ name: "Executive Board" }, { name: "Service" }])
+    .returning();
+  await t.db.insert(positions).values([
+    { name: "President", groupId: service!.id },
+    { name: "President", groupId: board!.id },
+  ]);
+  const choices = await groupEmailChoices(
+    t.db,
+    await loadAccess(t.db, officer.memberId),
+  );
+  expect(
+    choices.filter((c) => c.kind === "position").map((c) => [c.name, c.group]),
+  ).toEqual([
+    ["President", "Executive Board"],
+    ["President", "Service"],
+  ]);
+});
+
+it("names the group of two positions that share a name", async () => {
+  const made = await t.db
+    .insert(groups)
+    .values([{ name: "Executive Board" }, { name: "Service" }])
+    .returning();
+  const presidents = await t.db
+    .insert(positions)
+    .values(made.map((g) => ({ name: "President", groupId: g.id })))
+    .returning();
+  const [both, one] = [randomUUID(), randomUUID()];
+  for (const id of [both, one]) {
+    await t.db.insert(groupEmails).values({
+      id,
+      sentByMemberId: officer.memberId,
+      subject: "Hello",
+      body: "<p>Hi</p>",
+      recipientCount: 2,
+      skippedBounced: 0,
+    });
+  }
+  await t.db
+    .insert(groupEmailAudiences)
+    .values([
+      ...presidents.map((p) => ({ groupEmailId: both, positionId: p.id })),
+      { groupEmailId: one, positionId: presidents[0]!.id },
+    ]);
+  const lines = await audienceLines(t.db, [both, one]);
+  expect(lines.get(both)!.split(", ").toSorted()).toEqual([
+    "President (Executive Board)",
+    "President (Service)",
+  ]);
+  expect(lines.get(one)).toBe("President");
 });
 
 it("lists nobody for an email sent before who was skipped was kept", async () => {

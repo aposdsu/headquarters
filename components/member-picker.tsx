@@ -545,6 +545,7 @@ export function ChosenList({
   errors?: Record<string, string>;
 }) {
   const [all, setAll] = useState(false);
+  const lineId = useId();
   if (!members.length) return null;
   const shown = all ? members : members.slice(0, CHOSEN_SHOWN);
   return (
@@ -572,7 +573,10 @@ export function ChosenList({
                 {errors[m.id]}
               </span>
             ) : (
-              <span className={cn("block text-fg-muted", TYPE.small)}>
+              <span
+                id={`${lineId}-${m.id}`}
+                className={cn("block text-fg-muted", TYPE.small)}
+              >
                 {detail || m.kind ? m.detail : "Member"}
               </span>
             )}
@@ -586,6 +590,12 @@ export function ChosenList({
             variant="invisible"
             size="icon"
             aria-label={`Remove ${m.name}`}
+            // Two positions can share a name; the line says whose each is.
+            aria-describedby={
+              m.kind === "position" && !errors?.[m.id]
+                ? `${lineId}-${m.id}`
+                : undefined
+            }
             onClick={() => onRemove(m.id)}
             className="-mr-2"
           >
@@ -598,7 +608,7 @@ export function ChosenList({
           <button
             type="button"
             onClick={() => setAll(true)}
-            className="flex min-h-11 w-full items-center px-4 text-link"
+            className="flex min-h-11 w-full items-center px-4 text-link focus-inside"
           >
             Show {members.length - CHOSEN_SHOWN} more
           </button>

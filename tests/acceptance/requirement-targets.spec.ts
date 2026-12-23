@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
@@ -23,6 +24,7 @@ import {
   THIS_TERM,
 } from "./roster-helpers";
 import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
+import { expectUnderlined } from "./link-underline-helpers";
 
 // Required amounts by account type and adjusting one member, screens: the
 // requirement form's "Required amount by account type", the "Save new required
@@ -496,4 +498,152 @@ test("Confirm adjusted members aren't counted in the confirmation, which says ho
     dialog.getByText("2 adjusted members keep their own amount."),
   ).toBeVisible();
   await expect(dialog.getByRole("listitem")).toHaveCount(1);
+});
+
+test("Confirm one member's amount for a requirement underlines the requirement's name in the line with its term", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.exec);
+  const w = await chapter();
+  // Shorter than the term's name beside it, so axe compares the two.
+  const name = `R${w.t.slice(0, 5)}`;
+  const id = await makeRequirement(page, name, { [w.base]: "15" });
+  await page.goto(`/requirements/${id}/members/${w.a.id}`);
+  await expectUnderlined(
+    page,
+    MAIN(page).getByRole("link", { name, exact: true }),
+  );
+});
+
+/** A requirement that has this cap and 5000h of credit added by hand for one member. */
+async function handCredited(page: Page, outsideCap: number | null) {
+  const w = await chapter();
+  const name = `Service ${w.t}`;
+  const id = await makeRequirement(page, name, { [w.base]: "5000" });
+  await getDb()
+    .update(requirements)
+    .set({ outsideCap })
+    .where(eq(requirements.id, id));
+  await getDb()
+    .insert(credits)
+    .values({
+      requirementId: id,
+      termId: THIS_TERM,
+      memberId: w.a.id,
+      amount: 5000 * 60,
+    });
+  const change = async (cap: string, amount?: string) => {
+    await page.goto(`/requirements/${id}/edit`);
+    await page.getByLabel("Cap on outside credit").fill(cap);
+    if (amount) await page.getByLabel(w.base, { exact: true }).fill(amount);
+    await click(page.getByRole("button", { name: "Save changes" }));
+  };
+  return { ...w, name, id, change };
+}
+
+test("Confirm a first cap asks, saying that until now all credit added by hand counted", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  test.slow();
+  const r = await handCredited(page, null);
+
+  await r.change("2h");
+  const dialog = page.getByRole("dialog", { name: "Save the new cap?" });
+  await expect(
+    dialog.getByText(
+      "Credit added by hand will count up to 2h a member. Until now it all counted. That changes what counts for 1 member. 1 more will be behind. Nobody is notified.",
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "a-first-cap");
+  await click(dialog.getByRole("button", { name: "Save new cap" }));
+  await expect(page.getByText("Saved.")).toBeVisible();
+});
+
+test("Confirm removing the cap asks to save without one, saying that all credit added by hand will count", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  test.slow();
+  const r = await handCredited(page, 120);
+
+  await r.change("");
+  const dialog = page.getByRole("dialog", { name: "Save without a cap?" });
+  await expect(
+    dialog.getByText(
+      "All credit added by hand will count, not only the first 2h. That changes what counts for 1 member. 1 fewer will be behind. Nobody is notified.",
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "save-without-a-cap");
+  await click(dialog.getByRole("button", { name: "Save without a cap" }));
+  await expect(page.getByText("Saved.")).toBeVisible();
+  const [saved] = await getDb()
+    .select({ cap: requirements.outsideCap })
+    .from(requirements)
+    .where(eq(requirements.id, r.id));
+  expect(saved!.cap).toBeNull();
+});
+
+test("Confirm a cap changed along with required amounts is asked about with the amounts, after the first sentence", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  test.slow();
+  const r = await handCredited(page, null);
+
+  await r.change("2h", "4999");
+  const dialog = page.getByRole("dialog", {
+    name: "Save new required amounts?",
+  });
+  await expect(
+    dialog.getByText(
+      `This changes what 3 members owe for ${r.name} this term. Credit added by hand will count up to 2h a member. Until now it all counted. That changes what counts for 1 member. 1 more will be behind. Nobody is notified.`,
+    ),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Save new amounts" }),
+  ).toBeVisible();
+  await shot(page, testInfo, "a-cap-with-new-amounts");
+});
+
+test("Confirm changing how a requirement is counted says which adjustments are removed and why", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  test.slow();
+  const w = await chapter();
+  const id = await makeRequirement(page, `Service ${w.t}`, { [w.base]: "15" });
+  for (const member of [w.a, w.b, w.c]) {
+    await getDb().insert(requirementOverrides).values({
+      requirementId: id,
+      termId: THIS_TERM,
+      memberId: member.id,
+      amount: 480,
+      reason: "Studying abroad",
+    });
+  }
+
+  await page.goto(`/requirements/${id}/edit`);
+  await choose(page, "How it's counted", "A count");
+  await page.getByLabel(w.base, { exact: true }).fill("6");
+  await click(page.getByRole("button", { name: "Save changes" }));
+  const dialog = page.getByRole("dialog", {
+    name: "Save new required amounts?",
+  });
+  await expect(
+    dialog.getByText(
+      "Adjustments for one member are removed, because they were in hours.",
+    ),
+  ).toBeVisible();
+  await expect(
+    amountRow(dialog, "Adjustments removed").getByText("3 members", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await shot(page, testInfo, "adjustments-removed");
 });

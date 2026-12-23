@@ -498,7 +498,7 @@ describe("Restoring a member whose status was deleted", () => {
     };
   }
 
-  it("Confirm they stay removed until another status is chosen, naming the deleted one", async () => {
+  it("Confirm they stay removed until a status that isn't deleted is chosen", async () => {
     const w = await away();
     await w.deleteStatus(w.gone.id);
     const audit = (await w.auditRows()).length;
@@ -506,11 +506,7 @@ describe("Restoring a member whose status was deleted", () => {
     for (const choice of [undefined, w.gone.id]) {
       const r = await w.restore(w.officer.id, w.target.id, choice);
       expect(r).toMatchObject({ ok: false, error: "invalid-input" });
-      if (!choice) {
-        expect(r.fieldErrors.accountTypeId).toEqual([
-          "Their status, Gone, was deleted. Choose another one.",
-        ]);
-      }
+      expect(r.fieldErrors.accountTypeId).toEqual(["Choose a status."]);
     }
     expect(await w.stillRemoved()).toBe(true);
     expect(await w.statuses()).toEqual(w.had);
@@ -529,7 +525,7 @@ describe("Restoring a member whose status was deleted", () => {
       const r = await w.restore(w.officer.id, w.target.id, choice);
       expect(r).toMatchObject({ ok: false, error: "invalid-input" });
       expect(r.fieldErrors[""]).toEqual([
-        "Their old status was deleted. Someone who can change a member's status can restore them.",
+        "Their status, Gone, was deleted, and you can't give them another. Ask an admin to restore them.",
       ]);
     }
     expect(await w.stillRemoved()).toBe(true);

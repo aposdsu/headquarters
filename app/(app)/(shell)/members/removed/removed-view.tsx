@@ -8,6 +8,7 @@ import { MemberAvatar } from "@/components/ui/avatar";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn } from "@/lib/utils";
+import type { LostStatus } from "@/server/members/removal";
 import { RestoreButton } from "../remove-member";
 
 // Phones and tablets: a row per member with Restore under the text.
@@ -22,6 +23,8 @@ export type RemovedItem = {
   on: string;
   /** Who removed them, or null for an officer since deleted. */
   by: string | null;
+  /** Their status, when it was deleted while they were away. */
+  lost: LostStatus | null;
 };
 
 export function RemovedView({
@@ -53,6 +56,7 @@ export function RemovedView({
       <RestoreButton
         memberId={item.id}
         name={item.name}
+        lost={item.lost}
         className={className}
       />
     );

@@ -495,7 +495,7 @@ function Rows({
         >
           <Link
             href={row.href}
-            className="flex min-h-14 items-center gap-2 px-4 py-2.5 hover:bg-control-hover lg:min-h-12 lg:py-3"
+            className="flex min-h-14 items-center gap-2 px-4 py-2.5 focus-inside hover:bg-control-hover lg:min-h-12 lg:py-3"
           >
             <ResultIcon icon={row.icon} />
             <span className="min-w-0 flex-1 truncate">
@@ -524,7 +524,7 @@ function GroupBox({ group, q }: { group: SearchGroup; q: string }) {
         <button
           type="button"
           onClick={() => setAll(true)}
-          className="flex min-h-11 w-full items-center border-t border-border-muted px-4 text-link hover:bg-control-hover lg:min-h-9"
+          className="flex min-h-11 w-full items-center border-t border-border-muted px-4 text-link focus-inside hover:bg-control-hover lg:min-h-9"
         >
           Show all {group.total} {NOUNS[group.type]}
         </button>

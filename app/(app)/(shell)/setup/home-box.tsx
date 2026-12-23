@@ -1,24 +1,54 @@
-import { ChevronRight, Circle } from "lucide-react";
+import { ChevronRight, Circle, CircleAlert } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { ChecklistProgress } from "@/components/checklist-row";
 import { TYPE } from "@/components/ui/type";
+import { monthDay } from "@/lib/term-changes";
 import { cn } from "@/lib/utils";
 import { appName, getChapterSettings } from "@/server/chapter-settings";
-import { getDb } from "@/server/db";
+import { getDb, type Database } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { getRequestAccess } from "@/server/request";
-import { setupFinished, setupProgress } from "@/server/setup";
+import { can, type Access } from "@/server/permissions/check";
+import { setupFinished, setupProgress, termsToReady } from "@/server/setup";
 import { Box } from "../groups/parts";
-import { FINISH_HINT, requiredSteps, stepWords } from "./steps";
+import { FINISH_HINT, readyRows, requiredSteps, stepWords } from "./steps";
 
-/** The first box on an admin's home page until setup is finished; nothing for anyone else. */
+/**
+ * First on an admin's home page until setup is finished. After that, in its
+ * place, what would stop a term's officers from working. It loads by itself,
+ * so the blocks never wait for it. Most days it has nothing to say, so nothing
+ * shows while it loads.
+ */
 export async function SetupBox() {
   const access = await getRequestAccess();
-  if (!access?.isAdmin) return null;
+  // Most members can't fix anything here, and cost no read. Admins can.
+  if (
+    !access ||
+    !(
+      can(access, "change-permissions") ||
+      can(access, "manage-groups-and-positions")
+    )
+  ) {
+    return null;
+  }
+  return (
+    <Suspense>
+      <div
+        data-testid="home-setup"
+        className="flex flex-col gap-4 empty:hidden"
+      >
+        <SetupOrTerms access={access} />
+      </div>
+    </Suspense>
+  );
+}
+
+async function SetupOrTerms({ access }: { access: Access }) {
   const db = getDb();
   if (!(await isOn(db, "chapter-setup", access))) return null;
-  if (await setupFinished(db)) return null;
+  if (await setupFinished(db)) return <GetTermsReady db={db} access={access} />;
+  if (!access.isAdmin) return null;
   const [{ steps }, settings] = await Promise.all([
     setupProgress(db),
     getChapterSettings(db),
@@ -55,13 +85,55 @@ export async function SetupBox() {
   );
 }
 
+/**
+ * "Get Spring 2027 ready", a box for each term, for people who can fix
+ * something in it.
+ */
+async function GetTermsReady({ db, access }: { db: Database; access: Access }) {
+  const may = {
+    roles:
+      can(access, "change-permissions") &&
+      (await isOn(db, "roles-and-grants", access)),
+    positions:
+      can(access, "manage-groups-and-positions") &&
+      (await isOn(db, "groups-and-positions", access)),
+  };
+  if (!may.roles && !may.positions) return null;
+  return (await termsToReady(db)).map((term) => {
+    const rows = readyRows(term, may);
+    if (!rows.length) return null;
+    return (
+      <Box
+        key={term.id}
+        title={`Get ${term.name} ready`}
+        aside={`${term.started ? "Started" : "Starts"} ${monthDay(term.startsOn)}`}
+      >
+        {rows.map((row) => (
+          <LinkRow key={row.title} href={row.href}>
+            <CircleAlert
+              aria-hidden
+              className="size-5 shrink-0 text-attention-fg"
+            />
+            <span className="min-w-0 flex-1">
+              <span className={cn("block", TYPE.itemTitle)}>{row.title}</span>
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {row.detail}
+              </span>
+            </span>
+          </LinkRow>
+        ))}
+      </Box>
+    );
+  });
+}
+
 function LinkRow({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <li className="border-t border-border-muted">
+    <li className="border-t border-border-muted first:border-0">
       <Link
         href={href}
         prefetch={false}
-        className="flex min-h-11 items-center gap-3 py-3 pr-3 pl-4 hover:bg-control-hover"
+        className="flex min-h-11 items-center gap-3 py-3 pr-3 pl-4 focus-inside hover:bg-control-hover"
       >
         {children}
         <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />

@@ -34,6 +34,8 @@ import { execMemberId } from "./events-helpers";
 import { sidewaysScroll } from "./layout-helpers";
 import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { formTasksInEveryState } from "./form-row-helpers";
+import { makeOfficer } from "./task-forms-helpers";
 
 // The home page built from blocks, screens: the blocks and their starting
 // order, the two columns, Customize home (move, hide, reset, keyboard, drag,
@@ -1460,4 +1462,49 @@ test("Confirm an event whose title and place are each one unbroken 60-character 
         .toBeLessThanOrEqual(found.arrow);
     }
   }
+});
+
+test("Confirm on Home a form's row in My tasks has no checkbox, opens the task, and says when it was sent or sent back", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await newMember();
+  const officer = await makeOfficer();
+  const forms = await formTasksInEveryState(officer, s.member, s.t);
+  await signIn(context, s.member.email);
+  await openHome(page);
+  const rows = block(page, "My tasks").getByRole("listitem");
+  // Waiting forms have nothing for the member to do, so they come last.
+  await expect(rows).toContainText([
+    forms.back.title,
+    forms.unsent.title,
+    forms.waiting.title,
+  ]);
+  const row = (title: string) => rows.filter({ hasText: title });
+  // Sending a form and having it approved is what does it: nothing to tick.
+  for (const task of Object.values(forms)) {
+    await expect(row(task.title).getByRole("checkbox")).toHaveCount(0);
+  }
+
+  const waiting = row(forms.waiting.title);
+  await expect(
+    waiting.getByText("Waiting for approval", { exact: true }),
+  ).toBeVisible();
+  await expect(waiting).toContainText(/Sent \w{3}, \w{3} \d{1,2}/);
+  // Once it's sent it isn't late, though its date has passed.
+  await expect(waiting).not.toContainText("Overdue");
+  await expect(waiting).not.toContainText("Due soon");
+
+  const back = row(forms.back.title);
+  await expect(back.getByText("Sent back", { exact: true })).toBeVisible();
+  await expect(back).toContainText(
+    new RegExp(
+      `Sent back \\w{3}, \\w{3} \\d{1,2} · Was due ${dayDate(forms.back.dueOn)}`,
+    ),
+  );
+  await expect(back).not.toContainText("Overdue");
+  await shot(page, testInfo, "home-form-rows");
+
+  await back.getByRole("link").first().click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${forms.back.id}$`));
 });

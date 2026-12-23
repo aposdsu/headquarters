@@ -21,6 +21,7 @@ import {
   scheduledJob,
   taskAudiences,
   taskCompletions,
+  taskSubmissions,
   tasks,
   terms,
 } from "@/server/db/schema.ts";
@@ -58,6 +59,8 @@ const at = (wall: string) => new Date(`${wall}:00-08:00`);
 beforeEach(async () => {
   t = await createTestDb();
   vi.mocked(sendEmails).mockClear();
+  // Unsubscribe links are signed with it.
+  vi.stubEnv("BETTER_AUTH_SECRET", "integration-test-secret-0123456789abcdef");
   vi.stubGlobal("fetch", async () => new Response("{}"));
   pinClock(at("2027-02-01T12:00"));
   await t.db
@@ -95,6 +98,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   unpinClock();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   await t.close();
@@ -123,6 +127,12 @@ async function deliverAt(when: Date) {
     if (row.kind === "push") await run(push, row.payload);
     if (row.kind === "notification-email") {
       await run(createNotificationEmailHandler(), row.payload);
+      // Sending clears the row's words. Each call here is the row's first
+      // delivery, only later, so they're put back.
+      await t.db
+        .update(outbox)
+        .set({ payload: row.payload })
+        .where(eq(outbox.key, row.key));
     }
   }
   const emails = vi
@@ -310,6 +320,16 @@ describe("a task reminder", () => {
     pinClock(at("2027-02-09T09:00"));
     await remind(id);
     await t.db.insert(taskCompletions).values({ taskId: id, memberId: ana });
+    expect(await deliverAt(at("2027-02-10T07:00"))).toEqual(NOTHING);
+  });
+
+  it("isn't sent late to someone whose form is waiting for approval", async () => {
+    const id = await task();
+    pinClock(at("2027-02-09T09:00"));
+    await remind(id);
+    await t.db
+      .insert(taskSubmissions)
+      .values({ taskId: id, memberId: ana, answers: {} });
     expect(await deliverAt(at("2027-02-10T07:00"))).toEqual(NOTHING);
   });
 

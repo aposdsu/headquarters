@@ -237,7 +237,7 @@ export default async function GroupEmailDetailPage({
                   <li className="border-t border-border-muted">
                     <Link
                       href="/members/manage"
-                      className="flex min-h-11 items-center px-4 text-link"
+                      className="flex min-h-11 items-center px-4 text-link focus-inside"
                     >
                       Correct them in Membership
                     </Link>

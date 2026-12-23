@@ -40,6 +40,8 @@ beforeEach(async () => {
   clearSwitchCache();
   vi.mocked(sendEmails).mockClear();
   t = await createTestDb();
+  // Unsubscribe links are signed with it.
+  vi.stubEnv("BETTER_AUTH_SECRET", "integration-test-secret-0123456789abcdef");
   pinClock(at("2027-02-01T12:00"));
   await t.db
     .insert(chapterSettings)
@@ -73,6 +75,7 @@ beforeEach(async () => {
     .values({ memberId, termId: term!.id, accountTypeId: type!.id });
 });
 afterEach(async () => {
+  vi.unstubAllEnvs();
   unpinClock();
   await t.close();
   if (savedSwitches === undefined) delete process.env.APP_SWITCHES;

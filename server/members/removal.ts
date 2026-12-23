@@ -16,6 +16,8 @@ import { chapterToday } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
+  accountTypes,
+  memberAccountTypes,
   members,
   positionHolders,
   pushSubscriptions,
@@ -28,6 +30,7 @@ import { syncTransitions } from "../transitions.ts";
 import { addressesToStopSharing } from "./addresses.ts";
 import { loadMemberNames, memberNameColumns, toMemberName } from "./name.ts";
 import { loadPhotoUrls } from "./photos.ts";
+import { loadStatuses } from "./roster.ts";
 
 // Removing a member from the chapter: they're signed out, can't sign in and
 // leave the roster, while their name and history (past terms' positions,
@@ -151,6 +154,47 @@ export async function listRemoved(db: Database): Promise<RemovedMember[]> {
       removedBy: r.removedBy ? (names.get(r.removedBy)?.name ?? null) : null,
     };
   });
+}
+
+/** The status someone removed from the chapter had, which has been deleted since. */
+export type LostStatus = {
+  name: string;
+  /** What they can be given in its place; null for someone who can't choose. */
+  choices: { id: string; name: string }[] | null;
+};
+
+/**
+ * Who among the removed has a status that no longer exists, in a term that
+ * hasn't ended, so restoring them needs another one. By member id.
+ */
+export async function lostStatuses(
+  db: Database,
+  access: Access | null,
+): Promise<Map<string, LostStatus>> {
+  const rows = await db
+    .select({ memberId: members.id, name: accountTypes.name })
+    .from(members)
+    .innerJoin(memberAccountTypes, eq(memberAccountTypes.memberId, members.id))
+    .innerJoin(
+      accountTypes,
+      eq(accountTypes.id, memberAccountTypes.accountTypeId),
+    )
+    .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
+    .where(
+      and(
+        restorable,
+        isNotNull(accountTypes.deletedAt),
+        inArray(terms.id, await unendedTermIds(db)),
+      ),
+    )
+    // Latest first, so the soonest term's is the one kept.
+    .orderBy(desc(terms.startsOn));
+  if (!rows.length) return new Map();
+  const choices =
+    access && can(access, "change-a-members-status")
+      ? (await loadStatuses(db)).map(({ id, name }) => ({ id, name }))
+      : null;
+  return new Map(rows.map((r) => [r.memberId, { name: r.name, choices }]));
 }
 
 /** How many members can be restored, for the Removed tab's count. */

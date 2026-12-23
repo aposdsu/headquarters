@@ -165,7 +165,7 @@ export function ReportTable({
         <button
           type="button"
           onClick={() => setPage(page + 1)}
-          className="min-h-11 w-full border-t border-border-muted text-link"
+          className="min-h-11 w-full border-t border-border-muted text-link focus-inside"
         >
           Show more
         </button>

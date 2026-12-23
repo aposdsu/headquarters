@@ -47,6 +47,7 @@ import {
   reachedLine,
   typeLine,
 } from "@/lib/included-types";
+import { lastingError } from "@/lib/lasting-error";
 import { prepareUpload } from "@/lib/prepare-upload";
 import { useLeaving } from "@/lib/use-leaving";
 import { cn, within15s } from "@/lib/utils";
@@ -99,6 +100,9 @@ const PRIORITY: { value: Priority; label: string; below: string }[] = [
 const URL_ONLY = /^https?:\/\/\S+$/;
 
 const MANAGE = "/announcements/manage";
+
+// Placeholder copy, not yet worded by the designer.
+const notSaved = lastingError("Couldn't save the announcement. Try again.");
 
 type Props = { data: FormData; draft?: AnnouncementDraft };
 
@@ -370,6 +374,7 @@ function Form({ data, draft }: Props) {
   async function save(e: FormEvent) {
     e.preventDefault();
     if (saving || uploading) return;
+    notSaved.clear();
     const chosenAudience = audience();
     const found: Record<string, string> = {};
     if (!text.trim()) found.text = "Write the announcement before posting it.";
@@ -465,8 +470,7 @@ function Form({ data, draft }: Props) {
         ),
       );
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save the announcement. Try again.");
+      notSaved.show();
     }
     setSaving(false);
   }

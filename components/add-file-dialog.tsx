@@ -96,7 +96,7 @@ type LinkState =
   | { state: "checked"; url: string; result: LinkToAdd };
 
 const ACCEPT = "image/png,image/jpeg,application/pdf";
-const FAILED = "Upload failed.";
+const FAILED = "Couldn't upload.";
 
 // What a link's check found, in the check row's two lines.
 const PROBLEMS: Record<

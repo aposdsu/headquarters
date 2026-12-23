@@ -19,6 +19,7 @@ import {
 import { holdChapterSettings } from "./chapter-settings-helpers";
 import { LAST_TERM, THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import { seededTerms } from "./seeded-terms-helpers";
+import { expectUnderlined } from "./link-underline-helpers";
 
 // Groups, positions and the executive board, screens. Making a group, adding
 // positions, assigning holders on Assign positions, the empty-positions
@@ -1126,4 +1127,61 @@ test("Confirm following a link in the app with an unsaved choice on Assign posit
   );
   expect(rows).toEqual([]);
   await deleteGroup(page, url);
+});
+
+test("Confirm an executive board position's page underlines its group in the line saying its holders are officers", async ({
+  context,
+  page,
+}) => {
+  // Only read: other specs rely on the seeded executive board as it is.
+  const { rows } = await getDb().$client.query(
+    `select p.id, p.group_id, g.name from positions p
+       join groups g on g.id = p.group_id
+       where g.is_executive_board and g.deleted_at is null and p.deleted_at is null
+       order by p.name limit 1`,
+  );
+  const [seat] = rows as { id: string; group_id: string; name: string }[];
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/groups/${seat!.group_id}/positions/${seat!.id}`);
+  await expect(
+    page.getByText(`${seat!.name} · makes its holders officers`),
+  ).toBeVisible();
+  await expectUnderlined(
+    page,
+    page
+      .locator("p", { hasText: "makes its holders officers" })
+      .getByRole("link", { name: seat!.name, exact: true }),
+  );
+});
+
+test("Confirm an ordinary position's page underlines its group's name only under the pointer", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const { $client } = getDb();
+  const [group] = (
+    await $client.query("insert into groups (name) values ($1) returning id", [
+      `Gardeners ${t}`,
+    ])
+  ).rows as { id: string }[];
+  const [position] = (
+    await $client.query(
+      "insert into positions (group_id, name) values ($1, $2) returning id",
+      [group!.id, `Waterer ${t}`],
+    )
+  ).rows as { id: string }[];
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/groups/${group!.id}/positions/${position!.id}`);
+  const link = page
+    .locator("p")
+    .getByRole("link", { name: `Gardeners ${t}`, exact: true });
+  await page.mouse.move(0, 0);
+  await expect(link).toHaveCSS("text-decoration-line", "none");
+  if (!isPhone(page)) {
+    await link.hover();
+    await expect(link).toHaveCSS("text-decoration-line", "underline");
+  }
 });

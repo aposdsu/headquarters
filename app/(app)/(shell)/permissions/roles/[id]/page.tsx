@@ -84,7 +84,7 @@ export default async function RolePage({
           <li className="border-t border-border-muted first:border-0">
             <Link
               href={`/permissions/grants/new?role=${role.id}`}
-              className="flex min-h-11 items-center gap-2 px-4 text-link hover:bg-control-hover"
+              className="flex min-h-11 items-center gap-2 px-4 text-link focus-inside hover:bg-control-hover"
             >
               <span className="flex-1">Grant this role</span>
               <ChevronRight aria-hidden className="size-4" />
