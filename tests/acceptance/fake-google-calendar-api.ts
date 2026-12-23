@@ -10,7 +10,8 @@
 //                                                         replaces their rule
 //   - GET    /calendar/v3/calendars/{id}/acl              {items: the rules}
 //   - DELETE /calendar/v3/calendars/{id}/acl/{ruleId}     404 when there's no such rule
-//   - GET    /calendar/v3/calendars/{id}/events           the calendar's events
+//   - GET    /calendar/v3/calendars/{id}/events           the calendar's events, with
+//                                                         `accessRole` "owner"
 //   - POST   /calendar/v3/calendars/{id}/events           {id, ...}: 409 when that id is
 //                                                         already in the calendar, 400
 //                                                         when the id isn't base32hex
@@ -378,7 +379,10 @@ export function createFakeCalendarApi() {
     }
     if (!eventId) {
       if (method === "GET")
-        return json(200, { items: [...calendar.events.values()] });
+        return json(200, {
+          accessRole: "owner",
+          items: [...calendar.events.values()],
+        });
       const id = String(body?.id ?? "");
       if (!/^[a-v0-9]{5,1024}$/.test(id))
         return json(400, { error: "invalid event id" });

@@ -4,7 +4,9 @@
 // The app talks to it instead of Google when GOOGLE_TEST_URL points here.
 //
 // Google's side, with Google's paths:
-//   GET  /o/oauth2/v2/auth             the consent screen (a "Google account" field, "Allow", "Cancel")
+//   GET  /o/oauth2/v2/auth             the consent screen (a "Google account" field, "Allow", "Cancel"; for
+//        HQ's internal client, a ticked box for each permission, and a box left unticked is left out of
+//        the token answer's `scope`, with nothing else to say so, as Google does)
 //   POST /token                        authorization_code and refresh_token grants
 //   POST /revoke                       given a refresh or access token, ends every token its account has given
 //        that project (the members' client and the internal one are two projects), as Google does; a token
@@ -122,6 +124,7 @@
 //                       later request to the session is dropped too
 //        "hold"         the upload waits, unfinished, once `after` bytes arrived, however long
 //        "unavailable"  Google answers 503: starting a session, and reading, sharing or changing the file
+//        "sharing-too-fast"  Google refuses to share the file with its 403 sharingRateLimitExceeded
 //        "ok"           back to normal; a held upload goes on
 import {
   createServer,
@@ -333,7 +336,7 @@ type Upload = {
 const uploads = new Map<string, Upload>();
 
 type UploadMode = {
-  mode: "stop" | "hold" | "unavailable";
+  mode: "stop" | "hold" | "unavailable" | "sharing-too-fast";
   after: number;
   waiting: Set<() => void>;
 };
@@ -341,6 +344,22 @@ const uploadModes = new Map<string, UploadMode>();
 /** The mode a test set for this file or session, by part of its name or its id. */
 const modeFor = (name: string, id: string | null) =>
   [...uploadModes].find(([key]) => name.includes(key) || key === id)?.[1];
+
+/** Drive's published answer when it won't share any more just yet. */
+const SHARING_TOO_FAST = {
+  error: {
+    errors: [
+      {
+        domain: "global",
+        message:
+          'Rate limit exceeded. User message: "These item(s) could not be shared because a rate limit was exceeded: filename',
+        reason: "sharingRateLimitExceeded",
+      },
+    ],
+    code: 403,
+    message: "Rate Limit Exceeded",
+  },
+};
 
 const notFound = (res: ServerResponse) =>
   send(res, 404, { error: { code: 404, message: "File not found." } });
@@ -718,6 +737,9 @@ const PICKER_SCRIPTS = `
 `;
 
 const SCOPE_NAMES: Record<string, string> = {
+  "https://www.googleapis.com/auth/gmail.send": "Send email on your behalf",
+  "https://www.googleapis.com/auth/gmail.readonly":
+    "View your email messages and settings",
   "https://www.googleapis.com/auth/calendar.calendarlist.readonly":
     "See the list of calendars you have access to",
   "https://www.googleapis.com/auth/calendar.events.readonly":
@@ -725,6 +747,15 @@ const SCOPE_NAMES: Record<string, string> = {
   "https://www.googleapis.com/auth/calendar.events.owned":
     "See, create, change, and delete events on Google calendars you own",
 };
+
+/** One permission on the consent screen: a box for HQ's own accounts, but not for who signed in. */
+function consentItem(scope: string, client: string | null): string {
+  const name = escape(SCOPE_NAMES[scope] ?? scope);
+  if (client !== "e2e-internal-client" || !scope.startsWith("https://"))
+    return name;
+  const value = escape(scope);
+  return `<input type="hidden" name="offered" value="${value}"><label><input type="checkbox" name="ticked" value="${value}" checked> ${name}</label>`;
+}
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
@@ -840,8 +871,8 @@ const server = createServer(async (req, res) => {
         res,
         `<h1>Sign in with Google</h1>
         <p>HQ wants to:</p>
-        <ul>${scopes.map((s) => `<li>${escape(SCOPE_NAMES[s] ?? s)}</li>`).join("")}</ul>
         <form method="post" action="/o/oauth2/v2/auth/decision">
+          <ul>${scopes.map((s) => `<li>${consentItem(s, url.searchParams.get("client_id"))}</li>`).join("")}</ul>
           <input type="hidden" name="query" value="${escape(url.search.slice(1))}">
           <label>Google account <input type="text" name="address" autocomplete="off"></label>
           <button type="submit" name="decision" value="allow">Allow</button>
@@ -858,7 +889,17 @@ const server = createServer(async (req, res) => {
       if (form.get("decision") === "allow") {
         const code = `code-${randomUUID()}`;
         codes.set(code, address);
-        codeScopes.set(code, query.get("scope") ?? "");
+        const ticked = form.getAll("ticked");
+        const unticked = form
+          .getAll("offered")
+          .filter((s) => !ticked.includes(s));
+        codeScopes.set(
+          code,
+          (query.get("scope") ?? "")
+            .split(" ")
+            .filter((s) => !unticked.includes(s))
+            .join(" "),
+        );
         back.searchParams.set("code", code);
       } else {
         back.searchParams.set("error", "access_denied");
@@ -1050,6 +1091,8 @@ const server = createServer(async (req, res) => {
           return send(res, 404, {
             error: { code: 404, message: "File not found." },
           });
+        if (modeFor(file.name, file.id)?.mode === "sharing-too-fast")
+          return send(res, 403, SHARING_TOO_FAST);
         if (!file.shareable)
           return send(res, 403, {
             error: {

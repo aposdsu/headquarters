@@ -2,9 +2,11 @@ import {
   LIMITS,
   type ChatView,
   type CommandOf,
+  type EventOf,
   type MessagesEvent,
 } from "../../../../lib/messages/contract.ts";
 import type { Chapter, From, Part } from "../part.ts";
+import { knowsOf } from "../unseen.ts";
 import { chatFor, youOf } from "../view.ts";
 import { placesOf } from "../visible.ts";
 
@@ -36,6 +38,28 @@ function named(
   return found;
 }
 
+/**
+ * How many chats have something new, which is what the menu shows. Muted and
+ * archived ones are left out of that, and archived ones have a count of their own.
+ */
+export function countsOf(
+  chats: readonly Pick<ChatView, "you">[],
+  now: number,
+): Pick<EventOf<"list">, "unread" | "archived" | "archivedUnread"> {
+  const isNew = ({ you }: Pick<ChatView, "you">) =>
+    you.unread > 0 || you.markedUnread;
+  const isMuted = ({ you: { mutedUntil } }: Pick<ChatView, "you">) =>
+    mutedUntil === "for-good" || (mutedUntil !== null && mutedUntil > now);
+  const archived = chats.filter(({ you }) => you.archived);
+  return {
+    unread: chats.filter(
+      (chat) => isNew(chat) && !isMuted(chat) && !chat.you.archived,
+    ).length,
+    archived: archived.length,
+    archivedUnread: archived.filter(isNew).length,
+  };
+}
+
 function list(
   chapter: Chapter,
   { memberId }: From<"list">,
@@ -45,15 +69,21 @@ function list(
   const all = placesOf(sql, memberId)
     // Leaving takes it off the list. Being removed doesn't.
     .filter((place) => place.leftHow !== "left")
-    .map((place) => chatFor(chapter, place))
+    .map((place) => ({ place, chat: chatFor(chapter, place) }))
+    // With a message they can read, there's no need to ask.
+    .filter(
+      ({ place, chat }) => chat.last?.kind === "message" || knowsOf(sql, place),
+    )
+    .map(({ chat }) => chat)
     .sort((a, b) => b.movedAt - a.movedAt || (a.chatId < b.chatId ? -1 : 1));
   const words = search?.trim().toLowerCase();
   const matching = words ? named(sql, memberId, all, words) : null;
   const shown = all.filter(
     (chat) =>
-      (only !== "unread" || chat.you.unread > 0) &&
+      (only !== "unread" || chat.you.unread > 0 || chat.you.markedUnread) &&
       (only !== "groups" || chat.kind !== "direct") &&
-      (only !== "archived" || chat.you.archived) &&
+      // A search looks through the archived ones too.
+      (words || chat.you.archived === (only === "archived")) &&
       (matching === null || matching.has(chat.chatId)),
   );
   const from = after ? shown.findIndex((chat) => chat.chatId === after) + 1 : 0;
@@ -64,9 +94,7 @@ function list(
     you: youOf(sql, memberId),
     chats: shown.slice(from, to),
     more: to < shown.length,
-    unread: all.filter((chat) => chat.you.unread > 0).length,
-    archived: 0,
-    archivedUnread: 0,
+    ...countsOf(all, Date.now()),
   };
 }
 

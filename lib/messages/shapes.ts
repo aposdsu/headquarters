@@ -41,6 +41,8 @@ export const LIMITS = {
   people: 500,
   /** Members named in one call from HQ. */
   membersInACall: 40,
+  /** Chats marked read or unread at once: about as many as `commandBytes` holds. */
+  chatsMarked: 400,
 } as const;
 
 // ---- Who may do what ----
@@ -87,7 +89,10 @@ export const readOnly = z.object({
   why: z.enum(["group-deleted", "deleted"]),
 });
 
-/** A stretch of time someone was in a chat; `until` is null while it lasts. */
+/**
+ * A stretch of time someone was in a chat: from `from`, up to but not including
+ * `until`, which is null while it lasts. `mayRead` compares a moment with them.
+ */
 export const period = z.object({ from: at, until: at.nullable() });
 
 /** Why someone can't be written to for good, which their old chats say. */
@@ -119,7 +124,17 @@ export const chatPerson = z.object({
 });
 export type ChatPerson = z.infer<typeof chatPerson>;
 
-/** Everything about a chat but its messages. HQ always sends the whole of it. */
+/**
+ * Everything about a chat but its messages. HQ always sends the whole of it.
+ *
+ * A one-to-one or a group that nobody has ever written in is known only to
+ * whoever started it: for the others it isn't in "list", and nothing about it is
+ * sent by itself. They can open it and write in it, because two people can start
+ * the same chat at once. The first message brings it to everyone, for good: each
+ * of the others gets "changed" with the whole chat, and then the message. For
+ * someone who's out of one, it's listed only if they started it or there's a
+ * message in it they can read.
+ */
 export const chatState = z
   .object({
     version,
@@ -133,6 +148,8 @@ export const chatState = z
     /** The whole chapter's chat. */
     everyone: z.boolean(),
     event: chatEvent.nullable(),
+    /** Who started it; left out when HQ no longer knows. */
+    startedBy: id.optional(),
     /** A chapter chat's own settings; null in every other kind. */
     settings: chapterSettings.nullable(),
     readOnly: readOnly.nullable(),

@@ -1,0 +1,729 @@
+// What a tab knows about its member's chats, kept from what the messages
+// service sends. One for a tab, whatever shows it: the page now, the small
+// window later. It draws nothing, so it can be tested by itself.
+
+import type {
+  Command,
+  CommandOf,
+  Connection,
+  ConnectionState,
+  EventOf,
+  MessagesEvent,
+  Refusal,
+} from "@/lib/messages/contract";
+import type {
+  ChatItem,
+  ChatView,
+  MessageView,
+  PersonView,
+} from "@/lib/messages/shapes";
+
+/** An answer this late gets a "Still loading…", then counts as failed. */
+const SLOW_MS = 10_000;
+const GIVE_UP_MS = 15_000;
+/** Reconnecting shows only once it has taken this long. */
+const RECONNECTING_MS = 3_000;
+/** Filters show once there are more chats than this. */
+const FEW_CHATS = 8;
+
+export type SendExtras = Partial<
+  Omit<
+    CommandOf<"send">,
+    "type" | "requestId" | "chatId" | "messageId" | "text"
+  >
+>;
+
+/** A message of this member's that the service hasn't answered yet. */
+export type Unsent = {
+  id: string;
+  chatId: string;
+  text: string;
+  extras: SendExtras;
+  at: number;
+  state: "sending" | "waiting" | "failed";
+};
+
+export type Load = "loading" | "slow" | "failed" | "ready";
+export type Only = CommandOf<"list">["only"];
+
+export type Room = {
+  load: Load | "not-found";
+  people: PersonView[];
+  /** Oldest first. */
+  items: ChatItem[];
+  older: "none" | "more" | "loading" | "failed";
+  /** There are earlier ones this member isn't shown. */
+  hidden: boolean;
+  /** The first message under the "New" line. */
+  newFrom: string | null;
+};
+
+export type State = {
+  connection: ConnectionState;
+  /** What the bands say about the connection. */
+  trouble: "offline" | "reconnecting" | "lost" | null;
+  you: EventOf<"list">["you"] | null;
+  list: {
+    load: Load;
+    only: Only;
+    search: string;
+    /** The chats this list has, in no order. */
+    ids: ReadonlySet<string>;
+    more: boolean;
+    loadingMore: boolean;
+    /** Waiting for the chats a new filter or search has. */
+    asking: boolean;
+    /** Enough chats for the filters to help. */
+    many: boolean;
+    archived: number;
+    archivedUnread: number;
+  };
+  chats: Readonly<Record<string, ChatView>>;
+  rooms: Readonly<Record<string, Room>>;
+  unsent: readonly Unsent[];
+  /** What's typed and not sent, for each chat. */
+  drafts: Readonly<Record<string, string>>;
+  /** Why the last message to a chat was refused, for the line above the box. */
+  refused: Readonly<Record<string, { why: Refusal; until?: number }>>;
+  /** What the parts keep for themselves, by the part's name (`model.keep`). */
+  kept: Readonly<Record<string, unknown>>;
+};
+
+const NOWHERE: Room = {
+  load: "loading",
+  people: [],
+  items: [],
+  older: "none",
+  hidden: false,
+  newFrom: null,
+};
+
+const START: State = {
+  connection: { is: "connecting" },
+  trouble: null,
+  you: null,
+  list: {
+    load: "loading",
+    only: undefined,
+    search: "",
+    ids: new Set(),
+    more: false,
+    loadingMore: false,
+    asking: false,
+    many: false,
+    archived: 0,
+    archivedUnread: 0,
+  },
+  chats: {},
+  rooms: {},
+  unsent: [],
+  drafts: {},
+  refused: {},
+  kept: {},
+};
+
+function without<T>(all: Readonly<Record<string, T>>, key: string) {
+  const rest = { ...all };
+  delete rest[key];
+  return rest;
+}
+
+/** A command as the screens write it: the model numbers it. */
+type Unnumbered<C> = C extends unknown ? Omit<C, "requestId"> : never;
+export type Asked = Unnumbered<Command>;
+
+export type MessagesModel = ReturnType<typeof createModel>;
+
+export function createModel({ now = Date.now }: { now?: () => number } = {}) {
+  let state = START;
+  let connection: Connection | null = null;
+  /** The member looking, known before the list says so. */
+  let me = "";
+  const listeners = new Set<() => void>();
+  const eventListeners = new Set<(event: MessagesEvent) => void>();
+  let stopListening: (() => void)[] = [];
+
+  /** The newest "list" and "open", which the connection may answer again. */
+  let listing = { id: "", first: true };
+  let opened: { id: string; chatId: string } | null = null;
+  const asking = new Map<string, (answer: MessagesEvent | null) => void>();
+  /** Which unsent message each "send" was for. */
+  const sends = new Map<string, string>();
+  const timers = new Map<string, ReturnType<typeof setTimeout>[]>();
+
+  function set(change: Partial<State>) {
+    state = { ...state, ...change };
+    for (const listener of listeners) listener();
+  }
+  const setList = (change: Partial<State["list"]>) =>
+    set({ list: { ...state.list, ...change } });
+  function setRoom(chatId: string, change: Partial<Room>) {
+    const room = { ...(state.rooms[chatId] ?? NOWHERE), ...change };
+    set({ rooms: { ...state.rooms, [chatId]: room } });
+  }
+
+  function clearTimers(what: string) {
+    timers.get(what)?.forEach(clearTimeout);
+    timers.delete(what);
+  }
+  /** Runs each of these after its time, unless what it's about is settled first. */
+  function after(what: string, steps: readonly [number, () => void][]) {
+    clearTimers(what);
+    timers.set(
+      what,
+      steps.map(([ms, run]) => setTimeout(run, ms)),
+    );
+  }
+
+  const newId = () => crypto.randomUUID();
+
+  // ---- The list ----
+
+  function askForList(first: boolean) {
+    const { only, search, ids } = state.list;
+    const id = newId();
+    listing = { id, first };
+    const last = first ? undefined : inOrder([...ids], state.chats).at(-1);
+    connection?.send({
+      type: "list",
+      requestId: id,
+      ...(last && { after: last }),
+      ...(only && { only }),
+      ...(search && { search }),
+    });
+  }
+
+  /** Loads the first chats, with skeletons only when there's nothing to show yet. */
+  function loadList({ fresh = false } = {}) {
+    if (fresh || state.list.load !== "ready") {
+      setList({ load: "loading", loadingMore: false });
+      after("list", [
+        [SLOW_MS, () => setList({ load: "slow" })],
+        [GIVE_UP_MS, () => setList({ load: "failed" })],
+      ]);
+    }
+    askForList(true);
+  }
+
+  function onList(event: EventOf<"list">) {
+    if (event.requestId !== listing.id) return;
+    clearTimers("list");
+    const chats = { ...state.chats };
+    for (const chat of event.chats) chats[chat.chatId] = chat;
+    const ids = new Set(event.chats.map((chat) => chat.chatId));
+    const last = event.chats.at(-1);
+    // The first page again, after a reconnection: what came after it stays.
+    const again = listing.first && state.list.load === "ready" && event.more;
+    for (const id of state.list.ids) {
+      if (!listing.first) ids.add(id);
+      else if (again && last && chats[id]!.movedAt < last.movedAt) ids.add(id);
+    }
+    const all = !state.list.only && !state.list.search;
+    set({
+      chats,
+      you: event.you,
+      list: {
+        ...state.list,
+        load: "ready",
+        ids,
+        more: event.more,
+        loadingMore: false,
+        asking: false,
+        many: all ? ids.size > FEW_CHATS : state.list.many,
+        archived: event.archived,
+        archivedUnread: event.archivedUnread,
+      },
+    });
+  }
+
+  // ---- A chat ----
+
+  function openChat(chatId: string) {
+    const id = newId();
+    opened = { id, chatId };
+    if (state.rooms[chatId]?.load !== "ready") {
+      setRoom(chatId, { load: "loading" });
+      after(`chat:${chatId}`, [
+        [SLOW_MS, () => setRoom(chatId, { load: "slow" })],
+        [GIVE_UP_MS, () => setRoom(chatId, { load: "failed" })],
+      ]);
+    }
+    connection?.send({ type: "open", requestId: id, chatId });
+  }
+
+  function onChat(event: EventOf<"chat">) {
+    const { chat } = event;
+    if (event.requestId !== opened?.id) return;
+    clearTimers(`chat:${chat.chatId}`);
+    const before = state.rooms[chat.chatId];
+    set({
+      chats: { ...state.chats, [chat.chatId]: chat },
+      unsent: withoutSent(event.items),
+    });
+    setRoom(chat.chatId, {
+      load: "ready",
+      people: event.people,
+      items: event.items,
+      older: event.older ? "more" : "none",
+      hidden: event.hidden,
+      // Coming back after a break doesn't take the line away.
+      newFrom:
+        event.firstUnread ?? (before?.load === "ready" ? before.newFrom : null),
+    });
+  }
+
+  async function loadOlder(chatId: string) {
+    const room = state.rooms[chatId];
+    const before = room?.items[0]?.id;
+    if (!before || room.older === "loading" || room.older === "none") return;
+    setRoom(chatId, { older: "loading" });
+    const answer = await ask({ type: "older", chatId, before });
+    const now = state.rooms[chatId];
+    // Opened again meanwhile, so what was asked for no longer goes above it.
+    if (now?.items[0]?.id !== before) return;
+    if (answer?.type !== "page") return setRoom(chatId, { older: "failed" });
+    setRoom(chatId, {
+      items: [...answer.items, ...now.items],
+      older: answer.more ? "more" : "none",
+      hidden: answer.hidden,
+    });
+  }
+
+  // ---- What arrives by itself ----
+
+  /** The unsent messages, without those that are in the chat now. */
+  function withoutSent(items: readonly ChatItem[]): readonly Unsent[] {
+    const there = new Set(items.map((item) => item.id));
+    if (!state.unsent.some((one) => there.has(one.id))) return state.unsent;
+    for (const one of state.unsent)
+      if (there.has(one.id)) clearTimers(`send:${one.id}`);
+    return state.unsent.filter((one) => !there.has(one.id));
+  }
+
+  function onMessage(item: ChatItem) {
+    const { chatId } = item;
+    const room = state.rooms[chatId];
+    const chat = state.chats[chatId];
+    const known = room?.items.some((one) => one.id === item.id);
+    if (room?.load === "ready") {
+      const items = known
+        ? room.items.map((one) => (one.id === item.id ? item : one))
+        : [...room.items, item].sort((a, b) => a.n - b.n);
+      setRoom(chatId, { items });
+    }
+    set({ unsent: withoutSent([item]) });
+    if (!chat) {
+      // One this tab hasn't listed: only the service knows what it's called.
+      if (state.list.load === "ready") loadList();
+      return;
+    }
+    const counts = item.kind === "message" && item.from !== me;
+    const isNews = item.n > (chat.last?.n ?? 0);
+    const next: ChatView = { ...chat };
+    if (item.kind === "message" && isNews) {
+      next.last = item;
+      next.movedAt = item.at;
+      if (counts && !item.hidden)
+        next.you = { ...chat.you, unread: chat.you.unread + 1 };
+    } else if (item.kind === "line" && chat.last?.kind !== "message") {
+      next.last = item;
+    }
+    set({ chats: { ...state.chats, [chatId]: next } });
+    const { only, search, ids } = state.list;
+    const belongs =
+      !search &&
+      only !== "archived" &&
+      (only !== "groups" || chat.kind !== "direct") &&
+      (only !== "unread" || next.you.unread > 0);
+    if (belongs && !ids.has(chatId))
+      setList({ ids: new Set([...ids, chatId]) });
+  }
+
+  function onChanged(event: EventOf<"changed">) {
+    const { chatId, messages, chat, people } = event;
+    const room = state.rooms[chatId];
+    if (room && (messages.length > 0 || people)) {
+      const changed = new Map(messages.map((m) => [m.id, m]));
+      setRoom(chatId, {
+        items: room.items.map((item) => changed.get(item.id) ?? item),
+        ...(people && { people }),
+      });
+    }
+    if (!chat) return;
+    const before = state.chats[chatId];
+    const isNew = !before;
+    set({ chats: { ...state.chats, [chatId]: chat } });
+    // Someone who's back missed what was said until the service knew they were,
+    // so it's asked for again.
+    if (before && !before.you.inChat && chat.you.inChat) {
+      if (opened?.chatId === chatId) openChat(chatId);
+      if (state.list.ids.has(chatId)) loadList();
+    }
+    if (isNew && !state.list.search && !state.list.only)
+      setList({ ids: new Set([...state.list.ids, chatId]) });
+  }
+
+  /** It's true in every chat, so an open one closes its box at once. */
+  function onYou(you: EventOf<"you">["you"]) {
+    const { maySend } = you;
+    const chats = Object.fromEntries(
+      Object.entries(state.chats).map(([id, chat]) => [
+        id,
+        { ...chat, you: { ...chat.you, maySend } },
+      ]),
+    );
+    set({ you, chats });
+  }
+
+  function onSent({ requestId, chatId, messageId, n, at }: EventOf<"sent">) {
+    sends.delete(requestId);
+    const one = state.unsent.find((unsent) => unsent.id === messageId);
+    if (!one) return;
+    // The tab that sent it gets only this answer, so it draws the message from
+    // what it sent.
+    const { items } = state.rooms[chatId] ?? NOWHERE;
+    onMessage(asSent(one, me, items, { n, at }));
+    // Writing in the chat on screen reads it. Any other keeps what's new.
+    const chat = state.chats[chatId];
+    if (!chat || opened?.chatId !== chatId) return;
+    const you = {
+      ...chat.you,
+      unread: 0,
+      markedUnread: false,
+      mentionedBy: null,
+    };
+    set({ chats: { ...state.chats, [chatId]: { ...chat, you } } });
+  }
+
+  function onRefused(event: EventOf<"refused">) {
+    const { requestId, why, until } = event;
+    if (requestId === null) return;
+    if (requestId === listing.id) {
+      clearTimers("list");
+      if (listing.first && state.list.load !== "ready")
+        setList({ load: "failed" });
+      else setList({ loadingMore: false, asking: false });
+    } else if (requestId === opened?.id) {
+      const { chatId } = opened;
+      clearTimers(`chat:${chatId}`);
+      if (why === "not-found") setRoom(chatId, { load: "not-found" });
+      else if (state.rooms[chatId]?.load !== "ready")
+        setRoom(chatId, { load: "failed" });
+    }
+    const messageId = sends.get(requestId);
+    const one = state.unsent.find((unsent) => unsent.id === messageId);
+    sends.delete(requestId);
+    if (!one) return;
+    setUnsent(one.id, "failed");
+    set({ refused: { ...state.refused, [one.chatId]: { why, until } } });
+  }
+
+  function onEvent(event: MessagesEvent) {
+    switch (event.type) {
+      case "list":
+        onList(event);
+        break;
+      case "chat":
+        onChat(event);
+        break;
+      case "message":
+        onMessage(event.item);
+        break;
+      case "changed":
+        onChanged(event);
+        break;
+      case "you":
+        onYou(event.you);
+        break;
+      case "sent":
+        onSent(event);
+        break;
+      case "refused":
+        onRefused(event);
+        break;
+    }
+    if ("requestId" in event && event.requestId !== null) {
+      asking.get(event.requestId)?.(event);
+    }
+    for (const listener of eventListeners) listener(event);
+  }
+
+  function onConnection(next: ConnectionState) {
+    const was = state.connection.is;
+    clearTimers("trouble");
+    set({
+      connection: next,
+      trouble:
+        next.is === "offline"
+          ? "offline"
+          : next.is === "stopped"
+            ? "lost"
+            : next.is === "reconnecting" && state.trouble === "reconnecting"
+              ? "reconnecting"
+              : null,
+    });
+    if (next.is === "reconnecting") {
+      after("trouble", [
+        [RECONNECTING_MS, () => set({ trouble: "reconnecting" })],
+      ]);
+    }
+    if (next.is !== "open" || was === "open") return;
+    // The connection sends what waited by itself. One that was on its way when
+    // it broke may never have arrived, so it goes again.
+    for (const one of state.unsent) {
+      if (one.state === "waiting") waitForAnswer(one.id);
+      else if (one.state === "sending") deliver(one.id);
+    }
+    // The connection asks for the last list again by itself, which is no use
+    // when that was a later part of it.
+    if (!listing.first) askForList(true);
+  }
+
+  // ---- Sending ----
+
+  const setUnsent = (id: string, to: Unsent["state"]) =>
+    set({
+      unsent: state.unsent.map((one) =>
+        one.id === id ? { ...one, state: to } : one,
+      ),
+    });
+
+  function waitForAnswer(id: string) {
+    setUnsent(id, "sending");
+    after(`send:${id}`, [[GIVE_UP_MS, () => setUnsent(id, "failed")]]);
+  }
+
+  /** Sends one, or sends it again: its id is the same, so it's never there twice. */
+  function deliver(id: string) {
+    const one = state.unsent.find((unsent) => unsent.id === id);
+    if (!one || !connection) return;
+    const requestId = newId();
+    sends.set(requestId, id);
+    const how = connection.send({
+      type: "send",
+      requestId,
+      chatId: one.chatId,
+      messageId: id,
+      text: one.text,
+      ...one.extras,
+    });
+    if (how === "sent") waitForAnswer(id);
+    else setUnsent(id, how === "waiting" ? "waiting" : "failed");
+  }
+
+  /** Asks the service something. Null when it couldn't be asked, or didn't answer. */
+  function ask(command: Asked): Promise<MessagesEvent | null> {
+    const requestId = newId();
+    return new Promise((resolve) => {
+      const settle = (answer: MessagesEvent | null) => {
+        clearTimeout(timer);
+        asking.delete(requestId);
+        resolve(answer);
+      };
+      const timer = setTimeout(() => settle(null), GIVE_UP_MS);
+      asking.set(requestId, settle);
+      const how = connection?.send({ ...command, requestId } as Command);
+      if (how !== "sent") settle(null);
+    });
+  }
+
+  return {
+    get state() {
+      return state;
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    /** Everything the service sends, for a part that has events of its own. */
+    onEvent(listener: (event: MessagesEvent) => void) {
+      eventListeners.add(listener);
+      return () => void eventListeners.delete(listener);
+    },
+
+    /** Starts with this member's connection, or with none when there's no service to reach. */
+    start(to: Connection | null, memberId = "") {
+      connection = to;
+      me = memberId;
+      if (!to) {
+        for (const one of state.unsent) setUnsent(one.id, "failed");
+        onConnection({ is: "stopped" });
+        setList({ load: "failed" });
+        if (opened) setRoom(opened.chatId, { load: "failed" });
+        return;
+      }
+      stopListening = [to.onEvent(onEvent), to.onState(onConnection)];
+      onConnection(to.state);
+      loadList();
+      if (opened) openChat(opened.chatId);
+      // Written before the page was left, or before there was a connection.
+      for (const one of state.unsent)
+        if (one.state !== "failed") deliver(one.id);
+    },
+    stop() {
+      for (const stop of stopListening) stop();
+      stopListening = [];
+      for (const what of [...timers.keys()]) clearTimers(what);
+      connection?.close();
+      connection = null;
+    },
+    /** After "Couldn't reconnect." */
+    reconnect: () => connection?.retry(),
+
+    ask,
+    /**
+     * Keeps something of a part's own, such as the message being edited, and
+     * draws the page again. Read it with `model.state.kept[name]`.
+     */
+    keep: (name: string, value: unknown) =>
+      set({ kept: { ...state.kept, [name]: value } }),
+
+    retryList() {
+      if (state.connection.is === "stopped") connection?.retry();
+      loadList({ fresh: true });
+    },
+    show(change: { only?: Only; search?: string }) {
+      setList({ ...change, asking: true });
+      loadList();
+    },
+    loadMore() {
+      const { load, more, loadingMore } = state.list;
+      if (load !== "ready" || !more || loadingMore) return;
+      if (state.connection.is !== "open") return;
+      setList({ loadingMore: true });
+      askForList(false);
+    },
+
+    /** Puts a chat on screen, or none. */
+    open(chatId: string | null) {
+      if (chatId) return openChat(chatId);
+      if (!opened) return;
+      opened = null;
+      connection?.send({ type: "leave", requestId: newId() });
+    },
+    loadOlder,
+    /** Puts the "New" line above this message, unless it's there already. */
+    markNew(chatId: string, messageId: string) {
+      if (!state.rooms[chatId]?.newFrom)
+        setRoom(chatId, { newFrom: messageId });
+    },
+    read(chatId: string, upTo: string) {
+      connection?.send({ type: "read", requestId: newId(), chatId, upTo });
+    },
+
+    send(chatId: string, text: string, extras: SendExtras = {}) {
+      const id = newId();
+      const one: Unsent = {
+        id,
+        chatId,
+        text,
+        extras,
+        at: now(),
+        state: "sending",
+      };
+      set({
+        unsent: [...state.unsent, one],
+        refused: without(state.refused, chatId),
+      });
+      deliver(id);
+    },
+    sendAgain: deliver,
+    /** Takes away one that was never sent. Answers how to put it back. */
+    deleteUnsent(id: string): () => void {
+      const at = state.unsent.findIndex((one) => one.id === id);
+      const one = state.unsent[at];
+      if (!one) return () => {};
+      clearTimers(`send:${id}`);
+      set({ unsent: state.unsent.filter((other) => other.id !== id) });
+      return () => set({ unsent: state.unsent.toSpliced(at, 0, one) });
+    },
+    setDraft(chatId: string, text: string) {
+      const drafts = without(state.drafts, chatId);
+      const until = state.refused[chatId]?.until;
+      // A day's limit still holds, whatever is typed next.
+      const holds = until !== undefined && until > now();
+      set({
+        drafts: text ? { ...drafts, [chatId]: text } : drafts,
+        refused: holds ? state.refused : without(state.refused, chatId),
+      });
+    },
+  };
+}
+
+/**
+ * A message as its sender sees it, from what they sent: while it's on its way,
+ * and once the service has it.
+ */
+export function asSent(
+  { id, chatId, text, extras, at: writtenAt }: Unsent,
+  from: string,
+  items: readonly ChatItem[] = [],
+  // After everything else, until the service gives it its place.
+  { n, at }: { n: number; at: number } = {
+    n: Number.MAX_SAFE_INTEGER,
+    at: writtenAt,
+  },
+): MessageView {
+  const { event, poll, replyTo, mentions = [], silent = false } = extras;
+  const quoted = items.find((item) => item.id === replyTo);
+  return {
+    kind: "message",
+    id,
+    chatId,
+    n,
+    at,
+    from,
+    text,
+    gone: null,
+    editedAt: null,
+    hidden: false,
+    silent,
+    mentions,
+    files: [],
+    reactions: [],
+    card: event ? { kind: "event", eventId: event } : null,
+    poll: poll
+      ? {
+          options: poll.options.map((option) => ({ text: option, votes: 0 })),
+          many: poll.many,
+          voters: 0,
+          yours: [],
+          endedAt: null,
+        }
+      : null,
+    replyTo: !replyTo
+      ? null
+      : quoted?.kind === "message" && !quoted.gone && !quoted.hidden
+        ? {
+            state: "shown",
+            messageId: replyTo,
+            from: quoted.from,
+            at: quoted.at,
+            text: quoted.text,
+            holds: {
+              photos: quoted.files.filter((f) => f.kind === "photo").length,
+              file: quoted.files.find((f) => f.kind === "file")?.name ?? null,
+              poll: quoted.poll !== null,
+              eventId:
+                quoted.card?.kind === "event" ? quoted.card.eventId : null,
+            },
+          }
+        : { state: "earlier", messageId: replyTo },
+  };
+}
+
+/** Chats as they're listed: pinned ones first, then the latest message first. */
+export function inOrder(
+  ids: readonly string[],
+  chats: State["chats"],
+): string[] {
+  const pinned = (id: string) => chats[id]?.you.pinnedAt ?? 0;
+  return ids
+    .filter((id) => chats[id])
+    .sort(
+      (a, b) =>
+        pinned(b) - pinned(a) ||
+        chats[b]!.movedAt - chats[a]!.movedAt ||
+        (a < b ? -1 : 1),
+    );
+}

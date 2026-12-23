@@ -68,8 +68,9 @@ Some services need the same value in two places. The table below says where, and
 | [`DESIGN_PASSWORD`](#the-design-file) | Opens the design file at `/design` | Vercel: Production, Preview, Development | Yes | No |
 | [`MESSAGES_URL`](#private-messages-cloudflare-workers) | The messages service's address | Vercel: Production, Preview | No | No, but messages stop |
 | [`MESSAGES_SECRET`](#private-messages-cloudflare-workers) | Password shared by the app and the messages service | Vercel: Production, Preview. GitHub `messages-live` | Yes | No, but messages stop |
+| [`MESSAGES_SECRET_NEXT`](#private-messages-cloudflare-workers) | The new value of `MESSAGES_SECRET`, only while it's being changed | Nowhere, the rest of the time | Yes | No |
 | [`MESSAGES_SECRET_DEV`](#private-messages-cloudflare-workers) | GitHub's name for the Preview value of `MESSAGES_SECRET` | GitHub `messages-live` | Yes | No |
-| [`CLOUDFLARE_DEPLOY_TOKEN`](#private-messages-cloudflare-workers) | Puts the messages service online | GitHub `messages-live` | Yes | No |
+| [`CLOUDFLARE_DEPLOY_TOKEN`](#private-messages-cloudflare-workers) | Puts the messages service online, and the load test's throwaway copy | GitHub `messages-live` | Yes | No |
 | [`BACKUP_DATABASE_URL`](#the-nightly-backup) | The database the backup copies | GitHub repository secret | Yes | No, but backups stop |
 | [`BACKUP_PASSPHRASE`](#the-nightly-backup) | Locks and opens every backup | GitHub repository secret, password manager | Yes | No, but backups stop |
 | [`BACKUP_R2_BUCKET`](#the-nightly-backup) | Where backups are kept | GitHub repository secret | No | No, but backups stop |
@@ -348,7 +349,9 @@ If there's no copy of the old key:
 
 1. In the project folder, run `pnpm exec web-push generate-vapid-keys`.
 2. Save both in the password manager and in Vercel. Never change only one.
-3. Redeploy, then tell members to turn push off and on again in their notification settings. Notifications to devices that haven't yet will fail, so expect errors for a while.
+3. Redeploy, then tell members to turn push on again in their notification settings, which say "Push stopped on this device." after the change. Devices where nobody has yet get no push.
+
+Changed by mistake? Put the old pair back and redeploy: every device that used it gets push again.
 
 ### Usage and errors (PostHog)
 
@@ -403,6 +406,8 @@ The accounts and keys were set up on 2026-12-23, before the service went online.
 GitHub needs two names because both values sit in one environment there. Vercel keeps Production and Preview apart by itself, so it uses one name.
 
 **How we got them:** the two shared passwords are random values we made. The addresses use the account's `workers.dev` name, `aposdsu`. The deploy token was made in Cloudflare.
+
+**The load test:** the workflow `messages-load-test`, started by hand, uses `CLOUDFLARE_DEPLOY_TOKEN` and `R2_ACCOUNT_ID` to put a throwaway copy online and remove it again. It makes a `MESSAGES_SECRET` of its own for each run and never uses the real one.
 
 **To replace a shared password:** it must be the same in Vercel and GitHub, and different for live and previews.
 

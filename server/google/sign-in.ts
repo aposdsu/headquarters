@@ -5,6 +5,7 @@ import type { Database } from "../db/index.ts";
 import { accounts, members, signInMethods } from "../db/schema.ts";
 import { forcedSwitch, switchState } from "../features/check.ts";
 import { googleUrl } from "./urls.ts";
+import { EmailVerified } from "./verified.ts";
 
 // Signing in with Google: a member connects their own Google account from
 // Settings, and Google then signs them in. It goes through the external
@@ -28,9 +29,7 @@ export const WRONG_ADDRESS = "email_does_not_match";
 const UserInfo = z.object({
   sub: z.string().min(1),
   email: z.string().min(1),
-  // Google vouches for the address with true, or with the text "true", as in
-  // its own example. Anything else, or nothing, refuses the person.
-  email_verified: z.literal([true, "true"]),
+  email_verified: EmailVerified,
   name: z.string().optional(),
   picture: z.string().optional(),
 });

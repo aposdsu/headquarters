@@ -1,15 +1,9 @@
 import { addMinutes } from "date-fns";
-import { and, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import {
-  emailSends,
-  mailboxReads,
-  members,
-  outbox,
-  rateLimits,
-} from "../db/schema.ts";
+import { mailboxReads, members, outbox, rateLimits } from "../db/schema.ts";
 import { createErrorClient } from "../errors.ts";
 import {
   GoogleBadResponse,
@@ -27,10 +21,13 @@ import { Waiting, type Handler } from "../jobs/outbox.ts";
 import { getQStash } from "../jobs/qstash.ts";
 import { scheduleJob } from "../jobs/schedule.ts";
 import { slotFor } from "../jobs/slots.ts";
+import { whyNotGoogles, type LeftOut } from "./notice-source.ts";
 import {
   LONGEST_REPORT,
   readNotice,
   reportParts,
+  returnedMessageId,
+  type Notice,
   type Part,
 } from "./notices.ts";
 
@@ -39,7 +36,8 @@ import {
 // account's inbox, or its spam. HQ reads the new ones with the read-only
 // permission and marks the email of a member whose address is no good as
 // bouncing; sendEmails then skips it, but for emails they asked for, until an
-// officer saves a corrected address (changeMemberEmail).
+// officer saves a corrected address (changeMemberEmail) or says it works
+// (markEmailWorking).
 
 const MESSAGES_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
 
@@ -92,8 +90,9 @@ export async function isEmailBouncing(
 
 // How much one read takes. The rest waits for the next, which it books, so
 // however many notices come, no delivery or sweep is held up by them. Gmail
-// allows an account 6,000 units a minute: HQ sends at 4,500, and a notice is 60.
-const MOST_NOTICES = 25;
+// allows an account 6,000 units a minute: HQ sends at 4,500, and a notice is up
+// to 85, with finding the email it's about in Sent.
+const MOST_NOTICES = 17;
 const LONGEST_READ_MS = 60 * 1000;
 const MOST_PAGES = 10;
 
@@ -108,8 +107,9 @@ const FEW = 5;
  * since the last read, spam included, oldest first, and marks the email of each
  * member whose address they say is no good as bouncing. Someone whose inbox is
  * full, whose server blocked an email or who Gmail is still trying isn't
- * marked, and neither is an address HQ hasn't emailed lately. Failures of the
- * other kinds are reported as counts. Read-only: HQ never changes the mailbox.
+ * marked, and neither is an address HQ hasn't emailed lately. Only Google's own
+ * notices count, about an email HQ sent. The others, and failures of the other
+ * kinds, are reported as counts. Read-only: HQ never changes the mailbox.
  */
 export async function readBounces(
   db: Database,
@@ -137,7 +137,8 @@ export async function readBounces(
     );
   const listed = await listNotices(ask, after);
   // The last read can have stopped part-way through a second.
-  const ids = listed.ids.slice(await readAlready(db, after));
+  const skipped = Math.min(await readAlready(db, after), listed.ids.length);
+  const ids = listed.ids.slice(skipped);
   if (listed.tooMany) {
     (deps?.errors ?? createErrorClient(process.env)).captureException(
       new Error(
@@ -148,17 +149,15 @@ export async function readBounces(
   }
 
   const seen: Seen = {
-    badAddresses: new Set(),
+    badAddresses: new Map(),
     otherReasons: new Map(),
     unread: 0,
+    notTrusted: new Map(),
   };
   // The second the last one came in, and how many from it have been read.
   let second = after + 1;
-  let fromSecond =
-    ids.length < listed.ids.length ? listed.ids.length - ids.length : 0;
-  let dated = false;
+  let fromSecond = skipped;
   const count = (at: Date | null) => {
-    if (at) dated = true;
     if (at && inSeconds(at) !== second) {
       second = inSeconds(at);
       fromSecond = 0;
@@ -166,11 +165,17 @@ export async function readBounces(
     fromSecond++;
   };
   // Gmail's search goes by the second, so the next read lists this one again
-  // and passes over the ones already read.
-  const stopHere = async () => {
-    const until = dated ? new Date((second - 1) * 1000) : null;
-    await saveRead(db, deps, seen, until);
-    if (until) await noteReadAlready(db, until, fromSecond);
+  // and passes over the ones already read. Google doesn't say whether a search
+  // after a second includes it. Where the next one starts at the same second as
+  // this did, everything read so far is passed over, so it always gets further.
+  const stopHere = async (done: number) => {
+    const from = Math.max(second - 1, after);
+    await saveRead(db, deps, seen, new Date(from * 1000));
+    await noteReadAlready(
+      db,
+      from,
+      from === after ? skipped + done : fromSecond,
+    );
   };
   const began = now().getTime();
 
@@ -178,17 +183,18 @@ export async function readBounces(
   for (const id of ids.slice(0, MOST_NOTICES)) {
     if (now().getTime() - began >= LONGEST_READ_MS) break;
     try {
-      const { notice, at } = await readTwice(ask, id);
-      for (const a of notice.badAddresses) seen.badAddresses.add(a);
-      for (const code of notice.otherReasons) {
-        seen.otherReasons.set(code, (seen.otherReasons.get(code) ?? 0) + 1);
+      const { notice, leftOut, sentAt, at } = await readTwice(ask, id);
+      if (leftOut) {
+        const before = seen.notTrusted.get(leftOut) ?? 0;
+        seen.notTrusted.set(leftOut, before + 1);
+      } else {
+        note(seen, notice, sentAt);
       }
-      if (!notice.understood) seen.unread++;
       count(at);
     } catch (error) {
       if (await isAboutGoogle(ask, error)) {
         // What was read so far counts, and the rest is read another time.
-        if (done > 0) await stopHere();
+        if (done > 0) await stopHere(done);
         throw error;
       }
       // Its own fault, whatever it is: it isn't read again.
@@ -201,8 +207,19 @@ export async function readBounces(
   if (done === ids.length && !listed.tooMany) {
     return saveRead(db, deps, seen, startedAt);
   }
-  await stopHere();
-  if (dated) await bookBounceCheck(db, addMinutes(now(), 1));
+  await stopHere(done);
+  await bookBounceCheck(db, addMinutes(now(), 1));
+}
+
+function note(seen: Seen, notice: Notice, sentAt: Date) {
+  for (const a of notice.badAddresses) {
+    const before = seen.badAddresses.get(a);
+    if (!before || before < sentAt) seen.badAddresses.set(a, sentAt);
+  }
+  for (const code of notice.otherReasons) {
+    seen.otherReasons.set(code, (seen.otherReasons.get(code) ?? 0) + 1);
+  }
+  if (!notice.understood) seen.unread++;
 }
 
 const READ_ALREADY = "bounces-read";
@@ -216,8 +233,8 @@ async function readAlready(db: Database, after: number): Promise<number> {
   return row && row.from === after * 1000 ? row.count : 0;
 }
 
-async function noteReadAlready(db: Database, from: Date, count: number) {
-  const values = { count, lastRequest: from.getTime() };
+async function noteReadAlready(db: Database, from: number, count: number) {
+  const values = { count, lastRequest: from * 1000 };
   await db
     .insert(rateLimits)
     .values({ id: crypto.randomUUID(), key: READ_ALREADY, ...values })
@@ -291,10 +308,54 @@ async function readOne(ask: Ask, id: string) {
     );
     body.data = data;
   }
-  return {
-    notice: readNotice(payload),
-    at: internalDate ? new Date(Number(internalDate)) : null,
-  };
+  const at = internalDate ? new Date(Number(internalDate)) : null;
+  const notice = readNotice(payload);
+  const read = { notice, at, sentAt: new Date(0), leftOut: null };
+  const leftOut = whyNotGoogles(payload);
+  if (leftOut) return { ...read, leftOut };
+  if (notice.badAddresses.length === 0) return read;
+  // Nobody is marked without this.
+  return { ...read, ...(await emailSent(ask, payload, notice.badAddresses)) };
+}
+
+const SentAnswer = MessageAnswer.extend({
+  labelIds: z.array(z.string()).optional(),
+});
+
+/** When HQ sent the email a notice is about, from its copy in Sent. */
+async function emailSent(
+  ask: Ask,
+  payload: Part,
+  failed: string[],
+): Promise<{ sentAt: Date } | { leftOut: LeftOut }> {
+  const messageId = returnedMessageId(payload);
+  if (!messageId) return { leftOut: "no-message-id" };
+  const query = new URLSearchParams({
+    q: `rfc822msgid:${messageId} in:sent`,
+    maxResults: "1",
+  });
+  const found = (await ask(`?${query}`, ListAnswer)).messages?.[0];
+  if (!found) return { leftOut: "not-sent-by-hq" };
+  const sent = await ask(
+    `/${encodeURIComponent(found.id)}?format=metadata`,
+    SentAnswer,
+  );
+  const header = (name: string) =>
+    sent.payload.headers?.find((h) => h.name.toLowerCase() === name)?.value;
+  const to = header("to");
+  // Each email goes to one person: "Pat Lee <pat@example.org>".
+  const address = (/<([^<>]+)>\s*$/.exec(to ?? "")?.[1] ?? to)
+    ?.trim()
+    .toLowerCase();
+  if (
+    !sent.labelIds?.includes("SENT") ||
+    !sent.internalDate ||
+    header("message-id")?.trim() !== `<${messageId}>` ||
+    failed.some((a) => a !== address)
+  ) {
+    return { leftOut: "not-sent-by-hq" };
+  }
+  return { sentAt: new Date(Number(sent.internalDate)) };
 }
 
 /**
@@ -325,30 +386,39 @@ async function isAboutGoogle(ask: Ask, error: unknown): Promise<boolean> {
 }
 
 type Seen = {
-  badAddresses: Set<string>;
+  /** Each address, with when HQ sent the latest email that failed. */
+  badAddresses: Map<string, Date>;
   /** How many people failed with each code that isn't a bad address. */
   otherReasons: Map<string, number>;
   unread: number;
+  /** How many weren't Google's, or about an email HQ sent, by why. */
+  notTrusted: Map<LeftOut, number>;
 };
+
+/** "40 with 5.7.1, 1 with 4.2.2", the most first. */
+const byCode = (counts: Map<string, number>) =>
+  [...counts]
+    .sort(([, a], [, b]) => b - a)
+    .slice(0, 20)
+    .map(([code, n]) => `${n} with ${code}`)
+    .join(", ");
 
 /** Marks and reports what was read, and starts the next read after it. */
 async function saveRead(
   db: Database,
   deps: GoogleDeps | undefined,
-  { badAddresses, otherReasons, unread }: Seen,
-  until: Date | null,
+  { badAddresses, otherReasons, unread, notTrusted }: Seen,
+  until: Date,
 ): Promise<void> {
-  const marked = await markBouncing(db, [...badAddresses]);
+  const marked = await markBouncing(db, badAddresses);
   // Only after everything is marked, so a read that fails is repeated.
-  if (until) {
-    await db
-      .insert(mailboxReads)
-      .values({ account: "sending", readUntil: until })
-      .onConflictDoUpdate({
-        target: mailboxReads.account,
-        set: { readUntil: until },
-      });
-  }
+  await db
+    .insert(mailboxReads)
+    .values({ account: "sending", readUntil: until })
+    .onConflictDoUpdate({
+      target: mailboxReads.account,
+      set: { readUntil: until },
+    });
 
   const errors = deps?.errors ?? createErrorClient(process.env);
   // Counts only, never who.
@@ -362,13 +432,18 @@ async function saveRead(
       { notices: String(unread) },
     );
   }
+  if (notTrusted.size > 0) {
+    report(
+      "HQ left out delivery failure notices that it couldn't confirm were Google's, about an email it sent. Open them in the sending account's mailbox.",
+      {
+        notTrusted: String([...notTrusted.values()].reduce((a, b) => a + b)),
+        why: byCode(notTrusted),
+      },
+    );
+  }
   if (otherReasons.size > 0) {
     report("Emails didn't arrive, for reasons other than their address.", {
-      reasons: [...otherReasons]
-        .sort(([, a], [, b]) => b - a)
-        .slice(0, 20)
-        .map(([code, n]) => `${n} with ${code}`)
-        .join(", "),
+      reasons: byCode(otherReasons),
     });
   }
   if (marked > FEW) {
@@ -378,37 +453,57 @@ async function saveRead(
   }
 }
 
-/** Marks these members' emails, and answers how many weren't marked before. */
+/**
+ * Marks these members' emails, and answers how many weren't marked before. An
+ * address an officer has said works is marked again only for an email sent
+ * after that.
+ */
 async function markBouncing(
   db: Database,
-  addresses: string[],
+  badAddresses: Seen["badAddresses"],
 ): Promise<number> {
-  if (addresses.length === 0) return 0;
   const since = new Date(now().getTime() - ABOUT_OURS_MS);
-  const marked = await db
-    .update(members)
-    .set({ emailBouncedAt: now() })
-    .where(
-      and(
-        // The day it first bounced stays: an email someone asks for can bounce
-        // again.
-        isNull(members.emailBouncedAt),
-        inArray(
-          sql`lower(${members.email})`,
-          db
-            .select({ address: emailSends.address })
-            .from(emailSends)
-            .where(
-              and(
-                inArray(emailSends.address, addresses),
-                gte(emailSends.createdAt, since),
-              ),
-            ),
+  const addresses = [...badAddresses]
+    .filter(([, sentAt]) => sentAt >= since)
+    .map(([address]) => address);
+  if (addresses.length === 0) return 0;
+  return db.transaction(async (tx) => {
+    const found = await tx
+      .select({
+        id: members.id,
+        address: sql<string>`lower(${members.email})`,
+        workingSince: members.emailWorkingSince,
+      })
+      .from(members)
+      .where(
+        and(
+          // The day it first bounced stays: an email someone asks for can
+          // bounce again.
+          isNull(members.emailBouncedAt),
+          inArray(sql`lower(${members.email})`, addresses),
         ),
-      ),
-    )
-    .returning({ id: members.id });
-  return marked.length;
+      )
+      .orderBy(members.id)
+      // Held, so an officer who says it works meanwhile has the last word.
+      .for("update");
+    // Whole seconds: an email can go out in the second its address was saved.
+    const bouncing = found.filter(
+      ({ address, workingSince }) =>
+        !workingSince ||
+        inSeconds(badAddresses.get(address)!) >= inSeconds(workingSince),
+    );
+    if (bouncing.length === 0) return 0;
+    await tx
+      .update(members)
+      .set({ emailBouncedAt: now() })
+      .where(
+        inArray(
+          members.id,
+          bouncing.map((m) => m.id),
+        ),
+      );
+    return bouncing.length;
+  });
 }
 
 const BOUNCE_CHECK_KIND = "bounce-check";

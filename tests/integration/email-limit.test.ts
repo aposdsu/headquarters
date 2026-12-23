@@ -366,10 +366,43 @@ describe("while Gmail takes no email", () => {
     await deliver();
     expect(asked()).toBe(2);
     expect((await emailsHeld(t.db))!.nextTry).toEqual(after(45));
-    google.respond(SEND, OK);
+    // The time Gmail gives now is in the very slot whose job is calling.
     pinClock(new Date(after(45).getTime() - 30_000));
+    retryAfter = "25";
+    await deliver();
+    expect((await emailsHeld(t.db))!.nextTry).toEqual(after(60));
+    const jobs = await t.db.select().from(scheduledJob);
+    expect(jobs.map((j) => j.runAt)).toContainEqual(after(60));
+
+    google.respond(SEND, OK);
+    later(60);
     await deliver();
     expect(await waiting()).toEqual([]);
+  });
+
+  it("waits half a minute in all at most, however often Gmail gives a time", async () => {
+    retryAfter = "18";
+    google.respond(SEND, OVER);
+    await queue("group-email");
+    await deliver();
+    expect(retryWaits()).toEqual([18_000]);
+    expect((await emailsHeld(t.db))!.kind).toBe("sending");
+  });
+
+  it("keeps asking for a missing permission after a refused sign-in works again", async () => {
+    const refusedAt = async () =>
+      (await t.db.select().from(googleConnections))[0]!.refusedAt;
+    await queue("group-email");
+    for (const answer of [
+      refusal(403, "Insufficient Permission", "insufficientPermissions"),
+      refusal(401, "Invalid Credentials", "authError"),
+      OK,
+    ]) {
+      google.respond(SEND, answer);
+      await deliver();
+    }
+    expect(await waiting()).toEqual([]);
+    expect(await refusedAt()).toEqual(START);
   });
 
   it.each([

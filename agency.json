@@ -24,7 +24,8 @@
     "messages_lint": "pnpm --dir workers/messages lint",
     "messages_typecheck": "pnpm --dir workers/messages typecheck",
     "messages_test": "pnpm --dir workers/messages test",
-    "messages_browsers": "pnpm --dir workers/messages browsers"
+    "messages_browsers": "pnpm --dir workers/messages browsers",
+    "messages_load": "pnpm --dir workers/messages load"
   },
   "browser_checks": {
     "ran": "^e2e \\(changed specs",

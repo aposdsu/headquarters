@@ -14,7 +14,7 @@ import {
 } from "../db/schema.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import type { HeldUntil } from "../invitations.ts";
-import { deliverSoon } from "../jobs/outbox.ts";
+import { deliverQueued, transactionThenDeliver } from "../jobs/outbox.ts";
 import type { AddressToCheck } from "../members/address-check.ts";
 import { lockMembers } from "../members/lock.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
@@ -445,7 +445,7 @@ export async function saveMemberRows(
     );
     for (const row of rows.data) {
       try {
-        const sent = await tx.transaction((one) =>
+        const sent = await transactionThenDeliver(tx, (one) =>
           saveRow(one, actor, row, manages, options),
         );
         result.saved.push(row.memberId);
@@ -461,20 +461,19 @@ export async function saveMemberRows(
     }
     return true;
   };
-  const allowed = await db.transaction(save).catch((error: unknown) => {
-    if (error instanceof Forbidden) return false;
-    throw error;
-  });
+  let committed: object | undefined;
+  const allowed = await db
+    .transaction((tx) => {
+      committed = tx;
+      return save(tx);
+    })
+    .catch((error: unknown) => {
+      if (error instanceof Forbidden) return false;
+      throw error;
+    });
   if (!allowed) return null;
-  // The actions above asked for delivery before this commit, so ask again. A
-  // status change can tell money officers about a member's dues.
-  if (
-    result.invited.length ||
-    result.linked.length ||
-    rows.data.some((r) => r.status)
-  ) {
-    await deliverSoon();
-  }
+  // What the saved rows queued: only now is any of it certain.
+  if (committed) await deliverQueued(db, committed);
   return result;
 }
 

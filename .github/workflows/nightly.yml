@@ -1,0 +1,131 @@
+name: nightly
+
+# Everything, every night, on main: a pull request and the merge queue run only
+# the browser specs that can notice a change (scripts/change-reach.ts), so this
+# finds what that left out. When a spec fails, `cause` runs it on the landings
+# since the last good night to find the one that broke it, and says whether its
+# own run had left the spec out, which means the rules are too narrow.
+#
+# `pages` checks the rules from the other side: it reads which pages each spec
+# really opened, clicks included, and fails when a change to one of them
+# wouldn't have run that spec.
+#
+# It takes 18 of the 20 jobs the account runs at once, so a pull request's
+# checks have two until it's done.
+on:
+  schedule:
+    # 2:43 am Pacific in winter, 3:43 in summer, when the fewest changes land,
+    # and after the backup.
+    - cron: "43 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  everything:
+    uses: ./.github/workflows/ci.yml
+    with:
+      everything: true
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+
+  pages:
+    needs: everything
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Read which pages each spec opened
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --pattern 'opened-pages-*' --dir opened-pages
+      - name: A change to a page runs every spec that opens it
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/opened-pages.ts opened-pages
+
+  cause:
+    needs: everything
+    if: failure() && github.ref_name == 'main'
+    runs-on: ubuntu-24.04
+    # Each landing it tries takes about 5 minutes, and it halves what's left
+    # each time.
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    env:
+      DATABASE_URL: postgres://app:app@localhost:5432/app
+      DATABASE_URL_UNPOOLED: postgres://app:app@localhost:5432/app
+      # Made-up chapter details, the same as ci.yml builds with.
+      CHAPTER_NAME: APO
+      CHAPTER_CONTACT_EMAIL: contact@example.org
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -U app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      # All of main's history, to try its earlier landings.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          playwright: true
+      - name: Read which specs failed, and the last good night
+        id: failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p failed-specs
+          # There are none when something other than a browser spec failed.
+          gh run download "$GITHUB_RUN_ID" --pattern 'failed-specs-*' --dir failed-specs || true
+          specs="$(find failed-specs -name failed-specs.txt -exec cat {} + | sort -u | paste -sd ' ' -)"
+          # Good means the checks passed, whatever `pages` said about the rules.
+          good=""
+          for run in $(gh run list --workflow nightly.yml --branch main --status completed --limit 30 --json databaseId --jq '.[].databaseId'); do
+            passed="$(gh run view "$run" --json jobs --jq 'any(.jobs[]; .name == "everything / ci" and .conclusion == "success")')"
+            if [ "$passed" = true ]; then
+              good="$(gh run view "$run" --json headSha --jq .headSha)"
+              break
+            fi
+          done
+          echo "specs=$specs" >> "$GITHUB_OUTPUT"
+          echo "good=$good" >> "$GITHUB_OUTPUT"
+          rm -rf failed-specs
+      - name: Find the landing that broke them
+        if: steps.failed.outputs.specs != ''
+        env:
+          SPECS: ${{ steps.failed.outputs.specs }}
+          GOOD: ${{ steps.failed.outputs.good }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/nightly-cause.ts "$GOOD" $SPECS

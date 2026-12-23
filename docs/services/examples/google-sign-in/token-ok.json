@@ -1,0 +1,6 @@
+{
+  "access_token": "made-up-access-token",
+  "expires_in": 3920,
+  "scope": "https://www.googleapis.com/auth/drive.metadata.readonly https://www.googleapis.com/auth/calendar.readonly",
+  "token_type": "Bearer"
+}

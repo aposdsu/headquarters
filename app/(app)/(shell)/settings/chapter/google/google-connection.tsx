@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button, wrapsLabel } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
+import { letsHQ } from "@/lib/google-permissions";
 import { cn } from "@/lib/utils";
 import type { AccountStatus } from "@/server/google/status";
 import {
@@ -46,6 +47,7 @@ export type AccountRow = {
 export type CameBack =
   | { kind: "connected"; account: Account; waiting: number }
   | { kind: "wrong-account"; account: Account; signedInAs: string }
+  | { kind: "missing-permission"; account: Account; missing: string[] }
   | { kind: "cancelled" }
   | { kind: "failed" }
   | null;
@@ -140,6 +142,26 @@ export function GoogleConnection({
           You signed in as {cameBack.signedInAs}. Sign in as{" "}
           {rows.find((r) => r.account === cameBack.account)?.address} to connect
           the {cameBack.account} account.
+        </Flash>
+      )}
+      {!noneWorks && cameBack?.kind === "missing-permission" && (
+        <Flash
+          variant="danger"
+          action={
+            <ConnectForm account={cameBack.account}>
+              <ConnectButton size="small">Try again</ConnectButton>
+            </ConnectForm>
+          }
+        >
+          <p>
+            {cameBack.missing.length === 1
+              ? `The box that lets HQ ${letsHQ(cameBack.missing)} wasn't`
+              : `The boxes that let HQ ${letsHQ(cameBack.missing)} weren't`}{" "}
+            ticked on Google&apos;s page.
+          </p>
+          <p>
+            Connect the {cameBack.account} account again and tick every box.
+          </p>
         </Flash>
       )}
       {!noneWorks && cameBack?.kind === "cancelled" && (

@@ -98,6 +98,7 @@ import {
 } from "../events.ts";
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
 import { timeEventReminders } from "../event-reminders.ts";
+import { isOn } from "../features/check.ts";
 import { timeGuestAnswerReads } from "../guest-answers.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import {
@@ -130,9 +131,11 @@ import {
   Forbidden,
   InvalidInput,
   NotFound,
+  type Action,
   type Actor,
 } from "./define.ts";
 import { withCheckedLinks } from "./event-files.ts";
+import { eventRefusal } from "./event-refusal.ts";
 import { lockSeries, withCalendars } from "./event-suggestions.ts";
 import { takeOffSignUpList } from "./waitlist.ts";
 
@@ -951,11 +954,35 @@ async function forEditing(tx: Database, actor: Actor, id: string) {
     .where(eq(events.id, id))
     .for("update");
   const event = await getEvent(tx, id);
-  if (!event) throw new NotFound("That event");
-  if (!canEditEvent(await loadAccess(tx, actor.memberId), event)) {
-    throw new Forbidden();
+  const access = await loadAccess(tx, actor.memberId);
+  if (!event || !canEditEvent(access, event)) {
+    throw eventRefusal(access, event);
   }
   return event;
+}
+
+/**
+ * Runs an action on an event only for someone who may edit it, decided before
+ * anything else they sent is looked at. To someone who can't see the event it
+ * doesn't exist. The action checks again once it has the event locked.
+ */
+function forItsEditors<T>(action: Action<T>): Action<T> {
+  return async (db, actor, raw, options) => {
+    const sent = z.object({ id: z.uuid() }).safeParse(raw);
+    const access =
+      actor && sent.success ? await loadAccess(db, actor.memberId) : null;
+    // With nobody signed in, no event named or events switched off, the action
+    // has its own answer, which needs no event.
+    if (sent.success && access && (await isOn(db, FEATURE, access))) {
+      const event = await getEvent(db, sent.data.id);
+      if (!event || !canSeeEvent(access, event)) {
+        return { ok: false, error: "not-found" };
+      }
+      if (!canEditEvent(access, event))
+        return { ok: false, error: "forbidden" };
+    }
+    return action(db, actor, raw, options);
+  };
 }
 
 /** Which dates of a series a change reaches: this one, it and the later ones, or every one. */
@@ -1071,7 +1098,7 @@ const loadedFields = eventFields
 /** How far back an old tab may be undoing someone's change without knowing. */
 const OLD_TAB_MS = 24 * 60 * 60 * 1000;
 
-export const updateEvent = withCheckedLinks(
+const changeEvent = withCheckedLinks(
   defineAction({
     name: "events.update",
     input: eventFields
@@ -1409,9 +1436,16 @@ export const updateEvent = withCheckedLinks(
         input.choseEveryone && input.whoCanSee === "everyone"
           ? await allowOnPublic(tx, [input.id, ...others.map((o) => o.id)])
           : [];
-      if (changed.attendanceLimit || changed.time || changed.signUpsLock) {
-        // A higher limit, or a later close, can open spots to the waiting
-        // list. Every date changed is locked already.
+      if (
+        changed.attendanceLimit ||
+        changed.time ||
+        changed.signUpsLock ||
+        changed.whoCanSee ||
+        changed.calendar ||
+        movesTo !== event.calendarId
+      ) {
+        // A higher limit, a later close, or more people who can see it can
+        // open spots to the waiting list. Every date changed is locked already.
         await fillSpot(tx, input.id);
         if (anyChange) for (const other of others) await fillSpot(tx, other.id);
       }
@@ -1519,6 +1553,8 @@ export const updateEvent = withCheckedLinks(
     }),
   }),
 );
+
+export const updateEvent = forItsEditors(changeEvent);
 
 /**
  * Changes who can see and sign up for the event's other dates, or their
@@ -1824,7 +1860,10 @@ export const submitAttendance = defineAction({
       .where(eq(events.id, input.id))
       .for("update");
     const event = await getEvent(tx, input.id);
-    if (!event) throw new NotFound("That event");
+    const signedUp = event?.signedUpIds.includes(actor.memberId);
+    if (!event || !signedUp) {
+      throw eventRefusal(await loadAccess(tx, actor.memberId), event);
+    }
     refuseIfCancelled(event);
     // Its own key, so the form knows to stop offering to send.
     if (event.closedAt) {
@@ -1837,7 +1876,6 @@ export const submitAttendance = defineAction({
     if (!(await holdMembership(tx, [actor.memberId])).length) {
       throw new Forbidden();
     }
-    if (!event.signedUpIds.includes(actor.memberId)) throw new Forbidden();
     if (now() < event.ends) {
       // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("", "Send attendance once the event has ended.");

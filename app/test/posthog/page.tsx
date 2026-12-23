@@ -20,7 +20,7 @@ export default async function PostHogTestPage() {
       <Link
         href="/test/posthog/5d1c0a52-3c1f-4b57-9c52-4d0b2a1f7a10?q=jordan"
         prefetch={false}
-        aria-label="More for Jordan Lee"
+        aria-label="Open Jordan Lee, member"
         id="member-5d1c0a52-3c1f-4b57-9c52-4d0b2a1f7a10"
       >
         Open Jordan Lee

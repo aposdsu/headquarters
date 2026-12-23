@@ -4,6 +4,7 @@ import type {
   ChatView,
   period,
 } from "../../../lib/messages/contract.ts";
+import { mayRead } from "../../../lib/messages/may.ts";
 
 /** A person's place in a chat, now or in the past. */
 export type Seat = Pick<ChatPerson, "inChat" | "isAdmin" | "lets">;
@@ -34,18 +35,23 @@ export interface Visible {
   kept: Kept | null;
   /** When they last came in. */
   since: number;
-  /** The number of the last message they've read. */
+  /** The number of the last message their tab said they'd read. */
   readTo: number;
   /** Whose messages are kept out of their sight, and count for nothing. */
   blocked: ReadonlySet<string>;
   /** Whether they may read something from then. */
   at(sentAt: number): boolean;
   /**
-   * The same as a condition on `messages`, with the values it needs. It names
-   * the chat too, so a query that uses it can't reach another one.
+   * The same as a condition on `messages`. It names the chat too, so a query
+   * that uses it can't reach another one.
    */
   where: string;
-  values: string[];
+  /**
+   * The values `where` needs, for the numbers after one, before one or both.
+   * Ask here and not with a condition of your own: a query goes by one limit at
+   * each end, and with two it can read everything up to the wider one.
+   */
+  values(range?: { after?: number; before?: number }): (string | number)[];
 }
 
 type SeatRow = {
@@ -56,14 +62,20 @@ type SeatRow = {
   left_how: string | null;
   kept: string | null;
   read_n: number;
+  after_n: number;
+  up_to_n: number | null;
   periods: string;
   blocked: string | null;
 };
-const SEATS = `SELECT chat_id, here, admin, lets, left_how, kept, read_n, periods, blocked
+const SEATS = `SELECT chat_id, here, admin, lets, left_how, kept, read_n, after_n,
+    up_to_n, periods, blocked
   FROM seats LEFT JOIN members ON members.id = member_id WHERE member_id = ?`;
 
-/** The periods go in as one value, because a query takes 100 at most. */
-const WHERE = `(chat_id = ? AND EXISTS (
+/**
+ * What `mayRead` says, for a query. The periods go in as one value, because a
+ * query takes 100 at most.
+ */
+const WHERE = `(chat_id = ? AND n > ? AND n <= ? AND EXISTS (
   SELECT 1 FROM json_each(?) WHERE sent_at >= value ->> 'from'
     AND (value ->> 'until' IS NULL OR sent_at < value ->> 'until')))`;
 
@@ -85,13 +97,14 @@ function placeFrom(memberId: string, row: SeatRow): Visible {
     blocked: new Set(
       row.blocked === null ? [] : (JSON.parse(row.blocked) as string[]),
     ),
-    at: (sentAt) =>
-      periods.some(
-        ({ from, until }) =>
-          sentAt >= from && (until === null || sentAt < until),
-      ),
+    at: (sentAt) => mayRead(periods, sentAt),
     where: WHERE,
-    values: [chatId, row.periods],
+    values: ({ after = 0, before = Infinity } = {}) => [
+      chatId,
+      Math.max(row.after_n, after),
+      Math.min(row.up_to_n ?? Number.MAX_SAFE_INTEGER, before - 1),
+      row.periods,
+    ],
   };
 }
 

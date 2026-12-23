@@ -21,7 +21,9 @@ import {
   type Column,
   type TableMember,
 } from "@/server/members/table-view";
+import { LINK } from "../../change-sign-in-email";
 import { sentOrHeld } from "../../invitations-go-out";
+import { useMarkEmailWorking } from "../../mark-email-working";
 import { saveCheckedRows } from "../save-rows";
 import { CellEditor } from "../cell-editor";
 
@@ -42,8 +44,11 @@ function OpenEditMember({
     message: string;
   } | null>(null);
   const [saving, setSaving] = useState(false);
-  // A bouncing address is what brought them here, so it comes first.
-  const ordered = member.bounced
+  const { markEmailWorking } = useMarkEmailWorking();
+  // A bouncing address is what brought them here, so it comes first, and stays
+  // there once it's marked as working.
+  const [emailFirst] = useState(member.bounced);
+  const ordered = emailFirst
     ? [...columns].sort(
         (a, b) => Number(b.id === "email") - Number(a.id === "email"),
       )
@@ -119,6 +124,27 @@ function OpenEditMember({
                 key={c.id}
                 id={`edit-${c.id}`}
                 label={c.label}
+                hint={
+                  c.id === "email" &&
+                  member.bounced && (
+                    <>
+                      Emails to this address bounce. Check it with{" "}
+                      {member.firstName}.
+                      {member.bouncedOn && (
+                        <>
+                          {" "}
+                          <button
+                            type="button"
+                            onClick={() => void markEmailWorking(member.id)}
+                            className={LINK}
+                          >
+                            Mark email as working
+                          </button>
+                        </>
+                      )}
+                    </>
+                  )
+                }
                 error={wrong}
               >
                 {(props) => (

@@ -94,7 +94,11 @@ export async function holdEmails(
   await db
     .delete(rateLimits)
     .where(and(isLimit, ne(rateLimits.key, KEY + kind)));
-  const slot = (ms: number) => slotFor("deadline", new Date(ms)).getTime();
+  // Later than the try that was just refused, even where the time Gmail gave is
+  // in the same slot: that slot's job is used up.
+  const earliest = before ? before.nextTry.getTime() + 1 : 0;
+  const slot = (ms: number) =>
+    slotFor("deadline", new Date(Math.max(ms, earliest))).getTime();
   // How long after the refusals so far, unless Gmail said when.
   const until = retryAt
     ? sql`${slot(retryAt.getTime())}::bigint`

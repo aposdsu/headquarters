@@ -20,10 +20,12 @@ import { googleUrl, refuseRealGoogle } from "./urls.ts";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const TIMEOUT_MS = 10_000;
-// 1s, 2s, 4s, 8s: about 15 seconds before giving up, well inside a delivery.
+// 1s, 2s, 4s, 8s: about 15 seconds before giving up. Where Google gives a time
+// it can be longer, but never past the longest a call waits in all.
 const RETRIES = 4;
 /** A time to wait that Google gives is waited out here up to this long. */
 const LONGEST_SHORT_WAIT_MS = 20_000;
+const LONGEST_WAITED_MS = 30_000;
 const FIRST_WAIT_MS = 1_000;
 
 type Env = Record<string, string | undefined>;
@@ -181,6 +183,11 @@ type GoogleRequest = {
   method?: string;
   headers?: Record<string, string>;
   body?: unknown;
+  /**
+   * For a call that isn't safe to repeat: a 5xx can come after Google did it,
+   * so only being told to slow down is tried again.
+   */
+  once?: boolean;
 };
 
 /**
@@ -202,7 +209,7 @@ export async function googleAnswer(
   request: GoogleRequest,
   deps: GoogleDeps = {},
 ): Promise<Answer> {
-  const { db, account, url, method = "GET", headers, body } = request;
+  const { db, account, url, method = "GET", headers, body, once } = request;
   const env = deps.env ?? process.env;
   const errors = deps.errors ?? defaultErrors();
 
@@ -248,6 +255,7 @@ export async function googleAnswer(
     },
     deps,
     errors,
+    once,
   );
   if (lacksPermission(response, account)) {
     const error = new GoogleNeedsPermission(account);
@@ -298,6 +306,7 @@ async function call(
   init: RequestInit,
   deps: GoogleDeps,
   errors: ErrorClient,
+  once = false,
 ): Promise<Answer> {
   if (!deps.fetch) refuseRealGoogle(url, deps.env);
   const fetchFn = deps.fetch ?? fetch;
@@ -305,6 +314,7 @@ async function call(
   const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
   const retries = deps.retries ?? RETRIES;
 
+  let waited = 0;
   for (let attempt = 0; ; attempt++) {
     let answer: Answer;
     try {
@@ -332,15 +342,21 @@ async function call(
     const asked =
       said.retryAt === null ? 0 : said.retryAt.getTime() - now().getTime();
     const isShort = asked > 0 && asked <= LONGEST_SHORT_WAIT_MS;
-    if (limit && (!isShort || attempt === retries)) {
+    const wait = Math.max(FIRST_WAIT_MS * 2 ** attempt, isShort ? asked : 0);
+    const isLast = attempt === retries || waited + wait > LONGEST_WAITED_MS;
+    if (limit && (!isShort || isLast)) {
       throw new GoogleDailyLimit(answer.status, limit, said);
     }
-    const wait = Math.max(FIRST_WAIT_MS * 2 ** attempt, isShort ? asked : 0);
-    if (attempt === retries || (tooFast && asked > LONGEST_SHORT_WAIT_MS)) {
+    if (
+      isLast ||
+      (once && !limit && !tooFast) ||
+      (tooFast && asked > LONGEST_SHORT_WAIT_MS)
+    ) {
       const error = new GoogleUnavailable(answer.status, attempt, said);
       errors.captureException(error);
       throw error;
     }
+    waited += wait;
     await sleep(wait);
   }
 }

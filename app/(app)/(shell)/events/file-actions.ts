@@ -4,13 +4,10 @@ import { refresh } from "next/cache";
 import {
   addEventFiles,
   checkEventFileLink,
+  discardEventUpload,
   removeEventFile,
 } from "@/server/actions/event-files";
-import {
-  confirmUpload,
-  deleteFile,
-  requestUpload,
-} from "@/server/actions/files";
+import { confirmUpload, requestUpload } from "@/server/actions/files";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
 
@@ -38,10 +35,7 @@ export async function finishEventFileUpload(fileId: string) {
 
 /** Deletes an upload that never joined the event. */
 export async function discardEventFileUpload(fileId: string) {
-  return deleteFile(getDb(), await getRequestActor(), {
-    fileId,
-    reason: "Not added to an event",
-  });
+  return discardEventUpload(getDb(), await getRequestActor(), { fileId });
 }
 
 /** Whether a link opens for anyone, and what HQ read about it. */

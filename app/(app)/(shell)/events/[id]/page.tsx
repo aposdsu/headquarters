@@ -22,6 +22,7 @@ import {
   guestNameShown,
 } from "@/lib/guests";
 import { checkInWindow } from "@/lib/check-in-times";
+import { ordinal } from "@/lib/leaderboard";
 import { richTextPreviewLinks } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { googleTemplateUrl } from "@/server/add-to-calendar";
@@ -52,16 +53,14 @@ import {
   descriptionForReading,
   getEvent,
   hasRoomToVolunteer,
-  isFull,
-  mayJoinEvent,
   requirementsById,
   seriesSummary,
   signUpContacts,
-  signUpWindow,
   type EventDetail,
   type Guest,
   type SignUpWindow,
 } from "@/server/events";
+import { memberStanding, type MemberStanding } from "@/server/event-standing";
 import { createErrorClient } from "@/server/errors";
 import { canLinkMinutes, getEventMinutes } from "@/server/event-minutes";
 import { isOn } from "@/server/features/check";
@@ -95,8 +94,8 @@ import {
   closesSoon,
   getWaitlistSettings,
   loadWaitlist,
-  standingOf as waitlistStanding,
   waitlistClosesAt,
+  type WaitlistEntry,
 } from "@/server/waitlist";
 import { Page } from "../../../_shell/page-frame";
 import { NeedsJavaScript } from "../needs-javascript";
@@ -235,9 +234,19 @@ export default async function EventPage({
   const closer = !event.cancelled && canCloseEvent(access, event);
   const credited =
     closer && closing !== "open" ? await membersCredited(db, event.id) : 0;
-  const window = signUpWindow(event, loadedAt);
+  const waitlist = (await isOn(db, "waiting-list", access))
+    ? await loadWaitlist(db, event.id)
+    : null;
+  const standing = memberStanding(
+    access,
+    { ...event, cancelled: event.cancelled !== null },
+    waitlist,
+    loadedAt,
+  );
+  // Someone already on the list keeps their spot, and can still leave it,
+  // after who can sign up changes.
+  const { window, signedUp, mayJoin } = standing;
   const mine = event.signUps.find((s) => s.memberId === access.memberId);
-  const signedUp = event.signedUpIds.includes(access.memberId);
   const calendar = event.calendarId
     ? await getCalendar(db, event.calendarId)
     : null;
@@ -287,9 +296,6 @@ export default async function EventPage({
   // Placeholder copy, not yet worded by the designer.
   const opens =
     window.state === "not-open" ? `Sign-ups open ${at(window.opensAt)}` : "";
-  // Someone already on the list keeps their spot, and can still leave it,
-  // after who can sign up changes.
-  const mayJoin = mayJoinEvent(access, event);
   const closedBy = event.closedById ? names.get(event.closedById) : null;
   const state: SignUpState = event.closedAt
     ? {
@@ -306,10 +312,12 @@ export default async function EventPage({
       ? { window: "not-allowed" }
       : window.state === "not-open"
         ? { window: "not-open", opens }
-        : { window: window.state, signedUp, full: isFull(event) };
-  const waiting = await waitingList(db, access, event, loadedAt, (d) =>
-    time(d, "h:mm a EEE, MMM d"),
-  );
+        : { window: window.state, signedUp, full: standing.full };
+  const waiting =
+    waitlist &&
+    (await waitingList(db, event, waitlist, standing, loadedAt, (d) =>
+      time(d, "h:mm a EEE, MMM d"),
+    ));
   // Anyone who can edit the event changes its list, at any time until it
   // closes.
   const changeable =
@@ -603,6 +611,13 @@ export default async function EventPage({
             guests={guests.filter((g) => g.answer !== "no").length}
             waiting={waiting?.count ?? 0}
             heldUntil={waiting?.heldUntil ?? null}
+            inLine={
+              state.window === "open" &&
+              !signedUp &&
+              waiting?.view?.standing.kind === "waiting"
+                ? waiting.view.standing
+                : null
+            }
             linked={linked}
           />
           {minutesBox("lg:hidden")}
@@ -740,33 +755,27 @@ async function checkInAction(
 /**
  * The event's waiting list as the member sees it: how many are on it, the
  * spot held for them, and, while it's open (until sign-ups lock, or the
- * start), where they stand and what joining offers. Null while the
- * waiting list is switched off.
+ * start), where they stand and what joining offers.
  */
 async function waitingList(
   db: ReturnType<typeof getDb>,
-  access: Access,
   event: EventDetail,
+  list: WaitlistEntry[],
+  { waiting, full, mayJoin }: MemberStanding,
   at: Date,
   when: (d: Date) => string,
 ): Promise<{
   count: number;
   heldUntil: string | null;
   view: WaitlistView | null;
-} | null> {
-  if (!(await isOn(db, "waiting-list", access))) return null;
-  const [list, settings] = await Promise.all([
-    loadWaitlist(db, event.id),
-    getWaitlistSettings(db),
-  ]);
+}> {
+  const settings = await getWaitlistSettings(db);
   const open =
     !event.cancelled && !event.closedAt && at < waitlistClosesAt(event);
   if (!open) return { count: list.length, heldUntil: null, view: null };
-  const standing = waitlistStanding(list, access.memberId);
-  const heldUntil =
-    standing.kind === "held" && standing.holdUntil > at
-      ? when(standing.holdUntil)
-      : null;
+  // The list can pass someone over while they couldn't see the event.
+  const room = !full && mayJoin;
+  const heldUntil = waiting?.kind === "held" ? when(waiting.until) : null;
   return {
     count: list.length,
     heldUntil,
@@ -776,15 +785,18 @@ async function waitingList(
             kind: "held",
             acceptBy: `Accept it by ${heldUntil}, or it goes to the next person on the waiting list.`,
           }
-        : standing.kind === "waiting"
+        : waiting?.kind === "waiting"
           ? {
               kind: "waiting",
-              place: standing.place,
-              how: closesSoon(event, at)
-                ? "Sign-ups close soon, so the next spot is yours at once."
-                : standing.askFirst && settings.askFirst
-                  ? "HQ asks you first when a spot opens."
-                  : "You get the next spot at once.",
+              place: waiting.place,
+              room,
+              how: room
+                ? "There's room now, so you can sign up."
+                : closesSoon(event, at)
+                  ? "Sign-ups lock soon, so the next spot is yours at once."
+                  : list[waiting.place - 1]?.askFirst && settings.askFirst
+                    ? "HQ asks you first when a spot opens."
+                    : "You get the next spot at once.",
             }
           : { kind: "none", nextPlace: list.length + 1 },
       askFirstHint: askFirstHint(settings),
@@ -834,6 +846,7 @@ function Facts({
   guests,
   waiting,
   heldUntil,
+  inLine,
   linked,
 }: {
   /** How many guests take a spot; 0 while guests are off. */
@@ -844,6 +857,8 @@ function Facts({
   waiting: number;
   /** When the spot held for the member ends, while one is. */
   heldUntil: string | null;
+  /** Where the member stands on the waiting list, while they're on it. */
+  inLine: { place: number; room: boolean; how: string } | null;
   repeats: { words: string; until: string } | null;
   /** The Carpools row's second line, or null while carpools are off. */
   carpools: string | null;
@@ -888,8 +903,36 @@ function Facts({
             Held for you until {heldUntil}
           </span>
         )}
+        {inLine && (
+          // On desktop the action box says it.
+          <span className={cn("block text-fg-muted lg:hidden", TYPE.small)}>
+            {inLine.room ? (
+              <>
+                {/* The phone's bar has no room for it beside two buttons. */}
+                <span className="md:hidden">
+                  {`You're ${ordinal(inLine.place)} in line. `}
+                </span>
+                {inLine.how}
+                {when2 && ` ${when2}.`}
+              </>
+            ) : (
+              <>
+                {when2 && `${when2}. `}
+                {inLine.how}
+              </>
+            )}
+          </span>
+        )}
         {when2 && (
-          <span className={cn("block text-fg-muted", TYPE.small)}>{when2}</span>
+          <span
+            className={cn(
+              "block text-fg-muted",
+              TYPE.small,
+              inLine && "max-lg:hidden",
+            )}
+          >
+            {when2}
+          </span>
         )}
       </Fact>
       {carpools && (

@@ -284,7 +284,7 @@ function OpenEventsForm({
               className="mt-2"
               checked={fields.askFirst}
               onCheckedChange={(on) => set({ askFirst: on })}
-              detail="Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and a spot is held for anyone who chose Ask me first, for as long as you set. In the last 3 hours before sign-ups close, everyone is moved in at once."
+              detail="Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and a spot is held for anyone who chose Ask me first, for as long as you set. In the last 3 hours before sign-ups lock, everyone is moved in at once."
             >
               Members can choose &ldquo;Ask me first&rdquo;
             </CheckboxRow>
