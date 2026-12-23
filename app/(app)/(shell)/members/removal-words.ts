@@ -1,6 +1,6 @@
 import { plural } from "@/lib/family-tree";
 import { money } from "@/lib/money";
-import type { KeptCalendars } from "@/server/members/addresses";
+import type { KeptAddress } from "@/server/members/addresses";
 import type { RemovalImpact } from "@/server/members/removal-impact";
 
 // How the confirmations say what removing a member ends.
@@ -48,31 +48,37 @@ export function removalSummary(impact: RemovalImpact): string {
   return line[0].toUpperCase() + line.slice(1);
 }
 
+const WHY_KEPT = {
+  replies: "where replies to HQ's emails go",
+  contact: "the chapter's contact address",
+  advisor: "the advisor's address",
+};
+
+const WHERE_TO_CHANGE = {
+  replies: "change it in Settings, under General,",
+  contact: "ask whoever looks after HQ's hosting to change it",
+  advisor: "ask the system admin to change it",
+};
+
 /**
- * Why emails of theirs keep their calendars, and where to change it: before
- * they're removed, for someone who isn't yet.
+ * Why emails of theirs keep their calendars, and who can change that. HQ
+ * doesn't go back to it afterwards, so each says to do it first.
  */
 export function keepsCalendarsLine(
-  { emails, why }: KeptCalendars,
-  { removed = false } = {},
+  kept: KeptAddress[],
+  before: "remove them" | "delete their account",
 ) {
-  if (!emails) return null;
+  if (!kept.length) return null;
   return {
-    title:
-      emails === 1
-        ? "One of their emails keeps its Google calendars"
-        : `${emails} of their emails keep their Google calendars`,
-    detail: [
-      ...why.map((k) =>
-        k.as === "contact"
-          ? // Placeholder copy, not yet worded by the designer.
-            "It's also the chapter's contact address. Whoever looks after HQ's hosting can change it."
-          : k.as === "advisor"
-            ? "It's also the advisor's address. The system admin can change it."
-            : `It's also ${k.name}'s account. Change it on that position's page.`,
-      ),
-      // Placeholder copy, not yet worded by the designer.
-      ...(removed ? [] : ["Do that before you remove them."]),
-    ].join(" "),
+    title: "An email of theirs keeps its Google calendars",
+    detail: kept
+      .map((k) => {
+        const [why, change] =
+          k.as === "position"
+            ? [`${k.name}'s account`, "change it on that position's page"]
+            : [WHY_KEPT[k.as], WHERE_TO_CHANGE[k.as]];
+        return `It's also ${why}. If that should change, ${change} before you ${before}.`;
+      })
+      .join(" "),
   };
 }

@@ -6,7 +6,8 @@ import * as schema from "./db/schema.ts";
 
 // What records belong to a term. The database refuses to delete a term any of
 // them names, so the tables come from the schema's own references to terms: a
-// new one is counted without anyone remembering to add it here.
+// new one is counted without anyone remembering to add it here. One whose rows
+// go with the term, or forget it, isn't in the way.
 
 type Words = { one: string; many: string } | { uncounted: string };
 
@@ -44,7 +45,8 @@ type Held = { name: string; table: PgTable; columns: PgColumn[] };
 const referring = Object.values(schema).flatMap((table): Held[] => {
   if (!is(table, PgTable)) return [];
   const columns = getTableConfig(table)
-    .foreignKeys.map((key) => key.reference())
+    .foreignKeys.filter((key) => (key.onDelete ?? "no action") === "no action")
+    .map((key) => key.reference())
     .filter((to) => to.foreignTable === schema.terms)
     .flatMap((to) => to.columns);
   return columns.length ? [{ name: getTableName(table), table, columns }] : [];

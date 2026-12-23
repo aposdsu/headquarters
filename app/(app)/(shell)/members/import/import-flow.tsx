@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
+import { refusalOf, toastRefusal } from "@/components/refusal";
 import { buttonClass } from "@/components/ui/button";
 import {
   FileUploadField,
@@ -366,6 +367,10 @@ export function ImportFlow({
       }
       if (!another && refusedFor(result, "changed")) {
         await showChanged(sheet, checked, asked);
+        return;
+      }
+      if (!another && refusalOf(result)) {
+        toastRefusal(result, "");
         return;
       }
       if (!result.ok) throw new Error(result.error);

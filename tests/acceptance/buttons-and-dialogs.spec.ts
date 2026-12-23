@@ -9,6 +9,7 @@ import { eventGuests } from "../../server/db/schema.ts";
 import { makeMember as makeCalendarMember } from "./calendar-helpers";
 import { officer } from "./closing-helpers";
 import { execMemberId } from "./events-helpers";
+import { painted, reachByKeyboard } from "./focus-ring-helpers";
 import { pickerRow, searchIn } from "./member-filters-helpers";
 import { officerWith, query } from "./officer-table-helpers";
 import { THIS_TERM, makeAccountType, makeMember } from "./roster-helpers";
@@ -1254,3 +1255,114 @@ test("Confirm a menu's button that is busy opens no menu when pressed by pointer
   await expect(menu).toHaveCount(0);
   await expect(button).toBeFocused();
 });
+
+/** The ring is 2px. Less than this is a part of it, give or take a rounded edge. */
+const WHOLE_RING = 1.5;
+
+for (const scheme of ["light", "dark"] as const)
+  test(`Confirm a busy button's focus ring has at least 3:1 contrast with the page around it while the button stays faded, in ${scheme} mode`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    // Still, so the spinner is the same in every picture.
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    const family = `Ring ${tag()}`;
+    await signIn(context, SEEDED.admin);
+    await page.goto("/members/family-tree/families/new");
+    const name = page.getByRole("textbox", { name: "Name", exact: true });
+    await name.fill(family);
+    const save = page.getByRole("button", { name: /^(Save|Saving…)$/ });
+    const ready = await painted(page, save);
+    await reachByKeyboard(page, save);
+    expect(
+      (await painted(page, save)).ring,
+      "the ring before it's busy",
+    ).toBeGreaterThanOrEqual(3);
+
+    const saves = await holdFirst(page, family);
+    await page.keyboard.press("Enter");
+    await expect.poll(saves.sent).toBe(1);
+    await expectBusy(save);
+    await name.focus();
+    const faded = await painted(page, save);
+    await reachByKeyboard(page, save);
+    const focused = await painted(page, save);
+    await shot(page, testInfo, `busy-focus-ring-${scheme}`);
+    await expectBusy(save);
+
+    /** The furthest any of red, green and blue is from what it should be. */
+    const off = (color: number[], from: number[]) =>
+      Math.max(...color.map((v, i) => Math.abs(v - from[i]!)));
+    const halfway = ready.fill.map((v, i) => (v + ready.around[i]!) / 2);
+    expect
+      .soft(off(faded.fill, halfway), "without focus it's half faded")
+      .toBeLessThanOrEqual(4);
+    expect
+      .soft(off(focused.fill, halfway), "with focus it's as faded")
+      .toBeLessThanOrEqual(4);
+    expect
+      .soft(off(focused.average, faded.average), "its words are as faded too")
+      .toBeLessThanOrEqual(6);
+    expect
+      .soft(focused.ring, "the ring while it's busy")
+      .toBeGreaterThanOrEqual(3);
+    expect
+      .soft(focused.clear, "how thick the ring is at that contrast")
+      .toBeGreaterThanOrEqual(WHOLE_RING);
+
+    saves.fail();
+    await expect(
+      page.getByText("Couldn't save. Reload the page and try again.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+  });
+
+for (const scheme of ["light", "dark"] as const)
+  test(`Confirm a borderless busy button's whole focus ring has at least 3:1 contrast with the page around it, in ${scheme} mode`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    test.skip(isPhone(page), "Only a desktop's More actions has no border.");
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    const { url } = await makeEventWithGuest();
+    await signIn(context, SEEDED.exec);
+    await page.goto(url);
+    const button = page
+      .getByRole("button", { name: "More actions", exact: true })
+      .filter({ visible: true });
+    const menu = page.getByRole("menu", { includeHidden: true });
+    await expect(button).toHaveCSS("border-top-width", "0px");
+    await reachByKeyboard(page, button);
+    const ready = await painted(page, button);
+    expect(ready.clear, "the whole ring before it's busy").toBeGreaterThan(
+      WHOLE_RING,
+    );
+
+    // Busy while what deleting would do is read.
+    await openWithKeyboard(button, menu);
+    const release = await holdSaves(page);
+    await menuItem(page, "Delete event…").press("Enter");
+    await expectBusy(button);
+    await expect(menu).toHaveCount(0);
+    // An outline that marks the step would hide the ring.
+    await button.evaluate((el) =>
+      (el as HTMLElement).style.removeProperty("outline"),
+    );
+    await reachByKeyboard(page, button);
+    const busy = await painted(page, button);
+    await shot(page, testInfo, `borderless-busy-focus-ring-${scheme}`);
+    await expectBusy(button);
+    expect
+      .soft(busy.ring, "the ring while it's busy")
+      .toBeGreaterThanOrEqual(3);
+    expect
+      .soft(busy.clear, "how thick the ring is at that contrast")
+      .toBeGreaterThanOrEqual(WHOLE_RING);
+
+    release();
+    const dialog = dialogNamed(page, "Delete this event?");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  });

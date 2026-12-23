@@ -107,7 +107,11 @@ export async function create(input: unknown) {
  * and who can be chosen, since what's wrong may be something the form doesn't
  * show yet.
  */
-export async function update(input: { id: string; loaded?: unknown }) {
+export async function update(input: {
+  id: string;
+  loaded?: unknown;
+  choseEveryone?: boolean;
+}) {
   const db = getDb();
   const result = await updateEvent(db, await getRequestActor(), {
     ...input,

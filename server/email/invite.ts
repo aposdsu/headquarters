@@ -80,14 +80,10 @@ async function emailInvitation(
     .from(invitations)
     .innerJoin(members, eq(members.id, invitations.memberId))
     .where(eq(invitations.id, invitationId));
-  if (
-    !row?.address ||
-    row.removedAt ||
-    row.bouncedAt ||
-    current.expiresAt <= now()
-  ) {
-    return markNotSent(db, token);
-  }
+  if (!row || row.removedAt) return markNotSent(db, token, "removed");
+  if (!row.address) return markNotSent(db, token, "no-email");
+  if (row.bouncedAt) return markNotSent(db, token, "bouncing");
+  if (current.expiresAt <= now()) return markNotSent(db, token, "expired");
   const settings = await getChapterSettings(db);
   const app = appName(settings);
   await send({

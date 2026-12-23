@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import { invitations, members } from "../db/schema.ts";
+import { correctedBy } from "../members/address-check.ts";
 import { queueInvitationMoved } from "../email-change.ts";
 import {
   emailOwner,
@@ -16,8 +17,13 @@ import {
   shownFirstName,
 } from "../members/name.ts";
 import { firstEmailRefused } from "../members/sign-in-guard.ts";
-import { loadAccess } from "../permissions/check.ts";
-import { defineAction, InvalidInput, NotFound } from "./define.ts";
+import {
+  accessNow,
+  defineAction,
+  InvalidInput,
+  lockLastAdminCheck,
+  NotFound,
+} from "./define.ts";
 import { insertMember } from "./members.ts";
 
 // Inviting people to join HQ: the member's record is made with their
@@ -67,6 +73,7 @@ export const inviteMember = defineAction({
   }),
   permission: "invite-and-import-members",
   feature: "invitations",
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     const id = input.id ?? randomUUID();
     const [existing] = await tx
@@ -139,8 +146,8 @@ export const resendInvitation = defineAction({
         "Fix their email before sending the invitation again.",
       );
     }
-    await sendAgain(tx, input.invitationId, actor.memberId);
-    return { id: row.id, name: memberName(row) };
+    const heldUntil = await sendAgain(tx, input.invitationId, actor.memberId);
+    return { id: row.id, name: memberName(row), heldUntil };
   },
   audit: (_input, member) => ({
     summary: "Sent an invitation again",
@@ -161,6 +168,8 @@ export const changeInvitationEmail = defineAction({
   permission: "invite-and-import-members",
   feature: "invitations",
   run: async ({ tx, actor, input }) => {
+    await lockLastAdminCheck(tx);
+    const access = await accessNow(tx, actor, "invite-and-import-members");
     const [row] = await tx
       .select({
         ...memberNameColumns,
@@ -169,6 +178,7 @@ export const changeInvitationEmail = defineAction({
         bouncedAt: members.emailBouncedAt,
         invitationId: invitations.id,
         sentAt: invitations.sentAt,
+        expiresAt: invitations.expiresAt,
         acceptedAt: invitations.acceptedAt,
       })
       .from(members)
@@ -181,13 +191,13 @@ export const changeInvitationEmail = defineAction({
         "They already accepted their invitation.",
       );
     }
-    const refused = await firstEmailRefused(
-      tx,
-      await loadAccess(tx, actor.memberId),
-      { id: row.id, firstName: shownFirstName(row) },
-    );
+    const refused = await firstEmailRefused(tx, access, {
+      id: row.id,
+      firstName: shownFirstName(row),
+    });
     if (refused) throw new InvalidInput("email", refused);
     await refuseTakenEmail(tx, input.email, row.id);
+    const changed = row.email?.toLowerCase() !== input.email.toLowerCase();
     await queueInvitationMoved(tx, {
       memberId: row.id,
       byMemberId: actor.memberId,
@@ -197,10 +207,14 @@ export const changeInvitationEmail = defineAction({
     });
     await tx
       .update(members)
-      .set({ email: input.email, emailBouncedAt: null })
+      .set({
+        email: input.email,
+        emailBouncedAt: null,
+        ...(changed && { emailCorrectedByMemberId: correctedBy(access) }),
+      })
       .where(eq(members.id, row.id));
-    await sendAgain(tx, row.invitationId, actor.memberId);
-    return { id: row.id, name: memberName(row) };
+    const heldUntil = await sendAgain(tx, row.invitationId, actor.memberId);
+    return { id: row.id, name: memberName(row), heldUntil };
   },
   audit: (_input, member) => ({
     summary: "Changed an invited member's email and sent a new invitation",

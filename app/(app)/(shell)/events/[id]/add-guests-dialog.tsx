@@ -184,6 +184,8 @@ export function AddGuestsDialog({
     <Dialog open={open} onOpenChange={close}>
       <DialogContent
         title="Add guests"
+        // Changing how guests are added isn't something to lose.
+        changed={text.trim() !== "" || chosen.length > 0}
         footer={
           <>
             <DialogClose asChild>

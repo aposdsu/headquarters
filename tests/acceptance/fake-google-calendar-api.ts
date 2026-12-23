@@ -35,6 +35,11 @@
 // Every call is recorded in `calls`. An event is kept as the body HQ sent, so a
 // write replaces the attendees and their answers with what it carried;
 // `guestAnswers` changes one attendee's answer as a guest answering in Google.
+// `tidiesText` makes the chapter's own calendars keep an event's text the way
+// Google may, on POST, PUT and PATCH: the description as `tidyHtml` rewrites
+// it, the summary and location trimmed. It is off unless a test turns it on,
+// gives the same result every time, and tidying tidied text changes nothing.
+// What a test puts in with `edit` or `put` is kept as given.
 export type GoogleBody = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type FakeCall = {
   method: string;
@@ -76,6 +81,37 @@ type Shared = {
   failure: 404 | 403 | "timeout" | null;
   events: Map<string, SharedEvent & { version: number; deleted?: boolean }>;
 };
+
+/**
+ * HTML rewritten without changing what a reader sees: no whitespace between
+ * tags, `rel`, `target` and `data-preview` attributes dropped, the rest in
+ * alphabetical order, `&amp;` as `&#38;` and `&nbsp;` as the character.
+ */
+export function tidyHtml(html: string): string {
+  return html
+    .replace(/>[ \t\r\n]+</g, "><")
+    .replace(
+      /<([a-z][a-z0-9]*)((?:\s+[a-z-]+="[^"]*")+)\s*>/gi,
+      (_, tag, raw) => {
+        const kept = [...String(raw).matchAll(/([a-z-]+)="[^"]*"/gi)]
+          .filter((a) => !["rel", "target", "data-preview"].includes(a[1]!))
+          .sort((a, b) => a[1]!.localeCompare(b[1]!))
+          .map((a) => ` ${a[0]}`);
+        return `<${tag}${kept.join("")}>`;
+      },
+    )
+    .replace(/&amp;/g, "&#38;")
+    .replace(/&nbsp;/g, "\u00a0");
+}
+
+function tidied(body: GoogleBody | null): GoogleBody {
+  const out = { ...body };
+  if (typeof out.description === "string")
+    out.description = tidyHtml(out.description);
+  for (const field of ["summary", "location"])
+    if (typeof out[field] === "string") out[field] = out[field].trim();
+  return out;
+}
 
 const when = (v: string) => (v.length === 10 ? { date: v } : { dateTime: v });
 const instant = (w: { date?: string; dateTime?: string }) =>
@@ -154,6 +190,7 @@ export function createFakeCalendarApi() {
   let rules = 0;
   const revoked = new Set<string>();
   let outage: number | "timeout" | null = null;
+  let tidies = false;
   const others = new Map<string, Shared>();
   const otherCalendar = (id: string) => {
     const found = others.get(id);
@@ -255,6 +292,8 @@ export function createFakeCalendarApi() {
     const [, , part, eventId, move] = m;
     if (calendar.owner && calendar.owner !== bearer)
       return json(403, { error: "not yours" });
+    const kept = (sent: GoogleBody | null): GoogleBody =>
+      tidies && !calendar.owner ? tidied(sent) : { ...sent };
 
     if (!part) {
       if (method === "DELETE") {
@@ -296,7 +335,7 @@ export function createFakeCalendarApi() {
       if (!/^[a-v0-9]{5,1024}$/.test(id))
         return json(400, { error: "invalid event id" });
       if (calendar.events.has(id)) return json(409, { error: "duplicate" });
-      calendar.events.set(id, { ...body });
+      calendar.events.set(id, kept(body));
       return json(200, calendar.events.get(id));
     }
     const existing = calendar.events.get(eventId);
@@ -313,9 +352,9 @@ export function createFakeCalendarApi() {
       return new Response(null, { status: 204 });
     }
     if (method === "PUT")
-      calendar.events.set(eventId, { ...body, id: eventId });
+      calendar.events.set(eventId, { ...kept(body), id: eventId });
     if (method === "PATCH")
-      calendar.events.set(eventId, { ...existing, ...body });
+      calendar.events.set(eventId, { ...existing, ...kept(body) });
     return json(200, calendar.events.get(eventId));
   }) as typeof fetch;
 
@@ -324,6 +363,10 @@ export function createFakeCalendarApi() {
   return {
     fetch: fakeFetch,
     calls,
+    /** The chapter's calendars rewrite event text as Google may (or stop). */
+    tidiesText(on = true) {
+      tidies = on;
+    },
     /** Google's Calendar API stops working (or works again with null). */
     down(failure: number | "timeout" | null) {
       outage = failure;

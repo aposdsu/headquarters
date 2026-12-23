@@ -90,7 +90,8 @@
     "loading-screens",
     "position-overrides",
     "position-page",
-    "transitions"
+    "transitions",
+    "who-gives-permissions"
   ],
   "app/(app)/(shell)/help": ["help-page"],
   "app/(app)/(shell)/home": ["home-blocks"],
@@ -138,6 +139,7 @@
     "dues-changes",
     "late-fees",
     "ledger",
+    "loading-screens",
     "reports",
     "shell-keyboard-focus",
     "store"
@@ -158,7 +160,8 @@
     "feature-switches-page",
     "permission-sources",
     "roles-and-grants",
-    "signed-out-forms"
+    "signed-out-forms",
+    "who-gives-permissions"
   ],
   "app/(app)/(shell)/profile": [
     "groups-and-positions",

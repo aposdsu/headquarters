@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fullAppName } from "../lib/app-name.ts";
 import {
   DOMAIN,
   DOMAIN_ERROR,
@@ -18,7 +19,7 @@ export const CLOSE_TASK_TO = [
 ] as const;
 
 export type ChapterSettings = {
-  /** Shown as "[name] HQ" (appName). */
+  /** Shown in the app's name (appName). */
   name: string;
   /** An IANA time zone, such as "America/New_York". Dates show in it. */
   timeZone: string;
@@ -26,7 +27,7 @@ export type ChapterSettings = {
   color: string;
   /** The logo's file in storage, or null for no logo. */
   logoFileKey: string | null;
-  /** Where replies to automatic emails go. */
+  /** Where replies to automatic emails go; the sending account when it's empty. */
   contactEmail: string | null;
   /** The chapter's Google Workspace domain. */
   workspaceDomain: string | null;
@@ -90,7 +91,7 @@ export const CHAPTER_SETTING_LABELS: Record<ChapterSettingName, string> = {
   timeZone: "time zone",
   color: "color",
   logoFileKey: "logo",
-  contactEmail: "contact address",
+  contactEmail: "address for replies",
   workspaceDomain: "Google Workspace domain",
   sendingEmail: "sending account",
   calendarEmail: "calendar account",
@@ -116,6 +117,7 @@ function isTimeZone(value: string): boolean {
 }
 
 const email = z.email().max(254);
+const EMAIL_ERROR = "Enter an email address, like name@example.com.";
 const driveId = z.string().regex(/^[\w-]{10,200}$/);
 
 /**
@@ -136,7 +138,11 @@ export const chapterSettingsSchema = z.object({
     .regex(/^#[0-9a-f]{6}$/i, "Enter a color like #003087.")
     .transform((c) => c.toUpperCase()),
   logoFileKey: z.string().trim().min(1).max(500).nullable(),
-  contactEmail: email.nullable(),
+  contactEmail: z
+    .string()
+    .trim()
+    .pipe(z.email(EMAIL_ERROR).max(254, EMAIL_ERROR))
+    .nullable(),
   workspaceDomain: z
     .string()
     .transform(normalizeDomain)
@@ -181,9 +187,9 @@ export async function getChapterSettings(
   return settings;
 }
 
-/** The app's name: "[chapter name] HQ". */
+/** The app's name, from the chapter's name in settings. */
 export function appName(settings: Pick<ChapterSettings, "name">): string {
-  return `${settings.name} HQ`;
+  return fullAppName(settings.name);
 }
 
 // The text color on the chapter's color; in lib so the browser can use it too.

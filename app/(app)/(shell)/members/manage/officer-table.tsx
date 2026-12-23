@@ -19,6 +19,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useAddressCheck } from "@/components/address-check";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -57,8 +58,10 @@ import {
   type TableMember,
 } from "@/server/members/table-view";
 import { InviteDialog } from "../invitations/invite-dialog";
+import { sentOrHeld } from "../invitations-go-out";
 import { PAGE_SIZES, Pagination, type PageSize } from "../pagination";
-import { saveFilter as saveFilterAction, saveRows, saveView } from "./actions";
+import { saveFilter as saveFilterAction, saveView } from "./actions";
+import { saveCheckedRows } from "./save-rows";
 import { BulkDialog } from "./bulk-dialog";
 import { CellEditor, inputClass } from "./cell-editor";
 import { DownloadCsvButton } from "@/components/download-csv-button";
@@ -228,16 +231,20 @@ export function OfficerTableView({
     setFailures([]);
   }
 
+  const { ask, question } = useAddressCheck();
+
   /** Saves rows; null when nothing answered. */
   async function save(rows: ReturnType<typeof toRow>[]) {
     setSaving(true);
     try {
-      const result = await within15s(saveRows(rows));
+      const result = await saveCheckedRows(rows, ask);
       if (!result || "error" in result) throw new Error("refused");
       setFailures(result.failed);
       setOthersSaved(result.saved.length > 0);
       for (const address of result.invited) {
-        toast.success(`Invitation sent to ${address}.`);
+        toast.success(
+          sentOrHeld(result.held?.[address], `Invitation sent to ${address}.`),
+        );
       }
       for (const address of result.linked) {
         toast.success(`Link sent to ${address}.`);
@@ -551,6 +558,7 @@ export function OfficerTableView({
 
   return (
     <Page title="Membership" width="full" actions={actions}>
+      {question}
       <UnderlineTabs
         label="Membership"
         tabs={[

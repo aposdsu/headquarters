@@ -29,6 +29,7 @@ export const setGraduationOrder = defineAction({
   }),
   permission: "change-chapter-settings",
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const types = await tx
       .select({ id: accountTypes.id })
@@ -74,6 +75,7 @@ export const graduateMembers = defineAction({
   permission: "change-a-members-status",
   feature: FEATURE,
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const shown = new Map(input.members.map((m) => [m.id, m]));
     const ids = [...shown.keys()];

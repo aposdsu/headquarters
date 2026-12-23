@@ -323,9 +323,9 @@ test("Confirm Preview shows the email as a member will get it with the officer a
   await expect(dialog).toContainText(/As .+ will get it\./);
   await expect(dialog.getByText("Show another member")).toBeVisible();
   // The From name is the app's name from settings (the chapter's saved name
-  // plus " HQ"), which the shared test database doesn't set, so only the
-  // "HQ" ending and the sending address are checked.
-  await expect(dialog).toContainText(/HQ\s*<notifications@/);
+  // plus " App"), which the shared test database doesn't set, so only the
+  // "App" ending and the sending address are checked.
+  await expect(dialog).toContainText(/App\s*<notifications@/);
   await expect(dialog).toContainText(`Reply to`);
   await expect(dialog).toContainText(sender.email);
   await expect(dialog).toContainText(`Spring kickoff ${t}`);

@@ -57,7 +57,7 @@ test("Confirm the sign-in page has no Sign in with Google button or divider", as
 }) => {
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Sign in to APO HQ" }),
+    page.getByRole("heading", { name: "Sign in to APO App" }),
   ).toBeVisible();
   await page.waitForLoadState("networkidle");
   await expect(
