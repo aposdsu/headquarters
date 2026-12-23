@@ -520,7 +520,7 @@ export default async function EventPage({
             />
             <CreditLine
               title="Credit for drivers"
-              rows={event.driverCredit}
+              rows={carpools ? event.driverCredit : []}
               requirements={requirements}
             />
           </div>

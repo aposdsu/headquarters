@@ -1,7 +1,7 @@
-import { and, eq, gt, inArray, isNull, lt } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { scheduledJob } from "../db/schema.ts";
+import { outbox, scheduledJob } from "../db/schema.ts";
 import { DELIVER_PATH } from "./outbox.ts";
 import { appUrl, type QStashClient } from "./qstash.ts";
 import { slotFor, type Timing } from "./slots.ts";
@@ -76,7 +76,9 @@ export async function rescheduleJob(
 /**
  * Make the job for a time that can change (an event's reminder): saved for
  * `due`, moved when it's already waiting, or taken away when `due` is null or
- * has passed, so nothing goes late. A job that already ran stays as it is.
+ * has passed, so nothing goes late. One that already ran for an earlier time
+ * runs again at `due`, so its handler must be safe to run twice: a reminder's
+ * notifications have the day in their key.
  */
 export async function timeJob(
   db: Database,
@@ -97,6 +99,13 @@ export async function timeJob(
     return;
   }
   if (await rescheduleJob(db, qstash, { ...job, due })) return;
+  // What's left of an earlier run makes way, with its work if that hasn't been
+  // carried out yet: it was for the old time.
+  const [ran] = await db
+    .delete(scheduledJob)
+    .where(and(eq(scheduledJob.key, job.key), isNotNull(scheduledJob.queuedAt)))
+    .returning({ id: scheduledJob.id });
+  if (ran) await db.delete(outbox).where(eq(outbox.key, `job:${job.key}`));
   await scheduleJob(db, qstash, { ...job, due });
 }
 

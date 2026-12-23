@@ -22,6 +22,24 @@ export type Car = {
   riderIds: string[];
 };
 
+/**
+ * Why the event's carpools can't change anymore, or null while they can. Closing
+ * settles who drove, and nobody needs a ride to a cancelled event.
+ */
+export function carpoolsOver(event: {
+  cancelled: unknown;
+  closedAt: Date | null;
+}): string | null {
+  // Placeholder copy below, not yet worded by the designer.
+  if (event.cancelled) {
+    return "This event was cancelled, so its carpools can't be changed.";
+  }
+  if (event.closedAt) {
+    return "This event is closed, so its carpools can't be changed.";
+  }
+  return null;
+}
+
 /** The event's cars, in the order their drivers offered. */
 export async function listCars(db: Database, eventId: string): Promise<Car[]> {
   const [cars, riders] = await Promise.all([

@@ -120,7 +120,9 @@ export function eventReminderHandlers(): Handlers {
         if (memberIds.length === 0) return false;
 
         await sendNotificationToMembers(tx, memberIds, {
-          key: jobKey(eventId),
+          // One reminder a member for each day the event is on: moved to
+          // another day it reminds again, at another time that day it doesn't.
+          key: `${jobKey(eventId)}:${words.day}`,
           category: "events",
           kind: "event-reminder",
           icon: "bell",
@@ -167,7 +169,7 @@ export async function eventReminderNow(
 async function reminderWords(
   db: Database,
   eventId: string,
-): Promise<Words | null> {
+): Promise<EventWords | null> {
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
   if (
     !event ||
@@ -183,12 +185,15 @@ async function reminderWords(
 
 type EventRow = typeof events.$inferSelect;
 
+/** With the day the event starts on in the chapter's time zone, as yyyy-mm-dd. */
+type EventWords = Words & { day: string };
+
 /**
  * What the reminder says: the sentence, its email's subject, and the email's
  * lines of small type. It counts from now rather than from when it was due,
  * since a job can be delivered late.
  */
-function reminderWording(event: EventRow, timeZone: string): Words {
+function reminderWording(event: EventRow, timeZone: string): EventWords {
   // A job runs at the quarter hour before it's due.
   const left = event.startsAt.getTime() - now().getTime();
   const twoHours = !event.allDay && Math.abs(left - 2 * HOUR) < QUARTER_HOUR;
@@ -225,6 +230,7 @@ function reminderWording(event: EventRow, timeZone: string): Words {
     ? `${day}, all day`
     : `${day}, ${time}–${formatChapterTime(event.endsAt, timeZone, "h:mm a")}`;
   return {
+    day: date,
     text: [{ text: title, bold: true }, { text: sentence }],
     subject: subject.slice(0, SUBJECT_MAX),
     details: place ? [when, place] : [when],

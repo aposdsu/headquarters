@@ -277,7 +277,11 @@ const tapArea = (link: Locator) =>
     return { left, top, right, bottom };
   });
 
-/** Three changes alike but for one thing: only the middle one's record is a link. */
+/**
+ * Four changes alike but for one thing: only the second one's record is a link.
+ * The fourth is never measured. It keeps the third from being the table's last
+ * row, which is shorter for having no line under it.
+ */
 async function seedOneLink() {
   const t = tag();
   const actor = await makeMember({ firstName: "Uma", lastName: `Audit${t}` });
@@ -285,7 +289,7 @@ async function seedOneLink() {
   await getDb()
     .insert(auditLog)
     .values(
-      ["group", "member", "group"].map((recordType, i) => ({
+      ["group", "member", "group", "group"].map((recordType, i) => ({
         at: new Date(Date.UTC(2026, 2, 15, 20, 0, 3 - i)),
         actorMemberId: actor.id,
         action: "groups.rename",
@@ -298,12 +302,12 @@ async function seedOneLink() {
   return actor;
 }
 
-/** The three rows' heights, and the link among them. */
-async function threeRows(page: Page, actorId: string) {
+/** The heights of the link's row and the rows either side of it, and the link. */
+async function linkAndNeighbors(page: Page, actorId: string) {
   await page.goto(`${PATH}?person=${actorId}`);
   const table = main(page).getByRole("table");
   const rows = table.getByRole("row").filter({ hasText: "Renamed it" });
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(4);
   const link = rows.nth(1).getByRole("link", { name: "Al", exact: true });
   await expect(link).toBeVisible();
   const heights = async () =>
@@ -324,7 +328,7 @@ test.describe("on a touch screen", () => {
     const actor = await seedOneLink();
     await signIn(context, SEEDED.admin);
     await page.setViewportSize({ width: 768, height: 1024 });
-    const { rows, link, heights } = await threeRows(page, actor.id);
+    const { rows, link, heights } = await linkAndNeighbors(page, actor.id);
 
     const [above, linked, below] = await heights();
     expect(linked, "as tall as the row above").toBeCloseTo(above!, 0);
@@ -353,7 +357,7 @@ test("Confirm on a desktop with a mouse the audit log's rows are the same height
   const actor = await seedOneLink();
   await signIn(context, SEEDED.admin);
   await page.setViewportSize({ width: 1280, height: 900 });
-  const { link, heights } = await threeRows(page, actor.id);
+  const { link, heights } = await linkAndNeighbors(page, actor.id);
 
   const [above, linked, below] = await heights();
   expect(linked).toBeCloseTo(above!, 0);

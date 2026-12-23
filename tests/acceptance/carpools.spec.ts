@@ -4,7 +4,12 @@ import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import { eventSignUps, notifications } from "../../server/db/schema.ts";
+import {
+  eventCars,
+  events,
+  eventSignUps,
+  notifications,
+} from "../../server/db/schema.ts";
 import { makeAudienceEvent } from "./events-helpers";
 import { makeMember } from "./roster-helpers";
 import { control, click, needsDatabase, shot } from "./shell-helpers";
@@ -113,6 +118,69 @@ test("Confirm a member signed up for an event offers to drive with 3 seats and t
     );
   } finally {
     await d.context.close();
+  }
+});
+
+test("Confirm offering to drive again from a second tab says nothing changed, shows the car as it is and keeps the first tab's seats", async ({
+  browser,
+}, testInfo) => {
+  const ev = await newEvent();
+  const d = await person(browser, ev, "Drew");
+  const second = await d.context.newPage();
+  try {
+    await second.goto(`/events/${ev.id}/carpools`);
+    await expect(control(second, "Offer to drive").first()).toBeVisible();
+    await offer(d, ev, 3);
+
+    await click(control(second, "Offer to drive").first());
+    await dialog(second).getByLabel("Seats for riders").fill("5");
+    await click(dialog(second).getByRole("button", { name: "Offer to drive" }));
+    await expect(
+      second.getByText(
+        "You're already driving, so nothing was saved. Use Change seats on your car.",
+      ),
+    ).toBeVisible();
+    await expect(second.getByText(/^You're driving\./)).toHaveCount(0);
+    await expect(dialog(second)).toHaveCount(0);
+    await expect(MAIN(second).getByText("3 of 3 seats left")).toBeVisible();
+    await shot(second, testInfo, "already-driving");
+    const cars = await getDb()
+      .select({ seats: eventCars.seats })
+      .from(eventCars)
+      .where(eq(eventCars.eventId, ev.id));
+    expect(cars).toEqual([{ seats: 3 }]);
+  } finally {
+    await d.context.close();
+  }
+});
+
+test("Confirm once an event is cancelled its Carpools page shows the cars, says why they can't change, and has no buttons for a driver or anyone signed up", async ({
+  browser,
+}, testInfo) => {
+  const ev = await newEvent();
+  const d = await person(browser, ev, "Drew");
+  const r = await person(browser, ev, "Rae");
+  try {
+    await offer(d, ev, 3);
+    await getDb()
+      .update(events)
+      .set({ cancelledAt: new Date() })
+      .where(eq(events.id, ev.id));
+    for (const p of [d, r]) {
+      await p.page.goto(`/events/${ev.id}/carpools`);
+      await expect(
+        MAIN(p.page).getByText(
+          "This event was cancelled, so its carpools can't be changed.",
+        ),
+      ).toBeVisible();
+      await expect(MAIN(p.page).getByText(`${d.name}'s car`)).toBeVisible();
+      for (const name of ["Offer to drive", "Take a seat", "Car options"]) {
+        await expect(control(p.page, name)).toHaveCount(0);
+      }
+    }
+    await shot(r.page, testInfo, "carpools-of-a-cancelled-event");
+  } finally {
+    for (const p of [d, r]) await p.context.close();
   }
 });
 
