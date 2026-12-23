@@ -10,6 +10,7 @@ import {
   HQ,
   inObject,
   makeChat,
+  memberState,
   person,
   putMember,
   putSettings,
@@ -132,11 +133,12 @@ it("Confirm nothing the service logs holds message text, names, tokens or addres
   writer.socket.send(JSON.stringify({ ...first, chatId: a.name }));
   await writer.caughtUp();
 
-  // A save that fails.
+  // A save that fails, with an error whose message holds what was being saved,
+  // as a database's or a library's message can.
   await inObject((state) => {
     state.storage.sql.exec(
       `CREATE TRIGGER made_up_failure BEFORE INSERT ON messages
-       BEGIN SELECT RAISE(ABORT, 'made-up failure'); END`,
+       BEGIN SELECT RAISE(ABORT, 'made-up failure saving zebrawood'); END`,
     );
   });
   expect(await writer.ask(sendCommand(chatId, words))).toMatchObject({
@@ -145,6 +147,19 @@ it("Confirm nothing the service logs holds message text, names, tokens or addres
   });
   await inObject((state) => {
     state.storage.sql.exec("DROP TRIGGER made_up_failure");
+  });
+
+  // And one of HQ's calls that fails the same way.
+  await inObject((state) => {
+    state.storage.sql.exec(
+      `CREATE TRIGGER made_up_call_failure BEFORE INSERT ON members
+       BEGIN SELECT RAISE(ABORT, 'made-up failure saving ${a.name}'); END`,
+    );
+  });
+  const failed = await signed("PUT", path, memberState(a, { version: 9 }));
+  expect(failed.status).toBe(503);
+  await inObject((state) => {
+    state.storage.sql.exec("DROP TRIGGER made_up_call_failure");
   });
 
   await evictDurableObject(chapter());

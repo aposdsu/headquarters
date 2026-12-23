@@ -109,6 +109,7 @@ export const groupState = (
     name: one.name,
     isAdmin: false,
     inChat: true,
+    leftHow: null,
     gone: null,
     periods: [{ from: 1_000, until: null }],
     lets: [],
@@ -207,7 +208,7 @@ export class Tab {
         ]);
       }
     } finally {
-      clearTimeout(timer);
+      clearTimeout(timer ?? null);
     }
   }
 
@@ -241,7 +242,7 @@ export class Tab {
         ]);
       }
     } finally {
-      clearTimeout(timer);
+      clearTimeout(timer ?? null);
     }
   }
 

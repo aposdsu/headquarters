@@ -1,15 +1,22 @@
 // The object's tables, and what it keeps of HQ's settings.
 import { evictDurableObject, reset, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { callPath } from "../../../../lib/messages/contract.ts";
 import { runSteps, type StepsOf } from "../../src/steps.ts";
 import {
   chapter,
+  closeTabs,
+  connect,
   everything,
+  groupState,
   inObject,
+  makeChat,
   putMember,
   person,
   putSettings,
+  sendCommand,
+  signed,
 } from "./service.ts";
 
 declare global {
@@ -19,6 +26,7 @@ declare global {
 }
 
 beforeEach(reset);
+afterEach(closeTabs);
 
 /** Every table step the service's own files declare. */
 function declaredSteps(): { name: string; sql: string }[] {
@@ -43,10 +51,13 @@ function declaredSteps(): { name: string; sql: string }[] {
   );
 }
 
+/** A step's statements. A trigger's body holds semicolons of its own. */
 const statements = (sql: string) =>
-  sql
-    .replace(/--[^\n]*/g, "")
-    .split(";")
+  (
+    sql
+      .replace(/--[^\n]*/g, "")
+      .match(/\s*CREATE\s+TRIGGER\b[\s\S]*?;\s*END\b|[^;]+/gi) ?? []
+  )
     .map((one) => one.trim())
     .filter(Boolean);
 
@@ -113,10 +124,22 @@ describe("The object's tables", () => {
           /^CREATE\s+(?:UNIQUE\s+)?(TABLE|INDEX)\s+(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)/i,
         ),
       );
-    // A step that only makes tables or indexes can be taken back out whole.
-    const step = declaredSteps()
-      .reverse()
-      .find(({ sql }) => made(sql).every(Boolean));
+    // A step that only makes tables or indexes can be taken back out whole, when
+    // no other step adds a column, an index or a trigger to what it makes.
+    const declared = declaredSteps();
+    const step = [...declared].reverse().find((one) => {
+      const names = made(one.sql);
+      return (
+        names.every(Boolean) &&
+        !declared.some(
+          (other) =>
+            other.name !== one.name &&
+            names.some((found) =>
+              new RegExp(`\\b${found![2]}\\b`, "i").test(other.sql),
+            ),
+        )
+      );
+    });
     expect(step, "a step that makes a table or an index").toBeDefined();
     const before = await schema();
     const ran = await stepRows();
@@ -224,5 +247,69 @@ describe("Settings from HQ", () => {
     ).toEqual({ version: 9 });
     expect(await kept()).toContain("Newest Made Up Name");
     expect(await kept()).not.toContain(newer.appName);
+  });
+});
+
+describe("A state from HQ that comes late", () => {
+  it("Confirm an older version of a chat changes nothing", async () => {
+    const [a, b] = [person("Made Up A"), person("Made Up B")];
+    const outsider = person("Made Up Outsider");
+    await putMember(outsider);
+    const chatId = await makeChat([a, b], { version: 5 });
+    const before = await everything();
+
+    // The same version again counts as held too.
+    for (const version of [4, 5]) {
+      const response = await signed("PUT", callPath("chat", chatId), {
+        state: groupState([a, outsider], {
+          version,
+          name: "Older Made Up Group",
+          takesMessages: false,
+        }),
+        lines: [],
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json(), "told which it holds").toEqual({
+        version: 5,
+      });
+      expect(await everything(), `version ${version}`).toEqual(before);
+    }
+
+    const writer = await connect(a);
+    const reader = await connect(b);
+    const stranger = await connect(outsider);
+    const command = sendCommand(chatId, "Still the two of us");
+    expect(await writer.ask(command)).toMatchObject({ type: "sent" });
+    await reader.next("message");
+    expect(await stranger.ask(sendCommand(chatId, "Let me in"))).toMatchObject({
+      type: "refused",
+      why: "not-found",
+    });
+    expect(stranger.messages()).toEqual([]);
+  });
+
+  it("Confirm an older version of a member changes nothing", async () => {
+    const [a, b] = [person("Made Up A"), person("Made Up B")];
+    const chatId = await makeChat([a, b]);
+    expect(await putMember(a, { version: 6 })).toEqual({ version: 6 });
+    const before = await everything();
+
+    for (const version of [2, 6]) {
+      expect(
+        await putMember(a, {
+          version,
+          name: "Older Made Up Name",
+          mayUse: false,
+          maySend: false,
+        }),
+        "told which it holds",
+      ).toEqual({ version: 6 });
+      expect(await everything(), `version ${version}`).toEqual(before);
+    }
+
+    const writer = await connect(a);
+    expect(
+      await writer.ask(sendCommand(chatId, "I can still write")),
+    ).toMatchObject({ type: "sent" });
   });
 });
