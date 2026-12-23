@@ -1,0 +1,24 @@
+{
+  "kind": "calendar#event",
+  "etag": "\"3181161784713000\"",
+  "id": "000000000000400080000000000000a1",
+  "status": "confirmed",
+  "summary": "A made-up meeting",
+  "start": {
+    "dateTime": "2027-01-15T18:00:00-08:00",
+    "timeZone": "America/Los_Angeles"
+  },
+  "end": {
+    "dateTime": "2027-01-15T19:00:00-08:00",
+    "timeZone": "America/Los_Angeles"
+  },
+  "attendees": [
+    {
+      "email": "guest@example.test",
+      "displayName": "Made-up Guest",
+      "responseStatus": "accepted"
+    }
+  ],
+  "guestsCanInviteOthers": false,
+  "guestsCanSeeOtherGuests": false
+}
