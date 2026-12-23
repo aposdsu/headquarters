@@ -2365,6 +2365,8 @@ const offPage = (page: Page) =>
       const box = el.getBoundingClientRect();
       if (box.width <= 1 || box.height <= 1) continue;
       if (box.left >= -1 && box.right <= edge + 1) continue;
+      // Kept unseen, such as a copy that's only there to be measured.
+      if (getComputedStyle(el).visibility === "hidden") continue;
       let allowed = false;
       for (
         let at: Element | null = el;
@@ -2372,10 +2374,14 @@ const offPage = (page: Page) =>
         at = at.parentElement
       ) {
         const style = getComputedStyle(at);
-        // What scrolls can be brought into view, and a name that ends in an
-        // ellipsis or after its lines is shortened on purpose. A box that only
-        // hides what's past it cuts it off, so it doesn't count.
+        // What scrolls can be brought into view, a name that ends in an
+        // ellipsis or after its lines is shortened on purpose, and a box a
+        // pixel wide holds what's for screen readers alone. Any other box that
+        // only hides what's past it cuts it off, so it doesn't count.
         allowed ||=
+          (style.position === "absolute" &&
+            style.overflowX === "hidden" &&
+            at.getBoundingClientRect().width <= 1) ||
           (at !== el && /auto|scroll/.test(style.overflowX)) ||
           style.textOverflow === "ellipsis" ||
           style.webkitLineClamp !== "none";
@@ -2494,7 +2500,12 @@ test("Confirm a tablet's Import keeps each column's name at least 100px wide, it
   await shot(page, testInfo, "large-import-columns");
   for (const column of columns) {
     const choice = columnSelect(page, column);
-    const row = main(page).getByRole("listitem").filter({ has: choice });
+    // What a row holds is looked for inside it, so it's asked of the page.
+    const row = main(page)
+      .getByRole("listitem")
+      .filter({
+        has: page.getByRole("combobox", { name: column, exact: true }),
+      });
     // The choice under it can show the same words.
     const name = row.getByRole("paragraph").first();
     await expect(name).toHaveText(column);
@@ -2913,7 +2924,7 @@ test("Confirm on a tablet at 200% the sign-up list's header buttons, New account
   // emails that also holds the list's heading.
   const header = main(page)
     .locator("div")
-    .filter({ has: copy })
+    .filter({ has: page.getByRole("button", { name: "Copy emails" }) })
     .filter({ has: page.getByRole("heading") })
     .last();
   const buttons = header.getByRole("button").filter({ visible: true });
