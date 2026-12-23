@@ -78,6 +78,11 @@ export const PERMISSIONS = [
   p("manage-shared-files", "Manage shared files", "Telling people things", [
     "executive-board",
   ]),
+  // Making the chapter's chats and choosing who can do what in them. It never
+  // lets anyone read a chat they aren't in.
+  p("manage-chapter-chats", "Manage chapter chats", "Telling people things", [
+    "executive-board",
+  ]),
   // Chapter
   p("view-reports", "View reports", "Chapter", ["executive-board"]),
   p("manage-groups-and-positions", "Manage groups and positions", "Chapter"),

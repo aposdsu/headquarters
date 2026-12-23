@@ -376,6 +376,7 @@ const NAMED_FIRST: Permission[] = [
   "create-tasks",
   "edit-all-calendars",
   "manage-shared-files",
+  "manage-chapter-chats",
   "download-csvs",
 ];
 
@@ -476,19 +477,22 @@ export async function termsToReady(db: Database): Promise<TermToReady[]> {
 
 export type StartingGrant = { name: string; kind: string; what: string };
 
-/** What the page and the confirmation say finishing gives. */
-export function startingGrants(chosen: {
-  board: Named | null;
-  treasurer: Named | null;
-}): StartingGrant[] {
+/**
+ * What the page and the confirmation say finishing gives, without the
+ * permissions whose feature is off for everyone (`hidden`).
+ */
+export function startingGrants(
+  chosen: { board: Named | null; treasurer: Named | null },
+  hidden: ReadonlySet<Permission>,
+): StartingGrant[] {
   return [
     {
       name: chosen.board?.name ?? "Executive board",
       kind: "Group",
       what: inWords(
-        STARTING_ROLES.filter((r) => r.to === "board").flatMap(
-          (r) => r.permissions,
-        ),
+        STARTING_ROLES.filter((r) => r.to === "board")
+          .flatMap((r) => r.permissions)
+          .filter((p) => !hidden.has(p)),
       ),
     },
     {

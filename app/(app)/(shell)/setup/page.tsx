@@ -7,6 +7,7 @@ import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
+import { hiddenPermissions } from "@/server/permissions/offered";
 import { getRequestAccess } from "@/server/request";
 import { leaders, setupProgress, startingGrants } from "@/server/setup";
 import { Page } from "../../_shell/page-frame";
@@ -36,12 +37,17 @@ export default async function SetupPage() {
     );
   }
   const db = getDb();
-  const [{ steps, finished, startsLater, gaps }, chosen, settings] =
-    await Promise.all([setupProgress(db), leaders(db), getChapterSettings(db)]);
+  const [{ steps, finished, startsLater, gaps }, chosen, settings, hidden] =
+    await Promise.all([
+      setupProgress(db),
+      leaders(db),
+      getChapterSettings(db),
+      hiddenPermissions(db),
+    ]);
   const name = appName(settings);
   const { total, done, next } = requiredSteps(steps);
   const left = total - done;
-  const grants = startingGrants(chosen);
+  const grants = startingGrants(chosen, hidden);
   const starts = startsLater && startsLine("These", startsLater);
 
   return (

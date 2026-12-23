@@ -54,7 +54,14 @@ export type RoleFormRole = {
   covers: number;
 };
 
-export function RoleForm({ role }: { role?: RoleFormRole }) {
+export function RoleForm({
+  role,
+  hidden,
+}: {
+  role?: RoleFormRole;
+  /** Permissions not to offer. A role that has one keeps it when saved. */
+  hidden: readonly string[];
+}) {
   const router = useRouter();
   const [name, setName] = useState(role?.name ?? "");
   const [chosen, setChosen] = useState<string[]>(role?.permissions ?? []);
@@ -165,13 +172,15 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
             id="permissions-count"
             className={cn("mt-1 text-fg-muted", TYPE.small)}
           >
-            {chosen.length} chosen
+            {chosen.filter((p) => !hidden.includes(p)).length} chosen
           </p>
           {errors.permissions && (
             <FieldError id="permissions-error">{errors.permissions}</FieldError>
           )}
           {HEADINGS.map((heading) => {
-            const here = PERMISSIONS.filter((p) => p.heading === heading);
+            const here = PERMISSIONS.filter(
+              (p) => p.heading === heading && !hidden.includes(p.name),
+            );
             return (
               <section key={heading} className="mt-4">
                 <div className="flex items-center justify-between gap-2">
