@@ -4,6 +4,7 @@ import { Plus, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useRef, useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { MoneyInput } from "@/components/money-field";
@@ -90,7 +91,9 @@ function check(name: string, oneSize: boolean, rows: Row[]): Errors {
   return errors;
 }
 
-export function ItemForm({ saved }: { saved: SavedItem | null }) {
+export const ItemForm = startsAfresh(OpenItemForm);
+
+function OpenItemForm({ saved }: { saved: SavedItem | null }) {
   // The page is kept for when the member comes back, so after an item is
   // created an empty form, with a new key, waits for the next one.
   const [round, setRound] = useState(0);

@@ -24,8 +24,8 @@ const SIZE = {
   small: "h-7 px-2 text-xs leading-4.5 md:text-sm lg:text-xs",
   // Buttons that share a bar too narrow for them wrap their labels.
   bar: "min-h-11 shrink px-4 py-1 font-semibold whitespace-normal lg:h-11 lg:min-h-0",
-  /** A square icon button: 40px on phones and tablets, 32px on desktop. */
-  icon: "size-10 lg:size-8",
+  /** A square icon button, as tall as a control beside it. */
+  icon: "size-9 md:size-10 lg:size-8",
 };
 
 /** For a control-sized button that may be wider than its box: it takes the box's width, wraps its label and gets taller. */

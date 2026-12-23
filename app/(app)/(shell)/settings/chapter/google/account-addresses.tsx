@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -51,7 +52,9 @@ const same = (a: string | null, b: string) =>
   a?.toLowerCase() === b.toLowerCase();
 const fieldId = (account: Account) => `${account}-address`;
 
-export function AccountAddresses({
+export const AccountAddresses = startsAfresh(OpenAccountAddresses);
+
+function OpenAccountAddresses({
   accounts,
 }: {
   accounts: PerAccount<

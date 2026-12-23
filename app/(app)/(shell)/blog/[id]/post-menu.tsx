@@ -23,9 +23,9 @@ import {
 import { saved } from "@/lib/utils";
 import type { PostPage } from "@/server/blog/read";
 import { finishPost } from "@/lib/blog-words";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { feature, removePost, setComments, unpublish } from "../actions";
 import { ConfirmDialog } from "../confirm-dialog";
-import { useOnLeave } from "../use-on-leave";
 
 // Placeholder copy, not yet worded by the designer.
 const FAILED = "Couldn't do that. Try again.";

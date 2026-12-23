@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { Button } from "@/components/ui/button";
@@ -68,7 +69,9 @@ function check({ name, startsOn, endsOn }: Fields): Errors {
   return errors;
 }
 
-export function TermForm({
+export const TermForm = startsAfresh(OpenTermForm);
+
+function OpenTermForm({
   term,
   others,
   today,

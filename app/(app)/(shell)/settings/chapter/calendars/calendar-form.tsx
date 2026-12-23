@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { ColorField } from "@/components/color-field";
 import { MemberPicker } from "@/components/member-picker";
@@ -105,7 +106,9 @@ const WHO: { value: Kind; label: string }[] = [
   { value: "custom", label: "Something else…" },
 ];
 
-export function CalendarForm({
+export const CalendarForm = startsAfresh(OpenCalendarForm);
+
+function OpenCalendarForm({
   calendar,
   data,
   others,

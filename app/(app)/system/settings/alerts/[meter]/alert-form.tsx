@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { MemberPicker, type PickableMember } from "@/components/member-picker";
 import { CheckboxRow } from "@/components/ui/checkbox";
@@ -18,7 +19,9 @@ import { saveSettings } from "../../save";
 
 const LIST = "/system/settings/alerts";
 
-export function AlertForm({
+export const AlertForm = startsAfresh(OpenAlertForm);
+
+function OpenAlertForm({
   meter,
   saved,
   people,
