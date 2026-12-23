@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type { Browser, Locator, Page, TestInfo } from "@playwright/test";
 import { and, eq, isNull } from "drizzle-orm";
+import { CLOSED } from "../../lib/messages/contract.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   chatMembers,
@@ -766,6 +767,75 @@ test("Confirm what was typed before a session ended unnoticed is gone after half
   await openChat(a.page, chat.id, bob.name);
   await expect(box(a.page, bob.name)).toHaveValue("");
   await expectNotStored(a.page, typed);
+});
+
+test("Confirm when someone else signs in without the first member signing out, the first one's open tab loads again once and shows only the new member's messages", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob, carol, dana] = [
+    await liveMember(),
+    await liveMember(),
+    await liveMember(),
+    await liveMember(),
+  ];
+  const chat = await liveChat(alice, bob);
+  const theirs = await liveChat(dana, carol);
+  const d = await browserFor(browser, testInfo, dana);
+  await openChat(d.page, theirs.id, carol.name);
+  await send(d.page, carol.name, "For Carol alone");
+
+  const a = await browserFor(browser, testInfo, alice);
+  const one = a.page;
+  const line = await gate(one);
+  const tokens = tokenRequests(one);
+  await openChat(one, chat.id, bob.name);
+  const written = `From Alice ${randomUUID()}`;
+  await send(one, bob.name, written);
+  const typed = `Not sent yet ${randomUUID()}`;
+  await box(one, bob.name).fill(typed);
+  await expectStored(one, typed);
+
+  // Carol signs in on the same computer. Nobody signs Alice out first.
+  const two = await a.context.newPage();
+  await two.goto("/sign-in");
+  await fillSignIn(two, carol);
+  await expect(two).toHaveURL((url) => url.pathname === "/");
+
+  // The first tab only finds out when it next asks HQ who it is, which it does
+  // when the service closes its connection for signing in again.
+  await expect(box(one, bob.name)).toHaveValue(typed);
+  let loads = 0;
+  one.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === one.mainFrame()) {
+      loads++;
+    }
+  });
+  await one.bringToFront();
+  await line.drop(CLOSED.signInAgain);
+
+  await expect(shown(one, "You can't open this chat.")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(anyBox(one)).toHaveCount(0);
+  await expectNotOnScreen(one, [typed, written, bob.name]);
+  await expectNotStored(one, typed, written);
+  expect(loads, "times the tab loaded").toBe(1);
+  await shot(one, testInfo, "messages-live-someone-else-signed-in");
+
+  // It's Carol's from here: asking HQ again doesn't load the page again.
+  await expect.poll(line.open).toBe(1);
+  const asked = tokens.length;
+  const attempts = line.attempts.length;
+  await line.drop(CLOSED.signInAgain);
+  await expect
+    .poll(() => line.attempts.length, { timeout: 20_000 })
+    .toBeGreaterThan(attempts);
+  expect(tokens.length, "asked HQ again").toBeGreaterThan(asked);
+  await click(one.getByRole("link", { name: "Go to Messages" }));
+  await expect(row(one, dana.name)).toContainText("For Carol alone");
+  await expect(row(one, bob.name)).toHaveCount(0);
+  await expectNotStored(one, typed, written);
+  expect(loads, "times the tab loaded").toBe(1);
 });
 
 test("Confirm a chat that can't be opened says so, whether it isn't there or isn't yours", async ({
