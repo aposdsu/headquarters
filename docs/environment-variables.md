@@ -118,7 +118,7 @@ Any key a service gives out can be replaced by asking that service for another. 
 |---|---|
 | `BACKUP_PASSPHRASE` | Every backup. None can be opened without it |
 | `BETTER_AUTH_SECRET` (Production) | Everyone's two-step sign-in and connected Google Calendars, and the record that keeps deleted members from coming back in an APOonline import |
-| `GOOGLE_TOKEN_ENCRYPTION_KEY` | The app's access to its own Google accounts, so email, calendars and shared file uploads stop. The app goes on saying they're connected, so a developer has to clear the saved connections from the database before an admin can connect them again |
+| `GOOGLE_TOKEN_ENCRYPTION_KEY` | The app's access to its own Google accounts, so email, calendars and shared file uploads stop until there's a new key and an admin connects each account again. [How to do that](#google-the-apps-own-accounts) |
 | `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` | Push notifications for every member, until they turn them on again on each device |
 | `MESSAGES_SECRET` (Production and Preview) | Nothing for good. A new one has to go in two places at once |
 
@@ -278,14 +278,26 @@ They're Production only, because previews don't send email or change calendars.
 3. Redeploy, then check with a real email: ask for a password reset for your own account and wait for it to arrive. **Settings › Google connection** can't tell you, because it says "Connected" even when the secret is wrong.
 4. Back in Google, press **Disable** on the old secret, and check with another email. Then delete it.
 
-Making a new **client** instead of a new secret changes the ID as well, and all three accounts then have to be connected again. Before changing the ID, do steps 1 and 2 of replacing `GOOGLE_TOKEN_ENCRYPTION_KEY` below, so the app offers **Reconnect** afterwards.
+Making a new **client** instead of a new secret changes the ID as well, and all three accounts then have to be connected again. Before changing the ID, make the app notice that the old connections have ended, so it offers **Reconnect** afterwards:
 
-**To replace `GOOGLE_TOKEN_ENCRYPTION_KEY`, only if it has leaked:** the order matters. The app offers to connect an account again only once it knows the old connection has ended, and it can't find that out after the key has changed.
-
-1. Leave the old key in place. Sign in to Google as each of the three accounts, open myaccount.google.com/linkedapps, choose the app, and remove its access. Email, calendars and shared file uploads stop.
+1. Sign in to Google as each of the three accounts, open myaccount.google.com/linkedapps, choose the app, and remove its access. Email, calendars and shared file uploads stop.
 2. In the app, open **Settings › Google connection** and wait until each account shows **Disconnected**. That happens the next time the app tries to use it, so ask for a password reset email, upload a shared file (it will fail, as it should), and change an approved event that's on one of the chapter's calendars. The event only counts while the `google-calendars` switch is on.
-3. Make a new random value, save it in Vercel and in the password manager, and redeploy.
+
+**If `GOOGLE_TOKEN_ENCRYPTION_KEY` was changed, lost or typed wrong,** email, calendars and shared file uploads stop, and what was waiting is kept. **Settings › Google connection** shows which it is:
+
+- **Disconnected**, with **Reconnect**: the key isn't the one the accounts were connected with.
+- **Not working**, with no button: the key is missing, or isn't 32 bytes in base64. The System page says so too.
+
+Put the old key back from the password manager and redeploy. Every account then works again, with nothing to reconnect.
+
+If there's no copy of the old key:
+
+1. Make a new one with `openssl rand -base64 32`.
+2. Save it in Vercel as `GOOGLE_TOKEN_ENCRYPTION_KEY` for Production, and in the password manager.
+3. Redeploy. Each account that was connected now shows **Disconnected**.
 4. Press **Reconnect** beside each account. Email and calendar changes that were waiting go out. Leave the calendar account until the app asks Google for what it needs to move events between calendars.
+
+**If the key has leaked,** first sign in to Google as each of the three accounts, open myaccount.google.com/linkedapps, choose the app, and remove its access. That ends the access the old key protected. Then do the four steps above. Don't remove the access after reconnecting, because that ends the new connection too.
 
 **To make `GOOGLE_API_KEY`:** in the same project, open **APIs & Services › Credentials › Create credentials › API key**. Name it, and under **API restrictions** limit it to the Google Drive API.
 
