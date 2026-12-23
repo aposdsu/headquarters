@@ -1216,7 +1216,9 @@ describe("Turning the switch on", () => {
         terms: { carry: [one.fall], leave: [one.later] },
       }),
     );
-    expect(await one.switchAudit()).toEqual([`${on}, carrying over Fall 2027`]);
+    expect(await one.switchAudit()).toEqual([
+      `${on}, carrying over Fall 2027 and leaving Spring 2028 as it is`,
+    ]);
 
     const none = await emptyFall();
     await none.ok(
@@ -1225,7 +1227,7 @@ describe("Turning the switch on", () => {
         terms: { carry: [], leave: [none.fall] },
       }),
     );
-    expect(await none.switchAudit()).toEqual([on]);
+    expect(await none.switchAudit()).toEqual([`${on}, carrying over no terms`]);
 
     const settled = await world();
     expect(await settled.switchAudit()).toEqual([on]);
@@ -1515,6 +1517,47 @@ describe("Exactly once", () => {
     await w.job(fall);
     await w.expectNothingCopied(fall);
   });
+
+  const toCarry = {
+    "ticked when the switch was turned on": async () => {
+      const w = await world({ state: "off" });
+      const fall = (
+        await w.insert(w.s.terms, {
+          name: "Fall 2027",
+          startsOn: STARTS,
+          endsOn: ENDS,
+        })
+      ).id as string;
+      await w.switchTo("everyone");
+      await w.switchTo("off");
+      return { w, fall };
+    },
+    "added while the switch was on": async () => {
+      const w = await world();
+      const fall = await w.create();
+      await w.switchTo("off");
+      return { w, fall };
+    },
+    "added while the switch was off": async () => {
+      const w = await world();
+      await w.switchTo("off");
+      const fall = await w.create();
+      return { w, fall };
+    },
+  };
+
+  for (const [how, arrange] of Object.entries(toCarry)) {
+    it(`Confirm the daily check skips a term ${how} that began while it was off, when it comes back on the same day`, async () => {
+      const { w, fall } = await arrange();
+      w.at(FIRST_DAY);
+      await w.switchTo("everyone");
+      await w.daily();
+      await w.job(fall);
+      w.at(MID_TERM);
+      await w.daily();
+      await w.expectNothingCopied(fall);
+    });
+  }
 
   it("Confirm the daily check starts a term that has begun and was missed", async () => {
     const w = await world();

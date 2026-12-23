@@ -802,7 +802,9 @@ test.describe("turning on Start a new term", () => {
       id: SPRING,
       because: "chosen",
     });
-    await expect(newest(page)).toContainText("turned it on for everyone");
+    await expect(newest(page)).toContainText(
+      "turned it on for everyone, carrying over no terms",
+    );
 
     // Nothing waits to be carried, so only what stops is said.
     await click(radio(page, "Off"));
