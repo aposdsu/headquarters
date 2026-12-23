@@ -295,7 +295,6 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     const chat = state.chats[chatId];
     const known = room?.items.some((one) => one.id === item.id);
     if (room?.load === "ready") {
-      // One made up from "sent" gives way to the service's own.
       const items = known
         ? room.items.map((one) => (one.id === item.id ? item : one))
         : [...room.items, item].sort((a, b) => a.n - b.n);
@@ -357,28 +356,9 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     sends.delete(requestId);
     const one = state.unsent.find((unsent) => unsent.id === messageId);
     if (!one || !state.you) return;
-    const { extras } = one;
-    // It's usually here already. When only the answer came, this is it.
-    const message: MessageView = {
-      kind: "message",
-      id: messageId,
-      chatId,
-      n,
-      at,
-      from: state.you.memberId,
-      text: one.text,
-      gone: null,
-      editedAt: null,
-      hidden: false,
-      silent: extras.silent ?? false,
-      replyTo: null,
-      mentions: extras.mentions ?? [],
-      files: [],
-      card: null,
-      poll: null,
-      reactions: [],
-    };
-    onMessage(message);
+    // The tab that sent it gets only this answer, so it draws the message from
+    // what it sent.
+    onMessage(asSent(one, state.you.memberId, n, at, state.rooms[chatId]));
   }
 
   function onRefused(event: EventOf<"refused">) {
@@ -616,6 +596,62 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
         refused: holds ? state.refused : others,
       });
     },
+  };
+}
+
+/** A message as its sender sees it, from what they sent. */
+function asSent(
+  { id, chatId, text, extras }: Unsent,
+  from: string,
+  n: number,
+  at: number,
+  room: Room | undefined,
+): MessageView {
+  const { event, poll, replyTo, mentions = [], silent = false } = extras;
+  const quoted = room?.items.find((item) => item.id === replyTo);
+  return {
+    kind: "message",
+    id,
+    chatId,
+    n,
+    at,
+    from,
+    text,
+    gone: null,
+    editedAt: null,
+    hidden: false,
+    silent,
+    mentions,
+    files: [],
+    reactions: [],
+    card: event ? { kind: "event", eventId: event } : null,
+    poll: poll
+      ? {
+          options: poll.options.map((option) => ({ text: option, votes: 0 })),
+          many: poll.many,
+          voters: 0,
+          yours: [],
+          endedAt: null,
+        }
+      : null,
+    replyTo: !replyTo
+      ? null
+      : quoted?.kind === "message" && !quoted.gone && !quoted.hidden
+        ? {
+            state: "shown",
+            messageId: replyTo,
+            from: quoted.from,
+            at: quoted.at,
+            text: quoted.text,
+            holds: {
+              photos: quoted.files.filter((f) => f.kind === "photo").length,
+              file: quoted.files.find((f) => f.kind === "file")?.name ?? null,
+              poll: quoted.poll !== null,
+              eventId:
+                quoted.card?.kind === "event" ? quoted.card.eventId : null,
+            },
+          }
+        : { state: "earlier", messageId: replyTo },
   };
 }
 
