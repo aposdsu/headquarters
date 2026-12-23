@@ -84,7 +84,8 @@ export async function expectedAddress(
   return addressIn(await getChapterSettings(db), account);
 }
 
-const ADDRESS_SETTING = {
+/** The chapter setting that holds each account's address. */
+export const ADDRESS_SETTING = {
   sending: "sendingEmail",
   calendar: "calendarEmail",
   files: "filesEmail",
@@ -96,6 +97,10 @@ export function addressIn(
 ): string | null {
   return settings[ADDRESS_SETTING[account]];
 }
+
+/** Whether two addresses are the same Google account: letter case doesn't matter. */
+export const sameAddress = (a: string, b: string) =>
+  a.toLowerCase() === b.toLowerCase();
 
 /** Google's permission screen for `account`, asking for its permissions and a refresh token. */
 export function consentUrl(
@@ -191,7 +196,7 @@ export async function finishConnect(
     const email = signedInEmail(tokens.id_token);
     if (!email) return { kind: "failed" };
 
-    if (email.toLowerCase() !== address.toLowerCase()) {
+    if (!sameAddress(email, address)) {
       await revoke(tokens.refresh_token ?? tokens.access_token, doFetch, env);
       return { kind: "wrong-account", signedInAs: email };
     }

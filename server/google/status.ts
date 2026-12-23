@@ -4,7 +4,7 @@ import { googleConnections, members, outbox } from "../db/schema.ts";
 import { memberName } from "../members/name.ts";
 import { GoogleConnectionBroken } from "./client.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
-import { addressIn, GOOGLE_ACCOUNTS } from "./connect.ts";
+import { addressIn, GOOGLE_ACCOUNTS, sameAddress } from "./connect.ts";
 import type { GoogleAccount } from "./tokens.ts";
 
 // What the Google connection screen and the admins' warning show about each
@@ -89,10 +89,10 @@ export async function loadGoogleStatus(
   const settings = await getChapterSettings(db);
   const status = async (account: GoogleAccount): Promise<AccountStatus> => {
     const row = rows.find((r) => r.account === account);
-    const waiting = row?.brokenAt ? await countWaiting(db, account) : 0;
     const address = addressIn(settings, account);
-    const wrong =
-      row && address && row.email.toLowerCase() !== address.toLowerCase();
+    const wrong = row && address && !sameAddress(row.email, address);
+    const waiting =
+      row?.brokenAt || wrong ? await countWaiting(db, account) : 0;
     return {
       account,
       address,

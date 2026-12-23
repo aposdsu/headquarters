@@ -1,9 +1,11 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { refresh } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { setGoogleAddresses } from "@/server/actions/google-connection";
 import { getDb } from "@/server/db";
 import {
   CALLBACK_PATH,
@@ -14,8 +16,23 @@ import {
 } from "@/server/google/connect";
 import { mayManageGoogle } from "@/server/google/guard";
 import { GOOGLE_ACCOUNT_IDS } from "@/server/google/tokens";
-import { getRequestAccess } from "@/server/request";
+import { getRequestAccess, getRequestActor } from "@/server/request";
+import { deliverSoon } from "@/server/jobs/outbox";
 import { appUrl } from "@/server/jobs/qstash";
+
+/** Saves the addresses the app's Google accounts must be signed in as. */
+export async function saveGoogleAddresses(input: unknown) {
+  const result = await setGoogleAddresses(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  if (result.ok) {
+    if (result.data.waiting > 0) await deliverSoon();
+    refresh();
+  }
+  return result;
+}
 
 /**
  * Sends an admin to Google's permission screen for one of HQ's accounts.

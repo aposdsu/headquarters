@@ -1,12 +1,87 @@
+import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { GOOGLE_ACCOUNTS } from "../google/connect.ts";
-import { countWaiting } from "../google/status.ts";
+import { getChapterSettings } from "../chapter-settings.ts";
+import { chapterSettings } from "../db/schema.ts";
+import {
+  ADDRESS_SETTING,
+  addressIn,
+  GOOGLE_ACCOUNTS,
+} from "../google/connect.ts";
+import { countWaiting, loadGoogleStatus } from "../google/status.ts";
 import { GOOGLE_ACCOUNT_IDS, saveGoogleConnection } from "../google/tokens.ts";
-import { defineAction } from "./define.ts";
+import { can, loadAccess } from "../permissions/check.ts";
+import { defineAction, Forbidden } from "./define.ts";
 
 // HQ's own Google accounts. Starting the sign-in and
 // checking who signed in are app/api/google and the screen's own code
-// (server/google/connect.ts); what changes data is saving the token.
+// (server/google/connect.ts); what changes data is saving the accounts'
+// addresses and the token.
+
+const EMAIL_ERROR = "Enter an email address, like name@example.com.";
+const address = z
+  .string()
+  .trim()
+  .pipe(z.email(EMAIL_ERROR).max(254, EMAIL_ERROR))
+  .optional();
+
+/**
+ * Saves the addresses the accounts must be signed in as. An address can be
+ * changed but not cleared. An account connected as another address isn't used
+ * again until it's reconnected (readRefreshToken), and its work waits.
+ * Returns which changed, and how much waiting work can go out now because an
+ * address is back to the one its account is connected as.
+ */
+export const setGoogleAddresses = defineAction({
+  name: "google-connection.set-addresses",
+  input: z
+    .object({ sending: address, calendar: address, files: address })
+    .refine(
+      (a) => GOOGLE_ACCOUNT_IDS.some((id) => a[id] !== undefined),
+      "Change at least one address.",
+    ),
+  permission: "change-chapter-settings",
+  feature: "chapter-setup",
+  run: async ({ tx, actor, input }) => {
+    // They decide which accounts can be connected, so whoever saves them must
+    // be allowed to manage the connection too.
+    const access = await loadAccess(tx, actor.memberId);
+    if (!can(access, "manage-hqs-google-connection")) throw new Forbidden();
+    const before = await getChapterSettings(tx);
+    const rows = GOOGLE_ACCOUNT_IDS.flatMap((account) => {
+      const value = input[account];
+      return value === undefined || value === addressIn(before, account)
+        ? []
+        : [{ account, name: ADDRESS_SETTING[account], value }];
+    });
+    const changed = rows.map((r) => r.account);
+    if (rows.length === 0) return { changed, waiting: 0 };
+    await tx
+      .insert(chapterSettings)
+      .values(rows.map(({ name, value }) => ({ name, value })))
+      .onConflictDoUpdate({
+        target: chapterSettings.name,
+        set: { value: sql`excluded.value` },
+      });
+    const status = await loadGoogleStatus(tx);
+    let waiting = 0;
+    for (const account of changed) {
+      if (status[account].state === "connected") {
+        waiting += await countWaiting(tx, account);
+      }
+    }
+    return { changed, waiting };
+  },
+  // Which accounts, never their addresses.
+  audit: (_input, { changed }) =>
+    changed.length === 0
+      ? null
+      : {
+          summary: `Changed the ${changed.length === 1 ? "address" : "addresses"} of the app's ${new Intl.ListFormat("en-US").format(changed)} Google ${changed.length === 1 ? "account" : "accounts"}`,
+          recordType: "chapter-settings",
+          recordId: "chapter",
+          recordName: "Chapter settings",
+        },
+});
 
 /**
  * Keeps the refresh token of an account an admin just signed in as, after
