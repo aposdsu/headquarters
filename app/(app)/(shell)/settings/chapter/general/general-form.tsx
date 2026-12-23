@@ -234,19 +234,16 @@ export function GeneralForm({
         if (change.error === "invalid-input") goOn = true;
         else if (!refuse(change)) throw new Error(change.error);
       } else {
-        const { refused, events, next } = change.data;
+        const { refused, ...moving } = change.data;
+        const question = timeZoneQuestion(timeZone, fields.timeZone, moving);
         if (refused) {
           refuse({
             ok: false,
             error: "invalid-input",
             fieldErrors: { "": [refused] },
           });
-        } else if (next) {
-          setZoneQuestion({
-            open: true,
-            ...timeZoneQuestion(timeZone, fields.timeZone, events, next),
-          });
-        } else goOn = true;
+        } else if (question) setZoneQuestion({ open: true, ...question });
+        else goOn = true;
       }
     } catch {
       // Placeholder copy, not yet worded by the designer.

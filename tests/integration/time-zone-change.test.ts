@@ -128,6 +128,8 @@ describe("what the question says", () => {
       refused: null,
       events: 2,
       next: { from: "5:30 PM", to: "8:30 PM", day: null },
+      announcements: false,
+      blogPosts: false,
     });
   });
 
@@ -154,6 +156,8 @@ describe("what the question says", () => {
       refused: null,
       events: 0,
       next: null,
+      announcements: false,
+      blogPosts: false,
     });
     await event({ startsAt: at("2027-02-13T01:30:00Z") });
     expect((await ask(PACIFIC))?.events).toBe(0);
@@ -162,6 +166,63 @@ describe("what the question says", () => {
     expect((await ask("America/Phoenix"))?.events).toBe(0);
     await event({ startsAt: at("2027-04-13T01:30:00Z") });
     expect((await ask("America/Phoenix"))?.events).toBe(1);
+  });
+
+  it("says whether an announcement or a blog post has a time still to come", async () => {
+    const past = at("2027-02-09T20:00:00Z");
+    const soon = at("2027-02-12T20:00:00Z");
+    const said = async () => {
+      const { announcements, blogPosts } = (await ask(EASTERN))!;
+      return { announcements, blogPosts };
+    };
+    const banner = (bannerFrom: Date, bannerUntil: Date) => ({
+      bannerText: "Rush week",
+      bannerTone: "notice",
+      bannerFrom,
+      bannerUntil,
+    });
+    const popup = (popupFrom: Date, popupUntil: Date) => ({
+      popupTitle: "Vote",
+      popupText: "Today",
+      popupFrom,
+      popupUntil,
+    });
+    const over = at("2027-02-08T20:00:00Z");
+    for (const [values, counts] of [
+      [{ postedAt: past, ...banner(over, past), ...popup(over, past) }, false],
+      [{ postAt: past, postedAt: past }, false],
+      [{ postAt: soon }, true],
+      // Showing now, with an end to come.
+      [{ postedAt: past, ...banner(past, soon) }, true],
+      [{ postedAt: past, ...popup(soon, at("2027-02-13T20:00:00Z")) }, true],
+    ] as const) {
+      await t.db.insert(s.announcements).values({
+        postedBy: admin.memberId,
+        text: "Hello",
+        audience: { kind: "everyone" },
+        ...values,
+      });
+      expect(await said()).toEqual({ announcements: counts, blogPosts: false });
+      await t.db.delete(s.announcements);
+    }
+    for (const [state, publishAt, counts] of [
+      ["draft", soon, false],
+      ["submitted", soon, true],
+      ["scheduled", soon, true],
+      ["scheduled", past, false],
+    ] as const) {
+      await t.db.insert(s.blogPosts).values({
+        title: "Service day",
+        authorMemberId: admin.memberId,
+        state,
+        publishAt,
+      });
+      expect(await said(), state).toEqual({
+        announcements: false,
+        blogPosts: counts,
+      });
+      await t.db.delete(s.blogPosts);
+    }
   });
 
   it("saves nothing, and refuses someone who can't change chapter settings", async () => {

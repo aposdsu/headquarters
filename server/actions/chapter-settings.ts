@@ -17,7 +17,7 @@ import { can, loadAccess } from "../permissions/check.ts";
 import { TERM_REFUSAL } from "../permissions/givers.ts";
 import { readObjectStart } from "../storage/client.ts";
 import { removeStoredFile } from "../storage/files.ts";
-import { followTimeZone, movingEvents } from "../time-zone-change.ts";
+import { followTimeZone, movingTimes } from "../time-zone-change.ts";
 import {
   changingTerm,
   defineAction,
@@ -56,7 +56,7 @@ async function write(tx: Database, entries: Entries) {
 
 /**
  * What choosing this time zone would do, for the form to ask about: why it
- * would be refused, or how many events still to come would show another time.
+ * would be refused, or what still to come would show another time.
  * Nothing's saved.
  */
 export const describeTimeZoneChange = defineRead({
@@ -75,7 +75,7 @@ export const describeTimeZoneChange = defineRead({
       );
     });
     const { timeZone: from } = await getChapterSettings(db);
-    return { refused, ...(await movingEvents(db, from, timeZone)) };
+    return { refused, ...(await movingTimes(db, from, timeZone)) };
   },
 });
 
