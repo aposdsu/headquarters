@@ -183,7 +183,6 @@ test("Confirm anyone not signed in who opens / sees the sign-in screen with emai
   await shot(page, testInfo, "sign-in-screen");
 });
 
-// "Static, no database connection": checked in the build output, as 54 does.
 test("Confirm the sign-in page and an ended session open when the page to go back to isn't an address", async ({
   page,
 }, testInfo) => {
@@ -206,6 +205,7 @@ test("Confirm the sign-in page and an ended session open when the page to go bac
   expect(errors).toEqual([]);
 });
 
+// "Static, no database connection": checked in the build output, as 54 does.
 test("Confirm the sign-in screen is served as a static page that opens no database connection", async ({
   request,
 }) => {
