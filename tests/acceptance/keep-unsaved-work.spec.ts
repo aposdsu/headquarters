@@ -949,6 +949,6 @@ test("Confirm a sign-in email link sent after a refused profile save shows as wa
   await expect(
     dialog.getByText(`Waiting for Pat to confirm ${address}.`),
   ).toBeVisible();
-  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await click(dialog.getByRole("button", { name: "Cancel", exact: true }));
   await expectKept();
 });
