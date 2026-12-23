@@ -402,17 +402,16 @@ async function noteIfHidden(
   if (!place || place.isPublic || !(await isForEveryone(db, calendar.id))) {
     return true;
   }
-  // Placeholder copy, not yet worded by the designer.
   await tellCalendarManagers(db, deps, {
     key: `left:${googleCalendarId}:${since.toISOString()}`,
     text: [
       { text: "HQ couldn't take an event off " },
       { text: calendar.name, bold: true },
       {
-        text: ", because it can't find that calendar in Google. Check there that the calendar has only the events it should.",
+        text: ` in Google, because it can't find that calendar there. People may still see the event on it. HQ takes it off if it finds the calendar again. Until then, compare ${calendar.name} in Google Calendar with HQ, and ask an admin to delete anything that shouldn't be there.`,
       },
     ],
-    subject: `HQ couldn't take an event off ${calendar.name}`,
+    subject: `HQ couldn't take an event off ${calendar.name} in Google`,
     href: `/settings/chapter/calendars/${calendar.id}`,
   });
   return true;
@@ -2082,14 +2081,17 @@ export async function checkGoogleCalendars(
   }
   if (unexplained.length > 0) {
     const first = unexplained.reduce((a, b) => (b.since < a.since ? b : a));
+    // The ones it finds are newer, perhaps in another account.
+    const some = found.length > 0;
+    const which = some ? "some of its calendars" : "any of its calendars";
     await tellCalendarManagers(db, deps, {
       key: `all:${first.since.toISOString()}`,
       text: [
         {
-          text: `HQ can't find ${found.length === 0 ? "any" : "some"} of its calendars in Google, so changes to events don't show there. An admin can check that the right calendar account is connected, in Settings, under Google connection.`,
+          text: `HQ can't find ${which} in Google, so changes to ${some ? "their events" : "events"} don't show there. An admin can check that the right calendar account is connected, in Settings, under Google connection.`,
         },
       ],
-      subject: "HQ can't find its calendars in Google",
+      subject: `HQ can't find ${some ? which : "its calendars"} in Google`,
       href: "/settings/chapter/calendars",
       googleHref: GOOGLE_PAGE,
     });

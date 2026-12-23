@@ -294,7 +294,9 @@ it("isn't talked into it by a calendar made since they went missing", async () =
   for (const n of [2, 3, 4, 5]) await check(n);
   expect(made).toBe(3);
   expect(await googleIds()).toMatchObject(before);
-  expect(await told()).toHaveLength(1);
+  expect(await told()).toEqual([
+    "HQ can't find some of its calendars in Google, so changes to their events don't show there. An admin can check that the right calendar account is connected, in Settings, under Google connection.",
+  ]);
 });
 
 it("isn't talked into it by HQ's own private calendar", async () => {
