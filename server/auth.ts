@@ -1,8 +1,10 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import {
+  addOAuthServerContext,
   APIError,
   createAuthMiddleware,
+  getOAuthState,
   getSessionFromCtx,
 } from "better-auth/api";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
@@ -142,21 +144,38 @@ export function authOptions(db: Database) {
         });
       },
     },
-    // Names live on the member record and email changes need a confirmation
-    // link, which HQ's own code sends, so Better Auth's own edit endpoints are off.
-    // Disconnecting Google sign-in is HQ's own action, which keeps a way in.
-    // Google's tokens are used only on the server, so no browser gets one.
-    // Its ways of ending sessions are off too: they would leave push and
-    // messages reaching a browser that was signed out.
+    // Better Auth's endpoints that HQ's pages don't use are off for browsers.
+    // The server can still call them itself, as it does to connect a member's
+    // Google account.
     disabledPaths: [
-      "/update-user",
-      "/change-email",
-      "/unlink-account",
+      "/link-social",
+      // A Google account's tokens and details are used only on the server.
       "/get-access-token",
       "/refresh-token",
+      "/account-info",
+      "/list-accounts",
+      // Disconnecting Google sign-in is HQ's own action, which keeps a way in.
+      "/unlink-account",
+      // Setting up two-step sign-in shows its key once.
+      "/two-factor/get-totp-uri",
+      // Its ways of ending sessions would leave push and messages reaching a
+      // browser that was signed out.
+      "/list-sessions",
       "/revoke-session",
       "/revoke-sessions",
       "/revoke-other-sessions",
+      "/update-session",
+      "/verify-password",
+      // Names live on the member record, and email changes need a confirmation
+      // link, which HQ's own code sends.
+      "/update-user",
+      "/change-email",
+      "/send-verification-email",
+      "/verify-email",
+      // HQ makes and deletes accounts itself.
+      "/sign-up/email",
+      "/delete-user",
+      "/delete-user/callback",
     ],
     session: {
       // The session is read from the signed cookie for 5 minutes, so reading
@@ -208,6 +227,7 @@ export function authOptions(db: Database) {
         await takeSignInTry(db, ctx);
         await onlyLinkCalendars(db, ctx);
         await onlyWhileGoogleSignInIsOn(db, ctx);
+        await rememberWhatStarted(ctx);
         await systemAdminRules(db, ctx);
         await refuseForcedReset(db, ctx);
         await twoStepRules(db, ctx);
@@ -264,8 +284,9 @@ export function authOptions(db: Database) {
             prompt: "consent",
             // Asking for adding events later keeps what was granted before.
             authorizationUrlParams: { include_granted_scopes: "true" },
+            // Only ever connected to a signed-in member (`link`).
             getUserInfo: async (tokens) =>
-              tokens.accessToken
+              tokens.accessToken && (await startedAs(CALENDAR_PROVIDER))?.link
                 ? primaryCalendarUser(tokens.accessToken)
                 : null,
             disableSignUp: true,
@@ -281,7 +302,9 @@ export function authOptions(db: Database) {
             tokenUrl: googleUrl(TOKEN_URL),
             scopes: SIGN_IN_SCOPES,
             getUserInfo: async (tokens) =>
-              tokens.accessToken ? googleSignInUser(tokens.accessToken) : null,
+              tokens.accessToken && (await startedAs(SIGN_IN_PROVIDER))
+                ? googleSignInUser(tokens.accessToken)
+                : null,
             accountSubject: ({ profile }) => String(profile.sub),
             // Never makes an account: the sign-in page only finds one.
             disableSignUp: true,
@@ -296,15 +319,32 @@ export function authOptions(db: Database) {
   } satisfies BetterAuthOptions;
 }
 
+type HookContext = Parameters<typeof systemAdminRules>[1];
+
+/**
+ * Keeps which kind of Google sign-in or connection a request starts, on the
+ * server, until Google sends the browser back and `startedAs` reads it. Each
+ * finishes only as the kind it started as.
+ */
+async function rememberWhatStarted(ctx: HookContext) {
+  if (ctx.path !== "/sign-in/social" && ctx.path !== "/link-social") return;
+  const { provider } = (ctx.body ?? {}) as { provider?: unknown };
+  await addOAuthServerContext({ startedFor: provider });
+}
+
+/** What was started, if it was `provider`'s. */
+async function startedAs(provider: string) {
+  const state = await getOAuthState();
+  return state?.serverContext?.startedFor === provider ? state : null;
+}
+
 /** What HQ's own requests that start a Google sign-in or connection send. */
 const START_FIELDS = ["provider", "callbackURL", "errorCallbackURL"];
 
 /**
- * Refuses a request to start one that sends anything HQ's own don't. Better
- * Auth reads much more from it, such as permissions to add, so what Google is
- * asked for, and what comes of it, is only what the settings above say. It
- * goes back only to one of HQ's own pages. `scopes` are the permissions it may
- * add to the settings'.
+ * Takes only what HQ's own requests send, so what Google is asked for is what
+ * the settings above say. It goes back to one of HQ's own pages. `scopes` are
+ * the permissions a request may add to the settings'.
  */
 function refuseOtherFields(body: unknown, scopes: string[] = []) {
   const sent = Object.entries((body ?? {}) as Record<string, unknown>);
@@ -318,11 +358,28 @@ function refuseOtherFields(body: unknown, scopes: string[] = []) {
   }
 }
 
-/** A path to one of HQ's pages, already in the form `localPath` gives it. */
-const isOwnPage = (value: unknown) =>
-  typeof value === "string" &&
-  localPath(value) === value &&
-  !value.startsWith("/api/");
+/**
+ * A path to one of HQ's pages, in the form `localPath` gives it, once nothing
+ * in it is encoded anymore.
+ */
+function isOwnPage(value: unknown): boolean {
+  if (typeof value !== "string" || localPath(value) !== value) return false;
+  let path = value.split("?")[0]!;
+  for (;;) {
+    let plain: string;
+    try {
+      plain = decodeURIComponent(path);
+    } catch {
+      return false;
+    }
+    const page = localPath(plain);
+    // localPath answers "/" for what it refuses.
+    if (page === "/" && plain !== "/") return false;
+    if (/^\/api(\/|$)/i.test(page)) return false;
+    if (plain === path) return true;
+    path = plain;
+  }
+}
 
 /**
  * The calendar connection is only ever linked to a signed-in member, from
@@ -330,10 +387,7 @@ const isOwnPage = (value: unknown) =>
  * sign anyone in, and it's removed only by disconnecting, which also revokes
  * it with Google (server/actions/google-calendar.ts).
  */
-async function onlyLinkCalendars(
-  db: Database,
-  ctx: Parameters<typeof systemAdminRules>[1],
-) {
+async function onlyLinkCalendars(db: Database, ctx: HookContext) {
   const body = (ctx.body ?? {}) as {
     provider?: unknown;
     providerId?: unknown;
@@ -363,10 +417,7 @@ async function onlyLinkCalendars(
  * with it never creates an account (disableSignUp above), and the connection
  * only ever comes from the account page.
  */
-async function onlyWhileGoogleSignInIsOn(
-  db: Database,
-  ctx: Parameters<typeof systemAdminRules>[1],
-) {
+async function onlyWhileGoogleSignInIsOn(db: Database, ctx: HookContext) {
   const body = (ctx.body ?? {}) as {
     provider?: unknown;
     providerId?: unknown;
