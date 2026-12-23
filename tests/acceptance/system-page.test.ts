@@ -734,7 +734,6 @@ describe("System page: the Google connection", () => {
   it("Confirm accounts never connected or working read so, with nothing waiting and nothing to look at", async () => {
     const w = await quiet();
     await connect(w, "calendar", null);
-    await held(w, "calendar", "2027-02-01T00:00:00.000Z"); // left from before
     const page = await readAll(w);
     expect(page.google.accounts.sending.state).toBe("never");
     expect(page.google.accounts.calendar.state).toBe("connected");
@@ -742,6 +741,22 @@ describe("System page: the Google connection", () => {
       emails: 0,
       calendarChanges: 0,
       oldestAt: null,
+    });
+    expect(page.needsLook).toEqual([]);
+  });
+
+  it("Confirm work held while an account couldn't be used is counted once it works again, until it's sent, with nothing to look at", async () => {
+    const w = await quiet();
+    await connect(w, "calendar", null);
+    await held(w, "calendar", "2027-02-01T00:00:00.000Z");
+    // Held for longer, but sent since.
+    await held(w, "calendar", "2027-01-15T00:00:00.000Z", { done: true });
+    const page = await readAll(w);
+    expect(page.google.accounts.calendar.state).toBe("connected");
+    expect(page.google.waiting).toEqual({
+      emails: 0,
+      calendarChanges: 1,
+      oldestAt: new Date("2027-02-01T00:00:00.000Z"),
     });
     expect(page.needsLook).toEqual([]);
   });

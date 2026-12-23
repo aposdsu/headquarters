@@ -14,7 +14,7 @@ import {
   GoogleTimeout,
   GoogleUnavailable,
 } from "../google/client.ts";
-import { getGoogleConnection } from "../google/tokens.ts";
+import { getGoogleConnection, googleKeyWorks } from "../google/tokens.ts";
 import { googleUrl } from "../google/urls.ts";
 import { appUrl } from "../jobs/qstash.ts";
 
@@ -39,18 +39,24 @@ const mark = (state: "started" | "added") => ({
 // Someone is waiting on the page, so Google is asked once.
 const ONCE = { retries: 0, timeoutMs: TIMEOUT_MS };
 
-/** Why an upload can't go on: it isn't set up, or Google didn't answer. */
-export type UploadProblem = "not-set-up" | "google-unavailable";
+/**
+ * Why an upload can't go on: it isn't set up, no Google account works until the
+ * system admin fixes a setting, or Google didn't answer.
+ */
+export type UploadProblem = "not-set-up" | "not-working" | "google-unavailable";
 
 export type UploadSetup =
   | { state: "ready"; folderId: string; address: string }
   | { state: "no-folder"; address: string }
-  /** Never connected, no address set, or Google ended its access. */
+  /** No Google account can be used or connected: a setting is missing or wrong. */
+  | { state: "not-working" }
+  /** Never connected, no address set, or it has to be connected again. */
   | { state: "not-connected" }
   | { state: "wrong-account"; address: string; connectedAs: string };
 
 /** Whether shared files can be uploaded, and if not, what's missing. */
 export async function uploadSetup(db: Database): Promise<UploadSetup> {
+  if (!googleKeyWorks()) return { state: "not-working" };
   const [settings, connection] = await Promise.all([
     getChapterSettings(db),
     getGoogleConnection(db, "files"),
@@ -67,6 +73,12 @@ export async function uploadSetup(db: Database): Promise<UploadSetup> {
     ? { state: "ready", folderId, address }
     : { state: "no-folder", address };
 }
+
+/** What an officer is told when uploads aren't ready. */
+export const notReady = ({
+  state,
+}: UploadSetup): "not-working" | "not-set-up" =>
+  state === "not-working" ? state : "not-set-up";
 
 /**
  * Runs calls to Google and names what went wrong. "refused" is Google's 401

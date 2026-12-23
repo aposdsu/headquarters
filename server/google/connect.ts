@@ -6,7 +6,7 @@ import {
 import type { Database } from "../db/index.ts";
 import { googleConnections } from "../db/schema.ts";
 import { googleConsentOrigin, googleUrl } from "./urls.ts";
-import type { GoogleAccount } from "./tokens.ts";
+import { googleKeyWorks, type GoogleAccount } from "./tokens.ts";
 export { GOOGLE_PAGE } from "./warning.ts";
 
 // Connecting one of HQ's own Google accounts: the internal project's sign-in.
@@ -181,6 +181,8 @@ export async function finishConnect(
 ): Promise<ConnectResult> {
   const env = deps.env ?? process.env;
   const doFetch = deps.fetch ?? fetch;
+  // Without the key, HQ couldn't save what Google gives it.
+  if (!googleKeyWorks(env)) return { kind: "failed" };
   try {
     const response = await doFetch(googleUrl(TOKEN_URL, env), {
       method: "POST",

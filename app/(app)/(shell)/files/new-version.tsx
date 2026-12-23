@@ -83,7 +83,7 @@ function NewVersionDialog({
     }
   }
 
-  const over = upload.state === "cant" || upload.state === "not-set-up";
+  const over = ["cant", "not-set-up", "not-working"].includes(upload.state);
   const interrupt = (e: Event) => updating && e.preventDefault();
   return (
     <Dialog open onOpenChange={(next) => !next && !updating && onClose()}>

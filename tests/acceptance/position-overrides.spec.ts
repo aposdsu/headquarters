@@ -192,3 +192,37 @@ test("Confirm a position shows and offers Manage chapter chats only while privat
     await dropGroup(groupId);
   }
 });
+
+test("Confirm deleting a position counts an override of Manage chapter chats only while private messages are on", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const { groupId, url } = await makePosition();
+  try {
+    await getDb().$client.query(
+      `insert into position_overrides (position_id, permission, effect)
+         select p.id, o.permission, 'add' from positions p,
+           (values ('manage-chapter-chats'), ('email-a-group')) o(permission)
+         where p.group_id = $1`,
+      [groupId],
+    );
+    await page.goto(url);
+    await click(page.getByRole("button", { name: /^Delete position/ }).first());
+    const ask = dialog(page);
+    await expect(
+      ask.getByText(switchOn("messages") ? "2 overrides" : "1 override", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await shot(page, testInfo, "delete-position-overrides-counted");
+    await click(ask.getByRole("button", { name: "Cancel" }));
+  } finally {
+    const db = getDb().$client;
+    await db.query(
+      "delete from position_overrides where position_id in (select id from positions where group_id = $1)",
+      [groupId],
+    );
+    await dropGroup(groupId);
+  }
+});

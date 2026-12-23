@@ -1,10 +1,11 @@
 import { createTask } from "../../server/actions/tasks.ts";
 import { getDb } from "../../server/db/index.ts";
+import { memberAccountTypes } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { focusRings, reachByKeyboard } from "./focus-ring-helpers";
-import { officerWith } from "./officer-table-helpers";
-import { THIS_TERM } from "./roster-helpers";
+import { officerWith, query } from "./officer-table-helpers";
+import { makeAccountType, THIS_TERM } from "./roster-helpers";
 import { needsDatabase, shot } from "./shell-helpers";
 import {
   DAY,
@@ -488,4 +489,65 @@ test("Confirm pressing Mark as done on one of a task's two notifications shows M
   for (const one of [added, due]) {
     await expect(one).toContainText("Marked as done.");
   }
+});
+
+test("Confirm pressing Mark as done for a task that isn't the member's anymore says so and takes the button from every notification about it", async ({
+  context,
+  page,
+}, info) => {
+  const m = await makeMember();
+  const officer = await officerWith("create-tasks");
+  const tag = m.memberId.slice(0, 8);
+  const type = await makeAccountType(`Leaving ${tag}`);
+  await getDb().insert(memberAccountTypes).values({
+    memberId: m.memberId,
+    termId: THIS_TERM,
+    accountTypeId: type.id,
+  });
+  const title = `Roster ${tag}`;
+  const made = await createTask(
+    getDb(),
+    { memberId: officer.id },
+    {
+      title,
+      termId: THIS_TERM,
+      dueOn: "2099-03-19",
+      audience: { accountTypeIds: [type.id] },
+    },
+  );
+  if (!made.ok) throw new Error(`Adding a task failed: ${made.error}`);
+  await note(m, {
+    text: `${title} is due in 3 days.`,
+    category: "tasks",
+    kind: "task-due",
+    icon: "clock",
+    href: `/tasks/${made.data.id}`,
+    actions: ["mark-done"],
+  });
+  await signIn(context, m.email);
+  await startInBackground(page);
+  await openNotifications(page);
+
+  const added = row(page, `New task: ${title}`);
+  const due = row(page, `${title} is due`);
+  const button = { name: "Mark as done" };
+  await expect(added.getByRole("button", button)).toBeVisible();
+  await expect(due.getByRole("button", button)).toBeVisible();
+
+  // Their account type changes while the page is open.
+  await query("delete from member_account_types where member_id = $1", [
+    m.memberId,
+  ]);
+  await added.getByRole("button", button).click();
+  await expect(
+    page.getByText("This task isn't for you anymore."),
+  ).toBeVisible();
+  for (const one of [added, due]) {
+    await expect(one.getByRole("button", button)).toHaveCount(0);
+    await expect(one).not.toContainText("Marked as done.");
+  }
+  await shot(page, info, "task-not-for-you");
+  await page.reload();
+  await expect(added).toBeVisible();
+  await expect(page.getByRole("button", button)).toHaveCount(0);
 });

@@ -13,7 +13,7 @@ import {
   setVenmoAccount,
   updateStoreItem,
 } from "@/server/actions/store.ts";
-import { pinClock, unpinClock } from "@/server/clock.ts";
+import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import {
   auditLog,
   featureSwitches,
@@ -79,7 +79,7 @@ beforeEach(async () => {
     .values({ name: "store", state: "everyone" });
   clearSwitchCache();
   // Items with photos read a signed link for each.
-  r2 = createFakeR2({ now: () => new Date() });
+  r2 = createFakeR2({ now });
   setStorage(r2.storage);
   treasurer = { memberId: maya.id };
   jordan = { memberId: j.id };

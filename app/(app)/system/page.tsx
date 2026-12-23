@@ -8,7 +8,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { Suspense, type ComponentProps, type ReactNode } from "react";
 import { Meter, MeterUnreadable } from "@/components/meter";
 import { Flash } from "@/components/ui/flash";
@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { mayManageGoogle } from "@/server/google/guard";
+import { askForHeldWork } from "@/server/google/status";
 import type { GoogleAccount } from "@/server/google/tokens";
 import {
   ASK_SYSTEM_ADMIN,
@@ -127,6 +128,10 @@ async function Boxes() {
   // Read when asked for, not when the app is built.
   await connection();
   const readings = startSystemPage({ db: getDb() });
+  after(async () => {
+    const google = await readings.google;
+    if (google.read) await askForHeldWork(getDb(), google.accounts);
+  });
   const access = await getRequestAccess();
   // The system admin's login isn't a member's.
   const viewer = !access
