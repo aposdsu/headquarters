@@ -208,6 +208,12 @@ export async function changeSwitch(
     throw new SwitchCommandError(`Names only go with some, not with ${state}.`);
   }
   const label = FEATURES.find((f) => f.name === name)!.label;
+  // It asks which terms HQ may carry over, and nobody's there to answer.
+  if (name === "start-a-term" && state === "everyone") {
+    throw new SwitchCommandError(
+      `Turn ${label} on for everyone from its page under Feature switches, which first asks about the terms already added.`,
+    );
+  }
 
   await db.transaction(async (tx) => {
     const targets: Found[] = [];

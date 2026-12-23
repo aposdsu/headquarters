@@ -1,0 +1,1 @@
+ALTER TABLE "events" ADD COLUMN "keep_off_public" boolean DEFAULT false NOT NULL;
