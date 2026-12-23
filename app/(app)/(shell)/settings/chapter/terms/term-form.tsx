@@ -302,37 +302,43 @@ export function TermForm({
 
         <div>
           <div className="flex flex-col gap-4 md:flex-row md:flex-wrap md:gap-4">
-            <Field
-              id="term-startsOn"
-              label="First day"
-              error={overlapping ? undefined : errors.startsOn}
-            >
-              {(props) => (
-                <input
-                  {...props}
-                  type="date"
-                  value={fields.startsOn}
-                  onChange={(e) => set("startsOn", e.target.value)}
-                  disabled={datesLocked}
-                  aria-invalid={
-                    errors.startsOn || overlapping ? true : undefined
-                  }
-                  className={`${fieldClass(errors.startsOn || overlapping ? "error" : undefined)} md:w-50`}
-                />
-              )}
-            </Field>
-            <Field id="term-endsOn" label="Last day" error={errors.endsOn}>
-              {(props) => (
-                <input
-                  {...props}
-                  type="date"
-                  value={fields.endsOn}
-                  onChange={(e) => set("endsOn", e.target.value)}
-                  disabled={datesLocked}
-                  className={`${fieldClass(errors.endsOn)} md:w-50`}
-                />
-              )}
-            </Field>
+            {/* As wide as its field, so a message under it wraps instead of
+                moving the other date. */}
+            <div className="md:max-w-50 md:min-w-40 md:flex-1">
+              <Field
+                id="term-startsOn"
+                label="First day"
+                error={overlapping ? undefined : errors.startsOn}
+              >
+                {(props) => (
+                  <input
+                    {...props}
+                    type="date"
+                    value={fields.startsOn}
+                    onChange={(e) => set("startsOn", e.target.value)}
+                    disabled={datesLocked}
+                    aria-invalid={
+                      errors.startsOn || overlapping ? true : undefined
+                    }
+                    className={`${fieldClass(errors.startsOn || overlapping ? "error" : undefined)} md:max-w-50`}
+                  />
+                )}
+              </Field>
+            </div>
+            <div className="md:min-w-40 md:flex-1">
+              <Field id="term-endsOn" label="Last day" error={errors.endsOn}>
+                {(props) => (
+                  <input
+                    {...props}
+                    type="date"
+                    value={fields.endsOn}
+                    onChange={(e) => set("endsOn", e.target.value)}
+                    disabled={datesLocked}
+                    className={`${fieldClass(errors.endsOn)} md:max-w-50`}
+                  />
+                )}
+              </Field>
+            </div>
           </div>
           <p className={`mt-2 text-fg-muted ${TYPE.small}`}>
             Officers have their permissions from the first day to the end of the
