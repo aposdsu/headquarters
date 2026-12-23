@@ -15,6 +15,7 @@ import { resetAdminTwoStepAsSystemAdmin } from "@/server/actions/two-step";
 import { getAuth } from "@/server/auth";
 import { getDb, type Database } from "@/server/db";
 import { isOn } from "@/server/features/check";
+import { askAbout, type CheckedAddress } from "@/server/members/address-check";
 import type { Feature } from "@/server/features/list";
 import { systemAdminVisit } from "@/server/system-admin";
 
@@ -43,10 +44,10 @@ async function asSystemAdmin<T>(
   return result;
 }
 
-export const makeAdmin = async (input: { memberId: string }, checked = false) =>
-  asSystemAdmin(addAdminAsSystemAdmin, input, undefined, {
-    askFirst: !checked,
-  });
+export const makeAdmin = async (
+  input: { memberId: string },
+  checked: CheckedAddress[] = [],
+) => asSystemAdmin(addAdminAsSystemAdmin, input, undefined, askAbout(checked));
 export const dropAdmin = async (input: { memberId: string }) =>
   asSystemAdmin(removeAdminAsSystemAdmin, input);
 // Feature switches aren't behind a switch, so neither is who may change them.

@@ -44,6 +44,7 @@ import {
 } from "@/server/actions/profile-fields";
 import { setVenmoAccount } from "@/server/actions/store";
 import { getDb } from "@/server/db";
+import { askAbout, type CheckedAddress } from "@/server/members/address-check";
 import { getTerm, listTerms } from "@/server/terms";
 import { isOn } from "@/server/features/check";
 import { deliverSoon } from "@/server/jobs/outbox";
@@ -215,8 +216,10 @@ export async function removeTerm(input: unknown) {
 export const addAccountType = async (input: unknown) =>
   run(createAccountType, input);
 /** Comes back with the addresses to check, if any, until they're `checked`. */
-export const changeAccountType = async (input: unknown, checked = false) =>
-  run(editAccountType, input, { askFirst: !checked });
+export const changeAccountType = async (
+  input: unknown,
+  checked: CheckedAddress[] = [],
+) => run(editAccountType, input, askAbout(checked));
 /** What the form's confirmation lists. Nothing is saved, so nothing refreshes. */
 export const previewBuildsOn = async (input: unknown) =>
   readBuildsOnChange(getDb(), await getRequestActor(), input);

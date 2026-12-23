@@ -14,6 +14,7 @@ import { can, loadAccess, type Access } from "../permissions/check.ts";
 import {
   addressesToCheck,
   type AddressToCheck,
+  type CheckedAddress,
 } from "../members/address-check.ts";
 import {
   giversOnly,
@@ -200,9 +201,11 @@ export type ActionOptions = {
   /**
    * Save nothing, and answer with `check`, when this would let someone change
    * permissions whose address is worth checking first. A screen that can ask
-   * sets it, and leaves it out once the answer is yes.
+   * sets it.
    */
   askFirst?: boolean;
+  /** The addresses it asked about that are right: one corrected since is asked about again. */
+  checked?: readonly CheckedAddress[];
 };
 
 type Refusal = Exclude<ActionResult<never>, { ok: true }>;
@@ -358,7 +361,7 @@ export function defineSystemAction<S extends z.ZodType, T>(
       spec.permissionGiversCheck && options?.askFirst
         ? async (tx, work) => {
             await lockLastAdminCheck(tx);
-            return askingFirst(tx, work);
+            return askingFirst(tx, work, options.checked);
           }
         : undefined,
     );
@@ -459,7 +462,7 @@ async function keepingWhoGivesPermissions<T>(
   options: ActionOptions & { place: RefusalPlace },
 ): Promise<T> {
   if (can(access, "change-permissions")) {
-    return options.askFirst ? askingFirst(tx, work) : work();
+    return options.askFirst ? askingFirst(tx, work, options.checked) : work();
   }
   const before = await permissionGivings(tx);
   const result = await work();
@@ -477,12 +480,14 @@ async function keepingWhoGivesPermissions<T>(
 async function askingFirst<T>(
   tx: Database,
   work: () => Promise<T>,
+  checked?: readonly CheckedAddress[],
 ): Promise<T> {
   const before = await permissionGivings(tx);
   const result = await work();
   const people = await addressesToCheck(
     tx,
     newlyGiving(before, await permissionGivings(tx)),
+    checked,
   );
   if (people.length > 0) throw new CheckAddresses(people);
   return result;

@@ -10,25 +10,28 @@ export async function saveCheckedRows(
   rows: { memberId: string }[],
   ask: (people: AddressToCheck[]) => Promise<boolean>,
 ) {
-  const first = await within15s(saveRows(rows));
-  if (!first || "error" in first) return first;
-  const waiting = first.failed.filter((f) => f.check);
-  if (!waiting.length || !(await ask(waiting.flatMap((f) => f.check!)))) {
-    return first;
+  const checked: AddressToCheck[] = [];
+  let result = await within15s(saveRows(rows));
+  while (result && !("error" in result)) {
+    const waiting = result.failed.filter((f) => f.check);
+    const asked = waiting.flatMap((f) => f.check!);
+    if (!waiting.length || !(await ask(asked))) break;
+    checked.push(...asked);
+    const ids = new Set(waiting.map((f) => f.memberId));
+    const next = await within15s(
+      saveRows(
+        rows.filter((r) => ids.has(r.memberId)),
+        checked,
+      ),
+    );
+    if (!next || "error" in next) return next;
+    result = {
+      saved: [...result.saved, ...next.saved],
+      failed: [...result.failed.filter((f) => !f.check), ...next.failed],
+      invited: [...result.invited, ...next.invited],
+      held: { ...result.held, ...next.held },
+      linked: [...result.linked, ...next.linked],
+    };
   }
-  const ids = new Set(waiting.map((f) => f.memberId));
-  const second = await within15s(
-    saveRows(
-      rows.filter((r) => ids.has(r.memberId)),
-      true,
-    ),
-  );
-  if (!second || "error" in second) return second;
-  return {
-    saved: [...first.saved, ...second.saved],
-    failed: [...first.failed.filter((f) => !f.check), ...second.failed],
-    invited: [...first.invited, ...second.invited],
-    held: { ...first.held, ...second.held },
-    linked: [...first.linked, ...second.linked],
-  };
+  return result;
 }

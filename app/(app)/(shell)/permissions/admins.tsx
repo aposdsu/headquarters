@@ -18,6 +18,7 @@ import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
+import type { CheckedAddress } from "@/server/members/address-check";
 import type { TwoStepResetOffer } from "@/server/two-step";
 import { Box } from "../groups/parts";
 import { ResetTwoStepDialog } from "../members/reset-two-step";
@@ -42,7 +43,7 @@ export type AdminItem = {
 type Change = (
   input: { memberId: string },
   /** Their address was checked, when that was asked. */
-  checked?: boolean,
+  checked?: CheckedAddress[],
 ) => Promise<ActionResult<{ name: string }>>;
 type Variant = "chapter" | "system";
 

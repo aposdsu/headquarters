@@ -1,4 +1,5 @@
 import { and, inArray, isNotNull, isNull } from "drizzle-orm";
+import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import { members } from "../db/schema.ts";
 import { can, type Access } from "../permissions/check.ts";
@@ -17,17 +18,31 @@ export type AddressToCheck = {
   correctedBy: string;
 };
 
+/** An address someone was shown and said is right. */
+export type CheckedAddress = Pick<AddressToCheck, "memberId" | "email">;
+
+const seen = z
+  .array(z.object({ memberId: z.uuid(), email: z.string().max(254) }))
+  .max(3000);
+
+/** For an action called from a screen that can ask: what it has asked already. */
+export function askAbout(checked: unknown) {
+  const parsed = seen.safeParse(checked);
+  return { askFirst: true, checked: parsed.success ? parsed.data : [] };
+}
+
 /** Who to store as having corrected an address: nobody, for someone who can change permissions. */
 export const correctedBy = (access: Access) =>
   can(access, "change-permissions") ? null : access.memberId;
 
-/** Which of these people have an address to check first. */
+/** Which of these people have an address to check first, less the ones already checked. */
 export async function addressesToCheck(
   db: Database,
   memberIds: readonly string[],
+  checked: readonly CheckedAddress[] = [],
 ): Promise<AddressToCheck[]> {
   if (memberIds.length === 0) return [];
-  const rows = await db
+  const found = await db
     .select({
       id: members.id,
       email: members.email,
@@ -42,6 +57,14 @@ export async function addressesToCheck(
         isNotNull(members.emailCorrectedByMemberId),
       ),
     );
+  const rows = found.filter(
+    (r) =>
+      !checked.some(
+        (c) =>
+          c.memberId === r.id &&
+          c.email.toLowerCase() === r.email!.toLowerCase(),
+      ),
+  );
   const names = await loadMemberNames(
     db,
     rows.flatMap((r) => [r.id, r.by!]),
