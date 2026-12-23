@@ -4,6 +4,7 @@ import { Plus, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { MoneyInput } from "@/components/money-field";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import { renderSquare, startCrop } from "@/lib/photo-crop";
 import { cn, within15s } from "@/lib/utils";
 import { FormButtons } from "../members/form-buttons";
 import { deleteItem, saveItem, startPhotoUpload } from "./actions";
+import { itemVersion } from "./item-version";
 import { ItemPhoto } from "./parts";
 
 // The item form: name, an optional square photo, an optional description, a
@@ -86,12 +88,10 @@ export function ItemForm({ saved }: { saved: SavedItem | null }) {
   // The page is kept for when the member comes back, so after an item is
   // created an empty form, with a new key, waits for the next one.
   const [round, setRound] = useState(0);
-  // An item's form starts again from what's saved when that changes. An order
-  // changes nothing in it, and the photo's address differs on every visit.
-  const values = JSON.stringify({ ...saved, hasOrders: null, photoUrl: null });
   return (
     <Form
-      key={`${round} ${values}`}
+      // An item's form starts again from what's saved when that changes.
+      key={`${round} ${itemVersion(saved)}`}
       saved={saved}
       created={() => setRound((r) => r + 1)}
     />
@@ -135,6 +135,7 @@ function Form({
   const [reported, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const { keep, showLatest, refused } = useKeptPage();
   const [changed, setChanged] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -239,6 +240,7 @@ function Form({
     if (found.name) return document.getElementById("name")?.focus();
     if (found.rows || found.sizes) return;
     setSaving(true);
+    keep();
     try {
       const result = await within15s(
         saveItem({
@@ -258,6 +260,7 @@ function Form({
         startTransition(() => {
           if (saved) setSaving(false);
           else created();
+          showLatest();
           router.push(`/store/${result.data.id}`);
         });
         return;
@@ -271,7 +274,7 @@ function Form({
           photo: f.photoFileId?.[0] ?? f.fileId?.[0],
           form: f[""]?.[0],
         });
-      } else {
+      } else if (!refused(result.error)) {
         toast.error(NOT_SAVED);
       }
     } catch {
@@ -313,6 +316,7 @@ function Form({
 
   return (
     <form onSubmit={submit} noValidate>
+      <KeptNotice thing="item" />
       {errors.form && (
         <p role="alert" className="mb-4 text-danger-fg">
           {errors.form}

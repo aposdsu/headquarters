@@ -1,3 +1,4 @@
+import { KeptPage } from "@/components/kept-page";
 import { listAccountTypes } from "@/server/account-types";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
@@ -15,7 +16,11 @@ export default async function AccountTypesPage() {
   await requireFeature("chapter-setup");
   const access = await getRequestAccess();
   if (!access || !can(access, "change-chapter-settings")) {
-    return <NoPermission />;
+    return (
+      <KeptPage lost="not-allowed">
+        <NoPermission />
+      </KeptPage>
+    );
   }
   const db = getDb();
   const [types, rosterOn, graduationOn, order] = await Promise.all([
@@ -24,8 +29,9 @@ export default async function AccountTypesPage() {
     isOn(db, "graduation-order", access),
     getGraduationOrder(db),
   ]);
+  const version = JSON.stringify([order, types.map((t) => t.id)]);
   return (
-    <>
+    <KeptPage version={version}>
       <AccountTypesList
         types={types}
         rosterOn={rosterOn}
@@ -34,11 +40,11 @@ export default async function AccountTypesPage() {
       {graduationOn && types.length > 0 && (
         <GraduationOrderSection
           // Starts again from what's saved when the types or the order change.
-          key={JSON.stringify([order, types.map((t) => t.id)])}
+          key={version}
           types={types}
           saved={order}
         />
       )}
-    </>
+    </KeptPage>
   );
 }

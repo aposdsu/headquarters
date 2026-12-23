@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
@@ -98,6 +99,7 @@ export function TermForm({
   const [errors, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const { keep, showLatest, refused: notSaved } = useKeptPage();
   const [refused, setRefused] = useState<string | null>(null);
   // What saving asks first, one question after the other.
   const [asking, setAsking] = useState<{
@@ -134,13 +136,20 @@ export function TermForm({
   async function save(agreed: Agreed = {}) {
     setAsking(null);
     setSaving(true);
+    keep();
     try {
       const result = await within15s(
         saveTerm({
           ...(term && { termId: term.id }),
-          name: fields.name.trim(),
-          startsOn: fields.startsOn,
-          endsOn: fields.endsOn,
+          // Only what they changed, so it doesn't take back what someone else
+          // changed since the page opened.
+          ...(fields.name.trim() !== term?.name && {
+            name: fields.name.trim(),
+          }),
+          ...(fields.startsOn !== term?.startsOn && {
+            startsOn: fields.startsOn,
+          }),
+          ...(fields.endsOn !== term?.endsOn && { endsOn: fields.endsOn }),
           // An existing term sends only a new tick, so a page left open while
           // another term was made current doesn't take that back.
           ...((!term || (fields.isCurrent && !term.isCurrent)) && {
@@ -167,6 +176,7 @@ export function TermForm({
               ? `Saved. ${name} has started.`
               : "Saved.",
         );
+        showLatest();
         router.push(opens ? `${LIST}/${id}/start` : LIST);
       } else if (result.error === "invalid-input") {
         const f: Record<string, string[]> = result.fieldErrors;
@@ -193,7 +203,7 @@ export function TermForm({
             endsOn: f.endsOn?.[0],
           });
         }
-      } else {
+      } else if (!notSaved(result.error)) {
         throw new Error(result.error);
       }
     } catch {
@@ -223,11 +233,13 @@ export function TermForm({
     const { startsOn, endsOn } = fields;
     if (term && (startsOn !== term.startsOn || endsOn !== term.endsOn)) {
       setSaving(true);
+      keep();
       try {
         const answer = await within15s(
           readTermRefusal({ termId: term.id, startsOn, endsOn }),
           { read: true },
         );
+        if (!answer.ok && notSaved(answer.error)) return;
         if (!answer.ok) throw new Error(answer.error);
         if (answer.data) return refuse(answer.data);
       } catch {
@@ -276,6 +288,7 @@ export function TermForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+      <KeptNotice thing="term" />
       <RefusalFlash className="mb-4">{refused}</RefusalFlash>
       <h3 className="mb-4 text-base leading-6 font-semibold">
         {term ? term.name : "New term"}

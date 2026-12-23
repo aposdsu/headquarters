@@ -180,6 +180,8 @@ export async function saveTerm(input: unknown) {
   }
   const before = typeof termId === "string" ? await getTerm(db, termId) : null;
   if (!before) return { ok: false, error: "not-found" } as const;
+  const { name = before.name } = rest;
+  const { startsOn = before.startsOn, endsOn = before.endsOn } = rest;
   let saved: ActionResult<unknown>;
   try {
     saved = await db.transaction(async (tx) => {
@@ -194,25 +196,25 @@ export async function saveTerm(input: unknown) {
       await lockLastAdminCheck(tx);
       let last: ActionResult<unknown> = { ok: true, data: null };
       if (
-        rest.name !== before.name ||
+        name !== before.name ||
         (rest.isCurrent !== undefined && rest.isCurrent !== before.isCurrent)
       ) {
         last = await step(
           updateTerm(tx, actor, {
             termId,
-            name: rest.name,
+            name,
             isCurrent: rest.isCurrent,
             replaces: rest.replaces,
             starts: rest.starts,
           }),
         );
       }
-      if (rest.startsOn !== before.startsOn || rest.endsOn !== before.endsOn) {
+      if (startsOn !== before.startsOn || endsOn !== before.endsOn) {
         last = await step(
           changeTermDates(tx, actor, {
             termId,
-            startsOn: rest.startsOn,
-            endsOn: rest.endsOn,
+            startsOn,
+            endsOn,
             confirmed: rest.confirmed,
             starts: rest.starts,
           }),

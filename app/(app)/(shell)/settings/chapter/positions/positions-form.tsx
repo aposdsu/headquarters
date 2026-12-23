@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { within15s } from "@/lib/utils";
 import { FormButtons } from "../../../members/form-buttons";
 import { savePositions } from "../../../setup/actions";
@@ -23,6 +24,7 @@ export function PositionsForm({
   const [chosen, setChosen] = useState(saved);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const { keep, showLatest, refused } = useKeptPage();
 
   function failed() {
     // Placeholder copy, not yet worded by the designer.
@@ -37,8 +39,13 @@ export function PositionsForm({
           presidentPositionId: chosen.president || null,
         }),
       );
+      if (!result.ok && result.error === "forbidden") {
+        refused(result.error);
+        return;
+      }
       if (!result.ok) throw new Error(result.error);
       toast.success("Saved.");
+      showLatest();
     } catch {
       failed();
     }
@@ -55,6 +62,7 @@ export function PositionsForm({
       return;
     }
     setSaving(true);
+    keep();
     try {
       await access.ask(chosen, saved);
     } catch {
@@ -65,6 +73,7 @@ export function PositionsForm({
 
   return (
     <form noValidate onSubmit={submit}>
+      <KeptNotice />
       <div className="flex flex-col gap-4">
         <PositionFields
           groups={groups}
@@ -90,6 +99,7 @@ export function PositionsForm({
         onCancel={() => {
           setChosen(saved);
           setError(undefined);
+          showLatest();
         }}
       />
       {access.dialog}

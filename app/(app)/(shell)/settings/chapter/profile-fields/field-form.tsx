@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button, buttonClass } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
@@ -78,6 +79,7 @@ export function FieldForm({
   const [asked, setAsked] = useState(editing?.askDuringOnboarding ?? false);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+  const { keep, showLatest, refused } = useKeptPage();
   const [deleting, setDeleting] = useState(false);
 
   async function save(event: React.FormEvent) {
@@ -89,6 +91,7 @@ export function FieldForm({
       return;
     }
     setSaving(true);
+    keep();
     try {
       const input = {
         id,
@@ -106,6 +109,7 @@ export function FieldForm({
       );
       if (result.ok) {
         toast.success("Saved.");
+        showLatest();
         router.push(LIST);
         return;
       }
@@ -121,11 +125,8 @@ export function FieldForm({
         );
         if (other) next.form = other[1][0];
         setErrors(next);
-      } else if (result.error === "not-found") {
-        // Placeholder copy, not yet worded by the designer.
-        setErrors({
-          form: "This field was deleted. Go back to the list.",
-        });
+      } else if (refused(result.error)) {
+        setErrors({});
       } else {
         throw new Error(result.error);
       }
@@ -160,6 +161,7 @@ export function FieldForm({
 
   return (
     <form onSubmit={save} noValidate className="pb-[69px] lg:pb-0">
+      <KeptNotice thing="field" />
       {errors.form && (
         <div
           role="alert"
