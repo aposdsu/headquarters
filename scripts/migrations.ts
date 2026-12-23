@@ -109,6 +109,18 @@ const IGNORED = new Set(["id", "prevId", "prevIds", "_meta"]);
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+// A value as text, whatever order its keys are in: drizzle-kit writes an
+// index's keys in one order for a schema change and in another for a migration
+// written by hand (`--custom`).
+const text = (value: unknown) =>
+  JSON.stringify(value, (_key, v: unknown) =>
+    isObject(v)
+      ? Object.fromEntries(
+          Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : v,
+  );
+
 // Every place where `to` differs from `from`, as deep as both are objects.
 function changes(from: unknown, to: unknown, path: string[] = []): Change[] {
   if (isObject(from) && isObject(to)) {
@@ -117,9 +129,7 @@ function changes(from: unknown, to: unknown, path: string[] = []): Change[] {
       .filter((k) => path.length > 0 || !IGNORED.has(k))
       .flatMap((k) => changes(from[k], to[k], [...path, k]));
   }
-  return JSON.stringify(from) === JSON.stringify(to)
-    ? []
-    : [{ path, value: to }];
+  return text(from) === text(to) ? [] : [{ path, value: to }];
 }
 
 function apply(state: Record<string, unknown>, list: Change[]) {
