@@ -682,7 +682,8 @@
   S.audit = function (ctx, st) {
     st = st || {};
     if (st.nomatch) st = Object.assign({}, st, { filtered: true }); // the filters that leave nothing stay in view
-    var d = isD(ctx), rows = st.filtered ? AUDIT_PR : AUDIT, kindV = st.nomatch ? 'Money' : 'All changes';
+    var d = !isP(ctx), rows = st.filtered ? AUDIT_PR : AUDIT, // the table and its filters on tablet and desktop, rows on phones
+      kindV = st.nomatch ? 'Money' : 'All changes';
     var head = '<div class="ph"><div style="flex:1;min-width:0"><h1 class="t-page">Audit log' + (st.testers ? ' ' + U.lbl('', 'Testing') : '') + '</h1><div class="ph-sub">Every change in HQ, newest first. Times are Pacific time.</div></div></div>';
     var filters;
     if (d) {
@@ -701,7 +702,7 @@
     else if (d) {
       var tr = st.loading ? [1, 2, 3, 4, 5].map(function (i) { return '<tr><td><span class="skel" style="width:80%"></span></td><td><span class="skel" style="width:70%"></span></td><td><span class="skel" style="width:' + [85, 60, 75, 55, 70][i - 1] + '%"></span></td><td><span class="skel" style="width:60%"></span></td></tr>'; }).join('')
         : rows.map(function (a) { var w = auditWho(a[0], 24); return '<tr><td class="nw tnum">' + a[4] + '</td><td><span class="who">' + w[0] + '<span class="nw">' + esc(w[1]) + '</span></span></td><td>' + esc(a[1].charAt(0).toUpperCase() + a[1].slice(1)).replace('{r}', esc(a[2])) + '</td><td>' + linkR(a) + '<div class="t-small muted">' + (a[6] ? 'Deleted' : esc(a[3])) + '</div></td></tr>'; }).join('');
-      body = U.box({ body: '<div class="tbl-wrap"><table class="tbl ad-audit"><thead><tr><th style="width:150px">When</th><th style="width:180px">Who</th><th>What</th><th style="width:220px">Record</th></tr></thead><tbody>' + tr + '</tbody></table></div>' }) +
+      body = U.box({ body: '<div class="tbl-wrap"><table class="tbl ad-audit"><thead><tr>' + (isD(ctx) ? '<th style="width:150px">When</th><th style="width:180px">Who</th><th>What</th><th style="width:220px">Record</th>' : '<th>When</th><th>Who</th><th>What</th><th>Record</th>') + '</tr></thead><tbody>' + tr + '</tbody></table></div>' }) +
         (st.loading ? '' : U.pager({ total: st.filtered ? 38 : 2184, noAll: true }));
     } else {
       body = U.box({ body: st.loading ? U.skelRows(3) : rows.map(function (a) {
@@ -715,9 +716,8 @@
       var inner = U.field({ label: 'Person', input: '<div class="inp"><span class="v" style="gap:8px">' + U.av(who('pr'), 24) + '<span>Priya Raman</span></span>' + U.btn('', { v: 'icon', icon: 'x', aria: 'Clear person', size: 'md' }) + '</div>' }) +
         U.field({ label: 'Kind of change', inp: { value: 'All changes', select: true } }) + U.field({ label: 'Dates', inp: { value: st.overlay === 'dates' ? 'Choose dates…' : 'Last 7 days', select: true } }) +
         (st.overlay === 'dates' ? '<div class="ad-dates" style="margin-top:16px">' + U.field({ label: 'From', inp: { value: 'Mar 1, 2027' } }) + U.field({ label: 'To', inp: { value: 'Mar 15, 2027' } }) + '</div>' : '');
-      var showB = U.btn('Show 38 changes', { v: 'primary', size: 'lg', cls: isP(ctx) ? 'grow' : '', act: 'rs:audit:filtered:true', attrs: isP(ctx) ? { style: 'flex:1' } : null }), clearB = U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'rsm:audit:filtered=false|overlay=' });
-      // Tablet shows the sheet as a dialog whose footer runs right to left (from-sheet), so the green button goes first there to land on the right.
-      overlay = SCR.sheet(ctx, { title: 'Filter the audit log', body: '<div class="ad-dlgform">' + inner + '</div>', foot: isP(ctx) ? clearB + showB : showB + clearB });
+      var showB = U.btn('Show 38 changes', { v: 'primary', size: 'lg', cls: 'grow', act: 'rs:audit:filtered:true', attrs: { style: 'flex:1' } }), clearB = U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'rsm:audit:filtered=false|overlay=' });
+      overlay = SCR.sheet(ctx, { title: 'Filter the audit log', body: '<div class="ad-dlgform">' + inner + '</div>', foot: clearB + showB });
     }
     return { nav: 'audit', width: d ? 'wide' : '', body: head + filters + body, overlay: overlay, toast: st.toast };
   };

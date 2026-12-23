@@ -267,6 +267,10 @@ test("Confirm when a driver stops driving their rider is told and has no seat, a
         .getByRole("button", { name: "Stop driving", exact: true })
         .last(),
     );
+    // Said once it's saved. The rider's page is only read when opened.
+    await expect(
+      stopper.page.getByText("You stopped driving.", { exact: true }),
+    ).toBeVisible();
 
     await r.page.goto(`/events/${ev.id}/carpools`);
     await expect(

@@ -55,9 +55,9 @@ function Box({
   return (
     <section
       aria-labelledby={id}
-      className="overflow-hidden rounded-md border border-border-default"
+      className="@container overflow-hidden rounded-md border border-border-default"
     >
-      <div className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
+      <div className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3 @max-[16rem]:flex-wrap">
         <h3 id={id} className={TYPE.sectionTitle}>
           {title}
         </h3>

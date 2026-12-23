@@ -154,7 +154,12 @@ export function MemberSearch({
   summary,
   initialSearch = "",
   headingNotes,
+  describedBy,
+  error,
 }: {
+  /** The id of the field's error, and the error, which turns its border red. */
+  describedBy?: string;
+  error?: string;
   /** A line at the right of a heading, such as "One saved filter at a time." */
   headingNotes?: Partial<Record<Kind, string>>;
   /** A line pinned to the bottom of the popover, such as what's chosen covers. */
@@ -389,6 +394,8 @@ export function MemberSearch({
           type="text"
           role="combobox"
           aria-label={label}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
           aria-expanded={Boolean(open)}
           aria-controls={listId}
           aria-autocomplete="list"
@@ -410,7 +417,7 @@ export function MemberSearch({
           // phone's keyboard being hidden, takes it from the field too.
           onBlur={(e) => floating && e.relatedTarget && onClose?.()}
           {...(floating && open && ESCAPE_CLOSES_LIST)}
-          className={cn(fieldClass(), "pl-9")}
+          className={cn(fieldClass(error), "pl-9")}
         />
       </div>
       {results}
@@ -420,6 +427,9 @@ export function MemberSearch({
 
 /** Several members: the field, then the chosen list under it. */
 export function MemberPicker({
+  id,
+  describedBy,
+  error,
   members,
   chosen,
   onChange,
@@ -433,6 +443,11 @@ export function MemberPicker({
   headingNotes,
   inDialog = false,
 }: {
+  /** For the focus to be moved to it. */
+  id?: string;
+  /** The id of its error, and the error, which turns its border red. */
+  describedBy?: string;
+  error?: string;
   headingNotes?: ComponentProps<typeof MemberSearch>["headingNotes"];
   /** In a dialog: no second sheet on phones, the results open under the field. */
   inDialog?: boolean;
@@ -484,6 +499,7 @@ export function MemberPicker({
     <div>
       <div
         ref={box}
+        id={id}
         tabIndex={-1}
         className="rounded-md"
         // On phones the field opens the sheet instead of a popover.
@@ -518,6 +534,8 @@ export function MemberPicker({
           floating
           summary={summary}
           headingNotes={headingNotes}
+          describedBy={describedBy}
+          error={error}
         />
       </div>
       <Dialog open={sheet} onOpenChange={setSheet}>
@@ -581,6 +599,9 @@ export function PickerFooter({
   );
 }
 
+/** The x of a chosen one that's a problem, to move the focus to. */
+export const wrongChoiceId = (id: string) => `wrong-choice-${id}`;
+
 /** What a picker has picked: a row each with an x, ten at a time. */
 export function ChosenList({
   members,
@@ -597,7 +618,10 @@ export function ChosenList({
   const [all, setAll] = useState(false);
   const lineId = useId();
   if (!members.length) return null;
-  const shown = all ? members : members.slice(0, CHOSEN_SHOWN);
+  const shown = all
+    ? members
+    : members.filter((m, i) => i < CHOSEN_SHOWN || errors?.[m.id]);
+  const more = members.length - shown.length;
   return (
     <ul className="mt-2 overflow-hidden rounded-md border border-border-default">
       {shown.map((m) => (
@@ -619,7 +643,10 @@ export function ChosenList({
               {m.name}
             </span>
             {errors?.[m.id] ? (
-              <span className={cn("block text-danger-fg", TYPE.small)}>
+              <span
+                id={`${lineId}-${m.id}-error`}
+                className={cn("block text-danger-fg", TYPE.small)}
+              >
                 {errors[m.id]}
               </span>
             ) : (
@@ -640,11 +667,14 @@ export function ChosenList({
             variant="invisible"
             size="icon"
             aria-label={`Remove ${m.name}`}
+            id={errors?.[m.id] && wrongChoiceId(m.id)}
             // Two positions can share a name; the line says whose each is.
             aria-describedby={
-              m.kind === "position" && !errors?.[m.id]
-                ? `${lineId}-${m.id}`
-                : undefined
+              errors?.[m.id]
+                ? `${lineId}-${m.id}-error`
+                : m.kind === "position"
+                  ? `${lineId}-${m.id}`
+                  : undefined
             }
             onClick={() => onRemove(m.id)}
             className="-mr-2"
@@ -653,14 +683,14 @@ export function ChosenList({
           </Button>
         </li>
       ))}
-      {!all && members.length > CHOSEN_SHOWN && (
+      {more > 0 && (
         <li className="border-t border-border-muted">
           <button
             type="button"
             onClick={() => setAll(true)}
             className="flex min-h-11 w-full items-center px-4 text-link focus-inside"
           >
-            Show {members.length - CHOSEN_SHOWN} more
+            Show {more} more
           </button>
         </li>
       )}

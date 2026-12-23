@@ -7,7 +7,7 @@ import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { FullSizeImage } from "@/components/full-size-image";
 import { MemberAvatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Button, wrapsLabel } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
@@ -738,7 +738,10 @@ function Attendance({
           </span>
         )}
         <span className="ml-auto hidden md:flex">
-          {approveAll("hidden md:inline-flex lg:hidden", "control")}
+          {approveAll(
+            cn(wrapsLabel, "hidden md:inline-flex lg:hidden"),
+            "control",
+          )}
           {approveAll("hidden lg:inline-flex", "small")}
         </span>
       </div>
@@ -749,18 +752,20 @@ function Attendance({
         </p>
       ) : (
         <>
+          {/* One row from a tablet up, while the name and the choices both fit
+              in it. Larger text gets the phone's arrangement. */}
           <ul className={ROWS_ONLY}>
             {editable && anyToApprove && (
               <li className="border-b border-border-muted px-4 py-3 md:hidden">
-                {approveAll("w-full", "control")}
+                {approveAll(cn(wrapsLabel, "w-full"), "control")}
               </li>
             )}
             {rows.map((row) => (
               <li
                 key={row.memberId}
-                className="flex flex-col gap-2 border-b border-border-muted px-4 py-3 last:border-b-0 md:min-h-16 md:flex-row md:items-center md:gap-3"
+                className="flex flex-col gap-2 border-b border-border-muted px-4 py-3 last:border-b-0 md:min-h-16 md:@min-[36rem]:flex-row md:@min-[36rem]:flex-wrap md:@min-[36rem]:items-center md:@min-[36rem]:gap-3"
               >
-                <div className="flex min-w-0 flex-1 items-start gap-3">
+                <div className="flex min-w-0 flex-1 items-start gap-3 md:@min-[36rem]:min-w-44">
                   <MemberAvatar
                     initials={row.initials}
                     size={32}
@@ -774,12 +779,14 @@ function Attendance({
                     <CheckInPhoto row={row} className="mt-1" />
                     {lines(row)}
                   </div>
-                  <span className="md:hidden">{more(row)}</span>
+                  <span className="md:@min-[36rem]:hidden">{more(row)}</span>
                 </div>
-                <div className="w-full md:w-[300px] md:shrink-0">
+                <div className="w-full md:@min-[36rem]:w-[18.75rem] md:@min-[36rem]:shrink-0">
                   {decision(row)}
                 </div>
-                <span className="hidden md:block">{more(row)}</span>
+                <span className="hidden md:@min-[36rem]:block">
+                  {more(row)}
+                </span>
               </li>
             ))}
           </ul>
@@ -821,7 +828,7 @@ function Attendance({
                     </div>
                   </td>
                   <td className="px-4 py-2">
-                    <div className="w-[300px]">{decision(row)}</div>
+                    <div className="w-[18.75rem]">{decision(row)}</div>
                   </td>
                   <td className="px-2 py-2">{more(row)}</td>
                 </tr>

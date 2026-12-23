@@ -3521,6 +3521,10 @@
 /* A reading under a 72px count or percentage field is wider than the field: it ends at the field's right edge (DESIGN.md › The requirement form › A 0 typed) */
 .app-ui .rq-trow .dur-wrap.rq-narrow { align-items: flex-end; }
 .app-ui .rq-narrow .dur-read { text-align: right; }
+/* A wrong amount's reason runs across the whole row, right-aligned to the field (DESIGN.md › The requirement form › Errors) */
+.app-ui .rq-trow:has(.f-err) { flex-wrap: wrap; }
+.app-ui .rq-trow:has(.f-err) .rq-amt, .app-ui .rq-trow:has(.f-err) .dur-wrap { display: contents; }
+.app-ui .rq-trow .dur-wrap .f-err { width: 100%; max-width: none; margin-top: -8px; justify-content: flex-end; }
 
 /* A dues amount's field with its reading under it (DESIGN.md › Setting dues › Amounts) */
 .app-ui .mn-amtcell { flex: none; display: flex; flex-direction: column; align-items: flex-start; }

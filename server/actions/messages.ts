@@ -3,12 +3,9 @@ import { z } from "zod";
 import { LIMITS } from "../../lib/messages/shapes.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { chats, members, outbox } from "../db/schema.ts";
-import {
-  memberName,
-  memberNameColumns,
-  shownFirstName,
-} from "../members/name.ts";
+import { chats, outbox } from "../db/schema.ts";
+import { holdMembership } from "../members/lock.ts";
+import { loadNamesOrFormer } from "../members/name.ts";
 import { whoMayUse } from "../messages/access.ts";
 import {
   findChat,
@@ -65,8 +62,10 @@ const start = defineAction({
     );
     if (others.length === 0) throw new NotFound("That member");
     const kind = others.length === 1 ? "direct" : "group";
-    // One at a time from here, so two people starting the same chat at once
-    // get one, and tries sent together are each counted.
+    // Nobody in it is removed while it's saved. Then one at a time from here,
+    // so two people starting the same chat at once get one, and tries sent
+    // together are each counted.
+    await holdMembership(tx, [actor.memberId, ...others]);
     await lockPeople(tx);
     const answer = (chat: typeof chats.$inferSelect, existing: boolean) => ({
       chat: { id: chat.id, kind, name: chat.name, existing } as StartedChat,
@@ -133,16 +132,13 @@ export async function everyoneCanGetMessages(
   const can = await whoMayUse(tx, { memberIds });
   const cannot = memberIds.find((id) => !can.has(id));
   if (!cannot) return;
-  const [member] = await tx
-    .select(memberNameColumns)
-    .from(members)
-    .where(eq(members.id, cannot));
+  const member = (await loadNamesOrFormer(tx, [cannot])).get(cannot);
   if (!member) throw new NotFound("That member");
   throw refuse(
     "cant-get-messages",
     kind === "direct"
-      ? `${shownFirstName(member)} can't get messages right now.`
-      : `${memberName(member)} can't be added to this group.`,
+      ? `${member.firstName} can't get messages right now.`
+      : `${member.name} can't be added to this group.`,
   );
 }
 
