@@ -8,8 +8,11 @@ import { expect } from "../support/test";
 import { click, control } from "./shell-helpers";
 
 export const CHANGED = "This has changed since you opened it.";
+// Placeholder words, for a form whose save sends everything on it.
+export const REPLACES = "If you save, your version replaces theirs.";
 
 export const changedFlash = (page: Page) => page.getByText(CHANGED);
+export const replacesWarning = (page: Page) => page.getByText(REPLACES);
 export const loadLatest = (page: Page) => control(page, "Load the latest");
 
 /**
@@ -41,10 +44,10 @@ export function watchRequests(page: Page) {
 }
 
 /**
- * Presses a button whose first request to the server has to renew the cached
+ * Does something whose first request to the server has to renew the cached
  * session cookie, then waits for the page to settle.
  */
-export async function pressRenewing(page: Page, target: Locator) {
+export async function whileRenewing(page: Page, act: () => Promise<unknown>) {
   const path = new URL(page.url()).pathname;
   const settled = watchRequests(page);
   await page.context().clearCookies({ name: /session_data/ });
@@ -53,7 +56,7 @@ export async function pressRenewing(page: Page, target: Locator) {
       (r) =>
         r.request().method() === "POST" && new URL(r.url()).pathname === path,
     ),
-    click(target),
+    act(),
   ]);
   expect(
     await reply.headerValue("set-cookie"),
@@ -62,13 +65,24 @@ export async function pressRenewing(page: Page, target: Locator) {
   await settled();
 }
 
-/** The notice that someone else's change is there to load. */
+export const pressRenewing = (page: Page, target: Locator) =>
+  whileRenewing(page, () => click(target));
+
+/** The notice on a form whose save would replace what the other person saved. */
 export async function expectChangedNotice(page: Page) {
   await expect(changedFlash(page)).toBeVisible();
+  await expect(replacesWarning(page)).toBeVisible();
   await expect(loadLatest(page)).toBeVisible();
+}
+
+/** The same words inside a question asked before saving, not only behind it. */
+export async function expectNoticeInside(dialog: Locator) {
+  await expect(dialog.getByText(CHANGED)).toBeVisible();
+  await expect(dialog.getByText(REPLACES)).toBeVisible();
 }
 
 export async function takeTheLatest(page: Page) {
   await click(loadLatest(page));
   await expect(changedFlash(page)).toHaveCount(0);
+  await expect(replacesWarning(page)).toHaveCount(0);
 }

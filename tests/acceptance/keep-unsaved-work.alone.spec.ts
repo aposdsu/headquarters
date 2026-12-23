@@ -8,7 +8,10 @@ import { test, expect } from "../support/test";
 import {
   changedFlash,
   expectChangedNotice,
+  expectNoticeInside,
+  loadLatest,
   pressRenewing,
+  replacesWarning,
   takeTheLatest,
 } from "./keep-unsaved-work-helpers";
 import {
@@ -24,6 +27,7 @@ import {
   tag,
 } from "./roster-helpers";
 import { holdSetupState, setPositions } from "./setup-checklist-helpers";
+import { makeMember as makeOfficer } from "./signed-out-helpers";
 import { SEEDED, click, control, needsDatabase } from "./shell-helpers";
 
 // What someone typed or chose stays when their save is refused or asks first,
@@ -181,6 +185,13 @@ const theirLastDay = addDays("2041-05-10", 7);
 const changeTerm = (id: string) =>
   sql("update terms set ends_on = $2 where id = $1", [id, theirLastDay]);
 
+/** This form saves only what was changed on it, so nothing of theirs is replaced. */
+async function expectTermNotice(page: Page) {
+  await expect(changedFlash(page)).toBeVisible();
+  await expect(loadLatest(page)).toBeVisible();
+  await expect(replacesWarning(page)).toHaveCount(0);
+}
+
 async function saveTakenName(page: Page) {
   await page.getByLabel("Name", { exact: true }).fill("Fall 2026");
   await pressRenewing(page, save(page));
@@ -197,7 +208,7 @@ test("Confirm a term changed by someone else keeps what was typed when its name 
   await changeTerm(term.id);
   await saveTakenName(page);
   await expect(lastDay(page)).toHaveValue("2041-05-10");
-  await expectChangedNotice(page);
+  await expectTermNotice(page);
 
   await takeTheLatest(page);
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(term.name);
@@ -210,7 +221,7 @@ test("Confirm correcting a term's name after someone else moved its last day sav
   const term = await openTerm(page);
   await changeTerm(term.id);
   await saveTakenName(page);
-  await expectChangedNotice(page);
+  await expectTermNotice(page);
 
   const typed = `Typed term ${tag()}`;
   await page.getByLabel("Name", { exact: true }).fill(typed);
@@ -300,6 +311,7 @@ test("Confirm Treasurer and President changed by someone else keep the choice th
   // Someone else makes the second position Treasurer.
   await setPositions(chief.id, null);
   await chooseAndBeAsked(page, purser.id);
+  await expectNoticeInside(ask(page));
 
   await click(ask(page).getByRole("button", { name: "Cancel" }));
   await expect(picked(page, "President")).toHaveText(new RegExp(purser.name));
@@ -327,6 +339,30 @@ test("Confirm Treasurer and President nobody else changed keep the choice throug
   await expect(savedToast(page)).toBeVisible();
   await page.goto(POSITIONS);
   await expect(picked(page, "President")).toHaveText(new RegExp(chief.name));
+});
+
+test("Confirm Treasurer and President keep the picks and say why when the permission was taken away, though only the question was asked for", async ({
+  context,
+  page,
+}) => {
+  const officer = await makeOfficer("change-chapter-settings");
+  await context.clearCookies();
+  await signIn(context, officer.email);
+  const { purser, chief } = await openPositions(page);
+  await sql("delete from grants where member_id = $1", [officer.id]);
+  await select(page, "President").selectOption(chief.id);
+  await pressRenewing(page, save(page).first());
+
+  await expect(
+    page.getByText("You don't have permission to do that."),
+  ).toBeVisible();
+  await expect(picked(page, "President")).toHaveText(new RegExp(chief.name));
+  await expect(picked(page, "Treasurer")).toHaveText(new RegExp(purser.name));
+
+  await page.goto(POSITIONS);
+  await expect(
+    page.getByText("You don't have permission to see this."),
+  ).toBeVisible();
 });
 
 // ---- The graduation order --------------------------------------------------------

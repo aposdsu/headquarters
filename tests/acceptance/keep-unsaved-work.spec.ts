@@ -10,9 +10,11 @@ import { execMemberId } from "./events-helpers";
 import {
   changedFlash,
   expectChangedNotice,
+  expectNoticeInside,
   loadLatest,
   pressRenewing,
   takeTheLatest,
+  whileRenewing,
 } from "./keep-unsaved-work-helpers";
 import { THIS_TERM, makeMember, tag } from "./roster-helpers";
 import { SEEDED, click, needsDatabase } from "./shell-helpers";
@@ -53,7 +55,6 @@ const button = (page: Page, name: string) =>
 // ---- A requirement ------------------------------------------------------------
 
 const KIND_REFUSED = /how it's counted can't change/i;
-const COUNT_SHOWN = "Like 6 interviews.";
 
 /** Credit added by hand, so how it's counted can't change. */
 async function requirementWithCredit() {
@@ -73,6 +74,15 @@ async function requirementWithCredit() {
     [id, member.id],
   );
   return { id, name, path: `/requirements/${id}` };
+}
+
+/** What "How it's counted" reads. */
+async function expectKind(page: Page, label: string) {
+  const kind = field(page, "How it's counted");
+  const native = (await kind.evaluate((el) => el.tagName)) === "SELECT";
+  await expect(native ? kind.locator("option:checked") : kind).toHaveText(
+    label,
+  );
 }
 
 async function chooseKind(page: Page, option: string) {
@@ -104,7 +114,7 @@ async function saveRefusedRequirement(page: Page) {
 async function expectRequirementKept(page: Page) {
   await expect(page.getByText(KIND_REFUSED)).toBeVisible();
   await expect(field(page, "Part 1")).toHaveValue("Campus");
-  await expect(page.getByText(COUNT_SHOWN)).toBeVisible();
+  await expectKind(page, "A count");
 }
 
 test("Confirm a requirement changed by someone else keeps what was typed when its save is refused, and Load the latest shows theirs", async ({
@@ -126,7 +136,30 @@ test("Confirm a requirement changed by someone else keeps what was typed when it
   await takeTheLatest(page);
   await expect(field(page, "Name")).toHaveValue(theirs);
   await expect(field(page, "Part 1")).toHaveCount(0);
-  await expect(page.getByText(COUNT_SHOWN)).toHaveCount(0);
+  await expectKind(page, "Hours and minutes");
+});
+
+test("Confirm the question about who a requirement's change affects also says someone else changed it", async ({
+  context,
+  page,
+}) => {
+  const r = await requirementWithCredit();
+  await signIn(context, SEEDED.exec);
+  await page.goto(`${r.path}/edit`);
+  await sql("update requirements set name = $2 where id = $1", [
+    r.id,
+    `Renamed ${tag()}`,
+  ]);
+  await field(page, "Cap on outside credit").fill("2h");
+  await pressRenewing(page, button(page, "Save changes"));
+
+  const ask = page.getByRole("dialog", { name: "Save the new cap?" });
+  await expect(ask).toBeVisible();
+  await expectNoticeInside(ask);
+  await click(ask.getByRole("button", { name: "Cancel" }));
+  await expect(field(page, "Cap on outside credit")).toHaveValue("2h");
+  await expect(field(page, "Name")).toHaveValue(r.name);
+  await expectChangedNotice(page);
 });
 
 test("Confirm a refused save of a requirement nobody else changed keeps what was typed with no notice, and it saves once corrected", async ({
@@ -262,6 +295,7 @@ test("Confirm a task's form changed by someone else keeps the edits and its ques
   await pressRenewing(page, button(page, "Save form"));
 
   await expect(askedToRemove(page)).toBeVisible();
+  await expectNoticeInside(askedToRemove(page));
   await click(askedToRemove(page).getByRole("button", { name: "Cancel" }));
   await expectFormKept(page);
   await expectChangedNotice(page);
@@ -325,6 +359,7 @@ test("Confirm a task deleted by someone else keeps its form's edits to copy, say
 // ---- A store item --------------------------------------------------------------
 
 const PHOTO_REFUSED = "Upload the photo again.";
+const description = (page: Page) => field(page, "Description (Optional)");
 
 async function storeItem() {
   const manager = await makeMember({
@@ -355,18 +390,21 @@ async function storeItem() {
 const uploads = (memberId: string) =>
   sql(
     `select id from stored_files where uploaded_by = $1
-        and kind = 'store-photo' and confirmed_at is not null`,
+        and kind = 'store-photo'`,
     [memberId],
   );
 
-/** Chooses a photo and waits for it to arrive. */
-async function addPhoto(page: Page, memberId: string) {
-  const before = (await uploads(memberId)).length;
-  await page.locator('input[type="file"][aria-label="Photo"]').setInputFiles({
+const choosePhoto = (page: Page) =>
+  page.locator('input[type="file"][aria-label="Photo"]').setInputFiles({
     name: "scarf.png",
     mimeType: "image/png",
     buffer: solidPng(400, 400),
   });
+
+/** Chooses a photo and waits for it to arrive. */
+async function addPhoto(page: Page, memberId: string) {
+  const before = (await uploads(memberId)).length;
+  await choosePhoto(page);
   await expect
     .poll(async () => (await uploads(memberId)).length)
     .toBe(before + 1);
@@ -375,17 +413,18 @@ async function addPhoto(page: Page, memberId: string) {
 
 /** A description and a new photo whose upload HQ then no longer has. */
 async function typeRefusedItem(page: Page, memberId: string) {
-  await field(page, "Description").fill("Warm and striped.");
+  await description(page).fill("Warm and striped.");
   await addPhoto(page, memberId);
   await sql(
-    "update stored_files set confirmed_at = null where uploaded_by = $1",
+    `update stored_files set deleted_at = now(), delete_reason = 'Removed'
+      where uploaded_by = $1`,
     [memberId],
   );
 }
 
 async function expectItemKept(page: Page) {
   await expect(page.getByText(PHOTO_REFUSED)).toBeVisible();
-  await expect(field(page, "Description")).toHaveValue("Warm and striped.");
+  await expect(description(page)).toHaveValue("Warm and striped.");
 }
 
 test("Confirm a store item changed by someone else keeps what was typed when its save is refused, and Load the latest shows theirs", async ({
@@ -409,7 +448,7 @@ test("Confirm a store item changed by someone else keeps what was typed when its
 
   await takeTheLatest(page);
   await expect(field(page, "Name")).toHaveValue(theirs);
-  await expect(field(page, "Description")).toHaveValue("");
+  await expect(description(page)).toHaveValue("");
 });
 
 test("Confirm a refused save of a store item nobody else changed keeps what was typed with no notice, and it saves once corrected", async ({
@@ -429,7 +468,27 @@ test("Confirm a refused save of a store item nobody else changed keeps what was 
   await click(button(page, "Save changes"));
   await expect(page).toHaveURL(new RegExp(`${item.path}$`));
   await page.goto(`${item.path}/edit`);
-  await expect(field(page, "Description")).toHaveValue("Warm and striped.");
+  await expect(description(page)).toHaveValue("Warm and striped.");
+});
+
+test("Confirm choosing a photo keeps what was typed when someone else changed the item meanwhile, and says so", async ({
+  context,
+  page,
+}) => {
+  const item = await storeItem();
+  await signIn(context, item.manager.email);
+  await page.goto(`${item.path}/edit`);
+  await description(page).fill("Warm and striped.");
+  await sql("update store_items set name = $2 where id = $1", [
+    item.id,
+    `Renamed scarf ${tag()}`,
+  ]);
+  await whileRenewing(page, () => choosePhoto(page));
+
+  await expect(button(page, "Change photo")).toBeVisible();
+  await expect(description(page)).toHaveValue("Warm and striped.");
+  await expect(field(page, "Name")).toHaveValue(item.name);
+  await expectChangedNotice(page);
 });
 
 test("Confirm someone whose permission was taken away keeps what was typed and is told why, and opening the page again refuses them", async ({
@@ -439,16 +498,16 @@ test("Confirm someone whose permission was taken away keeps what was typed and i
   const item = await storeItem();
   await signIn(context, item.manager.email);
   await page.goto(`${item.path}/edit`);
-  await field(page, "Description").fill("Warm and striped.");
+  await description(page).fill("Warm and striped.");
   await sql("delete from grants where member_id = $1", [item.manager.id]);
   await pressRenewing(page, button(page, "Save changes"));
 
   await expect(page.getByText(NO_PERMISSION)).toBeVisible();
-  await expect(field(page, "Description")).toHaveValue("Warm and striped.");
+  await expect(description(page)).toHaveValue("Warm and striped.");
 
   await page.goto(`${item.path}/edit`);
   await expect(
     page.getByText("You don't have permission to see this."),
   ).toBeVisible();
-  await expect(field(page, "Description")).toHaveCount(0);
+  await expect(description(page)).toHaveCount(0);
 });
