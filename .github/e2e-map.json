@@ -134,6 +134,7 @@
   "app/(app)/(shell)/members/invitations": ["invitations"],
   "app/(app)/(shell)/members/update": ["file-picker-focus", "member-update"],
   "app/(app)/(shell)/menu": ["shell-navigation"],
+  "app/(app)/(shell)/message-reports": ["message-reports"],
   "app/(app)/(shell)/messages": ["messages-page"],
   "app/(app)/(shell)/money": [
     "budgets",

@@ -7,6 +7,7 @@ import {
   ChartColumn,
   ClipboardList,
   ExternalLink,
+  Flag,
   Folder,
   FolderCog,
   Gauge,
@@ -69,6 +70,7 @@ export const ICONS: Record<MenuIcon, LucideIcon> = {
   "toggle-right": ToggleRight,
   settings: Settings,
   "message-square": MessageSquare,
+  flag: Flag,
 };
 
 const ShellContext = createContext<Shell | null>(null);

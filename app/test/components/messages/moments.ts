@@ -22,7 +22,8 @@ export type Moment =
   | "cannot-open"
   | "no-answer"
   | "older-failed"
-  | "older-slow";
+  | "older-slow"
+  | "report-fails";
 
 export type Staged = Connection & {
   /** Lets go of everything that was waiting for an answer. */

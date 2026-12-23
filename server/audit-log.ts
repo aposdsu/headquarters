@@ -17,6 +17,7 @@ import type { Database } from "./db/index.ts";
 import { auditLog } from "./db/schema.ts";
 import type { ActionResult, Actor } from "./actions/define.ts";
 import { isOn } from "./features/check.ts";
+import { notOnReportsAbout } from "./messages/reports.ts";
 import { can, loadAccess, type Access } from "./permissions/check.ts";
 import {
   DEVELOPER,
@@ -114,7 +115,7 @@ export async function listAuditLog(
   const q = query.parse(raw);
   const { timeZone } = await getChapterSettings(db);
   const kind = KINDS.find((k) => k.value === q.kind);
-  const where: SQL[] = [];
+  const where: SQL[] = [notOnReportsAbout(actor.memberId)];
   if (q.personId === SYSTEM_ADMIN) {
     where.push(or(eq(auditLog.actorKind, "system-admin"), legacySystemAdmin)!);
   } else if (q.personId === HQ || q.personId === DEVELOPER) {
@@ -127,7 +128,7 @@ export async function listAuditLog(
   }
   if (q.from) where.push(gte(auditLog.at, chapterDayStart(q.from, timeZone)));
   if (q.to) where.push(lt(auditLog.at, chapterDayStart(q.to, timeZone, 1)));
-  const filter = where.length ? and(...where) : undefined;
+  const filter = and(...where);
 
   const limit = q.upTo ?? q.pageSize;
   const [entries, counted] = await Promise.all([

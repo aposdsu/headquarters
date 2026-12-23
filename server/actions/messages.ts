@@ -3,7 +3,7 @@ import { z } from "zod";
 import { LIMITS } from "../../lib/messages/shapes.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { chats, members, outbox } from "../db/schema.ts";
+import { chats, members, messageSendingOff, outbox } from "../db/schema.ts";
 import {
   memberName,
   memberNameColumns,
@@ -77,6 +77,16 @@ const start = defineAction({
     const people = [actor.memberId, ...others];
     const theirs = await findChat(tx, kind, people);
     if (theirs) return answer(theirs, true);
+    const [off] = await tx
+      .select({ at: messageSendingOff.turnedOffAt })
+      .from(messageSendingOff)
+      .where(eq(messageSendingOff.memberId, actor.memberId));
+    if (off) {
+      throw refuse(
+        "sending-off",
+        "Sending messages is turned off for you. Talk to the executive board if you have questions.",
+      );
+    }
 
     if (kind === "group") {
       const limit = await groupLimit(tx);

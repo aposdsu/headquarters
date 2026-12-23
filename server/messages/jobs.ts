@@ -5,7 +5,12 @@ import type { Database } from "../db/index.ts";
 import { chapterSettings, messagesMemberVersion } from "../db/schema.ts";
 import { stopIfOutOfTime, Waiting, type Handler } from "../jobs/outbox.ts";
 import { appUrl } from "../jobs/qstash.ts";
-import { accessPayload, chatPayload, memberPayload } from "./queue.ts";
+import {
+  accessPayload,
+  chatPayload,
+  memberPayload,
+  reportGonePayload,
+} from "./queue.ts";
 import { callMessages, messagesService } from "./service.ts";
 import { loadChatState, loadMemberState } from "./state.ts";
 
@@ -105,6 +110,14 @@ export async function closeConnections(
 export const accessJob: Handler = ({ payload, step }) => {
   const { memberIds, endedAt } = accessPayload.parse(payload);
   return closeConnections(memberIds, endedAt, { step });
+};
+
+export const reportGoneJob: Handler = async ({ payload }) => {
+  const { reportId } = reportGonePayload.parse(payload);
+  await callMessages(serviceNow(), "delete-report", {
+    about: reportId,
+    body: null,
+  });
 };
 
 /** The room photos and files may take, in gigabytes, until the system admin sets it. */

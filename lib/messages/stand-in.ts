@@ -1,8 +1,8 @@
 // A messages service that answers from memory, for building and testing screens
 // and HQ's side without the real one. It keeps to the same contract, asks the
 // same `may` and checks the same signatures. It does what every chat needs:
-// lists, opening, older messages, sending and reading. A command another
-// feature adds is refused.
+// lists, opening, older messages, sending and reading, and HQ's calls about
+// reports. A command another feature adds is refused.
 //
 // It never goes to the live site: screens reach it through load-stand-in.ts.
 
@@ -33,6 +33,7 @@ import {
 } from "./contract.ts";
 import { mayPost, whyNot, type MayChat, type MayPerson } from "./may.ts";
 import { accessEnded, checkCall, signInAgainAt, type Secrets } from "./sign.ts";
+import type { ReportedMessage } from "./parts/reports.ts";
 import { madeUp, type MadeUp } from "./stand-in-chats.ts";
 
 export { CHATS, MEMBERS } from "./stand-in-chats.ts";
@@ -64,6 +65,8 @@ type Message = {
   at: number;
   from: string;
   sent: Omit<CommandOf<"send">, "type" | "requestId" | "chatId" | "messageId">;
+  /** Removed for everyone, its words kept only for a report. */
+  removed?: true;
 };
 type SavedLine = {
   kind: "line";
@@ -132,6 +135,8 @@ export function createStandIn({
   const members = new Map<string, MemberState>();
   const endedAt = new Map<string, number>();
   const tabs = new Set<Tab>();
+  /** The reports it keeps something for. */
+  const reports = new Set<string>();
   let settings: ServiceSettings | null = null;
   let calls: CallBehavior = "answer";
   const behavior: Behavior = {
@@ -199,6 +204,7 @@ export function createStandIn({
     const quoted = chat.items.find((item) => item.id === messageId);
     if (quoted?.kind !== "message" || !canSee(person, quoted))
       return { state: "earlier", messageId };
+    if (quoted.removed) return { state: "removed", messageId };
     if (hasBlocked(person.memberId, quoted.from))
       return { state: "blocked", messageId };
     return {
@@ -220,7 +226,14 @@ export function createStandIn({
     const { id, n, at } = item;
     if (item.kind === "line")
       return { kind: "line", id, chatId: chat.id, n, at, line: item.line };
-    const { sent, from } = item;
+    const { sent, from, removed } = item;
+    if (removed) {
+      const words = { ...item, sent: { text: "" }, removed: undefined };
+      return {
+        ...(itemView(chat, person, words) as MessageView),
+        gone: "removed",
+      };
+    }
     return {
       kind: "message",
       id,
@@ -255,6 +268,7 @@ export function createStandIn({
     return visible(chat, person).filter(
       (item): item is Message =>
         item.kind === "message" &&
+        !item.removed &&
         item.n > read &&
         item.from !== person.memberId &&
         !hasBlocked(person.memberId, item.from),
@@ -674,6 +688,25 @@ export function createStandIn({
     chat.state = state;
   }
 
+  /** A message as a report keeps it. */
+  const reported = ({
+    id,
+    from,
+    at,
+    sent,
+    removed,
+  }: Message): ReportedMessage => ({
+    id,
+    from,
+    at,
+    text: sent.text,
+    earlier: [],
+    gone: removed ? "removed" : null,
+    eventId: sent.event ?? null,
+    poll: sent.poll ? { options: sent.poll.options } : null,
+    files: [],
+  });
+
   const takes: {
     [N in CallName]?: (body: CallBody<N>, about: string) => CallAnswer<N>;
   } = {
@@ -739,6 +772,47 @@ export function createStandIn({
         unknown: [...chats.keys()].filter((id) => !known.has(id)),
       };
     },
+    report({ reportId, messageId, reporterId }, id) {
+      const chat = chats.get(id);
+      const person = chat && personIn(chat, reporterId);
+      if (!chat || !person) return { found: false, messages: [] };
+      const seen = visible(chat, person).filter((i) => i.kind === "message");
+      const last = seen.findIndex((item) => item.id === messageId);
+      if (messageId !== null && last === -1)
+        return { found: false, messages: [] };
+      reports.add(reportId);
+      const copy =
+        messageId === null ? [] : seen.slice(Math.max(0, last - 10), last + 1);
+      return { found: true, messages: copy.map(reported) };
+    },
+    "remove-reported"({ messageId }, id) {
+      const chat = chats.get(id);
+      const message = chat?.items.find((item) => item.id === messageId);
+      if (!chat || message?.kind !== "message" || message.removed)
+        return { removed: false };
+      message.removed = true;
+      // Everyone who could read it, whether or not they're still in the chat.
+      for (const person of chat.state.people) {
+        if (!canSee(person, message)) continue;
+        for (const tab of tabsOf(person.memberId))
+          tab.tell({
+            type: "changed",
+            chatId: id,
+            messages: [itemView(chat, person, message) as MessageView],
+            chat: chatView(chat, person),
+            people: null,
+          });
+      }
+      return { removed: true };
+    },
+    "report-links": ({ fileIds }) => ({
+      files: fileIds.map((id) => ({ id, addresses: null })),
+    }),
+    "delete-report"(_, id) {
+      reports.delete(id);
+      return { ok: true };
+    },
+    reports: () => ({ reportIds: [...reports] }),
   };
 
   function end(tab: Tab, at: number) {

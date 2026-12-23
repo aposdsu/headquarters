@@ -85,6 +85,7 @@ async function load(
   });
   return {
     ...service,
+    ...(moment === "report-fails" && { report: async () => false }),
     connect() {
       const staged = stage(standIn, service.connect(), {
         moment,

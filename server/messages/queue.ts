@@ -17,12 +17,15 @@ export const MESSAGES_MEMBER = "messages-member";
 export const MESSAGES_ACCESS = "messages-access";
 export const MESSAGES_SETTINGS = "messages-settings";
 export const MESSAGES_FOLLOW = "messages-follow";
+export const MESSAGES_REPORT_GONE = "messages-report-gone";
 
 export const chatPayload = z.object({ chatId: id, lines: z.array(line) });
 export const memberPayload = z.object({ memberIds: z.array(id) });
 export const accessPayload = memberPayload.extend({
   endedAt: z.number().int(),
 });
+
+export const reportGonePayload = z.object({ reportId: id });
 
 export const followPayload = z.object({
   lost: z.array(id),
@@ -120,6 +123,15 @@ export async function queueFollow(
     payload: { lost, gained } satisfies z.input<typeof followPayload>,
   });
 }
+
+/** Has the service delete what it kept for a report HQ no longer has. */
+export const queueReportGone = (tx: Database, reportId: string) =>
+  queue(
+    tx,
+    MESSAGES_REPORT_GONE,
+    { reportId } satisfies z.input<typeof reportGonePayload>,
+    reportId,
+  );
 
 /** Only the live app says its name and address, so a preview's copy sends no push. */
 export async function queueSettings(tx: Database, key?: string) {

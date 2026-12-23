@@ -1,4 +1,10 @@
-import { callPath, type CallBody } from "@/lib/messages/contract";
+import {
+  callNamed,
+  callPath,
+  readAnswer,
+  type CallBody,
+  type CallName,
+} from "@/lib/messages/contract";
 import { loadStandIn } from "@/lib/messages/load-stand-in";
 import type { ChatPerson } from "@/lib/messages/shapes";
 import { signCall } from "@/lib/messages/sign";
@@ -58,6 +64,26 @@ export function standInService(
     );
     started.set(keyOf(others.map((p) => p.memberId)), id);
   }
+  /** One of HQ's signed calls, or null when it's refused. */
+  async function ask<N extends CallName>(
+    name: N,
+    about: string,
+    body: CallBody<N>,
+  ) {
+    const call = {
+      method: callNamed(name).method,
+      path: callPath(name, about),
+      body: JSON.stringify(body),
+    };
+    const response = await standIn.fetch(ADDRESS + call.path, {
+      method: call.method,
+      body: call.body,
+      headers: await signCall(secrets, call, now().getTime()),
+    });
+    const answer = response.ok && readAnswer(name, await response.text());
+    return answer && answer.ok ? answer.value : null;
+  }
+  const reported = new Set<string>();
   return {
     me: me.id,
     connect: () => standIn.connect(me.id),
@@ -96,20 +122,17 @@ export function standInService(
           })),
         },
       };
-      const call = {
-        method: "PUT",
-        path: callPath("chat", chatId),
-        body: JSON.stringify(body),
-      };
-      const answer = await standIn.fetch(ADDRESS + call.path, {
-        method: call.method,
-        body: call.body,
-        headers: await signCall(secrets, call, from),
-      });
-      if (!answer.ok) return { ok: false, words: null };
+      if (!(await ask("chat", chatId, body))) return { ok: false, words: null };
       started.set(key, chatId);
       return { ok: true, chatId, existing: false };
     },
+    async report({ id: reportId, chatId, messageId }) {
+      const body = { reportId, messageId, reporterId: me.id };
+      const copy = await ask("report", chatId, body);
+      if (copy?.found && messageId) reported.add(messageId);
+      return copy?.found ?? false;
+    },
+    reported: async () => [...reported],
   };
 }
 
