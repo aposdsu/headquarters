@@ -218,6 +218,8 @@ function AddFileDialog({
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent
         title="Add file"
+        // A file on its way or there, or a link.
+        changed={!over && (sending || field.link !== "")}
         onInteractOutside={interrupt}
         onEscapeKeyDown={interrupt}
         onOpenAutoFocus={(e) => {

@@ -440,6 +440,8 @@ export function FormEditor({
         {seen && (
           <DialogContent
             title="Preview"
+            // Answers typed in a preview are never kept.
+            changed={false}
             footer={null}
             // The preview's buttons are its own, pinned to the bottom edge.
             bodyClassName="pb-0"

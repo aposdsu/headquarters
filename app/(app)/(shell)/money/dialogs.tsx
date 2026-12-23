@@ -5,7 +5,6 @@ import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { MoneyInput } from "@/components/money-field";
 import {
-  ChosenList,
   MemberPicker,
   PickOne,
   type PickableMember,
@@ -684,22 +683,14 @@ export function FeeDialog({
                   error={errors.members}
                 >
                   {() => (
-                    <>
-                      <MemberPicker
-                        members={members ?? []}
-                        chosen={f.chosen}
-                        onChange={(chosen) => set({ chosen })}
-                        label="Members"
-                        title="Choose members"
-                        placeholder="Search members"
-                      />
-                      <ChosenList
-                        members={picked}
-                        onRemove={(id) =>
-                          set({ chosen: f.chosen.filter((c) => c !== id) })
-                        }
-                      />
-                    </>
+                    <MemberPicker
+                      members={members ?? []}
+                      chosen={f.chosen}
+                      onChange={(chosen) => set({ chosen })}
+                      label="Members"
+                      title="Choose members"
+                      placeholder="Search members"
+                    />
                   )}
                 </Field>
               ))}

@@ -140,7 +140,7 @@ export function EditLinks({
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent
         title={title}
-        changed={changed && !busy}
+        changed={changed}
         className="md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]"
         footer={
           <>

@@ -344,6 +344,7 @@ export function AddFileDialog({
     <Dialog open={open} onOpenChange={close}>
       <DialogContent
         title="Add file"
+        changed={uploads.length > 0 || address.trim() !== ""}
         footer={
           <>
             <DialogClose asChild>

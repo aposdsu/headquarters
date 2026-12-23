@@ -194,6 +194,8 @@ export function FilterButton({ total, ...props }: Props & { total: number }) {
         </Button>
         <DialogContent
           title="Filter posts"
+          // Each choice applies at once, so there's nothing to discard.
+          changed={false}
           onEscapeKeyDown={closeListFirst}
           footer={
             <div className="flex items-center gap-2">

@@ -294,6 +294,10 @@ function changesIn(scope: HTMLElement): KeptForm | null {
 /** Whether the form differs from how it was before anything was typed. */
 export const isChanged = (scope: HTMLElement) => changesIn(scope) !== null;
 
+/** Whether anything typed or picked in this dialog differs from how it opened. */
+export const isDialogChanged = (dialog: HTMLElement) =>
+  [dialog, ...dialog.querySelectorAll("form")].some(isChanged);
+
 /** Remembers a form as it's sent, in memory only. */
 export function noteSent(scope: HTMLElement) {
   noteStart(scope);

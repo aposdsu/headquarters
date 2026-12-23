@@ -108,6 +108,8 @@ export function DeleteDialog({
     >
       <DialogContent
         title={`Delete ${name}'s account?`}
+        // The name typed is only a check.
+        changed={false}
         description="This can't be undone. HQ deletes their personal details and keeps their name in the chapter's history."
         onInteractOutside={(e) => busy && e.preventDefault()}
         onEscapeKeyDown={(e) => busy && e.preventDefault()}

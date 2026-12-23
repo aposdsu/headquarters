@@ -384,7 +384,9 @@ export function MemberSearch({
             setActive(0);
           }}
           onKeyDown={key}
-          onBlur={() => floating && onClose?.()}
+          // Only when focus goes to something else here: another window, or a
+          // phone's keyboard being hidden, takes it from the field too.
+          onBlur={(e) => floating && e.relatedTarget && onClose?.()}
           {...(floating && open && ESCAPE_CLOSES_LIST)}
           className={cn(fieldClass(), "pl-9")}
         />
@@ -699,33 +701,6 @@ export function PickOne({
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
 
-  if (chosen) {
-    return (
-      <div
-        ref={box}
-        id={id}
-        // Still the field, now showing its choice.
-        role="combobox"
-        aria-label={label}
-        aria-expanded={false}
-        aria-describedby={describedBy}
-        className={cn(fieldClass(error), "flex items-center gap-2 pr-1")}
-      >
-        <PickAvatar m={chosen} small />
-        <span className="min-w-0 flex-1 truncate">{chosen.name}</span>
-        <Button
-          variant="invisible"
-          size="icon"
-          aria-label={`Clear ${chosen.name}`}
-          onClick={() => onChange(null)}
-          className="size-8 lg:size-6"
-        >
-          <X aria-hidden className="text-fg-muted" />
-        </Button>
-      </div>
-    );
-  }
-
   const search = (inSheet: boolean) => (
     <MemberSearch
       members={items}
@@ -754,30 +729,62 @@ export function PickOne({
 
   return (
     <div>
+      {/* One box for both, so focus can go back to it once someone's chosen. */}
       <div
         ref={box}
         id={id}
         tabIndex={-1}
-        className="rounded-md"
         aria-describedby={describedBy}
-        onPointerDownCapture={(e) => {
-          if (!inDialog && window.matchMedia(PHONE).matches) {
-            e.preventDefault();
-            // Where focus goes back to as the sheet closes. Not the field, which
-            // would bring the phone's keyboard up again.
-            box.current?.focus({ preventScroll: true });
-            setTyped("");
-            setSheet(true);
-          }
-        }}
+        {...(chosen
+          ? {
+              // Still the field, now showing its choice.
+              role: "combobox",
+              "aria-label": label,
+              "aria-expanded": false,
+              className: cn(fieldClass(error), "flex items-center gap-2 pr-1"),
+            }
+          : {
+              className: "rounded-md",
+              onPointerDownCapture: (e: React.PointerEvent) => {
+                if (inDialog || !window.matchMedia(PHONE).matches) return;
+                e.preventDefault();
+                // Where focus goes back to as the sheet closes. Not the field,
+                // which would bring the phone's keyboard up again.
+                box.current?.focus({ preventScroll: true });
+                setTyped("");
+                setSheet(true);
+              },
+            })}
       >
-        {search(false)}
+        {chosen ? (
+          <>
+            <PickAvatar m={chosen} small />
+            <span className="min-w-0 flex-1 truncate">{chosen.name}</span>
+            <Button
+              variant="invisible"
+              size="icon"
+              aria-label={`Clear ${chosen.name}`}
+              onClick={() => onChange(null)}
+              className="size-8 lg:size-6"
+            >
+              <X aria-hidden className="text-fg-muted" />
+            </Button>
+          </>
+        ) : (
+          search(false)
+        )}
       </div>
       <Dialog open={sheet} onOpenChange={setSheet}>
         <DialogContent
           title={title}
           className="h-[90dvh] md:h-auto"
           onOpenAutoFocus={focusSearch}
+          // The field someone typed in is gone once it shows their choice.
+          onCloseAutoFocus={(e) => {
+            if (box.current?.querySelector("input")) return;
+            e.preventDefault();
+            box.current?.focus({ preventScroll: true });
+          }}
           footer={
             <Button variant="default" onClick={() => setSheet(false)}>
               Cancel

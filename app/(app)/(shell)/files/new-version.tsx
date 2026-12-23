@@ -89,6 +89,10 @@ function NewVersionDialog({
     <Dialog open onOpenChange={(next) => !next && !updating && onClose()}>
       <DialogContent
         title={`New version of ${item.name}`}
+        // The file chosen, until HQ says it can't take it.
+        changed={["uploading", "ready", "stopped", "unavailable"].includes(
+          upload.state,
+        )}
         onInteractOutside={interrupt}
         onEscapeKeyDown={interrupt}
         hideX={over}

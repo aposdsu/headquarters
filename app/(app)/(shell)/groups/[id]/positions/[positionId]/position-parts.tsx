@@ -216,6 +216,7 @@ export function Holders({
       >
         <DialogContent
           title={`Add holders for ${term.name}`}
+          changed={chosen.length > 0}
           className="h-[90dvh] md:h-[min(560px,90dvh)]"
           footer={
             <PickerFooter count={chosen.length}>

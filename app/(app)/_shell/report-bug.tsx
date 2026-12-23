@@ -138,7 +138,6 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
         ) : (
           <DialogContent
             title="Report a bug"
-            changed={!!text.trim() && !sending}
             footer={
               <>
                 <Button disabled={sending} onClick={clear}>

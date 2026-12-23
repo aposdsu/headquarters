@@ -2,8 +2,15 @@
 
 import { X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { useRef, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { flushSync } from "react-dom";
+import { isDialogChanged } from "@/components/signed-out/fields";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { useReturnFocus } from "./return-focus";
@@ -26,7 +33,7 @@ export function DialogContent({
   className,
   hideX = false,
   bodyClassName,
-  changed = false,
+  changed,
   onCloseAutoFocus: own,
   onEscapeKeyDown,
   onInteractOutside,
@@ -42,12 +49,16 @@ export function DialogContent({
   footer: ReactNode;
   /**
    * Something in it isn't saved, so Escape, the x and the backdrop ask before
-   * they close it. Its own Cancel (`DialogClose`) doesn't.
+   * they close it. Its own Cancel (`DialogClose`) doesn't. Left out, the dialog
+   * sees for itself whether what's typed or picked in it differs from how it
+   * opened. Give it for choices that aren't in a form, and false for a dialog
+   * that applies each choice at once or has nothing to save.
    */
   changed?: boolean;
 }) {
   const { noteOpener, onCloseAutoFocus } = useReturnFocus(own);
   const [asking, setAsking] = useState(false);
+  const id = useId();
   const content = useRef<HTMLDivElement>(null);
   /** The control last used, to go back to after "Keep editing". */
   const lastUsed = useRef<HTMLElement>(null);
@@ -61,10 +72,18 @@ export function DialogContent({
 
   /** On the way to closing: asks instead, or takes the question away. */
   function onClosing(e: { defaultPrevented: boolean; preventDefault(): void }) {
-    if (e.defaultPrevented || !(asking || changed)) return;
+    const dialog = content.current;
+    if (e.defaultPrevented || !dialog) return;
+    if (asking) {
+      e.preventDefault();
+      keepEditing();
+      return;
+    }
+    // While it saves, the dialog's own rule says whether it can close.
+    if (dialog.querySelector("button[aria-busy=true]")) return;
+    if (!(changed ?? isDialogChanged(dialog))) return;
     e.preventDefault();
-    if (asking) keepEditing();
-    else setAsking(true);
+    setAsking(true);
   }
   return (
     <DialogPrimitive.Portal>
@@ -108,11 +127,21 @@ export function DialogContent({
         <div className="flex items-start justify-between gap-2 p-4">
           <div className="min-w-0">
             <DialogPrimitive.Title className="text-base leading-6 font-semibold">
-              {asking ? "Discard changes?" : title}
+              {asking ? (
+                <span id={`${id}-question`}>Discard changes?</span>
+              ) : (
+                title
+              )}
             </DialogPrimitive.Title>
             {(description || asking) && (
               <DialogPrimitive.Description className="mt-1">
-                {asking ? "Your changes to this won't be saved." : description}
+                {asking ? (
+                  <span id={`${id}-loss`}>
+                    Your changes to this won&apos;t be saved.
+                  </span>
+                ) : (
+                  description
+                )}
               </DialogPrimitive.Description>
             )}
           </div>
@@ -146,7 +175,13 @@ export function DialogContent({
           {footer && <DialogFooter>{footer}</DialogFooter>}
         </div>
         {asking && (
-          <DialogFooter>
+          // Named by the question: a screen reader doesn't read out words that
+          // change in a dialog already open, only what focus moves into.
+          <DialogFooter
+            role="group"
+            aria-labelledby={`${id}-question`}
+            aria-describedby={`${id}-loss`}
+          >
             <Button autoFocus onClick={keepEditing}>
               Keep editing
             </Button>
@@ -160,10 +195,11 @@ export function DialogContent({
   );
 }
 
-function DialogFooter({ children }: { children: ReactNode }) {
+function DialogFooter(props: ComponentProps<"div">) {
   return (
-    <div className="flex flex-col-reverse gap-2 border-t border-border-default p-4 md:flex-row md:justify-end [&>*]:w-full md:[&>*]:w-auto">
-      {children}
-    </div>
+    <div
+      {...props}
+      className="flex flex-col-reverse gap-2 border-t border-border-default p-4 md:flex-row md:justify-end [&>*]:w-full md:[&>*]:w-auto"
+    />
   );
 }
