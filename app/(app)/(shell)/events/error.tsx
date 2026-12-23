@@ -1,24 +1,5 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { Flash } from "@/components/ui/flash";
-import { Page } from "../../_shell/page-frame";
+import { pageFailed } from "@/app/(app)/_shell/failed";
 
-// Events when a page fails to load: the flash in place of the content, with
-// "Try again". The shell around it still works.
-export default function EventsFailed({ retry }: { retry: () => void }) {
-  return (
-    <Page title="Events" width="list">
-      <Flash
-        variant="danger"
-        action={
-          <Button size="small" onClick={retry}>
-            Try again
-          </Button>
-        }
-      >
-        HQ couldn&rsquo;t load this page. Check your connection and try again.
-      </Flash>
-    </Page>
-  );
-}
+export default pageFailed("Events");

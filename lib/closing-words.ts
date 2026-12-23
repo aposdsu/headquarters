@@ -34,6 +34,39 @@ export function extraLine(
   return parts.length ? `${label} · ${parts.join(", ")}` : null;
 }
 
+/**
+ * Who loses which credit when an event is cancelled: "9 members lose Service 3h
+ * and Fellowship 1.", or the requirements alone when they don't all lose the
+ * same. Null when nobody has any to lose.
+ */
+export function lostCreditWords(
+  given: (CreditFor & { memberId: string })[],
+  requirements: RequirementWords[],
+): string | null {
+  const lost = requirements.flatMap((req) => {
+    const amounts = new Map<string, number>();
+    for (const g of given) {
+      if (g.requirementId !== req.id || g.amount <= 0) continue;
+      amounts.set(g.memberId, (amounts.get(g.memberId) ?? 0) + g.amount);
+    }
+    return amounts.size ? { req, amounts } : [];
+  });
+  if (!lost.length) return null;
+  const members = new Set(lost.flatMap((l) => [...l.amounts.keys()]));
+  const same = lost.every(
+    ({ amounts }) =>
+      amounts.size === members.size && new Set(amounts.values()).size === 1,
+  );
+  const words = new Intl.ListFormat("en", { type: "conjunction" }).format(
+    lost.map(({ req, amounts }) =>
+      same
+        ? `${req.name} ${amountWords(req.kind, [...amounts.values()][0]!)}`
+        : req.name,
+    ),
+  );
+  return `${members.size === 1 ? "1 member loses" : `${members.size} members lose`} ${words}${same ? "" : " credit"}.`;
+}
+
 /** Credit in words for a list of amounts: "Service 3h, Fellowship 1". */
 export function creditWords(
   rows: CreditFor[],

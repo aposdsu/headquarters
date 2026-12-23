@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
+import { reasonFor } from "@/lib/refusals";
 import { cn, within15s } from "@/lib/utils";
 import { cancelNewEmail, resendNewEmail } from "./actions";
 
@@ -40,15 +41,19 @@ export function EmailChangeFlash({
   }, [cameBack, router]);
 
   async function run(
-    action: (input: { memberId: string }) => Promise<{ ok: boolean }>,
+    action: (input: {
+      memberId: string;
+    }) => Promise<{ ok: boolean; fieldErrors?: Record<string, string[]> }>,
     done: string,
   ): Promise<void> {
     if (busy) return;
     setBusy(true);
     try {
       const result = await within15s(action({ memberId }));
-      if (!result.ok) throw new Error("refused");
-      toast.success(done);
+      const why = reasonFor(result);
+      if (why) toast.error(why);
+      else if (!result.ok) throw new Error("refused");
+      else toast.success(done);
     } catch {
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't do that. Try again.");

@@ -4,6 +4,16 @@ import https from "node:https";
 import { isIP, type LookupFunction } from "node:net";
 import type { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
+import { readableUrl } from "../../lib/links/address.ts";
+import {
+  MAX_REDIRECTS,
+  PAGE_MAX_BYTES,
+  PAGE_TYPES,
+  READ_TIMEOUT_MS,
+  isRedirect,
+  mediaType,
+  readUpTo,
+} from "../../lib/links/reading.ts";
 import { isPublicAddress } from "./address.ts";
 
 // HQ's only way to read a web address someone else chose (a pasted link, a
@@ -56,12 +66,8 @@ export type ReadOptions = {
   onRedirect?: (location: URL) => "follow" | "stop";
 };
 
-export const READ_TIMEOUT_MS = 5_000;
-export const MAX_REDIRECTS = 3;
-export const DEFAULT_MAX_BYTES = 1024 * 1024;
-
 const TYPES: Record<Exclude<Want, "headers">, readonly string[]> = {
-  html: ["text/html", "application/xhtml+xml"],
+  html: PAGE_TYPES,
   // Never SVG: it can carry script.
   image: [
     "image/png",
@@ -83,7 +89,6 @@ const ACCEPT: Record<Want, string> = {
   headers: "*/*",
 };
 const USER_AGENT = "Mozilla/5.0 (compatible; HQLinkPreview/1.0)";
-const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
 const DRIVE_HOSTS = new Set(["drive.google.com", "docs.google.com"]);
 
@@ -96,22 +101,6 @@ type Target = {
   /** Plain http, though the address says https: the fake Google speaks no TLS. */
   plain?: true;
 };
-
-/** The address as one HQ may read, or null. */
-export function readableUrl(raw: string | URL): URL | null {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  if (url.username || url.password || !url.hostname) return null;
-  // An empty port is the scheme's own (80 or 443).
-  if (url.port && url.port !== "80" && url.port !== "443") return null;
-  url.hash = "";
-  return url;
-}
 
 /**
  * End-to-end tests point hosts ending in ".test" at a fake web server (a
@@ -249,13 +238,6 @@ function charset(response: IncomingMessage): string | undefined {
   )?.[1];
 }
 
-function mediaType(response: IncomingMessage): string {
-  return (response.headers["content-type"] ?? "")
-    .split(";")[0]!
-    .trim()
-    .toLowerCase();
-}
-
 function decoded(response: IncomingMessage): Readable {
   const encoding = (response.headers["content-encoding"] ?? "identity")
     .trim()
@@ -284,25 +266,14 @@ async function body(
 ): Promise<Buffer | null> {
   const declared = Number(response.headers["content-length"]);
   if (!cut && declared > max) return null;
-  const chunks: Buffer[] = [];
-  let total = 0;
   const stream = decoded(response);
   try {
-    for await (const chunk of stream as AsyncIterable<Buffer>) {
-      if (total + chunk.length > max) {
-        if (!cut) return null;
-        chunks.push(chunk.subarray(0, max - total));
-        total = max;
-        break;
-      }
-      chunks.push(chunk);
-      total += chunk.length;
-    }
+    const read = await readUpTo(stream, max, cut ? "cut" : "refuse");
+    return read && Buffer.from(read.buffer);
   } finally {
     stream.destroy();
     response.destroy();
   }
-  return Buffer.concat(chunks, total);
 }
 
 async function attempt(
@@ -311,7 +282,7 @@ async function attempt(
   signal: AbortSignal,
 ): Promise<ReadResult> {
   const env = options.env ?? process.env;
-  const max = options.maxBytes ?? DEFAULT_MAX_BYTES;
+  const max = options.maxBytes ?? PAGE_MAX_BYTES;
   let url = readableUrl(raw);
   if (!url) return { ok: false, reason: "refused" };
 
@@ -323,14 +294,9 @@ async function attempt(
     const status = response.statusCode ?? 0;
     const location = response.headers.location;
 
-    if (REDIRECTS.has(status) && location) {
+    if (isRedirect(status) && location) {
       response.destroy();
-      let next: URL | null;
-      try {
-        next = readableUrl(new URL(location, url));
-      } catch {
-        next = null;
-      }
+      const next = readableUrl(location, url);
       if (!next) return { ok: false, reason: "refused" };
       if (options.onRedirect?.(next) === "stop") {
         return {
@@ -346,7 +312,7 @@ async function attempt(
       continue;
     }
 
-    const contentType = mediaType(response);
+    const contentType = mediaType(response.headers["content-type"]);
     if (options.want === "headers") {
       response.destroy();
       return {

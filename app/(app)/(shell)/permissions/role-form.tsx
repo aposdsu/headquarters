@@ -1,8 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { RefusalFlash, refusalOf, toastRefusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
@@ -13,6 +15,7 @@ import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
 import { PERMISSIONS } from "@/server/permissions/list";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { Affected, plural } from "../groups/parts";
 import { FormButtons } from "../members/form-buttons";
 import { newRole, removeRole, saveRole } from "./actions";
@@ -56,22 +59,42 @@ export type RoleFormRole = {
   covers: number;
 };
 
-export function RoleForm({ role }: { role?: RoleFormRole }) {
+/** What an empty form holds, as the check before leaving compares it. */
+const NOTHING = ["", []];
+
+export const RoleForm = startsAfresh(OpenRoleForm);
+
+function OpenRoleForm({
+  role,
+  hidden,
+}: {
+  role?: RoleFormRole;
+  /** Permissions not to offer. A role that has one keeps it when saved. */
+  hidden: readonly string[];
+}) {
   const router = useRouter();
   const [name, setName] = useState(role?.name ?? "");
   const [chosen, setChosen] = useState<string[]>(role?.permissions ?? []);
   const [errors, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [name.trim(), [...chosen].sort()],
+    saving,
+  });
+  // Saved and gone back to, it's ready to be saved again.
+  useOnLeave(() => setSaving(false));
   const [confirming, setConfirming] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  const shown = (permissions: string[]) =>
+    permissions.filter((p) => !hidden.includes(p));
   // One id for this form, so a double submit or a retry makes one role.
-  const [id] = useState(() => crypto.randomUUID());
+  const [id, setId] = useState(() => crypto.randomUUID());
 
   const change = (nextName: string, nextChosen: string[]) => {
     setName(nextName);
     setChosen(nextChosen);
-    if (checked) setErrors(check(nextName, nextChosen));
+    if (checked) setErrors(check(nextName, shown(nextChosen)));
   };
   const toggle = (permission: string, on: boolean) =>
     change(
@@ -87,7 +110,7 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
-    const found = check(name, chosen);
+    const found = check(name, shown(chosen));
     setChecked(true);
     setErrors(found);
     const first = firstWrong(found);
@@ -111,7 +134,17 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
         setConfirming(false);
         // Placeholder copy, not yet worded by the designer.
         toast.success(role ? "Saved." : "Role created.");
-        router.push("/permissions");
+        leaving.saved(role ? undefined : NOTHING);
+        // Gone back to after making one, it's empty, with a new id, for the next.
+        startTransition(() => {
+          if (!role) {
+            setName("");
+            setChosen([]);
+            setChecked(false);
+            setId(crypto.randomUUID());
+          }
+          router.push("/permissions");
+        });
         return;
       }
       if (refusalOf(result)) {
@@ -143,6 +176,7 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       {/* Placeholder copy, not yet worded by the designer. */}
       <NeedsJavaScript>
         Saving a role needs JavaScript. Turn it on in your browser to save it.
@@ -178,13 +212,15 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
             id="permissions-count"
             className={cn("mt-1 text-fg-muted", TYPE.small)}
           >
-            {chosen.length} chosen
+            {shown(chosen).length} chosen
           </p>
           {errors.permissions && (
             <FieldError id="permissions-error">{errors.permissions}</FieldError>
           )}
           {HEADINGS.map((heading) => {
-            const here = PERMISSIONS.filter((p) => p.heading === heading);
+            const here = PERMISSIONS.filter(
+              (p) => p.heading === heading && !hidden.includes(p.name),
+            );
             return (
               <section key={heading} className="mt-4">
                 <div className="flex items-center justify-between gap-2">
@@ -226,7 +262,7 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
         submit={role ? "Save changes" : "Create role"}
         busy={saving && !confirming}
         busyLabel={role ? "Saving…" : "Creating…"}
-        onCancel={() => router.push("/permissions")}
+        onCancel={() => leaving.go("/permissions")}
       />
       {role && (
         <Dialog

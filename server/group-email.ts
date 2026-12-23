@@ -13,7 +13,6 @@ import { z } from "zod";
 import { reachedLine } from "../lib/included-types.ts";
 import { audienceReader, typesInOrder } from "./audience.ts";
 import { appName, getChapterSettings } from "./chapter-settings.ts";
-import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   emailSends,
@@ -26,8 +25,10 @@ import {
   positions,
   savedFilters,
 } from "./db/schema.ts";
+import { emailLimit } from "./email/limit.ts";
 import { isOn } from "./features/check.ts";
 import { loadGoogleStatus } from "./google/status.ts";
+import { cannotBeUsed } from "./google/warning.ts";
 import { filterMembers } from "./members/filter-members.ts";
 import { memberInitials, memberName, shownFirstName } from "./members/name.ts";
 import { filterSchema, listSavedFilters } from "./members/saved-filters.ts";
@@ -360,16 +361,28 @@ export type SentEmail = {
   skippedCount: number;
 };
 
-/** Every group email the chapter has sent, whoever sent it, newest first. */
+/** The group emails the chapter has sent, whoever sent them, newest first: all of them, or a part. */
 export async function listGroupEmails(
   db: Database,
   access: Access,
+  part?: { limit: number; offset: number },
 ): Promise<SentEmail[]> {
-  return (await allowed(db, access)) ? sentEmails(db) : [];
+  return (await allowed(db, access)) ? sentEmails(db, part) : [];
 }
 
-/** The emails sent, or the one with this id. */
-async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
+/** How many group emails the chapter has sent. */
+export async function countGroupEmails(
+  db: Database,
+  access: Access,
+): Promise<number> {
+  return (await allowed(db, access)) ? db.$count(groupEmails) : 0;
+}
+
+/** The emails sent, a part of them, or the one with this id. */
+async function sentEmails(
+  db: Database,
+  { id, limit, offset }: { id?: string; limit?: number; offset?: number } = {},
+): Promise<SentEmail[]> {
   const rows = await db
     .select({
       id: groupEmails.id,
@@ -390,7 +403,9 @@ async function sentEmails(db: Database, id?: string): Promise<SentEmail[]> {
     .from(groupEmails)
     .leftJoin(members, eq(members.id, groupEmails.sentByMemberId))
     .where(id ? eq(groupEmails.id, id) : undefined)
-    .orderBy(desc(groupEmails.sentAt), desc(groupEmails.id));
+    .orderBy(desc(groupEmails.sentAt), desc(groupEmails.id))
+    .limit(limit ?? Number.MAX_SAFE_INTEGER)
+    .offset(offset ?? 0);
   const emailIds = rows.map((r) => r.id);
   const [to, sent] = await Promise.all([
     audienceLines(db, emailIds),
@@ -429,9 +444,9 @@ export type GroupEmailPage = SentEmail & {
   body: string;
   /** Where replies go: the sender's email. */
   replyTo: string | null;
-  /** Gmail's daily limit held the rest until then. */
+  /** Gmail takes no more email for now: when HQ asks again, which may have passed. */
   heldUntil: Date | null;
-  /** The sending account lost its Google connection, or is connected as another address than its own. */
+  /** The sending account was connected and can't be used now. */
   cantSend: boolean;
   /**
    * Who was left out when it was sent, except anyone who has left the chapter
@@ -458,7 +473,7 @@ export async function getGroupEmail(
   id: string,
 ): Promise<GroupEmailPage | null> {
   if (!(await allowed(db, access))) return null;
-  const [email] = await sentEmails(db, id);
+  const [email] = await sentEmails(db, { id });
   if (!email) return null;
   const [row] = await db
     .select({
@@ -483,27 +498,14 @@ export async function getGroupEmail(
     .where(
       and(eq(groupEmailSkipped.groupEmailId, id), isNull(members.removedAt)),
     );
-  const [held] = await db
-    .select({ until: emailSends.heldUntil })
-    .from(emailSends)
-    .where(
-      and(
-        eq(emailSends.jobKey, groupEmailKey(id)),
-        isNull(emailSends.sentAt),
-        isNotNull(emailSends.heldUntil),
-      ),
-    )
-    .limit(1);
+  const held = email.sending ? await emailLimit(db) : null;
   const { state } = (await loadGoogleStatus(db)).sending;
-  const heldUntil = held?.until && held.until > now() ? held.until : null;
   return {
     ...email,
     body: row!.body,
     replyTo: row!.replyTo,
-    heldUntil,
-    cantSend:
-      email.sent < email.recipients &&
-      (state === "broken" || state === "wrong-account"),
+    heldUntil: held?.nextTry ?? null,
+    cantSend: email.sent < email.recipients && cannotBeUsed(state),
     skipped: skipped
       .map((m) => ({
         memberId: m.memberId,

@@ -43,7 +43,8 @@ QStash stays for launch. When private messages are built, the tech lead compares
 ## Consequences
 
 - Side effects arrive a few seconds after the action. Screens say "confirmed, email on its way" rather than waiting.
-- If QStash is down, notes wait in the outbox and go out with the next delivery or the next sweep.
+- If QStash refuses a message or is down, the server that queued the work delivers it itself, right after the answer, for up to a minute (added 2026-12-23). Rows are claimed as in any delivery, so nothing goes twice. It then asks QStash once more for whatever is left. Jobs saved for later that QStash didn't take are handed over by the next delivery. Without one, they wait for the daily sweep.
+- A 401 from QStash means `QSTASH_TOKEN` is wrong and every message will be refused, so it's reported on its own.
 - Every new kind of side effect goes through the outbox. The reviewer blocks direct calls to Gmail, Google Calendar or push from a request.
 
 ## Alternatives considered

@@ -14,6 +14,7 @@ import {
   members,
   terms,
 } from "./db/schema.ts";
+import { familySight } from "./family-sight.ts";
 import {
   formerMember,
   loadNamesOrFormer,
@@ -31,12 +32,15 @@ import type { ProfileViewer } from "./profile-fields.ts";
  * The whole tree for this viewer: everyone as the roster shows them to them,
  * those who left the chapter but are still linked, the links, the families and
  * each line's family. A chapter is a few hundred members, so the browser gets
- * all of it and works out each view itself.
+ * all of it and works out each view itself. Null for someone lines are hidden
+ * from; without family names for someone only those are hidden from.
  */
 export async function loadTree(
   db: Database,
   viewer: ProfileViewer,
-): Promise<TreeData> {
+): Promise<TreeData | null> {
+  const sight = await familySight(db, viewer.memberId);
+  if (!sight.lines) return null;
   const [roster, links, gone, named, lines, termRows] = await Promise.all([
     loadRoster(db, viewer),
     db
@@ -100,6 +104,9 @@ export async function loadTree(
     ...(p.gone?.deleted && formerMember(p.id)),
     order,
   }));
+  if (!sight.families) {
+    return { people, links, families: [], lineFamilies: {}, linesOnly: true };
+  }
   return {
     people,
     links,
@@ -148,13 +155,21 @@ async function linkedButGone(
   }));
 }
 
-/** A profile's family row: "Phoenix family · Ben Carter's line" and the bigs. */
-export type ProfileFamily = { line: string; bigs: string[] };
+/**
+ * A profile's family row: "Phoenix family · Ben Carter's line" and the bigs.
+ * Only the family, with null for the bigs, for someone lines are hidden from,
+ * and only the line for someone families are hidden from.
+ */
+export type ProfileFamily = { line: string; bigs: string[] | null };
 
+/** The member's family row as the viewer may see it, or null when nothing of it. */
 export async function profileFamily(
   db: Database,
   memberId: string,
-): Promise<ProfileFamily> {
+  viewerId: string,
+): Promise<ProfileFamily | null> {
+  const sight = await familySight(db, viewerId);
+  if (!sight.families && !sight.lines) return null;
   const [links, named, lines] = await Promise.all([
     db
       .select({
@@ -184,8 +199,15 @@ export async function profileFamily(
     lineFamilies: Object.fromEntries(lines.map((l) => [l.rootId, l.familyId])),
   });
   return {
-    line: `${familyName(index.familyOf(memberId))} · ${lineName(index.people.get(index.rootOf(memberId))!)}`,
-    bigs: index.bigsOf(memberId).map((l) => names.get(l.bigId)!.name),
+    line: [
+      sight.families && familyName(index.familyOf(memberId)),
+      sight.lines && lineName(index.people.get(index.rootOf(memberId))!),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    bigs: sight.lines
+      ? index.bigsOf(memberId).map((l) => names.get(l.bigId)!.name)
+      : null,
   };
 }
 
@@ -195,11 +217,13 @@ export type MemberFamilies = {
   of: Record<string, string>;
 };
 
-/** For filtering a list of members by family. */
+/** For filtering a list of members by family; null for someone families are hidden from. */
 export async function loadMemberFamilies(
   db: Database,
   memberIds: readonly string[],
-): Promise<MemberFamilies> {
+  viewerId: string,
+): Promise<MemberFamilies | null> {
+  if (!(await familySight(db, viewerId)).families) return null;
   const [links, named, lines] = await Promise.all([
     db
       .select({

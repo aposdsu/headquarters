@@ -4,9 +4,15 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { AuthScreen, authLinkClass } from "@/components/auth-screen";
+import { EmailStoppedFlash, useEmailState } from "@/components/email-state";
 import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
-import { RESET_REQUIRED_EMAIL_KEY, maskEmail, postAuth } from "@/lib/sign-in";
+import {
+  RESET_REQUIRED_EMAIL_KEY,
+  maskEmail,
+  postAuth,
+  tooManyResets,
+} from "@/lib/sign-in";
 
 const WAIT_SECONDS = 60;
 const noChange = () => () => {};
@@ -23,8 +29,10 @@ export function ResetRequired() {
     () => null,
   );
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string>();
   const [wait, setWait] = useState(0);
+  const [sends, setSends] = useState(0);
+  const emailState = useEmailState(sends);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -40,10 +48,18 @@ export function ResetRequired() {
       redirectTo: "/reset-password",
     });
     setBusy(false);
-    setFailed(!answer.ok);
+    setFailed(
+      answer.ok
+        ? undefined
+        : answer.status === 429
+          ? tooManyResets(answer.code)
+          : // Placeholder copy, not yet worded by the designer.
+            "Couldn't send the link. Check your connection and try again.",
+    );
     if (answer.ok) {
       toast.success("Link sent.");
       setWait(WAIT_SECONDS);
+      setSends((n) => n + 1);
     }
   }
 
@@ -56,10 +72,10 @@ export function ResetRequired() {
           : "An officer reset your password. Use the link we emailed you to set a new one."
       }
     >
+      {emailState === "stopped" && <EmailStoppedFlash />}
       {failed && (
         <Flash variant="danger" className="mt-4">
-          {/* Placeholder copy, not yet worded by the designer. */}
-          Couldn&apos;t send the link. Check your connection and try again.
+          {failed}
         </Flash>
       )}
       {email && (

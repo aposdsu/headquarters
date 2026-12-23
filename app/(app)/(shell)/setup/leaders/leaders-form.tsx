@@ -3,9 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
+import { useRefusedSave, type Refusal } from "@/components/refused-save";
 import { Field, fieldClass } from "@/components/ui/field";
 import { focusField } from "@/lib/focus-field";
 import { within15s } from "@/lib/utils";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { FormButtons } from "../../members/form-buttons";
 import { choose } from "../actions";
 import {
@@ -17,7 +22,9 @@ import {
 
 type Errors = { groupId?: string; positionId?: string };
 
-export function LeadersForm({
+export const LeadersForm = startsAfresh(OpenLeadersForm);
+
+function OpenLeadersForm({
   groups,
   finished,
   ...saved
@@ -37,6 +44,14 @@ export function LeadersForm({
   });
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+  const leaving = useAskBeforeLeaving({
+    typed: [groupId, chosen],
+    saving,
+  });
+  // Saved and gone back to, it's ready to be saved again.
+  useOnLeave(() => setSaving(false));
+  const { keep, showLatest } = useKeptPage();
+  const { refuse, clear, why } = useRefusedSave();
 
   function failed() {
     // Placeholder copy, not yet worded by the designer.
@@ -53,15 +68,22 @@ export function LeadersForm({
           presidentPositionId: chosen.president || null,
         }),
       );
-      if (!result.ok) throw new Error(result.error);
+      if (!result.ok) return result;
       toast.success("Saved.");
+      leaving.saved();
+      showLatest();
       router.push("/setup");
     } catch {
       failed();
     }
   }
 
-  const access = useBudgetAccessConfirm(write);
+  function refused(refusal: Refusal) {
+    if (!refuse(refusal)) failed();
+    setSaving(false);
+  }
+
+  const access = useBudgetAccessConfirm(write, refused);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -77,7 +99,13 @@ export function LeadersForm({
       return;
     }
     setSaving(true);
-    if (!finished) return write();
+    clear();
+    keep();
+    if (!finished) {
+      const refusal = await write();
+      if (refusal) refused(refusal);
+      return;
+    }
     try {
       await access.ask(chosen, {
         treasurer: saved.positionId,
@@ -91,6 +119,9 @@ export function LeadersForm({
 
   return (
     <form noValidate onSubmit={save} className="pb-24 lg:pb-0">
+      {leaving.question}
+      <KeptNotice busy={saving} />
+      {why}
       <div className="flex flex-col gap-4">
         <Field
           id="groupId"
@@ -125,7 +156,7 @@ export function LeadersForm({
         submit="Save"
         busy={saving}
         busyLabel="Saving…"
-        onCancel={() => router.push("/setup")}
+        onCancel={() => leaving.go("/setup")}
       />
       {access.dialog}
     </form>

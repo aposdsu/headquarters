@@ -39,6 +39,7 @@ import {
   takeHeldSpot,
   WAITLIST_SETTING_ROWS,
   waitlistClosesAt,
+  waitingOn,
 } from "../waitlist.ts";
 import { removeCar } from "./carpools.ts";
 import {
@@ -48,6 +49,7 @@ import {
   NotFound,
   type Actor,
 } from "./define.ts";
+import { eventRefusal } from "./event-refusal.ts";
 import { refuseChangedSince } from "./changed-since.ts";
 
 // Joining and leaving a full event's waiting list, answering a spot held for
@@ -66,12 +68,18 @@ async function lockedEvent(tx: Database, eventId: string) {
   return event;
 }
 
+/** For an answer that would say the event is there: not found for someone who can't see it. */
+async function requireSeeing(tx: Database, actor: Actor, event: EventDetail) {
+  if (!canSeeEvent(await loadAccess(tx, actor.memberId), event)) {
+    throw new NotFound("That event");
+  }
+}
+
 /** The event, locked, refusing anyone who may not edit it. */
 async function forChangingList(tx: Database, actor: Actor, eventId: string) {
   const event = await lockedEvent(tx, eventId);
-  if (!canEditEvent(await loadAccess(tx, actor.memberId), event)) {
-    throw new Forbidden();
-  }
+  const access = await loadAccess(tx, actor.memberId);
+  if (!canEditEvent(access, event)) throw eventRefusal(access, event);
   // Placeholder copy, not yet worded by the designer.
   if (event.cancelled) throw new InvalidInput("", "This event was cancelled.");
   // Closing settles who came and their credit, so the list stays as it was.
@@ -213,23 +221,36 @@ export const leaveWaitlist = defineAction({
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     const event = await lockedEvent(tx, input.eventId);
+    // Whoever is waiting can leave even once they can't see the event, but
+    // learns no more about it.
+    const sees = canSeeEvent(await loadAccess(tx, actor.memberId), event);
+    // Offered a spot since their page loaded: leaving the line isn't a no to
+    // that, so they decide on it first.
+    const place = waitingOn(
+      { ...event, cancelled: event.cancelled !== null },
+      await loadWaitlist(tx, event.id),
+      actor.memberId,
+      now(),
+    );
+    if (sees && place?.kind === "held") {
+      throw new InvalidInput(
+        "",
+        "A spot is held for you now. Decline it if you don't want it.",
+      );
+    }
     const { was } = await giveUpPlace(
       tx,
       event.id,
       actor.memberId,
       "event-page",
     );
-    // Whoever is waiting can leave even once they can't see the event, but
-    // learns no more about it.
-    const sees = canSeeEvent(await loadAccess(tx, actor.memberId), event);
     if (was === "none") {
       if (!sees) throw new NotFound("That event");
       // Moved in since their page loaded, so there was no place to leave.
       if (event.signedUpIds.includes(actor.memberId)) {
-        // Placeholder copy, not yet worded by the designer.
         throw new InvalidInput(
           "",
-          "You already have a spot. Cancel your sign-up if you can't come.",
+          "You're signed up now, because a spot opened. Cancel your sign-up if you can't come.",
         );
       }
     }
@@ -264,6 +285,7 @@ export const acceptSpot = defineAction({
       return { id: event.id, title: event.title };
     }
     if (!(await takeHeldSpot(tx, event.id, actor.memberId, "event-page"))) {
+      await requireSeeing(tx, actor, event);
       // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("", "This spot isn't held for you anymore.");
     }
@@ -294,6 +316,7 @@ export const declineSpot = defineAction({
         ),
       );
     if (!entry?.offeredAt) {
+      await requireSeeing(tx, actor, event);
       // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("", "No spot is held for you.");
     }

@@ -111,7 +111,7 @@ await sendEmails({
 - With no sending account set or connected, the row waits (`Waiting`) without a try, and goes out as soon as an admin connects it.
 - If Gmail refuses for being over its daily limit, the person's record is held until the next chapter day and the row waits (`Waiting`, no attempt counted); the next day's sweep sends it. A Gmail outage throws as usual, so the row is retried.
 - Ask `wants` (`server/notifications/preferences.ts`) before a notice, as `sendNotification` does: it's false for someone who hasn't accepted their invitation, who gets only the emails about it.
-- It skips anyone whose address is a member's email marked bouncing (`members.emailBouncedAt`, #32), without failing the rest, and schedules a `bounce-check` job for the 15-minute slot at least 30 minutes later, shared by every email sent before it, that reads Gmail's failure notices (`server/email/bounces.ts`; the daily sweep reads them too). `changeMemberEmail` (`server/actions/members.ts`) clears the mark when an officer saves a corrected address.
+- It skips anyone whose address is a member's email marked bouncing (`members.emailBouncedAt`, #32), without failing the rest, and schedules a `bounce-check` job for the 15-minute slot at least 30 minutes later, shared by every email sent before it, that reads Gmail's failure notices (`server/email/bounces.ts`; the daily sweep reads them too). `changeMemberEmail` (`server/actions/members.ts`) clears the mark when an officer saves a corrected address, and `markEmailWorking` when they say the address works; after that, only a notice about an email sent later marks it again.
 - `emailsSentToday(db)` is the System page's count.
 - Test with `createFakeGoogle()`: respond to `https://gmail.googleapis.com/gmail/v1/users/me/messages/send` and pass its `{ fetch, sleep }` as the second argument.
 
@@ -132,7 +132,7 @@ await scheduleJob(tx, getQStash(), {
 - **`timing`** picks the slot (`docs/adr/0004`): a `"reminder"` runs at the 15-minute slot before it's due, so it's never late; a `"deadline"` at the slot after, so something like a waiting-list hold never ends early. Nothing in HQ runs between slots.
 - A job due within 7 days is handed to QStash with that delay; a later one waits for the daily sweep, which hands over everything due before the next sweep.
 - When its slot comes, the job moves to the outbox (keyed `job:<key>`) and runs like any other row: add a handler for its kind, use steps, let failures throw.
-- If the plan changes (the event moves), a job still waiting can be moved: `timeJob` takes the same key and the new time, and makes, moves or removes the job from it (an event's reminder is timed this way). A job already handed to QStash runs anyway, so the handler checks the record is still as expected.
+- If the plan changes (the event moves), a job still waiting can be moved: `timeJob` takes the same key and the new time, and makes, moves or removes the job from it (an event's reminder is timed this way). One that already ran for an earlier time runs again at the new one, so put what makes the work new, such as the event's day, in the keys its handler writes. A job already handed to QStash runs anyway, so the handler checks the record is still as expected.
 
 ## Daily work
 

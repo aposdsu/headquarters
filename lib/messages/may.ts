@@ -8,6 +8,7 @@ import {
   THINGS,
   type ChapterSettings,
   type ChatKind,
+  type ChatPerson,
   type Thing,
 } from "./shapes.ts";
 
@@ -32,6 +33,20 @@ export type MayChat = {
   /** False when a one-to-one's other person can't get messages. */
   takesMessages: boolean;
 };
+
+/**
+ * Whether someone with these periods in a chat may read what was sent at this
+ * moment. The moment a period ends isn't part of it: the line saying they were
+ * taken out has that very time, and it's for the people still there.
+ */
+export function mayRead(
+  periods: ChatPerson["periods"],
+  sentAt: number,
+): boolean {
+  return periods.some(
+    ({ from, until }) => sentAt >= from && (until === null || sentAt < until),
+  );
+}
 
 /** Whether this person may do this thing in this chat now. */
 export function may(person: MayPerson, chat: MayChat, thing: Thing): boolean {

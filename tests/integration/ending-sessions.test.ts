@@ -490,6 +490,16 @@ it("removing someone with no account stops push all the same", async () => {
   await left({ id: guest!.id, accountId: "none" }, []);
 });
 
+it.each(["/revoke-session", "/revoke-sessions", "/revoke-other-sessions"])(
+  "Better Auth's own %s isn't there, so it ends nothing",
+  async (path) => {
+    const pat = await person();
+    const res = await post(path, { token: tokenOf(pat.elsewhere) }, pat.here);
+    expect(res.status).toBe(404);
+    await left(pat, [pat.here, pat.elsewhere]);
+  },
+);
+
 it("signing out ends that browser's session and push only", async () => {
   const pat = await person();
   expect((await post("/sign-out", {}, pat.here)).status).toBe(200);

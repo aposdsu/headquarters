@@ -15,6 +15,7 @@ import {
   pushSubscriptions,
 } from "../db/schema.ts";
 import { FORMER_MEMBER, loadNamesOrFormer } from "../members/name.ts";
+import { currentPushKey, usable } from "../notifications/push-refusals.ts";
 import { getPreference } from "../preferences.ts";
 import { whoMayUse } from "./access.ts";
 
@@ -113,6 +114,12 @@ export async function loadChatState(
       (await whoMayUse(db, { memberIds: ids })).size === ids.length,
     everyone: chat.everyone,
     event,
+    // The others see a new one only once someone writes in it. Whoever started
+    // it sees it at once, so the service has to know who that is.
+    startedBy:
+      chat.kind === "direct" || chat.kind === "group"
+        ? (chat.startedByMemberId ?? undefined)
+        : undefined,
     settings: chat.permissions,
     readOnly:
       chat.readOnlyUntil && chat.readOnlyWhy
@@ -147,7 +154,13 @@ export async function loadMemberState(
           auth: pushSubscriptions.auth,
         })
         .from(pushSubscriptions)
-        .where(eq(pushSubscriptions.memberId, memberId));
+        .where(
+          and(
+            eq(pushSubscriptions.memberId, memberId),
+            // One set up with another key would refuse whatever it's sent.
+            usable(currentPushKey()),
+          ),
+        );
   const named =
     mayUse ||
     (await db.$count(chatMembers, eq(chatMembers.memberId, memberId))) > 0;

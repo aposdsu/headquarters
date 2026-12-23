@@ -11,6 +11,8 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { ColorField } from "@/components/color-field";
 import { MemberPicker } from "@/components/member-picker";
 import { Button } from "@/components/ui/button";
@@ -22,6 +24,7 @@ import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import type { AnnouncementAudience } from "@/lib/announcements";
 import type { RequirementColor } from "@/lib/requirement-colors";
+import { coversEveryone } from "@/lib/counted-words";
 import { CHANGED_MEANWHILE } from "@/lib/event-changes";
 import { includedWith, typeLine } from "@/lib/included-types";
 import { useRefusedField } from "@/components/use-refused-field";
@@ -103,7 +106,9 @@ const WHO: { value: Kind; label: string }[] = [
   { value: "custom", label: "Something else…" },
 ];
 
-export function CalendarForm({
+export const CalendarForm = startsAfresh(OpenCalendarForm);
+
+function OpenCalendarForm({
   calendar,
   data,
   others,
@@ -231,6 +236,18 @@ export function CalendarForm({
     types.some((o) => o.chain.includes(t)),
   );
 
+  const leaving = useAskBeforeLeaving({
+    typed: [name.trim(), color, kind, [...typeIds].sort(), [...chosen].sort()],
+    // Against what was last saved, so someone else's change isn't one of ours.
+    ...(base && {
+      changed:
+        name.trim() !== base.name ||
+        color !== base.color ||
+        !sameAudience(audience(), base.audience),
+    }),
+    saving,
+  });
+
   function check(): Errors {
     const found: Errors = {};
     const trimmed = name.trim();
@@ -281,6 +298,7 @@ export function CalendarForm({
             : addCalendar({ id, ...fields }),
       );
       if (result.ok) {
+        leaving.saved();
         if (create) {
           toast.success(
             subscribed
@@ -414,7 +432,7 @@ export function CalendarForm({
 
   const whoBelow =
     kind === "everyone"
-      ? `Every member can see it and its events. Covers all ${data.everyoneCount.toLocaleString()} members.`
+      ? `Every member can see it and its events. ${coversEveryone(data.everyoneCount)}`
       : kind === "executive-board"
         ? `This term's executive board. Covers ${plural(data.boardCount, "member")}.`
         : kind === "account-types"
@@ -433,6 +451,7 @@ export function CalendarForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       {!subscribed && (
         <h3 className="mb-4 text-base leading-6 font-semibold">
           {calendar ? calendar.name : "New calendar"}
@@ -788,7 +807,7 @@ export function CalendarForm({
         <Button
           variant={bar ? "invisible" : "default"}
           size={bar ? "bar" : "control"}
-          onClick={() => router.push(LIST)}
+          onClick={() => leaving.go(LIST)}
           disabled={saving}
         >
           Cancel

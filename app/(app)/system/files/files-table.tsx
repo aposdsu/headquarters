@@ -110,6 +110,7 @@ const ICONS: Record<string, LucideIcon> = {
   "store-photo": ImageIcon,
   "blog-image": ImageIcon,
   "blog-public": ImageIcon,
+  "link-picture": ImageIcon,
   logo: ImageIcon,
   "event-file": FileText,
   "task-upload": FileText,

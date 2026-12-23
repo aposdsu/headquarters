@@ -37,6 +37,7 @@ import messagesWork from "@/server/jobs/work/messages.ts";
 import {
   processOutbox,
   queueSideEffect,
+  stopIfOutOfTime,
   transactionThenDeliver,
 } from "@/server/jobs/outbox.ts";
 import {
@@ -521,6 +522,25 @@ it("calls someone whose account was deleted a former member, in their chats and 
   });
 });
 
+it("says who started a one-to-one or a group, and not who made any other chat", async () => {
+  await switchTo("everyone");
+  const [a, b, c] = [await person(), await person(), await person()];
+  const start = async (memberIds: string[]) => {
+    const id = crypto.randomUUID();
+    const started = await startChat(t.db, { memberId: b }, { id, memberIds });
+    expect(started.ok).toBe(true);
+    return service.held.chat(id);
+  };
+  expect(await start([a])).toMatchObject({ kind: "direct", startedBy: b });
+  expect(await start([a, c])).toMatchObject({ kind: "group", startedBy: b });
+
+  const [event] = await t.db
+    .insert(chats)
+    .values({ kind: "event", name: "Beach cleanup", startedByMemberId: b })
+    .returning();
+  expect((await loadChatState(t.db, event!.id))?.startedBy).toBeUndefined();
+});
+
 it("sends nothing of a row in the officer table that's refused, and what a saved one changed only once it's saved", async () => {
   const c = await chapter();
   const [officer, a, b] = [await person(), await person(), await person()];
@@ -590,6 +610,12 @@ it("keeps the name and devices of someone who can't use Messages, but for a name
     })),
   );
   const state = (id: string) => loadMemberState(t.db, id, 1);
+  expect(await state(a)).toMatchObject({ devices: [{ auth: "auth" }] });
+  // One set up with another key than the app's would refuse every push.
+  vi.stubEnv("VAPID_PUBLIC_KEY", "the-app's");
+  await t.db.update(pushSubscriptions).set({ publicKey: "another" });
+  expect(await state(a)).toMatchObject({ devices: [] });
+  await t.db.update(pushSubscriptions).set({ publicKey: "the-app's" });
   expect(await state(a)).toMatchObject({ devices: [{ auth: "auth" }] });
   await switchTo("some", [{ memberId: c }]);
   expect(await state(a)).toMatchObject({
@@ -736,6 +762,31 @@ it("carries on past a call that's refused, and leaves the rest to a delivery whe
   );
   await vi.waitFor(() => expect(tried).toEqual(["c", "d", "e"]));
   expect(await waiting()).toEqual(["a", "c", "d", "e", "f"]);
+});
+
+it("tries what a job queued even when that job's own delivery has run out of time", async () => {
+  let tried = false;
+  await t.db
+    .insert(outbox)
+    .values({ key: "late", kind: "made-up", payload: {} });
+  const done = await processOutbox(
+    t.db,
+    {
+      "made-up": async ({ db }) => {
+        pinClock(new Date(TODAY.getTime() + 60_000));
+        const work = { key: "next", kind: "made-up", payload: {} };
+        await transactionThenDeliver(db, (tx) =>
+          queueSideEffect(tx, work, async () => {
+            stopIfOutOfTime();
+            tried = true;
+          }),
+        );
+      },
+    },
+    { limitMs: 1_000 },
+  );
+  expect(done).toMatchObject({ processed: 1, failed: 0 });
+  await vi.waitFor(() => expect(tried).toBe(true));
 });
 
 it("follows the day a term begins or ends by its dates alone", async () => {

@@ -6,7 +6,7 @@ import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
-import { positions } from "@/server/db/schema";
+import { admins, positions } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import {
@@ -18,6 +18,7 @@ import {
 } from "@/server/groups";
 import { loadMemberNames } from "@/server/members/name";
 import { can } from "@/server/permissions/check";
+import { hiddenPermissions } from "@/server/permissions/offered";
 import { profileViewer } from "@/server/profile-fields";
 import { getRequestAccess } from "@/server/request";
 import { listGrants, listRoles } from "@/server/roles";
@@ -81,6 +82,8 @@ export default async function PositionPage({ params }: Props) {
   const holds = [...position.holderIds, ...nextIds].includes(access.memberId);
   if (!manage && !holds) return denied;
 
+  // Holders without the groups permission only read the page.
+  const changesPermissions = manage && can(access, "change-permissions");
   const [rolesOn, transitionsOn] = await Promise.all([
     isOn(db, "roles-and-grants", access),
     isOn(db, "transitions", access),
@@ -95,6 +98,8 @@ export default async function PositionPage({ params }: Props) {
     overrides,
     termGrants,
     allRoles,
+    adminIds,
+    hidden,
   ] = await Promise.all([
     loadMemberNames(db, [...position.holderIds, ...nextIds]),
     term && manage ? deleteDetail(db, [position.id], term.id) : null,
@@ -111,11 +116,19 @@ export default async function PositionPage({ params }: Props) {
     rolesOn ? listPositionOverrides(db, position.id) : [],
     rolesOn && term ? listGrants(db, term.id) : [],
     rolesOn ? listRoles(db) : [],
+    changesPermissions
+      ? db
+          .select({ id: admins.memberId })
+          .from(admins)
+          .then((rows) => new Set(rows.map((r) => r.id)))
+      : null,
+    hiddenPermissions(db),
   ]);
   const transition =
     transitionsOn && next
       ? await loadTransition(db, { positionId: position.id, toTermId: next.id })
       : null;
+  const shownOverrides = overrides.filter((o) => !hidden.has(o.permission));
   // The grants that reach the position: its own, and its group's.
   const reaching = termGrants.flatMap((g) => {
     if (g.holder.kind === "group" && g.holder.id === group.id) return g;
@@ -272,13 +285,16 @@ export default async function PositionPage({ params }: Props) {
                 positionId={position.id}
                 positionName={position.name}
                 holderCount={position.holderIds.length}
+                adminHolders={people(
+                  position.holderIds.filter((i) => adminIds?.has(i)),
+                ).map((m) => m.name)}
                 roles={reaching.map((g) => ({
                   id: g.id,
                   roleId: g.roleId,
                   roleName: g.roleName,
                   meta: grantLine(g.holder, g.termName),
                 }))}
-                overrides={overrides.map((o) => ({
+                overrides={shownOverrides.map((o) => ({
                   id: o.id,
                   permission: o.permission,
                   effect: o.effect,
@@ -288,8 +304,8 @@ export default async function PositionPage({ params }: Props) {
                       `Set ${format(o.setAt, "MMM d")}`,
                 }))}
                 givenBy={givenBy}
-                // Holders without the groups permission only read the page.
-                editable={manage && can(access, "change-permissions")}
+                editable={changesPermissions}
+                hidden={[...hidden]}
                 linkRoles={manage}
               />
             )}
@@ -302,7 +318,7 @@ export default async function PositionPage({ params }: Props) {
               groupId={group.id}
               holders={impact.holders.map((m) => m.name)}
               grants={impact.grants}
-              overrides={overrides.length}
+              overrides={shownOverrides.length}
             />
           )
         }

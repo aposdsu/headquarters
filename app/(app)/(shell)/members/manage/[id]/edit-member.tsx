@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useAddressCheck } from "@/components/address-check";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { Button } from "@/components/ui/button";
@@ -11,16 +13,23 @@ import { Flash } from "@/components/ui/flash";
 import { within15s } from "@/lib/utils";
 import {
   changedCells,
+  chosenFrom,
+  chosenFromAfter,
   rawValue,
   toRow,
+  type ChosenFrom,
   type Column,
   type TableMember,
 } from "@/server/members/table-view";
+import { LINK } from "../../change-sign-in-email";
 import { sentOrHeld } from "../../invitations-go-out";
+import { useMarkEmailWorking } from "../../mark-email-working";
 import { saveCheckedRows } from "../save-rows";
 import { CellEditor } from "../cell-editor";
 
-export function EditMember({
+export const EditMember = startsAfresh(OpenEditMember);
+
+function OpenEditMember({
   member,
   columns,
 }: {
@@ -29,37 +38,45 @@ export function EditMember({
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [madeFrom, setMadeFrom] = useState<ChosenFrom>({});
   const [failure, setFailure] = useState<{
     field: string;
     message: string;
   } | null>(null);
   const [saving, setSaving] = useState(false);
-  // A bouncing address is what brought them here, so it comes first.
-  const ordered = member.bounced
+  const { markEmailWorking } = useMarkEmailWorking();
+  // A bouncing address is what brought them here, so it comes first, and stays
+  // there once it's marked as working.
+  const [emailFirst] = useState(member.bounced);
+  const ordered = emailFirst
     ? [...columns].sort(
         (a, b) => Number(b.id === "email") - Number(a.id === "email"),
       )
     : columns;
-  const back = () => router.push("/members/manage");
+  const changed = changedCells({ [member.id]: draft }, [member], columns)[
+    member.id
+  ];
+  const leaving = useAskBeforeLeaving({ changed: !!changed, saving });
+  const back = () => leaving.go("/members/manage");
 
   const { ask, question } = useAddressCheck();
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
-    const changed = changedCells({ [member.id]: draft }, [member], columns)[
-      member.id
-    ];
     if (!changed) return back();
     setSaving(true);
     try {
       const result = await saveCheckedRows(
-        [toRow(member.id, changed, columns)],
+        [toRow(member.id, changed, columns, madeFrom[member.id])],
         ask,
       );
       if (!result || "error" in result) throw new Error("refused");
       const [failed] = result.failed;
-      if (failed) return setFailure(failed);
+      if (failed) {
+        setMadeFrom((from) => chosenFromAfter(from, result.failed));
+        return setFailure(failed);
+      }
       for (const address of result.invited) {
         toast.success(
           sentOrHeld(result.held?.[address], `Invitation sent to ${address}.`),
@@ -71,7 +88,12 @@ export function EditMember({
       if (Object.keys(changed).length > result.linked.length) {
         toast.success("Saved.");
       }
-      back();
+      // Going Back shows this form as it was left, so the next change starts
+      // from what's saved now.
+      setDraft({});
+      setMadeFrom({});
+      setFailure(null);
+      router.push("/members/manage");
     } catch {
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save. Your changes are still here. Try again.");
@@ -84,6 +106,7 @@ export function EditMember({
     <Page title={`Edit ${member.name}`} width="form">
       <form onSubmit={(e) => void save(e)} noValidate className="pb-24">
         {question}
+        {leaving.question}
         {failure && (
           <Flash variant="danger" className="mb-4">
             {failure.message}
@@ -101,6 +124,27 @@ export function EditMember({
                 key={c.id}
                 id={`edit-${c.id}`}
                 label={c.label}
+                hint={
+                  c.id === "email" &&
+                  member.bounced && (
+                    <>
+                      Emails to this address bounce. Check it with{" "}
+                      {member.firstName}.
+                      {member.bouncedOn && (
+                        <>
+                          {" "}
+                          <button
+                            type="button"
+                            onClick={() => void markEmailWorking(member.id)}
+                            className={LINK}
+                          >
+                            Mark email as working
+                          </button>
+                        </>
+                      )}
+                    </>
+                  )
+                }
                 error={wrong}
               >
                 {(props) => (
@@ -110,9 +154,10 @@ export function EditMember({
                     value={draft[c.id] ?? saved}
                     saved={saved}
                     error={wrong}
-                    onChange={(value) =>
-                      setDraft((d) => ({ ...d, [c.id]: value }))
-                    }
+                    onChange={(value) => {
+                      setMadeFrom((from) => chosenFrom(from, member, c.id));
+                      setDraft((d) => ({ ...d, [c.id]: value }));
+                    }}
                   />
                 )}
               </Field>

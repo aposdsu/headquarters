@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { useMessages, useModel } from "../context";
 import type { MessagesModel } from "../model";
 import type { ScreenPart, Tools } from "../part";
+import { row } from "../people/list";
 import { firstName } from "../words";
 
 // Reporting someone else's message, or a group's name, photo and description,
@@ -210,7 +211,7 @@ function ReportGroup({ chat }: { chat: ChatView }) {
     <button
       type="button"
       onClick={() => ask(showSheet, { chat, message: null })}
-      className="flex min-h-13 w-full items-center gap-3.5 px-4 py-1.5 text-left text-danger-fg focus-inside hover:bg-control-hover"
+      className={cn(row, "text-danger-fg")}
     >
       <Flag aria-hidden className="size-5 shrink-0" />
       Report

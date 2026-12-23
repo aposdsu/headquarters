@@ -106,6 +106,31 @@ export function useUnsent(key: string, sentAt: number | null): Unsent | null {
 const plain = (answer: Answer | undefined) =>
   isFileAnswer(answer) ? answer.fileId : JSON.stringify(answer ?? "");
 
+/**
+ * What was kept, without the files HQ has deleted since they were uploaded,
+ * such as when the answers sent before them were approved: each question goes
+ * back to what was sent. `gone` is the deleted ones and not the ones HQ still
+ * has: Back can bring up the page as it was before an upload, with a list that
+ * misses the newest files, and missing a deleted one loses nothing.
+ */
+export const withoutGone = (
+  unsent: Unsent,
+  sent: Answers,
+  gone: readonly string[],
+): Unsent => ({
+  ...unsent,
+  values: Object.fromEntries(
+    Object.entries(unsent.values).map(([id, answer]) => [
+      id,
+      isFileAnswer(answer) &&
+      plain(answer) !== plain(sent[id]) &&
+      gone.includes(answer.fileId)
+        ? (sent[id] ?? "")
+        : answer,
+    ]),
+  ),
+});
+
 /** Whether these answers say anything the ones already sent don't. */
 export function differs(
   questions: FormQuestion[],

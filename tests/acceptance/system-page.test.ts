@@ -29,10 +29,23 @@
 //                      runsOutOn: string | null,  // that day in the chapter's time zone, yyyy-MM-dd
 //                      paidCost: number | null,   // dollars for the rest of the month, only when it runs out early
 //                      resetsAt: Date },          // the end of Neon's monthly period
-//             transfer: { usedBytes, limitBytes } },
-//       backups: { newestAt: Date | null, hoursAgo: number | null, overdue: boolean },
-//       needsLook: { kind: "compute-runs-out" | "backup-overdue" | "database-unreadable" }[],
+//             transfer: { usedBytes, limitBytes,
+//                         status: "within-limit" | "runs-out-early" | "limit-reached",
+//                         runsOutAt: Date | null } },  // by the hours' pace rule
+//       backups: { read: false }
+//         | { read: true, newestAt: Date | null, hoursAgo: number | null, overdue: boolean },
+//       timeZone: string,                     // the chapter's, or UTC when its settings can't be read
+//       unrecordedFiles: number | null,       // files in R2 with no record, null when that can't be read
+//       needsLook: { kind: "compute-runs-out" | "transfer-runs-out" | "transfer-used-up"
+//                    | "backup-overdue" | "database-unreadable" }[],
+//     Data on pace to run out is "transfer-runs-out"; with all 5 GB used it is
+//     "transfer-used-up" instead, never both.
 //     }
+//     From a Gmail limit until an email goes through, `emails` also has
+//     held: { kind, nextTry } (no key otherwise) and needsLook lists
+//     "emails-held" in place of "emails-run-out". The hold is a rate_limit row
+//     keyed "gmail-limit:<sending|project|speed>" whose last_request is when HQ
+//     asks again, in milliseconds.
 //     `fetch` and `env` default to the global fetch and process.env. Used hours
 //     are compute_time_seconds / 3600; the pace rule and $0.106 per compute-hour
 //     are the database-hours alert's; no pace is judged in a period's first 3
@@ -41,6 +54,19 @@
 //     canSeeSystemPage(db, accountId) -> Promise<boolean>
 //       true for the system admin account; true for an account whose member
 //       has an admins row and a system_grants row; otherwise false.
+//
+// - The error tracker keeps a set number of errors a month and throws the rest
+//   away, and HQ notes when that happens:
+//   server/error-quota.ts
+//     noteErrorsRefused(db) -> Promise<void>
+//       records the clock's time as the last time an error was thrown away.
+//   readSystemPage's result also has
+//     errors: { read: true, refusedAt: Date | null } | { read: false }
+//   and needsLook has { kind: "errors-refused" }, last in the list, unless the
+//   last one noted is more than 31 days old: the month's number has started
+//   again by then. The time is kept in the chapter_settings row
+//   "errorsRefusedAt". When it can't be read, errors is { read: false } and
+//   needsLook ends with { kind: "errors-unreadable" }.
 //
 // Dates: the chapter's time zone is America/Los_Angeles. Neon's period starts
 // 2027-02-01T00:00:00Z (28 days). "Now" is pinned to 2027-02-11T00:00:00Z, ten
@@ -71,6 +97,7 @@ const HOUR = 3_600_000;
 const ENV = {
   NEON_API_KEY: "neon-key-abc",
   NEON_PROJECT_ID: "proj-test-123",
+  GOOGLE_TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
 };
 
 type Neon = { hours: number; bytes?: number; periodStart?: string };
@@ -170,9 +197,12 @@ describe("System page: the database meters", () => {
     expect(page.database.read).toBe(true);
     expect(page.database.hours.used).toBeCloseTo(71.3, 5);
     expect(page.database.hours.limit).toBe(100);
+    // 2 GB in 10 days reaches 5 GB after 25.
     expect(page.database.transfer).toEqual({
       usedBytes: 2_000_000_000,
       limitBytes: 5_000_000_000,
+      status: "runs-out-early",
+      runsOutAt: new Date("2027-02-26T00:00:00.000Z"),
     });
     expect(page.database.hours.resetsAt).toEqual(
       new Date("2027-03-01T00:00:00.000Z"),
@@ -355,7 +385,12 @@ describe("System page: backups", () => {
       fetch: usage({ hours: 5 }).fetch,
       env: ENV,
     });
-    expect(backups).toEqual({ newestAt: null, hoursAgo: null, overdue: true });
+    expect(backups).toEqual({
+      read: true,
+      newestAt: null,
+      hoursAgo: null,
+      overdue: true,
+    });
     expect(needsLook).toEqual([{ kind: "backup-overdue" }]);
   });
 });
@@ -500,7 +535,7 @@ describe("System page: who can see it", () => {
 //     sending-disconnected, calendar-disconnected, files-disconnected, each
 //     "...-wrong-account" instead when connected as another address than the
 //     chapter set | google-unreadable,
-//     backup-overdue
+//     backup-overdue | backups-unreadable. "time-zone-unreadable" comes first of all.
 // Already at a limit, runsOutAt is the moment of reading.
 // server/system-page.ts also exports storageFigures(usedBytes), the storage
 // meter's figures, such as "840 MB of 10 GB". Jobs are the day's row in
@@ -600,6 +635,35 @@ describe("System page: email", () => {
     const page = await readAll(full);
     expect(page.emails.status).toBe("limit-reached");
     expect(page.needsLook).toEqual([{ kind: "emails-run-out" }]);
+  });
+
+  it("Confirm while Gmail takes no more email the reading says until when, and the summary lists the pause in place of running out, until an email goes through", async () => {
+    const w = await quiet();
+    await sent(w, 2000, "2027-02-10T09:00:00.000Z");
+    const nextTry = new Date("2027-02-10T23:15:00.000Z");
+    await w.client.query(
+      `insert into rate_limit (id, key, count, last_request)
+       values ('held', 'gmail-limit:sending', 1, $1)`,
+      [nextTry.getTime()],
+    );
+
+    const during = await readAll(w);
+    expect(during.emails.held).toEqual({ kind: "sending", nextTry });
+    expect(during.needsLook).toEqual([{ kind: "emails-held" }]);
+
+    // The time to try has passed and Gmail hasn't answered: still held.
+    w.clock.pinClock(new Date("2027-02-10T23:16:00.000Z"));
+    const due = await readAll(w);
+    expect(due.emails.held).toEqual({ kind: "sending", nextTry });
+    expect(due.needsLook).toEqual([{ kind: "emails-held" }]);
+
+    // One went through, which takes the hold away.
+    await w.client.query(
+      "delete from rate_limit where key = 'gmail-limit:sending'",
+    );
+    const after = await readAll(w);
+    expect(after.emails).not.toHaveProperty("held");
+    expect(after.needsLook).toEqual([{ kind: "emails-run-out" }]);
   });
 });
 
@@ -703,20 +767,28 @@ async function connect(
   account: "sending" | "calendar" | "files",
   brokenAt: string | null,
 ) {
-  await w.db.insert(w.s.googleConnections).values({
-    account,
-    email: `${account}@example.test`,
-    refreshToken: "v1.AAAA.AAAA.AAAA",
-    scopes: [],
-    brokenAt: brokenAt ? new Date(brokenAt) : null,
-  });
+  const { saveGoogleConnection } = await load("@root/server/google/tokens.ts");
+  await saveGoogleConnection(
+    w.db,
+    {
+      account,
+      email: `${account}@example.test`,
+      refreshToken: `refresh-${account}`,
+      scopes: [],
+    },
+    ENV,
+  );
+  if (brokenAt)
+    await w.client.query(
+      `update google_connections set broken_at = $1 where account = $2`,
+      [new Date(brokenAt), account],
+    );
 }
 
 describe("System page: the Google connection", () => {
   it("Confirm accounts never connected or working read so, with nothing waiting and nothing to look at", async () => {
     const w = await quiet();
     await connect(w, "calendar", null);
-    await held(w, "calendar", "2027-02-01T00:00:00.000Z"); // left from before
     const page = await readAll(w);
     expect(page.google.accounts.sending.state).toBe("never");
     expect(page.google.accounts.calendar.state).toBe("connected");
@@ -724,6 +796,22 @@ describe("System page: the Google connection", () => {
       emails: 0,
       calendarChanges: 0,
       oldestAt: null,
+    });
+    expect(page.needsLook).toEqual([]);
+  });
+
+  it("Confirm work held while an account couldn't be used is counted once it works again, until it's sent, with nothing to look at", async () => {
+    const w = await quiet();
+    await connect(w, "calendar", null);
+    await held(w, "calendar", "2027-02-01T00:00:00.000Z");
+    // Held for longer, but sent since.
+    await held(w, "calendar", "2027-01-15T00:00:00.000Z", { done: true });
+    const page = await readAll(w);
+    expect(page.google.accounts.calendar.state).toBe("connected");
+    expect(page.google.waiting).toEqual({
+      emails: 0,
+      calendarChanges: 1,
+      oldestAt: new Date("2027-02-01T00:00:00.000Z"),
     });
     expect(page.needsLook).toEqual([]);
   });
@@ -806,22 +894,61 @@ describe("System page: an account connected as the wrong one", () => {
 });
 
 describe("System page: each reading fails on its own", () => {
+  const READINGS = [
+    "database",
+    "emails",
+    "jobs",
+    "storage",
+    "google",
+    "backups",
+  ] as const;
   for (const [part, table] of [
     ["emails", "email_sends"],
     ["jobs", "job_calls"],
     ["storage", "stored_files"],
     ["google", "google_connections"],
+    ["backups", "backups"],
   ] as const) {
     it(`Confirm that when the ${part} reading fails, it says couldn't read and the other readings still show`, async () => {
       const w = await quiet();
       await w.client.query(`alter table ${table} rename to ${table}_gone`);
       const page = await readAll(w);
       expect(page[part]).toEqual({ read: false });
-      for (const other of ["database", "emails", "jobs", "storage", "google"])
+      for (const other of READINGS)
         if (other !== part) expect(page[other]?.read, other).toBe(true);
       expect(page.needsLook).toEqual([{ kind: `${part}-unreadable` }]);
     });
   }
+
+  it("Confirm that when the chapter's settings can't be read, the page still shows what doesn't need them, says its times are in UTC, and doesn't count a day's emails from the wrong midnight", async () => {
+    const w = await quiet();
+    await w.client.query(
+      "alter table chapter_settings rename to chapter_settings_gone",
+    );
+    const page = await readAll(w);
+    expect(page.timeZone).toBe("UTC");
+    for (const part of ["database", "jobs", "storage", "backups"])
+      expect(page[part]?.read, part).toBe(true);
+    expect(page.emails).toEqual({ read: false });
+    expect(page.needsLook).toEqual([
+      { kind: "time-zone-unreadable" },
+      { kind: "emails-unreadable" },
+      { kind: "google-unreadable" },
+      { kind: "errors-unreadable" },
+    ]);
+  });
+
+  it("Confirm that when the list of files HQ has no record of can't be read, the storage meter still shows", async () => {
+    const w = await quiet();
+    expect((await readAll(w)).unrecordedFiles).toBe(0);
+    await w.client.query(
+      "alter table unrecorded_files rename to unrecorded_files_gone",
+    );
+    const page = await readAll(w);
+    expect(page.unrecordedFiles).toBeNull();
+    for (const part of READINGS) expect(page[part]?.read, part).toBe(true);
+    expect(page.needsLook).toEqual([]);
+  });
 
   it("Confirm the summary lists everything that needs a look in the boxes' order", async () => {
     const w = await world(NOON); // no backup at all, so that is overdue too
@@ -837,5 +964,130 @@ describe("System page: each reading fails on its own", () => {
       "sending-disconnected",
       "backup-overdue",
     ]);
+  });
+});
+
+describe("System page: errors thrown away", () => {
+  const DAY = 24 * HOUR;
+  const daysBefore = (days: number) => new Date(Date.parse(NOON) - days * DAY);
+
+  /** Notes a thrown-away error as of `at`, then puts the clock back to noon. */
+  async function refused(w: World, at: Date) {
+    const { noteErrorsRefused } = await load("@root/server/error-quota.ts");
+    w.clock.pinClock(at);
+    await noteErrorsRefused(w.db);
+    w.clock.pinClock(new Date(NOON));
+  }
+
+  it("Confirm that with no error ever thrown away, there is no time to show and nothing to look at", async () => {
+    const w = await quiet();
+    const page = await readAll(w);
+    expect(page.errors).toEqual({ read: true, refusedAt: null });
+    expect(page.needsLook).toEqual([]);
+  });
+
+  it("Confirm an error thrown away ten days ago shows when, and needs a look", async () => {
+    const w = await quiet();
+    await refused(w, daysBefore(10));
+    const page = await readAll(w);
+    expect(page.errors).toEqual({ read: true, refusedAt: daysBefore(10) });
+    expect(page.needsLook).toEqual([{ kind: "errors-refused" }]);
+  });
+
+  it("Confirm another error thrown away later moves the time to the later one", async () => {
+    const w = await quiet();
+    await refused(w, daysBefore(10));
+    await refused(w, daysBefore(2));
+    const page = await readAll(w);
+    expect(page.errors).toEqual({ read: true, refusedAt: daysBefore(2) });
+    expect(page.needsLook).toEqual([{ kind: "errors-refused" }]);
+  });
+
+  it("Confirm an error thrown away still needs a look 30 days later, and no longer after more than 31", async () => {
+    const recent = await quiet();
+    await refused(recent, daysBefore(30));
+    expect((await readAll(recent)).needsLook).toEqual([
+      { kind: "errors-refused" },
+    ]);
+
+    const old = await quiet();
+    await refused(old, daysBefore(32));
+    const page = await readAll(old);
+    expect(page.errors.read).toBe(true);
+    expect(page.needsLook).toEqual([]);
+  });
+
+  it("Confirm errors thrown away are listed last among what needs a look", async () => {
+    const w = await world(NOON); // no backup at all, so that is overdue too
+    await files(w, [2e9, 2e9, 2e9, 2e9, 6e8]);
+    await refused(w, daysBefore(1));
+    const page = await readAll(w);
+    expect(page.needsLook).toEqual([
+      { kind: "storage-near-limit" },
+      { kind: "backup-overdue" },
+      { kind: "errors-refused" },
+    ]);
+  });
+});
+
+describe("System page: data transfer", () => {
+  async function readData(bytes: number, at = NOW) {
+    const w = await quiet(at);
+    return w.read({
+      db: w.db,
+      fetch: usage({ hours: 5, bytes }).fetch,
+      env: ENV,
+    });
+  }
+
+  it("Confirm data on pace to pass 5 GB reads Runs out early, with when, and needs a look", async () => {
+    // 2 GB in 10 of 28 days: 5 GB is reached on day 25.
+    const page = await readData(2_000_000_000);
+    expect(page.database.transfer.status).toBe("runs-out-early");
+    expect(page.database.transfer.runsOutAt).toEqual(
+      new Date("2027-02-26T00:00:00.000Z"),
+    );
+    expect(page.needsLook).toEqual([{ kind: "transfer-runs-out" }]);
+  });
+
+  it("Confirm data on pace to stay within 5 GB reads Within limit and needs no look", async () => {
+    const page = await readData(1_000_000_000);
+    expect(page.database.transfer.status).toBe("within-limit");
+    expect(page.database.transfer.runsOutAt).toBeNull();
+    expect(page.needsLook).toEqual([]);
+  });
+
+  it("Confirm all 5 GB used is listed as used up, not as running out too", async () => {
+    const page = await readData(5_000_000_000);
+    expect(page.database.transfer.status).toBe("limit-reached");
+    expect(page.needsLook).toEqual([{ kind: "transfer-used-up" }]);
+  });
+
+  it("Confirm no data pace is judged in the first 3 days of the period", async () => {
+    const page = await readData(2_000_000_000, "2027-02-03T12:00:00.000Z");
+    expect(page.database.transfer.status).toBe("within-limit");
+    expect(page.database.transfer.runsOutAt).toBeNull();
+    expect(page.needsLook).toEqual([]);
+  });
+});
+
+describe("System page: the note about errors thrown away can't be read", () => {
+  it("Confirm that it says couldn't read, the other readings still show, and it is flagged", async () => {
+    const w = await quiet();
+    await w.db
+      .insert(w.s.chapterSettings)
+      .values({ name: "errorsRefusedAt", value: "not a time" });
+    const page = await readAll(w);
+    expect(page.errors).toEqual({ read: false });
+    for (const part of [
+      "database",
+      "emails",
+      "jobs",
+      "storage",
+      "google",
+      "backups",
+    ])
+      expect(page[part]?.read, part).toBe(true);
+    expect(page.needsLook).toEqual([{ kind: "errors-unreadable" }]);
   });
 });

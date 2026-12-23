@@ -4,15 +4,20 @@
     "announcements-banners",
     "announcements-popups",
     "bug-reports",
+    "dues",
+    "failed-pages",
     "home-blocks",
     "home-term-ready",
+    "loading-screens",
+    "member-progress",
     "notifications-bell-and-opening",
     "search",
     "setup-checklist",
     "shell-appearance",
     "shell-navigation",
     "toast-errors",
-    "toast-position"
+    "toast-position",
+    "waiting-list"
   ],
   "app/(app)/(shell)/admin": [
     "audit-log",
@@ -25,6 +30,7 @@
     "announcements-popups",
     "announcements-popups-onboarding",
     "file-picker-focus",
+    "leaving-forms",
     "shell-keyboard-focus"
   ],
   "app/(app)/(shell)/blog": ["blog", "file-picker-focus", "focus-rings"],
@@ -135,7 +141,11 @@
   "app/(app)/(shell)/members/update": ["file-picker-focus", "member-update"],
   "app/(app)/(shell)/menu": ["shell-navigation"],
   "app/(app)/(shell)/message-reports": ["message-reports"],
-  "app/(app)/(shell)/messages": ["messages-page"],
+  "app/(app)/(shell)/messages": [
+    "message-event-cards",
+    "message-groups",
+    "messages-page"
+  ],
   "app/(app)/(shell)/money": [
     "budgets",
     "dues",
@@ -195,6 +205,7 @@
     "requirement-targets",
     "requirements",
     "requirements-behind-count",
+    "save-again",
     "tasks"
   ],
   "app/(app)/(shell)/search": [
@@ -209,6 +220,7 @@
     "bug-reports",
     "chair-credit",
     "chapter-settings",
+    "failed-pages",
     "google-connection",
     "hq-tasks",
     "notifications",
@@ -259,6 +271,7 @@
   ],
   "app/(app)/(shell)/settings/chapter/google": [
     "google-connection",
+    "stopped-work",
     "workspace-domain"
   ],
   "app/(app)/(shell)/settings/chapter/money": ["chapter-settings", "late-fees"],
@@ -337,10 +350,12 @@
   "app/(app)/system": [
     "ended-session-links",
     "error-check",
+    "failed-pages",
     "feature-switches-page",
     "loading-screens",
     "shared-files-upload",
     "stored-files",
+    "stopped-work",
     "system-admin-login",
     "system-page",
     "system-page-access",
@@ -348,7 +363,13 @@
     "two-step-reset"
   ],
   "app/(app)/welcome": ["onboarding"],
-  "app/.": ["about-privacy", "installable-app", "shell-navigation", "sign-in"],
+  "app/.": [
+    "about-privacy",
+    "failed-pages",
+    "installable-app",
+    "shell-navigation",
+    "sign-in"
+  ],
   "app/about": [
     "about-privacy",
     "help-page",
@@ -359,6 +380,7 @@
   "app/api/auth": ["google-sign-in", "sign-in"],
   "app/api/blog": ["blog"],
   "app/api/check-in": ["check-in"],
+  "app/api/email-state": ["stopped-work"],
   "app/api/error-check": ["error-check"],
   "app/api/event-minutes": ["event-minutes"],
   "app/api/google": ["calendar-connection", "google-connection"],
@@ -366,7 +388,7 @@
   "app/api/invitations-from": ["member-update", "people-import"],
   "app/api/jobs": [],
   "app/api/link-preview": ["link-previews"],
-  "app/api/messages": [],
+  "app/api/messages": ["message-event-cards"],
   "app/api/notifications": ["notifications-live"],
   "app/api/search": ["search"],
   "app/api/shared-files": ["shared-files", "shared-files-preview"],
@@ -374,7 +396,7 @@
   "app/check-in": ["check-in", "signed-out-forms"],
   "app/confirm-email": ["sign-in-email-change"],
   "app/design": [],
-  "app/forgot-password": ["sign-in"],
+  "app/forgot-password": ["sign-in", "stopped-work"],
   "app/health": [],
   "app/help": ["help-page", "shell-keyboard-focus"],
   "app/icons": ["installable-app"],
@@ -393,15 +415,28 @@
     "feature-switches",
     "file-picker-focus",
     "focus-rings",
+    "posthog",
     "system-settings",
     "testing-label",
     "tooltips",
     "uploads",
     "waits-for-switch"
   ],
-  "app/test/components/messages": ["messages-page"],
+  "app/test/components/messages": [
+    "message-event-cards",
+    "message-groups",
+    "messages-page"
+  ],
   "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],
   "app/unsubscribe": ["notifications", "notifications-unsubscribe"],
+  "content/about-page.md": [
+    "about-privacy",
+    "help-page",
+    "installable-app",
+    "shell-keyboard-focus"
+  ],
+  "content/help-page.md": ["help-page", "shell-keyboard-focus"],
+  "content/privacy-notice.md": ["about-privacy"],
   "components/kept-page.tsx": ["keep-unsaved-work", "start-a-term"],
   "components/ui/button.tsx": [
     "bug-reports",
@@ -415,6 +450,50 @@
     "sign-in-email-change",
     "stored-files"
   ],
+  "proxy.ts": [
+    "ended-session-links",
+    "failed-pages",
+    "installable-app",
+    "shell-navigation",
+    "sign-in",
+    "system-admin-login",
+    "system-page-access"
+  ],
+  "server/actions/define.ts": [
+    "audit-log",
+    "ended-session-links",
+    "error-check",
+    "save-again",
+    "signed-out-forms"
+  ],
+  "server/auth.ts": [
+    "accounts-and-sessions",
+    "delete-account",
+    "force-password-reset",
+    "google-sign-in",
+    "onboarding",
+    "sign-in",
+    "sign-in-email-change",
+    "system-admin-login",
+    "two-step-sign-in"
+  ],
+  "server/features/check.ts": ["feature-switches", "feature-switches-page"],
+  "server/features/page.ts": ["feature-switches", "feature-switches-page"],
+  "server/permissions/check.ts": [
+    "admin-role",
+    "permission-sources",
+    "position-overrides",
+    "roles-and-grants",
+    "who-gives-permissions"
+  ],
+  "server/recording.ts": ["error-check", "posthog"],
+  "server/request.ts": [
+    "ended-session-links",
+    "permission-sources",
+    "shell-navigation",
+    "sign-in"
+  ],
+  "server/system-gate.ts": ["system-admin-login", "system-page-access"],
   "server/sessions.ts": [
     "accounts-and-sessions",
     "force-password-reset",

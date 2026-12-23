@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   changedCells,
+  chosenFrom,
+  chosenFromAfter,
   matches,
   NO_FILTER,
   pickedValue,
@@ -32,6 +34,7 @@ const member = (
 ): TableMember => ({
   id: name,
   name,
+  firstName: name,
   initials: "",
   pronouns: null,
   photoUrl: null,
@@ -39,6 +42,7 @@ const member = (
   positionIds: [],
   emailEditable: false,
   bounced: false,
+  bouncedOn: null,
   lastSignedIn: null,
 });
 
@@ -105,6 +109,40 @@ describe("edits", () => {
       memberId: "Ann",
       status: "z",
       answers: { f1: null },
+    });
+  });
+
+  it("sends the positions the table showed with the ones chosen", () => {
+    expect(toRow("Ann", { position: "p1,p2" }, columns, ["p1"])).toEqual({
+      memberId: "Ann",
+      positionIds: ["p1", "p2"],
+      loadedPositionIds: ["p1"],
+    });
+  });
+});
+
+describe("what a choice of positions was made from", () => {
+  const ann = (positionIds: string[]) => ({ id: "Ann", positionIds });
+
+  it("is what they held when it began, however often the page is read again", () => {
+    const began = chosenFrom({}, ann(["p1"]), "position");
+    expect(began).toEqual({ Ann: ["p1"] });
+    // Someone else added p2, and the page shows it beside the same choice.
+    expect(chosenFrom(began, ann(["p1", "p2"]), "position")).toEqual(began);
+    expect(chosenFrom({}, ann(["p1"]), "email")).toEqual({});
+  });
+
+  it("stays through a save refused for another cell, and moves on once refused for this one", () => {
+    const from = { Ann: ["p1"], Ben: ["p3"] };
+    // Ben's row saved, and Ann's email was refused.
+    expect(chosenFromAfter(from, [{ memberId: "Ann" }])).toEqual({
+      Ann: ["p1"],
+    });
+    expect(
+      chosenFromAfter(from, [{ memberId: "Ann", holds: ["p1", "p2"] }]),
+    ).toEqual({ Ann: ["p1", "p2"] });
+    expect(chosenFromAfter(from, [{ memberId: "Ann", holds: [] }])).toEqual({
+      Ann: [],
     });
   });
 });

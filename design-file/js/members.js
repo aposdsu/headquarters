@@ -36,7 +36,7 @@
     return '<div class="popover menu open-in mb-menu" style="' + pos + '" role="menu">' + items.map(function (it) {
       if (it === '-') return '<div class="menu-div"></div>';
       if (it.disabled) return '<div class="menu-item mb-dis" role="menuitem" aria-disabled="true">' + I(it.icon, 16) + '<span><span class="mb-dis-t">' + esc(it.t) + '</span><span class="row-meta">' + esc(it.note) + '</span></span></div>';
-      return '<a href="#" class="menu-item' + (it.danger ? ' danger' : '') + '" role="menuitem"' + (it.act ? ' data-act="' + it.act + '"' : '') + (it.go ? ' data-go="' + it.go + '"' : '') + '>' + I(it.icon, 16) + esc(it.t) + '</a>';
+      return '<a href="#" class="menu-item' + (it.danger ? ' danger' : '') + '" role="menuitem"' + (it.act ? ' data-act="' + it.act + '"' : '') + (it.go ? ' data-go="' + it.go + '"' : '') + '>' + I(it.icon, 16) + (it.note ? '<span>' + esc(it.t) + '<span class="row-meta" style="display:block">' + esc(it.note) + '</span></span>' : esc(it.t)) + '</a>';
     }).join('') + '</div>';
   }
   function cbx(on, label, act) { return '<span class="cb' + (on ? ' on' : '') + '" role="checkbox" aria-checked="' + !!on + '" aria-label="' + esc(label) + '"' + (act ? ' data-act="' + act + '" tabindex="0"' : '') + '>' + (on ? I('check', 16) : '') + '</span>'; }
@@ -609,7 +609,7 @@
     var keys = shownEd.concat(COL_LIST.filter(function (k) { return COLS[k].ed && shownEd.indexOf(k) < 0; }));
     var firstK = keys.filter(function (k) { return k === 'email' && OT_BOUNCE[r[0]]; }), rest = keys.filter(function (k) { return firstK.indexOf(k) < 0; });
     var fields = firstK.concat(rest).map(function (k) {
-      var c = COLS[k], hint = k === 'email' && OT_BOUNCE[r[0]] ? 'Emails to this address bounce. Check it with ' + esc(mm.first) + '.' : null;
+      var c = COLS[k], hint = k === 'email' && OT_BOUNCE[r[0]] ? 'Emails to this address bounce. Check it with ' + esc(mm.first) + '. <a href="#" data-act="toast:' + esc(worksToast(mm)) + '">Mark email as working</a>' : null;
       if (c.ed === 'text') return U.field({ label: c.t, hint: hint, input: '<div class="inp"><input type="text" value="' + esc(val(r, k)) + '" placeholder="Add" aria-label="' + esc(c.t) + '"></div>' });
       if (c.ed === 'names') { var es = {}; for (var x in st) es[x] = st[x]; es.edit = true; return U.field({ label: c.t, input: namesCell({ size: 'tablet' }, es, r, k, []).replace(/^<td[^>]*>|<\/td>$/g, '') }); }
       var cur = st['ev_' + k] || val(r, k), open = st.eo === k;
@@ -795,6 +795,9 @@
     if (ctx.size === 'tablet') return kind === 'wait' ? (w ? 'top:364px;right:33px' : 'top:710px;right:33px') : 'top:428px;right:41px'; // tablet: the desktop's columns, the … at the row's right end
     return kind === 'wait' ? (w ? 'top:356px;right:25px' : 'top:702px;right:25px') : 'top:475px;right:137px';
   }
+  // Only while their email bounces: no dialog, since the next bounce brings the mark back (DESIGN.md › The officer table)
+  function WORKS(mm) { return { t: 'Mark email as working', icon: 'mail-check', note: 'Bounced Mar 13', act: 'rsx:profile:overlay::' + worksToast(mm) }; }
+  function worksToast(mm) { return 'HQ emails ' + mm.first + ' again. If one bounces, the mark comes back.'; }
   function rowMenu(ctx, id, withProfile, o) {
     o = o || {};
     var items = [];
@@ -807,7 +810,8 @@
     else if (id === 'jl') items.push({ t: 'Reset two-step sign-in…', icon: 'shield-off', act: 'rs:profile:overlay:reset2' });
     if (OT_EMAIL[id] === '') items.push({ t: 'Add email…', icon: 'mail', act: 'rsm:members:overlay=add|who=' }, '-'); // never signed in: the invitation's Add email
     else if (o.admin) items.push({ t: 'Change sign-in email…', icon: 'mail', disabled: true, note: 'Only they can change it, in Settings' }, '-');
-    else items.push({ t: 'Change sign-in email…', icon: 'mail', act: 'rs:profile:overlay:' + (o.google ? 'email-google' : 'email') }, '-');
+    else items.push({ t: 'Change sign-in email…', icon: 'mail', act: 'rs:profile:overlay:' + (o.google ? 'email-google' : 'email') }, o.bounce || OT_BOUNCE[id] ? WORKS(M(id)) : '-', o.bounce || OT_BOUNCE[id] ? '-' : null);
+    items = items.filter(Boolean);
     items.push({ t: 'Remove from chapter…', icon: 'user-minus', danger: true, act: 'rs:profile:overlay:remove' }, { t: 'Delete account…', icon: 'trash-2', danger: true, act: 'rs:profile:overlay:delete' });
     return items;
   }
@@ -923,11 +927,11 @@
     var plain = !officer && !own;
     if (st.deleted) return deletedProfile(ctx, st);
     var labels = '<div class="labels mb-labels">' + (st.removed ? U.lbl('', 'Removed') : '') + U.lbl('', mm.type === 'Alum' ? 'Alumni' : mm.type) + (st.removed ? '' : mm.positions ? mm.positions.map(function (x) { return U.lbl('', x[0]); }).join('') : mm.pos ? U.lbl('', mm.pos) : '') + '</div>';
-    var canMore = officer && !own, menuOpen = st.overlay === 'menu' || st.overlay === 'menu-google' || st.overlay === 'menu-admin';
+    var canMore = officer && !own, menuOpen = st.overlay === 'menu' || st.overlay === 'menu-bounce' || st.overlay === 'menu-google' || st.overlay === 'menu-admin';
     var msg = ctx.msgs && !own && !st.removed ? U.btn('Message', { icon: 'message-square', act: 'msg:with:' + id, size: d ? 'md' : 'lg', cls: 'grow' }) : ''; // Messages, while its switch is on
     // Removed: no Edit profile, and only "Delete account…" behind the "…".
     var edit = own || officer || msg ? '<div class="mb-edit' + (st.removed ? ' mb-edit-gone' : '') + '">' + (st.removed ? '' : msg + (!own && !officer ? '' : U.btn('Edit profile', { icon: 'pencil', go: own ? 'profile-edit' : 'mprofile-edit', size: d ? 'md' : 'lg', cls: 'grow' }))) + (canMore ? '<span class="sel-anchor mb-anchor">' + U.btn('', { icon: 'ellipsis', aria: 'More for ' + U.name(mm), size: d ? 'md' : 'lg', cls: 'sq', act: 'rs:profile:overlay:' + (menuOpen ? '' : 'menu') }) +
-      (menuOpen ? menuPop(ctx, rowMenu(ctx, mm.id, false, { google: st.overlay === 'menu-google', admin: st.overlay === 'menu-admin', removed: st.removed }), 'right:0;top:calc(100% + 4px)') : '') + '</span>' : '') + '</div>' : '';
+      (menuOpen ? menuPop(ctx, rowMenu(ctx, mm.id, false, { bounce: st.overlay === 'menu-bounce', google: st.overlay === 'menu-google', admin: st.overlay === 'menu-admin', removed: st.removed }), 'right:0;top:calc(100% + 4px)') : '') + '</span>' : '') + '</div>' : '';
     var icoBtn = function (aria) { return U.btn('', { v: 'icon', icon: 'copy', aria: aria, act: 'toast:Copied.', size: d ? 'md' : 'lg' }); };
     // st.asPnm: the profile as a PNM sees it (Membership › What PNMs see, Kingsley 2026-12-09). With lines hidden, no family tree
     // fact (bigs, littles, line); with families hidden too, no family name. Nothing says anything is hidden.
@@ -1006,7 +1010,7 @@
         foot: foot(ctx, dangerBtn('Delete account', 'rsx:members:tab:removed:Account deleted.', { disabled: !typed })) });
     }
     if (ov === 'reset' || ov === 'reset-bounce') {
-      var bounce = ov === 'reset-bounce' ? '<div style="margin-top:16px">' + U.flash('attention', 'Emails to ' + esc(mm.email) + ' bounce, so the link may not arrive. Fix their email first. <a href="#" data-act="rs:profile:overlay:email">Fix email</a>') + '</div>' : '';
+      var bounce = ov === 'reset-bounce' ? '<div style="margin-top:16px">' + U.flash('attention', 'Emails to ' + esc(mm.email) + ' bounce, so the link may not arrive. Fix their email first. <a href="#" data-act="rs:profile:overlay:email-bounce">Fix email</a>') + '</div>' : '';
       return modal(ctx, { title: 'Reset ' + name + '’s password?', body: '<p>They’re signed out on every device, and HQ emails them a link to set a new one. Their current password stops working.</p>' + bounce,
         foot: foot(ctx, dangerBtn('Reset password', 'rsx:profile:overlay::Password reset. ' + name + ' was emailed a link.')) });
     }
@@ -1019,6 +1023,7 @@
       var fn = mm.first, links = function (a, b) { return '<div class="mb-links">' + a + b + '</div>'; };
       var eb = '<p>' + fn + ' signs in with this address, and members see it as ' + fn + '’s contact email. It changes once ' + fn + ' opens the link we send to the new address.</p>';
       if (ov === 'email-google') eb += '<div style="margin-top:16px">' + U.flash('attention', fn + ' signs in with Google. When ' + fn + ' opens the link, HQ disconnects Google sign-in first, because a connected Google account must use the HQ email.', fn + ' can connect a Google account with the new address afterwards.') + '</div>';
+      if (ov === 'email-bounce') eb += '<div style="margin-top:16px">' + U.flash('attention', 'Emails to ' + esc(mm.email) + ' have bounced since Mar 13.', 'If ' + fn + ' says the address works, there’s no need to change it.', { extra: '<div style="margin-top:8px">' + U.btn('Mark email as working', { size: 'sm', act: 'rsx:profile:overlay::' + worksToast(mm) }) + '</div>' }) + '</div>';
       if (ov === 'email-apart') eb += '<div style="margin-top:16px">' + U.flash('attention', fn + ' signs in with ' + esc(mm.email) + ', but ' + fn + '’s profile shows jlee@gmail.com.', 'To keep the sign-in email, use it on the profile too. It needs no link.', { extra: '<div style="margin-top:8px">' + U.btn('Use the sign-in email', { size: 'sm', act: 'rsx:profile:overlay::Saved.' }) + '</div>' }) + '</div>';
       if (ov === 'email-pending') eb += '<div style="margin-top:16px">' + U.flash('info', 'Waiting for ' + fn + ' to confirm jordan.lee@gmail.com.', 'We sent the link Mar 15.', { extra: links('<a href="#" data-act="rsx:profile:overlay::Link sent.">Send it again</a>', '<a href="#" data-act="rsx:profile:overlay,emailPending:,false:Change cancelled.">Cancel the change</a>') }) + '</div>';
       var ev = ov === 'email-err' ? 'maya.chen@example.edu' : ov === 'email-pending' || ov === 'email-apart' ? '' : 'jordan.lee@gmail.com';
@@ -1125,10 +1130,10 @@
         U.btn('', { v: 'icon', icon: 'arrow-up', aria: 'Move ' + t + ' up', size: sz, disabled: i === 0 }) + U.btn('', { v: 'icon', icon: 'arrow-down', aria: 'Move ' + t + ' down', size: sz, disabled: i === order.length - 1 }) + U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + t + ' from the graduation order', size: sz }) + '</div>';
     }).join('');
     var addBtn = st.stageAdded ? '' : '<div class="menu-anchor up" style="position:relative;display:inline-block;margin-top:8px">' + U.btn('Add an account type', { icon: 'plus', size: sz, act: 'rs:ch-types:stageMenu:' + (st.stageMenu ? 'false' : 'true') }) +
-      (st.stageMenu ? '<div class="popover menu open-in" role="menu">' + ['Associate', 'Half active', 'Leave of absence', 'Bad standing'].map(function (t) { return '<a href="#" class="menu-item" role="menuitem" data-act="rsm:ch-types:stageAdded=true|stageMenu=false|toast=Saved.">' + t + '</a>'; }).join('') + '</div>' : '') + '</div>';
+      (st.stageMenu ? '<div class="popover menu open-in" role="menu">' + ['Associate', 'Half active', 'Leave of absence', 'Bad standing'].map(function (t) { return '<a href="#" class="menu-item" role="menuitem" data-act="rsm:ch-types:stageAdded=true|stageMenu=false">' + t + '</a>'; }).join('') + '</div>' : '') + '</div>';
     // Graduation order (was "Membership stages"; Kingsley, 2026-12-08): the order "Graduate members" moves people along.
     return '<div class="form-section"><h2 class="t-section">Graduation order</h2><p class="f-hint" style="margin-top:8px">The order Graduate members moves people along, like Potential New Member to Active to Alumni.</p>' +
-      '<div class="mb-stage-box" style="margin-top:12px">' + U.box({ title: 'Graduation order', counter: order.length, body: rows }) + '</div>' + addBtn + '</div>';
+      '<div class="mb-stage-box" style="margin-top:12px">' + U.box({ title: 'Graduation order', counter: order.length, body: rows }) + '</div>' + addBtn + '<div style="margin-top:24px">' + U.btn('Save changes', { v: 'primary', size: sz, act: 'toast:Saved.' }) + '</div></div>';
   }
   window.MB = { stagesSection: stagesSection, saveBar: saveBar, reset2: function (ctx, mm, act) { return modal(ctx, reset2(ctx, mm, false, act)); } };
 

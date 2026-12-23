@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { checkAccessibility, test, expect } from "../support/test";
 import { addDays, shortDate } from "../../lib/term-dates.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
@@ -326,6 +327,12 @@ test("Confirm finishing setup asks first with the permissions it gives, then sho
     "Share calendars, change the menu",
   ]) {
     await expect(confirm).toContainText(text);
+  }
+  // Named only while private messages are on, when it does something.
+  if (switchOn("messages")) {
+    await expect(confirm).toContainText("manage chapter chats");
+  } else {
+    await expect(confirm).not.toContainText(/manage chapter chats/i);
   }
   await checkAccessibility(page);
   await shot(page, testInfo, "finish-confirmation");

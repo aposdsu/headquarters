@@ -6,6 +6,7 @@ import {
   ArrowUpDown,
   Columns3,
   Ellipsis,
+  MailCheck,
   GraduationCap,
   Pencil,
   Search,
@@ -17,8 +18,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
+import { openPage } from "@/lib/leaving-page";
 import { useAddressCheck } from "@/components/address-check";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
@@ -29,6 +32,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuItemText,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldError } from "@/components/ui/field";
@@ -51,6 +56,9 @@ import {
   STARTING_COLUMNS,
   toRow,
   type Column,
+  chosenFrom,
+  chosenFromAfter,
+  type ChosenFrom,
   type Drafts,
   type Filter,
   type LinkFilter,
@@ -59,12 +67,14 @@ import {
 } from "@/server/members/table-view";
 import { InviteDialog } from "../invitations/invite-dialog";
 import { sentOrHeld } from "../invitations-go-out";
+import { useMarkEmailWorking } from "../mark-email-working";
 import { PAGE_SIZES, Pagination, type PageSize } from "../pagination";
 import { saveFilter as saveFilterAction, saveView } from "./actions";
 import { saveCheckedRows } from "./save-rows";
 import { BulkDialog } from "./bulk-dialog";
 import { CellEditor, inputClass } from "./cell-editor";
 import { DownloadCsvButton } from "@/components/download-csv-button";
+import type { PnmSight } from "@/server/family-sight";
 import { ImportMenu } from "../import-menu";
 import { downloadList } from "../update/actions";
 import { ColumnsPanel } from "./columns-panel";
@@ -78,7 +88,12 @@ import { TablePanel } from "./table-panel";
 
 const SHOW_MORE = 50;
 
-type Failure = { memberId: string; field: string; message: string };
+type Failure = {
+  memberId: string;
+  field: string;
+  message: string;
+  holds?: string[];
+};
 
 export function OfficerTableView({
   table,
@@ -88,6 +103,7 @@ export function OfficerTableView({
   removed,
   now,
   canUpdate,
+  pnmsSee,
   canDownload,
   opensOn,
 }: {
@@ -107,11 +123,14 @@ export function OfficerTableView({
   removed: number | null;
   /** The server's time, for "in the last 30 days". */
   now: number;
+  /** What PNMs see of the family tree, for someone who may change it. */
+  pnmsSee: PnmSight | null;
   /** Whether "Update members from HQ's list" is offered. */
   canUpdate: boolean;
   canDownload: boolean;
 }) {
   const router = useRouter();
+  const { markEmailWorking } = useMarkEmailWorking();
   const tablet = useMedia(TABLET_UP);
   const desktop = useMedia(DESKTOP);
 
@@ -139,13 +158,13 @@ export function OfficerTableView({
   const [savingFilter, setSavingFilter] = useState(false);
   const [editing, setEditing] = useState(false);
   const [drafts, setDrafts] = useState<Drafts>({});
+  const [madeFrom, setMadeFrom] = useState<ChosenFrom>({});
   const [failures, setFailures] = useState<Failure[]>([]);
   /** Whether the save that had those failures saved any other row. */
   const [othersSaved, setOthersSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [bulk, setBulk] = useState(false);
   const [graduating, setGraduating] = useState(false);
-  const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
 
   const byId = useMemo(
@@ -161,28 +180,13 @@ export function OfficerTableView({
   const changesText = (kind: string) =>
     `${unsaved} ${kind}${unsaved === 1 ? "change" : "changes"}`;
 
-  // Leaving with unsaved changes asks first, for links as well as the tab.
-  useEffect(() => {
-    if (!unsaved) return;
-    const close = (e: BeforeUnloadEvent) => e.preventDefault();
-    const follow = (e: MouseEvent) => {
-      const link = (e.target as Element).closest?.("a[href]");
-      if (!link || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      const href = link.getAttribute("href")!;
-      if (link.getAttribute("target") === "_blank" || href.startsWith("#")) {
-        return;
-      }
-      e.preventDefault();
-      e.stopPropagation();
-      setLeaveTo(href);
-    };
-    window.addEventListener("beforeunload", close);
-    document.addEventListener("click", follow, true);
-    return () => {
-      window.removeEventListener("beforeunload", close);
-      document.removeEventListener("click", follow, true);
-    };
-  }, [unsaved]);
+  const { go, question: leave } = useAskBeforeLeaving({
+    changed: unsaved > 0,
+    saving,
+    loss: `${changesText("")} will be lost.`,
+    stay: "Stay",
+    onLeave: stopEditing,
+  });
 
   const found = sortMembers(
     table.members.filter(
@@ -228,6 +232,7 @@ export function OfficerTableView({
   function stopEditing() {
     setEditing(false);
     setDrafts({});
+    setMadeFrom({});
     setFailures([]);
   }
 
@@ -262,7 +267,7 @@ export function OfficerTableView({
   async function saveTable() {
     const result = await save(
       Object.entries(changes).map(([id, cells]) =>
-        toRow(id, cells, table.columns),
+        toRow(id, cells, table.columns, madeFrom[id]),
       ),
     );
     if (!result) return;
@@ -272,6 +277,7 @@ export function OfficerTableView({
       if (unsaved > result.linked.length) toast.success("Saved.");
       return;
     }
+    setMadeFrom((from) => chosenFromAfter(from, result.failed));
     // Only the rows that failed keep the officer's edits.
     setDrafts((d) =>
       Object.fromEntries(
@@ -374,17 +380,32 @@ export function OfficerTableView({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-48">
-        <DropdownMenuItem onSelect={() => router.push(`/members/${m.id}`)}>
+        <DropdownMenuItem
+          onSelect={() => openPage(() => router.push(`/members/${m.id}`))}
+        >
           <User aria-hidden />
           View profile
         </DropdownMenuItem>
         {!tablet && canEdit && m.id !== self && (
           <DropdownMenuItem
-            onSelect={() => router.push(`/members/manage/${m.id}`)}
+            onSelect={() =>
+              openPage(() => router.push(`/members/manage/${m.id}`))
+            }
           >
             <Pencil aria-hidden />
             Edit details
           </DropdownMenuItem>
+        )}
+        {m.bouncedOn && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => void markEmailWorking(m.id)}>
+              <MailCheck aria-hidden />
+              <DropdownMenuItemText reason={`Bounced ${m.bouncedOn}`}>
+                Mark email as working
+              </DropdownMenuItemText>
+            </DropdownMenuItem>
+          </>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -429,12 +450,13 @@ export function OfficerTableView({
             value={drafts[m.id]?.[column.id] ?? saved}
             saved={saved}
             error={failure?.message}
-            onChange={(value) =>
+            onChange={(value) => {
+              setMadeFrom((from) => chosenFrom(from, m, column.id));
               setDrafts((d) => ({
                 ...d,
                 [m.id]: { ...d[m.id], [column.id]: value },
-              }))
-            }
+              }));
+            }}
           />
           {failure && (
             <FieldError id={`${m.id}-${column.id}-error`}>
@@ -539,9 +561,9 @@ export function OfficerTableView({
     </>
   );
 
-  const actions = (invitations || canUpdate) && (
+  const actions = (invitations || canUpdate || pnmsSee) && (
     <>
-      <ImportMenu add={!!invitations} update={canUpdate} />
+      <ImportMenu add={!!invitations} update={canUpdate} pnmsSee={pnmsSee} />
       {invitations && (
         <Button
           variant="primary"
@@ -579,9 +601,7 @@ export function OfficerTableView({
         value="members"
         onChange={(tab) => {
           if (tab === "members") return;
-          const to = `/members/${tab}`;
-          if (unsaved) setLeaveTo(to);
-          else router.push(to);
+          go(`/members/${tab}`);
         }}
         className="border-b border-border-default max-md:-mx-4 max-md:px-4"
       />
@@ -950,33 +970,7 @@ export function OfficerTableView({
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={leaveTo !== null}
-        onOpenChange={(o) => !o && setLeaveTo(null)}
-      >
-        <DialogContent
-          title="Leave without saving?"
-          description={`${changesText("")} will be lost.`}
-          footer={
-            <>
-              <DialogClose asChild>
-                <Button>Stay</Button>
-              </DialogClose>
-              <Button
-                variant="danger"
-                onClick={() => {
-                  const to = leaveTo!;
-                  stopEditing();
-                  setLeaveTo(null);
-                  router.push(to);
-                }}
-              >
-                Leave
-              </Button>
-            </>
-          }
-        />
-      </Dialog>
+      {leave}
 
       {inviting && invitations && (
         <InviteDialog
@@ -984,8 +978,8 @@ export function OfficerTableView({
           term={table.termName}
           profilesOn
           onClose={() => setInviting(false)}
-          onInvited={() => router.push("/members/invitations")}
-          onShowInvitation={() => router.push("/members/invitations")}
+          onInvited={() => go("/members/invitations")}
+          onShowInvitation={() => go("/members/invitations")}
         />
       )}
     </Page>

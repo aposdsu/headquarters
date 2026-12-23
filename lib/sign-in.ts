@@ -24,13 +24,28 @@ export const RESET_REQUIRED = "PASSWORD_RESET_REQUIRED";
 /** What Better Auth answers for the right password of a member removed from the chapter. */
 export const MEMBER_REMOVED = "MEMBER_REMOVED";
 
+/** The answer once an address has been sent as many reset links as a day allows. */
+export const TOO_MANY_TODAY = "TOO_MANY_TODAY";
+
+/** What asking for a reset link, or a link to a new email, too often is told, on every screen that asks. */
+export const tooManyResets = (code?: string) =>
+  code === TOO_MANY_TODAY
+    ? "Too many tries today. Try again tomorrow, or ask an officer for help."
+    : "Too many tries. Wait 15 minutes and try again.";
+
 /**
  * The page to open after signing in: `next` when it's a page on this site,
  * otherwise home. Sign-in links can be shared, so `next` never leaves HQ.
  */
 export function localPath(next: string | null): string {
   if (!next || !next.startsWith("/") || next.includes("\\")) return "/";
-  const url = new URL(next, ORIGIN);
+  let url: URL;
+  try {
+    // Not URL.parse(), which iPhones before iOS 18 don't have.
+    url = new URL(next, ORIGIN);
+  } catch {
+    return "/";
+  }
   // Checked after parsing too: "/.//x" parses to "//x", another site's address.
   if (url.origin !== ORIGIN || url.pathname.startsWith("//")) return "/";
   return url.pathname + url.search;

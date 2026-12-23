@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { createAuth } from "../auth.ts";
+import { queueRebuild } from "../blog/rebuild.ts";
 import { forgetAuthor } from "../blog/remove.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -9,6 +10,7 @@ import {
   accountTypes,
   accounts,
   admins,
+  blogPosts,
   grants,
   groupEmailSkipped,
   invitations,
@@ -30,10 +32,7 @@ import {
   sendAgain,
   type HeldUntil,
 } from "../invitations.ts";
-import {
-  removeStoredFile,
-  removeStoredFileAfterCommit,
-} from "../storage/files.ts";
+import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import { confirmUpload } from "./files.ts";
 import {
   memberName,
@@ -47,9 +46,11 @@ import {
   givesPermissions,
 } from "../members/sign-in-guard.ts";
 import { correctedBy } from "../members/address-check.ts";
+import { isStillInvited } from "../members/email-bounces.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
 import { removalImpact } from "../members/removal-impact.ts";
-import { queueMembers, queueResend } from "../messages/queue.ts";
+import { accountDeleted } from "../messages/access.ts";
+import { queueResend } from "../messages/queue.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import {
@@ -58,6 +59,7 @@ import {
   type ProfileField,
 } from "../profile-fields.ts";
 import { endSessions } from "../sessions.ts";
+import { forgetWrongPasswords } from "../sign-in-limits.ts";
 import { carryStatusChanges, statusesNotCarried } from "../term-start.ts";
 import { termForToday } from "../terms.ts";
 import {
@@ -231,6 +233,38 @@ const PRONOUNS_TOO_LONG = "Keep your pronouns to 40 characters or fewer.";
  */
 const notDeleted = (memberId: string) =>
   and(eq(members.id, memberId), isNull(members.deletedAt));
+
+/** A corrected name: "Enter a first name." reads right to its owner too. */
+const correctedName = (what: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `Enter a ${what}.`)
+    .max(50, `Keep the ${what} to 50 characters or fewer.`);
+
+/**
+ * What keeps a copy of the name HQ shows for a member: their sign-in account,
+ * and the blog's public files while they have a public post. Everything else
+ * reads it from the member. What was already sent keeps the name of the time.
+ */
+async function followNewName(tx: Database, memberId: string) {
+  const [member] = await tx
+    .select({ ...memberNameColumns, accountId: members.accountId })
+    .from(members)
+    .where(eq(members.id, memberId));
+  if (member?.accountId) {
+    await tx
+      .update(accounts)
+      .set({ name: memberName(member) })
+      .where(eq(accounts.id, member.accountId));
+  }
+  const isPublic = and(
+    eq(blogPosts.authorMemberId, memberId),
+    eq(blogPosts.state, "published"),
+    eq(blogPosts.readers, "public"),
+  );
+  if (await tx.$count(blogPosts, isPublic)) await queueRebuild(tx);
+}
 
 /**
  * Changes what a member's profile shows about them. A field left out of the
@@ -434,6 +468,8 @@ export const changeMemberEmail = defineAction({
       .set({
         email: input.email,
         emailBouncedAt: null,
+        // Late notices about another address don't name this one.
+        emailWorkingSince: changed ? null : now(),
         ...(changed && { emailCorrectedByMemberId: correctedBy(access) }),
       })
       .where(eq(members.id, input.memberId))
@@ -509,6 +545,51 @@ export const changeMemberEmail = defineAction({
 });
 
 /**
+ * An officer saying a bouncing address works, so HQ emails it again. What was
+ * skipped meanwhile isn't sent. Only an email sent after this can bring the
+ * mark back (readBounces). Someone still invited isn't done here: they need
+ * the invitation that bounced sent again, and that clears the mark.
+ */
+export const markEmailWorking = defineAction({
+  name: "members.mark-email-working",
+  input: z.object({ memberId: z.uuid() }),
+  permission: "manage-the-roster",
+  feature: "roster",
+  run: async ({ tx, input }) => {
+    const [member] = await tx
+      .select({ ...memberNameColumns, bouncedAt: members.emailBouncedAt })
+      .from(members)
+      .where(and(notDeleted(input.memberId), isNull(members.removedAt)))
+      .for("update");
+    if (!member || (await isStillInvited(tx, member.id))) {
+      throw new NotFound("That member");
+    }
+    const changed = member.bouncedAt !== null;
+    if (changed) {
+      await tx
+        .update(members)
+        .set({ emailBouncedAt: null, emailWorkingSince: now() })
+        .where(eq(members.id, member.id));
+    }
+    return {
+      id: member.id,
+      name: memberName(member),
+      firstName: shownFirstName(member),
+      changed,
+    };
+  },
+  audit: (_input, member) =>
+    member.changed
+      ? {
+          summary: `Marked ${member.name}'s email as working`,
+          recordType: "member",
+          recordId: member.id,
+          recordName: member.name,
+        }
+      : null,
+});
+
+/**
  * Signs a member out everywhere and stops their old password working, then
  * emails them Better Auth's usual link to set a new one (the one Forgot
  * password sends), through the outbox. Their old password gets them the
@@ -549,6 +630,7 @@ export const forcePasswordReset = defineAction({
       .update(accounts)
       .set({ passwordResetForcedAt: now() })
       .where(eq(accounts.id, member.accountId));
+    await forgetWrongPasswords(tx, account.email);
     // Queues the email in this transaction (sendResetPassword in server/auth.ts).
     await createAuth(tx).api.requestPasswordReset({
       body: { email: account.email, redirectTo: "/reset-password" },
@@ -806,16 +888,7 @@ export const deleteAccount = defineAction({
     await holdDues(tx, member.id);
     await forgetMember(tx, member, actor.memberId);
     await forgetGoogleCalendar(tx, member);
-    // The last-admin check can still refuse after this, so the photo's
-    // objects go only once the deletion commits.
-    await removePhotoFiles(
-      tx,
-      member.id,
-      actor.memberId,
-      "Account deleted",
-      [],
-      removeStoredFileAfterCommit,
-    );
+    await removePhotoFiles(tx, member.id, actor.memberId, "Account deleted");
     await forgetAuthor(tx, member.id, actor.memberId);
     await cancelEmailChange(tx, member.id);
     await tx
@@ -854,6 +927,7 @@ export const deleteAccount = defineAction({
         pronouns: null,
         email: null,
         emailBouncedAt: null,
+        emailWorkingSince: null,
         phone: null,
         birthdayMonth: null,
         birthdayDay: null,
@@ -863,9 +937,7 @@ export const deleteAccount = defineAction({
         deletedByMemberId: actor.memberId,
       })
       .where(eq(members.id, member.id));
-    // Every chat they were in is sent again, without their name.
-    await queueMembers(tx, [member.id]);
-    await queueResend(tx, [member.id], { every: true });
+    await accountDeleted(tx, member.id);
     return { id: member.id, name, changed: true };
   },
   // Only the name: nothing deleted is written down again here.
@@ -947,17 +1019,22 @@ const CHOICE_STORED = {
 } as const;
 
 /**
- * Saves a member's answers to their profile fields and, for fields each
- * member decides, who sees their answer. Members change their own fields
- * they may edit; officers who manage the roster change anyone's, except what
- * only an import fills. Name and email change elsewhere (the preferred first
- * name here, the sign-in email on its own page). Any refused field refuses
- * the whole save.
+ * Saves a member's names, their answers to their profile fields and, for
+ * fields each member decides, who sees their answer. Members change their own
+ * names, and the fields of theirs they may edit; officers who manage the
+ * roster change anyone's, except what only an import fills. The sign-in email
+ * changes on its own page. Any refused field refuses the whole save.
  */
 export const saveProfileAnswers = defineAction({
   name: "members.saveProfileAnswers",
   input: z.object({
     memberId: z.uuid(),
+    firstName: correctedName("first name").optional(),
+    middleName: optionalText(
+      50,
+      "Keep the middle name to 50 characters or fewer.",
+    ).optional(),
+    lastName: correctedName("last name").optional(),
     preferredFirstName: optionalText(
       50,
       "Keep the preferred first name to 50 characters or fewer.",
@@ -972,7 +1049,7 @@ export const saveProfileAnswers = defineAction({
   feature: "roster",
   run: async ({ tx, actor, input }) => {
     const [member] = await tx
-      .select(memberNameColumns)
+      .select({ ...memberNameColumns, middleName: members.middleName })
       .from(members)
       .where(notDeleted(input.memberId))
       .for("update");
@@ -987,13 +1064,17 @@ export const saveProfileAnswers = defineAction({
     const fields = new Map((await listProfileFields(tx)).map((f) => [f.id, f]));
     const field = (id: string) => {
       const f = fields.get(id);
-      if (!f) throw new NotFound("That field");
+      // Deleted since the form was opened, so it says so on that field.
+      if (!f) throw new InvalidInput(id, "This field isn't in HQ anymore.");
       return f;
     };
 
     const onMember: Partial<
       Pick<
         typeof members.$inferInsert,
+        | "firstName"
+        | "middleName"
+        | "lastName"
         | "preferredFirstName"
         | "pronouns"
         | "phone"
@@ -1001,6 +1082,19 @@ export const saveProfileAnswers = defineAction({
         | "birthdayDay"
       >
     > = {};
+    // The member corrects their own names, and roster managers anyone's: who
+    // may call this at all.
+    const { firstName, middleName, lastName } = input;
+    if (firstName !== undefined && firstName !== member.firstName) {
+      onMember.firstName = firstName;
+    }
+    if (middleName !== undefined && middleName !== member.middleName) {
+      onMember.middleName = middleName;
+    }
+    if (lastName !== undefined && lastName !== member.lastName) {
+      onMember.lastName = lastName;
+    }
+    const renamed = Object.keys(onMember).length > 0;
     if (input.preferredFirstName !== undefined) {
       onMember.preferredFirstName = input.preferredFirstName;
     }
@@ -1060,10 +1154,15 @@ export const saveProfileAnswers = defineAction({
       .select(memberNameColumns)
       .from(members)
       .where(eq(members.id, member.id));
-    return { id: member.id, name: memberName(named!) };
+    if (memberName(named!) !== memberName(member)) {
+      await followNewName(tx, member.id);
+    }
+    return { id: member.id, name: memberName(named!), renamed };
   },
   audit: (_input, member) => ({
-    summary: "Changed a member's profile",
+    summary: member.renamed
+      ? "Changed a member's name"
+      : "Changed a member's profile",
     recordType: "member",
     recordId: member.id,
     recordName: member.name,
@@ -1077,14 +1176,13 @@ async function removePhotoFiles(
   by: string,
   reason: string,
   except: string[] = [],
-  remove = removeStoredFile,
 ) {
   const current = [
     ...(await loadPhotoFiles(tx, [memberId], "large")),
     ...(await loadPhotoFiles(tx, [memberId], "small")),
   ].filter((f) => !except.includes(f.id));
   for (const file of current) {
-    await remove(tx, file, by, reason);
+    await removeStoredFileAfterCommit(tx, file, by, reason);
   }
 }
 

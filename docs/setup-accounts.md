@@ -45,7 +45,7 @@ As a Workspace admin, in the Google Admin console:
    3. **R2 › Manage API tokens › Create Account API token**. Name it `<slug>-backups`, with permission **Object Read & Write**, **Apply to specific buckets only**: `<slug>-backups`, and no expiry. Copy the **Access Key ID** and **Secret Access Key** straight into the GitHub secrets in section 10: the secret is shown once. This token is separate from the app's own, so the app can never read or delete backups, and the backup can't touch the files buckets.
 9. **The files buckets.** The app keeps its files in `<slug>-files` for the live site and `<slug>-files-dev` for previews:
    1. **R2 › Create bucket** for each, with location **Automatic** and storage class **Standard**. Leave public access and the `r2.dev` address off: the app shares files through links that expire.
-   2. Make the app's token as in step 7, with permission **Object Read & Write** on these two buckets only. Its keys go into Vercel (section 10).
+   2. Make a token for each bucket as in step 7, with permission **Object Read & Write** on that bucket only. The live site's keys go into Vercel for Production, the previews' for Preview (section 10).
    3. Browsers may upload to a bucket only from an address it allows. In `<slug>-files`, open **Settings › CORS Policy › Add CORS policy › JSON**, replace what's there with what `node scripts/storage-cors.ts` prints, and click **Save**. It allows only the live address in `agency.json` (`production_url`). If that address changes, do this step again.
    4. Don't use that rule on `<slug>-files-dev`: it allows only the live site. To try uploads from a preview or your own computer, give that bucket a rule of its own with that address.
 
@@ -91,10 +91,10 @@ Sign up at upstash.com as `services@`. Don't create a team: a team's owner can n
    - Name: `Sign-in and password reset`.
    - **If** Request Path **Matches Expression** `^/api/auth/(sign-in|request-password-reset|reset-password)`.
    - **And** Method **Equals** `POST`.
-   - **Then** **Rate Limit**: Fixed Window, 60 seconds, 30 requests, keyed by IP address, and when it's exceeded, **Too Many Requests (429)**.
+   - **Then** **Rate Limit**: Fixed Window, 60 seconds, 600 requests, keyed by IP address, and when it's exceeded, **Too Many Requests (429)**.
    - Save, then press **Review Changes** and **Publish**.
 
-   30 a minute is looser than the app's own limits (3 sign-ins every 10 seconds and 3 reset emails a minute, per address), so in normal use the app's own message comes first, and the firewall only catches floods. Members on the same campus Wi-Fi share one address, which is why it isn't tighter.
+   Members on the same campus Wi-Fi share one address, so a whole meeting signing in at once has to fit. The app has its own limits by account, with its own messages, and the firewall only catches floods.
 
 ## 7. Google Cloud (signing in with Google, email, calendars)
 

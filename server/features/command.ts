@@ -1,4 +1,4 @@
-import { and, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { recordAudit } from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -230,6 +230,11 @@ export async function changeSwitch(
     const targets: Found[] = [];
     for (const text of who) targets.push(await resolve(tx, text));
     const at = now();
+    // Changing another switch leaves Messages as it was.
+    const [before] = await tx
+      .select({ state: featureSwitches.state })
+      .from(featureSwitches)
+      .where(eq(featureSwitches.name, "messages"));
     await storeSwitch(tx, {
       name,
       state: state as State,
@@ -240,7 +245,10 @@ export async function changeSwitch(
       at,
       memberId: null,
     });
-    if (follows) await queueFollow(tx);
+    if (follows) {
+      const was = !before ? "unset" : before.state === "off" ? "off" : "on";
+      await queueFollow(tx, was);
+    }
     const result =
       state === "everyone"
         ? "on for everyone"
@@ -260,5 +268,8 @@ export async function changeSwitch(
       at,
     );
   });
-  return { waits: follows && !(await deliverSoon()) };
+  // This ends with the command, so it can't do the app's work in its place.
+  return {
+    waits: follows && !(await deliverSoon(undefined, { here: false })),
+  };
 }

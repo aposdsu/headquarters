@@ -31,7 +31,13 @@ import {
   type Refusal,
   type ServiceSettings,
 } from "./contract.ts";
-import { mayPost, whyNot, type MayChat, type MayPerson } from "./may.ts";
+import {
+  mayPost,
+  mayRead,
+  whyNot,
+  type MayChat,
+  type MayPerson,
+} from "./may.ts";
 import { accessEnded, checkCall, signInAgainAt, type Secrets } from "./sign.ts";
 import type { ReportedMessage } from "./parts/reports.ts";
 import { madeUp, type MadeUp } from "./stand-in-chats.ts";
@@ -94,6 +100,8 @@ type Chat = {
 type Tab = {
   memberId: string;
   signedInAt: number;
+  /** The chat on screen. */
+  openChat: string | null;
   /** Access ended or was never there, so nothing waits to be sent. */
   shut: boolean;
   tell(event: MessagesEvent): void;
@@ -108,7 +116,13 @@ export type StandIn = {
   /** Answers HQ's signed calls: give it to HQ's code in place of `fetch`. */
   fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>;
   /** Someone else writes, whatever the chat allows. */
-  write(message: { chatId: string; from: string; text: string }): void;
+  write(message: {
+    chatId: string;
+    from: string;
+    text: string;
+    /** The event it shares. */
+    event?: string;
+  }): void;
   /** Sends any event to a member's tabs, for what the stand-in doesn't do itself. */
   tell(memberId: string, event: MessagesEvent): void;
   /** What HQ's calls have left it holding, for tests. */
@@ -166,10 +180,7 @@ export function createStandIn({
     takesMessages: chat.state.takesMessages,
   });
   const canSee = (person: ChatPerson, item: Item) =>
-    person.periods.some(
-      ({ from, until }) =>
-        item.at >= from && (until === null || item.at <= until),
-    );
+    mayRead(person.periods, item.at);
   const visible = (chat: Chat, person: ChatPerson) =>
     chat.items.filter((item) => canSee(person, item));
   const hasBlocked = (memberId: string, other: string) =>
@@ -190,6 +201,25 @@ export function createStandIn({
       (p) =>
         p.memberId !== person.memberId && (p.inChat || state.kind === "direct"),
     );
+  /** Whether this person is told of it: not of a new one before anyone writes, unless they started it. */
+  const isTold = ({ state, items }: Chat, memberId: string) =>
+    state.kind === "event" ||
+    state.kind === "chapter" ||
+    state.startedBy === memberId ||
+    items.some((item) => item.kind === "message");
+  /** Whether it's on this person's list. One they left isn't, nor one they're out of with nothing to read. */
+  const isListed = (chat: Chat, person: ChatPerson) => {
+    const { kind, startedBy } = chat.state;
+    if (person.leftHow === "left" || !isTold(chat, person.memberId))
+      return false;
+    return (
+      person.inChat ||
+      kind === "event" ||
+      kind === "chapter" ||
+      startedBy === person.memberId ||
+      visible(chat, person).some((item) => item.kind === "message")
+    );
+  };
   /** Who's in it now, which someone who's out of it isn't told. */
   const peopleView = (chat: Chat, viewer: ChatPerson) =>
     viewer.inChat
@@ -335,9 +365,16 @@ export function createStandIn({
     sentFrom?: Tab,
   ) {
     const saved = { ...item, n: (chat.items.at(-1)?.n ?? 0) + 1 } as Item;
+    const knewOfIt = new Set(
+      chat.state.people.flatMap(({ memberId }) =>
+        isTold(chat, memberId) ? [memberId] : [],
+      ),
+    );
     chat.items.push(saved);
     for (const person of chat.state.people) {
-      if (!canSee(person, saved)) continue;
+      if (!canSee(person, saved) || !isTold(chat, person.memberId)) continue;
+      // The first message brings the chat with it.
+      if (!knewOfIt.has(person.memberId)) tellChat(chat, person);
       const event: MessagesEvent = {
         type: "message",
         item: itemView(chat, person, saved),
@@ -361,6 +398,7 @@ export function createStandIn({
     if (behavior.failing || !member) return refuse("failed");
 
     if (command.type === "list") return list(tab.memberId, member, command);
+    if (command.type === "leave") tab.openChat = null;
     if (command.type === "leave" || command.type === "visible")
       return { type: "done", requestId };
     // What's left is about one chat, and the person's place in it comes first.
@@ -387,6 +425,7 @@ export function createStandIn({
           from = Math.max(0, middle - size / 2);
           to = middle + size / 2 + 1;
         }
+        tab.openChat = chat.id;
         return {
           type: "chat",
           requestId,
@@ -429,23 +468,31 @@ export function createStandIn({
       case "read": {
         const upTo = items.find((item) => item.id === command.upTo);
         if (!upTo) return refuse("gone");
-        const read = chat.read.get(tab.memberId) ?? 0;
-        if (upTo.n > read) {
-          chat.read.set(tab.memberId, upTo.n);
-          for (const other of tabsOf(tab.memberId))
-            other.tell({
-              type: "changed",
-              chatId: chat.id,
-              messages: [],
-              chat: chatView(chat, person),
-              people: null,
-            });
-        }
+        if (upTo.n > (chat.read.get(tab.memberId) ?? 0))
+          readTo(chat, person, upTo.n);
         return { type: "done", requestId };
       }
       default:
         return refuse("bad-request");
     }
+  }
+
+  /** Keeps how far this member has read, and tells all their tabs. */
+  function readTo(chat: Chat, person: ChatPerson, n: number) {
+    chat.read.set(person.memberId, n);
+    if (isTold(chat, person.memberId)) tellChat(chat, person);
+  }
+
+  /** Tells all of someone's tabs how a chat is for them now. */
+  function tellChat(chat: Chat, person: ChatPerson) {
+    for (const tab of tabsOf(person.memberId))
+      tab.tell({
+        type: "changed",
+        chatId: chat.id,
+        messages: [],
+        chat: chatView(chat, person),
+        people: null,
+      });
   }
 
   function list(
@@ -456,7 +503,7 @@ export function createStandIn({
     const all = [...chats.values()]
       .flatMap((chat) => {
         const person = personIn(chat, memberId);
-        if (!person || person.leftHow === "left") return [];
+        if (!person || !isListed(chat, person)) return [];
         const state = known(chat, person);
         const names = othersIn(state, person).map((p) => p.name);
         return [
@@ -543,7 +590,8 @@ export function createStandIn({
       },
       tab,
     );
-    chat.read.set(tab.memberId, message.n);
+    if (tab.openChat === chat.id && unreadOf(chat, person).length > 0)
+      readTo(chat, person, message.n);
     return answered(message);
   }
 
@@ -570,6 +618,7 @@ export function createStandIn({
     const tab: Tab = {
       memberId,
       signedInAt: now(),
+      openChat: null,
       shut: false,
       tell(event) {
         if (state.is !== "open") return;
@@ -586,6 +635,8 @@ export function createStandIn({
         state = next;
         for (const listener of stateListeners) listener(state);
         if (!opened) return;
+        // A new connection has no chat open until the tab opens one again.
+        tab.openChat = null;
         if (again && lastList) deliver(lastList);
         if (again && lastOpen) deliver(lastOpen);
         for (const command of waiting.splice(0)) deliver(command);
@@ -727,6 +778,7 @@ export function createStandIn({
         for (const person of state.people) {
           // Someone already out of it isn't told that anything changed.
           if (!person.inChat && !wasIn.has(person.memberId)) continue;
+          if (!isTold(chat, person.memberId)) continue;
           for (const tab of tabsOf(person.memberId))
             tab.tell({
               type: "changed",
@@ -907,11 +959,11 @@ export function createStandIn({
       calls = how;
     },
     fetch: handle,
-    write({ chatId, from, text }) {
+    write({ chatId, from, ...sent }) {
       const chat = chats.get(chatId);
       if (!chat) throw new Error("The stand-in has no chat with that id.");
       const id = crypto.randomUUID();
-      save(chat, { kind: "message", id, at: now(), from, sent: { text } });
+      save(chat, { kind: "message", id, at: now(), from, sent });
     },
     tell(memberId, event) {
       for (const tab of tabsOf(memberId)) tab.tell(event);

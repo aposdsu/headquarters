@@ -146,7 +146,7 @@ export async function matchRecordToSignIn(
   await cancelEmailChange(tx, memberId);
   await tx
     .update(members)
-    .set({ email, emailBouncedAt: null })
+    .set({ email, emailBouncedAt: null, emailWorkingSince: null })
     .where(eq(members.id, memberId));
 }
 

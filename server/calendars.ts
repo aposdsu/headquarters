@@ -138,7 +138,10 @@ export async function queueCalendarRename(
  */
 export async function queueCalendarDelete(
   tx: Database,
-  calendar: { id: string; googleCalendarId: string | null },
+  calendar: Pick<
+    typeof calendars.$inferSelect,
+    "id" | "name" | "googleCalendarId" | "googleMadeBy"
+  >,
   eventIds: string[],
 ): Promise<void> {
   await queueSideEffect(tx, {
@@ -146,7 +149,10 @@ export async function queueCalendarDelete(
     kind: CALENDAR_DELETE_KIND,
     payload: {
       calendarId: calendar.id,
+      // Its row is gone by the time this runs.
+      name: calendar.name,
       googleCalendarId: calendar.googleCalendarId,
+      googleMadeBy: calendar.googleMadeBy,
       eventIds,
     },
   });
@@ -267,6 +273,8 @@ export function mayBeOnGoogle(
 
 // The chapter_settings row holding Google's id for HQ's own private calendar.
 export const PRIVATE_CALENDAR_ROW = "privateGoogleCalendar";
+/** The address of the account that made it, as `calendars.googleMadeBy`. */
+export const PRIVATE_CALENDAR_BY_ROW = "privateGoogleCalendarMadeBy";
 
 /** Google's id for the private calendar HQ keeps for events that can't go on their own, once it's made. */
 export async function privateCalendarId(db: Database): Promise<string | null> {
@@ -683,7 +691,7 @@ export async function queueRequirementCalendarDelete(
   requirementId: string,
 ): Promise<void> {
   const [calendar] = await tx
-    .select({ id: calendars.id, googleCalendarId: calendars.googleCalendarId })
+    .select()
     .from(calendars)
     .where(eq(calendars.requirementId, requirementId));
   if (!calendar || !(await googleDeleteNeeded(tx, calendar))) return;

@@ -1,3 +1,4 @@
+import type { Browser, Page, Route } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { accounts } from "../../server/db/schema.ts";
@@ -429,7 +430,7 @@ test("Confirm turning a setting Off asks first, nobody is asked for a code after
       ).toBeVisible();
       await expect(
         dialog.getByText(
-          /^\d+ members? set it up\. HQ stops asking them for a code, and their authenticator app and backup codes stop working\.$/,
+          /^\d+ members? set it up\. HQ stops asking them for a code\. What they set up is kept, in case you turn it back on\.$/,
         ),
       ).toBeVisible();
       await shot(page, testInfo, "turn-off-confirmation");
@@ -445,6 +446,30 @@ test("Confirm turning a setting Off asks first, nobody is asked for a code after
       await m.goto(ACCOUNT);
       await expect(twoStepBox(m)).toHaveCount(0);
       await context.clearCookies();
+
+      // Turning it back on says those who set it up will be asked again.
+      await page.goto(SYSTEM_SETTINGS);
+      await click(
+        page
+          .getByRole("main")
+          .getByRole("link", { name: /Two-step sign-in/ })
+          .first(),
+      );
+      await choose(page, "For everyone", "Optional");
+      await choose(page, "For admins", "Optional");
+      await click(page.getByRole("button", { name: "Save changes" }));
+      await expect(
+        dialog.getByRole("heading", {
+          name: "Turn on two-step sign-in for everyone?",
+        }),
+      ).toBeVisible();
+      await expect(
+        dialog.getByText(
+          /^(\d+ members|1 member) set it up before, so HQ asks them for a code again when they sign in\. Anyone without their app can use a backup code or have it reset\.$/,
+        ),
+      ).toBeVisible();
+      await click(dialog.getByRole("button", { name: "Turn it on" }));
+      await expect(dialog).toBeHidden();
 
       // Turned back on: what the member set up is still there.
       await configure(page, {
@@ -520,7 +545,7 @@ test("Confirm a backup code signs a member in once, and a mistyped or used one g
   });
 });
 
-test("Confirm requiring two-step sign-in for everyone warns who it signs out, and a signed-in member without it signs in again and sets it up", async ({
+test("Confirm requiring two-step sign-in for everyone warns who has to set it up, and a signed-in member without it signs in again and sets it up", async ({
   page,
   browser,
   baseURL,
@@ -559,7 +584,7 @@ test("Confirm requiring two-step sign-in for everyone warns who it signs out, an
       ).toBeVisible();
       await expect(
         dialog.getByText(
-          /^(\d+ members haven't|1 member hasn't) set it up\. HQ signs them out now, and they set it up when they sign in again\.$/,
+          /^(\d+ members haven't|1 member hasn't) set it up\. They have to before they can use HQ again\.$/,
         ),
       ).toBeVisible();
       await shot(page, testInfo, "require-confirmation");
@@ -713,5 +738,278 @@ test("Confirm the code step offers someone with an authenticator app no emailed 
     } finally {
       await restore();
     }
+  });
+});
+
+/**
+ * A member with an authenticator app, at the code step, where an emailed code is
+ * allowed too. `run` gets their page.
+ */
+async function atCodeStep(
+  page: Page,
+  browser: Browser,
+  baseURL: string,
+  run: (m: Page) => Promise<void>,
+) {
+  const member = await makeMember({ password: true });
+  await asSystemAdmin(page, async () => {
+    const { restore } = await configure(page, {
+      everyone: "Optional",
+      kinds: { authenticator: true, email: true },
+    });
+    try {
+      const { page: m, context } = await memberBrowser(browser, page, baseURL);
+      await signIn(context, member.email);
+      await setUpFromAccount(m);
+      await context.clearCookies();
+      await submitPassword(m, member.email);
+      await expect(stepHeading(m)).toBeVisible();
+      await run(m);
+      await context.close();
+    } finally {
+      await restore();
+    }
+  });
+}
+
+const SEND_CODE = "**/api/auth/two-factor/send-otp";
+const askByEmail = (m: Page) =>
+  m
+    .getByRole("button", { name: "Email me a code" })
+    .or(m.getByRole("link", { name: "Email me a code" }));
+const codeField = (m: Page) => m.getByLabel("Code", { exact: true });
+/** The status holding these words; a page can have others. */
+const statusSaying = (m: Page, words: RegExp) =>
+  m.getByRole("status").filter({ hasText: words });
+
+/** Presses "Email me a code" the way a keyboard user does. */
+async function askByKeyboard(m: Page) {
+  await askByEmail(m).focus();
+  await expect(askByEmail(m)).toBeFocused();
+  await m.keyboard.press("Enter");
+}
+
+test("Confirm choosing Email me a code says the code is being sent until it has been", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  await atCodeStep(page, browser, baseURL!, async (m) => {
+    let send = () => {};
+    const held = new Promise<void>((resolve) => (send = resolve));
+    await m.route(SEND_CODE, async (route) => {
+      await held;
+      await route.continue();
+    });
+    const emailed = m.getByText(/^We emailed a 6-digit code to /);
+
+    await askByKeyboard(m);
+    const sending = statusSaying(m, /^Sending a code to \w•+@example\.test…$/);
+    await expect(sending).toBeVisible();
+    await expect(codeField(m)).toBeFocused();
+    await expect(emailed).toHaveCount(0);
+    await shot(m, testInfo, "email-code-sending");
+    // Held on to, so the news is read out: the same status changes its words.
+    const line = (await sending.elementHandle())!;
+
+    send();
+    await expect(emailed).toBeVisible();
+    await expect(m.getByText(/^Sending a code to /)).toHaveCount(0);
+    await expect
+      .poll(() => line.textContent())
+      .toMatch(/^We emailed a 6-digit code to /);
+    await expect(codeField(m)).toBeFocused();
+  });
+});
+
+test("Confirm when the code can't be emailed, the step goes back to the authenticator app's code and says why", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  await atCodeStep(page, browser, baseURL!, async (m) => {
+    const failures = [
+      // No answer at all.
+      {
+        fail: (route: Route) => route.abort("failed"),
+        says: "Couldn't send the code. Check your connection and try again.",
+      },
+      // HQ answers with an error.
+      {
+        fail: (route: Route) =>
+          route.fulfill({
+            status: 500,
+            contentType: "application/json",
+            body: JSON.stringify({ message: "failed" }),
+          }),
+        says: "Couldn't send the code. Try again.",
+      },
+    ];
+    for (const { fail, says } of failures) {
+      await m.unroute(SEND_CODE);
+      await m.route(SEND_CODE, fail);
+      await click(askByEmail(m));
+      await expect(m.getByText(says, { exact: true })).toBeVisible();
+      await expect(m.getByText(APP_STEP)).toBeVisible();
+      await expect(codeField(m)).toBeFocused();
+      await expect(askByEmail(m)).toBeVisible();
+      await expect(m.getByText(/^We emailed /)).toHaveCount(0);
+    }
+    await shot(m, testInfo, "email-code-not-sent");
+  });
+});
+
+test("Confirm when email is the only way in and the code can't be sent, the step stays and offers to email one straight away", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const member = await makeMember({ password: true });
+  await asSystemAdmin(page, async () => {
+    const { restore } = await configure(page, {
+      everyone: "Required",
+      kinds: { authenticator: false, email: true },
+    });
+    try {
+      const { page: m, context } = await memberBrowser(browser, page, baseURL!);
+      await submitPassword(m, member.email);
+      await expect(setupHeading(m)).toBeVisible();
+      await expect(
+        statusSaying(
+          m,
+          /^Enter the 6-digit code we emailed to \w•+@example\.test\.$/,
+        ),
+      ).toBeVisible();
+      await enterCode(m, await emailedCode(member.email));
+      await saveBackupCodes(m);
+      await expectHome(m);
+
+      await context.clearCookies();
+      await m.route(SEND_CODE, (route) => route.abort("failed"));
+      await submitPassword(m, member.email);
+      await expect(stepHeading(m)).toBeVisible();
+      const failed = m.getByText(
+        "Couldn't send the code. Check your connection and try again.",
+      );
+      // The code is asked for at once, or from the link.
+      await expect(failed.or(askByEmail(m)).first()).toBeVisible();
+      if (!(await failed.isVisible())) await click(askByEmail(m));
+      await expect(failed).toBeVisible();
+      await expect(stepHeading(m)).toBeVisible();
+      await expect(
+        m.getByText(/^We'll email a 6-digit code to \w•+@example\.test\.$/),
+      ).toBeVisible();
+      await expect(m.getByText(/^We emailed /)).toHaveCount(0);
+      await shot(m, testInfo, "email-only-code-not-sent");
+
+      await m.unroute(SEND_CODE);
+      await askByKeyboard(m);
+      await expect(
+        statusSaying(m, /^We emailed a 6-digit code to /),
+      ).toBeVisible();
+      // The wait takes the button's place, so focus moves on to the field.
+      await expect(m.getByText(/^Send another code in \d:\d\d$/)).toBeVisible();
+      await expect(askByEmail(m)).toHaveCount(0);
+      await expect(codeField(m)).toBeFocused();
+      await context.close();
+    } finally {
+      await restore();
+    }
+  });
+});
+
+test("Confirm turning two-step sign-in off for members says admins are still asked, and doing that while requiring it for admins asks about both at once", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const admin = await makeAdminMember();
+  const member = await makeMember({ password: true });
+  try {
+    await asSystemAdmin(page, async () => {
+      const { restore } = await configure(page, {
+        everyone: "Optional",
+        kinds: { authenticator: true, email: false },
+      });
+      try {
+        const { page: m, context } = await memberBrowser(
+          browser,
+          page,
+          baseURL!,
+        );
+        await signIn(context, member.email);
+        await setUpFromAccount(m);
+        await context.close();
+
+        await page.goto(SYSTEM_SETTINGS);
+        await click(
+          page
+            .getByRole("main")
+            .getByRole("link", { name: /Two-step sign-in/ })
+            .first(),
+        );
+        const dialog = page
+          .getByRole("alertdialog")
+          .or(page.getByRole("dialog"))
+          .first();
+        const save = page.getByRole("button", { name: "Save changes" });
+
+        await choose(page, "For everyone", "Off");
+        await click(save);
+        await expect(
+          dialog.getByRole("heading", {
+            name: "Turn off two-step sign-in for members?",
+          }),
+        ).toBeVisible();
+        await expect(
+          dialog.getByText(/Admins are still asked for theirs\.$/),
+        ).toBeVisible();
+        await click(dialog.getByRole("button", { name: "Cancel" }));
+        await expect(dialog).toBeHidden();
+
+        await choose(page, "For admins", "Required");
+        await click(save);
+        await expect(
+          dialog.getByRole("heading", { name: "Change two-step sign-in?" }),
+        ).toBeVisible();
+        await expect(
+          dialog.getByRole("button", { name: "Save changes" }),
+        ).toBeVisible();
+        await click(dialog.getByRole("button", { name: "Cancel" }));
+        await expect(dialog).toBeHidden();
+      } finally {
+        await restore();
+      }
+    });
+  } finally {
+    await admin.release();
+  }
+});
+
+test("Confirm asking for an emailed code after the code step has run out says to sign in again", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await atCodeStep(page, browser, baseURL!, async (m) => {
+    await m.route(SEND_CODE, (route) =>
+      route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({ message: "expired" }),
+      }),
+    );
+    await click(askByEmail(m));
+    await expect(
+      m.getByText("Sign in again to get a new code.", { exact: true }),
+    ).toBeVisible();
+    await expect(stepHeading(m)).toBeFocused();
+    await expect(m.getByText(/Couldn't send the code/)).toHaveCount(0);
+    await click(
+      m
+        .getByRole("button", { name: "Back to sign in" })
+        .or(m.getByRole("link", { name: "Back to sign in" })),
+    );
+    await expect(m.getByRole("heading", { name: SIGN_IN })).toBeVisible();
   });
 });

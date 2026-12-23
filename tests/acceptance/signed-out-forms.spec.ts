@@ -26,6 +26,7 @@ import {
   useOwnClientAddress,
   type Member,
 } from "./signed-out-helpers";
+import { leave } from "./leaving-helpers";
 import { driveFile, enterLink, openAddLink } from "./shared-files-helpers";
 import {
   makeFormTask,
@@ -234,6 +235,7 @@ test("Confirm cancelling a restored form clears the kept copy, and the form open
   await expectProfileFilled(page, values);
 
   await click(control(page, "Cancel"));
+  await leave(page);
   await expect(page).toHaveURL(
     (url) => url.pathname === `/members/${member.id}`,
   );

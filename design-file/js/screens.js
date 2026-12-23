@@ -670,12 +670,13 @@ window.SCR = (function () {
     var full = my === 'full' || (e.signed >= e.cap && my !== 'signed');
     // Joining the waiting list adds them to its count; a held spot is the one that opened, so the list is one short of full.
     var waitN = (e.waiting || 3) + (st.my === 'waiting' && e.my !== 'waiting' ? 1 : 0);
-    var spotsV = my === 'held' ? Math.min(e.signed, e.cap - 1) + ' of ' + e.cap + ' signed up' : full && my !== 'closed' && my !== 'to-close' ? e.cap + ' of ' + e.cap + ' signed up · ' + waitN + ' waiting' : (my === 'signed' && st.my === 'signed' && e.my === 'none' ? Math.min(e.signed + 1, e.cap) : e.signed) + ' of ' + e.cap + ' signed up';
+    var spotsV = my === 'held' || (my === 'waiting' && st.room) ? Math.min(e.signed, e.cap - 1) + ' of ' + e.cap + ' signed up' : full && my !== 'closed' && my !== 'to-close' ? e.cap + ' of ' + e.cap + ' signed up · ' + waitN + ' waiting' : (my === 'signed' && st.my === 'signed' && e.my === 'none' ? Math.min(e.signed + 1, e.cap) : e.signed) + ' of ' + e.cap + ' signed up';
     // Signed up, and sign-ups have locked: the page still says they're going, and who to tell if they can't.
     var going = my === 'locked' && e.my === 'signed', LOCKED = 'Sign-ups are locked. If you can’t come, tell ' + U.name(org) + '.';
-    var how = st.closeSoon ? 'Sign-ups lock soon, so the next spot is yours at once.' : st.ask ? 'HQ asks you first when a spot opens.' : 'You get the next spot at once.';
+    // st.room: waiting while the event has room, so they can sign up
+    var how = st.room ? 'There’s room now, so you can sign up.' : st.closeSoon ? 'Sign-ups lock soon, so the next spot is yours at once.' : st.ask ? 'HQ asks you first when a spot opens.' : 'You get the next spot at once.';
     // What the action box says under the status on desktop, the spots fact says on phones and tablets.
-    var UNDER = { cant: 'It’s for some members only.', fullnowait: 'If someone cancels, you can sign up here.', waiting: st.closeSoon ? how : 'Sign-ups lock ' + e.lock + '. ' + how };
+    var UNDER = { cant: 'It’s for some members only.', fullnowait: 'If someone cancels, you can sign up here.', waiting: st.room && ctx.size === 'phone' ? 'You’re ' + (e.line || '4th') + ' in line. ' + how + ' Sign-ups lock ' + e.lock + '.' : st.closeSoon ? how : 'Sign-ups lock ' + e.lock + '. ' + how };
     if (my === 'fullnowait') spotsV = e.cap + ' of ' + e.cap + ' signed up';
     var spots2 = !isD(ctx) && going ? LOCKED : going ? null : !isD(ctx) && UNDER[my] ? UNDER[my] : my === 'held' ? 'Held for you until ' + e.heldUntil : my === 'locked' || my === 'closed' || my === 'to-close' || my === 'checkin' || my === 'checkedin' || my === 'organiser-live' ? 'Sign-ups locked' : 'Sign-ups lock ' + e.lock;
     // Desktop says it in the action box instead (myStatus); phones and tablets keep the flash, since the bar holds only the buttons.
@@ -732,7 +733,8 @@ window.SCR = (function () {
       case 'notopen': bar = myStatus('clock', 'muted', 'Sign-ups open Mon, Mar 22', '9:00 AM'); break;
       case 'cant': bar = myStatus('lock', 'muted', 'You can’t sign up for this event'); break;
       case 'fullnowait': bar = myStatus('users', 'muted', 'This event is full'); break;
-      case 'waiting': bar = myStatus('clock', 'attention', 'You’re ' + (e.line || '4th') + ' in line') + '<span class="grow"></span>' + U.btn('Leave waiting list', { size: sz, act: 'leave-wait' }); break;
+      case 'waiting': // with room, a phone's bar holds only the two buttons, and the spots fact says the place
+        bar = (st.room && ctx.size === 'phone' ? '' : myStatus('clock', 'attention', 'You’re ' + (e.line || '4th') + ' in line') + '<span class="grow"></span>') + U.btn('Leave waiting list', { size: sz, act: 'leave-wait' }) + (st.room ? U.btn('Sign up', { v: 'primary', size: sz, cls: ctx.size === 'phone' ? 'grow' : '', act: 'signup' }) : ''); break;
       case 'held': bar = U.btn('Accept spot', { v: 'primary', size: sz, cls: 'grow', act: 'accept-spot' }) + U.btn('Decline', { size: sz, act: 'decline-spot' }); break;
       case 'loading': bar = U.btn('Sign up', { v: 'primary', size: sz, cls: 'grow', loading: true, loadingText: 'Signing up…' }) + U.btn('Add a note', { size: sz, disabled: true }); break;
       case 'to-close': bar = U.btn('Close event', { v: 'primary', size: sz, cls: 'grow', go: 'close:' + e.id }); break;
@@ -780,7 +782,7 @@ window.SCR = (function () {
         notopen: myStatus('clock', 'muted', 'Sign-ups open Mon, Mar 22', '9:00 AM', { box: '' }),
         cant: myStatus('lock', 'muted', 'You can’t sign up for this event', UNDER.cant, { box: '' }),
         fullnowait: myStatus('users', 'muted', 'This event is full', UNDER.fullnowait, { box: '' }),
-        waiting: myStatus('clock', 'attention', 'You’re ' + (e.line || '4th') + ' on the waiting list', how, { box: U.btn('Leave waiting list', o2({ act: 'leave-wait' })) }),
+        waiting: myStatus('clock', 'attention', 'You’re ' + (e.line || '4th') + ' on the waiting list', how, { box: (st.room ? U.btn('Sign up', o2({ v: 'primary', act: 'signup' })) : '') + U.btn('Leave waiting list', o2({ act: 'leave-wait' })) }),
         held: myStatus('clock', 'attention', 'A spot is held for you', 'Accept it by ' + e.heldUntil + ', or it goes to the next person on the waiting list.', { box: U.btn('Accept spot', o2({ v: 'primary', act: 'accept-spot' })) + U.btn('Decline', o2({ act: 'decline-spot' })) }),
         'to-close': U.btn('Close event', o2({ v: 'primary', go: 'close:' + e.id })),
         closed: RESULT ? '<div class="ev-closed">' + U.lbl(RESULT[0], RESULT[1]) + '<div class="t-small muted">' + esc(RESULT[2]) + '</div></div>' : '<div class="ev-closed">' + U.lbl('done', 'Closed') + '<div class="t-small muted">' + esc(closedLine) + '</div></div>',
@@ -1545,7 +1547,9 @@ window.SCR = (function () {
       '<form class="panel" data-act="signin-submit" onsubmit="return false">' + U.field({ label: 'Email', inp: { value: st.error || st.filled ? 'alex.kim@example.edu' : '', live: !!ctx.demo, type: 'email', autocomplete: 'username', aria: 'Email', state: st.focus ? 'focus' : '' } }) +
       U.field({ label: 'Password', right: '<a href="#" data-go="forgot">Forgot password?</a>', inp: { value: st.filled ? '••••••••••' : '', live: !!ctx.demo, type: 'password', autocomplete: 'current-password', aria: 'Password' } }) +
       U.btn('Sign in', { v: 'primary', full: true, size: 'lg', act: 'signin', loading: st.loading, loadingText: 'Signing in…' }) + '</form>' +
-      '<div class="or">or</div>' + '<button type="button" class="btn full lg" data-act="signin">' + window.GOOGLE_G + '<span>Sign in with Google</span></button>' + authFoot());
+      '<div class="or">or</div>' +
+      // st.inapp: opened inside another app, where Google may refuse (DESIGN.md › Sign-in page)
+      (st.inapp ? '<p class="t-small muted" style="margin:0 0 8px;text-align:center">Google may not work inside this app. Open HQ in Safari or Chrome, or use your password.</p>' : '') + '<button type="button" class="btn full lg" data-act="signin">' + window.GOOGLE_G + '<span>Sign in with Google</span></button>' + authFoot());
   };
   S.twostep = function (ctx, st) {
     st = st || {};
@@ -1590,7 +1594,7 @@ window.SCR = (function () {
   S.invite = function (ctx, st) {
     st = st || {};
     if (st.expired || st.used) {
-      return auth(ctx, U.mark(48) + '<h1>' + (st.used ? 'You already have an account' : 'This invitation has expired') + '</h1><div class="sub" style="margin-top:4px">' + (st.used ? 'Sign in with the email your invitation went to.' : 'Open the newest invitation in your email. If that one doesn’t work either, ask an officer to send another.') + '</div>' +
+      return auth(ctx, U.mark(48) + '<h1>' + (st.used ? 'You already have an account' : 'This invitation has expired') + '</h1><div class="sub" style="margin-top:4px">' + (st.used ? 'Sign in with your email. It’s the one your invitation went to, unless you’ve changed it since.' : 'Open the newest invitation in your email. If that one doesn’t work either, ask an officer to send another.') + '</div>' +
         (st.used ? '<div style="width:100%;margin-top:16px">' + U.btn('Sign in', { full: true, size: 'lg', go: 'signin' }) + '</div><div class="auth-foot" style="margin-top:16px"><a href="#" data-go="forgot">Forgot password?</a></div>' : '') + authFoot());
     }
     return auth(ctx, U.mark(48) + '<h1>Join ' + esc(D.chapter.app) + '</h1><div class="sub">liam.patel@example.edu</div><div class="panel">' +

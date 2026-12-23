@@ -26,6 +26,7 @@ import {
   googleCopyWrites,
   googleEventCopies,
   members,
+  notifications,
   outbox,
   terms,
 } from "@/server/db/schema.ts";
@@ -39,6 +40,7 @@ import { readUpcomingGuestAnswers } from "@/server/guest-answers.ts";
 import { loadGoogleStatus } from "@/server/google/status.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
+import { plainText, type TextPart } from "@/server/notifications/model.ts";
 import {
   allowMoving,
   createFakeCalendarApi,
@@ -418,11 +420,59 @@ it("keeps an event where it is while HQ's own private calendar is missing from G
   await deliver();
   expect(holders(id)).toEqual(["Board"]);
 
-  await checkGoogleCalendars(t.db, deps());
+  // Google has to go on not finding it before it counts as deleted.
+  for (const day of [10, 11, 12, 13]) {
+    pinClock(new Date(Date.UTC(2027, 1, day, 20)));
+    expect(holders(id)).toEqual(["Board"]);
+    await checkGoogleCalendars(t.db, deps());
+  }
   await settle();
   expect(holders(id)).toEqual([HQ]);
   expect(holders(other)).toEqual([HQ]);
   expect(watched.seen).toEqual([]);
+});
+
+it("notes a copy on a calendar Google can't find, and takes it off once it's found", async () => {
+  await connectedAsNow();
+  const open = await calendar("Open", everyone);
+  const board = await calendar("Board", onlyMe());
+  const id = await event(open);
+  await settle();
+  const openId = api.calendar("Open")!.id;
+  const cantFind: Meddle = ({ path }) =>
+    path.startsWith(`/calendars/${openId}`)
+      ? answer(404, "notFound")
+      : undefined;
+  meddle = cantFind;
+  await edit(id, board);
+  await settle();
+  expect(holders(id).sort()).toEqual(["Board", "Open"]);
+  const notes = () =>
+    t.db
+      .select({ on: googleCopyWrites.googleCalendarId })
+      .from(googleCopyWrites)
+      .where(eq(googleCopyWrites.eventId, id));
+  expect(await notes()).toEqual([{ on: openId }]);
+  const told = async () =>
+    (await t.db.select().from(notifications)).filter(
+      (n) => n.kind === "google-calendars-missing",
+    );
+  // It doesn't name the event.
+  expect((await told()).map((n) => plainText(n.parts as TextPart[]))).toEqual([
+    "HQ couldn't take an event off Open in Google, because it can't find that calendar there. People may still see the event on it. HQ takes it off if it finds the calendar again. Until then, compare Open in Google Calendar with HQ, and ask an admin to delete anything that shouldn't be there.",
+  ]);
+
+  // Another change while it's still missing keeps the note, and says no more.
+  await edit(id, board, "Board dinner");
+  await settle();
+  expect(await notes()).toEqual([{ on: openId }]);
+  expect(await told()).toHaveLength(1);
+
+  meddle = null;
+  await checkGoogleCalendars(t.db, deps());
+  await settle();
+  expect(holders(id)).toEqual(["Board"]);
+  expect(await notes()).toEqual([]);
 });
 
 it("asks for a delivery once HQ's own private calendar is made, for the work that waited for it", async () => {
@@ -566,10 +616,13 @@ it("opens a calendar only once its events have their latest details", async () =
 
 it("doesn't open a calendar while an earlier write to it is still on its way", async () => {
   const board = await calendar("Board", onlyMe());
-  const id = await event(board);
   await settle();
+  // Its first write there names no version for Google to check, so whenever it
+  // lands it replaces what's there.
+  const made = await createEvent(t.db, actor, input(board, "Draft title"));
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const { id } = made.data;
   // Google takes this write and answers only much later.
-  await edit(id, board, "Draft title");
   let landLater: Call["send"] | null = null;
   meddle = ({ method, path, body, send }) => {
     if (landLater || method !== "PUT" || !path.includes("/events/")) return;
@@ -598,6 +651,28 @@ it("doesn't open a calendar while an earlier write to it is still on its way", a
   await settle();
   expect(isPublic("Board")).toBe(true);
   expect(new Set(publicTitles)).toEqual(new Set(["Final title"]));
+});
+
+it("has Google refuse an older write that lands after a newer one", async () => {
+  const board = await calendar("Board", onlyMe());
+  const id = await event(board);
+  await settle();
+  await edit(id, board, "Draft title");
+  let landLater: Call["send"] | null = null;
+  meddle = ({ method, path, send }) => {
+    if (landLater || method !== "PUT" || !path.includes("/events/")) return;
+    landLater = send;
+    throw new DOMException("No answer", "TimeoutError");
+  };
+  await deliver();
+  expect(landLater).not.toBeNull();
+
+  await edit(id, board, "Final title");
+  await settle();
+  expect(titleOf(id)).toBe("Final title");
+  // It was for the version before the final one.
+  expect((await landLater!()).status).toBe(412);
+  expect(titleOf(id)).toBe("Final title");
 });
 
 it("holds the opening for a write that went to the calendar an event is leaving", async () => {
@@ -993,9 +1068,8 @@ describe.each(BOUND_FOR)("an event bound for %s", (kind) => {
     },
   );
 
-  // The client itself asks five times over a 500 or a 429, so that many is one try.
+  // The client itself asks five times over a 429, so that many is one try.
   it.each([
-    ["a 500", () => failed(500), 5],
     ["a 429", () => answer(429, "rateLimitExceeded"), 5],
     ["a 403 quotaExceeded", () => answer(403, "quotaExceeded"), 1],
     ["no answer", noAnswer, 1],
@@ -1017,6 +1091,28 @@ describe.each(BOUND_FOR)("an event bound for %s", (kind) => {
       await expectWrittenOnceMade(id, name, since);
     },
   );
+
+  it("stays for one delivery when Google answers 500, which is asked once, and leaves in the next", async () => {
+    const { id, name, since } = await boundFor(kind);
+    const makes = onMakes(() => failed(500));
+
+    await deliverUntilAsked(makes);
+    expect(makes.calls).toBe(1);
+    expect(holders(id)).toEqual(["Open"]);
+
+    await deliver();
+    expect(makes.calls).toBe(2);
+    await expectTakenOff(id, since);
+    await expectWrittenOnceMade(id, name, since);
+  });
+
+  it("goes straight to it when Google is back after one 500", async () => {
+    const { id, name } = await boundFor(kind);
+    await deliverUntilAsked(onMakes(() => failed(500), 1));
+    await settle();
+    expect(holders(id)).toEqual([name]);
+    expect(made(name)).toHaveLength(1);
+  });
 
   it("leaves the public calendar in its own first delivery when making it had already failed", async () => {
     await connectedAsNow();
@@ -1112,7 +1208,8 @@ it("tries once, and leaves the event where it is, when a calendar for everyone c
 
   await deliverUntilAsked(makes);
 
-  expect(makes.calls).toBe(5);
+  // A 500 can come after it was made, so Google is asked once.
+  expect(makes.calls).toBe(1);
   expect(holders(id)).toEqual(["Open"]);
   expect((await left()).length).toBeGreaterThan(0);
 });

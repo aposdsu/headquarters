@@ -3,8 +3,11 @@
 import { CircleAlert, Upload } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { LogoMark } from "@/components/logo-mark";
-import { RefusalFlash, refusalOf } from "@/components/refusal";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
+import { useRefusedSave } from "@/components/refused-save";
 import { Button, wrapsLabel } from "@/components/ui/button";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
@@ -13,13 +16,18 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { fullAppName } from "@/lib/app-name";
 import { prepareLogo } from "@/lib/prepare-logo";
 import { looksLikeEmail } from "@/lib/sign-in";
+import { timeZoneQuestion } from "@/lib/time-zone-question";
 import { US_TIME_ZONES } from "@/lib/time-zones";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
 import { onChapterColor } from "@/lib/chapter-color";
 import { DOMAIN, DOMAIN_ERROR, normalizeDomain } from "@/lib/workspace-domain";
-import { saveGeneral, startLogoUpload } from "../../actions";
+import {
+  readTimeZoneChange,
+  saveGeneral,
+  startLogoUpload,
+} from "../../actions";
 
 // Settings › Chapter › General: name, address for replies, time zone, logo,
 // color and Google Workspace domain. The logo uploads as soon as it's chosen and is kept only
@@ -71,7 +79,9 @@ function check({ name, contactEmail, color, workspaceDomain }: Fields): Errors {
   return errors;
 }
 
-export function GeneralForm({
+export const GeneralForm = startsAfresh(OpenGeneralForm);
+
+function OpenGeneralForm({
   requirements,
   saved,
   sendingEmail,
@@ -95,7 +105,8 @@ export function GeneralForm({
   const [logo, setLogo] = useState<Logo>({ kind: "saved" });
   const [upload, setUpload] = useState<Upload>({ state: "idle" });
   const [saving, setSaving] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
+  const { keep, showLatest } = useKeptPage();
+  const { refuse, clear, why } = useRefusedSave();
   const focusRefused = useRefusedField();
   // The address for replies as last saved, to tell when it changes.
   const [replies, setReplies] = useState(saved.contactEmail);
@@ -104,7 +115,23 @@ export function GeneralForm({
   const [confirmRemove, setConfirmRemove] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [confirmDomain, setConfirmDomain] = useState(false);
+  const [zoneQuestion, setZoneQuestion] = useState({
+    open: false,
+    title: "",
+    text: "",
+  });
   const domain = normalizeDomain(fields.workspaceDomain);
+  const typed = {
+    name: fields.name.trim(),
+    contactEmail: fields.contactEmail.trim(),
+    timeZone: fields.timeZone,
+    color: fields.color.trim(),
+    domain,
+    progressSoFar: fields.progressSoFar,
+    logo:
+      logo.kind === "new" ? logo.fileId : logo.kind === "removed" ? "" : null,
+  };
+  const leaving = useAskBeforeLeaving({ typed, saving });
 
   // A link to this field (from a position with no domain to use) focuses it.
   useEffect(() => {
@@ -184,6 +211,8 @@ export function GeneralForm({
     setChecked(false);
     setLogo({ kind: "saved" });
     setUpload({ state: "idle" });
+    clear();
+    showLatest();
   }
 
   function submit(event: React.FormEvent) {
@@ -200,6 +229,46 @@ export function GeneralForm({
       focusField(id);
       return;
     }
+    if (fields.timeZone === timeZone) askAboutDomain();
+    else void askAboutZone();
+  }
+
+  /** A new zone changes the time upcoming events show, so it asks first. */
+  async function askAboutZone() {
+    setSaving(true);
+    clear();
+    keep();
+    let goOn = false;
+    try {
+      const change = await within15s(
+        readTimeZoneChange({ timeZone: fields.timeZone }),
+        { read: true },
+      );
+      if (!change.ok) {
+        // A zone that's wrong in itself is the save's to refuse.
+        if (change.error === "invalid-input") goOn = true;
+        else if (!refuse(change)) throw new Error(change.error);
+      } else {
+        const { refused, ...moving } = change.data;
+        const question = timeZoneQuestion(timeZone, fields.timeZone, moving);
+        if (refused) {
+          refuse({
+            ok: false,
+            error: "invalid-input",
+            fieldErrors: { "": [refused] },
+          });
+        } else if (question) setZoneQuestion({ open: true, ...question });
+        else goOn = true;
+      }
+    } catch {
+      // Placeholder copy, not yet worded by the designer.
+      toast.error("Couldn't save your changes. Try again.");
+    }
+    setSaving(false);
+    if (goOn) askAboutDomain();
+  }
+
+  function askAboutDomain() {
     // Accounts on the old domain keep working, but it's worth saying so.
     if (accountsOnDomain > 0 && domain !== saved.workspaceDomain) {
       setConfirmDomain(true);
@@ -210,7 +279,8 @@ export function GeneralForm({
 
   async function save() {
     setSaving(true);
-    setRefused(null);
+    clear();
+    keep();
     const contactEmail = fields.contactEmail.trim();
     try {
       const result = await within15s(
@@ -227,6 +297,8 @@ export function GeneralForm({
         }),
       );
       if (result.ok) {
+        leaving.saved({ ...typed, logo: null });
+        showLatest();
         setFields((current) => ({
           ...current,
           contactEmail,
@@ -243,10 +315,10 @@ export function GeneralForm({
         );
         setReplies(contactEmail);
         setTimeZone(fields.timeZone);
+      } else if (refuse(result)) {
+        // Said at the top.
       } else if (result.error === "invalid-input") {
         const f = result.fieldErrors;
-        setRefused(refusalOf(result));
-        if (refusalOf(result)) window.scrollTo({ top: 0 });
         setErrors({
           name: f.name?.[0],
           contactEmail: f.contactEmail?.[0],
@@ -263,7 +335,7 @@ export function GeneralForm({
           f.color && "color",
           f.workspaceDomain && "workspace-domain",
         ].filter((id) => id !== undefined);
-        focusRefused(...(wrong.length ? wrong : ["refused"]));
+        focusRefused(...wrong);
       } else {
         throw new Error(result.error);
       }
@@ -300,9 +372,9 @@ export function GeneralForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
-      <RefusalFlash id="refused" className="mb-4">
-        {refused}
-      </RefusalFlash>
+      {leaving.question}
+      <KeptNotice busy={saving} />
+      {why}
       <div className="flex flex-col gap-4">
         <Field
           id="name"
@@ -508,6 +580,32 @@ export function GeneralForm({
       >
         {buttons(true)}
       </div>
+
+      <Dialog
+        open={zoneQuestion.open}
+        onOpenChange={(open) => setZoneQuestion((q) => ({ ...q, open }))}
+      >
+        <DialogContent
+          title={zoneQuestion.title}
+          description={zoneQuestion.text}
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button autoFocus>Cancel</Button>
+              </DialogClose>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setZoneQuestion((q) => ({ ...q, open: false }));
+                  askAboutDomain();
+                }}
+              >
+                Change time zone
+              </Button>
+            </>
+          }
+        />
+      </Dialog>
 
       <Dialog open={confirmDomain} onOpenChange={setConfirmDomain}>
         <DialogContent

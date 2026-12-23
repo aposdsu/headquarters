@@ -14,6 +14,7 @@ import {
   differs,
   readUnsent,
   unsentKey,
+  withoutGone,
   writeUnsent,
 } from "@/lib/unsent-answers";
 import { useHydrated } from "@/lib/use-media";
@@ -72,6 +73,8 @@ type Props = {
   questions: FormQuestion[];
   /** What the member sent before, by question id. */
   initial: Answers;
+  /** The files they've uploaded that HQ has since deleted, sent or not. */
+  gone: string[];
   /** Null where nothing uploads, as in the preview. */
   uploadSettings: UploadSettings | null;
   /** When they sent it, or null when they haven't. */
@@ -97,6 +100,7 @@ export function PreviewForm({
       taskId=""
       memberId=""
       initial={{}}
+      gone={[]}
       uploadSettings={null}
       sentAt={null}
       timeZone=""
@@ -112,6 +116,7 @@ function Form({
   sections,
   questions,
   initial,
+  gone,
   uploadSettings,
   sentAt,
   timeZone,
@@ -122,7 +127,12 @@ function Form({
   // The preview's title can't share the id of the page's behind it.
   const titleId = preview ? "preview-title" : "page-title";
   const key = unsentKey(memberId, taskId);
-  const [draft] = useState(() => (preview ? null : readUnsent(key, sentAt)));
+  /** The answers kept on this device, less any file HQ has since deleted. */
+  const keptHere = () => {
+    const kept = preview ? null : readUnsent(key, sentAt);
+    return kept && withoutGone(kept, initial, gone);
+  };
+  const [draft] = useState(keptHere);
   const [values, setValues] = useState<Answers>(() =>
     valuesFor(questions, draft?.values ?? initial),
   );
@@ -151,7 +161,7 @@ function Form({
 
   /** When the answers on the page were kept, if they aren't the ones sent. */
   const keptAt = () => {
-    const kept = preview ? null : readUnsent(key, sentAt);
+    const kept = keptHere();
     return kept && differs(questions, kept.values, initial)
       ? kept.savedAt
       : null;

@@ -60,12 +60,15 @@ export type TakenBox = {
 };
 
 /** A sheet from the bottom on phones, a dialog on wider screens. Back closes it, and `nav.closeSheet()`. */
-export type PartSheet = {
-  title: string;
-  body: ReactNode;
-  /** Its buttons. */
-  footer?: ReactNode;
-};
+export type PartSheet =
+  | {
+      title: string;
+      body: ReactNode;
+      /** Its buttons. */
+      footer?: ReactNode;
+    }
+  /** One that draws its own `DialogContent`, for a title or buttons that change with what's in it. */
+  | { Whole: ComponentType };
 
 /** What every function of a part is given. */
 export type Tools = {

@@ -323,6 +323,11 @@ test("Confirm a field the chapter decides has no select on Edit profile and says
     page.getByText("Every member sees this. Set by the chapter.").first(),
   ).toBeVisible();
   await expect(
+    page.getByRole("textbox", { name: /phone/i }).first(),
+  ).toHaveAccessibleDescription(
+    /Every member sees this\. Set by the chapter\./,
+  );
+  await expect(
     page.getByRole("button", { name: /^Who can see your (contact )?phone/i }),
   ).toHaveCount(0);
   // A field each member chooses does have one.

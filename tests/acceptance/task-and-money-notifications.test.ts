@@ -15,6 +15,16 @@
 //       date as "EEE, MMM d". It sends nothing for a task whose `how` is "dues" or
 //       "transition": HQ adds those itself and something else already tells the
 //       member (the dues reminder, the handover). It sends for "tick" and "form".
+//       A "tick" task's notice also carries actions ["mark-done"]; a "form"
+//       task's carries none.
+//   A row with that button, new task or reminder, keeps in step with the member's
+//   task: once they mark it done, by the row's button or on the task's page
+//   (markTaskDone), their rows about it read as used (actionDone "mark-done");
+//   markTaskNotDone gives the button back. Nobody else's rows, and no other
+//   task's, change.
+//   When a "tick" task is changed to a "form" task (updateTask), the button could
+//   only be refused, so every member's rows about it lose it, used or not
+//   (actions [], actionDone null).
 //       Whether an email is queued is sendNotification's business: it asks the
 //       member's choice for task-added (email off to start). Senders never look
 //       at choices themselves.
@@ -538,6 +548,110 @@ describe("Telling members about a new task", { timeout: 90_000 }, () => {
 
     expect((await w.notices()).map((x) => x.key)).toEqual(
       [rows.tick, rows.form].map((r) => `task-added:${r.id}:${ana.id}`).sort(),
+    );
+  });
+});
+
+// --- the new task's Mark as done button -------------------------------------
+
+/** A member's new-task row for a task. */
+const rowFor = async (
+  w: Awaited<ReturnType<typeof world>>,
+  m: Person,
+  id: string,
+) => (await w.notices()).find((x) => x.key === `task-added:${id}:${m.id}`)!;
+
+/** The ids of the member's rows that "Needs something from me" lists. */
+async function needing(db: unknown, m: Person): Promise<string[]> {
+  const { listNotifications, filtersFromParams } = await load(
+    "@root/server/notifications/read.ts",
+  );
+  const { items } = await listNotifications(db, m.id, {
+    filters: filtersFromParams(new URLSearchParams("needs=1")),
+    timeZone: ZONE,
+  });
+  return (items as Rec[]).map((x) => x.id as string).sort();
+}
+
+describe("The new task's Mark as done button", { timeout: 90_000 }, () => {
+  it("Confirm the notice for a task members tick off themselves has a Mark as done button, and one for a form task has none", async () => {
+    const w = await world();
+    const ana = await w.member();
+    const id = await w.made({ audience: { memberIds: [ana.id] } });
+    expect((await rowFor(w, ana, id)).actions).toEqual(["mark-done"]);
+
+    const form = await w.insert(w.s.tasks, {
+      title: "A form task",
+      termId: w.term.id,
+      dueOn: DUE_ON,
+      how: "form",
+    });
+    const { notifyTaskAdded } = await load("@root/server/task-notices.ts");
+    await w.db.transaction((tx: unknown) =>
+      notifyTaskAdded(
+        tx,
+        { id: form.id, title: "A form task", dueOn: DUE_ON, how: "form" },
+        [ana.id],
+      ),
+    );
+    expect((await rowFor(w, ana, form.id)).actions).toEqual([]);
+  });
+
+  it("Confirm the button on a new task's notice marks the task done and reads as used, and marking the task not done brings it back", async () => {
+    const w = await world();
+    const ana = await w.member();
+    const id = await w.made({ audience: { memberIds: [ana.id] } });
+    const actor = { memberId: ana.id };
+    const { actOnNotification } = await load(
+      "@root/server/actions/notifications.ts",
+    );
+
+    must(
+      await actOnNotification(w.db, actor, {
+        id: (await rowFor(w, ana, id)).id,
+        action: "mark-done",
+      }),
+    );
+    expect(
+      ((await w.db.select().from(w.s.taskCompletions)) as Rec[]).map((c) => [
+        c.taskId,
+        c.memberId,
+      ]),
+    ).toEqual([[id, ana.id]]);
+    expect((await rowFor(w, ana, id)).actionDone).toBe("mark-done");
+
+    must(await w.tasksActions.markTaskNotDone(w.db, actor, { id }));
+    expect((await rowFor(w, ana, id)).actionDone).toBeNull();
+  });
+
+  it("Confirm marking a task done on its page uses up only that member's button for that task, and marking it not done gives it back", async () => {
+    const w = await world();
+    const ana = await w.member();
+    const ben = await w.member();
+    const audience = { memberIds: [ana.id, ben.id] };
+    const id = await w.made({ audience });
+    const other = await w.made({ audience, title: "Another task" });
+    const actor = { memberId: ana.id };
+    const rows = async () => ({
+      ana: (await rowFor(w, ana, id)).actionDone,
+      anaOther: (await rowFor(w, ana, other)).actionDone,
+      ben: (await rowFor(w, ben, id)).actionDone,
+    });
+
+    must(await w.tasksActions.markTaskDone(w.db, actor, { id }));
+    expect(await rows()).toEqual({
+      ana: "mark-done",
+      anaOther: null,
+      ben: null,
+    });
+    expect(await needing(w.db, ana)).toEqual([
+      (await rowFor(w, ana, other)).id,
+    ]);
+
+    must(await w.tasksActions.markTaskNotDone(w.db, actor, { id }));
+    expect(await rows()).toEqual({ ana: null, anaOther: null, ben: null });
+    expect(await needing(w.db, ana)).toEqual(
+      [(await rowFor(w, ana, id)).id, (await rowFor(w, ana, other)).id].sort(),
     );
   });
 });

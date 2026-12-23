@@ -29,6 +29,9 @@ export type ReportInput = {
   note: string;
 };
 
+/** What a change to a group answers. `words` say why not, when it's something the member can act on. */
+export type Changed = { ok: true } | { ok: false; words: string | null };
+
 export type MessagesService = {
   /** The member looking. */
   me: string;
@@ -40,4 +43,26 @@ export type MessagesService = {
   report: (report: ReportInput) => Promise<boolean>;
   /** The ids of the messages they reported before. */
   reported: () => Promise<string[]>;
+
+  // ---- A group ----
+
+  /** Refused with `existing` when that group has exactly these people already. */
+  addPeople: (
+    chatId: string,
+    memberIds: string[],
+  ) => Promise<Changed & { existing?: string }>;
+  removePerson: (chatId: string, memberId: string) => Promise<Changed>;
+  /** Who becomes a group admin if this member leaves now, or null when nobody has to. */
+  nextAdmin: (chatId: string) => Promise<string | null>;
+  leaveGroup: (chatId: string) => Promise<Changed>;
+  setAdmin: (
+    chatId: string,
+    memberId: string,
+    isAdmin: boolean,
+  ) => Promise<Changed>;
+  /** Null takes the name or the description away; one left out stays as it is. */
+  saveDetails: (
+    chatId: string,
+    details: { name?: string | null; description?: string | null },
+  ) => Promise<Changed>;
 };

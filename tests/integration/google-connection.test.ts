@@ -17,6 +17,7 @@ import {
   finishConnect,
   GOOGLE_ACCOUNTS,
 } from "@/server/google/connect.ts";
+import { letsHQ, permissionName } from "@/lib/google-permissions.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { countWaiting, loadGoogleStatus } from "@/server/google/status.ts";
 import {
@@ -27,6 +28,7 @@ import {
 import { googleWarning } from "@/server/google/warning.ts";
 import { readSystemPage } from "@/server/system-page.ts";
 import { createTestDb } from "../support/db.ts";
+import oneUnticked from "../support/service-answers/google-sign-in/token-one-permission-unticked.json";
 
 // The Google connection screen's server side: saving an account after
 // an admin signs in as it, who may, what's waiting, and what the warning says.
@@ -251,18 +253,37 @@ it("accepts the right account whatever its letter case, and refuses another one 
   expect(other.calls.some((u) => u.endsWith("/revoke"))).toBe(true);
 });
 
-it("fails, saying nothing about why, when Google's answer lacks a refresh token, a permission or a readable id token", async () => {
+it("fails, saying nothing about why, when Google's answer lacks a refresh token or a readable id token", async () => {
   expect(
     await finish(googleReplying(SENDING, { refresh_token: undefined })),
-  ).toEqual({ kind: "failed" });
-  expect(
-    await finish(googleReplying(SENDING, { scope: "openid email" })),
   ).toEqual({ kind: "failed" });
   expect(
     await finish(googleReplying(SENDING, { id_token: "not-a-token" })),
   ).toEqual({ kind: "failed" });
   const down = { fetch: (async () => Response.error()) as typeof fetch };
   expect(await finish(down)).toEqual({ kind: "failed" });
+});
+
+it("names the permission whose box was left unticked, and the screen has words for every one", async () => {
+  const [, READ] = GOOGLE_ACCOUNTS.sending.scopes;
+  expect(
+    await finish(googleReplying(SENDING, { scope: oneUnticked.scope })),
+  ).toEqual({ kind: "missing-permission", missing: [READ] });
+  expect(
+    await finish(googleReplying(SENDING, { scope: "openid email" })),
+  ).toEqual({
+    kind: "missing-permission",
+    missing: GOOGLE_ACCOUNTS.sending.scopes,
+  });
+
+  expect(letsHQ(GOOGLE_ACCOUNTS.sending.scopes.map(permissionName))).toBe(
+    "send email and read bounces",
+  );
+  for (const { scopes } of Object.values(GOOGLE_ACCOUNTS)) {
+    for (const scope of scopes) {
+      expect(letsHQ([permissionName(scope)]), scope).not.toBe("");
+    }
+  }
 });
 
 it("refuses to save an account signed in as another address than the one set now, and keeps the newer connection", async () => {
@@ -313,7 +334,7 @@ it("tells the System page how long work has waited on an account connected as an
 
   const { google } = await readSystemPage({
     db: t.db,
-    env: {},
+    env,
     fetch: async () => Response.error(),
   });
   expect(google).toMatchObject({
@@ -385,8 +406,8 @@ it("holds work Google refuses for want of a permission, reports it once, and let
       scopes,
     }),
   ).toMatchObject({ ok: true, data: { waiting: 1 } });
-  expect(await sending()).toMatchObject({ missingAccess: false, waiting: 0 });
+  expect(await sending()).toMatchObject({ missingAccess: false, waiting: 1 });
   granted = true;
   expect(await deliver()).toMatchObject({ processed: 1 });
-  expect(await sending()).toMatchObject({ missingAccess: false });
+  expect(await sending()).toMatchObject({ missingAccess: false, waiting: 0 });
 });

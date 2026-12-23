@@ -90,7 +90,7 @@ export function fakeDrive(base: string) {
     /** Makes uploads of files whose name contains `key`, or the file with that id, go wrong. */
     mode: (
       key: string,
-      mode: "stop" | "hold" | "unavailable" | "ok",
+      mode: "stop" | "hold" | "unavailable" | "sharing-too-fast" | "ok",
       after = 0,
     ) => post("/__fake/upload-mode", { key, mode, after }),
   };
