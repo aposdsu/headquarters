@@ -3,6 +3,7 @@ import {
   higher,
   TWO_STEP_DEFAULTS,
   TWO_STEP_LEVELS,
+  type TwoStepCounts,
   type TwoStepLevel,
   type TwoStepSettings,
 } from "../lib/two-step.ts";
@@ -219,8 +220,9 @@ export async function twoStepResetOffer(
 /**
  * How many members have and haven't set two-step sign-in up, for the
  * confirmations before changing a rule: everyone, and the admins alone.
+ * Someone removed from the chapter isn't asked for anything.
  */
-export async function twoStepCounts(db: Database) {
+export async function twoStepCounts(db: Database): Promise<TwoStepCounts> {
   const rows = await db
     .select({
       admin: sql<boolean>`${admins.memberId} is not null`,
@@ -236,6 +238,7 @@ export async function twoStepCounts(db: Database) {
       ),
     )
     .leftJoin(admins, eq(admins.memberId, members.id))
+    .where(isNull(members.removedAt))
     .groupBy(sql`1`, accounts.twoFactorEnabled);
   const count = (admin: boolean | null, setUp: boolean) =>
     rows

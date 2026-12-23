@@ -1,23 +1,27 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import { DESKTOP } from "@/lib/use-media";
+import { DESKTOP, TABLET_UP } from "@/lib/use-media";
 
-/** The least width a page's main column, or a column of Home, may have. */
+/** The least width a page's main column, a column of Home, or the list of chats may have. */
 const LEAST = 15;
 const NO_HOME_COLUMNS = "data-no-home-columns";
+const ONE_MESSAGE_PANE = "data-one-message-pane";
 const MARKS = [
   "data-no-side-column",
   "data-no-side-photo",
   "data-no-settings-menu",
   NO_HOME_COLUMNS,
+  ONE_MESSAGE_PANE,
 ];
 
 /**
  * Says on <html> which pages have too little room for their columns, leaving
  * the main one under 15rem: tablet pages with a side column, Settings beside
- * its menu, and Home. For the `tablet-side`, `tablet-photo` and
- * `settings-menu` variants in globals.css, and `useHomeColumns`. Measured here
+ * its menu, and Home; and Messages on a tablet whose list of chats would be.
+ * For the `tablet-side`, `tablet-photo`, `settings-menu`, `one-pane` and
+ * `two-panes` variants in globals.css, `useHomeColumns` and `useTwoPanes`.
+ * Measured here
  * because a media query doesn't see text enlarged on the page alone, and a
  * container query would hold the action bar that sticks to the window in some
  * browsers.
@@ -42,6 +46,8 @@ export function SideColumnRoom() {
         beside < 296,
         beside < menu,
         homeColumn < LEAST * rem,
+        // On a tablet the list is 37% of the window at most.
+        !desktop && window.innerWidth * 0.37 < LEAST * rem,
       ];
       MARKS.forEach((mark, i) => root.toggleAttribute(mark, short[i]));
     };
@@ -55,17 +61,38 @@ export function SideColumnRoom() {
   return null;
 }
 
+const watchMark = (mark: string, change: () => void) => {
+  const observer = new MutationObserver(change);
+  observer.observe(document.documentElement, { attributeFilter: [mark] });
+  return () => observer.disconnect();
+};
+
 /** Whether Home's two columns each have 15rem, on a screen wide enough for them. */
 export function useHomeColumns(): boolean {
   return useSyncExternalStore(
-    (change) => {
-      const observer = new MutationObserver(change);
-      observer.observe(document.documentElement, {
-        attributeFilter: [NO_HOME_COLUMNS],
-      });
-      return () => observer.disconnect();
-    },
+    (change) => watchMark(NO_HOME_COLUMNS, change),
     () => !document.documentElement.hasAttribute(NO_HOME_COLUMNS),
+    () => true,
+  );
+}
+
+/** Whether Messages shows its list beside a chat, and not one thing at a time. */
+export const hasTwoPanes = () =>
+  window.matchMedia(TABLET_UP).matches &&
+  !document.documentElement.hasAttribute(ONE_MESSAGE_PANE);
+
+export function useTwoPanes(): boolean {
+  return useSyncExternalStore(
+    (change) => {
+      const media = window.matchMedia(TABLET_UP);
+      media.addEventListener("change", change);
+      const stop = watchMark(ONE_MESSAGE_PANE, change);
+      return () => {
+        media.removeEventListener("change", change);
+        stop();
+      };
+    },
+    hasTwoPanes,
     () => true,
   );
 }

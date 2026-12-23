@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { KeptPage } from "@/components/kept-page";
 import { Flash } from "@/components/ui/flash";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
@@ -19,9 +20,11 @@ export default async function LeadersPage() {
   const access = await getRequestAccess();
   if (!access?.isAdmin) {
     return (
-      <Page title="Executive board and Treasurer" width="form">
-        <NoPermission />
-      </Page>
+      <KeptPage lost="not-allowed">
+        <Page title="Executive board and Treasurer" width="form">
+          <NoPermission />
+        </Page>
+      </KeptPage>
     );
   }
   const db = getDb();
@@ -33,31 +36,33 @@ export default async function LeadersPage() {
   const withPositions = groups.filter((g) => g.positions.length > 0);
 
   return (
-    <Page title="Executive board and Treasurer" width="form">
-      {withPositions.length === 0 ? (
-        <Flash
-          variant="attention"
-          action={
-            <Link href="/groups" className="text-link">
-              Groups and positions
-            </Link>
-          }
-        >
-          Add groups and positions first.
-        </Flash>
-      ) : (
-        <LeadersForm
-          groups={groups.map((g) => ({
-            id: g.id,
-            name: g.name,
-            positions: g.positions.map((p) => ({ id: p.id, name: p.called })),
-          }))}
-          groupId={board?.id ?? ""}
-          positionId={treasurer?.id ?? ""}
-          presidentPositionId={president?.id ?? ""}
-          finished={finished}
-        />
-      )}
-    </Page>
+    <KeptPage>
+      <Page title="Executive board and Treasurer" width="form">
+        {withPositions.length === 0 ? (
+          <Flash
+            variant="attention"
+            action={
+              <Link href="/groups" className="text-link">
+                Groups and positions
+              </Link>
+            }
+          >
+            Add groups and positions first.
+          </Flash>
+        ) : (
+          <LeadersForm
+            groups={groups.map((g) => ({
+              id: g.id,
+              name: g.name,
+              positions: g.positions.map((p) => ({ id: p.id, name: p.called })),
+            }))}
+            groupId={board?.id ?? ""}
+            positionId={treasurer?.id ?? ""}
+            presidentPositionId={president?.id ?? ""}
+            finished={finished}
+          />
+        )}
+      </Page>
+    </KeptPage>
   );
 }

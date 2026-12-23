@@ -112,6 +112,12 @@ export async function loadChatState(
       (await whoMayUse(db, { memberIds: ids })).size === ids.length,
     everyone: chat.everyone,
     event,
+    // The others see a new one only once someone writes in it. Whoever started
+    // it sees it at once, so the service has to know who that is.
+    startedBy:
+      chat.kind === "direct" || chat.kind === "group"
+        ? (chat.startedByMemberId ?? undefined)
+        : undefined,
     settings: chat.permissions,
     readOnly:
       chat.readOnlyUntil && chat.readOnlyWhy

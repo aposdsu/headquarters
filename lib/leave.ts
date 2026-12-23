@@ -105,7 +105,7 @@ function forget() {
       stop();
     } catch (error) {
       // What was typed still has to go.
-      console.error(error);
+      window.reportError(error);
     }
   }
   try {

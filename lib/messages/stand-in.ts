@@ -128,7 +128,13 @@ export type StandIn = {
   /** Answers HQ's signed calls: give it to HQ's code in place of `fetch`. */
   fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>;
   /** Someone else writes, whatever the chat allows. */
-  write(message: { chatId: string; from: string; text: string }): void;
+  write(message: {
+    chatId: string;
+    from: string;
+    text: string;
+    /** The event it shares. */
+    event?: string;
+  }): void;
   /**
    * Someone reacts, edits or deletes, as if from a tab of theirs. Answers why
    * not when it's refused.
@@ -998,11 +1004,10 @@ export function createStandIn({
       calls = how;
     },
     fetch: handle,
-    write({ chatId, from, text }) {
+    write({ chatId, from, ...sent }) {
       const chat = chats.get(chatId);
       if (!chat) throw new Error("The stand-in has no chat with that id.");
       const id = crypto.randomUUID();
-      const sent = { text };
       const at = now();
       save(chat, { kind: "message", id, at, from, sent, ...unchanged() });
     },

@@ -47,13 +47,13 @@ export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
           onClick={nav.up}
           className="flex size-11 items-center justify-center rounded-full hover:bg-control-hover"
         >
-          <ChevronLeft aria-hidden className="size-6 md:hidden" />
-          <X aria-hidden className="hidden size-5 md:block" />
-          <span className="sr-only md:hidden">Back</span>
-          <span className="sr-only max-md:hidden">Close</span>
+          <ChevronLeft aria-hidden className="size-6 two-panes:hidden" />
+          <X aria-hidden className="hidden size-5 two-panes:block" />
+          <span className="sr-only two-panes:hidden">Back</span>
+          <span className="sr-only one-pane:hidden">Close</span>
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6">
+      <div className="min-h-0 flex-1 touch-pan-y touch-pinch-zoom overflow-y-auto overscroll-contain pb-6">
         <div className="flex flex-col items-center px-5 pb-1.5 text-center">
           <ChatPhoto chat={chat} size="page" />
           <h2 className="mt-2.5 text-2xl leading-8 font-semibold wrap-anywhere">

@@ -3,7 +3,6 @@ import {
   ChevronRight,
   KeyRound,
   Mail,
-  MessageSquare,
   Network,
   Pencil,
   Phone,
@@ -16,6 +15,7 @@ import { buttonClass } from "@/components/ui/button";
 import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
+import type { ProfileFamily } from "@/server/family-tree";
 import { FORMER_MEMBER } from "@/server/members/name";
 import type { Profile } from "@/server/members/roster";
 import {
@@ -31,6 +31,7 @@ import type { DeleteOffer } from "./delete-account";
 import type { LostStatus } from "@/server/members/removal";
 import type { ProgressRow } from "@/server/progress";
 import { ProgressRows } from "../requirements/progress-rows";
+import { MessageLink } from "../messages/message-link";
 import { CopyButton, WhoCanSee } from "./profile-parts";
 
 // Phones: a centred header, Edit profile, then the About, Contact, Positions and Progress boxes. Tablet and desktop:
@@ -93,8 +94,8 @@ export function MemberProfile({
   progress?: ProgressRow[];
   /** The Timeline box, the last one; left out while its switch is off. */
   timeline?: ReactNode;
-  /** Set while the family tree is on for the viewer. */
-  family?: { line: string; bigs: string[] };
+  /** Set while the family tree is on for the viewer and they may see some of it. */
+  family?: ProfileFamily;
 }) {
   const seesPrivate = viewer.isSelf || viewer.managesRoster;
   // A removed member's profile can't be edited until they're restored.
@@ -248,15 +249,7 @@ export function MemberProfile({
       </Box>
     ) : null;
 
-  const message = canMessage && (
-    <Link
-      href={`/messages?with=${p.id}`}
-      className={buttonClass("default", "control", "w-full")}
-    >
-      <MessageSquare aria-hidden />
-      Message
-    </Link>
-  );
+  const message = canMessage && <MessageLink memberId={p.id} />;
   const edit = canEdit && (
     <Link
       href={`/members/${p.id}/edit`}
@@ -348,7 +341,18 @@ export function MemberProfile({
             </ul>
           </Box>
         )}
-        {family && (
+        {family?.bigs === null && (
+          <p
+            className={cn(
+              "flex min-h-11 items-center gap-3 rounded-md border border-border-default bg-canvas px-4 py-2 lg:border-0 lg:bg-transparent lg:px-0 tablet-side:border-0 tablet-side:bg-transparent tablet-side:px-0",
+              LEFT,
+            )}
+          >
+            <Network aria-hidden className="size-4 shrink-0 text-fg-muted" />
+            {family.line}
+          </p>
+        )}
+        {family?.bigs && (
           // Opens the tree on this member.
           <Link
             href={`/members/family-tree?member=${p.id}`}

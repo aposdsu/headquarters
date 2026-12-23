@@ -1,11 +1,17 @@
 // Messages between real signed-in members, against the messages service running
 // beside HQ. Each member has a browser of their own.
 import { randomUUID } from "node:crypto";
-import type { Page } from "@playwright/test";
-import { eq } from "drizzle-orm";
+import type { Browser, Locator, Page, TestInfo } from "@playwright/test";
+import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { sessions } from "../../server/db/schema.ts";
-import { expect, test } from "../support/test";
+import {
+  chatMembers,
+  events as eventTable,
+  eventSignUps,
+  sessions,
+} from "../../server/db/schema.ts";
+import { checkAccessibility, expect, test } from "../support/test";
+import { makeAudienceEvent } from "./events-helpers";
 import {
   anyBox,
   box,
@@ -34,6 +40,7 @@ import {
   watch,
   write,
 } from "./messages-live-helpers";
+import { enlarge } from "./large-text-helpers";
 import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
 import { confirmPathFor, newAddress } from "./sign-in-email-change-helpers";
 import {
@@ -816,4 +823,323 @@ test("Confirm after confirming a new email this browser waits and connects again
     await page.goto(await confirmPathFor(address));
     await expect(page.getByText("Email changed.")).toBeVisible();
   });
+});
+
+/**
+ * Which of HQ's own bars and the menu rail a tap would land on: whichever is
+ * drawn, on screen and with nothing over it.
+ */
+const barsInReach = (page: Page) =>
+  page.evaluate(() =>
+    ["data-app-bar", "data-rail", "data-bottom-bar"].filter((mark) => {
+      const bar = document.querySelector(`[${mark}]`);
+      if (!bar) return false;
+      const box = bar.getBoundingClientRect();
+      if (!box.width || !box.height) return false;
+      const x = (Math.max(box.left, 0) + Math.min(box.right, innerWidth)) / 2;
+      const y = (Math.max(box.top, 0) + Math.min(box.bottom, innerHeight)) / 2;
+      return bar.contains(document.elementFromPoint(x, y));
+    }),
+  );
+
+test("Confirm a tablet with large text shows Messages one thing at a time, and at normal text the list beside the chat", async ({
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("phone"), "Sets its own widths");
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const chat = await liveChat(alice, bob);
+  const { page } = await browserFor(browser, testInfo, alice);
+  // A chat is in the list once something is written in it.
+  await openChat(page, chat.id, bob.name);
+  await send(page, bob.name, "See you on Saturday.");
+
+  const back = page.getByRole("button", { name: /^Back/ });
+  for (const width of [768, 1023]) {
+    await page.setViewportSize({ width, height: 900 });
+
+    await page.goto("/messages");
+    await expect(page.getByText("Pick a chat")).toBeVisible();
+    await click(row(page, bob.name));
+    await expect(box(page, bob.name)).toBeVisible();
+    await expect(row(page, bob.name)).toBeVisible();
+    await expect(back).toHaveCount(0);
+    const list = (await page
+      .getByRole("region", { name: "Messages", exact: true })
+      .boundingBox())!;
+    expect(
+      (await box(page, bob.name).boundingBox())!.x,
+      `the chat is beside the list at ${width}px`,
+    ).toBeGreaterThanOrEqual(list.x + list.width);
+
+    await page.goto("/messages");
+    await enlarge(page, "page");
+    // The list alone.
+    await expect(row(page, bob.name)).toBeVisible();
+    await expect(page.getByText("Pick a chat")).toBeHidden();
+    await expect(anyBox(page)).toHaveCount(0);
+    await expect.poll(() => barsInReach(page)).toContain("data-rail");
+
+    // The chat alone, over HQ's own bars and rail.
+    await click(row(page, bob.name));
+    await expect(box(page, bob.name)).toBeVisible();
+    await expect(back).toBeVisible();
+    await expect(row(page, bob.name)).toHaveCount(0);
+    await expect
+      .poll(() => barsInReach(page), `bars in reach at ${width}px`)
+      .toEqual([]);
+    await shot(page, testInfo, `messages-tablet-large-${width}`);
+
+    await click(back);
+    await expect(row(page, bob.name)).toBeVisible();
+    await expect(anyBox(page)).toHaveCount(0);
+    await expect.poll(() => barsInReach(page)).toContain("data-rail");
+  }
+});
+
+test("Confirm on a phone HQ's own bars are back on the page you go to from an open chat", async ({
+  browser,
+}, testInfo) => {
+  test.skip(
+    !testInfo.project.name.startsWith("phone"),
+    "A phone's chat takes the whole screen",
+  );
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const chat = await liveChat(alice, bob);
+  const { page } = await browserFor(browser, testInfo, alice);
+  // A chat is in the list once something is written in it.
+  await openChat(page, chat.id, bob.name);
+  await send(page, bob.name, "See you on Saturday.");
+  await page.goto("/");
+
+  // Every move from here is inside the app. A page stays in the document,
+  // hidden, after it's left, and a reload would drop it along with whatever it
+  // still does to the bars.
+  await page.evaluate(() => Object.assign(window, { notReloaded: true }));
+  await follow(page, "Messages");
+  await click(row(page, bob.name));
+  await expect(box(page, bob.name)).toBeVisible();
+  await expect
+    .poll(() => barsInReach(page), "bars in reach under a chat")
+    .toEqual([]);
+
+  // Straight from the chat back to Home, without passing the list.
+  await page.evaluate(() => history.go(-2));
+  await expect(page).toHaveURL((url) => url.pathname === "/");
+  await expect(anyBox(page)).toBeHidden();
+  await expect
+    .poll(() => barsInReach(page), "bars in reach on Home")
+    .toEqual(["data-app-bar", "data-bottom-bar"]);
+  expect(
+    await page.evaluate(() => "notReloaded" in window),
+    "the page wasn't loaded again",
+  ).toBe(true);
+  await shot(page, testInfo, "messages-bars-back");
+});
+
+/** The chats this member is in, as HQ has them. */
+const chatsOf = (memberId: string) =>
+  getDb().select().from(chatMembers).where(eq(chatMembers.memberId, memberId));
+
+const onlyTheTwoOfYou =
+  "Only the two of you can read this. Messages are deleted after 12 months.";
+
+test("Confirm an address naming who to write to only opens New message searched for them, and starts nothing until they're chosen", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const { page } = await browserFor(browser, testInfo, alice);
+  await page.goto(`/messages?with=${bob.id}`);
+
+  const dialog = page.getByRole("dialog", { name: "New message" });
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog
+      .getByRole("searchbox", { name: "Search members" })
+      .or(dialog.getByRole("textbox", { name: "Search members" }))
+      .or(dialog.getByRole("combobox", { name: "Search members" })),
+  ).toHaveValue(bob.name);
+  const them = dialog.getByRole("button", { name: startsWith(bob.name) });
+  await expect(them).toBeVisible();
+  // Counted though the dialog hides what's behind it.
+  await expect(
+    page.getByRole("textbox", { name: /^Message /, includeHidden: true }),
+  ).toHaveCount(0);
+  await expect(page).toHaveURL(
+    (url) => url.pathname === "/messages" && !url.searchParams.has("with"),
+  );
+  expect(await chatsOf(bob.id), "no chat is made yet").toEqual([]);
+  await shot(page, testInfo, "messages-with-someone");
+
+  await click(them);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(box(page, bob.name)).toBeVisible();
+  await expect(page.getByRole("log")).toHaveText(onlyTheTwoOfYou);
+  expect(await chatsOf(bob.id)).toHaveLength(1);
+});
+
+test("Confirm Message on a profile does the same thing each time it's pressed", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const { page } = await browserFor(browser, testInfo, alice);
+  const profile = `/members/${bob.id}`;
+  await page.goto(profile);
+  const main = page.getByRole("main");
+  const message = main
+    .getByRole("button", { name: "Message", exact: true })
+    .or(main.getByRole("link", { name: "Message", exact: true }));
+  const aChat = /^\/messages\/[0-9a-f-]{36}$/;
+
+  // Messages stays in the document, hidden, after it's left, with whatever it
+  // remembered. A reload would drop it.
+  await page.evaluate(() => Object.assign(window, { notReloaded: true }));
+  await click(message);
+  await expect(box(page, bob.name)).toBeVisible();
+  await expect(page).toHaveURL((url) => aChat.test(url.pathname));
+  const chat = new URL(page.url()).pathname;
+
+  // Back, as often as it takes to be on the profile again.
+  for (let i = 0; i < 3 && new URL(page.url()).pathname !== profile; i++) {
+    await page.goBack();
+  }
+  await expect(page).toHaveURL((url) => url.pathname === profile);
+  await expect(box(page, bob.name)).toBeHidden();
+
+  await click(message);
+  await expect(page).toHaveURL((url) => url.pathname === chat);
+  await expect(box(page, bob.name)).toBeVisible();
+  expect(
+    await page.evaluate(() => "notReloaded" in window),
+    "the page wasn't loaded again",
+  ).toBe(true);
+  await shot(page, testInfo, "messages-profile-button-again");
+});
+
+// ---- An event shared in a chat ----
+
+/** How many sign-ups this member holds for the event. */
+const signedUp = async (eventId: string, memberId: string) =>
+  (
+    await getDb()
+      .select()
+      .from(eventSignUps)
+      .where(
+        and(
+          eq(eventSignUps.eventId, eventId),
+          eq(eventSignUps.memberId, memberId),
+          isNull(eventSignUps.cancelledAt),
+        ),
+      )
+  ).length;
+
+/** A button by its whole name, or by a pattern. */
+const button = (scope: Page | Locator, name: string | RegExp) =>
+  scope.getByRole("button", { name, exact: typeof name === "string" });
+
+/** Two members, a chat between them, and the first one's browser open on it. */
+async function inAChat(browser: Browser, testInfo: TestInfo) {
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const chat = await liveChat(alice, bob);
+  const { page } = await browserFor(browser, testInfo, alice);
+  await openChat(page, chat.id, bob.name);
+  return { alice, bob, chat, page };
+}
+
+test("Confirm an event chosen in a chat is sent as a card, signing up from it can be undone, and the event's page says the same", async ({
+  browser,
+}, testInfo) => {
+  const title = `Shared cleanup ${randomUUID().slice(0, 8)}`;
+  const id = await makeAudienceEvent({ title });
+  const { alice, bob, chat, page } = await inAChat(browser, testInfo);
+  const theirs = (await browserFor(browser, testInfo, bob)).page;
+  await openChat(theirs, chat.id, alice.name);
+  const dialog = page.getByRole("dialog");
+
+  await click(button(page, "Add photos, a file, an event or a poll"));
+  await click(button(dialog, "Event"));
+  await expect(
+    page.getByRole("heading", { name: "Share an event" }),
+  ).toBeVisible();
+  await dialog
+    .getByRole("searchbox", { name: "Search upcoming events" })
+    .fill(title);
+  await shot(page, testInfo, "share-an-event");
+  await checkAccessibility(page);
+  await click(button(dialog, new RegExp(title)));
+  await expect(dialog).toHaveCount(0);
+  await expect(button(page, `Remove ${title}`)).toBeVisible();
+  await shot(page, testInfo, "event-above-the-box");
+  await click(button(page, "Send"));
+
+  const card = page.getByRole("log");
+  await expect(card.getByRole("link", { name: title })).toHaveAttribute(
+    "href",
+    `/events/${id}`,
+  );
+  await expect(card.getByText("0 signed up")).toBeVisible();
+  await expect(button(page, `Remove ${title}`)).toHaveCount(0);
+
+  // It arrives on the other member's screen as a card too, with no reload.
+  const arrived = theirs.getByRole("log");
+  await expect(arrived.getByRole("link", { name: title })).toHaveAttribute(
+    "href",
+    `/events/${id}`,
+  );
+  await expect(arrived.getByText("0 signed up")).toBeVisible();
+  await expect(button(arrived, "Sign up")).toBeVisible();
+  await shot(theirs, testInfo, "event-card-arrives");
+
+  await click(button(card, "Sign up"));
+  await expect(page.getByText("Signed up.", { exact: true })).toBeVisible();
+  await expect(card.getByText("You're signed up")).toBeVisible();
+  await expect.poll(() => signedUp(id, alice.id)).toBe(1);
+  await expect(card.getByText("1 signed up")).toBeVisible();
+  await shot(page, testInfo, "event-card-signed-up");
+  await click(button(page, "Undo"));
+  await expect(button(card, "Sign up")).toBeVisible();
+  await expect(card.getByText("0 signed up")).toBeVisible();
+  await expect.poll(() => signedUp(id, alice.id)).toBe(0);
+
+  await click(button(card, "Sign up"));
+  await expect(card.getByText("You're signed up")).toBeVisible();
+  await click(card.getByRole("link", { name: title }));
+  await expect(page).toHaveURL(new RegExp(`/events/${id}$`));
+  await expect(
+    page
+      .getByRole("main")
+      .getByText("You're signed up")
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+});
+
+test("Confirm signing up from a card after the last spot has gone says the event is full, and the card shows it", async ({
+  browser,
+}, testInfo) => {
+  const title = `Last spot ${randomUUID().slice(0, 8)}`;
+  const id = await makeAudienceEvent({ title });
+  await getDb()
+    .update(eventTable)
+    .set({ attendanceLimit: 1 })
+    .where(eq(eventTable.id, id));
+  const { alice, bob, page } = await inAChat(browser, testInfo);
+  await box(page, bob.name).fill(`${new URL(page.url()).origin}/events/${id}`);
+  await expect(button(page, `Remove ${title}`)).toBeVisible();
+  await click(button(page, "Send"));
+  const card = page.getByRole("log");
+  await expect(card.getByText("0 of 1 spots")).toBeVisible();
+  await expect(button(card, "Sign up")).toBeVisible();
+
+  await getDb().insert(eventSignUps).values({ eventId: id, memberId: bob.id });
+  await click(button(card, "Sign up"));
+
+  await expect(
+    page.getByText("This event is full.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    card.getByText("This event is full", { exact: true }),
+  ).toBeVisible();
+  await expect(card.getByText("1 of 1 spots")).toBeVisible();
+  await expect(button(card, "Sign up")).toHaveCount(0);
+  expect(await signedUp(id, alice.id)).toBe(0);
 });

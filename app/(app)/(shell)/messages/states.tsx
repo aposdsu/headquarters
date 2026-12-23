@@ -51,9 +51,31 @@ function Band({
 
 /** What's wrong with the connection, over the list or a chat. */
 export function ConnectionBand({ over }: { over: "list" | "chat" }) {
-  const { model, timeZone } = useMessages();
+  const { model, timeZone, signedOut } = useMessages();
   const trouble = useModel((state) => state.trouble);
   const connection = useModel((state) => state.connection);
+  if (signedOut) {
+    return (
+      <Band
+        icon={WifiOff}
+        action={
+          <TextButton
+            onClick={() => {
+              const here = window.location.pathname + window.location.search;
+              // A full load: the page comes back made for whoever signs in.
+              window.location.assign(
+                `/session-ended?next=${encodeURIComponent(here)}`,
+              );
+            }}
+          >
+            Sign in
+          </TextButton>
+        }
+      >
+        {"You're signed out."}
+      </Band>
+    );
+  }
   if (connection.is === "paused") {
     // A chat says it in the box's place.
     return over === "list" ? (

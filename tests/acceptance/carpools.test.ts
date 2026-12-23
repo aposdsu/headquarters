@@ -19,6 +19,9 @@
 //                                (riders told, as stopDriving does) or leaves the car
 //   server/carpools.ts           listCars(db, eventId) -> [{ driverId, seats, seatsLeft,
 //                                  leavingFrom: string | null, riderIds: string[] }]
+//     Once the event is cancelled or closed, every action is refused with
+//     "This event was cancelled, so its carpools can't be changed." or "This
+//     event is closed, so its carpools can't be changed." and nothing changes.
 // Every action answers { ok: true, data } or { ok: false, error }, with
 // "forbidden" for a member who isn't signed up and "not-found" or "forbidden"
 // while the switch is off.
@@ -179,6 +182,89 @@ describe("Offering to drive", () => {
     expect(cars).toHaveLength(1);
     expect(cars[0].riderIds).toEqual([]);
   });
+});
+
+describe("Offering to drive twice", () => {
+  const car = { seats: 3, leavingFrom: "Aztec Student Union lot" };
+
+  it("Confirm sending the same offer again succeeds and makes one car, while an offer with other seats from another tab is refused, says so, and changes nothing", async () => {
+    const w = await world();
+    const d = await w.rider();
+    const offer = (over = {}) =>
+      w.actions.offerToDrive(w.db, d.actor, {
+        eventId: w.eventId,
+        ...car,
+        ...over,
+      });
+    for (let i = 0; i < 2; i++) {
+      const same = await offer();
+      expect(same.ok, messages(same)).toBe(true);
+    }
+    for (const over of [
+      { seats: 5 },
+      { leavingFrom: "Lot 12" },
+      { leavingAt: 600 },
+    ]) {
+      expect(await offer(over)).toMatchObject({
+        ok: false,
+        error: "invalid-input",
+        fieldErrors: {
+          "": [
+            "You're already driving, so nothing was saved. Use Change seats on your car.",
+          ],
+        },
+      });
+    }
+    expect(await w.lib.listCars(w.db, w.eventId)).toEqual([
+      expect.objectContaining({ ...car, leavingAt: null }),
+    ]);
+  });
+});
+
+describe("Carpools of an event that's over with", () => {
+  for (const [how, set, words] of [
+    [
+      "cancelled",
+      { cancelledAt: new Date("2027-03-02T12:30:00Z") },
+      "This event was cancelled, so its carpools can't be changed.",
+    ],
+    [
+      "closed",
+      { closedAt: new Date("2027-03-03T12:00:00Z") },
+      "This event is closed, so its carpools can't be changed.",
+    ],
+  ] as const) {
+    it(`Confirm once an event is ${how} nobody can offer to drive, change seats, take a seat, leave a car or stop driving, and the cars stay as they were`, async () => {
+      const w = await world();
+      const d = await w.rider();
+      const riding = await w.rider();
+      const other = await w.rider();
+      const on = { eventId: w.eventId };
+      await w.actions.offerToDrive(w.db, d.actor, { ...on, seats: 3 });
+      await w.actions.takeSeat(w.db, riding.actor, { ...on, driverId: d.id });
+      const before = await w.lib.listCars(w.db, w.eventId);
+      await w.db
+        .update(w.s.events)
+        .set(set)
+        .where(eq(w.s.events.id, w.eventId));
+
+      for (const r of [
+        await w.actions.offerToDrive(w.db, other.actor, { ...on, seats: 2 }),
+        await w.actions.changeSeats(w.db, d.actor, { ...on, seats: 5 }),
+        await w.actions.takeSeat(w.db, other.actor, { ...on, driverId: d.id }),
+        await w.actions.leaveCar(w.db, riding.actor, on),
+        await w.actions.stopDriving(w.db, d.actor, on),
+      ]) {
+        expect(r).toMatchObject({
+          ok: false,
+          error: "invalid-input",
+          fieldErrors: { "": [words] },
+        });
+      }
+      expect(await w.lib.listCars(w.db, w.eventId)).toEqual(before);
+      expect(await w.db.select().from(w.s.notifications)).toEqual([]);
+    });
+  }
 });
 
 describe("Taking a seat", () => {

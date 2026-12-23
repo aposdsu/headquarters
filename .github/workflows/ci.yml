@@ -342,9 +342,11 @@ jobs:
         env:
           SPECS: ${{ needs.e2e-plan.outputs.specs }}
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          # The messages service runs only for the specs that need it.
+          E2E_MESSAGES: ${{ contains(needs.e2e-plan.outputs.specs, 'messages-live') && '1' || '' }}
         run: |
           set -euo pipefail
-          for key in install build e2e; do
+          for key in install ${E2E_MESSAGES:+messages_install} build e2e; do
             cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
             if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
             if [ "$key" != e2e ]; then
@@ -412,9 +414,11 @@ jobs:
           next-cache: true
       # e2e runs last: its web server serves the build made by the build command.
       - name: Run agency.json commands
+        env:
+          E2E_MESSAGES: "1"
         run: |
           set -euo pipefail
-          for key in install build e2e; do
+          for key in install messages_install build e2e; do
             cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
             if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
             # --no-deps: an -alone project would otherwise run the whole suite

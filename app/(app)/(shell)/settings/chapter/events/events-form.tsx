@@ -12,6 +12,8 @@ import { RadioGroup } from "@/components/ui/radio-group";
 import { QUARTER_HOURS, TimePicker } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
 import { parseDuration } from "@/lib/duration";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
+import { useRefusedSave } from "@/components/refused-save";
 import { useRefusedField } from "@/components/use-refused-field";
 import { cn, within15s } from "@/lib/utils";
 import { clockOf } from "@/lib/waking-hours";
@@ -120,6 +122,8 @@ export function EventsForm({
   const [errors, setErrors] = useState<Errors>({});
   const [typos, setTypos] = useState({ start: false, end: false });
   const [saving, setSaving] = useState(false);
+  const { keep, showLatest } = useKeptPage();
+  const { refuse, clear, why } = useRefusedSave();
   const [asks, setAsks] = useState<Ask[]>([]);
   const asking = asks[0] ?? null;
   const focusWrong = useRefusedField();
@@ -137,6 +141,8 @@ export function EventsForm({
   async function save() {
     if (saving) return;
     setSaving(true);
+    clear();
+    keep();
     try {
       const waits = waitingList ? changedOnly(waitlistOf, fields, kept) : null;
       const rules = changedOnly(rulesOf, fields, kept);
@@ -146,9 +152,8 @@ export function EventsForm({
           ...rules?.now,
         }),
       );
+      if (!result.ok && refuse(result)) return;
       if (!result.ok && result.error === "invalid-input") {
-        const general = result.fieldErrors[""]?.[0];
-        if (general) toast.error(general);
         show({
           hold: result.fieldErrors.holdHours?.[0],
           waking: result.fieldErrors.waking?.[0],
@@ -157,6 +162,7 @@ export function EventsForm({
       }
       if (!result.ok) throw new Error(result.error);
       setKept(fields);
+      showLatest();
       toast.success("Saved.");
     } catch {
       // Placeholder copy, not yet worded by the designer.
@@ -201,6 +207,8 @@ export function EventsForm({
         onClick={() => {
           setFields(kept);
           setErrors({});
+          clear();
+          showLatest();
         }}
         disabled={saving}
       >
@@ -211,6 +219,8 @@ export function EventsForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      <KeptNotice busy={saving} />
+      {why}
       {/* Sections sit 32px apart, as in every settings form. */}
       <div className="flex flex-col gap-8">
         <section>

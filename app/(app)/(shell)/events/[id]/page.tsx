@@ -52,16 +52,14 @@ import {
   descriptionForReading,
   getEvent,
   hasRoomToVolunteer,
-  isFull,
-  mayJoinEvent,
   requirementsById,
   seriesSummary,
   signUpContacts,
-  signUpWindow,
   type EventDetail,
   type Guest,
   type SignUpWindow,
 } from "@/server/events";
+import { memberStanding } from "@/server/event-standing";
 import { createErrorClient } from "@/server/errors";
 import { canLinkMinutes, getEventMinutes } from "@/server/event-minutes";
 import { isOn } from "@/server/features/check";
@@ -95,8 +93,9 @@ import {
   closesSoon,
   getWaitlistSettings,
   loadWaitlist,
-  standingOf as waitlistStanding,
   waitlistClosesAt,
+  type Waiting,
+  type WaitlistEntry,
 } from "@/server/waitlist";
 import { Page } from "../../../_shell/page-frame";
 import { NeedsJavaScript } from "../needs-javascript";
@@ -235,9 +234,19 @@ export default async function EventPage({
   const closer = !event.cancelled && canCloseEvent(access, event);
   const credited =
     closer && closing !== "open" ? await membersCredited(db, event.id) : 0;
-  const window = signUpWindow(event, loadedAt);
+  const waitlist = (await isOn(db, "waiting-list", access))
+    ? await loadWaitlist(db, event.id)
+    : null;
+  const standing = memberStanding(
+    access,
+    { ...event, cancelled: event.cancelled !== null },
+    waitlist,
+    loadedAt,
+  );
+  // Someone already on the list keeps their spot, and can still leave it,
+  // after who can sign up changes.
+  const { window, signedUp, mayJoin } = standing;
   const mine = event.signUps.find((s) => s.memberId === access.memberId);
-  const signedUp = event.signedUpIds.includes(access.memberId);
   const calendar = event.calendarId
     ? await getCalendar(db, event.calendarId)
     : null;
@@ -287,9 +296,6 @@ export default async function EventPage({
   // Placeholder copy, not yet worded by the designer.
   const opens =
     window.state === "not-open" ? `Sign-ups open ${at(window.opensAt)}` : "";
-  // Someone already on the list keeps their spot, and can still leave it,
-  // after who can sign up changes.
-  const mayJoin = mayJoinEvent(access, event);
   const closedBy = event.closedById ? names.get(event.closedById) : null;
   const state: SignUpState = event.closedAt
     ? {
@@ -306,10 +312,12 @@ export default async function EventPage({
       ? { window: "not-allowed" }
       : window.state === "not-open"
         ? { window: "not-open", opens }
-        : { window: window.state, signedUp, full: isFull(event) };
-  const waiting = await waitingList(db, access, event, loadedAt, (d) =>
-    time(d, "h:mm a EEE, MMM d"),
-  );
+        : { window: window.state, signedUp, full: standing.full };
+  const waiting =
+    waitlist &&
+    (await waitingList(db, event, waitlist, standing.waiting, loadedAt, (d) =>
+      time(d, "h:mm a EEE, MMM d"),
+    ));
   // Anyone who can edit the event changes its list, at any time until it
   // closes.
   const changeable =
@@ -520,7 +528,7 @@ export default async function EventPage({
             />
             <CreditLine
               title="Credit for drivers"
-              rows={event.driverCredit}
+              rows={carpools ? event.driverCredit : []}
               requirements={requirements}
             />
           </div>
@@ -740,33 +748,25 @@ async function checkInAction(
 /**
  * The event's waiting list as the member sees it: how many are on it, the
  * spot held for them, and, while it's open (until sign-ups lock, or the
- * start), where they stand and what joining offers. Null while the
- * waiting list is switched off.
+ * start), where they stand and what joining offers.
  */
 async function waitingList(
   db: ReturnType<typeof getDb>,
-  access: Access,
   event: EventDetail,
+  list: WaitlistEntry[],
+  waiting: Waiting | null,
   at: Date,
   when: (d: Date) => string,
 ): Promise<{
   count: number;
   heldUntil: string | null;
   view: WaitlistView | null;
-} | null> {
-  if (!(await isOn(db, "waiting-list", access))) return null;
-  const [list, settings] = await Promise.all([
-    loadWaitlist(db, event.id),
-    getWaitlistSettings(db),
-  ]);
+}> {
+  const settings = await getWaitlistSettings(db);
   const open =
     !event.cancelled && !event.closedAt && at < waitlistClosesAt(event);
   if (!open) return { count: list.length, heldUntil: null, view: null };
-  const standing = waitlistStanding(list, access.memberId);
-  const heldUntil =
-    standing.kind === "held" && standing.holdUntil > at
-      ? when(standing.holdUntil)
-      : null;
+  const heldUntil = waiting?.kind === "held" ? when(waiting.until) : null;
   return {
     count: list.length,
     heldUntil,
@@ -776,13 +776,13 @@ async function waitingList(
             kind: "held",
             acceptBy: `Accept it by ${heldUntil}, or it goes to the next person on the waiting list.`,
           }
-        : standing.kind === "waiting"
+        : waiting?.kind === "waiting"
           ? {
               kind: "waiting",
-              place: standing.place,
+              place: waiting.place,
               how: closesSoon(event, at)
                 ? "Sign-ups close soon, so the next spot is yours at once."
-                : standing.askFirst && settings.askFirst
+                : list[waiting.place - 1]?.askFirst && settings.askFirst
                   ? "HQ asks you first when a spot opens."
                   : "You get the next spot at once.",
             }

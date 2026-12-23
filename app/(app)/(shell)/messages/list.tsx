@@ -44,7 +44,7 @@ const iconButton =
   "flex size-11 shrink-0 items-center justify-center rounded-md text-fg-default hover:bg-control-hover lg:size-8 pointer-coarse:size-11";
 
 export function ChatList({ className }: { className?: string }) {
-  const { model, nav } = useMessages();
+  const { model, nav, findInNewMessage } = useMessages();
   const { load, only, many, archived, archivedUnread } = useModel(
     (state) => state.list,
   );
@@ -76,7 +76,13 @@ export function ChatList({ className }: { className?: string }) {
   return (
     <section
       aria-labelledby="page-title"
-      className={cn("@container flex min-w-0 flex-col bg-canvas", className)}
+      className={cn(
+        "@container flex min-w-0 flex-col bg-canvas",
+        // On a phone turned sideways the rows alone would have no room to
+        // scroll in, so all of it does.
+        "[@media(max-height:499px)]:two-panes:overflow-y-auto [@media(max-height:499px)]:two-panes:overscroll-contain",
+        className,
+      )}
     >
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 pb-2.5">
         <h1
@@ -96,7 +102,7 @@ export function ChatList({ className }: { className?: string }) {
         </button>
         <Button
           aria-label="New message"
-          onClick={() => nav.openSheet("new")}
+          onClick={() => findInNewMessage("")}
           className="max-md:size-11 max-md:px-0"
         >
           <SquarePen aria-hidden />
@@ -147,7 +153,7 @@ export function ChatList({ className }: { className?: string }) {
         </div>
       )}
       <ConnectionBand over="list" />
-      <div className="min-h-0 flex-1 md:overflow-y-auto md:overscroll-contain">
+      <div className="min-h-0 flex-1 two-panes:overflow-y-auto two-panes:overscroll-contain [@media(max-height:499px)]:two-panes:flex-none [@media(max-height:499px)]:two-panes:overflow-visible">
         {load === "loading" || load === "slow" ? (
           <>
             <SkeletonChats widths={CHAT_WIDTHS} />
@@ -180,9 +186,12 @@ function Rows({ search }: { search: string }) {
     letGo.current = setTimeout(() => setHeld(null), 600);
   };
 
-  const order = chatsInOrder([...list.ids], chats).filter(
-    (id) => list.only === "archived" || list.search || !chats[id]!.you.archived,
-  );
+  // Leaving a chat takes it off the list; being removed from one doesn't.
+  const order = chatsInOrder([...list.ids], chats).filter((id) => {
+    const { leftHow, archived } = chats[id]!.you;
+    if (leftHow === "left") return false;
+    return list.only === "archived" || list.search || !archived;
+  });
   const shown = held ?? order;
   const answered = !list.asking && list.search === search;
 
@@ -335,7 +344,7 @@ function ChatRow({ chat }: { chat: ChatView }) {
             <span
               className={cn(
                 "truncate text-base leading-5.5 @max-[16rem]:basis-full",
-                isNew ? "font-bold" : "font-medium",
+                isNew ? "font-semibold" : "font-medium",
               )}
             >
               {chatName(chat)}

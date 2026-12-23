@@ -14,7 +14,7 @@ async function begin(change?: (connection: Connection) => Connection) {
   const service = createStandIn();
   const model = createModel();
   const connection = service.connect(MEMBERS.maya);
-  model.start(change ? change(connection) : connection);
+  model.start(change ? change(connection) : connection, MEMBERS.maya);
   await settle();
   return { service, model };
 }
@@ -104,6 +104,70 @@ it("loads a chat again when its member is back in it", async () => {
   expect(sent).toEqual(["open", "list"]);
 });
 
+describe("the count on the menu", () => {
+  it("is of chats, and follows what's written and read", async () => {
+    const { service, model } = await begin();
+    const before = model.state.unread!;
+    model.open(CHATS.beach);
+    await settle();
+    const last = model.state.rooms[CHATS.beach]!.items.at(-1)!;
+    model.read(CHATS.beach, last.id);
+    await settle();
+    expect(model.state.unread).toBe(before - 1);
+    for (const text of ["One", "Two"])
+      service.write({ chatId: CHATS.beach, from: MEMBERS.noah, text });
+    await settle();
+    expect(model.state.unread).toBe(before);
+  });
+
+  it("leaves out muted and archived chats", async () => {
+    const { service, model } = await begin();
+    const before = model.state.unread!;
+    const chat = model.state.chats[CHATS.beach]!;
+    service.tell(MEMBERS.maya, {
+      type: "changed",
+      chatId: CHATS.beach,
+      messages: [],
+      chat: { ...chat, you: { ...chat.you, mutedUntil: "for-good" } },
+      people: null,
+    });
+    await settle();
+    expect(model.state.unread).toBe(before - 1);
+  });
+});
+
+it("brings back what was typed, and sends what was waiting once", async () => {
+  const service = createStandIn();
+  const model = createModel();
+  const kept: unknown[] = [];
+  const id = crypto.randomUUID();
+  model.keepTyped({
+    read: () => ({
+      drafts: { [CHATS.formal]: "Half a thought" },
+      unsent: [
+        {
+          id,
+          chatId: CHATS.jordan,
+          text: "From before",
+          extras: {},
+          at: Date.now(),
+          state: "waiting",
+        },
+      ],
+    }),
+    keep: (typed) => kept.push(typed),
+  });
+  model.start(service.connect(MEMBERS.maya));
+  model.open(CHATS.jordan);
+  await settle();
+  expect(model.state.drafts[CHATS.formal]).toBe("Half a thought");
+  expect(texts(model, CHATS.jordan).at(-1)).toBe("From before");
+  expect(kept.at(-1)).toEqual({
+    drafts: { [CHATS.formal]: "Half a thought" },
+    unsent: [],
+  });
+});
+
 describe("sending", () => {
   it("shows at once, and is there once when it's answered", async () => {
     const { model } = await begin();
@@ -178,6 +242,81 @@ describe("sending", () => {
     });
     await settle();
     expect(seen.filter((text) => text === "Hello?")).toHaveLength(1);
+  });
+
+  it("sends what was on its way again when the page comes back, and gives up on it after 15 seconds", async () => {
+    const service = createStandIn();
+    const model = createModel();
+    let lose = true;
+    const connect = () => {
+      const real = service.connect(MEMBERS.maya);
+      return {
+        onEvent: real.onEvent,
+        onState: real.onState,
+        retry: real.retry,
+        close: real.close,
+        get state() {
+          return real.state;
+        },
+        send: (command: Parameters<Connection["send"]>[0]) =>
+          lose && command.type === "send" ? "sent" : real.send(command),
+      } satisfies Connection;
+    };
+    model.start(connect(), MEMBERS.maya);
+    model.open(CHATS.jordan);
+    await settle();
+    model.send(CHATS.jordan, "On its way");
+    await vi.advanceTimersByTimeAsync(5_000);
+    model.stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    model.start(connect(), MEMBERS.maya);
+    await settle();
+    expect(model.state.unsent[0]!.state).toBe("sending");
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(model.state.unsent[0]!.state).toBe("failed");
+    // Lost once more, then through: it's there once.
+    model.sendAgain(model.state.unsent[0]!.id);
+    model.stop();
+    lose = false;
+    model.start(connect(), MEMBERS.maya);
+    await settle();
+    expect(model.state.unsent).toEqual([]);
+    const all = texts(model, CHATS.jordan);
+    expect(all.filter((text) => text === "On its way")).toHaveLength(1);
+  });
+
+  it("sends one written before there was a connection", async () => {
+    const service = createStandIn();
+    const model = createModel();
+    model.send(CHATS.jordan, "Early");
+    model.start(service.connect(MEMBERS.maya), MEMBERS.maya);
+    model.open(CHATS.jordan);
+    await settle();
+    expect(model.state.unsent).toEqual([]);
+    expect(texts(model, CHATS.jordan).at(-1)).toBe("Early");
+  });
+
+  it("sends again what was on its way when the connection broke", async () => {
+    let lose = true;
+    const { service, model } = await begin((connection) => ({
+      onEvent: connection.onEvent,
+      onState: connection.onState,
+      retry: connection.retry,
+      close: connection.close,
+      get state() {
+        return connection.state;
+      },
+      send: (command) =>
+        lose && command.type === "send" ? "sent" : connection.send(command),
+    }));
+    model.open(CHATS.jordan);
+    await settle();
+    model.send(CHATS.jordan, "Into the dark");
+    service.behave({ offline: true });
+    lose = false;
+    service.behave({ offline: false });
+    await settle();
+    expect(model.state.unsent).toEqual([]);
   });
 
   it("waits while offline, and goes once it's back", async () => {

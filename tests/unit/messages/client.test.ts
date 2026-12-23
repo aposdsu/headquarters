@@ -17,6 +17,9 @@ import {
 import { signToken } from "@/lib/messages/sign";
 import { STAND_IN_SECRETS } from "@/lib/messages/stand-in";
 
+/** An id the contract takes; with any other, what arrives is ignored for that. */
+const ASKED = "00000000-0000-4000-8000-000000000001";
+
 // The live connection, in a made-up browser whose clock, network and service
 // the test decides.
 
@@ -250,7 +253,7 @@ it("holds the first list and chat, and messages in order, until it's open", asyn
 it("passes on what arrives, but never the pass", async () => {
   const t = setUp();
   const { connection, events } = await t.open();
-  const done: MessagesEvent = { type: "done", requestId: "r" };
+  const done: MessagesEvent = { type: "done", requestId: ASKED };
   t.last.says(done);
   expect(events).toEqual([done]);
   t.last.onmessage?.call(t.last as never, { data: "{}" } as MessageEvent);
@@ -265,7 +268,7 @@ it("has one connection however many use it, until the last closes", async () => 
   expect(b.connection.state).toEqual({ is: "open" });
   await settle(1);
   expect(t.sockets).toHaveLength(1);
-  t.last.says({ type: "done", requestId: "r" });
+  t.last.says({ type: "done", requestId: ASKED });
   expect([a.events.length, b.events.length]).toEqual([1, 1]);
 
   a.connection.close();
@@ -659,7 +662,7 @@ it.each([
     expect(t.world.asked).toBe(asked);
     expect(t.sockets).toHaveLength(length);
     expect(t.sockets.every((socket) => socket.readyState === 3)).toBe(true);
-    t.sockets.at(-1)?.says({ type: "done", requestId: "late" });
+    t.sockets.at(-1)?.says({ type: "done", requestId: ASKED });
     expect(events).toEqual([]);
     expect(connection.send(write("late"))).toBe("not-sent");
   },

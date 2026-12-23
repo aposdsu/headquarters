@@ -3,13 +3,15 @@
 //
 //   pnpm --dir workers/messages load                on this computer, 5 minutes
 //   ... load --seconds 60                           a shorter look
-//   ... load --address https://...                  a copy on Cloudflare
+//   ... load --address https://...                  the throwaway copy on Cloudflare
 //   ... load --report file.md                       adds what it says to a file
-//   ... load --part limits --address https://...    what the free plan's limits do
+//   ... load --part limits --address https://...    what the free plan's limits do.
+//                                                   It says what to add first
 
 import { appendFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { busyChapter } from "./chapter.ts";
+import { refusal } from "./guards.ts";
 import { judge, percentile } from "./judge.ts";
 import { findLimits } from "./limits.ts";
 import { serviceAt } from "./service.ts";
@@ -17,6 +19,7 @@ import { serviceAt } from "./service.ts";
 const { values } = parseArgs({
   options: {
     address: { type: "string" },
+    confirm: { type: "string" },
     part: { type: "string", default: "load" },
     report: { type: "string" },
     seconds: { type: "string", default: "300" },
@@ -27,8 +30,12 @@ if (!Number.isInteger(seconds) || seconds < 10)
   throw new Error("--seconds is a whole number, 10 or more.");
 if (values.part !== "load" && values.part !== "limits")
   throw new Error('--part is "load" or "limits".');
-if (values.part === "limits" && !values.address)
-  throw new Error("A copy on this computer has no limits: give an --address.");
+const refused = refusal({
+  part: values.part,
+  address: values.address,
+  confirm: values.confirm,
+});
+if (refused) throw new Error(refused);
 
 const say = (words: string) => {
   console.log(words);

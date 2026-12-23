@@ -352,7 +352,13 @@ function googleSummary(accounts: AccountStatus[]): {
   tone?: "danger";
 } {
   const name = (a: AccountStatus) => GOOGLE_ACCOUNTS[a.account].label;
-  const broken = accounts.filter((a) => a.state === "broken");
+  // Placeholder copy: the label those accounts have on the page.
+  if (accounts.some((a) => a.state === "not-working")) {
+    return { summary: "Not working", tone: "danger" };
+  }
+  const broken = accounts.filter(
+    (a) => a.state === "broken" || a.state === "unreadable",
+  );
   const never = accounts.filter((a) => a.state === "never");
   if (broken.length) {
     return {

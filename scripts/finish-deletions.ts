@@ -5,6 +5,8 @@
 // Without --go-ahead it only reads, and only a database on this computer.
 // BETTER_AUTH_SECRET has to be the one the app uses with that database: the
 // mark it leaves of an APOonline ID can't be made again with another.
+// CHAPTER_CONTACT_EMAIL has to be the app's too, so that address keeps the
+// calendars shared with it.
 
 import { parseArgs } from "node:util";
 
@@ -31,6 +33,15 @@ if (!goAhead && hosted) {
 if (goAhead && !process.env.BETTER_AUTH_SECRET) {
   console.error(
     "Set BETTER_AUTH_SECRET to the one the app uses with this database first. Nothing was changed.",
+  );
+  process.exit(1);
+}
+
+// Someone who left may have used the chapter's own contact address, which keeps
+// its calendars. Without it here, the clean-up would take them away.
+if (goAhead && !process.env.CHAPTER_CONTACT_EMAIL?.includes("@")) {
+  console.error(
+    "Set CHAPTER_CONTACT_EMAIL to the one the app uses first, or the chapter's contact address could lose its calendars. Nothing was changed.",
   );
   process.exit(1);
 }

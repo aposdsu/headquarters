@@ -1,4 +1,15 @@
-import { and, asc, count, eq, gt, inArray, isNull, lt, ne } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  type SQL,
+} from "drizzle-orm";
 import { canSeeCalendar, type AudienceRow } from "./audience.ts";
 import { loadCalendarAudiences, whoCanSeeCalendar } from "./calendars.ts";
 import { now } from "./clock.ts";
@@ -177,18 +188,31 @@ export type EventRow = typeof events.$inferSelect & {
 };
 
 /** The events overlapping [from, to), with the calendar each is on and its chairs. */
-export async function eventsBetween(
+export const eventsBetween = (
   db: Database,
   audiences: Map<string, AudienceRow[]>,
   from: Date,
   to: Date | null,
+) =>
+  eventsWhere(
+    db,
+    audiences,
+    and(gt(events.endsAt, from), to ? lt(events.startsAt, to) : undefined),
+  );
+
+/** These events, all read at once. One that doesn't exist is left out. */
+export const eventsById = (
+  db: Database,
+  audiences: Map<string, AudienceRow[]>,
+  ids: string[],
+) => eventsWhere(db, audiences, inArray(events.id, ids));
+
+async function eventsWhere(
+  db: Database,
+  audiences: Map<string, AudienceRow[]>,
+  where: SQL | undefined,
 ) {
-  const rows = await db
-    .select()
-    .from(events)
-    .where(
-      and(gt(events.endsAt, from), to ? lt(events.startsAt, to) : undefined),
-    );
+  const rows = await db.select().from(events).where(where);
   if (rows.length === 0) return [];
   const ids = rows.map((e) => e.id);
   // One after another: inside a transaction they share one connection.

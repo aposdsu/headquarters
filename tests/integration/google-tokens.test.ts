@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   getGoogleConnection,
   markGoogleConnectionBroken,
@@ -17,7 +17,14 @@ const connect = (refreshToken: string) => ({
 });
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
-afterEach(() => t.close());
+// Reading a connection's state takes the key the token was saved with.
+beforeEach(() => {
+  vi.stubEnv("GOOGLE_TOKEN_ENCRYPTION_KEY", env.GOOGLE_TOKEN_ENCRYPTION_KEY);
+});
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await t.close();
+});
 
 it("leaves a reconnected account alone when Google rejects the token it replaced", async () => {
   t = await createTestDb();

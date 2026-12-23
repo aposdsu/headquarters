@@ -195,21 +195,20 @@ function byStatus(index: TreeIndex, ids: string[]) {
 
 /**
  * A family's facts, with the line someone is in. `familyId` is null for No
- * family.
+ * family. Only the line's when the tree has no families in it.
  */
 export function FamilyFacts({
   index,
   rootId,
   familyId,
   onAllLines,
-  heading = true,
 }: {
   index: TreeIndex;
   rootId: string;
   familyId: string | null;
   onAllLines: (scope: string) => void;
-  heading?: boolean;
 }) {
+  const { linesOnly } = index.data;
   const family = familyId ? (index.families.get(familyId) ?? null) : null;
   const line = index.line(rootId);
   const root = index.people.get(rootId)!;
@@ -221,8 +220,11 @@ export function FamilyFacts({
     <span className={cn("block text-fg-muted", TYPE.small)}>{text}</span>
   );
   return (
-    <section aria-label={familyName(family)} className={box}>
-      {heading && (
+    <section
+      aria-label={linesOnly ? lineName(root) : familyName(family)}
+      className={box}
+    >
+      {!linesOnly && (
         <h2
           className={cn(
             "border-b border-border-default bg-canvas-subtle px-4 py-3",
@@ -278,10 +280,12 @@ export function FamilyFacts({
             </li>
           </>
         ) : (
-          <li className={cn(factRow, "text-fg-muted")}>
-            Put this line in a family with Edit bigs and family, or in Manage
-            families.
-          </li>
+          !linesOnly && (
+            <li className={cn(factRow, "text-fg-muted")}>
+              Put this line in a family with Edit bigs and family, or in Manage
+              families.
+            </li>
+          )
         )}
       </ul>
     </section>

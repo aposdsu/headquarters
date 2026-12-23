@@ -133,6 +133,41 @@ it("shows someone who went nothing of how the chat is run since", async () => {
   });
 });
 
+it("shows someone who came back and went again all of both stays, when only their going arrived", async () => {
+  const chatId = await newChat([ana, ben], { name: "First Name" });
+  const writer = await connect(ana);
+  const first = await say(writer, chatId, "during the first stay");
+  tick();
+  const wentAt = Date.now();
+  const stays = [{ from: 1_000, until: wentAt }];
+  const out = () =>
+    seat(ben, { inChat: false, leftHow: "removed", periods: [...stays] });
+  await putChat(chatId, chatOf([seat(ana), out()], { version: 2 }));
+  await say(writer, chatId, "while they were out");
+  await putChat(
+    chatId,
+    chatOf([seat(ana), out()], { version: 3, name: "Second Name" }),
+  );
+
+  // Version 4 had them back, and never got here.
+  tick();
+  const backAt = Date.now();
+  const second = await say(writer, chatId, "during the second stay");
+  tick();
+  stays.push({ from: backAt, until: Date.now() });
+  await putChat(
+    chatId,
+    chatOf([seat(ana), out()], { version: 5, name: "Third Name" }),
+  );
+  await say(writer, chatId, "after they went again");
+
+  const tab = await connect(ben);
+  const { items, chat } = await openChat(tab, chatId);
+  expect(items.map((item) => item.id)).toEqual([first.id, second.id]);
+  expect(chat).toMatchObject({ name: "Second Name", last: { id: second.id } });
+  expect((await list(tab)).chats[0].last?.id).toBe(second.id);
+});
+
 it("tells nobody what a chat was called when it only knew them as gone", async () => {
   await putMember(ben);
   const chatId = await newChat([ana], { name: "Never Theirs" });

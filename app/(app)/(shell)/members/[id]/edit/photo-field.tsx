@@ -3,6 +3,7 @@
 import { Camera } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useKeptPage } from "@/components/kept-page";
 import { CropPhoto } from "@/components/photo-crop-dialog";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,8 @@ export function PhotoField({
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
+  // Saved apart from the form, so a page kept by a refused save shows it too.
+  const { showLatest } = useKeptPage();
 
   // Frees the chosen photo's memory when it's replaced or the page goes.
   useEffect(
@@ -104,6 +107,7 @@ export function PhotoField({
       );
       if (!result.ok) throw new Error(result.error);
       setOpen(false);
+      showLatest();
       toast.success("Photo saved.");
     } catch {
       setProblem(NOT_SAVED);
@@ -118,6 +122,7 @@ export function PhotoField({
       const result = await within15s(removePhoto({ memberId }), { read: true });
       if (!result.ok) throw new Error(result.error);
       setConfirmRemove(false);
+      showLatest();
       toast.success("Photo removed.");
     } catch {
       // Placeholder copy, not yet worded by the designer.

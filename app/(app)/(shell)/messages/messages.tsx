@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -11,12 +12,13 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
-import { TABLET_UP, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
+import { useTwoPanes } from "../../_shell/side-column-room";
 import builtParts from "./_parts/index.generated";
 import { AboutChat } from "./about";
 import { Chat } from "./chat";
 import { MessagesProvider, useMessages, type Messages } from "./context";
+import { wasChosen } from "./chosen";
 import { ChatList } from "./list";
 import { createModel } from "./model";
 import type { PartSheet, ScreenPart } from "./part";
@@ -50,8 +52,12 @@ export function MessagesPage({
   const [people, setPeople] = useState<ReadonlyMap<string, Person> | null>(
     null,
   );
+  /** How their being signed in ended while the page was open. */
+  const [ended, setEnded] = useState<"signed-out" | "gone" | null>(null);
   const [peopleFailed, setPeopleFailed] = useState(false);
   const [extra, setExtra] = useState<PartSheet | null>(null);
+  /** What New message starts out looking for. */
+  const [search, setSearch] = useState("");
   const nav = useView(addresses);
   const { chatId } = nav.view;
 
@@ -69,7 +75,12 @@ export function MessagesPage({
       .then((found) => {
         if (!here) return;
         setService(found);
-        model.start(found?.connect() ?? null);
+        if (found?.typed) model.keepTyped(found.typed);
+        const connection = found?.connect({
+          signedOut: () => setEnded("signed-out"),
+          gone: () => setEnded("gone"),
+        });
+        model.start(connection ?? null, found?.me);
         void readPeople(found);
       });
     const stops = parts.flatMap((part) => part.start?.(model) ?? []);
@@ -103,6 +114,11 @@ export function MessagesPage({
     peopleFailed,
     loadPeople: () => void readPeople(service),
     nav,
+    newMessageSearch: search,
+    findInNewMessage(name) {
+      setSearch(name);
+      nav.openSheet("new");
+    },
     showSheet(sheet) {
       setExtra(sheet);
       nav.openSheet("extra");
@@ -123,7 +139,11 @@ export function MessagesPage({
         : "Former member";
     },
     says,
+    signedOut: ended === "signed-out",
   };
+  // The app is on its way to the sign-in screen. Until it's there, nobody else
+  // at this computer sees any of it.
+  if (ended === "gone") return null;
 
   return (
     <MessagesProvider value={messages}>
@@ -138,17 +158,31 @@ export function MessagesPage({
   );
 }
 
-/** "Message" on someone's profile leads here with who it's for. */
+/**
+ * "Message" on someone's profile leads here with who it's for. Pressing it
+ * starts the chat. The address alone, which anyone could have sent, only finds
+ * the person in New message.
+ */
 function StartWith() {
   const memberId = useSearchParams().get("with");
-  const { nav } = useMessages();
+  const { nav, people, peopleFailed, findInNewMessage } = useMessages();
   const { start } = useStartChat();
   const done = useRef<string | null>(null);
   useEffect(() => {
-    if (!memberId || done.current === memberId) return;
+    if (!memberId) {
+      // Next keeps this page after it's left, so the same person can be next.
+      done.current = null;
+      return;
+    }
+    if (done.current === memberId) return;
+    if (!people && !peopleFailed) return;
     done.current = memberId;
     // This address isn't one to come back to.
     nav.go({ chatId: null, about: false }, { replace: true });
+    if (!wasChosen(memberId)) {
+      findInNewMessage(people?.get(memberId)?.name ?? "");
+      return;
+    }
     void start([memberId]).then((failed) => {
       if (failed) toast.error(failed);
     });
@@ -157,19 +191,28 @@ function StartWith() {
 }
 
 const pane =
-  "flex min-h-0 min-w-0 flex-col bg-canvas md:border-l md:border-border-default";
-// On a phone a pane covers the screen, HQ's own bars included, and slides.
+  "flex min-h-0 min-w-0 flex-col bg-canvas two-panes:border-l two-panes:border-border-default";
+// On a phone a pane covers the screen, HQ's own bars included, and slides. A
+// finger going sideways over it is ours (use-drag.ts); up, down and pinching
+// stay the browser's.
 const slides =
-  "max-md:fixed max-md:inset-x-0 max-md:top-0 max-md:z-40 max-md:h-dvh max-md:ease-[cubic-bezier(0.32,0.72,0,1)] max-md:motion-safe:transition-[transform,visibility] max-md:motion-safe:duration-300";
-const away = "max-md:invisible max-md:translate-x-full";
+  "one-pane:fixed one-pane:inset-x-0 one-pane:top-0 one-pane:z-40 one-pane:h-dvh one-pane:touch-pan-y one-pane:touch-pinch-zoom one-pane:ease-[cubic-bezier(0.32,0.72,0,1)] one-pane:motion-safe:duration-300";
+// A pane coming in shows at once, or nothing in it could take focus yet. One
+// going away hides only after it has slid.
+const showing = "one-pane:motion-safe:transition-transform";
+const hiding =
+  "one-pane:invisible one-pane:motion-safe:transition-[transform,translate,visibility]";
+const away = cn(hiding, "one-pane:translate-x-full");
 
 function Panes() {
   const { nav } = useMessages();
   const { chatId, about } = nav.view;
-  const wide = useMedia(TABLET_UP);
+  const wide = useTwoPanes();
   const chatPane = useRef<HTMLElement>(null);
   const aboutPane = useRef<HTMLElement>(null);
   const [times, setTimes] = useState(false);
+  const [chatSwiping, setChatSwiping] = useState(false);
+  const [aboutSwiping, setAboutSwiping] = useState(false);
 
   // The chat a phone is sliding away stays drawn. Opening one again is a new
   // visit, which starts at what's new.
@@ -184,14 +227,27 @@ function Panes() {
   useDrag(chatPane, {
     enabled: !wide && chatId !== null && !about,
     onBack: nav.up,
+    onSwiping: setChatSwiping,
     onTimes: setTimes,
   });
   useDrag(aboutPane, {
     enabled: !wide && about,
     onBack: nav.up,
+    onSwiping: setAboutSwiping,
     onTimes: () => {},
   });
   useKeyboardRoom(chatPane, !wide && chatId !== null);
+
+  // On a phone an open chat covers HQ's own bars (app/globals.css). Next keeps
+  // this page in the document, hidden, after a link in it is followed, so this
+  // is set only while the page is showing: hiding it runs the cleanup. The bars
+  // are back while a finger takes the chat away, as the list is.
+  useLayoutEffect(() => {
+    const el = chatPane.current;
+    if (!el || !chatId || chatSwiping) return;
+    el.setAttribute("data-covers-page", "");
+    return () => el.removeAttribute("data-covers-page");
+  }, [chatId, chatSwiping]);
 
   // Back in the list, focus goes to the chat that was open.
   const left = useRef<string | null>(null);
@@ -210,27 +266,31 @@ function Panes() {
       className={cn(
         // Edge to edge, past the shell's own padding. Without JavaScript nothing
         // in it would ever load.
-        "-mx-4 md:-mx-6 md:-mb-6 md:grid md:h-[calc(100dvh-var(--app-bar))] md:grid-cols-[min(17.5rem,37vw)_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden lg:-mx-4 lg:-mb-4 lg:grid-cols-[min(20rem,28vw)_minmax(0,1fr)] noscript:hidden",
-        about && "min-[83.1875rem]:grid-cols-[20rem_minmax(0,1fr)_20rem]",
+        "-mx-4 [--panes:min(17.5rem,37vw)_minmax(0,1fr)] md:-mx-6 md:-mb-6 lg:-mx-4 lg:-mb-4 lg:[--panes:min(20rem,28vw)_minmax(0,1fr)] noscript:hidden two-panes:grid two-panes:h-[calc(100dvh-var(--app-bar))] two-panes:grid-cols-(--panes) two-panes:grid-rows-[minmax(0,1fr)] two-panes:overflow-hidden",
+        about && "min-[83.1875rem]:[--panes:20rem_minmax(0,1fr)_20rem]",
       )}
     >
       <ChatList
         className={cn(
-          "max-md:motion-safe:transition-[visibility] max-md:motion-safe:duration-0",
+          "one-pane:motion-safe:transition-[visibility] one-pane:motion-safe:duration-0",
           // Hidden only once the chat has slid over it.
-          chatId && "max-md:invisible max-md:motion-safe:delay-300",
+          chatId &&
+            !chatSwiping &&
+            "one-pane:invisible one-pane:motion-safe:delay-300",
         )}
       />
       <section
         ref={chatPane}
         aria-label="Chat"
-        data-covers-page={chatId ? "" : undefined}
         className={cn(
           pane,
           slides,
-          !chatId && away,
-          about && "max-md:invisible md:max-[83.1875rem]:hidden",
-          about && "max-md:motion-safe:delay-300",
+          !chatId
+            ? away
+            : about && !aboutSwiping
+              ? cn(hiding, "one-pane:motion-safe:delay-300")
+              : showing,
+          about && "two-panes:max-[83.1875rem]:hidden",
         )}
       >
         {shown ? (
@@ -247,7 +307,11 @@ function Panes() {
       <section
         ref={aboutPane}
         aria-label="About this chat"
-        className={cn(pane, slides, about ? "" : cn(away, "md:hidden"))}
+        className={cn(
+          pane,
+          slides,
+          about ? showing : cn(away, "two-panes:hidden"),
+        )}
       >
         {shown && <AboutChat key={shown} chatId={shown} open={about} />}
       </section>

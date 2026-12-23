@@ -60,7 +60,11 @@ const dialogNamed = (page: Page, name: string) =>
   page.getByRole("dialog", { name, exact: true });
 
 const NOTIFIES = /\d+ members who can see this event get a notification\./;
-const PASSES = ["A Google Doc", "In the chapter's Drive", "Anyone can open it"];
+const PASSES = [
+  "A Google Doc",
+  "In the chapter's Drive or a shared drive",
+  "Anyone can open it",
+];
 
 /** Gives the event enough to read that its top can be scrolled well off screen. */
 async function makeLong(eventId: string) {

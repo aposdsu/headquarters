@@ -19,6 +19,7 @@ import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { now as clockNow } from "@/server/clock";
+import { hasTwoPanes } from "../../_shell/side-column-room";
 import { ChatPhoto } from "./chat-photo";
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { Message } from "./message";
@@ -131,7 +132,7 @@ function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
   const there = Boolean(chat);
   useEffect(() => {
     // On a phone, the chat's name: the keyboard would cover the chat.
-    if (open && there && window.matchMedia("(width < 48rem)").matches)
+    if (open && there && !hasTwoPanes())
       name.current?.focus({ preventScroll: true });
   }, [open, there]);
 
@@ -146,7 +147,7 @@ function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
         .join(" · ")
     : "";
   return (
-    <div className="@container flex min-h-14 shrink-0 items-center gap-1 border-b border-border-default bg-canvas pr-2.5 pl-1 md:pl-2.5">
+    <div className="@container flex min-h-14 shrink-0 items-center gap-1 border-b border-border-default bg-canvas pr-2.5 pl-1 two-panes:pl-2.5">
       <button
         type="button"
         onClick={nav.up}
@@ -155,7 +156,7 @@ function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
             ? `Back, ${others} other ${others === 1 ? "chat" : "chats"} unread`
             : "Back"
         }
-        className="flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full pr-1.5 hover:bg-control-hover md:hidden"
+        className="flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full pr-1.5 hover:bg-control-hover two-panes:hidden"
       >
         <ChevronLeft aria-hidden className="size-6" />
         {others > 0 && (
@@ -283,14 +284,23 @@ function Talk({
     const el = box.current;
     if (!el || !open || !looking()) return;
     if (!model.state.chats[chatId]?.you.unread) return;
+    // The last row whose end is in sight.
+    const edge = el.getBoundingClientRect().bottom + AT_END;
+    const all = log.current!.children;
+    let [from, to] = [0, all.length];
+    while (from < to) {
+      const middle = (from + to) >> 1;
+      if (all[middle]!.getBoundingClientRect().bottom <= edge)
+        from = middle + 1;
+      else to = middle;
+    }
     const { items } = model.state.rooms[chatId]!;
-    const bottom = el.getBoundingClientRect().bottom;
-    const seen = items.findLast((item) => {
-      const row = log.current?.querySelector(
-        `[data-row="${CSS.escape(item.id)}"]`,
-      );
-      return row && row.getBoundingClientRect().bottom <= bottom + AT_END;
-    });
+    let seen;
+    // Days and unsent messages aren't the service's to mark.
+    for (let i = from - 1; i >= 0 && !seen; i--) {
+      const { row } = (all[i] as HTMLElement).dataset;
+      seen = row && items.findLast((item) => item.id === row);
+    }
     if (!seen || seen.n <= readTo.current) return;
     readTo.current = seen.n;
     model.read(chatId, seen.id);
@@ -371,9 +381,14 @@ function Talk({
     if (el.scrollTop < NEAR_TOP && room.older === "more")
       void model.loadOlder(chatId);
     read();
-    // The day of what's in sight floats at the top for a moment.
+    // The day of what's in sight floats at the top for a moment, except over the
+    // chat's own first line, which may ask to try again.
     const id = place.current.row?.dataset.at;
-    if (left > FAR && id) {
+    const atTop =
+      log.current!.firstElementChild!.getBoundingClientRect().bottom >
+      el.getBoundingClientRect().top;
+    if (atTop) setDay(null);
+    else if (left > FAR && id) {
       setDay(dayName(Number(id), clockNow().getTime(), timeZone));
       clearTimeout(hideDay.current);
       hideDay.current = setTimeout(() => setDay(null), 1200);
@@ -404,7 +419,7 @@ function Talk({
           tabIndex={0}
           role="group"
           aria-label="Messages in this chat"
-          className="min-h-0 flex-1 touch-pan-y overflow-x-clip overflow-y-auto overscroll-contain pb-2.5 focus-inside [overflow-anchor:none]"
+          className="min-h-0 flex-1 touch-pan-y touch-pinch-zoom overflow-x-clip overflow-y-auto overscroll-contain pb-2.5 focus-inside [overflow-anchor:none]"
         >
           <div ref={log} role="log" aria-label={`Chat with ${chatName(chat)}`}>
             <Top chat={chat} room={room} />
