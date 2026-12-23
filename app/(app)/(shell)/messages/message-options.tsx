@@ -2,12 +2,14 @@
 
 import { Dialog as DialogPrimitive } from "radix-ui";
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
+  type ReactNode,
   type RefObject,
 } from "react";
 import type { ChatView, MessageView } from "@/lib/messages/shapes";
@@ -139,37 +141,15 @@ function MessageOptions({
   const tools = useTools();
   const parts = useParts();
   const content = useRef<HTMLDivElement>(null);
-  const around = useRef<HTMLDivElement>(null);
-  const lifted = useRef<HTMLDivElement>(null);
   const openedAt = useRef(0);
   const chosen = useRef(false);
   const options = inOrder(
     parts.map((part) => part.options?.({ ...at, ...tools })),
   );
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     openedAt.current = Date.now();
-    const from = body.current!;
-    const [box, copy] = [around.current!, from.cloneNode(true) as HTMLElement];
-    lifted.current!.replaceChildren(copy);
-    const place = () => {
-      const now = from.getBoundingClientRect();
-      const { innerWidth: wide, innerHeight: tall } = window;
-      lifted.current!.style.width = `${now.width}px`;
-      lifted.current!.style.height = `${now.height}px`;
-      if (at.mine) box.style.right = `${Math.max(EDGE, wide - now.right)}px`;
-      else {
-        const most = wide - box.offsetWidth - EDGE;
-        box.style.left = `${Math.max(EDGE, Math.min(now.left, most))}px`;
-      }
-      const top = now.top - lifted.current!.offsetTop;
-      const lowest = tall - box.offsetHeight - EDGE;
-      box.style.top = `${Math.max(EDGE, Math.min(top, lowest))}px`;
-    };
-    place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [body, at.mine]);
+  }, []);
 
   function close() {
     chosen.current = true;
@@ -226,22 +206,14 @@ function MessageOptions({
           <DialogPrimitive.Title className="sr-only">
             Message options
           </DialogPrimitive.Title>
-          <div
-            ref={around}
-            className={cn(
-              "absolute flex max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] flex-col gap-2.5",
-              at.mine ? "items-end" : "items-start",
-            )}
-          >
-            {parts.map(
+          <Around
+            body={body}
+            mine={at.mine}
+            above={parts.map(
               ({ AboveOptions }, i) =>
                 AboveOptions && <AboveOptions key={i} {...at} close={close} />,
             )}
-            <div
-              ref={lifted}
-              inert
-              className="min-h-0 max-w-full shrink overflow-hidden pointer-fine:invisible [&>*]:max-w-full"
-            />
+          >
             <div
               role="menu"
               aria-label="Message options"
@@ -272,9 +244,70 @@ function MessageOptions({
                 </button>
               ))}
             </div>
-          </div>
+          </Around>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
+  );
+}
+
+/**
+ * The message where it is in the chat, or as near as fits, with what goes above
+ * and under it. It's drawn only once it's on the page, so it can be measured.
+ */
+function Around({
+  body,
+  mine,
+  above,
+  children,
+}: {
+  body: RefObject<HTMLElement | null>;
+  mine: boolean;
+  above: ReactNode;
+  children: ReactNode;
+}) {
+  const around = useRef<HTMLDivElement>(null);
+  const lifted = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const from = body.current;
+    const [box, copy] = [around.current!, lifted.current!];
+    if (!from) return;
+    copy.replaceChildren(from.cloneNode(true));
+    const place = () => {
+      const now = from.getBoundingClientRect();
+      const { innerWidth: wide, innerHeight: tall } = window;
+      copy.style.width = `${now.width}px`;
+      copy.style.height = `${now.height}px`;
+      if (mine) box.style.right = `${Math.max(EDGE, wide - now.right)}px`;
+      else {
+        const most = wide - box.offsetWidth - EDGE;
+        box.style.left = `${Math.max(EDGE, Math.min(now.left, most))}px`;
+      }
+      const top = now.top - copy.offsetTop;
+      const lowest = tall - box.offsetHeight - EDGE;
+      box.style.top = `${Math.max(EDGE, Math.min(top, lowest))}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [body, mine]);
+
+  return (
+    <div
+      ref={around}
+      className={cn(
+        "absolute flex max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] flex-col gap-2.5",
+        mine ? "items-end" : "items-start",
+      )}
+    >
+      {above}
+      <div
+        ref={lifted}
+        inert
+        className="min-h-0 max-w-full shrink overflow-hidden pointer-fine:invisible [&>*]:max-w-full"
+      />
+      {children}
+    </div>
   );
 }

@@ -62,107 +62,110 @@ export function Message({
   });
 
   return (
-    <div
-      data-row={said.id}
-      data-at={said.at}
-      {...options.row}
-      className={cn(
-        "group/message relative px-3",
-        first ? "mt-3" : "mt-0.5",
-        // Holding a message is for its options, not for choosing its words.
-        options.has &&
-          "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
-      )}
-    >
+    <>
       <div
-        className={cn("flex items-end gap-2", mine && "flex-row-reverse")}
-        style={{ transform: "translateX(calc(var(--aside, 0px) * -1))" }}
+        data-row={said.id}
+        data-at={said.at}
+        {...options.row}
+        className={cn(
+          "group/message relative px-3",
+          first ? "mt-3" : "mt-0.5",
+          // Holding a message is for its options, not for choosing its words.
+          options.has &&
+            "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
+        )}
       >
-        {group && !mine && (
-          <span className="w-[min(1.875rem,9vw)] shrink-0">
-            {last && <PersonPhoto memberId={said.from} size="message" />}
-          </span>
-        )}
         <div
-          ref={body}
-          className={cn(
-            "flex max-w-[min(78%,27.5rem)] min-w-0 flex-col",
-            mine ? "items-end" : "items-start",
-            rises &&
-              "animate-in duration-[240ms] ease-[cubic-bezier(0.16,1,0.3,1)] fade-in-30 slide-in-from-bottom-7 motion-reduce:animate-none",
-          )}
+          className={cn("flex items-end gap-2", mine && "flex-row-reverse")}
+          style={{ transform: "translateX(calc(var(--aside, 0px) * -1))" }}
         >
-          {group && !mine && first ? (
-            <span className={cn("px-3 pb-0.5 font-semibold", TYPE.small)}>
-              <span aria-hidden>{shortName(name, names)}</span>
-              <span className="sr-only">{`${name}, ${time}: `}</span>
+          {group && !mine && (
+            <span className="w-[min(1.875rem,9vw)] shrink-0">
+              {last && <PersonPhoto memberId={said.from} size="message" />}
             </span>
-          ) : (
-            <span className="sr-only">{`${name}, ${time}: `}</span>
           )}
-          <Content
-            said={said}
-            chat={chat}
-            mine={mine}
-            first={first}
-            last={last}
-          />
-          {at &&
-            parts.map(
-              ({ UnderMessage }, i) =>
-                UnderMessage && <UnderMessage key={i} {...at} />,
+          <div
+            ref={body}
+            className={cn(
+              "flex max-w-[min(78%,27.5rem)] min-w-0 flex-col",
+              mine ? "items-end" : "items-start",
+              rises &&
+                "animate-in duration-[240ms] ease-[cubic-bezier(0.16,1,0.3,1)] fade-in-30 slide-in-from-bottom-7 motion-reduce:animate-none",
             )}
-        </div>
-        {options.has && (
-          <button
-            ref={more}
-            type="button"
-            {...options.button}
-            aria-label={`Options for ${mine ? "your" : `${name}'s`} message, ${time}`}
-            className="flex size-7 shrink-0 items-center justify-center self-center rounded-full opacity-0 group-hover/message:opacity-100 hover:bg-control-hover focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:hidden"
           >
-            <Ellipsis aria-hidden className="size-4" />
-          </button>
-        )}
-        <span
-          aria-hidden
-          className={cn(
-            "self-center whitespace-nowrap text-fg-muted tabular-nums pointer-coarse:hidden",
-            "invisible group-hover/message:visible",
-            TYPE.small,
-          )}
-        >
-          {time}
-        </span>
-      </div>
-      {times && (
-        <span
-          aria-hidden
-          className={cn(
-            "absolute top-1/2 right-3 -translate-y-1/2 text-fg-muted tabular-nums",
-            TYPE.small,
-          )}
-        >
-          {time}
-        </span>
-      )}
-      {tapped && !unsent && (
-        <Under mine={mine} group={group}>
-          <span className="tabular-nums">{time}</span>
+            {group && !mine && first ? (
+              <span className={cn("px-3 pb-0.5 font-semibold", TYPE.small)}>
+                <span aria-hidden>{shortName(name, names)}</span>
+                <span className="sr-only">{`${name}, ${time}: `}</span>
+              </span>
+            ) : (
+              <span className="sr-only">{`${name}, ${time}: `}</span>
+            )}
+            <Content
+              said={said}
+              chat={chat}
+              mine={mine}
+              first={first}
+              last={last}
+            />
+            {at &&
+              parts.map(
+                ({ UnderMessage }, i) =>
+                  UnderMessage && <UnderMessage key={i} {...at} />,
+              )}
+          </div>
           {options.has && (
             <button
+              ref={more}
               type="button"
               {...options.button}
-              className="relative min-h-6 shrink-0 px-2 font-semibold text-link before:absolute before:inset-x-0 before:-inset-y-2.5"
+              aria-label={`Options for ${mine ? "your" : `${name}'s`} message, ${time}`}
+              className="flex size-7 shrink-0 items-center justify-center self-center rounded-full opacity-0 group-hover/message:opacity-100 hover:bg-control-hover focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:hidden"
             >
-              Options
+              <Ellipsis aria-hidden className="size-4" />
             </button>
           )}
-        </Under>
-      )}
-      {unsent && <UnsentLine id={unsent.id} state={unsent.state} />}
+          <span
+            aria-hidden
+            className={cn(
+              "self-center whitespace-nowrap text-fg-muted tabular-nums pointer-coarse:hidden",
+              "invisible group-hover/message:visible",
+              TYPE.small,
+            )}
+          >
+            {time}
+          </span>
+        </div>
+        {times && (
+          <span
+            aria-hidden
+            className={cn(
+              "absolute top-1/2 right-3 -translate-y-1/2 text-fg-muted tabular-nums",
+              TYPE.small,
+            )}
+          >
+            {time}
+          </span>
+        )}
+        {tapped && !unsent && (
+          <Under mine={mine} group={group}>
+            <span className="tabular-nums">{time}</span>
+            {options.has && (
+              <button
+                type="button"
+                {...options.button}
+                className="relative min-h-6 shrink-0 px-2 font-semibold text-link before:absolute before:inset-x-0 before:-inset-y-2.5"
+              >
+                Options
+              </button>
+            )}
+          </Under>
+        )}
+        {unsent && <UnsentLine id={unsent.id} state={unsent.state} />}
+      </div>
+      {/* Beside the row and not in it, or a tap in the options would reach it too. */}
       {options.view}
-    </div>
+    </>
   );
 }
 
