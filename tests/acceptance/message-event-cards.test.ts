@@ -9,7 +9,9 @@
 //       { events: SharedEvent[] }, without the ones the member may not see, then,
 //       only when there is one, { overlaps: { <id>: <title> } }
 //   GET /api/messages/events?upcoming=1        { events: { id, title, when, place }[] }
-//   POST /api/messages/events { event, people } { everyone: boolean }
+//   POST /api/messages/events { event, chat }   { everyone: boolean }, about the
+//       people HQ has in that chat now; 404 to a member who isn't one of them,
+//       as for a chat that never was
 //   lib/messages/shared-event.ts               SharedEvent
 //   server/event-standing.ts                   memberStanding, firstStanding
 //   app/(app)/(shell)/messages/event-cards/address.ts
@@ -55,6 +57,8 @@ beforeEach(() => {
   vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
   vi.stubEnv("GOOGLE_MEMBERS_CLIENT_ID", "client");
   vi.stubEnv("GOOGLE_MEMBERS_CLIENT_SECRET", "secret");
+  // With no messages service, making and changing a chat queues nothing for one.
+  vi.stubEnv("MESSAGES_URL", "");
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -175,6 +179,38 @@ async function world() {
       ...(holdUntil && { offeredAt: NOW, holdUntil }),
     });
 
+  const { chatPeople, makeChat } = await load("server/messages/chats.ts");
+  /** A chat with these people in it, the first having started it. */
+  const chat = async (...people: { id: string }[]) => {
+    const id = crypto.randomUUID();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await db.transaction((tx: any) =>
+      makeChat(tx, {
+        id,
+        kind: people.length === 2 ? "direct" : "group",
+        name: null,
+        startedBy: people[0]!.id,
+        memberIds: people.map((one) => one.id),
+      }),
+    );
+    return id;
+  };
+  /** Takes someone out of a chat: by their own leaving, or by someone else. */
+  const takeOut = async (
+    chatId: string,
+    who: { id: string },
+    how: "left" | "removed",
+    by: { id: string },
+  ) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await db.transaction((tx: any) =>
+      chatPeople(tx, chatId, {
+        remove: { memberIds: [who.id], how },
+        by: by.id,
+      }),
+    );
+  };
+
   const route = await load("app/api/messages/events/route.ts");
   const get = async (who: { id: string } | null, query: string) => {
     held.memberId = who?.id ?? null;
@@ -228,6 +264,8 @@ async function world() {
     event,
     signUp,
     wait,
+    chat,
+    takeOut,
     get,
     answer,
     card,
@@ -378,6 +416,9 @@ describe("who is told nothing", () => {
     const w = await world();
     const me = await w.member();
     const id = await w.event();
+    const chat = await w.chat(me, await w.member());
+    const sharing = { event: id, chat };
+    expect((await w.post(me, sharing)).status).toBe(200);
     await w.turn("events", "off");
     expect((await w.answer(me, [id])).events).toEqual([]);
     expect(await (await w.get(me, "upcoming=1")).json()).toEqual({
@@ -387,7 +428,7 @@ describe("who is told nothing", () => {
     await w.turn("messages", "off");
     expect((await w.get(me, `ids=${id}`)).status).toBe(404);
     expect((await w.get(me, "upcoming=1")).status).toBe(404);
-    expect((await w.post(me, { event: id, people: [] })).status).toBe(404);
+    expect((await w.post(me, sharing)).status).toBe(404);
     expect((await w.get(null, `ids=${id}`)).status).toBe(401);
   });
 });
@@ -645,42 +686,85 @@ describe("sharing one", () => {
     const inside = await w.inCommittee();
     const outside = await w.member();
     const left = await w.member();
+    const two = await w.chat(me, inside);
+    const mixed = await w.chat(me, inside, outside);
+    const withLeft = await w.chat(me, inside, left);
+    const withOutside = await w.chat(me, outside);
+    // Still in the chat, but no longer in the chapter.
     await w.db
       .update(w.s.members)
       .set({ removedAt: NOW })
       .where(eq(w.s.members.id, left.id));
     const some = await w.event({ whoCanSee: w.only });
     const all = await w.event();
-    const everyone = async (
-      event: string,
-      people: { id: string }[],
-      who = me,
-    ) => {
-      const answer = await w.post(who, {
-        event,
-        people: people.map((p) => p.id),
-      });
+    const everyone = async (event: string, chat: string, who = me) => {
+      const answer = await w.post(who, { event, chat });
       expect(answer.status).toBe(200);
       return (await answer.json()).everyone;
     };
-    expect(await everyone(some, [me, inside])).toBe(true);
-    expect(await everyone(some, [me, inside, outside])).toBe(false);
-    expect(await everyone(some, [me, inside, left])).toBe(true);
-    expect(await everyone(all, [me, outside])).toBe(true);
+    expect(await everyone(some, two)).toBe(true);
+    expect(await everyone(some, mixed)).toBe(false);
+    expect(await everyone(some, withLeft)).toBe(true);
+    expect(await everyone(all, withOutside)).toBe(true);
     // Someone who can't see it learns nothing about it.
-    expect(await everyone(some, [me, outside], outside)).toBe(true);
-    expect(await everyone(MADE_UP, [me, outside], outside)).toBe(true);
+    expect(await everyone(some, withOutside, outside)).toBe(true);
+    expect(await everyone(MADE_UP, withOutside, outside)).toBe(true);
+  });
+
+  it("Confirm only someone in the chat now is answered, about the people in it now", async () => {
+    const w = await world();
+    const me = await w.inCommittee();
+    const inside = await w.inCommittee();
+    const another = await w.inCommittee();
+    const outside = await w.member();
+    const stranger = await w.member();
+    const chat = await w.chat(me, inside, another, outside);
+    const some = await w.event({ whoCanSee: w.only });
+    const ask = async (who: { id: string }, about = chat) => {
+      const answer = await w.post(who, { event: some, chat: about });
+      return { status: answer.status, body: await answer.text() };
+    };
+    const everyone = async () => {
+      const answer = await ask(me);
+      expect(answer.status).toBe(200);
+      return JSON.parse(answer.body).everyone;
+    };
+    expect(await everyone()).toBe(false);
+
+    const never = await ask(me, MADE_UP);
+    expect(never.status).toBe(404);
+    // Someone who was never in it can't tell it from a chat that isn't there.
+    expect(await ask(stranger)).toEqual(never);
+
+    await w.takeOut(chat, inside, "left", inside);
+    expect(await ask(inside)).toEqual(never);
+
+    await w.takeOut(chat, outside, "removed", me);
+    expect(await ask(outside)).toEqual(never);
+    // Who's been taken out no longer counts.
+    expect(await everyone()).toBe(true);
   });
 
   it("Confirm the question is only answered from HQ's own pages, and only when it's a real one", async () => {
     const w = await world();
     const me = await w.member();
+    const other = await w.member();
     const event = await w.event();
-    const body = { event, people: [me.id] };
+    const chat = await w.chat(me, other);
+    const body = { event, chat };
     expect((await w.post(me, body)).status).toBe(200);
     expect((await w.post(me, body, "https://else.example")).status).toBe(403);
     expect((await w.post(me, body, null)).status).toBe(403);
-    expect((await w.post(me, { event: "x", people: [] })).status).toBe(400);
+    for (const wrong of [
+      { event: "x", chat },
+      { event, chat: "x" },
+      { event },
+      { chat },
+      // Nobody can name the people to ask about.
+      { event, people: [other.id] },
+    ]) {
+      expect((await w.post(me, wrong)).status, JSON.stringify(wrong)).toBe(400);
+    }
   });
 
   it("Confirm only an event's own address on this site is one, so a look-alike on another site gets no card", async () => {

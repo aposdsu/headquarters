@@ -285,7 +285,7 @@ test("Confirm the sender is told when only some people in the chat can see the e
   page,
 }, testInfo) => {
   const event = madeUp(1);
-  const posted: { event?: string; people?: string[] }[] = [];
+  const posted: unknown[] = [];
   await answerWith(page, [event], { everyone: false, posted });
   await page.goto(PAGE);
   const address = addressOf(page, event.id);
@@ -297,10 +297,13 @@ test("Confirm the sender is told when only some people in the chat can see the e
     ),
   ).toBeVisible();
   await shot(page, testInfo, "event-only-some-see");
-  // HQ is asked about this event and both people in the chat.
-  expect(posted).toHaveLength(1);
-  expect(posted[0]!.event).toBe(event.id);
-  expect(new Set(posted[0]!.people).size).toBe(2);
+  // HQ is asked about this event in the open chat, and told nothing about who
+  // is in it: it knows that itself.
+  const open = await page
+    .locator('[data-chat][aria-current="true"]')
+    .getAttribute("data-chat");
+  expect(open, "the open chat's id").toBeTruthy();
+  expect(posted).toEqual([{ event: event.id, chat: open }]);
   await click(button(page, `Remove ${event.title}`));
   await expect(box(page)).toHaveValue(`Come along ${address}`);
   await expect(button(page, `Remove ${event.title}`)).toHaveCount(0);
