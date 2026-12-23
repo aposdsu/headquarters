@@ -144,7 +144,9 @@ export async function reachByKeyboard(page: Page, target: Locator) {
 /**
  * How a control is painted, read from a picture of it, so a fade counts however
  * it's made. `ring` is the contrast of the most visible line just outside each
- * edge against the page beyond it, on the side where it's weakest. `around` is
+ * edge against the page beyond it, on the side where it's weakest, and `clear`
+ * how many pixels thick it is where that contrast is at least 3:1, on the side
+ * where it's thinnest, so a ring that is half covered counts as half. `around` is
  * that page, `fill` the control's own colour by its left edge, and `average`
  * everything inside it.
  */
@@ -207,6 +209,16 @@ export async function painted(page: Page, control: Locator) {
         Math.max(...steps.map((d) => contrast(side(d), side(7)))),
       );
 
+      // Each of the picture's own pixels, from the edge out to where the page is.
+      const pixels = Array.from(
+        { length: Math.floor(5 * scale) },
+        (_, i) => (i + 0.5) / scale,
+      );
+      const clear = outside.map(
+        (side) =>
+          pixels.filter((d) => contrast(side(d), side(7)) >= 3).length / scale,
+      );
+
       const inset = 3;
       const inside = read(
         box.x + inset,
@@ -221,6 +233,7 @@ export async function painted(page: Page, control: Locator) {
       });
       return {
         ring: Math.min(...sides),
+        clear: Math.min(...clear),
         around: outside[0]!(7),
         fill: at(box.x + 4, middle.y),
         average,

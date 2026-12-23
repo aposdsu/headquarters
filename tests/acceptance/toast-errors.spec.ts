@@ -482,3 +482,48 @@ test("Confirm a toast that leaves by itself stays while keyboard focus is in it,
     .toBe(0);
   await expect(moreFor(page, holder.name)).toBeFocused();
 });
+
+test("Confirm Tab from a stack of error toasts that Escape closed opens it again, so focus is never on a toast that shows no button", async ({
+  page,
+}, testInfo) => {
+  await stackThree(page);
+  await reachByKeyboard(page, dismissOn(toasts(page).first()));
+  await expect.poll(() => reachable(page)).toEqual(ALL_THREE);
+  await page.keyboard.press("Escape");
+  await settled(page);
+  expect(await reachable(page), "closed by Escape").toEqual(["full size"]);
+
+  await page.keyboard.press("Tab");
+  await expect(toasts(page).nth(1), "focus is on the next toast").toBeFocused();
+  await settled(page);
+  await shot(page, testInfo, "stack-open-again-with-tab");
+  expect(await reachable(page), "every toast shows its button").toEqual(
+    ALL_THREE,
+  );
+  await dismissAll(page);
+});
+
+test("Confirm a stack of error toasts the pointer is resting on stays open when keyboard focus leaves it", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones have no pointer that rests on a toast.");
+  await stackThree(page);
+  await toasts(page).first().getByText(ERROR).hover();
+  await expect.poll(() => reachable(page)).toEqual(ALL_THREE);
+
+  const focused = page
+    .getByRole("region", { name: /^Notifications/ })
+    .locator(":focus");
+  await reachByKeyboard(page, dismissOn(toasts(page).first()));
+  // Back to the toast itself, then out of the stack, which starts with it.
+  await page.keyboard.press("Shift+Tab");
+  await expect(toasts(page).first()).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(focused, "focus has left the stack").toHaveCount(0);
+  await settled(page);
+  await shot(page, testInfo, "stack-stays-open-under-pointer");
+  expect(await reachable(page), "every toast shows its button").toEqual(
+    ALL_THREE,
+  );
+  await dismissAll(page);
+});

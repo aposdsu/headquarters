@@ -817,6 +817,29 @@ const MENU_LINK: Move = {
   },
 };
 
+const accountButton = (page: Page) =>
+  control(page, isPhone(page) ? /account|Avery/i : /Avery/).first();
+
+const PROFILE: Move = {
+  // The menu gives focus back to its button as it closes, which isn't the
+  // member moving it.
+  by: "Your profile in the account menu, after visiting other pages,",
+  start: async (page) => {
+    await signIn(page.context(), SEEDED.exec);
+    await visitOthers(page);
+    await click(accountButton(page));
+    const item = page.getByRole("menuitem", { name: "Your profile" });
+    await expect(item).toBeVisible();
+    return {
+      path: "/profile",
+      data: "Avery",
+      go: () => click(item),
+      arrived: page.getByRole("heading", { level: 1, name: /^Avery/ }),
+    };
+  },
+  noHeadingYet: true,
+};
+
 const MOVES: Move[] = [
   {
     by: "saving a new family",
@@ -884,27 +907,7 @@ const MOVES: Move[] = [
       };
     },
   },
-  {
-    // The menu gives focus back to its button as it closes, which isn't the
-    // member moving it.
-    by: "Your profile in the account menu, after visiting other pages,",
-    start: async (page) => {
-      await signIn(page.context(), SEEDED.exec);
-      await visitOthers(page);
-      await click(
-        control(page, isPhone(page) ? /account|Avery/i : /Avery/).first(),
-      );
-      const item = page.getByRole("menuitem", { name: "Your profile" });
-      await expect(item).toBeVisible();
-      return {
-        path: "/profile",
-        data: "Avery",
-        go: () => click(item),
-        arrived: page.getByRole("heading", { level: 1, name: /^Avery/ }),
-      };
-    },
-    noHeadingYet: true,
-  },
+  PROFILE,
   fromSheet(
     "a link in the phone's drawer, after visiting other pages,",
     "Open menu",
@@ -1081,6 +1084,32 @@ test.describe("focus after moving to a page that loads slowly", () => {
     await arrive();
     await shot(page, testInfo, "moved-focus-stays");
     await expect(events, "focus is where the member put it").toBeFocused();
+  });
+
+  test("Confirm the account menu opened again while a page loads stays open with the focus when the page arrives, and Escape then leaves focus on its button", async ({
+    page,
+  }, testInfo) => {
+    const { arrive } = await moveWithPageHeld(page, PROFILE);
+    const menu = page.getByRole("menu");
+    await expect(menu, "the menu that led here is gone").toHaveCount(0);
+    await accountButton(page).press("Enter");
+    await expect(menu).toBeVisible();
+    await expect
+      .poll(() => hasFocusWithin(menu), "focus moves into the menu")
+      .toBe(true);
+
+    await arrive();
+    await shot(page, testInfo, "menu-stays-open-as-page-arrives");
+    await expect(menu, "the menu is still open").toHaveAttribute(
+      "data-state",
+      "open",
+    );
+    expect(await hasFocusWithin(menu), "focus is still in it").toBe(true);
+
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await drawn(page);
+    await expect(accountButton(page)).toBeFocused();
   });
 
   test("Confirm a file's preview that opens with its page keeps the focus when the page takes its loading screen's place", async ({

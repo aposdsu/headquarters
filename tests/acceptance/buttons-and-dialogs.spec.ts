@@ -1256,6 +1256,9 @@ test("Confirm a menu's button that is busy opens no menu when pressed by pointer
   await expect(button).toBeFocused();
 });
 
+/** The ring is 2px. Less than this is a part of it, give or take a rounded edge. */
+const WHOLE_RING = 1.5;
+
 for (const scheme of ["light", "dark"] as const)
   test(`Confirm a busy button's focus ring has at least 3:1 contrast with the page around it while the button stays faded, in ${scheme} mode`, async ({
     context,
@@ -1303,6 +1306,9 @@ for (const scheme of ["light", "dark"] as const)
     expect
       .soft(focused.ring, "the ring while it's busy")
       .toBeGreaterThanOrEqual(3);
+    expect
+      .soft(focused.clear, "how thick the ring is at that contrast")
+      .toBeGreaterThanOrEqual(WHOLE_RING);
 
     saves.fail();
     await expect(
@@ -1310,4 +1316,53 @@ for (const scheme of ["light", "dark"] as const)
         exact: true,
       }),
     ).toBeVisible();
+  });
+
+for (const scheme of ["light", "dark"] as const)
+  test(`Confirm a borderless busy button's whole focus ring has at least 3:1 contrast with the page around it, in ${scheme} mode`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    test.skip(isPhone(page), "Only a desktop's More actions has no border.");
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    const { url } = await makeEventWithGuest();
+    await signIn(context, SEEDED.exec);
+    await page.goto(url);
+    const button = page
+      .getByRole("button", { name: "More actions", exact: true })
+      .filter({ visible: true });
+    const menu = page.getByRole("menu", { includeHidden: true });
+    await expect(button).toHaveCSS("border-top-width", "0px");
+    await reachByKeyboard(page, button);
+    const ready = await painted(page, button);
+    expect(ready.clear, "the whole ring before it's busy").toBeGreaterThan(
+      WHOLE_RING,
+    );
+
+    // Busy while what deleting would do is read.
+    await openWithKeyboard(button, menu);
+    const release = await holdSaves(page);
+    await menuItem(page, "Delete event…").press("Enter");
+    await expectBusy(button);
+    await expect(menu).toHaveCount(0);
+    // An outline that marks the step would hide the ring.
+    await button.evaluate((el) =>
+      (el as HTMLElement).style.removeProperty("outline"),
+    );
+    await reachByKeyboard(page, button);
+    const busy = await painted(page, button);
+    await shot(page, testInfo, `borderless-busy-focus-ring-${scheme}`);
+    await expectBusy(button);
+    expect
+      .soft(busy.ring, "the ring while it's busy")
+      .toBeGreaterThanOrEqual(3);
+    expect
+      .soft(busy.clear, "how thick the ring is at that contrast")
+      .toBeGreaterThanOrEqual(WHOLE_RING);
+
+    release();
+    const dialog = dialogNamed(page, "Delete this event?");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
   });
