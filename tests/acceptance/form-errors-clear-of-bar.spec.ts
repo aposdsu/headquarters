@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
@@ -272,10 +272,11 @@ async function openAudience(page: Page) {
   };
 }
 
-test("Confirm a sign-up choice that can't see the event puts focus on its Remove button, with why clear of the bar and read with it", async ({
-  context,
-  page,
-}) => {
+/**
+ * An event's edit form, not yet saved, with a sign-up choice that can't see the
+ * event, and that choice's Remove button.
+ */
+async function chooseBlindSignUp(context: BrowserContext, page: Page) {
   const seers = await makeAccountType(`Seers ${tag()}`);
   const blind = await makeAccountType(`Blind ${tag()}`);
   await signIn(context, SEEDED.exec);
@@ -288,6 +289,14 @@ test("Confirm a sign-up choice that can't see the event puts focus on its Remove
     name: `Remove ${blind.name}`,
     exact: true,
   });
+  return { blind, remove };
+}
+
+test("Confirm a sign-up choice that can't see the event puts focus on its Remove button, with why clear of the bar and read with it", async ({
+  context,
+  page,
+}) => {
+  const { blind, remove } = await chooseBlindSignUp(context, page);
   await putJustAboveBar(page, remove);
   await click(saveButton(page, "Save changes"));
 
@@ -297,6 +306,24 @@ test("Confirm a sign-up choice that can't see the event puts focus on its Remove
     .last();
   await expectClearOfBar(page, remove, why);
   await expectDescribedBy(remove, why);
+});
+
+test("Confirm holding Enter on Save doesn't press the Remove button that takes focus, and a fresh press does", async ({
+  context,
+  page,
+}) => {
+  const { remove } = await chooseBlindSignUp(context, page);
+  await saveButton(page, "Save changes").focus();
+  await page.keyboard.down("Enter");
+  await expect(remove).toBeFocused();
+  // Down again while it's already down is the repeat a held key sends.
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(remove).toBeVisible();
+  await expect(remove).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(remove).toHaveCount(0);
 });
 
 test("Confirm choosing a group deleted since the form opened puts focus on Who can see it, with why clear of the bar", async ({
