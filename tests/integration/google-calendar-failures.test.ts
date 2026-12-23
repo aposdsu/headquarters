@@ -1,16 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import {
-  createCalendar,
-  deleteCalendar,
-  updateCalendar,
-} from "@/server/actions/calendars.ts";
+import { createCalendar, deleteCalendar } from "@/server/actions/calendars.ts";
 import { createEvent, updateEvent } from "@/server/actions/events.ts";
 import { createRequirement } from "@/server/actions/requirements.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   admins,
+  calendars,
   eventGuests,
   events,
   featureSwitches,
@@ -27,6 +24,7 @@ import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { createFakeCalendarApi } from "../acceptance/fake-google-calendar-api.ts";
 import { createFakeQstash } from "../acceptance/fake-qstash.ts";
+import { changeAudience } from "../support/calendar-audience.ts";
 import { createTestDb } from "../support/db.ts";
 
 // Where an event ends up in Google when a call fails, its answer is lost, or
@@ -189,7 +187,7 @@ async function calendar(name: string, audience: object) {
   return r.data.id;
 }
 async function share(calendarId: string, audience: object) {
-  const r = await updateCalendar(t.db, actor, { calendarId, audience });
+  const r = await changeAudience(t.db, actor, { calendarId, audience });
   if (!r.ok) throw new Error(JSON.stringify(r));
 }
 const input = (calendarId: string | null, title = "Retreat") => ({
@@ -607,4 +605,35 @@ it("holds the opening for a write that went to the calendar an event is leaving"
   await settle();
   expect(isPublic("Board")).toBe(true);
   expect(holders(id)).toEqual(["Open"]);
+});
+
+it("forgets what stopped a calendar from opening once it's limited, also when that's noted afterwards", async () => {
+  const board = await calendar("Board", onlyMe());
+  await settle();
+  const heldBy = async () =>
+    (await t.db.select().from(calendars).where(eq(calendars.id, board)))[0]!
+      .openingHeldBy;
+  await share(board, everyone);
+  let limited = false;
+  meddle = async ({ method, path }) => {
+    if (method !== "POST" || !path.endsWith("/acl")) return;
+    if (!limited) {
+      limited = true;
+      await share(board, onlyMe());
+    }
+    return failed(400);
+  };
+  await deliver();
+  expect(limited).toBe(true);
+  expect(await heldBy()).toBeNull();
+
+  // One noted before that check was made goes when a new wait starts.
+  await t.db
+    .update(calendars)
+    .set({ openingHeldBy: "google" })
+    .where(eq(calendars.id, board));
+  await share(board, everyone);
+  expect(await heldBy()).toBeNull();
+  await deliver();
+  expect(await heldBy()).toBe("google");
 });

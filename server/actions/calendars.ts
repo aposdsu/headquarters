@@ -42,7 +42,7 @@ import {
   type CalendarAudience,
 } from "../calendars.ts";
 import { now } from "../clock.ts";
-import { CHANGED_MEANWHILE } from "../../lib/event-changes.ts";
+import { CHANGED_MEANWHILE, RELOAD_TO_SEE } from "../../lib/event-changes.ts";
 import { googleCalendarId } from "../../lib/google-calendar-id.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import {
@@ -317,8 +317,8 @@ const shownChange = z.object({
 /**
  * Renames and recolors a calendar that isn't a requirement's and sets who can
  * see it. What's left out stays as it is, so a page that's out of date can't
- * undo who can see it by changing the name. A new audience is refused when it
- * no longer does what the confirmation said. Google follows: its new name, and
+ * undo who can see it by changing the name. A new audience is refused without
+ * what the confirmation said it does, or when it no longer does that. Google follows: its new name, and
  * public or private when it goes between everyone in the chapter and some
  * people.
  */
@@ -330,8 +330,8 @@ export const updateCalendar = defineAction({
       name: name.optional(),
       color: z.enum(REQUIREMENT_COLORS).optional(),
       audience: audienceChoice.optional(),
-      // What they were told the change does. Left out by a page opened
-      // before it sent this.
+      // What they were told a new audience changes. A page opened before the
+      // form sent it leaves it out, and has to be reloaded to change that.
       asked: shownChange.optional(),
     })
     .superRefine(({ audience }, ctx) => {
@@ -345,13 +345,13 @@ export const updateCalendar = defineAction({
     if (input.name) await checkCalendarNameFree(tx, input.name, calendar.id);
     const was = (await getCalendar(tx, calendar.id))!.audience;
     const rows = input.audience && (await rowsFor(tx, input.audience));
-    if (
-      rows &&
-      input.asked &&
-      changeKey(await audienceChange(tx, calendar, rows)) !==
-        changeKey(input.asked)
-    ) {
-      throw new InvalidInput("asked", CHANGED_MEANWHILE);
+    if (rows && !sameRows(was, rows)) {
+      // Under the audience, where a form that doesn't know "asked" shows it.
+      if (!input.asked) throw new InvalidInput("audience", RELOAD_TO_SEE);
+      const change = await audienceChange(tx, calendar, rows);
+      if (changeKey(change) !== changeKey(input.asked)) {
+        throw new InvalidInput("asked", CHANGED_MEANWHILE);
+      }
     }
     await tx
       .update(calendars)
@@ -443,6 +443,16 @@ async function audienceChange(
       ? await countIfPublic(db, calendar.id)
       : { onlySomeInHq: 0, stayHidden: 0 }),
   };
+}
+
+/** Whether these rows are who can see it already. */
+function sameRows(was: CalendarAudience, rows: AudienceRow[]) {
+  const key = (list: AudienceRow[]) =>
+    list
+      .map((r) => r.accountTypeId ?? r.groupId ?? r.positionId ?? r.memberId)
+      .sort()
+      .join();
+  return key(was === "everyone" ? [] : was) === key(rows);
 }
 
 /** The same answer, whatever order its people are in. */

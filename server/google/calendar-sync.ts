@@ -215,7 +215,10 @@ async function holding<T>(
       await db
         .update(calendars)
         .set({ openingHeldBy })
-        .where(eq(calendars.id, calendarId));
+        // Limited meanwhile, it isn't waiting to open anymore.
+        .where(
+          and(eq(calendars.id, calendarId), isNotNull(calendars.openingSince)),
+        );
     }
     throw error;
   }
