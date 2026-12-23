@@ -121,18 +121,25 @@ function savePeople(
       );
     const seat = seatOf(person);
     if (was && JSON.stringify(was.seat) === JSON.stringify(seat)) continue;
+    // A state can be missed, so someone who came back and went again may never
+    // have been seen in it: their periods are what says so.
+    const sameStays = was?.seat.periods === seat.periods;
     const kept = seat.here
       ? null
-      : was?.seat.here
-        ? keep(person.memberId)
-        : (was?.kept ?? null);
+      : sameStays
+        ? was.kept
+        : was
+          ? keep(person.memberId)
+          : null;
     const from = firstFrom(person.periods);
     const after =
       was && firstFrom(JSON.parse(was.seat.periods)) === from
         ? was.after_n
         : numberBefore(sql, chatId, from);
-    // Fixed as they go. Nothing sent later is ever theirs while they're out.
-    const upTo = seat.here ? null : (was?.up_to_n ?? newestNumber(sql, chatId));
+    // Nothing sent later is theirs while they're out.
+    const upTo = seat.here
+      ? null
+      : ((sameStays ? was.up_to_n : null) ?? newestNumber(sql, chatId));
     sql.exec(
       `INSERT INTO seats (member_id, chat_id, here, admin, lets, left_how, gone,
          periods, kept, read_n, after_n, up_to_n)

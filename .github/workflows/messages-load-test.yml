@@ -6,8 +6,8 @@ name: messages-load-test
 #
 # Both parts use the chapter's free daily allowance, which starts again at
 # 00:00 UTC. "load" writes about 65,000 of the 100,000 rows. "limits" uses all of
-# it on purpose, to see what happens then: never run it once members have
-# messages, which would stop until the reset.
+# it on purpose, to see what happens then. Once members have messages, that would
+# stop them until the reset, so it runs only with the phrase below typed in.
 
 on:
   workflow_dispatch:
@@ -17,6 +17,10 @@ on:
         type: choice
         options: [load, limits]
         default: load
+      confirm:
+        description: 'For "limits" only: type "stop all messages until midnight UTC"'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -79,8 +83,9 @@ jobs:
         env:
           ADDRESS: ${{ steps.deploy.outputs.address }}
           PART: ${{ inputs.part }}
+          CONFIRM: ${{ inputs.confirm }}
         run: >-
-          pnpm --dir workers/messages load --address "$ADDRESS" --part "$PART"
+          pnpm --dir workers/messages load --address "$ADDRESS" --part "$PART" --confirm "$CONFIRM"
           --report "$GITHUB_STEP_SUMMARY"
 
       # Whatever happened above, a cancelled run included. Cloudflare deletes a
