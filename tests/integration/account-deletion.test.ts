@@ -70,6 +70,11 @@ const COLUMNS: Record<string, string> = {
   "position_holders.member_id": "Positions they held in terms that have ended.",
   "position_transitions.completed_by_member_id": did,
   "position_transition_steps.done_by_member_id": did,
+  "term_starts.reviewed_by_member_id": did,
+  "term_starts.requirements_carried_by_member_id": did,
+  "term_starts.carried_by_member_id": did,
+  "term_start_choices.member_id":
+    "What was carried into a term with them, kept like the positions they held.",
   "positions.account_email": google,
   // Their profile and history.
   "profile_answers.member_id": CLEARED,
