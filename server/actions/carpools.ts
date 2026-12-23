@@ -1,11 +1,12 @@
 import { and, count, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { stoppedDriverName } from "../carpools.ts";
+import { carpoolsOver, stoppedDriverName } from "../carpools.ts";
 import type { Database } from "../db/index.ts";
 import { eventCarRiders, eventCars, eventSignUps } from "../db/schema.ts";
 import { canSeeEvent, getEvent } from "../events.ts";
 import { sendNotification } from "../notifications/send.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { lockEvent } from "../waitlist.ts";
 import {
   defineAction,
   Forbidden,
@@ -41,14 +42,16 @@ const trip = {
 };
 
 /**
- * The event's title, refusing an event the member can't see as not found
- * and a member without a sign-up for it.
+ * The event's title, refusing an event the member can't see as not found,
+ * a member without a sign-up for it, and an event whose carpools are over. The
+ * event's row stays locked, so it can't close with a car still changing.
  */
 async function signedUpFor(
   tx: Database,
   actor: Actor,
   eventId: string,
 ): Promise<string> {
+  await lockEvent(tx, eventId);
   const event = await getEvent(tx, eventId);
   if (!event) throw new NotFound("That event");
   const access = await loadAccess(tx, actor.memberId);
@@ -64,6 +67,8 @@ async function signedUpFor(
       ),
     );
   if (!signUp) throw new Forbidden();
+  const over = carpoolsOver(event);
+  if (over) throw new InvalidInput("", over);
   return event.title;
 }
 
