@@ -16,6 +16,7 @@ import { IconSegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
 import { useLeaving } from "@/lib/use-leaving";
 import { DESKTOP, TABLET_UP, useMedia } from "@/lib/use-media";
+import { searchLabel } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import {
   PAGE_SIZES,
@@ -355,7 +356,7 @@ export function FilesList({
       onSubmit={(e) => e.preventDefault()}
       className="min-w-32 flex-1"
     >
-      <label className="relative block">
+      <label className={searchLabel}>
         <span className="sr-only">Search files</span>
         <Search
           aria-hidden

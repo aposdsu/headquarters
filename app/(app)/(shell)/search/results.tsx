@@ -22,6 +22,7 @@ import {
 import { Flash } from "@/components/ui/flash";
 import { useLeaving } from "@/lib/use-leaving";
 import { DESKTOP } from "@/lib/use-media";
+import { tapArea } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { SearchGroup, SearchType, Sort } from "@/server/search";
 import {
@@ -225,7 +226,10 @@ export function SearchResults({
               type="button"
               aria-label="Clear"
               onClick={() => setText("")}
-              className="-mr-2 flex size-8 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover"
+              className={cn(
+                "relative -mr-2 flex size-8 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover",
+                tapArea,
+              )}
             >
               <X aria-hidden className="size-4" />
             </button>

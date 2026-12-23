@@ -7,7 +7,7 @@ import { AuthScreen, authLinkClass } from "@/components/auth-screen";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { PUSH_DEVICE_HEADER, pushDeviceHeader } from "@/lib/push-device";
-import { cn, within15s } from "@/lib/utils";
+import { within15s } from "@/lib/utils";
 import { confirmLink } from "./actions";
 
 type Shown =
