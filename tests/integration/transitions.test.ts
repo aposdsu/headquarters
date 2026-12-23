@@ -14,6 +14,7 @@ import {
 } from "@/server/actions/transitions.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
+  auditLog,
   featureSwitches,
   grants,
   groups,
@@ -25,6 +26,7 @@ import {
   rolePermissions,
   roles,
   taskAudiences,
+  taskCompletions,
   tasks,
   terms,
 } from "@/server/db/schema.ts";
@@ -266,6 +268,96 @@ it("finishes on the incoming tick alone when nobody leaves, and a holder who sta
   expect(row.completedAt).not.toBeNull();
   const access = await loadAccess(t.db, ids.maya);
   expect(access.positionIds).toEqual([ids.position]);
+});
+
+it.each<[string, () => Promise<unknown>]>([
+  [
+    "Remove",
+    () =>
+      removeHolder(t.db, as(ids.maya), {
+        positionId: ids.position,
+        termId: ids.now,
+        memberId: ids.sam,
+      }),
+  ],
+  [
+    "Membership's table",
+    () =>
+      setMemberPositions(t.db, as(ids.maya), {
+        memberId: ids.sam,
+        positionIds: [],
+      }),
+  ],
+  [
+    "leaving the chapter",
+    () => removeFromChapter(t.db, { id: ids.sam, accountId: null }, ids.maya),
+  ],
+  [
+    "being named for next term too",
+    () =>
+      addHolders(t.db, as(ids.maya), {
+        positionId: ids.position,
+        termId: ids.next,
+        memberIds: [ids.sam],
+      }),
+  ],
+])(
+  "finishes by itself when the last one leaving goes after the incoming holder ticked off (%s)",
+  async (_how, goes) => {
+    // Maya stays on, Sam leaves and Grace comes in.
+    await t.db.insert(positionHolders).values([
+      { positionId: ids.position, memberId: ids.sam, termId: ids.now },
+      { positionId: ids.position, memberId: ids.maya, termId: ids.next },
+    ]);
+    const transition = await start();
+    const input = { transitionId: transition.id };
+    expect(await tickOffTransition(t.db, as(ids.grace), input)).toMatchObject({
+      ok: true,
+      data: { ticked: true, finished: false },
+    });
+
+    await goes();
+    const [row] = await t.db.select().from(positionTransitions);
+    expect(row.completedAt).not.toBeNull();
+    // Her tick is what finished it.
+    expect(row.completedByMemberId).toBe(ids.grace);
+    for (const memberId of [ids.grace, ids.maya]) {
+      expect((await loadAccess(t.db, memberId)).positionIds).toEqual([
+        ids.position,
+      ]);
+    }
+    const done = await t.db.select().from(taskCompletions);
+    expect(done.map((d) => d.memberId)).toEqual(
+      expect.arrayContaining([ids.maya, ids.grace]),
+    );
+    const log = await t.db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.summary, "Finished a hand-over"));
+    expect(log).toMatchObject([
+      { actorKind: "hq", recordId: ids.position, recordName: "President" },
+    ]);
+  },
+);
+
+it("waits for the incoming holder's tick when the last one leaving goes first", async () => {
+  await t.db.insert(positionHolders).values([
+    { positionId: ids.position, memberId: ids.sam, termId: ids.now },
+    { positionId: ids.position, memberId: ids.maya, termId: ids.next },
+  ]);
+  const transition = await start();
+  await removeHolder(t.db, as(ids.maya), {
+    positionId: ids.position,
+    termId: ids.now,
+    memberId: ids.sam,
+  });
+  const [open] = await t.db.select().from(positionTransitions);
+  expect(open.completedAt).toBeNull();
+  expect(
+    await tickOffTransition(t.db, as(ids.grace), {
+      transitionId: transition.id,
+    }),
+  ).toMatchObject({ ok: true, data: { finished: true } });
 });
 
 it("keeps the task actions every other task uses off a transition's task", async () => {
