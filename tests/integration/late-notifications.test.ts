@@ -59,6 +59,8 @@ const at = (wall: string) => new Date(`${wall}:00-08:00`);
 beforeEach(async () => {
   t = await createTestDb();
   vi.mocked(sendEmails).mockClear();
+  // Unsubscribe links are signed with it.
+  vi.stubEnv("BETTER_AUTH_SECRET", "integration-test-secret-0123456789abcdef");
   vi.stubGlobal("fetch", async () => new Response("{}"));
   pinClock(at("2027-02-01T12:00"));
   await t.db
@@ -96,6 +98,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   unpinClock();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   await t.close();
