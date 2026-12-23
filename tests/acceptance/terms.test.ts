@@ -642,7 +642,7 @@ describe("new dates that change who can change permissions", () => {
     error: "invalid-input",
     fieldErrors: {
       "": [
-        "Only someone who can change permissions can do this, because it changes who else can.\nAsk an admin to do it.",
+        "Only someone who can change permissions can save these dates, because they change who else can.\nAsk an admin to do it.",
       ],
     },
   };
@@ -701,6 +701,12 @@ describe("new dates that change who can change permissions", () => {
       endsOn: "2027-02-09",
     },
     {
+      what: "giving this term an earlier last day that's still ahead",
+      term: "spring" as const,
+      startsOn: "2027-01-19",
+      endsOn: "2027-04-30",
+    },
+    {
       what: "moving this term off today",
       term: "spring" as const,
       startsOn: "2027-02-11",
@@ -716,6 +722,14 @@ describe("new dates that change who can change permissions", () => {
       expect(await w.move(w.officer, w[term].id, startsOn, endsOn)).toEqual(
         REFUSED,
       );
+      // Refused before being asked about today.
+      expect(
+        await w.changeTermDates(w.db, w.asActor(w.officer), {
+          termId: w[term].id,
+          startsOn,
+          endsOn,
+        }),
+      ).toEqual(REFUSED);
       expect(await w.terms()).toEqual(before);
       expect((await w.auditRows()).length).toBe(audits);
 
@@ -724,11 +738,11 @@ describe("new dates that change who can change permissions", () => {
     },
   );
 
-  it("Confirm an officer can still extend this term, move next term's dates, and create, rename and mark a term current", async () => {
+  it("Confirm an officer can still give this term a later last day, move next term's dates, and create, rename and mark a term current", async () => {
     const w = await withSomeoneWhoCan("spring");
     const actor = w.asActor(w.officer);
     for (const result of [
-      await w.move(w.officer, w.spring.id, "2027-01-12", "2027-05-21"),
+      await w.move(w.officer, w.spring.id, "2027-01-19", "2027-05-21"),
       await w.move(w.officer, w.next.id, "2027-08-30", "2027-12-10"),
       await w.createTerm(w.db, actor, {
         name: "Spring 2028",
@@ -757,6 +771,17 @@ describe("new dates that change who can change permissions", () => {
       w.next.id,
       "2027-08-30",
       "2027-12-10",
+    );
+    expect(moved.ok, JSON.stringify(moved)).toBe(true);
+  });
+
+  it("Confirm an officer can give this term an earlier last day when nobody in it can change permissions", async () => {
+    const w = await withSomeoneWhoCan("next");
+    const moved = await w.move(
+      w.officer,
+      w.spring.id,
+      "2027-01-19",
+      "2027-04-30",
     );
     expect(moved.ok, JSON.stringify(moved)).toBe(true);
   });

@@ -510,6 +510,21 @@ test("Confirm typing a first day still ahead for the current term says, before s
   );
 });
 
+/** The refusal sits at the top of the form, not in a toast, and asks nothing. */
+async function expectNeedsAdmin(page: Page) {
+  const why = main(page).getByText(
+    "Only someone who can change permissions can save these dates, because they change who else can.",
+  );
+  await expect(why).toBeVisible();
+  await expect(main(page).getByText("Ask an admin to do it.")).toBeVisible();
+  expect((await why.boundingBox())!.y).toBeLessThan(
+    (await page.getByLabel("First day").boundingBox())!.y,
+  );
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+  await expect(page.getByText(/Try again/)).toHaveCount(0);
+  await expect(dialog(page)).toHaveCount(0);
+}
+
 test("Confirm an officer who can't change permissions is told an admin has to change a term's dates when that changes who can, and the form keeps the dates typed", async ({
   context,
   page,
@@ -553,13 +568,7 @@ test("Confirm an officer who can't change permissions is told an admin has to ch
       await last.fill(`${ahead}-12-10`);
       await click(page.getByRole("button", { name: "Save changes" }));
 
-      await expect(
-        page.getByText(
-          "Only someone who can change permissions can do this, because it changes who else can.",
-        ),
-      ).toBeVisible();
-      await expect(page.getByText("Ask an admin to do it.")).toBeVisible();
-      await expect(page.getByText(/Try again/)).toHaveCount(0);
+      await expectNeedsAdmin(page);
       await expect(first).toHaveValue(`${ahead}-08-10`);
       await expect(last).toHaveValue(`${ahead}-12-10`);
       await shot(page, testInfo, "term-dates-need-an-admin");
@@ -577,5 +586,34 @@ test("Confirm an officer who can't change permissions is told an admin has to ch
       await db.delete(roles).where(eq(roles.id, role!.id));
       await db.delete(terms).where(eq(terms.id, term!.id));
     }
+  });
+});
+
+test("Confirm an officer who can't change permissions is refused, with nothing asked first, when they give the current term an earlier last day or move it off today", async ({
+  context,
+  page,
+}) => {
+  const { fall2026 } = await seededTerms();
+  const t = tag();
+  const officer = await makeMember({ lastName: `Dates${t}`, signIn: true });
+  await grantOnly(officer.id, "change-term-dates");
+  const holder = await makeMember({ lastName: `Holds${t}` });
+  const today = chapterToday((await getChapterSettings(getDb())).timeZone);
+
+  // Someone in the current term can change permissions.
+  await whileChangingPermissions([holder.id], async () => {
+    await signIn(context, officer.email);
+    for (const lastDay of [addDays(fall2026.endsOn, -3), addDays(today, -1)]) {
+      await page.goto(`${TERMS}/${seedTerms.fall2026.id}`);
+      await page.getByLabel("Last day").fill(lastDay);
+      await click(page.getByRole("button", { name: "Save changes" }));
+      await expectNeedsAdmin(page);
+      await expect(page.getByLabel("Last day")).toHaveValue(lastDay);
+    }
+    const [kept] = await getDb()
+      .select()
+      .from(terms)
+      .where(eq(terms.id, seedTerms.fall2026.id));
+    expect(kept!.endsOn).toBe(fall2026.endsOn);
   });
 });
