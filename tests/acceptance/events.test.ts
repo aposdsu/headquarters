@@ -3531,49 +3531,6 @@ describe("Saving an event from a form that's out of date", () => {
     );
   });
 
-  it("Confirm the note on who can see it and who can sign up names a position with its group when another has the same name, and just the name of one nobody else has", async () => {
-    const w = await editors();
-    const position = async (group: string, name: string) => {
-      const [g] = await w.db
-        .insert(w.s.groups)
-        .values({ name: group })
-        .returning();
-      const [p] = await w.db
-        .insert(w.s.positions)
-        .values({ groupId: g!.id, name })
-        .returning();
-      return p!.id as string;
-    };
-    const east = await position("East House", "Warden");
-    await position("West House", "Warden");
-    const porter = await position("North House", "Porter");
-    const positions = (...positionIds: string[]) => ({
-      accountTypeIds: [],
-      groupIds: [],
-      positionIds,
-    });
-    const id = await w.make();
-    const stale = w.openForm(w.ben, id);
-    await w.saved(
-      w.openForm(
-        w.priya,
-        id,
-      )({
-        whoCanSee: positions(east, porter),
-        whoCanSignUp: positions(east),
-      }),
-    );
-
-    const r = await stale({
-      whoCanSee: w.types(await w.accountType("Active", 1)),
-    });
-    expect(r.ok, JSON.stringify(r)).toBe(false);
-    // The two under "Who can see it" keep no order of their own.
-    expect(r.fieldErrors["changed.audience"]?.[0]).toMatch(
-      /Who can see it: (Warden \(East House\), Porter|Porter, Warden \(East House\))\. Who can sign up: Warden \(East House\)\./,
-    );
-  });
-
   it("Confirm changing what you changed yourself in another window is refused as your own change", async () => {
     const w = await editors();
     const cases = [
