@@ -16,7 +16,7 @@ Only the people in a chat can read it. Changing a chat's settings never lets any
 
 If one chat is ever damaged, it can be put back as it was on any day in the last 30, without touching the others.
 
-One thing still has to be proven: that a single small service can carry the whole chapter at once. A load test does that first. If it fails, there's a second design that needs no change to the screens or to HQ.
+One thing still has to be proven: that a single small service can carry the whole chapter at once. A load test checks that as soon as the service can send, list and catch up, and before it goes online. Other work goes on meanwhile. If it fails, there's a second design that needs no change to the screens or to HQ.
 
 ## Context
 
@@ -122,7 +122,7 @@ The tables are in [HQ's data model: Messages](../data-model/messages.md).
 
 ### Who is in a chat
 
-There are four kinds. HQ is in charge of who's in each, and always sends the whole current state with a version number. The Worker ignores a version it already has or an older one, so calls can repeat or arrive out of order. The gray lines ("Hannah Park added Aisha Mohammed") travel with the change that made them, each with a key of its own, who did it and to whom. The Worker saves a line whose key it hasn't seen even when the state beside it is old, so none is lost or doubled. An action saves its change and queues that call in the outbox in the same transaction, then also tries it at once with a 5-second timeout. Previews have no QStash, so there only the second way works.
+There are four kinds. HQ is in charge of who's in each, and always sends the whole current state with a version number. The Worker ignores a version it already has or an older one, so calls can repeat or arrive out of order. The gray lines ("Hannah Park added Aisha Mohammed") travel with the change that made them, each with a key of its own, who did it and to whom. When HQ made the change itself, such as at a new term, the line names nobody. The Worker saves a line whose key it hasn't seen even when the state beside it is old, so none is lost or doubled. An action saves its change and queues that call in the outbox in the same transaction, then also tries it at once with a 5-second timeout. Previews have no QStash, so there only the second way works.
 
 | Kind | Who's in it | Leaving |
 |---|---|---|
@@ -133,7 +133,7 @@ There are four kinds. HQ is in charge of who's in each, and always sends the who
 
 - **The same people have one chat.** HQ keeps a key made from the sorted member ids, unique in the database among one-to-ones and, apart from them, among groups. So a group that shrinks to two people never takes the place of the chat between those two: "Message" on a profile always opens the one-to-one. If two people start the same chat at once, the second gets the first one's. If someone leaving gives two groups the same people, both stay, and starting that chat again opens the older one. Event chats and chapter chats don't count.
 - **Chapter chats** use the audience shape HQ already has for "Who can see it": a mix of groups, positions and account types, worked out in `server/audience.ts`. HQ's groups still don't nest: the whole chapter's chat is a mix, saved as "everyone" so an account type added later is in it too.
-  - One function brings them in step, in the transaction of every change to a position, a group, an account type or a member. It also runs when someone gets their account, when the `messages` switch changes for anyone, and when HQ carries positions and statuses into a new term. The daily sweep runs it again, for the days a term begins or ends by its dates alone.
+  - One function brings them in step, in the transaction of every change to a position, a group, an account type or a member. It also runs when someone gets their account, when the `messages` switch goes on for anyone (it only ever adds people then), and when HQ carries positions and statuses into a new term. The daily sweep runs it again, for the days a term begins or ends by its dates alone.
   - It holds at most 500 people. Choosing more is refused. If a change to HQ's groups would take it past 500, those already in it stay and nobody else is added until there's room; the change itself is never refused. The system admin's group limit is only for groups members make.
   - Someone who makes one they aren't part of doesn't join it. They choose a group admin from its people.
   - A change to who it's for, or to what new people see, puts a line in the chat, so nobody's audience changes without them knowing.
@@ -147,7 +147,10 @@ There are four kinds. HQ is in charge of who's in each, and always sends the who
   - The periods come from HQ's own record and not from the Worker comparing states, so they're right even when a state is late or skipped.
 - **Someone who left or was removed** keeps what they could see until then. They can copy, report or delete it for themselves, and nothing else.
 - **Removed from the chapter:** they leave every group, event chat and chapter chat, and their one-to-ones take no messages. Restoring them opens the one-to-ones again.
-- **People without the `messages` switch,** or who can't sign in, can't be added.
+- **Only adding someone needs the `messages` switch and an account they can sign in with.** Losing either later never costs anyone their place.
+  - **The switch goes off for someone, or for everyone:** their connections close, they get no pushes, and nobody can message them one to one meanwhile. They stay in their chats, and group admins stay group admins. When it's back, so is everything, with what was said in between, because they were in the chat all along. That's what makes the switch safe to use in an emergency.
+  - **Someone can't sign in for a while** (an officer forced a password reset, or they have to set up two-step sign-in): the same.
+  - **What does take someone out:** leaving, being removed from the group or the chapter, deleting their account, cancelling an event's sign-up, or no longer being reached by a chapter chat's groups, positions and account types.
 
 ### Who may do what in a chat
 
@@ -170,14 +173,15 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 - **That permission is never a way to read.** From outside the chat, its holders reach only "Who can do what": who's in it, its six settings, its group admins and what new people see. No message, name of a sender, count or line comes with it. The one way in is to change who the chat is for, so that it includes them. That puts a line in the chat for everyone and an entry in the audit log. From then on they're in it like anyone else, and read from that moment. If "New people see earlier messages" was on and they'd never been in the chat, they read back to when it was turned on, as any newcomer would, and that left a line too. They never read anything older, or, if they were in it once, what was said while they were out.
 - Changes to a chapter chat's people, permissions, group admins and what new people see are in the audit log, under the kind "Messages". Changes to groups members make themselves aren't: that would show officers who talks to whom.
 - **Turning off sending** for a member stops all six, in every chat.
+- **A chat that can only be read** allows none of the six to anyone, group admins included.
 
 ### Security
 
 - **Getting in.** The browser asks HQ for a token (`POST /api/messages/token`). HQ finds the member as every action does, so an ended session, a removed member or one who must set up two-step sign-in gets none, and checks the `messages` switch. The token lasts 60 seconds and carries the member's id, their name, when it was made, and the address of the HQ that made it. The Worker refuses a connection whose `Origin` isn't that address.
 - **How it travels.** A browser can't add a header to a WebSocket, so the tab offers two subprotocols in `Sec-WebSocket-Protocol`: `app-messages.v1`, and `token.` followed by the token or pass in base64url. That keeps it out of addresses, and so out of logs. The Worker answers with `app-messages.v1` alone, never the one with the secret. It has to answer with one: a browser closes a connection that asked for a subprotocol and got none.
-- **Getting back in.** The object then gives the tab a signed pass for up to 12 hours, kept in the tab's memory. Reconnecting uses that, so a wobbly connection doesn't wake HQ's database. A pass is refused if the member's access ended after it was made.
-- **Twelve hours from HQ, whatever happens.** A pass carries the time of the token it goes back to, and a new pass keeps that time, so reconnecting can't stretch it. A connection that has been open for 12 hours since its token is closed too, by the alarm that closes lost ones, and a tab that's on screen asks HQ for a new token at once. The member sees nothing.
-- **Ending access.** Whatever ends a member's sessions ends their connections: removing or deleting them, changing or resetting a password, an officer forcing a reset, a confirmed email change, finishing two-step setup, and an officer resetting it. So does turning the switch off for someone. All of HQ's own go through one function that deletes the sessions and queues the call, with the time it happened, and a test fails if code anywhere else deletes sessions. Better Auth ends some itself, and its hooks queue the same call. Any token or pass made before then, or in the 5 seconds after, is refused. Someone still signed in gets a new token by themselves.
+- **Getting back in.** The object then gives the tab a signed pass for up to 12 hours, kept in the tab's memory. Reconnecting uses that, so a wobbly connection doesn't wake HQ's database. A pass is refused if the member's access ended after the token it goes back to.
+- **Twelve hours from HQ, whatever happens.** A pass carries the time of the token it goes back to (`signedInAt`), and a new pass keeps that time, so reconnecting can't stretch it. Each connection keeps it too, on its attachment, so it's still known after the object has slept. A connection that has been open for 12 hours since its token is closed too, by the alarm that closes lost ones, and a tab that's on screen asks HQ for a new token at once. The member sees nothing.
+- **Ending access.** Whatever ends a member's sessions ends their connections: removing or deleting them, changing or resetting a password, an officer forcing a reset, a confirmed email change, finishing two-step setup, and an officer resetting it. So does turning the switch off for someone. All of HQ's own go through one function that deletes the sessions and queues the call, with the time it happened, and a test fails if code anywhere else ends one. The one exception is the second step after Google sign-in, which ends the new session before the browser has it, so nothing can be connected with it. Better Auth ends some itself, and its hooks queue the same call. The object keeps that time, and compares it with `signedInAt`, never with when a pass was made: the call can arrive late, and a tab may have renewed its pass in between. Whatever goes back to a token made before then, or in the 5 seconds after, is refused, and those connections are closed. One that goes back to a later token stays open. A browser that's still signed in is told that access ended, waits out the 5 seconds, and asks HQ for a new token by itself, which works because HQ still knows its session.
 - **Calls between HQ and the Worker** are signed with HMAC-SHA256 over the method, path, time and a hash of the body, and refused after 5 minutes.
 - **One secret for each copy,** `MESSAGES_SECRET`. The keys for tokens, calls, passes, file addresses and restoring are each made from it with HKDF and a label, so one can't be used as another. HQ holding the file key adds no power it lacks: it can already sign anyone in. A second value (`MESSAGES_SECRET_NEXT`) lets it be changed without stopping messages.
 - **One way to a message.** Every command names its chat, and the dispatcher looks the person's place in it up before the command runs. Every read goes through one function, `visible(person, chat)`, which knows since when they may read, until when, what they cleared, and whom they blocked. The tests run every command there is as someone who isn't in the chat, and a command added later is covered without a new test. The answer is the same as for a chat that doesn't exist.
@@ -281,7 +285,8 @@ The copy holds **every** chat, so it never goes on anyone's computer. The restor
    - each person's mute, pins and archive stay as they are, or come from the copy if theirs is missing. Of two cleared-up-to marks, the later wins, so nobody sees again what they deleted for themselves;
    - who's in the chat, the periods each can read, and its permissions come from HQ, never from the copy;
    - a file erased since says "This photo is no longer available."
-4. **Open it again.** Everyone gets the chat fresh. If the run stops partway, the chat stays closed, and running it again carries on.
+4. **Get HQ's state.** The Worker forgets which version of the chat it held, so it takes whatever HQ sends next. The script then asks HQ, in a call signed with the same key, to send that chat's state, and HQ writes the restore in its audit log. HQ calls the Worker directly, without the outbox, so this works on a preview too. The Worker never needs HQ's address.
+5. **Open it again.** The chat opens when that state arrives, and everyone gets it fresh. If the run stops partway, or HQ can't be reached, the chat stays closed, and running it again carries on.
 
 - Messages sent after the chosen time stay: the import adds and repairs, and removes nothing.
 - To make this safe, erasing a message's text keeps its row, and erasing an account leaves a mark with its id, each for longer than the 30 days the copies reach back.
@@ -380,7 +385,7 @@ HQ measures how Messages works, never what was said or by whom ([0015](0015-reco
 
 | Risk | What we do |
 |---|---|
-| One object can't carry the chapter | The load test comes first, and the fallback changes only the Worker |
+| One object can't carry the chapter | The load test runs before anything is deployed, and the fallback changes only the Worker |
 | The daily cut-off counts every incoming message | Measured on the throwaway copy. Pings are the first thing to slow down |
 | A mistake in one check shows a chat to the wrong person | One place decides, and the tests try every command as an outsider |
 | The export doesn't work on the free plan, or changes: it's new | Tried early, with Cloudflare's older recovery behind it |
