@@ -507,7 +507,7 @@
         fld('Sign-ups open', '<div class="evf-dt">' + dateCtl(ctx, st, 'dso', f.dso, { aria: 'Sign-ups open, date' }) + timeCtl(ctx, st, 'tso', f.tso, { aria: 'Sign-ups open, time', r: true }) + '</div>', { opt: true, hint: 'Leave it empty to open them as soon as you save.' }) +
         fld('Sign-ups lock', '<div class="evf-dt">' + dateCtl(ctx, st, 'dsl', f.dsl != null ? f.dsl : f.dslD, { aria: 'Sign-ups lock, date' }) + timeCtl(ctx, st, 'tsl', f.tsl != null ? f.tsl : f.tslD, { aria: 'Sign-ups lock, time', r: true }) + '</div>', { hint: 'After this, members can’t sign up or cancel. You can still change the list.' })) +
       // Only while the Messages switch is on.
-      (ctx.msgs ? '<div class="evf-chat">' + sec('Event chat', U.switchRow('Make a chat for this event', !!st.chat, 'ev:set:chat:' + (st.chat ? '' : 'true')) + '<p class="row-meta">People are added when they sign up, and removed if they cancel. Anyone can leave the chat and stay signed up.</p>') + '</div>' : '') +
+      (ctx.msgs ? '<div class="evf-chat">' + sec('Event chat', U.switchRow('Make a chat for this event', !!st.chat, 'ev:set:chat:' + (st.chat ? '' : 'true')) + '<p class="row-meta">People who sign up can join it, and leave it, whenever they like. Cancelling their sign-up takes them out.</p>' + (st.chat && f.rep !== 'none' ? '<div class="field" role="radiogroup" aria-label="Chats for a repeating event" style="margin-top:12px">' + U.radio(!st.chatEach, 'One chat for all the dates', null, 'ev:set:chatEach:') + U.radio(!!st.chatEach, 'A chat for each date', null, 'ev:set:chatEach:true') + '</div>' : '')) + '</div>' : '') +
       sec('Reminder', reminder(ctx, st, f));
 
     var tab = st.tab === 'find' ? 'find' : 'details';
