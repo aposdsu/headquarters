@@ -450,7 +450,13 @@ describe("an email offering a held spot", () => {
       .returning();
     await t.db
       .update(events)
-      .set({ whoCanSignUp: { accountTypeIds: [others!.id] } })
+      .set({
+        whoCanSignUp: {
+          accountTypeIds: [others!.id],
+          groupIds: [],
+          positionIds: [],
+        },
+      })
       .where(eq(events.id, eventId));
     await deliverAt(at("2027-02-10T11:00"));
     expect(await inHq()).toContain(

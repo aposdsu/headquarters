@@ -151,6 +151,8 @@ export type ViewEntry = {
     | { kind: "waiting"; place: number }
     | { kind: "held"; until: string; acceptBy: string }
     | null;
+  /** They're waiting, but may not sign up now, so the list passes them over. */
+  passedOver: boolean;
   cancelled: boolean;
   suggestion: ChapterEntry["suggestion"];
   suggestedByMe: boolean;
