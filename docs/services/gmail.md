@@ -75,6 +75,7 @@ See `examples/google-sign-in/token-ok.json`.
 | 401 `authError` | The access token is invalid or expired. A missing permission can also cause it [S1] | Get a new token. If that fails, connect the account again | Fails, and is tried again later | Emails are late |
 | 403 `dailyLimitExceeded` | The **project's** own daily cap is used up [S1] | Raise the cap in Google Cloud | Waits for the next day | Whoever sent a group email: "Gmail's daily limit was reached", and when the rest goes. Everyone else just waits |
 | 403 `domainPolicy` | A Workspace admin turned off Gmail apps [S1] | Ask the Workspace admin | Fails like any other refusal | Emails are late until it's fixed |
+| 403 `insufficientPermissions` | A permission is missing. **HQ's guess at Google's answer:** it isn't on Gmail's list | | The email waits without using up a try | Admins: the Google connection page asks them to connect the account again |
 | 403 `rateLimitExceeded`, `userRateLimitExceeded` | Too fast [S1] | Wait longer each time, starting at a second or more | Tries again after 1, 2, 4 and 8 seconds | A short delay |
 | 429, message ending `(Mail sending)` | The **account's** daily sending limit [S1] | Wait. It can last several hours. The answer carries a retry time | Waits for the next day in the chapter's time zone | The same as the daily limit above. **An invitation or a password link can be a day late** |
 | 429, `User-rate limit exceeded` | Bandwidth limit [S1] | The same | Treated as too fast: gives up after about 15 seconds and tries again later | A delay of minutes |
@@ -87,7 +88,7 @@ See `examples/google-sign-in/token-ok.json`.
 
 **Unknown**
 - **The body of any 429.** Google gives the message and says there's a retry time, but not where it is or what it looks like. *Find out:* can't be done safely on purpose. Keep the body, without addresses, the first time it happens.
-- **What a missing permission answers.** Gmail's error page names 401 [S1], and other Google pages a 403. Google's shared error list has a different name for it, `ACCESS_TOKEN_SCOPE_INSUFFICIENT`, in a different place in the body [S12]. *Find out:* connect a test account without `gmail.readonly` and list its messages. Nobody gets an email.
+- **What a missing permission really answers.** HQ expects a 403 `insufficientPermissions`. Gmail's error page names 401 [S1]. Google's shared error list has a different name for it, `ACCESS_TOKEN_SCOPE_INSUFFICIENT`, in a different place in the body [S12]. *Find out:* connect a test account without `gmail.readonly` and list its messages. Nobody gets an email.
 - **`failedPrecondition` with a 400.** HQ treats it as a problem with our account. Google's shared list says 400 is right for it, and that it means "don't try again until something is fixed" [S7]. Gmail's page doesn't say when it's used.
 - **An address Gmail won't take:** whether it's a 400 at once or a bounce later. *Find out:* send to an address with a wrong shape, such as two dots together, and to a domain that doesn't exist.
 
@@ -134,7 +135,7 @@ See `examples/google-sign-in/token-ok.json`.
 
 **What Google says** [S6]: it comes from "Mail Delivery Subsystem", in the inbox **or in spam**, and its subject is often "Delivery Status Notification (Failure)".
 
-**What the standard says** (RFC 3464 [S16]): it's a `multipart/report` email with a part of type `message/delivery-status`, holding a block of fields for each person. This is the end of the standard's own example:
+**What the standard says** (RFC 3464 [S16]): it's a `multipart/report` email with a part of type `message/delivery-status`, holding a block of fields for each person. This is the end of the standard's own published example. The address in it is the standard's, not a member's:
 
 ```
 Reporting-MTA: dns; cs.utk.edu
@@ -164,6 +165,8 @@ Diagnostic-Code: smtp; 426 connection timed out
 - **`X-Failed-Recipients`,** the header HQ looks at first. None of the sources here mentions it.
 - **The subject of a "still trying" notice.** HQ looks for "(delay)" or "delayed". Google's help gives only the failure subject.
 - **What Gmail's own notice looks like as a whole.** *Find out all three:* send to an address that doesn't exist at Gmail, one at another provider, and one whose server never answers. Keep the three notices, with made-up names, as the mock's examples.
+
+**How long HQ waits:** 10 seconds for each answer, from Gmail and from the token request. After no answer it doesn't ask again at once, as it does after a 5xx: the job runs again later.
 
 ## When an answer is lost
 

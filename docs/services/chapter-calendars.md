@@ -15,8 +15,8 @@ What Google does with each request the app makes to keep the chapter's calendars
 1. **An event can be made safely twice; a calendar can't.** We choose each event's ID, and Google says that's what stops doubles [C3]. A calendar has no such ID, so a lost answer can leave a second one.
 2. **"Tell no one" doesn't promise silence.** Google says some emails may still go out for the older version of that setting [C4], and warns that sending no notice when an event is made can make guests lose it [C1].
 3. **Our account probably has a stricter, secret limit on invitations.** Google names customers of Google for Nonprofits among those, and doesn't publish the numbers [C8].
-4. **A 404 doesn't mean "deleted".** It also means "you can't see this calendar", and Google's advice is to try again [C2].
-5. **Moving an event needs a wider permission** than making or changing one [C1].
+4. **A 404 doesn't mean "deleted".** It also means "you can't see this calendar", and Google's advice is to try again [C2]. **HQ** takes it as gone, and in the daily check makes a new calendar.
+5. **Moving an event needs a wider permission** than making or changing one [C1], and HQ doesn't ask for it. See "Moving an event" below.
 
 ## The workflow, in order
 
@@ -28,12 +28,12 @@ What Google does with each request the app makes to keep the chapter's calendars
 
 ## Requests
 
-All addresses start with `https://www.googleapis.com/calendar/v3`. "Permission" lists every one that would do [C1].
+All addresses start with `https://www.googleapis.com/calendar/v3`. "Permission" lists every one that would do [C1]. **HQ** asks for `calendar.app.created`, `calendar.acls` and `calendar.events.readonly` (`server/google/connect.ts`).
 
 | Call | Address | Permission | We send | Where |
 |---|---|---|---|---|
 | Make a calendar | `POST /calendars` | `calendar`, `calendar.app.created`, `calendar.calendars` | `summary`, `timeZone` | `createCalendar` |
-| Read, rename, delete one | `GET`, `PATCH`, `DELETE /calendars/{id}` | the same (reading also takes read-only ones) | `summary` to rename | `readCalendar`, `renameCalendar`, `deleteCalendar` |
+| Read, rename, delete one | `GET`, `PATCH`, `DELETE /calendars/{id}` | the same (reading also takes read-only ones) | `summary` to rename | `checkGoogleCalendars` (daily), `renameCalendar`, `deleteCalendar` |
 | Let everyone read it | `POST /calendars/{id}/acl` | `calendar`, `calendar.acls` | `role: reader`, `scope: {type: default}` | `matchSharing` |
 | Share with one person | `POST /calendars/{id}/acl?sendNotifications=true` | the same | `role: reader`, `scope: {type: user, value: <email>}` | `calendar-share.ts` |
 | Stop sharing | `DELETE /calendars/{id}/acl/{rule}` | the same | Rule `default`, or `user:<email>` | `matchSharing`, `calendar-share.ts` |
@@ -43,11 +43,15 @@ All addresses start with `https://www.googleapis.com/calendar/v3`. "Permission" 
 | Change one field | `PATCH .../events/{event}` | the same | `guestsCanSeeOtherGuests: false`; `sendUpdates=none` | `hideGuestList` |
 | Read one, or all | `GET .../events/{event}`, `GET .../events` | the same, or a read-only one | `maxResults=2500`, the most allowed; `timeMin` | `readCopy`, `listGoogleEvents` |
 | **Move an event** | `POST .../events/{event}/move` | `calendar`, `calendar.events`, `calendar.events.owned`. **Not `calendar.app.created`** | `destination`; `sendUpdates=none` | `moveCopy` |
-| Delete an event | `DELETE .../events/{event}` | as for making one | `sendUpdates` `all` or `none` | `remove` |
+| Delete an event | `DELETE .../events/{event}` | as for making one | `sendUpdates` `all` or `none`. The daily check sends neither, so Google's own `externalOnly` applies | `remove` |
 
 **What comes back** [C1]: making, changing and moving answer with the whole calendar, rule or event. Deleting answers with an empty body. Lists have `items` and, when there's more, `nextPageToken`. **A page can hold fewer events than there are, or none, and still have more after it.** Google's reference shows the shapes but no filled-in example.
 
 ## What to know about each
+
+**Moving an event**
+- None of the three permissions HQ asks for is on Google's list for this call [C1], so HQ can't count on it working.
+- When Google refuses, an event leaving a calendar anyone can read for a private one is deleted there and written to its own calendar, and its guests get a new invitation. Any other move waits, and the event stays where it is.
 
 **Events**
 - An ID may use only the letters a to v and digits, 5 to 1,024 characters, once per calendar [C1]. **HQ** uses our own ID without its hyphens, which fits.
@@ -79,6 +83,7 @@ All addresses start with `https://www.googleapis.com/calendar/v3`. "Permission" 
 | Move | `none`, then the next write tells them | The same |
 | Cancel | `all` | Every guest is told |
 | Take a copy off the wrong calendar | `none` | The same |
+| The daily check removes an event HQ doesn't know | Nothing, so `externalOnly` | Only guests who don't use Google Calendar are told |
 
 - For **making** an event, Google warns that `none` can have "significant adverse effects", such as the event not reaching other calendar apps or being lost for some guests [C1].
 - The older setting, `sendNotifications=false`, comes with a note that some emails may still be sent [C4]. The newer one has no such note, and no promise either.
@@ -95,14 +100,15 @@ The body has the shape Gmail's has: `error.code`, `error.message`, `error.errors
 
 | Status, reason | Meaning | What Google says to do | What HQ does | What a person notices |
 |---|---|---|---|---|
-| 400, such as `timeRangeEmpty` | Something in the request is wrong | Don't repeat it | Treated as a lasting refusal | The change is in the app and never reaches Google |
+| 400, such as `timeRangeEmpty` | Something in the request is wrong | Don't repeat it | Fails, and is tried again like any failure, then once a day. Only a move and "stop sharing" take it as lasting | The change is in the app and never reaches Google |
 | 401 `authError` | The token is invalid | Get a new one, or connect again | Fails and is tried again later | Changes reach Google late |
 | 403 `userRateLimitExceeded`, 403 or 429 `rateLimitExceeded` | Too fast, for the account or **for one calendar** | Wait longer each time | Again after 1, 2, 4 and 8 seconds | A short delay |
 | 403 `quotaExceeded` | One of Calendar's use limits. Lasts hours, or longer | See the limits page | Not repeated at once. The job tries again later | **Guests get no invitation, for hours or longer** |
-| 403 `forbiddenForNonOrganizer` | Changing a shared field on a copy that isn't the organizer's | Only change the organizer's | A lasting refusal | As for 400 |
-| 404 `notFound` | Never existed, **or we can't see that calendar** | **Try again, waiting longer** | Taken as gone | The event is made again, and guests may get a new invitation |
+| 403 `forbiddenForNonOrganizer` | Changing a shared field on a copy that isn't the organizer's | Only change the organizer's | The same as for 400 | As for 400 |
+| 403 `insufficientPermissions` | A permission is missing. **HQ's guess at Google's answer:** it isn't on Google's list | | The work waits without using up a try | Admins: the Google connection page asks them to connect the account again |
+| 404 `notFound` | Never existed, **or we can't see that calendar** | **Try again, waiting longer** | An event: taken as gone. A whole calendar, in the daily check: forgotten, and a new one is made, with a new address and without the people it was shared with | An event is made again, and guests may get a new invitation. For a calendar, people who added the old one have to add the new one |
 | 409 `duplicate` | That ID is taken | Use a new ID, or replace it | Replaces it | Nothing |
-| 410 `deleted` | Already deleted | Nothing to do | Taken as gone | Nothing |
+| 410 `deleted` | Already deleted | Nothing to do | As for 404 | Nothing |
 | 410 `fullSyncRequired`, `updatedMinTooLongAgo` | Our place in the list is too old | Read everything again | Doesn't come up: we don't use those for our own calendars | Nothing |
 | 412 `conditionNotMet` | It changed since we read it | Read it again and repeat the change | Does that, up to five times | Nothing |
 | 500 `backendError` | Google's own trouble | Wait longer each time | Again after 1, 2, 4 and 8 seconds | A short delay. While guests' answers can't be read: "Couldn't check Google for guests' answers" |
@@ -113,7 +119,9 @@ The body has the shape Gmail's has: `error.code`, `error.message`, `error.errors
 
 A calendar that isn't made or opened yet says so on its settings page, such as "HQ hasn't made this calendar in Google yet, so nobody sees it there."
 
-**Unknown:** what a missing permission looks like. It isn't on Google's list for Calendar either. *Find out:* ask for something a test account didn't allow, and keep the answer.
+**Unknown:** whether a missing permission really answers with that 403. *Find out:* ask for something a test account didn't allow, and keep the answer.
+
+**How long HQ waits:** 10 seconds for each answer. On an event's page it asks for guests' answers once and waits 3 seconds, and for the list of people a calendar is shared with once and 5 seconds. After no answer it doesn't ask again at once, as it does after a 5xx: the job runs again later.
 
 ## When an answer is lost
 
