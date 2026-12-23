@@ -189,61 +189,61 @@ const CHANGES: [
     "times",
     () => ({ end: at("2027-03-02", 17) }),
     () => ({ start: at("2027-03-02", 13) }),
-    "changed the date and time to Tue, Mar 2, 2:00–5:00 PM.",
+    "changed it to Tue, Mar 2, 2:00–5:00 PM.",
   ],
   [
     "description",
     () => ({ description: "<p>Bring sunscreen</p>" }),
     () => ({ description: "<p>Bring lunch</p>" }),
-    "changed the description.",
+    "changed it.",
   ],
   [
     "attendCredit",
     (w) => ({ attendCredit: [{ requirementId: w.service, credit: "2h" }] }),
     (w) => ({ attendCredit: [{ requirementId: w.service, credit: "3h" }] }),
-    "changed the credit for attending to Service 2h.",
+    "changed it to Service 2h.",
   ],
   [
     "driverCredit",
     () => ({ driverCredit: [] }),
     (w) => ({ driverCredit: [{ requirementId: w.meetings, credit: "1" }] }),
-    "took off the credit for drivers.",
+    "took it off.",
   ],
   [
     "chairs",
     () => ({ chairIds: [], chairCredits: [] }),
     (w) => ({ chairIds: [w.ben.id, w.priya.id] }),
-    "took off the event chairs.",
+    "took them off.",
   ],
   [
     "volunteerChairs",
     () => ({ volunteerChairs: null }),
     () => ({ volunteerChairs: 3 }),
-    "turned off volunteering to chair.",
+    "turned it off.",
   ],
   [
     "signUps",
     () => ({ signUpsOpen: null }),
     () => ({ signUpsLock: at("2027-03-01", 12) }),
-    "changed when sign-ups open and lock. They open at once and lock Mon, Mar 1, 5:00 PM.",
+    "changed when they open and lock. They're open from the start and lock Mon, Mar 1 at 5:00 PM.",
   ],
   [
     "audience",
     (w) => ({ whoCanSee: w.only }),
     (w) => ({ calendar: w.calendar.id }),
-    "changed who can see it, who can sign up or its calendar. Who can see it: Social committee. Who can sign up: everyone who can see it. Calendar: Service.",
+    "changed it. Who can see it: Social committee. Who can sign up: Everyone who can see it. Calendar: Service.",
   ],
   [
     "checkIn",
     () => ({ checkInOpens: "at-start" }),
     () => ({ checkInCloses: "at-end" }),
-    "changed check-in. It opens at the start and closes halfway through.",
+    "changed when it opens and closes. It opens at the start and closes halfway through.",
   ],
   [
     "reminder",
     () => ({ reminder: "none" }),
     () => ({ reminder: "2-hours-before" }),
-    "changed the reminder to no reminder.",
+    "turned it off.",
   ],
 ];
 
@@ -269,7 +269,10 @@ describe("the event form's own values", () => {
       expect(await clashing(mine(w))).toEqual({
         ok: false,
         error: "invalid-input",
-        fieldErrors: { [`changed.${part}`]: [`Priya Raman ${said}`] },
+        fieldErrors: {
+          [`changed.${part}`]: [`Priya Raman ${said}`],
+          [`by.${part}`]: ["Priya Raman"],
+        },
       });
       expect(await w.read()).toEqual(now);
 
@@ -278,6 +281,28 @@ describe("the event form's own values", () => {
       expect(await w.read()).toEqual({ ...now, title: "Harbor cleanup" });
     },
   );
+
+  it("say it was their own change, from another window", async () => {
+    const w = await world();
+    const stale = await w.open(w.ben);
+    const first = await (await w.open(w.ben))({ attendanceLimit: 12 });
+    expect(first, JSON.stringify(first)).toMatchObject({ ok: true });
+    const chairs = await (
+      await w.open(w.ben)
+    )({ chairIds: [w.priya.id], chairCredits: [] });
+    expect(chairs, JSON.stringify(chairs)).toMatchObject({ ok: true });
+    expect(
+      await stale({ attendanceLimit: 30, chairIds: [], chairCredits: [] }),
+    ).toMatchObject({
+      fieldErrors: {
+        "changed.attendanceLimit": ["You changed it to 12 in another window."],
+        "changed.chairs": [
+          "You changed the chairs or their credit in another window. They're now Priya Raman.",
+        ],
+        "by.chairs": ["You"],
+      },
+    });
+  });
 
   describe("of an event limited to a group deleted since", () => {
     const groupsOf = (...groupIds: string[]) => ({
@@ -463,7 +488,7 @@ describe("the event form's own values", () => {
       ok: false,
       fieldErrors: {
         "changed.audience": [expect.stringMatching(/^Someone else changed/)],
-        "changed.title": ["Priya Raman changed the title to Harbor cleanup."],
+        "changed.title": ['Priya Raman changed it to "Harbor cleanup".'],
       },
     });
   });
@@ -490,10 +515,8 @@ describe("once a requirement was deleted", () => {
     ).toMatchObject({
       ok: false,
       fieldErrors: {
-        "changed.attendCredit": [
-          "Someone else changed the credit for attending to Service 1h 30m.",
-        ],
-        "changed.title": ["Priya Raman changed the title to Harbor cleanup."],
+        "changed.attendCredit": ["Someone else changed it to Service 1h 30m."],
+        "changed.title": ['Priya Raman changed it to "Harbor cleanup".'],
       },
     });
   });

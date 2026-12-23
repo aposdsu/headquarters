@@ -1831,7 +1831,7 @@ test.describe("Repeating events", () => {
   });
 
   // Three Tuesdays in March 2030: the 5th, 12th and 19th.
-  async function makeSeries() {
+  async function makeSeries(over: Record<string, unknown> = {}) {
     const t = tag();
     const service = await makeRequirementNamed(`Service ${t}`);
     const title = `Series ${t}`;
@@ -1840,6 +1840,7 @@ test.describe("Repeating events", () => {
       starts: "2030-03-05T18:00",
       ends: "2030-03-05T20:00",
       attendCredit: [{ requirementId: service, credit: "1h" }],
+      ...over,
     };
     const actor = { memberId: await execId() };
     const made = await createEvent(getDb(), actor, {
@@ -1878,6 +1879,52 @@ test.describe("Repeating events", () => {
       page.getByText("Saved.").filter({ visible: true }),
     ).toBeVisible();
     await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
+  }
+
+  for (const [narrowed, said] of [
+    [[2], "Saved. 1 date still shows to fewer people, as it was set."],
+    [[1, 2], "Saved. 2 dates still show to fewer people, as they were set."],
+  ] as const) {
+    test(`Confirm showing every date to everyone says how many still show to fewer people: ${narrowed.length}`, async ({
+      context,
+      page,
+    }, testInfo) => {
+      await signIn(context, SEEDED.exec);
+      const db = getDb();
+      const t = tag();
+      const [one, two] = await db
+        .insert(groups)
+        .values([{ name: `Crew ${t}` }, { name: `Cast ${t}` }])
+        .returning();
+      const only = (...ids: string[]) => ({
+        accountTypeIds: [],
+        groupIds: ids,
+        positionIds: [],
+      });
+      const { ids, fields, actor } = await makeSeries({
+        whoCanSee: only(one!.id, two!.id),
+      });
+      for (const n of narrowed) {
+        const day = ["05", "12", "19"][n]!;
+        const r = await updateEvent(db, actor, {
+          ...fields,
+          starts: `2030-03-${day}T18:00`,
+          ends: `2030-03-${day}T20:00`,
+          id: ids[n]!,
+          whoCanSee: only(one!.id),
+        });
+        expect(r.ok, JSON.stringify(r)).toBe(true);
+      }
+
+      await openEdit(page, ids[0]!);
+      await choose(audienceSelect(page, "Who can see it"), "Everyone");
+      await click(page.getByRole("button", { name: "Save changes" }));
+      const dialog = page.getByRole("dialog", { name: "Change which events?" });
+      await click(dialog.getByRole("radio", { name: /^All events/ }));
+      await click(dialog.getByRole("button", { name: "Save changes" }));
+      await expect(page.getByText(said, { exact: true })).toBeVisible();
+      await shot(page, testInfo, `fewer-people-${narrowed.length}`);
+    });
   }
 
   test("Confirm saving a change to one date of a series asks which events, with This event chosen, and This event changes only that date", async ({
@@ -3049,12 +3096,34 @@ test("Confirm from a time between quarter hours, Down and Up take the next and t
 // ---- two people editing one event ------------------------------------------------
 
 const PLACE_FIELD = "Add a place, address or call link";
-const CHANGED = "This has changed since you opened it.";
+const CHANGED = "This changed while you had it open, so nothing was saved.";
+const CHOOSE = "What you typed is still here. Choose which to keep.";
+const NOTHING_SAVED = "Nothing is saved yet. Save when you're ready.";
+
+/** The part is where the keyboard is, or holds what is. */
+async function expectFocus(part: Locator) {
+  await expect
+    .poll(() =>
+      part.evaluate((el) => {
+        const at = document.activeElement;
+        if (!at || at === document.body || at.tagName === "MAIN") return false;
+        return el.contains(at) || at.contains(el);
+      }),
+    )
+    .toBe(true);
+}
+
+const toast = (page: Page, words: string) =>
+  page
+    .getByRole("region", { name: /^Notifications/ })
+    .getByRole("listitem")
+    .filter({ hasText: words });
 
 /** Two officers, both on Edit event for the same new event. */
 async function twoEditors(
   browser: Browser,
   over: Record<string, unknown> = {},
+  { sameOfficer = false }: { sameOfficer?: boolean } = {},
 ) {
   const t = tag();
   const db = getDb();
@@ -3087,7 +3156,7 @@ async function twoEditors(
     return page;
   };
   const a = await openAs(first.email);
-  const b = await openAs(second.email);
+  const b = await openAs(sameOfficer ? first.email : second.email);
   const titleField = (page: Page) =>
     page.getByLabel("Title").filter({ visible: true });
   const placeField = (page: Page) =>
@@ -3161,12 +3230,21 @@ for (const keep of ["Keep mine", "Use theirs"] as const) {
       await s.save(s.b);
 
       const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+      await expect(alert).toContainText(CHOOSE);
       await expect(alert).toContainText(
-        `${s.firstName} changed the location to Dock 3.`,
+        `Location: ${s.firstName} changed it to Dock 3.`,
       );
-      for (const name of ["Use theirs", "Keep mine"]) {
-        await expect(s.b.getByRole("button", { name })).toBeVisible();
-      }
+      await expectFocus(alert);
+      const theirs = alert.getByRole("button", {
+        name: "Use theirs for Location",
+        exact: true,
+      });
+      const mine = alert.getByRole("button", {
+        name: "Keep mine for Location",
+        exact: true,
+      });
+      await expect(theirs).toHaveText("Use theirs");
+      await expect(mine).toHaveText("Keep mine");
       await expect(s.b).toHaveURL(/\/edit$/);
       await expect(s.placeField(s.b)).toHaveValue("Annex");
       await expect(s.titleField(s.b)).toHaveValue(`Renamed ${s.t}`);
@@ -3175,15 +3253,142 @@ for (const keep of ["Keep mine", "Use theirs"] as const) {
         places: ["Dock 3"],
       });
       await shot(s.b, testInfo, "changed-since-you-opened");
+      await click(alert.getByRole("link", { name: "Location", exact: true }));
+      await expect(s.placeField(s.b)).toBeFocused();
 
       const place = keep === "Keep mine" ? "Annex" : "Dock 3";
-      await click(s.b.getByRole("button", { name: keep }));
+      await click(keep === "Keep mine" ? mine : theirs);
       await expect(s.placeField(s.b)).toHaveValue(place);
+      if (keep === "Use theirs") {
+        await expect(
+          toast(s.b, `Location now has ${s.firstName}'s change.`),
+        ).toBeVisible();
+      }
+      await expect(
+        s.b.getByRole("status").filter({ hasText: NOTHING_SAVED }),
+      ).toBeVisible();
+      await expect(alert).toHaveCount(0);
+      await expect(
+        s.b.getByRole("button", { name: /(for Location)$/ }),
+      ).toHaveCount(0);
       await s.saved(s.b);
       expect(await s.stored()).toEqual({
         title: `Renamed ${s.t}`,
         places: [place],
       });
+    } finally {
+      await s.close();
+    }
+  });
+}
+
+test("Confirm Undo after Use theirs brings back what was typed, and saving saves it", async ({
+  browser,
+}) => {
+  const s = await twoEditors(browser);
+  try {
+    await s.placeField(s.a).fill("Dock 3");
+    await s.saved(s.a);
+    await s.placeField(s.b).fill("Annex");
+    await s.save(s.b);
+    await click(
+      s.b.getByRole("button", { name: "Use theirs for Location", exact: true }),
+    );
+    await expect(s.placeField(s.b)).toHaveValue("Dock 3");
+    await click(
+      toast(s.b, `Location now has ${s.firstName}'s change.`).getByRole(
+        "button",
+        { name: "Undo" },
+      ),
+    );
+    await expect(s.placeField(s.b)).toHaveValue("Annex");
+    await s.saved(s.b);
+    expect((await s.stored()).places).toEqual(["Annex"]);
+  } finally {
+    await s.close();
+  }
+});
+
+test("Confirm two changed parts get a row each, a chosen row goes and focus moves on, and Save changes with a row still open saves nothing", async ({
+  browser,
+}, testInfo) => {
+  const s = await twoEditors(browser);
+  try {
+    await s.titleField(s.a).fill(`Theirs ${s.t}`);
+    await s.placeField(s.a).fill("Dock 3");
+    await s.saved(s.a);
+    await s.titleField(s.b).fill(`Mine ${s.t}`);
+    await s.placeField(s.b).fill("Annex");
+    await s.save(s.b);
+
+    const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+    await expect(alert).toContainText(
+      `Title: ${s.firstName} changed it to "Theirs ${s.t}".`,
+    );
+    await expect(alert).toContainText(
+      `Location: ${s.firstName} changed it to Dock 3.`,
+    );
+    const button = (name: string) =>
+      alert.getByRole("button", { name, exact: true });
+    await expect(alert.getByRole("button")).toHaveCount(4);
+    await shot(s.b, testInfo, "two-parts-changed");
+
+    await click(button("Keep mine for Title"));
+    await expect(button("Use theirs for Title")).toHaveCount(0);
+    await expect(button("Keep mine for Title")).toHaveCount(0);
+    await expect(button("Use theirs for Location")).toBeFocused();
+
+    await s.save(s.b);
+    await expectFocus(alert);
+    await expect(button("Use theirs for Location")).toBeVisible();
+    await expect(s.b).toHaveURL(/\/edit$/);
+    expect(await s.stored()).toEqual({
+      title: `Theirs ${s.t}`,
+      places: ["Dock 3"],
+    });
+
+    await click(button("Keep mine for Location"));
+    await expect(
+      s.b.getByRole("status").filter({ hasText: NOTHING_SAVED }),
+    ).toBeVisible();
+    await expect(alert).toHaveCount(0);
+    await s.saved(s.b);
+    expect(await s.stored()).toEqual({
+      title: `Mine ${s.t}`,
+      places: ["Annex"],
+    });
+  } finally {
+    await s.close();
+  }
+});
+
+for (const keep of ["Keep this", "Use that"] as const) {
+  test(`Confirm an officer's own change from another window is named as theirs, and ${keep} saves the chosen limit`, async ({
+    browser,
+  }) => {
+    const s = await twoEditors(browser, {}, { sameOfficer: true });
+    try {
+      const limit = (page: Page) =>
+        page.getByLabel("Attendance limit").filter({ visible: true });
+      await limit(s.a).fill("20");
+      await s.saved(s.a);
+      await limit(s.b).fill("25");
+      await s.save(s.b);
+
+      const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+      await expect(alert).toContainText(
+        "Attendance limit: You changed it to 20 in another window.",
+      );
+      for (const words of ["Use that", "Keep this"]) {
+        await expect(
+          alert.getByRole("button", { name: new RegExp(`^${words}`) }),
+        ).toHaveText(words);
+      }
+      await click(alert.getByRole("button", { name: new RegExp(`^${keep}`) }));
+      const chosen = keep === "Keep this" ? 25 : 20;
+      await expect(limit(s.b)).toHaveValue(String(chosen));
+      await s.saved(s.b);
+      expect((await getEvent(getDb(), s.id))!.attendanceLimit).toBe(chosen);
     } finally {
       await s.close();
     }
@@ -3362,8 +3567,15 @@ test("Confirm shortening an event after someone set a check-in close that only f
 
     const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
     await expect(alert).toContainText(
-      "The form now shows the latest check-in.",
+      "What you typed is still here. These now show the latest:",
     );
+    await expect(
+      alert.getByRole("link", { name: "Check-in", exact: true }),
+    ).toBeVisible();
+    await expect(
+      alert.getByRole("link", { name: /Choose a (time|later time)/ }),
+    ).toBeVisible();
+    await expect(alert.getByRole("button")).toHaveCount(0);
     await expect(closes(s.b)).toContainText("1 hour before the end");
     await expect(closes(s.b)).toHaveAttribute("aria-invalid", "true");
     await expect(
@@ -3418,10 +3630,15 @@ for (const keep of ["Keep mine", "Use theirs"] as const) {
 
       const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
       await expect(alert).toContainText(
-        `${s.firstName} changed who can see it`,
+        `Who it's for: ${s.firstName} changed it. Who can see it:`,
       );
       await expect(alert).toContainText(newer.name);
-      await click(s.b.getByRole("button", { name: keep }));
+      await click(
+        alert.getByRole("button", {
+          name: `${keep} for Who it's for`,
+          exact: true,
+        }),
+      );
 
       const chosen = keep === "Keep mine" ? older : newer;
       const dropped = keep === "Keep mine" ? newer : older;

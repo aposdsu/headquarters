@@ -3272,74 +3272,254 @@ describe("Saving an event from a form that's out of date", () => {
     );
   });
 
-  it("Confirm changing what someone else changed since is refused, saying who changed it to what, and nothing is saved", async () => {
+  /** A refusal over one part: its sentence, who did it, and no other keys. */
+  const refusedOver = (
+    r: { ok: boolean; error?: string; fieldErrors: Record<string, string[]> },
+    part: string,
+    said: string,
+    by: string,
+  ) => {
+    expect(r, JSON.stringify(r)).toMatchObject({
+      ok: false,
+      error: "invalid-input",
+    });
+    expect(r.fieldErrors, JSON.stringify(r)).toEqual({
+      [`changed.${part}`]: [said],
+      [`by.${part}`]: [by],
+    });
+  };
+
+  it("Confirm changing what someone else changed since is refused, saying who changed it to what for each part of the form, and nothing is saved", async () => {
     const w = await editors();
-    const cases = [
-      {
-        theirs: { locations: [{ text: "Dock 3" }] },
-        mine: { locations: [{ text: "Annex" }], attendanceLimit: 5 },
-        key: "changed.locations",
-        said: "Priya Raman changed the location to Dock 3.",
-      },
+    const named = async (firstName: string, lastName: string) => {
+      const m = await w.member();
+      await w.db
+        .update(w.s.members)
+        .set({ firstName, lastName })
+        .where(eq(w.s.members.id, m.id));
+      return m.id as string;
+    };
+    const grace = await named("Grace", "Liu");
+    const noah = await named("Noah", "Williams");
+    const diego = await named("Diego", "Flores");
+    const actives = await w.accountType("Active", 1);
+    const service = [{ requirementId: w.service, credit: "3h" }];
+    // What the form sends beyond a new event's title, times and credit.
+    const rest = {
+      checkInOpens: "30-before-start",
+      checkInCloses: "at-end",
+      offersTypedCode: false,
+      reminder: "evening-before",
+    };
+    const cases: {
+      had?: Record<string, unknown>;
+      theirs: Record<string, unknown>;
+      mine: Record<string, unknown>;
+      part: string;
+      said: string | RegExp;
+    }[] = [
       {
         theirs: { title: "Harbor cleanup" },
         mine: { title: "Park cleanup" },
-        key: "changed.title",
-        said: "Priya Raman changed the title to Harbor cleanup.",
-      },
-      {
-        theirs: { attendanceLimit: 12 },
-        mine: { attendanceLimit: 20 },
-        key: "changed.attendanceLimit",
-        said: "Priya Raman changed the attendance limit to 12.",
+        part: "title",
+        said: 'changed it to "Harbor cleanup".',
       },
       {
         theirs: { starts: "2027-03-02T19:00", ends: "2027-03-02T21:30" },
         mine: { ends: "2027-03-02T17:00" },
-        key: "changed.times",
-        said: "Priya Raman changed the date and time to Tue, Mar 2, 7:00–9:30 PM.",
+        part: "times",
+        said: "changed it to Tue, Mar 2, 7:00–9:30 PM.",
+      },
+      {
+        theirs: { locations: [{ text: "Dock 3" }] },
+        mine: { locations: [{ text: "Annex" }], attendanceLimit: 5 },
+        part: "locations",
+        said: "changed it to Dock 3.",
+      },
+      {
+        theirs: { locations: [] },
+        mine: { locations: [{ text: "Annex" }] },
+        part: "locations",
+        said: "took it off.",
+      },
+      {
+        theirs: { description: "<p>Bring water</p>" },
+        mine: { description: "<p>Bring gloves</p>" },
+        part: "description",
+        said: "changed it.",
+      },
+      {
+        had: { description: "<p>Bring water</p>" },
+        theirs: { description: "" },
+        mine: { description: "<p>Bring gloves</p>" },
+        part: "description",
+        said: "took it off.",
+      },
+      {
+        theirs: { attendCredit: service },
+        mine: {
+          attendCredit: [{ requirementId: w.service, credit: "4h" }],
+        },
+        part: "attendCredit",
+        said: "changed it to Service 3h.",
+      },
+      {
+        theirs: { organiserId: diego },
+        mine: { organiserId: grace },
+        part: "organiser",
+        said: "changed it to Diego Flores.",
+      },
+      {
+        theirs: { chairIds: [grace, noah] },
+        mine: { chairIds: [diego] },
+        part: "chairs",
+        said: "changed the chairs or their credit. They're now Grace Liu and Noah Williams.",
+      },
+      {
+        had: { chairIds: [grace] },
+        theirs: { chairIds: [] },
+        mine: { chairIds: [noah] },
+        part: "chairs",
+        said: "took them off.",
+      },
+      {
+        theirs: { volunteerChairs: 2 },
+        mine: { volunteerChairs: 3 },
+        part: "volunteerChairs",
+        said: "changed it to 2 members.",
+      },
+      {
+        had: { volunteerChairs: 2 },
+        theirs: { volunteerChairs: null },
+        mine: { volunteerChairs: 3 },
+        part: "volunteerChairs",
+        said: "turned it off.",
+      },
+      {
+        theirs: { attendanceLimit: 12 },
+        mine: { attendanceLimit: 20 },
+        part: "attendanceLimit",
+        said: "changed it to 12.",
+      },
+      {
+        had: { attendanceLimit: 12 },
+        theirs: { attendanceLimit: null },
+        mine: { attendanceLimit: 20 },
+        part: "attendanceLimit",
+        said: "took it off.",
+      },
+      {
+        theirs: { signUpsOpen: "2027-03-01T09:00" },
+        mine: { signUpsOpen: "2027-03-01T10:00" },
+        part: "signUps",
+        said: "changed when they open and lock. They open Mon, Mar 1 at 9:00 AM and lock when the event ends.",
+      },
+      {
+        had: { signUpsOpen: "2027-03-01T09:00" },
+        theirs: { signUpsOpen: null },
+        mine: { signUpsOpen: "2027-03-01T10:00" },
+        part: "signUps",
+        said: /^Priya Raman changed when they open and lock\. They're open from the start/,
+      },
+      {
+        theirs: { whoCanSignUp: w.types(actives) },
+        mine: { whoCanSee: w.types(actives) },
+        part: "audience",
+        said: /^Priya Raman changed it\. Who can see it: Everyone\. Who can sign up: Actives\. Calendar: [^.]+\.$/,
+      },
+      {
+        theirs: { checkInOpens: "at-start" },
+        mine: { checkInCloses: "halfway" },
+        part: "checkIn",
+        said: "changed when it opens and closes. It opens at the start and closes when the event ends.",
+      },
+      {
+        theirs: { reminder: "2-hours-before" },
+        mine: { reminder: "24-hours-before" },
+        part: "reminder",
+        said: "changed it to 2 hours before.",
+      },
+      {
+        theirs: { reminder: "none" },
+        mine: { reminder: "24-hours-before" },
+        part: "reminder",
+        said: "turned it off.",
       },
     ];
-    for (const { theirs, mine, key, said } of cases) {
-      const id = await w.make();
-      const stale = w.openForm(w.ben, id);
-      await w.saved(w.openForm(w.priya, id)(theirs));
+    for (const { had, theirs, mine, part, said } of cases) {
+      const shown = w.fields({ ...rest, ...had });
+      const id = await w.make({ ...rest, ...had });
+      const stale = w.openForm(w.ben, id, shown);
+      await w.saved(w.openForm(w.priya, id, shown)(theirs));
       const before = await w.read(id);
       const audited = await w.audits();
 
       const r = await stale(mine);
-      expect(r, JSON.stringify(r)).toMatchObject({
-        ok: false,
-        error: "invalid-input",
-      });
-      expect(r.fieldErrors[key], JSON.stringify(r)).toEqual([said]);
-      expect(
-        Object.keys(r.fieldErrors).filter((k) => k.startsWith("changed.")),
-      ).toEqual([key]);
+      if (typeof said === "string") {
+        refusedOver(r, part, `Priya Raman ${said}`, "Priya Raman");
+      } else {
+        expect(r.ok, JSON.stringify(r)).toBe(false);
+        expect(r.fieldErrors[`changed.${part}`]?.[0]).toMatch(said);
+        expect(Object.keys(r.fieldErrors).sort()).toEqual([
+          `by.${part}`,
+          `changed.${part}`,
+        ]);
+        expect(r.fieldErrors[`by.${part}`]).toEqual(["Priya Raman"]);
+      }
       expect(await w.read(id)).toEqual(before);
       expect(await w.audits()).toBe(audited);
     }
   });
 
-  it("Confirm it says Someone else when two different people changed the event since", async () => {
+  it("Confirm changing what you changed yourself in another window is refused as your own change", async () => {
     const w = await editors();
-    const id = await w.make();
-    const stale = w.openForm(w.ben, id);
-    await w.saved(w.openForm(w.priya, id)({ locations: [{ text: "Dock 3" }] }));
-    await w.saved(
-      w.openForm(
-        w.cam,
-        id,
-        w.fields({ locations: [{ text: "Dock 3" }] }),
-      )({
-        title: "Harbor cleanup",
-      }),
-    );
-    const r = await stale({ locations: [{ text: "Annex" }] });
-    expect(r.ok).toBe(false);
-    expect(r.fieldErrors["changed.locations"]).toEqual([
-      "Someone else changed the location to Dock 3.",
-    ]);
+    const cases = [
+      {
+        theirs: { attendanceLimit: 20 },
+        mine: { attendanceLimit: 25 },
+        part: "attendanceLimit",
+        said: "You changed it to 20 in another window.",
+      },
+      {
+        theirs: { locations: [] },
+        mine: { locations: [{ text: "Annex" }] },
+        part: "locations",
+        said: "You took it off in another window.",
+      },
+    ];
+    for (const { theirs, mine, part, said } of cases) {
+      const id = await w.make();
+      const stale = w.openForm(w.ben, id);
+      await w.saved(w.openForm(w.ben, id)(theirs));
+      const before = await w.read(id);
+      refusedOver(await stale(mine), part, said, "You");
+      expect(await w.read(id)).toEqual(before);
+    }
+  });
+
+  it("Confirm it says Someone else when two different people changed the event since, or you and another", async () => {
+    const w = await editors();
+    for (const [first, second] of [
+      [w.priya, w.cam],
+      [w.ben, w.priya],
+    ] as const) {
+      const id = await w.make();
+      const stale = w.openForm(w.ben, id);
+      await w.saved(w.openForm(first, id)({ locations: [{ text: "Dock 3" }] }));
+      await w.saved(
+        w.openForm(
+          second,
+          id,
+          w.fields({ locations: [{ text: "Dock 3" }] }),
+        )({ title: "Harbor cleanup" }),
+      );
+      refusedOver(
+        await stale({ locations: [{ text: "Annex" }] }),
+        "locations",
+        "Someone else changed it to Dock 3.",
+        "Someone else",
+      );
+    }
   });
 
   it("Confirm making the same change someone else made isn't refused, and their other changes stay", async () => {
@@ -3607,6 +3787,9 @@ describe("A calendar deleted while an event's form is open", () => {
 
     const r = await stale({ calendarId: socials });
     expect(r.ok, JSON.stringify(r)).toBe(false);
-    expect(r.fieldErrors["changed.audience"]?.[0]).toMatch(/^Someone else /);
+    expect(r.fieldErrors["changed.audience"]?.[0]).toMatch(
+      /^Someone else changed it\./,
+    );
+    expect(r.fieldErrors["by.audience"]).toEqual(["Someone else"]);
   });
 });
