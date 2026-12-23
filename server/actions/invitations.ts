@@ -3,13 +3,20 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import { invitations, members } from "../db/schema.ts";
+import { queueInvitationMoved } from "../email-change.ts";
 import {
   emailOwner,
   newLink,
   queueInvitationEmail,
   sendAgain,
 } from "../invitations.ts";
-import { memberName, memberNameColumns } from "../members/name.ts";
+import {
+  memberName,
+  memberNameColumns,
+  shownFirstName,
+} from "../members/name.ts";
+import { firstEmailRefused } from "../members/sign-in-guard.ts";
+import { loadAccess } from "../permissions/check.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 import { insertMember } from "./members.ts";
 
@@ -145,7 +152,8 @@ export const resendInvitation = defineAction({
 
 /**
  * Saves a corrected address for someone who hasn't accepted, clears its
- * bouncing mark, and sends a new invitation to it.
+ * bouncing mark, sends a new invitation to it and tells the old address. For
+ * someone who can change permissions, it takes someone else who can.
  */
 export const changeInvitationEmail = defineAction({
   name: "invitations.change-email",
@@ -157,7 +165,10 @@ export const changeInvitationEmail = defineAction({
       .select({
         ...memberNameColumns,
         id: members.id,
+        email: members.email,
+        bouncedAt: members.emailBouncedAt,
         invitationId: invitations.id,
+        sentAt: invitations.sentAt,
         acceptedAt: invitations.acceptedAt,
       })
       .from(members)
@@ -170,7 +181,20 @@ export const changeInvitationEmail = defineAction({
         "They already accepted their invitation.",
       );
     }
+    const refused = await firstEmailRefused(
+      tx,
+      await loadAccess(tx, actor.memberId),
+      { id: row.id, firstName: shownFirstName(row) },
+    );
+    if (refused) throw new InvalidInput("email", refused);
     await refuseTakenEmail(tx, input.email, row.id);
+    await queueInvitationMoved(tx, {
+      memberId: row.id,
+      byMemberId: actor.memberId,
+      invitationId: row.invitationId,
+      from: row,
+      newEmail: input.email,
+    });
     await tx
       .update(members)
       .set({ email: input.email, emailBouncedAt: null })

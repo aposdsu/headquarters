@@ -1,7 +1,7 @@
 "use client";
 
 import { Ellipsis, Plus, Shield, ShieldOff } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useState, type ComponentProps } from "react";
 import { toast } from "sonner";
 import { PickOne, type PickableMember } from "@/components/member-picker";
 import { MemberAvatar } from "@/components/ui/avatar";
@@ -17,7 +17,9 @@ import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
+import type { TwoStepResetOffer } from "@/server/two-step";
 import { Box } from "../groups/parts";
+import { ResetTwoStepDialog } from "../members/reset-two-step";
 
 // The admins list, on the Permissions page's Admins tab ("chapter") and the
 // system admin's Admins page ("system"): the same rows, picker and
@@ -29,6 +31,11 @@ export type AdminItem = {
   initials: string;
   /** "Admin since Dec 10, 2026 · added by Diego Flores" */
   meta: string;
+  /**
+   * On the system admin's page, for an admin who set two-step sign-in up: what
+   * its confirmation says.
+   */
+  twoStep?: TwoStepResetOffer;
 };
 
 type Change = (input: {
@@ -171,12 +178,16 @@ export function AddAdmin({
   );
 }
 
-/** The "Admins" box: a row per admin, each with "Remove admin role…". */
+/**
+ * The "Admins" box: a row per admin, each with "Remove admin role…" and, on
+ * the system admin's page, "Reset two-step sign-in…".
+ */
 export function AdminsBox({
   variant,
   admins,
   last,
   remove,
+  resetTwoStep,
   hint,
 }: {
   variant: Variant;
@@ -184,10 +195,12 @@ export function AdminsBox({
   /** The admin who's the only person who can change permissions, if there's one. */
   last: string | null;
   remove: Change;
+  resetTwoStep?: ComponentProps<typeof ResetTwoStepDialog>["reset"];
   hint?: string;
 }) {
   const [removing, setRemoving] = useState<AdminItem | null>(null);
   const [refusing, setRefusing] = useState<AdminItem | null>(null);
+  const [resetting, setResetting] = useState<string | null>(null);
   const only = admins.find((a) => a.memberId === last);
 
   return (
@@ -222,6 +235,12 @@ export function AdminsBox({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                  {a.twoStep && (
+                    <DropdownMenuItem onSelect={() => setResetting(a.memberId)}>
+                      <ShieldOff aria-hidden />
+                      Reset two-step sign-in…
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem
                     onSelect={() =>
                       a === only ? setRefusing(a) : setRemoving(a)
@@ -242,6 +261,21 @@ export function AdminsBox({
           {only.name} is the only admin. Add another admin before removing them.
         </p>
       )}
+      {resetTwoStep &&
+        admins.map(
+          (a) =>
+            a.twoStep && (
+              <ResetTwoStepDialog
+                key={a.memberId}
+                open={resetting === a.memberId}
+                onOpenChange={(open) => setResetting(open ? a.memberId : null)}
+                memberId={a.memberId}
+                name={a.name}
+                offer={a.twoStep}
+                reset={resetTwoStep}
+              />
+            ),
+        )}
       <RemoveAdmin
         variant={variant}
         admin={removing}
