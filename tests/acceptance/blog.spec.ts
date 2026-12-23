@@ -72,8 +72,10 @@ import { THIS_TERM } from "./roster-helpers";
 
 needsDatabase();
 
-// These run at one width: they press nothing that's drawn differently on a
-// wider screen, so a second run would check the same thing again.
+// These run at one width, the phone's, since that's what most members use: what
+// they check is saved, counted, shown or refused the same on any screen. Where
+// one presses something drawn differently on a wider screen, it names the case
+// that presses it at both.
 const SAME_AT_ANY_WIDTH = "What this checks is the same at every width.";
 
 test("Confirm a member without any permission opens Blog from the menu, writes a post and submits it, and it waits in their drafts", async ({
@@ -230,6 +232,9 @@ test("Confirm Version history lists each save, Restore swaps the fields back and
   context,
   page,
 }, testInfo) => {
+  // History and Restore are used at both widths by the case that types a title
+  // after Restore and opens the draft again.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const writer = await makeWriter();
   const t = tag();
   await signIn(context, writer.email);
@@ -262,6 +267,10 @@ test("Confirm a Public post shows For the chapter website, with its address, des
   context,
   page,
 }, testInfo) => {
+  // The bar's Submit button is used at both widths by the member who writes a
+  // post and submits it, and the Public option by the case about the tags,
+  // address and text focus rings.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const writer = await makeWriter();
   const t = tag();
   await signIn(context, writer.email);
@@ -430,7 +439,6 @@ test("Confirm the feed shows 20 posts, loads the next as the member scrolls and 
   context,
   page,
 }, testInfo) => {
-  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const publisher = await makePublisher();
   const t = tag();
   for (let i = 0; i < 23; i++) {
@@ -851,7 +859,7 @@ test("Confirm Waiting for approval lists the oldest submission first", async ({
   context,
   page,
 }) => {
-  test.skip(isPhone(page), SAME_AT_ANY_WIDTH);
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const writer = await makeWriter();
   const publisher = await makePublisher();
   const t = tag();
@@ -980,6 +988,9 @@ test("Confirm a published post that was changed says Edited in its byline", asyn
   context,
   page,
 }) => {
+  // The bar's publish button is used at both widths by the case about an
+  // image's description and caption.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const publisher = await makePublisher();
   const id = await seedPost(publisher, `Changed ${tag()}`, "published");
   await signIn(context, publisher.email);
@@ -1382,7 +1393,6 @@ test.describe("leaving the editor while its last save is still on the way", () =
     page,
     browser,
   }, testInfo) => {
-    test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
     const writer = await makeWriter();
     const before = `Reloaded ${tag()}`;
     const after = `${before} again`;
@@ -2097,6 +2107,9 @@ test("Confirm after submitting a post, New post starts an empty one that can be 
   context,
   page,
 }, testInfo) => {
+  // New post is used at both widths by the case that goes Back to a saved post,
+  // and Submit and the category picker by the member who writes and submits.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const writer = await makeWriter();
   const first = `Trail day ${tag()}`;
   const second = `Pancake night ${tag()}`;
@@ -2121,6 +2134,9 @@ test("Confirm a publisher who sent a post back finds no dialog left open when it
   page,
   browser,
 }, testInfo) => {
+  // Send back and Approve are used at both widths, to their results, by the case
+  // where a publisher sends a post back with a note and then approves it.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const writer = await makeWriter();
   const publisher = await makePublisher();
   const title = `Twice ${tag()}`;
@@ -2178,6 +2194,9 @@ test("Confirm a post unpublished and published again opens with no dialog left o
   context,
   page,
 }, testInfo) => {
+  // Unpublish in the post's menu is confirmed at both widths by the case that
+  // unpublishes and deletes, and the bar's Publish by the image's words case.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const publisher = await makePublisher();
   const title = `Back again ${tag()}`;
   const id = await seedPost(publisher, title, "published");
@@ -2559,7 +2578,6 @@ test.describe("after a new post is finished somewhere else", () => {
       context,
       page,
     }) => {
-      test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
       const writer = await makeWriter();
       const title = `Gap ${tag()}`;
       await signIn(context, writer.email);
@@ -3269,6 +3287,9 @@ test("Confirm publishing a post says members were notified, and publishing it ag
   context,
   page,
 }, testInfo) => {
+  // Unpublish in the post's menu is confirmed at both widths by the case that
+  // unpublishes and deletes, and the bar's Publish by the image's words case.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const publisher = await makePublisher();
   const title = `Told once ${tag()}`;
   const id = await seedPost(publisher, title, "draft");
@@ -3300,6 +3321,9 @@ test("Confirm approving a post that was published before says only its author wa
   page,
   browser,
 }, testInfo) => {
+  // Approve and the bar's Submit are used at both widths by the send-back and
+  // approve case, and Unpublish by the case that unpublishes and deletes.
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
   const writer = await makeWriter();
   const publisher = await makePublisher();
   const title = `Approved again ${tag()}`;
