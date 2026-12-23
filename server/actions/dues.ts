@@ -366,6 +366,7 @@ export const recordPayment = defineAction({
   }),
   permission: PERMISSION,
   feature: FEATURE,
+  once: (input) => input,
   run: async ({ tx, actor, input }) => {
     const who = await lockMember(tx, input.memberId);
     const id = input.id ?? crypto.randomUUID();
@@ -516,6 +517,7 @@ export const addFee = defineAction({
   }),
   permission: PERMISSION,
   feature: FEATURE,
+  once: (input) => input,
   run: async ({ tx, input }) => {
     const id = input.id ?? crypto.randomUUID();
     const [done] = await tx

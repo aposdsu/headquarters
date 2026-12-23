@@ -190,6 +190,8 @@ export const addSharedFile = defineAction({
   }),
   permission: PERMISSION,
   feature: FEATURE,
+  // The token is a secret, and a retry can come with a new one.
+  once: ({ id, url, name, folderId }) => ({ id, url, name, folderId }),
   run: async ({ tx, actor, input }) => {
     if (input.id) {
       const [done] = await tx
@@ -313,6 +315,7 @@ export const finishSharedFileUpload = defineAction({
   }),
   permission: PERMISSION,
   feature: FEATURE,
+  once: ({ driveFileId: id, ...input }) => ({ id, ...input }),
   run: async ({ tx, actor, input }) => {
     const key = `drive:${input.driveFileId}`;
     const already = async () => {
@@ -624,6 +627,7 @@ export const createSharedFolder = defineAction({
   }),
   permission: PERMISSION,
   feature: FEATURE,
+  once: (input) => input,
   run: async ({ tx, actor, input }) => {
     await lockFolders(tx);
     const columns = {

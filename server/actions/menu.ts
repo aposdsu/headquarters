@@ -134,6 +134,7 @@ export const addMenuLink = defineAction({
   input: z.object({ id: z.uuid().optional(), ...linkFields }),
   permission: PERMISSION,
   feature: FEATURE,
+  once: (input) => input,
   run: async ({ tx, input }) => {
     const settings = await lockMenuSettings(tx);
     const id = input.id ?? randomUUID();

@@ -839,6 +839,7 @@ export const addBlogComment = defineAction({
     parentId: z.uuid().nullish(),
     text: z.string().trim().min(1).max(COMMENT_MAX),
   }),
+  once: (input) => input,
   run: async ({ tx, actor, input }) => {
     const { post } = await published(tx, actor, input.postId);
     if (post.commentsOff) throw new Closed("That post's comments");

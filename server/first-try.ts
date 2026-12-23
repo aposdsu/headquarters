@@ -35,6 +35,34 @@ export async function takeRequestTurn(
   );
 }
 
+/** The hash of what this member's first try with this id sent, when it's kept. */
+async function firstHash(
+  tx: Database,
+  action: string,
+  memberId: string,
+  id: string,
+): Promise<string | null> {
+  const [first] = await tx
+    .select({ hash: auditLog.requestHash })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.action, action),
+        eq(auditLog.requestId, id),
+        eq(auditLog.actorMemberId, memberId),
+      ),
+    );
+  return first?.hash ?? null;
+}
+
+/** Whether this member already sent this id, for work that has to tell a retry from someone else's id. */
+export const sentBefore = async (
+  tx: Database,
+  action: string,
+  memberId: string,
+  id: string,
+): Promise<boolean> => (await firstHash(tx, action, memberId, id)) !== null;
+
 /**
  * Whether this member's first try with the same id sent something else. Not
  * for one from before the hash was kept: there's nothing to compare.
@@ -45,15 +73,6 @@ export async function sentSomethingElse(
   memberId: string,
   request: Request,
 ): Promise<boolean> {
-  const [first] = await tx
-    .select({ hash: auditLog.requestHash })
-    .from(auditLog)
-    .where(
-      and(
-        eq(auditLog.action, action),
-        eq(auditLog.requestId, request.id),
-        eq(auditLog.actorMemberId, memberId),
-      ),
-    );
-  return first !== undefined && first.hash !== request.hash;
+  const first = await firstHash(tx, action, memberId, request.id);
+  return first !== null && first !== request.hash;
 }
