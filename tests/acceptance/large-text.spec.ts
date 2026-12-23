@@ -16,6 +16,12 @@ import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import {
+  makeAudience,
+  makePoster,
+  seedAnnouncement,
+  toAccountTypes,
+} from "./announcements-helpers";
+import {
   makePublisher,
   makeWriter,
   openFeed,
@@ -34,6 +40,7 @@ import {
 import { grantOnly, makeInviter } from "./invitations-helpers";
 import {
   expectRefusedKindClear,
+  expectTallAppBar,
   expectWrongAmountClear,
   expectWrongPriceClear,
 } from "./form-errors-helpers";
@@ -61,7 +68,7 @@ import {
 } from "./people-import-helpers";
 import { addFilter, pickSetting, showColumns } from "./report-builder-helpers";
 import { openSearch, result } from "./search-helpers";
-import { seedFile } from "./shared-files-helpers";
+import { seedFile, seedFolder } from "./shared-files-helpers";
 import { memberIdOf, seedSubscribed } from "./subscribed-calendar-helpers";
 import {
   SEEDED,
@@ -3088,4 +3095,138 @@ test("Confirm on a tablet at 200% the sign-up list's header buttons, New account
     await expectAtLeast(value, 200, (await value.textContent())!);
   }
   await expectOnPage(page, "chapter calendar");
+});
+
+// ---- what's scrolled to stops below the app bar -----------------------------------
+
+const appBarBottom = (page: Page) =>
+  page
+    .locator("[data-app-bar]")
+    .evaluate((el) => el.getBoundingClientRect().bottom);
+
+/** Following a link to part of a page scrolls it up to just under the app bar. */
+async function expectScrolledBelowAppBar(target: Locator, what: string) {
+  const page = target.page();
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
+  await expect(async () => {
+    const { top } = await boxOf(target);
+    expect(top, `${what} starts below the app bar`).toBeGreaterThanOrEqual(
+      (await appBarBottom(page)) - 1,
+    );
+    expect(top, `${what} was scrolled to`).toBeLessThan(
+      PHONE.viewport.height / 2,
+    );
+  }).toPass({ timeout: 10_000 });
+}
+
+test("Confirm on a phone at 200%, Shift+Tab back to a file stops it wholly under an app bar made taller by a folder's long name", async ({
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const t = tag();
+  const member = await makeMember({ lastName: `Reads${t}`, signIn: true });
+  // The back link names the folder above, which the page only knows once loaded.
+  const above = await seedFolder({
+    name: `Chapter records every officer keeps ${t}`,
+    createdBy: member.id,
+  });
+  const folder = await seedFolder({
+    name: `Minutes ${t}`,
+    createdBy: member.id,
+    parentId: above.id,
+  });
+  for (let i = 0; i < 8; i++) {
+    await seedFile({
+      name: `Paper ${i} ${t}`,
+      kind: "file",
+      addedBy: member.id,
+      folderId: folder.id,
+    });
+  }
+  const large = await largePhone(member.email);
+  try {
+    const on = large.page;
+    await on.goto(`/files/${folder.slug}`);
+    await enlarge(on, "browser");
+    await expect(
+      on.locator("[data-app-bar]").getByRole("link", { name: above.name }),
+    ).toBeVisible();
+    await expectTallAppBar(on);
+    const file = main(on)
+      .getByRole("link", { name: new RegExp(`Paper \\d ${t}`) })
+      .filter({ visible: true })
+      .nth(2);
+    const top = () => file.evaluate((el) => el.getBoundingClientRect().top);
+
+    // On to the next control, scroll until the file is under the bar, and back.
+    await file.focus();
+    await on.keyboard.press("Tab");
+    await expect(file).not.toBeFocused();
+    const bar = await appBarBottom(on);
+    await file.evaluate(
+      (el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y),
+      bar - 30,
+    );
+    expect(await top(), "set-up: the file starts under the bar").toBeLessThan(
+      bar - 20,
+    );
+    await on.keyboard.press("Shift+Tab");
+
+    await expect(file).toBeFocused();
+    await expect
+      .poll(top, { message: "the file is wholly under the app bar" })
+      .toBeGreaterThanOrEqual(bar - 1);
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm on a phone at 200%, a link to an announcement shows its row below the app bar", async ({
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const t = tag();
+  const poster = await makePoster("Linked");
+  // Only this reader's type sees them, so no other test's pages change.
+  const { type, readers } = await makeAudience("Linked");
+  const ids: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    ids.push(
+      await seedAnnouncement(poster, {
+        text: `Notice ${i} ${t}: bring your pin and your card to the meeting.`,
+        audience: toAccountTypes(type),
+      }),
+    );
+  }
+  const large = await largePhone(readers[0]!.email);
+  try {
+    // Newest first, so there are rows enough under this one to scroll it up.
+    await large.page.goto(`/announcements#announcement-${ids[5]}`);
+    await enlarge(large.page, "browser");
+    await expectScrolledBelowAppBar(
+      large.page.locator(`#announcement-${ids[5]}`),
+      "the announcement",
+    );
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm on a phone at 200%, a link to a section of the help page shows its heading below the app bar", async ({
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const large = await largePhone(SEEDED.exec);
+  try {
+    await large.page.goto("/help#signing-up");
+    await enlarge(large.page, "browser");
+    await expectScrolledBelowAppBar(
+      large.page.locator("#signing-up"),
+      "the section's heading",
+    );
+  } finally {
+    await large.close();
+  }
 });
