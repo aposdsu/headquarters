@@ -165,7 +165,26 @@ The nightly backup's `BACKUP_DATABASE_URL` in GitHub is the same value as Produc
 
 For the test database, do the same in `aposdsu-app-dev`, for Vercel's Preview entries and each developer's `.env.local`.
 
-**If the shared test database is out of step** (`pnpm db:migrate` says something already exists), wipe it and start again. In Neon, open `aposdsu-app-dev`, never `aposdsu-app`, choose the database `neondb`, and run this in the **SQL Editor**: `DROP SCHEMA IF EXISTS drizzle CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;`. Then run `pnpm db:migrate` and `pnpm db:seed` on your own computer. Everything saved in it is lost for good.
+**If the shared test database is out of step** (`pnpm db:migrate` says something already exists), start it again. Everything saved in it is lost for good.
+
+1. In Neon, open the project `aposdsu-app-dev`, choose the database `neondb`, and open the **SQL Editor**.
+2. Run this. It changes nothing unless the made-up members, and only they, are in the database, so it refuses on the live one:
+
+   ```sql
+   DO $$
+   BEGIN
+     IF NOT EXISTS (SELECT FROM members WHERE email = 'avery.lin@example.test')
+       OR EXISTS (SELECT FROM members WHERE email NOT LIKE '%@example.test')
+     THEN
+       RAISE EXCEPTION 'This is not the test database. Nothing was changed.';
+     END IF;
+     DROP SCHEMA IF EXISTS drizzle CASCADE;
+     DROP SCHEMA public CASCADE;
+     CREATE SCHEMA public;
+   END $$;
+   ```
+
+3. On your own computer, open a new terminal, so an address set earlier isn't used. Run `pnpm db:migrate`, then `pnpm db:seed`.
 
 **To replace `NEON_API_KEY`:** in Neon, open the organization's **Settings › API keys › Create new**, choose **Project-scoped**, and pick `aposdsu-app`. Only an admin of the organization can. It's shown once. Save it in Vercel, redeploy, check that the app's System page shows the database hours, then revoke the old key from its menu.
 

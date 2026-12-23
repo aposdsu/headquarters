@@ -14,6 +14,7 @@ export async function wipePreviewDatabase(db: Db, name: string) {
     );
   }
   await db.execute(sql`drop schema if exists drizzle cascade`);
-  await db.execute(sql`drop schema public cascade`);
+  // A build stopped between these two leaves no public schema for the next.
+  await db.execute(sql`drop schema if exists public cascade`);
   await db.execute(sql`create schema public`);
 }

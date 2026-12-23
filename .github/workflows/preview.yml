@@ -8,7 +8,8 @@ name: preview
 #
 # Each pull request's preview has a database of its own, wiped and filled with
 # the made-up chapter by each build, beside the shared development one. The
-# build also drops the databases of closed pull requests.
+# build also drops the databases of closed pull requests, so those wait for the
+# next preview. Each takes about 13 MB, so the free plan's 1 GB holds about 75.
 
 on:
   pull_request:
