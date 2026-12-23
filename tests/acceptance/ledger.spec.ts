@@ -47,8 +47,8 @@ async function filterBy(
 ) {
   if (isPhone(page)) await click(page.getByRole("button", { name: /^Filter/ }));
   const scope = isPhone(page) ? page.getByRole("dialog") : main(page);
-  await scope.getByLabel("From").fill(from);
-  await scope.getByLabel("To").fill(to);
+  await scope.getByLabel("From", { exact: true }).fill(from);
+  await scope.getByLabel("To", { exact: true }).fill(to);
   if (category) await choose(page, "Category", category);
   if (isPhone(page)) await page.keyboard.press("Escape");
 }
@@ -380,8 +380,8 @@ test("Confirm a tablet's ledger filters share one line with Download CSV at the 
   };
   const line = await middle(category);
   for (const [name, target] of [
-    ["From", scope.getByLabel("From")],
-    ["To", scope.getByLabel("To")],
+    ["From", scope.getByLabel("From", { exact: true })],
+    ["To", scope.getByLabel("To", { exact: true })],
     ["Download CSV", download],
   ] as const) {
     expect
