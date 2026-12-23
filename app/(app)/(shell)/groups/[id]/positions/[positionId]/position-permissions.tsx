@@ -49,6 +49,7 @@ export function PositionPermissions({
   roles,
   overrides,
   givenBy,
+  hidden,
   editable,
   linkRoles,
 }: {
@@ -63,6 +64,8 @@ export function PositionPermissions({
   overrides: OverrideRow[];
   /** For each permission its roles give, whose grant gives it ("Executive Board"). */
   givenBy: Record<string, string>;
+  /** Permissions an override doesn't offer. */
+  hidden: readonly string[];
   /** Whether they can add and remove overrides here. */
   editable: boolean;
   /** Whether the From roles rows open the role's page. */
@@ -299,7 +302,9 @@ export function PositionPermissions({
                   <option value="">Choose a permission</option>
                   {HEADINGS.map((h) => (
                     <optgroup key={h} label={h}>
-                      {PERMISSIONS.filter((p) => p.heading === h).map((p) => (
+                      {PERMISSIONS.filter(
+                        (p) => p.heading === h && !hidden.includes(p.name),
+                      ).map((p) => (
                         <option key={p.name} value={p.name}>
                           {p.label}
                         </option>
