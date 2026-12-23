@@ -459,6 +459,37 @@ describe("where the member stands", () => {
     });
   });
 
+  it("Confirm the earlier of two states wins where both are true", async () => {
+    const w = await world();
+    const me = await w.member();
+    const other = await w.member();
+    const locked = { signUpsLockAt: new Date("2027-03-10T19:00:00Z") };
+    const later = { signUpsOpenAt: new Date("2027-03-17T00:00:00Z") };
+    const full = async (over: Record<string, unknown>, who = other) => {
+      const id = await w.event({ attendanceLimit: 1, ...over });
+      await w.signUp(id, who.id);
+      return id;
+    };
+    const is = async (id: string) => (await w.card(me, id))!.standing.is;
+
+    expect(await is(await full({}, me))).toBe("signed-up");
+    expect(await is(await full(later))).toBe("not-open");
+
+    const held = await w.event({ attendanceLimit: 2, ...locked });
+    await w.signUp(held, other.id);
+    await w.wait(
+      held,
+      me.id,
+      "2027-03-09T20:00:00Z",
+      new Date("2027-03-11T00:00:00Z"),
+    );
+    expect(await is(held)).toBe("locked");
+
+    const waiting = await full(locked);
+    await w.wait(waiting, me.id, "2027-03-09T20:00:00Z");
+    expect(await is(waiting)).toBe("locked");
+  });
+
   it("Confirm a full event offers no waiting list while waiting lists are off", async () => {
     const w = await world();
     const me = await w.member();

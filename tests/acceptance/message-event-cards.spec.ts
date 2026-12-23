@@ -5,6 +5,9 @@
 // they can choose what a card is told. What HQ answers is tested in
 // message-event-cards.test.ts.
 import type { Locator, Page, Route } from "@playwright/test";
+import { and, eq, isNull } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { events as eventTable, eventSignUps } from "../../server/db/schema.ts";
 import type { SharedEvent } from "../../lib/messages/shared-event.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
@@ -46,12 +49,19 @@ async function answerWith(
   {
     everyone = true,
     overlaps,
-  }: { everyone?: boolean; overlaps?: Record<string, string> } = {},
+    posted = [],
+  }: {
+    everyone?: boolean;
+    overlaps?: Record<string, string>;
+    /** Collects what HQ was asked about who can see an event. */
+    posted?: unknown[];
+  } = {},
 ) {
   const asked: string[][] = [];
   await page.route(API, async (route: Route) => {
     const request = route.request();
     if (request.method() === "POST") {
+      posted.push(request.postDataJSON());
       return route.fulfill({ json: { everyone } });
     }
     const params = new URL(request.url()).searchParams;
@@ -81,6 +91,21 @@ async function share(page: Page, event: { id: string; title?: string }) {
   }
   await click(button(page, "Send"));
 }
+
+/** How many sign-ups this member holds for the event. */
+const signedUp = async (eventId: string, memberId: string) =>
+  (
+    await getDb()
+      .select()
+      .from(eventSignUps)
+      .where(
+        and(
+          eq(eventSignUps.eventId, eventId),
+          eq(eventSignUps.memberId, memberId),
+          isNull(eventSignUps.cancelledAt),
+        ),
+      )
+  ).length;
 
 test("Confirm an event chosen in a chat is sent as a card, signing up from it can be undone, and the event's page says the same", async ({
   context,
@@ -121,11 +146,13 @@ test("Confirm an event chosen in a chat is sent as a card, signing up from it ca
   await click(button(card, "Sign up"));
   await expect(page.getByText("Signed up.", { exact: true })).toBeVisible();
   await expect(card.getByText("You're signed up")).toBeVisible();
+  await expect.poll(() => signedUp(id, me.id)).toBe(1);
   await expect(card.getByText("1 signed up")).toBeVisible();
   await shot(page, testInfo, "event-card-signed-up");
   await click(button(page, "Undo"));
   await expect(button(card, "Sign up")).toBeVisible();
   await expect(card.getByText("0 signed up")).toBeVisible();
+  await expect.poll(() => signedUp(id, me.id)).toBe(0);
 
   await click(button(card, "Sign up"));
   await expect(card.getByText("You're signed up")).toBeVisible();
@@ -177,8 +204,17 @@ test("Confirm every state a card can be in says what was designed", async ({
       .locator("[data-row]")
       .filter({ has: page.getByRole("link", { name: event.title }) });
     await expect(card.getByText(says, { exact: true })).toBeVisible();
+    await expect(card.getByText(event.when)).toBeVisible();
+    await expect(card.getByText("De Anza Cove")).toBeVisible();
     await expect(card.getByText("14 of 20 spots")).toBeVisible();
     await expect(card.getByText("Service · 3 hours")).toBeVisible();
+    for (const other of [
+      "View event",
+      "Accept or decline",
+      "Join the waiting list",
+    ].filter((name) => name !== leadsTo)) {
+      await expect(card.getByRole("link", { name: other })).toHaveCount(0);
+    }
     await expect(button(card, "Sign up")).toHaveCount(0);
     if (leadsTo) {
       await expect(card.getByRole("link", { name: leadsTo })).toHaveAttribute(
@@ -249,7 +285,8 @@ test("Confirm the sender is told when only some people in the chat can see the e
   page,
 }, testInfo) => {
   const event = madeUp(1);
-  await answerWith(page, [event], { everyone: false });
+  const posted: { event?: string; people?: string[] }[] = [];
+  await answerWith(page, [event], { everyone: false, posted });
   await page.goto(PAGE);
   const address = addressOf(page, event.id);
   await box(page).fill(`Come along ${address}`);
@@ -260,15 +297,21 @@ test("Confirm the sender is told when only some people in the chat can see the e
     ),
   ).toBeVisible();
   await shot(page, testInfo, "event-only-some-see");
+  // HQ is asked about this event and both people in the chat.
+  expect(posted).toHaveLength(1);
+  expect(posted[0]!.event).toBe(event.id);
+  expect(new Set(posted[0]!.people).size).toBe(2);
   await click(button(page, `Remove ${event.title}`));
   await expect(box(page)).toHaveValue(`Come along ${address}`);
   await expect(button(page, `Remove ${event.title}`)).toHaveCount(0);
 });
 
-test("Confirm /event opens Share an event with what was typed after it, and Back closes it", async ({
+test("Confirm /event opens Share an event with what was typed after it, Back closes it, and the one chosen is sent as a card with no warning when everyone can see it", async ({
   page,
 }) => {
-  await answerWith(page, [madeUp(1), madeUp(2, { title: "Study night" })]);
+  const posted: unknown[] = [];
+  const study = madeUp(2, { title: "Study night" });
+  await answerWith(page, [madeUp(1), study], { posted });
   await page.goto(PAGE);
   await box(page).fill("/event study");
   await click(button(page, "Send"));
@@ -282,6 +325,17 @@ test("Confirm /event opens Share an event with what was typed after it, and Back
   await page.goBack();
   await expect(sheet).toHaveCount(0);
   await expect(box(page)).toBeVisible();
+
+  await box(page).fill("/event study");
+  await click(button(page, "Send"));
+  await click(button(sheet, /^Study night/));
+  await expect(button(page, "Remove Study night")).toBeVisible();
+  await expect.poll(() => posted.length).toBe(1);
+  await click(button(page, "Send"));
+  await expect(
+    log(page).getByRole("link", { name: "Study night" }),
+  ).toHaveAttribute("href", `/events/${study.id}`);
+  await expect(page.getByText(/Only some people in this chat/)).toHaveCount(0);
 });
 
 test("Confirm a look-alike address on another site is only a link", async ({
@@ -296,4 +350,91 @@ test("Confirm a look-alike address on another site is only a link", async ({
   await expect(log(page).getByRole("link", { name: address })).toBeVisible();
   await expect(log(page).getByText(event.title)).toHaveCount(0);
   expect(asked).toEqual([]);
+});
+
+test("Confirm 10 cards that come on screen together are read in one request, an hour open asks nothing more, and one back on screen is read again", async ({
+  page,
+}) => {
+  const events = Array.from({ length: 10 }, (_, i) => madeUp(i + 1));
+  const asked = await answerWith(page, events);
+  await page.clock.install();
+  const { width } = page.viewportSize()!;
+  // Tall enough that all ten are on screen as they arrive.
+  await page.setViewportSize({ width, height: 3200 });
+  await page.goto(PAGE);
+  await expect(box(page)).toBeVisible();
+  await page.evaluate(
+    (ids) => {
+      for (const event of ids) {
+        const detail = {
+          kind: "receive",
+          chat: "jl",
+          from: "jl",
+          text: "",
+          event,
+        };
+        window.dispatchEvent(new CustomEvent("messages-test", { detail }));
+      }
+    },
+    events.map((e) => e.id),
+  );
+  await expect(log(page).getByText("14 of 20 spots")).toHaveCount(10);
+  expect(asked.map((ids) => [...ids].sort())).toEqual([
+    events.map((e) => e.id),
+  ]);
+
+  await page.clock.fastForward("01:00:00");
+  await page.clock.runFor(1000);
+  expect(asked, "nothing is asked on a timer").toHaveLength(1);
+
+  // A short window leaves cards off screen; going between the ends of the chat
+  // brings them back.
+  await page.setViewportSize({ width, height: 700 });
+  const card = (i: number) =>
+    log(page).getByRole("link", { name: events[i]!.title, exact: true });
+  for (const i of [9, 0, 9]) {
+    await card(i).scrollIntoViewIfNeeded();
+    await expect(card(i)).toBeInViewport();
+  }
+  await expect.poll(() => asked.length).toBeGreaterThan(1);
+});
+
+test("Confirm signing up from a card after the last spot has gone says the event is full, and the card shows it", async ({
+  context,
+  page,
+}) => {
+  test.skip(!switchOn("messages"), "Private messages are off.");
+  const t = tag();
+  const title = `Last spot ${t}`;
+  const id = await makeAudienceEvent({ title });
+  await getDb()
+    .update(eventTable)
+    .set({ attendanceLimit: 1 })
+    .where(eq(eventTable.id, id));
+  const me = await makeMember({ lastName: `Late${t}`, signIn: true });
+  const other = await makeMember({ lastName: `First${t}` });
+  await signIn(context, me.email);
+  await page.goto("/messages");
+  await click(page.getByRole("link", { name: /^Jordan Lee/ }).first());
+  await box(page).fill(addressOf(page, id));
+  await expect(button(page, `Remove ${title}`)).toBeVisible();
+  await click(button(page, "Send"));
+  const card = log(page);
+  await expect(card.getByText("0 of 1 spots")).toBeVisible();
+  await expect(button(card, "Sign up")).toBeVisible();
+
+  await getDb()
+    .insert(eventSignUps)
+    .values({ eventId: id, memberId: other.id });
+  await click(button(card, "Sign up"));
+
+  await expect(
+    page.getByText("This event is full.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    card.getByText("This event is full", { exact: true }),
+  ).toBeVisible();
+  await expect(card.getByText("1 of 1 spots")).toBeVisible();
+  await expect(button(card, "Sign up")).toHaveCount(0);
+  expect(await signedUp(id, me.id)).toBe(0);
 });
