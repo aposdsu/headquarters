@@ -1,14 +1,30 @@
 import type { z } from "zod";
-import type { ChatPerson, period } from "../../../lib/messages/contract.ts";
+import type {
+  ChatPerson,
+  ChatView,
+  period,
+} from "../../../lib/messages/contract.ts";
 
 /** A person's place in a chat, now or in the past. */
 export type Seat = Pick<ChatPerson, "inChat" | "isAdmin" | "lets">;
+
+/** How a chat looked to someone when they went: all they're told of it since. */
+export type Kept = Pick<ChatView, "name" | "description" | "size" | "first">;
 
 /** What one person may read in one chat. */
 export interface Visible {
   memberId: string;
   chatId: string;
   seat: Seat;
+  leftHow: ChatPerson["leftHow"];
+  /** Set while they're out of it, unless the service never knew them in it. */
+  kept: Kept | null;
+  /** When they last came in. */
+  since: number;
+  /** The number of the last message they've read. */
+  readTo: number;
+  /** Whose messages are kept out of their sight, and count for nothing. */
+  blocked: ReadonlySet<string>;
   /** Whether they may read something from then. */
   at(sentAt: number): boolean;
   /**
@@ -16,7 +32,54 @@ export interface Visible {
    * the chat too, so a query that uses it can't reach another one.
    */
   where: string;
-  values: (string | number)[];
+  values: string[];
+}
+
+type SeatRow = {
+  chat_id: string;
+  here: number;
+  admin: number;
+  lets: string;
+  left_how: string | null;
+  kept: string | null;
+  read_n: number;
+  periods: string;
+  blocked: string | null;
+};
+const SEATS = `SELECT chat_id, here, admin, lets, left_how, kept, read_n, periods, blocked
+  FROM seats LEFT JOIN members ON members.id = member_id WHERE member_id = ?`;
+
+/** The periods go in as one value, because a query takes 100 at most. */
+const WHERE = `(chat_id = ? AND EXISTS (
+  SELECT 1 FROM json_each(?) WHERE sent_at >= value ->> 'from'
+    AND (value ->> 'until' IS NULL OR sent_at < value ->> 'until')))`;
+
+function placeFrom(memberId: string, row: SeatRow): Visible {
+  const chatId = row.chat_id;
+  const periods = JSON.parse(row.periods) as z.infer<typeof period>[];
+  return {
+    memberId,
+    chatId,
+    seat: {
+      inChat: row.here === 1,
+      isAdmin: row.admin === 1,
+      lets: JSON.parse(row.lets) as Seat["lets"],
+    },
+    leftHow: row.left_how as Visible["leftHow"],
+    kept: row.kept === null ? null : (JSON.parse(row.kept) as Kept),
+    since: Math.max(0, ...periods.map(({ from }) => from)),
+    readTo: row.read_n,
+    blocked: new Set(
+      row.blocked === null ? [] : (JSON.parse(row.blocked) as string[]),
+    ),
+    at: (sentAt) =>
+      periods.some(
+        ({ from, until }) =>
+          sentAt >= from && (until === null || sentAt < until),
+      ),
+    where: WHERE,
+    values: [chatId, row.periods],
+  };
 }
 
 /**
@@ -29,40 +92,13 @@ export function visible(
   memberId: string,
   chatId: string,
 ): Visible | null {
-  const [row] = sql.exec<{
-    here: number;
-    admin: number;
-    lets: string;
-    periods: string;
-  }>(
-    "SELECT here, admin, lets, periods FROM seats WHERE member_id = ? AND chat_id = ?",
-    memberId,
-    chatId,
-  );
-  if (!row) return null;
-  const periods = JSON.parse(row.periods) as z.infer<typeof period>[];
-  const conditions = periods.map(({ until }) =>
-    until === null ? "sent_at >= ?" : "(sent_at >= ? AND sent_at < ?)",
-  );
-  return {
-    memberId,
-    chatId,
-    seat: {
-      inChat: row.here === 1,
-      isAdmin: row.admin === 1,
-      lets: JSON.parse(row.lets) as Seat["lets"],
-    },
-    at: (sentAt) =>
-      periods.some(
-        ({ from, until }) =>
-          sentAt >= from && (until === null || sentAt < until),
-      ),
-    where: `(chat_id = ? AND (${conditions.join(" OR ") || "FALSE"}))`,
-    values: [
-      chatId,
-      ...periods.flatMap(({ from, until }) =>
-        until === null ? [from] : [from, until],
-      ),
-    ],
-  };
+  const [row] = sql.exec<SeatRow>(`${SEATS} AND chat_id = ?`, memberId, chatId);
+  return row ? placeFrom(memberId, row) : null;
 }
+
+/** Someone's place in every chat they're in, or were. */
+export const placesOf = (sql: SqlStorage, memberId: string): Visible[] =>
+  sql
+    .exec<SeatRow>(SEATS, memberId)
+    .toArray()
+    .map((row) => placeFrom(memberId, row));

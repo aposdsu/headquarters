@@ -8,9 +8,10 @@ import type {
   ChatState,
   CommandOf,
   MessagesEvent,
-  MessageView,
 } from "../../../../lib/messages/contract.ts";
+import { nextNumber } from "../numbers.ts";
 import { Refused, type Chapter, type Part } from "../part.ts";
+import { itemsFor, type MessageRow } from "../view.ts";
 import type { Visible } from "../visible.ts";
 
 /** What `may` needs to know, from HQ's last states. */
@@ -47,7 +48,7 @@ function asked(
 }
 
 function send(
-  { sql, tellChat }: Chapter,
+  chapter: Chapter,
   {
     memberId,
     place,
@@ -59,6 +60,7 @@ function send(
   },
   message: CommandOf<"send">,
 ): MessagesEvent {
+  const { sql } = chapter;
   const { requestId, chatId, messageId, text } = message;
   const sent = (n: number, at: number): MessagesEvent => ({
     type: "sent",
@@ -99,12 +101,7 @@ function send(
     throw new Refused("bad-request");
 
   const at = Date.now();
-  const { n } = sql
-    .exec<{ n: number }>(
-      "SELECT COALESCE(MAX(n), 0) + 1 AS n FROM messages WHERE chat_id = ?",
-      chatId,
-    )
-    .one();
+  const n = nextNumber(sql, chatId);
   const silent = message.silent ?? false;
   sql.exec(
     `INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at, silent)
@@ -117,26 +114,28 @@ function send(
     at,
     silent ? 1 : 0,
   );
-  const item: MessageView = {
-    kind: "message",
+  const row: MessageRow = {
     id: messageId,
-    chatId,
     n,
-    at,
-    from: memberId,
+    kind: "message",
+    sender_id: memberId,
     text,
-    gone: null,
-    editedAt: null,
-    hidden: false,
-    silent,
-    replyTo: null,
-    mentions: [],
-    files: [],
-    card: null,
-    poll: null,
-    reactions: [],
+    sent_at: at,
+    edited_at: null,
+    deleted_at: null,
+    removed_at: null,
+    line: null,
+    silent: silent ? 1 : 0,
   };
-  tellChat(chatId, at, () => ({ type: "message", item }), connection);
+  chapter.tellChat(
+    chatId,
+    at,
+    (theirs) => ({
+      type: "message",
+      item: itemsFor(chapter, theirs, [row])[0],
+    }),
+    connection,
+  );
   return sent(n, at);
 }
 

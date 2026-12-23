@@ -5,6 +5,7 @@ import type {
   CommandOf,
   CommandType,
   MessagesEvent,
+  MessageView,
   Refusal,
 } from "../../../lib/messages/contract.ts";
 import type { Attached, Connections } from "./connections.ts";
@@ -42,9 +43,11 @@ export interface Chapter {
   tellChat(
     chatId: string,
     sentAt: number,
-    eventFor: (memberId: string) => MessagesEvent,
+    eventFor: (place: Visible) => MessagesEvent,
     besides?: WebSocket,
   ): void;
+  /** Lets every part add what it holds of these messages, for one person. */
+  fill(place: Visible, messages: MessageView[]): void;
 }
 
 /** Who sent a command. */
@@ -94,6 +97,11 @@ export interface Part extends StepsOf {
     string,
     (chapter: Chapter, what: string) => void | Promise<void>
   >;
+  /**
+   * Adds what this part holds to messages about to be shown to one person: its
+   * reactions, its files. They're all of one chat.
+   */
+  fill?: (chapter: Chapter, place: Visible, messages: MessageView[]) => void;
   /**
    * Erases what this part keeps when a message, a member or a chat is erased.
    * Whatever erases one runs every part's.

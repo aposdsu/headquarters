@@ -80,5 +80,20 @@ export const tables: StepsOf = {
       space_bytes INTEGER,
       posthog TEXT
     )`,
+    // Written only when a chat's newest message is erased, so it costs nothing
+    // on every other day, and whatever erases one can't forget it.
+    "erased-number": `ALTER TABLE chats ADD COLUMN erased_n INTEGER NOT NULL DEFAULT 0;
+    CREATE TRIGGER messages_erased AFTER DELETE ON messages
+    WHEN NOT EXISTS (
+      SELECT 1 FROM messages WHERE chat_id = OLD.chat_id AND n > OLD.n
+    )
+    BEGIN
+      UPDATE chats SET erased_n = OLD.n
+      WHERE id = OLD.chat_id AND erased_n < OLD.n;
+    END`,
+    // How far each person has read, and how the chat looked to someone who's
+    // out of it when they went.
+    "read-and-kept": `ALTER TABLE seats ADD COLUMN read_n INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE seats ADD COLUMN kept TEXT`,
   },
 };

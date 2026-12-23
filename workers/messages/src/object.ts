@@ -172,7 +172,7 @@ export class ChapterMessages extends DurableObject<Env> {
       then(() => this.connections.send(to, event));
     const close = (connection: WebSocket, code: number) =>
       then(() => this.connections.close(connection, code));
-    return {
+    const chapter: Chapter = {
       sql,
       connections: this.connections,
       update: (connection, changes) =>
@@ -196,11 +196,16 @@ export class ChapterMessages extends DurableObject<Env> {
         for (const memberId of this.connections.memberIds()) {
           const place = visible(sql, memberId, chatId);
           if (!place?.seat.inChat || !place.at(sentAt)) continue;
-          const event = eventFor(memberId);
+          const event = eventFor(place);
           for (const to of this.connections.of(memberId))
             if (to !== besides) send(to, event);
         }
       },
+      fill: (place, messages) => {
+        for (const part of registry.parts)
+          part.fill?.(chapter, place, messages);
+      },
     };
+    return chapter;
   }
 }
