@@ -127,20 +127,23 @@ export async function deleteUploadsBy(
   );
 }
 
-/** Which of these a member may send as answers: their own finished uploads to the task. */
+/**
+ * Which uploads a member may send as answers: their own finished ones to the
+ * task that HQ still has, or only those of `fileIds`.
+ */
 export async function usableUploads(
   tx: Database,
   owner: { taskId: string; memberId: string },
-  fileIds: string[],
+  fileIds?: string[],
 ): Promise<Set<string>> {
-  if (!fileIds.length) return new Set();
+  if (fileIds && !fileIds.length) return new Set();
   const rows = await tx
     .select({ id: storedFiles.id })
     .from(storedFiles)
     .where(
       and(
         live,
-        inArray(storedFiles.id, fileIds),
+        fileIds && inArray(storedFiles.id, fileIds),
         eq(storedFiles.belongsToId, uploadsOf(owner.taskId, owner.memberId)),
         eq(storedFiles.uploadedBy, owner.memberId),
         isNotNull(storedFiles.confirmedAt),
