@@ -1,0 +1,60 @@
+// What goes first when a lot is waiting. Each list names kinds of outbox row,
+// and the kinds of email they send where those differ. A list and not an
+// import of each kind: the files that name them need this one.
+
+/** Someone is at a screen waiting for it, or has to know at once. */
+const AT_ONCE = [
+  "password-reset-email",
+  "two-step-code-email",
+  "two-step-reset-email",
+  "email-change-confirm",
+  "email-change-notice",
+  "email-changed",
+];
+
+/** Invitations sent by hand, and what replaces one. */
+const INVITING = ["invite-email", "invitation-moved"];
+
+/** An import's invitations: many, but ahead of every other email. */
+const MANY_INVITATIONS = ["invite-email-batch"];
+
+/** Emails that can go to the whole chapter, one row each or many in a row. */
+const TO_MANY = [
+  "notification-email",
+  "group-email",
+  "weekly-events",
+  "event-cancelled-email",
+  "event-changed-notice",
+];
+
+export const PRIORITY_KINDS = [
+  ...AT_ONCE,
+  ...INVITING,
+  ...MANY_INVITATIONS,
+  ...TO_MANY,
+];
+
+// Anything named in no list, such as a push or a calendar change, is quick,
+// so it goes before the emails that take minutes.
+function rank(kind: string): number {
+  if (AT_ONCE.includes(kind) || INVITING.includes(kind)) return 0;
+  if (MANY_INVITATIONS.includes(kind)) return 2;
+  return TO_MANY.includes(kind) ? 3 : 1;
+}
+
+/** Pending rows in the order they go, keeping the order given within each. */
+export function inOrder<T extends { kind: string; leftToSweep: boolean }>(
+  rows: readonly T[],
+): T[] {
+  // Only the daily sweep has any left to it, and it has one try at them.
+  const place = (row: T) => (row.leftToSweep ? -1 : rank(row.kind));
+  return [...rows].sort((a, b) => place(a) - place(b));
+}
+
+export type Turn = "at-once" | "invitation" | "rest";
+
+/** How soon an email of this kind gets its turn to be sent. */
+export function turnFor(emailKind: string): Turn {
+  if (AT_ONCE.includes(emailKind)) return "at-once";
+  return INVITING.includes(emailKind) ? "invitation" : "rest";
+}

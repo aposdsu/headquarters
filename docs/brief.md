@@ -170,6 +170,7 @@ A student organization: the Alpha Phi Omega chapter at San Diego State Universit
 - 2026-12-21: Client decision: the chapter blog moves from Spring to milestone 4, built before launch behind its `blog` switch, so it can ship off and be switched on when the chapter is ready.
 - 2026-12-22: Security default: anyone who can force a password reset can reset a member's two-step sign-in, for someone who has lost their phone and their backup codes. Only the system admin can reset that of an admin, or of anyone else who can change permissions, and nobody can reset their own.
 - 2026-12-22: Client decision: the app is called "[chapter name] App" for now (for this chapter, "APO SDSU App") instead of "[chapter name] HQ", because its final name isn't settled. The About page, privacy notice and help page use the full name where they introduce the app and "the app" everywhere else, so the next rename doesn't touch their words. "HQ" on its own in the other screens and emails changes separately.
+- 2026-12-22: Settled as an engineering call: someone who hasn't accepted their invitation gets no reminders, notices, announcements or Sunday email until they have an account, since the links in them open nothing for them yet. Group emails still reach everyone the officer chose.
 
 ## Assumptions
 
@@ -458,6 +459,7 @@ Everything below is in the Launch release unless it's marked otherwise.
   - Reminders before events (each event sets its own, see section 5), and 3 days before tasks are due. Dues have only their own reminder 7 days before the due date, so the dues task gets no 3-day one.
   - A weekly email each Sunday evening with the coming week's events the member can sign up for. Members can turn it off (client decision, 2026-12-06).
   - A "You're behind" email a number of days before the term ends, set in chapter settings (14 to start), to each member who is behind, and one weekly summary of every requirement a member is behind on until they catch up (client decisions, 2026-12-17).
+  - Someone who hasn't accepted their invitation gets only the invitation and any change to it, by email or push. Everything else starts once they have an account. A group email still goes to everyone the officer chose (2026-12-22).
 - Filtering members by any column in Membership's table (for example, every Potential New Member in one PNM class), saving the filter, and copying the emails or phone numbers. Who's behind on a requirement is in Reports, which offers Copy emails and Copy phones for the members it lists (decisions of 2026-12-09). The Members page every member sees is a directory: it filters only by PNM class, position and family (client decision, 2026-12-08).
 - A shared file list: one list of files shared with the whole chapter, such as documents about events.
   - Every member can see the list and open the files. Adding, renaming and removing files is a permission, given to the exec board by default. Admins can give it to chair positions or to anyone else. Members without it can't add files.

@@ -8,6 +8,7 @@ import {
   groupEmails,
   groupEmailSkipped,
 } from "../db/schema.ts";
+import { queueInBatches } from "../email/batches.ts";
 import { GROUP_EMAIL_KIND } from "../email/group-email.ts";
 import {
   coveredMembers,
@@ -16,7 +17,6 @@ import {
   whoGetsIt,
   type SkipReason,
 } from "../group-email.ts";
-import { queueSideEffect } from "../jobs/outbox.ts";
 import { listSavedFilters } from "../members/saved-filters.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { defineAction, InvalidInput, NotFound, type Actor } from "./define.ts";
@@ -107,7 +107,7 @@ async function alreadySent(
 /**
  * Sends an email to everyone the audience covers now, each their own copy.
  * Members whose email bounces, or who have none, are left out and kept with
- * the email; the rest go in one outbox job, fixed now, so a saved filter is
+ * the email; the rest are fixed now, in batches, so a saved filter is
  * counted when it's sent.
  */
 export const sendGroupEmail = defineAction({
@@ -177,11 +177,15 @@ export const sendGroupEmail = defineAction({
         .insert(groupEmailAudiences)
         .values(rows.map((r) => ({ groupEmailId: input.id, ...r })));
     }
-    await queueSideEffect(tx, {
-      key: groupEmailKey(input.id),
-      kind: GROUP_EMAIL_KIND,
-      payload: { id: input.id, memberIds: to.map((m) => m.id) },
-    });
+    await queueInBatches(
+      tx,
+      {
+        key: groupEmailKey(input.id),
+        kind: GROUP_EMAIL_KIND,
+        payload: { id: input.id },
+      },
+      to.map((m) => m.id),
+    );
     return { id: input.id };
   },
   audit: (input, result) =>

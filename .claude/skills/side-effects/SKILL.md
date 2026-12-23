@@ -58,7 +58,9 @@ The code is in `server/jobs/`:
 
    A step that succeeded is recorded and skipped on every retry, so a calendar failure doesn't resend the email. A crash between the call and the record repeats that one step once, so make the call itself safe to repeat where the service allows it: create Google Calendar events with an id made from HQ's own id, so a repeat is refused instead of duplicated.
 
-4. **One row per message, not per person.** "Remind everyone signed up for Saturday" is one row. Loop over the people inside the handler with one step per person, named after them (`email:<member id>`), so a retry skips the people already done. QStash's free plan is 1,000 messages a day, retries included.
+4. **One row per message, not per person.** "Remind everyone signed up for Saturday" is one row. Loop over the people inside the handler with one step per person, named after them (`email:<member id>`), so a retry skips the people already done. QStash's free plan is 1,000 messages a day, retries included. For an email that can go to many members, queue rows of 25 with `queueInBatches` (`server/email/batches.ts`): each is still one message together.
+
+   A delivery has 200 seconds to start work in (`server/jobs/routes.ts`), and Vercel stops it at 300. `sendEmails` ends the row between two people when the time is up, and the next delivery carries on. Another handler that makes many slow calls does the same by calling `stopIfOutOfTime()` before each one, outside its `step`.
 
 5. **Let failures throw.** A handler that throws leaves the row pending with `attempts` and `last_error` set; the delivery answers 500 and QStash calls again with growing waits. After 5 failed tries, deliveries leave the row to the daily sweep, which tries it once a day. Don't catch an error just to log it. When the service refuses for good but another day may help, report it once in a step of its own and throw `UntilSweep` (`server/jobs/outbox.ts`): the row goes to the daily sweep at once, and isn't a failure each time.
 
@@ -79,7 +81,7 @@ await step("email", async () => {
 });
 ```
 
-- It times out after 10 seconds and retries 429 and 5xx with growing waits, then throws `GoogleUnavailable`, which reaches error tracking. Every answer is checked against `schema`; one that doesn't match throws `GoogleBadResponse`. Let these throw: the row stays pending and is retried.
+- It times out after 10 seconds and retries 5xx and "too fast" (429, or a 403 for the rate) with growing waits, then throws `GoogleUnavailable`, which reaches error tracking. Every answer is checked against `schema`; one that doesn't match throws `GoogleBadResponse`. Let these throw: the row stays pending and is retried.
 - If Google revoked the account's token, HQ marks the connection broken, reports it once, and throws `GoogleConnectionBroken`. Rows that throw it wait without counting attempts or failing the delivery, and HQ makes no calls for that account until an admin connects it again (`saveGoogleConnection` in `server/google/tokens.ts`). The first delivery after that sends them in order.
 - Refresh tokens are encrypted with `GOOGLE_TOKEN_ENCRYPTION_KEY`. Never log a token or Google's answer.
 - In tests, pass `{ fetch, sleep }` from `createFakeGoogle()` in `tests/acceptance/fake-google.ts` as the second argument.
@@ -104,7 +106,9 @@ await sendEmails({
 
 - It writes a record per job and person (`email_sends`) before calling Gmail and marks it sent after, so a retried job sends only to the people it hadn't reached. Don't wrap it in a `step`.
 - From is the chapter's sender name (or the app's name) at the sending address; Reply-To is `replyTo` or the chapter's contact address. With `unsubscribe` the email gets the one-click unsubscribe headers and the "Turn off these emails · Notification settings" footer; otherwise pass `footer` for the line DESIGN.md gives that email.
+- It keeps to Gmail's limit a minute across every delivery (`server/email/pace.ts`). `server/jobs/priority.ts` says which kinds go first: add a kind someone waits for at a screen, or one that goes to many people.
 - If Gmail refuses for being over its daily limit, the person's record is held until the next chapter day and the row waits (`Waiting`, no attempt counted); the next day's sweep sends it. A Gmail outage throws as usual, so the row is retried.
+- Ask `wants` (`server/notifications/preferences.ts`) before a notice, as `sendNotification` does: it's false for someone who hasn't accepted their invitation, who gets only the emails about it.
 - It skips anyone whose address is a member's email marked bouncing (`members.emailBouncedAt`, #32), without failing the rest, and schedules a `bounce-check` job 30 minutes after the batch that reads Gmail's failure notices (`server/email/bounces.ts`; the daily sweep reads them too). `changeMemberEmail` (`server/actions/members.ts`) clears the mark when an officer saves a corrected address.
 - `emailsSentToday(db)` is the System page's count.
 - Test with `createFakeGoogle()`: respond to `https://gmail.googleapis.com/gmail/v1/users/me/messages/send` and pass its `{ fetch, sleep }` as the second argument.

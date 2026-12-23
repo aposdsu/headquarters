@@ -16,9 +16,11 @@ import {
   googleRequest,
   type GoogleDeps,
 } from "../google/client.ts";
-import { Waiting } from "../jobs/outbox.ts";
+import { usesFakeGoogle } from "../google/urls.ts";
+import { stopIfOutOfTime, Waiting } from "../jobs/outbox.ts";
 import { scheduleJob } from "../jobs/schedule.ts";
 import { appUrl, getQStash } from "../jobs/qstash.ts";
+import { waitForTurn } from "./pace.ts";
 
 // The one way HQ sends email: built with nodemailer's message
 // composer and sent through the Gmail API as HQ's sending account. Called
@@ -73,6 +75,8 @@ const BOUNCE_CHECK_AFTER_MINUTES = 30;
  * already reached. Failures throw, leaving the outbox row to be retried.
  * Addresses Gmail already reported undelivered are skipped, and a
  * check for new failure notices is scheduled 30 minutes after the batch.
+ * Each email waits its turn under Gmail's limit a minute, and when the
+ * delivery runs out of time the rest go in the next one.
  */
 export async function sendEmails(
   { db, jobKey, emails }: { db: Database; jobKey: string; emails: Email[] },
@@ -119,13 +123,16 @@ export async function sendEmails(
     ).map((record) => [record.address, record]),
   );
 
+  const paced = deps?.paced ?? (!deps?.fetch && !usesFakeGoogle(deps?.env));
   for (const [address, email] of byAddress) {
     const record = records.get(address)!;
     if (record.sentAt) continue;
     if (record.heldUntil && record.heldUntil > now()) {
       throw new OverDailyLimit(record.heldUntil);
     }
+    stopIfOutOfTime();
     const message = await compose(settings, email);
+    if (paced) await waitForTurn(db, email.kind, deps?.sleep);
     try {
       await googleRequest(
         {

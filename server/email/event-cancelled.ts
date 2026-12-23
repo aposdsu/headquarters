@@ -132,6 +132,7 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
         eventId: eventSignUps.eventId,
         ...memberNameColumns,
         address: members.email,
+        joined: isNotNull(members.accountId).mapWith(Boolean),
       })
       .from(eventSignUps)
       .innerJoin(members, eq(members.id, eventSignUps.memberId))
@@ -152,7 +153,8 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
     for (const row of signedUp) {
       const person = people.get(row.id) ?? {
         name: memberName(row),
-        address: row.address,
+        // Someone who hasn't accepted their invitation sees it in HQ later.
+        address: row.joined ? row.address : null,
         ids: new Set<string>(),
       };
       person.ids.add(row.eventId);

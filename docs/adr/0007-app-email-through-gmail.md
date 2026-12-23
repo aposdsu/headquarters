@@ -48,8 +48,13 @@ What HQ sends:
 
 - One sending account has room for more than twice HQ's busiest expected day.
 - HQ doesn't count email to hold any back (the client's decision, 2026-12-03): its busiest day is about 1,000. Emails sent today show on the System page next to Gmail's 2,000, and the system admin can turn on an alert. If Gmail ever refuses a message for being over its daily limit, the outbox tries it again the next day.
-- Large invitation runs go out in batches through the outbox.
+- Large invitation runs, group emails and the Sunday email go out in batches through the outbox.
+- **At Gmail's pace** (added 2026-12-22). Gmail lets one account send about 60 emails a minute: 6,000 quota units, at 100 an email. HQ sends 45 a minute, so 600 invitations take about 14 minutes. Every delivery takes turns through one row in the database, so several at once stay under the limit together. Other emails wait while invitations go out. Password resets and sign-in codes go ahead of both, up to 10 at once. Gmail says "too fast" with a 429 or a 403, and HQ waits and tries again for either.
 - If HQ ever needs more, a second sending account is added and HQ spreads mail across both. That isn't built now. New kinds of email get a new subject line, not a new account.
+
+### People who haven't accepted their invitation
+
+They get only the emails meant for them: the invitation, and a notice when it moves to another address. Reminders, notices, announcements and the Sunday email start once they have an account, and what HQ would have told them is in the app by then. A group email still goes to everyone the officer chose (added 2026-12-22).
 
 ### Where replies go
 

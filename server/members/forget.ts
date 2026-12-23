@@ -61,6 +61,7 @@ import {
   verifications,
 } from "../db/schema.ts";
 import { GROUP_EMAIL_KIND } from "../email/group-email.ts";
+import { WEEKLY_EVENTS_KIND } from "../email/weekly-events.ts";
 import { dropFromAlerts } from "../meter-alerts.ts";
 import { deleteUploadsBy } from "../task-uploads.ts";
 import { addressesOf, addressesToStopSharing } from "./addresses.ts";
@@ -326,7 +327,7 @@ async function forgetEmail(tx: Database, member: Leaving, addresses: string[]) {
     .set({ payload: without(outbox.payload, "memberIds", member.id) })
     .where(
       and(
-        eq(outbox.kind, GROUP_EMAIL_KIND),
+        inArray(outbox.kind, [GROUP_EMAIL_KIND, WEEKLY_EVENTS_KIND]),
         holds(outbox.payload, "memberIds", member.id),
       ),
     );
