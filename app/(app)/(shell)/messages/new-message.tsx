@@ -273,10 +273,7 @@ function PeopleList({
   return (
     <ul aria-label="Members">
       {found.map((person) => (
-        <li
-          key={person.id}
-          className="[contain-intrinsic-size:auto_3.25rem] [content-visibility:auto]"
-        >
+        <li key={person.id}>
           <PersonLine
             person={person}
             checked={chosen?.includes(person.id) ?? null}
