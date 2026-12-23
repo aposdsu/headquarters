@@ -1049,3 +1049,33 @@ test("Confirm on a phone HQ's own bars are back on the page you go to from an op
   ).toBe(true);
   await shot(page, testInfo, "messages-bars-back");
 });
+
+test("Confirm an address naming who to write to only opens New message searched for them, and starts nothing until they're chosen", async ({
+  context,
+  page,
+}, testInfo) => {
+  // Priya Raman among the made-up members, who has no chat of their own with
+  // the member looking.
+  const priya = "00000000-0000-4000-8000-000000000003";
+  await signIn(context, SEEDED.plain);
+  await page.goto(`/messages?with=${priya}`);
+
+  await expect(page.getByRole("dialog", { name: "New message" })).toBeVisible();
+  await expect(memberSearch(page)).toHaveValue("Priya Raman");
+  await expect(button(dialog(page), /^Priya Raman/)).toBeVisible();
+  // Counted though the dialog hides what's behind it.
+  await expect(
+    page.getByRole("textbox", { name: /^Message /, includeHidden: true }),
+  ).toHaveCount(0);
+  await expect(page).toHaveURL(
+    (url) => url.pathname === "/messages" && !url.searchParams.has("with"),
+  );
+  await shot(page, testInfo, "messages-with-someone");
+
+  await click(button(dialog(page), /^Priya Raman/));
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(box(page, "Priya Raman")).toBeVisible();
+  await expect(log(page)).toHaveText(
+    "Only the two of you can read this. Messages are deleted after 12 months.",
+  );
+});
