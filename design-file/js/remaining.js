@@ -517,7 +517,7 @@
   function rcReqRow(q) {
     var top = '<div class="prog-top"><span class="row-title">' + esc(q.k) + '</span><span class="t-small muted tnum">' + esc(q.total) + '</span></div>';
     if (q.kind === 'Counter only') return '<a href="#" class="row row-link rc-req" data-act="rsm:reports:tab=progress|sort=' + esc(q.k) + '"><div class="row-main"><div class="prog-top"><span class="row-title">' + esc(q.k) + '</span></div>' + '<div class="prog-bot" style="margin-top:4px"><span>' + esc(q.total) + '</span></div></div>' + I('chevron-right', 16, 'chev') + '</a>';
-    if (!q.owe) return '<a href="#" class="row row-link rc-req" data-go="requirements"><div class="row-main">' + top + '<div class="prog-bot" style="margin-top:4px"><span>Nobody owes it yet</span>' + (q.lim ? '' : '<span style="margin-left:auto;color:var(--link)">Set required amounts</span>') + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>';
+    if (!q.owe) return '<a href="#" class="row row-link rc-req" data-act="rsm:req:tab=targets"><div class="row-main">' + top + '<div class="prog-bot" style="margin-top:4px"><span>Nobody owes it yet</span>' + (q.lim ? '' : '<span style="margin-left:auto;color:var(--link)">Set required amounts</span>') + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>';
     var bad = q.behind || 0, cant = q.cant || 0, good = q.owe - bad, gp = q.owe ? good / q.owe * 100 : 0;
     var aria = q.k + ': of ' + num(q.owe) + ' members, ' + num(q.met) + ' met, ' + num(good - q.met) + ' on pace, ' + num(bad) + ' behind' + (cant ? ', ' + num(cant) + ' of them can’t meet it' : '');
     var bar = '<div class="cp-bar" role="img" aria-label="' + esc(aria) + '">' + (good ? '<i class="g" style="width:' + gp.toFixed(2) + '%"></i>' : '') + (bad ? '<i class="r" style="width:' + (100 - gp).toFixed(2) + '%"></i>' : '') + '</div>';
@@ -550,6 +550,8 @@
     var c = st.none ? { term: 'Spring 2027', week: 'Week 7 of 16', members: 0, behind: 0, pace: 0, met: 0, reqs: [], weeks: [], events: [['Held', '0'], ['Closed', '0'], ['Waiting to close', '0'], ['Check-ins', '0'], ['Average turnout', '0']], money: { billed: '$0.00', paid: '$0.00', owed: '$0.00', overdueN: '0' } } : rcCard(), d = isD(ctx), t = ctx.size === 'tablet', p = isP(ctx), lim = !!st.limited, sz = bsz(ctx);
     // st.pctStart: the percentage requirement has no counted events this term yet. No average to show, and everyone who owes it is On pace.
     if (st.pctStart) c = Object.assign({}, c, { behind: 9, pace: 75, reqs: c.reqs.map(function (q) { return q.kind === 'Percentage of events' ? Object.assign({}, q, { noneYet: true, total: 'No events done yet', met: 0, behind: 0, cant: 0 }) : q; }) });
+    // st.noowe: the percentage requirement is set for no account type yet, so nobody is behind on it.
+    if (st.noowe) c = Object.assign({}, c, { behind: 9, pace: 75, reqs: c.reqs.map(function (q) { return q.kind === 'Percentage of events' ? Object.assign({}, q, { t: '', owe: 0, met: 0, behind: 0, cant: 0, total: '4 events so far' }) : q; }) });
     var tabs = RC_TABS.filter(function (x) { return !(lim && x[0] === 'profiles'); }), tab = st.tab && tabs.some(function (x) { return x[0] === st.tab; }) ? st.tab : 'overview';
     var noReqs = !c.reqs.length;
     // Header actions: Download CSV (with "Download CSVs") on Member progress and Profiles; New report on Custom reports.
@@ -564,7 +566,7 @@
     if (tab === 'overview') {
       var money = c.money ? TDg('money.sum', null) || c.money : null;
       var reqBox = noReqs ? U.box({ title: 'Requirements', body: U.empty({ icon: 'clipboard-list', title: 'No requirements yet', text: 'Each requirement shows here with how the chapter is doing.', btn: lim ? '' : U.btn('Set requirements', { size: sz, go: 'requirements' }) }) })
-        : U.box({ title: 'Requirements', counter: c.reqs.length, aside: esc(c.week), body: c.reqs.map(function (q) { if (!st.noowe || q.k !== 'Chapter meetings') return rcReqRow(q); var n = {}; for (var k in q) n[k] = q[k]; n.owe = 0; n.total = '4 events so far'; return rcReqRow(n); }).join('') });
+        : U.box({ title: 'Requirements', counter: c.reqs.length, aside: esc(c.week), body: c.reqs.map(rcReqRow).join('') });
       var behindRows = rows.filter(function (r) { return r.behind; }).sort(function (a, b) { return b.behind - a.behind || (U.name(a.m) < U.name(b.m) ? -1 : 1); }).slice(0, p ? 5 : 8);
       var whoBox = noReqs ? '' : U.box({ cls: 'rc-who', title: 'Who’s behind', counter: num(c.behind), aside: c.behind && !p ? rcCopy(ctx, c.behind) : '', body: !c.behind ? U.emptyRow('No one is behind.') : (p ? rcCopy(ctx, c.behind, true) : '') + behindRows.map(function (r) {
         var on = c.reqs.filter(function (q, j) { var x = r.cells[j]; return x && (x.st === 'behind' || x.st === 'cant'); }).map(function (q) { return q.k; });
