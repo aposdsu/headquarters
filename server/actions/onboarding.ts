@@ -13,6 +13,7 @@ import {
 import { readInvitationLink } from "../invitations.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { membersChanged } from "../messages/access.ts";
+import { followChapterChats } from "../messages/chapter-chats.ts";
 import { detailFields, invitationsOpen } from "../onboarding.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 import { answerText, checkAnswer, optionalText } from "./members.ts";
@@ -69,6 +70,8 @@ export const acceptInvitation = defineAction({
       .set({ accountId: account.id, onboardingStep: 1 })
       .where(eq(members.id, member.id));
     await membersChanged(tx, [member.id]);
+    // The chapter's chats take only people with an account.
+    await followChapterChats(tx);
     await tx
       .update(invitations)
       .set({ acceptedAt: now() })

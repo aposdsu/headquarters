@@ -3957,6 +3957,27 @@ export const chatMembers = pgTable(
   ],
 );
 
+/** Who a chapter chat is for: one account type, group or position per row. */
+export const chatAudiences = pgTable(
+  "chat_audiences",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => chats.id, { onDelete: "cascade" }),
+    accountTypeId: uuid("account_type_id").references(() => accountTypes.id),
+    groupId: uuid("group_id").references(() => groups.id),
+    positionId: uuid("position_id").references(() => positions.id),
+  },
+  (t) => [
+    check(
+      "chat_audiences_one",
+      sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}) = 1`,
+    ),
+    index("chat_audiences_chat_idx").on(t.chatId),
+  ],
+);
+
 /** Who blocked whom in Messages. Only the one who did ever sees it. */
 export const messageBlocks = pgTable(
   "message_blocks",

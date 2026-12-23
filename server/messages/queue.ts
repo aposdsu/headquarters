@@ -19,6 +19,7 @@ export const MESSAGES_ACCESS = "messages-access";
 export const MESSAGES_SETTINGS = "messages-settings";
 export const MESSAGES_RESEND = "messages-resend";
 export const MESSAGES_FOLLOW = "messages-follow";
+export const MESSAGES_CHAT_DELETED = "messages-chat-deleted";
 
 export const chatPayload = z.object({ chatId: id, lines: z.array(line) });
 export const memberPayload = z.object({ memberIds: z.array(id) });
@@ -27,6 +28,7 @@ export const accessPayload = memberPayload.extend({
 });
 
 export const resendPayload = memberPayload.extend({ every: z.boolean() });
+export const deletedPayload = z.object({ chatId: id });
 
 const queue = async (
   tx: Database,
@@ -82,6 +84,15 @@ const chatKey = (chat: { id: string; version: number }) =>
 /** The outbox key of a chat's state at this version. */
 export const chatJobKey = (chat: { id: string; version: number }) =>
   `${MESSAGES_CHAT}:${chatKey(chat)}`;
+
+/** Has the service erase a chat that HQ no longer has, with everything in it. */
+export const queueDeletedChat = (tx: Database, chatId: string) =>
+  queue(
+    tx,
+    MESSAGES_CHAT_DELETED,
+    { chatId } satisfies z.input<typeof deletedPayload>,
+    chatId,
+  );
 
 /** Sends these members' states: who they are, what they may do, their devices. */
 export async function queueMembers(

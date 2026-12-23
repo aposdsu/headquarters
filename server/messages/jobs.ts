@@ -14,6 +14,7 @@ import { resendChats } from "./chats.ts";
 import {
   accessPayload,
   chatPayload,
+  deletedPayload,
   memberPayload,
   resendPayload,
 } from "./queue.ts";
@@ -57,6 +58,15 @@ export async function sendChat(
 }
 
 export const chatJob: Handler = ({ payload, db }) => sendChat(db, payload);
+
+/** Erases a chat from the service. */
+export const deletedChatJob: Handler = async ({ payload }) => {
+  const { chatId } = deletedPayload.parse(payload);
+  await callMessages(serviceNow(), "delete-chat", {
+    about: chatId,
+    body: null,
+  });
+};
 
 /** Sends a member's state as it is now, and answers with it. */
 export async function sendMember(
