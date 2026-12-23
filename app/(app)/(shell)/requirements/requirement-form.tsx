@@ -919,24 +919,28 @@ function Targets({
                     />
                     {kind === "percentage" && <span aria-hidden>%</span>}
                   </div>
-                  {error ? (
+                  {reading && (
                     <p
-                      id={`${id}-error`}
-                      className={cn("mt-1 text-danger-fg", TYPE.small)}
+                      id={`${id}-below`}
+                      className={cn("mt-1 text-fg-muted", TYPE.small)}
                     >
-                      {error}
+                      {reading}
                     </p>
-                  ) : (
-                    reading && (
-                      <p
-                        id={`${id}-below`}
-                        className={cn("mt-1 text-fg-muted", TYPE.small)}
-                      >
-                        {reading}
-                      </p>
-                    )
                   )}
                 </div>
+                {/* Across the row, up to the field's right edge: under the
+                    field alone it would wrap to several lines. */}
+                {error && (
+                  <p
+                    id={`${id}-error`}
+                    className={cn(
+                      "-mt-3 w-full text-right text-danger-fg",
+                      TYPE.small,
+                    )}
+                  >
+                    {error}
+                  </p>
+                )}
               </li>
             );
           })}

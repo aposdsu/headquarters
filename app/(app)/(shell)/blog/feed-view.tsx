@@ -118,11 +118,13 @@ export function FeedView({
 
   return (
     <>
-      <div className="flex items-center gap-2">
+      {/* The search box keeps room to type in with larger text, and Filter and
+          Sort go under it when they don't fit beside it. */}
+      <div className="flex flex-wrap items-center gap-2">
         <form
           role="search"
           onSubmit={(e) => e.preventDefault()}
-          className="min-w-0 flex-1"
+          className="min-w-24 flex-1"
         >
           <label className="relative block">
             <span className="sr-only">Search posts</span>

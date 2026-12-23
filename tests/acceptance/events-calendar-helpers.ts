@@ -327,13 +327,16 @@ export async function scrollerOf(part: Locator, axis: "x" | "y") {
 }
 
 /**
- * The 9 AM label of the grid on the screen, not of one waiting off screen for a
- * swipe. No test that looks for it puts an event at 9 AM.
+ * The 9 AM label in the hours column of the grid on the screen, not of one
+ * waiting off screen for a swipe. An event's own time can read 9 AM too, so the
+ * label is told apart by its column, which holds one for each hour.
  */
 export const hourLabel = (page: Page) =>
   main(page)
     .getByText("9 AM", { exact: true })
-    .locator("xpath=self::*[not(ancestor-or-self::*[@inert])]");
+    .locator(
+      "xpath=self::span[count(../*)=24 and not(ancestor-or-self::*[@inert])]",
+    );
 
 /** Where the hours end on the right. */
 export async function hoursRight(page: Page) {
