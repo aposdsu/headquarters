@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lte, sql, type SQL } from "drizzle-orm";
+import type { LedgerSort } from "../lib/ledger-sort.ts";
 import type { Database } from "./db/index.ts";
 import {
   budgets,
@@ -72,10 +73,39 @@ export async function currentTermDates(
   return dates ?? { from: null, to: null };
 }
 
-/** The entries the filters match, newest first, and their totals. */
+/** The order asked for, always the same one, so pages never repeat or skip an entry. */
+function ordered(sort: LedgerSort): SQL[] {
+  const { cents, direction, enteredOn, recordedAt, id } = ledgerEntries;
+  const newest = [desc(enteredOn), desc(recordedAt), desc(id)];
+  const signed = sql`case when ${direction} = 'out' then -${cents} else ${cents} end`;
+  switch (sort) {
+    case "date":
+      return newest;
+    case "date-up":
+      return [asc(enteredOn), asc(recordedAt), asc(id)];
+    case "amount":
+      return [desc(signed), ...newest];
+    case "amount-up":
+      return [asc(signed), ...newest];
+    case "in":
+      return [desc(eq(direction, "in")), desc(cents), ...newest];
+    case "in-up":
+      return [desc(eq(direction, "in")), asc(cents), ...newest];
+    case "out":
+      return [desc(eq(direction, "out")), desc(cents), ...newest];
+    case "out-up":
+      return [desc(eq(direction, "out")), asc(cents), ...newest];
+  }
+}
+
+/** The entries the filters match, newest first unless asked otherwise, and their totals. */
 export async function listLedger(
   db: Database,
-  filters: LedgerFilters & { limit?: number; offset?: number } = {},
+  filters: LedgerFilters & {
+    sort?: LedgerSort;
+    limit?: number;
+    offset?: number;
+  } = {},
 ): Promise<Ledger> {
   const term = filters.from && filters.to ? null : await currentTermDates(db);
   const from = filters.from ?? term?.from ?? null;
@@ -106,12 +136,7 @@ export async function listLedger(
       .leftJoin(groups, eq(groups.id, budgets.groupId))
       .leftJoin(positions, eq(positions.id, budgets.positionId))
       .where(where)
-      .orderBy(
-        desc(ledgerEntries.enteredOn),
-        desc(ledgerEntries.recordedAt),
-        // The same order every time, so pages never repeat or skip one.
-        desc(ledgerEntries.id),
-      )
+      .orderBy(...ordered(filters.sort ?? "date"))
       .limit(filters.limit ?? Number.MAX_SAFE_INTEGER)
       .offset(filters.offset ?? 0),
     db

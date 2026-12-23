@@ -41,7 +41,7 @@ const UPDATE = {
 };
 
 /** A 40px icon button on phones, the icon and "Import" from tablet up. */
-const PHONE_ICON = "max-md:size-10 max-md:p-0";
+const PHONE_ICON = "max-md:size-9 max-md:p-0";
 
 const SHEET_ROW =
   "flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover";

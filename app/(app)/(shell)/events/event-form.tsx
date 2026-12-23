@@ -2870,7 +2870,7 @@ function CreditList({
                   {main ? (
                     <span
                       className={cn(
-                        "flex size-10 shrink-0 items-center justify-center text-fg-muted lg:size-8",
+                        "flex size-9 shrink-0 items-center justify-center text-fg-muted md:size-10 lg:size-8",
                         TYPE.small,
                       )}
                     >
