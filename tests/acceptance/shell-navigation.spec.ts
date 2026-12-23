@@ -15,6 +15,7 @@ import {
 } from "./family-tree-helpers";
 import { reachByKeyboard } from "./focus-ring-helpers";
 import { sidewaysScroll } from "./layout-helpers";
+import { officerWith } from "./officer-table-helpers";
 import { holdSetupState } from "./setup-checklist-helpers";
 import {
   SEEDED,
@@ -735,7 +736,9 @@ const visibleLink = (page: Page, name: string | RegExp) =>
 const MENU_LINK: Move = {
   by: "a menu link",
   start: async (page) => {
-    await signIn(page.context(), SEEDED.exec);
+    // Only someone with this permission has the link.
+    const officer = await officerWith("manage-groups-and-positions");
+    await signIn(page.context(), officer.email);
     await page.goto("/");
     const menu = await openMenu(page);
     return {
@@ -745,7 +748,8 @@ const MENU_LINK: Move = {
         click(
           menu
             .getByRole("link", { name: "Groups and positions", exact: true })
-            .filter({ visible: true }),
+            .filter({ visible: true })
+            .first(),
         ),
       arrived: page
         .getByRole("main")
