@@ -37,7 +37,7 @@ import {
 } from "@/server/notifications/push.ts";
 import { sendNotification } from "@/server/notifications/send.ts";
 import { taskReminderHandlers } from "@/server/task-reminders.ts";
-import { passOnHold } from "@/server/waitlist.ts";
+import { fillSpot, lockEvent, passOnHold } from "@/server/waitlist.ts";
 import { acceptInvitation } from "../acceptance/accept-invitation.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -659,6 +659,33 @@ describe("an email offering a held spot", () => {
         await deliver(held);
         expect(await inHq()).toContain(GONE);
         await deliver(at("2027-02-10T12:00"));
+        expect(await inHq()).toHaveLength(2);
+      });
+
+      it("that their only phone refused for good is, once, when someone's change to the event ends the hold before its own job", async () => {
+        await reallyOffered({ email: false, push: true }, pushFrom);
+        pushed.mockRejectedValue(
+          Object.assign(new Error("Gone."), { statusCode: 410 }),
+        );
+        await deliver(sentAt);
+
+        // What cancelling a sign-up does once the hold has run out.
+        pinClock(at("2027-02-10T11:01"));
+        const [event] = await t.db.select().from(events);
+        await t.db.transaction(async (tx) => {
+          await lockEvent(tx, event!.id);
+          await fillSpot(tx, event!.id);
+        });
+        expect(await waitingRows()).toBe(0);
+        expect(await inHq()).toContain(GONE);
+        expect(await inHq()).toHaveLength(2);
+
+        await deliver(at("2027-02-10T11:15"));
+        const [job] = await t.db
+          .select()
+          .from(scheduledJob)
+          .where(eq(scheduledJob.kind, "spot-opened"));
+        expect(job!.queuedAt).not.toBeNull();
         expect(await inHq()).toHaveLength(2);
       });
 
