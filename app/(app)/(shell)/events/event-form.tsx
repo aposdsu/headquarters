@@ -590,6 +590,8 @@ type FormProps = {
   uploadSettings: UploadSettings;
   /** Whether the check-in switch is on for this member. */
   checkIn: boolean;
+  /** Whether the carpools switch is on for this member. */
+  carpools: boolean;
   /** What the reminder's line is worked out from, in epoch milliseconds: now, and when the event was made. */
   reminderClock: { now: number; madeAt: number };
   /** The chapter lets an event's organiser and chairs edit it. */
@@ -703,6 +705,7 @@ function FormBody({
   timeZoneLabel,
   uploadSettings,
   checkIn,
+  carpools,
   reminderClock,
   chairsCanEdit,
   typedCodeAllowed,
@@ -1959,7 +1962,10 @@ function FormBody({
 
               <section className="flex flex-col gap-6">
                 <h2 className={TYPE.sectionTitle}>Credit</h2>
-                {LISTS.map((list) => (
+                {/* Without carpools nobody drives. What the event gives its drivers is still sent, so it's kept. */}
+                {LISTS.filter(
+                  (list) => carpools || list.key !== "driverCredit",
+                ).map((list) => (
                   <CreditList
                     key={list.key}
                     list={list}

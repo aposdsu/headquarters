@@ -5,7 +5,10 @@ import { chapterSettings, googleConnections } from "../../server/db/schema.ts";
 import { checkAccessibility, expect } from "../support/test";
 import {
   BROKEN_TEXT,
+  OTHER_KEY,
+  UNREADABLE,
   queueWaiting,
+  saveConnection,
   seedConnection,
   setAddresses,
 } from "./google-connection-helpers";
@@ -76,14 +79,8 @@ test("Confirm Google accounts connected as the wrong account are listed in what 
         target: chapterSettings.name,
         set: { value: "files@example.test" },
       });
-    await db.insert(googleConnections).values(
-      (["sending", "calendar", "files"] as const).map((account) => ({
-        account,
-        email: `someone-else-${account}@example.test`,
-        refreshToken: "v1.AAAA.AAAA.AAAA",
-        scopes: [],
-      })),
-    );
+    for (const account of ["sending", "calendar", "files"] as const)
+      await saveConnection(account, `someone-else-${account}@example.test`);
     await signInMember(context, { admin: true, grant: true });
     await page.goto("/system");
 
@@ -131,4 +128,51 @@ test("Confirm the System page says an account with no address is not set up, and
   await expect(words("Not set up")).toHaveCount(3);
   await expect(words("No address yet.")).toHaveCount(3);
   await expect(words("Not connected")).toHaveCount(0);
+});
+
+test("Confirm the System page says an account without a permission the app asks for needs reconnecting", async ({
+  page,
+  context,
+  shared,
+}) => {
+  void shared;
+  // Saved with fewer permissions than the app asks for.
+  await seedConnection("calendar", false);
+  await getDb()
+    .update(googleConnections)
+    .set({
+      scopes: ["https://www.googleapis.com/auth/calendar.app.created"],
+    })
+    .where(eq(googleConnections.account, "calendar"));
+  await signInMember(context, { admin: true, grant: true });
+  await page.goto("/system");
+  await expect(
+    box(page, "Google connection").getByText("Needs reconnecting", {
+      exact: true,
+    }),
+  ).toHaveCount(1);
+});
+
+test("Confirm the System page says an account's saved sign-in doesn't work when the app can't read it", async ({
+  page,
+  context,
+  shared,
+}, testInfo) => {
+  void shared;
+  await setBackups([30]);
+  await saveConnection("sending", "notifications@example.test", OTHER_KEY);
+  await signInMember(context, { admin: true, grant: true });
+  await page.goto("/system");
+
+  const google = box(page, "Google connection");
+  await expect(google.getByText("Disconnected", { exact: true })).toHaveCount(
+    1,
+  );
+  await expect(google.getByText(UNREADABLE)).toBeVisible();
+  await expect(google.getByText(/Google ended/)).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Sending account disconnected" }),
+  ).toBeVisible();
+  await checkAccessibility(page);
+  await shot(page, testInfo, "google-unreadable");
 });

@@ -6,6 +6,7 @@ import {
   deleteFamily,
   setBigs,
   setLittles,
+  setWhatPnmsSee,
   updateFamily,
 } from "@/server/actions/family-tree";
 import type { Action } from "@/server/actions/define";
@@ -38,6 +39,11 @@ export async function addFamily(input: unknown) {
 
 export async function saveFamily(input: unknown) {
   return call(updateFamily, input);
+}
+
+/** From Membership's What PNMs see. */
+export async function saveWhatPnmsSee(input: unknown) {
+  return call(setWhatPnmsSee, input);
 }
 
 // No refresh: the page this is called from is the deleted family's.

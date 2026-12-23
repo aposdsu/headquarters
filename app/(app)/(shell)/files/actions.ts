@@ -68,7 +68,14 @@ export async function finishUpload(input: unknown) {
 }
 
 export async function cancelUpload(input: unknown) {
-  return cancelSharedFileUpload(getDb(), await getRequestActor(), input);
+  const result = await cancelSharedFileUpload(
+    getDb(),
+    await getRequestActor(),
+    input,
+  );
+  // It was too late to cancel a new version, so the list has its new date.
+  if (result.ok && result.data.status === "updated") refresh();
+  return result;
 }
 
 export async function startVersion(input: unknown) {

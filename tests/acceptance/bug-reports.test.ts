@@ -84,6 +84,7 @@ beforeEach(() => {
     BETTER_AUTH_URL: ORIGIN,
   });
   github.down = false;
+  github.loseAnswer = false;
   github.issues.length = 0;
 });
 afterEach(async () => {
@@ -291,6 +292,30 @@ describe("GitHub down", () => {
     github.down = false;
     expect((await w.report(me.actor, { key })).ok).toBe(true);
     expect(github.issues).toHaveLength(1);
+  });
+
+  it("Confirm sending a report again after GitHub filed it but its answer was lost files no second issue, even one closed since, and links to the first", async () => {
+    const w = await world();
+    const me = await w.member();
+    const key = randomUUID();
+
+    github.loseAnswer = true;
+    expect(await w.report(me.actor, { key })).toEqual(refusal(FAILED));
+    expect(github.issues).toHaveLength(1);
+    github.issues[0].closed = true;
+
+    // Another report with the same words is its own.
+    expect((await w.report(me.actor)).ok).toBe(true);
+    expect(github.issues).toHaveLength(2);
+
+    expect(await w.report(me.actor, { key })).toMatchObject({
+      ok: true,
+      data: { url: github.issues[0].html_url },
+    });
+    expect(github.issues).toHaveLength(2);
+    // It counts as sent now, so once more doesn't ask GitHub.
+    github.down = true;
+    expect((await w.report(me.actor, { key })).ok).toBe(true);
   });
 
   it("Confirm reports that didn't go through don't count toward the 5", async () => {

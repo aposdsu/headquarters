@@ -19,6 +19,21 @@ The project's commands live in `agency.json` under `commands`. Run them with pnp
 
 CI runs every one of them on each pull request, and a pull request can't merge until they pass.
 
+### The messages service
+
+Private messages run in a small service of their own on Cloudflare (`workers/messages/`), with its own `package.json` and lockfile. The app never installs, type checks or builds it. All of it runs on your own computer, with no Cloudflare account. Install the app's packages first: the service shares its zod, ESLint, TypeScript and Playwright.
+
+| Command | What it does |
+|---|---|
+| `pnpm --dir workers/messages install --frozen-lockfile` | Installs its packages |
+| `pnpm --dir workers/messages dev` | Runs the service at http://localhost:8787, with its database, a pretend bucket and the made-up secret in `workers/messages/example.vars` |
+| `pnpm --dir workers/messages lint` | ESLint. `pnpm lint` checks its formatting |
+| `pnpm --dir workers/messages typecheck` | Writes the types of its settings from `wrangler.jsonc`, then type checks it |
+| `pnpm --dir workers/messages test` | Its tests, inside Cloudflare's runtime |
+| `pnpm --dir workers/messages browsers` | Connects to it from Chromium, Firefox and WebKit. Downloads them the first time |
+
+CI runs these when the service or `lib/messages/` changed, and always in the merge queue.
+
 ### Database
 
 | Command | What it does |
@@ -27,7 +42,7 @@ CI runs every one of them on each pull request, and a pull request can't merge u
 | `pnpm db:migrate` | Applies the migrations in `drizzle/` to `DATABASE_URL_UNPOOLED` (or `DATABASE_URL`) |
 | `pnpm db:seed` | Fills an empty, migrated database with the same made-up chapter every time. Never run it on production |
 
-On your own computer these use the development database from `.env.local` (`docs/setup-accounts.md`, section 10), which they load themselves; variables already set (as in CI) win. Migrations are expand-then-contract: the code already deployed must keep working against the new schema.
+On your own computer these use the development database from `.env.local` (`docs/environment-variables.md`, "On your own computer"), which they load themselves; variables already set (as in CI) win. Migrations are expand-then-contract: the code already deployed must keep working against the new schema.
 
 ### Recovering the system admin login
 
@@ -47,7 +62,7 @@ When nobody can sign in to change a feature switch, a developer runs the switch 
 | Command | What it does |
 |---|---|
 | `pnpm finish-deletions` | Says how many deleted accounts there are to go through, for a database on this computer |
-| `pnpm finish-deletions --go-ahead` | Finishes the clean-up for any deleted account. Safe to run again. `BETTER_AUTH_SECRET` must be the one the app uses with that database; it stops before changing anything when it isn't |
+| `pnpm finish-deletions --go-ahead` | Finishes the clean-up for any deleted account. Safe to run again. `BETTER_AUTH_SECRET` must be the one the app uses with that database; it stops before changing anything when it isn't. `CHAPTER_CONTACT_EMAIL` must be the app's too, so that address keeps its calendars; it stops when that's missing |
 | `pnpm switch list` | Prints every switch with its state, who it's on for, and when and by whom it last changed |
 | `pnpm switch <name> off` | Nobody sees the feature |
 | `pnpm switch <name> everyone` | Every member sees it |

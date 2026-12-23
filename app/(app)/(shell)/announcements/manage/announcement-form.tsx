@@ -39,6 +39,7 @@ import {
   type AnnouncementAudience,
   type Priority,
 } from "@/lib/announcements";
+import { coversEveryone } from "@/lib/counted-words";
 import { chapterWhen, wall, whenLabel } from "@/lib/chapter-when";
 import {
   bringsOthers,
@@ -462,7 +463,7 @@ function Form({ data, draft }: Props) {
 
   const whoBelow =
     kind === "everyone"
-      ? `Covers all ${data.everyoneCount.toLocaleString()} members.`
+      ? coversEveryone(data.everyoneCount)
       : kind === "executive-board"
         ? `Only this term's executive board and the admins see it. Covers ${plural(data.boardCount, "member")}.`
         : kind === "account-types"

@@ -7,7 +7,13 @@ import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { within15s } from "@/lib/utils";
-import { deleteRefusal, type AccountTypeRow } from "@/server/account-types";
+import {
+  deleteRefusal,
+  type AccountTypeRow,
+  type GivenToType,
+} from "@/server/account-types";
+import { Affected } from "../../../groups/parts";
+import { goesWithIt } from "./goes-with-it";
 import { removeAccountType } from "../../actions";
 
 // Deleting an account type: a dialog that refuses (members have it this term,
@@ -22,12 +28,15 @@ export const rosterTab = (accountTypeId: string) =>
 export function DeleteAccountTypeDialog({
   type,
   types,
+  given,
   rosterOn,
   onClose,
   onDeleted,
 }: {
   type: AccountTypeRow | null;
   types: AccountTypeRow[];
+  /** What each type was given, which goes when it's deleted. */
+  given: Record<string, GivenToType>;
   /** The Members page is on, so the refusal can link to its tab. */
   rosterOn: boolean;
   onClose: () => void;
@@ -38,6 +47,7 @@ export function DeleteAccountTypeDialog({
   const [late, setLate] = useState<string | null>(null);
   // Why deleting it can't go ahead for the chapter as a whole.
   const [refused, setRefused] = useState<string | null>(null);
+  const goes = goesWithIt(type ? given[type.id] : undefined);
   const refusal = type ? (late ?? deleteRefusal(type, types)) : null;
 
   function close() {
@@ -98,7 +108,11 @@ export function DeleteAccountTypeDialog({
       {type && !refusal && (
         <DialogContent
           title={`Delete ${type.name}?`}
-          description="Members who had it in past terms keep it in those terms' records."
+          description={`Members who had it in past terms keep it in those terms' records.${
+            goes.length
+              ? " Roles and feature switches given to it are taken away."
+              : ""
+          }`}
           onInteractOutside={(e) => saving && e.preventDefault()}
           onEscapeKeyDown={(e) => saving && e.preventDefault()}
           footer={
@@ -116,7 +130,10 @@ export function DeleteAccountTypeDialog({
             </>
           }
         >
-          {refused && <RefusalFlash>{refused}</RefusalFlash>}
+          {goes.length > 0 && (
+            <Affected rows={goes.map((label) => ({ label }))} />
+          )}
+          <RefusalFlash className="mt-3">{refused}</RefusalFlash>
         </DialogContent>
       )}
     </Dialog>

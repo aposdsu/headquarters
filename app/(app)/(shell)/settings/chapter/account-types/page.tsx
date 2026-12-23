@@ -1,5 +1,5 @@
 import { KeptPage } from "@/components/kept-page";
-import { listAccountTypes } from "@/server/account-types";
+import { givenToAccountTypes, listAccountTypes } from "@/server/account-types";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { getGraduationOrder } from "@/server/graduation";
@@ -23,8 +23,9 @@ export default async function AccountTypesPage() {
     );
   }
   const db = getDb();
-  const [types, rosterOn, graduationOn, order] = await Promise.all([
+  const [types, given, rosterOn, graduationOn, order] = await Promise.all([
     listAccountTypes(db),
+    givenToAccountTypes(db),
     isOn(db, "roster", access),
     isOn(db, "graduation-order", access),
     getGraduationOrder(db),
@@ -34,6 +35,7 @@ export default async function AccountTypesPage() {
     <KeptPage version={version}>
       <AccountTypesList
         types={types}
+        given={given}
         rosterOn={rosterOn}
         order={graduationOn ? order.accountTypeIds : null}
       />

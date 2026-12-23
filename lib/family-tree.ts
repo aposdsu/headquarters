@@ -41,6 +41,8 @@ export type TreeData = {
   families: { id: string; name: string }[];
   /** Family id by the member who starts the line. */
   lineFamilies: Record<string, string>;
+  /** Left without its families, so nothing on the page names or offers one. */
+  linesOnly?: true;
 };
 
 /** "all" families, "none" (No family), or a family's id. */

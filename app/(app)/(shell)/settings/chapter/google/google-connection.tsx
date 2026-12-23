@@ -9,7 +9,14 @@ import { Button, wrapsLabel } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
 import { cn } from "@/lib/utils";
-import { GOOGLE_PAGE } from "@/server/google/warning";
+import type { AccountStatus } from "@/server/google/status";
+import {
+  ASK_SYSTEM_ADMIN,
+  cannotBeUsed,
+  GOOGLE_PAGE,
+  NONE_WORKS,
+  UNREADABLE,
+} from "@/server/google/warning";
 import { startGoogleConnect } from "./actions";
 
 // Google connection: HQ's Google accounts, each with its state (never
@@ -23,7 +30,7 @@ export type AccountRow = {
   /** The address the account must be signed in as. */
   /** Null until the chapter has set the account's address. */
   address: string | null;
-  state: "never" | "connected" | "broken" | "wrong-account";
+  state: AccountStatus["state"];
   /** The address it's connected as; null while it never was. */
   connectedAs?: string | null;
   /** Connected, but without a permission HQ asks for now. */
@@ -81,10 +88,13 @@ function stopped({ account, waiting: n }: AccountRow): string | null {
 export function GoogleConnection({
   rows,
   cameBack,
+  noneWorks = false,
   canAddAddress = false,
 }: {
   rows: AccountRow[];
   cameBack: CameBack;
+  /** No account can be used or connected until the system admin fixes a setting. */
+  noneWorks?: boolean;
   /** The form for the accounts' addresses is under the box. */
   canAddAddress?: boolean;
 }) {
@@ -98,9 +108,8 @@ export function GoogleConnection({
     toast.success(
       waiting > 0
         ? account === "sending"
-          ? `Reconnected. ${plural(waiting, "waiting email is", "waiting emails are")} going out now.`
-          : // Placeholder copy: the design words only the email case.
-            `Reconnected. ${plural(waiting, "waiting calendar change is", "waiting calendar changes are")} going out now.`
+          ? `Reconnected. HQ is sending ${plural(waiting, "waiting email", "waiting emails")} now.`
+          : `Reconnected. HQ is making ${plural(waiting, "waiting calendar change", "waiting calendar changes")} now.`
         : "Connected.",
     );
     router.replace(GOOGLE_PAGE);
@@ -113,7 +122,13 @@ export function GoogleConnection({
         chapter&apos;s Google accounts. Connect each one by signing in as it on
         Google&apos;s screen.
       </p>
-      {cameBack?.kind === "wrong-account" && (
+      {noneWorks && (
+        <Flash variant="danger">
+          <p className="font-semibold">{NONE_WORKS}</p>
+          <p>{ASK_SYSTEM_ADMIN}</p>
+        </Flash>
+      )}
+      {!noneWorks && cameBack?.kind === "wrong-account" && (
         <Flash
           variant="danger"
           action={
@@ -127,13 +142,13 @@ export function GoogleConnection({
           the {cameBack.account} account.
         </Flash>
       )}
-      {cameBack?.kind === "cancelled" && (
+      {!noneWorks && cameBack?.kind === "cancelled" && (
         <Flash variant="attention">
           Google wasn&apos;t connected. Connect it when you&apos;re ready.
         </Flash>
       )}
       {/* Placeholder copy: the design words only the wrong-account and cancelled returns. */}
-      {cameBack?.kind === "failed" && (
+      {!noneWorks && cameBack?.kind === "failed" && (
         <Flash variant="danger">
           Couldn&apos;t connect to Google. Try again.
         </Flash>
@@ -153,6 +168,7 @@ export function GoogleConnection({
             <AccountItem
               key={row.account}
               row={row}
+              noneWorks={noneWorks}
               canAddAddress={canAddAddress}
             />
           ))}
@@ -164,15 +180,17 @@ export function GoogleConnection({
 
 function AccountItem({
   row,
+  noneWorks,
   canAddAddress,
 }: {
   row: AccountRow;
+  noneWorks: boolean;
   canAddAddress: boolean;
 }) {
   const { label, does, Icon } = ABOUT[row.account];
   const stops = stopped(row);
   const hasButton =
-    (row.state !== "connected" || row.reconnect) && !!row.address;
+    !noneWorks && (row.state !== "connected" || row.reconnect) && !!row.address;
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-2 border-b border-border-muted px-4 py-3 last:border-b-0 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto] lg:items-start @max-[16rem]:grid-cols-[auto_minmax(0,1fr)]">
       <Icon aria-hidden className="mt-0.5 size-4 text-fg-muted" />
@@ -187,15 +205,19 @@ function AccountItem({
         <p className={cn(SMALL, "text-fg-muted")}>{does}</p>
         {row.state === "connected" && (
           <p className={cn(SMALL, "mt-1 text-fg-muted")}>
-            Connected {row.connectedOn}
-            {row.connectedBy ? ` by ${row.connectedBy}` : ""}
+            {row.reconnect
+              ? "HQ needs a permission it didn't ask for before."
+              : `Connected ${row.connectedOn}${row.connectedBy ? ` by ${row.connectedBy}` : ""}`}
           </p>
         )}
-        {(row.state === "broken" || row.state === "wrong-account") && (
+        {cannotBeUsed(row.state) && (
           <p className={cn(SMALL, "mt-1 text-fg-muted")}>
             {row.state === "broken"
               ? `Google ended HQ's access on ${row.endedAt}.`
-              : `Connected as ${row.connectedAs}, not ${row.address}.`}
+              : row.state === "unreadable"
+                ? UNREADABLE
+                : row.state === "wrong-account" &&
+                  `Connected as ${row.connectedAs}, not ${row.address}.`}
             {stops && (
               <>
                 {" "}
@@ -215,10 +237,14 @@ function AccountItem({
           !hasButton && "lg:col-start-4 lg:justify-self-end",
         )}
       >
-        {row.state === "connected" ? (
+        {row.state === "connected" && row.reconnect ? (
+          <StatusLabel variant="attention">Needs reconnecting</StatusLabel>
+        ) : row.state === "connected" ? (
           <StatusLabel variant="success">Connected</StatusLabel>
-        ) : row.state === "broken" ? (
+        ) : row.state === "broken" || row.state === "unreadable" ? (
           <StatusLabel variant="danger">Disconnected</StatusLabel>
+        ) : row.state === "not-working" ? (
+          <StatusLabel variant="danger">Not working</StatusLabel>
         ) : row.state === "wrong-account" ? (
           <StatusLabel variant="danger">Wrong account</StatusLabel>
         ) : (

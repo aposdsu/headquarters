@@ -30,6 +30,7 @@ import { spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -469,6 +470,15 @@ const FOLDERS = [
   { folder: "server/route-rules", example: null },
 ] as const;
 
+// The folders of each feature of Messages: what it sends, what the service does
+// with it, and what the screens show. Only the screens' may hold components.
+const PART_FOLDERS = [
+  { folder: "lib/messages/parts", file: "added-by-test.ts" },
+  { folder: "workers/messages/src/parts", file: "added-by-test.ts" },
+  { folder: "app/(app)/(shell)/messages/_parts", file: "added-by-test.ts" },
+  { folder: "app/(app)/(shell)/messages/_parts", file: "added-by-test.tsx" },
+] as const;
+
 const scratch: string[] = [];
 afterAll(() => {
   for (const dir of scratch) rmSync(dir, { recursive: true, force: true });
@@ -491,6 +501,7 @@ function copyOfTree(): string {
     "server/menu-entries",
     "server/jobs",
     "server/route-rules",
+    ...PART_FOLDERS.map(({ folder }) => folder),
   ]) {
     if (existsSync(join(root, rel)))
       cpSync(join(root, rel), join(dir, rel), {
@@ -590,6 +601,40 @@ describe("`pnpm lists` builds each list from its folder", () => {
       // Nothing else was edited by hand or by the generator.
       for (const [p, text] of snapshot)
         expect(readFileSync(p, "utf8"), relative(dir, p)).toBe(text);
+    },
+  );
+
+  it.each(PART_FOLDERS)(
+    "Confirm $file added to $folder, empty until then, appears in its list after `pnpm lists`, with no other file edited",
+    ({ folder, file }) => {
+      const dir = copyOfTree();
+      const target = join(dir, folder);
+      rmSync(target, { recursive: true, force: true });
+      expect(lists(dir).status).toBe(0);
+      expect(lists(dir, "--check").status).toBe(0);
+      const others = () =>
+        readdirSync(dir, { recursive: true, withFileTypes: true })
+          .filter((e) => e.isFile() && !e.name.endsWith(".generated.ts"))
+          .map((e) => join(e.parentPath, e.name))
+          .sort()
+          .map((path) => [path, readFileSync(path, "utf8")]);
+      const before = others();
+
+      mkdirSync(target, { recursive: true });
+      writeFileSync(join(target, file), "export default {};\n");
+      const stale = lists(dir, "--check");
+      expect(stale.status).not.toBe(0);
+      expect(stale.stderr + stale.stdout).toContain("pnpm lists");
+
+      const built = lists(dir);
+      expect(built.status).toBe(0);
+      const mentions = generatedFiles(dir).filter((f) =>
+        readFileSync(f, "utf8").includes(`./${file}"`),
+      );
+      expect(mentions.map((f) => dirname(f))).toEqual([target]);
+      expect(others().filter(([path]) => path !== join(target, file))).toEqual(
+        before,
+      );
     },
   );
 });

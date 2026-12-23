@@ -12,7 +12,7 @@ import { RequirementLabel } from "@/components/requirement-label";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { Field, fieldClass } from "@/components/ui/field";
+import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
@@ -632,6 +632,8 @@ type Changes = {
   members: number;
   events: number;
   upcomingMainEvents: number;
+  /** Its calendar, which goes with it. */
+  calendar: { name: string } | null;
 };
 
 /** Delete, behind a confirmation that lists what the deletion changes. */
@@ -681,7 +683,7 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
   }
 
   const blocked = (changes?.upcomingMainEvents ?? 0) > 0;
-  const rows = changes
+  const gone = changes
     ? [
         changes.credits > 0 &&
           `${changes.credits} ${changes.credits === 1 ? "credit" : "credits"} for ${changes.members} ${changes.members === 1 ? "member is" : "members are"} deleted`,
@@ -689,6 +691,14 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
           `${changes.events} ${changes.events === 1 ? "event stops" : "events stop"} giving ${name} credit`,
       ].filter((r): r is string => Boolean(r))
     : [];
+  const rows = [
+    ...(gone.length ? gone : ["Nobody has credit for it yet."]),
+    ...(changes?.calendar
+      ? [
+          `The ${changes.calendar.name} calendar is removed from Google Calendar`,
+        ]
+      : []),
+  ];
 
   return (
     <section className="mt-8 border-t border-border-default pt-6">
@@ -737,16 +747,14 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
               </Flash>
             )}
             <ul className="overflow-hidden rounded-md border border-border-default">
-              {(rows.length ? rows : ["Nobody has credit for it yet."]).map(
-                (row) => (
-                  <li
-                    key={row}
-                    className="border-t border-border-muted px-4 py-2 first:border-0"
-                  >
-                    {row}
-                  </li>
-                ),
-              )}
+              {rows.map((row) => (
+                <li
+                  key={row}
+                  className="border-t border-border-muted px-4 py-2 first:border-0"
+                >
+                  {row}
+                </li>
+              ))}
             </ul>
           </DialogContent>
         )}
@@ -907,15 +915,9 @@ function Targets({
                 {/* Across the row, up to the field's right edge: under the
                     field alone it would wrap to several lines. */}
                 {error && (
-                  <p
-                    id={`${id}-error`}
-                    className={cn(
-                      "-mt-3 w-full text-right text-danger-fg",
-                      TYPE.small,
-                    )}
-                  >
-                    {error}
-                  </p>
+                  <div className="-mt-4 flex w-full justify-end">
+                    <FieldError id={`${id}-error`}>{error}</FieldError>
+                  </div>
                 )}
               </li>
             );

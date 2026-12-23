@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import {
   auditLog,
@@ -250,6 +250,121 @@ test("Confirm with more entries than fit on a page the admin can load the next p
     await expect(m.getByText(newest)).toHaveCount(0);
   }
   await shot(page, testInfo, "audit-log-next-page");
+});
+
+/**
+ * How far from a link's middle a tap still lands on it, which counts any part
+ * of its tap area that isn't drawn.
+ */
+const tapArea = (link: Locator) =>
+  link.evaluate((el) => {
+    const hits = (x: number, y: number) =>
+      el.contains(document.elementFromPoint(x, y));
+    const reach = (x: number, y: number, dx: number, dy: number) => {
+      let far = 0;
+      while (far < 100 && hits(x + dx * (far + 0.5), y + dy * (far + 0.5)))
+        far += 0.5;
+      return far;
+    };
+    const box = el.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const top = y - reach(x, y, 0, -1);
+    const bottom = y + reach(x, y, 0, 1);
+    const middle = (top + bottom) / 2;
+    const left = x - reach(x, middle, -1, 0);
+    const right = x + reach(x, middle, 1, 0);
+    return { left, top, right, bottom };
+  });
+
+/**
+ * Four changes alike but for one thing: only the second one's record is a link.
+ * The fourth is never measured. It keeps the third from being the table's last
+ * row, which is shorter for having no line under it.
+ */
+async function seedOneLink() {
+  const t = tag();
+  const actor = await makeMember({ firstName: "Uma", lastName: `Audit${t}` });
+  // A short name, so the link's own words are narrower than a fingertip.
+  await getDb()
+    .insert(auditLog)
+    .values(
+      ["group", "member", "group", "group"].map((recordType, i) => ({
+        at: new Date(Date.UTC(2026, 2, 15, 20, 0, 3 - i)),
+        actorMemberId: actor.id,
+        action: "groups.rename",
+        summary: "Renamed it",
+        recordType,
+        recordId: recordType === "member" ? actor.id : randomUUID(),
+        recordName: "Al",
+      })),
+    );
+  return actor;
+}
+
+/** The heights of the link's row and the rows either side of it, and the link. */
+async function linkAndNeighbors(page: Page, actorId: string) {
+  await page.goto(`${PATH}?person=${actorId}`);
+  const table = main(page).getByRole("table");
+  const rows = table.getByRole("row").filter({ hasText: "Renamed it" });
+  await expect(rows).toHaveCount(4);
+  const link = rows.nth(1).getByRole("link", { name: "Al", exact: true });
+  await expect(link).toBeVisible();
+  const heights = async () =>
+    Promise.all(
+      [0, 1, 2].map(async (i) => (await rows.nth(i).boundingBox())!.height),
+    );
+  return { rows, link, heights };
+}
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test("Confirm a tablet's audit log gives a record's link a tap area of at least 44px each way inside its own row, without making the row taller", async ({
+    context,
+    page,
+  }, testInfo) => {
+    test.skip(isPhone(page), "Sets its own width");
+    const actor = await seedOneLink();
+    await signIn(context, SEEDED.admin);
+    await page.setViewportSize({ width: 768, height: 1024 });
+    const { rows, link, heights } = await linkAndNeighbors(page, actor.id);
+
+    const [above, linked, below] = await heights();
+    expect(linked, "as tall as the row above").toBeCloseTo(above!, 0);
+    expect(linked, "as tall as the row below").toBeCloseTo(below!, 0);
+
+    await link.scrollIntoViewIfNeeded();
+    const area = await tapArea(link);
+    const row = (await rows.nth(1).boundingBox())!;
+    expect(area.right - area.left, "tap width").toBeGreaterThanOrEqual(43.5);
+    expect(area.bottom - area.top, "tap height").toBeGreaterThanOrEqual(43.5);
+    expect(area.top, "not into the row above").toBeGreaterThanOrEqual(
+      row.y - 0.5,
+    );
+    expect(area.bottom, "not into the row below").toBeLessThanOrEqual(
+      row.y + row.height + 0.5,
+    );
+    await shot(page, testInfo, "audit-log-record-link-tablet");
+  });
+});
+
+test("Confirm on a desktop with a mouse the audit log's rows are the same height with a record's link or without", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const actor = await seedOneLink();
+  await signIn(context, SEEDED.admin);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { link, heights } = await linkAndNeighbors(page, actor.id);
+
+  const [above, linked, below] = await heights();
+  expect(linked).toBeCloseTo(above!, 0);
+  expect(linked).toBeCloseTo(below!, 0);
+  // The link's words alone: no larger area is needed for a mouse.
+  const area = await tapArea(link);
+  expect(area.bottom - area.top, "click height").toBeLessThan(32);
 });
 
 test("Confirm a member with 'See the audit log' alone can open it and sees entries", async ({

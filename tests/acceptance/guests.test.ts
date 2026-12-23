@@ -62,6 +62,7 @@ import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  allowMoving,
   createFakeCalendarApi,
   type FakeCalendarApi,
 } from "./fake-google-calendar-api.ts";
@@ -116,6 +117,7 @@ async function world({ guestsOn = true, waitingListOn = false } = {}) {
   };
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   const api: FakeCalendarApi = createFakeCalendarApi();
+  allowMoving(api);
   vi.stubGlobal("fetch", api.fetch);
 
   const { createTestDb } = await load("@root/tests/support/db.ts");
@@ -1015,6 +1017,23 @@ describe("Guests' own answers in Google", () => {
     );
     expect(renamed.ok, messages(renamed)).toBe(true);
     await w.deliver();
+    expect(w.onGoogle()!.summary).toBe("Beach cleanup, moved");
+    expect(w.statuses()).toEqual({ [SAM]: "accepted", [ALEX]: "needsAction" });
+  });
+
+  it("Confirm a guest who answers in Google at the moment HQ saves a change to the event keeps their answer, and the change still goes out", async () => {
+    const w = await world();
+    await invited(w);
+    const renamed = await w.evActions.updateEvent(
+      w.db,
+      { memberId: w.creator.id },
+      { ...w.eventInput({ title: "Beach cleanup, moved" }), id: w.eventId },
+    );
+    expect(renamed.ok, messages(renamed)).toBe(true);
+    // After HQ read the answers, before its write arrives.
+    w.api.beforeNextPut(() => w.answersInGoogle(SAM, "accepted"));
+    const { failed } = await w.deliver();
+    expect(failed).toBe(0);
     expect(w.onGoogle()!.summary).toBe("Beach cleanup, moved");
     expect(w.statuses()).toEqual({ [SAM]: "accepted", [ALEX]: "needsAction" });
   });

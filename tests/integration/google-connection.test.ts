@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { connectGoogleAccount } from "@/server/actions/google-connection.ts";
 import {
   admins,
@@ -9,11 +10,14 @@ import {
   members,
   outbox,
 } from "@/server/db/schema.ts";
+import { googleRequest } from "@/server/google/client.ts";
 import {
   consentUrl,
   expectedAddress,
   finishConnect,
+  GOOGLE_ACCOUNTS,
 } from "@/server/google/connect.ts";
+import { processOutbox } from "@/server/jobs/outbox.ts";
 import { countWaiting, loadGoogleStatus } from "@/server/google/status.ts";
 import {
   getGoogleConnection,
@@ -309,7 +313,7 @@ it("tells the System page how long work has waited on an account connected as an
 
   const { google } = await readSystemPage({
     db: t.db,
-    env: {},
+    env,
     fetch: async () => Response.error(),
   });
   expect(google).toMatchObject({
@@ -317,4 +321,72 @@ it("tells the System page how long work has waited on an account connected as an
     accounts: { sending: { state: "wrong-account" } },
     waiting: { emails: 2, calendarChanges: 0, oldestAt: queuedAt },
   });
+});
+
+it("holds work Google refuses for want of a permission, reports it once, and lets it go when the account is connected again", async () => {
+  await connect(admin);
+  let granted = false;
+  const reported: unknown[] = [];
+  const deps = {
+    env,
+    errors: { captureException: (e: unknown) => void reported.push(e) },
+    fetch: (async (url: string | URL | Request) => {
+      if (String(url).includes("/token"))
+        return Response.json({ access_token: "access" });
+      return granted
+        ? Response.json({})
+        : Response.json(
+            {
+              error: {
+                code: 403,
+                errors: [{ reason: "insufficientPermissions" }],
+              },
+            },
+            { status: 403 },
+          );
+    }) as typeof fetch,
+  };
+  await t.db
+    .insert(outbox)
+    .values({ key: "one", kind: "read", payload: {}, attempts: 0 });
+  const deliver = () =>
+    processOutbox(t.db, {
+      read: async () => {
+        await googleRequest(
+          {
+            db: t.db,
+            account: "sending",
+            url: "https://gmail.googleapis.com/gmail/v1/users/me/messages",
+            schema: z.object({}),
+          },
+          deps,
+        );
+      },
+    });
+  const sending = async () => (await loadGoogleStatus(t.db)).sending;
+
+  expect(await deliver()).toMatchObject({ processed: 0, failed: 0 });
+  await deliver();
+  expect(reported).toHaveLength(1);
+  const [row] = await t.db.select().from(outbox);
+  expect(row).toMatchObject({ attempts: 0, doneAt: null });
+  expect(await sending()).toMatchObject({
+    state: "connected",
+    missingAccess: true,
+    waiting: 1,
+  });
+
+  const scopes = GOOGLE_ACCOUNTS.sending.scopes;
+  expect(
+    await connectGoogleAccount(t.db, admin, {
+      account: "sending",
+      email: SENDING,
+      refreshToken: TOKEN,
+      scopes,
+    }),
+  ).toMatchObject({ ok: true, data: { waiting: 1 } });
+  expect(await sending()).toMatchObject({ missingAccess: false, waiting: 0 });
+  granted = true;
+  expect(await deliver()).toMatchObject({ processed: 1 });
+  expect(await sending()).toMatchObject({ missingAccess: false });
 });

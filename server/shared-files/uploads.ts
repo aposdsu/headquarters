@@ -8,6 +8,7 @@ import {
   GoogleBadResponse,
   GoogleConnectionBroken,
   GoogleDailyLimit,
+  GoogleNeedsPermission,
   googleRequest,
   GoogleRequestFailed,
   GoogleTimeout,
@@ -77,8 +78,12 @@ async function asking<T>(
   try {
     return { ok: await work() };
   } catch (error) {
-    if (error instanceof GoogleConnectionBroken)
+    if (
+      error instanceof GoogleConnectionBroken ||
+      error instanceof GoogleNeedsPermission
+    ) {
       return { failed: "not-set-up" };
+    }
     if (error instanceof GoogleRequestFailed) {
       if (error.status === 404) return { failed: "not-found" };
       if (error.status === 401 || error.status === 403) {
@@ -312,12 +317,13 @@ async function endSession(session: URL): Promise<string | null> {
 /**
  * Gives an upload up: ends it and, when the whole file already reached Drive,
  * moves it to the trash (the files account may not delete for good). A file
- * that is or was in Shared files is left alone.
+ * that is or was in Shared files is left alone; when it's there now, its id is
+ * the answer, because the upload may have been a new version of it.
  */
 export async function giveUpUpload(
   db: Database,
   session: URL,
-): Promise<"cancelled" | "google-unavailable"> {
+): Promise<"cancelled" | "google-unavailable" | { listed: string }> {
   let id: string | null;
   try {
     id = await endSession(session);
@@ -329,8 +335,9 @@ export async function giveUpUpload(
     .select({ id: sharedFiles.id })
     .from(sharedFiles)
     .where(eq(sharedFiles.driveFileId, id));
+  if (listed) return { listed: listed.id };
   const setup = await uploadSetup(db);
-  if (listed || setup.state !== "ready") return "cancelled";
+  if (setup.state !== "ready") return "cancelled";
   const file = await readUpload(db, id, setup.folderId);
   if (typeof file === "string") {
     return file === "google-unavailable" ? file : "cancelled";

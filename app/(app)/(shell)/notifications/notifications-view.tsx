@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { SkeletonRows } from "@/components/ui/skeleton";
+import { plural } from "@/lib/family-tree";
 import { saved } from "@/lib/utils";
 import {
   filterCount,
@@ -267,7 +268,9 @@ export function NotificationsView({
       setItems((list) => [...list, ...older]);
       setHasMore(batch.hasMore);
       if (older.length > 0) {
-        setAnnouncement(`Loaded ${older.length} older notifications.`);
+        setAnnouncement(
+          `Loaded ${plural(older.length, "older notification")}.`,
+        );
       }
     } catch {
       setLoadError(true);
@@ -329,7 +332,15 @@ export function NotificationsView({
       markedRead.current.add(item.id);
       setItems((list) =>
         list.map((i) =>
-          i.id === item.id ? { ...i, actionDone: action, isNew: false } : i,
+          i.id === item.id
+            ? { ...i, actionDone: action, isNew: false }
+            : // Another notice about the same task is done with too.
+              action === "mark-done" &&
+                item.href !== null &&
+                i.href === item.href &&
+                i.actions.includes(action)
+              ? { ...i, actionDone: action }
+              : i,
         ),
       );
     });

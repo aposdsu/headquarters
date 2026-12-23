@@ -69,7 +69,12 @@ export default async function EditProfilePage({
           isSelf={isSelf}
           signsIn={signIn !== null}
           changer={changer}
-          preferredFirstName={profile.preferredFirstName ?? ""}
+          names={{
+            firstName: profile.fullFirstName,
+            middleName: profile.middleName ?? "",
+            lastName: profile.lastName,
+            preferredFirstName: profile.preferredFirstName ?? "",
+          }}
           fields={profile.fields
             .filter((f) => f.key !== "name")
             .map((f) => ({

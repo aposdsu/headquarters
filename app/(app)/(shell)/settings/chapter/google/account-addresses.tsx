@@ -149,6 +149,7 @@ export function AccountAddresses({
     const toConnect = changed.filter(
       (a) =>
         accounts[a].state === "broken" ||
+        accounts[a].state === "unreadable" ||
         !same(accounts[a].connectedAs, sent[a]!),
     );
     if (toConnect.length === 1) {

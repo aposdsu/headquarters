@@ -132,6 +132,10 @@ export default async function MemberAccountPage({ params }: Props) {
         amountCents: c.amountCents,
         dueOn: c.dueOn,
         members: 1,
+        paid:
+          c.paidCents > 0
+            ? { members: 1, cents: c.paidCents, name: person.name }
+            : null,
       }}
     />
   );

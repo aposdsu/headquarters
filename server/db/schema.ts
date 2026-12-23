@@ -764,6 +764,9 @@ export const googleConnections = pgTable(
     // Set when Google revoked the token. HQ makes no calls for the account
     // until an admin connects it again, and its outbox rows wait.
     brokenAt: timestamp("broken_at", { withTimezone: true }),
+    // Set when Google first refused a call because the account was connected
+    // without a permission it needs. Cleared when it's connected again.
+    refusedAt: timestamp("refused_at", { withTimezone: true }),
   },
   (t) => [
     check(
@@ -3027,6 +3030,8 @@ export const positionTransitions = pgTable(
       .notNull()
       .unique()
       .references(() => tasks.id, { onDelete: "cascade" }),
+    // Someone who held the position when it began was taken off it since.
+    someoneLeft: boolean("someone_left").notNull().default(false),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     completedByMemberId: uuid("completed_by_member_id").references(
       () => members.id,
@@ -3060,7 +3065,7 @@ export const positionTransitionSteps = pgTable(
     primaryKey({ columns: [t.transitionId, t.step] }),
     check(
       "position_transition_steps_step",
-      sql`${t.step} in ('backup-phone', 'backup-email', 'two-step', 'password', 'outgoing', 'incoming')`,
+      sql`${t.step} in ('backup-phone', 'backup-email', 'two-step', 'password', 'get-password', 'outgoing', 'incoming')`,
     ),
   ],
 );

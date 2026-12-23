@@ -23,6 +23,7 @@ import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import type { AnnouncementAudience } from "@/lib/announcements";
 import type { RequirementColor } from "@/lib/requirement-colors";
+import { coversEveryone } from "@/lib/counted-words";
 import { CHANGED_MEANWHILE } from "@/lib/event-changes";
 import { includedWith, typeLine } from "@/lib/included-types";
 import { useRefusedField } from "@/components/use-refused-field";
@@ -420,7 +421,7 @@ export function CalendarForm({
 
   const whoBelow =
     kind === "everyone"
-      ? `Every member can see it and its events. Covers all ${data.everyoneCount.toLocaleString()} members.`
+      ? `Every member can see it and its events. ${coversEveryone(data.everyoneCount)}`
       : kind === "executive-board"
         ? `This term's executive board. Covers ${plural(data.boardCount, "member")}.`
         : kind === "account-types"

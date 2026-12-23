@@ -12,8 +12,11 @@ import { Flash } from "@/components/ui/flash";
 import { within15s } from "@/lib/utils";
 import {
   changedCells,
+  chosenFrom,
+  chosenFromAfter,
   rawValue,
   toRow,
+  type ChosenFrom,
   type Column,
   type TableMember,
 } from "@/server/members/table-view";
@@ -30,6 +33,7 @@ export function EditMember({
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [madeFrom, setMadeFrom] = useState<ChosenFrom>({});
   const [failure, setFailure] = useState<{
     field: string;
     message: string;
@@ -56,12 +60,15 @@ export function EditMember({
     setSaving(true);
     try {
       const result = await saveCheckedRows(
-        [toRow(member.id, changed, columns)],
+        [toRow(member.id, changed, columns, madeFrom[member.id])],
         ask,
       );
       if (!result || "error" in result) throw new Error("refused");
       const [failed] = result.failed;
-      if (failed) return setFailure(failed);
+      if (failed) {
+        setMadeFrom((from) => chosenFromAfter(from, result.failed));
+        return setFailure(failed);
+      }
       for (const address of result.invited) {
         toast.success(
           sentOrHeld(result.held?.[address], `Invitation sent to ${address}.`),
@@ -114,9 +121,10 @@ export function EditMember({
                     value={draft[c.id] ?? saved}
                     saved={saved}
                     error={wrong}
-                    onChange={(value) =>
-                      setDraft((d) => ({ ...d, [c.id]: value }))
-                    }
+                    onChange={(value) => {
+                      setMadeFrom((from) => chosenFrom(from, member, c.id));
+                      setDraft((d) => ({ ...d, [c.id]: value }));
+                    }}
                   />
                 )}
               </Field>

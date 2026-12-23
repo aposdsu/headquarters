@@ -38,6 +38,8 @@ const SUBJECT_MAX = 200;
 export async function scheduleAttendanceNotices(
   tx: Database,
   eventIds: readonly string[],
+  /** Null leaves them to be handed over later. */
+  qstash = getQStash(),
 ): Promise<void> {
   if (eventIds.length === 0) return;
   const rows = await tx
@@ -46,7 +48,7 @@ export async function scheduleAttendanceNotices(
     .where(and(inArray(events.id, [...eventIds]), notSuggested));
   for (const event of rows) {
     const due = event.endsAt > now() ? event.endsAt : now();
-    await scheduleJob(tx, getQStash(), {
+    await scheduleJob(tx, qstash, {
       key: `${ATTENDANCE_NOTICE_KIND}:${event.id}:${slotFor("deadline", due).getTime()}`,
       kind: ATTENDANCE_NOTICE_KIND,
       payload: { eventId: event.id },

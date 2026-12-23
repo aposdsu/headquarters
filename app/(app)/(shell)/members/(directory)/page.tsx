@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
+import { familySight } from "@/server/family-sight";
 import { loadMemberFamilies } from "@/server/family-tree";
 import { loadRoster } from "@/server/members/roster";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
@@ -25,17 +26,21 @@ export default async function MembersPage({
   const viewer = await getRequestViewer();
   if (!viewer) notFound();
   const access = await getRequestAccess();
-  const [roster, cookieStore, familyTree, filtersOn] = await Promise.all([
-    loadRoster(getDb(), viewer),
-    cookies(),
-    isOn(getDb(), "family-tree", access),
-    isOn(getDb(), "member-filters", access),
-  ]);
+  const [roster, cookieStore, familyTree, filtersOn, sight] = await Promise.all(
+    [
+      loadRoster(getDb(), viewer),
+      cookies(),
+      isOn(getDb(), "family-tree", access),
+      isOn(getDb(), "member-filters", access),
+      familySight(getDb(), viewer.memberId),
+    ],
+  );
   const families =
     filtersOn && familyTree
       ? await loadMemberFamilies(
           getDb(),
           roster.members.map((m) => m.id),
+          viewer.memberId,
         )
       : null;
   // Newest class first: by year, then Fall before Spring.
@@ -56,7 +61,7 @@ export default async function MembersPage({
     <MembersDirectory
       roster={roster}
       canAdd={viewer.managesRoster}
-      familyTree={familyTree}
+      familyTree={familyTree && sight.lines}
       remembered={
         cookieStore.get(VIEW_COOKIE)?.value === "cards" ? "cards" : "list"
       }

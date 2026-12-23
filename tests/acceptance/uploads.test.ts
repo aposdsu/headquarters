@@ -48,6 +48,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
+import { deleteQueuedObjects } from "../support/stored-objects.ts";
 import { createFakeR2 } from "./support/fake-r2.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -483,6 +484,7 @@ describe("Deleting goes through the record", () => {
       reason: "Replaced by a new photo",
     });
     expect(res.ok).toBe(true);
+    await deleteQueuedObjects(w.db);
 
     // The object is gone from R2, and only that one.
     expect(w.fake.has(gone.key)).toBe(false);
@@ -526,6 +528,7 @@ describe("Deleting goes through the record", () => {
         reason: "Again",
       }),
     ).toEqual({ ok: false, error: "not-found" });
+    await deleteQueuedObjects(w.db);
     expect(w.fake.log.filter((l) => l.method === "DELETE")).toHaveLength(1);
 
     // A reason is required.

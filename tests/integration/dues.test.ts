@@ -23,7 +23,7 @@ import {
   roles,
   terms,
 } from "@/server/db/schema.ts";
-import { getAccount, loadOwesTable } from "@/server/dues.ts";
+import { getAccount, loadDuesAndFees, loadOwesTable } from "@/server/dues.ts";
 import { createTestDb } from "../support/db.ts";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -456,4 +456,61 @@ it("says who was charged in the term: dues, a fee or a late fee, $0.00 dues incl
   // Never charged, but still a row: Add fee and Record payment list everyone.
   expect(charged.get(never)).toBe(false);
   expect(charged.get(actor.memberId)).toBe(false);
+});
+
+it("says who has paid toward each fee, which holds it, and nobody for a fee not paid toward", async () => {
+  const [hannah] = await t.db
+    .insert(members)
+    .values({ firstName: "Hannah", lastName: "Park" })
+    .returning();
+  const add = async (name: string) => {
+    const fee = await addFee(t.db, actor, {
+      name,
+      amount: "40.00",
+      memberIds: [jordan, hannah.id],
+    });
+    if (!fee.ok) throw new Error("fee");
+    return fee.data.id;
+  };
+  const formal = await add("Formal");
+  await add("Photo");
+  const paid = async () =>
+    Object.fromEntries(
+      (await loadDuesAndFees(t.db, termId)).fees.map((f) => [f.name, f.paid]),
+    );
+  expect(await paid()).toEqual({ Formal: null, Photo: null });
+
+  expect(
+    (await pay("20.00", undefined, { kind: "fee", feeId: formal })).ok,
+  ).toBe(true);
+  expect(await paid()).toEqual({
+    Formal: { members: 1, cents: 2000, name: "Jordan Lee" },
+    Photo: null,
+  });
+
+  const second = await recordPayment(t.db, actor, {
+    memberId: hannah.id,
+    charge: { kind: "fee", feeId: formal },
+    amount: "40.00",
+    paidOn: "2027-02-10",
+  });
+  expect(second.ok).toBe(true);
+  expect(await paid()).toEqual({
+    Formal: { members: 2, cents: 6000, name: null },
+    Photo: null,
+  });
+
+  // Leaving the chapter takes nobody's payment back, so it still holds the fee.
+  await t.db
+    .update(members)
+    .set({ removedAt: new Date("2027-02-10T19:00:00Z") })
+    .where(eq(members.id, hannah.id));
+  expect(await paid()).toEqual({
+    Formal: { members: 2, cents: 6000, name: null },
+    Photo: null,
+  });
+  expect(await removeFee(t.db, actor, { feeId: formal })).toMatchObject({
+    ok: false,
+    error: "invalid-input",
+  });
 });

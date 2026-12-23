@@ -132,7 +132,7 @@ await scheduleJob(tx, getQStash(), {
 - **`timing`** picks the slot (`docs/adr/0004`): a `"reminder"` runs at the 15-minute slot before it's due, so it's never late; a `"deadline"` at the slot after, so something like a waiting-list hold never ends early. Nothing in HQ runs between slots.
 - A job due within 7 days is handed to QStash with that delay; a later one waits for the daily sweep, which hands over everything due before the next sweep.
 - When its slot comes, the job moves to the outbox (keyed `job:<key>`) and runs like any other row: add a handler for its kind, use steps, let failures throw.
-- If the plan changes (the event moves), a job still waiting can be moved: `timeJob` takes the same key and the new time, and makes, moves or removes the job from it (an event's reminder is timed this way). A job already handed to QStash runs anyway, so the handler checks the record is still as expected.
+- If the plan changes (the event moves), a job still waiting can be moved: `timeJob` takes the same key and the new time, and makes, moves or removes the job from it (an event's reminder is timed this way). One that already ran for an earlier time runs again at the new one, so put what makes the work new, such as the event's day, in the keys its handler writes. A job already handed to QStash runs anyway, so the handler checks the record is still as expected.
 
 ## Daily work
 
@@ -152,6 +152,6 @@ Use PGlite (`createTestDb()`) and the fake QStash in `tests/acceptance/fake-qsta
 
 ## Environment
 
-`QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` and `BETTER_AUTH_URL` (`docs/setup-accounts.md`). Where any is missing (previews, tests), nothing is sent to QStash, both routes refuse every call, and queued work waits in the outbox. Locally, run QStash's own server (`npx @upstash/qstash-cli dev`) for its values.
+`QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` and `BETTER_AUTH_URL` (`docs/environment-variables.md`). Where any is missing (previews, tests), nothing is sent to QStash, both routes refuse every call, and queued work waits in the outbox. Locally, run QStash's own server (`npx @upstash/qstash-cli dev`) for its values.
 
 Google calls also need `GOOGLE_INTERNAL_CLIENT_ID`, `GOOGLE_INTERNAL_CLIENT_SECRET` and `GOOGLE_TOKEN_ENCRYPTION_KEY`. Without the key, `googleRequest` throws, so its rows fail and are retried like any other failure.

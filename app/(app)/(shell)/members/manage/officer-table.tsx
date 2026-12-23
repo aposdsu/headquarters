@@ -52,6 +52,9 @@ import {
   STARTING_COLUMNS,
   toRow,
   type Column,
+  chosenFrom,
+  chosenFromAfter,
+  type ChosenFrom,
   type Drafts,
   type Filter,
   type LinkFilter,
@@ -66,6 +69,7 @@ import { saveCheckedRows } from "./save-rows";
 import { BulkDialog } from "./bulk-dialog";
 import { CellEditor, inputClass } from "./cell-editor";
 import { DownloadCsvButton } from "@/components/download-csv-button";
+import type { PnmSight } from "@/server/family-sight";
 import { ImportMenu } from "../import-menu";
 import { downloadList } from "../update/actions";
 import { ColumnsPanel } from "./columns-panel";
@@ -79,7 +83,12 @@ import { TablePanel } from "./table-panel";
 
 const SHOW_MORE = 50;
 
-type Failure = { memberId: string; field: string; message: string };
+type Failure = {
+  memberId: string;
+  field: string;
+  message: string;
+  holds?: string[];
+};
 
 export function OfficerTableView({
   table,
@@ -89,6 +98,7 @@ export function OfficerTableView({
   removed,
   now,
   canUpdate,
+  pnmsSee,
   canDownload,
   opensOn,
 }: {
@@ -108,6 +118,8 @@ export function OfficerTableView({
   removed: number | null;
   /** The server's time, for "in the last 30 days". */
   now: number;
+  /** What PNMs see of the family tree, for someone who may change it. */
+  pnmsSee: PnmSight | null;
   /** Whether "Update members from HQ's list" is offered. */
   canUpdate: boolean;
   canDownload: boolean;
@@ -140,6 +152,7 @@ export function OfficerTableView({
   const [savingFilter, setSavingFilter] = useState(false);
   const [editing, setEditing] = useState(false);
   const [drafts, setDrafts] = useState<Drafts>({});
+  const [madeFrom, setMadeFrom] = useState<ChosenFrom>({});
   const [failures, setFailures] = useState<Failure[]>([]);
   /** Whether the save that had those failures saved any other row. */
   const [othersSaved, setOthersSaved] = useState(false);
@@ -213,6 +226,7 @@ export function OfficerTableView({
   function stopEditing() {
     setEditing(false);
     setDrafts({});
+    setMadeFrom({});
     setFailures([]);
   }
 
@@ -247,7 +261,7 @@ export function OfficerTableView({
   async function saveTable() {
     const result = await save(
       Object.entries(changes).map(([id, cells]) =>
-        toRow(id, cells, table.columns),
+        toRow(id, cells, table.columns, madeFrom[id]),
       ),
     );
     if (!result) return;
@@ -257,6 +271,7 @@ export function OfficerTableView({
       if (unsaved > result.linked.length) toast.success("Saved.");
       return;
     }
+    setMadeFrom((from) => chosenFromAfter(from, result.failed));
     // Only the rows that failed keep the officer's edits.
     setDrafts((d) =>
       Object.fromEntries(
@@ -414,12 +429,13 @@ export function OfficerTableView({
             value={drafts[m.id]?.[column.id] ?? saved}
             saved={saved}
             error={failure?.message}
-            onChange={(value) =>
+            onChange={(value) => {
+              setMadeFrom((from) => chosenFrom(from, m, column.id));
               setDrafts((d) => ({
                 ...d,
                 [m.id]: { ...d[m.id], [column.id]: value },
-              }))
-            }
+              }));
+            }}
           />
           {failure && (
             <FieldError id={`${m.id}-${column.id}-error`}>
@@ -524,9 +540,9 @@ export function OfficerTableView({
     </>
   );
 
-  const actions = (invitations || canUpdate) && (
+  const actions = (invitations || canUpdate || pnmsSee) && (
     <>
-      <ImportMenu add={!!invitations} update={canUpdate} />
+      <ImportMenu add={!!invitations} update={canUpdate} pnmsSee={pnmsSee} />
       {invitations && (
         <Button
           variant="primary"

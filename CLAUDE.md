@@ -49,7 +49,7 @@ This replaces the platform skill's rule of starting agent comments with the role
 HQ runs on free plans. The full numbers and sources are in `docs/services.md`. These are the limits that agents' own work uses up, not just members', so check them before an action that spends one:
 
 - **Vercel Hobby: 100 deployments per 24 hours, counted across the whole account.** Past it, every deploy fails, production included, until the window passes. Previews build only when the `preview` label is added, so add it only when someone needs a deployed copy. Never push to a branch Vercel builds (see `vercel.json`) just to store files. A deploy that fails on the limit isn't a code problem: don't retry or "fix" it.
-- **Neon Free: 100 compute-hours a month and 1 GB, shared by production and the development database every preview uses.** Run tests and QA against the local database. Don't leave anything polling the shared one.
+- **Neon Free: 100 compute-hours a month and 1 GB for each project.** Production has its own. Local development and every preview share the other. Run tests and QA against the local database. Don't leave anything polling the shared one.
 - **Upstash QStash Free: 1,000 messages a day, retries included, and 10 schedules.**
 - **Gmail API: 2,000 messages per account per rolling 24 hours.** Keep tests and QA off real sending.
 - **GitHub Actions** is free on this public repo, but each run holds up the merge queue. Push a fix round as one push, not one per small change.
@@ -63,7 +63,7 @@ A failure from hitting a limit isn't a code bug. Don't retry it or change code f
 - Until more students join, after launch, the branch rules need no approving review, so PRs merge without one. The client turns required reviews back on then. Agents still merge only when the client asks.
 - Acceptance tests in `tests/acceptance/` and the rules in `tests/README.md` and `tests/rules/` are written by the test author before implementation. Engineers don't edit them; a later change is the test author's, with its reason in the PR, and the reviewer checks this. If one seems wrong, send it back to the test author with the problem.
 - Never claim something works without running the check and showing the output.
-- Never read `.env` files or put secrets in code, logs or PRs. To check what's missing, run `python3 scripts/agency/check_env.py`, which prints names only. Never ask the client to paste a key anywhere; point them to `docs/setup-accounts.md`.
+- Never read `.env` files or put secrets in code, logs or PRs. To check what's missing, run `python3 scripts/agency/check_env.py`, which prints names only. Never ask the client to paste a key anywhere; point them to `docs/environment-variables.md`. A pull request that adds, renames or removes a variable updates that page too.
 - Before launch, a scope change the client asks for goes straight into `docs/brief.md` (with a line in its change log), `docs/roadmap.md` and the planning sheet, on a PR. After launch, a scope change goes through a `change-request` issue. Never leave one only in a chat message or PR comment.
 - New dependencies, skills or plugins need the client's approval.
 
@@ -84,6 +84,7 @@ Branch names, what's safe to remove, what "clean up" means and what a ticket ses
 | Decisions | `docs/adr/` |
 | Domain words | `GLOSSARY.md` |
 | Services, costs and limits | `docs/services.md` |
+| Every environment variable and key: where it's set, how to get or replace it | `docs/environment-variables.md` |
 | Our environment: machine, tools, connectors, what's missing | `docs/agents/environment.md` |
 | When and how to ask the client; what counts as an engineering call | `docs/agents/asking-the-client.md` |
 | Branch names, cleanup, what's safe to remove | `docs/agents/git-housekeeping.md` |

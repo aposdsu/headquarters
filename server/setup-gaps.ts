@@ -12,6 +12,7 @@ import {
 import type { GroupRow } from "./groups.ts";
 import { loadTermAccess, type Access } from "./permissions/check.ts";
 import { PERMISSIONS, type Permission } from "./permissions/list.ts";
+import { hiddenPermissions } from "./permissions/offered.ts";
 import { whatWillCarry } from "./term-start.ts";
 
 // What the executive board and the Treasurer can't do in a term, once setup is
@@ -79,9 +80,11 @@ function termsToCheck(
 }
 
 /** They can do something that isn't only given to everyone with their account type. */
-const beyondMembers = (access: Access) =>
-  [...access.permissions.values()].some((sources) =>
-    sources.some((source) => source.kind !== "account-type"),
+const beyondMembers = (access: Access, hidden: ReadonlySet<Permission>) =>
+  [...access.permissions].some(
+    ([permission, sources]) =>
+      !hidden.has(permission) &&
+      sources.some((source) => source.kind !== "account-type"),
   );
 
 export async function setupGaps(
@@ -183,6 +186,9 @@ export async function setupGaps(
     .select()
     .from(positionOverrides)
     .where(inArray(positionOverrides.positionId, positionIds));
+  // One whose feature is off for everyone does nothing, so nobody lacks it.
+  const hidden = await hiddenPermissions(db);
+  const offered = PERMISSIONS.filter((p) => !hidden.has(p.name));
 
   function positionCan(
     termId: string,
@@ -220,16 +226,16 @@ export async function setupGaps(
           ? officers.length > 0 &&
             !officers.some((a) => a.permissions.has(permission))
           : !theirs.some((p) => positionCan(term.id, p, permission));
-      const wanted = PERMISSIONS.filter((p) => starting[who].includes(p.name));
+      const wanted = offered.filter((p) => starting[who].includes(p.name));
       const lacking = wanted.filter((p) => lacks(p.name));
       const none = lacking.length === wanted.length;
       // The Treasurer has the board's role too when their position is on it.
       const nothing =
         none &&
         (holders.length
-          ? !officers.some(beyondMembers)
+          ? !officers.some((a) => beyondMembers(a, hidden))
           : !theirs.some((p) =>
-              PERMISSIONS.some((q) => positionCan(term.id, p, q.name)),
+              offered.some((q) => positionCan(term.id, p, q.name)),
             ));
       // Once a term is running, leaving some out can be the chapter's choice.
       if (none || (lacking.length && term.startsOn > today)) {
