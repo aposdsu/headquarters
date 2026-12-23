@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNotNull, isNull, like, ne, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, like, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { maskEmail } from "../lib/sign-in.ts";
 import { appName, getChapterSettings } from "./chapter-settings.ts";
@@ -9,7 +9,6 @@ import type { Database } from "./db/index.ts";
 import {
   accounts,
   members,
-  emailSends,
   invitations,
   outbox,
   signInMethods,
@@ -17,7 +16,7 @@ import {
 } from "./db/schema.ts";
 import { escapeHtml, link, sendEmails, type Email } from "./email/send.ts";
 import { SIGN_IN_PROVIDER } from "./google/sign-in.ts";
-import { hasInvitation, INVITE_EMAIL_KIND } from "./invitations.ts";
+import { invitationMayHaveReached } from "./invitations.ts";
 import { queueSideEffect, Waiting, type Handler } from "./jobs/outbox.ts";
 import { appUrl } from "./jobs/qstash.ts";
 import {
@@ -483,36 +482,6 @@ export function sendNoticeEmail(send = sendEmails): Handler {
 }
 
 /**
- * Whether an invitation reached this address: one was sent to it, or its time
- * has come and none is still waiting in the outbox.
- */
-async function invitationWentTo(
-  db: Database,
-  invitation: { id: string; sentAt: Date },
-  address: string,
-) {
-  const [sent] = await db
-    .select({ id: emailSends.id })
-    .from(emailSends)
-    .where(
-      and(
-        eq(emailSends.kind, INVITE_EMAIL_KIND),
-        eq(emailSends.address, address.toLowerCase()),
-        isNotNull(emailSends.sentAt),
-      ),
-    )
-    .limit(1);
-  if (sent) return true;
-  if (invitation.sentAt > now()) return false;
-  const [waiting] = await db
-    .select({ id: outbox.id })
-    .from(outbox)
-    .where(and(isNull(outbox.doneAt), hasInvitation(invitation.id)))
-    .limit(1);
-  return !waiting;
-}
-
-/**
  * Queues the email telling an address that the invitation sent to it now goes
  * to another. Nobody is told when it hadn't gone out yet, bounced, or is going
  * to the same address again.
@@ -523,7 +492,12 @@ export async function queueInvitationMoved(
     memberId: string;
     byMemberId: string;
     invitationId: string;
-    from: { email: string | null; bouncedAt: Date | null; sentAt: Date };
+    from: {
+      email: string | null;
+      bouncedAt: Date | null;
+      sentAt: Date;
+      expiresAt: Date;
+    };
     newEmail: string;
   },
 ) {
@@ -532,14 +506,26 @@ export async function queueInvitationMoved(
     !from.email ||
     from.bouncedAt ||
     from.email.toLowerCase() === newEmail.toLowerCase() ||
-    !(await invitationWentTo(
+    !(await invitationMayHaveReached(
       tx,
-      { id: move.invitationId, sentAt: from.sentAt },
+      { ...from, id: move.invitationId },
       from.email,
     ))
   ) {
     return;
   }
+  // One still waiting says where it goes by the time it's sent, so this takes
+  // its place.
+  await tx.delete(outbox).where(
+    and(
+      eq(outbox.kind, INVITATION_MOVED_KIND),
+      isNull(outbox.doneAt),
+      // One being sent right now is left to finish.
+      or(isNull(outbox.claimedUntil), lt(outbox.claimedUntil, now())),
+      sql`${outbox.payload}->>'memberId' = ${memberId}`,
+      sql`lower(${outbox.payload}->>'oldEmail') = ${from.email.toLowerCase()}`,
+    ),
+  );
   const sendId = crypto.randomUUID();
   await queueSideEffect(tx, {
     key: `${INVITATION_MOVED_KIND}:${memberId}:${sendId}`,

@@ -14,6 +14,7 @@ import { eventCredits, terms } from "./db/schema.ts";
 import { isFull, mayJoinEvent, signUpWindow } from "./events.ts";
 import { isOn } from "./features/check.ts";
 import type { Access } from "./permissions/check.ts";
+import { setsMissed } from "./uncounted-credit.ts";
 import {
   currentTerm,
   effectiveTarget,
@@ -36,7 +37,10 @@ export type CreditEvents = {
  * The events a member can still sign up for to get a requirement's credit
  * this term: the ones from now on that they may join, aren't signed up or
  * waiting for, and whose sign-ups haven't locked, on calendars they've hidden
- * too. A full one counts while its waiting list takes them. Null for a
+ * too. One whose sign-ups haven't opened is there, since signing up later
+ * counts. A full one counts while its waiting list takes them. A linked set
+ * they've missed a part of gives them nothing, so its parts are left out, as
+ * their own figure leaves them out. Null for a
  * requirement they don't owe this term, so an address can't show it.
  */
 export async function loadCreditEvents(
@@ -97,10 +101,19 @@ export async function loadCreditEvents(
   );
   const mine = await theirs(db, access.memberId, access, rows, at);
   const waitlistOn = await isOn(db, "waiting-list", access);
+  // A percentage counts events attended, whatever set they're in.
+  const missed = await setsMissed(
+    db,
+    access.memberId,
+    requirement.kind === "percentage"
+      ? []
+      : [...new Set(rows.flatMap((e) => (giving.has(e.id) && e.linkId) || []))],
+  );
   const open = rows.filter(
     (e) =>
       giving.has(e.id) &&
       !mine.has(e) &&
+      !(e.linkId && missed.has(e.linkId)) &&
       signUpWindow(
         {
           signUpsOpenAt: e.signUpsOpenAt,

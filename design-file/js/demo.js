@@ -56,6 +56,7 @@ window.DEMO = (function () {
     ['Events', [['New event', 'event-form'], ['Edit event', 'ev:edit-form'], ['Event: as its organiser', 'ev-org'], ['Event: ended, submit attendance', 'ev-member'], ['Carpools', 'carpools'], ['Closing queue', 'closing'], ['Share a calendar', 'cal-share']]],
     ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['Unsubscribe page (from an email)', 'unsubscribe'], ['About', 'about'], ['Privacy notice', 'privacy']]],
     ['Group email, files and minutes', [['Group email', 'group-email'], ['New email', 'email-new'], ['A group email that was sent', 'email-sent'], ['Shared files', 'files'], ['Shared files: a folder two levels down', 'files:flyers'], ['Manage shared files', 'files-manage'], ['Meeting minutes on an event', 'meeting']]],
+    ['Messages (off at launch)', [['Messages', 'messages'], ['A chat', 'messages:jl'], ['Message reports', 'msg-reports'], ['A report', 'msg-report:r1']]],
     ['Announcements and the blog', [['Announcements', 'announcements'], ['Manage announcements', 'ann-manage'], ['New announcement', 'announcement-form'], ['Manage announcements: scheduled', 'ann-scheduled'], ['Pop-ups on opening HQ', 'mustread'], ['Search results page', 'search'], ['Blog: an author’s page', 'blog-author:jl'], ['Blog (built in milestone 4)', 'blog'], ['A blog post', 'blog-post:b1'], ['Write a post', 'blog-editor'], ['A post waiting for approval', 'blog-post:b7'], ['A post sent back', 'blog-editor:b9'], ['Chapter settings: Blog', 'ch-blog']]],
     ['Free time, setup', [['Free time', 'free-time'], ['Create event: when they’re free', 'event-heat'], ['Setup checklist', 'setup'], ['Admin home during setup', 'setup-home']]],
     ['Family tree', [['Family tree', 'family-tree'], ['Everyone in a family', 'family-members'], ['Manage families', 'families'], ['A family', 'family-form']]],
@@ -91,7 +92,7 @@ window.DEMO = (function () {
   function evMerge(st, x, keepOverlay) { for (var k in x || {}) if (keepOverlay || k !== 'overlay') st[k] = x[k]; return st; }
   function screen() {
     var r = S.route, p = S.params, ov = S.overlay;
-    var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1], menu: S.rs['ch-menu'] || null, navMini: S.navMini, inSetup: !!D.inSetup };
+    var ctx = { size: S.size, theme: S.theme, viewport: true, demo: true, role: S.role, unread: S.unread, vh: SIZES[S.size][1], menu: S.rs['ch-menu'] || null, msgs: S.msgs = S.msgs || /^(messages|msg-reports?)$/.test(r), dock: S.dock, navMini: S.navMini, inSetup: !!D.inSetup };
     var id = r, st = {};
     if (S.role === 'sysadmin' && r === 'system') st = { member: false };
     switch (r) {
@@ -107,13 +108,14 @@ window.DEMO = (function () {
       case 'set-codes': st = { ticked: S.set.ticked }; break;
       case 'set-tfsetup': st = { fresh: p.id === 'new' }; break;
       case 'set-notifications': st = { push: S.set.push, over: S.set.over }; break;
-      case 'set-privacy': st = { rec: S.set.rec }; break;
+      case 'set-privacy': st = evMerge({ rec: S.set.rec }, S.rs['set-privacy']); break;
       case 'unsubscribe': st = { state: S.set.unsub, kind: S.set.unsubKind }; break;
       case 'roster': st = evMerge({ tab: S.rosterTab, q: S.q, filtered: S.filtered, overlay: ov === 'filter' ? 'filter' : null }, S.rs.roster); break; // S.rs.roster: the List or Cards view (rs:roster:view)
       case 'profile': st = { id: p.id || D.me }; if (st.id !== D.me && SCR.S.memberProfile) { id = 'memberProfile'; var rp0 = S.rs.profile || {}; for (var k0 in rp0) st[k0] = rp0[k0]; st.id = p.id; } break;
       case 'profile-edit': st = evMerge({ overlay: ov === 'crop' ? 'crop' : null }, S.rs['profile-edit']); break; // + who-can-see menus (members.js)
       case 'notifications': st = evMerge({ read: S.nt.read, done: S.nt.done, menu: S.nt.menu, snap: S.nt.snap }, S.rs.notifications); break; // snap: new this visit; S.rs: the filter (this visit only)
       case 'files': case 'files-manage': st = evMerge({ folder: p.id || '' }, S.rs[r], true); break; // comms.js draws them; files:<folder> opens a folder (Kingsley, 2026-12-09)
+      case 'messages': case 'msg-report': st = evMerge({}, S.rs[r], true); st.id = p.id; break; // messages.js: the list, or a conversation; one report
       case 'blog-post': st = evMerge({}, S.rs['blog-post'], true); st.id = p.id; break; // blog.js: one post (go() resets its state for another post)
       case 'blog-editor': st = evMerge({}, S.rs['blog-editor'], true); st.id = p.id || ''; break;
       case 'blog-author': st = evMerge({}, S.rs['blog-author'], true); st.id = p.id; break; // an author's page // a new post, or blog-editor:<id> to edit one
@@ -280,10 +282,11 @@ window.DEMO = (function () {
     if (r === 'mustread') { S.mr = { i: 0 }; r = 'home'; } // the demo's "Pop-ups on opening HQ": home, with the pop-up window over it
     if (r === 'ann-scheduled') { S.rs['ann-manage'] = { tab: 'scheduled' }; r = 'ann-manage'; } // Manage announcements on its Scheduled tab
     if (r === 'search' && !S.rs.search) S.rs.search = { q: window.TD ? TD.get('search.q', 'an') : 'an' }; // the jump list's Search results page: a search to start from
+    if ((r === 'messages' || r === 'msg-report') && (!S.rs[r] || S.rs[r].id !== (id || ''))) S.rs[r] = { id: id || '' }; // a conversation's own state
     if ((r === 'blog-post' || r === 'blog-editor') && (!S.rs[r] || S.rs[r].id !== (id || ''))) S.rs[r] = { id: id || '' }; // a post's own state (an open menu, a dialog, the editor's fields)
     if (r === 'sys') { S.role = 'sysadmin'; r = id; id = parts[2]; if (!opt.fromHash) S.stack = []; }
     if (S.role === 'sysadmin' && r === 'files') r = 'stored-files'; // the system admin's Stored files, not Shared files
-    else if (S.role === 'sysadmin' && ['system', 'stored-files', 'admins', 'switches', 'fswitch', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
+    else if (S.role === 'sysadmin' && ['system', 'stored-files', 'admins', 'switches', 'fswitch', 'sysset', 'ss-alerts', 'ss-alert', 'ss-alert-off', 'ss-uploads', 'ss-twostep', 'ss-messages', 'help', 'signin'].indexOf(r) < 0) S.role = 'officer';
     if (r === 'signin') { S.role = 'officer'; }
     if (opt.pop) S.stack.pop();
     else if (!opt.replace) S.stack.push({ route: S.route, params: S.params });
@@ -568,6 +571,8 @@ window.DEMO = (function () {
       case 'pop-close': S.mr = null; break; // Close: every pop-up in the window is seen
       case 'pop-stay': return; // a click on the backdrop doesn't close the pop-up window
       case 'mr-got': S.mr = null; break;
+      // Messages (messages.js): msg:<command>[:<value>]
+      case 'msg': if (window.MSGS && window.MSGS.act(S, v, { go: go, toast: toast, render: function () { render(true); } })) return; break;
       // The chapter blog (blog.js): blog:<command>[:<value>]
       case 'blog': if (window.BLOG && window.BLOG.act(S, v, { go: go, toast: toast, render: function () { render(true); } })) return; break;
       // A row opens the details panel (tablet and desktop): panel:<page>:<row id>; Up and Down send the next row's.
@@ -908,6 +913,11 @@ window.DEMO = (function () {
     // #demo/<screen> opens that screen (a link, or Back and Forward); plain #demo shows the current one and names it.
     if (!fromHash()) { syncHash(true); render(true); }
   }
+  // Messages runs in an iframe (messages.html) and says when a link in it leaves Messages, or its small window closes.
+  window.addEventListener('message', function (e) {
+    var d = e.data && e.data.hqMessages, f = d && Array.prototype.filter.call(document.querySelectorAll('#device .ms-live'), function (x) { return x.contentWindow === e.source; })[0];
+    if (f && window.MSGS) window.MSGS.heard(d, S, { go: go, render: function () { render(true); } });
+  });
   function toolbar() {
     return U.segs([['Phone', 'smartphone'], ['Tablet', 'tablet'], ['Desktop', 'monitor']], ['phone', 'tablet', 'desktop'].indexOf(S.size), { act: 'demo-size', aria: 'Width', alwaysIcon: true });
   }
