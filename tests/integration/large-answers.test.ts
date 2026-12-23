@@ -15,8 +15,8 @@ import {
 import { createFakeR2 } from "../acceptance/support/fake-r2.ts";
 import { createTestDb } from "../support/db.ts";
 
-// Vercel refuses an answer over 4.5 MB unless it's streamed, so whatever can
-// be larger is sent a piece at a time.
+// Vercel limits an answer to 4.5 MB unless it's streamed, so as a precaution
+// whatever can be larger is sent in small pieces.
 
 const asking = vi.hoisted(() => ({ db: null as unknown, memberId: "" }));
 vi.mock("next/cache", () => ({ io: async () => {} }));

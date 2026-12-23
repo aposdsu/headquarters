@@ -22,7 +22,7 @@ What HQ depends on from Vercel, on the free Hobby plan.
 | Building | 45 minutes, one at a time [V1] | The build fails, or waits its turn | Nothing |
 | One request | 300 seconds [V2] | 504 `FUNCTION_INVOCATION_TIMEOUT` [V3] | An error page. Jobs carry on in the next call |
 | What someone sends | 4.5 MB [V2] | Refused | Nothing: files go straight to R2 or Drive |
-| What HQ answers | 4.5 MB, unless it's streamed [V2] | 500 `FUNCTION_RESPONSE_PAYLOAD_TOO_LARGE` [V2] | Nothing: whatever can be larger is streamed (`server/in-pieces.ts`) |
+| What HQ answers | 4.5 MB, unless it's streamed [V2] | 500 `FUNCTION_RESPONSE_PAYLOAD_TOO_LARGE` [V2] | **Unknown** whether an answer sent in one piece counts as streamed. As a precaution, HQ sends whatever can be larger in small pieces (`server/in-pieces.ts`). *Find out:* open a picture over 4.5 MB in Shared files on the live site |
 | Memory | 2 GB [V2] | 500 `FUNCTION_INVOCATION_FAILED` | An error page |
 | Processor time | 4 hours a month [V5] | See Vercel's own page [V6]. There's no bill on Hobby | **Unknown** until members use HQ. *Find out:* the account's Usage page, after the first week |
 | Requests | 1 million a month [V5] | The same | The same |
