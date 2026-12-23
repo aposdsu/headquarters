@@ -26,7 +26,10 @@ import {
 } from "@/server/google/calendar-sync.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
-import { createFakeCalendarApi } from "../acceptance/fake-google-calendar-api.ts";
+import {
+  allowMoving,
+  createFakeCalendarApi,
+} from "../acceptance/fake-google-calendar-api.ts";
 import { createFakeQstash } from "../acceptance/fake-qstash.ts";
 import { changeAudience } from "../support/calendar-audience.ts";
 import { createTestDb } from "../support/db.ts";
@@ -67,6 +70,7 @@ beforeEach(async () => {
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   vi.spyOn(console, "error").mockImplementation(() => {});
   api = createFakeCalendarApi();
+  allowMoving(api);
   qstash = createFakeQstash();
   meddle = null;
   watched = { ids: [], seen: [] };

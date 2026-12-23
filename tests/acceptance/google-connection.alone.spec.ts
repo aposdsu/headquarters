@@ -3,6 +3,7 @@ import { and, eq, gt, gte, inArray, lte } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
   chapterSettings,
+  googleConnections,
   grants,
   rolePermissions,
   roles,
@@ -414,7 +415,7 @@ test("Confirm reconnecting clears the warning and says the waiting emails are go
   await signInOnGoogle(page, ADDRESS.sending);
   await page.waitForURL(new RegExp(`${SCREEN}`));
   await expect(
-    page.getByText("Reconnected. 3 waiting emails are going out now."),
+    page.getByText("Reconnected. HQ is sending 3 waiting emails now."),
   ).toBeVisible();
   await shot(page, testInfo, "reconnected");
   expect((await savedConnection("sending"))?.brokenAt).toBeNull();
@@ -850,6 +851,81 @@ test("Confirm someone who can manage the Google connection but not change chapte
       .where(eq(rolePermissions.roleId, role!.id));
     await db.delete(roles).where(eq(roles.id, role!.id));
     if (term.made) await db.delete(terms).where(eq(terms.id, term.id));
+  }
+});
+
+// ---- a permission the app asks for that an account doesn't have ------------------
+
+const NEEDS_PERMISSION = "HQ needs a permission it didn't ask for before.";
+
+/** A connected account whose saved permissions lack one the app asks for. */
+async function connectedWithLess(account: "sending" | "calendar") {
+  await seedConnection(account, false);
+  await getDb()
+    .update(googleConnections)
+    .set({
+      scopes: [
+        account === "sending"
+          ? SENDING_SCOPES[0]!
+          : "https://www.googleapis.com/auth/calendar.app.created",
+      ],
+    })
+    .where(eq(googleConnections.account, account));
+}
+
+const accountRow = (page: Page, name: string) =>
+  box(page).getByRole("listitem").filter({ hasText: name });
+
+test("Confirm an account without a permission the app asks for says it needs reconnecting, and reconnecting puts it right", async ({
+  context,
+  page,
+}, testInfo) => {
+  await connectedWithLess("calendar");
+  await queueWaiting("calendar", 2);
+  await signIn(context, SEEDED.admin);
+  await page.goto(SCREEN);
+
+  const row = accountRow(page, "Calendar account");
+  await expect(
+    row.getByText("Needs reconnecting", { exact: true }),
+  ).toBeVisible();
+  await expect(row.getByText(NEEDS_PERMISSION)).toBeVisible();
+  await expect(row.getByText("Connected", { exact: true })).toHaveCount(0);
+  await shot(page, testInfo, "calendar-account-needs-reconnecting");
+
+  await click(row.getByRole("button", { name: "Reconnect" }));
+  await signInOnGoogle(page, ADDRESS.calendar);
+  await page.waitForURL(new RegExp(`${SCREEN}`));
+  await expect(
+    page.getByText("Reconnected. HQ is making 2 waiting calendar changes now."),
+  ).toBeVisible();
+  await expect(row.getByText("Connected", { exact: true })).toBeVisible();
+  await expect(row.getByText("Needs reconnecting")).toHaveCount(0);
+  await expect(row.getByText(NEEDS_PERMISSION)).toHaveCount(0);
+});
+
+test("Confirm reconnecting with one piece of work waiting says so in the singular", async ({
+  context,
+  page,
+}) => {
+  await seedConnection("sending", true);
+  await seedConnection("calendar", true);
+  await queueWaiting("sending", 1);
+  await queueWaiting("calendar", 1);
+  await signIn(context, SEEDED.admin);
+
+  for (const [account, message] of [
+    ["sending", "Reconnected. HQ is sending 1 waiting email now."],
+    ["calendar", "Reconnected. HQ is making 1 waiting calendar change now."],
+  ] as const) {
+    await page.goto(SCREEN);
+    const name = account === "sending" ? "Sending account" : "Calendar account";
+    await click(
+      accountRow(page, name).getByRole("button", { name: "Reconnect" }),
+    );
+    await signInOnGoogle(page, ADDRESS[account]);
+    await page.waitForURL(new RegExp(`${SCREEN}`));
+    await expect(page.getByText(message)).toBeVisible();
   }
 });
 
