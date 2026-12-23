@@ -1143,3 +1143,104 @@ test("Confirm signing up from a card after the last spot has gone says the event
   await expect(button(card, "Sign up")).toHaveCount(0);
   expect(await signedUp(id, alice.id)).toBe(0);
 });
+
+/** Presses Block in whatever is open, and answers the question that follows. */
+async function confirmBlock(page: Page, name: string, from: Locator) {
+  await click(from.getByRole("button", { name: /^Block\b/ }));
+  const question = page.getByRole("dialog").last();
+  await expect(question).toContainText(`Block ${name}?`);
+  await click(question.getByRole("button", { name: "Block", exact: true }));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
+const aboutChat = async (page: Page) => {
+  await click(page.getByRole("button", { name: /about this chat/ }));
+  const about = page.getByRole("region", {
+    name: "About this chat",
+    exact: true,
+  });
+  await expect(about.getByRole("heading", { level: 2 })).toBeVisible();
+  return about;
+};
+
+const leaveAbout = (about: Locator) =>
+  click(about.getByRole("button", { name: /^(Back|Close)$/ }));
+
+test("Confirm blocking someone closes your chat for you both without telling them, and Unblock opens it again", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const chat = await liveChat(alice, bob);
+  const a = await browserFor(browser, testInfo, alice);
+  const b = await browserFor(browser, testInfo, bob);
+  await openChat(a.page, chat.id, bob.name);
+  await openChat(b.page, chat.id, alice.name);
+
+  const about = await aboutChat(a.page);
+  const settings = about.getByRole("tab", { name: "Settings", exact: true });
+  if (await settings.count()) await click(settings);
+  await confirmBlock(a.page, bob.name, about);
+  await leaveAbout(about);
+
+  await expect(shown(a.page, /^You blocked Pat\./)).toBeVisible();
+  await expect(anyBox(a.page)).toHaveCount(0);
+  await expect(
+    shown(b.page, /^Pat can.t get messages right now\.$/),
+  ).toBeVisible();
+  await expect(anyBox(b.page)).toHaveCount(0);
+  await expect(b.page.getByText(/blocked/i)).toHaveCount(0);
+  await shot(b.page, testInfo, "messages-live-blocked");
+
+  await click(
+    a.page
+      .getByRole("region", { name: "Chat", exact: true })
+      .getByRole("button", { name: "Unblock", exact: true }),
+  );
+  await expect(box(a.page, bob.name)).toBeVisible();
+  await expect(box(b.page, alice.name)).toBeVisible();
+  await send(b.page, alice.name, "Back again");
+  await expect(said(a.page, "Back again")).toBeVisible();
+});
+
+test("Confirm in a group, what someone you blocked writes is hidden from you alone and isn't counted", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob, carol] = [
+    await liveMember(),
+    await liveMember(),
+    await liveMember(),
+  ];
+  const group = await liveChat(alice, bob, carol);
+  const direct = await liveChat(carol, alice);
+  const a = await browserFor(browser, testInfo, alice);
+  await a.page.goto(`/messages/${group.id}`);
+  await expect(anyBox(a.page)).toBeVisible();
+  const about = await aboutChat(a.page);
+  await click(
+    about.getByRole("button", { name: new RegExp(`\\b${bob.name}\\b`) }),
+  );
+  await confirmBlock(a.page, bob.name, a.page.getByRole("dialog").last());
+  await a.page.goto("/");
+  await expectCount(a.page, 0);
+
+  const b = await browserFor(browser, testInfo, bob);
+  const c = await browserFor(browser, testInfo, carol);
+  for (const { page } of [b, c]) {
+    await page.goto(`/messages/${group.id}`);
+    await expect(anyBox(page)).toBeVisible();
+  }
+  await anyBox(b.page).fill("From the blocked one");
+  await click(b.page.getByRole("button", { name: "Send", exact: true }));
+  await expect(said(c.page, "From the blocked one")).toBeVisible();
+  // A second chat with something unread: the group would make it two.
+  await openChat(c.page, direct.id, alice.name);
+  await send(c.page, alice.name, "Only this counts");
+  await expectCount(a.page, 1);
+
+  await a.page.goto(`/messages/${group.id}`);
+  await expect(
+    shown(a.page, /^Message from someone you blocked\./),
+  ).toBeVisible();
+  await expect(a.page.getByText("From the blocked one")).toHaveCount(0);
+  await shot(a.page, testInfo, "messages-live-blocked-group");
+});
