@@ -1820,6 +1820,8 @@ describe("The messages preference", () => {
     expect(
       await savePreference(db, me, { name: "messages", value }),
     ).toMatchObject({ ok: false, error: "not-found" });
+    expect(await db.select().from(schema.memberPreferences)).toEqual([]);
+    expect(await db.select().from(schema.auditLog)).toEqual([]);
     await db
       .insert(schema.featureSwitches)
       .values({ name: "messages", state: "everyone", changedAt: new Date() });

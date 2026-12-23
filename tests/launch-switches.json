@@ -20,7 +20,7 @@
     },
     "messages": {
       "why": "Built after launch, and waits for the privacy notice and a week with testers.",
-      "specs": []
+      "specs": ["messages-page"]
     },
     "start-a-term": {
       "why": "Waits until Spring 2027 has begun or is current, since HQ would otherwise carry last term into it.",

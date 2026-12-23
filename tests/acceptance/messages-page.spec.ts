@@ -475,6 +475,70 @@ test("Confirm older messages load as you scroll up, and a failure to load them c
   await shot(page, testInfo, "messages-older-failed");
 });
 
+/** How tall everything that scrolls with the messages is. */
+const logHeight = (page: Page) =>
+  log(page).evaluate((el) => {
+    let target: Element | null = el;
+    while (
+      target &&
+      !(
+        target.scrollHeight > target.clientHeight + 1 &&
+        /auto|scroll/.test(getComputedStyle(target).overflowY)
+      )
+    ) {
+      target = target.parentElement;
+    }
+    return (target ?? document.scrollingElement!).scrollHeight;
+  });
+
+test("Confirm older messages load above the one you're reading without moving it, and say they're loading", async ({
+  page,
+}, testInfo) => {
+  await open(page, { chat: "long", moment: "older-slow" });
+  await expect(anyBox(page)).toBeVisible();
+  await scrollLog(page, "top");
+  await expect(page.getByText("Loading older messages…")).toBeVisible();
+
+  // Marks a message partway down the screen: not a day or time line, which
+  // moves when earlier messages from the same hour arrive.
+  await log(page).evaluate((el) => {
+    const area = el.getBoundingClientRect();
+    const from = Math.max(area.top, 0) + 200;
+    const message = [...el.querySelectorAll<HTMLElement>("*")].find((node) => {
+      const box = node.getBoundingClientRect();
+      const words = node.textContent?.trim() ?? "";
+      return (
+        node.children.length === 0 &&
+        words.length > 3 &&
+        !/\d{1,2}:\d{2} [AP]M|Loading older/.test(words) &&
+        box.height > 10 &&
+        box.width > 20 &&
+        box.top >= from &&
+        box.bottom <= window.innerHeight
+      );
+    });
+    message!.setAttribute("data-reading", "");
+  });
+  const reading = log(page).locator("[data-reading]");
+  await expect(reading).toBeInViewport();
+  const place = await yOf(reading);
+  const height = await logHeight(page);
+  await shot(page, testInfo, "messages-older-loading");
+
+  // Asked for again each time, in case the request wasn't waiting yet.
+  await expect
+    .poll(async () => {
+      await happen(page, { kind: "answer" });
+      return logHeight(page);
+    })
+    .toBeGreaterThan(height + 200);
+  await expect(reading).toHaveCount(1);
+  await expect
+    .poll(async () => Math.abs((await yOf(reading)) - place))
+    .toBeLessThanOrEqual(2);
+  await shot(page, testInfo, "messages-older-loaded");
+});
+
 test("Confirm a sent message shows at once, Enter sends only on a computer, and a message over 2,000 characters can't be sent", async ({
   page,
 }, testInfo) => {
@@ -555,7 +619,10 @@ test("Confirm being offline, reconnecting, unable to reconnect and paused each s
     page.getByText(/You.re offline\. Messages send when you reconnect\./),
   ).toBeVisible();
   await send(page, "Jordan Lee", "Written without a connection");
-  await expect(page.getByText("Waiting to send")).toBeVisible();
+  // The list's row says it too where it's beside the chat.
+  await expect(
+    log(page).getByText("Waiting to send", { exact: true }),
+  ).toBeVisible();
   await shot(page, testInfo, "messages-chat-offline");
   await happen(page, { kind: "online" });
   await expect(page.getByText("Waiting to send")).toHaveCount(0);
@@ -563,7 +630,10 @@ test("Confirm being offline, reconnecting, unable to reconnect and paused each s
 
   await happen(page, { kind: "reconnecting" });
   await page.clock.runFor(3_500);
-  await expect(page.getByText("Reconnecting…").first()).toBeVisible();
+  // The chat says it, and so does the list where it's beside the chat.
+  await expect(
+    page.getByText("Reconnecting…").filter({ visible: true }),
+  ).toHaveCount(isPhone(page) ? 1 : 2);
   await shot(page, testInfo, "messages-reconnecting");
 
   await open(page, { moment: "lost" });

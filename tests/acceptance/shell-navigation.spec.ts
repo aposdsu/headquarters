@@ -145,6 +145,7 @@ test("Confirm the menu's top group and Chapter group list their pages in order",
     link("Events"),
     link("Requirements"),
     link("What I owe"),
+    ...(switchOn("messages") ? [link("Messages")] : []),
     heading("Chapter"),
     link("Members"),
     link("Leaderboards"),
@@ -263,6 +264,7 @@ test("Confirm the phone's tab bar holds the top group in order, as equal tabs, w
     "Events",
     "Requirements",
     "What I owe",
+    ...(switchOn("messages") ? ["Messages"] : []),
   ]);
   for (const t of tabs)
     expect(Math.abs(t.width - tabs[0].width)).toBeLessThan(1.5);
@@ -329,7 +331,13 @@ test("Confirm a keyboard user reaches a Skip to content link first, every top-gr
     expect(info.visible, `focus is visible on "${info.name}"`).toBe(true);
     seen.add(info.name);
   }
-  for (const name of ["Home", "Events", "Requirements", "What I owe"]) {
+  for (const name of [
+    "Home",
+    "Events",
+    "Requirements",
+    "What I owe",
+    ...(switchOn("messages") ? ["Messages"] : []),
+  ]) {
     expect(
       [...seen].some((n) => n === name),
       `Tab reaches "${name}"`,
