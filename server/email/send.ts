@@ -13,16 +13,24 @@ import type { Database } from "../db/index.ts";
 import { emailSends, members } from "../db/schema.ts";
 import {
   GoogleConnectionBroken,
-  GoogleDailyLimit,
   GoogleNeedsPermission,
   googleRequest,
   type GoogleDeps,
 } from "../google/client.ts";
 import { readRefreshToken } from "../google/tokens.ts";
+import { googleUrl } from "../google/urls.ts";
 import { madeProgress, stopIfOutOfTime, Waiting } from "../jobs/outbox.ts";
-import { scheduleJob } from "../jobs/schedule.ts";
-import { slotFor } from "../jobs/slots.ts";
-import { appUrl, getQStash } from "../jobs/qstash.ts";
+import { turnFor } from "../jobs/priority.ts";
+import { appUrl } from "../jobs/qstash.ts";
+import { bookBounceCheck } from "./bounces.ts";
+import { createErrorClient } from "../errors.ts";
+import {
+  emailLimit,
+  holdEmails,
+  isHolding,
+  limitIn,
+  releaseEmails,
+} from "./limit.ts";
 import { takesTurns, waitForTurn } from "./pace.ts";
 import { refusedOneEmail, Refusals } from "./refusals.ts";
 
@@ -52,11 +60,11 @@ export type Email = {
   footer?: string;
 };
 
-/** Gmail refused for being over its daily limit; the job waits for the next day. */
+/** Gmail takes no more email for now; the job waits for its next try (limit.ts). */
 export class OverDailyLimit extends Waiting {
   constructor(until: Date) {
     super(
-      `Gmail's daily limit is used up; trying again after ${until.toISOString()}.`,
+      `Gmail's limit is reached; trying again after ${until.toISOString()}.`,
     );
     this.name = "OverDailyLimit";
   }
@@ -77,7 +85,9 @@ const BOUNCE_CHECK_AFTER_MINUTES = 30;
  * Sends each email once per job. A record per person is written before Gmail
  * is called and marked sent after, so a retried job skips the people it
  * already reached. Failures throw, leaving the outbox row to be retried.
- * Addresses Gmail already reported undelivered are skipped, and a
+ * Addresses Gmail already reported as no good are skipped, except for an
+ * email someone is waiting for, such as a password reset: they asked for it,
+ * and one try costs nothing if the address is wrong. A
  * check for new failure notices is scheduled for 30 to 45 minutes after.
  * Each email waits its turn under Gmail's limit a minute, and when the
  * delivery runs out of time the rest go in the next one. With no sending
@@ -109,7 +119,11 @@ export async function sendEmails(
         inArray(sql`lower(${members.email})`, [...byAddress.keys()]),
       ),
     );
-  for (const { address } of bouncing) byAddress.delete(address);
+  for (const { address } of bouncing) {
+    if (turnFor(byAddress.get(address)!.kind) !== "at-once") {
+      byAddress.delete(address);
+    }
+  }
   if (byAddress.size === 0) return;
   const records = new Map(
     (
@@ -135,8 +149,15 @@ export async function sendEmails(
   for (const [address, email] of byAddress) {
     const before = records.get(address);
     if (before?.sentAt) continue;
-    if (before?.heldUntil && before.heldUntil > now()) {
-      throw new OverDailyLimit(before.heldUntil);
+    // While Gmail takes no email, only one that someone has just asked for gets
+    // a try: it may be over, and nobody else would find out before the next.
+    const limit = await emailLimit(db);
+    if (
+      limit &&
+      isHolding(limit) &&
+      (before || turnFor(email.kind) !== "at-once")
+    ) {
+      throw new OverDailyLimit(limit.nextTry);
     }
     connected ||=
       settings.sendingEmail !== null &&
@@ -148,18 +169,28 @@ export async function sendEmails(
     // Only now that it's about to be tried: HQ takes a record to mean it may
     // have reached them.
     const record = before ?? (await recordTry(db, jobKey, address, email.kind));
+    // Refused before, so it had reached nobody. This try may.
+    if (before?.heldUntil) {
+      await db
+        .update(emailSends)
+        .set({ heldUntil: null })
+        .where(eq(emailSends.id, before.id));
+    }
     // Gmail can accept an email and still answer with an error, or not at all,
     // and then trying again sends it twice. That's accepted: an email is never
     // lost this way, and nothing Gmail offers prevents it. Sending has no key
-    // for a safe repeat, and Google doesn't say whether it keeps a Message-ID
-    // of ours or how soon a sent email can be searched for, so looking for it
-    // first could hold up a password reset for an email that never went.
+    // for a safe repeat. The way to check that its documentation leaves open
+    // is an ID of ours on each email, looked for in Sent before trying again
+    // (`q=rfc822msgid:<id>`, which reading the mailbox allows). Google doesn't
+    // say whether it keeps a Message-ID we set or how soon a sent email can be
+    // found, so without trying both with a real account, the search could hold
+    // up a password reset for an email that never went.
     try {
       await googleRequest(
         {
           db,
           account: "sending",
-          url: SEND_URL,
+          url: googleUrl(SEND_URL, deps?.env),
           method: "POST",
           body: { raw: message.toString("base64url") },
           schema: z.object({ id: z.string() }),
@@ -177,18 +208,22 @@ export async function sendEmails(
       ) {
         await db.delete(emailSends).where(eq(emailSends.id, record.id));
       }
-      if (!(error instanceof GoogleDailyLimit)) {
+      const refused = limitIn(error);
+      if (!refused) {
         await refusals.pass(error);
         continue;
       }
-      // Gmail's limit runs over a rolling 24 hours; the next chapter day's
-      // daily sweep tries again, and holds it another day if still refused.
-      const until = startOfDay(
-        addDays(new TZDate(now(), settings.timeZone), 1),
-      );
+      const { until, isNew } = await holdEmails(db, refused);
+      if (isNew) {
+        // Kept once for each limit: Google doesn't document the whole answer.
+        (deps?.errors ?? createErrorClient(process.env)).captureException(
+          error,
+          { properties: { limit: refused.kind, answer: refused.answer } },
+        );
+      }
       await db
         .update(emailSends)
-        .set({ heldUntil: new Date(until.getTime()) })
+        .set({ heldUntil: until })
         .where(eq(emailSends.id, record.id));
       throw new OverDailyLimit(until);
     }
@@ -196,18 +231,11 @@ export async function sendEmails(
       .update(emailSends)
       .set({ sentAt: now(), heldUntil: null })
       .where(eq(emailSends.id, record.id));
+    if (limit) await releaseEmails(db);
     madeProgress();
   }
 
-  // One check reads every notice that has come, so emails share their slot's.
-  const due = addMinutes(now(), BOUNCE_CHECK_AFTER_MINUTES);
-  await scheduleJob(db, getQStash(), {
-    key: `bounce-check:${slotFor("deadline", due).toISOString()}`,
-    kind: "bounce-check",
-    payload: {},
-    timing: "deadline",
-    due,
-  });
+  await bookBounceCheck(db, addMinutes(now(), BOUNCE_CHECK_AFTER_MINUTES));
   await refusals.finish();
 }
 

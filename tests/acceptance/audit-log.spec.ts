@@ -285,7 +285,10 @@ const tapArea = (link: Locator) =>
 async function seedOneLink() {
   const t = tag();
   const actor = await makeMember({ firstName: "Uma", lastName: `Audit${t}` });
-  // A short name, so the link's own words are narrower than a fingertip.
+  // A member's record shows the name they have now, so this is one as short as a
+  // name can be, a letter each: the link's own words are narrower than a
+  // fingertip.
+  const short = await makeMember({ firstName: "A", lastName: "L" });
   await getDb()
     .insert(auditLog)
     .values(
@@ -295,8 +298,8 @@ async function seedOneLink() {
         action: "groups.rename",
         summary: "Renamed it",
         recordType,
-        recordId: recordType === "member" ? actor.id : randomUUID(),
-        recordName: "Al",
+        recordId: recordType === "member" ? short.id : randomUUID(),
+        recordName: "A L",
       })),
     );
   return actor;
@@ -308,7 +311,7 @@ async function linkAndNeighbors(page: Page, actorId: string) {
   const table = main(page).getByRole("table");
   const rows = table.getByRole("row").filter({ hasText: "Renamed it" });
   await expect(rows).toHaveCount(4);
-  const link = rows.nth(1).getByRole("link", { name: "Al", exact: true });
+  const link = rows.nth(1).getByRole("link", { name: "A L", exact: true });
   await expect(link).toBeVisible();
   const heights = async () =>
     Promise.all(
