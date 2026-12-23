@@ -24,6 +24,7 @@ import {
   outbox,
   positions,
   signInMethods,
+  verifications,
 } from "@/server/db/schema.ts";
 import { startEmailChange } from "@/server/email-change.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
@@ -467,6 +468,40 @@ it("someone added again is stopped once both their records have left", async () 
     .from(members)
     .where(eq(members.accountId, "again"));
   expect(await stopped(again!.id)).toContain(address);
+});
+
+it("a change of email that can't finish holds no address back", async () => {
+  const change = async (firstName: string, email: string) => {
+    const [other] = await t.db
+      .insert(members)
+      .values({ firstName, lastName: "Park", email: `${firstName}@hq.test` })
+      .returning();
+    await startEmailChange(t.db, {
+      memberId: other!.id,
+      email,
+      byMemberId: other!.id,
+    });
+    return other!.id;
+  };
+  const sam = await leaver("sam.own@hq.test", "sam-account");
+  await connect("one", "sam-account", "left@hq.test");
+  await connect("two", "sam-account", "expired@hq.test");
+  await connect("three", "sam-account", "waiting@hq.test");
+  await t.db
+    .update(members)
+    .set({ removedAt: new Date() })
+    .where(eq(members.id, await change("lee", "left@hq.test")));
+  const late = await change("kim", "expired@hq.test");
+  await t.db
+    .update(verifications)
+    .set({ expiresAt: new Date(Date.now() - 1000) })
+    .where(eq(verifications.identifier, `email-change:${late}`));
+  await change("ray", "waiting@hq.test");
+  const asked = await stopped(sam);
+  expect(asked).toEqual(
+    expect.arrayContaining(["left@hq.test", "expired@hq.test"]),
+  );
+  expect(asked).not.toContain("waiting@hq.test");
 });
 
 it("an address two people had is stopped once both have left, whichever record still holds it", async () => {
