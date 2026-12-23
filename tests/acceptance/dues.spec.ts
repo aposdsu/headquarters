@@ -2360,7 +2360,7 @@ test("Confirm a wide Who owes what table scrolls sideways inside its box with th
   expect(await check(390, 844)).toBe(true);
 });
 
-test("Confirm editing for everyone a fee added before today says an empty due date meant the day it was added, while Add fee says it is due now", async ({
+test("Confirm editing for everyone a fee added before today says an empty due date meant the day it was added, while Add fee says it is due now, and Edit fee still asks before discarding a new amount after its confirmation is cancelled", async ({
   context,
   page,
 }, testInfo) => {
@@ -2397,6 +2397,19 @@ test("Confirm editing for everyone a fee added before today says an empty due da
   ).toBeVisible();
   await expect(dialog.getByText(addHint)).toHaveCount(0);
   await shot(page, testInfo, "edit fee due date hint");
+
+  const amount = dialog.getByRole("textbox", { name: "Amount" });
+  await amount.fill("7.00");
+  await click(dialog.getByRole("button", { name: "Save fee" }));
+  await expect(page.getByText(`Change ${name} to $7.00?`)).toBeVisible();
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expect(amount).toHaveValue("7.00");
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(amount).toHaveValue("7.00");
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
 });
 
 test("Confirm clicking anywhere on a member's row in Who owes what opens their account, with one link on the row and column headers that still sort", async ({

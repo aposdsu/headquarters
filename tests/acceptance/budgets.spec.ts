@@ -174,13 +174,13 @@ test("Confirm New budget closes without asking while nothing is changed or it's 
   await expect(amount).toHaveValue("");
 });
 
-test("Confirm a second budget for a group in the same term is refused, saying it already has one, with a way to open it", async ({
+test("Confirm a second budget for a group in the same term is refused, saying it already has one, with a way to open it, which asks before leaving what was typed", async ({
   context,
   page,
 }, testInfo) => {
   const keeper = await makeLedgerKeeper(`Keeper${tag()}`);
   const group = await makeBudgetGroup();
-  await arrangeBudget(keeper, group);
+  const id = await arrangeBudget(keeper, group);
   await signIn(context, keeper.email);
   await page.goto(BUDGETS);
 
@@ -194,6 +194,18 @@ test("Confirm a second budget for a group in the same term is refused, saying it
   );
   await expect(dialog.getByRole("link", { name: "Open it" })).toBeVisible();
   await shot(page, testInfo, "budget already exists");
+
+  const openIt = dialog.getByRole("link", { name: "Open it" });
+  await click(openIt);
+  await answerDiscard(page, "Keep editing");
+  await expect(page).toHaveURL(new RegExp(`${BUDGETS}$`));
+  await expect(dialog.getByRole("textbox", { name: "Amount" })).toHaveValue(
+    /^200/,
+  );
+  await click(openIt);
+  await answerDiscard(page, "Discard");
+  await expect(page).toHaveURL(new RegExp(`${BUDGETS}/${id}$`));
+  await expectNoDialog(page);
 });
 
 test("Confirm Record spending on a budget puts money out in the ledger under that budget, and the budget shows what's left", async ({
