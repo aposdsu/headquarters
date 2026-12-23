@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Locator, Page, Request } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
@@ -716,6 +716,8 @@ type Move = {
   /** Signs in, opens the page to leave and returns where the move goes. */
   start: (page: Page) => Promise<{
     path: string;
+    /** Words in the page's own data that its loading screen doesn't have. */
+    data: string;
     go: () => Promise<unknown>;
     /** Something only the loaded page has. */
     arrived: Locator;
@@ -738,6 +740,7 @@ const MENU_LINK: Move = {
     const menu = await openMenu(page);
     return {
       path: "/groups",
+      data: "Executive Board",
       go: () =>
         click(
           menu
@@ -763,6 +766,7 @@ const MOVES: Move[] = [
         .fill(family);
       return {
         path: FAMILIES,
+        data: family,
         go: () => click(page.getByRole("button", { name: "Save" })),
         arrived: page
           .getByRole("main")
@@ -781,6 +785,7 @@ const MOVES: Move[] = [
       await row.scrollIntoViewIfNeeded();
       return {
         path: `${FAMILIES}/${family.id}`,
+        data: family.name,
         go: () => click(row),
         arrived: page.getByRole("heading", { level: 1, name: family.title }),
       };
@@ -796,6 +801,7 @@ const MOVES: Move[] = [
       await page.goto("/blog");
       return {
         path: `/blog/${id}`,
+        data: title,
         go: () => click(titleLink(page, title)),
         arrived: page.getByRole("heading", { level: 1, name: title }),
       };
@@ -809,6 +815,7 @@ const MOVES: Move[] = [
       await page.goto("/settings");
       return {
         path: "/settings/privacy",
+        data: '"records":',
         go: () => click(visibleLink(page, /^Privacy/)),
         arrived: page.getByRole("switch", { name: "Record my visits" }),
       };
@@ -834,62 +841,108 @@ const drawn = (page: Page) =>
   );
 
 /**
+ * Holds back the rest of a page's answer from the first line with `data` in it
+ * until `release`. The server sends the loading screen first and the page's own
+ * content as it's ready, so what comes before is what a slow page shows. Split
+ * by line, because a quick page can send both in one piece.
+ */
+async function holdContent(page: Page, path: string, data: string) {
+  type Held = { times: number; release: () => void };
+  await page.evaluate(
+    ({ path, data }) => {
+      const held: Held = { times: 0, release: () => {} };
+      const released = new Promise<void>((done) => (held.release = done));
+      Object.assign(window, { held });
+
+      const holdBack = (body: ReadableStream<Uint8Array>) =>
+        new ReadableStream<Uint8Array>({
+          async start(controller) {
+            const reader = body.getReader();
+            const pass = async (line: Uint8Array) => {
+              if (new TextDecoder().decode(line).includes(data)) {
+                held.times++;
+                await released;
+              }
+              controller.enqueue(line);
+            };
+            try {
+              let rest = new Uint8Array();
+              for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                const bytes = new Uint8Array(rest.length + value.length);
+                bytes.set(rest);
+                bytes.set(value, rest.length);
+                let from = 0;
+                for (
+                  let end = bytes.indexOf(10);
+                  end !== -1;
+                  end = bytes.indexOf(10, from)
+                ) {
+                  await pass(bytes.slice(from, end + 1));
+                  from = end + 1;
+                }
+                rest = bytes.slice(from);
+              }
+              if (rest.length) await pass(rest);
+              controller.close();
+            } catch (error) {
+              controller.error(error);
+            }
+          },
+        });
+
+      const send = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const response = await send(input, init);
+        const address = input instanceof Request ? input.url : String(input);
+        const headers = new Headers(init?.headers);
+        if (
+          new URL(address, location.href).pathname !== path ||
+          !headers.has("rsc") ||
+          // Fetched ahead: no content of the page's own, only what's around it.
+          headers.has("next-router-prefetch") ||
+          headers.has("next-router-segment-prefetch") ||
+          !response.body
+        )
+          return response;
+        const slow = new Response(holdBack(response.body), response);
+        // A new response has neither, and the app's router reads both.
+        Object.defineProperty(slow, "url", { value: response.url });
+        Object.defineProperty(slow, "redirected", {
+          value: response.redirected,
+        });
+        return slow;
+      };
+    },
+    { path, data },
+  );
+  const read = () =>
+    page.evaluate(() => (window as unknown as { held: Held }).held.times);
+  return {
+    times: read,
+    release: () =>
+      page.evaluate(() => (window as unknown as { held: Held }).held.release()),
+  };
+}
+
+/**
  * Makes the move with the page's own content held back, and returns once its
- * loading screen is showing, which is drawn from what the app fetched ahead.
+ * loading screen is showing.
  */
 async function moveWithPageHeld(page: Page, { start }: Move) {
-  const ahead = { sent: 0, done: 0 };
-  const isAhead = (request: Request) => {
-    const headers = request.headers();
-    return !!(
-      headers["next-router-prefetch"] || headers["next-router-segment-prefetch"]
-    );
-  };
-  const paths: string[] = [];
-  page.on("request", (request) => {
-    if (isAhead(request)) ahead.sent++;
-  });
-  for (const ended of ["requestfinished", "requestfailed"] as const)
-    page.on(ended as "requestfinished", (request) => {
-      if (!isAhead(request)) return;
-      ahead.done++;
-      paths.push(new URL(request.url()).pathname);
-    });
-  const { path, go, arrived } = await start(page);
-
-  // Everything fetched ahead is here: the page's own, and no more on the way.
-  let before = -1;
-  await expect
-    .poll(
-      () => {
-        const quiet = ahead.sent === ahead.done && ahead.done === before;
-        before = ahead.done;
-        return quiet && paths.some((p) => p.startsWith(path));
-      },
-      { message: `${path} is fetched ahead`, intervals: [500] },
-    )
-    .toBe(true);
-
-  let held = 0;
-  let release = () => {};
-  const released = new Promise<void>((resolve) => (release = resolve));
-  await page.route(
-    (url) => url.pathname === path,
-    async (route) => {
-      if (isAhead(route.request())) return route.fallback();
-      held++;
-      await released;
-      await route.continue().catch(() => {});
-    },
-  );
+  const { path, data, go, arrived } = await start(page);
+  const held = await holdContent(page, path, data);
   await go();
   await expect(page).toHaveURL((url) => url.pathname === path);
   await expect(loadingScreen(page).first(), "the loading screen").toBeVisible();
-  await expect.poll(() => held, "the page is held back").toBeGreaterThan(0);
+  await expect
+    .poll(held.times, "the page's content is held back")
+    .toBeGreaterThan(0);
   await expect(arrived, "the page hasn't arrived").toHaveCount(0);
   return {
     arrive: async () => {
-      release();
+      await held.release();
       await expect(arrived).toBeVisible();
       await expect(loadingScreen(page)).toHaveCount(0);
       await drawn(page);
@@ -898,9 +951,6 @@ async function moveWithPageHeld(page: Page, { start }: Move) {
 }
 
 test.describe("focus after moving to a page that loads slowly", () => {
-  // A service worker's requests can't be held back by the test.
-  test.use({ serviceWorkers: "block" });
-
   for (const move of MOVES)
     test(`Confirm after ${move.by} the new page's heading has focus once the page takes its loading screen's place`, async ({
       page,

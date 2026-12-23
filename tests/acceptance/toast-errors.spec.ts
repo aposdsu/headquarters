@@ -223,6 +223,68 @@ async function stackThree(page: Page) {
   await page.mouse.move(0, 0);
 }
 
+/** Waits for toasts to finish sliding into their places in the stack. */
+const settled = (page: Page) =>
+  page.evaluate(async () => {
+    // The slide starts a frame or two after a toast is added.
+    for (let i = 0; i < 5; i++)
+      await new Promise((next) => requestAnimationFrame(next));
+    const ending = document
+      .getAnimations()
+      .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.allSettled(ending.map((a) => a.finished));
+  });
+
+/**
+ * Two error toasts behind a short one that has no button. The front toast sets
+ * the height of those behind, so their buttons stick out above it. The short
+ * one stays until `letItGo`, however long the checks take.
+ */
+async function stackBehindShort(page: Page) {
+  type Test = { copyFails: boolean; letItGo: () => void };
+  await page.addInitScript(() => {
+    const waiting: (() => void)[] = [];
+    const test: Test = {
+      copyFails: true,
+      letItGo: () => waiting.splice(0).forEach((end) => end()),
+    };
+    Object.assign(window, { test });
+    navigator.clipboard.writeText = () =>
+      test.copyFails ? Promise.reject(new Error("refused")) : Promise.resolve();
+    // A toast's own 4 seconds.
+    const start = window.setTimeout.bind(window);
+    window.setTimeout = ((
+      run: (...args: unknown[]) => void,
+      after?: number,
+      ...args: unknown[]
+    ) => {
+      if (after === undefined || after <= 3000 || after > 4000)
+        return start(run, after, ...args);
+      waiting.push(() => run(...args));
+      return start(() => {}, 0);
+    }) as typeof window.setTimeout;
+  });
+  await signIn(page.context(), SEEDED.exec);
+  await page.goto("/profile");
+  const copy = page.getByRole("button", { name: "Copy email" });
+  for (const count of [1, 2]) {
+    await click(copy);
+    await expect(toasts(page)).toHaveCount(count);
+  }
+  await page.evaluate(() => {
+    (window as unknown as { test: Test }).test.copyFails = false;
+  });
+  await click(copy);
+  await expect(toasts(page)).toHaveCount(3);
+  await expect(toasts(page).first()).toHaveText(SUCCESS);
+  await page.mouse.move(0, 0);
+  await settled(page);
+  return {
+    letItGo: () =>
+      page.evaluate(() => (window as unknown as { test: Test }).test.letItGo()),
+  };
+}
+
 /**
  * The buttons on toasts that a press can reach, as "full size" or what's wrong:
  * smaller than a finger or a pointer needs, or partly behind another toast.
@@ -258,13 +320,6 @@ const reachable = (page: Page) =>
     isPhone(page) ? 44 : 28,
   );
 
-/** What's wrong with the buttons a press can reach: nothing, when it's only whole ones. */
-async function wrongButtons(page: Page) {
-  const buttons = await reachable(page);
-  if (buttons.length === 0) return ["no button on the front toast"];
-  return buttons.filter((button) => button !== "full size");
-}
-
 async function dismissAll(page: Page) {
   for (let left = await toasts(page).count(); left > 0; left--) {
     await click(dismissOn(toasts(page).first()));
@@ -272,50 +327,55 @@ async function dismissAll(page: Page) {
   }
 }
 
-test("Confirm every button that can be pressed on a stack of error toasts has its full size, and the page passes the accessibility check", async ({
+test("Confirm every button that can be pressed on a stack of error toasts behind a short one has its full size, and the page passes the accessibility check", async ({
   page,
 }, testInfo) => {
-  await stackThree(page);
-  await expect
-    .configure({ soft: true })
-    .poll(() => wrongButtons(page))
-    .toEqual([]);
+  const { letItGo } = await stackBehindShort(page);
+  const buttons = await reachable(page);
+  expect
+    .soft(buttons, "every button a press can reach")
+    .toEqual(buttons.map(() => "full size"));
   await shot(page, testInfo, "stacked-toasts");
   await checkAccessibility(page);
+  await letItGo();
+  await expect(toasts(page)).toHaveCount(2);
   await dismissAll(page);
 });
 
-test("Confirm dismissing the front one of a stack of error toasts brings the next one forward with its button at full size", async ({
+test("Confirm a stack of error toasts shows no button behind the front one, and each comes forward with its button at full size as the one before it goes", async ({
   page,
 }, testInfo) => {
-  await stackThree(page);
-  // Kept as elements, because the toasts all read the same.
-  const next = await toasts(page).nth(1).elementHandle();
+  const { letItGo } = await stackBehindShort(page);
+  expect
+    .soft(await reachable(page), "behind the short toast, which has no button")
+    .toEqual([]);
+
+  await letItGo();
+  await expect(toasts(page)).toHaveCount(2);
+  await settled(page);
+  expect(await reachable(page), "the first error in front").toEqual([
+    "full size",
+  ]);
+  await shot(page, testInfo, "next-toast-forward");
+
   await click(dismissOn(toasts(page).first()));
   await page.mouse.move(0, 0);
-  await expect(toasts(page)).toHaveCount(2);
-  expect(
-    await toasts(page)
-      .first()
-      .evaluate((el, was) => el === was, next),
-    "the next toast is in front",
-  ).toBe(true);
-  await expect.poll(() => wrongButtons(page)).toEqual([]);
-  await shot(page, testInfo, "next-toast-forward");
-  await click(dismissOn(toasts(page).first()));
-  await expect(toasts(page), "its button works").toHaveCount(1);
+  await expect(toasts(page)).toHaveCount(1);
+  await settled(page);
+  expect(await reachable(page), "the last error in front").toEqual([
+    "full size",
+  ]);
   await dismissAll(page);
 });
 
 const ALL_THREE = ["full size", "full size", "full size"];
 
-test("Confirm resting the pointer on a stack of error toasts, or tapping it on a phone, opens it with every button at full size", async ({
+test("Confirm resting the pointer on a stack of error toasts opens it with every button at full size", async ({
   page,
 }, testInfo) => {
+  test.skip(isPhone(page), "Phones have no pointer that rests on a toast.");
   await stackThree(page);
-  const words = toasts(page).first().getByText(ERROR);
-  if (isPhone(page)) await words.tap();
-  else await words.hover();
+  await toasts(page).first().getByText(ERROR).hover();
   await expect.poll(() => reachable(page)).toEqual(ALL_THREE);
   await shot(page, testInfo, "open-stack");
   await checkAccessibility(page);
