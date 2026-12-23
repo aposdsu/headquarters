@@ -204,7 +204,11 @@ async function world({ state = "everyone" as State } = {}) {
   await hold(webmaster.id, gone.id);
   await hold(webmaster.id, deleted.id);
 
+  // Every database already has some starter roles, "Event organiser" among
+  // them, so that one is used as it is.
   const role = async (name: string) => {
+    const [made] = await sql("select id from roles where name = $1", [name]);
+    if (made) return made as { id: string };
     const r = await insert(s.roles, { name });
     await insert(s.rolePermissions, {
       roleId: r.id,
@@ -446,6 +450,14 @@ describe("The switch", () => {
     expect(FEATURES.map((f: any) => f.name)).toContain("start-a-term");
   });
 
+  it("Confirm the start-a-term switch says it's for terms added once it's on for everyone", async () => {
+    const { FEATURES } = await load("@root/server/features/list.ts");
+    const feature = FEATURES.find((f: any) => f.name === "start-a-term");
+    expect(feature?.covers).toMatch(
+      /for terms added once it's on for everyone$/,
+    );
+  });
+
   for (const state of ["off", "some"] as const) {
     it(`Confirm with the switch ${state === "off" ? "off" : "on for some people only"}, adding a term, changing its dates, the job and the daily check start nothing`, async () => {
       const w = await world();
@@ -582,6 +594,64 @@ describe("Which terms HQ starts", () => {
     const only = await w.create();
     expect(await w.startRow(only)).toBeUndefined();
     expect(await w.jobsFor(only)).toEqual([]);
+
+    // Not even once it has a term before it.
+    const before = await w.create("Spring 2027", "2027-01-19", "2027-05-14");
+    await w.dates(only, "2027-08-30", ENDS);
+    await w.markCurrent(before);
+    await w.markCurrent(only);
+    w.at(MID_TERM);
+    await w.job(only);
+    await w.daily();
+    expect(await w.startRow(only)).toBeUndefined();
+  });
+
+  it("Confirm no term without a start record ever gets one, whatever is done to it afterwards", async () => {
+    const w = await world({ state: "off" });
+    const addedOff = await w.create();
+    await w.switchTo("everyone");
+    const over = await w.create("Winter 2026", "2026-12-21", "2027-01-15");
+    const byHand = (
+      await w.insert(w.s.terms, {
+        name: "Spring 2028",
+        startsOn: "2028-01-18",
+        endsOn: "2028-05-12",
+      })
+    ).id as string;
+    const without = [w.older.id, w.spring.id, addedOff, over, byHand];
+    const expectNone = async () => {
+      for (const id of without) {
+        expect(await w.startRow(id), id).toBeUndefined();
+      }
+    };
+
+    for (const id of without) {
+      await w.ok(
+        w.terms.updateTerm(w.db, w.actor, { termId: id, name: `Was ${id}` }),
+      );
+      await w.markCurrent(id);
+      await w.job(id);
+    }
+    await expectNone();
+
+    // A term that was over, moved ahead, then over today.
+    await w.dates(over, "2027-05-20", "2027-06-30");
+    await w.markCurrent(over);
+    await expectNone();
+    w.at(BREAK);
+    await w.dates(over, "2027-06-01", "2027-06-30");
+    await w.daily();
+    await w.job(over);
+    await expectNone();
+
+    await w.dates(addedOff, "2027-08-30", ENDS);
+    await w.dates(byHand, "2028-01-25", "2028-05-12");
+    await w.markCurrent(addedOff);
+    w.at(MID_TERM);
+    await w.daily();
+    for (const id of without) await w.job(id);
+    await expectNone();
+    expect(await w.hqAudit()).toEqual([]);
   });
 });
 
