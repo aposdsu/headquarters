@@ -32,7 +32,10 @@ const FIRST_WAIT_MS = 2_000;
 const LONGEST_WAIT_MS = 60_000;
 /** Open for this long, it's working, so the waits start small again. */
 const STEADY_MS = 60_000;
-/** How long HQ, and then the service, have to answer one try. */
+/**
+ * How long HQ, and then the service, have to answer one try. HQ itself waits up
+ * to 5 seconds for the service before it gives a token.
+ */
 const ANSWER_MS = 10_000;
 /** The service takes a tab on screen for lost after a minute without one. */
 const PING_EVERY_MS = 45_000;

@@ -86,7 +86,7 @@ class FakeSocket implements Socket {
   }
 }
 
-type HQ = "gives" | "someone-else" | "fails" | "silent" | number;
+type HQ = "gives" | "slow" | "someone-else" | "fails" | "silent" | number;
 
 function setUp() {
   const sockets: FakeSocket[] = [];
@@ -109,10 +109,11 @@ function setUp() {
         return new Promise((_, reject) =>
           signal.addEventListener("abort", () => reject(signal.reason)),
         );
+      if (hq === "slow") await new Promise((done) => setTimeout(done, 7_000));
       if (typeof hq === "number") return Response.json({}, { status: hq });
       return Response.json({
         address: SERVICE,
-        token: tokens[hq === "gives" ? ME : "member-other"],
+        token: tokens[hq === "someone-else" ? "member-other" : ME],
       });
     },
     openSocket(address, protocols) {
@@ -213,6 +214,15 @@ it("asks HQ for a token and offers it to the service, never in the address", asy
   expect(states).toEqual(["connecting", "open"]);
   expect(t.last.address).toBe("wss://messages.example.org/v1/connect");
   expect(t.last.key).toBe(tokens[ME]);
+});
+
+it("waits for HQ while HQ waits for the service", async () => {
+  const t = setUp();
+  t.world.hq = "slow";
+  const { connection } = t.use();
+  await settle(7_001);
+  expect(connection.state).toEqual({ is: "open" });
+  expect(t.world.asked).toBe(1);
 });
 
 it("holds the first list and chat, and messages in order, until it's open", async () => {
@@ -365,6 +375,8 @@ it.each([
   ["HQ can't be reached", { hq: "fails" }],
   ["HQ never answers", { hq: "silent" }],
   ["HQ answers with an error", { hq: 500 }],
+  ["HQ can't reach the service", { hq: 503 }],
+  ["HQ answers with something unknown", { hq: 418 }],
 ] as const)("stops after 5 tokens in an hour when %s", async (_, trouble) => {
   const t = setUp();
   Object.assign(t.world, trouble);
