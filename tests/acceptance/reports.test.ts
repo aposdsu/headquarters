@@ -2042,3 +2042,250 @@ describe("Who may copy contacts", () => {
     expect((await ask("member-progress")).ok).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// The chapter's progress on each requirement, on the Overview tab
+// ---------------------------------------------------------------------------
+//
+// lib/chapter-progress.ts
+//   chapterProgress(report) takes what progressReport returns and gives:
+//     requirements  one for each requirement in the report's order:
+//                   { requirementId, name, kind, total, owing, met, onPace,
+//                     behind, cantMeet, average }. `total` is the credit that
+//                     counts for everyone with any, in the requirement's unit
+//                     (minutes for hours); `owing` is how many owe it; `behind`
+//                     includes those who can't meet it and `cantMeet` says how
+//                     many of them; `average` is for a percentage requirement
+//                     only, a whole percent of the events done so far that
+//                     members went to on average, null before any is done, and
+//                     null for the other kinds.
+//     members       { owing, behind, onPace, met }: everyone who owes at least
+//                   one requirement, split as Member progress's Show choices
+//                   split them.
+
+describe("The chapter's progress on each requirement", () => {
+  const chapterProgressOf = async (report: unknown) =>
+    (await load("@root/lib/chapter-progress.ts")).chapterProgress(report) as {
+      requirements: Any[];
+      members: {
+        owing: number;
+        behind: number;
+        onPace: number;
+        met: number;
+      };
+    };
+  const summed = async (w: ProgressWorld) => {
+    const reader = await w.officer("Rae", "Reader", "view-reports");
+    return chapterProgressOf(await w.report(reader.id));
+  };
+  /** An hour-long meeting counting toward a percentage requirement. */
+  const meeting = async (
+    w: ProgressWorld,
+    day: string,
+    requirementId: string,
+    { closed, attended = [], excused = [] }: Attendees,
+  ) => {
+    const startsAt = new Date(`${day}T18:00:00Z`);
+    const at = closed ? startsAt : null;
+    const e = await w.insert(w.s.events, {
+      title: `Meeting ${day}`,
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 3_600_000),
+      closedAt: at,
+      closeApprovedAt: at,
+    });
+    await w.db.insert(w.s.eventCredits).values({
+      eventId: e.id,
+      kind: "attending",
+      position: 0,
+      requirementId,
+      amount: 1,
+    });
+    for (const [decision, who] of [
+      ["approved", attended],
+      ["excused", excused],
+    ] as const) {
+      for (const m of who) {
+        await w.db
+          .insert(w.s.eventAttendanceDecisions)
+          .values({ eventId: e.id, memberId: m.id, decision });
+      }
+    }
+  };
+  type Attendees = {
+    closed: boolean;
+    attended?: { id: string }[];
+    excused?: { id: string }[];
+  };
+
+  it("Confirm each requirement has, in the chapter's order, the credit done by everyone and how many owe it, have met it, are on pace and are behind", async () => {
+    const w = await progressWorld();
+    const x = await scene(w);
+    // Eve owes nothing but has 2h: in the total, in none of the counts.
+    await w.credit(x.service.id, x.eve.id, 2 * H);
+
+    const { requirements } = await summed(w);
+
+    const none = { cantMeet: 0, average: null };
+    expect(requirements).toEqual([
+      {
+        requirementId: x.service.id,
+        name: "Service",
+        kind: "hours",
+        // Ava 9h, Ben 10h, Cy 20h and Eve 2h; Fay was removed.
+        total: 41 * H,
+        owing: 5,
+        met: 1,
+        onPace: 1,
+        behind: 3,
+        ...none,
+      },
+      {
+        requirementId: x.interviews.id,
+        name: "Interviews",
+        kind: "count",
+        total: 15,
+        owing: 4,
+        met: 2,
+        onPace: 1,
+        behind: 1,
+        ...none,
+      },
+      {
+        requirementId: x.visits.id,
+        name: "Visits",
+        kind: "counter",
+        total: 4,
+        owing: 0,
+        met: 0,
+        onPace: 0,
+        behind: 0,
+        ...none,
+      },
+      {
+        requirementId: x.attendance.id,
+        name: "Attendance",
+        kind: "percentage",
+        total: expect.any(Number),
+        owing: 1,
+        met: 0,
+        onPace: 1,
+        behind: 0,
+        ...none,
+      },
+    ]);
+  });
+
+  it("Confirm the members summed are everyone who owes a requirement, each once as behind on something, on pace or met everything", async () => {
+    const w = await progressWorld();
+    const x = await scene(w);
+    await w.credit(x.service.id, x.eve.id, 2 * H);
+
+    const { members } = await summed(w);
+
+    // Ava is behind on Service though on pace for Interviews, so she's behind;
+    // Ben is on pace; Cy met everything, the count on Visits aside. Eve owes
+    // nothing and Fay was removed.
+    expect(members).toEqual({ owing: 5, behind: 3, onPace: 1, met: 1 });
+  });
+
+  it("Confirm a requirement nobody owes keeps its total, with nobody counted on it", async () => {
+    const w = await progressWorld();
+    const extra = await w.requirement("Extra hours", "hours");
+    const ava = await w.member("Ava", "Alpha", w.active.id);
+    await w.credit(extra.id, ava.id, 12 * H);
+
+    const { requirements, members } = await summed(w);
+
+    expect(requirements).toMatchObject([
+      {
+        total: 12 * H,
+        owing: 0,
+        met: 0,
+        onPace: 0,
+        behind: 0,
+        cantMeet: 0,
+        average: null,
+      },
+    ]);
+    expect(members).toEqual({ owing: 0, behind: 0, onPace: 0, met: 0 });
+  });
+
+  it("Confirm members who can't meet a requirement any more are counted among those behind, and said how many they are", async () => {
+    const w = await progressWorld();
+    const attendance = await w.requirement("Attendance", "percentage", [
+      [w.active.id, 80],
+    ]);
+    const cam = await w.member("Cam", "Cantmeet", w.active.id);
+    const ona = await w.member("Ona", "Onpace", w.active.id);
+    const service = await w.requirement("Service", "hours", [
+      [w.active.id, 20 * H],
+    ]);
+    await w.credit(service.id, ona.id, 20 * H);
+    // Nine meetings done and three to come. Cam went to one, so needs more
+    // than are left; Ona went to all nine and needs one more.
+    for (let i = 1; i <= 9; i++) {
+      await meeting(w, `2027-02-0${i}`, attendance.id, {
+        closed: true,
+        attended: i === 1 ? [cam, ona] : [ona],
+      });
+    }
+    for (let i = 1; i <= 3; i++) {
+      await meeting(w, `2027-04-0${i}`, attendance.id, { closed: false });
+    }
+
+    const { requirements, members } = await summed(w);
+
+    expect(requirements).toMatchObject([
+      {
+        requirementId: attendance.id,
+        owing: 2,
+        met: 0,
+        onPace: 1,
+        behind: 1,
+        cantMeet: 1,
+        // 1 of 9 and 9 of 9.
+        average: 56,
+      },
+      { requirementId: service.id, owing: 2, behind: 1, cantMeet: 0 },
+    ]);
+    expect(members).toEqual({ owing: 2, behind: 1, onPace: 1, met: 0 });
+  });
+
+  it("Confirm a percentage requirement's average is over the events done so far, member by member, and there is none before any is done", async () => {
+    const w = await progressWorld();
+    const attendance = await w.requirement("Attendance", "percentage", [
+      [w.active.id, 50],
+    ]);
+    const all = await w.member("Ada", "All", w.active.id);
+    const excused = await w.member("Eli", "Excused", w.active.id);
+    await meeting(w, "2027-04-01", attendance.id, { closed: false });
+    const reader = await w.officer("Rae", "Reader", "view-reports");
+    const read = async () =>
+      (await chapterProgressOf(await w.report(reader.id))).requirements[0];
+
+    expect((await read()).average).toBeNull();
+
+    // Ada goes to all four done; Eli is excused from two and misses the other
+    // two. That's 100% and 0%, 50% on average, not 4 of 6 meetings.
+    for (let i = 1; i <= 4; i++) {
+      await meeting(w, `2027-02-0${i}`, attendance.id, {
+        closed: true,
+        attended: [all],
+        excused: i <= 2 ? [excused] : [],
+      });
+    }
+
+    expect((await read()).average).toBe(50);
+  });
+
+  it("Confirm a term with no requirements sums to no requirements and no members", async () => {
+    const w = await progressWorld();
+    await w.member("Ava", "Alpha", w.active.id);
+
+    expect(await summed(w)).toEqual({
+      requirements: [],
+      members: { owing: 0, behind: 0, onPace: 0, met: 0 },
+    });
+  });
+});

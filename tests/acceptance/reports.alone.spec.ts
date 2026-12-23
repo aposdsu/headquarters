@@ -1,12 +1,20 @@
 import { randomInt } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { requirementTerms, terms } from "../../server/db/schema.ts";
+import {
+  eventAttendanceDecisions,
+  eventCredits,
+  events,
+  memberAccountTypes,
+  requirementTerms,
+  terms,
+} from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
 import { officerWith, query } from "./officer-table-helpers";
 import {
+  addCredit,
   arrangeDues,
   makeRequirement,
   makeTreasurer,
@@ -153,7 +161,13 @@ async function freeDay() {
 }
 
 /** A term on a free day, removed with its requirements once `body` is done. */
-async function inOwnTerm(body: (id: string, slug: string) => Promise<void>) {
+async function inOwnTerm(
+  body: (
+    id: string,
+    slug: string,
+    term: { name: string; day: string },
+  ) => Promise<void>,
+) {
   const day = await freeDay();
   const name = `Quiet ${tag()}`;
   const [term] = await getDb()
@@ -161,8 +175,11 @@ async function inOwnTerm(body: (id: string, slug: string) => Promise<void>) {
     .values({ name, startsOn: day, endsOn: day, isCurrent: false })
     .returning({ id: terms.id });
   try {
-    await body(term!.id, slugOf(name));
+    await body(term!.id, slugOf(name), { name, day });
   } finally {
+    await getDb()
+      .delete(memberAccountTypes)
+      .where(eq(memberAccountTypes.termId, term!.id));
     await getDb()
       .delete(requirementTerms)
       .where(eq(requirementTerms.termId, term!.id));
@@ -206,7 +223,8 @@ test("Confirm Overview for a term with no requirements says so, with Set require
   const setter = await officerWith("view-reports", "set-requirements");
   const main = page.getByRole("main");
   const button = main.getByRole("link", { name: "Set requirements" });
-  await inOwnTerm(async (_, slug) => {
+  await inOwnTerm(async (_, slug, term) => {
+    const box = main.getByRole("region", { name: /^Requirements/ });
     for (const [officer, canSet] of [
       [reader, false],
       [setter, true],
@@ -215,10 +233,10 @@ test("Confirm Overview for a term with no requirements says so, with Set require
       await signIn(context, officer.email);
       await page.goto(`/reports?term=${slug}`);
       await expect(
-        main.getByText("No requirements yet", { exact: true }),
+        box.getByText("No requirements yet", { exact: true }),
       ).toBeVisible();
       await expect(
-        main.getByText(
+        box.getByText(
           "Each requirement shows here with how the chapter is doing.",
           { exact: true },
         ),
@@ -227,8 +245,165 @@ test("Confirm Overview for a term with no requirements says so, with Set require
         0,
       );
       await expect(button).toHaveCount(canSet ? 1 : 0);
+      // The term's box still shows, with nobody in it.
+      const summary = main.getByRole("region", {
+        name: term.name,
+        exact: true,
+      });
+      for (const label of [
+        "Members",
+        "Behind on something",
+        "On pace",
+        "Met everything",
+      ]) {
+        await expect(summary).toContainText(new RegExp(`${label}\\s*0(?!\\d)`));
+      }
     }
     await expect(button).toHaveAttribute("href", "/requirements");
     await shot(page, testInfo, "overview-no-requirements");
+  });
+});
+
+test("Confirm Overview for a term that has ended sums it up: the requirements counted with the date it ended, the average attendance, who can't meet one, and Members split into behind, on pace and met", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(
+    !switchOn("report-builder"),
+    "Overview shows only while the report builder is on",
+  );
+  const officer = await officerWith("view-reports");
+  await signIn(context, officer.email);
+  const t = tag();
+  const type = await makeAccountType(`Summed type ${t}`);
+  const main = page.getByRole("main");
+
+  await inOwnTerm(async (termId, slug, term) => {
+    const service = await makeRequirement(
+      `Service ${t}`,
+      "hours",
+      [[type.id, 600]],
+      termId,
+    );
+    const meetings = await makeRequirement(
+      `Meetings ${t}`,
+      "percentage",
+      [[type.id, 75]],
+      termId,
+    );
+    const visits = await makeRequirement(`Visits ${t}`, "counter", [], termId);
+    const people = await Promise.all(
+      ["Ann", "Bob", "Cal", "Dan"].map((who) =>
+        makeMember({ lastName: `${who}${t}`, typeId: type.id, termId }),
+      ),
+    );
+    // Someone who owes nothing and only has credit isn't one of the Members.
+    const visitor = await makeMember({ lastName: `Visitor${t}` });
+    await addCredit(visits.id, visitor.id, 46, termId);
+    for (const [i, hours] of [10, 10, 2].entries()) {
+      await addCredit(service.id, people[i]!.id, hours * 60, termId);
+    }
+    const db = getDb();
+    const made: string[] = [];
+    try {
+      // Four meetings, all done; they went to 4, 4, 3 and 1 of them, 75% on
+      // average. The last can no longer reach 3.
+      for (let i = 0; i < 4; i++) {
+        const startsAt = new Date(`${term.day}T${18 + i}:00:00Z`);
+        const [event] = await db
+          .insert(events)
+          .values({
+            title: `Summed ${i} ${t}`,
+            startsAt,
+            endsAt: new Date(startsAt.getTime() + 1_800_000),
+            closedAt: startsAt,
+            closeApprovedAt: startsAt,
+          })
+          .returning({ id: events.id });
+        made.push(event!.id);
+        await db.insert(eventCredits).values({
+          eventId: event!.id,
+          kind: "attending",
+          position: 0,
+          requirementId: meetings.id,
+          amount: 1,
+        });
+        await db.insert(eventAttendanceDecisions).values(
+          [4, 4, 3, 1].flatMap((went, who) =>
+            i < went
+              ? {
+                  eventId: event!.id,
+                  memberId: people[who]!.id,
+                  decision: "approved" as const,
+                }
+              : [],
+          ),
+        );
+      }
+
+      await page.goto(`/reports?term=${slug}`);
+      const box = main.getByRole("region", { name: /^Requirements/ });
+      const rows = box.getByRole("listitem");
+      await expect(rows).toHaveText([
+        new RegExp(service.name),
+        new RegExp(meetings.name),
+        new RegExp(visits.name),
+      ]);
+      await expect(box.getByText("3", { exact: true })).toBeVisible();
+      const ended = new Intl.DateTimeFormat("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      }).format(new Date(`${term.day}T00:00:00Z`));
+      await expect(
+        box.getByText(`Ended ${ended}`, { exact: true }),
+      ).toBeVisible();
+
+      const has = async (row: number, words: string[]) => {
+        for (const text of words) {
+          await expect(
+            rows.nth(row).getByText(text, { exact: true }),
+          ).toBeVisible();
+        }
+      };
+      await has(0, ["22h done", "2 met · 0 on pace", "2 behind"]);
+      await has(1, [
+        "75% average attendance",
+        "3 met · 0 on pace",
+        "1 behind, 1 of them can't meet it",
+      ]);
+      await has(2, ["46 this term"]);
+      await expect(
+        rows.nth(0).getByRole("img", {
+          name: `${service.name}: of 4 members, 2 met, 0 on pace, 2 behind`,
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(
+        rows.nth(1).getByRole("img", {
+          name: `${meetings.name}: of 4 members, 3 met, 0 on pace, 1 behind, 1 of them can't meet it`,
+          exact: true,
+        }),
+      ).toBeVisible();
+
+      const summary = main.getByRole("region", {
+        name: term.name,
+        exact: true,
+      });
+      for (const [label, count] of [
+        ["Members", 4],
+        ["Behind on something", 2],
+        ["On pace", 0],
+        ["Met everything", 2],
+      ] as const) {
+        await expect(summary).toContainText(
+          new RegExp(`${label}\\s*${count}(?!\\d)`),
+        );
+      }
+      await shot(page, testInfo, "overview-ended-term");
+    } finally {
+      for (const id of made) await db.delete(events).where(eq(events.id, id));
+    }
   });
 });
