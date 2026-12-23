@@ -51,10 +51,13 @@ function declaredSteps(): { name: string; sql: string }[] {
   );
 }
 
+/** A step's statements. A trigger's body holds semicolons of its own. */
 const statements = (sql: string) =>
-  sql
-    .replace(/--[^\n]*/g, "")
-    .split(";")
+  (
+    sql
+      .replace(/--[^\n]*/g, "")
+      .match(/\s*CREATE\s+TRIGGER\b[\s\S]*?;\s*END\b|[^;]+/gi) ?? []
+  )
     .map((one) => one.trim())
     .filter(Boolean);
 
@@ -121,10 +124,22 @@ describe("The object's tables", () => {
           /^CREATE\s+(?:UNIQUE\s+)?(TABLE|INDEX)\s+(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)/i,
         ),
       );
-    // A step that only makes tables or indexes can be taken back out whole.
-    const step = declaredSteps()
-      .reverse()
-      .find(({ sql }) => made(sql).every(Boolean));
+    // A step that only makes tables or indexes can be taken back out whole, when
+    // no other step adds a column, an index or a trigger to what it makes.
+    const declared = declaredSteps();
+    const step = [...declared].reverse().find((one) => {
+      const names = made(one.sql);
+      return (
+        names.every(Boolean) &&
+        !declared.some(
+          (other) =>
+            other.name !== one.name &&
+            names.some((found) =>
+              new RegExp(`\\b${found![2]}\\b`, "i").test(other.sql),
+            ),
+        )
+      );
+    });
     expect(step, "a step that makes a table or an index").toBeDefined();
     const before = await schema();
     const ran = await stepRows();
