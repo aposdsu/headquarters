@@ -13,7 +13,7 @@ import {
   type MinutesProblem,
 } from "../event-minutes.ts";
 import { canSeeEvent, getEvent, type EventDetail } from "../events.ts";
-import { readableUrl } from "../links/reader.ts";
+import { readableUrl } from "../../lib/links/address.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { driveFileId, shareWithAnyone } from "../shared-files/drive.ts";
 import {

@@ -7,6 +7,8 @@ import { linkPreviews, linkReads } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { previewImageSrc } from "../../lib/link-preview-image.ts";
+import { readableUrl } from "../../lib/links/address.ts";
+import { IMAGE_MAX_BYTES } from "../../lib/links/reading.ts";
 import {
   checkLinkOpens,
   checkLinkedFile,
@@ -14,7 +16,7 @@ import {
   type LinkOpens,
 } from "./check.ts";
 import { readLinkPreview, type LinkPreview } from "./preview.ts";
-import { readUrl, readableUrl } from "./reader.ts";
+import { readUrl } from "./reader.ts";
 
 // What members' pastes and file links ask HQ to read. Reading a link changes
 // nothing a member owns, so these aren't audited actions, but they check who's
@@ -188,9 +190,6 @@ export async function keptPreviews(
   }
   return out;
 }
-
-/** Preview images may be bigger than a page's head, but not much. */
-export const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 
 /**
  * A kept preview's image or site icon, read through the safe reader, so a
