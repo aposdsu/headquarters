@@ -9,8 +9,7 @@ import type { ReactNode } from "react";
 import { canSeeCalendar } from "@/server/audience";
 import { listCalendarEditors } from "@/server/calendar-editors";
 import { getChapterSettings } from "@/server/chapter-settings";
-import { whyNotPublicYet, type NotPublicYet } from "@/server/calendar-sharing";
-import { getCalendar, listCalendars } from "@/server/calendars";
+import { getCalendar, listCalendars, openingOf } from "@/server/calendars";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
@@ -20,6 +19,7 @@ import { listRequirements } from "@/server/requirements";
 import { NoPermission } from "../../../frame";
 import { ShareCalendar } from "../../../../events/share-calendar";
 import { CalendarForm } from "../calendar-form";
+import { OPENING } from "../opening";
 import {
   choiceOf,
   loadCalendarFormData,
@@ -33,13 +33,6 @@ import { audienceWords } from "../who-can-see";
 // can edit it. A calendar's editors without Manage calendars see its name,
 // color and who can see it as facts, and change only who can edit it.
 export const instant = false;
-
-// Placeholder copy, not yet worded by the designer, as is the box they're in.
-const WHY_NOT_PUBLIC: Record<NotPublicYet, string> = {
-  events: "Some of its events still have to be updated in Google first.",
-  account: "HQ's calendar account isn't connected to Google.",
-  google: "Google didn't accept the change.",
-};
 
 export default async function CalendarPage({
   params,
@@ -100,17 +93,29 @@ export default async function CalendarPage({
       {whoEdits}
     </>
   );
-  const why = await whyNotPublicYet(db, calendar);
-  const notPublicYet = why && (
+  const opening = openingOf(calendar);
+  const notOpenYet = (opening === "late" || opening === "stuck") && (
     <Flash variant="attention" className="mb-6">
-      This calendar isn&apos;t public in Google yet.
-      <span className="block">{WHY_NOT_PUBLIC[why]}</span>
+      People outside the chapter can&apos;t see {calendar.name} yet.
       <span className="block">
-        HQ keeps trying, at least once a day. Until then, only people it&apos;s
-        shared with can see it in Google.
+        HQ couldn&apos;t check all its events in Google, so it stays private
+        there. Everyone in the chapter sees it already.{" "}
+        {opening === "stuck"
+          ? "HQ is still trying. Ask the system admin to look into it."
+          : "HQ tries again at least once a day."}
       </span>
     </Flash>
   );
+  /** Who can see it, for a page that shows it as a fact. */
+  const whoSees = (words: string) =>
+    opening === "soon" ? (
+      <>
+        {words}
+        <span className={cn("block text-fg-muted", TYPE.small)}>{OPENING}</span>
+      </>
+    ) : (
+      words
+    );
   const colorValue = (
     <span className="flex items-center gap-2">
       <span
@@ -139,11 +144,11 @@ export default async function CalendarPage({
         ),
       },
       { label: "Color", value: colorValue },
-      { label: "Who can see it", value: "Everyone in the chapter" },
+      { label: "Who can see it", value: whoSees("Everyone in the chapter") },
     ];
     return (
       <div>
-        {notPublicYet}
+        {notOpenYet}
         <h3 className="mb-4 text-base leading-6 font-semibold">
           {calendar.name}
         </h3>
@@ -157,7 +162,7 @@ export default async function CalendarPage({
     const named = (await audienceWords(db, [calendar]))(calendar);
     return (
       <div>
-        {notPublicYet}
+        {notOpenYet}
         <h3 className="mb-4 text-base leading-6 font-semibold">
           {calendar.name}
         </h3>
@@ -165,7 +170,7 @@ export default async function CalendarPage({
           facts={[
             { label: "Name", value: calendar.name },
             { label: "Color", value: colorValue },
-            { label: "Who can see it", value: named },
+            { label: "Who can see it", value: whoSees(named) },
           ]}
         />
         <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
@@ -179,13 +184,14 @@ export default async function CalendarPage({
   const data = await loadCalendarFormData(db, access);
   return (
     <>
-      {notPublicYet}
+      {notOpenYet}
       <CalendarForm
         calendar={{
           id: calendar.id,
           name: calendar.name,
           color,
           audience: await choiceOf(db, calendar.audience, data.boardId),
+          openingSoon: opening === "soon",
         }}
         data={data}
         others={(await listCalendars(db)).filter(

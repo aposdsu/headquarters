@@ -400,7 +400,11 @@ type FormProps = {
    * or was on a calendar only some people can see, so it stays off public Google
    * calendars until someone opens it to everyone.
    */
-  inGoogle: { keptOffPublic: boolean } | null;
+  inGoogle: {
+    keptOffPublic: boolean;
+    /** The dates of its series people outside the chapter can't see now. */
+    dates: { at: number; forEveryone: boolean; onLimitedCalendar: boolean }[];
+  } | null;
   people: PickableMember[];
   /** How many members "Everyone in the chapter" is. */
   covers: number;
@@ -719,8 +723,6 @@ function FormBody({
       )}
     </>
   );
-  const severalDates =
-    saved !== undefined && series !== null && applyTo !== "this";
   const canHideOutside = calendarOptions.some(
     (o) => calendars.find((c) => c.id === o.value)?.seenBy,
   );
@@ -914,19 +916,47 @@ function FormBody({
     !series ||
     (scope === "this" ? at === series.startsAt : at >= series.startsAt);
 
-  /** The dates of a person's sign-ups the chosen change reaches, as words. */
-  function reachedDates(p: SignedUp) {
-    const day = new Intl.DateTimeFormat("en-US", {
+  /** "Thu, Mar 18". */
+  const dateName = (at: number) =>
+    new Intl.DateTimeFormat("en-US", {
       weekday: "short",
       month: "short",
       day: "numeric",
       timeZone,
-    });
+    }).format(at);
+
+  /** The dates of a person's sign-ups the chosen change reaches, as words. */
+  function reachedDates(p: SignedUp) {
     return p.dates
       .filter((at) => reachedAt(applyTo, at))
       .sort((a, b) => a - b)
-      .map((at) => day.format(at))
+      .map(dateName)
       .join(" · ");
+  }
+
+  /**
+   * Which dates people outside the chapter see for the first time once this is
+   * saved, for the question: how many when there are several, or the one date's
+   * name when several were chosen.
+   */
+  function newlyShown(): { several?: number; named?: string } {
+    if (!inGoogle || !saved || !series || applyTo === "this") return {};
+    const key = (a: typeof whoCanSee | typeof whoCanSignUp) =>
+      typeof a === "string" ? a : audienceKeys(a).sort().join();
+    // A date keeps what this one wasn't changed in.
+    const audienceMoves =
+      key(whoCanSee) !== key(initial.whoCanSee) ||
+      key(whoCanSignUp) !== key(initial.whoCanSignUp);
+    const shown = inGoogle.dates.filter(
+      (d) =>
+        reachedAt(applyTo, d.at) &&
+        (d.at === series.startsAt ||
+          ((d.forEveryone || audienceMoves) &&
+            (!d.onLimitedCalendar || calendar !== initial.calendar))),
+    );
+    if (shown.length > 1) return { several: shown.length };
+    const [only] = shown;
+    return only ? { named: dateName(only.at) } : {};
   }
 
   /**
@@ -1094,6 +1124,7 @@ function FormBody({
     setSaving(false);
   }
 
+  const shownDates = newlyShown();
   const back = saved ? `/events/${saved.id}` : "/events";
   const cancel = () => (changed ? setLeaving(true) : router.push(back));
   const problems = Object.entries(errors).filter(([k]) => k !== "");
@@ -1801,16 +1832,10 @@ function FormBody({
 
         <Dialog open={askingOutside} onOpenChange={setAskingOutside}>
           <DialogContent
-            // The words for several dates are placeholder copy, not yet
-            // worded by the designer.
-            title={
-              severalDates
-                ? "Let people outside the chapter see these events?"
-                : "Let people outside the chapter see this event?"
-            }
+            title={`Let people outside the chapter see ${shownDates.several ? "these events" : (shownDates.named ?? "this event")}?`}
             description={
-              severalDates
-                ? "Their titles, times, places and descriptions go on the chapter's public Google calendar. Until now, only some people could see them."
+              shownDates.several
+                ? `The title, time, place and description of ${shownDates.several} dates go on the chapter's public Google calendar. Until now, only some people could see them.`
                 : "Its title, time, place and description go on the chapter's public Google calendar. Until now, only some people could see it."
             }
             footer={

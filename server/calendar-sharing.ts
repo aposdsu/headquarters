@@ -1,6 +1,5 @@
 import {
   and,
-  desc,
   eq,
   exists,
   inArray,
@@ -12,11 +11,8 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import {
-  CALENDAR_KIND,
-  CALENDAR_SHARING_KIND,
   getCalendar,
   mayBeOnGoogle,
-  NOT_READY,
   type CalendarAudience,
 } from "./calendars.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
@@ -29,11 +25,7 @@ import {
 } from "./db/schema.ts";
 import { canEditEvent, getEvent, type EventDetail } from "./events.ts";
 import { googleEventId } from "./google/calendar-sync.ts";
-import {
-  GoogleConnectionBroken,
-  googleRequest,
-  type GoogleDeps,
-} from "./google/client.ts";
+import { googleRequest, type GoogleDeps } from "./google/client.ts";
 import { googleUrl } from "./google/urls.ts";
 import { queueSideEffect } from "./jobs/outbox.ts";
 import type { Access } from "./permissions/check.ts";
@@ -315,45 +307,22 @@ async function sharedWith(
   return [...people].sort();
 }
 
-/** Why a calendar everyone in the chapter can see isn't public in Google yet. */
-export type NotPublicYet = "events" | "account" | "google";
-
-/**
- * Why the last try at making this calendar public didn't work, or null when it
- * did, or hasn't been tried yet. The daily sweep tries again if nothing else
- * does.
- */
-export async function whyNotPublicYet(
-  db: Database,
-  calendar: { id: string; audience: CalendarAudience },
-): Promise<NotPublicYet | null> {
-  if (calendar.audience !== "everyone") return null;
-  const [row] = await db
-    .select({ error: outbox.lastError })
-    .from(outbox)
-    .where(
-      and(
-        inArray(outbox.kind, [CALENDAR_KIND, CALENDAR_SHARING_KIND]),
-        sql`${outbox.payload}->>'calendarId' = ${calendar.id}`,
-        isNull(outbox.doneAt),
-        isNotNull(outbox.lastError),
-      ),
-    )
-    .orderBy(desc(outbox.createdAt))
-    .limit(1);
-  if (!row?.error) return null;
-  if (row.error === new GoogleConnectionBroken("calendar").message) {
-    return "account";
-  }
-  return row.error.includes(NOT_READY) ? "events" : "google";
-}
-
-/** A public calendar's addresses; null for one only some people see, or not in Google yet. */
+/** A public calendar's addresses; null for one only some people see, or not public in Google yet. */
 export async function calendarAddresses(
   db: Database,
-  calendar: { googleId: string | null; audience: CalendarAudience },
+  calendar: {
+    googleId: string | null;
+    audience: CalendarAudience;
+    openingSince: Date | null;
+  },
 ): Promise<{ publicUrl: string; icalUrl: string; addUrl: string } | null> {
-  if (!calendar.googleId || calendar.audience !== "everyone") return null;
+  if (
+    !calendar.googleId ||
+    calendar.audience !== "everyone" ||
+    calendar.openingSince
+  ) {
+    return null;
+  }
   const id = encodeURIComponent(calendar.googleId);
   const { timeZone } = await getChapterSettings(db);
   return {
@@ -409,7 +378,7 @@ function googleEventPage(eventId: string, googleCalendarId: string): string {
 /**
  * The event's public Google link, for whoever can edit it. Null for anyone
  * else, on a calendar only some people see, for an event kept off public
- * calendars, and until Google has the event on the calendar it's on now.
+ * calendars, and until its calendar is public in Google and has the event.
  */
 export async function publicLinkOf(
   db: Database,
@@ -429,7 +398,12 @@ export async function publicLinkOf(
         eq(calendars.googleCalendarId, googleEventCopies.googleCalendarId),
       ),
     )
-    .where(eq(googleEventCopies.eventId, event.id));
+    .where(
+      and(
+        eq(googleEventCopies.eventId, event.id),
+        isNull(calendars.openingSince),
+      ),
+    );
   return copy ? googleEventPage(event.id, copy.googleCalendarId) : null;
 }
 

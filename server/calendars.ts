@@ -31,9 +31,6 @@ export const PRIVATE_CALENDAR_KIND = "google-private-calendar";
 export const EVENT_KIND = "google-event";
 export const GUEST_KIND = "google-event-attendees";
 
-/** Starts the error of a calendar that can't open yet because of its events. */
-export const NOT_READY = "NotReadyToOpen";
-
 /** Whether HQ keeps Google's calendars in step. It's chapter-wide. */
 export function googleCalendarsOn(db: Database): Promise<boolean> {
   return isOn(db, "google-calendars", null);
@@ -49,11 +46,46 @@ export async function queueCalendarCreate(
   calendarId: string,
   again?: string,
 ): Promise<boolean> {
+  await noteOpening(tx, calendarId);
   return queueSideEffect(tx, {
     key: `${CALENDAR_KIND}:${calendarId}${again ? `:${again}` : ""}`,
     kind: CALENDAR_KIND,
     payload: { calendarId },
   });
+}
+
+/**
+ * Notes since when a calendar for everyone has waited to be public in Google,
+ * keeping the first time while it's still waiting, and clears it for any other.
+ */
+export async function noteOpening(
+  tx: Database,
+  calendarId: string,
+): Promise<void> {
+  const openingSince = (await isForEveryone(tx, calendarId))
+    ? sql`coalesce(${calendars.openingSince}, ${now()})`
+    : null;
+  await tx
+    .update(calendars)
+    .set({ openingSince })
+    .where(eq(calendars.id, calendarId));
+}
+
+/** How long a calendar has waited to open: minutes are usual, days need someone to look into it. */
+export type Opening = "soon" | "late" | "stuck";
+
+const LATE_MS = 10 * 60 * 1000;
+// The third day.
+const STUCK_MS = 2 * 24 * 60 * 60 * 1000;
+
+/** Null for a calendar that's public in Google, or isn't for everyone. */
+export function openingOf(calendar: {
+  audience: CalendarAudience;
+  openingSince: Date | null;
+}): Opening | null {
+  if (calendar.audience !== "everyone" || !calendar.openingSince) return null;
+  const waited = now().getTime() - calendar.openingSince.getTime();
+  return waited >= STUCK_MS ? "stuck" : waited >= LATE_MS ? "late" : "soon";
 }
 
 /**
@@ -64,6 +96,7 @@ export async function queueCalendarSharing(
   tx: Database,
   calendarId: string,
 ): Promise<void> {
+  await noteOpening(tx, calendarId);
   await queueSideEffect(tx, {
     key: `${CALENDAR_SHARING_KIND}:${calendarId}:${randomUUID()}`,
     kind: CALENDAR_SHARING_KIND,
@@ -416,6 +449,8 @@ export type CalendarSummary = {
   /** A Google calendar someone else owns, which HQ only reads. */
   subscribed: boolean;
   audience: CalendarAudience;
+  /** Since when it has waited to be public in Google; null when it isn't waiting. */
+  openingSince: Date | null;
   /** Events on it that haven't started yet, cancelled ones left out. */
   upcomingEvents: number;
 };
@@ -426,6 +461,7 @@ const summary = {
   color: calendars.color,
   requirementId: calendars.requirementId,
   googleId: calendars.googleCalendarId,
+  openingSince: calendars.openingSince,
   subscribed: sql<boolean>`${calendars.subscribedGoogleId} is not null`,
 };
 

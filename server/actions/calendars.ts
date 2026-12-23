@@ -983,6 +983,8 @@ export const describeCalendarSharing = defineRead({
     const adding = await addingSettings(db, actor.memberId);
     return {
       public: isPublic,
+      /** Google hasn't opened it to everyone yet. */
+      opening: calendar.openingSince !== null,
       addresses: await calendarAddresses(db, calendar),
       people: shares ? (await calendarSharing(db, calendar.id)).people : null,
       adding: adding !== null && adding.on && !adding.stopped,

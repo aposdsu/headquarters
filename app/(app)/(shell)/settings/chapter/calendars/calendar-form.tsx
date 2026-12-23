@@ -27,6 +27,7 @@ import {
   subscribe,
 } from "./actions";
 import type { CalendarFormData } from "./form-data";
+import { OPENING } from "./opening";
 
 // A chapter calendar's form: its name, color and who can see it. Saving a
 // change that takes it away from people asks first, and deleting it asks
@@ -101,6 +102,8 @@ export function CalendarForm({
     name: string;
     color: RequirementColor;
     audience: AnnouncementAudience;
+    /** It's for everyone, and Google is still opening it. */
+    openingSoon?: boolean;
   } | null;
   data: CalendarFormData;
   /** The other chapter calendars its events can move to. */
@@ -436,6 +439,9 @@ export function CalendarForm({
           <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
             People with Manage calendars always see every calendar.
           </p>
+          {kind === "everyone" && calendar?.openingSoon && (
+            <p className={cn("mt-1 text-fg-muted", TYPE.small)}>{OPENING}</p>
+          )}
           {kind !== "everyone" && (
             <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
               {subscribed

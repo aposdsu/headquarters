@@ -30,8 +30,11 @@ import { loadMemberNames } from "@/server/members/name";
 import { weekRange } from "@/server/free-time";
 import {
   calendarsToEdit,
+  eventsWithCalendar,
   googleCalendarsOn,
   listCalendars,
+  loadCalendarAudiences,
+  whoCanSeeCalendar,
 } from "@/server/calendars";
 import { can, editsACalendar, type Access } from "@/server/permissions/check";
 import { canSeeCalendar } from "@/server/audience";
@@ -394,6 +397,7 @@ export async function loadFormData(
           keptOffPublic:
             event !== null &&
             (event.keepOffPublic || event.calendarWhoCanSee !== "everyone"),
+          dates: event?.seriesId ? await hiddenDates(db, event.seriesId) : [],
         }
       : null,
     people,
@@ -422,6 +426,44 @@ export async function loadFormData(
     typedCodeAllowed: (await getCheckInSettings(db)).typed,
     chairCredit,
   };
+}
+
+/**
+ * The dates of a series people outside the chapter can't see now, with what
+ * decides whether they could once everyone in the chapter may see them.
+ */
+async function hiddenDates(db: Database, seriesId: string) {
+  const audiences = await loadCalendarAudiences(db);
+  const on = new Map(
+    (await eventsWithCalendar(db).where(eq(events.seriesId, seriesId))).map(
+      (e) => [e.eventId, e.calendarId],
+    ),
+  );
+  const dates = await db
+    .select({
+      id: events.id,
+      startsAt: events.startsAt,
+      keepOffPublic: events.keepOffPublic,
+      whoCanSee: events.whoCanSee,
+    })
+    .from(events)
+    .where(
+      and(
+        eq(events.seriesId, seriesId),
+        isNull(events.cancelledAt),
+        isNull(events.suggestionState),
+      ),
+    );
+  return dates.flatMap((d) => {
+    const limited =
+      whoCanSeeCalendar(audiences, on.get(d.id) ?? null) !== "everyone";
+    if (!d.keepOffPublic && !limited) return [];
+    return {
+      at: d.startsAt.getTime(),
+      forEveryone: d.whoCanSee === null,
+      onLimitedCalendar: limited,
+    };
+  });
 }
 
 /**

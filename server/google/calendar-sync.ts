@@ -20,7 +20,6 @@ import {
   CALENDAR_SHARING_KIND,
   EVENT_KIND,
   eventCalendar,
-  NOT_READY,
   GUEST_KIND,
   googleCalendarsOn,
   isForEveryone,
@@ -185,7 +184,13 @@ async function matchSharing(
       await makePrivate(db, deps, googleCalendarId);
     }
     const still = await isForEveryone(db, calendarId);
-    if (still === open) return;
+    if (still === open) {
+      await db
+        .update(calendars)
+        .set({ openingSince: null })
+        .where(eq(calendars.id, calendarId));
+      return;
+    }
     open = still;
   }
 }
@@ -222,7 +227,7 @@ async function clearBeforeOpening(
       ),
     );
   if (onTheirWay.some((event) => !mayBeOnGoogle(event, true))) {
-    throw new Error(`${NOT_READY}: an event is still being written to it.`);
+    throw new Error("An event is still being written to the calendar.");
   }
   const { timeZone } = await getChapterSettings(db);
   const accepted = new Set<string>();
@@ -249,25 +254,12 @@ async function clearBeforeOpening(
       }
       ready = false;
       await noteCopy(db, id, googleCalendarId);
-      try {
-        await syncEvent(db, deps, atOnce, id);
-      } catch (error) {
-        throw notReady(error);
-      }
+      await syncEvent(db, deps, atOnce, id);
       accepted.add(id);
     }
     if (ready) return;
   }
-  throw new Error(`${NOT_READY}: its events kept changing.`);
-}
-
-/** An event that can't be readied keeps the calendar private, and says so in the row's error. */
-function notReady(error: unknown): unknown {
-  if (error instanceof GoogleConnectionBroken) return error;
-  const why = `${NOT_READY}: ${error instanceof Error ? error.message : String(error)}`;
-  return error instanceof Waiting
-    ? new Waiting(why)
-    : new Error(why, { cause: error });
+  throw new Error("The calendar's events kept changing.");
 }
 
 const AclPage = z.object({

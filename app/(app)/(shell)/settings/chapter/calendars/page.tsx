@@ -5,7 +5,11 @@ import { buttonClass } from "@/components/ui/button";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
-import { listCalendars, type CalendarSummary } from "@/server/calendars";
+import {
+  listCalendars,
+  openingOf,
+  type CalendarSummary,
+} from "@/server/calendars";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
@@ -75,6 +79,7 @@ function Row({
   line: string;
   locked: boolean;
 }) {
+  const opening = openingOf(calendar);
   return (
     <li className="border-border-muted not-first:border-t">
       <Link
@@ -87,7 +92,16 @@ function Row({
           style={{ backgroundColor: `var(--cal-${calendar.color})` }}
         />
         <span className="min-w-0 flex-1">
-          <span className={cn(TYPE.itemTitle, "block")}>{calendar.name}</span>
+          <span className="flex items-center justify-between gap-2">
+            <span className={TYPE.itemTitle}>{calendar.name}</span>
+            {opening !== null && opening !== "soon" && (
+              // On its own background: the attention color is too faint on a
+              // hovered row.
+              <StatusLabel variant="attention" className="bg-canvas">
+                Not open yet
+              </StatusLabel>
+            )}
+          </span>
           <span
             className={cn("flex items-center gap-1 text-fg-muted", TYPE.small)}
           >
