@@ -1596,6 +1596,7 @@ function ListView({
                   entry={entry}
                   time={n > 0 ? `Day ${n + 1} of ${of}` : entry.time}
                   full={credit !== null && isFull(entry)}
+                  own={show === "signed-up"}
                   onOpen={onOpen}
                 />
               ))}
@@ -1607,11 +1608,22 @@ function ListView({
   );
 }
 
+/** Until when a spot held for them can be accepted. */
+function AcceptBy({ entry }: { entry: ViewEntry }) {
+  if (entry.waiting?.kind !== "held") return null;
+  return (
+    <span className={cn(SMALL, "block font-semibold text-attention-fg")}>
+      Accept it by {entry.waiting.acceptBy}
+    </span>
+  );
+}
+
 function ListRow({
   entry,
   time,
   dated = false,
   full = false,
+  own = false,
   onOpen,
 }: {
   onOpen: (id: string, anchor: HTMLElement) => void;
@@ -1621,6 +1633,8 @@ function ListRow({
   dated?: boolean;
   /** Says it's full: among events to sign up for, that means its waiting list. */
   full?: boolean;
+  /** It's in Your sign-ups, where a held spot says until when. */
+  own?: boolean;
 }) {
   const where =
     entry.kind === "google"
@@ -1677,6 +1691,7 @@ function ListRow({
           </span>
           {where}
         </span>
+        {own && <AcceptBy entry={entry} />}
         {/* So nobody opens it looking for a button. */}
         {entry.opens && !entry.waiting && (
           <span className={cn(SMALL, "block text-fg-muted")}>
@@ -2831,16 +2846,7 @@ function SummaryBox({
                       <span className={cn(SMALL, "block text-fg-muted")}>
                         {e.when.split(", ").slice(0, 2).join(" · ")}
                       </span>
-                      {e.waiting?.kind === "held" && (
-                        <span
-                          className={cn(
-                            SMALL,
-                            "block font-semibold text-attention-fg",
-                          )}
-                        >
-                          Accept it by {e.waiting.acceptBy}
-                        </span>
-                      )}
+                      <AcceptBy entry={e} />
                       <span className={cn(ITEM_TITLE, "block")}>{e.title}</span>
                       {e.cancelled && (
                         <span className="mt-1 flex">
