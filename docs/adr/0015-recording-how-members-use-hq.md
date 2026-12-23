@@ -62,6 +62,17 @@ HQ uses PostHog's free plan to show how members actually use it: which pages the
 - New and returning errors alert a private channel the client picks at account setup (Slack, Discord or Teams), or the client's email if PostHog offers it.
 - **Setup check:** before officers start testing, the client, signed in as the system admin, deliberately throws each kind of error on the live site (in the browser, in a page, in a form action, in a route handler, and an unhandled background failure), and an agent confirms through the read-only MCP server that each one arrives in PostHog, grouped and linked to its recording. If any kind doesn't arrive and can't be fixed, Sentry's free plan is added back for server errors.
 
+### Private messages (added 2026-12-22, for when they're switched on)
+
+HQ measures how Messages works, never what was said or by whom.
+
+- **Never sent to PostHog, in events, errors, recordings or addresses:** message text, search words, names, chat names, member, chat or message ids, web addresses anyone shared, the sites they lead to, and file names. A chat's id is taken out of the page's address before a page view is sent, and clicks on links inside a message aren't recorded.
+- **Errors and speed:** messages not sent, by reason; time to deliver, in bands; lost connections; failed uploads by kind and size band; link cards that failed, by reason and with no site; pushes that failed.
+- **Use:** one summary for each visit, saying which features were used and where people stopped. "Started writing" is a yes or no. Group size is a band: 2, 3 to 20, over 20.
+- A member who turned recording off sends no summary. Error reports still go, as everywhere in HQ.
+- The messages service runs on Cloudflare, not in Next.js, so it has its own small sender for its crashes and for the errors above, with these rules and no package.
+- The privacy notice says HQ counts how Messages is used, and nothing about what's in it.
+
 ### Agents read PostHog through its MCP server, read-only
 
 - Approved by the client on 2026-12-03. PostHog's hosted MCP server is connected once PostHog is set up, in read-only mode (`https://mcp.posthog.com/mcp?readonly=true`), which removes every tool that creates, changes or deletes anything.
