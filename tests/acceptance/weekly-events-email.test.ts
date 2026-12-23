@@ -33,9 +33,9 @@
 //       already emailed), and passes `google` on.
 //   server/notifications/kinds.ts   a settings row { id: "weekly-events",
 //       group: "events", label: "This week's events", detail: "Every Sunday at
-//       6:00 PM, the events you can sign up for in the coming week.", push: false,
-//       email: true } that is email only (setNotificationChoice refuses its push
-//       channel) and is the last row of the Events group.
+//       6:00 PM, your events in the coming week and others you can sign up for.",
+//       push: false, email: true } that is email only (setNotificationChoice
+//       refuses its push channel) and is the last row of the Events group.
 //   server/jobs/handlers.ts   `...weeklyEventsHandlers()` in `handlers` and
 //       `createWeeklyEventsTask()` in `dailyTasks`.
 //
@@ -727,7 +727,7 @@ describe("Turning the weekly email off", () => {
       group: "events",
       label: "This week's events",
       detail:
-        "Every Sunday at 6:00 PM, the events you can sign up for in the coming week.",
+        "Every Sunday at 6:00 PM, your events in the coming week and others you can sign up for.",
     });
     const events = SETTING_KINDS.filter(
       (k: { group: string }) => k.group === "events",

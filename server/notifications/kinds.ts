@@ -130,7 +130,7 @@ const ROWS = [
     group: "events",
     label: "This week's events",
     detail:
-      "Every Sunday at 6:00 PM, the events you can sign up for in the coming week.",
+      "Every Sunday at 6:00 PM, your events in the coming week and others you can sign up for.",
     push: false,
     email: true,
     emailOnly: true,
