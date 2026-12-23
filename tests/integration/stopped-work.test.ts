@@ -472,6 +472,11 @@ describe("one change Google always refuses", () => {
     await t.db.insert(outbox).values(change("three", 3));
     await deliver();
     expect(await left()).toEqual([["bad", 2]]);
+    // Nor by the stop its second refusal left.
+    expect(await stopsOf(t.db, ["calendar"])).toHaveLength(1);
+    await t.db.insert(outbox).values(change("four", 4));
+    await deliver();
+    expect(await left()).toEqual([["bad", 3]]);
     expect(reported).toHaveBeenCalledTimes(1);
   });
 
@@ -490,11 +495,23 @@ describe("one change Google always refuses", () => {
       // QStash calls again for what failed, with the others still waiting.
       await deliver();
     }
-    expect((await left()).map(([key]) => key)).toEqual([
-      "bad1",
-      "bad2",
-      "bad3",
-    ]);
+    const waiting = async () => (await left()).map(([key]) => key);
+    const bad = ["bad1", "bad2", "bad3"];
+    expect(await waiting()).toEqual(bad);
+
+    // What's saved after a round goes at once, however many bad ones there are.
+    await t.db.insert(outbox).values(change("soon", 5));
+    await deliver();
+    expect(await waiting()).toEqual(bad);
+    // And hours after it worked, when a bad one is the first to be refused.
+    await askAgain(t.db, "calendar", { ...deps, evenIfStopped: true });
+    expect(await stopsOf(t.db, ["calendar"])).toEqual([]);
+    pinClock(new Date(now().getTime() + 3 * HOUR));
+    await deliver();
+    expect(await stopsOf(t.db, ["calendar"])).toHaveLength(1);
+    await t.db.insert(outbox).values(change("later", 6));
+    await deliver();
+    expect(await waiting()).toEqual(bad);
   });
 
   it("isn't mistaken for an account that refuses every change: that waits longer each time", async () => {
@@ -516,6 +533,21 @@ describe("one change Google always refuses", () => {
     expect((await asked()).count).toBeGreaterThan(first);
     expect((await status()).calendar.stopped!.since).toEqual(START);
     expect(reported).toHaveBeenCalledTimes(1);
+
+    // Once every change was refused itself, one of them tries each time.
+    for (let round = 0; round < 2; round++) {
+      calls = [];
+      await itsTime();
+      await deliver();
+      await deliver();
+      expect(calls.map((c) => c.method)).toEqual(["GET", "POST"]);
+    }
+    // What's saved then finds out for the rest that it's the account.
+    await t.db.insert(outbox).values(["d", "e", "f"].map(change));
+    calls = [];
+    await deliver();
+    await deliver();
+    expect(calls).toHaveLength(1);
   });
   const asked = async () =>
     (await t.db.select().from(rateLimits)).find(
