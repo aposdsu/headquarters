@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 /**
  * The box a table scrolls sideways in, with its right edge shaded while there
@@ -18,17 +18,21 @@ export function TableScroll({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
-  useEffect(() => {
+  // Before the first paint, so a page opened from another never shows both.
+  useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     const look = () =>
       setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
-    // Tried with its words wrapped first: only a table that's too wide even so
-    // gives them the room to be read on fewer lines, since it scrolls anyway.
+    // Tried with its words wrapped first, in columns of up to 128px and then as
+    // narrow as their longest word. Only a table that's too wide even so gives
+    // them the room to be read on fewer lines, since it scrolls anyway.
     const fit = () => {
       const left = el.scrollLeft;
-      el.dataset.text = "wrapped";
-      if (el.scrollWidth > el.clientWidth + 1) el.dataset.text = "roomy";
+      for (const text of ["wrapped", "narrow", "roomy"]) {
+        el.dataset.text = text;
+        if (el.scrollWidth <= el.clientWidth + 1) break;
+      }
       el.scrollLeft = left;
       look();
     };
