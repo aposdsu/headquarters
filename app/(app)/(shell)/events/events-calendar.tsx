@@ -33,6 +33,7 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { RICH_TEXT } from "@/components/rich-text-style";
 import {
+  loadedDays,
   monthDays,
   monthFrom,
   shiftDays,
@@ -375,6 +376,11 @@ export function EventsCalendar(props: Props) {
     : view === "day"
       ? dayLabel(at)
       : monthTitle(at);
+  // Days too far from the last load to know what's on them, after quick swipes
+  // or a jump. They show as loading, never as empty.
+  const loaded = swipes ? loadedDays(view, date) : null;
+  const isLoading = (d: string) =>
+    !!loaded && (d < loaded.first || d > loaded.last);
   const stepped = (what: Swiped, step: Step) =>
     what === "month"
       ? monthFrom(at, step)
@@ -486,11 +492,18 @@ export function EventsCalendar(props: Props) {
   const column = months && !phone && !summaryHidden;
 
   const strip = (chosen: string) => (
-    <WeekStrip date={chosen} entries={entries} today={today} onDay={go} />
+    <WeekStrip
+      date={chosen}
+      entries={entries}
+      isLoading={isLoading}
+      today={today}
+      onDay={go}
+    />
   );
   const grid = (chosen: string, drawn: string[]) => (
     <TimeGrid
       entries={entries}
+      isLoading={isLoading}
       days={drawn}
       date={chosen}
       returns={returns}
@@ -661,6 +674,7 @@ export function EventsCalendar(props: Props) {
           ) : view === "month" ? (
             <MonthView
               entries={entries}
+              isLoading={isLoading}
               date={at}
               swiping={swiping === "month"}
               today={today}
@@ -1691,8 +1705,13 @@ function ListRow({
 const CELL_TOP_PX = 26;
 const CELL_LINE_PX = 15;
 
+/** The slow pulse of something that's still loading. */
+const LOADING =
+  "animate-pulse bg-canvas-subtle motion-reduce:animate-none dark:bg-control-hover";
+
 function MonthView({
   entries,
+  isLoading,
   date,
   swiping,
   today,
@@ -1701,6 +1720,7 @@ function MonthView({
   onDay,
 }: {
   entries: ViewEntry[];
+  isLoading: (day: string) => boolean;
   /** A day in the month it shows. */
   date: string;
   swiping: boolean;
@@ -1787,11 +1807,15 @@ function MonthView({
                 list.length > room
                   ? list.slice(0, Math.max(0, room - 1))
                   : list;
-              const name = `${dayLabel(d)}, ${list.length} ${list.length === 1 ? "event" : "events"}`;
+              const loading = isLoading(d);
+              const name = loading
+                ? dayLabel(d)
+                : `${dayLabel(d)}, ${list.length} ${list.length === 1 ? "event" : "events"}`;
               return phone ? (
                 <div
                   key={d}
                   role="gridcell"
+                  aria-busy={loading || undefined}
                   className="min-w-0 border-l border-border-muted first:border-l-0"
                 >
                   <button
@@ -1802,6 +1826,11 @@ function MonthView({
                     <Spoken>{`${name}, open in Day view`}</Spoken>
                     <span aria-hidden className="contents">
                       {number}
+                      {loading && (
+                        <span
+                          className={cn("h-3 w-3/4 rounded-full", LOADING)}
+                        />
+                      )}
                       {titles.map((e) => (
                         <span
                           key={e.key}
@@ -2022,6 +2051,7 @@ const hour = (h: number) =>
 
 function TimeGrid({
   entries,
+  isLoading,
   days,
   date,
   returns,
@@ -2035,6 +2065,7 @@ function TimeGrid({
   onDay,
 }: {
   entries: ViewEntry[];
+  isLoading: (day: string) => boolean;
   days: string[];
   /** The chosen day, one of `days`. */
   date: string;
@@ -2225,6 +2256,7 @@ function TimeGrid({
                 <div
                   key={d}
                   ref={d === date ? chosen : undefined}
+                  aria-busy={isLoading(d) || undefined}
                   className="relative isolate min-w-0 border-l border-border-muted"
                 >
                   {Array.from({ length: 24 }, (_, h) => (
@@ -2235,6 +2267,17 @@ function TimeGrid({
                       style={{ top: h * HOUR_PX }}
                     />
                   ))}
+                  {isLoading(d) && (
+                    // In view wherever the hours are scrolled to.
+                    <div
+                      aria-hidden
+                      className="sticky flex flex-col gap-12 px-0.5"
+                      style={{ top: pinnedHeight + HOUR_PX }}
+                    >
+                      <span className={cn("h-12 rounded-md", LOADING)} />
+                      <span className={cn("h-24 rounded-md", LOADING)} />
+                    </div>
+                  )}
                   {layouts[i]!.map(
                     ({ item, level, column, columns, coveredAt }) => {
                       const px = (from: number, to: number) =>
@@ -2426,11 +2469,13 @@ function Block({
 function WeekStrip({
   date,
   entries,
+  isLoading,
   today,
   onDay,
 }: {
   date: string;
   entries: ViewEntry[];
+  isLoading: (day: string) => boolean;
   today: string;
   onDay: (date: string) => void;
 }) {
@@ -2452,7 +2497,7 @@ function WeekStrip({
             onClick={() => onDay(d)}
             className="flex flex-col items-center gap-0.5"
           >
-            <Spoken>{`${dayLabel(d)}${busy.has(d) ? "" : ", no events"}`}</Spoken>
+            <Spoken>{`${dayLabel(d)}${busy.has(d) || isLoading(d) ? "" : ", no events"}`}</Spoken>
             <span
               aria-hidden
               className="text-[11px] leading-[14px] text-fg-muted"

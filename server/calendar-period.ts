@@ -2,6 +2,7 @@ import { TZDate } from "@date-fns/tz";
 import type { ChapterEntry, Entry } from "./calendar-view.ts";
 import { formatChapterTime } from "./chapter-time.ts";
 import {
+  loadedDays,
   monthDays,
   monthFrom,
   shiftDays as shift,
@@ -96,30 +97,19 @@ export function periodFor(
   };
 }
 
-/**
- * The moments whose entries `view` needs. Day and Month have the ones on either
- * side too, so a swipe on a phone brings in one that's already drawn. For Day
- * that's the weeks on either side: the week strip marks each day that has
- * anything on, and swipes a week at a time.
- */
+/** The moments whose entries `view` needs. */
 export function entriesFor(
   view: ViewName,
   date: string,
   timeZone: string,
 ): { from: Date; to: Date } {
-  if (view === "day") {
-    const sunday = sundayOf(date);
-    return {
-      from: midnight(shift(sunday, -7), timeZone),
-      to: midnight(shift(sunday, 14), timeZone),
-    };
-  }
-  if (view === "month")
-    return {
-      from: periodFor(view, monthFrom(date, -1), timeZone).from,
-      to: periodFor(view, monthFrom(date, 1), timeZone).to,
-    };
-  return periodFor(view, date, timeZone);
+  if (view !== "day" && view !== "month")
+    return periodFor(view, date, timeZone);
+  const { first, last } = loadedDays(view, date);
+  return {
+    from: midnight(first, timeZone),
+    to: midnight(shift(last, 1), timeZone),
+  };
 }
 
 /** One list of the days from `first` to `last`, whatever months they're in. */

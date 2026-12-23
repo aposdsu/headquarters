@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { monthDays } from "@/lib/calendar-steps.ts";
+import { loadedDays, monthDays, shiftDays } from "@/lib/calendar-steps.ts";
 import { entriesFor, periodFor } from "@/server/calendar-period.ts";
 
 const LA = "America/Los_Angeles";
@@ -30,6 +30,25 @@ describe("the entries a view loads", () => {
       new Date(from).toISOString(),
       new Date(to).toISOString(),
     ]);
+  });
+});
+
+describe("the days a phone knows about", () => {
+  it.each(["2030-03-10", "2030-03-13", "2030-03-16"])(
+    "from %s, reach a day and a week away either way, with their whole weeks",
+    (date) => {
+      const { first, last } = loadedDays("day", date);
+      expect([first, last]).toEqual(["2030-03-03", "2030-03-23"]);
+      for (const by of [-7, -1, 1, 7]) {
+        expect(shiftDays(date, by) >= first).toBe(true);
+        expect(shiftDays(date, by) <= last).toBe(true);
+      }
+    },
+  );
+
+  it("stop after the next month, so the one after it is still loading", () => {
+    const { last } = loadedDays("month", "2030-03-14");
+    expect(last).toBe("2030-05-04");
   });
 });
 
