@@ -124,7 +124,14 @@ export const chatPerson = z.object({
 });
 export type ChatPerson = z.infer<typeof chatPerson>;
 
-/** Everything about a chat but its messages. HQ always sends the whole of it. */
+/**
+ * Everything about a chat but its messages. HQ always sends the whole of it.
+ *
+ * A one-to-one or a group that nobody has ever written in is known only to
+ * whoever started it: for the others it isn't in "list", and nothing about it is
+ * sent by itself. They can open it and write in it, because two people can start
+ * the same chat at once. The first message brings it to everyone, for good.
+ */
 export const chatState = z
   .object({
     version,
@@ -138,6 +145,8 @@ export const chatState = z
     /** The whole chapter's chat. */
     everyone: z.boolean(),
     event: chatEvent.nullable(),
+    /** Who started it; left out when HQ no longer knows. */
+    startedBy: id.optional(),
     /** A chapter chat's own settings; null in every other kind. */
     settings: chapterSettings.nullable(),
     readOnly: readOnly.nullable(),
