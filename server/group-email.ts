@@ -10,6 +10,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { z } from "zod";
+import { alias } from "drizzle-orm/pg-core";
 import { reachedLine } from "../lib/included-types.ts";
 import { audienceReader, typesInOrder } from "./audience.ts";
 import { appName, getChapterSettings } from "./chapter-settings.ts";
@@ -284,16 +285,20 @@ export async function audienceLines(
     .from(groupEmails)
     .innerJoin(savedFilters, eq(savedFilters.id, groupEmails.savedFilterId))
     .where(inArray(groupEmails.id, emailIds));
+  // A position never moves to another group, so this holds for old emails too.
+  const positionGroups = alias(groups, "position_groups");
   const rows = await db
     .select({
       emailId: groupEmailAudiences.groupEmailId,
       typeId: groupEmailAudiences.accountTypeId,
       group: groups.name,
       position: positions.name,
+      positionGroup: positionGroups.name,
     })
     .from(groupEmailAudiences)
     .leftJoin(groups, eq(groups.id, groupEmailAudiences.groupId))
     .leftJoin(positions, eq(positions.id, groupEmailAudiences.positionId))
+    .leftJoin(positionGroups, eq(positionGroups.id, positions.groupId))
     .where(inArray(groupEmailAudiences.groupEmailId, emailIds));
   return new Map(
     emailIds.map((id) => {
@@ -304,9 +309,11 @@ export async function audienceLines(
           types,
           mine.flatMap((r) => r.typeId ?? []),
           [
-            ...filters.filter((f) => f.id === id).map((f) => f.name),
-            ...mine.flatMap((r) => r.group ?? []),
-            ...mine.flatMap((r) => r.position ?? []),
+            ...filters.filter((f) => f.id === id),
+            ...mine.flatMap((r) => (r.group ? { name: r.group } : [])),
+            ...mine.flatMap((r) =>
+              r.position ? { name: r.position, group: r.positionGroup } : [],
+            ),
           ],
         ),
       ];

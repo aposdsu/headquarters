@@ -113,8 +113,6 @@ function audienceOf(chosen: GroupChoice[]) {
 
 // Placeholder copy, not yet worded by the designer.
 const CANT_COUNT = "Couldn't count who it goes to. Try again.";
-/** That error stays on screen until a count works. */
-const NOT_COUNTED = "group-email-not-counted";
 
 // Placeholder copy, not yet worded by the designer.
 const noUploads: UploadImage = async () => ({
@@ -128,7 +126,6 @@ async function cover(chosen: GroupChoice[]): Promise<Coverage> {
     read: true,
   });
   if (!result.ok) throw new Error(result.error);
-  toast.dismiss(NOT_COUNTED);
   return result.data;
 }
 
@@ -270,6 +267,13 @@ function Form({
     clearError("audience");
   };
 
+  // The error for a count that failed, until the next one starts: a second
+  // failure is then a new message, seen and read out like the first.
+  const notCounted = useRef<string | number>(undefined);
+  const clearNotCounted = () => {
+    if (notCounted.current) toast.dismiss(notCounted.current);
+  };
+
   const discard = () => {
     const before = draft;
     restore(blank());
@@ -289,6 +293,7 @@ function Form({
     if (message) found.body = message;
     setErrors(found);
     if (Object.keys(found).length) return;
+    clearNotCounted();
     setCounting("send");
     try {
       setFailed(false);
@@ -296,7 +301,7 @@ function Form({
       if (copies(now)) setConfirm(now);
       else setErrors({ audience: NOBODY });
     } catch {
-      toast.error(CANT_COUNT, { id: NOT_COUNTED });
+      notCounted.current = toast.error(CANT_COUNT);
     }
     setCounting(null);
   }
@@ -353,13 +358,14 @@ function Form({
   async function openPreview() {
     let sample: Recipient[] = [];
     if (chosen.length) {
+      clearNotCounted();
       setCounting("preview");
       try {
         sample = (await cover(chosen)).sample;
       } catch {
         // Without a count there's no telling who gets it, or that nobody does.
         setCounting(null);
-        toast.error(CANT_COUNT, { id: NOT_COUNTED });
+        notCounted.current = toast.error(CANT_COUNT);
         return;
       }
       setCounting(null);
@@ -552,9 +558,7 @@ function Form({
               audience={reachedLine(
                 types,
                 chosenIds,
-                chosen
-                  .filter((c) => c.kind !== "account-type")
-                  .map((c) => c.name),
+                chosen.filter((c) => c.kind !== "account-type"),
               )}
               sample={preview.sample}
               at={preview.at}

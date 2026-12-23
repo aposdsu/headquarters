@@ -99,8 +99,6 @@ const PRIORITY: { value: Priority; label: string; below: string }[] = [
 const URL_ONLY = /^https?:\/\/\S+$/;
 
 const MANAGE = "/announcements/manage";
-/** The error a try leaves on screen, until the next one is answered. */
-const NOT_SAVED = "announcement-not-saved";
 
 type Props = { data: FormData; draft?: AnnouncementDraft };
 
@@ -165,6 +163,9 @@ function Form({ data, draft }: Props) {
   const [scheduling, setScheduling] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  // The error a failed try leaves, until the next one starts: a second failure
+  // is then a new message, seen and read out like the first.
+  const notSaved = useRef<string | number>(undefined);
   /** Where they were going when asked "Leave without saving?". */
   const [leaving, setLeaving] = useState<string | null>(null);
 
@@ -372,6 +373,7 @@ function Form({ data, draft }: Props) {
   async function save(e: FormEvent) {
     e.preventDefault();
     if (saving || uploading) return;
+    if (notSaved.current) toast.dismiss(notSaved.current);
     const chosenAudience = audience();
     const found: Record<string, string> = {};
     if (!text.trim()) found.text = "Write the announcement before posting it.";
@@ -434,10 +436,6 @@ function Form({ data, draft }: Props) {
       const result = await within15s<
         ActionResult<{ id: string; changed?: boolean; posted?: boolean }>
       >(draft ? update(input) : post(input));
-      if (!result.ok && result.error !== "invalid-input") {
-        throw new Error(result.error);
-      }
-      toast.dismiss(NOT_SAVED);
       if (result.ok && result.data.changed) {
         // An earlier try got through and only its answer was lost.
         const { posted } = result.data;
@@ -464,6 +462,7 @@ function Form({ data, draft }: Props) {
         router.push(postAt ? `${MANAGE}?tab=scheduled` : MANAGE);
         return;
       }
+      if (result.error !== "invalid-input") throw new Error(result.error);
       setErrors(
         Object.fromEntries(
           Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]!]),
@@ -471,9 +470,9 @@ function Form({ data, draft }: Props) {
       );
     } catch {
       // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save the announcement. Try again.", {
-        id: NOT_SAVED,
-      });
+      notSaved.current = toast.error(
+        "Couldn't save the announcement. Try again.",
+      );
     }
     setSaving(false);
   }

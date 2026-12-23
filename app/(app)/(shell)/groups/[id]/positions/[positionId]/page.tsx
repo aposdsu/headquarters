@@ -154,7 +154,11 @@ export default async function PositionPage({ params }: Props) {
             {manage ? (
               <Link
                 href={`/groups/${group.id}`}
-                className="text-link underline"
+                // Underlined where words follow it; alone, it's plainly a link.
+                className={cn(
+                  "text-link hover:underline",
+                  group.isExecutiveBoard && "underline",
+                )}
               >
                 {group.name}
               </Link>
