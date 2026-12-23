@@ -30,10 +30,7 @@ import {
   sendAgain,
   type HeldUntil,
 } from "../invitations.ts";
-import {
-  removeStoredFile,
-  removeStoredFileAfterCommit,
-} from "../storage/files.ts";
+import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import { confirmUpload } from "./files.ts";
 import {
   memberName,
@@ -804,16 +801,7 @@ export const deleteAccount = defineAction({
     await holdDues(tx, member.id);
     await forgetMember(tx, member, actor.memberId);
     await forgetGoogleCalendar(tx, member);
-    // The last-admin check can still refuse after this, so the photo's
-    // objects go only once the deletion commits.
-    await removePhotoFiles(
-      tx,
-      member.id,
-      actor.memberId,
-      "Account deleted",
-      [],
-      removeStoredFileAfterCommit,
-    );
+    await removePhotoFiles(tx, member.id, actor.memberId, "Account deleted");
     await forgetAuthor(tx, member.id, actor.memberId);
     await cancelEmailChange(tx, member.id);
     await tx
@@ -1072,14 +1060,13 @@ async function removePhotoFiles(
   by: string,
   reason: string,
   except: string[] = [],
-  remove = removeStoredFile,
 ) {
   const current = [
     ...(await loadPhotoFiles(tx, [memberId], "large")),
     ...(await loadPhotoFiles(tx, [memberId], "small")),
   ].filter((f) => !except.includes(f.id));
   for (const file of current) {
-    await remove(tx, file, by, reason);
+    await removeStoredFileAfterCommit(tx, file, by, reason);
   }
 }
 

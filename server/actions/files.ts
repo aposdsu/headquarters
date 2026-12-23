@@ -11,7 +11,7 @@ import { objectSize, signDownload, signUpload } from "../storage/client.ts";
 import {
   getUploadSettings,
   isImageOnly,
-  removeStoredFile,
+  removeStoredFileAfterCommit,
   STORED_FILE_KINDS,
 } from "../storage/files.ts";
 import {
@@ -171,8 +171,8 @@ export const deleteFile = defineAction({
     reason: z.string().trim().min(1).max(200),
   }),
   // The uploader or an admin. Screens that delete a file someone else added
-  // (an organiser removing an event file) call removeStoredFile from their
-  // own action, under their own permission.
+  // (an organiser removing an event file) call removeStoredFileAfterCommit
+  // from their own action, under their own permission.
   permission: "any-member",
   run: async ({ tx, actor, input }) => {
     const [file] = await tx
@@ -186,7 +186,7 @@ export const deleteFile = defineAction({
     if (file.uploadedBy !== actor.memberId && !(await isAdmin(tx, actor))) {
       throw new NotFound("That file");
     }
-    await removeStoredFile(tx, file, actor.memberId, input.reason);
+    await removeStoredFileAfterCommit(tx, file, actor.memberId, input.reason);
     return { fileId: file.id, kind: file.kind };
   },
   audit: (_input, file) => ({

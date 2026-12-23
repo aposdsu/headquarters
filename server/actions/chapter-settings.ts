@@ -16,7 +16,7 @@ import { queueSideEffect } from "../jobs/outbox.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { TERM_REFUSAL } from "../permissions/givers.ts";
 import { readObjectStart } from "../storage/client.ts";
-import { removeStoredFile } from "../storage/files.ts";
+import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import {
   changingTerm,
   defineAction,
@@ -229,7 +229,7 @@ export const setChapterLogo = defineAction({
     }
     const previous = await storedFileAt(tx, current?.value);
     if (previous && previous.key !== key) {
-      await removeStoredFile(
+      await removeStoredFileAfterCommit(
         tx,
         previous,
         actor.memberId,

@@ -65,10 +65,14 @@ export async function storeUploadSettings(
 export type StoredFile = typeof storedFiles.$inferSelect;
 
 /**
- * Deletes a stored file's object and marks its record deleted, kept with who
- * (null for a timed rule), when and why. Run inside the caller's transaction:
- * the record is marked first, so if R2 refuses, the transaction undoes it.
- * The caller writes the audit log entry.
+ * Deletes a stored file's object now and marks its record deleted, kept with
+ * who (null for a timed rule), when and why. Run inside the caller's
+ * transaction: the record is marked first, so if R2 refuses, the transaction
+ * undoes it. If the transaction fails after this, the record is back and its
+ * object is gone, so it's only for a file nobody can open anymore (the daily
+ * clean-up, which tries again the next day) or one that mustn't outlive the
+ * change (a public copy of an image that is no longer public). Everything else
+ * uses `removeStoredFileAfterCommit`. The caller writes the audit log entry.
  */
 export async function removeStoredFile(
   tx: Database,
@@ -86,9 +90,9 @@ export async function removeStoredFile(
 export const DELETE_OBJECT_KIND = "stored-file-delete";
 
 /**
- * Marks a stored file's record deleted and queues deleting its object once
- * the transaction commits. For work that can still be refused after the file
- * goes, so a refusal never leaves a record whose object is gone.
+ * Marks a stored file's record deleted, as `removeStoredFile` does, and queues
+ * deleting its object once the transaction commits, so a change that isn't
+ * saved never leaves a record whose object is gone.
  */
 export async function removeStoredFileAfterCommit(
   tx: Database,
