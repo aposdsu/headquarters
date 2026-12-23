@@ -126,7 +126,7 @@ export const sideButton =
 
 /** Holds the primary action: the sticky action bar on phones and tablets, the top of the right column on desktop. */
 export const actionBar =
-  "max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[calc(3rem+env(safe-area-inset-bottom))] max-lg:z-20 max-lg:flex max-lg:min-h-17.25 max-lg:items-center max-lg:border-t max-lg:border-border-default max-lg:bg-canvas max-lg:px-4 max-lg:py-3 min-[30rem]:max-lg:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:max-lg:bottom-0 md:max-lg:left-24 md:max-lg:px-6";
+  "max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[calc(3rem+env(safe-area-inset-bottom))] max-lg:z-20 max-lg:flex max-lg:min-h-17.25 max-lg:flex-wrap max-lg:items-center max-lg:border-t max-lg:border-border-default max-lg:bg-canvas max-lg:px-4 max-lg:py-3 min-[30rem]:max-lg:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:max-lg:bottom-0 md:max-lg:left-24 md:max-lg:px-6";
 
 /** The primary action's button inside `actionBar`. */
 export const actionBarButton =

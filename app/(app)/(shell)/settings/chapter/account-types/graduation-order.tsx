@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
-import { Button } from "@/components/ui/button";
+import { Button, wrapsLabel } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -141,7 +141,7 @@ export function GraduationOrderSection({
       {rest.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button className="mt-2">
+            <Button className={cn(wrapsLabel, "mt-2")}>
               <Plus aria-hidden />
               Add an account type
             </Button>

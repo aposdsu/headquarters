@@ -496,7 +496,7 @@ export function EventsCalendar(props: Props) {
     [...entries, ...lists.signedUp, ...(lists.fits ?? [])].find(
       (e) => e.key === open.id,
     );
-  const fill = !phone || view === "day" || view === "month";
+  const fill = !phone || view !== "list";
   const bodyRef = useFillHeight(fill && !chooseView);
   const column = months && !phone && !summaryHidden;
 

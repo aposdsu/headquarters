@@ -71,7 +71,7 @@ export function FormButtons({
       <div
         data-bottom-bar
         className={cn(
-          "fixed inset-x-0 z-20 flex min-h-17.25 items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 md:px-6 lg:hidden",
+          "fixed inset-x-0 z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 md:px-6 lg:hidden",
           bare
             ? "bottom-0 pb-[calc(12px+env(safe-area-inset-bottom))]"
             : "bottom-[calc(3rem+env(safe-area-inset-bottom))] min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24",

@@ -693,10 +693,13 @@ function AppBar() {
       {parent ? (
         <Link
           href={back?.href ?? parent.href}
-          className="flex min-h-11 items-center gap-1 text-link"
+          // Gives way to the bell and the account button when there's little room.
+          className="flex min-h-11 min-w-0 items-center gap-1 text-link"
         >
-          <ChevronLeft aria-hidden className="size-5" />
-          {back?.label ?? parent.label}
+          <ChevronLeft aria-hidden className="size-5 shrink-0" />
+          <span className="min-w-0 wrap-anywhere hyphens-auto">
+            {back?.label ?? parent.label}
+          </span>
         </Link>
       ) : (
         <>
@@ -725,7 +728,7 @@ function AppBar() {
       <div
         className={cn(
           "flex items-center gap-[min(0.5rem,2.5vw)]",
-          !parent && "max-md:flex-1 max-md:justify-end",
+          parent ? "shrink-0" : "max-md:flex-1 max-md:justify-end",
         )}
       >
         {!systemAdmin && (
@@ -870,7 +873,7 @@ function MenuDrawer({
             <X aria-hidden className="size-5" />
           </SheetClose>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-[16px] pb-4">
           {systemAdmin ? (
             <div className="mt-3" />
           ) : (
@@ -960,7 +963,7 @@ function Rail() {
               <X aria-hidden className="size-5" />
             </SheetClose>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          <div className="min-h-0 flex-1 overflow-y-auto px-[16px] pb-4">
             <NavGroups
               groups={rest}
               size="more"
