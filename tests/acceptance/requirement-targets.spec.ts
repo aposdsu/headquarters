@@ -23,6 +23,8 @@ import {
   tag as memberTag,
   THIS_TERM,
 } from "./roster-helpers";
+import { seen, type Rect } from "./large-text-helpers";
+import { lineCount } from "./layout-helpers";
 import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
 import { expectUnderlined } from "./link-underline-helpers";
 import { answerDiscard, expectNoDialog } from "./discard-helpers";
@@ -114,6 +116,52 @@ test("Confirm hours that can't be read are refused, with the type named, and not
     ),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/requirements\/new$/);
+});
+
+test("Confirm a wrong amount for an account type shows its reason on one line with the error icon beside it, under its field and ending at the field's right edge", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const w = await chapter();
+  await page.goto("/requirements/new");
+  await page.getByLabel("Name", { exact: true }).fill(`Meetings ${w.t}`);
+  // A count's reason is short enough for one line on a phone too.
+  await choose(page, "How it's counted", "A count");
+  const field = page.getByLabel(w.base, { exact: true });
+  await field.fill("x");
+  await click(page.getByRole("button", { name: "Create requirement" }));
+
+  const why = "Enter a whole number, like 6.";
+  const reason = MAIN(page).locator("p").filter({ hasText: why });
+  await expect(reason).toBeVisible();
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(field).toHaveAccessibleDescription(/Enter a whole number/);
+  const icon = reason.locator("svg.lucide-circle-alert");
+  await expect(icon).toBeVisible();
+  await shot(page, testInfo, "requirement-amount-error");
+
+  expect(await lineCount(reason), "lines").toBe(1);
+  const words: Rect = (await seen(reason, "text"))!;
+  const mark = (await icon.boundingBox())!;
+  const input = (await field.boundingBox())!;
+  expect(
+    mark.x + mark.width,
+    "the icon is before the words",
+  ).toBeLessThanOrEqual(words.left + 1);
+  expect(
+    words.left - (mark.x + mark.width),
+    "the icon is beside the words",
+  ).toBeLessThanOrEqual(8);
+  expect(mark.y, "the icon is level with the words").toBeLessThan(words.bottom);
+  expect(mark.y + mark.height).toBeGreaterThan(words.top);
+  expect(words.top, "under the field").toBeGreaterThanOrEqual(
+    input.y + input.height - 1,
+  );
+  expect(
+    Math.abs(words.right - (input.x + input.width)),
+    "the words end at the field's right edge",
+  ).toBeLessThanOrEqual(1);
 });
 
 test("Confirm a change to required amounts shows how many members it affects and who before it saves, and Cancel saves nothing", async ({

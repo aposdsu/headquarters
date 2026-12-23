@@ -2645,7 +2645,7 @@ test("Confirm a tablet's blog card keeps its words at least 200px wide and clear
     .soft(overlaps(words, await boxOf(cover)), "the cover covers the words")
     .toBe(false);
 
-  await expectAtLeast(searchPosts(page), 160, "the search box");
+  await expectAtLeast(searchPosts(page), 256, "the search box");
   const tools = await feedTools(page);
   expect.soft(overlapping(tools), "search, Filter and Sort").toEqual([]);
   const list = await boxOf(card);
@@ -2668,7 +2668,7 @@ async function feedTools(page: Page): Promise<[name: string, rect: Rect][]> {
   ];
 }
 
-test("Confirm the blog's search, Filter and Sort sit on one line in that order at normal size, with and without a filter on", async ({
+test("Confirm the blog's search, Filter and Sort sit on one line in that order at normal size, except on a 320px screen with a filter on, where Filter and Sort go under a full-width search", async ({
   context,
   page,
 }, testInfo) => {
@@ -2694,20 +2694,43 @@ test("Confirm the blog's search, Filter and Sort sit on one line in that order a
       const [search, filter, sort] = (await feedTools(page)).map(
         ([, at]) => at,
       );
-      for (const [name, at] of [
-        ["Filter", filter!],
-        ["Sort", sort!],
-      ] as const) {
+      expect
+        .soft(search!.right - search!.left, `${where}: the search box's width`)
+        .toBeGreaterThanOrEqual(128);
+      // Beside both buttons, one of them counting a filter, search would be
+      // too narrow here, so it takes the line and they go under it.
+      const under = width === 320 && address !== "/blog";
+      if (under) {
+        // The page's own padding is 16px each side.
+        expect
+          .soft(search!.left, `${where}: search starts at the page's edge`)
+          .toBeCloseTo(16, 0);
+        expect
+          .soft(search!.right, `${where}: search ends at the page's edge`)
+          .toBeCloseTo(width - 16, 0);
+        expect
+          .soft(filter!.top - search!.bottom, `${where}: the gap under search`)
+          .toBeCloseTo(8, 0);
+        expect
+          .soft(filter!.left, `${where}: Filter starts where search does`)
+          .toBeCloseTo(search!.left, 0);
+      } else {
         expect
           .soft(
-            Math.abs(middle(at) - middle(search!)),
-            `${where}: ${name} is on the search box's line`,
+            Math.abs(middle(filter!) - middle(search!)),
+            `${where}: Filter is on the search box's line`,
           )
           .toBeLessThanOrEqual(1);
+        expect
+          .soft(filter!.left, `${where}: Filter is after search`)
+          .toBeGreaterThanOrEqual(search!.right - 1);
       }
       expect
-        .soft(filter!.left, `${where}: Filter is after search`)
-        .toBeGreaterThanOrEqual(search!.right - 1);
+        .soft(
+          Math.abs(middle(sort!) - middle(filter!)),
+          `${where}: Sort is on Filter's line`,
+        )
+        .toBeLessThanOrEqual(1);
       expect
         .soft(sort!.left, `${where}: Sort is after Filter`)
         .toBeGreaterThanOrEqual(filter!.right - 1);
