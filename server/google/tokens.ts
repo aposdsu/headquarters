@@ -3,6 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { chapterSettings, googleConnections } from "../db/schema.ts";
+import { logLine } from "../log.ts";
 import { ADDRESS_SETTING, sameAddress } from "./connect.ts";
 
 // Refresh tokens for HQ's own Google accounts, encrypted with a key from the
@@ -205,7 +206,7 @@ function logOnce(env: Env, message: string) {
   logged.set(env, said);
   if (said.has(message)) return;
   said.add(message);
-  console.error(message);
+  logLine(message);
 }
 
 const KEY_NEEDED =
