@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, Newspaper, Trash2, UserMinus } from "lucide-react";
+import { Archive, Newspaper, Trash2, User, UserMinus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -108,7 +108,7 @@ export function DeleteDialog({
     >
       <DialogContent
         title={`Delete ${name}'s account?`}
-        description="This can't be undone. HQ deletes their personal details and keeps their name in the chapter's history."
+        description="This can't be undone. HQ deletes their personal details and keeps their name only in the chapter's own records."
         onInteractOutside={(e) => busy && e.preventDefault()}
         onEscapeKeyDown={(e) => busy && e.preventDefault()}
         footer={
@@ -150,7 +150,12 @@ export function DeleteDialog({
             <Change
               icon={Archive}
               title="Name kept"
-              detail="On past events, credit and payments"
+              detail="On past sign-up lists, credit, payments, positions and the record of changes"
+            />
+            <Change
+              icon={User}
+              title="Former member everywhere else"
+              detail="The family tree, their profile and reports they shared"
             />
             {offer.blog && <BlogChange {...offer.blog} />}
           </ul>

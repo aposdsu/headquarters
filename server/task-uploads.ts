@@ -46,13 +46,14 @@ export const UPLOAD_DELETED = {
   closed: "Deleted when the task closed",
   unused: "No longer in the member's answers",
   taskGone: "Its task was deleted",
+  accountGone: "Account deleted",
 } as const;
 
 /** Deletes the uploads that match, and answers how many went. */
 async function deleteWhere(
   tx: Database,
   where: SQL | undefined,
-  by: string,
+  by: string | null,
   reason: string,
 ): Promise<number> {
   const files = await tx
@@ -109,6 +110,20 @@ export async function deleteTaskUploads(
     like(storedFiles.belongsToId, `${taskId}:%`),
     by,
     UPLOAD_DELETED.taskGone,
+  );
+}
+
+/** Deletes everything a member uploaded to any task, one still uploading too. */
+export async function deleteUploadsBy(
+  tx: Database,
+  memberId: string,
+  by: string | null,
+): Promise<void> {
+  await deleteWhere(
+    tx,
+    like(storedFiles.belongsToId, `%:${memberId}`),
+    by,
+    UPLOAD_DELETED.accountGone,
   );
 }
 

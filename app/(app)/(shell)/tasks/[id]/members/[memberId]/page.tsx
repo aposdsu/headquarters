@@ -104,17 +104,25 @@ export default async function SubmissionPage({
           )
         }
         main={
-          <AnswersBox
+          sent.accountDeleted ? (
             // Placeholder copy, not yet worded by the designer.
-            title="Answers"
-            sections={form.sections}
-            questions={form.questions}
-            answers={sent.answers}
-            files={{ taskId: task.id, info: sent.files, timeZone }}
-          />
+            <p className="rounded-md border border-border-default bg-canvas px-4 py-3 text-fg-muted">
+              Their answers were deleted with their account.
+            </p>
+          ) : (
+            <AnswersBox
+              // Placeholder copy, not yet worded by the designer.
+              title="Answers"
+              sections={form.sections}
+              questions={form.questions}
+              answers={sent.answers}
+              files={{ taskId: task.id, info: sent.files, timeZone }}
+            />
+          )
         }
         remove={
           sent.state === "approved" &&
+          !sent.accountDeleted &&
           today <= task.termEndsOn && <Reopen {...target} />
         }
       />

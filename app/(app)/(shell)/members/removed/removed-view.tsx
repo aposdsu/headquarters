@@ -5,26 +5,23 @@ import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
-import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn } from "@/lib/utils";
 import { RestoreButton } from "../remove-member";
 
 // Phones and tablets: a row per member with Restore under the text.
-// Desktop: a table of name, when, by whom and Restore. A deleted account has
-// an "Account deleted" label where Restore would be.
+// Desktop: a table of name, when, by whom and Restore.
 
 export type RemovedItem = {
   id: string;
   name: string;
   initials: string;
   photoUrl: string | null;
-  /** "Mar 15": when they were removed, or when the account was deleted. */
+  /** "Mar 15": when they were removed. */
   on: string;
-  /** Who removed them (or deleted the account), or null for an officer since deleted. */
+  /** Who removed them, or null for an officer since deleted. */
   by: string | null;
-  deleted: boolean;
 };
 
 export function RemovedView({
@@ -50,18 +47,14 @@ export function RemovedView({
       item.name
     );
   const removedLine = (item: RemovedItem) =>
-    `${item.deleted ? "Account deleted" : "Removed"} ${item.on}${item.by ? ` by ${item.by}` : ""}`;
+    `Removed ${item.on}${item.by ? ` by ${item.by}` : ""}`;
   const action = (item: RemovedItem, className?: string) =>
-    item.deleted ? (
-      <StatusLabel>Account deleted</StatusLabel>
-    ) : (
-      canRestore && (
-        <RestoreButton
-          memberId={item.id}
-          name={item.name}
-          className={className}
-        />
-      )
+    canRestore && (
+      <RestoreButton
+        memberId={item.id}
+        name={item.name}
+        className={className}
+      />
     );
 
   return (
@@ -121,11 +114,8 @@ export function RemovedView({
                     <p className={cn("text-fg-muted", TYPE.small)}>
                       {removedLine(item)}
                     </p>
-                    {!item.deleted && action(item, "mt-2")}
+                    {action(item, "mt-2")}
                   </div>
-                  {item.deleted && (
-                    <div className="shrink-0">{action(item)}</div>
-                  )}
                 </li>
               ))}
             </ul>

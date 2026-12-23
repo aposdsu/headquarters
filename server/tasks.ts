@@ -20,6 +20,7 @@ import {
   accountTypes,
   groups,
   memberAccountTypes,
+  members,
   positionHolders,
   positions,
   taskAudiences,
@@ -31,7 +32,11 @@ import {
   terms,
 } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
-import { loadMemberNames, type MemberName } from "./members/name.ts";
+import {
+  FORMER_MEMBER,
+  loadMemberNames,
+  type MemberName,
+} from "./members/name.ts";
 import type { WhoState } from "../lib/whos-done.ts";
 import { can, type Access } from "./permissions/check.ts";
 import {
@@ -694,6 +699,8 @@ export type Submission = OwnSubmission & {
   decidedByMemberId: string | null;
   /** What became of each file in the answers, by its id. */
   files: Record<string, UploadInfo>;
+  /** Their account was deleted, and the answers with it. */
+  accountDeleted: boolean;
 };
 
 /** Submissions with their names filled in, by the sender's last name. */
@@ -701,7 +708,12 @@ async function readSubmissions(
   db: Database,
   where: SQL | undefined,
 ): Promise<Submission[]> {
-  const rows = await db.select().from(taskSubmissions).where(where);
+  const found = await db
+    .select({ row: taskSubmissions, deletedAt: members.deletedAt })
+    .from(taskSubmissions)
+    .innerJoin(members, eq(members.id, taskSubmissions.memberId))
+    .where(where);
+  const rows = found.map(({ row, deletedAt }) => ({ ...row, deletedAt }));
   const [names, uploads] = await Promise.all([
     loadMemberNames(db, [
       ...new Set(
@@ -717,7 +729,7 @@ async function readSubmissions(
   return rows
     .map((r) => ({
       memberId: r.memberId,
-      name: names.get(r.memberId)?.name ?? "",
+      name: r.deletedAt ? FORMER_MEMBER : (names.get(r.memberId)?.name ?? ""),
       state: r.state as OwnSubmission["state"],
       answers: r.answers as Answers,
       submittedAt: r.submittedAt,
@@ -733,6 +745,7 @@ async function readSubmissions(
           return info ? [[fileId, info]] : [];
         }),
       ),
+      accountDeleted: r.deletedAt !== null,
     }))
     .sort(
       (a, b) =>

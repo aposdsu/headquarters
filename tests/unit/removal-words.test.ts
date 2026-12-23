@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  keepsCalendarsLine,
   removalLines,
   removalSummary,
 } from "@/app/(app)/(shell)/members/removal-words";
@@ -10,6 +11,8 @@ const nothing: RemovalImpact = {
   events: { count: 0, first: null },
   tasks: { count: 0, titles: [] },
   owedCents: null,
+  losesCalendars: false,
+  keepsCalendars: [],
 };
 
 test("says one or several of each thing removing a member ends", () => {
@@ -58,6 +61,8 @@ test("sums it up on one line, with the money only when it's known", () => {
       events: { count: 3, first: null },
       tasks: { count: 0, titles: [] },
       owedCents: 5500,
+      losesCalendars: false,
+      keepsCalendars: [],
     }),
   ).toBe("Leaves 1 position, comes off 3 sign-ups, owes $55.00");
   expect(removalSummary({ ...nothing, owedCents: "hidden" })).toBe(
@@ -66,6 +71,20 @@ test("sums it up on one line, with the money only when it's known", () => {
   expect(
     removalSummary({ ...nothing, tasks: { count: 2, titles: ["A", "B"] } }),
   ).toBe("2 open tasks no longer apply");
+});
+
+test("says why an address keeps its calendars, and where that's set", () => {
+  expect(keepsCalendarsLine([])).toBeNull();
+  expect(
+    keepsCalendarsLine([
+      { as: "contact" },
+      { as: "position", name: "Treasurer" },
+    ]),
+  ).toEqual({
+    title: "An address of theirs keeps any Google calendars shared with it",
+    detail:
+      "It's the chapter's contact address, set in Chapter settings › General. It's the account of the position Treasurer, set on the position's page.",
+  });
 });
 
 test("counts tasks whose event the officer may not see without naming them", () => {

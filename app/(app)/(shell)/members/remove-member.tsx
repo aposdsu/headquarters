@@ -2,6 +2,8 @@
 
 import {
   Briefcase,
+  Calendar,
+  CalendarX2,
   ListChecks,
   MapPin,
   Undo2,
@@ -21,7 +23,7 @@ import { money } from "@/lib/money";
 import { cn, within15s } from "@/lib/utils";
 import type { RemovalImpact } from "@/server/members/removal-impact";
 import { removeFromChapter, restore, whatRemovingChanges } from "./actions";
-import { removalLines } from "./removal-words";
+import { keepsCalendarsLine, removalLines } from "./removal-words";
 
 // Removing a member from the chapter and restoring them: the confirmation
 // with what changes, the refusal for the chapter's only admin, and Restore.
@@ -254,6 +256,7 @@ export function ChangesBox({
 /** A facts row for each thing removing them ends, and what they still owe. */
 function Changes({ impact }: { impact: RemovalImpact }) {
   const { positions, events, tasks } = removalLines(impact);
+  const keeps = keepsCalendarsLine(impact.keepsCalendars);
   const owed = typeof impact.owedCents === "number" ? impact.owedCents : null;
   return (
     <ul className="divide-y divide-border-muted">
@@ -272,6 +275,15 @@ function Changes({ impact }: { impact: RemovalImpact }) {
           detail="Leaves Who owes what. It comes back if they're restored."
         />
       )}
+      {/* Placeholder copy, not yet worded by the designer. */}
+      {impact.losesCalendars && (
+        <Change
+          icon={CalendarX2}
+          title="Google stops sharing the chapter's calendars with them"
+          detail="Restoring them doesn't share them again."
+        />
+      )}
+      {keeps && <Change icon={Calendar} {...keeps} />}
     </ul>
   );
 }
@@ -339,7 +351,7 @@ export function RestoreButton({
       <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
         <DialogContent
           title={`Restore ${name}?`}
-          description="They can sign in again. Their old positions, sign-ups and tasks don't come back."
+          description="They can sign in again. Their old positions, sign-ups, tasks and shared Google calendars don't come back."
           onInteractOutside={(e) => busy && e.preventDefault()}
           onEscapeKeyDown={(e) => busy && e.preventDefault()}
           footer={

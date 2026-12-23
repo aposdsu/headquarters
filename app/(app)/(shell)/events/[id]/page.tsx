@@ -76,7 +76,11 @@ import {
 } from "@/server/google/member-copies";
 import { pickerSetup } from "@/server/google/picker";
 import { keptPreviews } from "@/server/links/previews";
-import { loadMemberNames, type MemberName } from "@/server/members/name";
+import {
+  loadMemberNames,
+  organiserOf,
+  type MemberName,
+} from "@/server/members/name";
 import { loadPhotoUrls } from "@/server/members/photos";
 import type { Access } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
@@ -185,7 +189,6 @@ export default async function EventPage({
   ] = await Promise.all([
     getChapterSettings(db),
     loadMemberNames(db, [
-      ...(event.organiserId ? [event.organiserId] : []),
       ...(event.cancelled?.byId ? [event.cancelled.byId] : []),
       ...(event.closedById ? [event.closedById] : []),
       ...event.chairIds,
@@ -219,7 +222,7 @@ export default async function EventPage({
   const guests = guestsOn ? event.guests : [];
   // The organiser and chairs add guests, with or without edit access.
   const addsGuests = guestsOn && runs && event.cancelled === null;
-  const organiser = event.organiserId ? names.get(event.organiserId) : null;
+  const organiser = await organiserOf(db, event);
   const cancelledBy = event.cancelled?.byId
     ? names.get(event.cancelled.byId)
     : null;
@@ -502,7 +505,7 @@ export default async function EventPage({
         editable) && <NeedsJavaScript />}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:gap-x-8">
         <div className="flex min-w-0 flex-col gap-4 lg:col-start-1">
-          <EventPeople organiser={organiser ?? null} chairs={chairs} />
+          <EventPeople organiser={organiser} chairs={chairs} />
           <div className="flex flex-col gap-2">
             <CreditLine
               title="Credit"

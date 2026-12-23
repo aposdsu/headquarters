@@ -92,6 +92,18 @@ export async function getPendingEmailChange(
   return row && row.expiresAt > now() ? read(row) : null;
 }
 
+/** The address a member's change is to, even once its link has expired. */
+export async function pendingEmailOf(
+  db: Database,
+  memberId: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ value: verifications.value, expiresAt: verifications.expiresAt })
+    .from(verifications)
+    .where(eq(verifications.identifier, PREFIX + memberId));
+  return row ? read(row).email : null;
+}
+
 /** Whether another account or member already uses the address, in any letter case. */
 export async function addressTaken(
   db: Database,
@@ -266,6 +278,23 @@ export async function resendEmailChange(
     sentAt,
     expiresAt: expiryFrom(sentAt),
   };
+}
+
+/** The addresses every other member is waiting to change to. */
+export async function pendingEmailsBut(
+  db: Database,
+  memberId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ value: verifications.value, expiresAt: verifications.expiresAt })
+    .from(verifications)
+    .where(
+      and(
+        like(verifications.identifier, `${PREFIX}%`),
+        ne(verifications.identifier, PREFIX + memberId),
+      ),
+    );
+  return rows.map((r) => read(r).email);
 }
 
 /** Drops the member's waiting change; true when there was one. */
