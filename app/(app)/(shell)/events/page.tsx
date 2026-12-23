@@ -11,6 +11,7 @@ import { SkeletonRows } from "@/components/ui/skeleton";
 import { getCalendarView } from "@/server/actions/calendar-view";
 import {
   daysBetween,
+  entriesFor,
   periodFor,
   viewEntries,
   type ViewName,
@@ -198,15 +199,14 @@ async function EventsBody({ searchParams }: Props) {
     credit || !isCalendarDate(params.date ?? "") ? today : params.date!;
   const period = credit
     ? {
-        from: credit.from,
-        to: credit.to,
         title: `${credit.firstDay === today ? "Today" : shortDay(credit.firstDay)} to ${shortDay(credit.lastDay)}`,
         days: daysBetween(credit.firstDay, credit.lastDay),
       }
     : periodFor(view, date, timeZone);
   const data = await loadCalendarView(db, access.memberId, {
-    from: period.from,
-    to: period.to,
+    ...(credit
+      ? { from: credit.from, to: credit.to }
+      : entriesFor(view, date, timeZone)),
     show,
     only: credit?.eventIds,
   });

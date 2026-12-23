@@ -2,6 +2,7 @@ import { TZDate } from "@date-fns/tz";
 import type { ChapterEntry, Entry } from "./calendar-view.ts";
 import { formatChapterTime } from "./chapter-time.ts";
 import {
+  monthDays,
   monthFrom,
   shiftDays as shift,
   stepsFrom,
@@ -34,16 +35,19 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 const format = (d: Date, pattern: string) =>
   formatChapterTime(d, "UTC", pattern);
 
+/** The moment the day starts in the chapter's time zone. */
+function midnight(d: string, timeZone: string) {
+  const [y, m, dd] = d.split("-").map(Number);
+  return new TZDate(y!, m! - 1, dd!, timeZone);
+}
+
 /** The period of `view` that holds `date`. */
 export function periodFor(
   view: ViewName,
   date: string,
   timeZone: string,
 ): Period {
-  const at = (d: string) => {
-    const [y, m, dd] = d.split("-").map(Number);
-    return new TZDate(y!, m! - 1, dd!, timeZone);
-  };
+  const at = (d: string) => midnight(d, timeZone);
   const first = `${date.slice(0, 7)}-01`;
   const nextMonth = monthFrom(date, 1);
   const steps = stepsFrom(view, date);
@@ -72,11 +76,7 @@ export function periodFor(
     };
   }
   if (view === "month") {
-    // Six weeks from the Sunday on or before the first.
-    const start = shift(first, -day(first).getUTCDay());
-    const days = Array.from({ length: 42 }, (_, i) => shift(start, i));
-    // Five weeks when the sixth is all next month.
-    const shown = days[35]! >= nextMonth ? days.slice(0, 35) : days;
+    const shown = monthDays(date);
     return {
       from: at(shown[0]!),
       to: at(shift(shown[shown.length - 1]!, 1)),
@@ -94,6 +94,32 @@ export function periodFor(
     ...steps,
     days,
   };
+}
+
+/**
+ * The moments whose entries `view` needs. Day and Month have the ones on either
+ * side too, so a swipe on a phone brings in one that's already drawn. For Day
+ * that's the weeks on either side: the week strip marks each day that has
+ * anything on, and swipes a week at a time.
+ */
+export function entriesFor(
+  view: ViewName,
+  date: string,
+  timeZone: string,
+): { from: Date; to: Date } {
+  if (view === "day") {
+    const sunday = sundayOf(date);
+    return {
+      from: midnight(shift(sunday, -7), timeZone),
+      to: midnight(shift(sunday, 14), timeZone),
+    };
+  }
+  if (view === "month")
+    return {
+      from: periodFor(view, monthFrom(date, -1), timeZone).from,
+      to: periodFor(view, monthFrom(date, 1), timeZone).to,
+    };
+  return periodFor(view, date, timeZone);
 }
 
 /** One list of the days from `first` to `last`, whatever months they're in. */

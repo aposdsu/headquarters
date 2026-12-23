@@ -32,7 +32,13 @@ import { InfoButton } from "@/components/ui/info-button";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { RICH_TEXT } from "@/components/rich-text-style";
-import { stepsFrom } from "@/lib/calendar-steps";
+import {
+  monthDays,
+  monthFrom,
+  shiftDays,
+  stepsFrom,
+  sundayOf,
+} from "@/lib/calendar-steps";
 import { SHOW_COOKIE, setCookie } from "@/lib/events-cookies";
 import { ordinal } from "@/lib/leaderboard";
 import { mayCorrectAddress, onRestored } from "@/lib/navigation";
@@ -55,7 +61,9 @@ import {
   showGoogleCalendar,
   signUp,
 } from "./actions";
+import { foldBanner } from "../../_shell/banner-fold";
 import { JoinDialog } from "./join-dialog";
+import { Rail, useSwipe, type Step, type Swiped } from "./calendar-swipe";
 import { ShareCalendar } from "./share-calendar";
 import { useSummary } from "./summary-toggle";
 
@@ -121,6 +129,7 @@ type Props = {
   now: string;
   show: Show;
   period: { title: string; days: string[] };
+  /** The period's. For Day and Month, also those on either side of it. */
   entries: ViewEntry[];
   lists: { signedUp: ViewEntry[]; fits: ViewEntry[] | null };
   /** The requirement the suggestions lead with, when there is one. */
@@ -182,7 +191,14 @@ function useFillHeight(on: boolean) {
     };
     fit();
     window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
+    // What's above it can change height too, as a banner does when it goes.
+    const above = new ResizeObserver(fit);
+    for (const part of element.closest("main")?.children ?? [])
+      above.observe(part);
+    return () => {
+      window.removeEventListener("resize", fit);
+      above.disconnect();
+    };
   }, [on]);
   return ref;
 }
@@ -200,6 +216,8 @@ const monthName = (date: string) =>
     month: "long",
     timeZone: "UTC",
   });
+
+const monthTitle = (date: string) => `${monthName(date)} ${date.slice(0, 4)}`;
 
 const minutes = (wall: string) =>
   Number(wall.slice(11, 13)) * 60 + Number(wall.slice(14, 16));
@@ -347,6 +365,36 @@ export function EventsCalendar(props: Props) {
   };
   const steps = stepsFrom(shownView, shownDate);
 
+  // A phone's Day and Month draw the date just picked at once, from entries
+  // that are already here, while the ones around it load.
+  const swipes = phone && (view === "day" || view === "month");
+  const at = swipes ? shownDate : date;
+  const days = !swipes ? period.days : view === "day" ? [at] : monthDays(at);
+  const title = !swipes
+    ? period.title
+    : view === "day"
+      ? dayLabel(at)
+      : monthTitle(at);
+  const stepped = (what: Swiped, step: Step) =>
+    what === "month"
+      ? monthFrom(at, step)
+      : shiftDays(at, step * (what === "week" ? 7 : 1));
+  const { area, swiping } = useSwipe({
+    on: swipes && !chooseView,
+    onStep: (what, step) => go(stepped(what, step)),
+    onSwiped: () => foldBanner(true),
+  });
+  // On the next page the banner is back.
+  useEffect(() => () => foldBanner(false), []);
+  // Where the hours are, which stays from day to day.
+  const hours = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      hours.current = null;
+    },
+    [view],
+  );
+
   const [, startSaving] = useTransition();
   const [shownCalendars, setShownCalendars] = useOptimistic(
     calendars,
@@ -399,7 +447,11 @@ export function EventsCalendar(props: Props) {
     : phone
       ? ["list", "day", "month"]
       : ["list", "day", "week", "month"];
-  const chapterCount = entries.filter((e) => e.kind !== "google").length;
+  const chapterCount = entries.filter(
+    (e) =>
+      e.kind !== "google" &&
+      (view === "list" || daysOf(e).some((d) => days.includes(d))),
+  ).length;
   // Filter holds the calendar's choices and the member's Google calendars;
   // with neither switched on there's nothing to filter.
   const filterable = months || reading;
@@ -432,6 +484,26 @@ export function EventsCalendar(props: Props) {
   const fill = !phone || view === "day" || view === "month";
   const bodyRef = useFillHeight(fill && !chooseView);
   const column = months && !phone && !summaryHidden;
+
+  const strip = (chosen: string) => (
+    <WeekStrip date={chosen} entries={entries} today={today} onDay={go} />
+  );
+  const grid = (chosen: string, drawn: string[]) => (
+    <TimeGrid
+      entries={entries}
+      days={drawn}
+      date={chosen}
+      returns={returns}
+      hoursRef={swipes ? hours : undefined}
+      onScrolled={() => swipes && foldBanner(true)}
+      today={today}
+      now={now}
+      phone={phone}
+      week={view === "week"}
+      onOpen={(id, anchor) => setOpen({ id, anchor })}
+      onDay={(d) => router.push(href("day", d, shownShow))}
+    />
+  );
 
   // Until the browser has opened the member's last view, nothing to read.
   if (chooseView) return <div aria-busy className="min-h-40 noscript:hidden" />;
@@ -476,7 +548,7 @@ export function EventsCalendar(props: Props) {
               <ChevronLeft aria-hidden />
             </IconNav>
             <h2 className={cn(SECTION_TITLE, "min-w-0 flex-1 truncate")}>
-              {period.title}
+              {title}
             </h2>
             <IconNav label="Next" onClick={() => go(steps.next)}>
               <ChevronRight aria-hidden />
@@ -553,6 +625,7 @@ export function EventsCalendar(props: Props) {
         <GoogleFlash google={google} />
 
         <div
+          ref={area}
           className={cn(
             "flex min-h-0 min-w-0 flex-1 flex-col",
             fill && view === "list" && "overflow-y-auto",
@@ -588,36 +661,50 @@ export function EventsCalendar(props: Props) {
           ) : view === "month" ? (
             <MonthView
               entries={entries}
-              days={period.days}
-              month={date.slice(0, 7)}
+              date={at}
+              swiping={swiping === "month"}
               today={today}
               phone={phone}
               onOpen={(id, anchor) => setOpen({ id, anchor })}
               onDay={(d) => router.push(href("day", d, shownShow))}
             />
           ) : (
-            <TimeGrid
-              entries={entries}
-              days={period.days}
-              date={date}
-              returns={returns}
-              today={today}
-              now={now}
-              phone={phone}
-              week={view === "week"}
-              onOpen={(id, anchor) => setOpen({ id, anchor })}
-              onDay={(d) => router.push(href("day", d, shownShow))}
-              strip={
-                phone && view === "day" ? (
-                  <WeekStrip
-                    date={date}
-                    entries={entries}
-                    today={today}
-                    onDay={(d) => go(d)}
-                  />
-                ) : null
-              }
-            />
+            <div className="flex min-h-0 flex-1 flex-col max-md:-mx-4">
+              {swipes && (
+                <div data-swipe="week">
+                  <Rail
+                    steps={
+                      swiping === "week"
+                        ? [-1, 1]
+                        : swiping === "day"
+                          ? ([-1, 1] as const).filter(
+                              (s) =>
+                                sundayOf(shiftDays(at, s)) !== sundayOf(at),
+                            )
+                          : []
+                    }
+                    beside={(step) => strip(stepped(swiping!, step))}
+                  >
+                    {strip(at)}
+                  </Rail>
+                </div>
+              )}
+              <div
+                data-swipe={swipes ? "day" : undefined}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <Rail
+                  className="flex min-h-0 flex-1 flex-col"
+                  steps={swiping ? [-1, 1] : []}
+                  beside={(step) => {
+                    const day = stepped(swiping!, step);
+                    return grid(day, [day]);
+                  }}
+                >
+                  {grid(at, days)}
+                </Rail>
+              </div>
+            </div>
           )}
           {view !== "list" &&
             chapterCount === 0 &&
@@ -1600,18 +1687,23 @@ function ListRow({
 
 // ---- Month --------------------------------------------------------------------
 
+/** A phone's day in Month: its number, then a 15px line for each event that fits. */
+const CELL_TOP_PX = 26;
+const CELL_LINE_PX = 15;
+
 function MonthView({
   entries,
-  days,
-  month,
+  date,
+  swiping,
   today,
   phone,
   onOpen,
   onDay,
 }: {
   entries: ViewEntry[];
-  days: string[];
-  month: string;
+  /** A day in the month it shows. */
+  date: string;
+  swiping: boolean;
   today: string;
   phone: boolean;
   onOpen: (id: string, anchor: HTMLElement) => void;
@@ -1622,8 +1714,8 @@ function MonthView({
     for (const d of daysOf(e)) onDayOf.set(d, [...(onDayOf.get(d) ?? []), e]);
   for (const list of onDayOf.values())
     list.sort((a, b) => rank(a) - rank(b) || a.start.localeCompare(b.start));
-  const weeks: string[][] = [];
-  for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
+  const box = useRef<HTMLDivElement>(null);
+  const { height } = useSize(box, { width: 0, height: 560 });
   return (
     <div
       role="grid"
@@ -1641,7 +1733,34 @@ function MonthView({
           </div>
         ))}
       </div>
-      <div className="grid min-h-0 flex-1 auto-rows-fr overflow-y-auto">
+      <div
+        ref={box}
+        data-swipe={phone ? "month" : undefined}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <Rail
+          upDown
+          className="flex min-h-0 flex-1 flex-col"
+          steps={swiping ? [-1, 1] : []}
+          beside={(step) => weeksOf(monthFrom(date, step))}
+        >
+          {weeksOf(date)}
+        </Rail>
+      </div>
+    </div>
+  );
+
+  function weeksOf(date: string) {
+    const month = date.slice(0, 7);
+    const days = monthDays(date);
+    const weeks: string[][] = [];
+    for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
+    // A phone's weeks share the height, so each day shows what it has room for.
+    const room = Math.floor(
+      (height / weeks.length - 1 - CELL_TOP_PX) / CELL_LINE_PX,
+    );
+    return (
+      <div className="grid min-h-0 flex-1 auto-rows-fr overflow-y-auto bg-canvas max-md:auto-rows-[minmax(0,1fr)] max-md:overflow-hidden">
         {weeks.map((week) => (
           <div
             key={week[0]}
@@ -1664,6 +1783,10 @@ function MonthView({
                   {Number(d.slice(8))}
                 </span>
               );
+              const titles =
+                list.length > room
+                  ? list.slice(0, Math.max(0, room - 1))
+                  : list;
               const name = `${dayLabel(d)}, ${list.length} ${list.length === 1 ? "event" : "events"}`;
               return phone ? (
                 <div
@@ -1679,7 +1802,7 @@ function MonthView({
                     <Spoken>{`${name}, open in Day view`}</Spoken>
                     <span aria-hidden className="contents">
                       {number}
-                      {list.map((e) => (
+                      {titles.map((e) => (
                         <span
                           key={e.key}
                           className={cn(
@@ -1707,6 +1830,11 @@ function MonthView({
                           {e.title}
                         </span>
                       ))}
+                      {titles.length < list.length && (
+                        <span className="text-[10px] leading-[14px] text-fg-muted">
+                          +{list.length - titles.length}
+                        </span>
+                      )}
                     </span>
                   </button>
                 </div>
@@ -1737,8 +1865,8 @@ function MonthView({
           </div>
         ))}
       </div>
-    </div>
-  );
+    );
+  }
 }
 
 function MonthLine({
@@ -1875,12 +2003,14 @@ function useSize(
   guess: { width: number; height: number },
 ) {
   const [size, setSize] = useState(guess);
-  useEffect(() => {
+  // Before it's painted, so nothing is seen at the size that was guessed.
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const sizes = new ResizeObserver(() =>
-      setSize({ width: el.clientWidth, height: el.clientHeight }),
-    );
+    const measure = () =>
+      setSize({ width: el.clientWidth, height: el.clientHeight });
+    measure();
+    const sizes = new ResizeObserver(measure);
     sizes.observe(el);
     return () => sizes.disconnect();
   }, [ref]);
@@ -1899,9 +2029,10 @@ function TimeGrid({
   now,
   phone,
   week,
+  hoursRef,
+  onScrolled,
   onOpen,
   onDay,
-  strip,
 }: {
   entries: ViewEntry[];
   days: string[];
@@ -1914,9 +2045,12 @@ function TimeGrid({
   now: string;
   phone: boolean;
   week: boolean;
+  /** Where the hours were scrolled to, when that's kept from day to day. */
+  hoursRef?: RefObject<number | null>;
+  /** The member scrolled it. */
+  onScrolled: () => void;
   onOpen: (id: string, anchor: HTMLElement) => void;
   onDay: (date: string) => void;
-  strip: ReactNode;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef<HTMLDivElement>(null);
@@ -1959,31 +2093,42 @@ function TimeGrid({
   const wide = needed > width;
   const [more, setMore] = useState(true);
   const shown = days.join();
-  useEffect(() => {
+  // Where it was last put, to tell the member's own scrolling from that.
+  const put = useRef({ top: 0, left: 0 });
+  // Before it's painted, so a new day never shows at the last one's place.
+  useLayoutEffect(() => {
     const el = scroller.current;
-    if (!el) return;
-    el.scrollTop = (earliest / 60) * HOUR_PX - 12;
     const day = chosen.current;
-    if (!day) return;
+    if (!el || !day) return;
+    el.scrollTop = hoursRef?.current ?? (earliest / 60) * HOUR_PX - 12;
     // Beside the hours, unless the chosen day is in view without scrolling.
     const inView = day.offsetLeft + day.offsetWidth <= el.clientWidth;
     el.scrollLeft = inView ? 0 : day.offsetLeft - gutter;
-  }, [earliest, shown, date, returns, wide, gutter]);
+    put.current = { top: el.scrollTop, left: el.scrollLeft };
+  }, [earliest, shown, date, returns, wide, gutter, hoursRef]);
   // The chapter's time when the page was drawn.
   const nowMinutes = now.startsWith(today) ? minutes(now) : null;
   const besideHours = wide
     ? "sticky left-0 z-10 bg-canvas shadow-[1px_0_0_var(--color-border-default)]"
     : "";
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border-border-default max-md:-mx-4 max-md:rounded-none md:border">
-      {strip}
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border-border-default max-md:rounded-none md:border">
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* Focusable, so the hours scroll by keyboard when no event is in them. */}
         <div
           ref={scroller}
           tabIndex={0}
+          data-scrolls-first
           onScroll={(e) => {
             const el = e.currentTarget;
+            const { top, left } = put.current;
+            if (
+              Math.abs(el.scrollTop - top) > 1 ||
+              Math.abs(el.scrollLeft - left) > 1
+            ) {
+              if (hoursRef) hoursRef.current = el.scrollTop;
+              onScrolled();
+            }
             setMore(el.scrollLeft < el.scrollWidth - el.clientWidth - 1);
           }}
           // A focused event stops clear of the hours and the day headers.

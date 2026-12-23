@@ -31,6 +31,13 @@ export function monthFrom(date: string, n: number) {
   return iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)));
 }
 
+/** The days Month draws: whole weeks from the Sunday on or before the first, six of them, or five when the sixth is all next month. */
+export function monthDays(date: string) {
+  const start = sundayOf(monthFrom(date, 0));
+  const days = Array.from({ length: 42 }, (_, i) => shiftDays(start, i));
+  return days[35]! >= monthFrom(date, 1) ? days.slice(0, 35) : days;
+}
+
 /** Previous and Next from the period of `view` that holds `date`. List and Month step by month. */
 export function stepsFrom(view: StepView, date: string) {
   if (view === "day")
