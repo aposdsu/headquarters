@@ -2,6 +2,7 @@ import { TZDate } from "@date-fns/tz";
 import { addDays, getDay, set, startOfDay } from "date-fns";
 import { and, asc, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
+import { spotsOf } from "../../lib/counted-words.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
@@ -189,7 +190,7 @@ function line(e: EventDetail, signedUp: boolean, timeZone: string): string {
     e.title,
   ];
   if (e.attendanceLimit !== null) {
-    parts.push(`${e.spotsTaken} of ${e.attendanceLimit} spots`);
+    parts.push(spotsOf(e.spotsTaken, e.attendanceLimit));
   }
   return `${signedUp ? "Signed up · " : ""}${parts.join(" · ")}`;
 }

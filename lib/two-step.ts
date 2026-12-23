@@ -1,3 +1,5 @@
+import { plural } from "./family-tree.ts";
+
 // The system admin's two-step sign-in rules, shared by the server and the
 // settings form. Each of "For everyone" and "For admins" is Off (nobody is
 // asked), Optional (each person can turn it on in Settings) or Required.
@@ -91,6 +93,12 @@ export function changesToConfirm(
 
 /** How many backup codes a set holds. */
 export const BACKUP_CODE_COUNT = 10;
+
+/** What making new backup codes does to the ones left. */
+export const newCodesText = (left: number) =>
+  left === 0
+    ? "You've used all your codes."
+    : `Your ${plural(left, "unused code")} ${left === 1 ? "stops" : "stop"} working.`;
 
 /** Better Auth's error for a code that wasn't right. */
 export const INVALID_CODE = "INVALID_CODE";

@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { SkeletonRows } from "@/components/ui/skeleton";
+import { plural } from "@/lib/family-tree";
 import { saved } from "@/lib/utils";
 import {
   filterCount,
@@ -267,7 +268,9 @@ export function NotificationsView({
       setItems((list) => [...list, ...older]);
       setHasMore(batch.hasMore);
       if (older.length > 0) {
-        setAnnouncement(`Loaded ${older.length} older notifications.`);
+        setAnnouncement(
+          `Loaded ${plural(older.length, "older notification")}.`,
+        );
       }
     } catch {
       setLoadError(true);
