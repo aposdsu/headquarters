@@ -36,13 +36,10 @@ jobs:
        github.event.label.name == 'preview')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # Two builds for one pull request would wipe the same database, so only
-    # one runs at a time.
-    # ponytail: GitHub keeps one waiting run per group and cancels an older
-    # waiting one, so with three at once the middle one is dropped. Run it
-    # again by hand if that happens.
+    # Two builds for one pull request would wipe the same database, so they
+    # take turns. Different pull requests' previews build side by side.
     concurrency:
-      group: preview-deploy
+      group: preview-deploy-${{ github.event.pull_request.number || inputs.pr }}
     defaults:
       run:
         shell: bash

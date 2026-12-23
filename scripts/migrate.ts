@@ -25,6 +25,7 @@ import {
   previewDatabase,
 } from "../server/db/address.ts";
 import { applyMigrations } from "./migrations.ts";
+import { wipePreviewDatabase } from "./preview-database.ts";
 
 const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
 if (!url) {
@@ -38,13 +39,11 @@ if (preview) await makePreviewDatabase(url, preview);
 const client = new pg.Client({ connectionString: databaseAddress(url) });
 await client.connect();
 try {
+  const db = drizzle({ client, schema });
   if (preview) {
-    await client.query(
-      "DROP SCHEMA IF EXISTS drizzle CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;",
-    );
+    await wipePreviewDatabase(db, preview);
     console.log(`Wiped this preview's own database, ${preview}.`);
   }
-  const db = drizzle({ client, schema });
   const applied = await applyMigrations(db, "drizzle");
   for (const tag of applied) console.log(`Applied ${tag}.`);
   console.log(

@@ -37,11 +37,15 @@ export function finishedPreviewDatabases(
   openPullRequests: string,
   env: Env = process.env,
 ): string[] {
-  const open = openPullRequests.split(",").filter(Boolean);
+  const open = openPullRequests.split(",").filter(Boolean).map(Number);
   // An empty list more likely means it couldn't be read than that none is open.
   if (open.length === 0) return [];
-  const keep = new Set(open.map((number) => `preview_${number.trim()}`));
   const own = previewDatabase(env);
-  if (own) keep.add(own);
-  return names.filter((name) => PREVIEW_DATABASE.test(name) && !keep.has(name));
+  return names.filter((name) => {
+    if (!PREVIEW_DATABASE.test(name) || name === own) return false;
+    const number = Number(name.slice("preview_".length));
+    // Numbers only go up, so a higher one than any listed was opened after the
+    // list was made, by a preview building at the same time.
+    return !open.includes(number) && number < Math.max(...open);
+  });
 }

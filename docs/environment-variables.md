@@ -165,6 +165,8 @@ The nightly backup's `BACKUP_DATABASE_URL` in GitHub is the same value as Produc
 
 For the test database, do the same in `aposdsu-app-dev`, for Vercel's Preview entries and each developer's `.env.local`.
 
+**If the shared test database is out of step** (`pnpm db:migrate` says something already exists), wipe it and start again. In Neon, open `aposdsu-app-dev`, never `aposdsu-app`, choose the database `neondb`, and run this in the **SQL Editor**: `DROP SCHEMA IF EXISTS drizzle CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;`. Then run `pnpm db:migrate` and `pnpm db:seed` on your own computer. Everything saved in it is lost for good.
+
 **To replace `NEON_API_KEY`:** in Neon, open the organization's **Settings › API keys › Create new**, choose **Project-scoped**, and pick `aposdsu-app`. Only an admin of the organization can. It's shown once. Save it in Vercel, redeploy, check that the app's System page shows the database hours, then revoke the old key from its menu.
 
 **`NEON_PROJECT_ID`** is on the project's **Settings** page. It changes only if the live database moves to another project.
@@ -231,7 +233,7 @@ Files uploaded to the app are kept in R2, in the Cloudflare account **APOSDSU**.
 |---|---|---|
 | `R2_ACCOUNT_ID` | The account's ID | The same |
 | `R2_BUCKET` | `aposdsu-app-files` | `aposdsu-app-files-dev` |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | The Account API token `aposdsu-app` | The same |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | An Account API token limited to `aposdsu-app-files` | An Account API token limited to `aposdsu-app-files-dev` |
 
 The nightly backup and the messages service use `R2_ACCOUNT_ID` too, from a GitHub repository secret with the same name and value.
 
@@ -242,10 +244,10 @@ The nightly backup and the messages service use `R2_ACCOUNT_ID` too, from a GitH
 **To replace the two keys,** or get them again (Cloudflare shows the secret only once, so a lost one means a new token):
 
 1. In Cloudflare, open **R2 › Overview**. Under **Account Details**, press **Manage** beside **API Tokens**, then **Create Account API token**. Choose the account kind, not the user kind, so it keeps working when people leave.
-2. Give it **Object Read & Write**, limited to `aposdsu-app-files` and `aposdsu-app-files-dev`.
-3. Copy the **Access Key ID** and the **Secret Access Key** into Vercel. Both change, so replace both.
+2. Give it **Object Read & Write**, limited to the one bucket that environment uses: `aposdsu-app-files` for Production, `aposdsu-app-files-dev` for Preview.
+3. Copy the **Access Key ID** and the **Secret Access Key** into that environment's entries in Vercel. Both change, so replace both.
 4. Redeploy, then upload a file and open it to check.
-5. Delete the old token. Previews built before the change can't open files any more, so build a new one if you need it.
+5. Delete the old token once nothing uses it. Previews built before the change can't open files any more, so build a new one if you need it.
 
 Changing `R2_BUCKET` doesn't move any files. Copy them to the new bucket first.
 
