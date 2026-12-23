@@ -3,6 +3,7 @@ import {
   dayName,
   folded,
   isOnlyEmoji,
+  lineSays,
   listTime,
   pieces,
   shortName,
@@ -98,4 +99,26 @@ it("folds a long message at the end of a word", () => {
   expect(start.length).toBeLessThan(810);
   expect(start).toMatch(/word… $/);
   expect(folded("a".repeat(1000))).toBe(`${"a".repeat(800)}… `);
+});
+
+describe("the line when someone stops being a group admin", () => {
+  const names: Record<string, string> = { me: "you", noah: "Noah Williams" };
+  const says = (byMemberId: string | undefined, memberId: string) =>
+    lineSays(
+      {
+        key: "k",
+        at: NOW,
+        what: "stopped-admin",
+        byMemberId,
+        memberIds: [memberId],
+      },
+      (id) => names[id]!,
+    );
+
+  it.each([
+    ["me", "noah", "You removed Noah Williams as a group admin"],
+    ["me", "me", "You are no longer a group admin"],
+    ["noah", "noah", "Noah Williams is no longer a group admin"],
+    [undefined, "noah", "Noah Williams is no longer a group admin"],
+  ])("done by %s to %s", (by, to, words) => expect(says(by, to)).toBe(words));
 });

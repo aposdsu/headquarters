@@ -176,7 +176,13 @@ export function lineSays(line: ShownLine, nameOf: NameOf): string {
           `${whom} ${are} now a group admin`,
         );
       case "stopped-admin":
-        return `${whom} ${are} no longer a group admin`;
+        // Someone who stopped by themselves did it to nobody else.
+        return line.memberIds.includes(line.byMemberId ?? "")
+          ? `${whom} ${are} no longer a group admin`
+          : did(
+              `removed ${whom} as a group admin`,
+              `${whom} ${are} no longer a group admin`,
+            );
       case "audience-added":
         return did(
           `added ${line.value} to this chat`,
