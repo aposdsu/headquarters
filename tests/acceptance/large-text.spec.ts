@@ -1257,6 +1257,27 @@ test("Confirm Home, Settings, the event form, search and Requirements don't scro
   } finally {
     await large.close();
   }
+
+  // Forms with a field that has a width of its own, wider than a narrow page
+  // once the text is large. A system admin may open them all.
+  await context.clearCookies();
+  await signIn(context, SEEDED.admin);
+  for (const path of [
+    "/requirements/new",
+    "/settings/chapter/general",
+    "/tasks/new",
+    ...(switchOn("blog") ? ["/blog/new"] : []),
+  ]) {
+    await page.goto(path);
+    await expect(
+      main(page).getByRole("textbox").or(main(page).getByRole("combobox")),
+    ).not.toHaveCount(0);
+    await enlarge(page, "page");
+    expect
+      .soft(await sidewaysScroll(page), `tablet ${path}`)
+      .toBeLessThanOrEqual(0);
+    await shot(page, testInfo, `large-tablet${path.replaceAll("/", "-")}`);
+  }
 });
 
 test("Confirm Settings shows a long email address in full at 200% on a phone and a tablet", async ({
@@ -1402,10 +1423,21 @@ const atTheEnd = (submit: Locator) =>
     const add = (rect: DOMRect, from: Element) => {
       if (fixed(from) || rect.width <= 1 || rect.height <= 1) return;
       if (getComputedStyle(from).visibility === "hidden") return;
-      end = Math.max(end, rect.bottom);
+      // What a box inside the page has scrolled out of its own view, or
+      // hides, isn't on the screen to be covered.
+      let { top, bottom } = rect;
+      for (let at: Element | null = from; at; at = at.parentElement) {
+        if (at === document.body || at === document.documentElement) break;
+        if (getComputedStyle(at).overflowY === "visible") continue;
+        const clip = at.getBoundingClientRect();
+        top = Math.max(top, clip.top);
+        bottom = Math.min(bottom, clip.bottom);
+      }
+      if (bottom > top) end = Math.max(end, bottom);
     };
     const main = button.closest("main")!;
-    for (const field of main.querySelectorAll("input, textarea, select")) {
+    const controls = "input, textarea, select, button";
+    for (const field of main.querySelectorAll(controls)) {
       add(field.getBoundingClientRect(), field);
     }
     const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
@@ -1666,7 +1698,94 @@ test("Confirm a chosen reminder and a chosen organiser's long name are shown who
   }
 });
 
-test("Confirm a blog post being edited and one waiting for approval can be scrolled until their end is above the bar of actions on a phone and a tablet at 200%", async ({
+/**
+ * The bar fixed over a page's foot that holds this button: where it is, and
+ * each of its buttons, with whether any of its words are cut off.
+ */
+const barOf = (action: Locator) =>
+  action.evaluate((button) => {
+    let bar: Element = button;
+    while (getComputedStyle(bar).position !== "fixed") {
+      bar = bar.parentElement!;
+    }
+    const edges = ({ left, top, right, bottom }: DOMRect) => ({
+      left,
+      top,
+      right,
+      bottom,
+    });
+    const controls = [...bar.querySelectorAll("button, a")]
+      .filter((control) => control.getBoundingClientRect().width > 1)
+      .map((control) => {
+        let cut = false;
+        const walk = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
+        for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+          if (!node.textContent!.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const word of range.getClientRects()) {
+            // Past its button, or past a box around it that hides overflow.
+            for (
+              let at: Element | null = node.parentElement;
+              at && at !== bar;
+              at = at.parentElement
+            ) {
+              const clips = getComputedStyle(at).overflowX !== "visible";
+              if (at !== control && !clips) continue;
+              const box = at.getBoundingClientRect();
+              cut ||=
+                word.left < box.left - 1 ||
+                word.right > box.right + 1 ||
+                word.top < box.top - 3 ||
+                word.bottom > box.bottom + 3;
+            }
+          }
+        }
+        return {
+          name:
+            control.getAttribute("aria-label") ?? control.textContent!.trim(),
+          cut,
+          ...edges(control.getBoundingClientRect()),
+        };
+      });
+    return {
+      ...edges(bar.getBoundingClientRect()),
+      controls,
+      window: {
+        left: 0,
+        top: 0,
+        right: document.documentElement.clientWidth,
+        bottom: window.innerHeight,
+      },
+    };
+  });
+
+/** The bar in view, its buttons whole and apart, and the page not sideways. */
+async function expectBarHolds(page: Page, action: Locator, what: string) {
+  const bar = await barOf(action);
+  expect
+    .soft(inside(bar, bar.window), `${what}: the bar is in view`)
+    .toBe(true);
+  for (const control of bar.controls) {
+    expect.soft(control.cut, `${what}: "${control.name}" is cut`).toBe(false);
+    expect
+      .soft(
+        inside(control, bar.window),
+        `${what}: "${control.name}" is inside the window`,
+      )
+      .toBe(true);
+  }
+  expect
+    .soft(
+      overlapping(bar.controls.map((c): [string, Rect] => [c.name, c])),
+      `${what}: buttons that overlap`,
+    )
+    .toEqual([]);
+  expect.soft(await sidewaysScroll(page), what).toBeLessThanOrEqual(0);
+  return bar;
+}
+
+test("Confirm a blog post being edited and one waiting for approval keep their bar's buttons whole on the screen and can be scrolled clear of it on a phone and a tablet at 200%, with one row of buttons at normal size", async ({
   context,
   page,
 }, testInfo) => {
@@ -1697,23 +1816,48 @@ test("Confirm a blog post being edited and one waiting for approval can be scrol
         main(on).getByText("We picked up litter at Mission Bay.").last(),
     },
   ]) {
-    const check = async (on: Page, how: "browser" | "page", device: string) => {
+    const actionOn = (on: Page) =>
+      main(on).getByRole("button", { name: action, exact: true });
+    const open = async (on: Page) => {
       await on.goto(path);
-      const bar = main(on).getByRole("button", { name: action, exact: true });
-      await expect(bar).toBeVisible();
+      await expect(actionOn(on)).toBeVisible();
       await expect(last(on)).toBeVisible();
-      await enlarge(on, how);
-      await expectEndClear(bar, `${device} ${path}`);
+    };
+    const checkNormal = async (on: Page, device: string) => {
+      const what = `${device}, normal size, ${path}`;
+      const bar = await expectBarHolds(on, actionOn(on), what);
+      for (const control of bar.controls) {
+        expect
+          .soft(
+            Math.abs(middle(control) - middle(bar.controls[0]!)),
+            `${what}: "${control.name}" is on the one row`,
+          )
+          .toBeLessThanOrEqual(2);
+      }
+    };
+    const checkLarge = async (on: Page, device: string) => {
+      const what = `${device} at 200%, ${path}`;
+      await expectEndClear(actionOn(on), what);
       await shot(on, testInfo, `blog-end-${device}-${action}`);
+      await expectBarHolds(on, actionOn(on), what);
     };
 
     await context.clearCookies();
     await signIn(context, who.email);
+    await page.setViewportSize(PHONE.viewport);
+    await open(page);
+    await checkNormal(page, "phone");
     await page.setViewportSize(TABLET);
-    await check(page, "page", "tablet");
+    await open(page);
+    await checkNormal(page, "tablet");
+    await enlarge(page, "page");
+    await checkLarge(page, "tablet");
+
     const large = await largePhone(who.email);
     try {
-      await check(large.page, "browser", "phone");
+      await open(large.page);
+      await enlarge(large.page, "browser");
+      await checkLarge(large.page, "phone");
     } finally {
       await large.close();
     }
