@@ -67,7 +67,7 @@ async function inviteContent({ params }: PageProps<"/invite/[token]">) {
       </AuthScreen>
     );
   }
-  if (link.state === "expired") {
+  if (link.state !== "open") {
     return (
       <AuthScreen
         heading="This invitation has expired"
