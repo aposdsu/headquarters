@@ -92,18 +92,30 @@ The test author reads this file before writing any test and adds a line to the f
 - Test titles describe behavior, with no ticket numbers and no "criterion N"; the PR's test plan maps criteria to tests.
 - Tests, comments and messages never reference tickets, docs paths or design-doc sections. State the reason in the comment itself, so the test makes sense with only the code in front of you.
 
+## Writing a test
+
+- Look first: find a test that already has the set-up and add the check there; a new test pays for its set-up again on every run.
+- Name the fault: if you can't finish "this fails when someone ...", don't write it.
+- Lowest level that can fail for the fault: the server (Vitest), then a rendered component, then the browser. Sign-in, sign-up, check-in, form and upload journeys, Back and Forward, focus, offline and push stay in the browser.
+- One width unless the test is about width, touch or the keyboard: phone for members' screens, desktop for officers' tables; skip the other with `test.skip`, giving why, before any set-up.
+- Expected values come from the ticket, the design or a worked example, never from running the code or repeating its sum.
+- Seen failing: a new or changed test has failed for the reason it exists, before the fix or with the fix taken out, and the pull request shows that failing line; a test nobody has seen fail may not be able to.
+
 ## Rules every test follows
 
 - Local database only: tests change and delete what they need, so they only ever run against a database on the same computer (`pnpm e2e:local` starts a throwaway one); the configs refuse any other, so never get round that check, and connect only through `DATABASE_URL`, which it reads.
 - Chapter-wide settings: a test that changes one (two-step sign-in, chapter or system settings, feature switch rows, setup state, HQ's Google connection) goes in `<feature>.alone.spec.ts` (`.alone.switches-off.spec.ts`) and puts it back, unless no other spec file reads what it changes; a lock alone isn't enough, because a new test that reads the setting won't know to take it.
 - Tests that run alone: each test in an `.alone` spec sets up everything it needs and puts it back, even when it fails, and never counts on another test before it, in the same file included. CI splits these tests over runners with a database each, so one can start on a fresh database or after any other.
-- Made-up names: an account type, position or group a test makes never starts with a seeded one's name (Active, Treasurer, President), because the record stays in the database the whole run shares, where other specs pick the seeded one by the start of its name.
+- Made-up names: an account type, position or group a test makes never starts with a seeded one's name (`server/db/seed.ts`: Active, Treasurer, President), because the record stays in the database the whole run shares, where other specs pick the seeded one by the start of its name.
 - Current term: a test that needs a term today falls inside uses `currentTestTerm()` (`acceptance/current-term-helpers.ts`), never written-out term dates, because grants, holdings and permissions count only inside a term and fixed dates start failing once the real term ends.
 - Any hour: a test must pass when the run crosses midnight in the chapter's time zone. Read seeded dates from the database (the seed worked them out on the day it ran), take "today" from the chapter's zone rather than the runner's, and keep anything seeded as earlier today from landing on yesterday (`earlierToday`, `acceptance/notifications-helpers.ts`).
-- No fixed waits: wait for the condition, and to prove something never happens move the page's clock (`page.clock`) or wait for a later signal, then assert; a sleep only slows the suite.
+- No fixed waits (`waitForTimeout`, `networkidle`, a hand-written sleep): wait for the condition, and to prove something never happens move the page's clock (`page.clock`) or wait for a later signal, then assert; a sleep only slows the suite.
 - Role queries skip what a modal dialog hides: while one is open the rest of the page has `aria-hidden`, so a row looks gone at once. Assert that something is gone, and read the database, only after the dialog has closed.
 - Don't run another CI job's command (lint, typecheck, the screenshot suite) inside the e2e suite: check that CI runs it instead.
-- Account types: a type a test makes never starts with a seeded type's name (`server/db/seed.ts`), because made types stay in the database the whole run shares and a search for the seeded one by name then finds two.
+- Its own records: look for them by their tag, never by first, last, a count or "today's events", unless the test made everything on that screen; other tests write to the same database.
+- Sizes: compare with a number from the design, never with the row or box beside it, and allow a pixel of difference.
+- Two people at once: use real Postgres (`createPostgresDb`); the in-process database runs one request at a time, so nothing overlaps.
+- Limits, path patterns and permissions: send what a real member sends, and one that must be refused.
 
 ## Rules for specific areas
 
