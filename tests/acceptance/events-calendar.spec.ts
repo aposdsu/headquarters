@@ -1,6 +1,10 @@
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
-import { test, expect as baseExpect } from "../support/test";
+import {
+  checkAccessibility,
+  test,
+  expect as baseExpect,
+} from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
   calendars,
@@ -2350,3 +2354,44 @@ test("Confirm an event ending at midnight reaches the bottom of the day", async 
     await closeContext(context);
   }
 });
+
+for (const count of [4, 8, 30]) {
+  test(`Confirm ${count} events at the same hour are all there in Day and Week, on a page that passes the accessibility check`, async ({
+    browser,
+  }, testInfo) => {
+    test.slow();
+    const calendar = await makeCalendar();
+    const crowd = `Crowd ${tag()}`;
+    for (let i = 1; i <= count; i++) {
+      await timed(
+        calendar,
+        "10:00",
+        "11:00",
+        `${crowd} ${String(i).padStart(2, "0")}`,
+      );
+    }
+    const { context, page } = await asNewMember(browser, "Crowd");
+    try {
+      for (const view of gridViews(page)) {
+        await open(page, view, `${testMonth()}-20`);
+        const blocks = gridBlock(page, crowd);
+        await expect(blocks, `${view}: every event`).toHaveCount(count);
+        for (const each of await blocks.all()) {
+          expect(
+            (await each.boundingBox())?.width,
+            `${view}: every event has room on the screen`,
+          ).toBeGreaterThan(0);
+        }
+        await expect(
+          main(page).getByText(/^(\+\s*)?\d+ more$/),
+          `${view}: nothing is folded away`,
+        ).toHaveCount(0);
+        await shot(page, testInfo, `${count}-at-once-${view}`);
+        // This page was signed in by the test, so nothing else checks it.
+        await checkAccessibility(page);
+      }
+    } finally {
+      await closeContext(context);
+    }
+  });
+}
