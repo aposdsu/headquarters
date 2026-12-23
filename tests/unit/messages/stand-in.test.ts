@@ -200,6 +200,66 @@ describe("A message someone sends", () => {
   });
 });
 
+describe("How far someone has read when they send a message", () => {
+  const unreadIn = async (
+    tab: Awaited<ReturnType<typeof tabOf>>,
+    chatId: string,
+  ) =>
+    (await tab.ask({ type: "list" }, "list")).chats.find(
+      (c) => c.chatId === chatId,
+    )?.you.unread;
+
+  it("is up to it when they have the chat open, on their other tabs too", async () => {
+    const service = createStandIn();
+    const phone = await tabOf(service, maya);
+    const laptop = await tabOf(service, maya);
+    expect(await unreadIn(phone, CHATS.jordan)).toBe(1);
+    await phone.ask({ type: "open", chatId: CHATS.jordan }, "chat");
+    await phone.ask(say(CHATS.jordan, "On my way"), "sent");
+    expect(await unreadIn(phone, CHATS.jordan)).toBe(0);
+    expect(laptop.events.at(-1)).toMatchObject({
+      type: "changed",
+      chatId: CHATS.jordan,
+      chat: { you: { unread: 0 } },
+    });
+  });
+
+  it("stays where it was when another chat is open, or none", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    await tab.ask(say(CHATS.jordan, "From nowhere"), "sent");
+    expect(await unreadIn(tab, CHATS.jordan)).toBe(1);
+
+    await tab.ask({ type: "open", chatId: CHATS.jordan }, "chat");
+    await tab.ask({ type: "open", chatId: CHATS.formal }, "chat");
+    await tab.ask(say(CHATS.jordan, "From another chat"), "sent");
+    expect(await unreadIn(tab, CHATS.jordan)).toBe(1);
+
+    await tab.ask({ type: "open", chatId: CHATS.jordan }, "chat");
+    await tab.ask({ type: "leave" }, "done");
+    await tab.ask(say(CHATS.jordan, "After closing it"), "sent");
+    expect(await unreadIn(tab, CHATS.jordan)).toBe(1);
+  });
+
+  it("leaves what came in unread when the message waited and they moved on", async () => {
+    const service = createStandIn();
+    const tab = await tabOf(service, maya);
+    await tab.ask({ type: "open", chatId: CHATS.jordan }, "chat");
+    service.behave({ offline: true });
+    tab.send(say(CHATS.jordan, "Written offline"));
+    tab.send({ type: "leave" });
+    service.write({
+      chatId: CHATS.jordan,
+      from: jordan,
+      text: "Change of plan",
+    });
+    service.behave({ offline: false });
+    await settle();
+    expect(tab.events.at(-1)?.type).toBe("sent");
+    expect(await unreadIn(tab, CHATS.jordan)).toBe(2);
+  });
+});
+
 describe("Mentions", () => {
   it("are kept only for people in the chat", async () => {
     const service = createStandIn();

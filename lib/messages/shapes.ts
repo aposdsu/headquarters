@@ -41,6 +41,8 @@ export const LIMITS = {
   people: 500,
   /** Members named in one call from HQ. */
   membersInACall: 40,
+  /** Chats marked read or unread at once: about as many as `commandBytes` holds. */
+  chatsMarked: 400,
 } as const;
 
 // ---- Who may do what ----
@@ -87,7 +89,10 @@ export const readOnly = z.object({
   why: z.enum(["group-deleted", "deleted"]),
 });
 
-/** A stretch of time someone was in a chat; `until` is null while it lasts. */
+/**
+ * A stretch of time someone was in a chat: from `from`, up to but not including
+ * `until`, which is null while it lasts. `mayRead` compares a moment with them.
+ */
 export const period = z.object({ from: at, until: at.nullable() });
 
 /** Why someone can't be written to for good, which their old chats say. */
