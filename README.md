@@ -30,6 +30,7 @@ Private messages run in a small service of their own on Cloudflare (`workers/mes
 | `pnpm --dir workers/messages lint` | ESLint. `pnpm lint` checks its formatting |
 | `pnpm --dir workers/messages typecheck` | Writes the types of its settings from `wrangler.jsonc`, then type checks it |
 | `pnpm --dir workers/messages test` | Its tests, inside Cloudflare's runtime |
+| `pnpm --dir workers/messages load` | The load test: 150 people and 10 messages a second for 5 minutes, then pass or fail with the numbers. Add `--seconds 60` for a shorter look |
 | `pnpm --dir workers/messages browsers` | Connects to it from Chromium, Firefox and WebKit. Downloads them the first time |
 
 CI runs these when the service or `lib/messages/` changed, and always in the merge queue.

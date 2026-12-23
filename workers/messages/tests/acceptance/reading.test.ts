@@ -87,6 +87,48 @@ describe("Reading up to a message", () => {
     expect(last.unread).toBe(0);
     expect(await unreadOf(bystander, chatId)).toBe(5);
   });
+
+  it("Confirm sending a message counts as having read the chat up to it, and still writes 2 rows", async () => {
+    startClock();
+    const [me, b] = [person("Made Up Replier"), person("Made Up B")];
+    const chatId = await newChat([me, b]);
+    const writer = await connect(b);
+    const phone = await connect(me);
+    const laptop = await connect(me);
+    await say(writer, chatId, "Are you coming");
+    await say(writer, chatId, "Let me know");
+    expect(await unreadOf(laptop, chatId)).toBe(2);
+
+    // Every statement's cursor, for the database's own count of rows written.
+    const cursors: { rowsWritten: number }[] = [];
+    await inObject((state) => {
+      const sql = state.storage.sql;
+      const exec = sql.exec;
+      Object.defineProperty(sql, "exec", {
+        configurable: true,
+        value: (query: string, ...bindings: unknown[]) => {
+          const cursor = exec.call(sql, query, ...bindings);
+          cursors.push(cursor);
+          return cursor;
+        },
+      });
+    });
+    await say(phone, chatId, "On my way");
+    const written = await inObject((state) => {
+      Reflect.deleteProperty(state.storage.sql, "exec");
+      return cursors.reduce((sum, one) => sum + one.rowsWritten, 0);
+    });
+    expect(written, "rows written to send it").toBe(2);
+
+    const listed = await list(laptop);
+    expect(listed.chats[0].you.unread).toBe(0);
+    expect(listed.unread).toBe(0);
+    expect((await openChat(laptop, chatId)).firstUnread).toBeNull();
+
+    const next = await say(writer, chatId, "Great");
+    expect(await unreadOf(laptop, chatId)).toBe(1);
+    expect((await openChat(laptop, chatId)).firstUnread).toBe(next.id);
+  });
 });
 
 describe("Catching up", () => {
@@ -218,7 +260,8 @@ describe("Someone they blocked", () => {
     // Nothing changes for the others.
     const theirs = await openChat(other, chatId);
     expect(hiddenOf(theirs.items)).toEqual(marked.map(([id]) => [id, false]));
-    expect(theirs.chat.you.unread).toBe(2);
+    // Only what came after their own message: writing it read the rest.
+    expect(theirs.chat.you.unread).toBe(1);
 
     // Blocking someone later covers what they had already written.
     await putMember(me, {

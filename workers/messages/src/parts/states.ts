@@ -5,7 +5,7 @@ import type {
   MemberState,
   ServiceSettings,
 } from "../../../../lib/messages/contract.ts";
-import { nextNumber } from "../numbers.ts";
+import { newestNumber, nextNumber, numberBefore } from "../numbers.ts";
 import type { Chapter, Part } from "../part.ts";
 import { chatFor, lookOf, peopleIn, youOf } from "../view.ts";
 import { visible, type Kept } from "../visible.ts";
@@ -71,21 +71,8 @@ function keeper(
   };
 }
 
-/** The last message sent before someone came in: none of those are new to them. */
-const readBefore = (
-  sql: SqlStorage,
-  chatId: string,
-  { periods }: ChatPerson,
-): number =>
-  sql
-    .exec<{ n: number }>(
-      `SELECT n FROM messages WHERE chat_id = ? AND sent_at < ?
-       ORDER BY n DESC LIMIT 1`,
-      chatId,
-      periods.at(-1)?.from ?? 0,
-    )
-    .toArray()
-    .at(0)?.n ?? 0;
+const firstFrom = (periods: ChatPerson["periods"]) =>
+  Math.min(...periods.map(({ from }) => from));
 
 /**
  * Writes only the places that changed: one change resends everyone's. It keeps
@@ -100,13 +87,21 @@ function savePeople(
   const before = new Map(
     sql
       .exec<
-        { member_id: string; kept: string | null } & ReturnType<typeof seatOf>
+        {
+          member_id: string;
+          kept: string | null;
+          after_n: number;
+          up_to_n: number | null;
+        } & ReturnType<typeof seatOf>
       >(
-        "SELECT member_id, here, admin, lets, left_how, gone, periods, kept FROM seats WHERE chat_id = ?",
+        "SELECT member_id, here, admin, lets, left_how, gone, periods, kept, after_n, up_to_n FROM seats WHERE chat_id = ?",
         chatId,
       )
       .toArray()
-      .map(({ member_id, kept, ...seat }) => [member_id, { kept, seat }]),
+      .map(({ member_id, kept, after_n, up_to_n, ...seat }) => [
+        member_id,
+        { kept, after_n, up_to_n, seat },
+      ]),
   );
   const were = new Set(
     [...before].filter(([, { seat }]) => seat.here === 1).map(([id]) => id),
@@ -131,13 +126,21 @@ function savePeople(
       : was?.seat.here
         ? keep(person.memberId)
         : (was?.kept ?? null);
+    const from = firstFrom(person.periods);
+    const after =
+      was && firstFrom(JSON.parse(was.seat.periods)) === from
+        ? was.after_n
+        : numberBefore(sql, chatId, from);
+    // Fixed as they go. Nothing sent later is ever theirs while they're out.
+    const upTo = seat.here ? null : (was?.up_to_n ?? newestNumber(sql, chatId));
     sql.exec(
       `INSERT INTO seats (member_id, chat_id, here, admin, lets, left_how, gone,
-         periods, kept, read_n)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         periods, kept, read_n, after_n, up_to_n)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT DO UPDATE SET here = excluded.here, admin = excluded.admin,
          lets = excluded.lets, left_how = excluded.left_how, gone = excluded.gone,
-         periods = excluded.periods, kept = excluded.kept`,
+         periods = excluded.periods, kept = excluded.kept,
+         after_n = excluded.after_n, up_to_n = excluded.up_to_n`,
       person.memberId,
       chatId,
       seat.here,
@@ -147,7 +150,10 @@ function savePeople(
       seat.gone,
       seat.periods,
       kept,
-      was ? 0 : readBefore(sql, chatId, person),
+      // None of what came before they did is new to them.
+      was ? 0 : numberBefore(sql, chatId, person.periods.at(-1)?.from ?? 0),
+      after,
+      upTo,
     );
   }
   // HQ sends everyone who is or was in it, so anyone else has no place there.
