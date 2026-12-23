@@ -2,16 +2,17 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createAccount } from "@/server/accounts.ts";
 import {
+  confirmEmailChange,
   requestEmailChange,
   resendEmailChange,
 } from "@/server/actions/email-change.ts";
 import { changeMemberEmail } from "@/server/actions/members.ts";
-import { admins, members, rateLimits } from "@/server/db/schema.ts";
+import { admins, members, outbox, rateLimits } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { createPostgresDb, describeOnPostgres } from "../support/postgres.ts";
 
-// A sign-in email changed and its link sent again at the same moment, on a
-// real Postgres: they take turns, and neither fails for the other.
+// A sign-in email changed while its link is sent again or opened, on a real
+// Postgres: they take turns, and neither fails for the other.
 
 const PASSWORD = "a-long-made-up-password";
 const SAVED = ["APP_SWITCHES", "BETTER_AUTH_SECRET"] as const;
@@ -81,5 +82,42 @@ describeOnPostgres("Overlapping changes of a sign-in email", () => {
       .from(members)
       .where(eq(members.id, pat.memberId));
     expect(row!.email).toBe("pat@example.test");
+  }, 60_000);
+
+  it("an officer changes the address while the member opens the link they were sent, and both finish", async () => {
+    const officer = await person("officer");
+    await t.db.insert(admins).values(officer);
+    for (let i = 1; i <= 15; i++) {
+      const sam = await person(`sam${i}`);
+      const change = (email: string) =>
+        changeMemberEmail(t.db, officer, { ...sam, email });
+      // Only this round's link is left to read.
+      await t.db.delete(outbox);
+      await t.db.delete(rateLimits);
+      expect(await change(`sam${i}.first@example.test`)).toMatchObject({
+        ok: true,
+      });
+      const links = (await t.db.select().from(outbox))
+        .map((row) => (row.payload as { url?: string }).url)
+        .filter((url) => url !== undefined);
+      expect(links).toHaveLength(1);
+      const token = links[0]!.slice(links[0]!.lastIndexOf("/") + 1);
+
+      const [changed, opened] = await Promise.all([
+        change(`sam${i}.second@example.test`),
+        confirmEmailChange(t.db, token),
+      ]);
+
+      expect(changed).toMatchObject({ ok: true });
+      // Whichever went first: the link worked, or it had already stopped.
+      if (!opened.ok) expect(opened).toEqual({ ok: false, error: "expired" });
+      const [row] = await t.db
+        .select()
+        .from(members)
+        .where(eq(members.id, sam.memberId));
+      expect(row!.email).toBe(
+        opened.ok ? `sam${i}.first@example.test` : `sam${i}@example.test`,
+      );
+    }
   }, 60_000);
 });
