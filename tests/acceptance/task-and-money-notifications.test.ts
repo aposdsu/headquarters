@@ -64,6 +64,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
+import { acceptInvitation } from "./accept-invitation.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -202,6 +203,7 @@ async function world() {
       email: `person${n}@example.test`,
       ...(o.removed ? { removedAt: new Date(SET_AT) } : {}),
     });
+    await acceptInvitation(db, m);
     if (o.type) {
       await insert(s.memberAccountTypes, {
         memberId: m.id,

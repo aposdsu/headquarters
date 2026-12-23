@@ -932,8 +932,9 @@ test("Confirm an email held by Gmail's daily limit says how many are left and th
     // another delivery is left alone, so this one is claimed for a year.
     await query(
       `insert into outbox (key, kind, payload, claimed_until)
-         values ($1, 'group-email', '{}'::jsonb, now() + interval '1 year')`,
-      [key],
+         values ($1, 'group-email', jsonb_build_object('id', $2::text),
+                 now() + interval '1 year')`,
+      [key, id],
     );
     // One copy went days ago, so it counts toward no day's sending now; one is
     // held, and the third hasn't been tried.

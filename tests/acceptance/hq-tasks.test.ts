@@ -17,6 +17,7 @@ import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
+import { acceptInvitation } from "./accept-invitation.ts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 async function load(specifier: string): Promise<any> {
@@ -118,6 +119,7 @@ async function world() {
       lastName: `Person${n}`,
       email: `person${n}@example.test`,
     });
+    await acceptInvitation(db, m);
     if (permissions.length) {
       const role = await insert(s.roles, { name: `Role ${m.id}` });
       for (const permission of permissions) {

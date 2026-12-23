@@ -52,6 +52,7 @@ import { search } from "@/server/search.ts";
 import { createTestDb } from "../support/db.ts";
 import { createFakeCalendarApi } from "./fake-google-calendar-api.ts";
 import { createFakeQstash } from "./fake-qstash.ts";
+import { acceptInvitation } from "./accept-invitation.ts";
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -137,6 +138,7 @@ async function world() {
       lastName,
       email: `member${++n}@example.test`,
     });
+    await acceptInvitation(db, m);
     if (permissions.length) {
       const role = await insert(s.roles, { name: `Role ${n}` });
       for (const permission of permissions) {

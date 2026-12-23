@@ -27,6 +27,7 @@ import {
 } from "vitest";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
 import { startLinkPages, type LinkPages } from "./link-test-pages.ts";
+import { acceptInvitation } from "./accept-invitation.ts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 async function load(specifier: string): Promise<any> {
@@ -186,12 +187,14 @@ async function world(switchState: "off" | "some" | "everyone" = "everyone") {
 
   const member = async (over: Record<string, unknown> = {}) => {
     const n = ++counter;
-    return (await insert(s.members, {
+    const m = await insert(s.members, {
       firstName: "Test",
       lastName: `Person${n}`,
       email: `person${n}@example.test`,
       ...over,
-    })) as { id: string; email: string };
+    });
+    await acceptInvitation(db, m);
+    return m as { id: string; email: string };
   };
   const manager = async (over: Record<string, unknown> = {}) => {
     const m = await member(over);
