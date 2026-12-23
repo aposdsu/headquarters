@@ -17,7 +17,7 @@ import { dayAndTime } from "../when";
 
 /** In the bottom bar its label wraps rather than being cut. */
 const barButton =
-  "max-lg:h-auto max-lg:min-h-11 max-lg:px-4 max-lg:py-1 max-lg:font-semibold max-lg:whitespace-normal";
+  "max-lg:h-auto md:max-lg:h-auto max-lg:min-h-11 max-lg:px-4 max-lg:py-1 max-lg:font-semibold max-lg:whitespace-normal";
 
 /** A post that waits for approval: what a publisher may do, or its author's wait. */
 export function Approval({
