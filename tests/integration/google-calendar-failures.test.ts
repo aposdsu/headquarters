@@ -1208,7 +1208,8 @@ it("tries once, and leaves the event where it is, when a calendar for everyone c
 
   await deliverUntilAsked(makes);
 
-  expect(makes.calls).toBe(5);
+  // A 500 can come after it was made, so Google is asked once.
+  expect(makes.calls).toBe(1);
   expect(holders(id)).toEqual(["Open"]);
   expect((await left()).length).toBeGreaterThan(0);
 });
