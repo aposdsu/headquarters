@@ -50,3 +50,21 @@ export function addDays(iso: string, days: number): string {
     .toISOString()
     .slice(0, 10);
 }
+
+/** Whole days from the first date to the second. */
+export function daysBetween(from: string, to: string): number {
+  const at = (day: string) => Date.parse(`${day}T00:00:00Z`);
+  return Math.round((at(to) - at(from)) / 86_400_000);
+}
+
+/** Which week of the term a day is in, and how many it has; null outside it. */
+export function termWeek(
+  term: { startsOn: string; endsOn: string },
+  day: string,
+): { number: number; of: number } | null {
+  if (day < term.startsOn || day > term.endsOn) return null;
+  return {
+    number: Math.floor(daysBetween(term.startsOn, day) / 7) + 1,
+    of: Math.ceil((daysBetween(term.startsOn, term.endsOn) + 1) / 7),
+  };
+}

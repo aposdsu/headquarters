@@ -2,24 +2,26 @@ import { notFound } from "next/navigation";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { viewProgressReport } from "@/server/actions/reports";
 import { getDb } from "@/server/db";
-import { listMoneyTerms } from "@/server/dues";
 import { requireFeature } from "@/server/features/page";
 import { isOn } from "@/server/features/check";
 import { can } from "@/server/permissions/check";
 import { chapterTypes } from "@/server/requirements";
 import { copyableFields } from "@/server/reports";
 import { getRequestAccess, getRequestActor } from "@/server/request";
-import { termForToday } from "@/server/terms";
 import { NoPermission } from "../../settings/frame";
 import { ReportsTabs } from "../tabs";
+import { reportTerm } from "../term";
 import { ProgressView } from "./progress-view";
 
 // Member progress: every member who owes a requirement this term, against
 // every requirement, for those who open Reports. The term is in the address
-// (?term=spring-2027).
+// (?term=spring-2027), show=behind opens it on the members
+// behind, and sort={requirement} opens it on the ones with least done of it.
 export const instant = false;
 
-type Props = { searchParams: Promise<{ term?: string }> };
+type Props = {
+  searchParams: Promise<{ term?: string; show?: string; sort?: string }>;
+};
 
 export default async function MemberProgressPage({ searchParams }: Props) {
   await requireFeature("reports");
@@ -32,15 +34,12 @@ export default async function MemberProgressPage({ searchParams }: Props) {
     );
   }
   const db = getDb();
-  const [{ term: asked }, terms, today] = await Promise.all([
-    searchParams,
-    listMoneyTerms(db),
-    termForToday(db),
-  ]);
-  const term =
-    terms.find((t) => t.slug === asked) ??
-    terms.find((t) => t.id === today?.id) ??
-    terms.at(-1);
+  const { term: asked, show: askedShow, sort: askedSort } = await searchParams;
+  const { terms, term } = await reportTerm(db, asked);
+  const show = askedShow === "behind" ? "behind" : "everyone";
+  const sortBy = /^[0-9a-f-]{36}$/i.test(askedSort ?? "")
+    ? askedSort
+    : undefined;
   if (!term) {
     return (
       <Page title="Reports" width="full">
@@ -64,9 +63,15 @@ export default async function MemberProgressPage({ searchParams }: Props) {
   ]);
   return (
     <ProgressView
+      // A link from Overview opens it afresh; another term keeps the search,
+      // the filters and the sort.
+      key={`${show}:${sortBy ?? ""}`}
+      sortBy={sortBy}
+      onBehind={show === "behind"}
       tabs={
         <ReportsTabs
           current="progress"
+          term={asked}
           builder={await isOn(db, "report-builder", access)}
         />
       }

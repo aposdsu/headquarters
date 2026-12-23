@@ -175,7 +175,7 @@ export async function openInvitations(page: Page) {
   );
 }
 
-/** Chooses what the list shows: "Not accepted", "Email bounces", "Expired", "Waiting", "Accepted" or "All". */
+/** Chooses what the list shows: "Not accepted", "Email bounces", "Not sent", "Expired", "Waiting", "Accepted" or "All". */
 export async function showOnly(page: Page, label: RegExp) {
   const control = page.getByRole("combobox", { name: /^Show/ });
   if ((await control.evaluate((el) => el.tagName)) === "SELECT") {

@@ -102,7 +102,7 @@ describe("Feature switches are the same list as before", () => {
   it("Confirm the feature switches are the same switches with the same fields in the same order", async () => {
     const { FEATURES } = await load("@root/server/features/list.ts");
     // Switches added since the lists moved are pinned by their own tests.
-    const added = ["calendar-sharing"];
+    const added = ["calendar-sharing", "start-a-term"];
     expect(
       plain(FEATURES).filter((f: { name: string }) => !added.includes(f.name)),
     ).toEqual(before.features);

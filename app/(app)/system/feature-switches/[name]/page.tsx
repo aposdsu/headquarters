@@ -13,6 +13,7 @@ import { Page } from "../../../_shell/page-frame";
 import { Changes } from "./changes";
 import { SwitchForm } from "./switch-form";
 import { requireSystemPage } from "@/server/system-page-access";
+import { termsAtSwitchOn } from "@/server/term-start";
 
 // One switch: who sees it, and every change made to it.
 export const instant = false;
@@ -31,6 +32,8 @@ export default async function SwitchPage({
     loadChoices(db),
   ]);
   const s = switches.find((x) => x.name === name)!;
+  // Turning this one on decides what HQ does with the terms there already.
+  const terms = name === "start-a-term" ? await termsAtSwitchOn(db) : undefined;
   // The first time, the Testers group is already chosen.
   const chosen = s.audience.length
     ? s.audience.map((a) => `${a.kind}:${a.id}`)
@@ -50,6 +53,7 @@ export default async function SwitchPage({
         savedChosen={chosen}
         choices={choices}
         names={names}
+        terms={terms}
       />
       <Changes changes={changes} />
     </Page>

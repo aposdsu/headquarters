@@ -87,9 +87,11 @@ type Row = {
   name: string;
   figure: string;
   strong?: boolean;
+  /** Something wrong with them, in red. */
+  danger?: boolean;
 };
 
-function TotalsBox({
+export function TotalsBox({
   id,
   title,
   rows,
@@ -124,7 +126,8 @@ function TotalsBox({
             <dd
               className={cn(
                 "shrink-0 text-right tabular-nums",
-                r.strong && "font-semibold",
+                (r.strong || r.danger) && "font-semibold",
+                r.danger && "text-danger-fg",
               )}
             >
               {r.figure}

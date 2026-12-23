@@ -279,3 +279,105 @@ export async function reachByKeyboard(page: Page, target: Locator) {
   await page.keyboard.press("Tab");
   await expect(target).toBeFocused();
 }
+
+/**
+ * How a control is painted, read from a picture of it, so a fade counts however
+ * it's made. `ring` is the contrast of the most visible line just outside each
+ * edge against the page beyond it, on the side where it's weakest, and `clear`
+ * how many pixels thick it is where that contrast is at least 3:1, on the side
+ * where it's thinnest, so a ring that is half covered counts as half. `around` is
+ * that page, `fill` the control's own colour by its left edge, and `average`
+ * everything inside it.
+ */
+export async function painted(page: Page, control: Locator) {
+  await control.evaluate(async (el) => {
+    el.scrollIntoView({ block: "center", behavior: "instant" });
+    const ending = document
+      .getAnimations()
+      .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.allSettled(ending.map((a) => a.finished));
+  });
+  const box = (await control.boundingBox())!;
+  const room = 8;
+  const clip = {
+    x: Math.floor(box.x) - room,
+    y: Math.floor(box.y) - room,
+    width: Math.ceil(box.width) + 2 * room + 1,
+    height: Math.ceil(box.height) + 2 * room + 1,
+  };
+  const picture = (await page.screenshot({ clip })).toString("base64");
+  return page.evaluate(
+    async ({ picture, clip, box }) => {
+      const bytes = Uint8Array.from(atob(picture), (c) => c.charCodeAt(0));
+      const image = await createImageBitmap(
+        new Blob([bytes], { type: "image/png" }),
+      );
+      const canvas = new OffscreenCanvas(image.width, image.height);
+      const drawing = canvas.getContext("2d")!;
+      drawing.drawImage(image, 0, 0);
+      const scale = image.width / clip.width;
+      const read = (x: number, y: number, width = 1, height = 1) =>
+        drawing.getImageData(
+          Math.floor((x - clip.x) * scale),
+          Math.floor((y - clip.y) * scale),
+          width,
+          height,
+        ).data;
+      const at = (x: number, y: number) => [...read(x, y)].slice(0, 3);
+      const luminance = (color: number[]) => {
+        const [r, g, b] = color.map((v) => {
+          const c = v / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+      };
+      const contrast = (a: number[], b: number[]) => {
+        const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+        return (high! + 0.05) / (low! + 0.05);
+      };
+
+      const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      const outside = [
+        (d: number) => at(middle.x, box.y - d),
+        (d: number) => at(middle.x, box.y + box.height + d),
+        (d: number) => at(box.x - d, middle.y),
+        (d: number) => at(box.x + box.width + d, middle.y),
+      ];
+      const steps = Array.from({ length: 10 }, (_, i) => 0.5 + i / 2);
+      const sides = outside.map((side) =>
+        Math.max(...steps.map((d) => contrast(side(d), side(7)))),
+      );
+
+      // Each of the picture's own pixels, from the edge out to where the page is.
+      const pixels = Array.from(
+        { length: Math.floor(5 * scale) },
+        (_, i) => (i + 0.5) / scale,
+      );
+      const clear = outside.map(
+        (side) =>
+          pixels.filter((d) => contrast(side(d), side(7)) >= 3).length / scale,
+      );
+
+      const inset = 3;
+      const inside = read(
+        box.x + inset,
+        box.y + inset,
+        Math.floor((box.width - 2 * inset) * scale),
+        Math.floor((box.height - 2 * inset) * scale),
+      );
+      const average = [0, 1, 2].map((channel) => {
+        let sum = 0;
+        for (let i = channel; i < inside.length; i += 4) sum += inside[i]!;
+        return sum / (inside.length / 4);
+      });
+      return {
+        ring: Math.min(...sides),
+        clear: Math.min(...clear),
+        around: outside[0]!(7),
+        fill: at(box.x + 4, middle.y),
+        average,
+      };
+    },
+    { picture, clip, box },
+  );
+}

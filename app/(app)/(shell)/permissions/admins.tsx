@@ -3,6 +3,7 @@
 import { Ellipsis, Plus, Shield, ShieldOff } from "lucide-react";
 import { useId, useState, type ComponentProps } from "react";
 import { toast } from "sonner";
+import { useAddressCheck } from "@/components/address-check";
 import { PickOne, type PickableMember } from "@/components/member-picker";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
+import type { CheckedAddress } from "@/server/members/address-check";
 import type { TwoStepResetOffer } from "@/server/two-step";
 import { Box } from "../groups/parts";
 import { ResetTwoStepDialog } from "../members/reset-two-step";
@@ -38,9 +40,11 @@ export type AdminItem = {
   twoStep?: TwoStepResetOffer;
 };
 
-type Change = (input: {
-  memberId: string;
-}) => Promise<ActionResult<{ name: string }>>;
+type Change = (
+  input: { memberId: string },
+  /** Their address was checked, when that was asked. */
+  checked?: CheckedAddress[],
+) => Promise<ActionResult<{ name: string }>>;
 type Variant = "chapter" | "system";
 
 const COPY = {
@@ -97,13 +101,18 @@ export function AddAdmin({
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
+  const { withCheck, question } = useAddressCheck();
+
   async function save() {
     if (busy) return;
     // Placeholder copy, not yet worded by the designer.
     if (!chosen) return setError("Choose someone.");
     setBusy(true);
     try {
-      const result = await within15s(add({ memberId: chosen }));
+      const result = await withCheck((checked) =>
+        within15s(add({ memberId: chosen }, checked)),
+      );
+      if (!result) return setBusy(false);
       if (result.ok) {
         toast.success(copy.added(result.data.name));
         setOpen(false);
@@ -168,6 +177,7 @@ export function AddAdmin({
           <p id={`${id}-hint`} className={cn("mt-1 text-fg-muted", TYPE.small)}>
             {copy.addHint}
           </p>
+          {question}
           {error && (
             <Flash variant="danger" className="mt-4 whitespace-pre-line">
               {error}
