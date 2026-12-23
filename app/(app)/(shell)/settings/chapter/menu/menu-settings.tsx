@@ -120,7 +120,8 @@ function Box({
   );
 }
 
-const row = "flex min-h-12 items-center gap-3 px-4 py-2 not-first:border-t";
+const row =
+  "flex min-h-12 flex-wrap items-center gap-3 px-4 py-2 not-first:border-t";
 
 function PageBox({
   group,
@@ -184,7 +185,7 @@ function PageRow({
   return (
     <li className={cn(row, "border-border-muted")}>
       <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-20 flex-1">
         <p className={itemTitle}>{page.label}</p>
         {note && <p className={cn("text-fg-muted", small)}>{note}</p>}
       </div>

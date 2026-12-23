@@ -41,7 +41,7 @@ export function TimelineFrame({
       aria-label="Timeline"
       className="overflow-hidden rounded-md border border-border-default bg-canvas"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
         <h2 className={TYPE.sectionTitle}>Timeline</h2>
         {aside}
       </div>

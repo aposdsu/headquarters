@@ -327,7 +327,8 @@ export function StatusesBox({
 }) {
   const { types, alreadySet, without } = statuses;
   const total = types.reduce((n, t) => n + t.count, 0);
-  const line = "flex min-h-11 items-center justify-between gap-2 lg:min-h-8";
+  const line =
+    "flex min-h-11 flex-wrap items-center justify-between gap-2 lg:min-h-8";
   return (
     <Box title="Statuses" aside={`${total} member${total === 1 ? "" : "s"}`}>
       {without.length > 0 && (

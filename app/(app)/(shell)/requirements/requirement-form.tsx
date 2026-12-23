@@ -431,7 +431,7 @@ function Form({
             onChange={setColor}
             hint="Its calendar and credit labels use this color."
           />
-          <div className="mt-2 flex items-center gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <span className={cn("text-fg-muted", TYPE.small)}>Preview</span>
             <RequirementLabel color={color}>
               {name.trim() || "…"} {kind === "hours" ? "3h" : "1"}
