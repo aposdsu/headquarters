@@ -511,9 +511,40 @@ describe("one that waited longer than a link works", () => {
     later(31 * DAY);
     gmail = () => "over its limit";
     await deliver();
+    // Refused for the limit, which says nothing of the try before.
+    later(31 * DAY + 3 * HOUR);
+    await deliver();
     expect(await readInvitationLink(t.db, token)).toMatchObject({
       state: "open",
     });
+    expect(await listed(address(0))).toMatchObject({ state: "going-out" });
+  });
+
+  it("ends the link of an address that may have got it, once it's corrected", async () => {
+    await imported(1);
+    gmail = () => "answer lost";
+    await deliver();
+    const { token } = went[0]!;
+    gmail = () => "over its limit";
+    later(HOUR);
+    await deliver();
+    const { memberId } = await listed(address(0));
+    await changeInvitationEmail(t.db, officer, {
+      memberId,
+      email: "corrected@example.test",
+    });
+    expect(await readInvitationLink(t.db, token)).toEqual({ state: "expired" });
+    gmail = () => "takes it";
+    later(4 * HOUR);
+    await deliver();
+    // The old address is told, and the new one gets its own link.
+    expect(
+      went
+        .slice(1)
+        .map((w) => w.to)
+        .sort(),
+    ).toEqual(["corrected@example.test", address(0)]);
+    expect(went.filter((w) => w.token === token)).toHaveLength(1);
   });
 });
 
