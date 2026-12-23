@@ -266,14 +266,14 @@ describe("an event reminder", () => {
 });
 
 describe("a task reminder", () => {
-  async function task() {
+  async function task(how: "tick" | "form" = "tick") {
     const [row] = await t.db
       .insert(tasks)
       .values({
         title: "Sign the waiver",
         termId,
         dueOn: "2027-02-12",
-        how: "tick",
+        how,
       })
       .returning();
     await t.db
@@ -323,14 +323,16 @@ describe("a task reminder", () => {
     expect(await deliverAt(at("2027-02-10T07:00"))).toEqual(NOTHING);
   });
 
-  it("isn't sent late to someone whose form is waiting for approval", async () => {
-    const id = await task();
+  it("isn't sent late to someone whose form is waiting for approval, unless the task isn't a form any more", async () => {
+    const id = await task("form");
     pinClock(at("2027-02-09T09:00"));
     await remind(id);
     await t.db
       .insert(taskSubmissions)
       .values({ taskId: id, memberId: ana, answers: {} });
     expect(await deliverAt(at("2027-02-10T07:00"))).toEqual(NOTHING);
+    await t.db.update(tasks).set({ how: "tick" }).where(eq(tasks.id, id));
+    expect((await deliverAt(at("2027-02-10T07:00"))).emails).toHaveLength(1);
   });
 
   it("says the days left when its own job runs late, and nothing once it's overdue", async () => {

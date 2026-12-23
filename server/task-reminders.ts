@@ -131,6 +131,8 @@ export async function taskReminderNow(
         eq(taskSubmissions.taskId, tasks.id),
         eq(taskSubmissions.memberId, memberId),
         eq(taskSubmissions.state, "submitted"),
+        // Changed since from a form, it's theirs to do again.
+        eq(tasks.how, "form"),
       ),
     )
     .where(eq(tasks.id, taskId));
