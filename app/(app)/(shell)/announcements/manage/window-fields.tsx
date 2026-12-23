@@ -88,7 +88,7 @@ export function OptionalSection({
         aria-expanded={open}
         aria-controls={panel}
         onClick={onToggle}
-        className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-1.5 text-left hover:bg-control-hover lg:min-h-10"
+        className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-1.5 text-left focus-inside hover:bg-control-hover lg:min-h-10"
       >
         <Chevron aria-hidden className="size-4 shrink-0 text-fg-muted" />
         <span className="min-w-0">

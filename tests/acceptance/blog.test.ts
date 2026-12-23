@@ -1352,7 +1352,7 @@ describe("titles in the audit log", () => {
 });
 
 describe("former members' likes and opens", () => {
-  it("Confirm deleting an account keeps the likes and opens on published posts, the member's own included", async () => {
+  it("Confirm deleting an account deletes the member's own likes and opens, keeps what others left on their published posts, and keeps the audit entries", async () => {
     const w = await world();
     const exec = await w.publisher();
     const jordan = await w.member("Jordan", "Lee");
@@ -1368,18 +1368,38 @@ describe("former members' likes and opens", () => {
       await w.ok(w.actions.likeBlogPost(w.db, as, { postId, liked: true }));
       await w.ok(w.actions.viewBlogPost(w.db, as, { postId }));
     }
-    const kept = async () => ({
-      likes: (
-        await w.rows(
-          "select post_id, member_id from blog_likes order by post_id",
-        )
-      ).length,
-      opens: (await w.rows("select post_id from blog_post_views")).length,
+    const commentId = await w.comment(exec, theirs, "See you there.");
+    await w.ok(
+      w.actions.likeBlogComment(w.db, w.as(jordan), { commentId, liked: true }),
+    );
+
+    const left = async () => ({
+      likes: await w.rows("select post_id, member_id from blog_likes"),
+      opens: await w.rows("select post_id, member_id from blog_post_views"),
+      commentLikes: await w.rows("select member_id from blog_comment_likes"),
     });
-    const before = await kept();
-    expect(before).toEqual({ likes: 2, opens: 2 });
+    // What Jordan did, as the audit log has it.
+    const logged = () =>
+      w.rows(
+        "select summary from audit_log where actor_member_id = $1 and action like 'blog.%' and (summary like 'Liked%' or summary like 'Opened a blog post%') order by summary",
+        jordan.id,
+      );
+    const before = await left();
+    expect(before.likes).toHaveLength(2);
+    expect(before.opens).toHaveLength(2);
+    expect(before.commentLikes).toHaveLength(1);
+    const entries = await logged();
+    // The like of the post, the like of the comment and the open.
+    expect(entries).toHaveLength(3);
 
     await w.deleteAccount(jordan);
-    expect(await kept()).toEqual(before);
+
+    const byOthers = [{ post_id: own, member_id: exec.id }];
+    expect(await left()).toEqual({
+      likes: byOthers,
+      opens: byOthers,
+      commentLikes: [],
+    });
+    expect(await logged()).toEqual(entries);
   });
 });

@@ -56,7 +56,7 @@ export function TransitionBox({
       <li className="border-t border-border-muted">
         <Link
           href={`/tasks/${h.taskId}`}
-          className="flex min-h-11 w-full items-center px-4 text-link hover:bg-control-hover"
+          className="flex min-h-11 w-full items-center px-4 text-link focus-inside hover:bg-control-hover"
         >
           Open the hand-over task
         </Link>

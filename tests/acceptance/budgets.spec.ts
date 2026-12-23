@@ -9,7 +9,9 @@ import {
 } from "./budgets-helpers";
 import { makeLedgerKeeper, makeMember } from "./ledger-helpers";
 import { choose } from "./roster-helpers";
-import { click, needsDatabase, openMenu, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
+import { expectUnderlined } from "./link-underline-helpers";
 
 // Budgets in the browser at phone and desktop width. The rules about amounts
 // and about who sees which budget are in budgets.test.ts.
@@ -102,13 +104,84 @@ test("Confirm the Treasurer creates a budget for a group with an amount, startin
   await shot(page, testInfo, "budget listed");
 });
 
-test("Confirm a second budget for a group in the same term is refused, saying it already has one, with a way to open it", async ({
+test("Confirm on a phone New budget's People and groups opens its sheet with focus in the search, so typing a name and pressing Enter chooses them", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only phones open a second sheet.");
+  const keeper = await makeLedgerKeeper(`Keeper${tag()}`);
+  await signIn(context, keeper.email);
+  await page.goto(BUDGETS);
+  await click(
+    page.getByRole("button", { name: "New budget", exact: true }).first(),
+  );
+  const dialog = page.getByRole("dialog", { name: "New budget" });
+  await click(dialog.getByRole("combobox", { name: "People and groups" }));
+
+  const sheet = page.getByRole("dialog", { name: "People and groups" });
+  await expect(
+    sheet.getByRole("combobox", { name: "People and groups" }),
+  ).toBeFocused();
+  await page.keyboard.type(keeper.lastName);
+  await expect(
+    sheet.getByRole("option", { name: new RegExp(keeper.lastName) }),
+  ).toBeVisible();
+  await page.keyboard.press("Enter");
+  await shot(page, testInfo, "people-and-groups-sheet");
+  await click(sheet.getByRole("button", { name: "Done" }));
+  await expect(
+    dialog.getByRole("button", {
+      name: new RegExp(`^Remove .*${keeper.lastName}`),
+    }),
+  ).toBeVisible();
+});
+
+test("Confirm New budget closes without asking while nothing is changed or it's put back, and over a typed amount asks first, Keep editing returning to the amount and Discard starting it empty next time", async ({
+  context,
+  page,
+}) => {
+  const keeper = await makeLedgerKeeper(`Keeper${tag()}`);
+  await signIn(context, keeper.email);
+  await page.goto(BUDGETS);
+  const open = () =>
+    click(
+      page.getByRole("button", { name: "New budget", exact: true }).first(),
+    );
+  const dialog = page.getByRole("dialog", { name: "New budget" });
+  const amount = dialog.getByRole("textbox", { name: "Amount" });
+
+  await open();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expectNoDialog(page);
+
+  await open();
+  await amount.pressSequentially("5");
+  await amount.press("Backspace");
+  await expect(amount).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expectNoDialog(page);
+
+  await open();
+  await amount.fill("500");
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(amount).toBeFocused();
+  await expect(amount).toHaveValue(/^500/);
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await open();
+  await expect(amount).toHaveValue("");
+});
+
+test("Confirm a second budget for a group in the same term is refused, saying it already has one, with a way to open it, which asks before leaving what was typed", async ({
   context,
   page,
 }, testInfo) => {
   const keeper = await makeLedgerKeeper(`Keeper${tag()}`);
   const group = await makeBudgetGroup();
-  await arrangeBudget(keeper, group);
+  const id = await arrangeBudget(keeper, group);
   await signIn(context, keeper.email);
   await page.goto(BUDGETS);
 
@@ -121,7 +194,20 @@ test("Confirm a second budget for a group in the same term is refused, saying it
     /^200/,
   );
   await expect(dialog.getByRole("link", { name: "Open it" })).toBeVisible();
+  await expectUnderlined(page, dialog.getByRole("link", { name: "Open it" }));
   await shot(page, testInfo, "budget already exists");
+
+  const openIt = dialog.getByRole("link", { name: "Open it" });
+  await click(openIt);
+  await answerDiscard(page, "Keep editing");
+  await expect(page).toHaveURL(new RegExp(`${BUDGETS}$`));
+  await expect(dialog.getByRole("textbox", { name: "Amount" })).toHaveValue(
+    /^200/,
+  );
+  await click(openIt);
+  await answerDiscard(page, "Discard");
+  await expect(page).toHaveURL(new RegExp(`${BUDGETS}/${id}$`));
+  await expectNoDialog(page);
 });
 
 test("Confirm Record spending on a budget puts money out in the ledger under that budget, and the budget shows what's left", async ({

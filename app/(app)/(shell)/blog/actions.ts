@@ -41,8 +41,14 @@ export async function publish(input: unknown) {
   const db = getDb();
   const result = await publishBlogPost(db, await getRequestActor(), input);
   if (!result.ok) return result;
-  const newer = result.data.state === "newer" && (await copy(result.data.id));
-  return { ok: true as const, newer };
+  const { data } = result;
+  const newer = data.state === "newer" && (await copy(data.id));
+  // Members are told about a post once, however often it's published.
+  return {
+    ok: true as const,
+    newer,
+    told: data.state === "published" && data.told,
+  };
 }
 
 export async function submit(input: unknown) {

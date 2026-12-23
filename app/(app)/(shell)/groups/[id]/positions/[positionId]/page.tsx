@@ -21,7 +21,7 @@ import { can } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { getRequestAccess } from "@/server/request";
 import { listGrants, listRoles } from "@/server/roles";
-import { listTerms, termForToday } from "@/server/terms";
+import { listTerms, termForToday, termIncludingToday } from "@/server/terms";
 import { loadTransition } from "@/server/transitions";
 import { Page } from "../../../../../_shell/page-frame";
 import { grantLine } from "../../../../permissions/parts";
@@ -135,6 +135,11 @@ export default async function PositionPage({ params }: Props) {
       .filter((m) => m !== undefined)
       .sort((a, b) => a.name.localeCompare(b.name));
 
+  // Once a hand-over is done, next term's holders have the position's
+  // permissions in place of this term's, and between terms nobody has them.
+  const handedOver = Boolean(transition?.completedAt);
+  const running = term?.id === (await termIncludingToday(db))?.id;
+
   const facts = [
     `${plural(position.holderIds.length, "holder")} this term`,
     next && `${nextIds.length} next term`,
@@ -147,7 +152,14 @@ export default async function PositionPage({ params }: Props) {
         head={
           <p className={cn("text-fg-muted", TYPE.small)}>
             {manage ? (
-              <Link href={`/groups/${group.id}`} className="text-link">
+              <Link
+                href={`/groups/${group.id}`}
+                // Underlined where words follow it; alone, it's plainly a link.
+                className={cn(
+                  "text-link hover:underline",
+                  group.isExecutiveBoard && "underline",
+                )}
+              >
                 {group.name}
               </Link>
             ) : (
@@ -178,6 +190,13 @@ export default async function PositionPage({ params }: Props) {
                       : undefined,
                 }))}
                 members={members}
+                removed={
+                  handedOver && running
+                    ? `They've handed it over, so nothing changes now. Their profile no longer shows they held it in ${term.name}.`
+                    : !running
+                      ? `Their profile no longer shows they held it in ${term.name}. What they can do now doesn't change.`
+                      : `They lose what ${position.name} gives them now, and their profile no longer shows they held it in ${term.name}.`
+                }
                 editable={manage}
               />
             )}
@@ -196,6 +215,11 @@ export default async function PositionPage({ params }: Props) {
                 }
                 holders={people(nextIds)}
                 members={members}
+                removed={
+                  handedOver && running
+                    ? `They lose what ${position.name} gives them now, and won't hold it in ${next.name}. This term's holders don't get it back.`
+                    : `They won't hold ${position.name} in ${next.name}. Nothing changes this term.`
+                }
                 editable={manage}
               />
             ) : (
@@ -211,7 +235,7 @@ export default async function PositionPage({ params }: Props) {
                           {" "}
                           <Link
                             href="/settings/chapter/terms"
-                            className="text-link"
+                            className="text-link underline"
                           >
                             Add it in Settings, under Terms
                           </Link>

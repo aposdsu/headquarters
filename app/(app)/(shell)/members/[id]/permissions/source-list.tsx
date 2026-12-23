@@ -9,7 +9,7 @@ import {
   User,
   Users,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
@@ -30,6 +30,7 @@ export type Row = { label: string; heading: string; lines: Line[] };
 /** The search field, then one box per heading that has a matching permission. */
 export function SourceList({ rows }: { rows: Row[] }) {
   const [search, setSearch] = useState("");
+  const searchField = useRef<HTMLInputElement>(null);
   const needle = search.trim().toLocaleLowerCase();
   const found = rows.filter((r) =>
     r.label.toLocaleLowerCase().includes(needle),
@@ -44,6 +45,7 @@ export function SourceList({ rows }: { rows: Row[] }) {
           className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
         />
         <input
+          ref={searchField}
           type="search"
           aria-label="Search permissions"
           placeholder="Search permissions"
@@ -57,7 +59,10 @@ export function SourceList({ rows }: { rows: Row[] }) {
           No permissions match &ldquo;{search.trim()}&rdquo;.
           <button
             type="button"
-            onClick={() => setSearch("")}
+            onClick={() => {
+              setSearch("");
+              searchField.current?.focus();
+            }}
             className="text-link"
           >
             Clear search

@@ -120,6 +120,7 @@ export function FindCalendar({
                 <input
                   {...props}
                   value={typed}
+                  maxLength={4000}
                   onChange={(e) => {
                     setTyped(e.target.value);
                     setError(undefined);

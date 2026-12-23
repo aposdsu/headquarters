@@ -44,7 +44,7 @@ import { makeAccountType } from "./roster-helpers";
 // the "…" menu items are menu items named "Edit", "Move up", "Move down" and
 // "Delete…"; the refusal and the confirmation are dialogs.
 //
-// Manual checks: the "See them on the roster" link in the delete refusal; the
+// Manual checks: the "See them in Members" link in the delete refusal; the
 // roster's tabs following this order (no roster yet); the visual match to the
 // design file.
 
@@ -339,7 +339,7 @@ test("Confirm deleting a type members have this term is refused, with how many h
   await expect(dialog).toBeVisible();
   await expect(
     dialog.getByText(
-      /^\d+ members? (have|has) it this term\. Give them another account type first\.$/,
+      /^\d+ members? (have|has) it this term\. Give them another status first\.$/,
     ),
   ).toBeVisible();
   await expect(

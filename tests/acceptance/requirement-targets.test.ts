@@ -609,3 +609,119 @@ describe("Required amounts and the requirements switch", () => {
     expect((await w.owes(m.id)).amount).toBe(900);
   });
 });
+
+describe("How many more a change leaves behind", () => {
+  type World = Awaited<ReturnType<typeof world>>;
+  const credit = (w: World, memberId: string, amount: number) =>
+    w.insert(w.s.credits, {
+      requirementId: w.req,
+      termId: w.term.id,
+      memberId,
+      amount,
+      createdAt: new Date("2027-02-01T00:00:00Z"),
+    });
+  const describeChange = async (w: World, input: Record<string, unknown>) => {
+    const r = await w.actions.describeTargetChange(w.db, w.actor, input);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    return r.data;
+  };
+  const active = (w: World, amount: string) => [
+    { accountTypeId: w.active.id, amount },
+  ];
+
+  // About a fifth of the term has gone by, so 15h asks about 3h by now.
+  it("Confirm raising an amount counts who becomes behind, lowering it counts who stops being, and nothing is saved", async () => {
+    const w = await world();
+    await w.set({ [w.active.id]: "15" });
+    const slipping = await w.withType(w.active.id);
+    const ahead = await w.withType(w.active.id);
+    await w.withType(w.active.id); // nothing done: behind either way
+    await credit(w, slipping.id, 180);
+    await credit(w, ahead.id, 600);
+
+    const up = await describeChange(w, {
+      id: w.req,
+      targets: active(w, "18"),
+    });
+    expect(up).toMatchObject({ members: 3, moreBehind: 1 });
+    const same = await describeChange(w, {
+      id: w.req,
+      targets: active(w, "15h 5m"),
+    });
+    expect(same.members).toBe(3);
+    expect(same.moreBehind ?? 0).toBe(0);
+    expect((await w.owes(slipping.id)).amount).toBe(900);
+
+    await w.set({ [w.active.id]: "18" });
+    const down = await describeChange(w, {
+      id: w.req,
+      targets: active(w, "15"),
+    });
+    expect(down.moreBehind).toBe(-1);
+  });
+
+  it("Confirm someone who would no longer be able to meet a percentage counts as behind", async () => {
+    const w = await world();
+    const made = await w.actions.createRequirement(w.db, w.actor, {
+      name: "Meetings",
+      kind: "percentage",
+    });
+    const id = made.data.id as string;
+    await w.set({ [w.active.id]: "25" }, id);
+    await w.withType(w.active.id);
+    // Two meetings missed and two still to come.
+    for (const [day, closed] of [
+      ["2027-01-25", true],
+      ["2027-01-26", true],
+      ["2027-04-01", false],
+      ["2027-04-02", false],
+    ] as const) {
+      const startsAt = new Date(`${day}T18:00:00Z`);
+      const at = closed ? startsAt : null;
+      const e = await w.insert(w.s.events, {
+        title: "Meeting",
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 3_600_000),
+        closedAt: at,
+        closeApprovedAt: at,
+      });
+      await w.db.insert(w.s.eventCredits).values({
+        eventId: e.id,
+        kind: "attending",
+        position: 0,
+        requirementId: id,
+        amount: 1,
+      });
+    }
+    const r = await describeChange(w, { id, targets: active(w, "75") });
+    expect(r.moreBehind).toBe(1);
+  });
+
+  it("Confirm a new cap reports the old and new cap, whose counted credit changes and who becomes behind, and saves nothing", async () => {
+    const w = await world();
+    await w.set({ [w.active.id]: "15" });
+    const { eq } = await import("drizzle-orm");
+    const where = eq(w.s.requirements.id, w.req);
+    await w.db.update(w.s.requirements).set({ outsideCap: 300 }).where(where);
+    const over = await w.withType(w.active.id);
+    const under = await w.withType(w.active.id);
+    await credit(w, over.id, 300);
+    await credit(w, under.id, 60);
+    const input = (cap: string) => ({
+      id: w.req,
+      targets: active(w, "15"),
+      cap,
+      blockHandCredit: false,
+    });
+
+    const r = await describeChange(w, input("2h"));
+    expect(r.cap).toEqual({ from: 300, to: 120, members: 1 });
+    expect(r.moreBehind).toBe(1);
+    expect(await describeChange(w, input("5h"))).toEqual({
+      members: 0,
+      changes: [],
+    });
+    const [kept] = await w.db.select().from(w.s.requirements).where(where);
+    expect(kept.outsideCap).toBe(300);
+  });
+});

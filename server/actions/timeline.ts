@@ -2,17 +2,20 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import { memberNotes, members } from "../db/schema.ts";
+import { holdMembership } from "../members/lock.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { loadTimeline } from "../members/timeline.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { defineAction, defineRead, Forbidden, NotFound } from "./define.ts";
 
+/** The member a note is about, held so it can't outlast their account. */
 async function named(tx: Database, memberId: string) {
+  await holdMembership(tx, [memberId]);
   const [member] = await tx
-    .select(memberNameColumns)
+    .select({ ...memberNameColumns, deletedAt: members.deletedAt })
     .from(members)
     .where(eq(members.id, memberId));
-  if (!member) throw new NotFound("That member");
+  if (!member || member.deletedAt) throw new NotFound("That member");
   return { id: memberId, name: memberName(member) };
 }
 

@@ -444,7 +444,9 @@ test("Confirm the system admin sees the email, background jobs, file storage and
     await expect(google.getByText("Waiting to go out")).toBeVisible();
     await expect(google.getByText("Nothing waiting")).toBeVisible();
     await expect(
-      google.getByText("An admin reconnects it in Chapter settings."),
+      google.getByText(
+        "An admin reconnects it in Settings › Google connection.",
+      ),
     ).toBeVisible();
     await expect(
       google.getByRole("link", { name: "Google connection" }),

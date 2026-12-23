@@ -1,11 +1,13 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { getChapterSettings } from "@/server/chapter-settings";
+import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { termUsage } from "@/server/actions/terms";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
-import { getTerm, listTerms } from "@/server/terms";
+import { listTerms } from "@/server/terms";
 import { NoPermission } from "../../../frame";
 import { TermForm } from "../term-form";
 
@@ -24,13 +26,20 @@ export default async function TermPage({
   if (!canRename && !canChangeDates) return <NoPermission />;
   if (!z.uuid().safeParse(id).success) notFound();
   const db = getDb();
-  const term = await getTerm(db, id);
+  const [terms, { timeZone }] = await Promise.all([
+    listTerms(db),
+    getChapterSettings(db),
+  ]);
+  const term = terms.find((t) => t.id === id);
   if (!term) notFound();
-  const current = (await listTerms(db)).find((t) => t.isCurrent);
   return (
     <TermForm
+      // The page can be kept for going back to: once the term has changed, by
+      // another term taking the current mark, say, the form starts again.
+      key={[term.name, term.startsOn, term.endsOn, term.isCurrent].join()}
       term={term}
-      currentName={current?.name ?? null}
+      others={terms.filter((t) => t !== term)}
+      today={chapterToday(timeZone)}
       canRename={canRename}
       canChangeDates={canChangeDates}
       usage={await termUsage(db, term.id)}
