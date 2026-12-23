@@ -135,7 +135,11 @@ export default async function AccountPage({ searchParams }: Props) {
           calendarConnected={Boolean(calendar)}
         />
       )}
-      <TwoStepSection memberId={access.memberId} timeZone={timeZone} />
+      <TwoStepSection
+        memberId={access.memberId}
+        timeZone={timeZone}
+        googleOn={googleOn}
+      />
     </div>
   );
 }

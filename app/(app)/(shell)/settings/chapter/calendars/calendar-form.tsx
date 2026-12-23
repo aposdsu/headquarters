@@ -541,7 +541,7 @@ function OpenCalendarForm({
           )}
           {kind !== "everyone" && (
             <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
-              {subscribed
+              {subscribed || !data.inGoogle
                 ? "Only these people see it in HQ."
                 : "Only these people see it in HQ, and it's private in Google."}
             </p>

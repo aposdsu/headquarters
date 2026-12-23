@@ -327,11 +327,14 @@ export function RestoreButton({
   memberId,
   name,
   lost: known,
+  sharing,
   className,
 }: {
   memberId: string;
   name: string;
   lost: LostStatus | null;
+  /** Whether HQ shares the chapter's Google calendars. */
+  sharing: boolean;
   className?: string;
 }) {
   const router = useRouter();
@@ -427,7 +430,7 @@ export function RestoreButton({
         ) : (
           <DialogContent
             title={`Restore ${name}?`}
-            description="They can sign in again. Their old positions, sign-ups, tasks and shared Google calendars don't come back."
+            description={`They can sign in again. Their old positions, ${sharing ? "sign-ups, tasks and shared Google calendars" : "sign-ups and tasks"} don't come back.`}
             onInteractOutside={(e) => busy && e.preventDefault()}
             onEscapeKeyDown={(e) => busy && e.preventDefault()}
             footer={

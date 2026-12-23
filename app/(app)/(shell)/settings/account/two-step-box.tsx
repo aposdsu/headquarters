@@ -30,6 +30,7 @@ export function TwoStepBox({
   to,
   appSetUpOn,
   codesLeft,
+  googleOn,
 }: {
   required: boolean;
   /** The member has it set up. */
@@ -42,6 +43,8 @@ export function TwoStepBox({
   /** When the authenticator app was set up, or null when it isn't. */
   appSetUpOn: string | null;
   codesLeft: number;
+  /** Whether they can sign in with Google. */
+  googleOn: boolean;
 }) {
   const router = useRouter();
   return (
@@ -187,7 +190,7 @@ export function TwoStepBox({
             trigger="Turn off two-step sign-in…"
             triggerVariant="danger-outline"
             title="Turn off two-step sign-in?"
-            description="You'll sign in with only your password or Google. Your authenticator app and backup codes stop working."
+            description={`You'll sign in with only your password${googleOn ? " or Google" : ""}. Your authenticator app and backup codes stop working.`}
             confirm="Turn off"
             busy="Turning off…"
             danger
