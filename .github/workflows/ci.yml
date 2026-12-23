@@ -180,10 +180,11 @@ jobs:
 
   # Lists the specs a pull request runs before the merge queue, and splits them
   # over as many runners as they need: the specs it adds or changes, the specs of
-  # each app folder it changes (.github/e2e-map.json), and the specs that import
-  # a file it changes. A change that picks more than four runners can finish
-  # leaves the rest to the merge queue, so a pull request never holds more of the
-  # 20 jobs GitHub's free plan runs at once across the whole account.
+  # each app folder or shared file it changes that .github/e2e-map.json lists,
+  # and the specs that import a file it changes. A change that picks more than
+  # four runners can finish leaves the rest to the merge queue, so a pull request
+  # never holds more of the 20 jobs GitHub's free plan runs at once across the
+  # whole account.
   e2e-plan:
     name: e2e (pick specs)
     needs: changes
