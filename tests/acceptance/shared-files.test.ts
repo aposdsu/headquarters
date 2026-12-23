@@ -32,7 +32,11 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
+  vi,
 } from "vitest";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { createFakeR2 } from "./support/fake-r2.ts";
 import { startLinkPages, type LinkPages } from "./link-test-pages.ts";
 
@@ -569,6 +573,21 @@ describe("A shared file's address", () => {
 describe("A second try at adding a file", () => {
   it("Confirm a link sent again with a new picker token adds nothing and isn't called a change, and a new name is answered as the first try kept", async () => {
     const w = await filesWorld();
+    // Only someone who holds a position account may send a picker token, and
+    // the token has to sign that account in.
+    const account = "vp-service@example.org";
+    await w.holdPosition(w.officer.id, account);
+    const google = createServer((_request, response) => {
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ email: account, email_verified: true }));
+    });
+    await new Promise<void>((done) => google.listen(0, "127.0.0.1", done));
+    const { port } = google.address() as AddressInfo;
+    vi.stubEnv("GOOGLE_TEST_URL", `http://127.0.0.1:${port}`);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      google.close();
+    });
     const input = {
       id: crypto.randomUUID(),
       url: article(),
