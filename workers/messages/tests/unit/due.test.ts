@@ -1,14 +1,15 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi, type MockInstance } from "vitest";
 import { Due, type WhenDue } from "../../src/due.ts";
 
 const MINUTE = 60_000;
 const START = Date.UTC(2027, 0, 4, 18);
 
+let errors: MockInstance<typeof console.error>;
 beforeEach(() => {
   vi.useFakeTimers({ now: START, toFake: ["Date"] });
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  errors = vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -82,7 +83,8 @@ it("puts off what fails or what nothing handles, for longer each time, and does 
         { kind: "bad", at: START + 4 * MINUTE },
         { kind: "unknown", at: START + 4 * MINUTE },
       ]);
-      expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(
+      expect(errors).toHaveBeenCalledTimes(4);
+      expect(JSON.stringify(errors.mock.calls)).not.toContain(
         "the words of a message",
       );
     },
