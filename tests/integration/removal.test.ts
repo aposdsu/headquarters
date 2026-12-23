@@ -28,6 +28,7 @@ import {
   countMembers,
   countRemoved,
   listRemoved,
+  lostStatuses,
 } from "@/server/members/removal.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { search } from "@/server/search.ts";
@@ -251,9 +252,7 @@ it("asks for another status when theirs was deleted while they were gone, gives 
     ok: false,
     error: "invalid-input",
     fieldErrors: {
-      accountTypeId: [
-        "Their status, Associate, was deleted. Choose another one.",
-      ],
+      accountTypeId: ["Choose a status."],
     },
   };
   const restore = (accountTypeId?: string) =>
@@ -302,7 +301,7 @@ it("gives nobody a new status through someone who can't change one, and says who
       error: "invalid-input",
       fieldErrors: {
         "": [
-          "Their old status was deleted. Someone who can change a member's status can restore them.",
+          "Their status, Associate, was deleted, and you can't give them another. Ask someone who can change members' statuses to restore them.",
         ],
       },
     });
@@ -358,4 +357,20 @@ it("restores someone whose status is still there without asking, and keeps it", 
   expect(r.ok, JSON.stringify(r)).toBe(true);
   const [row] = await db.select().from(memberAccountTypes);
   expect(row.accountTypeId).toBe(active.id);
+});
+
+it("knows beforehand whose status was deleted, and offers another only to someone who can give one", async () => {
+  const { active } = await removedWithADeletedStatus();
+  const lost = async () =>
+    lostStatuses(t.db, await loadAccess(t.db, ids.officer));
+  expect([...(await lost())]).toEqual([
+    [ids.jordan, { name: "Associate", choices: null }],
+  ]);
+  await mayChangeStatuses();
+  expect((await lost()).get(ids.jordan)?.choices).toEqual([
+    { id: active.id, name: "Active" },
+  ]);
+  // A term that's over keeps the old status, so it isn't missing.
+  pinClock(new Date("2028-02-10T20:00:00Z"));
+  expect((await lost()).size).toBe(0);
 });

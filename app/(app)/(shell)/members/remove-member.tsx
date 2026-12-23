@@ -12,7 +12,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -22,6 +21,7 @@ import { TYPE } from "@/components/ui/type";
 import { money } from "@/lib/money";
 import { cn, within15s } from "@/lib/utils";
 import type { RemovalImpact } from "@/server/members/removal-impact";
+import type { LostStatus } from "@/server/members/removal";
 import { removeFromChapter, restore, whatRemovingChanges } from "./actions";
 import { removalLines } from "./removal-words";
 
@@ -302,59 +302,56 @@ export function Change({
   );
 }
 
-/** "Restore…" and its confirmation, on the Removed tab and a removed member's profile. */
+/**
+ * "Restore…" and its confirmation, on the Removed tab and a removed member's
+ * profile. Someone whose status was deleted while they were away needs another
+ * one, from an officer who may give it.
+ */
 export function RestoreButton({
   memberId,
   name,
+  lost: known,
   className,
 }: {
   memberId: string;
   name: string;
+  lost: LostStatus | null;
   className?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Set once HQ has said the status they had is gone.
-  const [asking, setAsking] = useState<{
-    error: string;
-    statuses: { id: string; name: string }[];
-  } | null>(null);
+  // Deleted since the page loaded, which only restoring them finds out.
+  const [late, setLate] = useState<LostStatus | null>(null);
   const [status, setStatus] = useState("");
-  // Why this person can't restore them at all.
-  const [refused, setRefused] = useState<string | null>(null);
+  const [error, setError] = useState<string>();
+  const lost = late ?? known;
+  const stuck = lost !== null && lost.choices === null;
 
   function toggle(next: boolean) {
-    setAsking(null);
+    setLate(null);
     setStatus("");
-    setRefused(null);
+    setError(undefined);
     setOpen(next);
   }
 
   async function confirm() {
     if (busy) return;
+    if (lost && !status) return setError("Choose a status.");
     setBusy(true);
     try {
       const result = await within15s(
         restore({ memberId, ...(status && { accountTypeId: status }) }),
       );
-      if ("statuses" in result) {
-        setAsking({
-          error: result.fieldErrors.accountTypeId[0],
-          statuses: result.statuses,
-        });
+      if ("lost" in result) {
+        setLate(result.lost);
         setStatus("");
+        // Theirs went just now, or the one chosen did: either way, choose again.
+        setError(status ? "Choose a status." : undefined);
         setBusy(false);
         return;
       }
-      if (!result.ok) {
-        const why = refusalOf(result);
-        if (!why) throw new Error(result.error);
-        setAsking(null);
-        setRefused(why);
-        setBusy(false);
-        return;
-      }
+      if (!result.ok) throw new Error(result.error);
       if (result.data.changed) {
         toast.success(`Restored. ${name} can sign in again.`);
       } else {
@@ -379,43 +376,63 @@ export function RestoreButton({
         Restore…
       </Button>
       <Dialog open={open} onOpenChange={(next) => !busy && toggle(next)}>
-        <DialogContent
-          title={`Restore ${name}?`}
-          description="They can sign in again. Their old positions, sign-ups and tasks don't come back."
-          onInteractOutside={(e) => busy && e.preventDefault()}
-          onEscapeKeyDown={(e) => busy && e.preventDefault()}
-          footer={
-            <>
+        {stuck ? (
+          <DialogContent
+            hideX
+            title={`${name} can't be restored yet`}
+            description={`Their status, ${lost.name}, was deleted, and you can't give them another. Ask someone who can change members' statuses to restore them.`}
+            footer={
               <DialogClose asChild>
-                <Button disabled={busy}>Cancel</Button>
+                <Button>Close</Button>
               </DialogClose>
-              <Button variant="primary" busy={busy} onClick={confirm}>
-                {busy ? "Restoring…" : "Restore"}
-              </Button>
-            </>
-          }
-        >
-          {refused && <RefusalFlash>{refused}</RefusalFlash>}
-          {asking && (
-            <Field id="restore-status" label="Status" error={asking.error}>
-              {(props) => (
-                <select
-                  {...props}
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                  className={fieldClass(asking.error)}
-                >
-                  <option value="">Choose a status</option>
-                  {asking.statuses.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-          )}
-        </DialogContent>
+            }
+          />
+        ) : (
+          <DialogContent
+            title={`Restore ${name}?`}
+            description="They can sign in again. Their old positions, sign-ups and tasks don't come back."
+            onInteractOutside={(e) => busy && e.preventDefault()}
+            onEscapeKeyDown={(e) => busy && e.preventDefault()}
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button disabled={busy}>Cancel</Button>
+                </DialogClose>
+                <Button variant="primary" busy={busy} onClick={confirm}>
+                  {busy ? "Restoring…" : "Restore"}
+                </Button>
+              </>
+            }
+          >
+            {lost?.choices && (
+              <Field
+                id="restore-status"
+                label="Status"
+                hint={`Theirs, ${lost.name}, was deleted.`}
+                error={error}
+              >
+                {(props) => (
+                  <select
+                    {...props}
+                    value={status}
+                    onChange={(e) => {
+                      setStatus(e.target.value);
+                      setError(undefined);
+                    }}
+                    className={fieldClass(error)}
+                  >
+                    <option value="">Choose a status</option>
+                    {lost.choices!.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            )}
+          </DialogContent>
+        )}
       </Dialog>
     </>
   );
