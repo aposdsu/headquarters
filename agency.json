@@ -18,7 +18,13 @@
     "build": "pnpm build",
     "e2e": "pnpm e2e",
     "e2e_local": "pnpm e2e:local",
-    "start": "pnpm start"
+    "start": "pnpm start",
+    "messages_install": "pnpm --dir workers/messages install --frozen-lockfile",
+    "messages_dev": "pnpm --dir workers/messages dev",
+    "messages_lint": "pnpm --dir workers/messages lint",
+    "messages_typecheck": "pnpm --dir workers/messages typecheck",
+    "messages_test": "pnpm --dir workers/messages test",
+    "messages_browsers": "pnpm --dir workers/messages browsers"
   },
   "browser_checks": {
     "ran": "^e2e \\(changed specs",

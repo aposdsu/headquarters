@@ -16,7 +16,8 @@ export type Secrets = { current: string; next?: string };
 export type KeyUse = "token" | "call" | "pass" | "file" | "restore";
 
 const TOKEN_MS = 60_000;
-const PASS_MS = 12 * 60 * 60_000;
+/** How long a connection and its passes last from the token they go back to. */
+export const PASS_MS = 12 * 60 * 60_000;
 const CALL_MS = 5 * 60_000;
 /** How far apart two computers' clocks may be. */
 const SKEW_MS = 60_000;
