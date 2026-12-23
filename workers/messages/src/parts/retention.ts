@@ -85,11 +85,12 @@ function eraseRest(chapter: Chapter, chatId: string): void {
 }
 
 /** Erases a chat. Nobody can read it from now on, however much is left of it. */
-function deleteChat(chapter: Chapter, chatId: string): void {
+function deleteChat(chapter: Chapter, chatId: string): { ok: true } {
   const { sql } = chapter;
   sql.exec("DELETE FROM seats WHERE chat_id = ?", chatId);
   sql.exec("DELETE FROM chats WHERE id = ?", chatId);
   eraseRest(chapter, chatId);
+  return { ok: true };
 }
 
 /**
