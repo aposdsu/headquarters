@@ -1187,13 +1187,29 @@ it("takes every limited event off a deleted public calendar in one delivery, tho
   for (const id of limited) expect(holders(id)).toEqual([HQ]);
 });
 
-it("takes every event off the public calendar when their limited calendar can't be made, though the first can't be taken off yet", async () => {
-  await connectedAsNow();
-  const open = await calendar("Open", everyone);
-  const ids = [await event(open), await event(open), await event(open)];
+/** Three events on `from` in Google that belong on Board now, with only making Board left to do. */
+async function boundForUnmadeBoard(from: string) {
+  const ids = [await event(from), await event(from), await event(from)];
   await settle();
   const board = await calendar("Board", onlyMe());
   await settle();
+  await t.db.update(events).set({ calendarId: board });
+  await t.db
+    .update(calendars)
+    .set({ googleCalendarId: null })
+    .where(eq(calendars.id, board));
+  await queueCalendarCreate(t.db, board, "again");
+  return ids;
+}
+const isMaking = ({ method, path }: Call) =>
+  method === "POST" && path === "/calendars";
+const isTakingOff = ({ method, path }: Call) =>
+  method === "DELETE" && path.includes("/events/");
+
+it("takes every event off the public calendar when their limited calendar can't be made, though the first can't be taken off yet", async () => {
+  await connectedAsNow();
+  const open = await calendar("Open", everyone);
+  const ids = await boundForUnmadeBoard(open);
   // HQ isn't sure one of them is there: Google's answer was lost.
   const [stuck, , unsure] = ids;
   await t.db
@@ -1202,28 +1218,121 @@ it("takes every event off the public calendar when their limited calendar can't 
   await t.db
     .insert(googleCopyWrites)
     .values({ eventId: unsure!, googleCalendarId: api.calendar("Open")!.id });
-  // They belong on Board now, and only making it is left to do.
-  await t.db.update(events).set({ calendarId: board });
-  await t.db
-    .update(calendars)
-    .set({ googleCalendarId: null })
-    .where(eq(calendars.id, board));
-  await queueCalendarCreate(t.db, board, "again");
-  const refuseMaking: Meddle = ({ method, path }) =>
-    method === "POST" && path === "/calendars"
+  meddle = (call) =>
+    isMaking(call) ||
+    (isTakingOff(call) && call.path.endsWith(`/events/${googleId(stuck!)}`))
       ? answer(403, "forbidden")
       : undefined;
-  meddle = (call) =>
-    call.method === "DELETE" &&
-    call.path.endsWith(`/events/${googleId(stuck!)}`)
-      ? failed()
-      : refuseMaking(call);
   await deliver();
   expect(ids.map(publicHolders)).toEqual([["Open"], [], []]);
   expect((await left()).length).toBeGreaterThan(0);
 
-  meddle = refuseMaking;
+  meddle = (call) => (isMaking(call) ? answer(403, "forbidden") : undefined);
   await deliver();
+  expect(ids.map(publicHolders)).toEqual([[], [], []]);
+});
+
+it("asks for another try soon when an event can't be taken off, though making its calendar only waits for a permission", async () => {
+  await connectedAsNow();
+  const ids = await boundForUnmadeBoard(await calendar("Open", everyone));
+  let tried = 0;
+  meddle = (call) => {
+    if (isMaking(call)) return answer(403, "insufficientPermissions");
+    if (!isTakingOff(call)) return;
+    tried++;
+    return noAnswer();
+  };
+  expect(await deliver()).toMatchObject({ failed: 1 });
+  // Google is down, so the others aren't tried in this delivery.
+  expect(tried).toBe(1);
+
+  meddle = (call) =>
+    isMaking(call) ? answer(403, "insufficientPermissions") : undefined;
+  // Nothing is left on the public calendar, so now it only waits.
+  expect(await deliver()).toMatchObject({ failed: 0 });
+  expect(ids.map(publicHolders)).toEqual([[], [], []]);
+  expect((await left()).length).toBeGreaterThan(0);
+});
+
+it("asks for another try soon when one event of a deleted calendar can't be taken off, though the one before it only waits for a permission", async () => {
+  await connectedAsNow();
+  const open = await calendar("Open", everyone);
+  const passed = await calendar("Passed", onlyMe());
+  // HQ's own private calendar is in Google already.
+  const earlier = await event(open);
+  await edit(earlier, passed);
+  await edit(earlier, open);
+  await settle();
+  const stays = await event(open);
+  const limited = await event(open);
+  await settle();
+  await t.db
+    .update(events)
+    .set({ keepOffPublic: true })
+    .where(eq(events.id, limited));
+  expect(
+    (await deleteCalendar(t.db, actor, { id: open, moveTo: null })).ok,
+  ).toBe(true);
+  const lacksPermission: Meddle = ({ method, path }) =>
+    method === "POST" && path.endsWith("/move")
+      ? answer(403, "insufficientPermissions")
+      : undefined;
+  meddle = (call) => (isTakingOff(call) ? noAnswer() : lacksPermission(call));
+  expect(await deliver()).toMatchObject({ failed: 1 });
+
+  meddle = lacksPermission;
+  expect(await deliver()).toMatchObject({ failed: 0 });
+  expect(publicHolders(limited)).toEqual([]);
+  expect(holders(stays)).toEqual(["Open"]);
+});
+
+it("carries on in the next delivery with a deleted calendar's events when this one runs out of time", async () => {
+  await connectedAsNow();
+  const open = await calendar("Open", everyone);
+  const ids = [await event(open), await event(open)];
+  await settle();
+  expect(
+    (await deleteCalendar(t.db, actor, { id: open, moveTo: null })).ok,
+  ).toBe(true);
+  // The first move takes until the time is up.
+  meddle = ({ method, path }) => {
+    if (method === "POST" && path.endsWith("/move"))
+      pinClock(new Date("2027-02-10T20:05:00Z"));
+  };
+  expect(
+    await processOutbox(t.db, googleCalendarHandlers(deps()), {
+      limitMs: 60_000,
+    }),
+  ).toMatchObject({ failed: 0, more: true });
+  expect(ids.map(holders).sort()).toEqual([["Open"], ["Service"]]);
+
+  await settle();
+  expect(ids.map(holders)).toEqual([["Service"], ["Service"]]);
+});
+
+it("asks Google once whether a calendar is public, however many events have to leave it, and stops while Google is down", async () => {
+  await connectedAsNow();
+  // Only Google has it as public.
+  const ids = await boundForUnmadeBoard(await calendar("Old", onlyMe()));
+  await openInGoogle("Old");
+  let asked = 0;
+  let tried = 0;
+  let down = true;
+  meddle = (call) => {
+    if (isMaking(call)) return answer(403, "forbidden");
+    if (isTakingOff(call)) tried++;
+    if (call.method !== "GET" || !call.path.endsWith("/acl")) return;
+    asked++;
+    return down ? noAnswer() : undefined;
+  };
+  await deliver();
+  expect([asked, tried]).toEqual([1, 0]);
+  expect(ids.map(publicHolders)).toEqual([["Old"], ["Old"], ["Old"]]);
+
+  down = false;
+  asked = 0;
+  await deliver();
+  expect([asked, tried]).toEqual([1, 3]);
   expect(ids.map(publicHolders)).toEqual([[], [], []]);
 });
 

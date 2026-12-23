@@ -52,6 +52,7 @@ import type { QStashClient } from "../jobs/qstash.ts";
 import {
   deliverSoon,
   queueSideEffect,
+  stopIfOutOfTime,
   Waiting,
   type Handler,
   type Handlers,
@@ -60,8 +61,10 @@ import {
 import {
   GoogleBadResponse,
   GoogleConnectionBroken,
+  GoogleDailyLimit,
   GoogleNeedsPermission,
   GoogleRequestFailed,
+  GoogleTimeout,
   GoogleUnavailable,
   refusedForGood,
   googleRequest,
@@ -352,7 +355,12 @@ async function isOpen(
  * moving: who can see it matters more than its guests' answers. A cancelled one
  * is left to its own work, which tells its guests.
  */
-async function leavePublic(db: Database, deps: Deps, eventId: string) {
+async function leavePublic(
+  db: Database,
+  deps: Deps,
+  eventId: string,
+  open = (id: string) => isOpen(db, deps, id),
+) {
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
   if (!event || event.cancelledAt) return;
   const target = await placeInGoogle(db, event);
@@ -366,7 +374,7 @@ async function leavePublic(db: Database, deps: Deps, eventId: string) {
     ...(recorded ? [recorded] : []),
     ...noted.map((n) => n.id),
   ])) {
-    if (id === target.googleCalendarId || !(await isOpen(db, deps, id))) {
+    if (id === target.googleCalendarId || !(await open(id))) {
       continue;
     }
     await remove(
@@ -378,6 +386,22 @@ async function leavePublic(db: Database, deps: Deps, eventId: string) {
     if ((await copyOf(db, eventId)) === id) await recordCopy(db, eventId, null);
   }
 }
+
+/**
+ * Which of several failures the work ends with. One that only waits isn't tried
+ * again until something else changes, so it never hides one that can be.
+ */
+const toThrow = (errors: unknown[]) =>
+  errors.find((error) => !(error instanceof Waiting)) ?? errors[0];
+
+/** Nothing else asked of Google now would get through either. */
+const isDown = (error: unknown) =>
+  error instanceof GoogleUnavailable ||
+  error instanceof GoogleTimeout ||
+  error instanceof GoogleDailyLimit ||
+  error instanceof GoogleConnectionBroken ||
+  // What fetch throws when the connection fails.
+  error instanceof TypeError;
 
 /**
  * Makes a limited calendar in Google. When that fails, the events waiting for
@@ -416,11 +440,25 @@ async function makeLimited<T>(
             ),
           ),
         );
-      // One that can't be taken off doesn't keep the rest there. This work
-      // isn't done either way, so it's tried again.
+      // Asked once for each calendar, however many events are on it.
+      const asked = new Map<string, Promise<boolean>>();
+      const open = (id: string) => {
+        const answer = asked.get(id) ?? isOpen(db, deps, id);
+        asked.set(id, answer);
+        return answer;
+      };
+      // One that can't be taken off doesn't keep the rest there, unless Google
+      // is down. This work isn't done either way, so it's tried again.
+      const failed: unknown[] = [];
       for (const { id } of waiting) {
-        await leavePublic(db, deps, id).catch(() => {});
+        try {
+          await leavePublic(db, deps, id, open);
+        } catch (failure) {
+          failed.push(failure);
+          if (isDown(failure)) break;
+        }
       }
+      throw toThrow([...failed, error]);
     }
     throw error;
   }
@@ -1084,7 +1122,8 @@ async function syncEvent(
 
 /**
  * Brings several events in line, each in its own step. One that fails doesn't
- * hold up the rest: its error is thrown after them.
+ * hold up the rest: its error is thrown after them. Those the delivery has no
+ * time for carry on in the next one.
  */
 async function syncEach(
   db: Database,
@@ -1096,6 +1135,7 @@ async function syncEach(
   const failed: unknown[] = [];
   for (const eventId of eventIds) {
     try {
+      stopIfOutOfTime();
       await syncEvent(db, deps, step, eventId, `event:${eventId}:`, options);
     } catch (error) {
       // No other could go through either.
@@ -1103,7 +1143,7 @@ async function syncEach(
       failed.push(error);
     }
   }
-  if (failed.length > 0) throw failed[0];
+  if (failed.length > 0) throw toThrow(failed);
 }
 
 /** The event's calendar is about to be made in Google, so it waits where it is. */
