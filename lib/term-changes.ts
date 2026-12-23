@@ -188,7 +188,12 @@ export function termQuestions({
   ) {
     asks.push(changeLastDay(saved, next.endsOn, others));
   }
-  if (comes && (startsNow || includesDay(next, today))) {
+  if (startsNow) {
+    // HQ knows better than a page opened before it began starting terms.
+    asks.push(
+      startNow(next, today, comes ?? (saved ? { reviewed: true } : "new")),
+    );
+  } else if (comes && includesDay(next, today)) {
     asks.push(startNow(next, today, comes));
   }
   return asks;
