@@ -1000,6 +1000,8 @@ type Move = {
   noHeadingYet?: boolean;
   /** Sets its own size, below a desktop's, so it runs once, in the phone's project. */
   ownSize?: boolean;
+  /** The switch the page is behind, for one that can be left off. */
+  feature?: "blog";
 };
 
 const visibleLink = (page: Page, name: string | RegExp) =>
@@ -1144,6 +1146,7 @@ const MOVES: Move[] = [
   },
   {
     by: "a post in the blog's feed",
+    feature: "blog",
     start: async (page) => {
       const publisher = await makePublisher();
       const title = `Focus ${randomUUID().slice(0, 8)}`;
@@ -1321,6 +1324,10 @@ test.describe("focus after moving to a page that loads slowly", () => {
     test(`Confirm after ${move.by} the new page's heading has focus once the page takes its loading screen's place`, async ({
       page,
     }, testInfo) => {
+      test.skip(
+        !!move.feature && !switchOn(move.feature),
+        `The ${move.feature} switch is off in this run`,
+      );
       test.skip(
         !!move.ownSize && testInfo.project.name !== "phone",
         "Sets its own size.",
