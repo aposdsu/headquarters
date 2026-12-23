@@ -35,7 +35,10 @@ export function messagesService(
 
 const TIMEOUT_MS = 10_000;
 
-/** One signed call. Throws when it isn't answered as the contract says. */
+/** The service didn't answer, or not as the contract says. */
+export class ServiceUnavailable extends Error {}
+
+/** One signed call. Throws `ServiceUnavailable` when it isn't answered as the contract says. */
 export async function callMessages<N extends CallName>(
   service: MessagesService,
   name: N,
@@ -64,15 +67,20 @@ export async function callMessages<N extends CallName>(
       // Cloudflare refuses the names some libraries send by default.
       "User-Agent": "app-hq",
     },
+  }).catch((cause: unknown) => {
+    throw new ServiceUnavailable(
+      `The messages service didn't answer "${name}".`,
+      { cause },
+    );
   });
   if (!response.ok) {
-    throw new Error(
+    throw new ServiceUnavailable(
       `The messages service answered "${name}" with ${response.status}.`,
     );
   }
   const answer = readAnswer(name, await response.text());
   if (!answer.ok) {
-    throw new Error(
+    throw new ServiceUnavailable(
       `The messages service's answer to "${name}" doesn't fit: ${answer.reason}`,
     );
   }

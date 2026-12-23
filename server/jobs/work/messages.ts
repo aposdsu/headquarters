@@ -1,4 +1,8 @@
-import { followLater, followNewDay } from "../../messages/access.ts";
+import {
+  followLater,
+  followNewDay,
+  tellEveryone,
+} from "../../messages/access.ts";
 import {
   accessJob,
   chatJob,
@@ -36,6 +40,7 @@ export default {
       order: 170,
       task: async ({ db, qstash }) => {
         await followNewDay(db);
+        await tellEveryone(db);
         // The app's address is set where it's hosted, so nothing in HQ says
         // when it changed.
         await queueSettings(db);

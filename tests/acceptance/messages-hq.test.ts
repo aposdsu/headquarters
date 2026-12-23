@@ -87,6 +87,17 @@ vi.mock("@/server/session.ts", async (importOriginal) => {
   };
 });
 
+// What HQ does after it has answered, such as trying a call to the service at
+// once. A test can wait for all of it to finish.
+const background = vi.hoisted(() => [] as Promise<unknown>[]);
+vi.mock("@vercel/functions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@vercel/functions")>()),
+  waitUntil: (work: Promise<unknown>) => void background.push(work),
+}));
+const settled = async () => {
+  while (background.length) await Promise.all(background.splice(0));
+};
+
 // Some tests make real password hashes and sign in, which is slow on purpose.
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -111,6 +122,7 @@ beforeEach(() => {
 let close: (() => Promise<void>) | undefined;
 const open: Connection[] = [];
 afterEach(async () => {
+  await settled();
   for (const connection of open.splice(0)) connection.close();
   unpinClock();
   vi.unstubAllEnvs();
@@ -550,6 +562,35 @@ describe("Tokens", () => {
     expect(res.status).toBe(401);
     expect(await res.json()).not.toHaveProperty("token");
     expect(await messagesToken(w.db, ana.actor)).toBeNull();
+  });
+
+  it("Confirm the service holds a member's state before their first token is given, with nothing delivered", async () => {
+    const w = await world();
+    const ana = await w.person("Ana");
+    expect(w.service.held.member(ana.id)).toBeNull();
+
+    expect(await messagesToken(w.db, ana.actor)).not.toBeNull();
+
+    expect(w.service.held.member(ana.id)).toMatchObject({ mayUse: true });
+    const connection = w.service.connect(ana.id);
+    open.push(connection);
+    await vi.waitFor(() => expect(connection.state).toEqual({ is: "open" }));
+  });
+
+  it("Confirm when the messages service can't be reached, the token route answers 503 with no token", async () => {
+    const w = await world();
+    const ana = await w.person("Ana", { signsIn: true });
+    const browser = await w.signIn(ana);
+    const expectUnavailable = async () => {
+      const res = await w.askForToken(browser);
+      expect(res.status).toBe(503);
+      expect(await res.json()).not.toHaveProperty("token");
+    };
+
+    w.service.answerCalls("fail");
+    await expectUnavailable();
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("fetch failed")));
+    await expectUnavailable();
   });
 
   it("Confirm the people route lists only those with the switch, and a browser may keep it for an hour", async () => {
@@ -1007,6 +1048,77 @@ describe("Open connections are closed when access ends", () => {
     await closes(w, pats, theirs);
   });
 
+  // ---- With nothing delivering the outbox ----
+
+  type Scene = Awaited<ReturnType<typeof scene>>;
+  const ways = [
+    {
+      doing: "removing a member",
+      save: ({ w, officer, pat }: Scene) =>
+        removeMember(w.db, officer.actor, { memberId: pat.id }),
+    },
+    {
+      doing: "turning the switch off for a member",
+      save: ({ w, officer, bystander }: Scene) =>
+        saveSwitchAsSystemAdmin(w.db, {
+          name: "messages",
+          state: "some",
+          memberIds: [officer.id, bystander.id],
+        }),
+    },
+  ];
+
+  /** Pat connected, with a one-to-one the service holds. */
+  async function chatting() {
+    const s = await scene();
+    const chat = await s.w.start(s.officer, [s.pat]);
+    const pats = await s.w.tab(s.pat);
+    expect(s.w.service.held.chat(chat.id)?.takesMessages).toBe(true);
+    return { ...s, chat, pats };
+  }
+
+  /** What the service ends up with once Pat has lost access. */
+  function expectClosedAndTold(s: Awaited<ReturnType<typeof chatting>>) {
+    expect(s.pats.state).toEqual({ is: "stopped" });
+    expect(s.theirs.state).toEqual({ is: "open" });
+    expect(s.w.service.held.member(s.pat.id)?.mayUse).toBe(false);
+    expect(s.w.service.held.chat(s.chat.id)?.takesMessages).toBe(false);
+  }
+
+  for (const { doing, save } of ways) {
+    it(`Confirm ${doing} closes their connection and tells the service at once, with nothing delivering the outbox`, async () => {
+      const s = await chatting();
+
+      expect(await save(s)).toMatchObject({ ok: true });
+
+      await vi.waitFor(
+        async () => {
+          expectClosedAndTold(s);
+          expect(await s.w.queued()).toEqual([]);
+        },
+        { timeout: 10_000 },
+      );
+    });
+
+    it(`Confirm when the service refuses the first try, ${doing} is still saved and the outbox closes their connection later`, async () => {
+      const s = await chatting();
+      s.w.service.answerCalls("fail");
+
+      expect(await save(s)).toMatchObject({ ok: true });
+      await settled();
+
+      expect(await messagesToken(s.w.db, s.pat.actor)).toBeNull();
+      expect(s.pats.state).toEqual({ is: "open" });
+      expect((await s.w.queued()).map((job) => job.kind)).toContain(
+        "messages-access",
+      );
+
+      s.w.service.answerCalls("answer");
+      await s.w.deliver();
+      await vi.waitFor(() => expectClosedAndTold(s));
+    });
+  }
+
   // ---- Having the switch through something, and losing that ----
 
   /** A group with one position, which Pat holds in a term that includes today. */
@@ -1322,10 +1434,15 @@ describe("Jobs that run late or in the wrong order", () => {
   it("Confirm the service ends with a member's newest state when their jobs run newest first, and again", async () => {
     const w = await world();
     const [pat, ana] = [await w.person("Pat"), await w.person("Ana")];
+    // Refused while the changes are saved, so their jobs are all still to do.
+    w.service.answerCalls("fail");
     await w.switchMessages("some", { memberIds: [ana.id] });
+    await settled();
     const off = await w.queued();
     await w.switchMessages("everyone");
+    await settled();
     const all = await w.queued();
+    w.service.answerCalls("answer");
     const on = all.filter((job) => !off.some((old) => old.id === job.id));
     expect(off.length).toBeGreaterThan(0);
     expect(on.length).toBeGreaterThan(0);
@@ -1408,6 +1525,8 @@ describe("Reading and writing messages", () => {
     await w.deliver();
     expect(w.service.held.member(ana.id)?.mayUse).toBe(true);
     expect(queries, "the count sees HQ's queries").toBeGreaterThan(0);
+    // Whatever HQ is still sending from those changes isn't reading or writing.
+    await settled();
 
     const screen = async (who: Person) => {
       const connection = w.service.connect(who.id);
