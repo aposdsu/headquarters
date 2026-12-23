@@ -1234,3 +1234,52 @@ describe("Who may check in with a photo without being signed up", () => {
     expect(await w.rows(id)).toHaveLength(1);
   });
 });
+
+describe("Saving check-in settings from a page that's out of date", () => {
+  it("Confirm a setting nobody touched keeps the other person's value, and one someone else changed since is refused", async () => {
+    const w = await world();
+    const { CHECK_IN_SETTING_ROWS } = await load("@root/server/check-in.ts");
+    const officer = async () => ({
+      memberId: (await w.grantedOnly("change-chapter-settings")).id as string,
+    });
+    const [first, second] = [await officer(), await officer()];
+    const save = (who: { memberId: string }, input: object) =>
+      w.checkIn.saveCheckInSettings(w.db, who, input);
+    const value = async (key: string) =>
+      (
+        (await w.db.select().from(w.s.chapterSettings)) as {
+          name: string;
+          value: string;
+        }[]
+      ).find((r) => r.name === CHECK_IN_SETTING_ROWS[key])?.value;
+    const ok = async (r: Promise<{ ok: boolean }>) => {
+      const done = await r;
+      expect(done.ok, JSON.stringify(done)).toBe(true);
+    };
+
+    // Both pages showed every way on, 800 feet and no walk-ins.
+    await ok(save(first, { photo: false, loaded: { photo: true } }));
+    await ok(save(first, { nearMeters: 500, loaded: { nearMeters: 250 } }));
+    await ok(save(second, { typed: false, loaded: { typed: true } }));
+    expect(await value("photo")).toBe("false");
+    expect(await value("nearMeters")).toBe("500");
+    expect(await value("typed")).toBe("false");
+
+    expect(
+      await save(second, {
+        nearMeters: 100,
+        withoutSignUp: true,
+        loaded: { nearMeters: 250, withoutSignUp: false },
+      }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        "": [
+          "This has changed since you opened it. Reload the page to see it.",
+        ],
+      },
+    });
+    expect(await value("nearMeters")).toBe("500");
+    expect(await value("withoutSignUp")).not.toBe("true");
+  });
+});

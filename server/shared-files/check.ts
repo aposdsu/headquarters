@@ -2,7 +2,12 @@ import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
-import { members, positions, sharedFiles } from "../db/schema.ts";
+import {
+  members,
+  positions,
+  sharedFileFolders,
+  sharedFiles,
+} from "../db/schema.ts";
 import { Forbidden } from "../actions/define.ts";
 import {
   checkLinkedFile,
@@ -49,11 +54,13 @@ export type LinkCheck =
   | { status: "sign-in" | "not-found" | "unreachable" | "not-a-link" }
   | {
       status: "already-added";
-      /** The file in the list, for "Show it". */
-      id: string;
-      /** Shown as "Added by Priya Raman on Mar 12." */
+      /** Its page in Manage shared files with its preview open, for "Show it". */
+      href: string;
+      /** Shown as "Added by Priya Raman on Mar 12, in Rush week." */
       addedBy: string;
       addedOn: string;
+      /** The folder it's in; null at the top level. */
+      folder: string | null;
     }
   /** The picker was signed in to an account that isn't a position account the member holds. */
   | { status: "wrong-account"; accounts: string[] };
@@ -137,7 +144,9 @@ export async function checkLink(
   const settings = await getChapterSettings(db);
   const [existing] = await db
     .select({
-      id: sharedFiles.id,
+      slug: sharedFiles.slug,
+      folder: sharedFileFolders.name,
+      folderSlug: sharedFileFolders.slug,
       member: {
         firstName: members.firstName,
         preferredFirstName: members.preferredFirstName,
@@ -147,13 +156,15 @@ export async function checkLink(
     })
     .from(sharedFiles)
     .innerJoin(members, eq(members.id, sharedFiles.addedByMemberId))
+    .leftJoin(sharedFileFolders, eq(sharedFileFolders.id, sharedFiles.folderId))
     .where(eq(sharedFiles.key, key));
   if (existing) {
     return {
       status: "already-added",
-      id: existing.id,
+      href: `/files/manage${existing.folderSlug ? `/${existing.folderSlug}` : ""}${existing.slug ? `?file=${existing.slug}` : ""}`,
       addedBy: memberName(existing.member),
       addedOn: formatChapterTime(existing.addedAt, settings.timeZone, "MMM d"),
+      folder: existing.folder,
     };
   }
 

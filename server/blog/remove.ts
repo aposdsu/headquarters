@@ -1,7 +1,24 @@
-import { and, eq, inArray, isNotNull, isNull, like, ne } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  ne,
+  sql,
+} from "drizzle-orm";
 import type { BlogFields } from "../../lib/blog.ts";
 import type { Database } from "../db/index.ts";
-import { blogPosts, notifications, storedFiles } from "../db/schema.ts";
+import {
+  blogCommentLikes,
+  blogLikes,
+  blogPosts,
+  blogPostViews,
+  notifications,
+  storedFiles,
+} from "../db/schema.ts";
+import { FORMER_MEMBER } from "../members/name.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import { imageIds, keepImages, type BlogPost } from "./fields.ts";
 import { publicImageKey } from "./public-files.ts";
@@ -13,7 +30,7 @@ import { queueRebuild } from "./rebuild.ts";
 export async function removePost(
   tx: Database,
   post: BlogPost,
-  by: string,
+  by: string | null,
 ): Promise<void> {
   await timePost(tx, post.id, null);
   await tx
@@ -52,12 +69,13 @@ export async function removePost(
 /**
  * What deleting a member's account does to the blog: nobody else could finish
  * their drafts and waiting posts, so those go, and so do changes that aren't
- * live. Published posts and comments stay, without their name.
+ * live, their likes and their views. Published posts and comments stay,
+ * without their name, and so do the notifications others got about the posts.
  */
 export async function forgetAuthor(
   tx: Database,
   memberId: string,
-  by: string,
+  by: string | null,
 ): Promise<void> {
   const theirs = eq(blogPosts.authorMemberId, memberId);
   const unpublished = await tx
@@ -70,6 +88,28 @@ export async function forgetAuthor(
     .update(blogPosts)
     .set({ pendingEdit: null, pendingSubmittedAt: null })
     .where(and(theirs, isNotNull(blogPosts.pendingEdit)));
+  await tx.delete(blogLikes).where(eq(blogLikes.memberId, memberId));
+  await tx
+    .delete(blogCommentLikes)
+    .where(eq(blogCommentLikes.memberId, memberId));
+  await tx.delete(blogPostViews).where(eq(blogPostViews.memberId, memberId));
+  // Where each kind of notification says who wrote the post, as it's sent.
+  for (const [kind, key, part, words] of [
+    ["blog-post-published", "blog-published", 2, ` by ${FORMER_MEMBER}.`],
+    ["blog-post-to-approve", "blog-submitted", 0, FORMER_MEMBER],
+  ] as const) {
+    await tx
+      .update(notifications)
+      .set({
+        parts: sql`jsonb_set(${notifications.parts}, array[${`${part}`}::text, 'text'], to_jsonb(${words}::text))`,
+      })
+      .where(
+        and(
+          eq(notifications.kind, kind),
+          sql`exists (select 1 from ${blogPosts} where ${theirs} and ${notifications.key} like ${key}::text || ':' || ${blogPosts.id} || ':%')`,
+        ),
+      );
+  }
   if (
     await tx.$count(blogPosts, and(theirs, eq(blogPosts.readers, "public")))
   ) {

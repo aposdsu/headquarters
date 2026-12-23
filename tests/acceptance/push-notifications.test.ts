@@ -720,10 +720,19 @@ describe("A spot offer and waking hours", () => {
       const label = `${when.zone ?? "America/Los_Angeles"} ${when.at}`;
       expect(await w.queued(), label).toEqual([]);
       const jobs = await w.pushJobs();
+      // trueUntil is when the offer stops being true: the hold's end.
+      const [place] = await w.rows(
+        "select hold_until from event_waitlist where event_id = $1 and member_id = $2",
+        w.eventId,
+        w.ana.memberId,
+      );
       expect(jobs, label).toEqual([
         expect.objectContaining({
           key: `push:${w.id}`,
-          payload: { notificationId: w.id },
+          payload: {
+            notificationId: w.id,
+            trueUntil: new Date(place!.hold_until).toISOString(),
+          },
         }),
       ]);
       expect(new Date(jobs[0]!.run_at).toISOString(), label).toBe(
@@ -878,7 +887,7 @@ function worker(windows: number) {
 
 describe("The service worker", () => {
   const payload = {
-    title: "APO HQ",
+    title: "APO App",
     body: "Beach cleanup is now at De Anza Cove.",
     url: "/notifications/open/abc",
     tag: "abc",
@@ -889,7 +898,7 @@ describe("The service worker", () => {
     await sw.push(payload);
     expect(sw.shown).toEqual([
       {
-        title: "APO HQ",
+        title: "APO App",
         options: expect.objectContaining({ body: payload.body, tag: "abc" }),
       },
     ]);

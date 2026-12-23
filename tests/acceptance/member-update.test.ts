@@ -1095,7 +1095,7 @@ async function mailbox(w: Awaited<ReturnType<typeof world>>) {
 
 describe("Holding the update's invitations until launch", () => {
   it(
-    "Confirm a production update in December holds every invitation it makes or renews until January 1, and then emails each person once",
+    "Confirm a production update in December holds every invitation it makes or renews until January 1, the notice to an old address too, and then emails each address once",
     async () => {
       const w = await world();
       const mail = await mailbox(w);
@@ -1152,6 +1152,7 @@ describe("Holding the update's invitations until launch", () => {
 
       clock.pinClock(new Date(launch.getTime() - 1000));
       expect(await mail.deliver()).toMatchObject({ failed: 0 });
+      // Not even Ivy's old address hears that her invitation is moving.
       expect(mail.sentTo()).toEqual([]);
       for (const m of [nia, ivy]) {
         expect(await w.inviteMailFor(m)).toMatchObject([
@@ -1164,6 +1165,7 @@ describe("Holding the update's invitations until launch", () => {
       await mail.deliver();
       expect(mail.sentTo()).toEqual([
         "ivy.new@example.test",
+        "ivy.stone@example.test",
         "nia@example.test",
       ]);
     },
@@ -1221,6 +1223,114 @@ describe("Saying when the invitations will go out, before updating", () => {
       clock.pinClock(new Date(from.at));
       expect(await w.preview(w.lister, phoneOnly)).toMatchObject({
         invitationsFrom: null,
+      });
+    },
+    BIG,
+  );
+});
+
+describe("The sign-ins of people who can change permissions", () => {
+  async function letChangePermissions(
+    w: Awaited<ReturnType<typeof world>>,
+    m: Person,
+  ) {
+    const role = (
+      (await w.db
+        .insert(w.s.roles)
+        .values({ name: `Changes permissions ${m.id}` })
+        .returning()) as { id: string }[]
+    )[0]!;
+    await w.db
+      .insert(w.s.rolePermissions)
+      .values({ roleId: role.id, permission: "change-permissions" });
+    const [term] = (await w.db.select().from(w.s.terms)) as { id: string }[];
+    await w.db
+      .insert(w.s.grants)
+      .values({ roleId: role.id, termId: term!.id, memberId: m.id });
+  }
+  const skippedFor = (reason: string) => [
+    expect.objectContaining({ row: 1, label: "Can't change", reason }),
+  ];
+
+  it(
+    "Confirm the list can't change the email of someone with no account who can change permissions, unless the officer can change them too",
+    async () => {
+      const w = await world();
+      const nia = await w.member({ first: "Nia", last: "Park", invited: true });
+      await letChangePermissions(w, nia);
+      const input = w.file(HEADINGS, {
+        "HQ ID": await w.hqId(nia),
+        Name: nia.name,
+        Email: "nia.new@example.test",
+      });
+
+      const seen = await w.preview(w.lister, input);
+      expect(seen.skipped).toEqual(
+        skippedFor(
+          "Only someone who can change permissions can change Nia's email.",
+        ),
+      );
+      expect(seen.members).toEqual([]);
+      expect(await w.apply(w.lister, input)).toMatchObject({ updated: 0 });
+      expect((await w.record(nia)).email).toBe(nia.email);
+
+      const allowed = await w.officer(...MANAGE, "change-permissions");
+      expect(await w.apply(allowed, input)).toMatchObject({ updated: 1 });
+      expect((await w.record(nia)).email).toBe("nia.new@example.test");
+    },
+    BIG,
+  );
+
+  it(
+    "Confirm the list skips a new sign-in email for someone who can change permissions, saying only they can change it",
+    async () => {
+      const w = await world();
+      const officer = await w.officer(...MANAGE, RESET);
+      const jo = await w.member({
+        first: "Jordan",
+        last: "Lee",
+        signedIn: true,
+      });
+      await letChangePermissions(w, jo);
+      const input = w.file(HEADINGS, {
+        "HQ ID": await w.hqId(jo),
+        Name: jo.name,
+        Email: "jordan.new@example.test",
+      });
+
+      expect((await w.preview(officer, input)).skipped).toEqual(
+        skippedFor(
+          "Jordan can change permissions, so only Jordan can change this email, in Settings.",
+        ),
+      );
+      expect(await w.apply(officer, input)).toMatchObject({ links: 0 });
+      expect((await w.record(jo)).email).toBe(jo.email);
+    },
+    BIG,
+  );
+
+  it(
+    "Confirm an import that moves a sent invitation tells the old address",
+    async () => {
+      const w = await world();
+      const nia = await w.member({ first: "Nia", last: "Park", invited: true });
+      const input = w.file(HEADINGS, {
+        "HQ ID": await w.hqId(nia),
+        Name: nia.name,
+        Email: "nia.new@example.test",
+      });
+      expect(await w.apply(w.lister, input)).toMatchObject({ updated: 1 });
+
+      const moved = (await w.rowsOf("outbox")).filter(
+        (o) => o.kind === "invitation-moved",
+      );
+      expect(moved).toHaveLength(1);
+      expect(moved[0].payload).toMatchObject({
+        memberId: nia.id,
+        sendId: expect.any(String),
+        byMemberId: w.lister.memberId,
+        oldEmail: nia.email,
+        newEmail: "nia.new@example.test",
       });
     },
     BIG,

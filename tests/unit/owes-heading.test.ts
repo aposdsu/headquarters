@@ -10,11 +10,11 @@ const row = (name: string, owedCents: number, charged = true) => ({
   name,
   accountTypeId: null,
   owedCents,
-  nextDue: null,
+  overdue: false,
   charged,
 });
 const heading = (show: OwesShow, rows: OwesFilterRow[]) =>
-  owesHeading(show, filterOwes(rows, { show }, "2027-02-10"));
+  owesHeading(show, filterOwes(rows, { show }));
 
 const PEOPLE = [
   row("Alex Rivera", 4000),
@@ -47,4 +47,20 @@ it("never says anyone owes $0.00", () => {
     expect(heading(show, [])).not.toContain("$0.00");
     expect(heading(show, [row("Hannah Park", 0)])).not.toContain("$0.00");
   }
+});
+
+it("says an earlier term's list is what's still owed from it", () => {
+  const [alex, jordan, hannah] = PEOPLE;
+  expect(owesHeading("owe", [alex], "Fall 2026")).toBe(
+    "1 member still owes $40.00 from Fall 2026",
+  );
+  expect(owesHeading("owe", [alex, jordan], "Fall 2026")).toBe(
+    "2 members still owe $160.00 from Fall 2026",
+  );
+  expect(owesHeading("paid", [hannah], "Fall 2026")).toBe("1 member paid up");
+});
+
+it("keeps only the members with something overdue", () => {
+  const late = { ...PEOPLE[0], overdue: true };
+  expect(filterOwes([late, PEOPLE[1]], { overdueOnly: true })).toEqual([late]);
 });

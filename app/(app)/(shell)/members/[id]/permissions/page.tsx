@@ -14,7 +14,7 @@ import {
   type SourcedPermission,
 } from "@/server/permissions/sources";
 import { getRequestAccess } from "@/server/request";
-import { loadMemberNames } from "@/server/members/name";
+import { FORMER_MEMBER, loadNamesOrFormer } from "@/server/members/name";
 import { Page } from "../../../../_shell/page-frame";
 import { Facts } from "../../../groups/parts";
 import { grantLine } from "../../../permissions/parts";
@@ -41,9 +41,10 @@ export default async function MemberPermissionsPage({
     );
   }
   const db = getDb();
-  const names = await loadMemberNames(db, [id.data]);
+  const names = await loadNamesOrFormer(db, [id.data]);
   const member = names.get(id.data);
-  if (!member) notFound();
+  // A deleted account can do nothing, and its name isn't kept here.
+  if (!member || member.name === FORMER_MEMBER) notFound();
   const { name, firstName } = member;
   const [found, { timeZone }] = await Promise.all([
     loadPermissionSources(db, id.data),

@@ -1,25 +1,37 @@
 import { and, eq, isNull } from "drizzle-orm";
+import { daysBetween } from "../lib/repeat.ts";
 import { addDays, dayDate } from "../lib/term-dates.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
-import { chapterToday } from "./chapter-time.ts";
+import { chapterDayStart, chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
 import { memberAccountTypes, members } from "./db/schema.ts";
 import { deliverSoon, queuedWorkIn } from "./jobs/outbox.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
+import type { About, Words } from "./notifications/late.ts";
 import type { TextPart } from "./notifications/model.ts";
 import { sendNotification } from "./notifications/send.ts";
 import { withNotificationsOn } from "./notifications/switch.ts";
-import { memberProgress } from "./progress.ts";
+import {
+  behindOnceCounted,
+  memberProgress,
+  type ProgressRow,
+} from "./progress.ts";
 import { getTerm, termIncludingToday } from "./terms.ts";
 
 // Telling members they're behind, from the daily sweep: a summary once a week
 // of everything they're behind on, and one "You're behind" email some days
-// before the term ends. A key per member and week (or term) makes a second
-// run of the sweep send nothing.
+// before the term ends. An event they've been to that nobody has closed yet
+// counts as done here: a member can't close it, so isn't chased for it. A key
+// per member and week (or term) makes a second run of the sweep send nothing.
 
 const SUBJECT_MAX = 200;
 /** No summary until the term is this many days old: nobody is behind yet. */
 const QUIET_DAYS = 21;
+/**
+ * With more of the term left than this and nothing else scheduled, more
+ * events may still be added, so nobody is told they can't meet a percentage.
+ */
+const SETTLED_DAYS = 14;
 
 /** "Service", "Service and Meetings", "Service, Meetings and Fundraising". */
 function listed(names: string[]): string {
@@ -34,6 +46,38 @@ function boldNames(names: string[]): TextPart[] {
     const before = i === 0 ? "" : i === names.length - 1 ? " and " : ", ";
     return [...(before ? [{ text: before }] : []), { text: name, bold: true }];
   });
+}
+
+/** What a notice names: the requirements they're behind on, can't meet apart. */
+type Behind = { behind: string[]; cantMeet: string[] };
+
+const namesOf = (b: Behind) => [...b.behind, ...b.cantMeet];
+
+/**
+ * "You're behind on Service.", or with an opening, "Spring 2027 ends Fri, May
+ * 14, and you're behind on Service." Ones they can no longer meet get their
+ * own sentence, with who can help: signing up for more wouldn't.
+ */
+function wording(b: Behind, opening = ""): TextPart[] {
+  const behind: TextPart[] = b.behind.length
+    ? [
+        {
+          text: opening
+            ? `${opening}, and you're behind on `
+            : "You're behind on ",
+        },
+        ...boldNames(b.behind),
+      ]
+    : [];
+  if (b.cantMeet.length === 0) return [...behind, { text: "." }];
+  const before = behind.length ? ". " : opening && `${opening}. `;
+  return [
+    ...behind,
+    // Placeholder copy, not yet worded by the designer.
+    { text: `${before}You can't meet ` },
+    ...boldNames(b.cantMeet),
+    { text: " this term. Ask an officer what you can do." },
+  ];
 }
 
 /** The Sunday on or before a "yyyy-mm-dd" day. */
@@ -52,6 +96,7 @@ export function createBehindNoticesTask(): DailyTask {
     const weekly = day >= addDays(term.startsOn, QUIET_DAYS);
     const emailDay = day === addDays(term.endsOn, -behindEmailDays);
     if (!weekly && !emailDay) return;
+    const settled = day >= addDays(term.endsOn, -SETTLED_DAYS);
 
     const holders = await db
       .select({ id: memberAccountTypes.memberId })
@@ -67,13 +112,23 @@ export function createBehindNoticesTask(): DailyTask {
 
     const queued = await db.transaction(async (tx) => {
       for (const memberId of memberIds) {
-        const behind = (await memberProgress(tx, { memberId, termId: term.id }))
-          .filter((r) => r.status === "behind")
-          .map((r) => r.name);
-        if (behind.length === 0) continue;
+        const rows = (
+          await memberProgress(tx, { memberId, termId: term.id })
+        ).filter(
+          (r) =>
+            behindOnceCounted(r) &&
+            (settled || r.status !== "cant-meet" || r.attendance?.toCome !== 0),
+        );
+        if (rows.length === 0) continue;
+        const names = (keep: (r: ProgressRow) => boolean) =>
+          rows.filter(keep).map((r) => r.name);
+        const behind: Behind = {
+          behind: names((r) => r.status !== "cant-meet"),
+          cantMeet: names((r) => r.status === "cant-meet"),
+        };
         if (weekly) await sendSummary(tx, term.id, memberId, day, behind);
         if (emailDay) {
-          await sendEndOfTermEmail(tx, term, memberId, behindEmailDays, behind);
+          await sendEndOfTermEmail(tx, term, memberId, timeZone, behind);
         }
       }
       return queuedWorkIn(tx);
@@ -87,7 +142,7 @@ async function sendSummary(
   termId: string,
   memberId: string,
   day: string,
-  behind: string[],
+  behind: Behind,
 ) {
   await sendNotification(tx, {
     key: `behind-week:${termId}:${memberId}:${weekStart(day)}`,
@@ -95,21 +150,57 @@ async function sendSummary(
     category: "attendance",
     kind: "falling-behind",
     icon: "circle-alert",
-    // Placeholder copy, not yet worded by the designer.
-    text: [{ text: "You're behind on " }, ...boldNames(behind), { text: "." }],
-    href: "/requirements",
+    text: wording(behind),
+    href: "/tasks",
     email: {
-      subject: `You're behind on ${listed(behind)}`.slice(0, SUBJECT_MAX),
+      subject: `You're behind on ${listed(namesOf(behind))}`.slice(
+        0,
+        SUBJECT_MAX,
+      ),
     },
   });
 }
 
+type TermEnd = { name: string; endsOn: string };
+
+/** The email's subject today, or null once the term has ended. */
+function termEndSubject(term: TermEnd, timeZone: string) {
+  const today = chapterToday(timeZone);
+  const days = daysBetween(today, term.endsOn);
+  if (days < 0) return null;
+  const when =
+    days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
+  return {
+    subject: `You're behind, and ${term.name} ends ${when}`.slice(
+      0,
+      SUBJECT_MAX,
+    ),
+    trueUntil: chapterDayStart(today, timeZone, 1),
+  };
+}
+
+/**
+ * The email before the term ends, sent on a later day than it was made: the
+ * same sentence, which gives the date, under a subject that counts again.
+ */
+export async function termEndWordsNow(
+  db: Database,
+  { key, text }: About,
+): Promise<Words | null> {
+  // The term it was made for: the next one may have started since.
+  const termId = key.split(":")[1];
+  const term = termId && (await getTerm(db, termId));
+  const email =
+    term && termEndSubject(term, (await getChapterSettings(db)).timeZone);
+  return email ? { text, ...email } : null;
+}
+
 async function sendEndOfTermEmail(
   tx: Database,
-  term: { id: string; name: string; endsOn: string },
+  term: TermEnd & { id: string },
   memberId: string,
-  days: number,
-  behind: string[],
+  timeZone: string,
+  behind: Behind,
 ) {
   await sendNotification(tx, {
     key: `behind-email:${term.id}:${memberId}`,
@@ -117,20 +208,8 @@ async function sendEndOfTermEmail(
     category: "attendance",
     kind: "falling-behind",
     icon: "circle-alert",
-    // Placeholder copy, not yet worded by the designer.
-    text: [
-      {
-        text: `${term.name} ends ${dayDate(term.endsOn)}, and you're behind on `,
-      },
-      ...boldNames(behind),
-      { text: "." },
-    ],
-    href: "/requirements",
-    email: {
-      subject: `You're behind, and ${term.name} ends in ${days} days`.slice(
-        0,
-        SUBJECT_MAX,
-      ),
-    },
+    text: wording(behind, `${term.name} ends ${dayDate(term.endsOn)}`),
+    href: "/tasks",
+    email: termEndSubject(term, timeZone) ?? undefined,
   });
 }

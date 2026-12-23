@@ -9,7 +9,7 @@ import {
   FIRST_NAME,
   groupEmailFooter,
 } from "../../lib/group-email.ts";
-import { audienceNames, groupEmailKey } from "../group-email.ts";
+import { audienceLines, groupEmailKey } from "../group-email.ts";
 import type { Handlers } from "../jobs/outbox.ts";
 import { memberName, shownFirstName } from "../members/name.ts";
 import { sendEmails, type Email } from "./send.ts";
@@ -72,7 +72,7 @@ export function groupEmailCopy(input: {
   subject: string;
   body: string;
   sender: { name: string; firstName: string; email: string | null } | null;
-  audience: string[];
+  audience: string;
   app: string;
 }): Email {
   const { to, subject, body, sender } = input;
@@ -133,7 +133,7 @@ async function groupEmailCopies(
     firstName: shownFirstName(named),
     email: named.email,
   };
-  const audience = (await audienceNames(db, [id])).get(id)!;
+  const audience = (await audienceLines(db, [id])).get(id)!;
   const app = appName(await getChapterSettings(db));
   const to = await db
     .select({

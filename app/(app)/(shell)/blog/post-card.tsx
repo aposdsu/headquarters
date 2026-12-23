@@ -5,6 +5,7 @@ import Link from "next/link";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
+import { showWholeRing } from "@/lib/whole-ring";
 import type { PostCard as Post } from "@/server/blog/read";
 import {
   AuthorAvatar,
@@ -62,6 +63,7 @@ export function PostCard({
             href={`/blog/${post.id}`}
             data-post
             className="outline-none! after:absolute after:inset-0"
+            onKeyUp={(e) => showWholeRing(e, "article")}
           >
             {post.title}
           </Link>

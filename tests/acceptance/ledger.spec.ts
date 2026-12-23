@@ -10,6 +10,7 @@ import {
 } from "./ledger-helpers";
 import { choose } from "./roster-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 
 // The ledger in the browser at phone and desktop width. What each action does
 // with the numbers is in ledger.test.ts.
@@ -111,7 +112,7 @@ test("Confirm the Add entry dialog asks for money in or out, and refuses a bad a
   );
 });
 
-test("Confirm opening an entry lets the Treasurer change it, and deleting it asks first and then takes it off the ledger", async ({
+test("Confirm opening an entry lets the Treasurer change it, and deleting it asks first and then takes it off the ledger, while a cancelled delete keeps a changed note that closing then asks about", async ({
   context,
   page,
 }, testInfo) => {
@@ -135,9 +136,23 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
   await expect(dialog).toBeHidden();
   await expect(main(page).getByText("Net −$125.50")).toBeVisible();
 
+  const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  const note = dialog.getByLabel("What it was for");
+  await click(main(page).getByText(`Paper ${t}`));
+  await note.fill(`Card stock ${t}`);
+  await click(dialog.getByRole("button", { name: "Delete entry…" }));
+  await expect(confirm.getByText("Delete this entry?")).toBeVisible();
+  await click(confirm.getByRole("button", { name: "Cancel" }));
+  await expect(note).toHaveValue(`Card stock ${t}`);
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(note).toHaveValue(`Card stock ${t}`);
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+
   await click(main(page).getByText(`Paper ${t}`));
   await click(dialog.getByRole("button", { name: "Delete entry…" }));
-  const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
   await expect(confirm.getByText("Delete this entry?")).toBeVisible();
   await shot(page, testInfo, "delete entry confirmation");
   await click(confirm.getByRole("button", { name: "Delete entry" }).last());

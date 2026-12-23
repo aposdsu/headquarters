@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
+import { CHECK_THIS } from "../../lib/refusals.ts";
 import { recordAudit, type AuditActor } from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -156,7 +157,9 @@ function parse<S extends z.ZodType>(
   schema: S,
   raw: unknown,
 ): { ok: true; input: z.output<S> } | Refusal {
-  const parsed = schema.safeParse(raw);
+  // A rule's own message wins; without one, plain words instead of the
+  // library's.
+  const parsed = schema.safeParse(raw, { error: () => CHECK_THIS });
   if (parsed.success) return { ok: true, input: parsed.data };
   const { fieldErrors, formErrors } = z.flattenError(parsed.error);
   return {

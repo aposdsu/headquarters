@@ -17,7 +17,7 @@ import { actionBar, actionBarButton, Box } from "../groups/parts";
 export type SentRow = {
   id: string;
   subject: string;
-  to: string[];
+  to: string;
   sentBy: { name: string; initials: string } | null;
   /** "Mon, Mar 15", and with the time for the desktop table. */
   day: string;
@@ -160,7 +160,7 @@ function SentItem({ e }: { e: SentRow }) {
     <li className="border-border-muted not-first:border-t">
       <Link
         href={href(e.id)}
-        className="block px-4 py-3 hover:bg-control-hover"
+        className="block px-4 py-3 focus-inside hover:bg-control-hover"
       >
         <span className="flex items-start gap-2">
           <span className={cn(TYPE.itemTitle, "line-clamp-2 min-w-0 flex-1")}>
@@ -179,9 +179,9 @@ function SentItem({ e }: { e: SentRow }) {
             </>
           )}
         </span>
-        {e.to.length > 0 && (
+        {e.to && (
           <span className={cn("block truncate text-fg-muted", TYPE.small)}>
-            To {e.to.join(", ")}
+            To {e.to}
           </span>
         )}
       </Link>
@@ -217,7 +217,7 @@ function SentTable({ emails }: { emails: SentRow[] }) {
                 </StatusLabel>
               )}
             </td>
-            <td className="px-4 py-2 whitespace-nowrap">{e.to.join(", ")}</td>
+            <td className="px-4 py-2 whitespace-nowrap">{e.to}</td>
             <td className="px-4 py-2 whitespace-nowrap">
               {e.sentBy && (
                 <span className="flex items-center gap-2">

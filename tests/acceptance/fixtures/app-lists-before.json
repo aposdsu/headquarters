@@ -276,7 +276,7 @@
     {
       "name": "blog",
       "label": "Blog",
-      "covers": "The Blog, writing and approving posts, author pages, Chapter settings › Blog, and blog posts in Search",
+      "covers": "The Blog, writing and approving posts, author pages, Settings › Blog, and blog posts in Search",
       "paths": ["/blog", "/settings/chapter/blog"]
     },
     {

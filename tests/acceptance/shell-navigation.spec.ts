@@ -39,7 +39,7 @@ test("Confirm a phone shows an app bar with Open menu, the logo linking home, th
   await signIn(context, SEEDED.exec);
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Open menu" })).toBeVisible();
-  const logo = page.getByRole("link", { name: /HQ, home/ });
+  const logo = page.getByRole("link", { name: /App, home/ });
   await expect(logo).toBeVisible();
   const logoBox = (await logo.boundingBox())!;
   expect(
@@ -269,6 +269,7 @@ test("Confirm the account menu holds Your profile, Settings and Sign out", async
   for (const name of ["Your profile", "Settings", "Sign out"]) {
     await expect(menu.getByText(name, { exact: true })).toBeVisible();
   }
+  await expect(menu.getByRole("menuitem")).toHaveCount(3);
   await expect(menu.getByText("Chapter settings")).toHaveCount(0);
   await shot(page, testInfo, "account-menu");
 });

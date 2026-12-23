@@ -64,10 +64,15 @@ export function WhoCanEdit({
   // Placeholder copy, not yet worded by the designer.
   const failed = "Couldn't save who can edit. Try again.";
 
-  async function save(rows: Row[]): Promise<boolean> {
+  /** `seen` is the list the change was made to, so only the change is saved. */
+  async function save(rows: Row[], seen: Row[] = editors): Promise<boolean> {
     try {
       const result = await within15s(
-        changeEditors({ calendarId: calendar.id, editors: asInput(rows) }),
+        changeEditors({
+          calendarId: calendar.id,
+          editors: asInput(rows),
+          seen: asInput(seen),
+        }),
       );
       if (result.ok) return true;
       toast.error(
@@ -105,7 +110,8 @@ export function WhoCanEdit({
 
   async function remove(row: CalendarEditor) {
     setSaving(true);
-    const saved = await save(editors.filter((e) => e.id !== row.id));
+    const left = editors.filter((e) => e.id !== row.id);
+    const saved = await save(left);
     setSaving(false);
     setRemovingSelf(null);
     if (!saved) return;
@@ -113,7 +119,7 @@ export function WhoCanEdit({
       duration: 8000,
       action: {
         label: "Undo",
-        onClick: () => void save(editors),
+        onClick: () => void save(editors, left),
       },
     });
   }
@@ -229,6 +235,7 @@ export function WhoCanEdit({
       >
         <DialogContent
           title="Add editors"
+          changed={chosen.length > 0}
           className="h-[90dvh] md:h-[min(560px,90dvh)] md:max-w-[480px]"
           footer={
             <PickerFooter count={chosen.length}>

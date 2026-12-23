@@ -134,6 +134,12 @@ export const accounts = pgTable(
     passwordResetForcedAt: timestamp("password_reset_forced_at", {
       withTimezone: true,
     }),
+    // When someone else last reset their two-step sign-in, and when a sign-in
+    // email an officer chose for them took over: the two are kept a day apart.
+    twoStepResetAt: timestamp("two_step_reset_at", { withTimezone: true }),
+    emailChangedByOfficerAt: timestamp("email_changed_by_officer_at", {
+      withTimezone: true,
+    }),
     // Kept here because signing out deletes the session that would have said.
     lastSignedInAt: timestamp("last_signed_in_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -3234,9 +3240,37 @@ export const groupEmails = pgTable("group_emails", {
     .defaultNow()
     .$defaultFn(now),
   recipientCount: integer("recipient_count").notNull(),
-  // Members left out because email to them bounced.
+  // Members left out because email to them bounced, and because they had none.
+  // Counts of their own, since who they were goes when an account is deleted.
   skippedBounced: integer("skipped_bounced").notNull(),
+  skippedNoEmail: integer("skipped_no_email").notNull().default(0),
 });
+
+/**
+ * A member a group email left out when it was sent, and why. Kept because
+ * correcting their address takes them off any list worked out later, and the
+ * officer still has to write to them. Deleting an account deletes its rows.
+ * Emails sent before this table have none.
+ */
+export const groupEmailSkipped = pgTable(
+  "group_email_skipped",
+  {
+    groupEmailId: uuid("group_email_id")
+      .notNull()
+      .references(() => groupEmails.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupEmailId, t.memberId] }),
+    check(
+      "group_email_skipped_reason",
+      sql`${t.reason} in ('bounces', 'no-email')`,
+    ),
+  ],
+);
 
 /** Who a group email went to: one account type, group, position or member per row. */
 export const groupEmailAudiences = pgTable(

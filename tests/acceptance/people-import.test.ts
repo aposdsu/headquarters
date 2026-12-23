@@ -1235,7 +1235,7 @@ describe("Sending 200 invitations through the outbox in batches", () => {
         (await w.list()).map((x: any) => [x.email as string, x.id as string]),
       );
       for (const mail of mails) {
-        expect(mail.h.subject).toBe("Join APO HQ");
+        expect(mail.h.subject).toBe("Join APO App");
         expect(mail.h.from).toContain(SENDING);
         expect(mail.text).toContain("Priya Raman");
         expect(mail.token, mail.to).toBeTruthy();
@@ -1394,7 +1394,7 @@ describe("Adding an email to a person who has none", () => {
     await w.deliver();
     expect(w.delivered).toEqual(["nia@example.test"]);
     const mail = w.mails()[0]!;
-    expect(mail.h.subject).toBe("Join APO HQ");
+    expect(mail.h.subject).toBe("Join APO App");
     expect(mail.token).toBeTruthy();
     expect((await w.lib.findInvitationByToken(w.db, mail.token!))?.id).toBe(
       (await w.byName("Nia Nobody")).id,
@@ -1453,8 +1453,10 @@ describe("Adding an email to a person who has none", () => {
     expect(await w.singleRows()).toHaveLength(queuedBefore + 2);
 
     await w.deliver();
+    // Liam's old address had his invitation, so it's told that it moved.
     expect(w.delivered.slice(sentBefore).sort()).toEqual([
       "liam.new@example.test",
+      "liam.patel@example.test",
       "nia@example.test",
     ]);
     const mails = w.mails();
