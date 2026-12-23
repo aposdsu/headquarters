@@ -167,9 +167,10 @@ export type ActionSpec<S extends z.ZodType, T> = {
    * who holds them, statuses, roles, grants, overrides, the admin role, or
    * whether a member is removed). It's undone when it changes that and the
    * actor can't change permissions themself. It can say where the
-   * refusal is read, for its words.
+   * refusal is read, for its words. False when all it writes there is HQ's
+   * own work and not the actor's, with the reason beside it.
    */
-  permissionGiversCheck?: true | RefusalPlace;
+  permissionGiversCheck?: boolean | RefusalPlace;
   /**
    * How it takes the lock that either check above needs, in place of
    * `lockLastAdminCheck`, when it can't wait for it without end.

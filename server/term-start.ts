@@ -9,6 +9,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  like,
   lt,
   lte,
   ne,
@@ -41,6 +42,7 @@ import {
   requirementTargets,
   requirementTerms,
   roles,
+  scheduledJob,
   terms,
   termStartChoices,
   termStarts,
@@ -102,6 +104,18 @@ const nightBefore = (term: Pick<Term, "startsOn">, timeZone: string) =>
   new Date(
     chapterTimeOnDay(term.startsOn, timeZone, 23, -1).getTime() + 45 * 60_000,
   );
+
+// A job may be called a moment before its slot.
+const EARLY_MS = 60 * 1000;
+
+/** Its night has come, and it isn't over. */
+async function isDue(db: Database, term: Term): Promise<boolean> {
+  const { timeZone } = await getChapterSettings(db);
+  return (
+    nightBefore(term, timeZone).getTime() <= now().getTime() + EARLY_MS &&
+    term.endsOn >= chapterToday(timeZone)
+  );
+}
 
 const inChapter = and(isNull(members.removedAt), isNull(members.deletedAt));
 
@@ -230,12 +244,9 @@ export async function settleTermsAtSwitchOn(
   for (const term of shown) {
     const because = chosen.leave.includes(term.id) ? "chosen" : term.because;
     await settle(term.id, because);
-    const at = nightBefore(term, timeZone);
-    await timeStart(tx, term.id, because ? null : at);
-    // Its night, and its job found the switch off.
-    if (!because && at <= now()) {
-      await startTerm(tx, term.id, "night-before", null);
-    }
+    await timeStart(tx, term.id, because ? null : nightBefore(term, timeZone));
+    // Its night may have come already, when its job found the switch off.
+    if (!because) await startTerm(tx, term.id, "night-before", null);
   }
   // The ones that are over, in case new dates bring one back.
   const over = await tx
@@ -291,30 +302,45 @@ export async function afterTermChange(
       ? carryRequirementsEarly(tx, term, byMemberId)
       : startTerm(tx, termId, because, byMemberId);
   }
-  const at = nightBefore(term, timeZone);
-  await timeStart(tx, termId, at);
-  if (at <= now()) await startTerm(tx, termId, because, byMemberId);
+  await timeStart(tx, termId, nightBefore(term, timeZone));
+  await startTerm(tx, termId, because, byMemberId);
 }
 
-const timeStart = (tx: Database, termId: string, due: Date | null) =>
-  timeJob(tx, getQStash(), {
-    key: `${KIND}:${termId}`,
+/**
+ * Times the term's job, or takes it away. Each night has its own, since one
+ * that has run can't be timed again.
+ */
+async function timeStart(tx: Database, termId: string, due: Date | null) {
+  const key = `${KIND}:${termId}:${due?.getTime()}`;
+  await tx
+    .delete(scheduledJob)
+    .where(
+      and(
+        like(scheduledJob.key, `${KIND}:${termId}:%`),
+        ne(scheduledJob.key, key),
+        isNull(scheduledJob.queuedAt),
+      ),
+    );
+  if (!due) return;
+  await timeJob(tx, getQStash(), {
+    key,
     kind: KIND,
     payload: { termId },
     timing: "deadline",
     due,
   });
+}
 
 /**
- * Starts this term if it's due, or with none named, any that includes today
- * and hasn't started.
+ * Starts this term, or with none named, any that includes today and hasn't
+ * started. Each one is checked again as it starts.
  */
 async function startDue(db: Database, termId?: string): Promise<void> {
   if (!(await switchedOn(db))) return;
   const { timeZone } = await getChapterSettings(db);
   const today = chapterToday(timeZone);
   const waiting = await db
-    .select({ id: terms.id, startsOn: terms.startsOn })
+    .select({ id: terms.id })
     .from(termStarts)
     .innerJoin(terms, eq(terms.id, termStarts.termId))
     .where(
@@ -325,9 +351,8 @@ async function startDue(db: Database, termId?: string): Promise<void> {
       ),
     )
     .orderBy(asc(terms.startsOn));
-  for (const term of waiting) {
-    if (nightBefore(term, timeZone) > now()) continue;
-    await db.transaction((tx) => startTerm(tx, term.id, "night-before", null));
+  for (const { id } of waiting) {
+    await db.transaction((tx) => startTerm(tx, id, "night-before", null));
   }
 }
 
@@ -428,7 +453,9 @@ const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
 /**
- * Starts a term, once: carries last term's records over and marks it current.
+ * Starts a term, once, if its night has come or someone made it current:
+ * carries last term's records over and marks it current. Its dates are read
+ * once its row is held, since they can move while this waits.
  * Run it in a transaction, so a failure leaves nothing behind. Its row is held
  * from the start, so a second start at the same moment waits, then finds it
  * done. Locks go in the usual order: the change of terms, the term's rows, then
@@ -454,6 +481,7 @@ async function startTerm(
     .where(and(eq(termStarts.termId, termId), waitingToStart))
     .for("update");
   if (!term || !start) return;
+  if (because !== "made-current" && !(await isDue(tx, term))) return;
   const from = await termBefore(tx, term);
   // The terms before it have been deleted since, so there's nothing to carry.
   if (!from) return;

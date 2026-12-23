@@ -129,6 +129,9 @@ export const createTerm = defineAction({
   }),
   permission: "change-chapter-settings",
   feature: "chapter-setup",
+  // What it writes there is HQ starting the term: it carries over only what
+  // last term's holders had, as the admin who switched that on allowed.
+  permissionGiversCheck: false,
   run: async ({ tx, actor, input }) => {
     await lockTerms(tx);
     await checkNameFree(tx, input.name);
@@ -162,6 +165,9 @@ export const updateTerm = defineAction({
   }),
   permission: "change-chapter-settings",
   feature: "chapter-setup",
+  // What it writes there is HQ starting the term: it carries over only what
+  // last term's holders had, as the admin who switched that on allowed.
+  permissionGiversCheck: false,
   run: async ({ tx, actor, input }) => {
     if (input.isCurrent) await lockTerms(tx);
     const [term] = await tx
@@ -207,6 +213,9 @@ export const changeTermDates = defineAction({
   }),
   permission: "change-term-dates",
   feature: "chapter-setup",
+  // What it writes there is HQ starting the term: it carries over only what
+  // last term's holders had, as the admin who switched that on allowed.
+  permissionGiversCheck: false,
   lastAdminCheck: true,
   run: async ({ tx, actor, input }) => {
     const [term] = await tx
