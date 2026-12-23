@@ -92,7 +92,7 @@ export function rowsOf(
       rows.push({ kind: "new", key: "new" });
       run = null;
     }
-    const joins =
+    const joins: boolean =
       run !== null && run.said.from === one.from && one.at - run.said.at <= RUN;
     if (joins) run!.last = false;
     run = { kind: "said", key: one.id, said: one, first: !joins, last: true };

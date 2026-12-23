@@ -15,6 +15,7 @@ import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { closedSays, problemWith } from "./closed";
 import { useMessages, useModel } from "./context";
+import type { SendExtras } from "./model";
 import { inOrder, type Box } from "./part";
 import { TextButton } from "./states";
 import { chatName, firstName, people } from "./words";
@@ -121,7 +122,7 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
   }
 
   const sendsWith = () =>
-    parts.reduce(
+    parts.reduce<SendExtras>(
       (all, part) => ({ ...all, ...part.sendsWith?.({ chat, model }) }),
       {},
     );
