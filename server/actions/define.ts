@@ -300,21 +300,11 @@ export function defineAction<S extends z.ZodType, T>(
       (spec.permissionGiversCheck || spec.lastAdminCheck) &&
         (async (tx, work) => {
           await (spec.takeTurn ?? lockLastAdminCheck)(tx);
-          // What they may do can have changed while this waited its turn.
-          const access = await loadAccess(tx, caller.memberId);
-          const [here] = await tx
-            .select({ id: members.id })
-            .from(members)
-            .where(
-              and(eq(members.id, caller.memberId), isNull(members.removedAt)),
-            );
-          if (
-            !here ||
-            (needsPermission(spec, caller, input) &&
-              !can(access, spec.permission))
-          ) {
-            throw new Forbidden();
-          }
+          const access = await accessNow(
+            tx,
+            caller,
+            needsPermission(spec, caller, input) ? spec.permission : undefined,
+          );
           if (!spec.permissionGiversCheck) return work();
           return keepingWhoGivesPermissions(tx, access, work, {
             ...options,
@@ -430,6 +420,25 @@ async function perform<S extends z.ZodType, T>(
  */
 export async function lockLastAdminCheck(tx: Database): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('last-admin'))`);
+}
+
+/**
+ * What someone may do once it's their turn, for work that takes the lock
+ * above: call it straight after. Refuses with `Forbidden` when they're no
+ * longer in the chapter, or no longer have `permission`.
+ */
+export async function accessNow(
+  tx: Database,
+  actor: Actor,
+  permission?: Permission,
+): Promise<Access> {
+  const access = await loadAccess(tx, actor.memberId);
+  const [here] = await tx
+    .select({ id: members.id })
+    .from(members)
+    .where(and(eq(members.id, actor.memberId), isNull(members.removedAt)));
+  if (!here || (permission && !can(access, permission))) throw new Forbidden();
+  return access;
 }
 
 async function keepingSomeoneWhoCanChangePermissions<T>(
