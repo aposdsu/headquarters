@@ -25,6 +25,8 @@ import {
 } from "../../lib/check-in-times.ts";
 import { onlineOnly } from "../../lib/locations.ts";
 import { parseDuration } from "../../lib/duration.ts";
+import { CHANGED_MEANWHILE, RELOAD_TO_SEE } from "../../lib/event-changes.ts";
+import { ALREADY_LISTED, requirementTwice } from "../../lib/event-credit.ts";
 import { EVENT_REMINDERS } from "../../lib/event-reminder.ts";
 import {
   addDays,
@@ -35,14 +37,16 @@ import {
 import { sanitizeRichText } from "../../lib/rich-text.ts";
 import { scheduleAttendanceNotices } from "../attendance-notices.ts";
 import {
+  allowOnPublic,
   eventsWithCalendar,
   loadCalendarAudiences,
   queueEventSync,
+  watchCalendars,
   whoCanSeeCalendar,
 } from "../calendars.ts";
 import { queueMemberCopy } from "../google/member-copies.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
-import { recomputeLinkedCredit } from "../closing.ts";
+import { movedAmounts, recomputeLinkedCredit } from "../closing.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -51,6 +55,7 @@ import {
   calendars,
   credits,
   eventAttendance,
+  eventAttendanceDecisions,
   eventChairCredits,
   eventChairs,
   eventCredits,
@@ -91,12 +96,21 @@ import {
 } from "../events.ts";
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
 import { timeEventReminders } from "../event-reminders.ts";
+import { timeGuestAnswerReads } from "../guest-answers.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import {
   queueEventChanged,
   timesAndPlaces,
 } from "../notifications/event-changed.ts";
+import {
+  audienceDiffers,
+  changedBy,
+  mergeEdit,
+  opensUp,
+  withoutDeleted,
+} from "../event-edits.ts";
 import { sendNotification } from "../notifications/send.ts";
+import { holdMembership } from "../members/lock.ts";
 import { loadMemberNames } from "../members/name.ts";
 import {
   can,
@@ -260,7 +274,14 @@ async function prepareParts(
   tx: Database,
   input: Core,
   organiserId: string,
+  saved?: Pick<EventDetail, List>,
 ): Promise<Parts> {
+  for (const list of Object.keys(LISTS) as List[]) {
+    const twice = requirementTwice(input[list], saved?.[list]);
+    if (twice !== null) {
+      throw new InvalidInput(`${list}.${twice}.requirementId`, ALREADY_LISTED);
+    }
+  }
   const requirementIds = (Object.keys(LISTS) as List[]).flatMap((list) =>
     input[list].map((r) => r.requirementId),
   );
@@ -313,13 +334,35 @@ async function prepareParts(
   return { credits, chairIds };
 }
 
-/** Replaces these kinds of credit on every one of the events. */
+/**
+ * Replaces these kinds of credit on every one of the events. The amounts a
+ * closer changed for someone move with their requirement.
+ */
 async function writeCredits(
   tx: Database,
   eventIds: string[],
   credits: Credit[],
   kinds: CreditKind[],
 ) {
+  const decisions = await tx
+    .select({
+      eventId: eventAttendanceDecisions.eventId,
+      memberId: eventAttendanceDecisions.memberId,
+      amounts: eventAttendanceDecisions.amounts,
+    })
+    .from(eventAttendanceDecisions)
+    .where(
+      and(
+        inArray(eventAttendanceDecisions.eventId, eventIds),
+        isNotNull(eventAttendanceDecisions.amounts),
+      ),
+    );
+  const before = decisions.length
+    ? await tx
+        .select()
+        .from(eventCredits)
+        .where(inArray(eventCredits.eventId, eventIds))
+    : [];
   await tx
     .delete(eventCredits)
     .where(
@@ -334,6 +377,23 @@ async function writeCredits(
       .map((c) => ({ ...c, eventId })),
   );
   if (rows.length) await tx.insert(eventCredits).values(rows);
+
+  for (const { eventId, memberId, amounts } of decisions) {
+    const had = before.filter((c) => c.eventId === eventId);
+    const has = [
+      ...had.filter((c) => !kinds.includes(c.kind as CreditKind)),
+      ...rows.filter((c) => c.eventId === eventId),
+    ];
+    await tx
+      .update(eventAttendanceDecisions)
+      .set({ amounts: movedAmounts(amounts!, had, has) })
+      .where(
+        and(
+          eq(eventAttendanceDecisions.eventId, eventId),
+          eq(eventAttendanceDecisions.memberId, memberId),
+        ),
+      );
+  }
 }
 
 /**
@@ -460,29 +520,39 @@ async function writeChairCredits(
 async function audiences(
   tx: Database,
   input: Pick<Fields, "whoCanSee" | "whoCanSignUp">,
+  // One nobody touched stays exactly as it is, even naming a group deleted
+  // since: checking it would make them choose again to change the title.
+  kept = { see: false, signUp: false },
 ) {
   const { whoCanSee, whoCanSignUp } = input;
   const empty = (a: EventAudience) => audienceKeys(a).length === 0;
   // Placeholder copy, not yet worded by the designer.
-  if (whoCanSee !== "everyone" && empty(whoCanSee)) {
+  if (!kept.see && whoCanSee !== "everyone" && empty(whoCanSee)) {
     throw new InvalidInput("whoCanSee", "Choose who can see it.");
   }
-  if (whoCanSignUp !== "everyone-who-can-see" && empty(whoCanSignUp)) {
+  if (
+    !kept.signUp &&
+    whoCanSignUp !== "everyone-who-can-see" &&
+    empty(whoCanSignUp)
+  ) {
     throw new InvalidInput("whoCanSignUp", "Choose who can sign up.");
   }
-  if (whoCanSee !== "everyone") {
+  if (!kept.see && whoCanSee !== "everyone") {
     await requireChoices(tx, "whoCanSee", whoCanSee);
   }
-  if (whoCanSignUp !== "everyone-who-can-see") {
+  if (!kept.signUp && whoCanSignUp !== "everyone-who-can-see") {
     await requireChoices(tx, "whoCanSignUp", whoCanSignUp);
   }
+  const [live] = await withoutDeleted(tx, [{ whoCanSee, whoCanSignUp }]);
   const outside =
-    whoCanSee === "everyone" || whoCanSignUp === "everyone-who-can-see"
+    (kept.see && kept.signUp) ||
+    live!.whoCanSee === "everyone" ||
+    live!.whoCanSignUp === "everyone-who-can-see"
       ? []
       : outsideWhoCanSee(
           await loadReach(tx, (await termForToday(tx))?.id ?? null),
-          whoCanSee,
-          whoCanSignUp,
+          live!.whoCanSee,
+          live!.whoCanSignUp,
         );
   if (outside.length) {
     const names = await choiceNames(tx, outside);
@@ -498,7 +568,7 @@ async function audiences(
 }
 
 /** Whether a stored audience (null for everyone) is the one the event has. */
-const sameAudience = (
+export const sameAudience = (
   stored: EventAudience | null,
   had: EventAudience | "everyone" | "everyone-who-can-see",
 ) =>
@@ -843,6 +913,7 @@ export const createEvent = withCheckedLinks(
       } else {
         for (const eventId of ids) await queueEventSync(tx, eventId);
         await timeEventReminders(tx, ids);
+        await timeGuestAnswerReads(tx, ids);
         await scheduleAttendanceNotices(tx, ids);
       }
       await attachEventFiles(tx, actor, id, input.files, null);
@@ -982,6 +1053,22 @@ async function datesInScope(
   return { event, dates };
 }
 
+/**
+ * What the form showed when it opened, and when that was. Null from a tab
+ * opened before the form sent it.
+ */
+const loadedFields = eventFields
+  .omit({ repeat: true })
+  .extend({
+    at: z.int(),
+    // Left out while the chapter doesn't give chair credit.
+    chairCredits: eventFields.shape.chairCredits.unwrap().optional(),
+  })
+  .nullish();
+
+/** How far back an old tab may be undoing someone's change without knowing. */
+const OLD_TAB_MS = 24 * 60 * 60 * 1000;
+
 export const updateEvent = withCheckedLinks(
   defineAction({
     name: "events.update",
@@ -989,30 +1076,99 @@ export const updateEvent = withCheckedLinks(
       .omit({ repeat: true })
       .extend({
         id: z.uuid(),
+        // With it, only what the person changed from it is saved, and a part
+        // someone else changed meanwhile is refused. Left out, a save
+        // replaces every field.
+        loaded: loadedFields,
         // Ignored for an event that doesn't repeat.
         applyTo,
         files: newEventFiles.default([]),
+        // They picked "Everyone in the chapter" themselves, rather than
+        // leaving it as it was.
+        choseEveryone: z.boolean().default(false),
       })
       .superRefine(checkFields),
     // Whoever can edit the event, and every date it reaches; checked
     // against the event in `run`.
     permission: "any-member",
     feature: FEATURE,
-    run: async ({ tx, actor, input }) => {
-      await lockSeries(tx, input.id);
-      const event = await forEditing(tx, actor, input.id);
+    run: async ({ tx, actor, input: sent }) => {
+      await lockSeries(tx, sent.id);
+      const event = await forEditing(tx, actor, sent.id);
+      const { timeZone } = await getChapterSettings(tx);
+      // An old tab can't say what it showed. It may be undoing someone's
+      // change, and must never open the event to more people.
+      if (
+        sent.loaded === null &&
+        ((await audienceDiffers(tx, event, sent, timeZone)) ||
+          (
+            await changedBy(
+              tx,
+              event,
+              new Date(now().getTime() - OLD_TAB_MS),
+              actor.memberId,
+            )
+          ).length > 0)
+      ) {
+        throw new InvalidInput("", RELOAD_TO_SEE);
+      }
+      const merged = sent.loaded
+        ? await mergeEdit(tx, {
+            event,
+            sent,
+            loaded: sent.loaded,
+            actorId: actor.memberId,
+            timeZone,
+          })
+        : null;
+      const refused = Object.keys(merged?.refused ?? {});
+      if (merged && refused.length) {
+        throw new InvalidInput(refused[0]!, CHANGED_MEANWHILE, merged.refused);
+      }
+      const input = { ...sent, ...merged?.fields };
       const organiserId =
         input.organiserId ?? event.organiserId ?? actor.memberId;
-      const { timeZone } = await getChapterSettings(tx);
-      const parts = await prepareParts(tx, input, organiserId);
-      const submitted = columns(timeZone, input, organiserId, event);
+      const parts = await prepareParts(tx, input, organiserId, event);
+      const submitted = {
+        ...columns(timeZone, input, organiserId, event),
+        // To the letter, rather than read back from what the form shows.
+        ...(merged &&
+          !merged.changed.has("times") && {
+            startsAt: event.starts,
+            endsAt: event.ends,
+          }),
+        ...(merged &&
+          !merged.changed.has("description") && {
+            description: event.descriptionHtml,
+          }),
+      };
+      // Check-in someone else changed since, which the new times rule out: it
+      // isn't put back to the starting choices without a word.
+      if (
+        sent.loaded?.checkInOpens &&
+        merged?.changed.has("times") &&
+        !merged.changed.has("checkIn")
+      ) {
+        const problem = checkInProblem(
+          { starts: submitted.startsAt, ends: submitted.endsAt },
+          event.checkInOpens,
+          event.checkInCloses,
+        );
+        if (problem) throw new InvalidInput(problem.field, problem.message);
+      }
       const chairCredits = await checkChairCredits(
         tx,
         input.chairCredits,
         parts.chairIds,
         submitted.startsAt,
       );
-      const audience = await audiences(tx, input);
+      const audience = await audiences(
+        tx,
+        input,
+        merged
+          ? { see: !merged.changedSee, signUp: !merged.changedSignUp }
+          : undefined,
+      );
       const [{ calendarId: ownCalendar }] = await tx
         .select({ calendarId: events.calendarId })
         .from(events)
@@ -1053,6 +1209,10 @@ export const updateEvent = withCheckedLinks(
       const others = await otherDates(tx, actor, event, input.applyTo);
       // Read before anything is written, to tell what the save moved.
       const before = await timesAndPlaces(tx, [
+        input.id,
+        ...others.map((o) => o.id),
+      ]);
+      const markMoved = await watchCalendars(tx, [
         input.id,
         ...others.map((o) => o.id),
       ]);
@@ -1101,9 +1261,8 @@ export const updateEvent = withCheckedLinks(
         chairCredits:
           chairCredits !== null &&
           chairCreditKey(chairCredits) !== chairCreditKey(event.chairCredits),
-        audience:
-          !sameAudience(audience.whoCanSee, event.whoCanSee) ||
-          !sameAudience(audience.whoCanSignUp, event.whoCanSignUp),
+        whoCanSee: !sameAudience(audience.whoCanSee, event.whoCanSee),
+        whoCanSignUp: !sameAudience(audience.whoCanSignUp, event.whoCanSignUp),
         checkIn:
           submitted.checkInOpens !== event.checkInOpens ||
           submitted.checkInCloses !== event.checkInCloses,
@@ -1132,12 +1291,21 @@ export const updateEvent = withCheckedLinks(
       await writeChairs(tx, [input.id], parts.chairIds);
       if (chairCredits) await writeChairCredits(tx, [input.id], chairCredits);
 
+      let keptOwn = 0;
       if (others.length && anyChange) {
         const ids = others.map((o) => o.id);
+        if (changed.calendar || changed.whoCanSee || changed.whoCanSignUp) {
+          keptOwn = await spreadAudience(tx, event, ids, {
+            ...(changed.calendar && { calendarId: picked }),
+            // Who can sign up is some of who can see it, so they go together.
+            ...(changed.whoCanSee && audience),
+            ...(changed.whoCanSignUp && {
+              whoCanSignUp: audience.whoCanSignUp,
+            }),
+          });
+        }
         const common = {
           updatedAt: submitted.updatedAt,
-          ...(changed.calendar && { calendarId: picked }),
-          ...(changed.audience && audience),
           ...(changed.title && { title: submitted.title }),
           ...(changed.description && { description: submitted.description }),
           ...(changed.locations && { locations: submitted.locations }),
@@ -1232,6 +1400,13 @@ export const updateEvent = withCheckedLinks(
           }
         }
       }
+      await markMoved();
+      // Only this choice puts an event kept off public Google calendars back
+      // on one.
+      const opened =
+        input.choseEveryone && input.whoCanSee === "everyone"
+          ? await allowOnPublic(tx, [input.id, ...others.map((o) => o.id)])
+          : [];
       if (changed.attendanceLimit || changed.time || changed.signUpsLock) {
         // A higher limit, or a later close, can open spots to the waiting
         // list. Every date changed is locked already.
@@ -1275,6 +1450,8 @@ export const updateEvent = withCheckedLinks(
         title: input.title,
         events: 1 + (anyChange ? others.length : 0),
         resubmitted: resubmits,
+        /** Other dates whose own audience the change would have opened up. */
+        keptOwn,
       };
       if (event.suggestion) {
         // Moved to another calendar, it waits for that one's editors.
@@ -1305,8 +1482,10 @@ export const updateEvent = withCheckedLinks(
       }
       await queueEventChanged(tx, input.id, before, submitted.updatedAt);
       await queueEventSync(tx, input.id);
-      if (anyChange) {
-        for (const other of others) await queueEventSync(tx, other.id);
+      for (const other of others) {
+        if (anyChange || opened.includes(other.id)) {
+          await queueEventSync(tx, other.id);
+        }
       }
       // A reminder follows its event's start and its own choice, so it's
       // timed again only for the dates where one of them changed.
@@ -1318,6 +1497,12 @@ export const updateEvent = withCheckedLinks(
           ? others.map((o) => o.id)
           : []),
       ]);
+      if (changed.signUpsLock) {
+        await timeGuestAnswerReads(tx, [
+          input.id,
+          ...(anyChange ? others.map((o) => o.id) : []),
+        ]);
+      }
       return saved;
     },
     audit: (_input, event) => ({
@@ -1332,6 +1517,61 @@ export const updateEvent = withCheckedLinks(
     }),
   }),
 );
+
+/**
+ * Changes who can see and sign up for the event's other dates, or their
+ * calendar. A date with an audience of its own keeps it when the change would
+ * let more people in: nobody opens a date by editing another one. Returns how
+ * many kept theirs.
+ */
+async function spreadAudience(
+  tx: Database,
+  event: EventDetail,
+  ids: string[],
+  change: Partial<
+    Pick<
+      typeof events.$inferSelect,
+      "calendarId" | "whoCanSee" | "whoCanSignUp"
+    >
+  >,
+): Promise<number> {
+  const dates = await tx
+    .select({
+      id: events.id,
+      calendarId: events.calendarId,
+      whoCanSee: events.whoCanSee,
+      whoCanSignUp: events.whoCanSignUp,
+    })
+    .from(events)
+    .where(inArray(events.id, ids));
+  const calendarRows = await loadCalendarAudiences(tx);
+  const reach = await loadReach(tx, (await termForToday(tx))?.id ?? null);
+  const who = (d: Omit<(typeof dates)[number], "id">) => ({
+    whoCanSee: d.whoCanSee,
+    whoCanSignUp: d.whoCanSignUp,
+    // A requirement's own calendar is for everyone.
+    calendar: whoCanSeeCalendar(calendarRows, d.calendarId),
+  });
+  const takes = dates.filter((d) => {
+    const own =
+      d.calendarId !== event.pickedCalendarId ||
+      !sameAudience(d.whoCanSee, event.whoCanSee) ||
+      !sameAudience(d.whoCanSignUp, event.whoCanSignUp);
+    return !own || !opensUp(reach, who(d), who({ ...d, ...change }));
+  });
+  if (takes.length) {
+    await tx
+      .update(events)
+      .set(change)
+      .where(
+        inArray(
+          events.id,
+          takes.map((d) => d.id),
+        ),
+      );
+  }
+  return dates.length - takes.length;
+}
 
 /** Chair credit as a value to compare, whatever order it came in. */
 const chairCreditKey = (
@@ -1370,6 +1610,10 @@ export const volunteerToChair = defineAction({
     if (event.chairIds.includes(actor.memberId)) {
       return { id: event.id, title: event.title, added: false };
     }
+    // They can be removed from the chapter while this is on its way.
+    if (!(await holdMembership(tx, [actor.memberId])).length) {
+      throw new Forbidden();
+    }
     if (!hasRoomToVolunteer(event)) {
       // Placeholder copy, not yet worded by the designer.
       throw new InvalidInput("", "There's no room for another chair.");
@@ -1387,6 +1631,7 @@ export const volunteerToChair = defineAction({
       volunteered: true,
     });
     await scheduleAttendanceNotices(tx, [event.id]);
+    await queueMemberCopy(tx, event.id, actor.memberId);
     return { id: event.id, title: event.title, added: true };
   },
   audit: (_input, event) =>
@@ -1461,6 +1706,10 @@ export const signUpForEvent = defineAction({
     // Signing up again is safe: a retry finds it done and changes nothing.
     if (event.signedUpIds.includes(actor.memberId)) {
       return { id: event.id, title: event.title, added: false };
+    }
+    // They can be removed from the chapter while this is on its way.
+    if (!(await holdMembership(tx, [actor.memberId])).length) {
+      throw new Forbidden();
     }
     // The event's row is locked and the count read under it, so two members
     // after the last spot can't both take it.
@@ -1581,6 +1830,10 @@ export const submitAttendance = defineAction({
         "closed",
         "This event was closed, so attendance can't be sent. Ask the organiser.",
       );
+    }
+    // Held, so nothing they send outlasts their account being deleted.
+    if (!(await holdMembership(tx, [actor.memberId])).length) {
+      throw new Forbidden();
     }
     if (!event.signedUpIds.includes(actor.memberId)) throw new Forbidden();
     if (now() < event.ends) {
@@ -1725,6 +1978,8 @@ export const cancelEvent = defineAction({
         kind: EVENT_CANCELLED_KIND,
         payload: { eventIds: ids },
       });
+      // Google's copies go too, the chapter's and members' own.
+      for (const id of ids) await queueEventSync(tx, id);
     }
     return {
       id: event.id,

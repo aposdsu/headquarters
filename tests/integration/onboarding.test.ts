@@ -13,12 +13,14 @@ import {
   invitations,
   members,
 } from "@/server/db/schema.ts";
+import { createAuth } from "@/server/auth.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import {
   invitationExpiry,
   newInvitationToken,
   readInvitationLink,
 } from "@/server/invitations.ts";
+import { loadOnboarding } from "@/server/onboarding.ts";
 import { createTestDb } from "../support/db.ts";
 
 // The rules behind accepting an invitation and onboarding, as far as the
@@ -27,6 +29,8 @@ import { createTestDb } from "../support/db.ts";
 let t: Awaited<ReturnType<typeof createTestDb>>;
 beforeAll(async () => {
   delete process.env.APP_SWITCHES;
+  process.env.BETTER_AUTH_SECRET = "integration-test-secret-0123456789abcdef";
+  process.env.BETTER_AUTH_URL = "http://localhost:3000";
   t = await createTestDb();
 });
 afterAll(() => t.close());
@@ -122,7 +126,7 @@ it("makes nothing from an expired link or while invitations are off", async () =
 it("saves the steps in order and then stops", async () => {
   const { actor, member, token } = await invite();
   await acceptInvitation(t.db, actor, { token, password });
-  const contact = { phone: "(619) 555-0134", email: member.email! };
+  const contact = { phone: "(619) 555-0134" };
 
   // No skipping ahead.
   expect(await saveContact(t.db, actor, contact)).toMatchObject({
@@ -150,15 +154,44 @@ it("saves the steps in order and then stops", async () => {
   });
 });
 
-it("refuses a contact email another member has", async () => {
-  const taken = await invite();
-  const { actor, token } = await invite();
+it("keeps the address the member signs in with, whatever email the contact step is sent", async () => {
+  const { actor, member, token } = await invite();
   await acceptInvitation(t.db, actor, { token, password });
   await saveAboutYou(t.db, actor, about);
   expect(
     await saveContact(t.db, actor, {
-      phone: "555-0134",
-      email: taken.member.email!.toUpperCase(),
+      phone: "(619) 555-0134",
+      email: `typed-${member.email}`,
     }),
-  ).toMatchObject({ fieldErrors: { email: expect.any(Array) } });
+  ).toMatchObject({ ok: true });
+
+  // The address on their record, which officers and HQ's emails use, is still
+  // the one that signs them in.
+  const now = await saved(member.id);
+  expect(now.phone).toBe("(619) 555-0134");
+  expect(now.email).toBe(member.email);
+  const signIn = await createAuth(t.db).handler(
+    new Request("http://localhost:3000/api/auth/sign-in/email", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: "http://localhost:3000",
+      },
+      body: JSON.stringify({ email: now.email, password }),
+    }),
+  );
+  expect(signIn.status).toBe(200);
+});
+
+it("shows the sign-in address on the contact step", async () => {
+  const { actor, member, token } = await invite();
+  await acceptInvitation(t.db, actor, { token, password });
+  // Someone who changed it here while that was still possible.
+  await t.db
+    .update(members)
+    .set({ email: `typed-${member.email}` })
+    .where(eq(members.id, member.id));
+  expect((await loadOnboarding(t.db, member.id))?.member.email).toBe(
+    member.email,
+  );
 });

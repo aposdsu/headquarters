@@ -16,8 +16,9 @@ import { fieldClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import { attendedWords } from "@/lib/attended-words";
+import { isBehind } from "@/lib/progress-status";
 import { cn } from "@/lib/utils";
-import type { RequirementProgressRow } from "@/server/progress";
+import type { ProgressStatus, RequirementProgressRow } from "@/server/progress";
 import type { Kind } from "@/server/requirements";
 import { TablePanel } from "../../members/manage/table-panel";
 import { amountFigure } from "../figures";
@@ -44,6 +45,10 @@ const PACES: { value: Pace | "all"; label: string }[] = [
   { value: "met", label: "Met" },
   { value: "cant-meet", label: "Can't meet" },
 ];
+
+/** Whether the Pace filter keeps a status. Behind keeps everyone "6 behind" counts. */
+export const inPace = (status: ProgressStatus, pace: Pace) =>
+  !pace || (pace === "behind" ? isBehind(status) : status === pace);
 
 const done = (m: ProgressMember) => {
   // A percentage asked of no events yet is all still to do.
@@ -86,7 +91,7 @@ export function ProgressTable({
     .filter(
       (m) =>
         (!needle || m.name.toLocaleLowerCase().includes(needle)) &&
-        (!pace || m.status === pace) &&
+        inPace(m.status, pace) &&
         (!type || m.accountTypeId === type),
     )
     .sort((a, b) => {
@@ -101,9 +106,7 @@ export function ProgressTable({
 
   // Members who owe it, as the tab's counter; counters aren't among them.
   const owing = members.filter((m) => m.target !== null).length;
-  const behind = members.filter(
-    (m) => m.status === "behind" || m.status === "cant-meet",
-  ).length;
+  const behind = members.filter((m) => isBehind(m.status)).length;
   const met = members.filter((m) => m.status === "met").length;
   const clear = () => {
     setPace("");
@@ -362,8 +365,7 @@ export function ProgressTable({
                             <span
                               className={cn(
                                 "block h-full rounded-full",
-                                m.status === "behind" ||
-                                  m.status === "cant-meet"
+                                isBehind(m.status)
                                   ? "bg-progress-fill-danger"
                                   : "bg-progress-fill",
                               )}
@@ -383,6 +385,11 @@ export function ProgressTable({
                           </span>
                         )}
                       </span>
+                      {m.waiting > 0 && (
+                        <span className={cn("block text-fg-muted", TYPE.small)}>
+                          {m.attendance ? m.waiting : fig(m.waiting)} waiting
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-2 md:hidden">
                       <ProgressLabel status={m.status} />
@@ -405,7 +412,7 @@ export function ProgressTable({
                       className={cn(
                         "px-3 py-2 whitespace-nowrap tabular-nums lg:px-4",
                         m.attendance &&
-                          (m.status === "behind" || m.status === "cant-meet") &&
+                          isBehind(m.status) &&
                           "font-semibold text-danger-fg",
                       )}
                     >

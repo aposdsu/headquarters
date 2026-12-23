@@ -21,7 +21,12 @@ import { defineAction, Forbidden, InvalidInput, NotFound } from "./define.ts";
 const PERMISSION = "manage-the-ledger";
 const FEATURE = "ledger";
 
-const name = z.string().trim().min(1).max(100);
+const name = z
+  .string()
+  .trim()
+  .min(1)
+  // Placeholder copy, not yet worded by the designer.
+  .max(100, "Keep the name to 100 characters or fewer.");
 const cents = z
   .number()
   .int()

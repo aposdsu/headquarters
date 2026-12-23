@@ -394,7 +394,7 @@ export function OrdersTable({
             {EMPTY[show]}
           </p>
         ) : (
-          <div className="relative overflow-x-auto">
+          <div className="overflow-x-auto">
             <table className="w-full text-sm leading-5 tabular-nums">
               <thead className="bg-canvas-subtle text-xs leading-4.5 font-semibold text-fg-muted">
                 <tr className="h-9 text-left">{order.map((k) => heads[k])}</tr>

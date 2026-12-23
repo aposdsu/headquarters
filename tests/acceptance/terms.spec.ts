@@ -1,16 +1,20 @@
+import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { shortDate, termRange } from "../../lib/term-dates.ts";
-import { seedTermsOn } from "../../server/db/seed.ts";
+import { addDays, shortDate, termRange } from "../../lib/term-dates.ts";
+import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday } from "../../server/chapter-time.ts";
+import { getDb } from "../../server/db/index.ts";
+import { seedTerms } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { seededTerms } from "./seeded-terms-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Terms, screens. Making a term current, saving a new last day and the permission
 // rules are in terms.test.ts (Vitest): every spec shares one seeded
 // database, and other specs rely on Fall 2026 staying the current term. So
-// the browser tests here never save a change to a seeded term; the one term
-// they create is deleted again at the end of the same test.
+// the browser tests here never save a change to a seeded term; a term a test
+// creates is deleted again at the end of the same test.
 //
 // Assumed: the dates are native date inputs (filled as YYYY-MM-DD), labelled
 // "First day" and "Last day"; the confirmations are a dialog (or alert
@@ -22,16 +26,7 @@ import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
 
-// The seed moves the current term's last day (and, once it has to, next term) so
-// that term covers today.
-const seeded = seedTermsOn(chapterToday("America/Los_Angeles"));
 const monthDay = (iso: string) => shortDate(iso).replace(/, \d+$/, "");
-const { fall2026, spring2027 } = seeded;
-const fallRange = termRange(fall2026.startsOn, fall2026.endsOn);
-// A week before the current term's last day.
-const earlierEnd = new Date(Date.parse(fall2026.endsOn) - 7 * 86_400_000)
-  .toISOString()
-  .slice(0, 10);
 
 const TERMS = "/settings/chapter/terms";
 const main = (page: Page) => page.getByRole("main");
@@ -62,6 +57,7 @@ test("Confirm the Terms list shows the seeded terms newest first with their date
   context,
   page,
 }, testInfo) => {
+  const { fall2026, spring2027 } = await seededTerms();
   await signIn(context, SEEDED.admin);
   await page.goto(TERMS);
   await expect(
@@ -69,7 +65,7 @@ test("Confirm the Terms list shows the seeded terms newest first with their date
   ).toBeVisible();
   const m = main(page);
   await expect(m.getByRole("link", { name: /Fall 2026/ })).toContainText(
-    fallRange,
+    termRange(fall2026.startsOn, fall2026.endsOn),
   );
   await expect(m.getByRole("link", { name: /Spring 2027/ })).toContainText(
     termRange(spring2027.startsOn, spring2027.endsOn),
@@ -149,7 +145,7 @@ test("Confirm an admin creates a term with a start and end date, sees it listed 
   ).toBeVisible();
   await expect(
     page.getByText(
-      "Position permissions end on the last day, unless a transition ends them sooner.",
+      "Officers have their permissions from the first day to the end of the last, unless a hand-over moves them sooner. Between terms, only admins have theirs.",
     ),
   ).toBeVisible();
   await expect(
@@ -184,6 +180,8 @@ test("Confirm the term form refuses a last day before the first, dates that over
   context,
   page,
 }, testInfo) => {
+  const { fall2026 } = await seededTerms();
+  const fallRange = termRange(fall2026.startsOn, fall2026.endsOn);
   await signIn(context, SEEDED.admin);
   await page.goto(`${TERMS}/new`);
   const create = page.getByRole("button", { name: "Create term" });
@@ -227,6 +225,7 @@ test("Confirm making a term current asks first, naming the term that stops being
   context,
   page,
 }, testInfo) => {
+  const { spring2027 } = await seededTerms();
   await signIn(context, SEEDED.admin);
   await openTerm(page, "Spring 2027");
   const current = page.getByRole("checkbox", {
@@ -235,7 +234,7 @@ test("Confirm making a term current asks first, naming the term that stops being
   await expect(current).not.toBeChecked();
   await expect(
     page.getByText(
-      "Only one term is current. Home pages, requirements and the roster use it.",
+      "Only one term is current. Requirements use it, and so does everything else between terms.",
     ),
   ).toBeVisible();
   await current.check();
@@ -247,7 +246,7 @@ test("Confirm making a term current asks first, naming the term that stops being
   ).toBeVisible();
   await expect(
     confirm.getByText(
-      "Fall 2026 stops being current. Home pages, requirements and the roster switch to Spring 2027.",
+      `Fall 2026 stops being current. Requirements switch to Spring 2027 now. Everything else follows the dates, so it switches on ${monthDay(spring2027.startsOn)}.`,
     ),
   ).toBeVisible();
   await expect(
@@ -263,10 +262,61 @@ test("Confirm making a term current asks first, naming the term that stops being
   await expect(row(page, "Fall 2026")).toContainText("Current");
 });
 
+test("Confirm making a term that's over current asks first, saying when it ended and that only requirements switch back, and cancelling changes nothing", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { rows } = await getDb().$client.query(
+    "select ends_on::text as day from terms where id = $1",
+    [seedTerms.spring2026.id],
+  );
+  const ended = monthDay((rows as { day: string }[])[0]!.day);
+
+  await signIn(context, SEEDED.admin);
+  await openTerm(page, "Spring 2026");
+  const current = page.getByRole("checkbox", {
+    name: "This is the current term",
+  });
+  await expect(current).not.toBeChecked();
+  await current.check();
+  await click(page.getByRole("button", { name: "Save changes" }));
+
+  const confirm = dialog(page);
+  await expect(
+    confirm.getByText("Make Spring 2026 the current term?"),
+  ).toBeVisible();
+  await expect(
+    confirm.getByText(
+      `Spring 2026 ended on ${ended}. Fall 2026 stops being current. Requirements switch back to Spring 2026 now. Everything else follows the dates, so it stays on Fall 2026.`,
+    ),
+  ).toBeVisible();
+  await expect(
+    confirm.getByRole("button", { name: "Make current" }),
+  ).toBeVisible();
+  await shot(page, testInfo, "terms-make-current-over-confirmation");
+  await click(confirm.getByRole("button", { name: "Cancel" }));
+  await expect(confirm).toBeHidden();
+
+  // Nothing saved: Fall 2026 is still the only current term.
+  await page.goto(TERMS);
+  await expect(main(page).getByText("Current", { exact: true })).toHaveCount(1);
+  await expect(row(page, "Fall 2026")).toContainText("Current");
+});
+
 test("Confirm changing the current term's last day asks first, saying officers lose permissions at the end of the new day, and cancelling changes nothing", async ({
   context,
   page,
 }, testInfo) => {
+  const { fall2026, spring2027 } = await seededTerms();
+  const fallRange = termRange(fall2026.startsOn, fall2026.endsOn);
+  // A few days before the current term's last day, and still after today even
+  // if the run passes midnight: the seed leaves at least a week.
+  const earlierEnd = addDays(fall2026.endsOn, -3);
+  // With no day between the two terms there's no time without permissions.
+  const gap =
+    spring2027.startsOn === addDays(earlierEnd, 1)
+      ? ""
+      : ` After that, only admins have theirs until Spring 2027 starts on ${monthDay(spring2027.startsOn)}.`;
   await signIn(context, SEEDED.admin);
   await openTerm(page, "Fall 2026");
   await expect(page.getByLabel("First day")).toHaveValue("2026-08-24");
@@ -282,7 +332,7 @@ test("Confirm changing the current term's last day asks first, saying officers l
   ).toBeVisible();
   await expect(
     confirm.getByText(
-      `Officers whose position has no transition lose its permissions at the end of ${monthDay(earlierEnd)}, not ${monthDay(fall2026.endsOn)}.`,
+      `Officers whose position has no hand-over lose their permissions at the end of ${monthDay(earlierEnd)}, not ${monthDay(fall2026.endsOn)}.${gap}`,
     ),
   ).toBeVisible();
   await expect(
@@ -322,4 +372,130 @@ test("Confirm deleting a term that records belong to is refused with a dialog sa
   await expect(
     page.getByText("The current term can't be deleted."),
   ).toBeVisible();
+});
+
+test("Confirm dates that would leave today outside the current term ask first, saying officers lose their permissions at once, and cancelling changes nothing", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { fall2026 } = await seededTerms();
+  const { timeZone } = await getChapterSettings(getDb());
+  // Yesterday stays in the past however late the run gets.
+  const yesterday = addDays(chapterToday(timeZone), -1);
+  await signIn(context, SEEDED.admin);
+  await openTerm(page, "Fall 2026");
+  await page.getByLabel("Last day").fill(yesterday);
+  await click(page.getByRole("button", { name: "Save changes" }));
+
+  const confirm = dialog(page);
+  await expect(
+    confirm.getByText("Fall 2026 won't include today"),
+  ).toBeVisible();
+  await expect(
+    confirm.getByText(
+      "Officers lose their permissions as soon as you save. Only admins have theirs until a term includes today.",
+    ),
+  ).toBeVisible();
+  await expect(
+    confirm.getByRole("button", { name: "Change dates" }),
+  ).toBeVisible();
+  await shot(page, testInfo, "terms-leaves-today-confirmation");
+  await click(confirm.getByRole("button", { name: "Cancel" }));
+  await expect(confirm).toBeHidden();
+
+  await page.goto(TERMS);
+  await expect(row(page, "Fall 2026")).toContainText(
+    termRange(fall2026.startsOn, fall2026.endsOn),
+  );
+});
+
+test("Confirm the current term's box is ticked and can't be unticked, and says to make another term current instead", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  await openTerm(page, "Fall 2026");
+  const current = page.getByRole("checkbox", {
+    name: "This is the current term",
+  });
+  await expect(current).toBeChecked();
+  await expect(current).toBeDisabled();
+  await expect(
+    page.getByText(
+      "To change it, open another term and make that one current.",
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "terms-current-term-box");
+});
+
+test("Confirm deleting a term with only a fee is refused, saying '1 fee' belongs to it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { $client } = getDb();
+  // A far-away year and a name no other run uses, so parallel runs and the
+  // seeded terms never overlap it.
+  const year = 3000 + Math.floor(Math.random() * 6000);
+  const name = `Fee term ${year}-${testInfo.project.name}`;
+  const termId = randomUUID();
+  try {
+    await $client.query(
+      "insert into terms (id, name, starts_on, ends_on) values ($1, $2, $3, $4)",
+      [termId, name, `${year}-06-10`, `${year}-08-20`],
+    );
+    await $client.query(
+      "insert into fees (id, term_id, name) values ($1, $2, 'Retreat')",
+      [randomUUID(), termId],
+    );
+    await signIn(context, SEEDED.admin);
+    await page.goto(`${TERMS}/${termId}`);
+    await click(page.getByRole("button", { name: "Delete term…" }));
+    const refusal = dialog(page);
+    await expect(refusal.getByText(`${name} can't be deleted`)).toBeVisible();
+    await expect(
+      refusal.getByText("These records belong to it:"),
+    ).toBeVisible();
+    await expect(refusal.getByRole("listitem")).toHaveText(["1 fee"]);
+    await shot(page, testInfo, "terms-delete-refused-fee");
+    await click(refusal.getByRole("button", { name: "Close" }));
+    await expect(refusal).toBeHidden();
+  } finally {
+    await $client.query("delete from fees where term_id = $1", [termId]);
+    await $client.query("delete from terms where id = $1", [termId]);
+  }
+});
+
+test("Confirm typing a first day still ahead for the current term says, before saving, that officers can't use their permissions until then", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { fall2026 } = await seededTerms();
+  const { timeZone } = await getChapterSettings(getDb());
+  // Still ahead if the run passes midnight, and before the term's last day.
+  const ahead = addDays(chapterToday(timeZone), 3);
+  await signIn(context, SEEDED.admin);
+  await openTerm(page, "Fall 2026");
+  const current = page.getByRole("checkbox", {
+    name: "This is the current term",
+  });
+  await expect(current).toBeChecked();
+  const warning = main(page).getByText(
+    /Officers can't use their permissions until/,
+  );
+  await expect(warning).toHaveCount(0);
+
+  await page.getByLabel("First day").fill(ahead);
+  await expect(warning).toHaveText(
+    `Officers can't use their permissions until ${monthDay(ahead)}, when this term starts. If it has already started, change its first day.`,
+  );
+  expect((await warning.boundingBox())!.y).toBeGreaterThan(
+    (await current.boundingBox())!.y,
+  );
+  await shot(page, testInfo, "terms-current-term-starts-later");
+
+  // Nothing was saved.
+  await page.goto(TERMS);
+  await expect(row(page, "Fall 2026")).toContainText(
+    termRange(fall2026.startsOn, fall2026.endsOn),
+  );
 });

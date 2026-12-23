@@ -5,10 +5,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { useAddressCheck } from "@/components/address-check";
 import { Button, buttonClass } from "@/components/ui/button";
+import { refusalOf } from "@/components/refusal";
 import { cn, within15s } from "@/lib/utils";
 import { builtOnChain, type AccountTypeRow } from "@/server/account-types";
-import { addAccountType, changeAccountType } from "../../actions";
+import type { ActionResult } from "@/server/actions/define";
+import {
+  addAccountType,
+  changeAccountType,
+  previewBuildsOn,
+} from "../../actions";
+import { type Asking, BuildsOnDialog } from "./builds-on-dialog";
 import { DeleteAccountTypeDialog } from "./delete-dialog";
 
 // The account type form, a form page.
@@ -18,6 +26,7 @@ type Errors = Partial<
 >;
 
 const LIST = "/settings/chapter/account-types";
+const FAILED = "Couldn't save the account type. Try again.";
 
 const joinNames = (names: string[]) =>
   names.length < 2
@@ -42,16 +51,21 @@ export function AccountTypeForm({
   const [id] = useState(() => editing?.id ?? crypto.randomUUID());
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+  const [checking, setChecking] = useState(false);
+  // What the change to "Builds on" would do, while the form asks about it.
+  const [asking, setAsking] = useState<Asking | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const others = types.filter((t) => t.id !== editing?.id);
   const chosen = others.find((t) => t.id === buildsOnId);
-  const chain = chosen ? [chosen.name, ...builtOnChain(types, chosen.id)] : [];
+  const builtOn = chosen ? builtOnChain(types, chosen.id) : [];
+  // A choice that leads back to this type is a loop: it can't be saved, so it
+  // gives nothing.
+  const loops = editing !== null && builtOn.includes(editing.name);
+  const chain = chosen && !loops ? [chosen.name, ...builtOn] : [];
 
   function check(): Errors {
     const found: Errors = {};
-    // Only the taken-name and loop messages have approved wording; the rest is
-    // placeholder copy, not yet worded by the designer.
     if (!name.trim()) found.name = "Enter the account type's name.";
     else if (name.trim().length > 40) {
       found.name = "Keep the name to 40 characters or fewer.";
@@ -64,9 +78,16 @@ export function AccountTypeForm({
     return found;
   }
 
-  async function save(event: React.FormEvent) {
+  const input = {
+    id,
+    name: name.trim(),
+    pluralName: pluralName.trim(),
+    buildsOnId: buildsOnId || null,
+  };
+
+  async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || checking) return;
     const found = check();
     setErrors(found);
     const first = (["name", "pluralName"] as const).find((k) => found[k]);
@@ -74,46 +95,77 @@ export function AccountTypeForm({
       document.getElementById(first)?.focus();
       return;
     }
+    // It changes what the type's members get, so it asks first when there are any.
+    if (editing && input.buildsOnId !== editing.buildsOnId) {
+      setChecking(true);
+      try {
+        const result = await within15s(previewBuildsOn(input), { read: true });
+        if (!result.ok) return refused(result);
+        if (result.data.members > 0) {
+          return setAsking({
+            name: editing.name,
+            pluralName: editing.pluralName || editing.name,
+            from: editing.buildsOnName,
+            to: chosen?.name ?? null,
+            change: result.data,
+          });
+        }
+      } catch {
+        return failed();
+      } finally {
+        setChecking(false);
+      }
+    }
+    await save();
+  }
+
+  const { withCheck, question } = useAddressCheck();
+
+  async function save() {
     setSaving(true);
     try {
-      const input = {
-        id,
-        name: name.trim(),
-        pluralName: pluralName.trim(),
-        buildsOnId: buildsOnId || null,
-      };
-      const result = await within15s(
-        editing ? changeAccountType(input) : addAccountType(input),
+      const result = await withCheck((checked) =>
+        within15s(
+          editing ? changeAccountType(input, checked) : addAccountType(input),
+        ),
       );
-      if (result.ok) {
-        toast.success("Saved.");
-        router.push(LIST);
-      } else if (result.error === "invalid-input") {
-        const f = result.fieldErrors;
-        const next: Errors = {
-          name: f.name?.[0],
-          pluralName: f.pluralName?.[0],
-          buildsOnId: f.buildsOnId?.[0],
-        };
-        setErrors(next);
-        const bad = (["name", "pluralName", "buildsOnId"] as const).find(
-          (k) => next[k],
-        );
-        if (bad) document.getElementById(bad)?.focus();
-        else setErrors({ form: "Couldn't save the account type. Try again." });
-      } else if (result.error === "not-found" && editing) {
-        setErrors({
-          form: "This account type, or the one it builds on, was deleted. Go back to the list.",
-        });
-      } else {
-        throw new Error(result.error);
-      }
+      if (!result) return;
+      if (!result.ok) return refused(result);
+      toast.success("Saved.");
+      router.push(LIST);
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save your changes. Try again.");
+      failed();
     } finally {
       setSaving(false);
     }
+  }
+
+  const failed = () => {
+    toast.error(FAILED);
+  };
+
+  /** Shows why it can't be saved on the form, or throws when it isn't something to fix there. */
+  function refused(result: Extract<ActionResult<unknown>, { ok: false }>) {
+    if (result.error === "invalid-input") {
+      const f = result.fieldErrors;
+      const next: Errors = {
+        name: f.name?.[0],
+        pluralName: f.pluralName?.[0],
+        buildsOnId: f.buildsOnId?.[0],
+      };
+      const bad = (["name", "pluralName", "buildsOnId"] as const).find(
+        (k) => next[k],
+      );
+      setErrors(bad ? next : { form: refusalOf(result) ?? FAILED });
+      if (bad) document.getElementById(bad)?.focus();
+    } else if (result.error === "not-found" && editing) {
+      setErrors({
+        form: "This account type, or the one it builds on, was deleted. Go back to the list.",
+      });
+    } else {
+      throw new Error(result.error);
+    }
+    setAsking(null);
   }
 
   const buttons = (bar: boolean) => (
@@ -122,14 +174,14 @@ export function AccountTypeForm({
         type="submit"
         variant="primary"
         size={bar ? "bar" : "control"}
-        busy={saving}
+        busy={saving || checking}
         className={bar ? "flex-1 md:flex-none" : undefined}
       >
         {saving ? "Saving…" : editing ? "Save changes" : "Create account type"}
       </Button>
       <Link
         href={LIST}
-        aria-disabled={saving}
+        aria-disabled={saving || checking}
         className={buttonClass(
           bar ? "invisible" : "default",
           bar ? "bar" : "control",
@@ -141,7 +193,8 @@ export function AccountTypeForm({
   );
 
   return (
-    <form onSubmit={save} noValidate className="pb-17.25 lg:pb-0">
+    <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {question}
       {errors.form && (
         <div
           role="alert"
@@ -151,7 +204,7 @@ export function AccountTypeForm({
             aria-hidden
             className="mt-0.5 size-4 shrink-0 text-danger-fg"
           />
-          {errors.form}
+          <span className="whitespace-pre-line">{errors.form}</span>
         </div>
       )}
       <div className="flex flex-col gap-4">
@@ -187,7 +240,7 @@ export function AccountTypeForm({
         <Field
           id="buildsOnId"
           label="Builds on"
-          hint="Members of this type also get every role given to the type it builds on."
+          hint="Gets everything the type it builds on has. You can change an amount for this type, but nothing can be taken away."
           error={errors.buildsOnId}
         >
           {(props) => (
@@ -211,7 +264,11 @@ export function AccountTypeForm({
         </Field>
         {chain.length > 0 && (
           <p className={cn("-mt-2 text-fg-muted", small)}>
-            Also gets roles given to {joinNames(chain)}.
+            Also gets everything set for {joinNames(chain)}:{" "}
+            {chain.length > 1 ? "their" : "its"} roles, required amounts, dues
+            amounts, and what&apos;s meant for{" "}
+            {chain.length > 1 ? "them" : "it"}, like announcements, tasks,
+            events and calendars.
           </p>
         )}
       </div>
@@ -223,6 +280,13 @@ export function AccountTypeForm({
       >
         {buttons(true)}
       </div>
+
+      <BuildsOnDialog
+        asking={asking}
+        saving={saving}
+        onCancel={() => setAsking(null)}
+        onConfirm={() => void save()}
+      />
 
       {editing && (
         <div className="mt-8">

@@ -1,168 +1,60 @@
-import { randomUUID } from "node:crypto";
-import type { BrowserContext, Locator, Page } from "@playwright/test";
+import type { BrowserContext, Download, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
-import { createAccount } from "../../server/accounts.ts";
+import { createRequirement } from "../../server/actions/requirements.ts";
 import { getDb } from "../../server/db/index.ts";
-import {
-  grants,
-  members,
-  rolePermissions,
-  roles,
-  sessions,
-} from "../../server/db/schema.ts";
-import { sessionCookies } from "../support/auth";
+import { members, rolePermissions, roles } from "../../server/db/schema.ts";
 import { test, expect } from "../support/test";
-import { THIS_TERM } from "./roster-helpers";
-import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { arrangeFee } from "./dues-helpers";
+import { execMemberId } from "./events-helpers";
+import { click, control, needsDatabase, shot } from "./shell-helpers";
+import {
+  COOKIE_GONE,
+  COPY_REFUSED_TEXT,
+  DOWNLOAD_REFUSED_TEXT,
+  ENDED_ON_SERVER,
+  ENDINGS,
+  PASSWORD,
+  expectNotStored,
+  expectSignedOut,
+  expectStored,
+  fillSignIn,
+  goToSignIn,
+  makeMember,
+  signedOutDialog,
+  startSession,
+  tag,
+  useOwnClientAddress,
+  type Member,
+} from "./signed-out-helpers";
+import { driveFile, enterLink, openAddLink } from "./shared-files-helpers";
+import {
+  makeFormTask,
+  makeOfficer,
+  readSubmissions,
+} from "./task-forms-helpers";
+import { onePagePdf } from "./test-files";
+import { asksBeforeLeaving, recordDialogs } from "./sign-out-helpers";
 
 // A member whose session ends while a form is open: the save opens "You're
 // signed out", signing in brings them back with what they typed, and they save
 // again. Checked on a few forms that stand for the rest: Edit profile (text
 // fields, selects, a visibility menu), New role (checkboxes), Change email and
-// Change password (passwords), and the typed-code page at /check-in.
+// Change password (passwords), the Add file dialog (fields that only show once a
+// link has been checked), and the typed-code page at /check-in. A task's form
+// with a file question covers an upload, which doesn't save the form, and a
+// chosen file, which comes back with what was typed.
+//
+// A file a button makes that is refused for the same reason opens the same
+// window in other words, since nothing typed is waiting to be saved. Checked on
+// Who owes what (the shared Download CSV button) and on the ledger, which has a
+// button of its own. A refused copy button has words of its own too.
 //
 // Each test makes its own member, so parallel tests share nothing.
 needsDatabase();
 
-const PASSWORD = "a-long-made-up-password-for-tests";
 const NEW_PASSWORD = "another-long-made-up-password";
-const SIGNED_OUT = "You're signed out";
-const SIGNED_OUT_TEXT =
-  "Your session ended, so this wasn't saved. Sign in again and HQ brings you back here with what you typed.";
 
-const tag = () => randomUUID().replace(/-/g, "").slice(0, 8);
-
-// Sign-in attempts are limited per client address, so each test has its own.
-test.beforeEach(async ({ context }) => {
-  await context.setExtraHTTPHeaders({
-    "x-forwarded-for": `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 256)).join(".")}`,
-  });
-});
-
-/** A member who signs in with PASSWORD, with these permissions this term. */
-async function makeMember(...permissions: string[]) {
-  const db = getDb();
-  const t = tag();
-  const email = `signed-out-${t}@example.test`;
-  const { id: accountId } = await createAccount(db, {
-    email,
-    password: PASSWORD,
-    name: `Pat ${t}`,
-  });
-  const [member] = await db
-    .insert(members)
-    .values({ firstName: "Pat", lastName: t, email, accountId })
-    .returning({ id: members.id });
-  let roleId: string | undefined;
-  if (permissions.length) {
-    const [role] = await db
-      .insert(roles)
-      .values({ name: `Signed out ${t}` })
-      .returning({ id: roles.id });
-    roleId = role!.id;
-    await db
-      .insert(rolePermissions)
-      .values(
-        permissions.map((permission) => ({ roleId: role!.id, permission })),
-      );
-    await db
-      .insert(grants)
-      .values({ roleId, termId: THIS_TERM, memberId: member!.id });
-  }
-  return { id: member!.id, accountId, email, roleId };
-}
-
-type Member = Awaited<ReturnType<typeof makeMember>>;
-
-/** Signs in without the form. The 5-minute cached session cookie is left out. */
-async function startSession(context: BrowserContext, member: Member) {
-  const cookies = await sessionCookies(getDb(), member.email);
-  await context.addCookies(cookies.filter((c) => !/session_data/.test(c.name)));
-}
-
-// The two ways a session ends under an open page.
-type Ending = {
-  how: string;
-  end: (context: BrowserContext, member: Member) => Promise<void>;
-};
-const ENDINGS: Ending[] = [
-  {
-    how: "the session cookie is gone from the browser",
-    end: async (context: BrowserContext) => {
-      await context.clearCookies();
-    },
-  },
-  {
-    how: "the session was ended on the server",
-    end: async (context: BrowserContext, member: Member) => {
-      // The cached copy would otherwise answer for 5 more minutes.
-      await context.clearCookies({ name: /session_data/ });
-      await getDb()
-        .delete(sessions)
-        .where(eq(sessions.userId, member.accountId));
-    },
-  },
-];
-const [COOKIE_GONE, ENDED_ON_SERVER] = ENDINGS as [Ending, Ending];
-
-const signedOutDialog = (page: Page) =>
-  page
-    .getByRole("dialog", { name: SIGNED_OUT })
-    .or(page.getByRole("alertdialog", { name: SIGNED_OUT }));
-
-/** The dialog, with its words and both buttons; a sheet along the bottom on phones. */
-async function expectSignedOut(page: Page): Promise<Locator> {
-  const dialog = signedOutDialog(page);
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText(SIGNED_OUT_TEXT);
-  await expect(control(dialog, "Sign in")).toBeVisible();
-  await expect(control(dialog, "Not now")).toBeVisible();
-  if (isPhone(page)) {
-    const { width, height } = page.viewportSize()!;
-    await expect
-      .poll(async () => {
-        const box = (await dialog.boundingBox())!;
-        return [Math.round(box.width), Math.round(box.y + box.height)];
-      })
-      .toEqual([width, height]);
-  }
-  return dialog;
-}
-
-/** Everything sessionStorage holds, names and values, as one piece of text. */
-const stored = (page: Page) =>
-  page.evaluate(() => Object.entries(sessionStorage).flat().join("\n"));
-
-async function expectStored(page: Page, ...values: string[]) {
-  for (const value of values) {
-    await expect
-      .poll(() => stored(page), { message: `"${value}" is kept` })
-      .toContain(value);
-  }
-}
-
-async function expectNotStored(page: Page, ...values: string[]) {
-  for (const value of values) {
-    await expect
-      .poll(() => stored(page), { message: `"${value}" is not kept` })
-      .not.toContain(value);
-  }
-}
-
-async function fillSignIn(page: Page, member: Member) {
-  await page.getByLabel("Email").fill(member.email);
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await click(page.getByRole("button", { name: "Sign in", exact: true }));
-}
-
-/** From the dialog to the sign-in screen. */
-async function goToSignIn(page: Page) {
-  await click(control(signedOutDialog(page), "Sign in"));
-  await expect(
-    page.getByRole("button", { name: "Sign in", exact: true }),
-  ).toBeVisible();
-  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
-}
+test.beforeEach(({ context }) => useOwnClientAddress(context));
 
 // ---- Edit profile ------------------------------------------------------------
 
@@ -544,3 +436,326 @@ for (const ending of ENDINGS) {
     await expect(signedOutDialog(page)).toHaveCount(0);
   });
 }
+
+test("Confirm a task's form keeps a typed answer through a file upload and a reload, and signing in again brings back both the answer and the file to send", async ({
+  context,
+  page,
+}, testInfo) => {
+  const member = await makeMember();
+  // No sections: a form with sections keeps its own draft in the browser.
+  const task = await makeFormTask({
+    officer: await makeOfficer(),
+    members: [member],
+    questions: [
+      { kind: "short", label: "Full name", required: true },
+      { kind: "file", label: "Transcript" },
+    ],
+  });
+  // A reload with unsent answers may ask first.
+  page.on("dialog", (dialog) => void dialog.accept());
+  const name = page.getByLabel("Full name");
+  const typed = `Alex ${tag()}`;
+  const uploaded = page.getByRole("button", { name: "Remove transcript.pdf" });
+  const chooseFile = async () => {
+    const chooser = page.waitForEvent("filechooser");
+    await click(
+      page
+        .getByRole("button", { name: /^choose (a )?files?$/i })
+        .filter({ visible: true }),
+    );
+    await (
+      await chooser
+    ).setFiles({
+      name: "transcript.pdf",
+      mimeType: "application/pdf",
+      buffer: onePagePdf("Transcript"),
+    });
+    await expect(uploaded).toBeVisible();
+  };
+  try {
+    await startSession(context, member);
+    await page.goto(`/tasks/${task.id}/answer`);
+    await name.fill(typed);
+    await COOKIE_GONE.end(context, member);
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expectSignedOut(page);
+    await goToSignIn(page);
+    await fillSignIn(page, member);
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/answer$`));
+    await expect(name).toHaveValue(typed);
+
+    // Until something else happens, a reload brings the answer back.
+    await page.reload();
+    await expect(name).toHaveValue(typed);
+
+    await chooseFile();
+    await expect(name).toHaveValue(typed);
+    await shot(page, testInfo, "restored form after an upload");
+
+    // An uploaded file is kept with the answers, sent or not.
+    await page.reload();
+    await expect(name).toHaveValue(typed);
+    await expect(uploaded).toBeVisible();
+
+    // Signed out with a file chosen: it comes back too, so it isn't left off.
+    await COOKIE_GONE.end(context, member);
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expectSignedOut(page);
+    await goToSignIn(page);
+    await fillSignIn(page, member);
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/answer$`));
+    await expect(name).toHaveValue(typed);
+    await expect(uploaded).toBeVisible();
+    await shot(page, testInfo, "answer and file restored");
+    expect(await readSubmissions(task.id)).toEqual([]);
+
+    await click(page.getByRole("button", { name: "Send answers" }));
+    await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+    const [fullName, transcript] = task.questions;
+    await expect
+      .poll(async () => (await readSubmissions(task.id))[0]?.answers)
+      .toMatchObject({
+        [fullName!.id]: typed,
+        [transcript!.id]: { name: "transcript.pdf" },
+      });
+  } finally {
+    // Upload records show on a page every test shares.
+    await getDb().$client.query(
+      "delete from stored_files where belongs_to_type = 'task-submission' and belongs_to_id like $1",
+      [`${task.id}:%`],
+    );
+  }
+});
+
+// ---- a form that asks before it's left ----------------------------------------
+
+test("Confirm Sign in from You're signed out on New event with an unsaved title asks no Leave site question, and the title comes back", async ({
+  context,
+  page,
+}, testInfo) => {
+  const member = await makeMember("edit-all-calendars");
+  const requirement = `Service ${tag()}`;
+  const made = await createRequirement(
+    getDb(),
+    { memberId: await execMemberId() },
+    { name: requirement, kind: "hours" },
+  );
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  const title = `Kept event ${tag()}`;
+  const titleField = page.getByLabel("Title");
+  const attending = page.getByRole("group", {
+    name: "Credit for attending",
+    exact: true,
+  });
+  await startSession(context, member);
+  await page.goto("/events/new");
+  // Real clicks and key presses: without them the browser never asks.
+  await click(titleField);
+  await titleField.pressSequentially(title);
+  // The rest of what a save needs, so it gets as far as the server.
+  const picker = attending.getByLabel("Requirement");
+  if ((await picker.evaluate((el) => el.tagName)) === "SELECT") {
+    await picker.selectOption({ label: requirement });
+  } else {
+    await click(picker);
+    await click(page.getByRole("option", { name: requirement }));
+  }
+  await attending.getByLabel("Credit", { exact: true }).fill("1h");
+  await expect.poll(() => asksBeforeLeaving(page)).toBe(true);
+  await COOKIE_GONE.end(context, member);
+  await click(page.getByRole("button", { name: "Create event" }));
+  await expectSignedOut(page);
+
+  const asked = recordDialogs(page);
+  await goToSignIn(page);
+  expect(asked, "the browser asked before leaving").toEqual([]);
+  await fillSignIn(page, member);
+
+  await expect(page).toHaveURL((url) => url.pathname === "/events/new");
+  await expect(titleField).toHaveValue(title);
+  await shot(page, testInfo, "new-event-title-restored");
+});
+
+// ---- Downloads ---------------------------------------------------------------
+
+const downloadButton = (page: Page) =>
+  page.getByRole("button", { name: "Download CSV", exact: true });
+
+/** Every file the page hands the browser from here on. */
+function recordDownloads(page: Page) {
+  const downloads: Download[] = [];
+  page.on("download", (download) => downloads.push(download));
+  return downloads;
+}
+
+/** A Treasurer who may download, owing a fee so that Who owes what lists someone. */
+async function makeDownloadingTreasurer() {
+  const treasurer = await makeMember("manage-dues-and-fees", "download-csvs");
+  await arrangeFee(treasurer, {
+    name: `Signed out ${tag()}`,
+    amount: "5",
+    memberIds: [treasurer.id],
+  });
+  return treasurer;
+}
+
+test("Confirm a refused Download CSV says the file didn't download, and after signing in the button has to be pressed again", async ({
+  context,
+  page,
+}, testInfo) => {
+  const treasurer = await makeDownloadingTreasurer();
+  await startSession(context, treasurer);
+  await page.goto("/money");
+  await expect(downloadButton(page)).toBeVisible();
+  const address = page.url();
+  const downloads = recordDownloads(page);
+  await ENDED_ON_SERVER.end(context, treasurer);
+
+  await click(downloadButton(page));
+  await expectSignedOut(page, DOWNLOAD_REFUSED_TEXT);
+  expect(downloads).toHaveLength(0);
+  await shot(page, testInfo, "signed out on a download");
+
+  await goToSignIn(page);
+  await fillSignIn(page, treasurer);
+  await expect(page).toHaveURL(address);
+  await expect(downloadButton(page)).toBeVisible();
+  await expect(signedOutDialog(page)).toBeHidden();
+  expect(downloads, "nothing downloads by itself").toHaveLength(0);
+
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    click(downloadButton(page)),
+  ]);
+  expect(file.suggestedFilename()).toMatch(/\.csv$/);
+  expect(downloads).toHaveLength(1);
+});
+
+test("Confirm a refused ledger download says the file didn't download, and gives no file", async ({
+  context,
+  page,
+}) => {
+  const keeper = await makeMember("manage-the-ledger", "download-csvs");
+  await startSession(context, keeper);
+  await page.goto("/money?tab=ledger");
+  await expect(downloadButton(page)).toBeVisible();
+  const downloads = recordDownloads(page);
+  await COOKIE_GONE.end(context, keeper);
+
+  await click(downloadButton(page));
+  await expectSignedOut(page, DOWNLOAD_REFUSED_TEXT);
+  expect(downloads).toHaveLength(0);
+});
+
+test("Confirm after a refused download and Not now, a refused Copy emails says nothing was copied", async ({
+  context,
+  page,
+}) => {
+  const treasurer = await makeDownloadingTreasurer();
+  await startSession(context, treasurer);
+  await page.goto("/money");
+  const copy = page.getByRole("button", { name: "Copy emails", exact: true });
+  await expect(downloadButton(page)).toBeVisible();
+  await expect(copy).toBeVisible();
+  await ENDED_ON_SERVER.end(context, treasurer);
+
+  await click(downloadButton(page));
+  const dialog = await expectSignedOut(page, DOWNLOAD_REFUSED_TEXT);
+  await click(control(dialog, "Not now"));
+  await expect(dialog).toBeHidden();
+
+  await click(copy);
+  await expectSignedOut(page, COPY_REFUSED_TEXT);
+});
+
+// ---- Add file: a dialog whose fields come with the link's check ----------------
+
+/**
+ * Names a checked link in Add file, is signed out pressing "Add file", and signs
+ * in again, which lands on Manage shared files with the dialog closed.
+ */
+async function signedOutNamingLink(context: BrowserContext, page: Page) {
+  const member = await makeMember("manage-shared-files");
+  const file = await driveFile({ name: `Rush plan ${tag()}`, anyone: true });
+  const typed = `Kept name ${tag()}`;
+  const dialog = page.getByRole("dialog", { name: "Add file" });
+  const fields = {
+    dialog,
+    link: dialog.getByRole("textbox", { name: "Link" }),
+    name: dialog.getByRole("textbox", { name: "Name in HQ" }),
+    add: dialog.getByRole("button", { name: "Add file", exact: true }),
+  };
+  await startSession(context, member);
+  await openAddLink(page);
+  await enterLink(dialog, file.link);
+  await expect(fields.name).toHaveValue(file.name);
+  await fields.name.fill(typed);
+  await COOKIE_GONE.end(context, member);
+
+  await click(fields.add);
+  await expectSignedOut(page);
+  await goToSignIn(page);
+  await expectStored(page, file.link, typed);
+  await fillSignIn(page, member);
+  await expect(page).toHaveURL((url) => url.pathname === "/files/manage");
+  return { file, typed, ...fields };
+}
+
+test("Confirm a link and name typed in Add file come back after signing in again, are still there after a reload, and go once the file is added", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { file, typed, dialog, link, name, add } = await signedOutNamingLink(
+    context,
+    page,
+  );
+
+  // The dialog is closed after signing in; opening it again brings both back.
+  const reopen = async () => {
+    await click(page.getByRole("button", { name: "Add file", exact: true }));
+    await expect(
+      dialog.getByRole("radio", { name: "Link", exact: true }),
+    ).toBeChecked();
+    await expect(link).toHaveValue(file.link);
+    // Leaving the link field checks it, which is what shows the name.
+    await link.focus();
+    await link.blur();
+    await expect(dialog.getByText("Anyone can open it")).toBeVisible();
+    await expect(name).toHaveValue(typed);
+  };
+  await reopen();
+  await shot(page, testInfo, "add-file-restored");
+
+  // Nothing is saved yet, so the copy is still needed.
+  await page.reload();
+  await reopen();
+
+  await click(add);
+  await expect(
+    page.getByText(`Added ${typed}. Members were notified.`),
+  ).toBeVisible();
+  await expectNotStored(page, file.link, typed);
+});
+
+test("Confirm a different link put in place of the restored one in Add file shows its own title, not the name typed for the old one", async ({
+  context,
+  page,
+}) => {
+  const { file, typed, dialog, link, name, add } = await signedOutNamingLink(
+    context,
+    page,
+  );
+  const other = await driveFile({ name: `Budget ${tag()}`, anyone: true });
+  await click(page.getByRole("button", { name: "Add file", exact: true }));
+  await expect(link).toHaveValue(file.link);
+
+  await enterLink(dialog, other.link);
+  await expect(dialog.getByText("Anyone can open it")).toBeVisible();
+  await expect(name).toHaveValue(other.name);
+  // What's added is what the dialog still holds by then.
+  await click(add);
+  await expect(
+    page.getByText(`Added ${other.name}. Members were notified.`),
+  ).toBeVisible();
+  await expect(page.getByText(typed)).toHaveCount(0);
+});

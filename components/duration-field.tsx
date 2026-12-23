@@ -46,6 +46,7 @@ export function DurationField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           inputMode="decimal"
+          maxLength={40}
           autoComplete="off"
           placeholder={placeholder}
           className={cn(fieldClass(error), "md:w-30", className)}

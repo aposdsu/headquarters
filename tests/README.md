@@ -23,18 +23,22 @@ Nothing from the worktree is mounted into Docker. Keep it that way: Docker Deskt
 **On a pull request,** `quick` (lint, typecheck and the migration check), `tests` (Vitest, split over two runners), `screenshots` and `e2e (changed specs)` run side by side. `e2e (pick specs)` runs `scripts/e2e-specs.ts` first, which picks, at both widths:
 
 - the specs the branch adds or changes;
-- the specs of every app folder it changes, from the map in `.github/e2e-map.json`;
+- the specs of every app folder it changes, and of the shared files the map names, from the map in `.github/e2e-map.json`;
 - the specs that import a file it changes, such as a test helper.
 
 They're split over one to four runners, up to 300 tests each. When four can't finish them, the importing specs are left to the merge queue, then the mapped ones; a notice on the run lists what was left.
 
-**The map** goes from an app folder to the features whose specs cover it: `"events"` stands for `events.spec.ts` and its `.alone` and `.switches-off` files. The longest matching folder wins, and a folder ending in `/.` covers only the files directly in it. A new page folder needs a line there; until it has one, the run shows a warning.
+**The map** goes from an app folder to the features whose specs cover it: `"events"` stands for `events.spec.ts` and its `.alone` and `.switches-off` files. The longest matching folder wins, and a folder ending in `/.` covers only the files directly in it. A new page folder needs a line there; until it has one, the run shows a warning. A file outside `app/` that pages all over the app use, such as `components/ui/button.tsx`, can be listed by its path, with the features that test it most directly; one that isn't listed shows no warning.
 
-**In the merge queue,** `quick`, `tests` and `screenshots` run again, and the full `e2e` runs on the combined change, split across nine runners (four desktop, three phone, and one each for `desktop-alone` and `phone-alone`). Each should finish in under two thirds of its time limit: when a width's runners pass 16 minutes, give it one more. The queue retries a failed Playwright or Vitest test once; pull request runs have no retries.
+**In the merge queue,** `quick`, `tests` and `screenshots` run again, and the full `e2e` runs on the combined change, split across ten runners (four desktop, four phone, and one each for `desktop-alone` and `phone-alone`). Each should finish in under two thirds of its time limit: when a width's runners pass 16 minutes, give it one more. The queue retries a failed Playwright or Vitest test once; pull request runs have no retries.
 
 **Flaky tests.** A test that failed and then passed on the retry is listed in the job's summary as flaky. Fix it, or if that takes longer, file a ticket named after the test, with the `bug` label, and tag the test `test("Confirm ...", { tag: "@quarantine" }, ...)`. A quarantined test (Playwright only) still runs and is listed in the summary when it fails, but doesn't fail the run. Take the tag off with the fix.
 
-`pnpm db:check` fails when a branch's migrations clash with main's: two with one number, a number main already uses, or a new one dated before main's newest. It compares with main only: two open pull requests that each add the same number both pass until one merges, so the second pull request has to be stacked on the first. CI runs it, and Vercel's preview build runs it before migrating the shared development database. To fix a clash, update the branch from main, delete the branch's own new migration (its `.sql` file, snapshot and journal entry) and run `pnpm db:generate` again.
+## Database migrations
+
+Migrations are named `YYYYMMDDHHMMSS_name.sql` (the UTC moment `pnpm db:generate` ran), with a snapshot `meta/YYYYMMDDHHMMSS_snapshot.json`; the numbered migrations (`0000_…`) keep their numbers and are the only ones in `drizzle/meta/_journal.json`, which never changes. `pnpm db:migrate` and every test database apply each migration that's not yet run, in file order, whatever its date. Pull requests that each add a migration need no stacking and no edits to each other's files. `pnpm db:check` fails a changed journal, a migration already on `main` that was edited, renamed or deleted, a `.sql` file that's neither in the journal nor timestamped, a timestamped one without its snapshot, two with one timestamp, and two migrations from parallel pull requests that don't fit together (both change the same column or index, or both create one table, or one drops what the other changes or relies on, such as a column the other indexes or a table it references), naming both files. CI runs it on the merged result in the merge queue, and Vercel's preview build runs it before migrating the shared development database. To fix a failure over a migration already on `main`, restore it from `main` and put the change in a new migration. For any other, delete the branch's own new migration (its `.sql` file and snapshot) and run `pnpm db:generate` again, copying any SQL written by hand into the new file; never run `drizzle-kit generate` directly.
+
+A test of what a migration does to existing rows finds it by what its SQL does, never by its number or name, since a branch can regenerate it. It gets databases from `createTestDb()` or `applyMigrations` (`scripts/migrations.ts`): drizzle-orm's own migrator runs only the numbered migrations and skips every timestamped one, so use it only to build a database as it was before those.
 
 ## Component screenshots
 
@@ -84,11 +88,15 @@ The test author reads this file before writing any test and adds a line to the f
 
 ## Rules every test follows
 
+- Local database only: tests change and delete what they need, so they only ever run against a database on the same computer (`pnpm e2e:local` starts a throwaway one); the configs refuse any other, so never get round that check, and connect only through `DATABASE_URL`, which it reads.
 - Chapter-wide settings: a test that changes one (two-step sign-in, chapter or system settings, feature switch rows, setup state, HQ's Google connection) goes in `<feature>.alone.spec.ts` (`.alone.switches-off.spec.ts`) and puts it back, unless no other spec file reads what it changes; a lock alone isn't enough, because a new test that reads the setting won't know to take it.
+- Made-up names: an account type, position or group a test makes never starts with a seeded one's name (Active, Treasurer, President), because the record stays in the database the whole run shares, where other specs pick the seeded one by the start of its name.
 - Current term: a test that needs a term today falls inside uses `currentTestTerm()` (`acceptance/current-term-helpers.ts`), never written-out term dates, because grants, holdings and permissions count only inside a term and fixed dates start failing once the real term ends.
+- Any hour: a test must pass when the run crosses midnight in the chapter's time zone. Read seeded dates from the database (the seed worked them out on the day it ran), take "today" from the chapter's zone rather than the runner's, and keep anything seeded as earlier today from landing on yesterday (`earlierToday`, `acceptance/notifications-helpers.ts`).
 - No fixed waits: wait for the condition, and to prove something never happens move the page's clock (`page.clock`) or wait for a later signal, then assert; a sleep only slows the suite.
 - Role queries skip what a modal dialog hides: while one is open the rest of the page has `aria-hidden`, so a row looks gone at once. Assert that something is gone, and read the database, only after the dialog has closed.
 - Don't run another CI job's command (lint, typecheck, the screenshot suite) inside the e2e suite: check that CI runs it instead.
+- Account types: a type a test makes never starts with a seeded type's name (`server/db/seed.ts`), because made types stay in the database the whole run shares and a search for the seeded one by name then finds two.
 
 ## Rules for specific areas
 

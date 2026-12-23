@@ -11,7 +11,9 @@ import { Flash } from "@/components/ui/flash";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
 import { money, moneyText, readMoney } from "@/lib/money";
+import { samePlain } from "@/lib/plain-text";
 import { dayDate } from "@/lib/term-dates";
+import { useOnOpen } from "@/lib/use-on-open";
 import { within15s } from "@/lib/utils";
 import { addEntry, deleteEntry, editEntry } from "./actions";
 import { Confirm, DateInput, FAILED, refusals, WIDE } from "./dialogs";
@@ -87,9 +89,12 @@ export function EntryDialog({
         budget.cents
       : 0;
 
+  const changed = !samePlain(f, start());
+
+  useOnOpen(open, () => setF(start()));
+
   function close() {
     onOpenChange(false);
-    setF(start());
     setErrors({});
     setDeleting(false);
   }
@@ -159,6 +164,7 @@ export function EntryDialog({
       >
         <DialogContent
           title={entry ? "Edit entry" : "Add entry"}
+          changed={changed}
           className={WIDE}
           footer={
             <>
@@ -332,6 +338,7 @@ export function EntryDialog({
         <Confirm
           open={open && deleting}
           onCancel={() => setDeleting(false)}
+          discardBehind={changed ? close : undefined}
           title="Delete this entry?"
           button="Delete entry"
           busy={saving}

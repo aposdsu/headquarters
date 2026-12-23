@@ -14,6 +14,7 @@ import { BreadcrumbPath } from "@/components/ui/breadcrumb-path";
 import { Button } from "@/components/ui/button";
 import { IconSegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
+import { useLeaving } from "@/lib/use-leaving";
 import { DESKTOP, TABLET_UP, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import {
@@ -31,6 +32,7 @@ import {
   type View,
 } from "@/server/shared-files/address";
 import type { FilesScreen } from "@/server/shared-files/screen";
+import type { ListItem } from "@/server/shared-files/stars";
 import { Pagination, type PageSize } from "../members/pagination";
 import { useDragToMove } from "./drag-to-move";
 import { FileActionDialog, type FileAction } from "./file-actions";
@@ -43,9 +45,11 @@ import {
   type Change,
 } from "./file-filters";
 import { FilePreview } from "./file-preview";
-import { Rows, Table, Tiles } from "./file-views";
+import { saveStarForEveryone } from "./file-star";
+import { Rows, Table, Tiles, type ViewProps } from "./file-views";
 import { MoveDialog, moveTo, placesFor } from "./move-dialog";
 import { useNewVersion } from "./new-version";
+import { useStarFocus } from "./use-star-focus";
 
 // One folder of the shared files, or the top level, the same for everyone;
 // Manage shared files draws it too, with the "…" menu on each file and folder
@@ -82,6 +86,21 @@ function Empty({ title, text }: { title: string; text: string }) {
   );
 }
 
+/** The items as tiles, or as a table on desktop and rows elsewhere. */
+function Items({
+  view,
+  desktop,
+  onSort,
+  ...props
+}: ViewProps & {
+  view: View;
+  desktop: boolean;
+  onSort: ((sort: Sort) => void) | null;
+}) {
+  if (view === "icons") return <Tiles {...props} />;
+  return desktop ? <Table {...props} onSort={onSort} /> : <Rows {...props} />;
+}
+
 /** The page a list is on, or its folder's own page. */
 const pageOf = (base: string, slug?: string) =>
   slug ? `${base}/${slug}` : base;
@@ -91,6 +110,8 @@ export function FilesList({
   manage,
   address,
   screen,
+  starred = [],
+  canStarForEveryone = false,
   saveView,
 }: {
   /** The top level's page: /files or /files/manage. */
@@ -98,6 +119,9 @@ export function FilesList({
   manage: boolean;
   address: ListAddress;
   screen: FilesScreen;
+  /** What the Starred box holds; with nothing in it there's no box. */
+  starred?: ListItem[];
+  canStarForEveryone?: boolean;
   /** Keeps the member's choice of view; null where there's nothing to keep it in. */
   saveView: ((view: View) => Promise<unknown>) | null;
 }) {
@@ -124,7 +148,9 @@ export function FilesList({
   const newVersion = useNewVersion();
   function act(next: FileAction) {
     if (next.kind === "new-version") newVersion.choose(next.item);
-    else setAction(next);
+    else if (next.kind === "star-for-everyone") {
+      void saveStarForEveryone(next.item, !next.item.starredForEveryone);
+    } else setAction(next);
   }
   // The preview a member just closed hides at once, before the address catches up.
   const [dismissed, setDismissed] = useState("");
@@ -134,7 +160,10 @@ export function FilesList({
   // Whether the preview was opened from this list, so closing it can go Back,
   // and which file's row or tile gets focus back.
   const openedHere = useRef(false);
-  const opener = useRef("");
+  const opener = useRef<{ slug: string; box: Element | null }>({
+    slug: "",
+    box: null,
+  });
 
   // ---- search: the address follows the field a moment after typing stops ----
   const [query, setQuery] = useState(address.q);
@@ -178,6 +207,7 @@ export function FilesList({
     // Only the typing restarts the pause.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
+  useLeaving(() => clearTimeout(wait.current));
 
   function sortTo(sort: Sort) {
     reshape({
@@ -191,9 +221,11 @@ export function FilesList({
     });
   }
   const clearFilters = () => reshape({ kind: "", by: "", status: "" });
+  const searchField = useRef<HTMLInputElement>(null);
   function clearSearch() {
     setQuery("");
     reshape({ q: "" });
+    searchField.current?.focus();
   }
   function chooseView(view: View) {
     const q = takeTyped();
@@ -219,9 +251,16 @@ export function FilesList({
   }
   /** Focus goes back to the file last shown, else the one that opened the preview. */
   function focusOpener(slug: string) {
-    const find = (s: string) =>
-      document.querySelector<HTMLElement>(`[data-opener="${CSS.escape(s)}"]`);
-    (find(slug) ?? find(opener.current))?.focus();
+    // A starred file is in two boxes: focus stays in the one it was opened from.
+    const box = opener.current.box ?? list.current;
+    const find = (s: string) => {
+      const link = `[data-opener="${CSS.escape(s)}"]`;
+      return (
+        box?.querySelector<HTMLElement>(link) ??
+        document.querySelector<HTMLElement>(link)
+      );
+    };
+    (find(slug) ?? find(opener.current.slug))?.focus();
   }
   function actionDone() {
     if (
@@ -262,6 +301,9 @@ export function FilesList({
     );
     (row?.querySelector<HTMLElement>("a, button") ?? row)?.focus();
   }, [visible.length]);
+  const starredBox = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const starFocus = useStarFocus(starredBox, list, heading);
   function showMore() {
     focusRow.current = visible.length;
     go({ show: Math.min(address.show + PHONE_STEP, PHONE_MOST) });
@@ -282,10 +324,15 @@ export function FilesList({
     );
   }
 
-  const viewProps = {
-    // Folders come before every file, so they're on the first page only.
-    folders: desktop && page > 1 ? [] : folders,
-    files: visible,
+  const viewProps: ViewProps = {
+    items: [
+      // Folders come before every file, so they're on the first page only.
+      ...(desktop && page > 1 ? [] : folders).map((f) => ({
+        type: "folder" as const,
+        ...f,
+      })),
+      ...visible.map((f) => ({ type: "file" as const, ...f })),
+    ],
     folderHref: (slug: string) =>
       addressHref(pageOf(base, slug), { sort: asked.sort, dir: asked.dir }),
     saysFolder: searching,
@@ -294,9 +341,10 @@ export function FilesList({
     // Opening a file keeps the search as typed, even before its pause is over.
     address: { ...asked, q: typed },
     manage,
-    onOpen: (slug: string) => {
+    canStarForEveryone,
+    onOpen: (slug: string, box: Element | null) => {
       openedHere.current = true;
-      opener.current = slug;
+      opener.current = { slug, box };
       takeTyped();
     },
     onAction: act,
@@ -314,6 +362,7 @@ export function FilesList({
           className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
         />
         <input
+          ref={searchField}
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -387,11 +436,43 @@ export function FilesList({
         onClear={clearFilters}
       />
 
+      {starred.length > 0 && (
+        <section
+          ref={starredBox}
+          {...starFocus}
+          aria-labelledby="starred-title"
+          className={cn(box, "mt-4 lg:mb-6")}
+        >
+          <div className="border-b border-border-default px-4 py-3">
+            <h2
+              id="starred-title"
+              className={cn("flex items-center gap-2", TYPE.sectionTitle)}
+            >
+              Starred
+              <span className={cn("font-normal text-fg-muted", TYPE.small)}>
+                {starred.length}
+              </span>
+            </h2>
+          </div>
+          <Items
+            {...viewProps}
+            items={starred}
+            saysFolder
+            everyoneFirst
+            view={address.view}
+            desktop={desktop}
+            onSort={null}
+          />
+        </section>
+      )}
+
       <div ref={list} aria-busy={pending} className="mt-4">
         <section aria-labelledby="files-title" className={box}>
           <div className="flex items-center justify-between gap-2 border-b border-border-default px-4 py-3">
             <h2
+              ref={heading}
               id="files-title"
+              tabIndex={-1}
               className={cn("flex items-center gap-2", TYPE.sectionTitle)}
             >
               {folder ? "In this folder" : "Files"}
@@ -431,12 +512,13 @@ export function FilesList({
                 {filtersOn(address) > 0 ? "Clear filters" : "Clear search"}
               </Button>
             </div>
-          ) : address.view === "icons" ? (
-            <Tiles {...viewProps} />
-          ) : desktop ? (
-            <Table {...viewProps} onSort={sortTo} />
           ) : (
-            <Rows {...viewProps} />
+            <Items
+              {...viewProps}
+              view={address.view}
+              desktop={desktop}
+              onSort={sortTo}
+            />
           )}
         </section>
 

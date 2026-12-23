@@ -1,5 +1,6 @@
 import { ChevronRight, ClipboardList, Plus } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
@@ -21,7 +22,6 @@ import {
   termTargets,
 } from "@/server/requirements";
 import { Page } from "../../_shell/page-frame";
-import { NoPermission } from "../settings/frame";
 import { amountFigure, KIND_WORDS, outsideCreditLine } from "./figures";
 import { NeedsJavaScript } from "./needs-javascript";
 import { ManagedTasks, NewTask } from "./managed-tasks";
@@ -29,8 +29,9 @@ import { ManageTabs, type ManageTab } from "./manage-tabs";
 import { TermSelect } from "./term-select";
 
 // Manage requirements, behind `requirements`: the requirements list and, for
-// people with "Create tasks" while tasks are on, the tasks they set. Someone
-// with only one of the two gets that list with no tabs.
+// people with "Create tasks" while tasks are on, the tasks they set and the
+// term's dues task; people with "Approve form answers" get the tasks done by a
+// form. Someone with only one of the two lists gets it with no tabs.
 export const instant = false;
 
 type Props = { searchParams: Promise<{ term?: string; tab?: string }> };
@@ -52,18 +53,17 @@ export default async function RequirementsPage({ searchParams }: Props) {
   const term =
     terms.find((t) => t.id === asked) ?? terms.find((t) => t.isCurrent);
   const editable = Boolean(term?.isCurrent);
-  // Tasks are there for people with "Create tasks" while tasks are on.
+  // The tasks they set and the dues task are there for people with "Create
+  // tasks" while tasks are on, and the ones done by a form for people with
+  // "Approve form answers".
   const managed = term
     ? await viewManagedTasks(db, actor, { termId: term.id })
     : null;
   const tasks = managed?.ok ? managed.data : null;
-  if (!access || (!seesRequirements && !tasks)) {
-    return (
-      <Page title="Manage requirements" width="list">
-        <NoPermission />
-      </Page>
-    );
-  }
+  // Falling-behind notices used to open this page, so a member with nothing to
+  // manage goes to their own Requirements page.
+  if (!access || (!seesRequirements && !tasks)) redirect("/tasks");
+  const makesTasks = can(access, "create-tasks");
   const tab: ManageTab =
     !seesRequirements || (tasks && askedTab === "tasks")
       ? "tasks"
@@ -78,7 +78,10 @@ export default async function RequirementsPage({ searchParams }: Props) {
       title="Manage requirements"
       width="list"
       actions={
-        editable && (tab === "tasks" ? <NewTask /> : sets && <NewRequirement />)
+        editable &&
+        (tab === "tasks"
+          ? makesTasks && <NewTask />
+          : sets && <NewRequirement />)
       }
     >
       <NeedsJavaScript />
@@ -104,6 +107,7 @@ export default async function RequirementsPage({ searchParams }: Props) {
           tasks={tasks ?? []}
           today={await taskToday(db)}
           editable={editable}
+          makesTasks={makesTasks}
         />
       ) : (
         <Suspense key={term?.id} fallback={<ListSkeleton />}>
@@ -194,7 +198,7 @@ async function List({
             <Link
               href={`/requirements/${r.id}${termQuery}`}
               prefetch={false}
-              className="flex min-h-11 items-center gap-2 px-4 py-3 hover:bg-control-hover"
+              className="flex min-h-11 items-center gap-2 px-4 py-3 focus-inside hover:bg-control-hover"
             >
               <span className="min-w-0 flex-1">
                 <RequirementLabel color={r.color}>{r.name}</RequirementLabel>

@@ -721,7 +721,7 @@ describe("Updating component pictures from a pull request", () => {
   });
 });
 
-describe("The map from app folders to specs", () => {
+describe("The map from app folders and shared files to specs", () => {
   const MAP = ".github/e2e-map.json";
   const load = () => JSON.parse(read(MAP)) as SpecMap;
   const specFiles = () =>
@@ -729,23 +729,26 @@ describe("The map from app folders to specs", () => {
       .filter((f) => f.endsWith(".spec.ts"))
       .map((f) => `tests/acceptance/${f}`);
 
-  it("Confirm every folder in the map exists and every feature in it has a spec", () => {
+  it("Confirm every folder and shared file in the map exists and every feature in it has a spec", () => {
     const entries = Object.entries(load());
     expect(entries.length).toBeGreaterThan(0);
     const specs = new Set(specFiles());
-    for (const [folder, features] of entries) {
-      expect(folder).toMatch(/^app(\/[^/]+)*$/);
+    for (const [key, features] of entries) {
+      // Inside app/ only folders are listed, and outside it only single files.
+      const inApp = key === "app" || key.startsWith("app/");
+      expect(key).toMatch(/^[^/]+(\/[^/]+)*$/);
+      const found = statSync(at(key), { throwIfNoEntry: false });
       expect(
-        existsSync(at(folder)) && statSync(at(folder)).isDirectory(),
-        `${folder} is a folder`,
+        inApp ? found?.isDirectory() : found?.isFile(),
+        `${key} is a ${inApp ? "folder" : "file"}`,
       ).toBe(true);
-      expect(Array.isArray(features), folder).toBe(true);
+      expect(Array.isArray(features), key).toBe(true);
       for (const name of features)
         expect(
           ["", ".alone", ".switches-off", ".alone.switches-off"].some((s) =>
             specs.has(spec(`${name}${s}`)),
           ),
-          `${folder}: ${name} has a spec file`,
+          `${key}: ${name} has a spec file`,
         ).toBe(true);
     }
   });
@@ -758,5 +761,204 @@ describe("The map from app folders to specs", () => {
     const got = mappedSpecs([form], map, specFiles());
     expect(got.specs).toContain(spec("events"));
     expect(got.unmapped).toEqual([]);
+  });
+
+  it("Confirm a changed shared file named in the map picks its features' specs, and one beside it that isn't named picks nothing and isn't reported", async () => {
+    const { mappedSpecs } = await planner();
+    const button = "components/ui/button.tsx";
+    const beside = "components/ui/unlisted.tsx";
+    const map: SpecMap = { "app/events": ["events"], [button]: ["guests"] };
+    const specs = ["events", "guests", "guests.switches-off"].map(spec);
+    expect(mappedSpecs([button], map, specs)).toEqual({
+      specs: ["guests", "guests.switches-off"].map(spec),
+      unmapped: [],
+    });
+    expect(mappedSpecs([beside], map, specs)).toEqual({
+      specs: [],
+      unmapped: [],
+    });
+    expect(mappedSpecs([button], load(), specFiles()).specs).toContain(
+      spec("buttons-and-dialogs"),
+    );
+  });
+});
+
+// When GitHub would run a job with this `if`, worked out for one state of the
+// jobs it needs. Without a status function, GitHub also requires success().
+function jobRuns(
+  condition: string,
+  run: { cancelled: boolean; failed: boolean; event: string },
+) {
+  let expr = condition.replace(/^\$\{\{([\s\S]*)\}\}$/, "$1").trim() || "true";
+  if (!/\b(always|cancelled|success|failure)\s*\(/.test(expr))
+    expr = `success() && (${expr})`;
+  const evaluate = new Function(
+    "always",
+    "cancelled",
+    "success",
+    "failure",
+    "github",
+    `return (${expr});`,
+  );
+  return Boolean(
+    evaluate(
+      () => true,
+      () => run.cancelled,
+      () => !run.cancelled && !run.failed,
+      () => run.failed,
+      { event_name: run.event },
+    ),
+  );
+}
+
+// The only jq call the required check makes, for computers without jq.
+const JQ_FILTER = String.raw`to_entries[] | "\(.key)=\(.value.result)"`;
+const JQ_STAND_IN = `const [flag, filter] = process.argv.slice(2);
+if (flag !== "-r" || filter !== ${JSON.stringify(JQ_FILTER)}) process.exit(3);
+const needs = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+for (const [job, { result }] of Object.entries(needs))
+  process.stdout.write(job + "=" + result + "\\n");
+`;
+
+// Git's own bash on Windows, where a plain `bash` can be another system's.
+function bashPath() {
+  if (process.platform !== "win32") return "bash";
+  const git = spawnSync("git", ["--exec-path"], { encoding: "utf8" });
+  return path.resolve(git.stdout.trim(), "../../../bin/bash.exe");
+}
+
+describe("The required ci check", () => {
+  const ciJob = () => workflow("ci.yml").jobs.get("ci") ?? "";
+
+  const condition = () =>
+    (ciJob().match(/^ {4}if:[ \t]*(.*(?:\n {5,}.*)*)/m)?.[1] ?? "")
+      .replace(/^[>|][+-]?/, "")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  const EVENTS = ["pull_request", "merge_group", "workflow_dispatch"];
+
+  it("Confirm the required check still runs after a job it needs failed or timed out", () => {
+    const found = condition();
+    for (const event of EVENTS)
+      for (const failed of [true, false])
+        expect(
+          jobRuns(found, { cancelled: false, failed, event }),
+          `${event}, ${failed ? "a job failed" : "every job passed"}: if: ${found}`,
+        ).toBe(true);
+  });
+
+  it("Confirm a cancelled pull request or hand-started run does not start the required check, while a cancelled merge queue run still reports", () => {
+    const found = condition();
+    for (const failed of [true, false]) {
+      const cancelled = (event: string) =>
+        jobRuns(found, { cancelled: true, failed, event });
+      expect(cancelled("pull_request"), `pull request: if: ${found}`).toBe(
+        false,
+      );
+      expect(
+        cancelled("workflow_dispatch"),
+        `started by hand: if: ${found}`,
+      ).toBe(false);
+      expect(cancelled("merge_group"), `merge queue: if: ${found}`).toBe(true);
+    }
+  });
+
+  it("Confirm the required check fails when a job it needs failed or was cancelled, even where a skip is allowed", () => {
+    const job = ciJob();
+    const needed = (job.match(/^ {4}needs:\s*\[([^\]]*)\]/m)?.[1] ?? "")
+      .split(",")
+      .map((n) => n.trim())
+      .filter(Boolean);
+    expect(needed).toContain("changes");
+
+    const lines = job.split("\n");
+    const start = lines.findIndex((line) => /^ {8}run: \|/.test(line));
+    expect(start, "the job checks results in a shell step").toBeGreaterThan(-1);
+    const body: string[] = [];
+    for (const line of lines.slice(start + 1)) {
+      if (line.trim() && !line.startsWith(" ".repeat(10))) break;
+      body.push(line.slice(10));
+    }
+
+    const dir = tempDir();
+    const slashes = (p: string) => p.replaceAll("\\", "/");
+    const standIn = path.join(dir, "jq.cjs");
+    writeFileSync(standIn, JQ_STAND_IN);
+    const script = path.join(dir, "step.sh");
+    writeFileSync(
+      script,
+      [
+        `command -v jq > /dev/null || jq() { "${slashes(process.execPath)}" "${slashes(standIn)}" "$@"; }`,
+        ...body,
+      ].join("\n"),
+    );
+    const bash = bashPath();
+
+    // Docs only, no component drawn and no specs picked: the run that lets the
+    // most jobs be skipped.
+    const check = (results: Record<string, string>, event: string) => {
+      const needs = Object.fromEntries(
+        needed.map((id) => [id, { result: results[id] ?? "skipped" }]),
+      );
+      const r = spawnSync(bash, ["-e", slashes(script)], {
+        encoding: "utf8",
+        timeout: 30_000,
+        env: {
+          ...process.env,
+          NEEDS: JSON.stringify(needs, null, 2),
+          CHANGES: needs.changes.result,
+          DOCS_ONLY: "true",
+          SCREENSHOTS: "",
+          SHARDS: "[]",
+          EVENT: event,
+        },
+      });
+      return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
+    };
+
+    for (const event of ["pull_request", "merge_group"]) {
+      const skipped = check({ changes: "success" }, event);
+      expect(skipped.code, skipped.out).toBe(0);
+    }
+    for (const id of needed)
+      for (const result of ["failure", "cancelled"]) {
+        const r = check({ changes: "success", [id]: result }, "pull_request");
+        expect(r.code, `${id} ${result}: ${r.out}`).toBe(1);
+        expect(r.out).toContain(`${id} didn't pass (${result})`);
+      }
+  }, 120_000);
+});
+
+describe("The pull request description check", () => {
+  const FILE = "pr-description.yml";
+
+  it("Confirm the description check runs when a pull request is opened, edited or reopened, and not on a push", () => {
+    const { head } = workflow(FILE);
+    const on = head.match(/^on:.*(\n([ \t]+.*)?)*/m)?.[0] ?? "";
+    const events = [...on.matchAll(/^ {2}([\w-]+):/gm)].map((m) => m[1]);
+    expect(events).toEqual(["pull_request"]);
+    // Without `types`, GitHub runs it on every push too.
+    const types = on.match(/types:\s*(\[[^\]]*\]|(\n\s+-\s*\w+)+)/)?.[1];
+    expect([...(types ?? "").matchAll(/\w+/g)].map(String).sort()).toEqual([
+      "edited",
+      "opened",
+      "reopened",
+    ]);
+  });
+
+  it("Confirm a newer edit cancels the older description check of the same pull request only", () => {
+    const { head } = workflow(FILE);
+    const block = head.match(/^concurrency:(\n[ \t]+.*)+/m)?.[0] ?? "";
+    expect(block).toMatch(/^\s+cancel-in-progress:\s*true\s*$/m);
+    const group = block.match(/^\s+group:\s*(.+)$/m)?.[1] ?? "";
+    // The number is the one thing that varies: anything per run or per commit
+    // would cancel nothing, and nothing at all would cancel other pull requests.
+    const expressions = [...group.matchAll(/\$\{\{\s*(.*?)\s*\}\}/g)].map(
+      (m) => m[1],
+    );
+    expect(expressions, group).toEqual(["github.event.pull_request.number"]);
+    // A name of its own, so it never cancels another workflow's run.
+    expect(group).toMatch(/^[a-z]/i);
   });
 });

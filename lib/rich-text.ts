@@ -39,6 +39,9 @@ const ATTRIBUTE =
   /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** An image's caption, at its longest. */
+export const CAPTION_MAX = 200;
+
 const escapeText = (s: string) => s.replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const escapeAttribute = (s: string) =>
   s
@@ -93,6 +96,9 @@ function attributes(tag: string, raw: string): string {
       if (src) out.push(["src", src]);
     }
     if (found.alt) out.push(["alt", decode(found.alt).slice(0, 200)]);
+    // Shown under the image by withFigures.
+    const caption = decode(found["data-caption"] ?? "").trim();
+    if (caption) out.push(["data-caption", caption.slice(0, CAPTION_MAX)]);
   }
   if ((tag === "th" || tag === "td") && /^\d{1,2}$/.test(found.colspan ?? "")) {
     out.push(["colspan", found.colspan!]);
@@ -144,6 +150,45 @@ export function withImageLinks(
     const link = links.get(id);
     return link ? `${tag} src="${escapeAttribute(link)}"` : tag;
   });
+}
+
+const IMAGE = /<img (?:data-file-id="([0-9a-f-]{36})"|src="[^"]*")[^>]*>/g;
+const attribute = (tag: string, name: string) =>
+  new RegExp(` ${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
+
+/**
+ * A sanitised text for readers: each stored image points at its link, without
+ * its id, and one with a caption is a figure. A stored image with no link is
+ * left out. Attribute values are already escaped, so they're used as they are.
+ */
+export function withFigures(
+  html: string,
+  links: ReadonlyMap<string, string>,
+): string {
+  const image = (tag: string, id?: string) => {
+    const src = id
+      ? links.has(id)
+        ? escapeAttribute(links.get(id)!)
+        : null
+      : attribute(tag, "src");
+    if (!src) return "";
+    const img = `<img src="${src}" alt="${attribute(tag, "alt")}">`;
+    const caption = attribute(tag, "data-caption");
+    return caption
+      ? `<figure>${img}<figcaption>${caption}</figcaption></figure>`
+      : img;
+  };
+  return (
+    html
+      .replace(IMAGE, (tag, id?: string) => image(tag, id))
+      // A figure can't sit in a paragraph, so the paragraph ends before it and
+      // starts again after it.
+      .replace(/<p>(?:(?!<\/p>)[\s\S])*<\/p>/g, (p) =>
+        p
+          .replace(/<figure>[\s\S]*?<\/figure>/g, "</p>$&<p>")
+          .replace(/<p>\s*<\/p>/g, ""),
+      )
+  );
 }
 
 /** At most this many links in one text get a preview card. */

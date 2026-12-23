@@ -20,11 +20,11 @@ erDiagram
 
 **`notification_choices`**: a member's push and email choices, only the ones they changed. Primary key (`member_id`, `kind`, `channel`), `channel` push or email.
 
-**`push_subscriptions`**: a phone or computer a member turned push on for: `member_id` (cascade), `endpoint` (unique; the browser maker's push service, and only those are accepted), `p256dh` and `auth` (the browser's encryption keys), `last_used_at`. Turning push on again on a shared device moves the row to that member. Delete: by the member, when they're removed from the chapter, or when the push service answers that it's gone.
+**`push_subscriptions`**: a phone or computer a member turned push on for: `member_id` (cascade), `endpoint` (unique; the browser maker's push service, and only those are accepted), `p256dh` and `auth` (the browser's encryption keys), `last_used_at`. Turning push on again on a shared device moves the row to that member. Delete: by the member, when they sign out on that device, when HQ ends their session there on purpose (a password change or reset, setting up two-step sign-in), when they're removed from the chapter, or when the push service answers that it's gone.
 
 **`notification_seen`**: when a member last looked at the notifications page; the bell counts what came after.
 
-**`email_sends`**: one row per job and recipient, written before Gmail is called and marked `sent_at` after, so a retry sends only to who wasn't reached; `held_until` when Gmail's daily limit refused it. Unique (`job_key`, `address`); also counts today's emails.
+**`email_sends`**: one row per job and recipient, written before Gmail is called and marked `sent_at` after, so a retry sends only to who wasn't reached; `held_until` when Gmail's daily limit refused it. Unique (`job_key`, `address`); also counts today's emails. Delete: the daily sweep deletes rows older than 12 months, with the outbox rows that sent them. An email still waiting after 12 months is given up, never sent. A group email's copies stay without their address, because its page counts them. Deleting an account replaces the person's address and keeps the row, so totals don't change.
 
 **`mailbox_reads`**: where HQ last read a Google account's mailbox for bounces.
 

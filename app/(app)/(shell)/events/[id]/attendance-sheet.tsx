@@ -49,11 +49,14 @@ export function AttendanceSheet({
   const [kind, setKind] = useState<"summary" | "times">(
     sent?.arrived ? "times" : "summary",
   );
-  const [summary, setSummary] = useState(sent?.summary ?? "");
-  const [arrived, setArrived] = useState(
-    toMinutes(sent?.arrived ?? defaults.arrived),
-  );
-  const [left, setLeft] = useState(toMinutes(sent?.left ?? defaults.left));
+  const [before] = useState({
+    summary: sent?.summary ?? "",
+    arrived: toMinutes(sent?.arrived ?? defaults.arrived),
+    left: toMinutes(sent?.left ?? defaults.left),
+  });
+  const [arrived, setArrived] = useState(before.arrived);
+  const [left, setLeft] = useState(before.left);
+  const [summary, setSummary] = useState(before.summary);
   const [typos, setTypos] = useState({ arrived: false, left: false });
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal>({});
@@ -124,6 +127,14 @@ export function AttendanceSheet({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         title="Submit attendance"
+        // Switching between Summary and Times isn't something to lose.
+        changed={
+          summary !== before.summary ||
+          arrived !== before.arrived ||
+          left !== before.left ||
+          typos.arrived ||
+          typos.left
+        }
         description={
           <span className={cn("text-fg-muted", TYPE.small)}>
             {

@@ -6,12 +6,22 @@ import { cn } from "@/lib/utils";
 export function ReportsTabs({
   current,
   builder,
+  term,
 }: {
-  current: "progress" | "custom";
-  /** Whether the report builder is on: Custom reports has its own address. */
+  current: "overview" | "progress" | "custom";
+  /**
+   * Whether the report builder is on. Custom reports has its own address then,
+   * and Reports opens on Overview; without it, Reports is Custom reports.
+   */
   builder: boolean;
+  /** The term asked for in the address, which goes with every tab. */
+  term?: string;
 }) {
+  const query = term ? `?term=${encodeURIComponent(term)}` : "";
   const tabs = [
+    ...(builder
+      ? [{ id: "overview", label: "Overview", href: "/reports" }]
+      : []),
     { id: "progress", label: "Member progress", href: "/reports/progress" },
     {
       id: "custom",
@@ -27,16 +37,20 @@ export function ReportsTabs({
       {tabs.map((t) => (
         <Link
           key={t.id}
-          href={t.href}
+          href={`${t.href}${query}`}
           prefetch={false}
           aria-current={t.id === current ? "page" : undefined}
           className={cn(
-            "relative flex h-12 shrink-0 items-center rounded-md px-2 whitespace-nowrap hover:bg-control-hover",
+            "group relative flex h-12 shrink-0 items-center px-2 whitespace-nowrap outline-none!",
             t.id === current &&
               "font-semibold after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-tab-indicator",
           )}
         >
-          {t.label}
+          {/* The ring is on this shape, clear of the current tab's line and
+              of the row's edge, which cuts off anything outside it. */}
+          <span className="-mx-2 flex h-8 items-center rounded-md px-2 -outline-offset-2 outline-(--focus-ring) group-focus-visible:outline-2 hover:bg-control-hover">
+            {t.label}
+          </span>
         </Link>
       ))}
     </nav>

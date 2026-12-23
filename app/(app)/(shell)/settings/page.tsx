@@ -2,6 +2,7 @@ import { NoPermission, SettingsList } from "./frame";
 import { loadSettingsGroups } from "./groups";
 import AccountPage from "./account/page";
 import AccountTypesPage from "./chapter/account-types/page";
+import BlogSettingsPage from "./chapter/blog/page";
 import CalendarsPage from "./chapter/calendars/page";
 import CheckInSettingsPage from "./chapter/check-in/page";
 import EventSettingsPage from "./chapter/events/page";
@@ -32,6 +33,7 @@ const PAGES = {
   calendars: CalendarsPage,
   events: EventSettingsPage,
   positions: PositionsPage,
+  blog: BlogSettingsPage,
 };
 
 // Phones list the groups; tablet and desktop open the first one beside the

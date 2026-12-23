@@ -57,12 +57,12 @@ export type Shell = {
   testing: Feature[];
   /** Whether "Your profile" shows: profiles are behind the roster switch. */
   profileOn: boolean;
-  /** Where "Your permissions" goes; absent while that page is switched off. */
-  permissionsHref?: string;
   /** Whether "Report a bug" shows in the menu. */
   bugReports: boolean;
   /** Whether Search offers announcements. */
   announcements: boolean;
+  /** Whether Search offers blog posts. */
+  blog: boolean;
   member: { name: string; initials: string; email: string };
   /** The bell: how many notifications are new, or null with the feature off (no bell). */
   notifications: { count: number } | null;
@@ -73,6 +73,8 @@ export type Shell = {
   googleWarning: GoogleWarning | null;
   /** Announcement banners live for this member now, latest first. */
   banners: BannerView[];
+  /** Whether Money has its dues tabs for the member, for its loading screen's shape. */
+  seesDues?: boolean;
   /** Announcement pop-ups this member hasn't seen whose window includes now, latest first. */
   popups: PopupView[];
 };
@@ -122,6 +124,7 @@ export async function loadShell(): Promise<Shell | null> {
     chapterColor: color,
     onChapterColor: onChapterColor(color),
     logoUrl: await chapterLogoUrl(settings.logoFileKey),
+    seesDues: on.has("dues") && can(access, "manage-dues-and-fees"),
     menu: buildMenu(
       {
         isAdmin: access.isAdmin,
@@ -142,13 +145,9 @@ export async function loadShell(): Promise<Shell | null> {
     ),
     testing: await testingFeatures(db, access),
     profileOn: on.has("roster"),
-    // The page lives under the members' pages, so it needs both switches.
-    ...(on.has("roles-and-grants") &&
-      on.has("roster") && {
-        permissionsHref: `/members/${actor.memberId}/permissions`,
-      }),
     bugReports: on.has("bug-reports"),
     announcements: on.has("announcements"),
+    blog: on.has("blog"),
     member: {
       name: memberName(member),
       initials: memberInitials(member),
@@ -186,6 +185,7 @@ export async function loadSystemShell(email: string): Promise<Shell> {
     profileOn: false,
     bugReports: false,
     announcements: false,
+    blog: false,
     member: { name: "System admin", initials: "SA", email },
     notifications: null,
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",

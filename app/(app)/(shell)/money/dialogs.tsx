@@ -5,7 +5,6 @@ import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { MoneyInput } from "@/components/money-field";
 import {
-  ChosenList,
   MemberPicker,
   PickOne,
   type PickableMember,
@@ -24,7 +23,9 @@ import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { Select } from "@/components/ui/select";
 import { money, moneyText, readMoney } from "@/lib/money";
+import { samePlain } from "@/lib/plain-text";
 import { dayDate } from "@/lib/term-dates";
+import { useOnOpen } from "@/lib/use-on-open";
 import { cn, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import type { PayableCharge } from "@/server/dues";
@@ -66,11 +67,31 @@ export type EditablePayment = {
   note: string | null;
   /** Null for a payment recorded before payments had a charge. */
   charge: { kind: PayableCharge["kind"]; id: string; name: string } | null;
-  /** What's left on its charge, besides this payment. */
+  /**
+   * What's left on its charge, besides this payment; below zero when a change
+   * to the member's account type left the charge paid past.
+   */
   leftCents: number;
+  /** It's toward dues whose task can still be ticked off or open again. */
+  hasDuesTask: boolean;
 };
 
 type Result = ActionResult<unknown>;
+
+/**
+ * What an amount does to a member's dues task, from what's left to pay now and
+ * what would be left after; undefined when the task stays as it is.
+ */
+export function duesTaskNote(
+  firstName: string,
+  leftNow: number,
+  leftAfter: number,
+): string | undefined {
+  if (leftNow > 0 === leftAfter > 0) return undefined;
+  return leftAfter > 0
+    ? `This also opens ${firstName}'s dues task again.`
+    : `This also ticks off ${firstName}'s dues task.`;
+}
 
 const CHARGE_ERROR = "Choose what this payment is for.";
 
@@ -194,11 +215,19 @@ export function PaymentDialog({
     : chosen
       ? chosen.amountCents - chosen.paidCents
       : 0;
+  const typed = readMoney(f.amount);
+  // An amount that leaves the charge paid past says nothing: it's refused, or
+  // the member had already paid past it, so the task stays done.
+  const taskNote =
+    who && payment?.hasDuesTask && typeof typed === "number" && typed <= most
+      ? duesTaskNote(who.firstName, payment.leftCents, most - typed)
+      : undefined;
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
+
+  useOnOpen(open, () => setF(start()));
 
   function close() {
     onOpenChange(false);
-    setF(start());
     setErrors({});
   }
 
@@ -235,8 +264,9 @@ export function PaymentDialog({
         if (payment) toast.success("Saved.");
         else {
           const id = f.id;
+          const done = result.data.duesTask === "done";
           toast.success(
-            `Recorded ${money(cents)} toward ${chosen?.name} from ${who.name}.`,
+            `Recorded ${money(cents)} toward ${chosen?.name} from ${who.name}.${done ? " Their dues task is done." : ""}`,
             {
               duration: 8000,
               action: {
@@ -244,7 +274,10 @@ export function PaymentDialog({
                 onClick: () =>
                   void removing(
                     () => removePayment({ paymentId: id }),
-                    "Removed.",
+                    (removed) =>
+                      removed.duesTask === "open"
+                        ? "Removed. Their dues task is open again."
+                        : "Removed.",
                   ),
               },
             },
@@ -388,7 +421,7 @@ export function PaymentDialog({
               !who
                 ? undefined
                 : payment?.charge
-                  ? `${who.firstName} owes ${money(payment.leftCents)} on ${payment.charge.name}, besides this payment.`
+                  ? `${who.firstName} owes ${money(Math.max(0, payment.leftCents))} on ${payment.charge.name}, besides this payment.`
                   : payment
                     ? // A payment from before payments had a charge.
                       `${who.firstName} owes ${money(most)} in dues and fees. Store orders are marked paid in the store.`
@@ -397,6 +430,7 @@ export function PaymentDialog({
                       : undefined
             }
             error={errors.amount}
+            below={taskNote}
           >
             {(props) => (
               <MoneyInput
@@ -461,6 +495,8 @@ export function FeeDialog({
     amountCents: number;
     dueOn: string | null;
     members: number;
+    /** Added before today, so without a due date it's overdue already. */
+    addedEarlier?: boolean;
   };
 }) {
   const start = () => ({
@@ -479,9 +515,10 @@ export function FeeDialog({
   const pool = members ?? (member ? [member] : []);
   const picked = pool.filter((m) => f.chosen.includes(m.id));
 
+  useOnOpen(open, () => setF(start()));
+
   function close() {
     onOpenChange(false);
-    setF(start());
     setErrors({});
     setConfirming(false);
   }
@@ -555,6 +592,7 @@ export function FeeDialog({
       >
         <DialogContent
           title={fee ? "Edit fee" : "Add fee"}
+          changed={!samePlain(f, { ...start(), id: f.id })}
           className={WIDE}
           footer={
             <>
@@ -609,7 +647,12 @@ export function FeeDialog({
                 id="fee-due"
                 label="Due date"
                 optional
-                hint="Without one, it's due now."
+                hint={
+                  fee?.addedEarlier
+                    ? // Placeholder copy, not yet worded by the designer.
+                      "Without one, it was due the day it was added, so it shows as overdue at once."
+                    : "Without one, it's due now, and shows as overdue from tomorrow."
+                }
                 error={errors.dueOn}
               >
                 {(props) => (
@@ -642,22 +685,14 @@ export function FeeDialog({
                   error={errors.members}
                 >
                   {() => (
-                    <>
-                      <MemberPicker
-                        members={members ?? []}
-                        chosen={f.chosen}
-                        onChange={(chosen) => set({ chosen })}
-                        label="Members"
-                        title="Choose members"
-                        placeholder="Search members"
-                      />
-                      <ChosenList
-                        members={picked}
-                        onRemove={(id) =>
-                          set({ chosen: f.chosen.filter((c) => c !== id) })
-                        }
-                      />
-                    </>
+                    <MemberPicker
+                      members={members ?? []}
+                      chosen={f.chosen}
+                      onChange={(chosen) => set({ chosen })}
+                      label="Members"
+                      title="Choose members"
+                      placeholder="Search members"
+                    />
                   )}
                 </Field>
               ))}
@@ -668,6 +703,7 @@ export function FeeDialog({
         <Confirm
           open={confirming}
           onCancel={() => setConfirming(false)}
+          discardBehind={close}
           title={`Change ${f.name.trim()} to ${typeof cents === "number" ? money(cents) : ""}?`}
           button="Change fee"
           variant="primary"
@@ -691,11 +727,14 @@ export function Confirm({
   variant = "danger",
   busy,
   onConfirm,
+  discardBehind,
   children,
   more,
 }: {
   open: boolean;
   onCancel: () => void;
+  /** Closes the form it took the place of, when that has unsaved changes. */
+  discardBehind?: () => void;
   title: string;
   button: string;
   variant?: "danger" | "primary";
@@ -711,6 +750,7 @@ export function Confirm({
       <DialogContent
         title={title}
         description={children}
+        discardBehind={discardBehind}
         footer={
           <>
             <Button disabled={busy} onClick={onCancel}>
@@ -729,14 +769,14 @@ export function Confirm({
 }
 
 /** Runs a removal and says how it went; true when it was done. */
-async function removing(
-  run: () => Promise<Result>,
-  done: string,
+async function removing<T>(
+  run: () => Promise<ActionResult<T>>,
+  done: string | ((data: T) => string),
 ): Promise<boolean> {
   try {
     const result = await within15s(run());
     if (result.ok) {
-      toast.success(done);
+      toast.success(typeof done === "string" ? done : done(result.data));
       return true;
     }
     if (result.error === "invalid-input" && result.fieldErrors[""]) {
@@ -779,6 +819,12 @@ export function PaymentMenu({
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  // What removing it adds to what they owe: nothing for the part paid past
+  // its charge.
+  const more =
+    Math.max(0, payment.leftCents + payment.amountCents) -
+    Math.max(0, payment.leftCents);
+  const reopens = payment.hasDuesTask && payment.leftCents <= 0 && more > 0;
   return (
     <>
       <DropdownMenu>
@@ -818,9 +864,10 @@ export function PaymentMenu({
           setBusy(false);
         }}
       >
-        {member.name} will owe {money(payment.amountCents)} more
-        {payment.charge && ` on ${payment.charge.name}`}. The audit log keeps a
-        record.
+        {payment.charge && more === 0
+          ? `${member.name} won't owe any more on ${payment.charge.name}, because they've paid more than they owe.`
+          : `${member.name} will owe ${money(payment.charge ? more : payment.amountCents)} more${payment.charge ? ` on ${payment.charge.name}` : ""}${reopens ? ", and their dues task opens again" : ""}.`}{" "}
+        The audit log keeps a record.
       </Confirm>
     </>
   );
@@ -837,6 +884,7 @@ export function FeeMenu({
     amountCents: number;
     dueOn: string | null;
     members: number;
+    addedEarlier?: boolean;
   };
   /** On a member's account: the change is theirs only. */
   member?: PickableMember;

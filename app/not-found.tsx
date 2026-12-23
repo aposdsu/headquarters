@@ -8,15 +8,17 @@ import { buttonClass } from "@/components/ui/button";
 // the designer.
 
 export const metadata: Metadata = {
-  title: "No longer available",
   robots: { index: false },
 };
 
 export default function NotFound() {
   return (
     <main className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-[0.9375rem] leading-5.5 lg:text-sm lg:leading-5">
+      {/* Here, not in the metadata above, which Next.js leaves out when a page
+          finds its record gone after the app's shell was sent. */}
+      <title>No longer available</title>
       <CircleAlert aria-hidden className="size-6 text-fg-muted" />
-      <h1 className="text-base leading-6 font-semibold">
+      <h1 tabIndex={-1} className="text-base leading-6 font-semibold">
         This is no longer available
       </h1>
       <p className="text-fg-muted">

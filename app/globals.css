@@ -303,6 +303,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --animate-pulse: pulse 1.5s ease-in-out infinite;
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -375,12 +376,36 @@
     monospace;
 }
 
+/* The app bar covers the top of the window while it's sticky: on phones and
+   tablets, unless the window is short. A control scrolled into view, by the
+   keyboard or by a link, stops below it. */
+:root {
+  --app-bar: 0px;
+  /* 4px more, for the focus ring of what stops there. */
+  --top-room: calc(var(--app-bar) + 4px);
+  scroll-padding-top: var(--top-room);
+  /* The same 4px. A page with bars at the bottom sets more (useBottomBars). */
+  scroll-padding-bottom: 4px;
+}
+@media (max-width: 63.9375rem) and (min-height: 500px) {
+  :root:has([data-app-bar]) {
+    --app-bar: 3.5rem;
+  }
+}
+/* The bar's own controls are always in view, inside that room: without this,
+   reaching one by keyboard scrolls the page to its top. */
+[data-app-bar] * {
+  scroll-margin-top: calc(-1 * var(--top-room));
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
 }
 
+/* Outside Tailwind's layers, so it beats a plain outline-none. Where a box shows
+   the ring for the field or link inside it, that one takes outline-none!. */
 :focus-visible {
   outline: 2px solid var(--focus-ring);
 }
@@ -497,7 +522,7 @@ body {
    link stops clear of the app bar, and on phones "On this page" is a box of
    44px link rows, so neighbouring links never overlap under a finger. */
 .help-text h2 {
-  scroll-margin-top: 72px;
+  scroll-margin-top: calc(72px - var(--top-room));
 }
 @media (max-width: 47.9375rem) {
   .help-text > ul:first-of-type {
@@ -515,6 +540,9 @@ body {
     align-items: center;
     min-height: 44px;
     padding: 0 16px;
+  }
+  .help-text > ul:first-of-type a:focus-visible {
+    outline-offset: -2px;
   }
 }
 
@@ -540,11 +568,50 @@ body {
   color: inherit;
 }
 
+/* For a link or plain button that fills its row in a box: the box cuts off a
+   focus ring drawn outside it. */
+@utility focus-inside {
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+/* A table that scrolls sideways takes the keyboard. Its box shows the ring for
+   it: the box would cut off the table's own, and a column that stays put would
+   cover one drawn inside. */
+:is(.overflow-hidden, .overflow-clip).rounded-md:has(
+    .overflow-x-auto:focus-visible
+  ) {
+  outline: 2px solid var(--focus-ring);
+}
+:is(.overflow-hidden, .overflow-clip).rounded-md
+  .overflow-x-auto:focus-visible {
+  outline: none;
+}
+
 /* A pause that screen readers speak and nobody sees: between two figures
    kept apart on screen only by a separator hidden from them. Not part of
    the page's text, so the visible words stay as they are. */
 .spoken-pause::before {
   content: "" / ", ";
+}
+
+@layer base {
+  /* A box that scrolls sideways holds everything in it. Hidden labels are
+     absolutely placed, so without this one in a far column widens the page.
+     A variant, such as `md:overflow-x-auto`, needs its own `relative`. */
+  .overflow-x-auto {
+    position: relative;
+  }
+}
+
+/* Hidden until the animation ends, so `animate-[appear_10s_step-end]` shows
+   an element after 10 seconds. A loading screen can't use a timer, since its
+   scripts don't run until the page has arrived. */
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
 }
 
 /* Without JavaScript, a page that streams would stay on its loading screen:
@@ -557,7 +624,10 @@ body {
 @layer theme {
   @media (scripting: none) {
     template[id^="B:"] + [aria-busy="true"],
-    template[id^="B:"] + :has([aria-busy="true"]) {
+    template[id^="B:"] + :has([aria-busy="true"]),
+    /* One whose content failed before it was sent is never replaced. */
+    template[data-dgst]:not([data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"]) + [aria-busy="true"],
+    template[data-dgst]:not([data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"]) + :has([aria-busy="true"]) {
       display: none !important;
     }
 

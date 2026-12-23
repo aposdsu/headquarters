@@ -1,17 +1,28 @@
-import { inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { formatChapterTime } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
+import { imageIds } from "../blog/fields.ts";
+import { POST_OWNER } from "../blog/public-images.ts";
 import {
   backups,
+  blogPosts,
   eventFiles,
   events,
   members,
   sharedFiles,
   storedFiles,
+  tasks,
+  taskSubmissions,
   unrecordedFiles,
 } from "../db/schema.ts";
-import { loadMemberNames } from "../members/name.ts";
+import {
+  FORMER_MEMBER,
+  loadMemberNames,
+  loadNamesOrFormer,
+} from "../members/name.ts";
+import { fileAnswersOf, type Answers } from "../task-form-model.ts";
+import { TASK_SUBMISSION } from "../task-uploads.ts";
 import { getStorageUsed } from "./check.ts";
 import { STORED_FILE_KINDS, SYSTEM_ADMIN_DELETE_REASON } from "./files.ts";
 
@@ -36,7 +47,7 @@ export type StoredFileRow = {
   uploadedBy: string | null;
   status: StoredFileStatus;
   /** Why it can't be deleted here, or null when it can. */
-  locked: null | "profile-photo" | "logo" | "backup";
+  locked: null | "profile-photo" | "logo" | "blog-public" | "backup";
   deletedAt: Date | null;
   /** "the system admin", the member's name, or "HQ" for a timed rule. */
   deletedBy: string | null;
@@ -73,11 +84,22 @@ export const KIND_LABELS: Record<string, { many: string; one: string }> = {
     many: "Shared file pictures",
     one: "Shared file picture",
   },
+  // Placeholder copy, not yet worded by the designer.
+  "blog-image": { many: "Blog images", one: "Blog image" },
+  "blog-public": { many: "Public blog files", one: "Public blog file" },
   logo: { many: "Logo", one: "Logo" },
   backup: { many: "Backups", one: "Backup" },
   // Placeholder copy, not yet worded by the designer.
   unknown: { many: "No record", one: "Unknown" },
 };
+
+/** Kinds that are the uploader's own, not something done for the chapter. */
+const OWN_FILES = new Set([
+  "profile-photo",
+  "check-in-photo",
+  "task-upload",
+  "blog-image",
+]);
 
 const KIND_ORDER = [...STORED_FILE_KINDS, "backup"];
 
@@ -102,11 +124,29 @@ export async function listStoredFiles(
   const memberIds = files
     .filter((f) => f.belongsToType.startsWith("member-photo-"))
     .map((f) => f.belongsToId);
-  const uuid = /^[0-9a-f-]{36}$/i;
+  const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   const sharedIds = files
     .filter((f) => f.belongsToType === "shared-file")
     .map((f) => f.belongsToId);
-  const [eventRows, attached, memberRows, uploaders, sharedRows] =
+  const taskIds = files
+    .filter((f) => f.belongsToType === TASK_SUBMISSION)
+    .map((f) => f.belongsToId.split(":")[0]!);
+  const blogRows = files.some((f) => f.belongsToType === POST_OWNER)
+    ? await db.select().from(blogPosts)
+    : [];
+  const postsById = new Map(blogRows.map((p) => [p.id, p]));
+  const people = files
+    .flatMap((f) => [
+      f.uploadedBy,
+      f.deletedBy,
+      f.belongsToId,
+      ...(f.belongsToType === TASK_SUBMISSION
+        ? [f.belongsToId.split(":")[1]]
+        : []),
+    ])
+    .filter((id): id is string => !!id && uuid.test(id));
+  const orFormer = await loadNamesOrFormer(db, people);
+  const [eventRows, attached, memberRows, uploaders, sharedRows, sentRows] =
     await Promise.all([
       eventIds.length
         ? db
@@ -143,12 +183,7 @@ export async function listStoredFiles(
               ),
             )
         : [],
-      loadMemberNames(
-        db,
-        files
-          .flatMap((f) => [f.uploadedBy, f.deletedBy, f.belongsToId])
-          .filter((id): id is string => !!id && uuid.test(id)),
-      ),
+      loadMemberNames(db, people),
       sharedIds.length
         ? db
             .select({
@@ -165,6 +200,19 @@ export async function listStoredFiles(
               ),
             )
         : [],
+      taskIds.length
+        ? db
+            .select({
+              taskId: tasks.id,
+              title: tasks.title,
+              memberId: taskSubmissions.memberId,
+              answers: taskSubmissions.answers,
+            })
+            .from(tasks)
+            .leftJoin(taskSubmissions, eq(taskSubmissions.taskId, tasks.id))
+            // As text, so one odd id can't fail the whole list.
+            .where(inArray(sql`${tasks.id}::text`, [...new Set(taskIds)]))
+        : [],
     ]);
   const sharedById = new Map(sharedRows.map((r) => [r.id, r]));
   const eventsById = new Map(eventRows.map((e) => [e.id, e]));
@@ -173,9 +221,25 @@ export async function listStoredFiles(
       a.storedFileId ? [[a.storedFileId, a.name] as const] : [],
     ),
   );
+  const taskTitles = new Map(sentRows.map((r) => [r.taskId, r.title]));
+  // The name each file has in the answers that hold it.
+  const answerNames = new Map(
+    sentRows.flatMap((r) =>
+      fileAnswersOf((r.answers ?? {}) as Answers).map(
+        (f) => [f.fileId, f.name] as const,
+      ),
+    ),
+  );
   const memberExists = new Set(memberRows.map((m) => m.id));
   const nameOf = (id: string | null) =>
     id ? (uploaders.get(id)?.name ?? null) : null;
+
+  // Whoever added a file to an event or for the chapter is part of its record.
+  // Who a deleted account's own files were from isn't.
+  const uploaderOf = (f: (typeof files)[number]) =>
+    OWN_FILES.has(f.kind) && f.uploadedBy
+      ? (orFormer.get(f.uploadedBy)?.name ?? null)
+      : nameOf(f.uploadedBy);
 
   const rows: StoredFileRow[] = [];
   for (const f of files) {
@@ -196,10 +260,10 @@ export async function listStoredFiles(
           : event.description.includes(`data-file-id="${f.id}"`);
     } else if (f.belongsToType.startsWith("member-photo-")) {
       if (memberExists.has(f.belongsToId)) {
-        const name = nameOf(f.belongsToId);
+        const name = orFormer.get(f.belongsToId)?.name;
         belongsTo = {
           label: `${name}'s profile`,
-          href: `/members/${f.belongsToId}`,
+          href: name === FORMER_MEMBER ? null : `/members/${f.belongsToId}`,
         };
         inUse = f.kind === "profile-photo" && !!f.confirmedAt;
         if (inUse) locked = "profile-photo";
@@ -213,9 +277,40 @@ export async function listStoredFiles(
         };
         inUse = shared.thumbnailFileId === f.id;
       }
+    } else if (f.belongsToType === TASK_SUBMISSION) {
+      const [taskId = "", memberId = ""] = f.belongsToId.split(":");
+      const title = taskTitles.get(taskId);
+      if (title) {
+        const sender = orFormer.get(memberId)?.name;
+        belongsTo = {
+          label: sender ? `${title}, ${sender}` : title,
+          href: `/tasks/${taskId}/members`,
+        };
+        inUse = answerNames.has(f.id);
+      }
+    } else if (f.belongsToType === POST_OWNER) {
+      const post = postsById.get(f.belongsToId);
+      if (post) {
+        belongsTo = {
+          // A draft's title is its author's alone.
+          // Placeholder copy, not yet worded by the designer.
+          label: post.state === "published" ? post.title : "A blog draft",
+          href: post.state === "published" ? `/blog/${post.id}` : null,
+        };
+        const fields = [post, ...(post.pendingEdit ? [post.pendingEdit] : [])];
+        inUse =
+          f.kind === "blog-public" ||
+          fields.some((p) => imageIds(p).includes(f.id));
+        if (f.kind === "blog-public") locked = "blog-public";
+      }
+    } else if (f.belongsToType === "blog") {
+      // The RSS feed and the list of public posts.
+      belongsTo = { label: "Blog", href: "/settings/chapter/blog" };
+      inUse = true;
+      locked = "blog-public";
     } else if (f.belongsToType === "chapter-settings") {
       belongsTo = {
-        label: "Chapter settings",
+        label: "Settings",
         href: "/settings/chapter/general",
       };
       inUse = f.kind === "logo" && settings.logoFileKey === f.key;
@@ -227,13 +322,14 @@ export async function listStoredFiles(
     }
     rows.push({
       id: f.id,
-      name: attachedNames.get(f.id) ?? label(f.kind).one,
+      name:
+        attachedNames.get(f.id) ?? answerNames.get(f.id) ?? label(f.kind).one,
       kind: f.kind,
       kindLabel: label(f.kind).one,
       belongsTo,
       size: f.size,
       uploadedAt: f.createdAt,
-      uploadedBy: nameOf(f.uploadedBy),
+      uploadedBy: uploaderOf(f),
       status: f.deletedAt ? "deleted" : inUse ? "in-use" : "not-in-use",
       locked,
       deletedAt: f.deletedAt,

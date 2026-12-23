@@ -1,9 +1,11 @@
 import { Check } from "lucide-react";
+import Link from "next/link";
 import { AdjustedMarker } from "@/components/adjusted-marker";
 import { InfoButton } from "@/components/ui/info-button";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { attendedWords } from "@/lib/attended-words";
+import { isBehind } from "@/lib/progress-status";
 import { cn } from "@/lib/utils";
 import type {
   Attendance,
@@ -56,18 +58,21 @@ export function countsLine(r: ProgressRow): string {
     return `Counts: ${r.name.toLocaleLowerCase()} you attend. Excused meetings are left out.`;
   }
   const events = `Counts: events that give ${r.name} credit`;
-  if (r.blockHandCredit) return `${events}.`;
-  if (r.cap !== null) {
-    return `${events}, and up to ${amountFigure(r.kind, r.cap)} an officer adds for ${r.name} outside the chapter.`;
+  if (r.blockHandCredit) {
+    if (!r.hasHandCredit) return `${events}.`;
+    // From before it was blocked.
+    const upTo = r.cap === null ? "" : `, up to ${amountFigure(r.kind, r.cap)}`;
+    return `${events}. What officers added by hand before still counts${upTo}.`;
   }
-  // Placeholder copy, not yet worded by the designer: what counts when hand
-  // credit has no cap.
-  return `${events}, and any an officer adds for ${r.name} outside the chapter.`;
+  const byHand =
+    r.cap === null ? "anything" : `up to ${amountFigure(r.kind, r.cap)}`;
+  return `${events}, and ${byHand} an officer adds for ${r.name.toLocaleLowerCase()} outside the chapter.`;
 }
 
 /**
  * The rows, as `li`s for a box's list. `own` is for the member's own rows,
- * whose figures read "9h of 15h done" and show what they've signed up for;
+ * which show what they've signed up for and what's left to; an officer sees
+ * only what's waiting to be counted, so they don't chase someone for it.
  * `counts` adds the line saying what counts under each (Requirements only).
  */
 export function ProgressRows({
@@ -91,12 +96,21 @@ export function ProgressRows({
           : Math.min(100, Math.round((n / r.target) * 100));
     const noEvents = r.attendance?.total === 0 && r.status !== "met";
     const pct = noEvents ? 0 : share(r.term);
+    // Not counted yet: events over but not closed, then ones still to come.
+    const waiting = r.waiting;
     const signed = own ? r.signedUp : 0;
-    // Together the done part and the signed-up part never pass the bar's end.
-    const signedPct = Math.min(100 - pct, share(r.term + signed) - pct);
-    // What's left to sign up for to be on pace, on the member's own rows.
-    const toSignUp = Math.max(0, (r.neededByNow ?? 0) - r.term - signed);
-    const behind = r.status === "behind" || r.status === "cant-meet";
+    const coming = waiting + signed;
+    const comingWords = [
+      waiting > 0 && `${count(waiting)} waiting to be counted`,
+      signed > 0 && `${count(signed)} signed up`,
+    ].filter((w) => w !== false);
+    // Together the done part and the coming part never pass the bar's end.
+    const signedPct = Math.min(100 - pct, share(r.term + coming) - pct);
+    // What's left to sign up for to finish the whole term's amount, on the
+    // member's own rows. Against today's pace instead, someone on pace with
+    // nothing signed up would read that they've signed up for enough.
+    const toSignUp = Math.max(0, stillNeeded(r) - coming);
+    const behind = isBehind(r.status);
     const attendance = r.attendance;
     // A required 0 reads as such, never "of 0".
     const zero = attendance ? attendance.percent === 0 : r.target === 0;
@@ -119,7 +133,7 @@ export function ProgressRows({
         {r.target !== null && (
           <div
             role="img"
-            aria-label={`${pct}%, ${barWords(r)}${signed ? `, ${count(signed)} signed up` : ""}`}
+            aria-label={`${pct}%, ${[barWords(r), ...comingWords].join(", ")}`}
             className="mt-2.5 mb-2 flex h-2 overflow-hidden rounded-full bg-progress-track"
           >
             <div
@@ -148,36 +162,20 @@ export function ProgressRows({
           {r.target === null ? (
             <span>{fig(r.term)} this term</span>
           ) : attendance || zero ? (
-            <Figures r={r} own={own} signed={signed} />
+            <Figures r={r} own={own} toSignUp={toSignUp} words={comingWords} />
           ) : (
             <>
               <span className="tabular-nums">
                 {fig(r.term)} of {fig(r.target)}
-                {own && " done"}
-                {signed > 0 && (
-                  <span className="text-fg-muted">
-                    {" "}
-                    · {fig(signed)} signed up
-                  </span>
-                )}
+                {(own || waiting > 0) && " done"}
+                <Coming words={comingWords} />
               </span>
               {r.status === "met" ? (
                 <span className="ml-auto text-fg-muted">
                   Done for this term
                 </span>
               ) : own ? (
-                <span
-                  className={cn(
-                    "ml-auto tabular-nums",
-                    behind && toSignUp > 0
-                      ? "font-semibold text-danger-fg"
-                      : "text-fg-muted",
-                  )}
-                >
-                  {toSignUp > 0
-                    ? `${fig(toSignUp)} more to sign up for`
-                    : "Signed up for enough"}
-                </span>
+                <ToSignUp r={r} left={toSignUp} />
               ) : (
                 // Placeholder copy while behind, not yet worded by the
                 // designer: "Needs 7 of the 8 left" needs the events still
@@ -282,22 +280,73 @@ function barNeed(r: ProgressRow): string {
   return need.charAt(0).toLocaleLowerCase() + need.slice(1);
 }
 
+/**
+ * " · 3h waiting to be counted · 2h signed up", after what's done. Too long
+ * for one line, it breaks after a "·" and never inside a part.
+ */
+function Coming({ words }: { words: string[] }) {
+  return words.map((w) => (
+    <span key={w} className="text-fg-muted">
+      {" · "}
+      <span className="inline-block">{w}</span>
+    </span>
+  ));
+}
+
+/**
+ * What's left to sign up for on the member's own row, as the way to do it: a
+ * link to the events that give the credit, or, behind with enough signed up,
+ * to those sign-ups, since going to them is what's left.
+ */
+function ToSignUp({ r, left }: { r: ProgressRow; left: number }) {
+  const behind = isBehind(r.status);
+  const figure = r.attendance ? String(left) : amountFigure(r.kind, left);
+  const words =
+    left > 0 ? `${figure} more to sign up for` : "Signed up for enough";
+  if (left === 0 && !behind) {
+    return <span className="ml-auto text-fg-muted">{words}</span>;
+  }
+  return (
+    <Link
+      href={
+        left > 0
+          ? `/events?credit=${r.requirementId}`
+          : "/events?show=signed-up"
+      }
+      prefetch={false}
+      aria-label={`${words}, ${r.name}`}
+      className={cn(
+        "relative ml-auto tabular-nums before:absolute before:inset-x-0 before:-inset-y-3 lg:before:hidden",
+        behind && left > 0
+          ? "font-semibold text-danger-fg underline"
+          : behind
+            ? "text-link underline"
+            : "text-link hover:underline",
+      )}
+    >
+      {words}
+    </Link>
+  );
+}
+
 /** The bottom line for a percentage requirement, and for any required 0. */
 function Figures({
   r,
   own,
-  signed,
+  toSignUp,
+  words,
 }: {
   r: ProgressRow;
   own: boolean;
-  signed: number;
+  toSignUp: number;
+  /** What's waiting to be counted and signed up for. */
+  words: string[];
 }) {
   const a = r.attendance;
   const fig = (n: number) => amountFigure(r.kind, n);
   const zero = a ? a.percent === 0 : r.target === 0;
   const required = a ? "0% required" : "0 required";
   const muted = own ? "text-fg-muted" : undefined;
-  const behind = r.status === "behind" || r.status === "cant-meet";
   let done: React.ReactNode;
   if (zero) {
     done =
@@ -317,10 +366,6 @@ function Figures({
   } else {
     done = attendedWords(r);
   }
-  // What's still to sign up for, on the member's own rows before any event
-  // is done.
-  const unstarted = own && !!a && a.done === 0 && a.total > 0 && !a.soFar;
-  const toSignUp = Math.max(0, stillNeeded(r) - signed);
   return (
     <>
       <span className="tabular-nums">
@@ -328,9 +373,7 @@ function Figures({
         {!!a?.excused && (
           <span className="text-fg-muted"> · {a.excused} excused</span>
         )}
-        {signed > 0 && !zero && (
-          <span className="text-fg-muted"> · {signed} signed up</span>
-        )}
+        {!zero && <Coming words={words} />}
       </span>
       {r.status === "met" ? (
         <span className="ml-auto text-fg-muted">Done for this term</span>
@@ -338,20 +381,18 @@ function Figures({
         <span className="ml-auto text-fg-muted tabular-nums">
           {a!.percent}% required
         </span>
+      ) : own && r.status !== "cant-meet" ? (
+        <ToSignUp r={r} left={toSignUp} />
       ) : (
         <span
           className={cn(
             "ml-auto tabular-nums",
-            behind && !(unstarted && toSignUp === 0)
+            isBehind(r.status)
               ? "font-semibold text-danger-fg"
               : "text-fg-muted",
           )}
         >
-          {!unstarted
-            ? neededWords(r)
-            : toSignUp > 0
-              ? `${toSignUp} more to sign up for`
-              : "Signed up for enough"}
+          {neededWords(r)}
         </span>
       )}
     </>
@@ -360,9 +401,7 @@ function Figures({
 
 /** "3 on pace · 1 behind", or null when nothing has a required amount. */
 export function ProgressSummary({ rows }: { rows: ProgressRow[] }) {
-  const behind = rows.filter(
-    (r) => r.status === "behind" || r.status === "cant-meet",
-  ).length;
+  const behind = rows.filter((r) => isBehind(r.status)).length;
   const onPace = rows.filter(
     (r) => r.status === "on-pace" || r.status === "met",
   ).length;

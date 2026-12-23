@@ -21,7 +21,7 @@ import { SEEDED, needsDatabase, isPhone, click, shot } from "./shell-helpers";
 
 needsDatabase();
 
-test("Confirm chapter settings naming the chapter APO SDSU show APO SDSU HQ in the chapter's color", async ({
+test("Confirm chapter settings naming the chapter APO SDSU show APO SDSU App in the chapter's color", async ({
   context,
   page,
 }, testInfo) => {
@@ -43,13 +43,13 @@ test("Confirm chapter settings naming the chapter APO SDSU show APO SDSU HQ in t
     await page.goto("/");
     if (isPhone(page)) {
       await expect(
-        page.getByRole("link", { name: "APO SDSU HQ, home" }),
+        page.getByRole("link", { name: "APO SDSU App, home" }),
       ).toBeVisible();
       await click(page.getByRole("button", { name: "Open menu" }));
     }
     await expect(
       page
-        .getByText("APO SDSU HQ", { exact: true })
+        .getByText("APO SDSU App", { exact: true })
         .filter({ visible: true })
         .first(),
     ).toBeVisible();

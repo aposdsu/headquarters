@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { EarlyForm } from "@/components/early-form";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { Flash } from "@/components/ui/flash";
 import { checkNewPassword } from "@/lib/new-password";
+import { pushDeviceHeader } from "@/lib/push-device";
 import { FORGOT_EMAIL_KEY, postAuth } from "@/lib/sign-in";
 import { cn, saved } from "@/lib/utils";
 import { setFirstPassword } from "./actions";
@@ -101,11 +103,16 @@ export function ChangePasswordForm({
       }
       return;
     }
-    const answer = await postAuth("/change-password", {
-      currentPassword: fields.current,
-      newPassword: fields.password,
-      revokeOtherSessions: true,
-    });
+    const answer = await postAuth(
+      "/change-password",
+      {
+        currentPassword: fields.current,
+        newPassword: fields.password,
+        revokeOtherSessions: true,
+      },
+      // The one device that keeps push.
+      await pushDeviceHeader(),
+    );
     setBusy(false);
     if (answer.ok) {
       toast.success(
@@ -158,12 +165,7 @@ export function ChangePasswordForm({
   );
 
   return (
-    <form
-      method="post"
-      onSubmit={submit}
-      noValidate
-      className="pb-17.25 lg:pb-0"
-    >
+    <EarlyForm onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
       <p className={cn("-mt-2 text-fg-muted", TYPE.small)}>
         {hasPassword
           ? "Changing it signs you out of HQ on your other devices."
@@ -272,6 +274,6 @@ export function ChangePasswordForm({
       >
         {buttons(true)}
       </div>
-    </form>
+    </EarlyForm>
   );
 }

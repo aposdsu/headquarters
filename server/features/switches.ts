@@ -165,10 +165,11 @@ export async function loadChoices(db: Database) {
         .where(isNull(groups.deletedAt))
         .orderBy(asc(groups.name)),
       db
-        .select({ id: positions.id, name: positions.name })
+        .select({ id: positions.id, name: positions.name, group: groups.name })
         .from(positions)
+        .innerJoin(groups, eq(groups.id, positions.groupId))
         .where(isNull(positions.deletedAt))
-        .orderBy(asc(positions.name)),
+        .orderBy(asc(positions.name), asc(groups.name)),
       db
         .select({ id: accountTypes.id, name: accountTypes.name })
         .from(accountTypes)
@@ -231,7 +232,13 @@ export async function loadChoices(db: Database) {
         .filter((h) => h.positionId === p.id)
         .map((h) => h.memberId);
       const holders = reach.map((id) => names.get(id)).join(", ");
-      return square("position", p, reach, holders || "Nobody");
+      // The group too, since two groups can each have a President.
+      return square(
+        "position",
+        p,
+        reach,
+        `${p.group} · ${holders || "Nobody"}`,
+      );
     }),
     ...roster.members.map((m) => ({
       kind: "member" as const,

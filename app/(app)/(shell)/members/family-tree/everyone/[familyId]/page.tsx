@@ -5,7 +5,7 @@ import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { TYPE } from "@/components/ui/type";
 import {
-  byClassThenName,
+  byPlace,
   familyName,
   indexTree,
   lineName,
@@ -58,7 +58,7 @@ export default async function EveryonePage({
     <Page
       title={`Everyone in the ${familyName(family)}`}
       width="list"
-      sub={`${plural(index.membersOf(family.id).length, "member")} in ${plural(lines.length, "line")}`}
+      sub={`${plural(index.count(index.membersOf(family.id)), "member")} in ${plural(lines.length, "line")}`}
     >
       <div className="flex flex-col gap-4">
         {lines.length === 0 && (
@@ -67,12 +67,15 @@ export default async function EveryonePage({
           </p>
         )}
         {lines.map((line) => {
-          const people = line.memberIds.map((id) => index.people.get(id)!);
+          const people = line.memberIds
+            .map((id) => index.people.get(id)!)
+            .filter((p) => !p.gone);
+          if (people.length === 0) return null;
           // Newest class first; by first name within it.
           const sorted = [...people].sort(
             (a, b) =>
               (b.classStart ?? "").localeCompare(a.classStart ?? "") ||
-              byClassThenName(a, b),
+              byPlace(a, b),
           );
           const classes = Map.groupBy(sorted, (p) =>
             p.pnmClass ? `${p.pnmClass} PNM class` : "No PNM class",
@@ -100,7 +103,7 @@ export default async function EveryonePage({
                       <li key={p.id} className="border-b border-border-muted">
                         <Link
                           href={`/members/${p.id}`}
-                          className="flex min-h-15 items-center gap-3 px-4 py-2 hover:bg-control-hover lg:min-h-13"
+                          className="flex min-h-15 items-center gap-3 px-4 py-2 focus-inside hover:bg-control-hover lg:min-h-13"
                         >
                           <MemberAvatar
                             initials={p.initials}

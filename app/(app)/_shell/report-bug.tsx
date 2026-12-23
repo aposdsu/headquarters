@@ -48,7 +48,6 @@ export function useReportBug() {
 
 export function ReportBugProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const [discarding, setDiscarding] = useState(false);
   const [status, setStatus] = useState<Status>(null);
   const [text, setText] = useState("");
   // Kept across retries of the same words, so a resent report is filed once.
@@ -62,7 +61,6 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
     // The last report's toast would cover the dialog's words on a phone.
     toast.dismiss("report-sent");
     setOpen(true);
-    setDiscarding(false);
     setError(undefined);
     setFailed(undefined);
     // Offline, the last answer stands and Send stays disabled.
@@ -75,8 +73,9 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
   };
   const onOpenChange = (next: boolean) => {
     if (next || sending) return;
-    if (text.trim() && !status?.limitReached) setDiscarding(true);
-    else setOpen(false);
+    // Over the day's limit there's no form, so what was typed waits.
+    if (status?.limitReached) setOpen(false);
+    else clear();
   };
 
   const send = async (e: FormEvent) => {
@@ -128,23 +127,7 @@ export function ReportBugProvider({ children }: { children: ReactNode }) {
     <ReportBug value={show}>
       {children}
       <Dialog open={open} onOpenChange={onOpenChange}>
-        {discarding ? (
-          <DialogContent
-            title="Discard changes?"
-            description="Your changes to this won't be saved."
-            hideX
-            footer={
-              <>
-                <Button onClick={() => setDiscarding(false)}>
-                  Keep editing
-                </Button>
-                <Button variant="danger" onClick={clear}>
-                  Discard
-                </Button>
-              </>
-            }
-          />
-        ) : status?.limitReached ? (
+        {status?.limitReached ? (
           <DialogContent
             title="Report a bug"
             hideX

@@ -15,6 +15,7 @@ import {
   requirementOverrides,
   terms,
 } from "@/server/db/schema.ts";
+import { pinClock, unpinClock } from "@/server/clock.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import {
   effectiveTarget,
@@ -35,6 +36,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   process.env = { ...saved };
+  unpinClock();
   await t.close();
 });
 
@@ -116,6 +118,30 @@ it("counts an adjusted member as affected when how it's counted changes", async 
   expect(r.data.members).toBe(1);
   expect(r.data.changes[0]!.members).toEqual([]);
   expect(r.data.unadjusted?.map((m) => m.id)).toEqual([w.member.id]);
+});
+
+it("counts who would be behind without the adjustment a new kind drops", async () => {
+  const w = await world();
+  // Most of the term has gone by, and nobody has any credit.
+  pinClock(new Date("2027-05-01T12:00:00Z"));
+  const adjusted = await setOverride(t.db, w.actor, {
+    requirementId: w.id,
+    memberId: w.member.id,
+    amount: "0",
+    reason: "Studying abroad until April",
+  });
+  expect(adjusted.ok, JSON.stringify(adjusted)).toBe(true);
+  // Adjusted to 0 they've met it; asked for 6 again, they're behind.
+  const r = await describeTargetChange(t.db, w.actor, w.asCount);
+  expect(r).toMatchObject({ ok: true, data: { moreBehind: 1 } });
+  const same = await describeTargetChange(t.db, w.actor, {
+    ...w.asCount,
+    kind: "hours",
+    targets: [
+      { accountTypeId: w.asCount.targets[0]!.accountTypeId, amount: "20" },
+    ],
+  });
+  expect(same).toMatchObject({ ok: true, data: { moreBehind: 0 } });
 });
 
 it("leaves members removed from the chapter out of who a change affects", async () => {

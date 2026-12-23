@@ -60,7 +60,7 @@ export type FileRowView = {
   uploadedDay: string | null;
   uploadedBy: string | null;
   status: StoredFileStatus;
-  locked: null | "profile-photo" | "logo" | "backup";
+  locked: null | "profile-photo" | "logo" | "blog-public" | "backup";
   /** "Mar 15". */
   deletedOn: string | null;
   deletedBy: string | null;
@@ -96,7 +96,9 @@ const STATUS: Record<
 
 const LOCKED = {
   "profile-photo": "Remove it from the profile.",
-  logo: "Change it in Chapter settings.",
+  logo: "Change it in Settings.",
+  // Placeholder copy, not yet worded by the designer.
+  "blog-public": "HQ removes it when its post is no longer public.",
   backup: "Backups delete themselves after 30 days.",
 };
 
@@ -106,6 +108,8 @@ const ICONS: Record<string, LucideIcon> = {
   "description-image": ImageIcon,
   "check-in-photo": ImageIcon,
   "store-photo": ImageIcon,
+  "blog-image": ImageIcon,
+  "blog-public": ImageIcon,
   logo: ImageIcon,
   "event-file": FileText,
   "task-upload": FileText,
@@ -305,7 +309,7 @@ export function FilesTable({
                   setKind(k.kind);
                   restart();
                 }}
-                className="flex min-h-11 w-full items-center gap-4 px-4 py-2 text-left tabular-nums hover:bg-control-hover"
+                className="flex min-h-11 w-full items-center gap-4 px-4 py-2 text-left tabular-nums focus-inside hover:bg-control-hover"
               >
                 <span className="flex-1">{k.label}</span>
                 <span className="w-16 text-right text-fg-muted">{k.count}</span>
@@ -464,7 +468,7 @@ export function FilesTable({
                   />
                 ))}
               </ul>
-              <div className="relative hidden overflow-x-auto lg:block">
+              <div className="hidden overflow-x-auto lg:block">
                 <table className="w-full text-sm leading-5">
                   <thead className="bg-canvas-subtle text-xs leading-4.5 text-fg-muted">
                     <tr className="h-9 text-left">

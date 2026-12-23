@@ -59,7 +59,7 @@ export function CheckInScreen({
   const [screen, setScreen] = useState(initial);
   // Elapsed time on this device's monotonic clock, for the countdown.
   const [receivedAt, setReceivedAt] = useState(() => performance.now());
-  const [nowMs, setNowMs] = useState(() => performance.now());
+  const [nowMs, setNowMs] = useState(receivedAt);
   const [place, setPlace] = useState<Place>("asking");
   const [full, setFull] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -83,7 +83,10 @@ export function CheckInScreen({
             })),
           };
         });
-        setReceivedAt(performance.now());
+        // Both at once, or the countdown starts above the code's 20 seconds.
+        const at = performance.now();
+        setReceivedAt(at);
+        setNowMs(at);
       }
     } catch {
       // A dropped request: the next refresh tries again.
@@ -155,11 +158,12 @@ export function CheckInScreen({
   }, []);
 
   // This site's address, known only in the browser.
-  const host = useSyncExternalStore(
+  const origin = useSyncExternalStore(
     () => () => {},
-    () => window.location.host,
+    () => window.location.origin,
     () => "",
   );
+  const host = origin.replace(/^https?:\/\//, "");
 
   const rows = screen.rows;
   const checkedIn = new Set(rows.map((r) => r.memberId));
@@ -202,25 +206,31 @@ export function CheckInScreen({
         />
       ) : null;
     if (!hasCode) return locating;
-    const width = cn(
-      "w-72 md:w-80",
-      big && "w-[min(calc(100vw-64px),calc(100vh-160px))]",
-    );
+    // Full screen, the code is as large as the screen allows, with room under
+    // it for the bar, the typed code when there is one, and Close. It never
+    // gets too small to scan: a shorter screen scrolls to the rest.
+    const width = !big
+      ? "w-72 max-w-full md:w-80"
+      : typed
+        ? "w-[max(240px,min(calc(100vw-64px),calc(100vh-280px)))]"
+        : "w-[max(240px,min(calc(100vw-64px),calc(100vh-160px)))]";
+    // Square, and smaller where the screen has no room for it.
+    const square = cn("aspect-square h-auto", width);
     return (
       <div className="flex flex-col items-center">
         {locating}
         {qr && (
           <>
-            <QrCode
-              value={`${window.location.origin}${qr}`}
-              label="QR code"
-              className={cn(
-                "p-4",
-                big
-                  ? "size-[min(calc(100vw-64px),calc(100vh-160px))]"
-                  : "size-72 md:size-80",
-              )}
-            />
+            {origin ? (
+              <QrCode
+                value={`${origin}${qr}`}
+                label="QR code"
+                className={cn("p-4", square)}
+              />
+            ) : (
+              // The server can't make the link, so it only holds the space.
+              <div className={square} />
+            )}
             <a href={qr} className="sr-only">
               Check-in link
             </a>
@@ -250,7 +260,13 @@ export function CheckInScreen({
             >
               {typed}
             </p>
-            <p className={cn("max-w-72 text-fg-muted", TYPE.small)}>
+            <p
+              className={cn(
+                "text-fg-muted",
+                big ? "max-w-[480px]" : "max-w-72",
+                TYPE.small,
+              )}
+            >
               Share this screen in the call, or read the code out. Members type
               it at {host}/check-in.
             </p>
@@ -261,8 +277,10 @@ export function CheckInScreen({
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[386px_minmax(0,1fr)]">
-      <div className="flex flex-col gap-4">
+    <div className="grid gap-6 lg:grid-cols-[386px_minmax(0,1fr)] noscript:block">
+      {/* A code that can't change stops working, so none shows without
+          JavaScript. */}
+      <div className="flex min-w-0 flex-col gap-4 noscript:hidden">
         <div className="rounded-md border border-border-default p-6 lg:p-8">
           {codeBox(false)}
         </div>
@@ -384,10 +402,14 @@ function FullScreen({
       role="dialog"
       aria-modal
       aria-label="Full screen"
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-canvas p-8"
+      className="fixed inset-0 z-50 flex overflow-y-auto bg-canvas p-8"
     >
-      {children}
-      <Button onClick={onClose}>Close</Button>
+      {/* Centred by its margins, so a window too short for it can scroll to
+          both ends. */}
+      <div className="m-auto flex flex-col items-center gap-6">
+        {children}
+        <Button onClick={onClose}>Close</Button>
+      </div>
     </div>
   );
 }
@@ -463,6 +485,7 @@ function CheckSomeoneIn({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         title="Check someone in"
+        changed={chosen.size > 0}
         footer={
           <>
             <DialogClose asChild>

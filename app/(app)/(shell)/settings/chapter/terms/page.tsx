@@ -38,8 +38,8 @@ export default async function TermsPage() {
     <div className="flex flex-col gap-4">
       {rows.length > 0 && !rows.some((t) => t.isCurrent) && (
         <Flash variant="attention">
-          No term is current. Open the term you&apos;re in and make it current,
-          so home pages and requirements know which term it is.
+          No term is current, so requirements are empty. Open the term
+          you&apos;re in and make it current.
         </Flash>
       )}
       <section
@@ -72,7 +72,7 @@ export default async function TermsPage() {
               <li key={t.id} className="border-border-muted not-first:border-t">
                 <Link
                   href={`/settings/chapter/terms/${t.id}`}
-                  className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover"
+                  className="flex min-h-14 items-center gap-3 px-4 py-3 focus-inside hover:bg-control-hover"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block text-[0.9375rem] leading-5 font-semibold">

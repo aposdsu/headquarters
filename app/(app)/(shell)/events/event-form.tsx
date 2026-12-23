@@ -4,6 +4,7 @@ import { addDays, format, parse as parseDate } from "date-fns";
 import { CircleAlert, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
+  Fragment,
   useEffect,
   useId,
   useMemo,
@@ -27,6 +28,8 @@ import {
   RichTextEditor,
   type UploadImage,
 } from "@/components/rich-text-editor";
+import { useKeptControl } from "@/components/signed-out/use-kept-control";
+import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { MemberAvatar } from "@/components/ui/avatar";
@@ -46,12 +49,23 @@ import {
   type Audience,
   type Reach,
 } from "@/lib/audience";
+import { ALREADY_LISTED, requirementTwice } from "@/lib/event-credit";
+import {
+  CHANGED_MEANWHILE,
+  changedParts,
+  EVENT_PARTS,
+  RELOAD_TO_SEE,
+  type Clash,
+  type EventPart,
+} from "@/lib/event-changes";
 import {
   REMINDER_CHOICES,
   reminderLine,
   wallInstant,
   type EventReminder,
 } from "@/lib/event-reminder";
+import { keySaved } from "@/lib/kept-rows";
+import { sanitizeRichText } from "@/lib/rich-text";
 import { prepareUpload } from "@/lib/prepare-upload";
 import { parseDuration } from "@/lib/duration";
 import { formatTime, lengthWords, repeatChoices } from "@/lib/times";
@@ -203,6 +217,12 @@ const WHOLE_NUMBER = "Enter a whole number, like 2.";
 type Row = CreditValue & { key: string };
 type ChairRow = ChairCreditValue & { key: string };
 
+const creditName = (row: CreditValue) => row.requirementId;
+const chairCreditName = (row: ChairCreditValue) =>
+  row.memberId && row.requirementId
+    ? `${row.memberId} ${row.requirementId}`
+    : "";
+
 /**
  * The term a date falls in: the one whose dates include it, or between terms
  * the current one.
@@ -281,12 +301,154 @@ function endOptions(start: When, end: When): TimeOption[] {
   return options;
 }
 
+/** The values each part of the form is made of. Every value is in one. */
+export const VALUES_OF: Record<EventPart, readonly (keyof EventValues)[]> = {
+  title: ["title"],
+  times: ["start", "end", "allDay"],
+  locations: ["locations"],
+  description: ["description"],
+  attendCredit: ["attendCredit"],
+  driverCredit: ["driverCredit"],
+  organiser: ["organiserId"],
+  chairs: ["chairIds", "chairCredits"],
+  volunteerChairs: ["volunteerChairs"],
+  attendanceLimit: ["attendanceLimit"],
+  signUps: ["signUpsOpen", "signUpsLock"],
+  audience: ["calendar", "whoCanSee", "whoCanSignUp"],
+  checkIn: ["checkInOpens", "checkInCloses"],
+  typedCode: ["offersTypedCode"],
+  reminder: ["reminder"],
+};
+
+/** Each part's name, and the field or group of fields it's in. */
+const PARTS: Record<EventPart, { name: string; at: string }> = {
+  title: { name: "Title", at: "event-title" },
+  times: { name: "Date and time", at: "event-times" },
+  locations: { name: "Location", at: "event-location" },
+  description: { name: "Description", at: "event-description" },
+  attendCredit: { name: "Credit for attending", at: "event-attendCredit" },
+  driverCredit: { name: "Credit for drivers", at: "event-driverCredit" },
+  organiser: { name: "Organiser", at: "event-organiser" },
+  chairs: { name: "Event chairs", at: "event-chairs-field" },
+  volunteerChairs: { name: "Volunteer to chair", at: "event-volunteer" },
+  attendanceLimit: { name: "Attendance limit", at: "event-attendanceLimit" },
+  signUps: { name: "Sign-ups", at: "event-signUps" },
+  audience: { name: "Who it's for", at: "event-whoCanSee" },
+  checkIn: { name: "Check-in", at: "event-checkInOpens" },
+  typedCode: { name: "Typed code", at: "event-typedCode" },
+  reminder: { name: "Reminder", at: "event-reminder" },
+};
+
+/** Focuses a field by its id, or the first control of a group of them. */
+function focusField(id: string) {
+  const at = document.getElementById(id);
+  const control =
+    "input, textarea, select, button, [contenteditable=true], [tabindex='0']";
+  (at?.matches(control)
+    ? at
+    : at?.querySelector<HTMLElement>(control)
+  )?.focus();
+}
+
+/** What the form showed when it opened, and when that was. */
+type Loaded = { values: EventValues; at: number };
+
+/** One set of values with a part taken from another. */
+export function withPart(
+  into: EventValues,
+  from: EventValues,
+  part: EventPart,
+): EventValues {
+  const taken = VALUES_OF[part].map((key) => [key, from[key]]);
+  return { ...into, ...Object.fromEntries(taken) };
+}
+
+export const samePart = (a: EventValues, b: EventValues, part: EventPart) =>
+  VALUES_OF[part].every((key) => comparable(a, key) === comparable(b, key));
+
+/**
+ * A value to compare: a description without its image links, which are signed
+ * afresh each time, and lists of people and choices in any order.
+ */
+function comparable(v: EventValues, key: keyof EventValues): string {
+  if (key === "description") return sanitizeRichText(v.description);
+  if (key === "whoCanSee" || key === "whoCanSignUp") {
+    const audience = v[key];
+    return typeof audience === "string"
+      ? audience
+      : JSON.stringify([...audienceKeys(audience)].sort());
+  }
+  return key === "chairIds" || key === "chairCredits"
+    ? JSON.stringify(v[key].map((x) => JSON.stringify(x)).sort())
+    : JSON.stringify(v[key]);
+}
+
+/**
+ * After a refused save: the parts this member left alone that someone else
+ * changed, to fill in, and what the form counts as shown from here on. A part
+ * with a row to choose from is never filled in, even when the member didn't
+ * touch the field itself: the calendar follows the main requirement, so
+ * changing that one is a change to who it's for.
+ */
+export function catchUpWith(
+  mine: EventValues,
+  loaded: EventValues,
+  theirs: EventValues,
+  choosing: readonly EventPart[],
+): { fill: EventPart[]; loaded: EventValues } {
+  const left = EVENT_PARTS.filter(
+    (part) => !choosing.includes(part) && samePart(mine, loaded, part),
+  );
+  return {
+    fill: left.filter((part) => !samePart(theirs, loaded, part)),
+    loaded: left.reduce((all, part) => withPart(all, theirs, part), loaded),
+  };
+}
+
+const idsOf = (a: Audience | string) =>
+  typeof a === "string"
+    ? []
+    : [...a.accountTypeIds, ...a.groupIds, ...a.positionIds];
+
+/** The choices as the audience they make, leaving out any deleted since. */
+function audienceOf(choices: AudienceChoice[], ids: string[]): Audience {
+  const a: Audience = { accountTypeIds: [], groupIds: [], positionIds: [] };
+  for (const id of ids) {
+    const c = choices.find((x) => x.id === id);
+    if (c) a[KEY_OF[c.kind]].push(id);
+  }
+  return a;
+}
+
+/** A saved event's values as the form shows them, to compare with its own. */
+export function asShown(
+  v: EventValues,
+  choices: AudienceChoice[],
+): EventValues {
+  const shown = (a: Audience) => audienceOf(choices, idsOf(a));
+  return {
+    ...v,
+    whoCanSee: v.whoCanSee === "everyone" ? v.whoCanSee : shown(v.whoCanSee),
+    whoCanSignUp:
+      v.whoCanSignUp === "everyone-who-can-see"
+        ? v.whoCanSignUp
+        : shown(v.whoCanSignUp),
+  };
+}
+
+const newRow = (l: { text: string; note: string }) => ({
+  ...l,
+  key: crypto.randomUUID(),
+});
+
 function check(v: {
   title: string;
   start: When;
   end: When;
   allDay: boolean;
   lists: Record<ListKey, Row[]>;
+  /** What the event had when the form opened. */
+  shown: EventValues;
   /** Extra credit for chairs, while the chapter gives it. */
   chairCredit: { rows: ChairRow[]; choices: ChairCreditChoices } | null;
   volunteer: boolean;
@@ -320,6 +482,10 @@ function check(v: {
         errors[`${key}.${i}.requirementId`] = NO_REQUIREMENT;
       if (!row.credit.trim()) errors[`${key}.${i}.credit`] = NO_CREDIT;
     });
+    const twice = requirementTwice(v.lists[key], v.shown[key]);
+    if (twice !== null) {
+      errors[`${key}.${twice}.requirementId`] = ALREADY_LISTED;
+    }
   }
   if (v.chairCredit) {
     const { requirements, terms } = v.chairCredit.choices;
@@ -387,6 +553,16 @@ type FormProps = {
   requirements: Requirement[];
   /** The calendars it can go on, by name. */
   calendars: CalendarChoice[];
+  /**
+   * Null while HQ doesn't keep Google's calendars. `keptOffPublic`: the event is
+   * or was on a calendar only some people can see, so it stays off public Google
+   * calendars until someone opens it to everyone.
+   */
+  inGoogle: {
+    keptOffPublic: boolean;
+    /** The dates of its series people outside the chapter can't see now, and whether each would show once this one does. */
+    dates: { at: number; showsWithThis: boolean }[];
+  } | null;
   people: PickableMember[];
   /** How many members "Everyone in the chapter" is. */
   covers: number;
@@ -428,6 +604,58 @@ type FormProps = {
   } | null;
 };
 
+/** Values as they're sent: the form's own, and what it opened with. */
+export function asSent(
+  v: EventValues,
+  {
+    chairCredit,
+    checkIn,
+    typedCodeAllowed,
+  }: Pick<FormProps, "chairCredit" | "checkIn" | "typedCodeAllowed">,
+) {
+  return {
+    title: v.title,
+    starts: wall(v.allDay ? { ...v.start, time: 0 } : v.start),
+    ends: wall(v.allDay ? { ...v.end, time: 0 } : v.end),
+    allDay: v.allDay,
+    locations: v.locations.map((l) => ({
+      text: l.text,
+      note: l.note || undefined,
+    })),
+    description: v.description,
+    attendCredit: v.attendCredit,
+    driverCredit: v.driverCredit,
+    organiserId: v.organiserId || undefined,
+    chairIds: v.chairIds,
+    ...(chairCredit && {
+      chairCredits: v.chairCredits.map((r) => ({
+        memberId: r.memberId,
+        requirementId: r.requirementId,
+        amount: chairAmount(
+          chairCredit.requirements.find((q) => q.id === r.requirementId)?.kind,
+          r.credit,
+        )!,
+      })),
+    }),
+    volunteerChairs: v.volunteerChairs,
+    attendanceLimit: v.attendanceLimit,
+    signUpsOpen: v.signUpsOpen && wall(v.signUpsOpen),
+    signUpsLock: v.signUpsLock && wall(v.signUpsLock),
+    calendarId: v.calendar === "main" ? null : v.calendar,
+    whoCanSee: v.whoCanSee,
+    whoCanSignUp: v.whoCanSignUp,
+    ...(checkIn && {
+      checkInOpens: v.checkInOpens,
+      checkInCloses: v.checkInCloses ?? undefined,
+    }),
+    reminder: v.reminder,
+    ...(checkIn &&
+      typedCodeAllowed && {
+        offersTypedCode: v.offersTypedCode ?? undefined,
+      }),
+  };
+}
+
 /**
  * The form, started again after each save: HQ keeps a page's state when the
  * member navigates away and back, and a fresh form gets a fresh id, so the
@@ -446,9 +674,10 @@ function FormBody({
   initial,
   requirements,
   calendars,
+  inGoogle,
   people,
   covers,
-  audienceChoices,
+  audienceChoices: openedChoices,
   reach: reachData,
   signedUp,
   today,
@@ -467,11 +696,15 @@ function FormBody({
   onSaved,
 }: FormProps & { onSaved: () => void }) {
   const router = useRouter();
+  const offers = { chairCredit, checkIn, typedCodeAllowed };
   // Sent with a new event, so a double submit makes one.
   const [newId] = useState(() => crypto.randomUUID());
   const eventId = saved?.id ?? newId;
-  const keyed = (rows: CreditValue[]) =>
-    rows.map((r) => ({ ...r, key: crypto.randomUUID() }));
+  const opened = {
+    attendCredit: keySaved(initial.attendCredit, creditName),
+    driverCredit: keySaved(initial.driverCredit, creditName),
+    chairCredits: keySaved(initial.chairCredits, chairCreditName),
+  };
 
   const [title, setTitle] = useState(initial.title);
   const [newFiles, setNewFiles] = useState<NewEventFile[]>([]);
@@ -482,18 +715,19 @@ function FormBody({
   const [end, setEnd] = useState(initial.end);
   const [allDay, setAllDay] = useState(initial.allDay);
   const [locations, setLocations] = useState<LocationValue[]>(() =>
-    initial.locations.length
-      ? initial.locations.map((l) => ({ ...l, key: crypto.randomUUID() }))
-      : [newLocation()],
+    initial.locations.length ? initial.locations.map(newRow) : [newLocation()],
   );
   const [description, setDescription] = useState(initial.description);
+  // The editor reads its text once, so taking someone else's starts it again.
+  const [descriptionStart, setDescriptionStart] = useState({
+    html: initial.description,
+    round: 0,
+  });
   const [lists, setLists] = useState<Record<ListKey, Row[]>>(() => ({
-    attendCredit: keyed(initial.attendCredit),
-    driverCredit: keyed(initial.driverCredit),
+    attendCredit: opened.attendCredit,
+    driverCredit: opened.driverCredit,
   }));
-  const [chairRows, setChairRows] = useState<ChairRow[]>(() =>
-    initial.chairCredits.map((r) => ({ ...r, key: crypto.randomUUID() })),
-  );
+  const [chairRows, setChairRows] = useState<ChairRow[]>(opened.chairCredits);
   // Chairs taken off since the form opened whose chair credit went with them.
   const [goneChairs, setGoneChairs] = useState<string[]>([]);
   const [organiserId, setOrganiserId] = useState<string | null>(
@@ -513,12 +747,10 @@ function FormBody({
   const [signUpsLock, setSignUpsLock] = useState<When>(
     initial.signUpsLock ?? { date: "", time: null },
   );
-  const idsOf = (a: Audience | string) =>
-    typeof a === "string"
-      ? []
-      : [...a.accountTypeIds, ...a.groupIds, ...a.positionIds];
   const [calendar, setCalendar] = useState(initial.calendar);
   const [seeSome, setSeeSome] = useState(initial.whoCanSee !== "everyone");
+  // They picked "Everyone in the chapter" for the calendar chosen now.
+  const [choseEveryone, setChoseEveryone] = useState(false);
   const [seeIds, setSeeIds] = useState(() => idsOf(initial.whoCanSee));
   const [signSome, setSignSome] = useState(
     initial.whoCanSignUp !== "everyone-who-can-see",
@@ -532,15 +764,43 @@ function FormBody({
   const [repeatState, setRepeatState] = useState(() => noRepeat(defaultEnds));
   // "Change which events?" asks first when a date of a series is saved.
   const [asking, setAsking] = useState(false);
+  const [askingOutside, setAskingOutside] = useState(false);
   const [applyTo, setApplyTo] = useState<"this" | "following" | "all">("this");
   const [typos, setTypos] = useState<Set<string>>(new Set());
   const [refused, setRefused] = useState<Errors>({});
+  // Brought up to date with the event by a refused save.
+  const [audienceChoices, setAudienceChoices] = useState(openedChoices);
+  const [loaded, setLoaded] = useState<Loaded>(() => ({
+    values: asShown(initial, audienceChoices),
+    at: reminderClock.now,
+  }));
+  // Parts someone else changed too, each until the member picks one.
+  const [clash, setClash] = useState<{
+    parts: Clash[];
+    theirs: Loaded;
+  } | null>(null);
+  // Every one of those is chosen, and nothing is saved yet.
+  const [chosen, setChosen] = useState(false);
+  // What was last chosen, for a screen reader.
+  const [heard, setHeard] = useState("");
+  // Parts the last refused save brought up to date.
+  const [caughtUp, setCaughtUp] = useState<EventPart[]>([]);
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [changed, setChanged] = useState(false);
   const [tab, setTab] = useState<"details" | "find">("details");
   const toFocus = useRef<string | null>(null);
+  // Comes back with what was typed after signing in again: what's typed was
+  // changed from this, not from the event as it is by then.
+  const loadedRef = useRef<HTMLSpanElement>(null);
+  /** The toasts offering Undo, which go with the save. */
+  const undos = useRef<(string | number)[]>([]);
+  useKeptControl(loadedRef, {
+    label: "What the event showed",
+    get: () => loaded,
+    set: (kept) => setLoaded(kept as Loaded),
+  });
 
   // Any edit counts as a change to ask about before leaving.
   const edit =
@@ -582,14 +842,7 @@ function FormBody({
     [reachData],
   );
   const choiceById = new Map(audienceChoices.map((c) => [c.id, c]));
-  const toAudience = (ids: string[]): Audience => {
-    const a: Audience = { accountTypeIds: [], groupIds: [], positionIds: [] };
-    for (const id of ids) {
-      const c = choiceById.get(id);
-      if (c) a[KEY_OF[c.kind]].push(id);
-    }
-    return a;
-  };
+  const toAudience = (ids: string[]) => audienceOf(audienceChoices, ids);
   const whoCanSee = seeSome ? toAudience(seeIds) : ("everyone" as const);
   const whoCanSignUp = signSome
     ? toAudience(signIds)
@@ -658,7 +911,7 @@ function FormBody({
     (c) => c.requirementId && c.requirementId === mainRequirement?.id,
   );
   const offerMain =
-    initial.calendar === "main" || calendars.some((c) => c.requirementId);
+    loaded.values.calendar === "main" || calendars.some((c) => c.requirementId);
   // The requirements whose calendars they can add events to.
   const postable = new Set(calendars.flatMap((c) => c.requirementId ?? []));
   const calendarOptions = [
@@ -682,12 +935,40 @@ function FormBody({
       ? mainRequirement && `Shows on the ${mainRequirement.name} calendar.`
       : picked &&
         `Shows on ${picked.name}.${picked.seenBy ? ` Only ${picked.seenBy} can see it.` : ""}`;
+  // A calendar for everyone is public in Google, as every requirement's is.
+  const publicInGoogle =
+    inGoogle !== null && (calendar === "main" || (picked && !picked.seenBy));
+  const keptOff = publicInGoogle && inGoogle.keptOffPublic;
+  // Saving puts an event that was kept off the public calendar on it. An event
+  // that's only suggested isn't on any yet.
+  const showsOutside = keptOff && choseEveryone && !saved?.suggestion;
+  const calendarLines = calendarLine && (
+    <>
+      <span className="block">{calendarLine}</span>
+      {keptOff && !showsOutside && (
+        <span className="block">
+          People outside the chapter can&apos;t see it, because it was on a
+          calendar only some people can see.
+        </span>
+      )}
+    </>
+  );
+  const canHideOutside = calendarOptions.some(
+    (o) => calendars.find((c) => c.id === o.value)?.seenBy,
+  );
+  // What people outside the chapter can see, where "Who can see it" doesn't
+  // say it all.
+  const outsideLine = showsOutside
+    ? "When you save, people outside the chapter can see its title, time, place and description too, on the chapter's public Google calendar."
+    : publicInGoogle && !keptOff && seeSome
+      ? `This only hides it in HQ. People outside the chapter can still see its title, time, place and description on the chapter's public Google calendar.${canHideOutside ? " To hide it there too, choose a calendar only some people can see." : ""}`
+      : null;
   // Its main requirement's calendar has to be one they can edit, unless a
   // saved event stays where it is.
   const staysPut =
     saved &&
-    calendar === initial.calendar &&
-    mainRequirement?.id === initial.attendCredit[0]?.requirementId;
+    calendar === loaded.values.calendar &&
+    mainRequirement?.id === loaded.values.attendCredit[0]?.requirementId;
   const calendarError =
     calendar === "main" && mainRequirement && !mainCalendar && !staysPut
       ? `You can't add events to the ${mainRequirement.name} calendar. Choose another calendar, or a main requirement whose calendar you can edit.`
@@ -696,11 +977,17 @@ function FormBody({
   // Without edit access to the calendar it goes on, saving a new event, or
   // their own declined one, asks that calendar's editors to approve it.
   const goesOn = calendar === "main" ? mainCalendar : picked;
-  const needsApproval = goesOn?.approved ?? calendars.every((c) => c.approved);
+  // With no calendar yet there are no editors to ask.
+  const needsApproval =
+    goesOn?.approved ??
+    (calendars.length > 0 && calendars.every((c) => c.approved));
   const submits = saved
     ? saved.suggestion?.mine === true && saved.suggestion.state === "declined"
     : needsApproval;
 
+  const shown = asShown(loaded.values, audienceChoices);
+  const noneChosen = (a: Audience | string) =>
+    typeof a !== "string" && audienceKeys(a).length === 0;
   const values = {
     checkIn: checkIn ? { opens: checkInOpens, closes: checkInCloses } : null,
     title,
@@ -708,14 +995,20 @@ function FormBody({
     end,
     allDay,
     lists,
+    shown: loaded.values,
     chairCredit: chairCredit && { rows: chairRows, choices: chairCredit },
     volunteer,
     volunteerChairs,
     attendanceLimit,
     typos,
-    seeEmpty: seeSome && seeIds.length === 0,
-    signEmpty: signSome && signIds.length === 0,
-    outside: Object.values(outside)[0],
+    // Only deleted choices left counts as none. One the event already had
+    // that way stays limited, so nobody has to choose to change the title.
+    seeEmpty: noneChosen(whoCanSee) && !noneChosen(shown.whoCanSee),
+    signEmpty: noneChosen(whoCanSignUp) && !noneChosen(shown.whoCanSignUp),
+    // Nor does one left as it was.
+    outside: samePart({ ...shown, whoCanSee, whoCanSignUp }, shown, "audience")
+      ? undefined
+      : Object.values(outside)[0],
     repeatError: "error" in built ? built.error : null,
     calendarError,
   };
@@ -769,7 +1062,9 @@ function FormBody({
   };
 
   const uploadImage: UploadImage = async (file) => {
-    const prepared = await prepareUpload(file, "photo", uploadSettings);
+    const prepared = await prepareUpload(file, "photo", uploadSettings, {
+      imagesOnly: true,
+    });
     if (!prepared.ok) return { ok: false, reason: prepared.reason };
     // Placeholder copy, not yet worded by the designer.
     const failed = {
@@ -812,9 +1107,14 @@ function FormBody({
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
+    if (clash) {
+      document.getElementById("event-clash")?.focus();
+      return;
+    }
     const found = check(values);
     setChecked(true);
     setRefused({});
+    setCaughtUp([]);
     const keys = Object.keys(found);
     if (keys.length) {
       const first =
@@ -826,15 +1126,33 @@ function FormBody({
       );
       return;
     }
+    // A date of a series asks which dates the change reaches, and then
+    // anything that's about those dates.
+    if (saved && series) {
+      setAsking(true);
+      return;
+    }
+    await carryOn();
+  }
+
+  /** Asks what needs asking about the dates the change reaches, then saves. */
+  async function carryOn() {
+    if (showsOutside) {
+      setAskingOutside(true);
+      return;
+    }
+    await checkLeftOut();
+  }
+
+  async function checkLeftOut() {
     // Narrowing who can sign up asks first, naming who's left out; they
-    // keep their spot. A date of a series asks which dates change first, and
-    // then names who those dates leave out.
-    const leftOut = saved && !series ? newlyLeftOut("this") : [];
+    // keep their spot.
+    const leftOut = saved ? newlyLeftOut(series ? applyTo : "this") : [];
     if (leftOut.length) {
       setConfirming(leftOut);
       return;
     }
-    await carryOn();
+    await send(saved && series ? applyTo : undefined);
   }
 
   const reachedAt = (scope: "this" | "following" | "all", at: number) =>
@@ -842,19 +1160,39 @@ function FormBody({
     !series ||
     (scope === "this" ? at === series.startsAt : at >= series.startsAt);
 
-  /** The dates of a person's sign-ups the chosen change reaches, as words. */
-  function reachedDates(p: SignedUp) {
-    const day = new Intl.DateTimeFormat("en-US", {
+  /** "Thu, Mar 18". */
+  const dateName = (at: number) =>
+    new Intl.DateTimeFormat("en-US", {
       weekday: "short",
       month: "short",
       day: "numeric",
       timeZone,
-    });
+    }).format(at);
+
+  /** The dates of a person's sign-ups the chosen change reaches, as words. */
+  function reachedDates(p: SignedUp) {
     return p.dates
       .filter((at) => reachedAt(applyTo, at))
       .sort((a, b) => a - b)
-      .map((at) => day.format(at))
+      .map(dateName)
       .join(" · ");
+  }
+
+  /**
+   * Which dates people outside the chapter see for the first time once this is
+   * saved, for the question: how many when there are several, or the one date's
+   * name when several were chosen.
+   */
+  function newlyShown(): { several?: number; named?: string } {
+    if (!inGoogle || !saved || !series || applyTo === "this") return {};
+    const shown = inGoogle.dates.filter(
+      (d) =>
+        reachedAt(applyTo, d.at) &&
+        (d.at === series.startsAt || d.showsWithThis),
+    );
+    if (shown.length > 1) return { several: shown.length };
+    const [only] = shown;
+    return only ? { named: dateName(only.at) } : {};
   }
 
   /**
@@ -868,7 +1206,7 @@ function FormBody({
       const keys = new Set(audienceKeys(audience));
       return (p: SignedUp) => p.keys.some((k) => keys.has(k));
     };
-    const before = who(initial.whoCanSee, initial.whoCanSignUp);
+    const before = who(loaded.values.whoCanSee, loaded.values.whoCanSignUp);
     const after = who(whoCanSee, whoCanSignUp);
     return signedUp.filter(
       (p) =>
@@ -876,16 +1214,6 @@ function FormBody({
         before(p) &&
         !after(p),
     );
-  }
-
-  async function carryOn() {
-    setConfirming(null);
-    // A date of a series asks which dates the change reaches.
-    if (saved && series) {
-      setAsking(true);
-      return;
-    }
-    await send(undefined);
   }
 
   /** Saves after the list of people the change leaves out was read. */
@@ -935,61 +1263,202 @@ function FormBody({
     return null;
   }
 
-  async function send(scope: "this" | "following" | "all" | undefined) {
-    if (saving) return;
-    setSaving(true);
+  /** The form as it is now, in the shape it opened with. */
+  function valuesNow(): EventValues {
     const credit = (rows: Row[]) =>
       rows.map((r) => ({
         requirementId: r.requirementId,
         credit: r.credit.trim(),
       }));
-    const fields = {
+    return {
       title: title.trim(),
-      starts: wall(allDay ? { ...start, time: 0 } : start),
-      ends: wall(allDay ? { ...end, time: 0 } : end),
+      start,
+      end,
       allDay,
       locations: locations
         .filter((l) => l.text.trim())
-        .map((l) => ({
-          text: l.text.trim(),
-          note: l.note.trim() || undefined,
-        })),
+        .map((l) => ({ text: l.text.trim(), note: l.note.trim() })),
       description,
       attendCredit: credit(lists.attendCredit),
       driverCredit: credit(lists.driverCredit),
-      organiserId: organiserId ?? undefined,
+      organiserId: organiserId ?? "",
       chairIds,
-      ...(chairCredit && {
-        chairCredits: chairRows.map((r) => ({
-          memberId: r.memberId,
-          requirementId: r.requirementId,
-          amount: chairAmount(
-            chairCredit.requirements.find((q) => q.id === r.requirementId)
-              ?.kind,
-            r.credit,
-          )!,
-        })),
-      }),
+      chairCredits: chairRows.map((r) => ({
+        memberId: r.memberId,
+        requirementId: r.requirementId,
+        credit: r.credit.trim(),
+      })),
       volunteerChairs: volunteer ? Number(volunteerChairs) : null,
       attendanceLimit: attendanceLimit.trim() ? Number(attendanceLimit) : null,
-      signUpsOpen: signUpsOpen.date ? wall(signUpsOpen) : null,
-      signUpsLock: signUpsLock.date ? wall(signUpsLock) : null,
-      calendarId: calendar === "main" ? null : calendar,
+      signUpsOpen: signUpsOpen.date ? signUpsOpen : null,
+      signUpsLock: signUpsLock.date ? signUpsLock : null,
+      calendar,
       whoCanSee,
       whoCanSignUp,
-      ...(checkIn && { checkInOpens, checkInCloses }),
+      checkInOpens,
+      checkInCloses,
       reminder,
-      ...(checkIn && typedCodeAllowed && { offersTypedCode: offersTyped }),
-      files: newFiles,
+      offersTypedCode: offersTyped,
     };
+  }
+
+  /** Puts a part of the event as someone else left it into the form. */
+  function show(v: EventValues, part: EventPart) {
+    switch (part) {
+      case "title":
+        return setTitle(v.title);
+      case "times":
+        setStart(v.start);
+        setEnd(v.end);
+        setTypos(
+          (all) => new Set([...all].filter((t) => !t.match(/start|end/))),
+        );
+        return setAllDay(v.allDay);
+      case "locations":
+        return setLocations(
+          v.locations.length ? v.locations.map(newRow) : [newLocation()],
+        );
+      case "description":
+        setDescription(v.description);
+        return setDescriptionStart((d) => ({
+          html: v.description,
+          round: d.round + 1,
+        }));
+      case "attendCredit":
+      case "driverCredit":
+        return setLists((all) => ({
+          ...all,
+          [part]: keySaved(v[part], creditName),
+        }));
+      case "organiser":
+        return setOrganiserId(v.organiserId);
+      case "chairs":
+        setChairIds(v.chairIds);
+        setGoneChairs([]);
+        return setChairRows(keySaved(v.chairCredits, chairCreditName));
+      case "volunteerChairs":
+        setVolunteer(v.volunteerChairs !== null);
+        return setVolunteerChairs(String(v.volunteerChairs ?? 2));
+      case "attendanceLimit":
+        return setAttendanceLimit(String(v.attendanceLimit ?? ""));
+      case "signUps":
+        setSignUpsOpen(v.signUpsOpen ?? { date: "", time: null });
+        return setSignUpsLock(v.signUpsLock ?? { date: "", time: null });
+      case "audience":
+        setCalendar(v.calendar);
+        setChoseEveryone(false);
+        setSeeSome(v.whoCanSee !== "everyone");
+        setSeeIds(idsOf(v.whoCanSee));
+        setSignSome(v.whoCanSignUp !== "everyone-who-can-see");
+        return setSignIds(idsOf(v.whoCanSignUp));
+      case "checkIn":
+        setCheckInOpens(v.checkInOpens);
+        return setChosenCloses(v.checkInCloses);
+      case "typedCode":
+        return setChosenTyped(v.offersTypedCode);
+      case "reminder":
+        return setReminder(v.reminder);
+    }
+  }
+
+  /**
+   * After a refusal: what this member hasn't touched shows as it now is, and
+   * each part both people changed waits for a choice.
+   */
+  function catchUp(
+    parts: Clash[],
+    now: Loaded & { choices: AudienceChoice[] },
+  ) {
+    // By what can be chosen now: a group made or deleted since counts the same
+    // on every side.
+    setAudienceChoices(now.choices);
+    const theirs = asShown(now.values, now.choices);
+    const { fill, loaded: values } = catchUpWith(
+      asShown(valuesNow(), now.choices),
+      asShown(loaded.values, now.choices),
+      theirs,
+      parts.map((p) => p.part),
+    );
+    for (const part of fill) show(theirs, part);
+    setLoaded({ values, at: loaded.at });
+    setCaughtUp(fill);
+    setChosen(false);
+    setClash(
+      parts.length ? { parts, theirs: { values: theirs, at: now.at } } : null,
+    );
+    return fill.length > 0;
+  }
+
+  /** Settles a part both changed. Either way the member has now seen theirs. */
+  function settle({ part, by, said }: Clash, keep: "mine" | "theirs") {
+    if (!clash) return;
+    const { theirs } = clash;
+    if (keep === "theirs") {
+      const typed = valuesNow();
+      show(theirs.values, part);
+      const whose =
+        by === "You"
+          ? "your other change"
+          : by === "Someone else"
+            ? "the other change"
+            : `${by}'s change`;
+      undos.current.push(
+        toast(`${PARTS[part].name} now has ${whose}.`, {
+          duration: 8000,
+          action: {
+            label: "Undo",
+            onClick: () => {
+              show(typed, part);
+              setHeard(`${PARTS[part].name} is back to what you typed.`);
+            },
+          },
+        }),
+      );
+    }
+    // Focus moves on at once, so what was chosen is said as well.
+    setHeard(
+      keep === "theirs"
+        ? `${PARTS[part].name}: ${said}`
+        : `${PARTS[part].name} keeps what you typed.`,
+    );
+    const at = clash.parts.findIndex((p) => p.part === part);
+    const parts = clash.parts.filter((p) => p.part !== part);
+    setLoaded((l) => ({
+      values: withPart(l.values, theirs.values, part),
+      // Until every part is settled, a save has to say who changed the rest.
+      at: parts.length ? l.at : theirs.at,
+    }));
+    setClash(parts.length ? { ...clash, parts } : null);
+    setChosen(!parts.length);
+    // The row goes, so on to the next one, or to what the message now says.
+    const next = parts[at] ?? parts[0];
+    requestAnimationFrame(() =>
+      document
+        .getElementById(next ? `event-clash-${next.part}` : "event-clash")
+        ?.focus(),
+    );
+  }
+
+  async function send(scope: "this" | "following" | "all" | undefined) {
+    if (saving) return;
+    setSaving(true);
+    const fields = { ...asSent(valuesNow(), offers), files: newFiles };
     try {
       const request: Promise<
-        ActionResult<{ id: string; suggested?: boolean; resubmitted?: boolean }>
+        ActionResult<{
+          id: string;
+          suggested?: boolean;
+          resubmitted?: boolean;
+          keptOwn?: number;
+        }> & { now?: (Loaded & { choices: AudienceChoice[] }) | null }
       > = saved
         ? update({
             id: saved.id,
             ...fields,
+            loaded: { ...asSent(loaded.values, offers), at: loaded.at },
             ...(scope && { applyTo: scope }),
+            // Sent only once they've answered the question about it.
+            choseEveryone: showsOutside,
           })
         : create({
             id: newId,
@@ -1004,32 +1473,55 @@ function FormBody({
         setChanged(false);
         if (linksFailed) toast.error(linksFailed);
         else {
-          const { suggested, resubmitted } = result.data;
+          const { suggested, resubmitted, keptOwn = 0 } = result.data;
           toast.success(
             suggested || resubmitted
               ? "Submitted for approval."
-              : saved
-                ? "Saved."
-                : "Event created.",
+              : keptOwn > 0
+                ? keptOwn === 1
+                  ? "Saved. 1 date still shows to fewer people, as it was set."
+                  : `Saved. ${keptOwn} dates still show to fewer people, as they were set.`
+                : saved
+                  ? "Saved."
+                  : "Event created.",
           );
         }
+        for (const id of undos.current) toast.dismiss(id);
         router.push(`/events/${result.data.id}`);
         onSaved();
         return;
       }
       if (result.error !== "invalid-input") throw new Error(result.error);
       setChecked(false);
-      setRefused(
-        Object.fromEntries(
-          Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]!]),
-        ),
-      );
+      const parts = changedParts(result.fieldErrors);
+      if (parts.length && !result.now) {
+        // Nothing to choose from without the event as it now is.
+        setRefused({ "": RELOAD_TO_SEE });
+        setSaving(false);
+        return;
+      }
+      const news = result.now ? catchUp(parts, result.now) : false;
+      if (!parts.length) {
+        setRefused(
+          Object.fromEntries(
+            Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]!]),
+          ),
+        );
+      }
+      if (parts.length || news) {
+        // Every part is on Event details.
+        setTab("details");
+        requestAnimationFrame(() =>
+          document.getElementById("event-clash")?.focus(),
+        );
+      }
     } catch {
       toast.error("Couldn't save the event. Try again.");
     }
     setSaving(false);
   }
 
+  const shownDates = newlyShown();
   const back = saved ? `/events/${saved.id}` : "/events";
   const cancel = () => (changed ? setLeaving(true) : router.push(back));
   const problems = Object.entries(errors).filter(([k]) => k !== "");
@@ -1074,6 +1566,14 @@ function FormBody({
       ? seriesSentence(built.repeat, built.dates, start.date)
       : null;
   const chosenPeople = people.filter((p) => chairIds.includes(p.id));
+  // The save failed over a part this member left alone, with nothing to choose.
+  const refusedOverLatest = caughtUp.length > 0 && !clash && !chosen;
+  const alsoLatest = caughtUp.length > 0 && (
+    <span className={cn("mt-3 block text-fg-muted", TYPE.small)}>
+      These also show the latest:{" "}
+      <PartLinks parts={caughtUp} onOpen={() => setTab("details")} />
+    </span>
+  );
 
   return (
     <Page
@@ -1093,23 +1593,31 @@ function FormBody({
         noValidate
         className="pb-17.25 lg:pb-0"
       >
-        {problems.length > 1 && (
+        {problems.length > 1 && !refusedOverLatest && (
           <Flash variant="danger" className="mb-4">
             <span className="block font-semibold">
               Fix {problems.length} problems before saving.
             </span>
-            <ul className="mt-1 list-disc pl-5">
-              {problems.map(([key, message]) => (
-                <li key={key}>
-                  <a
-                    href={`#${fieldFor(key)}`}
-                    className="inline-block py-3 underline md:py-0.5"
-                  >
-                    {message}
-                  </a>
-                </li>
-              ))}
-            </ul>
+            <ProblemList problems={problems} />
+          </Flash>
+        )}
+        {refusedOverLatest && (
+          <Flash variant="danger" className="mb-4">
+            <span
+              id="event-clash"
+              tabIndex={-1}
+              className="block font-semibold"
+            >
+              {CHANGED_MEANWHILE}
+            </span>
+            <span className="block">
+              What you typed is still here.{" "}
+              {caughtUp.length === 1
+                ? "This now shows the latest: "
+                : "These now show the latest: "}
+              <PartLinks parts={caughtUp} onOpen={() => setTab("details")} />
+            </span>
+            {problems.length > 0 && <ProblemList problems={problems} />}
           </Flash>
         )}
         {errors[""] && (
@@ -1117,6 +1625,78 @@ function FormBody({
             {errors[""]}
           </Flash>
         )}
+        <span ref={loadedRef} hidden />
+        {clash && (
+          <Flash variant="danger" className="mb-4">
+            <span
+              id="event-clash"
+              tabIndex={-1}
+              className="block font-semibold"
+            >
+              {CHANGED_MEANWHILE}
+            </span>
+            <span className="block">
+              What you typed is still here. Choose which to keep.
+            </span>
+            <ul className="mt-3 flex flex-col gap-3">
+              {clash.parts.map((c) => {
+                const { name } = PARTS[c.part];
+                const [use, keep] =
+                  c.by === "You"
+                    ? ["Use that", "Keep this"]
+                    : ["Use theirs", "Keep mine"];
+                return (
+                  <li
+                    key={c.part}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <span
+                      id={`event-clash-said-${c.part}`}
+                      className="min-w-0 flex-[1_1_240px] wrap-anywhere"
+                    >
+                      <PartLink
+                        part={c.part}
+                        onOpen={() => setTab("details")}
+                      />
+                      : {c.said}
+                    </span>
+                    <span className="flex gap-2">
+                      <Button
+                        id={`event-clash-${c.part}`}
+                        size="small"
+                        aria-label={`${use} for ${name}`}
+                        aria-describedby={`event-clash-said-${c.part}`}
+                        onClick={() => settle(c, "theirs")}
+                      >
+                        {use}
+                      </Button>
+                      <Button
+                        size="small"
+                        aria-label={`${keep} for ${name}`}
+                        aria-describedby={`event-clash-said-${c.part}`}
+                        onClick={() => settle(c, "mine")}
+                      >
+                        {keep}
+                      </Button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            {alsoLatest}
+          </Flash>
+        )}
+        {chosen && (
+          <Flash variant="info" className="mb-4">
+            <span id="event-clash" tabIndex={-1} className="block">
+              Nothing is saved yet. Save when you&apos;re ready.
+            </span>
+            {alsoLatest}
+          </Flash>
+        )}
+        <span role="status" className="sr-only">
+          {heard}
+        </span>
 
         {!saved && needsApproval && (
           <Flash variant="info" className="mb-4">
@@ -1151,7 +1731,7 @@ function FormBody({
             <FieldError id="event-title-error">{errors.title}</FieldError>
           )}
 
-          <div className="@container mt-4">
+          <div id="event-times" className="@container mt-4">
             <div className={cn("flex flex-col gap-2", line.row)}>
               <TimeRow label="Starts" line={line}>
                 <DatePicker
@@ -1287,9 +1867,10 @@ function FormBody({
                 </p>
                 <div className="mt-2">
                   <RichTextEditor
+                    key={descriptionStart.round}
                     id="event-description"
                     label="Description"
-                    initialHtml={initial.description}
+                    initialHtml={descriptionStart.html}
                     onChange={edit(setDescription)}
                     placeholder="What to bring, where to meet, who to ask."
                     uploadImage={uploadImage}
@@ -1312,6 +1893,7 @@ function FormBody({
                     key={list.key}
                     list={list}
                     rows={lists[list.key]}
+                    saved={saved ? opened[list.key] : []}
                     onChange={(rows) => setRows(list.key, rows)}
                     onAdd={(field) => (toFocus.current = field)}
                     requirements={requirements}
@@ -1327,6 +1909,7 @@ function FormBody({
                 {chairCredit && (
                   <ChairCreditList
                     rows={chairRows}
+                    saved={saved ? opened.chairCredits : []}
                     onChange={(rows) => {
                       setChairRows(rows);
                       setChanged(true);
@@ -1370,6 +1953,7 @@ function FormBody({
                     // A set of one is this event alone, which they're editing.
                     changeable: linked.set?.changeable ?? true,
                   }}
+                  saved={linked.set?.parts ?? []}
                   title={title}
                   choices={linked.choices}
                   onChange={edit(setLinkedParts)}
@@ -1390,9 +1974,9 @@ function FormBody({
                       ? (mainRequirement?.name ?? "Main requirement's calendar")
                       : picked?.name}
                   </p>
-                  {calendarLine && (
+                  {calendarLines && (
                     <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
-                      {calendarLine}
+                      {calendarLines}
                     </p>
                   )}
                 </div>
@@ -1400,7 +1984,7 @@ function FormBody({
                 <Field
                   id="event-calendar"
                   label="Calendar"
-                  below={calendarLine || undefined}
+                  below={calendarLines || undefined}
                   error={errors.calendar}
                 >
                   {(props) => (
@@ -1409,6 +1993,7 @@ function FormBody({
                       value={calendar}
                       onChange={(v) => {
                         setCalendar(v);
+                        setChoseEveryone(false);
                         setChanged(true);
                       }}
                       options={calendarOptions}
@@ -1421,9 +2006,22 @@ function FormBody({
                 id="event-whoCanSee"
                 label="Who can see it"
                 below={
-                  seeSome
-                    ? "Only the account types, groups and positions you choose."
-                    : "Every member can see it and its details."
+                  <>
+                    <span className="block">
+                      {seeSome
+                        ? "Only the account types, groups and positions you choose."
+                        : "Every member can see it and its details."}
+                    </span>
+                    {outsideLine && (
+                      <span className="mt-2 flex items-start gap-1.5 text-attention-fg">
+                        <CircleAlert
+                          aria-hidden
+                          className="mt-0.5 size-4 shrink-0"
+                        />
+                        <span>{outsideLine}</span>
+                      </span>
+                    )}
+                  </>
                 }
                 error={errors.whoCanSee}
               >
@@ -1433,6 +2031,7 @@ function FormBody({
                     value={seeSome ? "some" : "everyone"}
                     onChange={(v) => {
                       setSeeSome(v === "some");
+                      setChoseEveryone(v === "everyone");
                       setChanged(true);
                     }}
                     options={[
@@ -1540,18 +2139,21 @@ function FormBody({
                 }
               >
                 {() => (
-                  <MemberPicker
-                    members={people}
-                    chosen={chosenPeople.map((p) => p.id)}
-                    onChange={changeChairs}
-                    label="Event chairs"
-                    title="Event chairs"
-                  />
+                  <div id="event-chairs-field">
+                    <MemberPicker
+                      members={people}
+                      chosen={chosenPeople.map((p) => p.id)}
+                      onChange={changeChairs}
+                      label="Event chairs"
+                      title="Event chairs"
+                    />
+                  </div>
                 )}
               </Field>
               <div>
                 <label className="flex min-h-11 items-start gap-2 md:min-h-0">
                   <input
+                    id="event-volunteer"
                     type="checkbox"
                     checked={volunteer}
                     onChange={(e) => edit(setVolunteer)(e.target.checked)}
@@ -1629,6 +2231,7 @@ function FormBody({
                 )}
               </Field>
               <DateAndTime
+                id="event-signUps"
                 label="Sign-ups open"
                 optional
                 hint="Leave it empty to open them as soon as you save."
@@ -1721,6 +2324,33 @@ function FormBody({
           {buttons(true)}
         </div>
 
+        <Dialog open={askingOutside} onOpenChange={setAskingOutside}>
+          <DialogContent
+            title={`Let people outside the chapter see ${shownDates.several ? "these events" : (shownDates.named ?? "this event")}?`}
+            description={
+              shownDates.several
+                ? `The title, time, place and description of ${shownDates.several} dates go on the chapter's public Google calendar. Until now, only some people could see them.`
+                : "Its title, time, place and description go on the chapter's public Google calendar. Until now, only some people could see it."
+            }
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button>Cancel</Button>
+                </DialogClose>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setAskingOutside(false);
+                    void checkLeftOut();
+                  }}
+                >
+                  Save and show outside the chapter
+                </Button>
+              </>
+            }
+          />
+        </Dialog>
+
         <Dialog
           open={confirming !== null}
           onOpenChange={(open) => !open && setConfirming(null)}
@@ -1784,9 +2414,7 @@ function FormBody({
                   variant="primary"
                   onClick={() => {
                     setAsking(false);
-                    const leftOut = newlyLeftOut(applyTo);
-                    if (leftOut.length) setConfirming(leftOut);
-                    else void send(applyTo);
+                    void carryOn();
                   }}
                 >
                   Save changes
@@ -1915,8 +2543,61 @@ function TimeRow({
   );
 }
 
+/** A part's name, as a link to its field on Event details. */
+function PartLink({ part, onOpen }: { part: EventPart; onOpen: () => void }) {
+  const { name, at } = PARTS[part];
+  return (
+    <a
+      href={`#${at}`}
+      onClick={(e) => {
+        e.preventDefault();
+        onOpen();
+        requestAnimationFrame(() => focusField(at));
+      }}
+      className="underline"
+    >
+      {name}
+    </a>
+  );
+}
+
+/** Several of them, "Date and time, Check-in". */
+function PartLinks({
+  parts,
+  onOpen,
+}: {
+  parts: EventPart[];
+  onOpen: () => void;
+}) {
+  return parts.map((part, i) => (
+    <Fragment key={part}>
+      {i > 0 && ", "}
+      <PartLink part={part} onOpen={onOpen} />
+    </Fragment>
+  ));
+}
+
+/** Each problem as a link to its field. */
+function ProblemList({ problems }: { problems: [string, string][] }) {
+  return (
+    <ul className="mt-1 list-disc pl-5">
+      {problems.map(([key, message]) => (
+        <li key={key}>
+          <a
+            href={`#${fieldFor(key)}`}
+            className="inline-block py-3 underline md:py-0.5"
+          >
+            {message}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** A date field filling the row and a time field, under it when both don't fit, for sign-ups opening and locking. */
 function DateAndTime({
+  id,
   label,
   optional = false,
   hint,
@@ -1926,6 +2607,7 @@ function DateAndTime({
   bad,
   today,
 }: {
+  id?: string;
   label: string;
   optional?: boolean;
   hint: string;
@@ -1938,6 +2620,7 @@ function DateAndTime({
   const hintId = useId();
   return (
     <div
+      id={id}
       role="group"
       aria-labelledby={`${hintId}-label`}
       aria-describedby={hintId}
@@ -1983,6 +2666,7 @@ function DateAndTime({
 function CreditList({
   list,
   rows,
+  saved,
   onChange,
   onAdd,
   requirements,
@@ -1991,6 +2675,8 @@ function CreditList({
 }: {
   list: (typeof LISTS)[number];
   rows: Row[];
+  /** The event's rows as saved; none for a new event. */
+  saved: Row[];
   onChange: (rows: Row[]) => void;
   /** Called with the new row's requirement field, to focus it. */
   onAdd: (fieldId: string) => void;
@@ -2000,6 +2686,22 @@ function CreditList({
   errors: Errors;
 }) {
   const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  useKeptRows(box, {
+    label: list.label,
+    rows,
+    saved,
+    nameOf: creditName,
+    // A requirement kept may no longer be offered.
+    onRestore: (kept) =>
+      onChange(
+        kept.map((r) =>
+          requirements.some((q) => q.id === r.requirementId)
+            ? r
+            : { ...r, requirementId: "" },
+        ),
+      ),
+  });
   const options = requirements.map((r) => ({ value: r.id, label: r.name }));
   // The main requirement's: those whose calendars they can add events to
   // first, then the others, which still give credit on a chapter calendar.
@@ -2015,7 +2717,12 @@ function CreditList({
       ]
     : options;
   return (
-    <div role="group" aria-labelledby={`${id}-label`}>
+    <div
+      ref={box}
+      id={`event-${list.key}`}
+      role="group"
+      aria-labelledby={`${id}-label`}
+    >
       <p className="font-semibold">
         <span id={`${id}-label`}>{list.label}</span>
         {"optional" in list && (
@@ -2131,6 +2838,7 @@ function CreditList({
 /** Extra credit for chairs: a chair, a requirement and an amount on each row. */
 function ChairCreditList({
   rows,
+  saved,
   onChange,
   onAdd,
   chairs,
@@ -2140,6 +2848,8 @@ function ChairCreditList({
   errors,
 }: {
   rows: ChairRow[];
+  /** The event's rows as saved; none for a new event. */
+  saved: ChairRow[];
   onChange: (rows: ChairRow[]) => void;
   /** Called with the new row's first empty field, to focus it. */
   onAdd: (fieldId: string) => void;
@@ -2152,6 +2862,26 @@ function ChairCreditList({
   errors: Errors;
 }) {
   const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  useKeptRows(box, {
+    label: "Extra credit for chairs",
+    rows,
+    saved,
+    nameOf: chairCreditName,
+    // A chair or requirement kept may no longer be offered.
+    onRestore: (kept) =>
+      onChange(
+        kept.map((r) => ({
+          ...r,
+          memberId: chairs.some((c) => c.id === r.memberId) ? r.memberId : "",
+          requirementId: choices.requirements.some(
+            (q) => q.id === r.requirementId,
+          )
+            ? r.requirementId
+            : "",
+        })),
+      ),
+  });
   const term = termOn(choices.terms, date);
   const usable = choices.requirements.filter(
     (r) => !chairCreditBlocked(r, term),
@@ -2171,7 +2901,7 @@ function ChairCreditList({
   ];
   const chairOptions = chairs.map((c) => ({ value: c.id, label: c.name }));
   return (
-    <div role="group" aria-labelledby={`${id}-label`}>
+    <div ref={box} role="group" aria-labelledby={`${id}-label`}>
       <p className="font-semibold">
         <span id={`${id}-label`}>Extra credit for chairs</span>
         <span className="font-normal text-fg-muted"> (Optional)</span>

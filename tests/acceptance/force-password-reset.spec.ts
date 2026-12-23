@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { sql } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -14,7 +14,7 @@ import {
 } from "../../server/db/schema.ts";
 import { grantOnly } from "./invitations-helpers";
 import { grantRoster, makeMember, tag } from "./roster-helpers";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Forcing a member's password reset, screens: the "…" menu on a member's
 // profile, the confirmation dialog and its toast, a member who only signs in
@@ -239,7 +239,7 @@ test("Confirm the member forced to reset sees Set a new password with where the 
 
   await click(page.getByRole("link", { name: "Back to sign in" }));
   await expect(
-    page.getByRole("heading", { name: "Sign in to APO HQ" }),
+    page.getByRole("heading", { name: "Sign in to APO App" }),
   ).toBeVisible();
 
   // The emailed link sets a new password, and it signs in.
@@ -256,7 +256,7 @@ test("Confirm the member forced to reset sees Set a new password with where the 
   await page.waitForURL(/password=set/);
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Sign in to APO HQ" }),
+    page.getByRole("heading", { name: "Sign in to APO App" }),
   ).toBeVisible();
   await signInWithForm(page, target.email, NEW_PASSWORD);
   // Home renders cold after a fresh sign-in, which can take longer than the default.
@@ -341,4 +341,60 @@ test("Confirm a member who only signs in with Google has Force password reset di
   await expect(page.getByText("Signs in with Google only")).toBeVisible();
   await shot(page, testInfo, "force-reset-google-only");
   expect(await resetRows(target.accountId)).toHaveLength(0);
+});
+
+test("Confirm a disabled menu item's icon and label are faded and don't highlight on hover, while the reason under it stays at full strength", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeForcer(t, true);
+  const target = await makeGoogleOnly(`Fade${t}`);
+  await signIn(context, officer.email);
+  await page.goto(profile(target.id));
+  await click(moreActions(page));
+  const item = forceItem(page);
+  await expect(item).toBeDisabled();
+
+  /** How strongly it shows, through everything it sits in. */
+  const strength = (part: Locator) =>
+    part.evaluate((el) => {
+      let shown = 1;
+      for (let n: Element | null = el; n; n = n.parentElement) {
+        shown *= Number(getComputedStyle(n).opacity);
+      }
+      return shown;
+    });
+  const label = item.getByText("Force password reset…", { exact: true });
+  const icon = item.locator("svg").first();
+  const reason = item.getByText("Signs in with Google only", { exact: true });
+  await expect.poll(() => strength(label)).toBeCloseTo(0.5);
+  await expect.poll(() => strength(icon)).toBeCloseTo(0.5);
+  await expect.poll(() => strength(reason)).toBeCloseTo(1);
+
+  if (!isPhone(page)) {
+    const background = () =>
+      item.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const before = await background();
+    await item.hover({ force: true });
+    expect(await background()).toBe(before);
+  }
+});
+
+test("Confirm a member who has never signed in has Force password reset disabled with Hasn't signed in yet", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeForcer(t, true);
+  const target = await makeMember({ lastName: `Never${t}` });
+  await signIn(context, officer.email);
+  await page.goto(profile(target.id));
+  await click(moreActions(page));
+  const item = forceItem(page);
+  await expect(item).toBeVisible();
+  await expect(item).toBeDisabled();
+  await expect(item).toContainText("Hasn't signed in yet");
+  await expect(page.getByText("Signs in with Google only")).toHaveCount(0);
+  await shot(page, testInfo, "force-reset-never-signed-in");
 });

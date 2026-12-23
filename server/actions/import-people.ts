@@ -1,4 +1,4 @@
-import { and, inArray, isNull, sql } from "drizzle-orm";
+import { and, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -10,8 +10,11 @@ import {
   profileAnswers,
   terms as chapterTerms,
 } from "../db/schema.ts";
+import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
 import {
+  heldUntil,
+  importSendTime,
   INVITE_BATCH_KIND,
   INVITE_BATCH_SIZE,
   invitationExpiry,
@@ -24,8 +27,11 @@ import {
   readExportRow,
   type ExportPerson,
 } from "../members/apoonline-export.ts";
+import { deletedApoonlineId } from "../members/apoonline-id.ts";
+import { lockMembers } from "../members/lock.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { listProfileFields } from "../profile-fields.ts";
+import { carryStatusChanges } from "../term-start.ts";
 import { termForToday } from "../terms.ts";
 import {
   defineAction,
@@ -33,6 +39,7 @@ import {
   InvalidInput,
   NotFound,
   type Actor,
+  lockLastAdminCheck,
 } from "./define.ts";
 import { checkAnswer } from "./members.ts";
 import { randomUUID } from "node:crypto";
@@ -54,7 +61,8 @@ export type ImportResult =
   | "bad-email"
   | "missing-name"
   | "duplicate"
-  // An APOonline row whose Account Type isn't brought across.
+  // An APOonline row whose Account Type isn't brought across, or whose member
+  // was removed from the chapter.
   | "not-imported"
   // An APOonline row for a member an earlier import made.
   | "existing";
@@ -122,10 +130,10 @@ function readRow(row: Row): Person {
 
 /**
  * What would happen to each row. A problem is reported once, in this order:
- * an Account Type that isn't brought across, a member already in HQ, missing
- * name, bad email, duplicate. An address or APOonline ID counts as taken by
- * the first row that could be imported with it, or by a member who already
- * has it.
+ * an Account Type that isn't brought across, a member removed from the chapter,
+ * a member already in HQ, missing name, bad email, duplicate. An address or
+ * APOonline ID counts as taken by the first row that could be imported with
+ * it, or by a member who already has it.
  */
 async function checkRows(
   db: Database,
@@ -150,7 +158,14 @@ async function checkRows(
     if (person.apoonline) {
       const kind = person.apoonline.kind;
       if (kind === NEVER_IMPORTED || !kinds?.[kind]) return "not-imported";
-      if (id && known.has(id)) return "existing";
+      const member = id ? known.get(id) : undefined;
+      if (member) {
+        // Importing never undoes a removal or refills a deleted account.
+        if (member.removed) return "not-imported";
+        if (seen.has(id!)) return "duplicate";
+        seen.add(id!);
+        return "existing";
+      }
     }
     if (!person.name) return "missing-name";
     const address = person.email.toLowerCase();
@@ -167,12 +182,132 @@ async function checkRows(
 /** The members already in HQ for the rows' APOonline IDs, by that ID. */
 async function apoonlineMembers(db: Database, people: Person[]) {
   const ids = people.flatMap((p) => p.apoonline?.apoonlineId || []);
-  if (ids.length === 0) return new Map<string, string>();
+  if (ids.length === 0) {
+    return new Map<string, { id: string; removed: boolean }>();
+  }
+  // A deleted account keeps only a mark of its ID.
+  const deletedIds = new Map(ids.map((id) => [deletedApoonlineId(id), id]));
   const found = await db
-    .select({ id: members.id, apoonlineId: members.apoonlineId })
+    .select({
+      id: members.id,
+      apoonlineId: members.apoonlineId,
+      removedAt: members.removedAt,
+    })
     .from(members)
-    .where(inArray(members.apoonlineId, ids));
-  return new Map(found.map((f) => [f.apoonlineId!, f.id]));
+    .where(inArray(members.apoonlineId, [...ids, ...deletedIds.keys()]));
+  return new Map(
+    found.map((f) => [
+      deletedIds.get(f.apoonlineId!) ?? f.apoonlineId!,
+      { id: f.id, removed: f.removedAt !== null },
+    ]),
+  );
+}
+
+const nameKey = (first: string, last: string) =>
+  `${first} ${last}`.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
+
+type SameName = "in-hq" | "deleted" | "in-file";
+
+/** Whether HQ itself has the name, so the officer has to have seen it. */
+const isInHq = (same: SameName | null) =>
+  same === "in-hq" || same === "deleted";
+
+// Placeholder copy, not yet worded by the designer.
+const SAME_NAME: Record<SameName, string> = {
+  "in-hq":
+    "Same name as someone already in HQ. Check they aren't the same person.",
+  deleted:
+    "Same name as someone whose account was deleted. Check they aren't the same person.",
+  "in-file": "Same name as another row. Check they aren't the same person.",
+};
+
+/**
+ * For each row that would make a member, whether someone else has the same
+ * name, in HQ, in the file, or on an account that was deleted, whose APOonline
+ * mark stops matching if HQ's secret changes. Nothing but their name shows that a second
+ * APOonline account, someone invited by hand, or a row without an email from a
+ * file that was already imported is the same person. Two people can share a
+ * name, so the officer decides.
+ */
+async function sameNames(
+  db: Database,
+  people: Person[],
+  results: ImportResult[],
+): Promise<(SameName | null)[]> {
+  const found = await db
+    .select({
+      first: members.firstName,
+      preferred: members.preferredFirstName,
+      last: members.lastName,
+      deletedAt: members.deletedAt,
+    })
+    .from(members)
+    .where(or(isNull(members.removedAt), isNotNull(members.deletedAt)));
+  const namesOf = (deleted: boolean) =>
+    new Set(
+      found
+        .filter((m) => (m.deletedAt !== null) === deleted)
+        .flatMap((m) => [
+          nameKey(m.first, m.last),
+          nameKey(m.preferred ?? m.first, m.last),
+        ]),
+    );
+  const inHq = namesOf(false);
+  const deleted = namesOf(true);
+  const keys = people.map((p, i) =>
+    p.name && importable(results[i])
+      ? nameKey(p.name.firstName, p.name.lastName)
+      : null,
+  );
+  const inFile = new Map<string, number>();
+  for (const key of keys) {
+    if (key) inFile.set(key, (inFile.get(key) ?? 0) + 1);
+  }
+  return keys.map((key) => {
+    if (!key) return null;
+    if (inHq.has(key)) return "in-hq";
+    if (deleted.has(key)) return "deleted";
+    return inFile.get(key)! > 1 ? "in-file" : null;
+  });
+}
+
+/** Postgres's code for giving up on a lock after lock_timeout. */
+const LOCK_NOT_AVAILABLE = "55P03";
+
+/** How long an import waits its turn: less than the page waits for an answer. */
+const IMPORT_WAIT_MS = 12_000;
+
+/**
+ * Waits for an import that's still saving, then keeps others waiting until
+ * this transaction ends. Without it, the same file chosen again could be
+ * checked before the first import's people can be seen. It gives up before the
+ * page stops waiting for an answer, at 15 seconds. An import that saves also
+ * takes the lock on who can change permissions, within the same time.
+ */
+async function takeImportTurn(tx: Database, saves = false) {
+  const until = now().getTime() + IMPORT_WAIT_MS;
+  const waitAtMost = (ms: number) =>
+    tx.execute(sql`select set_config('lock_timeout', ${`${ms}ms`}, true)`);
+  const left = () => Math.max(until - now().getTime(), 1);
+  try {
+    await waitAtMost(left());
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext('people-import'))`,
+    );
+    if (saves) {
+      await waitAtMost(left());
+      await lockLastAdminCheck(tx);
+    }
+    // For the rows the rest of its work locks.
+    await waitAtMost(IMPORT_WAIT_MS);
+  } catch (error) {
+    const { cause } = error as { cause?: { code?: string } };
+    if (cause?.code !== LOCK_NOT_AVAILABLE) throw error;
+    throw new InvalidInput(
+      "saving",
+      "An import is still saving. Try again in a minute.",
+    );
+  }
 }
 
 /** APOonline rows need their own switch on, as well as the import's. */
@@ -187,6 +322,18 @@ async function checkApoonlineSwitch(db: Database, actor: Actor, rows: Row[]) {
 const importable = (result: ImportResult) =>
   result === "ready" || result === "no-email";
 
+/**
+ * When invitations from an import or an update would go out, for a page to read
+ * again after the chapter's time zone may have changed.
+ */
+export const readInvitationsFrom = defineRead({
+  input: z.object({}),
+  // Both flows ask, each with its own permission, and it names nobody.
+  permission: "any-member",
+  feature: "invitations",
+  run: ({ db }) => heldUntil(db),
+});
+
 /** What an import would do, for the preview: nothing is saved. */
 export const previewPeopleImport = defineRead({
   input: z.object({
@@ -197,37 +344,38 @@ export const previewPeopleImport = defineRead({
   feature: "invitations",
   run: async ({ db, actor, input }) => {
     await checkApoonlineSwitch(db, actor, input.rows);
+    await db.transaction((tx) => takeImportTurn(tx));
     const people = input.rows.map(readRow);
     const results = await checkRows(db, people, input.kinds);
     const reader = people.some((p) => p.apoonline)
       ? await exportReader(db)
       : null;
+    const shared = await sameNames(db, people, results);
     const noEmail = results.filter((r) => r === "no-email").length;
     const ready = results.filter(importable).length;
     const existing = results.filter((r) => r === "existing").length;
-    const wontImport = results.length - ready - existing;
-    if (!reader) {
-      return {
-        rows: results.map((result) => ({ result })),
-        ready,
-        noEmail,
-        wontImport,
-      };
-    }
     return {
       rows: results.map((result, i) => {
         const row = people[i].apoonline;
         // What of the row HQ can't keep, for a row it imports or updates.
-        const warnings =
-          row && (importable(result) || result === "existing")
+        const dropped =
+          reader && row && (importable(result) || result === "existing")
             ? reader.read(row).dropped
             : [];
-        return { result, warnings };
+        const sameName = shared[i];
+        return {
+          result,
+          // The officer has to act on these; the other warnings need nothing.
+          toCheck: sameName !== null,
+          nameInHq: isInHq(sameName),
+          warnings: [...(sameName ? [SAME_NAME[sameName]] : []), ...dropped],
+        };
       }),
       ready,
       noEmail,
       existing,
-      wontImport,
+      wontImport: results.length - ready - existing,
+      invitationsFrom: await heldUntil(db),
     };
   },
 });
@@ -237,7 +385,8 @@ export const previewPeopleImport = defineRead({
  * queues their emails in batches. A person without an email gets a record and
  * an invitation whose link nobody has, so nothing is sent until an officer
  * adds their email. An APOonline row for a member already in HQ fills in only
- * what they don't have yet, and refreshes the APOonline dates.
+ * what they don't have yet, and refreshes the APOonline dates. Nothing is
+ * saved when HQ changed in a way the preview didn't show the officer.
  */
 export const importPeople = defineAction({
   name: "invitations.import",
@@ -247,7 +396,15 @@ export const importPeople = defineAction({
     // Each row's id is made when the page reads the file, so a retry sends the
     // same ids and finds the people already made.
     rows: z
-      .array(z.object({ id: z.uuid(), ...rowShape }))
+      .array(
+        z.object({
+          id: z.uuid(),
+          ...rowShape,
+          // What the preview showed the officer for this row.
+          wouldImport: z.boolean().optional(),
+          nameInHq: z.boolean().optional(),
+        }),
+      )
       .min(1)
       .max(MAX_IMPORT_ROWS),
     // The account type for plain rows.
@@ -256,6 +413,8 @@ export const importPeople = defineAction({
   }),
   permission: "invite-and-import-members",
   feature: "invitations",
+  permissionGiversCheck: "import",
+  takeTurn: (tx) => takeImportTurn(tx, true),
   run: async ({ tx, actor, input }) => {
     await checkApoonlineSwitch(tx, actor, input.rows);
     const done = await tx
@@ -268,10 +427,21 @@ export const importPeople = defineAction({
         ),
       );
     const madeBefore = new Set(done.map((d) => d.id));
-    const rows = input.rows
-      .filter((r) => !madeBefore.has(r.id))
-      .map((r) => ({ id: r.id, ...readRow(r) }));
+    const sent = input.rows.filter((r) => !madeBefore.has(r.id));
+    const rows = sent.map((r) => ({ id: r.id, ...readRow(r) }));
     const results = await checkRows(tx, rows, input.kinds);
+    // HQ may have changed since the preview: an earlier import finished late,
+    // or another officer added someone or freed an email address. The officer
+    // looks again before anyone is added or left out unnoticed.
+    const shared = await sameNames(tx, rows, results);
+    const changed = sent.some((r, i) =>
+      importable(results[i])
+        ? r.wouldImport === false || (isInHq(shared[i]) && !r.nameInHq)
+        : results[i] !== "existing" && r.wouldImport,
+    );
+    if (changed) {
+      throw new InvalidInput("changed", "HQ changed since the preview.");
+    }
     const people = rows.flatMap((row, i) =>
       importable(results[i]) ? [{ ...row, ...row.name! }] : [],
     );
@@ -281,7 +451,7 @@ export const importPeople = defineAction({
         ? [
             {
               ...row.apoonline!,
-              memberId: known.get(row.apoonline!.apoonlineId)!,
+              memberId: known.get(row.apoonline!.apoonlineId)!.id,
             },
           ]
         : [],
@@ -291,8 +461,16 @@ export const importPeople = defineAction({
     const updated = (n: number): { updated?: number } =>
       input.rows.some((r) => r.apoonline) ? { updated: n } : {};
     const skipped = rows.length - people.length - matched.length;
+    const { sentAt, invitationsOn } = await importSendTime(tx);
     if (people.length === 0 && matched.length === 0) {
-      return { imported: 0, withoutEmail: 0, skipped, ...updated(0) };
+      return {
+        imported: 0,
+        withoutEmail: 0,
+        skipped,
+        madeBefore: madeBefore.size,
+        ...updated(0),
+        invitationsOn,
+      };
     }
 
     const term = await termForToday(tx);
@@ -343,6 +521,11 @@ export const importPeople = defineAction({
           accountTypeId: typeOf(p),
         })),
       );
+      await carryStatusChanges(
+        tx,
+        term.id,
+        people.map((p) => ({ memberId: p.id, from: undefined, to: typeOf(p) })),
+      );
       const answers = people.flatMap((p) =>
         p.apoonline
           ? reader
@@ -354,6 +537,10 @@ export const importPeople = defineAction({
     }
 
     if (matched.length > 0) {
+      await lockMembers(
+        tx,
+        matched.map((m) => m.memberId),
+      );
       // One statement each, so a second import of a whole export stays quick.
       const read = matched.map((m) => ({ person: m, ...reader.read(m) }));
       const excluded = (column: { name: string }) =>
@@ -378,7 +565,7 @@ export const importPeople = defineAction({
             }),
           ),
         });
-      await tx
+      const given = await tx
         .insert(memberAccountTypes)
         .values(
           read.map((m) => ({
@@ -387,7 +574,17 @@ export const importPeople = defineAction({
             accountTypeId: typeOf({ apoonline: m.person }),
           })),
         )
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning();
+      await carryStatusChanges(
+        tx,
+        term.id,
+        given.map((g) => ({
+          memberId: g.memberId,
+          from: undefined,
+          to: g.accountTypeId,
+        })),
+      );
       const answers = read.flatMap((m) =>
         m.answers.map((a) => ({ memberId: m.person.memberId, ...a })),
       );
@@ -406,8 +603,12 @@ export const importPeople = defineAction({
       }
     }
 
+    await followAccountTypes(tx, [
+      ...people.map((p) => p.id),
+      ...matched.map((m) => m.memberId),
+    ]);
+
     if (people.length > 0) {
-      const sentAt = now();
       const links = people.map((p) => ({ person: p, ...newInvitationToken() }));
       const made = await tx
         .insert(invitations)
@@ -448,7 +649,9 @@ export const importPeople = defineAction({
       imported: people.length,
       withoutEmail: people.length - withEmail.length,
       skipped,
+      madeBefore: madeBefore.size,
       ...updated(matched.length),
+      invitationsOn,
     };
   },
   audit: (input, result) =>

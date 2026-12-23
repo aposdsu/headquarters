@@ -45,6 +45,13 @@
     return { bar: green('bar', 'grow') + cancel('bar'), deskFoot: '<div class="btn-row" style="margin-top:24px">' + green('md') + cancel('md') + '</div>' };
   }
   // The confirmation pattern: a 480px dialog on tablet and desktop, a sheet with stacked buttons on phones.
+  // What kept a calendar for everyone from opening in Google (st.why).
+  var WHY_SHUT = {
+    events: 'HQ couldn’t check all its events in Google, so it stays private there.',
+    google: 'Google didn’t open it when HQ asked, so it stays private there.',
+    unmade: 'HQ hasn’t made this calendar in Google yet, so nobody sees it there.',
+    unknown: 'HQ hasn’t opened it in Google yet, so it stays private there.'
+  };
   function confirmIt(ctx, o) {
     var body = (o.top || '') + '<p>' + o.text + '</p>' + (o.extra || '');
     var main = U.btn(o.go, { v: o.green ? 'primary' : 'danger', size: bsz(ctx), act: o.act, disabled: o.disabled });
@@ -74,8 +81,9 @@
           '<div class="t-small muted ann-cover">' + (st.ex === 'pnm' ? 'Covers ' + (U.atCovers(['pnm']) + 1) + ' members. To leave a type out, choose groups or members instead.' : 'Covers 7 members') + '</div>' : '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose who can see it.</span></div>') + '</div>';
     }
     after += '<p class="t-small muted cl-always">People with Manage calendars always see every calendar.</p>' +
+      (st.opening === 'soon' ? '<p class="t-small muted cl-always">Google is opening it to people outside the chapter. That usually takes a few minutes.</p>' : '') +
       (who === 'all' ? '' : '<p class="t-small muted cl-always">Only these people see it in HQ, and it’s private in Google.</p>');
-    return U.descSelect({ label: 'Who can see it', id: R + '-who', options: [['all', 'Everyone in the chapter', 'Every member can see it and its events. Covers 70 members.'], ['exec', 'Executive board', 'This term’s executive board. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types. Types that build on them are included.'], ['other', 'Something else…', 'Any mix of groups, positions, account types and single members.']],
+    return U.descSelect({ label: 'Who can see it', id: R + '-who', options: [['all', 'Everyone in the chapter', 'Every member can see it and its events. Covers all 615 members.'], ['exec', 'Executive board', 'This term’s executive board. Covers 11 members.'], ['types', 'Some account types', 'Choose which account types. Types that build on them are included.'], ['other', 'Something else…', 'Any mix of groups, positions, account types and single members.']],
       cur: who, open: !!st.whoOpen, act: 'rs:' + R + ':whoOpen:' + !st.whoOpen, pick: 'rsm:' + R + ':whoOpen=false|err=|who=', w: isD(ctx) ? 320 : 0, after: after });
   }
   function colorField(ctx, R, name, cur, hint) {
@@ -85,7 +93,7 @@
   /* ---------- Who can edit (DESIGN.md › Chapter settings › Calendars › Who can edit; Kingsley, 2026-12-17) ---------- */
   // Each calendar's editors: [kind, name or member id, who it reaches this term, made it]. Kinds: pos, grp, role, mem.
   var EDITORS = {
-    exec: [['pos', 'President', 'Position · Diego Flores'], ['pos', 'Secretary', 'Position · Alex Kim'], ['grp', 'Executive board', 'Group · 11 members'], ['mem', 'df', 'Member', true]],
+    exec: [['pos', 'President', 'Position · Diego Flores'], ['pos', 'Secretary', 'Position · Alex Kim'], ['grp', 'Executive Board', 'Group · 9 members'], ['mem', 'df', 'Member', true]],
     socials: [['pos', 'VP Fellowship', 'Position · Hannah Park'], ['grp', 'Social committee', 'Group · 6 members'], ['mem', 'hp', 'Member', true]],
     // A calendar from before edit access was per calendar starts with the roles that could create events.
     pnm: [['pos', 'PNM Educator', 'Position · Nobody this term'], ['role', 'Event organiser', 'Role · Event organiser · 2 people']],
@@ -145,7 +153,8 @@
     var chap = st.empty ? [] : CHAP.filter(function (c) { return c[0] !== st.gone; });
     if (st.added === 'chap') chap = chap.concat([['fund', 'Fundraising committee', 'Fundraising committee, President', true, 0]]);
     var chapRows = st.loading ? U.skelRows(2) : chap.length ? chap.map(function (c) {
-      return U.row({ lead: dot(c[1]), title: esc(c[1]), meta: (c[3] ? lockIc : '') + esc(c[2]) + ' · ' + (c[4] ? c[4] + ' upcoming events' : 'No upcoming events'), link: true, act: 'rsm:ch-calendar:mode=edit|id=' + c[0] + '|overlay=|err=|who=' + (c[3] ? 'exec' : 'all') });
+      var opening = st.opening && c[0] === 'exec';
+      return U.row({ lead: dot(c[1]), title: esc(c[1]), right: opening ? U.lbl('attention', 'Not open yet') : '', meta: opening ? 'Everyone in the chapter · ' + c[4] + ' upcoming events' : (c[3] ? lockIc : '') + esc(c[2]) + ' · ' + (c[4] ? c[4] + ' upcoming events' : 'No upcoming events'), link: true, act: 'rsm:ch-calendar:mode=edit|id=' + c[0] + '|overlay=|err=|who=' + (c[3] ? 'exec' : 'all') });
     }).join('') : U.emptyRow('No other calendars yet. Make one for meetings, the exec board or a committee.');
     var subs = st.empty || st.gone === 'sub' ? [] : [SUB].concat(st.added === 'sub' ? [NEWSUB] : []);
     var subRows = st.loading ? U.skelRows(2) : subs.length ? subs.map(function (s, i) {
@@ -170,13 +179,13 @@
   // st.mode new|edit ; st.id socials|exec ; st.who ; st.color ; st.err name|dup|long|who ; st.overlay lose|lose-open|delete|delete-none|delete-pick ; st.saving
   S['ch-calendar'] = function (ctx, st) {
     st = st || {};
-    var R = 'ch-calendar', edit = st.mode === 'edit', c = CHAP.filter(function (x) { return x[0] === (st.id || 'exec'); })[0] || CHAP[2];
+    var R = 'ch-calendar', edit = st.mode === 'edit', c = CHAP.concat([['fund', 'Fundraising committee', 'Fundraising committee, President', true, 0]]).filter(function (x) { return x[0] === (st.id || 'exec'); })[0] || CHAP[2];
     var name = edit ? c[1] : st.err === 'dup' ? 'Exec board' : st.err === 'long' ? 'Fundraising committee and the President’s advisory group' : st.filled && st.err !== 'name' ? 'Fundraising committee' : '';
-    var nameErr = { name: 'Give the calendar a name.', dup: 'There’s already a calendar called Exec board.', long: 'Keep the name to 40 characters or fewer.' }[st.err];
+    var nameErr = { name: 'Enter the calendar’s name.', dup: 'There’s already a calendar called Exec board.', long: 'Keep the name to 40 characters or fewer.' }[st.err];
     var who = st.who || (edit ? (c[3] ? 'exec' : 'all') : st.filled ? 'other' : 'all');
     var form = U.field({ label: 'Name', inp: { value: name, ph: 'Fundraising committee', state: nameErr ? 'error' : '' }, err: nameErr || null }) +
       colorField(ctx, R, edit ? c[1] : 'Fundraising committee', st.color || (edit ? U.colorOf(c[1]) : 'blue'), 'Its events and its dot on the calendar use this color.') +
-      whoField(ctx, R, { who: who, whoOpen: st.whoOpen, types: st.types, ex: st.ex, err: st.err });
+      whoField(ctx, R, { who: who, whoOpen: st.whoOpen, types: st.types, ex: st.ex, err: st.err, opening: st.opening });
     var saveAct = edit ? (st.who && st.who !== (c[3] ? 'exec' : 'all') ? 'rs:' + R + ':overlay:lose' : 'toast:Saved.') : name ? 'rsm:ch-calendars:added=chap|toast=Calendar created. Organisers can put events on it now.' : 'rs:' + R + ':err:name';
     var b = buttons(ctx, edit ? 'Save changes' : 'Create calendar', edit ? 'Saving…' : 'Creating…', saveAct, !!st.saving);
     var del = edit ? '<div class="ad-del">' + U.btn('Delete calendar…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:' + R + ':overlay:' + (c[4] ? 'delete' : 'delete-none') }) + '</div>' : '';
@@ -184,19 +193,22 @@
     if (st.overlay === 'lose' || st.overlay === 'lose-open') {
       var toAll = who === 'all';
       var lost = ['Diego Flores', 'Hannah Park', 'Marcus Webb', 'Priya Raman', 'Sam Ortiz', 'Tara Nguyen'];
+      // st.again: the answer changed while the question was open
+      if (st.again) lost.push('Zoe Martinez');
       var affected = toAll ? '' : '<div style="margin-top:16px">' + U.box({ body: lost.map(function (n, i) { return U.row({ title: esc(n), meta: i < 2 ? 'Signed up for Exec board meeting · Thu, Mar 18' : 'Active' }); }).join('') }) + '</div>';
       overlay = confirmIt(ctx, { title: 'Change who can see ' + c[1] + '?', green: true, go: 'Save changes', act: 'rsm:ch-calendars:toast=Saved.', cancel: close,
-        text: toAll ? 'Everyone in the chapter will see it and its events. It becomes public in Google: anyone with its link can see its events.'
-          : '6 members can’t see it anymore, and its events leave their calendar. 2 of them are signed up for upcoming events on it: they keep their spot and still see those events.' + (c[3] ? '' : ' It becomes private in Google, so its public link and its events’ public links stop working.'),
+        top: st.again ? U.flash('danger', 'This changed while you had it open, so nothing was saved.', 'What’s below is the latest. Save again if it still looks right.') + '<div style="height:16px"></div>' : '',
+        text: toAll ? 'Everyone in the chapter will see it and its events. People outside the chapter can then see its events on Google too, past ones included: each one’s title, time, place and description. That includes 3 events only some people can see in HQ.'
+          : lost.length + ' members can’t see it anymore, and its events leave their calendar. 2 of them are signed up for upcoming events on it: they keep their spot and still see those events.' + (c[3] ? '' : ' It becomes private in Google, so its public link and its events’ public links stop working.'),
         extra: affected });
     }
     if (st.overlay === 'delete' || st.overlay === 'delete-pick') {
       var evs = [['Exec board meeting', 'Thu, Mar 18'], ['Exec board meeting', 'Thu, Mar 25'], ['Officer transition planning', 'Sat, Mar 27']];
-      var picked = st.overlay === 'delete-pick';
-      var sel = '<div class="field" style="margin-top:16px"><div class="f-label"><span>Move its events to</span></div>' + U.input({ value: picked ? 'Chapter meetings' : '', ph: 'Choose a calendar', select: true, state: picked ? '' : '' }) +
-        (picked ? '' : '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose where its events go.</span></div>') + '</div>' +
-        '<p class="t-small muted" style="margin-top:8px">Each event keeps who could see it, so moving them shows them to nobody new.</p>';
-      overlay = confirmIt(ctx, { title: 'Delete ' + c[1] + '?', go: 'Delete calendar', act: picked ? 'rsm:ch-calendars:gone=exec|toast=Calendar deleted. Its events moved to Chapter meetings.' : 'rs:' + R + ':overlay:delete-pick', cancel: close,
+      var picked = st.overlay === 'delete-pick', missed = st.err === 'move'; // missed: Delete calendar pressed with nothing chosen
+      var sel = '<div class="field" style="margin-top:16px"><div class="f-label"><span>Move its events to</span></div>' + U.input({ value: picked ? 'Chapter meetings' : '', ph: 'Choose a calendar', select: true, state: missed ? 'error' : '' }) +
+        (!missed ? '' : '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose where its events go.</span></div>') + '</div>' +
+        '<p class="t-small muted" style="margin-top:8px">The same people can see each event in HQ, and people outside the chapter still can’t see any of them.</p>';
+      overlay = confirmIt(ctx, { title: 'Delete ' + c[1] + '?', go: 'Delete calendar', act: picked ? 'rsm:ch-calendars:gone=exec|toast=Calendar deleted. Its events moved to Chapter meetings.' : missed ? 'rsm:' + R + ':err=|overlay=delete-pick' : 'rs:' + R + ':err:move', cancel: close,
         text: 'Its ' + c[4] + ' events move to another calendar. Nothing is deleted, and nobody is notified.',
         extra: '<div style="margin-top:16px">' + U.box({ body: evs.map(function (e) { return U.row({ title: esc(e[0]), meta: e[1] }); }).join('') }) + '</div>' + sel });
     }
@@ -210,7 +222,7 @@
         '<p class="t-small muted cl-always">People with Manage calendars change these.</p>';
       return frame(ctx, title, facts + '<div class="cl-gap"></div>' + editBox(ctx, R, c[0], c[1], st), { editor: true, back: 'Calendars', overlay: editOverlay(ctx, R, c[1], st), toast: removedToast(st) });
     }
-    return frame(ctx, title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : eds + del), { back: 'Calendars', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? eds + del : ''), overlay: overlay, toast: removedToast(st) });
+    return frame(ctx, title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : eds + del), { back: 'Calendars', flash: st.opening !== 'late' ? null : U.flash('attention', 'People outside the chapter can’t see ' + esc(c[1]) + ' yet.', (WHY_SHUT[st.why] || WHY_SHUT.events) + ' Everyone in the chapter sees it in HQ already. HQ tries again at least once a day.'), bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? eds + del : ''), overlay: overlay, toast: removedToast(st) });
   };
 
   /* ================= A requirement's calendar (its page holds who can edit it) ================= */
@@ -237,12 +249,12 @@
         : st.err === 'google' ? U.flash('danger', 'Couldn’t reach Google. Try again.') : '';
       body = '<div class="form ad-form">' + U.field({ label: 'Calendar ID or link', hint: 'The calendar’s owner finds its ID or public link in Google Calendar, in the calendar’s settings, under Integrate calendar. An iCal address or embed code works too.',
         inp: { value: typed, ph: 'name@group.calendar.google.com', state: fieldErr ? 'error' : step === 'start' && !st.err ? 'focus' : '', mono: !!typed }, err: fieldErr || null }) +
-        (st.err === 'dup' ? '<p class="t-small" style="margin-top:-8px"><a href="#" data-act="rsm:ch-subcal:cant=false|overlay=">Open it</a></p>' : '') +
+        (st.err === 'dup' ? '<p class="t-small" style="margin-top:4px"><a href="#" data-act="rsm:ch-subcal:cant=false|overlay=">Open it</a></p>' : '') +
         (flash ? flash : '') + share +
         '<div>' + U.btn(step === 'finding' ? 'Finding…' : 'Find calendar', { size: bsz(ctx), full: isP(ctx), loading: step === 'finding', loadingText: 'Finding…', act: 'rs:' + R + ':step:found' }) + '</div></div>';
       return frame(ctx, 'Add subscribed calendar', body, { back: 'Calendars', toast: st.toast });
     }
-    var nameErr = st.err === 'name' ? 'Give the calendar a name.' : null;
+    var nameErr = st.err === 'name' ? 'Enter the calendar’s name.' : null;
     var foundBox = U.box({ body: U.row({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: 'calendar' }), title: esc(NEWSUB.google), meta: 'Shared with HQ · 21 events in the next 6 months', right: U.btn('Change', { v: 'invisible', size: 'sm', act: 'rsm:' + R + ':step=start|err=' }) }) });
     var form = foundBox +
       U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ. In Google it stays ' + esc(NEWSUB.google) + '.', inp: { value: nameErr ? '' : NEWSUB.name, state: nameErr ? 'error' : '' }, err: nameErr }) +

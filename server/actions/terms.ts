@@ -1,23 +1,28 @@
-import { and, count, eq, ne, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { leavesToday, recordsText } from "../../lib/term-changes.ts";
 import { termRange } from "../../lib/term-dates.ts";
+import { getChapterSettings } from "../chapter-settings.ts";
+import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
+import { terms } from "../db/schema.ts";
+import { termUsage } from "../term-records.ts";
+import { afterTermChange } from "../term-start.ts";
 import {
-  credits,
-  grants,
-  memberAccountTypes,
-  positionHolders,
-  requirementTerms,
-  tasks,
-  terms,
-} from "../db/schema.ts";
-import { defineAction, InvalidInput, NotFound } from "./define.ts";
+  defineAction,
+  InvalidInput,
+  lockLastAdminCheck,
+  NotFound,
+} from "./define.ts";
 
 // Terms. Naming a term and making
 // it current need "change chapter settings"; its dates need "change term
 // dates" (admins have both). A term's last day is when its positions' grants
 // stop counting, so changing it needs no other work: the permission check
-// reads the dates.
+// reads the dates, never which term is marked current. So moving today out of
+// a term ends its officers' permissions at once, and needs a yes first.
+
+export { termUsage };
 
 const day = z.iso.date("Enter a date.");
 const termName = z
@@ -25,6 +30,9 @@ const termName = z
   .trim()
   .min(1, "Enter the term's name.")
   .max(40, "Keep the name to 40 characters or fewer.");
+
+/** The term they were told stops being current, and said yes to. */
+const replaces = z.uuid().optional();
 
 const NAME_TAKEN = (name: string) => `There's already a term called ${name}.`;
 
@@ -70,14 +78,37 @@ async function checkNameFree(tx: Database, name: string, ignoreId?: string) {
   if (taken) throw new InvalidInput("name", NAME_TAKEN(name));
 }
 
-/** Only one term is current: the others are switched off first. */
-async function makeCurrent(tx: Database, termId: string) {
+/**
+ * Only one term is current: the one that is now is switched off first. That
+ * empties its requirements page and fills this one's, so `replaces` has to
+ * name it: whoever saves a page opened before it was current hasn't said yes.
+ * Call lockTerms first.
+ */
+async function makeCurrent(tx: Database, termId: string, replaces?: string) {
+  const [current] = await tx
+    .select({ id: terms.id, name: terms.name })
+    .from(terms)
+    .where(and(eq(terms.isCurrent, true), ne(terms.id, termId)));
+  if (current && current.id !== replaces) {
+    throw new InvalidInput(
+      "replaces",
+      `${current.name} is the current term, and would stop being current.`,
+    );
+  }
   await tx
     .update(terms)
     .set({ isCurrent: false })
     .where(and(eq(terms.isCurrent, true), ne(terms.id, termId)));
   await tx.update(terms).set({ isCurrent: true }).where(eq(terms.id, termId));
 }
+
+/**
+ * One change of the current mark at a time, so two people can't each replace
+ * the term the other just made current. It's the lock a change of dates takes,
+ * and comes before any term's row as it does there, so they never wait for
+ * each other.
+ */
+const lockTerms = lockLastAdminCheck;
 
 const audit = (summary: string) => (_: unknown, term: TermRow) => ({
   summary,
@@ -94,10 +125,16 @@ export const createTerm = defineAction({
     startsOn: day,
     endsOn: day,
     isCurrent: z.boolean().optional(),
+    replaces,
   }),
   permission: "change-chapter-settings",
   feature: "chapter-setup",
-  run: async ({ tx, input }) => {
+  // What it writes there is HQ starting the term: it carries over only what
+  // last term's holders had, as the admin who switched that on allowed.
+  // Anything else added here that writes them has to be checked.
+  permissionGiversCheck: false,
+  run: async ({ tx, actor, input }) => {
+    await lockTerms(tx);
     await checkNameFree(tx, input.name);
     await checkDates(tx, input.startsOn, input.endsOn);
     const [term] = await tx
@@ -108,7 +145,12 @@ export const createTerm = defineAction({
         endsOn: input.endsOn,
       })
       .returning({ id: terms.id, name: terms.name });
-    if (input.isCurrent) await makeCurrent(tx, term.id);
+    // First, so it can refuse: starting a term makes it current without asking.
+    if (input.isCurrent) await makeCurrent(tx, term.id, input.replaces);
+    await afterTermChange(tx, term.id, "created", actor.memberId);
+    if (input.isCurrent) {
+      await afterTermChange(tx, term.id, "made-current", actor.memberId);
+    }
     return term;
   },
   audit: audit("Created a term"),
@@ -120,10 +162,16 @@ export const updateTerm = defineAction({
     termId: z.uuid(),
     name: termName.optional(),
     isCurrent: z.boolean().optional(),
+    replaces,
   }),
   permission: "change-chapter-settings",
   feature: "chapter-setup",
-  run: async ({ tx, input }) => {
+  // What it writes there is HQ starting the term: it carries over only what
+  // last term's holders had, as the admin who switched that on allowed.
+  // Anything else added here that writes them has to be checked.
+  permissionGiversCheck: false,
+  run: async ({ tx, actor, input }) => {
+    if (input.isCurrent) await lockTerms(tx);
     const [term] = await tx
       .select({ id: terms.id, name: terms.name, isCurrent: terms.isCurrent })
       .from(terms)
@@ -138,13 +186,18 @@ export const updateTerm = defineAction({
         .where(eq(terms.id, term.id));
     }
     // The current term stays current until another is made current: with
-    // no current term, "this is the current term" off is already so.
-    if (input.isCurrent === true) await makeCurrent(tx, term.id);
+    // none, requirements would be empty.
+    if (input.isCurrent === true) {
+      await makeCurrent(tx, term.id, input.replaces);
+      if (!term.isCurrent) {
+        await afterTermChange(tx, term.id, "made-current", actor.memberId);
+      }
+    }
     if (input.isCurrent === false && term.isCurrent) {
-      await tx
-        .update(terms)
-        .set({ isCurrent: false })
-        .where(eq(terms.id, term.id));
+      throw new InvalidInput(
+        "isCurrent",
+        "To change the current term, open another term and make that one current.",
+      );
     }
     return { id: term.id, name: input.name ?? term.name };
   },
@@ -153,58 +206,49 @@ export const updateTerm = defineAction({
 
 export const changeTermDates = defineAction({
   name: "terms.change-dates",
-  input: z.object({ termId: z.uuid(), startsOn: day, endsOn: day }),
+  input: z.object({
+    termId: z.uuid(),
+    startsOn: day,
+    endsOn: day,
+    /** They were told officers lose their permissions today, and said yes. */
+    confirmed: z.boolean().optional(),
+  }),
   permission: "change-term-dates",
   feature: "chapter-setup",
+  // What it writes there is HQ starting the term: it carries over only what
+  // last term's holders had, as the admin who switched that on allowed.
+  // Anything else added here that writes them has to be checked.
+  permissionGiversCheck: false,
   lastAdminCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const [term] = await tx
-      .select({ id: terms.id, name: terms.name })
+      .select({
+        id: terms.id,
+        name: terms.name,
+        startsOn: terms.startsOn,
+        endsOn: terms.endsOn,
+      })
       .from(terms)
       .where(eq(terms.id, input.termId))
       .for("update");
     if (!term) throw new NotFound("That term");
     await checkDates(tx, input.startsOn, input.endsOn, term.id);
+    const today = chapterToday((await getChapterSettings(tx)).timeZone);
+    if (!input.confirmed && leavesToday(term, input, today)) {
+      throw new InvalidInput(
+        "confirmed",
+        `${term.name} won't include today, so officers lose their permissions as soon as you save.`,
+      );
+    }
     await tx
       .update(terms)
       .set({ startsOn: input.startsOn, endsOn: input.endsOn })
       .where(eq(terms.id, term.id));
+    await afterTermChange(tx, term.id, "dates-changed", actor.memberId);
     return term;
   },
   audit: audit("Changed a term's dates"),
 });
-
-/** What records belong to a term, for the refusal to delete it. */
-export async function termUsage(
-  db: Database,
-  termId: string,
-): Promise<{ label: string; count: number }[]> {
-  const n = async (
-    table:
-      | typeof grants
-      | typeof positionHolders
-      | typeof memberAccountTypes
-      | typeof requirementTerms
-      | typeof credits
-      | typeof tasks,
-  ) => {
-    const [row] = await db
-      .select({ n: count() })
-      .from(table)
-      .where(eq(table.termId, termId));
-    return row.n;
-  };
-  const rows = [
-    { label: "members' account types", count: await n(memberAccountTypes) },
-    { label: "positions held", count: await n(positionHolders) },
-    { label: "grants", count: await n(grants) },
-    // Placeholder copy, like the labels above.
-    { label: "requirements", count: await n(requirementTerms) },
-    { label: "credits", count: await n(credits) },
-    { label: "tasks", count: await n(tasks) },
-  ];
-  return rows.filter((r) => r.count > 0);
-}
 
 export const deleteTerm = defineAction({
   name: "terms.delete",
@@ -226,7 +270,7 @@ export const deleteTerm = defineAction({
     if (used.length) {
       throw new InvalidInput(
         "termId",
-        `${term.name} can't be deleted. These records belong to it: ${used.map((u) => `${u.count} ${u.label}`).join(", ")}.`,
+        `${term.name} can't be deleted. These records belong to it: ${used.map(recordsText).join(", ")}.`,
       );
     }
     await tx.delete(terms).where(eq(terms.id, term.id));

@@ -10,18 +10,23 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuItemText,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { StatusLabel } from "@/components/ui/status-label";
 import { Switch } from "@/components/ui/switch";
 import { TYPE } from "@/components/ui/type";
@@ -37,21 +42,29 @@ import {
   SUBMIT,
   type QuestionKind,
 } from "@/server/task-form-model";
+import type { DeleteUploads } from "@/server/task-uploads";
 import type { TaskForm } from "@/server/tasks";
+import { Page } from "../../../../_shell/page-frame";
 import { FormButtons } from "../../../members/form-buttons";
-import { saveTaskForm } from "../../actions";
+import { Affected, plural } from "../../../groups/parts";
+import { describeForm, saveTaskForm } from "../../actions";
 import {
   formOf,
+  itemName,
   itemsOf,
+  mended,
   newQuestion,
   newSection,
   NEXT,
+  previewOf,
   questionsOf,
   sectionsOf,
   withoutSection,
   type QuestionDraft,
   type SectionDraft,
 } from "./draft";
+import { PreviewForm } from "../answer/answer-form";
+import { usePreview } from "./use-preview";
 
 // The form editor: a task's questions as boxes, one open at a time, with a box
 // for each section between them once there are two. Nothing is saved until
@@ -69,25 +82,55 @@ const FAILED = "Couldn't save the form. Try again.";
 // Placeholder copy, not yet worded by the designer.
 const UNTITLED = "Untitled question";
 
+type Removed = Extract<
+  Awaited<ReturnType<typeof describeForm>>,
+  { ok: true }
+>["data"]["removed"];
+
 const LOOP = "Choose a later section or Submit form.";
 
 export function FormEditor({
   taskId,
+  taskTitle,
+  children,
   form,
+  deleteUploads: savedDeleteUploads,
   answered,
 }: {
   taskId: string;
+  taskTitle: string;
+  /** What the page shows above the boxes. */
+  children?: React.ReactNode;
   form: TaskForm;
+  deleteUploads: DeleteUploads;
   /** How many members have sent answers. */
   answered: number;
 }) {
   const router = useRouter();
+  const {
+    open: previewing,
+    link: previewLink,
+    show: showPreview,
+    close: closePreview,
+  } = usePreview();
   const [items, setItems] = useState(() => itemsOf(form));
+  const box = useRef<HTMLDivElement>(null);
+  useKeptRows(box, {
+    label: "Questions",
+    rows: items,
+    // A form without sections still has one box for them, which isn't saved.
+    saved: form.sections.length ? itemsOf(form) : questionsOf(itemsOf(form)),
+    nameOf: itemName,
+    onRestore: (kept) => setItems(mended(kept)),
+  });
   const questions = questionsOf(items);
   const sections = sectionsOf(items);
   const [open, setOpen] = useState<string | null>(null);
+  const [deleteUploads, setDeleteUploads] = useState(savedDeleteUploads);
   const [problems, setProblems] = useState<Record<string, Problems>>({});
   const [saving, setSaving] = useState(false);
+  // The questions whose answers this save would remove, while it asks.
+  const [removed, setRemoved] = useState<Removed | null>(null);
   // The element to focus once the screen has redrawn.
   const focusAfter = useRef<string | null>(null);
   const setFocus = (id: string) => {
@@ -213,17 +256,41 @@ export function FormEditor({
     return true;
   }
 
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
-    if (saving || show(check())) return;
+  /** Sections that loop can't be gone through, so they're shown instead. */
+  function openPreview() {
+    const loops = Object.entries(check()).flatMap(([key, { loop }]) =>
+      loop ? [[key, { loop }] as const] : [],
+    );
+    if (loops.length) show(Object.fromEntries(loops));
+    else showPreview();
+  }
+
+  /** Refused, and so asks again, if answers to any other question would go. */
+  async function save(removesAnswers: string[]) {
     setSaving(true);
     try {
+      const form = { taskId, ...formOf(items) };
       const result = await within15s(
-        saveTaskForm({ taskId, ...formOf(items) }),
+        saveTaskForm({ ...form, deleteUploads, removesAnswers }),
       );
       if (result.ok) {
         toast.success("Saved.");
-        router.push(`/tasks/${taskId}`);
+        // The page is kept for when the member comes back, ready to save again.
+        startTransition(() => {
+          setSaving(false);
+          setRemoved(null);
+          router.push(`/tasks/${taskId}`);
+        });
+        return;
+      }
+      if (
+        result.error === "invalid-input" &&
+        result.fieldErrors.removesAnswers
+      ) {
+        const change = await within15s(describeForm(form), { read: true });
+        if (!change.ok) throw new Error(change.error);
+        setRemoved(change.data.removed);
+        setSaving(false);
         return;
       }
       if (result.error === "invalid-input") {
@@ -236,6 +303,7 @@ export function FormEditor({
           found[q.key] = { ...found[q.key], [part]: messages[0] };
         }
         if (show(found)) {
+          setRemoved(null);
           setSaving(false);
           return;
         }
@@ -259,79 +327,214 @@ export function FormEditor({
   const sectionAt = (index: number) =>
     sectionsOf(items.slice(0, index + 1)).length - 1;
 
+  const seen = previewing ? previewOf(items) : null;
+
   return (
-    <form onSubmit={save} noValidate className="pb-17.25 lg:pb-0">
-      <div className="flex flex-col gap-4">
-        {loops.map((message) => (
-          <Flash key={message} variant="danger">
-            {message}
-          </Flash>
-        ))}
-        {answered > 0 && (
-          <Flash variant="attention">
-            {answered === 1 ? "1 member has" : `${answered} members have`} sent
-            answers. Changing a question changes it for them too, and removing
-            one removes their answers to it.
-          </Flash>
-        )}
-        {items.map((x, i) =>
-          x.type === "section" ? (
-            sections.length > 1 && (
-              <SectionBox
-                key={x.key}
-                section={x}
-                at={sectionAt(i)}
-                sections={sections}
-                loop={Boolean(problems[x.key]?.loop)}
-                change={(edit) => changeSection(x.key, edit)}
-                remove={() => removeSection(x.key)}
-              />
-            )
-          ) : x.key === open ? (
-            <OpenQuestion
-              key={x.key}
-              {...shared(x)}
-              // Section 1's box is always the first.
-              first={i === 1}
-              last={i === items.length - 1}
-              at={sectionAt(i)}
-              sections={sections}
-              change={(edit) => change(x.key, edit)}
-              move={(by) => move(x.key, by)}
-              duplicate={() => duplicate(x)}
-              remove={() => remove(x.key)}
-              setFocus={setFocus}
-            />
-          ) : (
-            <ClosedQuestion
-              key={x.key}
-              {...shared(x)}
-              onOpen={() => setOpen(x.key)}
-            />
-          ),
-        )}
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={add} disabled={questions.length >= MAX_QUESTIONS}>
-            <Plus aria-hidden />
-            Add question
-          </Button>
-          <Button
-            onClick={addSection}
-            disabled={sections.length >= MAX_SECTIONS}
+    <Page
+      title={`Form for ${taskTitle}`}
+      width="form"
+      sub={
+        <span className={TYPE.small}>
+          Members fill this in from the task.{" "}
+          <button
+            ref={previewLink}
+            type="button"
+            aria-haspopup="dialog"
+            onClick={openPreview}
+            className="text-link underline"
           >
-            <Plus aria-hidden />
-            Add section
-          </Button>
+            Preview
+          </button>
+          <Link
+            href={`/tasks/${taskId}`}
+            className="ml-2 hidden text-link underline lg:inline"
+          >
+            Back to the task
+          </Link>
+        </span>
+      }
+    >
+      {children}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!saving && !show(check())) void save([]);
+        }}
+        noValidate
+        className="pb-17.25 lg:pb-0"
+      >
+        <div className="flex flex-col gap-4">
+          <div ref={box} className="flex flex-col gap-4">
+            {loops.map((message) => (
+              <Flash key={message} variant="danger">
+                {message}
+              </Flash>
+            ))}
+            {answered > 0 && (
+              <Flash variant="attention">
+                {answered === 1 ? "1 member has" : `${answered} members have`}{" "}
+                sent answers. Removing a question, or changing its type, removes
+                their answers to it, files included.
+              </Flash>
+            )}
+            {items.map((x, i) =>
+              x.type === "section" ? (
+                sections.length > 1 && (
+                  <SectionBox
+                    key={x.key}
+                    section={x}
+                    at={sectionAt(i)}
+                    sections={sections}
+                    loop={Boolean(problems[x.key]?.loop)}
+                    change={(edit) => changeSection(x.key, edit)}
+                    remove={() => removeSection(x.key)}
+                  />
+                )
+              ) : x.key === open ? (
+                <OpenQuestion
+                  key={x.key}
+                  {...shared(x)}
+                  // Section 1's box is always the first.
+                  first={i === 1}
+                  last={i === items.length - 1}
+                  at={sectionAt(i)}
+                  sections={sections}
+                  change={(edit) => change(x.key, edit)}
+                  move={(by) => move(x.key, by)}
+                  duplicate={() => duplicate(x)}
+                  remove={() => remove(x.key)}
+                  setFocus={setFocus}
+                />
+              ) : (
+                <ClosedQuestion
+                  key={x.key}
+                  {...shared(x)}
+                  onOpen={() => setOpen(x.key)}
+                />
+              ),
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                onClick={add}
+                disabled={questions.length >= MAX_QUESTIONS}
+              >
+                <Plus aria-hidden />
+                Add question
+              </Button>
+              <Button
+                onClick={addSection}
+                disabled={sections.length >= MAX_SECTIONS}
+              >
+                <Plus aria-hidden />
+                Add section
+              </Button>
+            </div>
+          </div>
+          {questions.some((q) => q.kind === "file") && (
+            <div className="mt-2 border-t border-border-default pt-6">
+              <RadioGroup
+                label="When uploaded files are deleted"
+                value={deleteUploads}
+                onChange={setDeleteUploads}
+                options={[
+                  {
+                    value: "after-approval",
+                    label: "After they're approved",
+                    hint: "The record of who sent what, and when, stays.",
+                  },
+                  { value: "when-task-closes", label: "When the task closes" },
+                ]}
+              />
+              <p
+                role="status"
+                className={cn("mt-2 text-fg-muted empty:hidden", TYPE.small)}
+              >
+                {deleteUploads !== savedDeleteUploads &&
+                  "Files already deleted don't come back."}
+              </p>
+            </div>
+          )}
         </div>
-      </div>
-      <FormButtons
-        submit="Save form"
-        busy={saving}
-        busyLabel="Saving…"
-        quiet
-        onCancel={() => router.push(`/tasks/${taskId}`)}
-      />
-    </form>
+        <FormButtons
+          submit="Save form"
+          busy={saving}
+          busyLabel="Saving…"
+          quiet
+          onCancel={() => router.push(`/tasks/${taskId}`)}
+        />
+      </form>
+      <Dialog
+        open={removed !== null}
+        onOpenChange={(o) => !o && !saving && setRemoved(null)}
+      >
+        {removed && (
+          <DialogContent
+            title="Save this form?"
+            description="Answers members sent to these questions are removed, approved ones included. This can't be undone."
+            bodyClassName="*:first:mt-0"
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button disabled={saving}>Cancel</Button>
+                </DialogClose>
+                <Button
+                  variant="danger"
+                  busy={saving}
+                  onClick={() => void save(removed.map((q) => q.id))}
+                >
+                  Save and remove answers
+                </Button>
+              </>
+            }
+          >
+            <Affected
+              rows={removed.map((q) => ({
+                key: q.id,
+                label: (
+                  <>
+                    <span className="block break-words">{q.label}</span>
+                    <span className={cn("block text-fg-muted", TYPE.small)}>
+                      {q.change === "removed" ? "Removed" : "Type changed"} ·{" "}
+                      {plural(q.answers, "answer")}
+                      {q.files > 0 && ` and ${plural(q.files, "file")}`}
+                    </span>
+                  </>
+                ),
+              }))}
+            />
+            <p className={cn("mt-3 text-fg-muted", TYPE.small)}>
+              Nobody is asked to answer again.
+            </p>
+          </DialogContent>
+        )}
+      </Dialog>
+      {/* Outside the editor's form, so nothing in the preview can save it. */}
+      <Dialog open={previewing} onOpenChange={(on) => !on && closePreview()}>
+        {seen && (
+          <DialogContent
+            title="Preview"
+            // Answers typed in a preview are never kept.
+            changed={false}
+            footer={null}
+            // The preview's buttons are its own, pinned to the bottom edge.
+            bodyClassName="pb-0"
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              previewLink.current?.focus();
+            }}
+            // Clipped, so the pinned buttons keep the rounded corners.
+            className="overflow-hidden md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]"
+          >
+            <PreviewForm
+              taskTitle={taskTitle}
+              sections={seen.sections}
+              questions={seen.questions}
+              onClose={closePreview}
+            />
+          </DialogContent>
+        )}
+      </Dialog>
+    </Page>
   );
 }
 
@@ -385,7 +588,7 @@ function GoToSelect({
   );
 }
 
-/** A section: its title and what comes after it. */
+/** A section: its title, its description and what comes after it. */
 function SectionBox({
   section,
   at,
@@ -421,13 +624,10 @@ function SectionBox({
           <DropdownMenuContent align="end">
             {at === 0 ? (
               <DropdownMenuItem disabled className="items-start py-1.5">
-                <Trash2 aria-hidden className="mt-0.5 opacity-50" />
-                <span>
-                  <span className="block opacity-50">Delete section</span>
-                  <span className={cn("block text-fg-muted", TYPE.small)}>
-                    The form starts here
-                  </span>
-                </span>
+                <Trash2 aria-hidden className="mt-0.5" />
+                <DropdownMenuItemText reason="The form starts here">
+                  Delete section
+                </DropdownMenuItemText>
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem
@@ -450,6 +650,18 @@ function SectionBox({
               maxLength={200}
               onChange={(e) => change({ title: e.target.value })}
               className={fieldClass()}
+            />
+          )}
+        </Field>
+        <Field id={`${section.key}-description`} label="Description" optional>
+          {(props) => (
+            <textarea
+              {...props}
+              value={section.description}
+              maxLength={500}
+              rows={3}
+              onChange={(e) => change({ description: e.target.value })}
+              className={cn(fieldClass(), "h-auto py-2 md:h-auto lg:h-auto")}
             />
           )}
         </Field>
@@ -725,6 +937,12 @@ function OpenQuestion({
               </FieldError>
             )}
           </fieldset>
+        )}
+        {q.kind === "file" && (
+          <p className={cn("text-fg-muted", TYPE.small)}>
+            Members can upload one image or PDF up to 10 MB. Only they and the
+            people who approve this task can see it.
+          </p>
         )}
         <div className="flex flex-col gap-4 border-t border-border-default pt-2">
           <SwitchRow

@@ -18,6 +18,7 @@ import { createEvent } from "../../server/actions/events.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { formatChapterTime } from "../../server/chapter-time.ts";
+import { fromWallClock } from "../../server/events.ts";
 import { isPhone, needsDatabase, shot } from "./shell-helpers";
 import { THIS_TERM, makeMember } from "./roster-helpers";
 import { execMemberId } from "./events-helpers";
@@ -80,7 +81,11 @@ async function service(t: string) {
   return r.data.id;
 }
 
-/** An event that ended `endedDaysAgo` days ago (a negative number is still to come). */
+/**
+ * An event that ended `endedDaysAgo` days ago (a negative number is still to
+ * come). `endedAt` is its last moment, a millisecond before the end as saved,
+ * to the minute, so an end at midnight counts as the day before.
+ */
 async function makeEvent(input: {
   title: string;
   endedDaysAgo: number;
@@ -108,10 +113,11 @@ async function makeEvent(input: {
   for (const memberId of input.chairIds ?? []) {
     await getDb().insert(eventChairs).values({ eventId: id, memberId });
   }
-  return { id, title: input.title, endedAt: new Date(ends), timeZone };
+  const endedAt = new Date(fromWallClock(wall(ends), timeZone).getTime() - 1);
+  return { id, title: input.title, endedAt, timeZone };
 }
 
-/** Writes the closed state the queue reads. */
+/** Writes the closed state the queue reads, and returns when it says it closed. */
 async function close(
   eventId: string,
   by: string,
@@ -127,6 +133,7 @@ async function close(
       closeApprovedAt: approved ? at : null,
     })
     .where(eq(events.id, eventId));
+  return at;
 }
 
 async function reopen(eventId: string) {
@@ -493,7 +500,7 @@ test("Confirm closed events waiting for a second approval are in the Closed even
     endedDaysAgo: 6.3,
     organiserId: owner.id,
   });
-  await close(earlier.id, closer.id, 3);
+  const earlierClosedAt = await close(earlier.id, closer.id, 3);
   await close(later.id, closer.id, 1);
   await close(ownClose.id, owner.id, 2);
   const decided = await Promise.all(
@@ -522,7 +529,7 @@ test("Confirm closed events waiting for a second approval are in the Closed even
     .toEqual([earlier.id, later.id]);
   await expect(MAIN(page).getByText(ownClose.title)).toHaveCount(0);
   await expect(boxRow(page, earlier.title)).toContainText(
-    `Closed ${day(new Date(Date.now() - 3 * DAY), earlier.timeZone)} by Pat Raman${t}`,
+    `Closed ${day(earlierClosedAt, earlier.timeZone)} by Pat Raman${t}`,
   );
   await expect(boxRow(page, earlier.title)).toContainText(
     "2 approved, 1 rejected",
@@ -612,4 +619,36 @@ test("Confirm an approved or reopened event is gone from the Closed events to ap
     page.getByRole("heading", { name: /Closed events to approve/ }),
   ).toHaveCount(0);
   await shot(page, testInfo, "queue-approved-gone");
+});
+
+test("Confirm an event that ended at exactly midnight shows the day it was on, not the next day, in Waiting to be closed", async ({
+  browser,
+}, testInfo) => {
+  const t = tag();
+  const owner = await person(`Owner${t}`);
+  const { timeZone } = await getChapterSettings(getDb());
+  const someDayAgo = formatChapterTime(
+    new Date(Date.now() - 3 * DAY),
+    timeZone,
+    "yyyy-MM-dd",
+  );
+  const midnight = fromWallClock(`${someDayAgo}T00:00`, timeZone);
+  const event = await makeEvent({
+    title: `Queue ${t} midnight`,
+    // A second past, so it can't round down into the day before; the form's
+    // times are to the minute, so it still ends at 12:00 AM.
+    endedDaysAgo: (Date.now() - midnight.getTime() - 1000) / DAY,
+    organiserId: owner.id,
+  });
+  const dayOfIt = day(new Date(midnight.getTime() - 1), timeZone);
+
+  const page = await asMember(browser, owner);
+  const row = rowOf(page, event.title);
+  if (isPhone(page)) {
+    await expect(row).toContainText(`Ended ${dayOfIt} ·`);
+  } else {
+    await expect(row.getByRole("cell", { name: dayOfIt })).toBeVisible();
+  }
+  await expect(row).not.toContainText(day(midnight, timeZone));
+  await shot(page, testInfo, "queue-ended-at-midnight");
 });

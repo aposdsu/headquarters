@@ -18,6 +18,7 @@ import {
   type Day,
   type Repeat,
 } from "@/lib/repeat";
+import { samePlain } from "@/lib/plain-text";
 import { weekdayOfMonth } from "@/lib/times";
 import { cn } from "@/lib/utils";
 
@@ -327,7 +328,7 @@ function CustomRepeat({
   onDone: (custom: CustomState, ends: EndsState) => void;
   onCancel: () => void;
 }) {
-  const [custom, setCustom] = useState<CustomState>(
+  const [before] = useState<CustomState>(
     initial ?? {
       every: "1",
       unit: "week",
@@ -335,6 +336,7 @@ function CustomRepeat({
       monthly: "day",
     },
   );
+  const [custom, setCustom] = useState(before);
   const [ends, setEnds] = useState(endsNow);
   const every = Number(custom.every) || 1;
   const { day, nth } = weekdayOfMonth(start);
@@ -353,6 +355,7 @@ function CustomRepeat({
     <Dialog open onOpenChange={(open) => !open && onCancel()}>
       <DialogContent
         title="Custom repeat"
+        changed={!samePlain([custom, ends], [before, endsNow])}
         footer={
           <>
             <DialogClose asChild>

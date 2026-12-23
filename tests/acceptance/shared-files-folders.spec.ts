@@ -15,12 +15,14 @@
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import {
   MAIN,
   addButton,
   aheadOfTheRest,
   chooseFilter,
   clearFilters,
+  dayWord,
   driveFile,
   driveFileNow,
   driveWrites,
@@ -29,6 +31,7 @@ import {
   escapeRegExp,
   expectPassed,
   fileIdNamed,
+  fileInAddress,
   folderNamed,
   folderOfFile,
   kindIcon,
@@ -36,16 +39,20 @@ import {
   makeOfficer,
   notificationsNaming,
   openAddLink,
+  previewOf,
   searchBox,
   seedFile,
   seedFolder,
   showView,
   stillListed,
   tag,
+  removeDatedAhead,
 } from "./shared-files-helpers";
 import type { Locator, Page } from "@playwright/test";
 
 needsDatabase();
+
+test.afterEach(removeDatedAhead);
 
 const ELLIPSIS = "…";
 /** Noon or so on March 14 in the chapter's time zone. */
@@ -348,7 +355,7 @@ test("Confirm New folder makes a folder at the top level or inside another, show
   await expect(entries(page, t)).toHaveCount(1);
 });
 
-test("Confirm Move to… moves a file and a folder into another folder or back to the top, never offering the folder itself or one inside it", async ({
+test("Confirm Move to… moves a file and a folder into another folder or back to the top, never offering the folder itself or one inside it, and closing it over a picked folder asks first", async ({
   context,
   page,
 }, testInfo) => {
@@ -374,6 +381,20 @@ test("Confirm Move to… moves a file and a folder into another folder or back t
   await expect(dialog.getByRole("radiogroup")).toBeVisible();
   await expect(place(dialog, "Shared files")).toBeDisabled();
   await expect(dialog.getByText("Here now")).toBeVisible();
+  await expect(moveHere(dialog)).toBeDisabled();
+  // With no folder picked there's nothing to ask about.
+  await page.keyboard.press("Escape");
+  await expectNoDialog(page);
+  await fromMenu(page, doc.name, `Move to${ELLIPSIS}`);
+  await click(place(dialog, books.name));
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(place(dialog, books.name)).toBeChecked();
+  await expect(place(dialog, books.name)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await fromMenu(page, doc.name, `Move to${ELLIPSIS}`);
   await expect(moveHere(dialog)).toBeDisabled();
   await click(place(dialog, books.name));
   await checkAccessibility(page);
@@ -617,6 +638,7 @@ test("Confirm Rename… renames a folder and Remove folder… takes it and every
   await expect(page.getByRole("menuitem")).toHaveText([
     `Move to${ELLIPSIS}`,
     `Rename${ELLIPSIS}`,
+    "Star for everyone",
     `Remove folder${ELLIPSIS}`,
   ]);
   await click(page.getByRole("menuitem", { name: `Rename${ELLIPSIS}` }));
@@ -749,4 +771,59 @@ test("Confirm Add file inside a folder on Manage shared files adds the file to t
   await expect(title(page)).toHaveText(rush.name);
   await shot(page, testInfo, "added-in-folder");
   expect(await folderOfFile(await fileIdNamed(file.name))).toBe(rush.id);
+});
+
+test("Confirm pasting a link that's already added says who added it and where, and Show it closes Add file and opens that folder with the file's preview", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await officerIn(context, t);
+  const rush = await seedFolder({
+    name: `Rush week ${t}`,
+    createdBy: officer.id,
+  });
+  const addedAt = new Date();
+  const day = dayWord(addedAt.toISOString());
+  const seed = (name: string, folderId?: string) =>
+    seedFile({
+      name,
+      addedBy: officer.id,
+      kind: "page",
+      addedAt,
+      folderId,
+    });
+  const inside = await seed(`Inside ${t}`, rush.id);
+  const top = await seed(`On top ${t}`);
+  const addFile = page.getByRole("dialog", { name: "Add file" });
+
+  for (const { file, line, path } of [
+    {
+      file: inside,
+      line: `on ${day}, in ${escapeRegExp(rush.name)}\\.`,
+      path: `/files/manage/${rush.slug}`,
+    },
+    // At the top level the line ends at the date.
+    { file: top, line: `on ${day}\\.`, path: "/files/manage" },
+  ]) {
+    const dialog = await openAddLink(page);
+    await enterLink(dialog, file.url);
+    await expect(
+      dialog.getByText("It's already in shared files."),
+    ).toBeVisible();
+    await expect(
+      dialog.getByText(new RegExp(`Added by .*${officer.lastName} ${line}`)),
+    ).toBeVisible();
+    await click(
+      dialog
+        .getByRole("link", { name: "Show it" })
+        .or(dialog.getByRole("button", { name: "Show it" })),
+    );
+    await expect(addFile).toHaveCount(0);
+    await expect(previewOf(page)).toBeVisible();
+    await expect(previewOf(page)).toContainText(file.name);
+    expect(new URL(page.url()).pathname).toBe(path);
+    expect(fileInAddress(page)).toBe(file.slug);
+    await shot(page, testInfo, `shown-${file.slug}`);
+  }
 });

@@ -4,9 +4,11 @@ import {
   CHAPTER_SETTING_LABELS,
   type ChapterSettingName,
   chapterSettingsSchema,
+  getChapterSettings,
 } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import { chapterSettings, storedFiles } from "../db/schema.ts";
+import { importSendTime, moveHeldInvitations } from "../invitations.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { readObjectStart } from "../storage/client.ts";
 import { removeStoredFile } from "../storage/files.ts";
@@ -29,6 +31,7 @@ export const changeChapterSettings = defineAction({
     const saved = entries.flatMap(([name, value]) =>
       value === null ? [] : [{ name, value: String(value) }],
     );
+    const held = await importSendTime(tx);
     if (cleared.length) {
       await tx
         .delete(chapterSettings)
@@ -44,6 +47,7 @@ export const changeChapterSettings = defineAction({
         });
     }
     if ("timeZone" in input) {
+      if (held.invitationsOn) await moveHeldInvitations(tx, held.sentAt);
       // Moves the daily sweep to 6:00 am in the new zone. A new key each
       // time: the handler reads the zone when it runs, so repeats are harmless.
       await queueSideEffect(tx, {
@@ -61,6 +65,46 @@ export const changeChapterSettings = defineAction({
     recordId: "chapter",
     recordName: "Chapter settings",
   }),
+});
+
+/**
+ * Sets where replies to HQ's emails go; with none, to the account HQ sends
+ * from. The record never holds the address: it may be someone's own, which
+ * goes when their account does.
+ */
+export const setReplyAddress = defineAction({
+  name: "chapter-settings.set-reply-address",
+  input: chapterSettingsSchema.pick({ contactEmail: true }),
+  permission: "change-chapter-settings",
+  feature: "chapter-setup",
+  run: async ({ tx, input }) => {
+    const { contactEmail: before } = await getChapterSettings(tx);
+    const after = input.contactEmail;
+    if (after === before) return null;
+    if (after === null) {
+      await tx
+        .delete(chapterSettings)
+        .where(eq(chapterSettings.name, "contactEmail"));
+    } else {
+      await tx
+        .insert(chapterSettings)
+        .values({ name: "contactEmail", value: after })
+        .onConflictDoUpdate({
+          target: chapterSettings.name,
+          set: { value: after },
+        });
+    }
+    return { removed: after === null };
+  },
+  audit: (_input, change) =>
+    change && {
+      summary: change.removed
+        ? "Removed the address for replies"
+        : "Changed the address for replies",
+      recordType: "chapter-settings",
+      recordId: "chapter",
+      recordName: "Chapter settings",
+    },
 });
 
 /** Saved logos are a 512-pixel PNG; PNG keeps the logo's transparent background. */

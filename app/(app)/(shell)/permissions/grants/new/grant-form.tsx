@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAddressCheck } from "@/components/address-check";
 import { PickOne, type PickableKind } from "@/components/member-picker";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
@@ -73,6 +74,8 @@ export function GrantForm({
   }));
   const chosen = choices.find((c) => `${c.kind}:${c.id}` === holder);
 
+  const { withCheck, question } = useAddressCheck();
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
@@ -84,9 +87,15 @@ export function GrantForm({
     if (!chosen) return;
     setSaving(true);
     try {
-      const result = await within15s(
-        newGrant({ roleId, termId, [HOLDER_FIELD[chosen.kind]]: chosen.id }),
+      const result = await withCheck((checked) =>
+        within15s(
+          newGrant(
+            { roleId, termId, [HOLDER_FIELD[chosen.kind]]: chosen.id },
+            checked,
+          ),
+        ),
       );
+      if (!result) return setSaving(false);
       if (result.ok) {
         const role = roles.find((r) => r.id === roleId)?.name;
         const term = terms.find((t) => t.id === termId)?.name;
@@ -118,6 +127,7 @@ export function GrantForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {question}
       {/* Placeholder copy, not yet worded by the designer. */}
       <NeedsJavaScript>
         Granting a role needs JavaScript. Turn it on in your browser to grant

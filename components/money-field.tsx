@@ -44,6 +44,7 @@ export function MoneyInput({
         {...control}
         type="text"
         inputMode="decimal"
+        maxLength={30}
         autoComplete="off"
         value={value}
         placeholder={placeholder}

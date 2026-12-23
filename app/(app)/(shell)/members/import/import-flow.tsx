@@ -4,14 +4,16 @@ import { CircleAlert, Users } from "lucide-react";
 import Link from "next/link";
 import { ImportNeedsJavaScript } from "../import-needs-javascript";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
+import { refusalOf, toastRefusal } from "@/components/refusal";
 import { buttonClass } from "@/components/ui/button";
 import {
   FileUploadField,
   type ChosenFile,
 } from "@/components/ui/file-upload-field";
+import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { StatusLabel } from "@/components/ui/status-label";
 import { StepIndicator } from "@/components/ui/step-indicator";
@@ -25,6 +27,13 @@ import {
   readExportRow,
 } from "@/server/members/apoonline-export";
 import { FormButtons } from "../form-buttons";
+import type { HeldUntil } from "@/server/invitations";
+import {
+  InvitationsGoOut,
+  invitationsWentOut,
+  useInvitationsFrom,
+} from "../invitations-go-out";
+import { useSteps } from "../use-steps";
 import { preview, runImport } from "./actions";
 import {
   accountTypeValues,
@@ -54,13 +63,29 @@ type Result =
   | "not-imported"
   | "existing";
 type Previewed = {
-  /** Each row's result, and what of an APOonline row HQ can't keep. */
-  rows: { result: Result; warnings: string[] }[];
+  /** One id for this import, so a double submit or a retry imports once. */
+  importId: string;
+  /** Each row's result, and what the officer should check about it. */
+  rows: {
+    result: Result;
+    warnings: string[];
+    /** Someone else has their name, so the officer should look. */
+    toCheck: boolean;
+    nameInHq: boolean;
+  }[];
   ready: number;
+  /** How many of the ready have no email, so nobody contacts them. */
+  noEmail: number;
   existing: number;
   wontImport: number;
+  invitationsFrom: HeldUntil;
 };
-type Tab = "all" | "ready" | "wont";
+type Done = {
+  imported: number;
+  updated: number;
+  invitationsOn: string | null;
+};
+type Tab = "all" | "check" | "ready" | "wont";
 
 const TITLE = [
   "Choose a file",
@@ -106,20 +131,61 @@ const wont = (r: Result) =>
 /** An Account Type value as its select's name: a blank one has none. */
 const kindName = (kind: string) => kind || "No account type";
 
+/** A server refusal that has its own words on this page. */
+const refusedFor = (
+  answer: { ok: boolean; fieldErrors?: Record<string, string[]> },
+  reason: "saving" | "changed",
+) => !answer.ok && !!answer.fieldErrors?.[reason];
+
+const STILL_SAVING = "An import is still saving. Try again in a minute.";
+
+const LOOK_THROUGH: Record<"check" | "ready" | "wont" | "none", string> = {
+  check: "Look through To check, then import again.",
+  ready: "Look through Ready, then import again.",
+  wont: "Look through Won't import, then import again.",
+  none: "Everyone in this file is already in HQ or can't be imported.",
+};
+
+/** Where the officer should look, now that the preview reads differently. */
+function whatChanged(
+  before: Previewed,
+  after: Previewed,
+): keyof typeof LOOK_THROUGH {
+  if (after.ready + after.existing === 0) return "none";
+  const some = (
+    test: (now: Previewed["rows"][number], was: typeof now) => boolean,
+  ) => after.rows.some((now, i) => test(now, before.rows[i]));
+  // First, since these people would be added after the officer was told they
+  // wouldn't be.
+  if (some((now, was) => !wont(now.result) && wont(was.result) && !now.toCheck))
+    return "ready";
+  if (
+    some(
+      (now, was) =>
+        now.toCheck && (!was.toCheck || (now.nameInHq && !was.nameInHq)),
+    )
+  )
+    return "check";
+  if (some((now, was) => wont(now.result) && !wont(was.result))) return "wont";
+  return "ready";
+}
+
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 export function ImportFlow({
   accountTypeId,
   accountTypes,
   apoonline,
+  canChangeZone,
 }: {
   accountTypeId: string | null;
   accountTypes: { id: string; name: string }[];
   /** Whether an APOonline export is recognised (its feature switch). */
   apoonline: boolean;
+  /** They can open the chapter setting for the time zone. */
+  canChangeZone: boolean;
 }) {
   const router = useRouter();
-  const [step, setStep] = useState(1);
   const [file, setFile] = useState<ChosenFile | null>(null);
   const [fileError, setFileError] = useState<string>();
   const [sheet, setSheet] = useState<(Sheet & { ids: string[] }) | null>(null);
@@ -132,39 +198,45 @@ export function ImportFlow({
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState<Tab>("all");
   const [importing, setImporting] = useState(false);
-  const [imported, setImported] = useState(0);
-  const [updated, setUpdated] = useState(0);
-  // One id for this import, so a double submit or a retry imports once.
-  const [importId] = useState(() => crypto.randomUUID());
-
-  // Each step has its own address, so the browser's back button works. The
-  // file isn't kept, so an address past step 1 only works while the page is.
-  const go = useCallback((next: number) => {
-    window.history.pushState(
-      { step: next },
-      "",
-      next === 1 ? "/members/import" : `/members/import?step=${next}`,
-    );
-    setStep(next);
-    requestAnimationFrame(() => document.getElementById("page-title")?.focus());
-  }, []);
+  useInvitationsFrom(checked?.invitationsFrom != null, (invitationsFrom) =>
+    setChecked((c) => c && { ...c, invitationsFrom }),
+  );
+  const [done, setDone] = useState<Done | null>(null);
+  // Set when HQ's members changed after the preview, so nothing was imported.
+  const [changed, setChanged] = useState<keyof typeof LOOK_THROUGH | null>(
+    null,
+  );
+  // The button they pressed is at the end of the list, the flash at the top.
   useEffect(() => {
-    // A reload on a later step lands on step 1: the file is gone.
-    if (window.location.search) {
-      window.history.replaceState(null, "", "/members/import");
-    }
-    // The step comes from the address, not the history entry's own data:
-    // Next's router rewrites that data whenever it finishes a navigation, so
-    // an entry can lose it and Back would land on step 1.
-    const back = () =>
-      setStep(
-        Number(new URLSearchParams(window.location.search).get("step")) || 1,
-      );
-    window.addEventListener("popstate", back);
-    return () => window.removeEventListener("popstate", back);
-  }, []);
+    if (!changed) return;
+    const flash = document.getElementById("import-changed");
+    flash?.scrollIntoView({ block: "center" });
+    flash?.focus({ preventScroll: true });
+  }, [changed]);
+  const [step, go] = useSteps(
+    "/members/import",
+    (n) => (n === 4 ? !!done : !!sheet && (n === 2 || (n === 3 && !!checked))),
+    () => {
+      setChanged(null);
+      dropPreview();
+    },
+  );
+  // Counts the files chosen, so an answer about an earlier one is recognised.
+  const chosenFile = useRef(0);
+  // Counts the previews asked for, so a late answer is dropped once the
+  // officer has moved on.
+  const askedPreview = useRef(0);
+
+  function dropPreview() {
+    askedPreview.current++;
+    setChecking(false);
+  }
 
   async function choose(chosen: File) {
+    // An answer still on its way is about the file before this one.
+    chosenFile.current++;
+    dropPreview();
+    setImporting(false);
     setFileError(undefined);
     const read = await readFile(chosen);
     if ("error" in read) {
@@ -185,9 +257,11 @@ export function ImportFlow({
     setMapping(guessMapping(read.sheet, exported));
     setKinds({});
     setChecked(null);
+    setDone(null);
   }
 
   function remove() {
+    dropPreview();
     setFile(null);
     setSheet(null);
     setFileError(undefined);
@@ -203,6 +277,7 @@ export function ImportFlow({
     );
     setMappingError(undefined);
     setChecked(null);
+    dropPreview();
   }
 
   async function toPreview() {
@@ -215,30 +290,36 @@ export function ImportFlow({
       );
       return;
     }
+    const asked = ++askedPreview.current;
     setChecking(true);
     try {
-      const result = await within15s(
-        preview({
-          rows: mappedRows(sheet, mapping, isExport),
-          ...kindsInput(),
-        }),
-        { read: true },
-      );
-      if (!result.ok) throw new Error(result.error);
-      // A plain file has no members already in HQ and nothing to warn of.
-      const { rows, ...counts } = result.data;
-      setChecked({
-        existing: 0,
-        ...counts,
-        rows: rows.map((r) => ({ warnings: [], ...r })),
-      });
+      const fresh = await loadPreview(sheet);
+      if (askedPreview.current !== asked) return;
+      if (!fresh) {
+        toast.error(STILL_SAVING);
+        return;
+      }
+      setChecked(fresh);
       setTab("all");
       go(3);
     } catch {
-      toast.error("Couldn't check the file. Try again.");
+      if (askedPreview.current === asked) {
+        toast.error("Couldn't check the file. Try again.");
+      }
     } finally {
-      setChecking(false);
+      if (askedPreview.current === asked) setChecking(false);
     }
+  }
+
+  /** The rows as HQ sees them now, or null while another import is saving. */
+  async function loadPreview(from: Sheet): Promise<Previewed | null> {
+    const result = await within15s(
+      preview({ rows: mappedRows(from, mapping, isExport), ...kindsInput() }),
+      { read: true },
+    );
+    if (refusedFor(result, "saving")) return null;
+    if (!result.ok) throw new Error(result.error);
+    return { importId: crypto.randomUUID(), ...result.data };
   }
 
   const kindValues = sheet && isExport ? accountTypeValues(sheet, mapping) : [];
@@ -261,33 +342,84 @@ export function ImportFlow({
   async function save() {
     if (!sheet || !checked || importing) return;
     if (!isExport && !accountTypeId) return;
+    const asked = chosenFile.current;
+    const name = file?.name;
+    setChanged(null);
     setImporting(true);
     try {
       const rows = mappedRows(sheet, mapping, isExport).map((r, i) => ({
         id: sheet.ids[i],
         ...r,
+        wouldImport: !wont(checked.rows[i].result),
+        nameInHq: checked.rows[i].nameInHq,
       }));
       const result = await within15s(
         runImport({
-          id: importId,
+          id: checked.importId,
           rows,
           ...(isExport ? kindsInput() : { accountTypeId }),
         }),
       );
+      const another = chosenFile.current !== asked;
+      if (!another && refusedFor(result, "saving")) {
+        toast.error(STILL_SAVING);
+        return;
+      }
+      if (!another && refusedFor(result, "changed")) {
+        await showChanged(sheet, checked, asked);
+        return;
+      }
+      if (!another && refusalOf(result)) {
+        toastRefusal(result, "");
+        return;
+      }
       if (!result.ok) throw new Error(result.error);
-      // Nothing new: an earlier try that timed out had already imported
-      // everyone who could be.
-      const { imported: made, updated } = result.data;
-      setImported(made === 0 ? checked.ready : made);
-      setUpdated(updated ?? 0);
+      const { madeBefore, updated = 0, invitationsOn } = result.data;
+      // An earlier try that timed out may have made them.
+      const imported = result.data.imported + madeBefore;
+      if (another) {
+        toast.success(
+          imported === 0
+            ? `${people(updated)} updated from ${name}.`
+            : `${people(imported)} imported from ${name}.`,
+        );
+        return;
+      }
+      chosenFile.current++;
+      setDone({ imported, updated, invitationsOn });
+      // Going back to change a match had cleared it, and Done names the day.
+      setChecked((c) => c ?? checked);
       // Nothing of the file stays once it's imported.
+      dropPreview();
+      setImporting(false);
+      setFile(null);
       setSheet(null);
       go(4);
     } catch {
-      toast.error("Couldn't import the file. Try again.");
+      toast.error(
+        chosenFile.current === asked
+          ? "Couldn't import the file. Try again."
+          : `Couldn't confirm the import of ${name}. Choose that file again to see who's missing.`,
+      );
     } finally {
-      setImporting(false);
+      if (chosenFile.current === asked) setImporting(false);
     }
+  }
+
+  /** Loads the preview again and says why nothing was imported. */
+  async function showChanged(from: Sheet, before: Previewed, asked: number) {
+    const fresh = await loadPreview(from);
+    if (chosenFile.current !== asked) throw new Error("Another file.");
+    if (!fresh) {
+      toast.error(STILL_SAVING);
+      return;
+    }
+    // They went back to an earlier step meanwhile, where the flash isn't.
+    if (window.location.hash !== "#step-3") throw new Error("Not imported.");
+    const look = whatChanged(before, fresh);
+    setChecked(fresh);
+    setChanged(look);
+    setTab(look === "none" ? "wont" : look);
   }
 
   const rows = useMemo(
@@ -298,15 +430,20 @@ export function ImportFlow({
             pnmClass: r.apoonline ? readExportRow(r.apoonline).pnmClass : "",
             result: checked.rows[i].result,
             warnings: checked.rows[i].warnings,
+            toCheck: checked.rows[i].toCheck,
           }))
         : [],
     [sheet, checked, mapping, isExport],
   );
   const showPnm = isExport && mapping.includes("Potential New Member Class");
-  const shown = rows.filter(
-    (r) =>
-      tab === "all" || (tab === "ready" ? !wont(r.result) : wont(r.result)),
-  );
+  const inTab: Record<Tab, (r: (typeof rows)[number]) => boolean> = {
+    all: () => true,
+    check: (r) => r.toCheck,
+    ready: (r) => !wont(r.result),
+    wont: (r) => wont(r.result),
+  };
+  const shown = rows.filter(inTab[tab]);
+  const toCheck = rows.filter(inTab.check).length;
 
   const stepNote = (
     <StepIndicator step={step} steps={4} className="mt-4 mb-3" />
@@ -450,6 +587,7 @@ export function ImportFlow({
                         onChange={(v) => {
                           setKinds((m) => ({ ...m, [k]: v }));
                           setChecked(null);
+                          dropPreview();
                         }}
                         options={[
                           ...(k === NEVER_IMPORTED
@@ -479,12 +617,31 @@ export function ImportFlow({
 
         {step === 3 && checked && (
           <div className="mt-4">
-            <p className="text-fg-muted">
-              Nothing is saved until you import, and HQ doesn&apos;t keep the
-              file.
-            </p>
+            {changed ? (
+              <div id="import-changed" tabIndex={-1} className="max-w-[640px]">
+                <Flash variant="attention">
+                  <strong>Nothing was imported.</strong> HQ&apos;s members
+                  changed after you opened this preview.
+                  <br />
+                  {LOOK_THROUGH[changed]}
+                </Flash>
+              </div>
+            ) : (
+              <p className="text-fg-muted">
+                Nothing is saved until you import, and HQ doesn&apos;t keep the
+                file.
+              </p>
+            )}
             <p className="mt-3">
               <strong>{checked.ready}</strong> ready
+              {toCheck > 0 && (
+                <>
+                  ,{" "}
+                  <span className="font-semibold text-attention-fg">
+                    {toCheck} to check
+                  </span>
+                </>
+              )}
               {checked.existing > 0 && (
                 <span> · {checked.existing} already in HQ</span>
               )}
@@ -495,10 +652,26 @@ export function ImportFlow({
                 </span>
               )}
             </p>
+            {checked.ready > checked.noEmail && checked.invitationsFrom && (
+              <InvitationsGoOut
+                held={checked.invitationsFrom}
+                canChangeZone={canChangeZone}
+                before="import"
+              />
+            )}
             <UnderlineTabs
               label="Rows"
               tabs={[
                 { value: "all", label: "All", count: rows.length },
+                ...(toCheck > 0
+                  ? [
+                      {
+                        value: "check" as const,
+                        label: "To check",
+                        count: toCheck,
+                      },
+                    ]
+                  : []),
                 // Members already in HQ are updated, so they count here too.
                 {
                   value: "ready",
@@ -515,6 +688,12 @@ export function ImportFlow({
               onChange={setTab}
               className="mt-2 border-b border-border-default max-md:-mx-4 max-md:px-4"
             />
+            {tab === "check" && (
+              <p className={cn("mt-4 max-w-[640px] text-fg-muted", TYPE.small)}>
+                These import too. To leave someone out, delete their row from
+                the file and choose it again.
+              </p>
+            )}
             {/* Phones: rows in a box, so a warning is never squeezed into a column. */}
             <ul
               aria-label="People in the file"
@@ -650,16 +829,18 @@ export function ImportFlow({
           </div>
         )}
 
-        {step === 4 && (
+        {step === 4 && done && (
           <div className="mt-4 flex max-w-[640px] flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
             <Users aria-hidden className="size-6 text-fg-muted" />
             <p className={TYPE.sectionTitle}>
-              {imported === 0 && updated > 0
-                ? `${people(updated)} updated`
-                : `${people(imported)} imported`}
+              {done.imported === 0 && done.updated > 0
+                ? `${people(done.updated)} updated`
+                : `${people(done.imported)} imported`}
             </p>
             <p className="text-fg-muted">
-              Invitations go out over the next few minutes.
+              {invitationsWentOut(
+                done.invitationsOn ? (checked?.invitationsFrom ?? null) : null,
+              )}
             </p>
             <Link
               href="/members/invitations"

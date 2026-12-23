@@ -1,10 +1,22 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
-import { expect, test } from "../support/test";
-import { click, needsDatabase, SEEDED, shot } from "./shell-helpers";
+import { checkAccessibility, expect, test } from "../support/test";
+import {
+  entries,
+  makeOfficer,
+  searchBox,
+  seedFile,
+  seedFolder,
+  tag,
+  toasts,
+} from "./shared-files-helpers";
+import { reachByKeyboard } from "./focus-ring-helpers";
+import { click, isPhone, needsDatabase, SEEDED, shot } from "./shell-helpers";
 
 // Toasts are raised here by copying an email on the profile page: the
-// browser's clipboard is replaced with one that refuses or accepts.
+// browser's clipboard is replaced with one that refuses or accepts. The tests
+// about focus use Manage shared files instead, where moving a file raises a
+// toast with Undo on a page whose rows have menus.
 
 needsDatabase();
 
@@ -55,4 +67,463 @@ test("Confirm a success toast still disappears on its own", async ({
     timeout: PAST_TOAST_TIME,
   });
   await shot(page, testInfo, "success-toast-gone");
+});
+
+const moreFor = (page: Page, name: string) =>
+  entries(page, name).getByRole("button", {
+    name: `More for ${name}`,
+    exact: true,
+  });
+
+const undoButton = (page: Page) =>
+  page.getByRole("button", { name: "Undo", exact: true });
+
+/**
+ * Manage shared files with three files and a folder, as someone who may move
+ * them. Moving a file raises a toast with Undo.
+ */
+async function openManageFiles(page: Page) {
+  const mark = tag();
+  const officer = await makeOfficer(`Toastfocus${mark}`);
+  await signIn(page.context(), officer.email);
+  const folder = await seedFolder({
+    name: `Books ${mark}`,
+    createdBy: officer.id,
+  });
+  const file = (name: string) =>
+    seedFile({ name: `${name} ${mark}`, addedBy: officer.id });
+  const moved = await file("Agenda");
+  const holder = await file("Budget");
+  const other = await file("Poster");
+  await page.goto("/files/manage");
+  return { folder, moved, holder, other };
+}
+
+async function moveFile(page: Page, file: string, folder: string) {
+  await click(moreFor(page, file));
+  await click(page.getByRole("menuitem", { name: "Move to…", exact: true }));
+  const dialog = page.getByRole("dialog", { name: `Move ${file}` });
+  await click(dialog.getByRole("radio", { name: folder }));
+  await click(dialog.getByRole("button", { name: "Move here", exact: true }));
+  await expect(dialog).toBeHidden();
+  await expect(entries(page, file)).toHaveCount(0);
+  await expect(undoButton(page)).toBeVisible();
+}
+
+/** Puts focus on a row's menu button: somewhere for a toast to leave it. */
+async function focusMenuButton(page: Page, file: string) {
+  const button = moreFor(page, file);
+  await button.focus();
+  await expect(button).toBeFocused();
+  return button;
+}
+
+/** Presses the toast's Undo from the keyboard, which takes the toast away. */
+async function undoFromKeyboard(page: Page) {
+  await undoButton(page).focus();
+  await expect(undoButton(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(undoButton(page)).toHaveCount(0);
+}
+
+test("Confirm a menu opened after pressing a toast's button with the pointer stays open and keeps focus", async ({
+  page,
+}, testInfo) => {
+  const { folder, moved, holder, other } = await openManageFiles(page);
+  await moveFile(page, moved.name, folder.name);
+  const focused = await focusMenuButton(page, holder.name);
+
+  // The press has to leave the toast showing, so that opening the menu is what
+  // happens next and not the toast's own fade. The click is stopped before the
+  // button's action hears it; the press itself is a real one.
+  await page.evaluate(() =>
+    window.addEventListener("click", (e) => e.stopImmediatePropagation(), {
+      capture: true,
+      once: true,
+    }),
+  );
+  await click(undoButton(page));
+  await expect(focused).toBeFocused();
+
+  await click(moreFor(page, other.name));
+  // The arrow key reaches the menu only if the menu is open and holds focus.
+  await page.keyboard.press("ArrowDown");
+  const move = page.getByRole("menuitem", { name: "Move to…", exact: true });
+  await expect(move).toBeFocused();
+  await shot(page, testInfo, "menu-open-after-toast-press");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("dialog", { name: `Move ${other.name}` }),
+  ).toBeVisible();
+});
+
+test("Confirm pressing a toast's button from the keyboard gives focus back to where it was", async ({
+  page,
+}) => {
+  const { folder, moved, holder } = await openManageFiles(page);
+  await moveFile(page, moved.name, folder.name);
+  const focused = await focusMenuButton(page, holder.name);
+  await undoFromKeyboard(page);
+  await expect(focused).toBeFocused();
+  await expect(entries(page, moved.name)).toHaveCount(1);
+});
+
+test("Confirm after a toast's button is clicked with the mouse, a later toast's button pressed from the keyboard still gives focus back", async ({
+  page,
+}) => {
+  const { folder, moved, holder, other } = await openManageFiles(page);
+  await moveFile(page, moved.name, folder.name);
+  await click(undoButton(page));
+  await expect(undoButton(page)).toHaveCount(0);
+  await expect(entries(page, moved.name)).toHaveCount(1);
+
+  await moveFile(page, other.name, folder.name);
+  const focused = await focusMenuButton(page, holder.name);
+  await undoFromKeyboard(page);
+  await expect(focused).toBeFocused();
+});
+
+test("Confirm someone typing in a field who clicks a toast's button keeps typing in that field", async ({
+  page,
+}, testInfo) => {
+  const { folder, moved } = await openManageFiles(page);
+  await moveFile(page, moved.name, folder.name);
+  const search = searchBox(page);
+  await search.focus();
+  await expect(search).toBeFocused();
+
+  // Looked at while the button is still held down, before the toast can go.
+  await undoButton(page).hover();
+  await page.mouse.down();
+  await expect(search).toBeFocused();
+  await page.mouse.up();
+  await expect(undoButton(page)).toHaveCount(0);
+
+  await page.keyboard.type(moved.name);
+  await expect(search).toHaveValue(moved.name);
+  await expect(entries(page, moved.name)).toHaveCount(1);
+  await shot(page, testInfo, "typing-after-undo");
+});
+
+// --- Several toasts at once ---------------------------------------------------
+// They stack, each one behind the newest and drawn a little smaller, until the
+// stack is opened.
+
+const dismissOn = (toast: Locator) =>
+  toast.getByRole("button", { name: "Dismiss" });
+
+/** Three error toasts, stacked, with the pointer away from them. */
+async function stackThree(page: Page) {
+  await copyEmail(page, { fails: true });
+  await expect(toasts(page)).toHaveCount(1);
+  for (const count of [2, 3]) {
+    await click(page.getByRole("button", { name: "Copy email" }));
+    await expect(toasts(page)).toHaveCount(count);
+  }
+  await page.mouse.move(0, 0);
+}
+
+/** Waits for toasts to finish sliding into their places in the stack. */
+const settled = (page: Page) =>
+  page.evaluate(async () => {
+    // The slide starts a frame or two after a toast is added.
+    for (let i = 0; i < 5; i++)
+      await new Promise((next) => requestAnimationFrame(next));
+    const ending = document
+      .getAnimations()
+      .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.allSettled(ending.map((a) => a.finished));
+  });
+
+/**
+ * Holds each toast's own 4 seconds from the next page load on. Returns what ends
+ * the ones still counting, so a test decides when they're over.
+ */
+async function holdToastTime(page: Page) {
+  type Time = { end: () => void };
+  await page.addInitScript(() => {
+    const counting = new Map<number, () => void>();
+    const time: Time = {
+      end: () => {
+        const ended = [...counting.values()];
+        counting.clear();
+        for (const run of ended) run();
+      },
+    };
+    Object.assign(window, { toastTime: time });
+    const start = window.setTimeout.bind(window);
+    const stop = window.clearTimeout.bind(window);
+    window.setTimeout = ((
+      run: (...args: unknown[]) => void,
+      after?: number,
+      ...args: unknown[]
+    ) => {
+      // A little less than 4 seconds is what's left after a pause.
+      if (after === undefined || after <= 3000 || after > 4000)
+        return start(run, after, ...args);
+      const id = start(() => {}, 0);
+      counting.set(id, () => run(...args));
+      return id;
+    }) as typeof window.setTimeout;
+    window.clearTimeout = (id) => {
+      counting.delete(id as number);
+      stop(id);
+    };
+  });
+  return () =>
+    page.evaluate(() =>
+      (window as unknown as { toastTime: Time }).toastTime.end(),
+    );
+}
+
+/**
+ * Two error toasts behind a short one that has no button. The front toast sets
+ * the height of those behind, so their buttons stick out above it. The short
+ * one stays until `letItGo`, however long the checks take.
+ */
+async function stackBehindShort(page: Page) {
+  const letItGo = await holdToastTime(page);
+  type Copying = { copyFails: boolean };
+  await page.addInitScript(() => {
+    const copying: Copying = { copyFails: true };
+    Object.assign(window, { copying });
+    navigator.clipboard.writeText = () =>
+      copying.copyFails
+        ? Promise.reject(new Error("refused"))
+        : Promise.resolve();
+  });
+  await signIn(page.context(), SEEDED.exec);
+  await page.goto("/profile");
+  const copy = page.getByRole("button", { name: "Copy email" });
+  for (const count of [1, 2]) {
+    await click(copy);
+    await expect(toasts(page)).toHaveCount(count);
+  }
+  await page.evaluate(() => {
+    (window as unknown as { copying: Copying }).copying.copyFails = false;
+  });
+  await click(copy);
+  await expect(toasts(page)).toHaveCount(3);
+  await expect(toasts(page).first()).toHaveText(SUCCESS);
+  await page.mouse.move(0, 0);
+  await settled(page);
+  return { letItGo };
+}
+
+/**
+ * The buttons on toasts that a press can reach, as "full size" or what's wrong:
+ * smaller than a finger or a pointer needs, or partly behind another toast.
+ */
+const reachable = (page: Page) =>
+  page.getByRole("region", { name: /^Notifications/ }).evaluate(
+    (region, least) => {
+      const found: string[] = [];
+      for (const button of region.querySelectorAll("button")) {
+        if (
+          !button.checkVisibility({
+            opacityProperty: true,
+            visibilityProperty: true,
+          })
+        )
+          continue;
+        const { left, top, width, height } = button.getBoundingClientRect();
+        const hit = (x: number, y: number) =>
+          button.contains(
+            document.elementFromPoint(left + x * width, top + y * height),
+          );
+        const parts = [0.05, 0.25, 0.5, 0.75, 0.95];
+        if (!parts.some((x) => parts.some((y) => hit(x, y)))) continue;
+        // The middle of each edge, because the corners are round.
+        const whole = parts.every((p) => hit(p, 0.5) && hit(0.5, p));
+        const size = `${width.toFixed(1)}x${height.toFixed(1)}`;
+        if (Math.min(width, height) < least - 0.1)
+          found.push(`${size}, smaller than ${least}`);
+        else found.push(whole ? "full size" : `${size}, partly covered`);
+      }
+      return found;
+    },
+    isPhone(page) ? 44 : 28,
+  );
+
+async function dismissAll(page: Page) {
+  for (let left = await toasts(page).count(); left > 0; left--) {
+    await click(dismissOn(toasts(page).first()));
+    await expect(toasts(page)).toHaveCount(left - 1);
+  }
+}
+
+test("Confirm every button that can be pressed on a stack of error toasts behind a short one has its full size, and the page passes the accessibility check", async ({
+  page,
+}, testInfo) => {
+  const { letItGo } = await stackBehindShort(page);
+  const buttons = await reachable(page);
+  expect
+    .soft(buttons, "every button a press can reach")
+    .toEqual(buttons.map(() => "full size"));
+  await shot(page, testInfo, "stacked-toasts");
+  await checkAccessibility(page);
+  await letItGo();
+  await expect(toasts(page)).toHaveCount(2);
+  await dismissAll(page);
+});
+
+test("Confirm a stack of error toasts shows no button behind the front one, and each comes forward with its button at full size as the one before it goes", async ({
+  page,
+}, testInfo) => {
+  const { letItGo } = await stackBehindShort(page);
+  expect
+    .soft(await reachable(page), "behind the short toast, which has no button")
+    .toEqual([]);
+
+  await letItGo();
+  await expect(toasts(page)).toHaveCount(2);
+  await settled(page);
+  expect(await reachable(page), "the first error in front").toEqual([
+    "full size",
+  ]);
+  await shot(page, testInfo, "next-toast-forward");
+
+  await click(dismissOn(toasts(page).first()));
+  await page.mouse.move(0, 0);
+  await expect(toasts(page)).toHaveCount(1);
+  await settled(page);
+  expect(await reachable(page), "the last error in front").toEqual([
+    "full size",
+  ]);
+  await dismissAll(page);
+});
+
+const ALL_THREE = ["full size", "full size", "full size"];
+
+test("Confirm resting the pointer on a stack of error toasts opens it with every button at full size", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones have no pointer that rests on a toast.");
+  await stackThree(page);
+  await toasts(page).first().getByText(ERROR).hover();
+  await expect.poll(() => reachable(page)).toEqual(ALL_THREE);
+  await shot(page, testInfo, "open-stack");
+  await checkAccessibility(page);
+  await dismissAll(page);
+});
+
+test("Confirm keyboard focus on a stack of error toasts opens it with every button at full size", async ({
+  page,
+}, testInfo) => {
+  await stackThree(page);
+  await reachByKeyboard(page, dismissOn(toasts(page).first()));
+  await expect.poll(() => reachable(page)).toEqual(ALL_THREE);
+  await shot(page, testInfo, "open-stack-from-keyboard");
+  await dismissAll(page);
+});
+
+test("Confirm after a stack of error toasts is dismissed from the keyboard, the next stack is drawn closed", async ({
+  page,
+}, testInfo) => {
+  await stackThree(page);
+  for (let left = 2; left >= 0; left--) {
+    await reachByKeyboard(page, dismissOn(toasts(page).first()));
+    await page.keyboard.press("Enter");
+    await expect(toasts(page)).toHaveCount(left);
+  }
+
+  for (const count of [1, 2, 3]) {
+    await click(page.getByRole("button", { name: "Copy email" }));
+    await expect(toasts(page)).toHaveCount(count);
+  }
+  await page.mouse.move(0, 0);
+  await settled(page);
+  await shot(page, testInfo, "next-stack-closed");
+  expect(await reachable(page), "only the front toast's button").toEqual([
+    "full size",
+  ]);
+  await dismissAll(page);
+});
+
+test("Confirm Escape closes a stack of error toasts opened from the keyboard", async ({
+  page,
+}, testInfo) => {
+  await stackThree(page);
+  await reachByKeyboard(page, dismissOn(toasts(page).first()));
+  await expect.poll(() => reachable(page)).toEqual(ALL_THREE);
+
+  await page.keyboard.press("Escape");
+  await settled(page);
+  await shot(page, testInfo, "stack-closed-with-escape");
+  await expect(toasts(page), "closed, not dismissed").toHaveCount(3);
+  expect(await reachable(page), "only the front toast's button").toEqual([
+    "full size",
+  ]);
+  await dismissAll(page);
+});
+
+test("Confirm a toast that leaves by itself stays while keyboard focus is in it, and leaves once focus has left", async ({
+  page,
+}, testInfo) => {
+  const endToastTime = await holdToastTime(page);
+  const { folder, moved, holder } = await openManageFiles(page);
+  await moveFile(page, moved.name, folder.name);
+  await page.mouse.move(0, 0);
+  await reachByKeyboard(page, undoButton(page));
+
+  await endToastTime();
+  // Long enough for one that is leaving to be gone.
+  await settled(page);
+  await shot(page, testInfo, "toast-stays-with-focus");
+  await expect(undoButton(page), "still there, with the focus").toBeFocused();
+
+  await focusMenuButton(page, holder.name);
+  // Its time starts again, all of it or what was left.
+  await expect
+    .poll(async () => {
+      await endToastTime();
+      return toasts(page).count();
+    })
+    .toBe(0);
+  await expect(moreFor(page, holder.name)).toBeFocused();
+});
+
+test("Confirm Tab from a stack of error toasts that Escape closed opens it again, so focus is never on a toast that shows no button", async ({
+  page,
+}, testInfo) => {
+  await stackThree(page);
+  await reachByKeyboard(page, dismissOn(toasts(page).first()));
+  await expect.poll(() => reachable(page)).toEqual(ALL_THREE);
+  await page.keyboard.press("Escape");
+  await settled(page);
+  expect(await reachable(page), "closed by Escape").toEqual(["full size"]);
+
+  await page.keyboard.press("Tab");
+  await expect(toasts(page).nth(1), "focus is on the next toast").toBeFocused();
+  await settled(page);
+  await shot(page, testInfo, "stack-open-again-with-tab");
+  expect(await reachable(page), "every toast shows its button").toEqual(
+    ALL_THREE,
+  );
+  await dismissAll(page);
+});
+
+test("Confirm a stack of error toasts the pointer is resting on stays open when keyboard focus leaves it", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones have no pointer that rests on a toast.");
+  await stackThree(page);
+  await toasts(page).first().getByText(ERROR).hover();
+  await expect.poll(() => reachable(page)).toEqual(ALL_THREE);
+
+  const focused = page
+    .getByRole("region", { name: /^Notifications/ })
+    .locator(":focus");
+  await reachByKeyboard(page, dismissOn(toasts(page).first()));
+  // Back to the toast itself, then out of the stack, which starts with it.
+  await page.keyboard.press("Shift+Tab");
+  await expect(toasts(page).first()).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(focused, "focus has left the stack").toHaveCount(0);
+  await settled(page);
+  await shot(page, testInfo, "stack-stays-open-under-pointer");
+  expect(await reachable(page), "every toast shows its button").toEqual(
+    ALL_THREE,
+  );
+  await dismissAll(page);
 });

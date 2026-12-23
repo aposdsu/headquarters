@@ -1,0 +1,26 @@
+{
+  "off": {
+    "calendar-reading": {
+      "why": "Waits for Google to approve reading members' calendars.",
+      "specs": [
+        "calendar-connection",
+        "clash-and-suggestions",
+        "feature-switches",
+        "find-a-time",
+        "free-time"
+      ]
+    },
+    "calendar-adding": {
+      "why": "Waits for Google's second review, which approves adding events to members' calendars.",
+      "specs": []
+    },
+    "blog": {
+      "why": "Waits until the chapter is ready to use it.",
+      "specs": ["blog"]
+    },
+    "start-a-term": {
+      "why": "Waits until Spring 2027 has begun or is current, since HQ would otherwise carry last term into it.",
+      "specs": []
+    }
+  }
+}

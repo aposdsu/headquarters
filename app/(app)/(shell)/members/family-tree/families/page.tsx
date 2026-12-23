@@ -23,7 +23,7 @@ export default async function FamiliesPage() {
   if (!viewer || !access || !can(access, "manage-families")) notFound();
   const index = indexTree(await loadTree(getDb(), viewer));
   const counts = (scope: string) =>
-    `${plural(index.linesOf(scope).length, "line")} · ${plural(index.membersOf(scope).length, "member")}`;
+    `${plural(index.linesOf(scope).length, "line")} · ${plural(index.count(index.membersOf(scope)), "member")}`;
   const none = index.linesOf("none");
   return (
     <Page
@@ -44,7 +44,7 @@ export default async function FamiliesPage() {
           <li key={f.id} className="border-b border-border-muted">
             <Link
               href={`/members/family-tree/families/${f.id}`}
-              className="flex min-h-15 items-center gap-3 px-4 py-2 hover:bg-control-hover"
+              className="flex min-h-15 items-center gap-3 px-4 py-2 focus-inside hover:bg-control-hover"
             >
               <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-avatar-bg text-fg-muted">
                 <Network aria-hidden className="size-4" />
@@ -62,8 +62,8 @@ export default async function FamiliesPage() {
           <span className={cn("block", TYPE.itemTitle)}>No family</span>
           <span className={cn("block text-fg-muted", TYPE.small)}>
             {plural(none.length, "line")} ·{" "}
-            {plural(index.membersOf("none").length, "member")}. Lines go here
-            until they&rsquo;re put in a family.
+            {plural(index.count(index.membersOf("none")), "member")}. Lines go
+            here until they&rsquo;re put in a family.
           </span>
         </li>
       </ul>

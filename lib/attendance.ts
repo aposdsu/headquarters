@@ -20,6 +20,8 @@ export type AttendanceRow = {
   memberId: string;
   name: string;
   initials: string;
+  /** False once their account is deleted: the name stays, as plain text. */
+  hasProfile: boolean;
   /** Keyed by event id; no entry means they never signed up for it. */
   marks: Record<string, AttendanceMark>;
   attended: number;

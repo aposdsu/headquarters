@@ -55,8 +55,9 @@
 //       on is true from the moment they connect with ADDING_SCOPE granted; calendarId
 //       null means their main calendar; stopped is true once HQ found their access ended
 //     catchUpOffer(db, memberId) -> { count, calendarName } | null: the events they are
-//       signed up for (not cancelled) that start in the current term and aren't in their
-//       Google Calendar yet; null with nothing to add, or while adding is off
+//       signed up for (not cancelled) that start in the term today is in (whichever term
+//       is marked current) and aren't in their Google Calendar yet; null with nothing
+//       to add, or while adding is off
 //     eventInGoogleCalendar(db, memberId, eventId) -> { calendarName } | null: reads the
 //       member's Google calendars; the event is there when a copy HQ added is (by its id), or
 //       an event's iCalUID is "<chapter Google event id>@google.com", or an event's
@@ -352,7 +353,18 @@ async function world({ switchOn = true, adding = true } = {}) {
   const outboxRows = async () =>
     (await db.select().from(s.outbox)) as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+  const markLaterTermCurrent = async () => {
+    await db.update(s.terms).set({ isCurrent: false });
+    await insert(s.terms, {
+      name: "Summer 2027",
+      startsOn: "2027-06-01",
+      endsOn: "2027-08-14",
+      isCurrent: true,
+    });
+  };
+
   return {
+    markLaterTermCurrent,
     ...t,
     s,
     api,
@@ -944,6 +956,36 @@ describe("Members' own copies of the events they sign up for", () => {
     expect(await member.offer()).toBeNull();
   });
 
+  it("Confirm the offer goes by the term today is in while a later term is marked current: that term's signed-up event is offered and the marked term's isn't", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const member = await w.connectedMember({ connected: false });
+    const today = await w.createEvent(service, { title: "This term" });
+    const later = await w.createEvent(service, {
+      title: "Next term",
+      starts: "2027-07-02T14:00",
+      ends: "2027-07-02T16:00",
+    });
+    for (const id of [today, later]) await member.signUp(id);
+    await w.deliver();
+    await w.markLaterTermCurrent();
+
+    await member.connect();
+    expect(await member.offer()).toEqual({
+      count: 1,
+      calendarName: "Personal",
+    });
+    expect(await member.addAll()).toMatchObject({
+      ok: true,
+      data: { added: 1 },
+    });
+    await w.deliver();
+    const { memberEventId } = await w.memberCopies();
+    expect(Object.keys(member.copies())).toEqual([
+      memberEventId(today, member.id),
+    ]);
+  });
+
   it("Confirm turning adding off stops copies, signing up while it's off adds nothing, and turning it back on offers those events", async () => {
     const { w, member, id, service } = await signedUp();
     const second = await w.createEvent(service, { title: "Second" });
@@ -1195,5 +1237,85 @@ describe("Add to calendar for members who haven't connected", () => {
     expect(url.searchParams.get("location")).toContain("Mission Beach");
     expect(url.searchParams.get("details")).toContain(`${BASE}/events/${id}`);
     expect(url.searchParams.get("details")).toMatch(/cancel/i);
+  });
+});
+
+describe("Guest lists and members' copies of events in Google", () => {
+  it("Confirm every event HQ writes to its Google calendars stops guests seeing each other", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const meetings = await w.calendar("Meetings");
+    const id = await w.createEvent(service);
+    await w.createEvent(service, {
+      title: "All day",
+      allDay: true,
+      starts: "2027-03-05T00:00",
+      ends: "2027-03-05T00:00",
+    });
+    await w.deliver();
+    await w.evActions.updateEvent(w.db, w.actor, {
+      ...w.eventInput(service, { title: "Renamed" }),
+      id,
+      calendarId: meetings,
+    });
+    await w.deliver();
+
+    const writes = w.api
+      .changes()
+      .filter(
+        (c) =>
+          /\/events(\/[a-v0-9]+)?$/.test(c.path) &&
+          ["POST", "PUT", "PATCH"].includes(c.method) &&
+          c.body !== null,
+      );
+    expect(writes.length).toBeGreaterThanOrEqual(3);
+    for (const write of writes)
+      expect(write.body!.guestsCanSeeOtherGuests, write.method).toBe(false);
+    for (const name of ["Service", "Meetings"])
+      for (const event of Object.values(w.api.eventsIn(name)))
+        expect(event.guestsCanSeeOtherGuests).toBe(false);
+  });
+
+  it("Confirm a signed-up member's own copy stays as it was when the event moves off a calendar only some people can see", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const member = await w.connectedMember();
+    const limited = await w.calendar("Committee", {
+      audience: {
+        kind: "custom",
+        accountTypeIds: [],
+        groupIds: [],
+        positionIds: [],
+        memberIds: [member.id],
+      },
+    });
+    const open = await w.calendar("Open");
+    const id = await w.createEvent(service, { calendarId: limited });
+    const deliverTwice = async () => {
+      await w.deliver();
+      await w.deliver();
+    };
+    await deliverTwice();
+    expect((await member.signUp(id)).ok).toBe(true);
+    await deliverTwice();
+    const before = member.copies();
+    expect(Object.keys(before)).toHaveLength(1);
+
+    const r = await w.calActions.deleteCalendar(
+      w.db,
+      { memberId: w.manager.id },
+      { id: limited, moveTo: open },
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    await deliverTwice();
+
+    expect(member.copies()).toEqual(before);
+    const chapter = w.api
+      .calendars()
+      .filter((c) => c.events.has(hyphenless(id)));
+    expect(chapter).toHaveLength(1);
+    expect(chapter[0]!.acl.map((rule) => rule.scope.type)).not.toContain(
+      "default",
+    );
   });
 });

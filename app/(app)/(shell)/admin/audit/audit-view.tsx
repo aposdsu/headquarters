@@ -189,6 +189,8 @@ export function AuditView({
             </button>
             <DialogContent
               title="Filter the audit log"
+              // Each choice applies at once, so there's nothing to discard.
+              changed={false}
               onInteractOutside={(e) => e.preventDefault()}
               footer={
                 <div className="flex items-center gap-2">
@@ -299,7 +301,7 @@ export function AuditView({
                   {r.href ? (
                     <Link
                       href={r.href}
-                      className="flex min-h-11 items-center justify-between gap-2 px-4 py-3"
+                      className="flex min-h-11 items-center justify-between gap-2 px-4 py-3 focus-inside"
                     >
                       <span className="min-w-0">{body}</span>
                       <ChevronRight
@@ -605,6 +607,9 @@ function PersonPicker({
         <ul
           id="person-options"
           role="listbox"
+          // A list that scrolls is a Tab stop of its own, and this one closes
+          // when its field loses focus, which would leave focus nowhere.
+          tabIndex={-1}
           aria-label="People"
           className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border-default bg-canvas p-1 shadow-overlay"
         >

@@ -47,10 +47,10 @@
   /* ================= Group email ================= */
   var SENDER = { name: 'Alex Kim', email: 'alex.kim@example.edu' };
   var EMAILS = [
-    { s: 'Sunday’s meeting moves to Room 220', to: 'Actives, PNMs, Spring 2027 PNM class', by: 'ak', when: 'Mon, Mar 15', time: '4:12 PM', sent: 68, of: 70, skipped: 2 },
-    { s: 'Your first chapter meeting is Sunday', to: 'Spring 2027 PNM class', by: 'pr', when: 'Fri, Mar 12', time: '10:03 AM', sent: 14, of: 14 },
-    { s: 'Spring dues are due Fri, Mar 19', to: 'Actives', by: 'mc', when: 'Mon, Mar 8', time: '9:30 AM', sent: 51, of: 52, skipped: 1 },
-    { s: 'Potential New Member retreat packing list', to: 'PNMs, Potential New Member educator', by: 'am', when: 'Thu, Mar 4', time: '7:45 PM', sent: 20, of: 20 },
+    { s: 'Sunday’s meeting moves to Room 220', to: 'PNMs, Spring 2027 PNM class, Actives and 4 more', by: 'ak', when: 'Mon, Mar 15', time: '4:12 PM', sent: 82, of: 84, skipped: 2 },
+    { s: 'Your first chapter meeting is Sunday', to: 'Spring 2027 PNM class', by: 'pr', when: 'Fri, Mar 12', time: '10:03 AM', sent: 18, of: 18 },
+    { s: 'Spring dues are due Fri, Mar 19', to: 'Actives, Half actives, Leave of absence and 1 more', by: 'mc', when: 'Mon, Mar 8', time: '9:30 AM', sent: 62, of: 63, skipped: 1 },
+    { s: 'Potential New Member retreat packing list', to: 'Spring 2027 PNM class, Potential New Member educator', by: 'am', when: 'Thu, Mar 4', time: '7:45 PM', sent: 20, of: 20 },
     { s: 'Exec board meeting moved to Tuesday', to: 'Executive board', by: 'df', when: 'Tue, Mar 2', time: '8:10 PM', sent: 9, of: 9 }
   ];
   // The Rich-text editor's toolbar (the event form's, js/events.js), for the email's Message.
@@ -65,11 +65,11 @@
   S.groupEmail = function (ctx, st) {
     st = st || {};
     var d = isD(ctx);
-    // List page pattern: tablet and desktop, the green text action on the title line. Phones: the page exists to write an email,
-    // so "New email" fills the sticky action bar instead of a header icon. Both stay in every state.
+    // Tablet and desktop: the green text action on the title line. Phones: a green large button at full width under the title, as on
+    // Manage announcements. Both stay in every state.
     var phone = ctx.size === 'phone';
     var action = phone ? '' : U.btn('New email', { v: 'primary', size: 'lg', go: 'email-new' });
-    var bar = phone ? U.btn('New email', { v: 'primary', size: 'bar', cls: 'grow', icon: 'plus', go: 'email-new' }) : null;
+    var under = phone ? U.btn('New email', { v: 'primary', size: 'lg', full: true, icon: 'plus', go: 'email-new', attrs: { style: 'margin:-4px 0 16px' } }) : '';
     var COLS = '<colgroup><col><col class="cm-c-to"><col><col><col></colgroup>', TH = '<thead><tr><th>Subject</th><th>To</th><th>Sent by</th><th>Sent</th><th class="r">Delivered</th></tr></thead>';
     var list = EMAILS.map(function (e, i) { var o = {}; for (var k in e) o[k] = e[k]; if (i === 0 && st.sending) { o.sending = true; o.sent = 40; } return o; });
     var body;
@@ -83,10 +83,9 @@
     }
     else if (d) {
       var tr = list.map(function (e) {
-        return '<tr class="link" data-go="email-sent"><td><a href="#" class="strong" data-go="email-sent">' + (e.sending ? esc(e.s.replace(/ \S+$/, '')) + ' <span class="nw">' + esc(e.s.match(/\S+$/)[0]) + ' ' + U.lbl('attention', 'Sending') + '</span>' : esc(e.s)) + '</a>' + '</td><td>' + esc(e.to) + '</td><td class="nw"><span class="who">' + U.av(D.member(e.by), 24) + who(e.by) + '</span></td><td class="nw tnum">' + esc(e.when) + ', ' + esc(e.time) + '</td><td class="r">' + e.sent + ' of ' + e.of + '</td></tr>';
+        return '<tr class="link" data-go="email-sent"><td><a href="#" class="strong" data-go="email-sent">' + (e.sending ? esc(e.s.replace(/ \S+$/, '')) + ' <span class="nw">' + esc(e.s.match(/\S+$/)[0]) + ' ' + U.lbl('attention', 'Sending') + '</span>' : esc(e.s)) + '</a>' + '</td><td>' + esc(e.to) + '</td><td class="nw"><span class="who">' + U.av(D.member(e.by), 24) + who(e.by) + '</span></td><td class="nw tnum">' + esc(e.when) + ', ' + esc(e.time) + '</td><td class="r">' + e.sent + ' of ' + e.of + (e.skipped ? '<div class="t-small cm-bad">' + e.skipped + ' skipped</div>' : '') + '</td></tr>';
       }).join('');
-      body = U.box({ title: 'Sent', counter: list.length, body: '<div class="tbl-wrap"><table class="tbl cm-etbl">' + COLS + TH + '<tbody>' + tr + '</tbody></table></div>' }) +
-        U.pager({ total: 5 });
+      body = U.box({ title: 'Sent', counter: list.length, body: '<div class="tbl-wrap"><table class="tbl cm-etbl">' + COLS + TH + '<tbody>' + tr + '</tbody></table></div>' });
     } else {
       var rows = list.map(function (e) {
         // The Sending label sits beside the subject's first line only; who, when and the figures come first, the audience last on one line.
@@ -96,71 +95,75 @@
       }).join('');
       body = U.box({ title: 'Sent', counter: list.length, body: rows });
     }
-    return { nav: 'group-email', width: d ? 'wide' : '', body: head(ctx, 'Group email', null, action) + body, actionBar: bar, toast: st.toast };
+    return { nav: 'group-email', width: d ? 'wide' : '', body: head(ctx, 'Group email', null, action) + under + body, toast: st.toast };
   };
 
+  // PNMs brings the types that build on it, Actives among them (Picker › Account types include the types that build on them).
   var AUD = [
-    { n: 'Actives', kind: 'Account type', size: '52 members', icon: 'users' },
-    { n: 'PNMs', kind: 'Account type', size: '18 members', icon: 'users' },
-    { n: 'Spring 2027 PNM class', kind: 'Saved filter', size: '14 members now', icon: 'bookmark' }
+    { n: 'PNMs', kind: 'Account type', size: U.atMembers(U.atCount('pnm')), icon: 'users', meta2: 'Includes ' + U.atNames(U.atInclude('pnm'), 3) },
+    { n: 'Spring 2027 PNM class', kind: 'Saved filter', size: '18 members now', icon: 'bookmark' }
   ];
-  function audBox(ctx) {
-    return U.box({ body: AUD.map(function (a) { return U.chosen({ lead: U.av(null, ctx.size === 'phone' ? 32 : 24, { icon: a.icon }), name: a.n, meta: a.kind + ' · ' + a.size }); }).join('') });
+  // nobody: a position nobody holds, so there's no one to write to.
+  function audBox(ctx, nobody) {
+    return U.box({ body: (nobody ? [{ n: 'VP Fellowship', kind: 'Position', size: 'No members', icon: 'briefcase' }] : AUD).map(function (a) { return U.chosen({ lead: U.av(null, ctx.size === 'phone' ? 32 : 24, { icon: a.icon }), name: a.n, meta: a.kind + ' · ' + a.size, meta2: a.meta2 }); }).join('') });
   }
   function audPicker(ctx) {
     var groups = [
-      ['Your saved filters', [['Spring 2027 PNM class', '14 members', 'bookmark', 1], ['Missing required fields', '6 members', 'bookmark', 0]]],
-      ['Account types', [['Actives', '52 members', 'users', 1], ['PNMs', '18 members', 'users', 1], ['Alumni', '531 members', 'users', 0]]],
+      ['Your saved filters', [['Spring 2027 PNM class', '18 members', 'bookmark', 1], ['Missing required fields', '6 members', 'bookmark', 0]], 'One saved filter at a time.'],
+      ['Account types', [['Actives', 'Included with PNMs', 'users', 2], ['PNMs', '84 members · includes Actives and 4 more', 'users', 1], ['Associates', 'Included with PNMs', 'users', 2], ['Alumni', '531 members', 'users', 0]]],
       ['Groups', [['Executive board', '9 members', 'users', 0], ['Service committee', '6 members', 'users', 0]]],
       ['Positions', [['VP Service', '1 holder', 'briefcase', 0], ['Potential New Member educator', '2 holders', 'briefcase', 0]]]
     ];
     var d = isD(ctx), sz = d ? 24 : 32, phone = ctx.size === 'phone';
     var rows = groups.map(function (g) {
-      return '<div class="pick-h">' + esc(g[0]) + '</div>' + g[1].map(function (x) {
-        var cb = '<span class="cb' + (x[3] ? ' on' : '') + '" role="checkbox" aria-checked="' + (x[3] ? 'true' : 'false') + '">' + (x[3] ? I('check', 16) : '') + '</span>';
-        return '<div class="pick-row" role="option" aria-selected="' + (x[3] ? 'true' : 'false') + '">' + cb + U.av(null, sz, { icon: x[2] }) + '<div style="min-width:0">' + (d ? '<span class="nm">' + esc(x[0]) + '</span> <span class="t-small muted">' + esc(x[1]) + '</span>' : '<div class="nm">' + esc(x[0]) + '</div><div class="t-small muted">' + esc(x[1]) + '</div>') + '</div></div>';
+      return '<div class="pick-h' + (g[2] ? ' with-n' : '') + '">' + esc(g[0]) + (g[2] ? '<span class="n">' + esc(g[2]) + '</span>' : '') + '</div>' + g[1].map(function (x) { // x[3]: 1 ticked, 2 included with another chosen type, so ticked and locked
+        var cb = '<span class="cb' + (x[3] ? ' on' : '') + '" role="checkbox" aria-checked="' + (x[3] ? 'true' : 'false') + '"' + (x[3] === 2 ? ' aria-disabled="true"' : '') + '>' + (x[3] ? I('check', 16) : '') + '</span>';
+        return '<div class="pick-row' + (x[3] === 2 ? ' locked' : '') + '" role="option" aria-selected="' + (x[3] ? 'true' : 'false') + '">' + cb + U.av(null, sz, { icon: x[2] }) + '<div style="min-width:0">' + (d ? '<span class="nm">' + esc(x[0]) + '</span> <span class="t-small muted">' + esc(x[1]) + '</span>' : '<div class="nm">' + esc(x[0]) + '</div><div class="t-small muted">' + esc(x[1]) + '</div>') + '</div></div>';
       }).join('');
     }).join('');
     var ph = 'Search saved filters, account types, groups and positions';
     // Tablet and desktop (Dialog and sheet › Which overlay a tablet uses): a popover under the field, tablets with the phone's 56px rows.
     // It covers the chosen list it changes, so its pinned last line says how the audience adds up.
-    if (!phone) return '<div class="popover menu open-in cm-pick' + (d ? ' pick-pop' : '') + '" role="listbox" aria-multiselectable="true"><div class="cm-pick-l">' + rows + '</div><div class="cm-pick-f" aria-live="polite">3 chosen · Covers 70 members</div></div>';
-    var chosenN = '<span class="muted" style="align-self:center">3 chosen</span>', sp = '<span class="grow" style="flex:1"></span>', done = U.btn('Done', { v: 'primary', size: 'lg', act: 'rs:email-new:overlay:' });
+    if (!phone) return '<div class="popover menu open-in cm-pick' + (d ? ' pick-pop' : '') + '" role="listbox" aria-multiselectable="true"><div class="cm-pick-l">' + rows + '</div><div class="cm-pick-f" aria-live="polite">2 chosen · Covers 84 members</div></div>';
+    var chosenN = '<span class="muted" style="align-self:center">2 chosen</span>', sp = '<span class="grow" style="flex:1"></span>', done = U.btn('Done', { v: 'primary', size: 'lg', act: 'rs:email-new:overlay:' });
     return SCR.sheet(ctx, { title: null, body: U.input({ icon: 'search', ph: ph, state: 'focus' }) + '<div style="margin:12px -16px 0">' + rows + '</div>', cls: 'tall', foot: chosenN + sp + done });
   }
   function emailPreview(ctx, st) {
     // "Show another member" moves to the next member in the audience.
     var AS = [['Jordan', 'Jordan Lee', 'jordan.lee@example.edu'], ['Hannah', 'Hannah Park', 'hannah.park@example.edu'], ['Maya', 'Maya Chen', 'maya.chen@example.edu']], as = AS[(+st.pv || 0) % AS.length];
-    var d = ctx.size !== 'phone', none = !!st.blank, name = none ? 'Alex' : as[0];
+    var d = ctx.size !== 'phone', none = !!st.blank || !!st.nobody, name = none ? 'Alex' : as[0];
     var kv = function (k, v) { return d ? '<div class="fact-l"><div class="k">' + k + '</div><div>' + v + '</div></div>' : '<div class="cm-kv"><div class="k t-small muted">' + k + '</div><div>' + v + '</div></div>'; };
-    var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@app.aposdsu.org&gt;') + kv('Reply to', esc(SENDER.name) + ' &lt;' + esc(SENDER.email) + '&gt;') + kv('To', none ? '<span class="muted">(nobody chosen yet)</span>' : esc(as[1]) + ' &lt;' + esc(as[2]) + '&gt;') + kv('Subject', none ? '<span class="muted">(no subject yet)</span>' : esc(EMAILS[0].s)) +
-      '<div class="cm-mail-b">' + msgHtml(none ? 'Hi {first name},' : MESSAGE, name) + '<div class="cm-mail-f">' + esc(SENDER.name) + (none ? ' sent this through APO HQ.' : ' sent this to Actives, PNMs and Spring 2027 PNM class through APO HQ.') + ' Reply to reach Alex.</div></div></section>';
-    var body = '<p class="t-small muted" style="margin-bottom:12px">' + (none ? 'Nobody is chosen yet, so this shows your own name.' : 'As ' + esc(as[1]) + ' will get it. <a href="#" class="ul" data-act="rs:email-new:pv:' + ((+st.pv || 0) + 1) + '">Show another member</a>') + '</p>' + mail;
+    var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@app.aposdsu.org&gt;') + kv('Reply to', esc(SENDER.name) + ' &lt;' + esc(SENDER.email) + '&gt;') + kv('To', none ? '<span class="muted">' + (st.nobody ? '(nobody)' : '(nobody chosen yet)') + '</span>' : esc(as[1]) + ' &lt;' + esc(as[2]) + '&gt;') + kv('Subject', st.blank ? '<span class="muted">(no subject yet)</span>' : esc(EMAILS[0].s)) +
+      '<div class="cm-mail-b">' + msgHtml(st.blank ? 'Hi {first name},' : MESSAGE, name) + '<div class="cm-mail-f">' + esc(SENDER.name) + (none ? ' sent this through APO HQ.' : ' sent this to ' + esc(EMAILS[0].to) + ' through APO HQ.') + ' Reply to reach Alex.</div></div></section>';
+    var body = '<p class="t-small muted" style="margin-bottom:12px">' + (none ? (st.nobody ? 'Nobody chosen can get this email, so this shows your own name.' : 'Nobody is chosen yet, so this shows your own name.') : 'As ' + esc(as[1]) + ' will get it. <a href="#" class="ul" data-act="rs:email-new:pv:' + ((+st.pv || 0) + 1) + '">Show another member</a>') + '</p>' + mail;
     // Phones: as tall as its content (up to 90%), Close full width as every sheet footer.
     return SCR.modal(ctx, { title: 'Preview', body: body, cls: ctx.size === 'phone' ? (none ? '' : 'tall') : 'wide', foot: fbtn(ctx, 'Close', { act: 'rs:email-new:overlay:' }), stack: true });
   }
   function sendConfirm(ctx, st) {
-    var rows = [['Actives', '52 members'], ['PNMs', '18 members'], ['Spring 2027 PNM class', 'Saved filter · 14 members']];
+    // The title counts the people who'll get a copy: 84 covered, less 2 whose email bounces (and, with st.noEmail, one with no email).
+    var n = st.noEmail ? 81 : 82, rows = [['PNMs', '84 members · includes ' + U.atNames(U.atInclude('pnm'), 3)], ['Spring 2027 PNM class', 'Saved filter · 18 members']];
     var aud = U.box({ body: rows.map(function (r) { return U.row({ title: esc(r[0]), meta: esc(r[1]) }); }).join('') }) + '<p class="t-small muted" style="margin-top:8px">Members in more than one are emailed once.</p>';
-    var skipped = '<div style="margin-top:12px">' + U.box({ body: '<div class="row"><span class="thumb bad">' + I('circle-alert', 16) + '</span><div class="row-main"><div class="row-title">2 skipped</div><div class="row-meta">Their email bounces: Grace Liu, Noah Williams.</div></div></div>' }) + '</div>';
+    var skipped = '<div style="margin-top:12px">' + U.box({ body: '<div class="row"><span class="thumb bad">' + I('circle-alert', 16) + '</span><div class="row-main"><div class="row-title">' + (84 - n) + ' skipped</div><div class="row-meta">Their email bounces: Grace Liu, Noah Williams.</div>' + (st.noEmail ? '<div class="row-meta">No email: Zoe Martinez.</div>' : '') + '</div></div>' }) + '</div>';
     var sending = st.overlay === 'sending';
-    return confirm(ctx, { title: 'Send this email to 70 members?', flash: st.sendErr ? U.flash('danger', 'Couldn’t send. Try again.') : null, text: 'Each member gets their own copy with their first name filled in. Replies go to ' + esc(SENDER.email) + '.', affected: aud + skipped,
-      btn: fbtn(ctx, 'Send email', { v: 'primary', act: 'rsm:email-sent:state=sending|toast=Sending to 70 members.', loading: sending, loadingText: 'Sending…' }), cancelAct: 'rs:email-new:overlay:', busy: sending });
+    return confirm(ctx, { title: 'Send this email to ' + n + ' members?', flash: st.sendErr ? U.flash('danger', 'Couldn’t send. Try again.') : null, text: 'Each member gets their own copy with their first name filled in. Replies go to ' + esc(SENDER.email) + '.', affected: aud + skipped,
+      btn: fbtn(ctx, 'Send email', { v: 'primary', act: 'rsm:email-sent:state=sending|toast=Sending to ' + n + ' members.', loading: sending, loadingText: 'Sending…' }), cancelAct: 'rs:email-new:overlay:', busy: sending });
   }
+  // st.nobody (nobody chosen can get it), st.noEmail (one member has no email) ;
   // st.blank, st.errors, st.draft, st.discarded (just after Discard draft, with Undo), st.sendErr, st.overlay: picker | preview | confirm | sending
   S.emailNew = function (ctx, st) {
     st = st || {};
     var d = isD(ctx), blank = !!st.blank || !!st.errors || !!st.discarded;
-    var sendAct = blank ? 'rs:email-new:errors:true' : 'rs:email-new:overlay:confirm';
+    var sendAct = st.nobody ? 'rs:email-new:nobody:true' : blank ? 'rs:email-new:errors:true' : 'rs:email-new:overlay:confirm';
     var errs = st.errors ? ['Choose who gets this email.', 'Add a subject.'] : [];
     // The draft flash: a small default "Discard draft" on its right. It empties the form at once; the toast offers Undo.
     var discard = U.btn('Discard draft', { size: 'sm', act: 'rsm:email-new:discarded=true|draft=' });
     var flashes = (st.draft ? U.flash('info', 'Picking up where you left off.', null, { extra: '<div style="margin-top:8px">' + discard + '</div>' }) + '<div style="height:16px"></div>' : '') +
       (errs.length > 1 ? U.flash('danger', 'Fix ' + errs.length + ' problems before sending.', '<a href="#" class="ul">Choose who gets this email.</a><br><a href="#" class="ul">Add a subject.</a>') + '<div style="height:16px"></div>' : '');
     var to = '<div class="field"><div class="f-label"><span>To</span></div><div class="f-hint">Saved filters are counted again when you send.</div><div class="cm-to" data-act="rs:email-new:overlay:' + (st.overlay === 'picker' ? '' : 'picker') + '">' +
-      U.input({ icon: 'search', ph: 'Search saved filters, account types, groups and positions', state: st.overlay === 'picker' ? 'focus' : (st.errors ? 'error' : '') }) + (st.overlay === 'picker' && ctx.size !== 'phone' ? audPicker(ctx) : '') + '</div>' +
+      U.input({ icon: 'search', ph: 'Search saved filters, account types, groups and positions', state: st.overlay === 'picker' ? 'focus' : (st.errors || st.nobody ? 'error' : '') }) + (st.overlay === 'picker' && ctx.size !== 'phone' ? audPicker(ctx) : '') + '</div>' +
       (st.errors ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose who gets this email.</span></div>' : '') +
-      (blank ? '' : '<div style="margin-top:8px">' + audBox(ctx) + '</div><p class="t-small muted" style="margin-top:8px">Covers 70 members. 2 will be skipped because their email bounces.</p>') + '</div>';
+      (blank ? '' : '<div style="margin-top:8px">' + audBox(ctx, st.nobody) + '</div>' + (st.nobody ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Nobody would get this email. Choose someone else.</span></div>'
+        : '<p class="t-small muted" style="margin-top:8px">Covers 84 members. 2 will be skipped because their email bounces.' + (st.noEmail ? ' 1 member has no email, so they won’t get it.' : '') + '</p>')) + '</div>';
     var subject = U.field({ label: 'Subject', inp: { value: blank ? '' : EMAILS[0].s, state: st.errors ? 'error' : '' }, err: st.errors ? 'Add a subject.' : null });
     // Message (Kingsley, 2026-12-09): the Rich-text editor (Components) with its whole toolbar; "First name" is the toolbar's last group
     // and puts {first name} at the cursor. Its buttons use data-rte-m, so the event form's description never hears them.
@@ -178,23 +181,26 @@
       toast: st.discarded ? U.toast('Draft discarded.', 'ok', 'Undo') : st.toast };
   };
 
-  // st.state: sent | sending | limit | nogmail ; st.noskip ; st.loading
+  // st.state: sent | sending | limit | nogmail ; st.noskip ; st.loading ; st.already (a second try, changed, after the first had gone out) ;
+  // st.later (days on: one address corrected, and someone who had no email)
   S.emailSent = function (ctx, st) {
     st = st || {};
     var d = isD(ctx), two = ctx.size !== 'phone', s = st.state || 'sent', sending = s !== 'sent', e = EMAILS[0];
     var sub = '<div class="t-small muted" style="margin-top:4px">Sent by <b style="color:var(--fg-default)">' + esc(SENDER.name) + '</b> · Mon, Mar 15 at 4:12 PM</div>';
     var lbl = '<div class="labels" style="margin-top:8px">' + (sending ? U.lbl('attention', 'Sending') : U.lbl('success', 'Sent')) + '</div>';
-    var flash = s === 'limit' ? U.flash('attention', 'Gmail’s daily limit was reached.', 'HQ sends the other 28 tomorrow from 8:00 AM. Nobody gets a second copy.')
-      : s === 'nogmail' ? U.flash('attention', 'HQ can’t reach Gmail right now.', 'It keeps trying and sends the rest once the Google connection works again. Admins see this on the System page.') : '';
+    var flash = s === 'limit' ? U.flash('attention', 'Gmail’s daily limit was reached.', 'HQ sends the other 42 on Tue, Mar 16 from 8:00 AM. Nobody gets a second copy.')
+      : s === 'nogmail' ? U.flash('attention', 'HQ can’t reach Gmail right now.', 'It keeps trying and sends the rest once the Google connection works again. Admins see this on the System page.')
+      : st.already ? U.flash('attention', 'Your first try did go out.', 'What you changed after it wasn’t sent.') : '';
     var sentFact = sending
-      ? '<div class="fact">' + I('send', 16) + '<div class="fv"><div class="tnum">40 of 68 sent</div><div class="pbar thin" role="progressbar" aria-label="40 of 68 sent" aria-valuenow="40" aria-valuemin="0" aria-valuemax="68"><i style="width:59%"></i></div><div class="f2" style="margin-top:8px">You can leave this page. Sending carries on.</div></div></div>'
-      : U.fact('send', st.noskip ? '70 sent' : '68 sent', st.noskip ? null : '2 skipped', { bad: true });
-    var facts = U.box({ body: U.fact('users', 'To ' + esc(e.to), '70 members') + sentFact + U.fact('reply', 'Replies go to ' + esc(SENDER.email)) }) +
+      ? '<div class="fact">' + I('send', 16) + '<div class="fv"><div class="tnum">40 of 82 sent</div><div class="pbar thin" role="progressbar" aria-label="40 of 82 sent" aria-valuenow="40" aria-valuemin="0" aria-valuemax="82"><i style="width:49%"></i></div>' + (s === 'sending' ? '<div class="f2" style="margin-top:8px">You can leave this page. Sending carries on.</div>' : '') + '</div></div>'
+      : U.fact('send', st.noskip ? '84 sent' : st.later ? '81 sent' : '82 sent', st.noskip ? null : st.later ? '3 skipped' : '2 skipped', { bad: true });
+    var facts = U.box({ body: U.fact('users', 'To ' + esc(e.to), '84 members') + sentFact + U.fact('reply', 'Replies go to ' + esc(SENDER.email)) }) +
       '<p class="t-small muted" style="margin-top:8px">Addresses that bounce after sending are marked in Membership within the hour.</p>';
     var msg = '<h2 class="t-section section-h">Message</h2>' + U.box({ body: '<div class="cm-msg">' + esc(MESSAGE) + '</div>' });
-    var skipped = st.noskip ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Skipped', counter: 2, body: '<div class="row t-small muted" style="display:block">Their email bounces, so HQ didn’t send to them. Once their address is corrected, email them yourself.</div>' +
+    var skipped = st.noskip ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Skipped', counter: st.later ? 3 : 2, body: '<div class="row t-small muted" style="display:block">' + (st.later ? 'HQ didn’t send to these members. Once their address works, email them yourself.' : 'Their email bounces, so HQ didn’t send to them. Once their address works, email them yourself.') + '</div>' +
       // The label shares the name's line; the address gets the row's full width under it and breaks anywhere rather than being cut.
-      ['gl', 'nw'].map(function (id) { var m = D.member(id); return '<div class="row">' + U.av(m, d ? 32 : 40) + '<div class="row-main"><div class="cm-etitle"><div class="row-title">' + esc(U.name(m)) + '</div>' + U.lbl('danger', 'Email bounces') + '</div><div class="row-meta cm-addr">' + esc(m.email.replace('.edu', id === 'gl' ? '' : '.ed')) + '</div></div></div>'; }).join('') +
+      // The list is who was skipped then: a corrected address changes the person's label, never takes them off.
+      (st.later ? ['gl', 'nw', 'zm'] : ['gl', 'nw']).map(function (id) { var m = D.member(id), fixed = st.later && id === 'nw', none = id === 'zm'; return '<div class="row">' + U.av(m, d ? 32 : 40) + '<div class="row-main"><div class="cm-etitle"><div class="row-title">' + esc(U.name(m)) + '</div>' + (fixed ? U.lbl('success', 'Address corrected') : none ? U.lbl('', 'No email') : U.lbl('danger', 'Email bounces')) + '</div>' + (none ? '' : '<div class="row-meta cm-addr">' + esc(fixed ? m.email : m.email.replace('.edu', id === 'gl' ? '' : '.ed')) + '</div>') + '</div></div>'; }).join('') +
       '<a class="row row-link" href="#" data-act="rsm:members:tab=members|qBounce=true|fStatus=|fPos=|fCls=|fLast=|q2fa=false|frows="><div class="row-main"><div class="row-title" style="font-weight:400;color:var(--link)">Correct them in Membership</div></div>' + I('chevron-right', 16, 'chev') + '</a>' }) + '</div>';
     var title = '<h1 class="t-page">' + esc(e.s) + '</h1>';
     var body;
@@ -205,7 +211,7 @@
     }
     else if (two) body = '<div class="detail"><div>' + title + sub + lbl + (flash ? '<div style="margin-top:16px">' + flash + '</div>' : '') + msg + skipped + '</div><div class="side">' + facts + '</div></div>';
     else body = title + sub + lbl + (flash ? '<div style="margin-top:16px">' + flash + '</div>' : '') + '<div style="margin-top:16px">' + facts + '</div>' + msg + skipped;
-    var toast = st.toast === 'sending' ? U.toast('Sending to 70 members.') : st.toast;
+    var toast = st.toast === 'sending' ? U.toast('Sending to 82 members.') : st.toast;
     return { nav: 'group-email', back: 'Group email', body: body, toast: toast };
   };
 
@@ -262,8 +268,8 @@
   var FOLDERS = [
     { id: 'rush', name: 'Rush week', by: 'pr', added: 'Mar 1', updated: 'Mar 14' },
     { id: 'flyers', name: 'Flyers', parent: 'rush', by: 'hp', added: 'Mar 4', updated: 'Mar 5' },
-    { id: 'policies', name: 'Bylaws and handbooks', by: 'df', added: 'Jan 18', updated: 'Feb 2' },
-    { id: 'service', name: 'Service', by: 'hp', added: 'Jan 30', updated: 'Mar 10' }
+    { id: 'service', name: 'Service', by: 'hp', added: 'Jan 30', updated: 'Mar 10' },
+    { id: 'policies', name: 'Bylaws and handbooks', by: 'df', added: 'Jan 18', updated: 'Feb 2' }
   ];
   var IN0 = { f1: 'rush', f7: 'flyers', f3: 'policies', f6: 'policies', f8: 'service', f5: 'service' }; // which folder each file is in ('' the top level)
   var FX = { manage: false, canAll: true, mine: [], all: [], par: {}, inMap: {}, folders: FOLDERS, folder: '' };
@@ -286,11 +292,13 @@
   function listWith(list, id, on) { var l = list.filter(function (x) { return x !== id; }); return (on ? l.concat([id]) : l).join(','); }
   // The star button (Stars): a plain toggle for members; for people with "manage shared files" it opens Star for you / Star for everyone.
   // Starred for everyone, for members: a plain icon they can't unstar.
+  // An item can be in the Starred box and the list at once; its menu opens only where it was pressed (FX.top: drawing the Starred box).
+  function starOpen(id) { return FX.starm === (FX.top ? 'top.' : '') + id; }
   function starBtn(ctx, id, name) {
     var all = isAll(id), mine = isMine(id), on = all || mine, sz = isD(ctx) ? 'md' : 'lg';
     if (all && !FX.canAll) return '<span class="cm-more cm-starfix" role="img" aria-label="Starred for everyone" title="Starred for everyone by Priya Raman">' + starOn() + '</span>';
-    var open = FX.canAll && FX.starm === id;
-    var act = FX.canAll ? 'rsm:files:starm=' + (open ? '' : id) : 'rsm:files:mine=' + listWith(FX.mine, id, !mine);
+    var open = FX.canAll && starOpen(id);
+    var act = FX.canAll ? 'rsm:files:starm=' + (open ? '' : (FX.top ? 'top.' : '') + id) : 'rsm:files:mine=' + listWith(FX.mine, id, !mine);
     var b = '<button type="button" class="btn icon ' + sz + ' cm-more cm-star" aria-label="' + (mine ? 'Starred by you: ' : all ? 'Starred for everyone: ' : 'Star ') + esc(name) + '" aria-pressed="' + mine + '"' +
       (FX.canAll ? ' aria-haspopup="menu" aria-expanded="' + open + '"' : '') + ' title="' + (all ? 'Starred for everyone' : mine ? 'Starred by you' : 'Star') + '" data-act="' + act + '">' + (on ? starOn() : I('star', 16)) + '</button>';
     return open ? anchor(b, starMenu(ctx, id)) : b;
@@ -327,7 +335,7 @@
   // The chip that follows the pointer while dragging (drawn beside the folder it's over, in the demo's still frame).
   function dragChip() { var f = FX.drag && (fdr(FX.drag) || filesAll().filter(function (x) { return x.id === FX.drag; })[0]); return f ? '<span class="cm-dragchip" aria-hidden="true">' + I(f.kind ? KIND[f.kind][1] : 'folder', 16) + '<span>' + esc(f.name) + '</span></span>' : ''; }
   function folderRow(ctx, fo, files) {
-    var tag = FX.fmenu === fo.id || FX.starm === fo.id ? 'div' : 'a';
+    var tag = FX.fmenu === fo.id || starOpen(fo.id) ? 'div' : 'a';
     return '<' + tag + ' class="row row-link' + dragOver(fo.id) + dragged(fo.id) + '"' + (tag === 'a' ? ' href="#" data-go="files:' + fo.id + '"' : '') + ' data-fdrop="' + fo.id + '">' + '<span class="thumb">' + I('folder', 16) + '</span>' +
       '<div class="row-main"><div class="row-title cm-2l cm-tl">' + esc(fo.name) + allLbl(fo.id) + '</div><div class="row-meta">' + fMeta(fo, files) + '</div></div>' + endOf(ctx, fo, true) + (FX.over === fo.id ? dragChip() : '') + '</' + tag + '>';
   }
@@ -336,7 +344,7 @@
     var meta = f.gone ? '<div class="row-meta cm-gone">' + U.lbl('danger', 'No longer available') + '<span>Added by ' + who(f.by) + ', ' + esc(f.added) + '</span></div>' + (manage ? '<div class="row-meta">' + GONE_LINE + '</div>' : '')
       : '<div class="row-meta">' + kindLine(f) + (f.site ? '' : ' · Updated ' + esc(f.updated)) + '</div><div class="row-meta">Added by ' + who(f.by) + ', ' + esc(f.added) + '</div>';
     if (wl) meta += '<div class="row-meta">' + wl + '</div>';
-    var tag = f.gone || menuOpen(ctx, f) || (!manage && FX.starm === f.id) ? 'div' : 'a'; // no link inside a link while a menu is open
+    var tag = f.gone || menuOpen(ctx, f) || (!manage && starOpen(f.id)) ? 'div' : 'a'; // no link inside a link while a menu is open
     // The row opens the preview in HQ, so it ends with its star or "…": no external-link glyph (Shared files › List view).
     return '<' + tag + ' class="row' + (f.gone ? '' : ' row-link') + dragged(f.id) + '"' + (f.gone ? '' : ' href="#" aria-label="' + esc(f.name) + ', ' + KIND[f.kind][0] + ', opens a preview"' + pvAct(f)) + '>' + sq(f.kind, 40, f.gone, f.th) +
       '<div class="row-main"><div class="row-title cm-2l cm-tl">' + esc(f.name) + allLbl(f.id) + '</div>' + meta + '</div>' + endOf(ctx, f) + '</' + tag + '>';
@@ -356,57 +364,30 @@
   }
   function fileTiles(ctx, folders, files, flat) {
     var ft = folders.length ? '<div class="grid-tiles cm-ftiles">' + folders.map(function (fo) {
-      var open = FX.fmenu === fo.id || FX.starm === fo.id;
-      return '<div class="cm-ftile' + dragOver(fo.id) + dragged(fo.id) + '"' + (open ? '' : ' role="link" tabindex="0" data-go="files:' + fo.id + '"') + ' data-fdrop="' + fo.id + '" aria-label="' + esc(fo.name) + ', folder">' + I('folder', 20, 'muted') + '<span class="nm">' + esc(fo.name) + '</span>' + endOf(ctx, fo, true) + '</div>';
+      var open = FX.fmenu === fo.id || starOpen(fo.id);
+      return '<div class="cm-ftile' + (FX.hov === fo.id ? ' is-hover' : '') + dragOver(fo.id) + dragged(fo.id) + '"' + (open ? '' : ' role="link" tabindex="0" data-go="files:' + fo.id + '"') + ' data-fdrop="' + fo.id + '" aria-label="' + esc(fo.name) + ', folder">' + (FX.manage && isD(ctx) ? '<span class="cm-fic">' + I('folder', 20, 'muted') + '<span class="cm-grip" draggable="true" data-drag="' + fo.id + '" title="Drag to move" aria-hidden="true">' + I('grip-vertical', 16) + '</span></span>' : I('folder', 20, 'muted')) + '<span class="cm-fnm"><span class="nm">' + esc(fo.name) + '</span>' + allLbl(fo.id) + '</span>' + endOf(ctx, fo, true) + '</div>';
     }).join('') + '</div>' : '';
     return ft + (files.length ? '<div class="grid-tiles' + (ft ? ' cm-after' : '') + '">' + files.map(function (f) {
       var prev = f.th && !f.gone && THUMB[f.th] ? '<img class="fp-timg" src="' + THUMB[f.th] + '" alt="">' : I(f.gone ? 'circle-alert' : KIND[f.kind][1], 32);
       var line = f.gone ? '<div style="margin-top:4px">' + U.lbl('danger', 'No longer available') + '</div>' : isAll(f.id) ? '<div style="margin-top:4px">' + allLbl(f.id) + '</div>' : '<div class="t-small muted">' + (f.site ? kindLine(f) : 'Updated ' + esc(f.updated)) + '</div>';
-      return '<div class="tile' + dragged(f.id) + '" tabindex="0"' + (f.gone ? '' : ' role="link" aria-label="' + esc(f.name) + ', ' + KIND[f.kind][0] + ', opens a preview"' + pvAct(f)) + '><div class="tile-prev' + (f.gone ? ' cm-tile-bad' : '') + '">' + prev + '</div><div class="tile-foot"><div style="flex:1;min-width:0"><div class="nm">' + esc(f.name) + '</div>' +
+      return '<div class="tile' + (FX.hov === f.id ? ' is-hover' : '') + dragged(f.id) + '" tabindex="0"' + (f.gone ? '' : ' role="link" aria-label="' + esc(f.name) + ', ' + KIND[f.kind][0] + ', opens a preview"' + pvAct(f)) + '><div class="tile-prev' + (f.gone ? ' cm-tile-bad' : '') + '">' + prev + (FX.manage && isD(ctx) ? '<span class="cm-grip cm-tgrip" draggable="true" data-drag="' + f.id + '" title="Drag to move" aria-hidden="true">' + I('grip-vertical', 16) + '</span>' : '') + '</div><div class="tile-foot"><div style="flex:1;min-width:0"><div class="nm">' + esc(f.name) + '</div>' +
         line + (flat && inLine(f) ? '<div class="t-small muted">' + inLine(f) + '</div>' : '') + '</div>' + endOf(ctx, f) + '</div></div>';
     }).join('') + '</div>' : '');
   }
   function skelTiles() { var s = ''; for (var i = 0; i < 4; i++) s += '<div class="tile"><div class="tile-prev"></div><div style="padding:8px"><span class="skel" style="display:block;width:80%"></span><span class="skel" style="display:block;width:45%;margin-top:8px"></span></div></div>'; return '<div class="grid-tiles">' + s + '</div>'; }
 
-  // The dialog HQ shows after Google's picker: the file, then the checks. Used by shared files and minutes.
+  // One line of what a link check found. Used by shared files and minutes.
   function checkRow(c) {
     var ic = c[0] === 'ok' ? I('check', 16, 'cm-ok') : c[0] === 'bad' ? I('circle-alert', 16, 'cm-bad') : '';
     return '<div class="cm-check">' + ic + '<div><div>' + c[1] + '</div>' + (c[2] ? '<div class="t-small muted">' + c[2] + '</div>' : '') + '</div></div>';
   }
-  function checkDialog(ctx, o) {
-    var fileR = '<div class="cm-file">' + sq(o.kind, 40) + '<div class="row-main"><div class="row-title cm-2l">' + esc(o.name) + '</div><div class="row-meta">' + KIND[o.kind][0] + '</div></div></div>';
-    var mid;
-    if (o.flash) mid = o.flash;
-    else if (o.checking) mid = '<div class="cm-checks" aria-busy="true"><div class="cm-check"><span class="skel" style="width:16px;height:16px;border-radius:50%"></span><span class="skel" style="width:70%"></span></div><div class="cm-check"><span class="skel" style="width:16px;height:16px;border-radius:50%"></span><span class="skel" style="width:55%"></span></div><div class="cm-check"><span class="skel" style="width:16px;height:16px;border-radius:50%"></span><span class="skel" style="width:62%"></span></div></div>';
-    else mid = '<div class="cm-checks">' + o.checks.map(checkRow).join('') + '</div>';
-    var body = fileR + '<div style="margin-top:16px">' + mid + '</div>' + (o.extra || '');
-    var primary = o.primary ? fbtn(ctx, o.primary, { v: o.primaryV || 'primary', act: o.primaryAct, disabled: o.checking, loading: o.saving, loadingText: o.savingText }) : '';
-    var cancel = fbtn(ctx, o.cancel || 'Cancel', { act: o.cancelAct || 'close-overlay' });
-    var other = o.other ? fbtn(ctx, o.other, { act: o.otherAct }) : '';
-    // Link sharing is fixed in Drive, so its button comes first on phones and last (rightmost) on tablet and desktop.
-    var drive = o.drive ? fbtn(ctx, 'Open in Google Drive', { icon: 'external-link', act: 'toast:Opens in Google Drive.' }) : '';
-    var buttons = isD(ctx) ? cancel + other + drive + primary : primary + drive + other + cancel;
-    return SCR.modal(ctx, { title: o.title, body: body, foot: buttons, stack: true });
-  }
-  var ACCOUNT_OK = ['ok', 'From leadership@aposdsu.org, a position account you hold'];
-  var OWNER_OK = ['ok', 'Owned by aposdsu.org'];
-  var LINK_OK = ['ok', 'Anyone with the link can open it'];
-  var LINK_ON = ['ok', 'Anyone with the link can open it', 'Turned on by HQ.'];
   function TURN_ON(r) { return r === 'files' ? 'seq:rs:files:check:linking~900~rs:files:check:linked' : 'seq:rs:meeting:mcheck:turning~900~rs:meeting:mcheck:turned'; }
-  var FAILS = {
-    accountmulti: [['bad', 'Picked as treasurer@aposdsu.org', 'That isn’t the account of a position you hold. Pick again, signed in to Google as secretary@aposdsu.org or service@aposdsu.org.']],
-    account: [['bad', 'Picked as treasurer@aposdsu.org', 'That isn’t the account of a position you hold. Pick again, signed in to Google as leadership@aposdsu.org.']],
-    owner: [ACCOUNT_OK, ['bad', 'Owned by marcus.brown@gmail.com, outside aposdsu.org', 'Shared files must live in the chapter’s Drive. Move it to a chapter shared drive, or make a copy in leadership@aposdsu.org’s Drive, then pick that.']],
-    link: [ACCOUNT_OK, OWNER_OK, ['bad', 'Only people given access can open it', 'HQ can turn it on for you, or you can do it in Google Drive.']],
-    cantread: [ACCOUNT_OK, OWNER_OK, ['bad', 'You can’t see who this file is shared with', 'Ask its owner, Marcus Brown, to set General access to “Anyone with the link”.']],
-    trash: [ACCOUNT_OK, ['bad', 'This file is in the trash', 'Restore it in Google Drive, then pick it again.']]
-  };
   // Google's own screen stands here. Not drawn: DESIGN.md › Shared files › Don't.
   // The demo can pick a file that passes every check, or one only people given access can open (HQ turns link sharing on).
   // o (the Add file dialog's picker): { ok, link, close } acts in place of the minutes' own.
   function googleStandIn(ctx, title, r, o) {
     var m = r === 'meeting', pick = function (c) { return m ? 'rsm:meeting:overlay=mcheck|mcheck=' + c : 'rsm:files:overlay=check|check=' + c; };
-    o = o || { ok: pick('ok'), link: pick('link'), close: m ? 'rs:meeting:overlay:' : 'rs:files:overlay:' };
+    o = o || { ok: pick('ok'), link: pick('link'), close: m ? 'rsm:meeting:overlay=mcheck|mcheck=' : 'rs:files:overlay:' };
     return '<div class="backdrop"></div><div class="cm-google open-in" role="img" aria-label="Google’s own screen opens here"><div class="nd"><div class="t-section" style="color:var(--fg-default)">Google’s file picker</div><p style="margin-top:8px">Google’s own screen opens here, titled “' + esc(title) + '”. HQ draws nothing of its own while it’s open.</p><div class="btn-row" style="justify-content:center;margin-top:16px">' +
       U.btn('Demo: pick a file', { act: o.ok }) + U.btn('Demo: pick one only some can open', { act: o.link }) + U.btn('Demo: close it', { act: o.close }) + '</div></div></div>';
   }
@@ -418,18 +399,19 @@
      aff (what the check found: FOUND); afurl (the link); afg (Google's picker open); afas (the position accounts menu); afopen (Google's
      script loading); afno (the member can't add files anymore). The demo's af: acts (ADDFILE.act, below) move it along. */
   var FOUND = {
-    doc: { name: 'Spring retreat packing list', kind: 'doc', site: 'docs.google.com', th: 'doc', url: 'https://docs.google.com/document/d/1qR8vT/edit' },
-    priv: { name: 'Exec board notes', kind: 'doc', site: 'docs.google.com', th: 'doc', url: 'https://docs.google.com/document/d/1pRiv8/edit' },
+    doc: { name: 'Service hours guide', kind: 'doc', site: 'docs.google.com', th: 'doc', url: 'https://docs.google.com/document/d/1qR8vT/edit' },
+    priv: { name: 'Spring retreat packing list', kind: 'doc', site: 'docs.google.com', th: 'doc', url: 'https://docs.google.com/document/d/1pRiv8/edit' },
     pdfx: { name: 'Regional retreat agenda', kind: 'pdf', site: 'drive.google.com', th: 'pdf2', url: 'https://drive.google.com/file/d/1Lm4Xo/view' },
     web: { name: 'Formal ticket design', kind: 'web', site: 'canva.com', th: 'web', url: 'https://www.canva.com/design/DAFq2/view' }
   };
+  var TURNED = 'HQ turned this on in Google Drive. It stays on if you cancel.';
   var AF_FAIL = {
     signin: ['It asks people to sign in.', 'Share it so anyone with the link can view, then paste it again.'],
-    private: ['Only people given access can open it.', 'HQ can turn on link sharing for you, or you can do it in Google Drive.'],
+    private: ['Only people given access can open it.', 'Turning on link sharing lets anyone with the link view it, in the chapter or not.'],
     missing: ['That page doesn’t exist.', 'Check the link, or ask whoever sent it for a new one.'],
     unreach: ['HQ couldn’t reach it.', 'Check the link and try again.'],
     notlink: ['That isn’t a link.', 'Paste a whole address, starting with https://.'],
-    already: ['It’s already in shared files.', 'Added by Priya Raman on Mar 12. <a href="#" class="ul" data-act="rsm:files:overlay=|afl=|afurl=">Show it</a>']
+    already: ['It’s already in shared files.', 'Added by Priya Raman on Mar 12, in Rush week. <a href="#" class="ul" data-act="rsm:files:overlay=preview|pv=f1|afl=|afurl=">Show it</a>']
   };
   // o: { r (route), ev (event files: HQ's own storage, several files, no name field), drive (holds a position account), multi (two or more),
   //      file ([kind, name, meta] being uploaded), big/kind (their problem lines) }
@@ -469,7 +451,7 @@
           var status = done ? '<div class="cm-check">' + I('check', 16, 'cm-ok') + '<div>' + (o.ev ? 'Uploaded' : 'Uploaded to the chapter’s Drive') + '</div></div>'
             : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading ' + esc(file[1]) + '" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
           body += '<div class="af-side">' + fileR + '<div style="margin-top:16px">' + status + '</div>' +
-            (o.ev ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Its name in Drive starts the same. Renaming it later changes only its name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
+            (o.ev ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
               '<p class="t-small muted" style="margin-top:16px">HQ keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>') + '</div>';
           primary = fbtn(ctx, 'Add file', { v: 'primary', act: 'af:add:' + r, disabled: !done, loading: u === 'adding', loadingText: 'Adding…' });
           busy = u === 'adding';
@@ -490,13 +472,14 @@
       if (l === 'checking') res = '<div class="cm-check af-wait" role="status">' + I('loader-circle', 16, 'spin') + '<div>Checking the link…</div></div>';
       else if (l === 'ok' || l === 'okext' || l === 'linked' || l === 'adding') {
         var fr = '<div class="cm-file">' + sq(f.kind, 40, false, f.th) + '<div class="row-main"><div class="row-title cm-2l">' + esc(f.name) + '</div><div class="row-meta">' + KIND[f.kind][0] + ' · ' + esc(f.site) + '</div></div></div>';
-        var ck = [['ok', 'Anyone can open it', l === 'linked' ? 'Turned on by HQ.' : null]];
+        var ck = [['ok', 'Anyone can open it', l === 'linked' ? TURNED : null]];
         res = fr + '<div class="cm-checks" style="margin-top:16px">' + ck.map(checkRow).join('') + (l === 'okext' || (l === 'adding' && st.aff === 'pdfx') ? '<div class="cm-check">' + I('circle-alert', 16, 'af-warn') + '<div><div>This file isn’t in the chapter’s Drive.</div><div class="t-small muted">If its owner deletes it or stops sharing it, it stops opening.</div></div></div>' : '') + '</div>' +
           '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: f.name } }) + '</div>' + (o.ev ? '' : '<p class="t-small muted" style="margin-top:16px">Every member gets a notification.</p>');
       } else if (AF_FAIL[l === 'linking' ? 'private' : l]) {
         var fl = AF_FAIL[l === 'linking' ? 'private' : l];
         res = '<div class="cm-checks" role="alert">' + checkRow(['bad', fl[0], fl[1]]) + '</div>';
       }
+      if (st.blocked) body = U.flash('danger', 'Your browser blocked Google’s sign-in window. Allow pop-ups for this site, then try again.') + '<div style="height:16px"></div>' + body;
       body += '<div class="af-side">' + fld + gb + (res ? '<div class="af-res">' + res + '</div>' : '') + '</div>';
       if (l === 'private' || l === 'linking') primary = fbtn(ctx, 'Turn on link sharing', { v: 'primary', act: 'af:turnon:' + r, loading: l === 'linking', loadingText: 'Turning on…' });
       else primary = fbtn(ctx, 'Add file', { v: 'primary', act: 'af:add:' + r, disabled: !(l === 'ok' || l === 'okext' || l === 'linked'), loading: l === 'adding', loadingText: 'Adding…' });
@@ -680,11 +663,11 @@
     // A short menu, so it opens under its button at every size, phones too.
     return pop(items, { right: true });
   }
-  function filterSheet(ctx) {
-    var body = U.field({ label: 'Kind', inp: { value: 'Any kind', select: true } }) + U.field({ label: 'Added by', inp: { value: 'Anyone', select: true } }) + '<div style="margin-top:16px">' + U.check(true, 'Only files that no longer open') + '</div>';
+  function filterSheet(ctx, st, manage) {
+    var body = U.field({ label: 'Kind', inp: { value: 'Any kind', select: true } }) + U.field({ label: 'Added by', inp: { value: 'Anyone', select: true } }) + (manage ? '<div style="margin-top:16px">' + U.check(!!st.filter, 'Only files that no longer open') + '</div>' : '');
     // Tablets: the 360px popover under the button; filters apply as they change, and "Clear all" is a link at its bottom.
     if (ctx.size !== 'phone') return '<div class="popover open-in cm-r cm-fpop" role="dialog" aria-label="Filter files">' + body + '<div class="cm-fpop-f"><a href="#" data-act="rsm:files:filter=|overlay=">Clear all</a></div></div>';
-    var clear = U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'rs:files:filter:' }), show = U.btn('Show 1 file', { v: 'primary', size: 'lg', act: 'rsm:files:filter=true|overlay=' });
+    var clear = U.btn('Clear all', { v: 'invisible', size: 'lg', act: 'rs:files:filter:' }), show = U.btn(st.filter ? 'Show 1 file' : 'Show ' + filesAll().length + ' files', { v: 'primary', size: 'lg', act: 'rsm:files:overlay=' });
     return SCR.sheet(ctx, { title: 'Filter files', body: body, foot: ctx.size === 'phone' ? clear + '<span style="flex:1"></span>' + show : show + clear });
   }
   function sortMenu(ctx) {
@@ -709,9 +692,9 @@
     OPEN = st.overlay;
     var own = filesAll().some(function (f) { return f.id === 'f1'; }); // folders hold Typical's files (Edge cases adds to them); Busy's 80 and New chapter have none
     var rmf = String(st.rmf || '').split(',');
-    var folders = own ? FOLDERS.concat(st.newf ? [{ id: 'nf', name: 'Spring formal', parent: String(st.folder || ''), by: D.me, added: 'Mar 15', updated: 'Mar 15' }] : []).filter(function (fo) { return rmf.indexOf(fo.id) < 0; }) : [];
+    var folders = own ? FOLDERS.concat(st.newf ? [{ id: 'nf', name: 'Spring formal', parent: st.folder === 'nf' ? '' : String(st.folder || ''), by: D.me, added: 'Mar 15', updated: 'Mar 15' }] : []).filter(function (fo) { return rmf.indexOf(fo.id) < 0; }) : [];
     var ids = function (v, dflt) { return (v == null ? (own ? dflt : '') : String(v)).split(',').filter(Boolean); };
-    FX = { manage: manage, canAll: role !== 'member', folders: folders, par: {}, inMap: {}, folder: '', starm: st.starm || '', fmenu: st.fmenu || '', drag: st.drag || '', over: st.over || '', mine: ids(st.mine, 'f2'), all: ids(st.all, 'f1,policies') };
+    FX = { manage: manage, canAll: role !== 'member', folders: folders, par: {}, inMap: {}, folder: '', starm: st.starm || '', fmenu: st.fmenu || '', drag: st.drag || '', over: st.over || '', hov: st.hov || '', mine: ids(st.mine, 'f2'), all: ids(st.all, 'f1,policies') };
     FX.own = own;
     String(st.mv || '').split(',').filter(Boolean).forEach(function (m) { var p = m.split('>'); if (fdr(p[0])) FX.par[p[0]] = p[1] || ''; else FX.inMap[p[0]] = p[1] || ''; });
     var cur = fdr(st.folder) ? st.folder : '', here = fdr(cur), trail = pathTo(cur);
@@ -723,9 +706,12 @@
     // and desktop; under the title on phones, side by side, Add file first.
     var add = function (full) { return U.btn('Add file', { v: 'primary', size: 'lg', icon: 'plus', cls: full ? 'grow' : '', act: 'af:open:files' }); };
     var nf = function (full) { return U.btn('New folder', { size: 'lg', icon: 'folder-plus', cls: full ? 'grow' : '', act: 'rsm:files:overlay=newfolder|nfErr=' }); };
-    var header = head(ctx, title, null, manage && inl ? '<div class="ph-acts">' + nf() + add() + '</div>' : '') + (manage && !inl ? '<div class="btn-row cm-fhead">' + add(true) + nf(true) + '</div>' : '');
+    var header = head(ctx, title, null, manage && inl ? '<div class="ph-acts">' + nf() + add() + '</div>' : '');
     // Two or more levels down: the breadcrumb path under the header (Components › Breadcrumb path).
-    if (trail.length > 1) header += '<nav class="ft-path cm-path" aria-label="Where you are in Shared files"><a href="#" data-go="files" data-fdrop="">' + (manage ? 'Manage shared files' : 'Shared files') + '</a>' + trail.slice(0, -1).map(function (fo) { return '<span class="ft-sep" aria-hidden="true">/</span><a href="#" data-go="files:' + fo.id + '" data-fdrop="' + fo.id + '">' + esc(fo.name) + '</a>'; }).join('') + '<span class="ft-sep" aria-hidden="true">/</span><span class="cur" aria-current="page">' + esc(here.name) + '</span></nav>';
+    // On desktop the path takes the way back's place in the header row (deskPath), so nothing is said twice.
+    var deskPath = d && trail.length > 1 ? [[manage ? 'Manage shared files' : 'Shared files', 'files', '']].concat(trail.slice(0, -1).map(function (fo) { return [fo.name, 'files:' + fo.id, fo.id]; })) : null;
+    if (trail.length > 1 && !d) header += '<nav class="ft-path cm-path" aria-label="Where you are in Shared files"><a href="#" data-go="files" data-fdrop="">' + (manage ? 'Manage shared files' : 'Shared files') + '</a>' + trail.slice(0, -1).map(function (fo) { return '<span class="ft-sep" aria-hidden="true">/</span><a href="#" data-go="files:' + fo.id + '" data-fdrop="' + fo.id + '">' + esc(fo.name) + '</a>'; }).join('') + '<span class="ft-sep" aria-hidden="true">/</span><span class="cur" aria-current="page">' + esc(here.name) + '</span></nav>';
+    if (manage && !inl) header += '<div class="btn-row cm-fhead">' + add(true) + nf(true) + '</div>'; // phones: under the title and the path
     var DD = { fkind: ['Any kind', 'Google Docs', 'Google Sheets', 'Google Slides', 'PDFs', 'Images', 'Web pages', 'Other files'], fby: ['Anyone'].concat(filesAll().map(function (f) { return U.name(D.member(f.by)); }).filter(function (n, i, a) { return a.indexOf(n) === i; })), fst: ['Any', 'Opens', 'No longer available'] };
     var KIND_AT = ['', 'doc', 'sheet', 'slides', 'pdf', 'image', 'web', 'other'];
     var ddAt = function (k) { return k === 'fst' && st.filter ? 2 : +String(st[k] || '0').replace(':', '') || 0; };
@@ -736,7 +722,7 @@
     // A link just added (Shared files › Adding a file › Link): at the top, with its kind and site.
     var fa = st.added ? FOUND[st.added] || FOUND.doc : null;
     if (fa && !stGone && (!fk || KIND_AT[fk] === fa.kind) && (!fb || DD.fby[fb] === U.name(ME()))) files = [{ id: 'fn', name: fa.name, kind: fa.kind, site: fa.site, th: fa.th, added: 'Mar 15', by: D.me, desc: fa.kind === 'web' ? 'Tickets for the spring formal, designed in Canva.' : null }].concat(files);
-    if (st.uploaded && !stGone && (!fk || fk === 4) && (!fb || DD.fby[fb] === U.name(ME()))) files = [upFile(st)].concat(files); // newest first
+    if (st.uploaded && !stGone && (!fk || fk === 4) && (!fb || DD.fby[fb] === U.name(ME()))) { var ui = st.uploaded === 'earlier' ? files.map(function (f) { return f.id; }).indexOf('f4') : 0; files.splice(Math.max(0, ui), 0, upFile(st)); } // newest first: an earlier one keeps its place by date
     var allFiles = files;
     var shownFolders = flat ? [] : kidFolders(cur);
     if (flat) files = files.filter(function (f) { return (!q || f.name.toLowerCase().indexOf(q) >= 0) && (!cur || under(where(f), cur)); });
@@ -749,9 +735,10 @@
       var b = '<button type="button" class="btn" aria-haspopup="listbox" aria-expanded="' + open + '" data-act="rs:files:dd:' + (open ? '' : k) + '"><span class="lt">' + esc(t) + '</span>' + (on ? U.counter(1) : '') + I('chevron-down', 16) + '</button>';
       return '<span class="sel-anchor">' + b + (open ? '<div class="popover menu open-in sel-menu" role="listbox" aria-label="' + esc(t) + '">' + U.selectItems({ options: DD[k], cur: DD[k][cur2], pick: 'rsm:files:dd=|' + (k === 'fst' ? 'filter=false|fst=' : k + '=') }) + '</div>' : '') + '</span>';
     };
+    var chipN = (fk ? 1 : 0) + (fb ? 1 : 0) + (stAt ? 1 : 0);
     var search = U.input({ icon: 'search', ph: here ? 'Search ' + here.name : 'Search files', value: st.q || '', clear: !!st.q });
-    var row = '<div class="searchrow' + (d ? ' cm-sr' : '') + '">' + search + (d ? dd('Kind', 'fkind') + dd('Added by', 'fby') + dd('Status', 'fst') : '') + (function () { var ph = ctx.size === 'phone', sb = U.btn(ph ? '' : 'Sort', { icon: 'arrow-up-down', v: ph ? 'icon' : null, aria: ph ? 'Sort' : null, size: d ? null : 'lg', cls: ph ? 'cm-ib' : '', act: 'rs:files:overlay:sort' }); return inl && st.overlay === 'sort' ? anchor(sb, sortMenu(ctx)) : sb; })() +
-      (d ? '' : (function () { var fb2 = '<button type="button" class="btn lg" data-act="rs:files:overlay:filter">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (st.filter ? U.counter(1) : '') + '</button>'; return inl && st.overlay === 'filter' ? anchor(fb2, filterSheet(ctx)) : fb2; })()) + '</div>';
+    var row = '<div class="searchrow' + (d ? ' cm-sr' : '') + '">' + search + (d ? dd('Kind', 'fkind') + dd('Added by', 'fby') + (manage ? dd('Status', 'fst') : '') : '') + (function () { var ph = ctx.size === 'phone', sb = U.btn(ph ? '' : 'Sort', { icon: 'arrow-up-down', v: ph ? 'icon' : null, aria: ph ? 'Sort' : null, size: d ? null : 'lg', cls: ph ? 'cm-ib' : '', act: 'rs:files:overlay:sort' }); return inl && st.overlay === 'sort' ? anchor(sb, sortMenu(ctx)) : sb; })() +
+      (d ? '' : (function () { var fb2 = '<button type="button" class="btn lg" data-act="rs:files:overlay:filter">' + I('sliders-horizontal', 16) + '<span class="lt">Filter</span>' + (chipN ? U.counter(chipN) : '') + '</button>'; return inl && st.overlay === 'filter' ? anchor(fb2, filterSheet(ctx, st, manage)) : fb2; })()) + '</div>';
     var CLEAR = 'rsm:files:filter=false|filterEmpty=false|fst=|fkind=|fby=|dd=';
     var chipB = function (k, label, val, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + label + ' is ' + esc(val) + '" data-act="' + act + '">' + label + ' <b>' + esc(val) + '</b>' + I('x', 16) + '</button>'; };
     var chipL = (fk ? chipB('fkind', 'Kind', DD.fkind[fk], 'rsm:files:fkind=|filterEmpty=false') : '') + (fb ? chipB('fby', 'Added by', DD.fby[fb], 'rsm:files:fby=|filterEmpty=false') : '') + (stAt || st.filterEmpty ? chipB('fst', 'Status', DD.fst[stAt || 2], 'rsm:files:filter=false|fst=|filterEmpty=false') : '');
@@ -778,16 +765,24 @@
     var count = st.loading ? '–' : noMatch || fEmpty ? 0 : shownFolders.length + files.length;
     var box = U.box({ cls: menuUp || FX.over ? 'cm-open' : '', head: '<h2 class="t-section">' + (here && !flat ? 'In this folder' : 'Files') + '</h2>' + U.counter(count), aside: '<span>Date added</span>' + sw, body: inner });
     // The Starred box: the top level of Shared files only, what's starred for everyone first, then the member's own (Stars).
-    var starred = '';
-    if (!manage && !cur && !flat && !st.loading) {
+    var starred = '', sF = [];
+    if (!manage && !cur && !flat && !st.loading && !st.filterEmpty) {
       var sIds = FX.all.concat(FX.mine.filter(function (x) { return FX.all.indexOf(x) < 0; }));
-      var sFo = [], sF = [];
+      var sFo = [];
       sIds.forEach(function (id) { var fo = fdr(id); if (fo) sFo.push(fo); else { var f = allFiles.filter(function (x) { return x.id === id; })[0]; if (f) sF.push(f); } });
+      FX.top = true;
       if (sFo.length + sF.length) starred = U.box({ cls: menuUp ? 'cm-open' : '', head: '<h2 class="t-section">Starred</h2>' + U.counter(sFo.length + sF.length), body: listOf(sFo, sF, true).replace(/data-fdrop="[^"]*"/g, '') }) + '<div style="height:' + (d ? 24 : 16) + 'px"></div>';
+      FX.top = false;
     }
-    PV_LIST = files.filter(function (f) { return !f.gone; }); // what Previous and Next move through: the list as shown
-    var toast = st.addedToast ? U.toast('Added ' + (fa ? fa.name : 'Spring retreat packing list') + '. Members were notified.') : st.upToast ? U.toast(st.upToast === 'updated' ? 'Updated. The link stays the same.' : 'Added Spring formal flyer. Members were notified.') : st.blocked ? U.toast('Your browser blocked Google’s sign-in window. Allow pop-ups for this site, then try again.', 'error') : st.toast;
-    return { nav: nav, back: back, width: width, body: header + row + chips + starred + box, overlay: overlayFor(ctx, st), toast: toast };
+    // What Previous and Next move through: the list as shown; opened from the Starred box, the starred files; from a notification or a
+    // link, the files of its own folder.
+    PV_LIST = files.filter(function (f) { return !f.gone; });
+    var pvf = st.pv && allFiles.filter(function (f) { return f.id === st.pv; })[0];
+    if (pvf && PV_LIST.indexOf(pvf) < 0) PV_LIST = (sF.indexOf(pvf) >= 0 ? sF : allFiles.filter(function (f) { return where(f) === where(pvf); })).filter(function (f) { return !f.gone; });
+    var toast = st.addedToast ? U.toast('Added ' + (fa ? fa.name : 'Service hours guide') + '. Members were notified.') : st.upToast ? U.toast(st.upToast === 'updated' ? 'Updated. The link stays the same.' : 'Added Spring formal flyer. Members were notified.') : st.toast;
+    // A link to a file that's gone from the list, or stopped opening: the list, and why the file isn't there (Previewing a file).
+    var goneLink = st.goneLink ? U.flash('attention', st.goneLink === 'broken' ? 'Rush week schedule doesn’t open anymore.' : 'This file isn’t in Shared files anymore.') + '<div style="height:16px"></div>' : '';
+    return { nav: nav, back: back, deskPath: deskPath, width: width, body: header + goneLink + row + chips + starred + box, overlay: overlayFor(ctx, st), toast: toast };
   };
   // Manage shared files (Kingsley, 2026-12-09): the same page with the managing controls. Its acts name its own route.
   S['files-manage'] = function (ctx, st) {
@@ -798,6 +793,7 @@
         .replace(/data-go="files(:|")/g, 'data-go="files-manage$1').replace(/data-act="fup:([a-z]*)"/g, 'data-act="af:fup:files-manage:$1"');
     };
     page.body = fix(page.body); page.overlay = fix(page.overlay);
+    if (page.deskPath) page.deskPath = page.deskPath.map(function (x) { return [x[0], x[1].replace(/^files/, 'files-manage'), x[2]]; });
     return page;
   };
   // Move to… (Manage shared files): every folder as one choice, the top level first. st.mvid: what moves ; st.mvto: the chosen folder ('top' for the top level).
@@ -826,7 +822,7 @@
     if (st.overlay === 'renamef') return kbd(ctx, SCR.modal(ctx, { cls: ctx.size === 'phone' ? 'cm-kbd' : '', title: 'Rename folder', body: U.field({ label: 'Name', inp: { value: fo.name, state: 'focus' } }), foot: foot(ctx, fbtn(ctx, 'Save', { v: 'primary', act: 'rsm:files:overlay=|mvid=|toast=Renamed.' }), fbtn(ctx, 'Cancel', { act: 'rsm:files:overlay=|mvid=' })), stack: true }));
     var m = kidFolders(fo.id).length, n = filesAll().filter(function (f) { return where(f) === fo.id; }).length;
     var parts = [n ? n + (n === 1 ? ' file' : ' files') : '', m ? m + (m === 1 ? ' folder' : ' folders') : ''].filter(Boolean);
-    var text = !parts.length ? 'Nothing is in it.' : 'Its ' + parts.join(' and ') + (n + m > 1 ? ' come' : ' comes') + ' out of Shared files too. The files stay in Google Drive, and nobody is notified.';
+    var text = !parts.length ? 'Nothing is in it.' : 'Its ' + parts.join(' and ') + (n + m > 1 ? ' come' : ' comes') + ' out of Shared files too. The files stay where they are, and anyone with a link can still open them. Nobody is notified.';
     return confirm(ctx, { title: 'Remove the ' + fo.name + ' folder?', text: text, btn: fbtn(ctx, 'Remove folder', { v: 'danger', act: 'rsm:files:overlay=|mvid=|rmf=' + (st.rmf ? st.rmf + ',' : '') + fo.id + '|toast=Removed from the list.' }), cancelAct: 'rsm:files:overlay=|mvid=' });
   }
   // Renaming is the whole task, so its phone sheet keeps focus in the field: drawn with the keyboard up (Dialog and sheet › With the keyboard up).
@@ -859,7 +855,7 @@
       var status = done ? '<div class="cm-check">' + I('check', 16, 'cm-ok') + '<div>Uploaded to the chapter’s Drive</div></div>'
         : '<div class="pbar meter cm-upbar" role="progressbar" aria-label="Uploading Spring_formal_flyer.pdf" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div><div class="t-small muted tnum" aria-live="polite">Uploading… ' + pct + '%</div>';
       body = fileR + '<div style="margin-top:16px">' + status + '</div>' +
-        (ver ? '' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Its name in Drive starts the same. Renaming it later changes only its name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
+        (ver ? '<p class="t-small muted" style="margin-top:16px">This replaces the file members see now. The old version stays in the file’s history in Google Drive for 30 days.</p>' : '<div style="margin-top:16px">' + U.field({ label: 'Name in HQ', hint: 'Only changes the name in HQ.', inp: { value: 'Spring formal flyer' } }) + '</div>' +
           '<p class="t-small muted" style="margin-top:16px">HQ keeps it in HQ shared files, in the chapter’s Drive, where anyone with the link can open it. Every member gets a notification.</p>');
       var addAct = ver ? 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|ver=false|uploaded=' + (st.uploaded === true ? 'true' : 'earlier') + '|newver=true|toast=Updated. The link stays the same.'
         : 'seq:rs:files:up:adding~600~rsm:files:overlay=|up=|pct=|uploaded=true|toast=Added Spring formal flyer. Members were notified.';
@@ -890,7 +886,8 @@
     var go = function (k) { return 'rsm:files:pv=' + list[k].id + '|pvm=|pvs=|pvx=true'; };
     var prev = U.btn('', { v: phone ? null : 'invisible', icon: 'chevron-left', aria: 'Previous file', size: bs, act: go(Math.max(0, i - 1)), disabled: i === 0, attrs: { 'data-pv': 'prev' } });
     var next = U.btn('', { v: phone ? null : 'invisible', icon: 'chevron-right', aria: 'Next file', size: bs, act: go(Math.min(list.length - 1, i + 1)), disabled: i === list.length - 1, attrs: { 'data-pv': 'next' } });
-    var open = U.btn(other ? 'Open link' : 'Open in Google Drive', { icon: 'external-link', size: bs, full: phone, cls: phone ? 'grow' : '', act: other ? 'toast:Opens in a new tab.' : 'toast:Opens in Google Drive.' });
+    var openT = other ? 'Open link' : 'Open in Google Drive', tab = ctx.size === 'tablet'; // tablets: "Open", so the name keeps its room
+    var open = U.btn(tab ? 'Open' : openT, { aria: tab ? openT : null, icon: 'external-link', size: bs, full: phone, cls: phone ? 'grow' : '', act: other ? 'toast:Opens in a new tab.' : 'toast:Opens in Google Drive.' });
     var mb = manage ? U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + f.name, size: bs, act: 'rsm:files:pvm=' + (st.pvm ? '' : 'true') }) : '';
     if (mb && st.pvm) mb = anchor(mb, rowMenu(ctx, false, !!f.uploaded, true, !!f.site, f));
     var close = U.btn('', { v: 'icon', icon: 'x', aria: 'Close', size: bs, act: 'close-overlay' });
@@ -916,13 +913,13 @@
       case 'newfolder': return newFolderDialog(ctx, st);
       case 'renamef': case 'removef': return folderDialogs(ctx, st);
       case 'upload': return uploadDialog(ctx, st);
-      case 'renameup': return renameDialog(ctx, st, 'Spring formal flyer', 'Spring formal flyer.pdf');
-      case 'removeup': return confirm(ctx, { title: 'Remove Spring formal flyer?', text: 'Members won’t see it in HQ anymore. The file stays in HQ shared files in the chapter’s Drive, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|uploaded=false|newver=false|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
+      case 'renameup': return renameDialog(ctx, st, 'Spring formal flyer', 'Spring_formal_flyer.pdf');
+      case 'removeup': return confirm(ctx, { title: 'Remove Spring formal flyer?', text: 'Members won’t see it in HQ anymore. It stays in the chapter’s Drive, where anyone with its link can still open it. Nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|uploaded=false|newver=false|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'rename': return renameDialog(ctx, st, st.rnName || 'Rush week schedule', st.rnName ? st.rnDrive || null : 'Rush_schedule_FINAL_v3'); // rnName: another file's (the QA page's Edge case)
       case 'renamelink': return renameDialog(ctx, st, 'Service project ideas', null); // a link has no name in Drive
-      case 'remove': return confirm(ctx, { title: 'Remove Rush week schedule?', text: 'Members won’t see it in HQ anymore. The file stays in Google Drive, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
+      case 'remove': return confirm(ctx, { title: 'Remove Rush week schedule?', text: 'Members won’t see it in HQ anymore. It stays in Google Drive, where anyone with its link can still open it. Nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
       case 'removelink': return confirm(ctx, { title: 'Remove Service project ideas?', text: 'Members won’t see it in HQ anymore. The page or file at the link isn’t changed, and nobody is notified.', btn: fbtn(ctx, 'Remove file', { v: 'danger', act: 'rsm:files:overlay=|toast=Removed from the list.' }), cancelAct: 'rs:files:overlay:' });
-      case 'filter': return ctx.size === 'phone' ? filterSheet(ctx) : '';
+      case 'filter': return ctx.size === 'phone' ? filterSheet(ctx, st, !!st.manage) : '';
       case 'sort': return ctx.size === 'phone' ? sortMenu(ctx) : '';
     }
     return '';
@@ -933,8 +930,7 @@
     st = st || {};
     var files = window.TD ? TD.get('files.shared', FILES) : FILES; // a test data set's own (js/testdata.js)
     var rows = st.empty || !files.length ? U.emptyRow('No shared files yet.') : files.slice(0, 3).map(function (f) {
-      var ext = f.site && !/google\.com$/.test(f.site); // a link outside Drive opens in a new tab
-      return '<a class="row row-link" href="#" aria-label="' + esc(f.name) + (ext ? ', opens in a new tab" data-act="toast:Opens in a new tab."' : ', opens in Google Drive"' + DRIVE) + '>' + sq(f.kind, 32, false, f.th) + '<div class="row-main"><div class="row-title">' + esc(f.name) + '</div><div class="row-meta">Added ' + esc(f.added) + ' by ' + who(f.by) + '</div></div>' + I('external-link', 16, 'chev') + '</a>';
+      return '<a class="row row-link" href="#" aria-label="' + esc(f.name) + ', opens a preview"' + pvAct(f) + '>' + sq(f.kind, 32, false, f.th) + '<div class="row-main"><div class="row-title">' + esc(f.name) + '</div><div class="row-meta">Added ' + esc(f.added) + ' by ' + who(f.by) + '</div></div>' + I('chevron-right', 16, 'chev') + '</a>';
     }).join('');
     var block = U.box({ title: 'Recently shared files', aside: '<a href="#" data-go="files">All files</a>', body: rows });
     return { nav: 'home', width: 'form', body: '<div class="cm-block">' + block + '</div>' };
@@ -942,7 +938,7 @@
 
   /* ================= Meeting minutes ================= */
   // A past chapter meeting for the minutes frames. Added to DATA.past only while its page is drawn, so other frames' lists don't change.
-  var MEETING = { id: 'm1', title: 'Chapter meeting', date: 'Sun, Mar 14', time: '6:00–7:30 PM', credit: ['Chapter meetings 1'], signed: 52, cap: 80, lock: 'Sun, Mar 14 at 12:00 PM', locked: true, state: 'closed', org: 'df', chair: 'ak', place: 'Aztec Student Union, Room 220', address: '6075 Aztec Walk, San Diego', cal: 'Chapter meetings calendar',
+  var MEETING = { id: 'm1', title: 'Chapter meeting', date: 'Sun, Mar 14', time: '6:00–7:30 PM', credit: ['Chapter meetings 1'], signed: 65, cap: 80, lock: 'Sun, Mar 14 at 12:00 PM', locked: true, state: 'closed', org: 'df', chair: 'jl', place: 'Aztec Student Union, Room 220', address: '6075 Aztec Walk, San Diego', cal: 'Chapter meetings calendar',
     about: 'The weekly chapter meeting: committee reports, the spring retreat budget vote and announcements.' };
   function minutesBox(ctx, st) {
     var m = st.minutes, linker = /linker/.test(m), gone = /gone/.test(m), d = isD(ctx);
@@ -952,28 +948,39 @@
     else {
       var meta = gone ? '<div class="row-meta cm-gone">' + U.lbl('danger', 'No longer available') + '</div>' + (linker ? '<div class="row-meta">Google can’t open it anymore. Fix its sharing in Drive, or change the minutes.</div>' : '')
         : '<div class="row-meta">Google Doc · Updated ' + (ctx.size === 'phone' ? '<span class="nw">Mar 15</span>' : '<span class="nw">Mon, Mar 15</span> at <span class="nw">9:40 AM</span>') + '</div><div class="row-meta">Linked by ' + who('ak') + '</div>';
-      var tag = gone || (st.moverlay === 'mmenu' && ctx.size !== 'phone') ? 'div' : 'a';
+      var tag = gone || st.moverlay === 'mmenu' ? 'div' : 'a';
       inner = '<' + tag + ' class="row' + (gone ? '' : ' row-link') + '"' + (gone ? '' : ' href="#" aria-label="Chapter meeting minutes, Mar 14, Google Doc, opens in Google Drive"' + DRIVE) + '>' + (gone ? '<span class="thumb bad"' + (d ? ' style="width:32px;height:32px"' : '') + '>' + I('circle-alert', 16) + '</span>' : sq('doc', d ? 32 : 40)) +
         '<div class="row-main"><div class="row-title cm-2l">Chapter meeting minutes, <span class="nw">Mar 14</span></div>' + meta + '</div>' + (gone || linker ? '' : I('external-link', 16, 'chev')) +
-        (linker ? (function () { var b = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for the minutes', size: d ? 'md' : 'lg', act: 'rs:meeting:overlay:mmenu', cls: 'cm-more' }); return st.moverlay === 'mmenu' && ctx.size !== 'phone' ? anchor(b, minutesMenu(ctx)) : b; })() : '') + '</' + tag + '>';
+        (linker ? (function () { var b = U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for the minutes', size: d ? 'md' : 'lg', act: 'rs:meeting:overlay:mmenu', cls: 'cm-more' }); return st.moverlay === 'mmenu' ? anchor(b, minutesMenu()) : b; })() : '') + '</' + tag + '>';
     }
-    return U.box({ title: 'Minutes', cls: st.moverlay === 'mmenu' && ctx.size !== 'phone' ? 'cm-open' : '', body: inner });
+    return U.box({ title: 'Minutes', cls: st.moverlay === 'mmenu' ? 'cm-open' : '', body: inner });
   }
-  function minutesMenu(ctx) {
-    var items = '<a href="#" class="menu-item" data-act="rs:meeting:overlay:mgoogle">' + I('file-text', 16) + 'Change minutes…</a><div class="menu-div"></div><a href="#" class="menu-item danger" data-act="rs:meeting:overlay:munlink">' + I('trash-2', 16) + 'Unlink…</a>';
-    if (ctx.size === 'phone') return SCR.sheet(ctx, { title: 'Minutes', body: '<div class="more-list">' + items + '</div>' });
+  function minutesMenu() {
+    var items = '<a href="#" class="menu-item" data-act="rsm:meeting:overlay=mcheck|mcheck=">' + I('file-text', 16) + 'Change minutes…</a><div class="menu-div"></div><a href="#" class="menu-item danger" data-act="rs:meeting:overlay:munlink">' + I('trash-2', 16) + 'Unlink…</a>';
     return pop(items, { right: true });
   }
+  // The Link minutes dialog: the Link field, "Choose from Google Drive" (position account holders), then what the check found.
+  // st.mcheck: '' (to start) | checking | ok | linking | turned | doc | owner | same | private (pasted) | link | turning (picked)
+  var MFAIL = {
+    doc: ['Minutes have to be a Google Doc.', 'Paste a link to a Doc, or make one from this file in Google Drive.'],
+    owner: ['This Doc isn’t in the chapter’s Drive.', 'HQ watches minutes for changes, so they have to be there. Move the Doc to a chapter shared drive, or ask someone with a chapter Google account to copy it there.'],
+    same: ['These are already this event’s minutes.', 'Paste a link to a different Doc.'],
+    private: AF_FAIL.signin, link: AF_FAIL.private, turning: AF_FAIL.private
+  };
   function linkDialog(ctx, st) {
-    var c = st.mcheck || 'ok', change = !!st.change;
-    var o = { title: change ? 'Change minutes' : 'Link minutes', name: change ? 'Chapter meeting minutes, Mar 14 (corrected)' : 'Chapter meeting minutes, Mar 14', kind: 'doc' };
-    var DOC_OK = ['ok', 'A Google Doc'], line = (change ? '<p class="t-small muted" style="margin-top:16px">Replaces Chapter meeting minutes, Mar 14.</p>' : '') + '<p class="t-small muted" style="margin-top:' + (change ? 8 : 16) + 'px">52 members who can see this event get a notification.</p>';
-    if (c === 'checking') { o.checking = true; o.primary = change ? 'Link these minutes' : 'Link minutes'; }
-    else if (c === 'ok' || c === 'linking' || c === 'turned') { o.checks = [DOC_OK, OWNER_OK, c === 'turned' ? LINK_ON : LINK_OK]; o.extra = line; o.primary = change ? 'Link these minutes' : 'Link minutes'; o.primaryAct = 'rsm:meeting:overlay=|minutes=linked-linker|toast=' + (change ? 'Minutes changed. 52 members were notified.' : 'Minutes linked. 52 members were notified.'); o.saving = c === 'linking'; o.savingText = 'Linking…'; }
-    else if (c === 'doc') { o.kind = 'pdf'; o.name = 'Minutes Mar 14.pdf'; o.checks = [['bad', 'Minutes have to be a Google Doc.', 'Pick a Doc, or make one from this file in Google Drive.']]; o.other = 'Pick another file'; o.otherAct = 'rs:meeting:overlay:mgoogle'; }
-    else { o.checks = [DOC_OK, OWNER_OK, FAILS.link[2]]; o.primary = 'Turn on link sharing'; o.primaryAct = TURN_ON('meeting'); o.saving = c === 'turning'; o.savingText = 'Turning on…'; o.other = 'Pick another file'; o.otherAct = 'rs:meeting:overlay:mgoogle'; } // link | turning: as for shared files
-    o.cancelAct = 'rs:meeting:overlay:';
-    return checkDialog(ctx, o);
+    var c = st.mcheck || '', change = !!st.change, ok = c === 'ok' || c === 'linking' || c === 'turned', on = c === 'link' || c === 'turning', res = '';
+    var url = !c ? '' : c === 'doc' ? 'https://drive.google.com/file/d/1mNt3s/view' : 'https://docs.google.com/document/d/1mNt3s/edit';
+    var fld = '<div class="field"><div class="f-label"><label for="mn-url">Link</label></div><div class="inp' + (c ? '' : ' focus') + '">' + I('link', 16) + '<input id="mn-url" type="url" inputmode="url" autocomplete="off" value="' + url + '" placeholder="Paste a link to a Google Doc"></div></div>' +
+      (st.nodrive ? '' : '<div class="af-g">' + U.btn('Choose from Google Drive', { v: 'invisible', icon: 'folder', act: 'rs:meeting:overlay:mgoogle' }) + '</div>');
+    if (c === 'checking') res = '<div class="cm-check af-wait" role="status">' + I('loader-circle', 16, 'spin') + '<div>Checking the link…</div></div>';
+    else if (ok) res = '<div class="cm-file">' + sq('doc', 40) + '<div class="row-main"><div class="row-title cm-2l">Chapter meeting minutes, Mar 14' + (change ? ' (corrected)' : '') + '</div><div class="row-meta">Google Doc · docs.google.com</div></div></div>' +
+      '<div class="cm-checks" style="margin-top:16px">' + [['ok', 'A Google Doc'], ['ok', 'In the chapter’s Drive'], ['ok', 'Anyone can open it', c === 'turned' ? TURNED : null]].map(checkRow).join('') + '</div>' +
+      (change ? '<p class="t-small muted" style="margin-top:16px">Replaces Chapter meeting minutes, Mar 14.</p>' : '') + '<p class="t-small muted" style="margin-top:' + (change ? 8 : 16) + 'px">615 members who can see this event get a notification.</p>';
+    else if (MFAIL[c]) res = '<div class="cm-checks" role="alert">' + checkRow(['bad', MFAIL[c][0], MFAIL[c][1]]) + '</div>';
+    var green = on ? fbtn(ctx, 'Turn on link sharing', { v: 'primary', act: TURN_ON('meeting'), loading: c === 'turning', loadingText: 'Turning on…' })
+      : fbtn(ctx, change ? 'Link these minutes' : 'Link minutes', { v: 'primary', disabled: !ok, loading: c === 'linking', loadingText: 'Linking…', act: 'rsm:meeting:overlay=|mcheck=|minutes=linked-linker|toast=' + (change ? 'Minutes changed. 615 members were notified.' : 'Minutes linked. 615 members were notified.') });
+    var cancel = fbtn(ctx, 'Cancel', { act: 'rsm:meeting:overlay=|mcheck=', disabled: c === 'linking' });
+    return SCR.modal(ctx, { title: change ? 'Change minutes' : 'Link minutes', body: fld + (res ? '<div class="af-res">' + res + '</div>' : ''), foot: isD(ctx) ? cancel + green : green + cancel, stack: true, cls: 'af-dlg' });
   }
   // Wrap the event page: the Minutes box before About, and "Link minutes" after Share. st.minutes: none-linker | linked | linked-linker | gone | gone-linker | loading | failed
   var baseEvent = S.event;
@@ -983,25 +990,24 @@
     var d = isD(ctx), aboutMark = '<h2 class="t-section section-h">About</h2>';
     if (st.minutes !== 'none-linker' && p.body.indexOf(aboutMark) >= 0) p.body = p.body.replace(aboutMark, (d ? '<div style="margin-top:24px">' : '<div style="margin-top:16px">') + minutesBox(ctx, st) + '</div>' + aboutMark);
     if (st.minutes === 'none-linker') {
-      var link = d ? U.btn('Link minutes', { v: 'invisible', icon: 'file-text', act: 'rs:meeting:overlay:mgoogle' }) : U.btn('Link minutes', { icon: 'file-text', act: 'rs:meeting:overlay:mgoogle' });
+      var link = d ? U.btn('Link minutes', { v: 'invisible', icon: 'file-text', act: 'rsm:meeting:overlay=mcheck|mcheck=' }) : U.btn('Link minutes', { icon: 'file-text', act: 'rsm:meeting:overlay=mcheck|mcheck=' });
       // After the first Share button (events.js may have given it a data-act).
       p.body = p.body.replace(/(<button class="btn( invisible)?" type="button"[^>]*>(<svg[\s\S]*?<\/svg>)?<span class="lt">Share<\/span><\/button>)/, function (m) { return m + link; });
     }
     if (st.moverlay === 'mgoogle') p.overlay = googleStandIn(ctx, 'Choose the minutes', 'meeting');
     else if (st.moverlay === 'mcheck') p.overlay = linkDialog(ctx, st);
-    else if (st.moverlay === 'mmenu' && ctx.size === 'phone') p.overlay = minutesMenu(ctx);
     else if (st.moverlay === 'munlink') p.overlay = confirm(ctx, { title: 'Unlink the minutes?', text: 'They leave this event’s page. The Doc stays in Google Drive, and nobody is notified.', btn: fbtn(ctx, 'Unlink', { v: 'danger', act: 'rsm:meeting:overlay=|minutes=none-linker|toast=Minutes unlinked.' }), cancelAct: 'rs:meeting:overlay:' });
     if (st.mtoast) p.toast = U.toast(st.mtoast);
     return p;
   };
   // The meeting route (demo and frames): the event page for the past chapter meeting, its state in S.rs.meeting.
-  // st.minutes (as above) ; st.overlay: mgoogle | mcheck | mmenu | munlink ; st.mcheck: checking | ok | linking | doc | link | turning | turned ; st.change ; st.toastText
+  // st.minutes (as above) ; st.overlay: mgoogle | mcheck | mmenu | munlink ; st.mcheck: as in linkDialog ; st.nodrive (no position account) ; st.change ; st.toastText
   S.meeting = function (ctx, st) {
     st = st || {};
     var minutes = st.minutes || 'none-linker';
     D.past.push(MEETING);
     try {
-      var p = S.event(ctx, { id: 'm1', my: 'locked', minutes: minutes, moverlay: st.overlay, mcheck: st.mcheck, change: st.change || (st.overlay === 'mcheck' && minutes === 'linked-linker'), mtoast: st.toastText });
+      var p = S.event(ctx, { id: 'm1', my: 'locked', minutes: minutes, moverlay: st.overlay, mcheck: st.mcheck, nodrive: st.nodrive, change: st.change || (st.overlay === 'mcheck' && minutes === 'linked-linker'), mtoast: st.toastText });
     } finally { D.past.pop(); }
     p.nav = 'events'; p.back = 'Events';
     return p;
@@ -1009,9 +1015,9 @@
 
   // The four notification kinds this area adds, on the notifications page (the bell opens the page; there's no bell menu).
   var NOTIFS = [
-    { icon: 'folder', html: '<b>Priya Raman</b> added <b>Rush week schedule</b> to shared files.', when: '2h ago', unread: true },
     { icon: 'file-text', html: 'Minutes for <b>Chapter meeting</b> on Sun, Mar 14 are posted.', when: '5h ago', unread: true },
-    { icon: 'circle-alert', html: '<b>Service partner contacts</b> stopped opening. Fix its sharing in Drive, or remove it.', when: 'Yesterday', unread: true },
+    { icon: 'circle-alert', html: '<b>Service partner contacts</b> stopped opening. Fix its sharing in Drive, or remove it.', when: 'Sun, Mar 14', day: 'Yesterday', unread: true },
+    { icon: 'folder', html: '<b>Priya Raman</b> added <b>Rush week schedule</b> to shared files.', when: 'Fri, Mar 12', unread: true },
     { icon: 'file-text', html: 'Minutes for <b>Chapter meeting</b> on Sun, Mar 7 were updated.', when: 'Mon, Mar 8', unread: false }
   ];
   S.commsNotifs = function (ctx, st) {
@@ -1025,21 +1031,21 @@
   // From APO HQ, every Sunday at 6:00 PM, to members who keep it on. The group email's HTML rules: one line per event by day,
   // the title a link to the event, the member's own sign-ups marked "Signed up" first. Never in HQ's notifications list.
   var WEEK = [
-    ['Tue, Mar 16', '3:00 PM', 'Library book sale setup', '8 of 10 spots', 'e7', true],
-    ['Thu, Mar 18', '2:00 PM', 'Beach cleanup at Mission Bay', '14 of 20 spots', 'e1'],
-    ['Fri, Mar 19', '7:00 PM', 'Trivia night', '11 of 12 spots', 'e3'],
+    ['Tue, Mar 16', '3:00 PM', 'Library book sale setup', '', 'e7', true],
+    ['Thu, Mar 18', '2:00 PM', 'Beach cleanup at Mission Bay', '6 spots left', 'e1'],
+    ['Fri, Mar 19', '7:00 PM', 'Trivia night', '1 spot left', 'e3'],
     ['Sat, Mar 20', '9:00 AM', 'Food bank sorting shift', 'Full · 3 waiting', 'e2'],
-    ['Sun, Mar 21', '6:00 PM', 'Chapter meeting', '41 of 80 spots', 'e4', true]
+    ['Sun, Mar 21', '6:00 PM', 'Chapter meeting', '', 'e4', true]
   ];
   S.weekEmail = function (ctx, st) {
     var kv = function (k, v) { return '<div class="cm-kv"><div class="k t-small muted">' + k + '</div><div>' + v + '</div></div>'; };
     var lines = '<ul class="xc-week">' + WEEK.map(function (w) {
-      return '<li>' + (w[5] ? '<b>Signed up</b> · ' : '') + esc(w[0]) + ' · ' + esc(w[1]) + ' · <a href="#" data-go="event:' + w[4] + '">' + esc(w[2]) + '</a> · ' + esc(w[3]) + '</li>';
+      return '<li>' + (w[5] ? '<b>Signed up</b> · ' : '') + esc(w[0]) + ' · ' + esc(w[1]) + ' · <a href="#" data-go="event:' + w[4] + '">' + esc(w[2]) + '</a>' + (w[3] ? ' · ' + esc(w[3]) : '') + '</li>';
     }).join('') + '</ul>';
-    var body = '<p>Hi Alex,</p><p>Here’s what you can sign up for this week.</p>' + lines + '<p><a href="#" data-go="events">See every event in HQ</a></p>' +
+    var body = '<p>Hi Alex,</p><p>Here’s what’s on this week.</p>' + lines + '<p><a href="#" data-go="events">See every event in HQ</a></p>' +
       '<div class="cm-mail-f">You get this every Sunday from APO HQ. <a href="#" data-act="week-unsub">Turn off these emails</a></div>';
     var mail = '<section class="box cm-mail">' + kv('From', 'APO HQ &lt;notifications@app.aposdsu.org&gt;') + kv('To', 'Alex Kim &lt;alex.kim@example.edu&gt;') +
-      kv('Subject', 'This week: 5 events you can sign up for') + '<div class="cm-mail-b">' + body + '</div></section>';
+      kv('Subject', 'This week: 5 events') + '<div class="cm-mail-b">' + body + '</div></section>';
     return { bare: true, body: '<div class="mb-mailpage"><p class="t-small muted">Sent Sun, Mar 14 at 6:00 PM. No events that week means no email.</p>' + mail + '</div>' };
   };
 

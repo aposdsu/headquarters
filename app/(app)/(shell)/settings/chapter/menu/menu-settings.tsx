@@ -254,7 +254,11 @@ function MoreMenu({
           <Ellipsis aria-hidden className="text-fg-muted" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
+      <DropdownMenuContent
+        aria-labelledby={id}
+        align="end"
+        className="min-w-48"
+      >
         {children}
       </DropdownMenuContent>
     </DropdownMenu>

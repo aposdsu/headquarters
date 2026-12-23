@@ -101,7 +101,7 @@ function LinkRow({
     <li>
       <Link
         href={href}
-        className="flex flex-col gap-1 px-4 py-3 hover:bg-control-hover"
+        className="flex flex-col gap-1 px-4 py-3 focus-inside hover:bg-control-hover"
       >
         <span className="font-semibold">{title}</span>
         <span className={cn("text-fg-muted", TYPE.small)}>{line}</span>

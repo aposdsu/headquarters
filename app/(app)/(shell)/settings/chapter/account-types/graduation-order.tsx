@@ -1,8 +1,9 @@
 "use client";
 
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -10,15 +11,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { cn, within15s } from "@/lib/utils";
 import type { AccountTypeRow } from "@/server/account-types";
 import type { GraduationOrder } from "@/server/graduation";
 import { saveGraduationOrder } from "../../actions";
 
-// The order "Graduate members" moves people along, and the status it gives
-// them. Nothing is saved until "Save changes".
+// The order "Graduate members" moves people along. Nothing is saved until
+// "Save changes".
+
+const rowsOf = (ids: string[]) => ids.map((id) => ({ key: id }));
 
 export function GraduationOrderSection({
   types,
@@ -28,17 +30,21 @@ export function GraduationOrderSection({
   saved: GraduationOrder;
 }) {
   const [order, setOrder] = useState(saved.accountTypeIds);
-  // Null follows the last in the order, until another is chosen.
-  const [chosen, setChosen] = useState(
-    saved.graduatingTypeId === saved.accountTypeIds.at(-1)
-      ? null
-      : saved.graduatingTypeId,
-  );
   const [saving, setSaving] = useState(false);
 
-  const target = chosen ?? order.at(-1) ?? "";
   const byId = new Map(types.map((t) => [t.id, t]));
   const rest = types.filter((t) => !order.includes(t.id));
+
+  const box = useRef<HTMLElement>(null);
+  useKeptRows(box, {
+    label: "Graduation order",
+    rows: rowsOf(order),
+    saved: rowsOf(saved.accountTypeIds),
+    nameOf: () => "",
+    // An account type kept may be gone.
+    onRestore: (rows) =>
+      setOrder(rows.map((r) => r.key).filter((id) => byId.has(id))),
+  });
 
   function move(from: number, by: 1 | -1) {
     const next = [...order];
@@ -52,10 +58,7 @@ export function GraduationOrderSection({
     setSaving(true);
     try {
       const result = await within15s(
-        saveGraduationOrder({
-          accountTypeIds: order,
-          graduatingTypeId: target || null,
-        }),
+        saveGraduationOrder({ accountTypeIds: order }),
       );
       if (!result.ok) throw new Error(result.error);
       toast.success("Saved.");
@@ -76,6 +79,7 @@ export function GraduationOrderSection({
       </p>
 
       <section
+        ref={box}
         aria-labelledby="graduation-order-box"
         className="mt-4 overflow-hidden rounded-md border border-border-default"
       >
@@ -154,32 +158,6 @@ export function GraduationOrderSection({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-
-      <div className="mt-4">
-        <Field
-          id="graduating-type"
-          label="Graduating makes members"
-          hint="The status members get when you graduate them. Usually the last in the order."
-        >
-          {(props) => (
-            <select
-              {...props}
-              value={target}
-              onChange={(e) => setChosen(e.target.value)}
-              className={cn(fieldClass(), "md:w-80")}
-            >
-              <option value="" disabled>
-                —
-              </option>
-              {types.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-      </div>
 
       <Button
         type="submit"

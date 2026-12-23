@@ -12,18 +12,31 @@ import {
   X,
 } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { MemberAvatar, SquareAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  ESCAPE_CLOSES_LIST,
+} from "@/components/ui/dialog";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { fieldClass, wrapsValue } from "@/components/ui/field";
+import { useReturnFocus } from "@/components/ui/return-focus";
 import { TYPE } from "@/components/ui/type";
+import { showOption } from "@/lib/show-option";
 import { cn } from "@/lib/utils";
 
 // Picker (choosing several members) and its Chosen list. A combobox field: on
@@ -44,6 +57,10 @@ export type PickableMember = {
   disabled?: boolean;
   /** A third line once chosen, such as the account types one includes. */
   note?: string;
+  /** Its line in the results, where that isn't `detail`. */
+  found?: string;
+  /** "Included with PNMs": something chosen already brings it, so it's ticked and locked. */
+  included?: string;
 };
 
 export type PickableKind =
@@ -62,6 +79,7 @@ const KINDS: { kind: Kind; heading: string }[] = [
   { kind: "member", heading: "Members" },
 ];
 const kindOf = (m: PickableMember) => m.kind ?? "member";
+const locked = (m: PickableMember) => m.disabled || Boolean(m.included);
 
 /** A member's circle, or a square for an account type, group or position. */
 function PickAvatar({
@@ -105,6 +123,15 @@ const MAX_SHOWN = 50;
 const CHOSEN_SHOWN = 10;
 const PHONE = "(max-width: 47.9375rem)";
 
+/**
+ * Opens a picker's phone sheet with focus in its search. autoFocus alone isn't
+ * enough over another dialog, which takes focus back until this one is open.
+ */
+function focusSearch(e: Event) {
+  e.preventDefault();
+  (e.currentTarget as HTMLElement).querySelector("input")?.focus();
+}
+
 /** The search field and its results, for the picker's popover, its phone sheet, or a dialog. */
 export function MemberSearch({
   members,
@@ -124,7 +151,10 @@ export function MemberSearch({
   avatars = true,
   summary,
   initialSearch = "",
+  headingNotes,
 }: {
+  /** A line at the right of a heading, such as "One saved filter at a time." */
+  headingNotes?: Partial<Record<Kind, string>>;
   /** A line pinned to the bottom of the popover, such as what's chosen covers. */
   summary?: string;
   members: PickableMember[];
@@ -144,8 +174,11 @@ export function MemberSearch({
   autoFocus?: boolean;
   /** Whether the results show (always, outside the popover). */
   open?: boolean;
-  /** Asked for on typing and arrow keys, with what's typed. */
-  onOpen?: (search: string) => void;
+  /**
+   * Asked for on typing and arrow keys, with what's typed. Answers true when a
+   * sheet carries the search on, which leaves this field empty.
+   */
+  onOpen?: (search: string) => boolean | void;
   /** What the search starts with, as when typing in the field opened a sheet. */
   initialSearch?: string;
   onClose?: () => void;
@@ -157,6 +190,8 @@ export function MemberSearch({
   const [search, setSearch] = useState(initialSearch);
   const [active, setActive] = useState(0);
   const listId = useId();
+  const list = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const needle = search.trim().toLocaleLowerCase();
   const found = needle
     ? members.filter(
@@ -179,6 +214,14 @@ export function MemberSearch({
   const shown = matches.slice(0, MAX_SHOWN);
   const optionId = (i: number) => `${listId}-${i}`;
 
+  // In a dialog the results can open below what's in sight. The field comes
+  // last, so it stays in sight when there isn't room for both.
+  useEffect(() => {
+    if (!floating || !open) return;
+    list.current?.scrollIntoView({ block: "nearest" });
+    field.current?.scrollIntoView({ block: "nearest" });
+  }, [floating, open, search]);
+
   // Closing clears the search, so the next search starts afresh.
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
@@ -199,17 +242,26 @@ export function MemberSearch({
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      onOpen?.(search);
+      if (onOpen?.(search)) return setSearch("");
       const step = e.key === "ArrowDown" ? 1 : -1;
-      setActive((a) => Math.min(Math.max(a + step, 0), shown.length - 1));
+      const next = Math.min(Math.max(active + step, 0), shown.length - 1);
+      setActive(next);
+      // The first row's heading comes into view with it.
+      if (next <= 0) list.current?.scrollTo({ top: 0 });
+      showOption(optionId(next));
     } else if (e.key === "Enter" && open && shown[active]) {
       e.preventDefault();
-      if (!shown[active].disabled) onToggle(shown[active].id);
+      if (!locked(shown[active])) onToggle(shown[active].id);
     }
   }
 
   const results = open && (
     <div
+      ref={list}
+      // The field keeps focus through a press anywhere in here, and Tab goes
+      // past the list rather than stopping on it to scroll.
+      onMouseDown={(e) => e.preventDefault()}
+      tabIndex={floating ? -1 : undefined}
       className={cn(
         "overflow-y-auto bg-canvas",
         floating
@@ -225,7 +277,9 @@ export function MemberSearch({
         className="py-1"
       >
         {shown.map((m, i) => {
-          const picked = chosen.includes(m.id);
+          const picked = chosen.includes(m.id) || Boolean(m.included);
+          const line = m.included ?? m.found ?? m.detail;
+          const headingNote = headingNotes?.[kindOf(m)];
           const heading =
             grouped && (i === 0 || kindOf(shown[i - 1]) !== kindOf(m))
               ? KINDS.find((k) => k.kind === kindOf(m))!.heading
@@ -241,6 +295,9 @@ export function MemberSearch({
                 )}
               >
                 {heading}
+                {headingNote && (
+                  <span className="float-right font-normal">{headingNote}</span>
+                )}
               </li>
             ),
             <li
@@ -248,21 +305,14 @@ export function MemberSearch({
               id={optionId(i)}
               role="option"
               aria-selected={picked}
-              aria-disabled={m.disabled || undefined}
-              // A grouping is named by its name; its line is only its size.
-              aria-label={kindOf(m) === "member" ? undefined : m.name}
-              aria-describedby={
-                kindOf(m) === "member" || !m.detail
-                  ? undefined
-                  : `${optionId(i)}-detail`
-              }
-              // Keeps focus in the field, so typing carries on after a click.
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => !m.disabled && onToggle(m.id)}
+              aria-disabled={locked(m) || undefined}
+              onClick={() => !locked(m) && onToggle(m.id)}
               className={cn(
                 "flex min-h-14 cursor-pointer items-center gap-3 px-4 lg:min-h-10 lg:gap-2",
+                // Clear of the line pinned under the results.
+                floating && summary && "scroll-mb-12",
                 i === active && "bg-control-hover",
-                m.disabled && "cursor-not-allowed opacity-50",
+                locked(m) && "cursor-not-allowed opacity-50",
               )}
             >
               {!single && (
@@ -285,12 +335,11 @@ export function MemberSearch({
                 <span className={cn(TYPE.itemTitle, "block truncate")}>
                   {m.name}
                 </span>
-                {m.detail && (
+                {line && (
                   <span
-                    id={`${optionId(i)}-detail`}
                     className={cn("block truncate text-fg-muted", TYPE.small)}
                   >
-                    {m.detail}
+                    {line}
                   </span>
                 )}
               </span>
@@ -334,6 +383,7 @@ export function MemberSearch({
           className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
         />
         <input
+          ref={field}
           type="text"
           role="combobox"
           aria-label={label}
@@ -348,11 +398,16 @@ export function MemberSearch({
           placeholder={placeholder}
           value={search}
           onChange={(e) => {
-            setSearch(e.target.value);
+            const typed = e.target.value;
+            setSearch(onOpen?.(typed) ? "" : typed);
             setActive(0);
-            onOpen?.(e.target.value);
+            list.current?.scrollTo({ top: 0 });
           }}
           onKeyDown={key}
+          // Only when focus goes to something else here: another window, or a
+          // phone's keyboard being hidden, takes it from the field too.
+          onBlur={(e) => floating && e.relatedTarget && onClose?.()}
+          {...(floating && open && ESCAPE_CLOSES_LIST)}
           className={cn(fieldClass(), "pl-9")}
         />
       </div>
@@ -373,8 +428,10 @@ export function MemberPicker({
   placeholder,
   errors,
   summary,
+  headingNotes,
   inDialog = false,
 }: {
+  headingNotes?: ComponentProps<typeof MemberSearch>["headingNotes"];
   /** In a dialog: no second sheet on phones, the results open under the field. */
   inDialog?: boolean;
   /** A chosen one that's a problem, by id, shown on its row. */
@@ -425,10 +482,15 @@ export function MemberPicker({
     <div>
       <div
         ref={box}
+        tabIndex={-1}
+        className="rounded-md"
         // On phones the field opens the sheet instead of a popover.
         onPointerDownCapture={(e) => {
           if (!inDialog && window.matchMedia(PHONE).matches) {
             e.preventDefault();
+            // Where focus goes back to as the sheet closes. Not the field, which
+            // would bring the phone's keyboard up again.
+            box.current?.focus({ preventScroll: true });
             setTyped("");
             setSheet(true);
           }
@@ -448,17 +510,19 @@ export function MemberPicker({
             // Typing in the field (a keyboard on a phone) carries on in the sheet.
             setTyped(typed);
             setSheet(true);
+            return true;
           }}
           onClose={() => setOpen(false)}
           floating
           summary={summary}
-          key={sheet ? "away" : "here"}
+          headingNotes={headingNotes}
         />
       </div>
       <Dialog open={sheet} onOpenChange={setSheet}>
         <DialogContent
           title={title}
           className="h-[90dvh] md:h-auto"
+          onOpenAutoFocus={focusSearch}
           footer={
             <PickerFooter count={chosen.length} summary={summary}>
               <Button variant="primary" onClick={() => setSheet(false)}>
@@ -475,6 +539,7 @@ export function MemberPicker({
             noMatchHint={noMatchHint}
             placeholder={placeholder}
             initialSearch={typed}
+            headingNotes={headingNotes}
             autoFocus
           />
         </DialogContent>
@@ -528,6 +593,7 @@ export function ChosenList({
   errors?: Record<string, string>;
 }) {
   const [all, setAll] = useState(false);
+  const lineId = useId();
   if (!members.length) return null;
   const shown = all ? members : members.slice(0, CHOSEN_SHOWN);
   return (
@@ -555,13 +621,16 @@ export function ChosenList({
                 {errors[m.id]}
               </span>
             ) : (
-              <span className={cn("block text-fg-muted", TYPE.small)}>
+              <span
+                id={`${lineId}-${m.id}`}
+                className={cn("block text-fg-muted", TYPE.small)}
+              >
                 {detail || m.kind ? m.detail : "Member"}
               </span>
             )}
-            {m.note && (
+            {(m.included ?? m.note) && (
               <span className={cn("block text-fg-muted", TYPE.small)}>
-                {m.note}
+                {m.included ?? m.note}
               </span>
             )}
           </span>
@@ -569,6 +638,12 @@ export function ChosenList({
             variant="invisible"
             size="icon"
             aria-label={`Remove ${m.name}`}
+            // Two positions can share a name; the line says whose each is.
+            aria-describedby={
+              m.kind === "position" && !errors?.[m.id]
+                ? `${lineId}-${m.id}`
+                : undefined
+            }
             onClick={() => onRemove(m.id)}
             className="-mr-2"
           >
@@ -581,7 +656,7 @@ export function ChosenList({
           <button
             type="button"
             onClick={() => setAll(true)}
-            className="flex min-h-11 w-full items-center px-4 text-link"
+            className="flex min-h-11 w-full items-center px-4 text-link focus-inside"
           >
             Show {members.length - CHOSEN_SHOWN} more
           </button>
@@ -628,6 +703,7 @@ export function PickOne({
 }) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [typed, setTyped] = useState("");
   const box = useRef<HTMLDivElement>(null);
   useKeptControl(box, {
     label,
@@ -655,37 +731,6 @@ export function PickOne({
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
 
-  if (chosen) {
-    return (
-      <div
-        ref={box}
-        id={id}
-        // Still the field, now showing its choice.
-        role="combobox"
-        aria-label={label}
-        aria-expanded={false}
-        aria-describedby={describedBy}
-        className={cn(
-          fieldClass(error),
-          wrapsValue,
-          "flex items-center gap-2 py-px pr-1",
-        )}
-      >
-        <PickAvatar m={chosen} small />
-        <span className="min-w-0 flex-1 wrap-anywhere">{chosen.name}</span>
-        <Button
-          variant="invisible"
-          size="icon"
-          aria-label={`Clear ${chosen.name}`}
-          onClick={() => onChange(null)}
-          className="size-8 lg:size-6"
-        >
-          <X aria-hidden className="text-fg-muted" />
-        </Button>
-      </div>
-    );
-  }
-
   const search = (inSheet: boolean) => (
     <MemberSearch
       members={items}
@@ -696,11 +741,16 @@ export function PickOne({
       placeholder={placeholder}
       noMatch={noMatch}
       {...(inSheet
-        ? { autoFocus: true }
+        ? { autoFocus: true, initialSearch: typed }
         : {
             open,
-            onOpen: () =>
-              (inDialog || !window.matchMedia(PHONE).matches) && setOpen(true),
+            onOpen: (search: string) => {
+              if (inDialog || !window.matchMedia(PHONE).matches)
+                return setOpen(true);
+              setTyped(search);
+              setSheet(true);
+              return true;
+            },
             onClose: () => setOpen(false),
             floating: true,
           })}
@@ -709,23 +759,66 @@ export function PickOne({
 
   return (
     <div>
+      {/* One box for both, so focus can go back to it once someone's chosen. */}
       <div
         ref={box}
         id={id}
+        tabIndex={-1}
         aria-describedby={describedBy}
-        onPointerDownCapture={(e) => {
-          if (!inDialog && window.matchMedia(PHONE).matches) {
-            e.preventDefault();
-            setSheet(true);
-          }
-        }}
+        {...(chosen
+          ? {
+              // Still the field, now showing its choice.
+              role: "combobox",
+              "aria-label": label,
+              "aria-expanded": false,
+              className: cn(
+                fieldClass(error),
+                wrapsValue,
+                "flex items-center gap-2 py-px pr-1",
+              ),
+            }
+          : {
+              className: "rounded-md",
+              onPointerDownCapture: (e: React.PointerEvent) => {
+                if (inDialog || !window.matchMedia(PHONE).matches) return;
+                e.preventDefault();
+                // Where focus goes back to as the sheet closes. Not the field,
+                // which would bring the phone's keyboard up again.
+                box.current?.focus({ preventScroll: true });
+                setTyped("");
+                setSheet(true);
+              },
+            })}
       >
-        {search(false)}
+        {chosen ? (
+          <>
+            <PickAvatar m={chosen} small />
+            <span className="min-w-0 flex-1 wrap-anywhere">{chosen.name}</span>
+            <Button
+              variant="invisible"
+              size="icon"
+              aria-label={`Clear ${chosen.name}`}
+              onClick={() => onChange(null)}
+              className="size-8 lg:size-6"
+            >
+              <X aria-hidden className="text-fg-muted" />
+            </Button>
+          </>
+        ) : (
+          search(false)
+        )}
       </div>
       <Dialog open={sheet} onOpenChange={setSheet}>
         <DialogContent
           title={title}
           className="h-[90dvh] md:h-auto"
+          onOpenAutoFocus={focusSearch}
+          // The field someone typed in is gone once it shows their choice.
+          onCloseAutoFocus={(e) => {
+            if (box.current?.querySelector("input")) return;
+            e.preventDefault();
+            box.current?.focus({ preventScroll: true });
+          }}
           footer={
             <Button variant="default" onClick={() => setSheet(false)}>
               Cancel
@@ -765,6 +858,7 @@ export function PickFromButton({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState<"popover" | "sheet" | null>(null);
+  const { noteOpener, onCloseAutoFocus } = useReturnFocus();
   const pick = (id: string) => {
     onPick(id);
     setOpen(null);
@@ -815,8 +909,10 @@ export function PickFromButton({
           <SheetPrimitive.Overlay className="fixed inset-0 z-50 bg-backdrop" />
           <SheetPrimitive.Content
             aria-describedby={undefined}
+            onCloseAutoFocus={onCloseAutoFocus}
             className="fixed inset-x-0 bottom-0 z-50 flex h-[90dvh] flex-col rounded-t-lg border-t border-border-default bg-canvas pt-2 pb-4 shadow-overlay"
           >
+            {noteOpener}
             <span
               aria-hidden
               className="mx-auto h-1 w-8 shrink-0 rounded-full bg-border-default"

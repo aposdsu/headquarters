@@ -5,7 +5,21 @@
 // so these look only for members they made and never assert a total.
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import {
+  eventAttendanceDecisions,
+  eventCredits,
+  events,
+  eventSignUps,
+  memberAccountTypes,
+  terms,
+} from "../../server/db/schema.ts";
+import { seedTerms } from "../../server/db/seed.ts";
+import { chapterToday } from "../../server/chapter-time.ts";
+import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
 import { officerWith, order, query } from "./officer-table-helpers";
 import { answer, cleanUpFields, makeField } from "./profile-fields-helpers";
@@ -25,10 +39,17 @@ import {
   openProgress,
   progressScene,
   readCsv,
+  removeMember,
   rowOf,
   searchField,
 } from "./reports-helpers";
-import { makeAccountType, makeMany, makeMember, tag } from "./roster-helpers";
+import {
+  THIS_TERM,
+  makeAccountType,
+  makeMany,
+  makeMember,
+  tag,
+} from "./roster-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
@@ -63,6 +84,7 @@ test("Confirm an officer opens Member details from Reports and downloads a CSV o
 
   await signIn(context, officer.email);
   await page.goto(REPORTS);
+  await click(page.getByRole("link", { name: "Custom reports" }));
   await expect(
     main(page).getByText("Ready-made", { exact: true }),
   ).toBeVisible();
@@ -172,6 +194,13 @@ test("Confirm a member without View reports can't open Reports or the Member det
       page.getByRole("link", { name: /^Member details/ }),
     ).toHaveCount(0);
     await expect(downloadButton(page)).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: /behind/i })).toHaveCount(0);
+    await expect(
+      page.getByRole("region", { name: /^Requirements/ }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /^Copy (emails|phones)$/ }),
+    ).toHaveCount(0);
   }
   await shot(page, testInfo, "member-details-no-permission");
 });
@@ -493,6 +522,33 @@ test("Confirm Copy emails and Copy phones on Member progress copy every member t
   await expect(page.getByText("Copied 2 emails.")).toBeVisible();
 });
 
+test("Confirm Copy phones on a list where nobody has a phone says No phones to copy and leaves the clipboard as it was", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await officerWith("view-reports");
+  const type = await makeAccountType(`Phoneless ${t}`);
+  await makeRequirement(`Hours ${t}`, "hours", [[type.id, 60]]);
+  const member = await makeMember({
+    lastName: `Nophone${t}`,
+    typeId: type.id,
+  });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signIn(context, officer.email);
+  await openProgress(page, member.lastName);
+  await expect(rowOf(page, member)).toHaveCount(1);
+  await page.evaluate(() => navigator.clipboard.writeText("already there"));
+
+  await click(page.getByRole("button", { name: "Copy phones", exact: true }));
+  await expect(page.getByText("No phones to copy.")).toBeVisible();
+  await expect(page.getByText("Couldn't copy. Try again.")).toHaveCount(0);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "already there",
+  );
+  await shot(page, testInfo, "member-progress-no-phones");
+});
+
 test("Confirm Copy emails on Member progress copies every member past a page of the list, not only the rows a screen shows at first", async ({
   context,
   page,
@@ -521,4 +577,664 @@ test("Confirm Copy emails on Member progress copies every member past a page of 
     expect(email).toMatch(new RegExp(`^${prefix.toLowerCase()}-\\d+@`));
   }
   await expect(page.getByText("Copied 60 emails.")).toBeVisible();
+});
+
+// ---------------------------------------------------------------------------
+// Who's behind, on the Overview tab
+// ---------------------------------------------------------------------------
+//
+// Overview is /reports while the report builder is on. "Who's behind" is a
+// region named by its heading; each member is a list item holding a link to
+// their profile. It lists the whole chapter, and other specs' members are
+// behind too, so a test finds only its own rows and never asserts a total.
+
+const whosBehind = (page: Page) =>
+  main(page).getByRole("region", { name: /^Who.s behind/ });
+const overviewOff = () => !switchOn("report-builder");
+const NO_OVERVIEW = "Overview shows only while the report builder is on";
+
+test("Confirm Who's behind lists members most requirements behind first, each with a link to their profile, three requirement labels then how many more, and hours waiting to be counted", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(overviewOff(), NO_OVERVIEW);
+  test.slow();
+  const officer = await officerWith("view-reports");
+  const t = tag();
+  const type = await makeAccountType(`Behind type ${t}`);
+  // An hour or nothing of 100 is behind on any day of the term.
+  const required = [];
+  for (let i = 10; i < 22; i++) {
+    required.push(
+      await makeRequirement(`Need ${i} ${t}`, "hours", [[type.id, 6000]]),
+    );
+  }
+  // Named so that alphabetical order would put them the other way round.
+  const most = await makeMember({ lastName: `Zed${t}`, typeId: type.id });
+  const fewer = await makeMember({ lastName: `Abe${t}`, typeId: type.id });
+  await addCredit(required[0]!.id, fewer.id, 6000);
+
+  // An event that's over and not closed, which the first one signed up for.
+  const db = getDb();
+  const [term] = await db
+    .select({ startsOn: terms.startsOn })
+    .from(terms)
+    .where(eq(terms.id, THIS_TERM));
+  const startsAt = new Date(`${term!.startsOn}T20:00:00Z`);
+  startsAt.setUTCDate(startsAt.getUTCDate() + 1);
+  const [event] = await db
+    .insert(events)
+    .values({
+      title: `Ended ${t}`,
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 3 * 3_600_000),
+    })
+    .returning({ id: events.id });
+  try {
+    await db.insert(eventCredits).values({
+      eventId: event!.id,
+      kind: "attending",
+      position: 0,
+      requirementId: required[0]!.id,
+      amount: 180,
+    });
+    await db
+      .insert(eventSignUps)
+      .values({ eventId: event!.id, memberId: most.id });
+
+    await signIn(context, officer.email);
+    await page.goto(REPORTS);
+    const box = whosBehind(page);
+    const row = (m: { lastName: string }) =>
+      box.getByRole("listitem").filter({ hasText: m.lastName });
+
+    await expect(row(most)).toContainText(type.name);
+    await expect(row(most)).toContainText("Behind on 12");
+    await expect(row(most)).toContainText(
+      `3h of ${required[0]!.name} waiting to be counted`,
+    );
+    await expect(row(most).getByText("+9", { exact: true })).toBeVisible();
+    await expect(row(fewer)).toContainText("Behind on 11");
+    await expect(row(fewer)).not.toContainText("waiting to be counted");
+    await expect(row(fewer).getByText("+8", { exact: true })).toBeVisible();
+    const labels = await row(fewer).innerText();
+    expect(
+      required.filter((r) => labels.includes(r.name)),
+      "three requirement labels",
+    ).toHaveLength(3);
+
+    const first = (await row(most).boundingBox())!;
+    const second = (await row(fewer).boundingBox())!;
+    expect(first.y).toBeLessThan(second.y);
+    await shot(page, testInfo, "whos-behind");
+
+    const link = box.getByRole("link", { name: new RegExp(most.lastName) });
+    await expect(link).toHaveAttribute(
+      "href",
+      new RegExp(`/members/${most.id}$`),
+    );
+  } finally {
+    await db.delete(events).where(eq(events.id, event!.id));
+    // So they don't stay at the top of the list for other runs.
+    await removeMember(most.id);
+    await removeMember(fewer.id);
+  }
+});
+
+test("Confirm Who's behind shows 8 members, 5 on phones, links to all of them in Member progress, and its Copy buttons copy everyone behind", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(overviewOff(), NO_OVERVIEW);
+  test.slow();
+  const officer = await officerWith("view-reports");
+  const t = tag();
+  const type = await makeAccountType(`Crowd type ${t}`);
+  const service = await makeRequirement(`Service ${t}`, "hours", [
+    [type.id, 6000],
+  ]);
+  const person = (who: string) =>
+    makeMember({
+      lastName: `${who}${t}`,
+      typeId: type.id,
+      phone: `555-${t}-${who}`,
+      email: `${who.toLowerCase()}-${t}@example.test`,
+    });
+  const behind = await Promise.all(
+    Array.from({ length: 9 }, (_, i) => person(`Late${i}`)),
+  );
+  const met = await person("Done");
+  await addCredit(service.id, met.id, 6000);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signIn(context, officer.email);
+  await page.goto(REPORTS);
+  const box = whosBehind(page);
+
+  const all = box.getByRole("link", {
+    name: /^See all [\d,]+ in Member progress$/,
+  });
+  await expect(all).toBeVisible();
+  const count = (await all.innerText()).match(/[\d,]+/)![0]!;
+  expect(Number(count.replace(/,/g, ""))).toBeGreaterThanOrEqual(9);
+  // The box's counter is everyone behind, the same number the link says.
+  await expect(box.getByText(count, { exact: true }).first()).toBeVisible();
+  await expect(
+    box.getByRole("link").filter({ hasNotText: /^See all/ }),
+  ).toHaveCount(isPhone(page) ? 5 : 8);
+  await shot(page, testInfo, "whos-behind-capped");
+
+  for (const [name, field] of [
+    ["Copy emails", "email"],
+    ["Copy phones", "phone"],
+  ] as const) {
+    const copied = await copyWith(
+      page,
+      box.getByRole("button", { name, exact: true }),
+    );
+    for (const m of behind) expect(copied).toContain(m[field]);
+    expect(copied).not.toContain(met[field]);
+  }
+  await expect(page.getByText(/^Copied [\d,]+ phone/)).toBeVisible();
+
+  await click(all);
+  await expect(page).toHaveURL(MEMBER_PROGRESS);
+  await expect(main(page).getByRole("table")).toBeVisible();
+  if (!isPhone(page)) {
+    await expect(
+      page.getByRole("combobox", { name: "Show", exact: true }),
+    ).toContainText("Behind on something");
+  }
+  await searchField(page).fill(t);
+  await expect(rowOf(page, behind[0]!)).toHaveCount(1);
+  await expect(rowOf(page, met)).toHaveCount(0);
+});
+
+test("Confirm Reports stays Custom reports with no Overview tab while the report builder is off", async ({
+  context,
+  page,
+}) => {
+  test.skip(
+    switchOn("report-builder"),
+    "Only for a run that leaves the report builder off",
+  );
+  const officer = await officerWith("view-reports");
+  await signIn(context, officer.email);
+  await page.goto(REPORTS);
+  await expect(
+    main(page).getByText("Ready-made", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Overview" })).toHaveCount(0);
+  await expect(whosBehind(page)).toHaveCount(0);
+});
+
+test("Confirm a term in the address goes with every tab, and with none the tabs' links are plain", async ({
+  context,
+  page,
+}) => {
+  test.skip(overviewOff(), NO_OVERVIEW);
+  const officer = await officerWith("view-reports");
+  await signIn(context, officer.email);
+  const tabs = page.getByRole("navigation", { name: "Reports" });
+  const tab = (name: string) => tabs.getByRole("link", { name, exact: true });
+  const linked = async (query: string) => {
+    for (const [name, path] of [
+      ["Overview", "/reports"],
+      ["Member progress", PROGRESS],
+      ["Custom reports", "/reports/custom"],
+    ] as const) {
+      await expect(tab(name)).toHaveAttribute("href", `${path}${query}`);
+    }
+  };
+  const query = `?term=${LAST_SLUG}`;
+
+  await page.goto(REPORTS);
+  await linked("");
+
+  await page.goto(`${REPORTS}${query}`);
+  await linked(query);
+  for (const name of ["Custom reports", "Member progress", "Overview"]) {
+    await click(tab(name));
+    await expect(tab(name)).toHaveAttribute("aria-current", "page");
+    await expect(page).toHaveURL((url) => url.search === query);
+    await linked(query);
+  }
+});
+
+test("Confirm moving between terms after See all keeps Behind on something, the search and the account type", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(overviewOff(), NO_OVERVIEW);
+  test.slow();
+  const officer = await officerWith("view-reports");
+  const t = tag();
+  const type = await makeAccountType(`Kept type ${t}`);
+  const other = await makeAccountType(`Left type ${t}`);
+  const service = await makeRequirement(`Service ${t}`, "hours", [
+    [type.id, 6000],
+    [other.id, 6000],
+  ]);
+  const earlier = await makeRequirement(
+    `Earlier ${t}`,
+    "hours",
+    [
+      [type.id, 6000],
+      [other.id, 6000],
+    ],
+    LAST_TERM,
+  );
+  const person = (who: string, typeId: string) =>
+    makeMember({ lastName: `${who}${t}`, typeId });
+  const behind = await person("Behind", type.id);
+  const met = await person("Met", type.id);
+  const others = await person("Other", other.id);
+  // The same three, of the same types, in the term before.
+  await getDb()
+    .insert(memberAccountTypes)
+    .values(
+      (
+        [
+          [behind, type.id],
+          [met, type.id],
+          [others, other.id],
+        ] as const
+      ).map(([m, accountTypeId]) => ({
+        memberId: m.id,
+        termId: LAST_TERM,
+        accountTypeId,
+      })),
+    );
+  await addCredit(service.id, met.id, 6000);
+  await addCredit(earlier.id, met.id, 6000, LAST_TERM);
+  await signIn(context, officer.email);
+
+  await page.goto(`${REPORTS}?term=${THIS_SLUG}`);
+  await click(
+    whosBehind(page).getByRole("link", {
+      name: /^See all [\d,]+ in Member progress$/,
+    }),
+  );
+  await expect(main(page).getByRole("table")).toBeVisible();
+  await searchField(page).fill(t);
+  await chooseFilter(page, "Account type", new RegExp(`^${type.name}`));
+  const filtered = async () => {
+    await expect(searchField(page)).toHaveValue(t);
+    await expect(rowOf(page, behind)).toHaveCount(1);
+    await expect(rowOf(page, met)).toHaveCount(0);
+    await expect(rowOf(page, others)).toHaveCount(0);
+  };
+  await filtered();
+
+  await click(
+    page.getByRole("link", {
+      name: `Previous term, ${seedTerms.spring2026.name}`,
+    }),
+  );
+  await expect(page).toHaveURL(new RegExp(`term=${LAST_SLUG}`));
+  await filtered();
+  await shot(page, testInfo, "filters-kept-in-the-term-before");
+
+  await click(
+    page.getByRole("link", {
+      name: `Next term, ${seedTerms.fall2026.name}`,
+    }),
+  );
+  await expect(page).toHaveURL(new RegExp(`term=${THIS_SLUG}`));
+  await filtered();
+});
+
+// ---------------------------------------------------------------------------
+// The chapter's progress on each requirement, on the Overview tab
+// ---------------------------------------------------------------------------
+//
+// "Requirements" is a region named by its heading, above Who's behind; each
+// requirement is a list item holding one link to Member progress. A second
+// region, named by the term, sums up its members. Other specs' requirements
+// and members are in the current term too, so these find only their own rows
+// and never assert a chapter-wide total (the totals are checked in a term of
+// their own in reports.alone.spec.ts).
+
+const requirementsBox = (page: Page) =>
+  main(page).getByRole("region", { name: /^Requirements/ });
+const requirementRow = (page: Page, r: { name: string }) =>
+  requirementsBox(page).getByRole("listitem").filter({ hasText: r.name });
+const termBox = (page: Page, name: string) =>
+  main(page).getByRole("region", { name, exact: true });
+const says = async (
+  row: ReturnType<typeof requirementRow>,
+  words: string[],
+) => {
+  for (const text of words) {
+    await expect(row.getByText(text, { exact: true })).toBeVisible();
+  }
+};
+const bar = (row: ReturnType<typeof requirementRow>, name: string) =>
+  row.getByRole("img", { name, exact: true });
+
+/** "Week 7 of 16" for a term today falls in, counted in the chapter's time zone. */
+async function weekOf(termId: string) {
+  const db = getDb();
+  const [term] = await db
+    .select({ startsOn: terms.startsOn, endsOn: terms.endsOn })
+    .from(terms)
+    .where(eq(terms.id, termId));
+  const { timeZone } = await getChapterSettings(db);
+  const days = (to: string) =>
+    Math.round((Date.parse(to) - Date.parse(term!.startsOn)) / 86_400_000);
+  const number = Math.floor(days(chapterToday(timeZone)) / 7) + 1;
+  return `Week ${number} of ${Math.ceil((days(term!.endsOn) + 1) / 7)}`;
+}
+
+/** "Ended Fri, May 15" for a term that's over. */
+async function endedOn(termId: string) {
+  const [term] = await getDb()
+    .select({ endsOn: terms.endsOn })
+    .from(terms)
+    .where(eq(terms.id, termId));
+  const day = new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${term!.endsOn}T00:00:00Z`));
+  return `Ended ${day}`;
+}
+
+test("Confirm Overview's Requirements box, above Who's behind, gives each requirement in the chapter's order with what the chapter has done, who has met it, is on pace or is behind, and the week of the term", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(overviewOff(), NO_OVERVIEW);
+  test.slow();
+  const officer = await officerWith("view-reports");
+  const t = tag();
+  const type = await makeAccountType(`Card type ${t}`);
+  const service = await makeRequirement(`Service ${t}`, "hours", [
+    [type.id, 6000],
+  ]);
+  const eventsDone = await makeRequirement(`Events ${t}`, "count", [
+    [type.id, 1],
+  ]);
+  const chats = await makeRequirement(`Chats ${t}`, "count", [[type.id, 2]]);
+  const meetings = await makeRequirement(`Meetings ${t}`, "percentage", [
+    [type.id, 50],
+  ]);
+  const tallies = await makeRequirement(`Tallies ${t}`, "counter");
+  const extra = await makeRequirement(`Extra ${t}`, "hours");
+  const turnout = await makeRequirement(`Turnout ${t}`, "percentage");
+  const people = await Promise.all(
+    Array.from({ length: 9 }, (_, i) =>
+      makeMember({ lastName: `Card${i}${t}`, typeId: type.id }),
+    ),
+  );
+  // Service: 3 met, 2 half an hour short (on pace), 4 with an hour (behind).
+  for (const [i, m] of people.entries()) {
+    await addCredit(service.id, m.id, i < 3 ? 6000 : i < 5 ? 5970 : 60);
+    await addCredit(chats.id, m.id, 2);
+  }
+  await addCredit(eventsDone.id, people[0]!.id, 1);
+  await addCredit(tallies.id, people[0]!.id, 40);
+  await addCredit(tallies.id, people[1]!.id, 6);
+  await addCredit(extra.id, people[0]!.id, 12 * 60);
+  // A closed meeting that counts for the percentage requirement nobody owes,
+  // with three of them there.
+  const db = getDb();
+  const [term] = await db
+    .select({ startsOn: terms.startsOn })
+    .from(terms)
+    .where(eq(terms.id, THIS_TERM));
+  const startsAt = new Date(`${term!.startsOn}T18:00:00Z`);
+  startsAt.setUTCDate(startsAt.getUTCDate() + 1);
+  const [meeting] = await db
+    .insert(events)
+    .values({
+      title: `Turnout meeting ${t}`,
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 1_800_000),
+      closedAt: startsAt,
+      closeApprovedAt: startsAt,
+    })
+    .returning({ id: events.id });
+
+  try {
+    await db.insert(eventCredits).values({
+      eventId: meeting!.id,
+      kind: "attending",
+      position: 0,
+      requirementId: turnout.id,
+      amount: 1,
+    });
+    await db.insert(eventAttendanceDecisions).values(
+      people.slice(0, 3).map((m) => ({
+        eventId: meeting!.id,
+        memberId: m.id,
+        decision: "approved" as const,
+      })),
+    );
+
+    await signIn(context, officer.email);
+    // Read on both sides of the load, in case the week turns at midnight.
+    const weekBefore = await weekOf(THIS_TERM);
+    await page.goto(REPORTS);
+    const box = requirementsBox(page);
+    await expect(
+      box.getByRole("heading", { name: /^Requirements/ }),
+    ).toBeVisible();
+    const week = new RegExp(`^(${weekBefore}|${await weekOf(THIS_TERM)})$`);
+    await expect(box.getByText(week)).toBeVisible();
+
+    const serviceRow = requirementRow(page, service);
+    await says(serviceRow, [
+      service.name,
+      "503h done",
+      "3 met · 2 on pace",
+      "4 behind",
+    ]);
+    await expect(
+      bar(
+        serviceRow,
+        `${service.name}: of 9 members, 3 met, 2 on pace, 4 behind`,
+      ),
+    ).toBeVisible();
+    await says(requirementRow(page, eventsDone), [
+      "1 event done",
+      "1 met · 0 on pace",
+      "8 behind",
+    ]);
+    await says(requirementRow(page, chats), [
+      "18 events done",
+      "9 met · 0 on pace",
+      "No one behind",
+    ]);
+    await expect(
+      bar(
+        requirementRow(page, chats),
+        `${chats.name}: of 9 members, 9 met, 0 on pace, 0 behind`,
+      ),
+    ).toBeVisible();
+    // No meeting has been done, and none can have been missed.
+    const meetingRow = requirementRow(page, meetings);
+    await says(meetingRow, [
+      "No events done yet",
+      "0 met · 9 on pace",
+      "No one behind",
+    ]);
+    await expect(meetingRow).not.toContainText("average attendance");
+
+    // Nobody owes these: the count alone, and no bar. Attendance is only
+    // worked out for those who owe a percentage requirement, so it has no
+    // count to give, and a zero would say nobody came.
+    for (const [r, words] of [
+      [tallies, "46 this term"],
+      [extra, "12h this term"],
+      [turnout, "Nobody owes this yet"],
+    ] as const) {
+      const row = requirementRow(page, r);
+      await says(row, [r.name, words]);
+      await expect(row.getByRole("img")).toHaveCount(0);
+      await expect(row).not.toContainText(/done|behind|on pace/);
+      await expect(row.getByRole("link")).toHaveCount(1);
+    }
+
+    await expect(requirementRow(page, turnout)).not.toContainText(
+      "0 this term",
+    );
+
+    const listedRows = await box.getByRole("listitem").allInnerTexts();
+    const at = [
+      service,
+      eventsDone,
+      chats,
+      meetings,
+      tallies,
+      extra,
+      turnout,
+    ].map((r) => listedRows.findIndex((text) => text.includes(r.name)));
+    expect(at, "the chapter's order").toEqual([...at].sort((a, b) => a - b));
+
+    const above = (await box.boundingBox())!;
+    const below = (await whosBehind(page).boundingBox())!;
+    expect(above.y).toBeLessThan(below.y);
+    await shot(page, testInfo, "overview-requirements");
+  } finally {
+    // So they don't fill Who's behind for other runs.
+    for (const m of people) await removeMember(m.id);
+    await db.delete(events).where(eq(events.id, meeting!.id));
+  }
+});
+
+test("Confirm the term's box on Overview gives Members, Behind on something, On pace and Met everything, the last three adding up to Members", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(overviewOff(), NO_OVERVIEW);
+  const officer = await officerWith("view-reports");
+  const t = tag();
+  const type = await makeAccountType(`Sum type ${t}`);
+  await makeRequirement(`Service ${t}`, "hours", [[type.id, 6000]]);
+  const member = await makeMember({ lastName: `Sum${t}`, typeId: type.id });
+
+  try {
+    await signIn(context, officer.email);
+    await page.goto(REPORTS);
+    const box = termBox(page, seedTerms.fall2026.name);
+    await expect(
+      box.getByRole("heading", { name: seedTerms.fall2026.name, exact: true }),
+    ).toBeVisible();
+    await expect(box).toContainText(/Met everything\s*[\d,]+/);
+    const text = await box.innerText();
+    const count = (label: string) => {
+      const found = text.match(new RegExp(`${label}\\s*([\\d,]+)`));
+      expect(found, `"${label}" with its count in ${text}`).toBeTruthy();
+      return Number(found![1]!.replace(/,/g, ""));
+    };
+    const all = count("Members");
+    const behind = count("Behind on something");
+    expect(all).toBeGreaterThanOrEqual(1);
+    expect(behind).toBeGreaterThanOrEqual(1);
+    expect(behind + count("On pace") + count("Met everything")).toBe(all);
+    await shot(page, testInfo, "overview-term-box");
+  } finally {
+    await removeMember(member.id);
+  }
+});
+
+test("Confirm a requirement's row on Overview opens Member progress for the same term, sorted by that requirement, least done first", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(overviewOff(), NO_OVERVIEW);
+  test.slow();
+  const officer = await officerWith("view-reports");
+  const t = tag();
+  const type = await makeAccountType(`Sort type ${t}`);
+  const service = await makeRequirement(`Service ${t}`, "hours", [
+    [type.id, 6000],
+  ]);
+  const person = (who: string) =>
+    makeMember({ lastName: `${who}${t}`, typeId: type.id });
+  // Most behind first, then by name, would be Zed, Abe, Mid.
+  const least = await person("Zed");
+  const middle = await person("Mid");
+  const most = await person("Abe");
+  await addCredit(service.id, least.id, 60);
+  await addCredit(service.id, middle.id, 5970);
+  await addCredit(service.id, most.id, 6000);
+
+  try {
+    await signIn(context, officer.email);
+    await page.goto(`${REPORTS}?term=${THIS_SLUG}`);
+    const row = requirementRow(page, service);
+    await expect(row.getByRole("link")).toHaveCount(1);
+    await click(row.getByRole("link"));
+
+    await expect(page).toHaveURL(MEMBER_PROGRESS);
+    await expect(page).toHaveURL(new RegExp(`term=${THIS_SLUG}`));
+    await expect(main(page).getByRole("table")).toBeVisible();
+    await expect(
+      main(page).getByRole("columnheader", { name: service.name }),
+    ).toHaveAttribute("aria-sort", "ascending");
+    await searchField(page).fill(t);
+    await expect(rowOf(page, most)).toHaveCount(1);
+    const names = [most, middle, least].map((m) => m.lastName);
+    await expect
+      .poll(() => order(page, names))
+      .toEqual([least.lastName, middle.lastName, most.lastName]);
+    await shot(page, testInfo, "member-progress-sorted-by-requirement");
+  } finally {
+    await removeMember(least.id);
+  }
+});
+
+test("Confirm moving to an earlier term shows that term's requirements, members and end date on Overview, and its rows open Member progress for it", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(overviewOff(), NO_OVERVIEW);
+  test.slow();
+  const officer = await officerWith("view-reports");
+  const t = tag();
+  const type = await makeAccountType(`Past type ${t}`);
+  const current = await makeRequirement(`Now ${t}`, "hours", [[type.id, 6000]]);
+  const earlier = await makeRequirement(
+    `Then ${t}`,
+    "hours",
+    [[type.id, 6000]],
+    LAST_TERM,
+  );
+  const member = await makeMember({
+    lastName: `Past${t}`,
+    typeId: type.id,
+    termId: LAST_TERM,
+  });
+  await addCredit(earlier.id, member.id, 60, LAST_TERM);
+  await signIn(context, officer.email);
+  await page.goto(REPORTS);
+  await expect(requirementRow(page, current)).toBeVisible();
+
+  await click(
+    page.getByRole("link", {
+      name: `Previous term, ${seedTerms.spring2026.name}`,
+    }),
+  );
+  await expect(page).toHaveURL(new RegExp(`term=${LAST_SLUG}`));
+  const row = requirementRow(page, earlier);
+  await says(row, ["1h done", "0 met · 0 on pace", "1 behind"]);
+  await expect(requirementRow(page, current)).toHaveCount(0);
+  await expect(
+    requirementsBox(page).getByText(await endedOn(LAST_TERM)),
+  ).toBeVisible();
+  await expect(requirementsBox(page)).not.toContainText(/Week \d+ of \d+/);
+  await expect(termBox(page, seedTerms.spring2026.name)).toContainText(
+    /Behind on something\s*[1-9]/,
+  );
+  await expect(termBox(page, seedTerms.fall2026.name)).toHaveCount(0);
+  await shot(page, testInfo, "overview-earlier-term");
+
+  await click(row.getByRole("link"));
+  await expect(page).toHaveURL(MEMBER_PROGRESS);
+  await expect(page).toHaveURL(new RegExp(`term=${LAST_SLUG}`));
+  await expect(
+    main(page).getByRole("columnheader", { name: earlier.name }),
+  ).toHaveAttribute("aria-sort", "ascending");
 });

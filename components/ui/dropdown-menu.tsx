@@ -2,24 +2,70 @@
 
 import { Check } from "lucide-react";
 import { DropdownMenu as MenuPrimitive } from "radix-ui";
-import type { ComponentProps } from "react";
+import {
+  createContext,
+  useContext,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { cn } from "@/lib/utils";
+import { returnFocusIfNone } from "./return-focus";
+import { TYPE } from "./type";
 
 // shadcn/ui's DropdownMenu: fades in and moves 8px from its button.
 
-export const DropdownMenu = MenuPrimitive.Root;
-export const DropdownMenuTrigger = MenuPrimitive.Trigger;
+/** The menu's own button, once it has been pressed. */
+const Pressed = createContext<RefObject<HTMLElement | null>>({ current: null });
+
+export function DropdownMenu(props: ComponentProps<typeof MenuPrimitive.Root>) {
+  const pressedRef = useRef<HTMLElement>(null);
+  return (
+    <Pressed value={pressedRef}>
+      <MenuPrimitive.Root {...props} />
+    </Pressed>
+  );
+}
+
+export function DropdownMenuTrigger({
+  onPointerDown,
+  ...props
+}: ComponentProps<typeof MenuPrimitive.Trigger>) {
+  const pressedRef = useContext(Pressed);
+  return (
+    <MenuPrimitive.Trigger
+      onPointerDown={(event) => {
+        pressedRef.current = event.currentTarget;
+        onPointerDown?.(event);
+      }}
+      {...props}
+    />
+  );
+}
+
 export const DropdownMenuRadioGroup = MenuPrimitive.RadioGroup;
 
 export function DropdownMenuContent({
   className,
   sideOffset = 4,
+  onCloseAutoFocus,
+  onInteractOutside,
   ...props
 }: ComponentProps<typeof MenuPrimitive.Content>) {
+  const pressedRef = useContext(Pressed);
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Content
         sideOffset={sideOffset}
+        onCloseAutoFocus={returnFocusIfNone(onCloseAutoFocus)}
+        // Its own button opens and closes it. Counted as a press outside too, one
+        // that reopens a menu still fading out would close it again.
+        onInteractOutside={(event) => {
+          onInteractOutside?.(event);
+          if (pressedRef.current?.contains(event.target as Node))
+            event.preventDefault();
+        }}
         className={cn(
           // A long menu (every account type, say) scrolls instead of running
           // off the screen.
@@ -33,7 +79,7 @@ export function DropdownMenuContent({
 }
 
 const item =
-  "flex min-h-11 cursor-default items-center gap-2 rounded-md px-2 text-[0.9375rem] leading-5.5 outline-none select-none data-[highlighted]:bg-control-hover md:text-sm md:leading-5 lg:min-h-8 pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-muted";
+  "flex min-h-11 cursor-default items-center gap-2 rounded-md px-2 text-[0.9375rem] leading-5.5 outline-none select-none data-[highlighted]:bg-control-hover md:text-sm md:leading-5 lg:min-h-8 pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-muted data-[disabled]:[&>svg]:opacity-50 data-[disabled]:[&_[data-item-text]]:opacity-50";
 
 /** One choice of several, with a check on the chosen one (a Sort menu). */
 export function DropdownMenuRadioItem({
@@ -58,6 +104,27 @@ export function DropdownMenuItem({
   ...props
 }: ComponentProps<typeof MenuPrimitive.Item>) {
   return <MenuPrimitive.Item className={cn(item, className)} {...props} />;
+}
+
+/**
+ * An item's words with why it's disabled under them. The item fades its icon
+ * and words, never the reason, which has to stay readable.
+ */
+export function DropdownMenuItemText({
+  children,
+  reason,
+}: {
+  children: ReactNode;
+  reason?: string | null | false;
+}) {
+  return (
+    <span className="flex flex-col">
+      <span data-item-text>{children}</span>
+      {reason && (
+        <span className={cn("text-fg-muted", TYPE.small)}>{reason}</span>
+      )}
+    </span>
+  );
 }
 
 export function DropdownMenuSeparator() {

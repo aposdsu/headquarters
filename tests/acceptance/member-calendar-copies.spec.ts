@@ -9,6 +9,7 @@ import { processOutbox } from "../../server/jobs/outbox.ts";
 import { googleURL } from "../support/ports";
 import { eventSignUps, members, terms } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
 import {
   ADDING_SCOPE,
@@ -24,10 +25,11 @@ import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
 // "Events you sign up for" box and its catch-up offer on Google Calendar
 // settings, and the event page's calendar line, "Add to Google Calendar"
 // button and "Add to calendar" menu. The server rules (copies, ids, outbox)
-// are in google-calendars.test.ts. Both servers force every switch on (or all
-// off), so "calendar-adding" off with the rest on is only tested there; with
-// everything off the pages answer not found (calendar-connection.switches-off.spec.ts,
-// events.switches-off.spec.ts).
+// are in google-calendars.test.ts. A run may leave "calendar-reading" or
+// "calendar-adding" off: the tests that need a connected calendar, or HQ adding
+// events to it, then skip, and the "Add to calendar" menu's tests still run.
+// The second server has every switch off, where the pages answer not found
+// (calendar-connection.switches-off.spec.ts, events.switches-off.spec.ts).
 //
 // Google is the fake in fake-google-server.ts, and the outbox isn't
 // delivered in these tests, so a copy HQ added is stood in for by an event
@@ -53,6 +55,14 @@ const GOOGLE_PAGE = `<!doctype html><html lang="en"><head><title>Google Calendar
 const SETTINGS = "/settings/google-calendar";
 const MAIN = (page: Page) => page.getByRole("main");
 const tag = () => randomUUID().slice(0, 6);
+
+// Connecting a Google Calendar and everything HQ reads from it needs calendar
+// reading; HQ adding events to it needs calendar adding on top.
+const canRead = () => switchOn("calendar-reading");
+const canAdd = () => canRead() && switchOn("calendar-adding");
+const NO_READING = "Calendar reading is switched off in this run";
+const NO_ADDING =
+  "Calendar reading or adding events to Google Calendar is switched off in this run";
 
 /** A member whose Google Calendar is connected with the adding permission. */
 async function connectedMember() {
@@ -133,6 +143,7 @@ test("Confirm a connected member sees the Events you sign up for box with adding
   page,
   context,
 }, info) => {
+  test.skip(!canAdd(), NO_ADDING);
   const m = await connectedMember();
   await signIn(context, m.email);
   await page.goto(SETTINGS);
@@ -156,6 +167,7 @@ test("Confirm turning adding off saves at once and hides the calendar choice, an
   page,
   context,
 }) => {
+  test.skip(!canAdd(), NO_ADDING);
   const m = await connectedMember();
   await signIn(context, m.email);
   await page.goto(SETTINGS);
@@ -175,6 +187,7 @@ test("Confirm choosing another calendar in Add them to saves at once and is stil
   page,
   context,
 }) => {
+  test.skip(!canAdd(), NO_ADDING);
   const m = await connectedMember();
   await signIn(context, m.email);
   await page.goto(SETTINGS);
@@ -196,6 +209,7 @@ test("Confirm the catch-up offer counts this term's signed-up events that aren't
   context,
   baseURL,
 }, info) => {
+  test.skip(!canAdd(), NO_ADDING);
   const m = await connectedMember();
   const [a, b, there] = [
     await termEvent(),
@@ -234,6 +248,7 @@ test("Confirm no catch-up offer shows when every signed-up event this term is al
   context,
   baseURL,
 }) => {
+  test.skip(!canAdd(), NO_ADDING);
   const m = await connectedMember();
   const ev = await termEvent();
   await signUp(m.email, ev.id);
@@ -255,6 +270,7 @@ test("Confirm the event page says In your Google Calendar (Personal) whenever th
   context,
   baseURL,
 }, info) => {
+  test.skip(!canRead(), NO_READING);
   const m = await connectedMember();
   const ev = await termEvent();
   await setGoogle(m.address, [
@@ -280,6 +296,7 @@ test("Confirm a connected member with adding off sees Add to Google Calendar on 
   context,
   baseURL,
 }, info) => {
+  test.skip(!canAdd(), NO_ADDING);
   const m = await connectedMember();
   const ev = await termEvent();
   await signUp(m.email, ev.id);
@@ -326,6 +343,7 @@ test("Confirm a connected member with adding on is offered no Add to calendar bu
   page,
   context,
 }) => {
+  test.skip(!canAdd(), NO_ADDING);
   const m = await connectedMember();
   const ev = await termEvent();
   await signIn(context, m.email);
@@ -361,7 +379,7 @@ test("Confirm a signed-up member who hasn't connected sees Add to calendar with 
       .first();
   await expect(item("Google Calendar").first()).toBeVisible();
   await expect(item("Apple, Outlook or another app")).toBeVisible();
-  await expect(item("Connect Google Calendar")).toBeVisible();
+  if (canRead()) await expect(item("Connect Google Calendar")).toBeVisible();
   await shot(page, info, "add-to-calendar-menu");
   await page.keyboard.press("Escape");
 
@@ -395,6 +413,11 @@ test("Confirm Apple, Outlook or another app downloads a one-event file with the 
   );
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/\.ics$/);
+  // The file is saved without leaving the event.
+  await expect(page).toHaveURL(new RegExp(`/events/${ev.id}$`));
+  await expect(
+    page.getByRole("heading", { name: ev.title, level: 1 }),
+  ).toBeVisible();
   const text = (await import("node:fs/promises"))
     .readFile((await file.path())!, "utf8")
     .then((t) => t.replace(/\r?\n[ \t]/g, ""));
@@ -449,6 +472,7 @@ test("Confirm Connect Google Calendar in the Add to calendar menu opens Google C
   page,
   context,
 }) => {
+  test.skip(!canRead(), NO_READING);
   const m = await makeMember();
   const ev = await termEvent();
   await signUp(m.email, ev.id);

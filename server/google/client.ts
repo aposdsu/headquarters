@@ -33,10 +33,15 @@ export type GoogleDeps = {
   retries?: number;
 };
 
+// Fields are set by hand: the scripts that load this file run on plain Node,
+// which can't read `constructor(readonly status: number)`.
+
 /** Google kept answering 429 or 5xx after every retry. */
 export class GoogleUnavailable extends Error {
-  constructor(readonly status: number) {
-    super(`Google still answered ${status} after ${RETRIES} retries.`);
+  readonly status: number;
+  constructor(status: number, retries: number) {
+    super(`Google still answered ${status} after ${retries} retries.`);
+    this.status = status;
     this.name = "GoogleUnavailable";
   }
 }
@@ -51,14 +56,36 @@ export class GoogleTimeout extends Error {
 
 /** Google answered with an error HQ doesn't retry, such as 400 or 404. */
 export class GoogleRequestFailed extends Error {
-  constructor(
-    readonly status: number,
-    /** Google's machine-readable reason, such as "rateLimitExceeded". */
-    readonly reason?: string,
-  ) {
+  readonly status: number;
+  /** Google's machine-readable reason, such as "rateLimitExceeded". */
+  readonly reason?: string;
+  constructor(status: number, reason?: string) {
     super(`Google answered ${status}.`);
+    this.status = status;
+    this.reason = reason;
     this.name = "GoogleRequestFailed";
   }
+}
+
+// A 403 for one of these is about HQ's sign-in or a limit, not the request.
+const NOT_THE_REQUEST = new Set([
+  "rateLimitExceeded",
+  "userRateLimitExceeded",
+  "quotaExceeded",
+  "insufficientPermissions",
+  "accessNotConfigured",
+  "authError",
+]);
+
+/** Google won't do what was asked, and asking again soon won't change that. */
+export function refusedForGood(error: unknown): error is GoogleRequestFailed {
+  return (
+    error instanceof GoogleRequestFailed &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    ![401, 408, 429].includes(error.status) &&
+    !(error.status === 403 && NOT_THE_REQUEST.has(error.reason ?? ""))
+  );
 }
 
 /**
@@ -67,8 +94,10 @@ export class GoogleRequestFailed extends Error {
  * retried here.
  */
 export class GoogleDailyLimit extends Error {
-  constructor(readonly status: number) {
+  readonly status: number;
+  constructor(status: number) {
     super(`Google answered ${status}: a daily limit is used up.`);
+    this.status = status;
     this.name = "GoogleDailyLimit";
   }
 }
@@ -88,8 +117,10 @@ export class GoogleBadResponse extends Error {
  * wait, without counting attempts, until an admin connects it again.
  */
 export class GoogleConnectionBroken extends Waiting {
-  constructor(readonly account: GoogleAccount) {
+  readonly account: GoogleAccount;
+  constructor(account: GoogleAccount) {
     super(`HQ's ${account} Google account needs connecting.`);
+    this.account = account;
     this.name = "GoogleConnectionBroken";
   }
 }
@@ -190,6 +221,7 @@ async function call(
   const fetchFn = deps.fetch ?? fetch;
   const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
+  const retries = deps.retries ?? RETRIES;
 
   for (let attempt = 0; ; attempt++) {
     let answer: Answer;
@@ -212,8 +244,8 @@ async function call(
     }
     if (isDailyLimit(answer)) throw new GoogleDailyLimit(answer.status);
     if (answer.status !== 429 && answer.status < 500) return answer;
-    if (attempt === (deps.retries ?? RETRIES)) {
-      const error = new GoogleUnavailable(answer.status);
+    if (attempt === retries) {
+      const error = new GoogleUnavailable(answer.status, retries);
       errors.captureException(error);
       throw error;
     }

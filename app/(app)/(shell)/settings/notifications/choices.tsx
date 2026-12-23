@@ -150,7 +150,8 @@ export function NotificationChoices({
                           "@max-[20.375rem]:relative @max-[20.375rem]:z-1",
                       )}
                     >
-                      <label className="flex items-center justify-center gap-[8px]">
+                      {/* Reached from below, it stops clear of the header row. */}
+                      <label className="flex items-center justify-center gap-[8px] *:scroll-mt-10">
                         {channel === "push" && "emailOnly" in row ? (
                           <span
                             aria-label="Not available"

@@ -6,7 +6,7 @@ import { SignedOut } from "@/components/signed-out/signed-out";
 import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
-import { signOutAction } from "../_shell/sign-out-action";
+import { SignOutForm } from "../_shell/sign-out";
 
 // Onboarding, without the app shell: the logo and name, and Sign out as the
 // way out.
@@ -28,14 +28,9 @@ export default async function WelcomeLayout({
           <LogoMark className="size-7" />
           {name}
         </span>
-        <form action={signOutAction}>
-          <button
-            type="submit"
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-md px-3 font-medium hover:bg-control-hover"
-          >
-            Sign out
-          </button>
-        </form>
+        <SignOutForm className="flex min-h-11 min-w-11 items-center justify-center rounded-md px-3 font-medium hover:bg-control-hover">
+          Sign out
+        </SignOutForm>
       </header>
       {/* Room below for the action bar on phones and tablets. */}
       <main className="mx-auto w-full max-w-[688px] px-4 pt-4 pb-[calc(5.3125rem+env(safe-area-inset-bottom))] md:px-6 md:pt-6 lg:max-w-[704px] lg:px-8 lg:pt-8 lg:pb-8">

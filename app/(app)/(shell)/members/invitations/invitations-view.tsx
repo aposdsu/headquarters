@@ -3,7 +3,7 @@
 import { Ellipsis, Mail, Upload, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -18,9 +18,10 @@ import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn, within15s } from "@/lib/utils";
-import type { InvitationState } from "@/server/invitations";
+import type { HeldUntil, InvitationState } from "@/server/invitations";
 import { resend } from "./actions";
 import { ImportMenu } from "../import-menu";
+import { goOutAt, sentOrHeld } from "../invitations-go-out";
 import { EmailDialog } from "./email-dialog";
 import { InviteDialog } from "./invite-dialog";
 
@@ -35,6 +36,8 @@ export type InvitationItem = {
   state: InvitationState;
   /** "Bounced Mar 13", or null. */
   bounced: string | null;
+  /** "Not sent Jan 1. Their link had run out.", or null. */
+  notSent: string | null;
   /** "Mar 12". */
   sent: string;
   /** "Mar 19", "Expired Mar 11" or "Accepted Mar 9". */
@@ -44,6 +47,7 @@ export type InvitationItem = {
 type Show =
   | "not-accepted"
   | "bouncing"
+  | "not-sent"
   | "expired"
   | "no-email"
   | "waiting"
@@ -56,6 +60,7 @@ const LABEL: Record<
 > = {
   bouncing: { text: "Email bounces", variant: "danger" },
   expired: { text: "Expired", variant: "attention" },
+  "not-sent": { text: "Not sent", variant: "attention" },
   "no-email": { text: "No email", variant: "default" },
   waiting: { text: "Waiting", variant: "default" },
   accepted: { text: "Accepted", variant: "success" },
@@ -64,6 +69,7 @@ const LABEL: Record<
 const NONE: Record<Exclude<Show, "all">, string> = {
   "not-accepted": "No one is waiting to accept.",
   bouncing: "No invitations are bouncing.",
+  "not-sent": "Every invitation went out.",
   expired: "No invitations have expired.",
   "no-email": "Everyone has an email.",
   waiting: "No invitations are waiting.",
@@ -81,6 +87,7 @@ export function InvitationsView({
   profilesOn,
   members,
   removed,
+  held,
   canUpdate,
 }: {
   items: InvitationItem[];
@@ -91,6 +98,8 @@ export function InvitationsView({
   members: number | null;
   /** The Removed tab's count, or null for someone who doesn't see it. */
   removed: number | null;
+  /** When the invitations still held go out, or null when none is. */
+  held: HeldUntil;
   /** Whether "Update members from HQ's list" is offered. */
   canUpdate: boolean;
 }) {
@@ -111,6 +120,7 @@ export function InvitationsView({
     [
       ["not-accepted", "Not accepted"],
       ["bouncing", "Email bounces"],
+      ["not-sent", "Not sent"],
       ["expired", "Expired"],
       ["no-email", "No email"],
       ["waiting", "Waiting"],
@@ -119,12 +129,58 @@ export function InvitationsView({
     ] as const
   ).map(([value, label]) => ({ value, label: `${label} (${count(value)})` }));
 
+  // Resending takes the button away, and the row too when it's no longer what
+  // Show lists. Focus goes to the row's next control, or to the row that takes
+  // its place, or to Show.
+  const resent = useRef<{
+    id: string;
+    at: number;
+    /** What the row was, until the list says otherwise. */
+    from: InvitationState | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!resent.current || busy) return;
+    const { id, at, from } = resent.current;
+    const row = shown.find((i) => i.id === id);
+    const settled = row?.state !== from || from === "waiting";
+    const active = document.activeElement;
+    if (active && active !== document.body) {
+      if (settled || !active.closest(`[data-invitation="${id}"]`)) {
+        resent.current = null;
+      }
+      return;
+    }
+    const next = row ?? shown[Math.min(at, shown.length - 1)];
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        next
+          ? `[data-invitation="${next.id}"] :is(a, button)`
+          : "#invitations-show",
+      ),
+    ]
+      // The list is drawn for phones and for desktop, with one of them hidden.
+      .find((control) => control.offsetParent !== null)
+      ?.focus({ preventScroll: true });
+    if (settled) resent.current = null;
+  });
+
   async function resendTo(item: InvitationItem) {
+    const from = item.state;
+    resent.current = { id: item.id, at: shown.indexOf(item), from };
     setBusy(item.id);
     try {
       const result = await within15s(resend({ invitationId: item.id }));
+      // Nothing in the list changes when it couldn't be sent.
+      if (!result.ok && resent.current) resent.current.from = null;
       if (result.ok) {
-        toast.success("Sent a new invitation. The old link no longer works.");
+        toast.success(
+          sentOrHeld(
+            result.data.heldUntil,
+            item.state === "not-sent"
+              ? `Invitation sent to ${item.email}.`
+              : "Sent a new invitation. The old link no longer works.",
+          ),
+        );
       } else if (result.error === "invalid-input") {
         toast.error(
           result.fieldErrors.invitationId?.[0] ?? "Couldn't resend it.",
@@ -133,6 +189,7 @@ export function InvitationsView({
         throw new Error(result.error);
       }
     } catch {
+      if (resent.current) resent.current.from = null;
       toast.error("Couldn't send the invitation. Try again.");
     } finally {
       setBusy(null);
@@ -151,6 +208,47 @@ export function InvitationsView({
     });
   }
 
+  // Resend waits for its menu to close. An answer that came while the menu was
+  // still fading would find the focus in it, and then nothing would have it.
+  const resendOnClose = useRef(false);
+
+  const more = (item: InvitationItem) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild disabled={busy === item.id}>
+        <Button
+          variant="invisible"
+          size="icon"
+          aria-label={`More for ${item.name}`}
+          className="-mr-2"
+        >
+          <Ellipsis aria-hidden className="text-fg-muted" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="min-w-48"
+        onCloseAutoFocus={() => {
+          if (!resendOnClose.current) return;
+          resendOnClose.current = false;
+          void resendTo(item);
+        }}
+      >
+        <DropdownMenuItem
+          onSelect={() => {
+            resendOnClose.current = true;
+          }}
+        >
+          Resend invitation
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setEditing(item)}>
+          Change email
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+  const hasMore = (item: InvitationItem) =>
+    item.state === "waiting" || item.state === "not-sent";
+
   const action = (item: InvitationItem): ReactNode => {
     if (item.state === "bouncing") {
       return (
@@ -159,7 +257,7 @@ export function InvitationsView({
         </Button>
       );
     }
-    if (item.state === "expired") {
+    if (item.state === "expired" || item.state === "not-sent") {
       return (
         <Button
           size="small"
@@ -175,30 +273,6 @@ export function InvitationsView({
         <Button size="small" onClick={() => setEditing(item)}>
           Add email
         </Button>
-      );
-    }
-    if (item.state === "waiting") {
-      return (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild disabled={busy === item.id}>
-            <Button
-              variant="invisible"
-              size="icon"
-              aria-label={`More for ${item.name}`}
-              className="-mr-2"
-            >
-              <Ellipsis aria-hidden className="text-fg-muted" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-48">
-            <DropdownMenuItem onSelect={() => void resendTo(item)}>
-              Resend invitation
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setEditing(item)}>
-              Change email
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       );
     }
     return null;
@@ -293,7 +367,9 @@ export function InvitationsView({
 
           {shown.length === 0 ? (
             <p className="px-4 py-4 text-fg-muted">
-              {NONE[show === "all" ? "not-accepted" : show]}
+              {show === "not-sent" && held
+                ? goOutAt(held).line
+                : NONE[show === "all" ? "not-accepted" : show]}
             </p>
           ) : (
             <>
@@ -302,6 +378,7 @@ export function InvitationsView({
                   <li
                     key={item.id}
                     id={`invitation-${item.id}`}
+                    data-invitation={item.id}
                     tabIndex={-1}
                     className="flex gap-2 border-border-muted px-4 py-3 not-first:border-t"
                   >
@@ -328,20 +405,21 @@ export function InvitationsView({
                           item.bounced ? "text-danger-fg" : "text-fg-muted",
                         )}
                       >
-                        {item.bounced ?? when(item)}
+                        {item.bounced ?? item.notSent ?? when(item)}
                       </p>
                       {(item.state === "bouncing" ||
                         item.state === "expired" ||
+                        item.state === "not-sent" ||
                         item.state === "no-email") && (
                         <div className="mt-2">{action(item)}</div>
                       )}
                     </div>
-                    {item.state === "waiting" && action(item)}
+                    {hasMore(item) && more(item)}
                   </li>
                 ))}
               </ul>
 
-              <div className="relative hidden overflow-x-auto lg:block">
+              <div className="hidden overflow-x-auto lg:block">
                 <table className="w-full border-collapse text-left">
                   <thead>
                     <tr className={cn("text-fg-muted", TYPE.small)}>
@@ -360,6 +438,7 @@ export function InvitationsView({
                       <tr
                         key={item.id}
                         id={`invitation-${item.id}`}
+                        data-invitation={item.id}
                         tabIndex={-1}
                         className="border-t border-border-muted align-middle"
                       >
@@ -377,6 +456,13 @@ export function InvitationsView({
                               {item.bounced}
                             </span>
                           )}
+                          {item.notSent && (
+                            <span
+                              className={cn("block text-fg-muted", TYPE.small)}
+                            >
+                              {item.notSent}
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-2">
                           <StatusLabel variant={LABEL[item.state].variant}>
@@ -389,7 +475,12 @@ export function InvitationsView({
                         <td className="px-4 py-2 whitespace-nowrap">
                           {item.ends}
                         </td>
-                        <td className="px-4 py-2 text-right">{action(item)}</td>
+                        <td className="px-4 py-2">
+                          <div className="flex items-center justify-end gap-1">
+                            {action(item)}
+                            {hasMore(item) && more(item)}
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

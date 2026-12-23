@@ -63,7 +63,11 @@ export function FieldsList({ rows }: { rows: FieldRow[] }) {
             <Ellipsis aria-hidden className="text-fg-muted" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuContent
+          aria-labelledby={`more-${field.id}`}
+          align="end"
+          className="min-w-48"
+        >
           {i > 0 && (
             <DropdownMenuItem onSelect={() => void move(field, "up")}>
               <ArrowUp aria-hidden />

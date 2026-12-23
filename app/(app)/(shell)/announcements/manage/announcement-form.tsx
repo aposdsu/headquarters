@@ -1,20 +1,23 @@
 "use client";
 
-import { TZDate } from "@date-fns/tz";
-import { format } from "date-fns";
 import { Check, ChevronDown } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ClipboardEvent, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+} from "react";
 import { toast } from "sonner";
 import {
   EditableLinkPreviewCard,
   LinkPreviewSkeleton,
 } from "@/components/link-preview-card";
 import { MemberPicker } from "@/components/member-picker";
-import { Button, buttonClass } from "@/components/ui/button";
+import { ScheduleDialog } from "@/components/schedule-dialog";
+import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox";
-import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -28,18 +31,27 @@ import {
   type ChosenFile,
 } from "@/components/ui/file-upload-field";
 import { Select } from "@/components/ui/select";
-import { QUARTER_HOURS, TimePicker } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
 import { windowError, type When } from "@/lib/announcement-windows";
 import {
   BANNER_TEXT_MAX,
   loneLinks,
-  namesLine,
   type AnnouncementAudience,
   type Priority,
 } from "@/lib/announcements";
+import { chapterWhen, wall, whenLabel } from "@/lib/chapter-when";
+import {
+  bringsOthers,
+  includedWith,
+  pickedTypes,
+  reachedLine,
+  typeLine,
+} from "@/lib/included-types";
+import { lastingError } from "@/lib/lasting-error";
 import { prepareUpload } from "@/lib/prepare-upload";
+import { useLeaving } from "@/lib/use-leaving";
 import { cn, within15s } from "@/lib/utils";
+import type { ActionResult } from "@/server/actions/define";
 import type { AnnouncementDraft } from "@/server/announcements";
 import type { LinkPreview } from "@/server/links/preview";
 import { Page } from "../../../_shell/page-frame";
@@ -87,35 +99,24 @@ const PRIORITY: { value: Priority; label: string; below: string }[] = [
 
 const URL_ONLY = /^https?:\/\/\S+$/;
 
-const wall = ({ date, time }: When) =>
-  `${date}T${String(Math.floor(time / 60)).padStart(2, "0")}:${String(time % 60).padStart(2, "0")}`;
+const MANAGE = "/announcements/manage";
 
-/** "Fri, Mar 19, 9:00 AM". */
-const whenLabel = ({ date, time }: When) => {
-  const [y, m, d] = date.split("-").map(Number);
-  return format(
-    new Date(y!, m! - 1, d!, Math.floor(time / 60), time % 60),
-    "EEE, MMM d, h:mm a",
-  );
-};
+// Placeholder copy, not yet worded by the designer.
+const notSaved = lastingError("Couldn't save the announcement. Try again.");
 
-/** The chapter's date and minutes after midnight at `iso`. */
-function chapterWhen(iso: string, timeZone: string): When {
-  const at = new TZDate(new Date(iso), timeZone);
-  return {
-    date: format(at, "yyyy-MM-dd"),
-    time: at.getHours() * 60 + at.getMinutes(),
-  };
+type Props = { data: FormData; draft?: AnnouncementDraft };
+
+/**
+ * The new announcement form, or the edit form with `draft`. The app keeps a
+ * page it left as it was, so without the key New announcement would open the
+ * last one again, still posting. Going back still finds the words where they
+ * were.
+ */
+export function AnnouncementForm(props: Props) {
+  return <Form key={useRouter().bfcacheId} {...props} />;
 }
 
-/** The new announcement form, or the edit form with `draft`. */
-export function AnnouncementForm({
-  data,
-  draft,
-}: {
-  data: FormData;
-  draft?: AnnouncementDraft;
-}) {
+function Form({ data, draft }: Props) {
   const router = useRouter();
   const [id] = useState(() => draft?.id ?? crypto.randomUUID());
   const [text, setText] = useState(draft?.text ?? "");
@@ -131,6 +132,9 @@ export function AnnouncementForm({
       : null,
   );
   const [imageError, setImageError] = useState<string>();
+  /** The upload under way, until another image is chosen or it's removed. */
+  const imageUpload = useRef<object>(null);
+  const uploading = image !== null && !image.fileId;
   const [description, setDescription] = useState(
     draft?.image?.description ?? "",
   );
@@ -158,15 +162,13 @@ export function AnnouncementForm({
   );
   const [postAt, setPostAt] = useState<When | null>(() => {
     if (!draft?.postAt || draft.posted) return null;
-    const at = new TZDate(draft.postAt, data.timeZone);
-    return {
-      date: format(at, "yyyy-MM-dd"),
-      time: at.getHours() * 60 + at.getMinutes(),
-    };
+    return chapterWhen(draft.postAt, data.timeZone);
   });
   const [scheduling, setScheduling] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  /** Where they were going when asked "Leave without saving?". */
+  const [leaving, setLeaving] = useState<string | null>(null);
 
   // "Show from" starts as now, on the quarter hour just gone.
   const today = chapterWhen(data.nowIso, data.timeZone);
@@ -195,6 +197,44 @@ export function AnnouncementForm({
     textTouched: Boolean(draft?.popup),
     window: savedWindow(draft?.popup ?? undefined),
   }));
+
+  // Going back shows the form as it was left, ready to use again.
+  useEffect(
+    () => () => {
+      setSaving(false);
+      setLeaving(null);
+    },
+    [],
+  );
+
+  // Anything typed or chosen counts as a change to ask about before leaving.
+  const typed = JSON.stringify([
+    text,
+    image?.fileId ?? image?.name,
+    description,
+    kind,
+    typeIds,
+    chosen,
+    priority,
+    postAt,
+    banner,
+    popup,
+    removed,
+  ]);
+  const [asOpened] = useState(typed);
+  const changed = typed !== asOpened;
+  useEffect(() => {
+    if (!changed || saving) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [changed, saving]);
+  useLeaving((link, click) => {
+    // Another site's link leaves the app, which the browser asks about.
+    if (!changed || saving || link.origin !== window.location.origin) return;
+    click.preventDefault();
+    setLeaving(link.pathname + link.search + link.hash);
+  });
 
   const lone = loneLinks(text);
   const shownCards = cards.filter(
@@ -270,17 +310,25 @@ export function AnnouncementForm({
   };
 
   const chooseImage = async (file: File) => {
+    const upload = {};
+    imageUpload.current = upload;
     setImageError(undefined);
     setImage({ fileId: null, name: file.name, detail: "Uploading…" });
     // Placeholder copy, not yet worded by the designer.
     const failed = "Couldn't add the image. Try again.";
     const refuse = (reason: string) => {
+      if (imageUpload.current !== upload) return;
       setImage(null);
       setImageError(reason);
     };
-    const prepared = await prepareUpload(file, "graphic", data.uploadSettings);
-    if (!prepared.ok) return refuse(prepared.reason);
     try {
+      const prepared = await prepareUpload(
+        file,
+        "graphic",
+        data.uploadSettings,
+        { imagesOnly: true },
+      );
+      if (!prepared.ok) return refuse(prepared.reason);
       const link = await within15s(
         startImageUpload({
           kind: "announcement-image",
@@ -305,11 +353,14 @@ export function AnnouncementForm({
         signal: AbortSignal.timeout(15_000),
       });
       if (!put.ok) return refuse(failed);
+      // Left unfinished, a file nobody wants is deleted by the daily sweep.
+      if (imageUpload.current !== upload) return;
       const done = await within15s(
         finishImageUpload({ fileId: link.data.fileId }),
         { read: true },
       );
       if (!done.ok) return refuse(failed);
+      if (imageUpload.current !== upload) return;
       setImage({
         fileId: link.data.fileId,
         name: file.name,
@@ -322,7 +373,8 @@ export function AnnouncementForm({
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (saving) return;
+    if (saving || uploading) return;
+    notSaved.clear();
     const chosenAudience = audience();
     const found: Record<string, string> = {};
     if (!text.trim()) found.text = "Write the announcement before posting it.";
@@ -382,7 +434,24 @@ export function AnnouncementForm({
       }),
     };
     try {
-      const result = await within15s(draft ? update(input) : post(input));
+      const result = await within15s<
+        ActionResult<{ id: string; changed?: boolean; posted?: boolean }>
+      >(draft ? update(input) : post(input));
+      if (result.ok && result.data.changed) {
+        // An earlier try got through and only its answer was lost.
+        const { posted } = result.data;
+        toast.error(
+          `It ${posted ? "had already posted" : "was already scheduled"}. Your changes weren't saved. Edit it to add them.`,
+          {
+            action: {
+              label: "Edit",
+              onClick: () => router.push(`${MANAGE}/${id}`),
+            },
+          },
+        );
+        router.push(posted ? MANAGE : `${MANAGE}?tab=scheduled`);
+        return;
+      }
       if (result.ok) {
         toast.success(
           draft?.posted
@@ -391,11 +460,7 @@ export function AnnouncementForm({
               ? `Scheduled for ${whenLabel(postAt)}.`
               : "Posted.",
         );
-        router.push(
-          postAt
-            ? "/announcements/manage?tab=scheduled"
-            : "/announcements/manage",
-        );
+        router.push(postAt ? `${MANAGE}?tab=scheduled` : MANAGE);
         return;
       }
       if (result.error !== "invalid-input") throw new Error(result.error);
@@ -405,8 +470,7 @@ export function AnnouncementForm({
         ),
       );
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save the announcement. Try again.");
+      notSaved.show();
     }
     setSaving(false);
   }
@@ -417,11 +481,12 @@ export function AnnouncementForm({
       : kind === "executive-board"
         ? `Only this term's executive board and the admins see it. Covers ${plural(data.boardCount, "member")}.`
         : kind === "account-types"
-          ? "Choose which account types."
-          : "Groups, positions, single members or a saved filter.";
+          ? "Choose which account types. Types that build on them are included."
+          : "Groups, positions or single members.";
 
   const typeCount = covers(typeIds);
   const chosenCount = covers(chosen);
+  const types = data.accountTypes;
   // What the pop-up's preview says it's for, as a row would.
   const audienceLine =
     kind === "everyone"
@@ -429,11 +494,7 @@ export function AnnouncementForm({
       : kind === "executive-board"
         ? "Executive board"
         : kind === "account-types"
-          ? namesLine(
-              data.accountTypes
-                .filter((t) => typeIds.includes(t.id))
-                .map((t) => t.plural),
-            )
+          ? reachedLine(types, typeIds)
           : // Placeholder copy, not yet worded by the designer.
             "Chosen people";
 
@@ -488,7 +549,10 @@ export function AnnouncementForm({
             file={image}
             error={imageError ?? errors.imageFileId}
             onChoose={(f) => void chooseImage(f)}
-            onRemove={() => setImage(null)}
+            onRemove={() => {
+              imageUpload.current = null;
+              setImage(null);
+            }}
           />
         </div>
         {image && (
@@ -536,24 +600,30 @@ export function AnnouncementForm({
           {kind === "account-types" && (
             <div className="mt-3">
               <div className="flex flex-col gap-3 max-lg:gap-0">
-                {data.accountTypes.map((t) => (
-                  <CheckboxRow
-                    key={t.id}
-                    checked={typeIds.includes(t.id)}
-                    onCheckedChange={(on) =>
-                      setTypeIds((ids) =>
-                        on ? [...ids, t.id] : ids.filter((i) => i !== t.id),
-                      )
-                    }
-                    detail={t.count ? plural(t.count, "member") : "No members"}
-                  >
-                    {t.plural}
-                  </CheckboxRow>
-                ))}
+                {types.map((t) => {
+                  const locked = includedWith(types, typeIds, t).length > 0;
+                  return (
+                    <CheckboxRow
+                      key={t.id}
+                      checked={locked || typeIds.includes(t.id)}
+                      disabled={locked}
+                      onCheckedChange={(on) =>
+                        setTypeIds((ids) =>
+                          on ? [...ids, t.id] : ids.filter((i) => i !== t.id),
+                        )
+                      }
+                      detail={typeLine(types, typeIds, t)}
+                    >
+                      {t.plural}
+                    </CheckboxRow>
+                  );
+                })}
               </div>
               {typeIds.length ? (
                 <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
                   Covers {plural(typeCount, "member")}
+                  {bringsOthers(types, typeIds) &&
+                    ". To leave a type out, choose groups or members under Something else…"}
                 </p>
               ) : (
                 <FieldError id="announcement-who-error">
@@ -565,7 +635,7 @@ export function AnnouncementForm({
           {kind === "custom" && (
             <div className="mt-3">
               <MemberPicker
-                members={data.pickable}
+                members={pickedTypes(data.pickable, types, chosen)}
                 chosen={chosen}
                 onChange={(ids) => {
                   setChosen(ids);
@@ -584,6 +654,8 @@ export function AnnouncementForm({
                 chosen.length > 0 && (
                   <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
                     Covers {plural(chosenCount, "member")}
+                    {bringsOthers(types, chosen) &&
+                      ". To leave a type out, choose groups or members instead."}
                   </p>
                 )
               )}
@@ -652,8 +724,13 @@ export function AnnouncementForm({
 
         <div className="flex flex-wrap gap-2">
           {draft?.posted ? (
-            <Button type="submit" variant="primary" busy={saving}>
-              {saving ? "Saving…" : "Save changes"}
+            <Button
+              type="submit"
+              variant="primary"
+              busy={saving}
+              disabled={uploading}
+            >
+              {saving ? "Saving…" : uploading ? "Uploading…" : "Save changes"}
             </Button>
           ) : (
             <div className="flex">
@@ -661,9 +738,14 @@ export function AnnouncementForm({
                 type="submit"
                 variant="primary"
                 busy={saving}
+                disabled={uploading}
                 className="rounded-r-none"
               >
-                {postAt ? `Schedule for ${whenLabel(postAt)}` : "Post"}
+                {uploading
+                  ? "Uploading…"
+                  : postAt
+                    ? `Schedule for ${whenLabel(postAt)}`
+                    : "Post"}
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild disabled={saving}>
@@ -691,16 +773,40 @@ export function AnnouncementForm({
               </DropdownMenu>
             </div>
           )}
-          <Link
-            href="/announcements/manage"
-            className={buttonClass("invisible")}
+          <Button
+            variant="invisible"
+            disabled={saving}
+            onClick={() => (changed ? setLeaving(MANAGE) : router.push(MANAGE))}
           >
             Cancel
-          </Link>
+          </Button>
         </div>
       </form>
+      <Dialog
+        open={leaving !== null}
+        onOpenChange={(open) => !open && setLeaving(null)}
+      >
+        <DialogContent
+          title="Leave without saving?"
+          description="Your changes won't be saved."
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button>Keep editing</Button>
+              </DialogClose>
+              <Button
+                variant="danger"
+                onClick={() => leaving && router.push(leaving)}
+              >
+                Leave
+              </Button>
+            </>
+          }
+        />
+      </Dialog>
       {scheduling && (
         <ScheduleDialog
+          title="Schedule the announcement"
           start={postAt}
           nowIso={data.nowIso}
           timeZone={data.timeZone}
@@ -711,79 +817,5 @@ export function AnnouncementForm({
         />
       )}
     </Page>
-  );
-}
-
-/** "Schedule the announcement": a date and a quarter hour that hasn't passed. */
-function ScheduleDialog({
-  start,
-  nowIso,
-  timeZone,
-  onDone,
-}: {
-  start: When | null;
-  /** When the form loaded; the server refuses a time that has passed since. */
-  nowIso: string;
-  timeZone: string;
-  onDone: (when: When | null) => void;
-}) {
-  const now = chapterWhen(nowIso, timeZone);
-  const [date, setDate] = useState(start?.date ?? now.date);
-  const [time, setTime] = useState<number | null>(start?.time ?? null);
-  const options =
-    date === now.date
-      ? QUARTER_HOURS.filter((o) => o.minutes > now.time)
-      : QUARTER_HOURS;
-  const ok =
-    time !== null &&
-    time % 15 === 0 &&
-    (date > now.date || (date === now.date && time > now.time));
-  return (
-    <Dialog open onOpenChange={(open) => !open && onDone(null)}>
-      <DialogContent
-        title="Schedule the announcement"
-        // Escape in an open time list closes the list, not the dialog.
-        onEscapeKeyDown={(e) => {
-          const el = e.target as HTMLElement;
-          if (el.getAttribute("aria-expanded") === "true") e.preventDefault();
-        }}
-        footer={
-          <>
-            <DialogClose asChild>
-              <Button>Cancel</Button>
-            </DialogClose>
-            <Button
-              variant="primary"
-              disabled={!ok}
-              onClick={() => ok && onDone({ date, time: time! })}
-            >
-              Schedule
-            </Button>
-          </>
-        }
-      >
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap gap-2">
-            <DatePicker
-              label="Date"
-              value={date}
-              onChange={setDate}
-              today={now.date}
-              className="min-w-29 flex-1 grow-9999"
-            />
-            <TimePicker
-              label="Time"
-              value={time}
-              onChange={setTime}
-              options={options}
-              className="w-28 shrink-0 grow"
-            />
-          </div>
-          <p className={cn("text-fg-muted", TYPE.small)}>
-            Posts at the time you pick.
-          </p>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }

@@ -17,6 +17,7 @@ import {
   terms,
 } from "@/server/db/schema";
 import { listAccountTypes } from "@/server/account-types";
+import { sameAudience } from "@/server/actions/events";
 import { loadReach } from "@/server/audience";
 import {
   descriptionForReading,
@@ -28,14 +29,24 @@ import { listGroups, pickerMembers } from "@/server/groups";
 import { getLinkedSet, linkChoices } from "@/server/linked-events";
 import { loadMemberNames } from "@/server/members/name";
 import { weekRange } from "@/server/free-time";
-import { calendarsToEdit, listCalendars } from "@/server/calendars";
+import {
+  calendarsToEdit,
+  eventsWithCalendar,
+  googleCalendarsOn,
+  listCalendars,
+  loadCalendarAudiences,
+  whoCanSeeCalendar,
+} from "@/server/calendars";
 import { can, editsACalendar, type Access } from "@/server/permissions/check";
 import { canSeeCalendar } from "@/server/audience";
 import { profileViewer } from "@/server/profile-fields";
 import { listRequirements } from "@/server/requirements";
 import { getUploadSettings } from "@/server/storage/files";
 import { getTerm, termForToday } from "@/server/terms";
-import { audienceWords } from "../settings/chapter/calendars/who-can-see";
+import {
+  audienceWords,
+  NOBODY_CHOSEN,
+} from "../settings/chapter/calendars/who-can-see";
 import type {
   AudienceChoice,
   CalendarChoice,
@@ -217,7 +228,13 @@ export async function loadFormData(
         name: c.name,
         color: c.color,
         requirementId: c.requirementId,
-        seenBy: who === "Executive board" ? "the executive board" : who,
+        // Read as "Only … can see it."
+        seenBy:
+          who === "Executive board"
+            ? "the executive board"
+            : who === NOBODY_CHOSEN
+              ? "people with Manage calendars"
+              : who,
         approved: !editable.has(c.id),
       };
     })
@@ -376,6 +393,16 @@ export async function loadFormData(
     chairsCanEdit: access.chairsCanEdit,
     requirements,
     calendars,
+    inGoogle: (await googleCalendarsOn(db))
+      ? {
+          keptOffPublic:
+            event !== null &&
+            (event.keepOffPublic || event.calendarWhoCanSee !== "everyone"),
+          dates: event?.seriesId
+            ? await hiddenDates(db, event, event.seriesId)
+            : [],
+        }
+      : null,
     people,
     covers: people.length,
     audienceChoices,
@@ -402,6 +429,50 @@ export async function loadFormData(
     typedCodeAllowed: (await getCheckInSettings(db)).typed,
     chairCredit,
   };
+}
+
+/**
+ * The dates of a series people outside the chapter can't see now, with whether
+ * each would show to them once this one does. A date with an audience or a
+ * calendar of its own keeps it when this one opens to more people.
+ */
+async function hiddenDates(db: Database, event: EventDetail, seriesId: string) {
+  const audiences = await loadCalendarAudiences(db);
+  const on = new Map(
+    (await eventsWithCalendar(db).where(eq(events.seriesId, seriesId))).map(
+      (e) => [e.eventId, e.calendarId],
+    ),
+  );
+  const dates = await db
+    .select({
+      id: events.id,
+      startsAt: events.startsAt,
+      keepOffPublic: events.keepOffPublic,
+      calendarId: events.calendarId,
+      whoCanSee: events.whoCanSee,
+      whoCanSignUp: events.whoCanSignUp,
+    })
+    .from(events)
+    .where(
+      and(
+        eq(events.seriesId, seriesId),
+        isNull(events.cancelledAt),
+        isNull(events.suggestionState),
+      ),
+    );
+  return dates.flatMap((d) => {
+    const limited =
+      whoCanSeeCalendar(audiences, on.get(d.id) ?? null) !== "everyone";
+    if (!d.keepOffPublic && !limited) return [];
+    return {
+      at: d.startsAt.getTime(),
+      showsWithThis:
+        (d.whoCanSee === null && !limited) ||
+        (d.calendarId === event.pickedCalendarId &&
+          sameAudience(d.whoCanSee, event.whoCanSee) &&
+          sameAudience(d.whoCanSignUp, event.whoCanSignUp)),
+    };
+  });
 }
 
 /**

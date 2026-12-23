@@ -1,10 +1,12 @@
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
+import { focusRings, reachByKeyboard } from "./focus-ring-helpers";
 import { needsDatabase, shot } from "./shell-helpers";
 import {
   DAY,
   END_MESSAGE,
   dayLabel,
+  earlierToday,
   earlyInWeek,
   iconColor,
   itemRows,
@@ -15,6 +17,7 @@ import {
   note,
   noteMany,
   openNotifications,
+  openSeededToday,
   paintedBackground,
   readStates,
   row,
@@ -46,20 +49,24 @@ test("Confirm all of the member's notifications show newest first under Today, Y
   context,
   page,
 }, info) => {
-  const m = await makeMember();
-  const recent = twoHoursAgoIsToday();
-  await note(m, { text: "Today one.", ago: recent ? 2 * 60 * 60_000 : 60_000 });
-  await note(m, { text: "Yesterday one.", createdAt: middayAgo(1) });
-  await note(m, { text: "Two days one.", createdAt: middayAgo(2) });
-  const forty = middayAgo(40);
-  await note(m, { text: "Forty days one.", createdAt: forty });
-  await note(m, { text: "Eleven months one.", createdAt: middayAgo(330) });
-  await note(m, {
-    text: "Too old one.",
-    createdAt: new Date(Date.now() - 400 * DAY),
+  let recent = false;
+  let forty = new Date();
+  await openSeededToday(context, page, async (m) => {
+    recent = twoHoursAgoIsToday();
+    await note(m, {
+      text: "Today one.",
+      ...(recent ? { ago: 2 * 60 * 60_000 } : { createdAt: earlierToday(1) }),
+    });
+    await note(m, { text: "Yesterday one.", createdAt: middayAgo(1) });
+    await note(m, { text: "Two days one.", createdAt: middayAgo(2) });
+    forty = middayAgo(40);
+    await note(m, { text: "Forty days one.", createdAt: forty });
+    await note(m, { text: "Eleven months one.", createdAt: middayAgo(330) });
+    await note(m, {
+      text: "Too old one.",
+      createdAt: new Date(Date.now() - 400 * DAY),
+    });
   });
-  await signIn(context, m.email);
-  await openNotifications(page);
 
   const heading = (name: string) => main(page).getByText(name, { exact: true });
   await expect(heading("Today")).toBeVisible();
@@ -97,6 +104,46 @@ test("Confirm all of the member's notifications show newest first under Today, Y
     await y(row(page, "Eleven months one.")),
   );
   await shot(page, info, "list-grouped");
+});
+
+test("Confirm each keyboard stop in a notification's row shows one focus ring: its row's on the link, and their own on its buttons", async ({
+  context,
+  page,
+}, info) => {
+  const text =
+    "A spot opened for the beach cleanup on Saturday morning, and it is held for you until Friday at noon.";
+  await openSeededToday(context, page, async (m) => {
+    await note(m, { text, actions: ["accept-spot", "decline-spot"] });
+  });
+  const item = row(page, text);
+  const link = item.getByRole("link", { name: text });
+  const outline = (target: typeof item) =>
+    target.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { style: style.outlineStyle, width: style.outlineWidth };
+    });
+
+  // Away and back with the keyboard, so the link is reached the way Tab does.
+  await link.focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(link).not.toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+
+  await expect
+    .poll(() => outline(item))
+    .toEqual({ style: "solid", width: "2px" });
+  await expect.poll(async () => (await outline(link)).style).toBe("none");
+  await expect.poll(() => focusRings(page)).toEqual(["around it"]);
+  await shot(page, info, "notification-row-focus");
+
+  for (const name of ["Accept spot", "Decline", "More for this notification"]) {
+    await reachByKeyboard(page, item.getByRole("button", { name }));
+    await expect
+      .poll(() => focusRings(page), { message: name })
+      .toEqual(["its own"]);
+    await expect.poll(async () => (await outline(item)).style).toBe("none");
+  }
 });
 
 test("Confirm a member with no notifications sees No notifications yet and what HQ will tell them", async ({

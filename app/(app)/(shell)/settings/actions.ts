@@ -1,10 +1,16 @@
 "use server";
 
 import { refresh, updateTag } from "next/cache";
-import type { Action, ActionResult } from "@/server/actions/define";
+import {
+  lockLastAdminCheck,
+  type Action,
+  type ActionOptions,
+  type ActionResult,
+} from "@/server/actions/define";
 import {
   changeChapterSettings,
   setChapterLogo,
+  setReplyAddress,
 } from "@/server/actions/chapter-settings";
 import { saveCheckInSettings } from "@/server/actions/check-in";
 import { saveWaitlistSettings } from "@/server/actions/waitlist";
@@ -14,6 +20,7 @@ import {
   deleteAccountType,
   editAccountType,
   moveAccountType,
+  readBuildsOnChange,
 } from "@/server/actions/account-types";
 import { setGraduationOrder } from "@/server/actions/graduation";
 import {
@@ -38,7 +45,8 @@ import {
 } from "@/server/actions/profile-fields";
 import { setVenmoAccount } from "@/server/actions/store";
 import { getDb } from "@/server/db";
-import { getTerm } from "@/server/terms";
+import { askAbout, type CheckedAddress } from "@/server/members/address-check";
+import { getTerm, listTerms } from "@/server/terms";
 import { isOn } from "@/server/features/check";
 import { deliverSoon } from "@/server/jobs/outbox";
 import { loadAccess } from "@/server/permissions/check";
@@ -48,8 +56,12 @@ import { getRequestActor } from "@/server/request";
 // signed in (the actions hold every rule), then refreshes the page, so the
 // menu and the app bar change at once.
 
-async function run<T>(action: Action<T>, input: unknown) {
-  const result = await action(getDb(), await getRequestActor(), input);
+async function run<T>(
+  action: Action<T>,
+  input: unknown,
+  options?: ActionOptions,
+) {
+  const result = await action(getDb(), await getRequestActor(), input, options);
   if (result.ok) refresh();
   return result;
 }
@@ -71,12 +83,15 @@ async function step<T>(result: Promise<ActionResult<T>>) {
 }
 
 /**
- * Saves General: the chapter's settings fields, then the logo when it
- * changed (`logoFileId` is a new upload, or null to remove the logo). One
+ * Saves General: the chapter's settings fields, the address for replies, then
+ * the logo when it changed (`logoFileId` is a new upload, or null to remove the logo). One
  * transaction, so a refused logo leaves nothing saved, its upload included.
  */
 export async function saveGeneral(input: unknown) {
-  const { logoFileId, ...fields } = (input ?? {}) as Record<string, unknown>;
+  const { logoFileId, contactEmail, ...fields } = (input ?? {}) as Record<
+    string,
+    unknown
+  >;
   const db = getDb();
   const actor = await getRequestActor();
   // changeChapterSettings isn't behind chapter-setup (setup and other
@@ -91,6 +106,9 @@ export async function saveGeneral(input: unknown) {
   try {
     saved = await db.transaction(async (tx) => {
       const changed = await step(changeChapterSettings(tx, actor, fields));
+      if (contactEmail !== undefined) {
+        await step(setReplyAddress(tx, actor, { contactEmail }));
+      }
       // Confirmed only now, so an upload that's never saved is swept a day later.
       if (typeof logoFileId === "string") {
         await step(confirmUpload(tx, actor, { fileId: logoFileId }));
@@ -124,6 +142,11 @@ export const editLink = async (input: unknown) => run(editMenuLink, input);
 export const moveLink = async (input: unknown) => run(moveMenuLink, input);
 export const removeLink = async (input: unknown) => run(removeMenuLink, input);
 
+/** A refused term save, with the terms as they are now when it's about one. */
+type TermSave<T> = ActionResult<T> & {
+  terms?: Awaited<ReturnType<typeof listTerms>>;
+};
+
 /**
  * Saves the term form. A new term is created; an existing one has its name
  * and current mark saved (change chapter settings) and its dates (change
@@ -135,8 +158,16 @@ export async function saveTerm(input: unknown) {
   const { termId, ...rest } = fields;
   const actor = await getRequestActor();
   const db = getDb();
+  // When someone else has made a term current since the page opened, the form
+  // asks about that term, so the refusal comes with the terms as they are now.
+  const withTerms = async <T>(result: ActionResult<T>): Promise<TermSave<T>> =>
+    !result.ok &&
+    result.error === "invalid-input" &&
+    result.fieldErrors.replaces
+      ? { ...result, terms: await listTerms(db) }
+      : result;
   if (termId === undefined) {
-    return createTerm(db, actor, rest);
+    return withTerms(await createTerm(db, actor, rest));
   }
   const before = typeof termId === "string" ? await getTerm(db, termId) : null;
   if (!before) return { ok: false, error: "not-found" } as const;
@@ -148,13 +179,21 @@ export async function saveTerm(input: unknown) {
         if (!r.ok) throw new Refused(r);
         return r;
       };
+      // Before the term's row, which saving the name locks: the change of
+      // dates takes them in this order, and two saves at once would otherwise
+      // each hold what the other waits for.
+      await lockLastAdminCheck(tx);
       let last: ActionResult<unknown> = { ok: true, data: null };
-      if (rest.name !== before.name || rest.isCurrent !== before.isCurrent) {
+      if (
+        rest.name !== before.name ||
+        (rest.isCurrent !== undefined && rest.isCurrent !== before.isCurrent)
+      ) {
         last = await step(
           updateTerm(tx, actor, {
             termId,
             name: rest.name,
             isCurrent: rest.isCurrent,
+            replaces: rest.replaces,
           }),
         );
       }
@@ -164,13 +203,14 @@ export async function saveTerm(input: unknown) {
             termId,
             startsOn: rest.startsOn,
             endsOn: rest.endsOn,
+            confirmed: rest.confirmed,
           }),
         );
       }
       return last;
     });
   } catch (error) {
-    if (error instanceof Refused) return error.result;
+    if (error instanceof Refused) return withTerms(error.result);
     throw error;
   }
   return saved;
@@ -182,8 +222,14 @@ export async function removeTerm(input: unknown) {
 
 export const addAccountType = async (input: unknown) =>
   run(createAccountType, input);
-export const changeAccountType = async (input: unknown) =>
-  run(editAccountType, input);
+/** Comes back with the addresses to check, if any, until they're `checked`. */
+export const changeAccountType = async (
+  input: unknown,
+  checked: CheckedAddress[] = [],
+) => run(editAccountType, input, askAbout(checked));
+/** What the form's confirmation lists. Nothing is saved, so nothing refreshes. */
+export const previewBuildsOn = async (input: unknown) =>
+  readBuildsOnChange(getDb(), await getRequestActor(), input);
 export const moveType = async (input: unknown) => run(moveAccountType, input);
 export const saveGraduationOrder = async (input: unknown) =>
   run(setGraduationOrder, input);
@@ -218,6 +264,16 @@ export async function saveEvents(input: unknown) {
     chairCredit,
     closeTaskTo,
   } = (input ?? {}) as Record<string, unknown>;
+  // Only what the page changed, so what someone else changed since stays.
+  const rules = Object.fromEntries(
+    Object.entries({
+      chairsCanEditEvents,
+      cancelAfterStart,
+      closeNeedsApproval,
+      chairCredit,
+      closeTaskTo,
+    }).filter(([, value]) => value !== undefined),
+  );
   const db = getDb();
   const actor = await getRequestActor();
   if (
@@ -232,15 +288,10 @@ export async function saveEvents(input: unknown) {
       if (waitlist !== undefined) {
         await step(saveWaitlistSettings(tx, actor, waitlist));
       }
-      return step(
-        changeChapterSettings(tx, actor, {
-          chairsCanEditEvents,
-          cancelAfterStart,
-          closeNeedsApproval,
-          chairCredit,
-          closeTaskTo,
-        }),
-      );
+      if (Object.keys(rules).length === 0) {
+        return { ok: true, data: null } as const;
+      }
+      return step(changeChapterSettings(tx, actor, rules));
     });
   } catch (error) {
     if (error instanceof Refused) return error.result;

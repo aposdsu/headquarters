@@ -1,5 +1,7 @@
+import { and, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { getDb } from "@/server/db";
+import { credits } from "@/server/db/schema";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
@@ -39,31 +41,36 @@ export default async function EditRequirementPage({ params }: Props) {
       ? await getRequirement(db, id, term.id)
       : null;
   if (!r) notFound();
-  const [types, own] = await Promise.all([
+  const [types, own, handCredits] = await Promise.all([
     chapterTypes(db),
     ownTargets(db, r.id, r.termId),
+    db.$count(
+      credits,
+      and(eq(credits.requirementId, r.id), eq(credits.source, "hand")),
+    ),
   ]);
+  const saved = {
+    id: r.id,
+    name: r.name,
+    color: r.color,
+    kind: r.kind,
+    parts: r.parts.map((name, i) => ({ id: r.partIds[i], name })),
+    blockHandCredit: r.blockHandCredit,
+    cap: r.cap === null ? "" : amountText(r.kind, r.cap),
+    hasHandCredit: handCredits > 0,
+    targets: Object.fromEntries(
+      [...own].map(([typeId, amount]) => [typeId, amountText(r.kind, amount)]),
+    ),
+  };
   return (
     <Page title={`Edit ${r.name}`} width="form">
       <NeedsJavaScript />
       <RequirementForm
         newColor={r.color}
         types={types}
-        saved={{
-          id: r.id,
-          name: r.name,
-          color: r.color,
-          kind: r.kind,
-          parts: r.parts.map((name, i) => ({ id: r.partIds[i], name })),
-          blockHandCredit: r.blockHandCredit,
-          cap: r.cap === null ? "" : amountText(r.kind, r.cap),
-          targets: Object.fromEntries(
-            [...own].map(([typeId, amount]) => [
-              typeId,
-              amountText(r.kind, amount),
-            ]),
-          ),
-        }}
+        // Starts again from what's saved when that changes.
+        key={JSON.stringify(saved)}
+        saved={saved}
       />
     </Page>
   );

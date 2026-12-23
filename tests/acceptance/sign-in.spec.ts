@@ -3,6 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import { and, eq, like, sql } from "drizzle-orm";
+import { POPUPS_SHOWN_KEY } from "../../lib/announcements.ts";
 import { sessionCookies, signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { createAccount } from "../../server/accounts.ts";
@@ -12,8 +13,10 @@ import {
   members,
   outbox,
   sessions,
+  sharedFiles,
   verifications,
 } from "../../server/db/schema.ts";
+import { makeMember as makeAdder, seedFile } from "./shared-files-helpers";
 import { click, control, needsDatabase, shot } from "./shell-helpers";
 
 // The sign-in screen at `/`, sign out, forgot and change password.
@@ -48,7 +51,7 @@ test.beforeEach(async ({ context }) => {
 
 const PASSWORD = "a-long-made-up-password-for-tests";
 const NEW_PASSWORD = "another-long-made-up-password";
-const SIGN_IN_HEADING = "Sign in to APO HQ";
+const SIGN_IN_HEADING = "Sign in to APO App";
 
 /** A member with an account and a password, unique to the test. */
 async function makeMember() {
@@ -308,6 +311,59 @@ test("Confirm a wrong password shows one message that doesn't say whether the em
 
 // --- forgot and reset -------------------------------------------------------
 
+// A service worker would serve scripts without the page asking the network, so
+// they couldn't be held back.
+test.describe("on a slow connection", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("Confirm an email and password typed before the page's scripts load are still there once they run, and Sign in takes the member home", async ({
+    page,
+  }, testInfo) => {
+    const member = await makeMember();
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let held = 0;
+    await page.route("**/_next/static/**/*.js*", async (route) => {
+      held += 1;
+      await released;
+      await route.continue();
+    });
+    await page.goto("/", { waitUntil: "commit" });
+    const email = page.getByLabel("Email");
+    const password = page.getByLabel("Password", { exact: true });
+    await expect(email).toBeVisible();
+    await expect.poll(() => held, "scripts are held back").toBeGreaterThan(0);
+
+    // The sign-in form clears this when it starts, which is the sign that its
+    // scripts are running. Set by hand first, to see that happen.
+    const marker = () =>
+      page.evaluate((key) => sessionStorage.getItem(key), POPUPS_SHOWN_KEY);
+    await page.evaluate(
+      (key) => sessionStorage.setItem(key, "not started"),
+      POPUPS_SHOWN_KEY,
+    );
+    await email.fill(member.email);
+    await password.fill(PASSWORD);
+    expect(await marker(), "the scripts haven't run yet").toBe("not started");
+
+    release();
+    await expect.poll(marker, "the sign-in form has started").toBeNull();
+    // Whatever the form changes as it starts is on screen two frames later.
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+    await expect(email).toHaveValue(member.email);
+    await expect(password).toHaveValue(PASSWORD);
+    await shot(page, testInfo, "typed-before-scripts-loaded");
+
+    await click(page.getByRole("button", { name: "Sign in", exact: true }));
+    await expectHome(page);
+  });
+});
+
 test("Confirm forgot password queues a reset email through the outbox and shows the same confirmation whether or not the address has an account", async ({
   page,
 }, testInfo) => {
@@ -327,7 +383,7 @@ test("Confirm forgot password queues a reset email through the outbox and shows 
   ).toBeVisible();
   await expect(
     page.getByText(
-      /has an APO HQ account, a link to set a new password is on its way\. It works for 1 hour\./,
+      /has an APO App account, a link to set a new password is on its way\. It works for 1 hour\./,
     ),
   ).toBeVisible();
   await expect(
@@ -341,7 +397,7 @@ test("Confirm forgot password queues a reset email through the outbox and shows 
   await requestReset(page, stranger);
   await expect(
     page.getByText(
-      /has an APO HQ account, a link to set a new password is on its way\. It works for 1 hour\./,
+      /has an APO App account, a link to set a new password is on its way\. It works for 1 hour\./,
     ),
   ).toBeVisible();
   // Other tests queue reset emails at the same time, but only for real
@@ -453,6 +509,16 @@ test("Confirm changing the password with the right current password signs the me
 }, testInfo) => {
   const m = await makeMember();
   await context.addCookies(await freshSession(m.email));
+  // A file's picture is one of the requests that caches the session in a cookie
+  // again. The other device asks for this one's below, so it holds a cached
+  // copy of its session when the password changes and must be refused all the
+  // same.
+  const tag = randomUUID().slice(0, 8);
+  const file = await seedFile({
+    name: `Agenda ${tag}`,
+    addedBy: (await makeAdder({ lastName: `Adder${tag}` })).id,
+    kind: "doc",
+  });
   const other: BrowserContext = await browser.newContext({
     baseURL: test.info().project.use.baseURL,
     extraHTTPHeaders: { "x-forwarded-for": randomAddress() },
@@ -462,6 +528,16 @@ test("Confirm changing the password with the right current password signs the me
     const otherPage = await other.newPage();
     await otherPage.goto("/");
     await expectHome(otherPage);
+    // Asked for directly, so it doesn't matter which files Home lists or when
+    // their rows load. This request shares the browser's cookies, both ways.
+    const picture = await other.request.get(
+      `/api/shared-files/picture?id=${file.id}&size=thumbnail`,
+    );
+    expect(picture.status(), "the file's picture").toBe(200);
+    expect(
+      (await other.cookies()).map((c) => c.name),
+      "the other device holds a cached session",
+    ).toContainEqual(expect.stringContaining("session_data"));
 
     await page.goto("/settings/account");
     await click(page.getByRole("link", { name: /^Password/ }));
@@ -499,6 +575,11 @@ test("Confirm changing the password with the right current password signs the me
     // This session stays; the other one is gone.
     await page.reload();
     await expect(page).toHaveURL(/\/settings\/account$/);
+    // The other device's next file request is refused, and so is its next page.
+    const refused = await other.request.get(
+      `/api/shared-files/picture?id=${file.id}`,
+    );
+    expect(refused.status()).toBe(401);
     await otherPage.goto("/");
     await expectSignInScreen(otherPage);
     expect(
@@ -510,6 +591,7 @@ test("Confirm changing the password with the right current password signs the me
     ).toHaveLength(1);
   } finally {
     await other.close();
+    await getDb().delete(sharedFiles).where(eq(sharedFiles.id, file.id));
   }
 });
 

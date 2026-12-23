@@ -157,6 +157,7 @@ export default async function SettingsExamplePage({
         profileOn: true,
         bugReports: false,
         announcements: false,
+        blog: false,
         testing: [],
         collapsed: false,
         googleWarning:
@@ -175,11 +176,13 @@ export default async function SettingsExamplePage({
           <GeneralForm
             saved={{
               name: "APO",
+              contactEmail: "",
               timeZone: "America/Los_Angeles",
               color,
               workspaceDomain: "example.org",
               progressSoFar: false,
             }}
+            sendingEmail="notifications@app.example.org"
             requirements
             accountsOnDomain={0}
             logoUrl={null}

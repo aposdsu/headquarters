@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Field, fieldClass } from "@/components/ui/field";
 import { within15s } from "@/lib/utils";
 import { add } from "../actions";
@@ -43,6 +44,7 @@ export function AddMemberForm({
     accountTypeId: "",
   });
   const [errors, setErrors] = useState<Errors>({});
+  const [refused, setRefused] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
   // One id for this form, so a double submit or a retry adds one member.
@@ -60,6 +62,7 @@ export function AddMemberForm({
     const found = check(fields);
     setChecked(true);
     setErrors(found);
+    setRefused(null);
     const first = (["firstName", "lastName", "accountTypeId"] as const).find(
       (k) => found[k],
     );
@@ -83,6 +86,8 @@ export function AddMemberForm({
           email: f.email?.[0],
           accountTypeId: f.accountTypeId?.[0],
         });
+        setRefused(refusalOf(result));
+        if (refusalOf(result)) window.scrollTo({ top: 0 });
       } else {
         throw new Error(result.error);
       }
@@ -103,6 +108,7 @@ export function AddMemberForm({
           them.
         </p>
       </noscript>
+      <RefusalFlash className="mb-4">{refused}</RefusalFlash>
       <div className="flex flex-col gap-4">
         <Field id="firstName" label="First name" error={errors.firstName}>
           {(props) => (

@@ -7,6 +7,7 @@
 // upload that finishes here proves that too. HQ has one files account and one upload
 // folder, so this file runs apart from the others (shared-files-upload-helpers.ts).
 import { open } from "node:fs/promises";
+import type { BrowserContext, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { googleURL } from "../support/ports";
 import { checkAccessibility } from "../support/test";
@@ -146,9 +147,7 @@ test("Confirm a PDF an officer uploads goes straight from the browser to Google 
       dialog.getByRole("textbox", { name: "Name in HQ" }),
     ).toHaveValue(name);
     await expect(
-      dialog.getByText(
-        "Its name in Drive starts the same. Renaming it later changes only its name in HQ.",
-      ),
+      dialog.getByText("Only changes the name in HQ."),
     ).toBeVisible();
     await expect(
       dialog.getByText(
@@ -564,7 +563,7 @@ test("Confirm the system admin's upload settings say when HQ's files account isn
   const t = tag();
   const { email, folder } = await setUpUploads(t);
   const notConnected =
-    "HQ's files account isn't connected, so uploads to shared files are off. An admin connects it in Chapter settings › Google connection.";
+    "HQ's files account isn't connected, so uploads to shared files are off. An admin connects it in Settings › Google connection.";
   const wrong = `priya-${t}@example.test`;
   await asSystemAdmin(page, async () => {
     const section = uploadsSection(page);
@@ -582,7 +581,7 @@ test("Confirm the system admin's upload settings say when HQ's files account isn
     await page.goto(UPLOADS);
     await expect(
       section.getByText(
-        `HQ's files account is connected as ${wrong}, not ${email}, so uploads to shared files are off. An admin reconnects it as ${email} in Chapter settings › Google connection.`,
+        `HQ's files account is connected as ${wrong}, not ${email}, so uploads to shared files are off. An admin reconnects it as ${email} in Settings › Google connection.`,
       ),
     ).toBeVisible();
     await expect(choose).toHaveCount(0);
@@ -761,4 +760,87 @@ test("Confirm removing an uploaded file says it stays in HQ shared files in the 
     parents: [folder],
   });
   expect(await driveWrites(file.driveId)).toEqual([]);
+});
+
+/**
+ * Names an uploaded file in Add file, is signed out pressing "Add file", and
+ * signs in again in the same tab, so what the tab kept is still there.
+ */
+async function signedOutNamingUpload(context: BrowserContext, page: Page) {
+  const t = tag();
+  await setUpUploads(t);
+  const officer = await makeOfficer(`Uploader${t}`);
+  await signIn(context, officer.email);
+  const file = pdfFile(`Agenda ${t}.pdf`, pdfOf(2000));
+  const typed = `Kept agenda ${t}`;
+  const choose = async (
+    dialog: Awaited<ReturnType<typeof openAddFile>>,
+    chosen = file,
+  ) => {
+    await fileInput(dialog).setInputFiles(chosen);
+    await expect(uploadDone(dialog)).toBeVisible();
+    return dialog.getByRole("textbox", { name: "Name in HQ" });
+  };
+
+  const first = await openAddFile(page);
+  await (await choose(first)).fill(typed);
+  await context.clearCookies();
+  await click(addButton(first));
+  const signedOut = page
+    .getByRole("dialog", { name: "You're signed out" })
+    .or(page.getByRole("alertdialog", { name: "You're signed out" }));
+  await click(signedOut.getByRole("button", { name: "Sign in", exact: true }));
+  // Sign-in, which remembers the page to come back to. Once it shows, the
+  // redirect that clears the old cookie is over, and can't clear the new one.
+  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/" && url.searchParams.get("next") === "/files/manage",
+  );
+  await signIn(context, officer.email);
+  return { t, typed, choose };
+}
+
+test("Confirm the name typed for an upload comes back when the file is chosen again after signing in again, is still there after a reload, and goes once the file is added", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { typed, choose } = await signedOutNamingUpload(context, page);
+  const kept = () =>
+    page.evaluate(() => Object.values(sessionStorage).join("\n"));
+
+  // The file itself can't be kept, so it's chosen again; the typed name can.
+  const again = await openAddFile(page);
+  await expect(await choose(again)).toHaveValue(typed);
+  await shot(page, testInfo, "upload-name-restored");
+
+  // The upload started, but nothing is added yet, so the copy is still needed.
+  await page.reload();
+  const last = await openAddFile(page);
+  await expect(await choose(last)).toHaveValue(typed);
+
+  await click(addButton(last));
+  await expect(
+    page.getByText(`Added ${typed}. Members were notified.`),
+  ).toBeVisible();
+  await expect.poll(kept).not.toContain(typed);
+});
+
+test("Confirm a file with a different name, chosen after signing in again, shows its own name, not the one typed for the other file", async ({
+  context,
+  page,
+}) => {
+  const { t, typed, choose } = await signedOutNamingUpload(context, page);
+  const dialog = await openAddFile(page);
+  const name = await choose(
+    dialog,
+    pdfFile(`Minutes ${t}.pdf`, pdfOf(2000, "Minutes")),
+  );
+  await expect(name).toHaveValue(`Minutes ${t}`);
+  // What's added is what the dialog still holds by then.
+  await click(addButton(dialog));
+  await expect(
+    page.getByText(`Added Minutes ${t}. Members were notified.`),
+  ).toBeVisible();
+  await expect(page.getByText(typed)).toHaveCount(0);
 });

@@ -100,7 +100,7 @@ export function Ledger({
           to: v.to || undefined,
           category: v.category || undefined,
         }),
-        { read: true },
+        { download: true },
       );
       if (!r.ok) throw new Error(r.error);
       const url = URL.createObjectURL(
@@ -113,7 +113,6 @@ export function Ledger({
       URL.revokeObjectURL(url);
       toast.success(`Downloaded ${r.data.fileName}.`);
     } catch {
-      // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't download the ledger. Try again.");
     }
     setDownloading(false);

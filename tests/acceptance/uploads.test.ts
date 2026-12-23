@@ -43,6 +43,9 @@
 //
 // Dates: "today" is pinned to 2027-02-10 (20:00 UTC); the fake R2 uses the
 // same pinned clock.
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFakeR2 } from "./support/fake-r2.ts";
@@ -250,6 +253,63 @@ describe("Files HQ refuses to take", () => {
 
     // A PDF at 5 MB is fine.
     expect((await pdf(5 * MB)).ok).toBe(true);
+  });
+});
+
+describe("Fields that take only an image", () => {
+  const WRONG_KIND = "HQ can't use this kind of file. Choose a PNG or JPG.";
+
+  it.each([
+    "announcement-image",
+    "description-image",
+    "blog-image",
+    "check-in-photo",
+    "profile-photo",
+    "store-photo",
+    "logo",
+    "file-thumbnail",
+  ])(
+    "Confirm HQ refuses to sign a link for a PDF as %s, and records nothing",
+    async (kind) => {
+      const w = await world();
+      const me = await w.admin();
+
+      const r = await w.request(
+        { memberId: me.id },
+        { kind, contentType: "application/pdf" },
+      );
+
+      expect(r).toEqual({
+        ok: false,
+        error: "invalid-input",
+        fieldErrors: { size: [WRONG_KIND] },
+      });
+      expect(await w.files()).toEqual([]);
+    },
+  );
+
+  it("Confirm event files and task uploads still take a PDF", async () => {
+    const w = await world();
+    const me = await w.admin();
+    const actor = { memberId: me.id };
+    const pdf = { contentType: "application/pdf" };
+
+    const eventFile = await w.request(actor, {
+      ...pdf,
+      kind: "event-file",
+      belongsToType: "event",
+    });
+    const taskUpload = await w.actions.requestTaskUpload(w.db, actor, {
+      ...pdf,
+      kind: "task-upload",
+      size: 1000,
+      belongsToType: "task-submission",
+      belongsToId: `${w.announcementId}:${me.id}`,
+    });
+
+    expect(eventFile.ok).toBe(true);
+    expect(taskUpload.ok).toBe(true);
+    expect(await w.files()).toHaveLength(2);
   });
 });
 
@@ -517,5 +577,67 @@ describe("The daily check", () => {
     for (const f of [a, b, c]) expect(paged.has(f.key)).toBe(true);
     expect(paged.log.filter((l) => l.method === "DELETE")).toEqual([]);
     expect(await w.files()).toHaveLength(3);
+  });
+});
+
+describe("The uploads bucket's CORS rules", () => {
+  const readJson = (rel: string) =>
+    JSON.parse(readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8"));
+  type Rule = {
+    AllowedOrigins: string[];
+    AllowedMethods: string[];
+    AllowedHeaders: string[];
+    MaxAgeSeconds: number;
+  };
+  const SCRIPT = "scripts/storage-cors.ts";
+  /** The array Cloudflare's dashboard takes for a bucket's CORS policy. */
+  const rules = (): Rule[] => {
+    const run = spawnSync(
+      process.execPath,
+      ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", SCRIPT],
+      {
+        cwd: fileURLToPath(new URL("../../", import.meta.url)),
+        encoding: "utf8",
+        timeout: 60_000,
+      },
+    );
+    expect(run.status, run.stderr).toBe(0);
+    const list = JSON.parse(run.stdout);
+    expect(Array.isArray(list)).toBe(true);
+    expect(list).toHaveLength(1);
+    expect(Object.keys(list[0]).sort()).toEqual([
+      "AllowedHeaders",
+      "AllowedMethods",
+      "AllowedOrigins",
+      "MaxAgeSeconds",
+    ]);
+    return list;
+  };
+
+  it("Confirm the bucket lets a browser upload from HQ's production address and no other", () => {
+    const production: string =
+      readJson("agency.json").environments.production_url;
+    // An origin has no path or trailing slash, and browsers compare it exactly.
+    const origin = new URL(production).origin;
+    expect(origin).toMatch(/^https:/);
+    const [rule] = rules();
+    expect(rule.AllowedOrigins).toEqual([origin]);
+    expect(rule.AllowedOrigins.join()).not.toContain("*");
+    // Read from the settings, so a new address needs no change to the code.
+    const source = readFileSync(
+      new URL(`../../${SCRIPT}`, import.meta.url),
+      "utf8",
+    );
+    expect(source).not.toContain(new URL(production).hostname);
+  });
+
+  it("Confirm the bucket allows only the upload's method and the one header the browser sets", () => {
+    const [rule] = rules();
+    expect(rule.AllowedMethods).toEqual(["PUT"]);
+    expect(rule.AllowedHeaders.map((h) => h.toLowerCase())).toEqual([
+      "content-type",
+    ]);
+    expect(Number.isInteger(rule.MaxAgeSeconds)).toBe(true);
+    expect(rule.MaxAgeSeconds).toBeGreaterThan(0);
   });
 });

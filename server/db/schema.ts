@@ -20,6 +20,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { AnnouncementAudience } from "../../lib/announcements.ts";
+import type { BlogFields, PostState, Readers } from "../../lib/blog.ts";
 import type { Repeat } from "../../lib/repeat.ts";
 import { ACTOR_KINDS } from "../audit-kinds.ts";
 import { now } from "../clock.ts";
@@ -54,6 +55,13 @@ export const members = pgTable(
     // Set when Gmail reported the email undelivered: HQ sends nothing to it
     // until an officer saves a corrected address.
     emailBouncedAt: timestamp("email_bounced_at", { withTimezone: true }),
+    // Who last corrected the email of someone with no account yet, when it was
+    // someone who can't change permissions: whoever gives this member that
+    // permission is asked to check the address.
+    emailCorrectedByMemberId: uuid("email_corrected_by_member_id").references(
+      (): AnyPgColumn => members.id,
+      { onDelete: "set null" },
+    ),
     phone: text("phone"),
     // The birthday without its year, which profiles never show.
     birthdayMonth: smallint("birthday_month"),
@@ -131,6 +139,12 @@ export const accounts = pgTable(
     // When an officer forced a password reset. Until the member sets a new
     // password from the emailed link, their old password is refused.
     passwordResetForcedAt: timestamp("password_reset_forced_at", {
+      withTimezone: true,
+    }),
+    // When someone else last reset their two-step sign-in, and when a sign-in
+    // email an officer chose for them took over: the two are kept a day apart.
+    twoStepResetAt: timestamp("two_step_reset_at", { withTimezone: true }),
+    emailChangedByOfficerAt: timestamp("email_changed_by_officer_at", {
       withTimezone: true,
     }),
     // Kept here because signing out deletes the session that would have said.
@@ -300,8 +314,8 @@ export const accountTypes = pgTable(
     ),
     // The place in the graduation order, or null when it isn't in it.
     graduationPlace: integer("graduation_place"),
-    // The type "Graduate members" gives. With none marked, the last in the
-    // order.
+    // No longer read or written: the graduation order alone decides what
+    // graduating does. Kept until no running version of HQ uses it.
     graduatesTo: boolean("graduates_to").notNull().default(false),
     // Deleting a type that past terms used only sets this, so those terms'
     // records keep it. A deleted type is gone from every list, and its
@@ -1346,6 +1360,11 @@ export const invitations = pgTable("invitations", {
   sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  // Why the current link wasn't sent, when HQ knows. Read only while
+  // expires_at is sent_at, which is what marks one as not sent.
+  notSentReason: text("not_sent_reason").$type<
+    "removed" | "bouncing" | "no-email" | "expired" | "email-changed"
+  >(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow()
@@ -1559,6 +1578,12 @@ export const calendars = pgTable(
     color: text("color").notNull(),
     // Google's id for it, once the outbox has made it there.
     googleCalendarId: text("google_calendar_id"),
+    // Since when a calendar for everyone has waited to be public in Google.
+    // Null once it is, and for one only some people can see.
+    openingSince: timestamp("opening_since", { withTimezone: true }),
+    // What stopped the last try to make it public: an event on it that couldn't
+    // be readied, or Google. Null when nothing has, or it isn't waiting.
+    openingHeldBy: text("opening_held_by", { enum: ["events", "google"] }),
     // Set for a subscribed calendar: a Google calendar someone else owns,
     // which HQ only reads. Null for HQ's own calendars.
     subscribedGoogleId: text("subscribed_google_id").unique(),
@@ -1825,6 +1850,9 @@ export const events = pgTable(
     calendarId: uuid("calendar_id").references(() => calendars.id, {
       onDelete: "set null",
     }),
+    // It has been on a calendar only some people can see, so it stays off
+    // public Google calendars until someone opens it to everyone themselves.
+    keepOffPublic: boolean("keep_off_public").notNull().default(false),
     createdByMemberId: uuid("created_by_member_id").references(
       () => members.id,
       { onDelete: "set null" },
@@ -1934,7 +1962,29 @@ export const events = pgTable(
 export const googleEventCopies = pgTable("google_event_copies", {
   eventId: uuid("event_id").primaryKey(),
   googleCalendarId: text("google_calendar_id").notNull(),
+  // What HQ last sent, guest list included, and the details Google answered it
+  // with, as hashes. Google can tidy a description, so its text alone doesn't
+  // say whether a copy is up to date. Null until a write is confirmed.
+  sentHash: text("sent_hash"),
+  returnedHash: text("returned_hash"),
 });
+
+/**
+ * Where else in Google a copy of an event may be: noted before HQ writes one
+ * and deleted once Google has said it's there, so a copy whose answer never
+ * came is still found.
+ */
+export const googleCopyWrites = pgTable(
+  "google_copy_writes",
+  {
+    eventId: uuid("event_id").notNull(),
+    googleCalendarId: text("google_calendar_id").notNull(),
+    // Google may still be carrying the write out until then. Null once it has
+    // answered.
+    sendingUntil: timestamp("sending_until", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.googleCalendarId] })],
+);
 
 /**
  * What an event gives: for attending, extra for running it (the organiser
@@ -2879,6 +2929,7 @@ export const taskFormSections = pgTable(
       .references(() => tasks.id, { onDelete: "cascade" }),
     position: smallint("position").notNull(),
     title: text("title"),
+    description: text("description"),
     nextSectionId: uuid("next_section_id").references(
       (): AnyPgColumn => taskFormSections.id,
       { onDelete: "set null" },
@@ -3232,9 +3283,37 @@ export const groupEmails = pgTable("group_emails", {
     .defaultNow()
     .$defaultFn(now),
   recipientCount: integer("recipient_count").notNull(),
-  // Members left out because email to them bounced.
+  // Members left out because email to them bounced, and because they had none.
+  // Counts of their own, since who they were goes when an account is deleted.
   skippedBounced: integer("skipped_bounced").notNull(),
+  skippedNoEmail: integer("skipped_no_email").notNull().default(0),
 });
+
+/**
+ * A member a group email left out when it was sent, and why. Kept because
+ * correcting their address takes them off any list worked out later, and the
+ * officer still has to write to them. Deleting an account deletes its rows.
+ * Emails sent before this table have none.
+ */
+export const groupEmailSkipped = pgTable(
+  "group_email_skipped",
+  {
+    groupEmailId: uuid("group_email_id")
+      .notNull()
+      .references(() => groupEmails.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupEmailId, t.memberId] }),
+    check(
+      "group_email_skipped_reason",
+      sql`${t.reason} in ('bounces', 'no-email')`,
+    ),
+  ],
+);
 
 /** Who a group email went to: one account type, group, position or member per row. */
 export const groupEmailAudiences = pgTable(
@@ -3335,5 +3414,364 @@ export const lateFees = pgTable(
   (t) => [
     primaryKey({ columns: [t.memberId, t.termId] }),
     check("late_fees_cents", sql`${t.cents} > 0`),
+  ],
+);
+
+/**
+ * A chapter blog post, from its first draft on. `submitted` waits for a
+ * publisher; `scheduled` is approved and publishes at `publishAt`. Edits to a
+ * published or scheduled post wait in `pendingEdit`, so nothing unapproved
+ * takes its place.
+ */
+export const blogPosts = pgTable(
+  "blog_posts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    authorMemberId: uuid("author_member_id")
+      .notNull()
+      .references(() => members.id),
+    title: text("title").notNull().default(""),
+    // Its address on the chapter website. Null follows the title until the
+    // post is published; a draft may hold one another post has.
+    slug: text("slug"),
+    // A confirmed upload of kind "blog-image", and its alt text.
+    coverFileId: uuid("cover_file_id").references(() => storedFiles.id),
+    coverDescription: text("cover_description").notNull().default(""),
+    // Empty uses the body's first words.
+    excerpt: text("excerpt").notNull().default(""),
+    body: text("body").notNull().default(""),
+    tags: text("tags")
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    readers: text("readers").$type<Readers>().notNull().default("members"),
+    state: text("state").$type<PostState>().notNull().default("draft"),
+    // Null follows the excerpt.
+    metaDescription: text("meta_description"),
+    // Null follows the cover.
+    sharingImageFileId: uuid("sharing_image_file_id").references(
+      () => storedFiles.id,
+    ),
+    // The time picked for it, kept while a submitted one waits.
+    publishAt: timestamp("publish_at", { withTimezone: true }),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    // When a published post last changed; null when it never has.
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    featuredAt: timestamp("featured_at", { withTimezone: true }),
+    commentsOff: boolean("comments_off").notNull().default(false),
+    // The publisher's note, until the post is submitted again.
+    sentBackAt: timestamp("sent_back_at", { withTimezone: true }),
+    sentBackByMemberId: uuid("sent_back_by_member_id").references(
+      () => members.id,
+    ),
+    sentBackNote: text("sent_back_note"),
+    // A published or scheduled post's changes that aren't live yet, and when
+    // they were submitted for approval, if they were.
+    pendingEdit: jsonb("pending_edit").$type<BlogFields>(),
+    pendingSubmittedAt: timestamp("pending_submitted_at", {
+      withTimezone: true,
+    }),
+    // A public post's images on the chapter website: each original's id and
+    // the name of its copy under blog-public/media/.
+    publicImages: jsonb("public_images")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
+    // The last save of a draft or of a pending edit.
+    savedAt: timestamp("saved_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check("blog_posts_readers", sql`${t.readers} in ('members', 'public')`),
+    check(
+      "blog_posts_state",
+      sql`${t.state} in ('draft', 'submitted', 'scheduled', 'published')`,
+    ),
+    check(
+      "blog_posts_published_has_time",
+      sql`(${t.state} = 'published') = (${t.publishedAt} is not null)`,
+    ),
+    check(
+      "blog_posts_published_has_slug",
+      sql`${t.state} <> 'published' or ${t.slug} is not null`,
+    ),
+    check(
+      "blog_posts_scheduled_has_time",
+      sql`${t.state} <> 'scheduled' or ${t.publishAt} is not null`,
+    ),
+    check(
+      "blog_posts_featured_published",
+      sql`${t.featuredAt} is null or ${t.state} = 'published'`,
+    ),
+    check(
+      "blog_posts_pending_published",
+      sql`${t.pendingEdit} is null or ${t.state} in ('scheduled', 'published')`,
+    ),
+    check(
+      "blog_posts_pending_submitted",
+      sql`${t.pendingSubmittedAt} is null or ${t.pendingEdit} is not null`,
+    ),
+    check(
+      "blog_posts_sent_back_all_or_none",
+      sql`num_nulls(${t.sentBackAt}, ${t.sentBackByMemberId}, ${t.sentBackNote}) in (0, 3)`,
+    ),
+    check("blog_posts_tags_count", sql`cardinality(${t.tags}) <= 8`),
+    check(
+      "blog_posts_meta_description_length",
+      sql`char_length(${t.metaDescription}) <= 160`,
+    ),
+    uniqueIndex("blog_posts_slug_unique")
+      .on(t.slug)
+      .where(sql`${t.state} = 'published'`),
+    // One featured post at a time.
+    uniqueIndex("blog_posts_one_featured")
+      .on(sql`(true)`)
+      .where(sql`${t.featuredAt} is not null`),
+    index("blog_posts_published_idx").on(t.publishedAt, t.id),
+    index("blog_posts_author_idx").on(t.authorMemberId),
+    index("blog_posts_tags_idx").using("gin", t.tags),
+    index("blog_posts_cover_idx").on(t.coverFileId),
+    index("blog_posts_sharing_image_idx").on(t.sharingImageFileId),
+    index("blog_posts_sent_back_by_idx").on(t.sentBackByMemberId),
+  ],
+);
+
+/** What a post's fields were at each save, kept until 90 days after it's published. */
+export const blogPostVersions = pgTable(
+  "blog_post_versions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => blogPosts.id, { onDelete: "cascade" }),
+    savedByMemberId: uuid("saved_by_member_id")
+      .notNull()
+      .references(() => members.id),
+    fields: jsonb("fields").$type<BlogFields>().notNull(),
+    savedAt: timestamp("saved_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    index("blog_post_versions_post_idx").on(t.postId, t.savedAt),
+    index("blog_post_versions_saved_by_idx").on(t.savedByMemberId),
+    index("blog_post_versions_saved_at_idx").on(t.savedAt),
+  ],
+);
+
+export const blogCategories = pgTable(
+  "blog_categories",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    sortOrder: integer("sort_order").notNull(),
+  },
+  (t) => [
+    check(
+      "blog_categories_name_length",
+      sql`char_length(${t.name}) between 1 and 24`,
+    ),
+    // No two alike, whatever their letter case.
+    uniqueIndex("blog_categories_name_unique").on(sql`lower(${t.name})`),
+  ],
+);
+
+export const blogPostCategories = pgTable(
+  "blog_post_categories",
+  {
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => blogPosts.id, { onDelete: "cascade" }),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => blogCategories.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.postId, t.categoryId] }),
+    index("blog_post_categories_category_idx").on(t.categoryId),
+  ],
+);
+
+export const blogLikes = pgTable(
+  "blog_likes",
+  {
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => blogPosts.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.postId, t.memberId] }),
+    index("blog_likes_member_idx").on(t.memberId),
+  ],
+);
+
+/** A comment on a post, or a reply to one. A reply never has replies. */
+export const blogComments = pgTable(
+  "blog_comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => blogPosts.id, { onDelete: "cascade" }),
+    parentId: uuid("parent_id").references((): AnyPgColumn => blogComments.id, {
+      onDelete: "cascade",
+    }),
+    authorMemberId: uuid("author_member_id")
+      .notNull()
+      .references(() => members.id),
+    text: text("text").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    check(
+      "blog_comments_text_length",
+      sql`char_length(${t.text}) between 1 and 2000`,
+    ),
+    index("blog_comments_post_idx").on(t.postId, t.createdAt),
+    index("blog_comments_parent_idx").on(t.parentId),
+    index("blog_comments_author_idx").on(t.authorMemberId),
+  ],
+);
+
+export const blogCommentLikes = pgTable(
+  "blog_comment_likes",
+  {
+    commentId: uuid("comment_id")
+      .notNull()
+      .references(() => blogComments.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.commentId, t.memberId] }),
+    index("blog_comment_likes_member_idx").on(t.memberId),
+  ],
+);
+
+/** Who opened a post, each member once. */
+export const blogPostViews = pgTable(
+  "blog_post_views",
+  {
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => blogPosts.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    viewedAt: timestamp("viewed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [
+    primaryKey({ columns: [t.postId, t.memberId] }),
+    index("blog_post_views_member_idx").on(t.memberId),
+  ],
+);
+
+/**
+ * What HQ does about a term by itself: it carries over what the term before it
+ * had, or it leaves the term alone. That's settled once, when the term is
+ * created while the switch is on for everyone, or for the terms there already,
+ * when the switch goes on. HQ never copies anything into a term that isn't
+ * settled, or that has no row.
+ */
+export const termStarts = pgTable("term_starts", {
+  termId: uuid("term_id")
+    .primaryKey()
+    .references(() => terms.id, { onDelete: "cascade" }),
+  // Null while it has only been reviewed by someone testing the feature.
+  settledAt: timestamp("settled_at", { withTimezone: true }),
+  // Null for one HQ carries over. Otherwise it never does, whatever changes.
+  leftAloneBecause: text("left_alone_because", {
+    enum: ["under-way", "chosen", "began-while-off", "first"],
+  }),
+  // The term it was carried over from, once anything has been.
+  fromTermId: uuid("from_term_id").references(() => terms.id, {
+    onDelete: "set null",
+  }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  reviewedByMemberId: uuid("reviewed_by_member_id").references(
+    () => members.id,
+    { onDelete: "set null" },
+  ),
+  // Requirements follow the current mark, so making the term current early
+  // carries them before the rest.
+  requirementsCarriedAt: timestamp("requirements_carried_at", {
+    withTimezone: true,
+  }),
+  requirementsCarriedByMemberId: uuid(
+    "requirements_carried_by_member_id",
+  ).references(() => members.id, { onDelete: "set null" }),
+  // Set once, when the term starts. Nothing is carried again after that.
+  carriedAt: timestamp("carried_at", { withTimezone: true }),
+  // Whose change started it, or null when HQ did the night before.
+  carriedByMemberId: uuid("carried_by_member_id").references(() => members.id, {
+    onDelete: "set null",
+  }),
+  carriedBecause: text("carried_because", {
+    enum: ["night-before", "made-current", "created", "dates-changed"],
+  }),
+});
+
+/**
+ * What an officer chose to carry into a term or leave out, where it differs
+ * from what HQ would do. Starting the term writes the rest, so afterwards
+ * these are the record of what was carried and what wasn't.
+ */
+export const termStartChoices = pgTable(
+  "term_start_choices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => termStarts.termId, { onDelete: "cascade" }),
+    // Someone who held a position last term.
+    positionId: uuid("position_id").references(() => positions.id, {
+      onDelete: "cascade",
+    }),
+    memberId: uuid("member_id").references(() => members.id, {
+      onDelete: "cascade",
+    }),
+    // Last term's grant.
+    grantId: uuid("grant_id").references(() => grants.id, {
+      onDelete: "cascade",
+    }),
+    requirementId: uuid("requirement_id").references(() => requirements.id, {
+      onDelete: "cascade",
+    }),
+    carry: boolean("carry").notNull(),
+  },
+  (t) => [
+    check(
+      "term_start_choices_one_target",
+      sql`num_nonnulls(${t.positionId}, ${t.grantId}, ${t.requirementId}) = 1 and (${t.positionId} is null) = (${t.memberId} is null)`,
+    ),
+    unique("term_start_choices_once")
+      .on(t.termId, t.positionId, t.memberId, t.grantId, t.requirementId)
+      .nullsNotDistinct(),
   ],
 );

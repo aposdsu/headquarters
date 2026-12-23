@@ -1,8 +1,8 @@
-import { CircleAlert, CircleCheck, Clock, MapPin } from "lucide-react";
+import { CircleAlert, CircleCheck, Clock, MapPin, WifiOff } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AuthScreen } from "@/components/auth-screen";
-import { buttonClass } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 
 // What a member sees after scanning: each result's icon, heading and line,
 // and where to go next.
@@ -20,6 +20,10 @@ export type Result =
   | { kind: "no-location"; photoHref: string | null }
   | { kind: "sent" }
   | { kind: "expired" }
+  /** Nothing came back from HQ: no signal, or 15 seconds passed. */
+  | { kind: "no-answer" }
+  /** HQ answered that it couldn't. */
+  | { kind: "refused" }
   | { kind: "not-signed-up" }
   | { kind: "closed"; time: string }
   | { kind: "not-open"; time: string };
@@ -32,8 +36,11 @@ const attention = (icon: ReactNode) => (
 export function ScanResult({
   result,
   eventId,
+  retry,
 }: {
   result: Result;
+  /** Sends the same check-in again, for one that failed. */
+  retry?: { busy: boolean; onRetry: () => void };
   /** Where "Back to the event" goes; none for a code HQ couldn't read. */
   eventId: string | null;
 }) {
@@ -60,6 +67,16 @@ export function ScanResult({
         Send a photo instead
       </Link>
     );
+  const tryAgain = retry && (
+    <Button
+      variant="primary"
+      busy={retry.busy}
+      onClick={retry.onRetry}
+      className="mt-4 h-10 w-full lg:h-10"
+    >
+      {retry.busy ? "Trying again…" : "Try again"}
+    </Button>
+  );
   switch (result.kind) {
     case "checked-in":
       return (
@@ -129,6 +146,26 @@ export function ScanResult({
           line="Scan the code on the organiser's phone again. It changes every 20 seconds."
         />
       );
+    case "no-answer":
+      return (
+        <AuthScreen
+          icon={attention(<WifiOff aria-hidden />)}
+          heading="Couldn't check you in"
+          line="Check your connection and try again. If it keeps failing, ask the organiser to check you in."
+        >
+          {tryAgain}
+        </AuthScreen>
+      );
+    case "refused":
+      return (
+        <AuthScreen
+          icon={<CircleAlert aria-hidden className="text-danger-fg" />}
+          heading="Couldn't check you in"
+          line="Try again. If it keeps failing, ask the organiser to check you in."
+        >
+          {tryAgain}
+        </AuthScreen>
+      );
     case "not-signed-up":
       return (
         <AuthScreen
@@ -153,9 +190,8 @@ export function ScanResult({
       return (
         <AuthScreen
           icon={<Clock aria-hidden className="text-fg-muted" />}
-          // Placeholder copy, not yet worded by the designer.
           heading="Check-in hasn't opened"
-          line={`It opens at ${result.time}.`}
+          line={`It opens at ${result.time}. Scan the code again then.`}
         >
           {back}
         </AuthScreen>

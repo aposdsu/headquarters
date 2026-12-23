@@ -15,6 +15,7 @@ import {
   type HomeEventList,
 } from "@/server/home-events";
 import { getRequestAccess } from "@/server/request";
+import { reportBlockError } from "@/server/home-block-errors";
 import { Box, MutedRow } from "../groups/parts";
 import { TryAgain } from "../requirements/try-again";
 
@@ -81,7 +82,8 @@ async function EventsBox({
   let loaded: Awaited<ReturnType<typeof loadEvents>>;
   try {
     loaded = await loadEvents();
-  } catch {
+  } catch (error) {
+    reportBlockError(error);
     // Only this box failed: the rest of Home still works.
     return (
       <Box title={title}>
@@ -113,7 +115,7 @@ async function EventsBox({
           <Link
             href="/events"
             className={cn(
-              "flex items-center justify-between px-4 py-2.5 text-link hover:bg-control-hover",
+              "flex items-center justify-between px-4 py-2.5 text-link focus-inside hover:bg-control-hover",
               TYPE.body,
             )}
           >
@@ -151,7 +153,7 @@ export function EventRow({
       <Link
         href={`/events/${event.id}`}
         prefetch={false}
-        className="flex items-start gap-2 px-4 py-3 hover:bg-control-hover"
+        className="flex items-start gap-2 px-4 py-3 focus-inside hover:bg-control-hover"
       >
         <span className="min-w-0 flex-1 wrap-anywhere">
           <span className={cn("block", TYPE.itemTitle)}>{event.title}</span>
@@ -163,9 +165,15 @@ export function EventRow({
               {credit}
             </span>
           )}
-          {!withSpots && (
+          {event.standing && (
             <span className="mt-1 flex">
-              <StatusLabel variant="accent">Signed up</StatusLabel>
+              {event.standing === "signed-up" ? (
+                <StatusLabel variant="accent">Signed up</StatusLabel>
+              ) : (
+                <StatusLabel variant="attention">
+                  {event.standing === "held" ? "Spot held" : "Waiting list"}
+                </StatusLabel>
+              )}
             </span>
           )}
         </span>

@@ -18,6 +18,9 @@ import {
   hiddenChapterCalendars,
   members,
   requirements,
+  requirementTargets,
+  requirementTerms,
+  terms,
 } from "../../server/db/schema.ts";
 import { cancelEvent, signUpForEvent } from "../../server/actions/events.ts";
 import { chapterToday } from "../../server/chapter-time.ts";
@@ -28,7 +31,8 @@ import {
   makeMember as makeGoogleMember,
   setGoogle,
 } from "./calendar-helpers";
-import { makeAccountType, makeMember, tag } from "./roster-helpers";
+import { switchOn } from "../support/switches";
+import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
 import {
   boxOf,
   cutShort,
@@ -41,6 +45,8 @@ import {
   type Rect,
 } from "./large-text-helpers";
 import { sidewaysScroll } from "./layout-helpers";
+import { getChapterSettings } from "../../server/chapter-settings.ts";
+import { saveCalendarView } from "../../server/actions/calendar-view.ts";
 import {
   asNewMember,
   chooseShow,
@@ -64,7 +70,9 @@ import {
   showChip,
   untick,
   signedInPage,
+  MONTH,
 } from "./events-calendar-helpers";
+import { clickMenu } from "./held-navigation-helpers";
 import { execMemberId } from "./events-helpers";
 
 // The Events page's calendar views, screens (Playwright, phone and desktop).
@@ -129,6 +137,13 @@ test.beforeEach(() => useMonth(ownMonth()));
 test.afterEach(() => useMonth("2030-03"));
 
 const onPhone = () => test.info().project.name.startsWith("phone");
+
+// Calendar reading brings the member's Google events and everything about free
+// time; a run may leave it off.
+const reading = () => switchOn("calendar-reading");
+const NO_READING = "Calendar reading is switched off in this run";
+// What the button that hides desktop's column calls what's in it.
+const column = () => (reading() ? "sign-ups and free time" : "your sign-ups");
 
 test("Confirm the page opens on List on a phone and Month on a larger screen the first time", async ({
   browser,
@@ -237,6 +252,7 @@ test("Confirm the toolbar is one aligned row of equal-height controls on a large
 test("Confirm the Filter panel holds Show with counters, then HQ calendars and Your Google calendars, and Filter counts what is on", async ({
   browser,
 }, testInfo) => {
+  test.skip(!reading(), NO_READING);
   const calendar = await makeCalendar();
   const mine = await makeCalendarEvent({ calendar });
   const g = await makeGoogleMember();
@@ -420,9 +436,10 @@ test("Confirm Your sign-ups shows only the member's sign-ups and their own Googl
     await chooseShow(page, "Your sign-ups");
     await expect(page).toHaveURL(/show=signed-up/);
     await expect(main(page).getByText(mine.title)).toBeVisible();
-    await expect(
-      main(page).getByText(`Dentist ${mine.id.slice(0, 6)}`),
-    ).toBeVisible();
+    if (reading())
+      await expect(
+        main(page).getByText(`Dentist ${mine.id.slice(0, 6)}`),
+      ).toBeVisible();
     await expect(main(page).getByText(other.title)).toHaveCount(0);
     await expect(showChip(page, "Your sign-ups")).toBeVisible();
     await shot(page, testInfo, "show-signed-up");
@@ -456,10 +473,26 @@ test("Confirm List shows the month by day with Show earlier days and Previous in
       main(page).getByRole("heading", { name: /Tue, Mar 3/ }),
     ).toBeVisible();
     await shot(page, testInfo, "list-past");
-    await page.goto("/events?view=list");
-    await expect(
-      page.getByRole("button", { name: "Show earlier days" }),
-    ).toBeVisible();
+    // On the 1st the month has no earlier days to show. Loaded again if the
+    // chapter's day turns while the page loads.
+    const chapterDay = () =>
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Los_Angeles",
+        day: "numeric",
+      }).format(new Date());
+    let day = "";
+    await expect(async () => {
+      day = chapterDay();
+      await page.goto("/events?view=list");
+      // A day's heading, or the month's empty state: the list is drawn.
+      await expect(
+        main(page).getByRole("heading", { level: 3 }).first(),
+      ).toBeVisible();
+      expect(chapterDay()).toBe(day);
+    }).toPass();
+    const earlier = page.getByRole("button", { name: "Show earlier days" });
+    if (day === "1") await expect(earlier).toHaveCount(0);
+    else await expect(earlier).toBeVisible();
     await expect(period(page).first()).toHaveText(/\S/);
     const before = (await period(page).first().textContent())!;
     const previous = page
@@ -511,9 +544,10 @@ test("Confirm a large screen has a column of Your sign-ups and Fits your free ti
     await expect(
       column.getByRole("heading", { name: /^Your sign-ups/ }),
     ).toContainText("6");
-    await expect(
-      column.getByRole("heading", { name: /^Fits your free time/ }),
-    ).toBeVisible();
+    if (reading())
+      await expect(
+        column.getByRole("heading", { name: /^Fits your free time/ }),
+      ).toBeVisible();
     for (const e of made)
       await expect(column.getByText(e.title)).toHaveCount(1);
     const height = page.viewportSize()!.height;
@@ -548,19 +582,19 @@ test("Confirm the labelled Hide sign-ups and free time button hides the column, 
     await open(page, "month");
     await expect(page.getByRole("complementary")).toBeVisible();
     await clickUntil(
-      page.getByRole("button", { name: "Hide sign-ups and free time" }),
+      page.getByRole("button", { name: `Hide ${column()}` }),
       () => expect(page.getByRole("complementary")).toHaveCount(0),
     );
     await expect(
-      page.getByRole("button", { name: "Show sign-ups and free time" }),
+      page.getByRole("button", { name: `Show ${column()}` }),
     ).toBeVisible();
     await page.reload();
     await expect(
-      page.getByRole("button", { name: "Show sign-ups and free time" }),
+      page.getByRole("button", { name: `Show ${column()}` }),
     ).toBeVisible();
     await expect(page.getByRole("complementary")).toHaveCount(0);
     await clickUntil(
-      page.getByRole("button", { name: "Show sign-ups and free time" }),
+      page.getByRole("button", { name: `Show ${column()}` }),
       () => expect(page.getByRole("complementary")).toBeVisible(),
     );
   } finally {
@@ -632,7 +666,7 @@ test("Confirm Hide sign-ups and free time is in the page header 8px before New e
     await expect(
       page.getByRole("heading", { name: /^Your sign-ups/ }),
     ).toBeVisible();
-    await expectButtonInHeader(page, "Hide sign-ups and free time", true);
+    await expectButtonInHeader(page, `Hide ${column()}`, true);
     await shot(page, testInfo, "hide-button-in-header");
   } finally {
     await closeContext(context);
@@ -646,12 +680,12 @@ test("Confirm Show sign-ups and free time is in the page header too when the col
   const { context, page } = await asNewMember(browser, "Show in header");
   try {
     await open(page, "month");
-    await expectButtonInHeader(page, "Hide sign-ups and free time", false);
+    await expectButtonInHeader(page, `Hide ${column()}`, false);
     await clickUntil(
-      page.getByRole("button", { name: "Hide sign-ups and free time" }),
+      page.getByRole("button", { name: `Hide ${column()}` }),
       () => expect(page.getByRole("complementary")).toHaveCount(0),
     );
-    await expectButtonInHeader(page, "Show sign-ups and free time", false);
+    await expectButtonInHeader(page, `Show ${column()}`, false);
     await shot(page, testInfo, "show-button-in-header");
   } finally {
     await closeContext(context);
@@ -838,6 +872,7 @@ test("Confirm on a phone the month lists each day's events by title and tapping 
 test("Confirm a Google copy of a chapter event shows once, as the chapter event marked In Google Calendar, and a different overlapping event is a clash", async ({
   browser,
 }, testInfo) => {
+  test.skip(!reading(), NO_READING);
   const calendar = await makeCalendar();
   const copied = await makeCalendarEvent({
     calendar,
@@ -1534,7 +1569,7 @@ test("Confirm on a small desktop with the sidebar and sign-ups column showing, t
         page.getByRole("button", { name: "Collapse sidebar" }),
       ).toBeVisible();
       await expect(
-        page.getByRole("button", { name: "Hide sign-ups and free time" }),
+        page.getByRole("button", { name: `Hide ${column()}` }),
       ).toBeVisible();
       await expect(period(page)).toHaveText("September 2026");
       await page.evaluate(() => document.fonts.ready);
@@ -2687,5 +2722,426 @@ test("Confirm with the page's text at 200% in a window shorter than a week Month
     await shot(page, testInfo, "tall-week-today");
   } finally {
     await closeContext(context);
+  }
+});
+
+test("Confirm Events opened with no view or date puts the member's view and today's date in the address, from a link and from the menu", async ({
+  browser,
+}) => {
+  const { context, page } = await asNewMember(browser, "Address");
+  try {
+    const view = isPhone(page) ? "list" : "month";
+    const added = async () => {
+      await expect(page).toHaveURL(new RegExp(`[?&]view=${view}(&|$)`));
+      await expect(page).toHaveURL(/[?&]date=\d{4}-\d{2}-\d{2}(&|$)/);
+      await expect(main(page)).toBeVisible();
+    };
+    await page.goto("/events");
+    await added();
+    await page.goto("/");
+    await clickMenu(page, "Events");
+    await added();
+  } finally {
+    await closeContext(context);
+  }
+});
+
+// ---- one requirement's events ------------------------------------------------
+
+/** A member of a type of their own, who owes each requirement given. */
+async function owes(...requirementIds: string[]) {
+  const type = await makeAccountType(`Credit type ${tag()}`);
+  const member = await makeMember({
+    lastName: `Credit${tag()}`,
+    signIn: true,
+    typeId: type.id,
+  });
+  for (const requirementId of requirementIds) {
+    await getDb().insert(requirementTargets).values({
+      requirementId,
+      termId: THIS_TERM,
+      accountTypeId: type.id,
+      amount: 600,
+    });
+  }
+  return { member, type };
+}
+
+/** A time that many hours from now, as the chapter's wall clock reads it. */
+async function hoursFromNow(hours: number) {
+  const { timeZone } = await getChapterSettings(getDb());
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone,
+    dateStyle: "short",
+    timeStyle: "short",
+  })
+    .format(new Date(Date.now() + hours * 3_600_000))
+    .replace(" ", "T");
+}
+
+const creditChip = (page: Page, name: string) =>
+  page.getByRole("main").getByRole("link", {
+    name: `Remove filter: gives credit for ${name}`,
+    exact: true,
+  });
+
+test("Confirm a requirement's events list only what the member can still sign up for, under Today to the term's last day, and removing the chip opens Events as they left it", async ({
+  browser,
+}, testInfo) => {
+  const calendar = await makeCalendar("red");
+  const { member, type } = await owes(calendar.requirementId);
+  const outsiders = await makeAccountType(`Outsiders ${tag()}`);
+  // Tomorrow afternoon: an event a few hours from now can cross midnight, and
+  // then has a row on each day.
+  const tomorrow = (await hoursFromNow(24)).slice(0, 10);
+  const soon = {
+    calendar,
+    starts: `${tomorrow}T14:00`,
+    ends: `${tomorrow}T16:00`,
+    whoCanSee: { accountTypeIds: [type.id] },
+  };
+  const open_ = await makeCalendarEvent(soon);
+  const full = await makeCalendarEvent(soon);
+  const signedUp = await makeCalendarEvent(soon);
+  const cancelled = await makeCalendarEvent(soon);
+  const secret = await makeCalendarEvent({
+    ...soon,
+    whoCanSee: { accountTypeIds: [outsiders.id] },
+  });
+  const other = await makeMember({ lastName: `Taker${tag()}` });
+  await getDb()
+    .update(events)
+    .set({ attendanceLimit: 1 })
+    .where(eq(events.id, full.id));
+  await getDb()
+    .insert(eventSignUps)
+    .values({ eventId: full.id, memberId: other.id });
+  await signUpForEvent(getDb(), { memberId: member.id }, { id: signedUp.id });
+  await cancelEvent(
+    getDb(),
+    { memberId: await execMemberId() },
+    { id: cancelled.id },
+  );
+  await saveCalendarView(
+    getDb(),
+    { memberId: member.id },
+    { screen: onPhone() ? "phone" : "large", view: "day" },
+  );
+  const [term] = await getDb()
+    .select({ endsOn: terms.endsOn })
+    .from(terms)
+    .where(eq(terms.id, THIS_TERM));
+  const last = new Date(`${term!.endsOn}T12:00:00Z`).toLocaleDateString(
+    "en-US",
+    { month: "short", day: "numeric", timeZone: "UTC" },
+  );
+
+  const { context, page } = await signedInPage(browser, member.email);
+  try {
+    await page.goto("/events");
+    await chooseShow(page, "Your sign-ups");
+    await expect(page).toHaveURL(/show=signed-up/);
+    await getDb()
+      .insert(hiddenChapterCalendars)
+      .values({ memberId: member.id, calendarId: calendar.id });
+
+    await page.goto(`/events?credit=${calendar.requirementId}`);
+    await expect(period(page)).toHaveText(`Today to ${last}`);
+    const row = (title: string) =>
+      main(page).getByRole("listitem").filter({ hasText: title });
+    await expect(row(open_.title)).toBeVisible();
+    await expect(
+      row(full.title).getByText("Full", { exact: true }),
+    ).toBeVisible();
+    for (const gone of [signedUp, cancelled, secret]) {
+      // Only the calendar: desktop's column beside it lists their sign-ups.
+      await expect(main(page).getByText(gone.title)).toHaveCount(0);
+    }
+    for (const role of ["button", "link"] as const) {
+      await expect(
+        main(page).getByRole(role, { name: /^(Today|Previous|Next)$/ }),
+      ).toHaveCount(0);
+    }
+    await expect(page.getByRole("radiogroup", { name: "View" })).toHaveCount(0);
+    await expect(filterButton(page)).toHaveCount(0);
+    await expect(showChip(page, "Your sign-ups")).toHaveCount(0);
+    const chip = creditChip(page, calendar.name);
+    await expect(chip).toContainText(`Gives credit for ${calendar.name}`);
+    await shot(page, testInfo, "one-requirements-events");
+
+    await clickUntil(chip, () => expect(page).not.toHaveURL(/credit=/));
+    await expect(showChip(page, "Your sign-ups")).toBeVisible();
+    await expect(
+      main(page).getByText(/^Showing \d+ of \d+ calendars\.$/),
+    ).toBeVisible();
+    expect(await currentView(page)).toBe("Day");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm a requirement with nothing to sign up for says so, mentions credit added by hand only where an officer can add it, and Show all events opens Events as they left it", async ({
+  browser,
+}, testInfo) => {
+  const made = async (values: {
+    kind: "hours" | "percentage";
+    outsideCap?: number;
+    handCreditBlocked?: boolean;
+  }) => {
+    const name = `Empty ${tag()}`;
+    const [r] = await getDb()
+      .insert(requirements)
+      .values({ name, color: "green", ...values })
+      .returning({ id: requirements.id });
+    await getDb()
+      .insert(requirementTerms)
+      .values({ requirementId: r!.id, termId: THIS_TERM });
+    return { id: r!.id, name };
+  };
+  const capped = await made({ kind: "hours", outsideCap: 300 });
+  const uncapped = await made({ kind: "hours" });
+  const blocked = await made({ kind: "hours", handCreditBlocked: true });
+  const percentage = await made({ kind: "percentage" });
+  const { member } = await owes(
+    capped.id,
+    uncapped.id,
+    blocked.id,
+    percentage.id,
+  );
+  const { context, page } = await signedInPage(browser, member.email);
+  try {
+    await page.goto("/events");
+    await chooseShow(page, "Your sign-ups");
+    await expect(page).toHaveURL(/show=signed-up/);
+    // The calendar only: desktop's column has its own "Show all events".
+    const inMain = main(page);
+    const showAll = inMain.getByRole("button", { name: "Show all events" });
+    for (const [r, hand] of [
+      [capped, "outside the chapter, up to 5h this term."],
+      [uncapped, "outside the chapter."],
+      [blocked, null],
+      [percentage, null],
+    ] as const) {
+      await page.goto(`/events?credit=${r.id}`);
+      await expect(
+        inMain.getByText(
+          `No events to sign up for give ${r.name} credit right now.`,
+        ),
+      ).toBeVisible();
+      const line = inMain.getByText(/An officer can also add credit for/);
+      if (hand) {
+        await expect(line).toHaveText(
+          new RegExp(
+            `^An officer can also add credit for ${r.name} ${hand.replaceAll(".", "\\.")}$`,
+            "i",
+          ),
+        );
+      } else {
+        await expect(line).toHaveCount(0);
+      }
+      await expect(showAll).toBeVisible();
+    }
+    await shot(page, testInfo, "no-events-for-requirement");
+    await clickUntil(showAll, () => expect(page).not.toHaveURL(/credit=/));
+    await expect(showChip(page, "Your sign-ups")).toBeVisible();
+    // Nothing was saved over their choice: a plain visit still has it.
+    await page.goto("/events");
+    await expect(showChip(page, "Your sign-ups")).toBeVisible();
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm a requirement the member doesn't owe, or an unknown one, opens plain Events and never shows its name", async ({
+  browser,
+}) => {
+  const theirs = await makeCalendar();
+  const { context, page } = await asNewMember(browser, "NotOwed");
+  try {
+    for (const id of [
+      theirs.requirementId,
+      "00000000-0000-4000-8000-000000000000",
+    ]) {
+      await page.goto(`/events?credit=${id}`);
+      await expect(filterButton(page)).toBeVisible();
+      await expect(page.getByText(/gives credit for/i)).toHaveCount(0);
+      await expect(
+        page.getByRole("link", { name: /^Remove filter: gives credit/ }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole("main").getByText(theirs.name).filter({ visible: true }),
+      ).toHaveCount(0);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm a requirement's events list one whose sign-ups haven't opened yet, saying when they open, and say nothing on an open one", async ({
+  browser,
+}, testInfo) => {
+  const calendar = await makeCalendar("green");
+  const { member, type } = await owes(calendar.requirementId);
+  // Tomorrow afternoon: an event a few hours from now can cross midnight, and
+  // then has a row on each day.
+  const tomorrow = (await hoursFromNow(24)).slice(0, 10);
+  const soon = {
+    calendar,
+    starts: `${tomorrow}T14:00`,
+    ends: `${tomorrow}T16:00`,
+    whoCanSee: { accountTypeIds: [type.id] },
+  };
+  const opens = `${tomorrow}T09:00`;
+  const notOpen = await makeCalendarEvent({ ...soon, signUpsOpen: opens });
+  const openNow = await makeCalendarEvent({
+    ...soon,
+    signUpsOpen: await hoursFromNow(-2),
+  });
+  const always = await makeCalendarEvent(soon);
+  // The wall clock's own day, written out without moving zones.
+  const at = new Date(`${opens}:00Z`);
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(
+      at,
+    );
+  const day = `${part({ weekday: "short" })}, ${part({ month: "short", day: "numeric" })}`;
+  // The time may be typeset with a narrow space before AM or PM.
+  const time = new RegExp(
+    part({ hour: "numeric", minute: "2-digit" }).replace(/\s+/g, "\\s*"),
+  );
+
+  const { context, page } = await signedInPage(browser, member.email);
+  try {
+    await page.goto(`/events?credit=${calendar.requirementId}`);
+    const row = (title: string) =>
+      main(page).getByRole("listitem").filter({ hasText: title });
+    await expect(row(notOpen.title)).toContainText(`Sign-ups open ${day}`);
+    // The row says the day alone.
+    await expect(row(notOpen.title)).not.toContainText(time);
+    for (const event of [openNow, always]) {
+      await expect(row(event.title)).toBeVisible();
+      await expect(row(event.title)).not.toContainText("Sign-ups open");
+    }
+    await shot(page, testInfo, "sign-ups-not-open-yet");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+/**
+ * Events in the tests' own month whose sign-ups open on its first day, which is
+ * a long way off: one the member can sign up for then, and three they can't.
+ */
+async function notOpenYet(month: string) {
+  const calendar = await makeCalendar();
+  const { member, type } = await owes(calendar.requirementId);
+  const outsiders = await makeAccountType(`Outsiders ${tag()}`);
+  // A day each, so that a month cell shows every one of them.
+  const on = (day: number) => ({
+    calendar,
+    starts: `${month}-${day}T14:00`,
+    ends: `${month}-${day}T16:00`,
+    whoCanSee: { accountTypeIds: [type.id] },
+    signUpsOpen: `${month}-01T09:00`,
+  });
+  const theirs = await makeCalendarEvent(on(24));
+  const signedUp = await makeCalendarEvent(on(25));
+  // Seen by the member's type too, but signed up for by the outsiders alone.
+  const cannotJoin = await makeCalendarEvent({
+    ...on(26),
+    whoCanSee: { accountTypeIds: [type.id, outsiders.id] },
+    whoCanSignUp: { accountTypeIds: [outsiders.id] },
+  });
+  const cancelled = await makeCalendarEvent(on(27));
+  // An officer can put someone on the list before sign-ups open.
+  await getDb()
+    .insert(eventSignUps)
+    .values({ eventId: signedUp.id, memberId: member.id });
+  await cancelEvent(
+    getDb(),
+    { memberId: await execMemberId() },
+    { id: cancelled.id },
+  );
+  return {
+    member,
+    theirs,
+    others: [signedUp, cannotJoin, cancelled],
+    day: dayLabel(month, 1),
+  };
+}
+
+test("Confirm every List says the day sign-ups open, with no time, only on an event the member could sign up for then", async ({
+  browser,
+}, testInfo) => {
+  const month = ownMonth();
+  useMonth(month);
+  try {
+    const s = await notOpenYet(month);
+    const { context, page } = await signedInPage(browser, s.member.email);
+    try {
+      await open(page, "list");
+      const row = (title: string) =>
+        main(page).getByRole("listitem").filter({ hasText: title });
+      await expect(row(s.theirs.title)).toContainText(`Sign-ups open ${s.day}`);
+      await expect(row(s.theirs.title)).not.toContainText(/9:00\s*AM/);
+      for (const event of s.others) {
+        await expect(row(event.title)).toBeVisible();
+        await expect(row(event.title)).not.toContainText("Sign-ups open");
+      }
+      await shot(page, testInfo, "list-sign-ups-open");
+    } finally {
+      await closeContext(context);
+    }
+  } finally {
+    useMonth(MONTH);
+  }
+});
+
+test("Confirm the pop-up of an event whose sign-ups haven't opened says the day and time, with only Open event, and says nothing when the member couldn't sign up then", async ({
+  browser,
+}, testInfo) => {
+  const month = ownMonth();
+  useMonth(month);
+  try {
+    const s = await notOpenYet(month);
+    const { context, page } = await signedInPage(browser, s.member.email);
+    try {
+      test.skip(isPhone(page), "Phones open the event page, not a pop-up");
+      await open(page, "month");
+      const popover = (title: string) =>
+        page.getByRole("dialog", { name: new RegExp(title) });
+      const openPopover = async (title: string) => {
+        await clickUntil(
+          page.getByRole("button", { name: new RegExp(title) }).first(),
+          () => expect(popover(title)).toBeVisible(),
+        );
+        return popover(title);
+      };
+
+      const theirs = await openPopover(s.theirs.title);
+      await expect(theirs).toContainText(
+        new RegExp(`Sign-ups open ${s.day}, 9:00\\s*AM\\.`),
+      );
+      await expect(
+        theirs.getByRole("link", { name: "Open event" }),
+      ).toBeVisible();
+      await expect(
+        theirs.getByRole("button", { name: /Sign up|waiting list/i }),
+      ).toHaveCount(0);
+      await shot(page, testInfo, "pop-up-sign-ups-open");
+      await page.keyboard.press("Escape");
+      await expect(theirs).toHaveCount(0);
+
+      for (const event of s.others) {
+        const other = await openPopover(event.title);
+        await expect(other).not.toContainText("Sign-ups open");
+        await page.keyboard.press("Escape");
+        await expect(other).toHaveCount(0);
+      }
+    } finally {
+      await closeContext(context);
+    }
+  } finally {
+    useMonth(MONTH);
   }
 });

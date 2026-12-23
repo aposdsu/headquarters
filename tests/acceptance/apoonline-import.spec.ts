@@ -25,6 +25,7 @@ import {
   settledLabel,
   tablesHolding,
 } from "./people-import-helpers";
+import { makeMember as makeRosterMember } from "./roster-helpers";
 
 // Importing APOonline's member export through the same import screens: the
 // export's columns are recognised without matching by hand, each Account Type
@@ -128,8 +129,8 @@ test("Confirm an officer imports an APOonline export: its columns are recognised
 }, testInfo) => {
   const t = tag();
   const officer = await makeInviter(`Importer${t}`);
-  const alumType = await makeAccountType(`Graduated ${t}`);
-  const activeType = await makeAccountType(`Current ${t}`);
+  const alumType = await makeAccountType(`Alumni ${t}`);
+  const activeType = await makeAccountType(`Importing ${t}`);
   const campus = `1 Campus Row ${t}`;
   const rows = {
     alum: {
@@ -268,7 +269,7 @@ test("Confirm a person already in HQ with the same APOonline ID shows as Already
 }) => {
   const t = tag();
   const officer = await makeInviter(`Again${t}`);
-  const typeName = (await makeAccountType(`Current ${t}`)).name;
+  const typeName = (await makeAccountType(`Importing ${t}`)).name;
   const id = apoId();
   const known = await makeMember({ firstName: "Avery", lastName: `Known${t}` });
   const { getDb } = await import("../../server/db/index.ts");
@@ -310,7 +311,7 @@ test("Confirm a PNM class that names no HQ term shows its warning in the preview
 }, testInfo) => {
   const t = tag();
   const officer = await makeInviter(`Warned${t}`);
-  const typeName = (await makeAccountType(`Current ${t}`)).name;
+  const typeName = (await makeAccountType(`Importing ${t}`)).name;
   await signIn(context, officer.email);
   await openImport(page);
   await chooseFile(
@@ -371,4 +372,83 @@ test("Confirm a PNM class that names no HQ term shows its warning in the preview
     expect(Math.round(resultBox.width)).toBeGreaterThanOrEqual(240);
   }
   await shot(page, testInfo, "apoonline-preview-pnm-warning");
+});
+
+test("Confirm the preview counts the rows with a name to check and lists them on a To check tab, not rows with another warning, and shows neither when there is nothing to check", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeInviter(`Checker${t}`);
+  const typeName = (await makeAccountType(`Active ${t}`)).name;
+  await makeRosterMember({ firstName: "Kit", lastName: `Known${t}` });
+  // A warning that isn't about a name, so nothing for the officer to check.
+  const wren = {
+    "APOonline ID": apoId(),
+    "First Name": "Wren",
+    "Last Name": `Old${t}`,
+    "Potential New Member Class": "Fall 1987",
+    "Account Type": "Active",
+  };
+  const kit = {
+    "APOonline ID": apoId(),
+    "First Name": "Kit",
+    "Last Name": `Known${t}`,
+    "Account Type": "Active",
+  };
+  const toPreviewOf = async (rows: Record<string, string>[]) => {
+    await openImport(page);
+    await chooseFile(page, exportFile(rows));
+    await next(page, "Match columns");
+    await chooseKind(page, "Active", typeName);
+    await next(page, "Preview import");
+    await checked(page);
+    await expectStep(page, 3, "Check the preview");
+  };
+  const summary = main(page)
+    .getByText(/\d+ ready/)
+    .first();
+  const tabs = page.getByRole("tab");
+  const line = page.getByText(
+    "These import too. To leave someone out, delete their row from the file and choose it again.",
+  );
+  const rowOfWren = previewRow(page, `Wren Old${t}`);
+  const rowOfKit = previewRow(page, `Kit Known${t}`);
+
+  await signIn(context, officer.email);
+  await toPreviewOf([wren]);
+  await expect(rowOfWren).toContainText("isn't one of HQ's terms");
+  await expect(summary).toContainText("1 ready");
+  await expect(summary).not.toContainText("to check");
+  await expect(tabs).toHaveText([/^All/, /^Ready/, /^Won.t import/]);
+  await expect(line).toHaveCount(0);
+
+  await toPreviewOf([wren, kit]);
+  await expect(summary).toContainText("2 ready, 1 to check");
+  await expect(tabs).toHaveText([
+    /^All/,
+    /^To check\s*1$/,
+    /^Ready/,
+    /^Won.t import/,
+  ]);
+  // It opens on All.
+  await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+  await expect(line).toHaveCount(0);
+  await expect(rowOfKit).toBeVisible();
+
+  await click(page.getByRole("tab", { name: /^To check/ }));
+  await expect(line).toBeVisible();
+  await expect(rowOfKit).toContainText(
+    "Same name as someone already in HQ. Check they aren't the same person.",
+  );
+  await expect(rowOfWren).toHaveCount(0);
+  await shot(page, testInfo, "rows-to-check");
+
+  await click(page.getByRole("tab", { name: /^Ready/ }));
+  await expect(rowOfKit).toBeVisible();
+  await expect(rowOfWren).toBeVisible();
+  await expect(line).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Import 2 people" }),
+  ).toBeEnabled();
 });

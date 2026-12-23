@@ -1,5 +1,11 @@
 import { flushSync } from "react-dom";
-import { hash, isSecretField, type KeptForm } from "@/lib/kept-forms";
+import {
+  hash,
+  isSecretField,
+  type KeptField,
+  type KeptForm,
+} from "@/lib/kept-forms";
+import { plainText, samePlain as same } from "@/lib/plain-text";
 
 // Reads what's typed in the page's forms and types it back, whichever form it
 // is. Text fields, checkboxes, radio groups and switches are read and set on
@@ -20,9 +26,15 @@ export type Control = {
   set: (value: unknown) => void;
 };
 
-type Field = Control & { name: string };
+type Field = Control & { name: string; about?: string };
 
 const MARK = "data-kept-control";
+/**
+ * A field that only shows once something else has been chosen carries this
+ * with what that is. What was typed comes back whenever it shows for the same
+ * thing, and never for another.
+ */
+const ABOUT = "data-kept-about";
 const controls = new WeakMap<Element, Control>();
 
 /** Says how to read and set a picker the page's elements can't. */
@@ -41,7 +53,7 @@ const FIELDS = [
   "[role=radiogroup]",
 ].join(",");
 
-const SCOPES = "form, [role=dialog]";
+const SCOPES = "form, [role=dialog], [data-kept-scope]";
 
 const NOT_TYPED = new Set([
   "hidden",
@@ -53,9 +65,6 @@ const NOT_TYPED = new Set([
   "search",
   "radio",
 ]);
-
-const same = (a: unknown, b: unknown) =>
-  JSON.stringify(a) === JSON.stringify(b);
 
 const textOf = (element: Element | null) =>
   element?.textContent?.replace(/\s+/g, " ").trim() ?? "";
@@ -97,10 +106,11 @@ function type(
 }
 
 function controlOf(element: Element): Control | null {
+  // A list's own rows, a picker's search box, and the hidden fields Radix adds
+  // for a form.
+  if (element.parentElement?.closest(`[${MARK}]`)) return null;
   const registered = controls.get(element);
   if (registered) return registered;
-  // A picker's own search box, and the hidden fields Radix adds for a form.
-  if (element.parentElement?.closest(`[${MARK}]`)) return null;
   if (element.getAttribute("aria-hidden") === "true") return null;
 
   const role = element.getAttribute("role");
@@ -164,15 +174,20 @@ export const scopeOf = (element: Element) =>
 
 const scopes = () => [...document.querySelectorAll<HTMLElement>(SCOPES)];
 
-/** A form's fields, named by their labels: "Name", then "Name 2" for a second. */
-function fieldsIn(scope: HTMLElement): Field[] {
+/**
+ * A form's fields, named by their labels: "Name", then "Name 2" for a second.
+ * Outside a form, the choices are left out, or are all there is with `choices`.
+ */
+function fieldsIn(scope: HTMLElement, choices = false): Field[] {
   const inForm = scope instanceof HTMLFormElement;
   const seen = new Map<string, number>();
   const fields: Field[] = [];
   for (const element of scope.querySelectorAll(FIELDS)) {
     if (scopeOf(element) !== scope) continue;
+    // What it sets is kept with the page's own state.
+    if (element.closest("[data-kept-with-page]")) continue;
     const control = controlOf(element);
-    if (!control || (control.choice && !inForm)) continue;
+    if (!control || (!!control.choice && !inForm) !== choices) continue;
     const label = control.label ?? nameOf(element);
     const secret = isSecretField({
       type: element.getAttribute("type") ?? "",
@@ -183,7 +198,11 @@ function fieldsIn(scope: HTMLElement): Field[] {
     if (secret) continue;
     const nth = (seen.get(label) ?? 0) + 1;
     seen.set(label, nth);
-    fields.push({ ...control, name: nth === 1 ? label : `${label} ${nth}` });
+    fields.push({
+      ...control,
+      name: nth === 1 ? label : `${label} ${nth}`,
+      about: element.getAttribute(ABOUT) ?? undefined,
+    });
   }
   return fields;
 }
@@ -210,8 +229,16 @@ function placedId(scope: HTMLElement): string {
 }
 
 /** What a form held before the member changed anything. */
-type Start = { values: Map<string, unknown>; opened: string };
+type Start = {
+  values: Map<string, unknown>;
+  /** Choices outside a form, which aren't kept but can be lost with a dialog. */
+  choices: Map<string, unknown>;
+  opened: string;
+};
 const starts = new WeakMap<HTMLElement, Start>();
+
+/** Kept fields a restored form shows only once what they're about is chosen again. */
+const late = new WeakMap<HTMLElement, KeptField[]>();
 
 /** The last form sent, which may leave the page for an "Are you sure?" step. */
 let sent: {
@@ -222,7 +249,7 @@ let sent: {
 } | null = null;
 
 const valuesOf = (scope: HTMLElement) =>
-  JSON.stringify(fieldsIn(scope).map((f) => [f.name, f.get()]));
+  plainText(fieldsIn(scope).map((f) => [f.name, f.get()]));
 
 const opening = (scope: HTMLElement) =>
   starts.get(scope)?.opened ?? hash(valuesOf(scope));
@@ -238,7 +265,7 @@ export function noteStart(scope: HTMLElement) {
     start =
       sent && !sent.scope.isConnected && sent.values === valuesOf(scope)
         ? sent.start
-        : { values: new Map(), opened: opening(scope) };
+        : { values: new Map(), choices: new Map(), opened: opening(scope) };
     starts.set(scope, start);
   }
   for (const field of fieldsIn(scope)) {
@@ -246,17 +273,29 @@ export function noteStart(scope: HTMLElement) {
       start.values.set(field.name, field.get());
     }
   }
+  for (const field of fieldsIn(scope, true)) {
+    if (!start.choices.has(field.name)) {
+      start.choices.set(field.name, field.get());
+    }
+  }
+}
+
+/** Says what a field held before it was changed, such as after a save. */
+export function setStart(scope: HTMLElement, name: string, value: unknown) {
+  noteStart(scope);
+  starts.get(scope)!.values.set(name, value);
 }
 
 function changesIn(scope: HTMLElement): KeptForm | null {
   const start = starts.get(scope);
   if (!start) return null;
   const fields = fieldsIn(scope)
-    .map(({ name, get }) => ({ name, value: get() }))
+    .map(({ name, about, get }): KeptField => ({ name, about, value: get() }))
     .filter(
       ({ name, value }) =>
         start.values.has(name) && !same(start.values.get(name), value),
-    );
+    )
+    .concat(late.get(scope) ?? []);
   if (fields.length === 0) return null;
   return {
     id: placedId(scope),
@@ -267,6 +306,17 @@ function changesIn(scope: HTMLElement): KeptForm | null {
 
 /** Whether the form differs from how it was before anything was typed. */
 export const isChanged = (scope: HTMLElement) => changesIn(scope) !== null;
+
+/** Whether anything typed or chosen in this dialog differs from how it opened. */
+export function isDialogChanged(dialog: HTMLElement) {
+  const before = starts.get(dialog)?.choices;
+  return (
+    [dialog, ...dialog.querySelectorAll("form")].some(isChanged) ||
+    fieldsIn(dialog, true).some(
+      ({ name, get }) => before?.has(name) && !same(before.get(name), get()),
+    )
+  );
+}
 
 /** Remembers a form as it's sent, in memory only. */
 export function noteSent(scope: HTMLElement) {
@@ -309,8 +359,10 @@ export function restoreForm(form: KeptForm): HTMLElement | null {
   // one couldn't.
   for (let pass = 0; pass < 3; pass++) {
     let settled = true;
-    for (const { name, value } of form.fields) {
-      const field = fieldsIn(scope).find((f) => f.name === name);
+    for (const { name, about, value } of form.fields) {
+      const field = fieldsIn(scope).find(
+        (f) => f.name === name && f.about === about,
+      );
       if (field && same(field.get(), value)) continue;
       settled = false;
       if (!field) continue;
@@ -319,5 +371,34 @@ export function restoreForm(form: KeptForm): HTMLElement | null {
     }
     if (settled) break;
   }
+  const shown = new Set(fieldsIn(scope).map((f) => f.name));
+  late.set(
+    scope,
+    form.fields.filter((f) => f.about !== undefined && !shown.has(f.name)),
+  );
   return scope;
+}
+
+/**
+ * Types back what a restored form had in fields that have shown since. One
+ * that shows for something else is forgotten.
+ */
+export function restoreLate(scope: HTMLElement) {
+  const waiting = late.get(scope);
+  if (!waiting?.length) return;
+  const shown = fieldsIn(scope);
+  const found = waiting.flatMap((kept) => {
+    const field = shown.find((f) => f.name === kept.name);
+    return field ? [{ kept, field }] : [];
+  });
+  if (!found.length) return;
+  late.set(
+    scope,
+    waiting.filter((kept) => !found.some((f) => f.kept === kept)),
+  );
+  // What it opened with, so what's typed back counts as a change.
+  noteStart(scope);
+  for (const { kept, field } of found) {
+    if (field.about === kept.about) flushSync(() => field.set(kept.value));
+  }
 }

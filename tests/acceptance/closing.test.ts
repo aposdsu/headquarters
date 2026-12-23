@@ -751,3 +751,176 @@ describe("Closing that needs a second approval", () => {
     expect(saved.value).toMatch(/true/);
   });
 });
+
+describe("the closing queue's numbers", () => {
+  /** The world's event with decisions to count, and a second with other numbers. */
+  async function twoEvents() {
+    const w = await world();
+    const [b1, b2, b3] = [w.organiser, w.chair, w.other];
+    const second = await w.insert(w.s.events, {
+      title: "Food bank",
+      startsAt: new Date(`${DAY}T15:00:00Z`),
+      endsAt: new Date(`${DAY}T17:00:00Z`),
+      organiserMemberId: w.organiser.id,
+    });
+    // Two on the second event's list, and one who cancelled.
+    await w.db.insert(w.s.eventSignUps).values([
+      { eventId: second.id, memberId: b1.id },
+      { eventId: second.id, memberId: b2.id },
+      {
+        eventId: second.id,
+        memberId: b3.id,
+        cancelledAt: new Date(`${DAY}T12:00:00Z`),
+      },
+    ]);
+    await w.db.insert(w.s.eventAttendance).values(
+      [b1, b2].map((m) => ({
+        eventId: second.id,
+        memberId: m.id,
+        summary: "Packed boxes",
+      })),
+    );
+    const { listEventsToClose } = await load("server/closing.ts");
+    const { loadAccess } = await load("server/permissions/check.ts");
+    const queue = async () =>
+      listEventsToClose(w.db, await loadAccess(w.db, w.holder.id));
+    return { w, second, queue };
+  }
+
+  it("Confirm each event waiting to be closed shows how many are on its own list and how many sent attendance, leaving out cancelled sign-ups", async () => {
+    const { w, second, queue } = await twoEvents();
+    expect(
+      (await queue()).toClose.map((e: any) => [
+        e.id,
+        e.onList,
+        e.sentAttendance,
+      ]),
+    ).toEqual([
+      [w.event.id, 3, 1],
+      [second.id, 2, 2],
+    ]);
+  });
+
+  it("Confirm each close waiting for approval shows how many of its own event's members were approved and rejected", async () => {
+    const { w, second, queue } = await twoEvents();
+    const decided = (eventId: string, decisions: string[]) =>
+      w.db.insert(w.s.eventAttendanceDecisions).values(
+        [w.a1, w.a2, w.a3].slice(0, decisions.length).map((m, i) => ({
+          eventId,
+          memberId: m.id,
+          decision: decisions[i]!,
+        })),
+      );
+    await decided(w.event.id, ["approved", "approved", "rejected"]);
+    await decided(second.id, ["rejected", "rejected", "excused"]);
+    await w.db.update(w.s.events).set({
+      closedAt: new Date(`${DAY}T18:00:00Z`),
+      closedByMemberId: w.organiser.id,
+    });
+    const rows = (await queue()).toApprove;
+    expect(
+      Object.fromEntries(
+        rows.map((e: any) => [e.id, [e.approved, e.rejected]]),
+      ),
+    ).toEqual({ [w.event.id]: [2, 1], [second.id]: [0, 2] });
+  });
+});
+
+describe("Saving only the part that changed", () => {
+  /** What's saved for a member, with amounts not changed read as the event's own. */
+  async function stored(
+    w: Awaited<ReturnType<typeof world>>,
+    member: { id: string },
+  ) {
+    const rows = (await w.db
+      .select()
+      .from(w.s.eventAttendanceDecisions)) as unknown as {
+      memberId: string;
+      decision: string;
+      drove: boolean;
+      amounts: Record<string, number> | null;
+    }[];
+    const d = rows.find((r) => r.memberId === member.id);
+    return (
+      d && {
+        decision: d.decision,
+        drove: d.drove,
+        main: d.amounts?.["attending:0"] ?? 2 * H,
+        extra: d.amounts?.["attending:1"] ?? H / 2,
+      }
+    );
+  }
+  const saver =
+    (w: Awaited<ReturnType<typeof world>>) =>
+    async (part: Record<string, unknown>) => {
+      const r = await w.actions.saveDecisions(w.db, w.as(w.holder), {
+        eventId: w.event.id,
+        decisions: [part],
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    };
+
+  it("Confirm a decision, a credit or the drove tick left out of a save stays as it was, and only the credits sent change", async () => {
+    const w = await world();
+    const save = saver(w);
+    const memberId = w.a1.id;
+    await save({
+      memberId,
+      decision: "approved",
+      drove: true,
+      amounts: { "attending:0": 3 * H },
+    });
+
+    await save({ memberId, drove: false });
+    expect(await stored(w, w.a1)).toEqual({
+      decision: "approved",
+      drove: false,
+      main: 3 * H,
+      extra: H / 2,
+    });
+    await save({ memberId, amounts: { "attending:1": H } });
+    expect(await stored(w, w.a1)).toEqual({
+      decision: "approved",
+      drove: false,
+      main: 3 * H,
+      extra: H,
+    });
+    await save({ memberId, decision: "rejected" });
+    expect(await stored(w, w.a1)).toEqual({
+      decision: "rejected",
+      drove: false,
+      main: 3 * H,
+      extra: H,
+    });
+    // Back to the event's own amount, the other change still standing.
+    await save({ memberId, amounts: { "attending:0": 2 * H } });
+    expect(await stored(w, w.a1)).toMatchObject({ main: 2 * H, extra: H });
+  });
+
+  it("Confirm with no decision yet, leaving the decision out approves them and leaving drove out uses whether they offered to drive", async () => {
+    const w = await world();
+    const save = saver(w);
+    await w.db
+      .insert(w.s.eventCars)
+      .values({ eventId: w.event.id, driverId: w.a1.id, seats: 3 });
+
+    await save({ memberId: w.a1.id, amounts: { "attending:0": 3 * H } });
+    expect(await stored(w, w.a1)).toMatchObject({
+      decision: "approved",
+      drove: true,
+      main: 3 * H,
+    });
+    await save({ memberId: w.a2.id, amounts: { "attending:0": 3 * H } });
+    expect(await stored(w, w.a2)).toMatchObject({
+      decision: "approved",
+      drove: false,
+    });
+    await save({ memberId: w.a3.id, drove: true });
+    expect(await stored(w, w.a3)).toEqual({
+      decision: "approved",
+      drove: true,
+      main: 2 * H,
+      extra: H / 2,
+    });
+  });
+});

@@ -30,6 +30,7 @@ import {
   runQueuedWorkUntil,
   searchBox,
   seedFile,
+  seedFolder,
   seedMany,
   showView,
   sortBy,
@@ -38,6 +39,13 @@ import {
   viewChoice,
   type View,
 } from "./shared-files-helpers";
+import {
+  holdNavigation,
+  ready,
+  typeAndBack,
+  typeAndClick,
+  typeThen,
+} from "./typed-link-helpers";
 
 // The Shared files list every member reads (/files): what each row and tile says,
 // search, sort, the filters, the List and Large icons views, the pictures, and long
@@ -219,6 +227,7 @@ test("Confirm searching narrows the list by name, a search that finds nothing sa
   await checkAccessibility(page);
   await click(control(MAIN(page), "Clear search").first());
   await expect(searchBox(page)).toHaveValue("");
+  await expect(searchBox(page)).toBeFocused();
   await searchBox(page).fill(t);
   await expect(entries(page, t)).toHaveCount(2);
 });
@@ -817,4 +826,249 @@ test("Confirm on a phone a long list shows 50 rows with '50 of 120' and Show 50 
     page.getByText(/That's all|\d+ of \d+$/).filter({ visible: true }),
   ).toHaveCount(0);
   await expect(m.getByRole("button", { name: /^Show / })).toHaveCount(0);
+});
+
+// ---- following a link right after typing ----------------------------------------------
+
+test.describe("following a link right after typing in Search files", () => {
+  // A service worker's requests can't be held back by the test.
+  test.use({ serviceWorkers: "block" });
+
+  /** A reader on the list, with one file of the test's own shown by its tag. */
+  async function onList(
+    context: Parameters<typeof signIn>[0],
+    page: Page,
+    address: (t: string) => string,
+  ) {
+    const t = tag();
+    const adder = await makeMember({ lastName: `Adder${t}` });
+    const file = await seedFile({ name: `Alpha ${t}`, addedBy: adder.id });
+    const folder = await seedFolder({
+      name: `Folder ${t}`,
+      createdBy: adder.id,
+    });
+    await readerIn(context, t);
+    await page.goto(address(t));
+    return { t, file, folder };
+  }
+
+  /** The menu's Members on a desktop; a phone's is in a drawer, so its bell. */
+  const menuLink = (page: Page) =>
+    isPhone(page)
+      ? {
+          href: "/notifications",
+          link: page
+            .getByRole("link", { name: /^Notifications/ })
+            .filter({ visible: true })
+            .first(),
+        }
+      : {
+          href: "/members",
+          link: page
+            .getByRole("link", { name: "Members", exact: true })
+            .filter({ visible: true })
+            .first(),
+        };
+
+  for (const how of ["clicked", "opened with Enter"] as const)
+    for (const what of ["a menu link", "a folder"] as const)
+      test(`Confirm ${what} opens when it's ${how} right after typing in Search files`, async ({
+        context,
+        page,
+      }, testInfo) => {
+        test.skip(
+          isPhone(page) && (what === "a folder" || how !== "clicked"),
+          "Only the menu's links differ on a phone, which has no Enter key.",
+        );
+        const { t, folder } = await onList(context, page, () => "/files");
+        const { href, link } =
+          what === "a folder"
+            ? {
+                href: `/files/${folder.slug}`,
+                link: MAIN(page).getByRole("link", {
+                  name: new RegExp(folder.name),
+                }),
+              }
+            : menuLink(page);
+        await expect(link).toBeVisible();
+        await ready(page, searchBox(page));
+        const hold = await holdNavigation(page, (url) => url.pathname === href);
+
+        if (how === "clicked") {
+          await typeAndClick(searchBox(page), `Alpha ${t}`, link);
+        } else {
+          await link.focus();
+          await typeThen(page, searchBox(page), `Alpha ${t}`, () =>
+            page.keyboard.press("Enter"),
+          );
+        }
+
+        await hold.passed();
+        await expect(page).toHaveURL((url) => url.pathname === href);
+        await shot(page, testInfo, "followed-after-typing");
+      });
+
+  for (const opens of [
+    "the search window",
+    "the menu drawer",
+    "the account menu",
+  ] as const)
+    test(`Confirm opening ${opens} right after typing in Search files still searches for the words`, async ({
+      context,
+      page,
+    }, testInfo) => {
+      test.skip(
+        opens === "the search window" && isPhone(page),
+        "A phone's way to Search is inside the menu drawer.",
+      );
+      test.skip(
+        opens === "the menu drawer" && !isPhone(page),
+        "Only a phone has the menu button.",
+      );
+      const { t } = await onList(context, page, () => "/files");
+      const control = (
+        opens === "the search window"
+          ? page.getByRole("link", { name: "Search", exact: true })
+          : page.getByRole("button", {
+              name:
+                opens === "the menu drawer"
+                  ? "Open menu"
+                  : new RegExp(`Reader${t}$`),
+            })
+      ).filter({ visible: true });
+      const opened =
+        opens === "the account menu"
+          ? page.getByRole("menu")
+          : page.getByRole("dialog");
+      await expect(control).toBeVisible();
+      await ready(page, searchBox(page));
+
+      // These have an address of their own for when JavaScript is off; with it
+      // on, they open over the page and the member stays.
+      if (opens === "the account menu") {
+        // It opens on the press of a real pointer, which a script's click isn't.
+        const box = (await control.boundingBox())!;
+        await typeThen(page, searchBox(page), `Alpha ${t}`, () =>
+          page.mouse.click(box.x + box.width / 2, box.y + box.height / 2),
+        );
+      } else {
+        await typeAndClick(searchBox(page), `Alpha ${t}`, control);
+      }
+
+      await expect(opened).toBeVisible();
+      await expect(page).toHaveURL(
+        (url) => url.searchParams.get("q") === `Alpha ${t}`,
+      );
+      await shot(page, testInfo, "searched-behind");
+      await page.keyboard.press("Escape");
+      await expect(opened).toHaveCount(0);
+      await expect(searchBox(page)).toHaveValue(`Alpha ${t}`);
+    });
+
+  test("Confirm a file opened right after typing in Search files shows its preview and keeps what was typed", async ({
+    context,
+    page,
+  }, testInfo) => {
+    test.skip(isPhone(page), "The list's address works the same at any width.");
+    const { t, file } = await onList(context, page, (t) => `/files?q=${t}`);
+    const link = opener(page, file.name);
+    await expect(link).toBeVisible();
+    await ready(page, searchBox(page));
+    const hold = await holdNavigation(
+      page,
+      (url) => url.searchParams.get("file") === file.slug,
+    );
+
+    await typeAndClick(searchBox(page), `Alpha ${t}`, link);
+
+    await hold.passed();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get("q") === `Alpha ${t}` &&
+        url.searchParams.get("file") === file.slug,
+    );
+    await expect(page.getByRole("dialog", { name: file.name })).toBeVisible();
+    await shot(page, testInfo, "preview-after-typing");
+  });
+
+  test("Confirm sorting by the Name header right after typing in Search files sorts and keeps what was typed", async ({
+    context,
+    page,
+  }) => {
+    test.skip(isPhone(page), "Phones have no table headers.");
+    const { t } = await onList(context, page, (t) => `/files?q=${t}`);
+    const header = MAIN(page)
+      .getByRole("columnheader", { name: /Name/ })
+      .getByRole("button");
+    await expect(header).toBeVisible();
+    await ready(page, searchBox(page));
+    const hold = await holdNavigation(
+      page,
+      (url) => url.searchParams.get("sort") === "name",
+    );
+
+    await typeAndClick(searchBox(page), `Alpha ${t}`, header);
+
+    await hold.passed();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get("q") === `Alpha ${t}` &&
+        url.searchParams.get("sort") === "name",
+    );
+  });
+
+  test("Confirm a Ctrl-click right after typing in Search files opens the link elsewhere and the search still runs", async ({
+    context,
+    page,
+  }) => {
+    test.skip(isPhone(page), "Phones have no Ctrl-click.");
+    const { t } = await onList(context, page, () => "/files");
+    const { href, link } = menuLink(page);
+    await ready(page, searchBox(page));
+    const box = (await link.boundingBox())!;
+    const opened = context.waitForEvent("page");
+
+    await page.keyboard.down("ControlOrMeta");
+    await typeThen(page, searchBox(page), `Alpha ${t}`, () =>
+      page.mouse.click(box.x + box.width / 2, box.y + box.height / 2),
+    );
+    await page.keyboard.up("ControlOrMeta");
+
+    const other = await opened;
+    await expect(other).toHaveURL((url) => url.pathname === href);
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === "/files" && url.searchParams.get("q") === `Alpha ${t}`,
+    );
+    await other.close();
+  });
+
+  test("Confirm Back right after typing in Search files goes back and stays there", async ({
+    context,
+    page,
+  }) => {
+    test.skip(isPhone(page), "Back works the same at any width.");
+    const t = tag();
+    const adder = await makeMember({ lastName: `Adder${t}` });
+    await seedFile({ name: `Alpha ${t}`, addedBy: adder.id });
+    await readerIn(context, t);
+    // The page's clock, to run past the pause without waiting for it.
+    await page.clock.install();
+    await page.goto("/notifications");
+    // Followed inside HQ, so Back changes the page without loading it afresh.
+    await click(
+      page
+        .getByRole("link", { name: "Shared files", exact: true })
+        .filter({ visible: true })
+        .first(),
+    );
+    await expect(page).toHaveURL(/\/files$/);
+    await ready(page, searchBox(page));
+
+    await typeAndBack(searchBox(page), `Alpha ${t}`);
+
+    await expect(page).toHaveURL(/\/notifications$/);
+    await page.clock.runFor(2_000);
+    await expect(page).toHaveURL(/\/notifications$/);
+  });
 });

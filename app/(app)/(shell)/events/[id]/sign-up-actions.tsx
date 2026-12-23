@@ -10,6 +10,7 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -25,11 +26,11 @@ import {
   acceptHeldSpot,
   cancelSignUp,
   declineHeldSpot,
-  joinWaitingList,
   leaveWaitingList,
   saveNote,
   signUp,
 } from "../actions";
+import { JoinDialog } from "../join-dialog";
 import { AttendanceSheet, type Sent } from "./attendance-sheet";
 import { Status } from "./status-line";
 
@@ -136,6 +137,7 @@ export function SignUpActions({
   // with the action's answer and says the same. Kept beside the saved state
   // rather than remounting, so the buttons stay the same elements.
   const [justDid, setJustDid] = useState<boolean | null>(null);
+  const router = useRouter();
   const signedUp = justDid ?? ("signedUp" in state && state.signedUp);
   const [busy, setBusy] = useState<Busy | null>(null);
   // The place a member joining would get, while the dialog is open.
@@ -167,6 +169,9 @@ export function SignUpActions({
       return true;
     }
     failed(result, fallback);
+    // Refused because something changed since the page loaded: show where they
+    // stand now.
+    if (result?.error === "invalid-input") router.refresh();
     return false;
   };
 
@@ -647,86 +652,6 @@ function CheckInWays({
         </div>
       )}
     </div>
-  );
-}
-
-/** Joining a full event's waiting list: the member's place, and how a spot comes. */
-function JoinDialog({
-  id,
-  place,
-  askFirstHint,
-  onClose,
-}: {
-  id: string;
-  place: number;
-  askFirstHint: string | null;
-  onClose: () => void;
-}) {
-  const [askFirst, setAskFirst] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  const submit = async () => {
-    if (busy) return;
-    setBusy(true);
-    let result: Awaited<ReturnType<typeof joinWaitingList>> | null = null;
-    try {
-      result = await within15s(joinWaitingList({ eventId: id, askFirst }));
-    } catch {
-      // A dropped or slow request: joining again is safe.
-    }
-    setBusy(false);
-    if (result?.ok) {
-      toast.success(`You're ${ordinal(result.data.place)} in line.`);
-      onClose();
-    } else {
-      failed(
-        result,
-        // Placeholder copy, not yet worded by the designer.
-        "Couldn't put you on the waiting list. Check your connection and try again.",
-      );
-    }
-  };
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        title="Join waiting list"
-        footer={
-          <>
-            <DialogClose asChild>
-              <Button>Cancel</Button>
-            </DialogClose>
-            <Button variant="primary" busy={busy} onClick={submit}>
-              Join waiting list
-            </Button>
-          </>
-        }
-      >
-        <div className="flex flex-col gap-4">
-          <p>{`You'd be ${ordinal(place)} in line.`}</p>
-          {askFirstHint ? (
-            <RadioGroup
-              label="When a spot opens"
-              value={askFirst ? "ask" : "move"}
-              onChange={(v) => setAskFirst(v === "ask")}
-              options={[
-                {
-                  value: "move",
-                  label: "Move me in at once",
-                  hint: "You get the spot and a notification.",
-                },
-                { value: "ask", label: "Ask me first", hint: askFirstHint },
-              ]}
-            />
-          ) : (
-            <p>
-              When a spot opens, you get it at once and HQ tells you. If you
-              can&apos;t go anymore, leave the waiting list.
-            </p>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }
 

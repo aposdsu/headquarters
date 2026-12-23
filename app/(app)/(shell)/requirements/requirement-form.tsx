@@ -2,11 +2,12 @@
 
 import { Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ColorField } from "@/components/color-field";
 import { DurationField } from "@/components/duration-field";
 import { RequirementLabel } from "@/components/requirement-label";
+import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -27,7 +28,7 @@ import {
   remove,
   update,
 } from "./actions";
-import { amountFigure, amountText } from "./figures";
+import { amountFigure, amountText, capFigure } from "./figures";
 
 // The requirement form, a form page: the name, color, how it's counted, the
 // required amount for each account type, parts and outside credit.
@@ -48,6 +49,8 @@ export type Saved = {
   blockHandCredit: boolean;
   /** As the field shows it: "5h", "6", or empty. */
   cap: string;
+  /** Someone has credit for it that was added by hand. */
+  hasHandCredit: boolean;
   /** Each account type's own amount as its field shows it, by account type id. */
   targets: Record<string, string>;
 };
@@ -77,6 +80,8 @@ const COUNT_ERROR = "Enter a whole number, like 6.";
 const HOURS_ERROR = "Enter a length of time, like 1:30 or 1h 30m.";
 
 type Part = { key: string; id?: string; name: string };
+
+const partName = (part: Part) => part.name.trim().toLowerCase();
 type Errors = {
   name?: string;
   cap?: string;
@@ -116,18 +121,28 @@ function check(
   return errors;
 }
 
-export function RequirementForm({
-  saved,
-  newColor,
-  types,
-}: {
+type Props = {
   /** The requirement being edited; none for a new one. */
   saved?: Saved;
   /** A new requirement's color: the first one nothing else uses. */
   newColor: RequirementColor;
   /** The chapter's account types, in its order. */
   types: FormAccountType[];
-}) {
+};
+
+export function RequirementForm(props: Props) {
+  // The page is kept for when the member comes back, so after a requirement is
+  // created an empty form, with a new id, waits for the next one.
+  const [round, setRound] = useState(0);
+  return <Form key={round} {...props} created={() => setRound((r) => r + 1)} />;
+}
+
+function Form({
+  saved,
+  newColor,
+  types,
+  created,
+}: Props & { created: () => void }) {
   const router = useRouter();
   // Sent with a new requirement, so a double submit makes one.
   const [newId] = useState(() => crypto.randomUUID());
@@ -135,9 +150,16 @@ export function RequirementForm({
   const [name, setName] = useState(saved?.name ?? "");
   const [color, setColor] = useState(saved?.color ?? newColor);
   const [kind, setKind] = useState<Kind>(saved?.kind ?? "hours");
-  const [parts, setParts] = useState<Part[]>(
-    () => saved?.parts.map((p) => ({ key: p.id, ...p })) ?? [],
-  );
+  const savedParts = saved?.parts.map((p) => ({ key: p.id, ...p })) ?? [];
+  const [parts, setParts] = useState<Part[]>(savedParts);
+  const partsBox = useRef<HTMLDivElement>(null);
+  useKeptRows<Part>(partsBox, {
+    label: "Parts",
+    rows: parts,
+    saved: savedParts,
+    nameOf: partName,
+    onRestore: setParts,
+  });
   const [blocked, setBlocked] = useState(saved?.blockHandCredit ?? false);
   const [cap, setCap] = useState(saved?.cap ?? "");
   const [targets, setTargets] = useState<Record<string, string>>(
@@ -188,6 +210,7 @@ export function RequirementForm({
 
   const back = saved ? `/requirements/${saved.id}` : "/requirements";
   const hasCap = !blocked && kind !== "percentage";
+  const typedCap = hasCap && cap.trim() ? cap.trim() : null;
   const kindOption = KINDS.find((k) => k.value === kind)!;
 
   // Only the account types with an amount typed: the others owe nothing of
@@ -216,19 +239,28 @@ export function RequirementForm({
       document.getElementById(first)?.focus();
       return;
     }
-    // A change to what members owe asks first, saying who it affects.
+    // A change to what members owe, or to how much credit counts, asks first,
+    // saying who it affects.
     if (
       saved &&
-      (kind !== saved.kind || targetsChanged(targets, saved.targets))
+      (kind !== saved.kind ||
+        targetsChanged(targets, saved.targets) ||
+        (hasCap && cap.trim() !== saved.cap))
     ) {
       setSaving(true);
       try {
         const result = await within15s(
-          describeTargets({ id: saved.id, kind, targets: typedTargets }),
+          describeTargets({
+            id: saved.id,
+            kind,
+            targets: typedTargets,
+            blockHandCredit: blocked,
+            cap: typedCap,
+          }),
           { read: true },
         );
         if (!result.ok) throw new Error(result.error);
-        if (result.data.members > 0) {
+        if (result.data.members > 0 || result.data.cap) {
           setAffects(result.data);
           setSaving(false);
           return;
@@ -250,7 +282,7 @@ export function RequirementForm({
       color,
       kind,
       blockHandCredit: blocked,
-      cap: hasCap && cap.trim() ? cap.trim() : null,
+      cap: typedCap,
       targets: typedTargets,
     };
     try {
@@ -272,7 +304,11 @@ export function RequirementForm({
       if (result.ok) {
         setAffects(null);
         toast.success("Saved.");
-        router.push(`/requirements/${result.data.id}`);
+        startTransition(() => {
+          if (saved) setSaving(false);
+          else created();
+          router.push(`/requirements/${result.data.id}`);
+        });
         return;
       }
       if (result.error === "invalid-input") {
@@ -435,7 +471,7 @@ export function RequirementForm({
         />
       )}
 
-      <div className="mt-8">
+      <div ref={partsBox} className="mt-8">
         <p className="font-semibold">
           Parts <span className="font-normal text-fg-muted">Optional</span>
         </p>
@@ -513,6 +549,12 @@ export function RequirementForm({
               className={cn("block text-fg-muted", TYPE.small)}
             >
               Credit for it then comes only from events.
+              {blocked &&
+                saved?.hasHandCredit &&
+                kind === saved.kind &&
+                (saved.cap && kind !== "percentage"
+                  ? ` Credit already added by hand stays, and still counts up to ${saved.cap} a member.`
+                  : " Credit already added by hand stays.")}
             </span>
           </span>
         </label>
@@ -540,6 +582,7 @@ export function RequirementForm({
                   {...props}
                   value={cap}
                   onChange={(e) => setCap(e.target.value)}
+                  maxLength={40}
                   inputMode="numeric"
                   autoComplete="off"
                   className={cn(fieldClass(errors.cap), "md:w-18")}
@@ -871,7 +914,40 @@ function Targets({
   );
 }
 
-/** "Save new required amounts?": how many members a change affects, and who. */
+/** "9 more will be behind.", "4 fewer will be behind.", or nothing. */
+const behindWords = (more: number) =>
+  more === 0
+    ? ""
+    : ` ${Math.abs(more)} ${more > 0 ? "more" : "fewer"} will be behind.`;
+
+/** What a new cap changes: "The cap goes from 5h to 2h. That changes …". */
+export function capWords(
+  cap: NonNullable<TargetChange["cap"]>,
+  kind: Kind,
+): string {
+  const { from, to, members } = cap;
+  const goes =
+    to === null
+      ? `All credit added by hand will count, not only the first ${capFigure(kind, from!)}.`
+      : from === null
+        ? `Credit added by hand will count up to ${capFigure(kind, to)} a member. Until now it all counted.`
+        : `The cap goes from ${capFigure(kind, from)} to ${capFigure(kind, to)}.`;
+  return `${goes} That changes what counts for ${members} ${members === 1 ? "member" : "members"}.`;
+}
+
+/** What an adjustment made while it was counted this way is in. */
+const UNITS: Record<Kind, string> = {
+  hours: "hours",
+  // Placeholder copy, not yet worded by the designer: only hours are.
+  count: "counts",
+  percentage: "percentages",
+  counter: "counts",
+};
+
+/**
+ * What a save changes, before it's saved: "Save new required amounts?", with
+ * who owes something else, or a question about the cap when only it changes.
+ */
 function SaveAmounts({
   change,
   name,
@@ -889,8 +965,20 @@ function SaveAmounts({
 }) {
   const [showNames, setShowNames] = useState(false);
   const n = change?.members ?? 0;
+  const onlyCap = n === 0;
+  const capGoes = change?.cap?.to === null;
+  // A 0 has no unit: "15h → 0, Met", since nothing is asked of them then.
   const figure = (amount: number | null, unit: Kind) =>
-    amount === null ? "–" : amountFigure(unit, amount);
+    amount === null ? "–" : amount === 0 ? "0" : amountFigure(unit, amount);
+  // Each changed type somebody has, then the types that follow it.
+  const rows = (change?.changes ?? []).flatMap((c) =>
+    [
+      { name: c.name, count: c.members.length },
+      { name: `Types that build on ${c.name}`, count: c.following.length },
+    ]
+      .filter((row) => row.count > 0)
+      .map((row) => ({ ...row, from: c.owedFrom, to: c.owedTo })),
+  );
   const everyone = change
     ? change.changes
         .flatMap((c) => [...c.members, ...c.following])
@@ -910,78 +998,106 @@ function SaveAmounts({
     >
       {change && (
         <DialogContent
-          title="Save new required amounts?"
-          description={`This changes what ${members(n)} ${n === 1 ? "owes" : "owe"} for ${name} this term.`}
+          title={
+            !onlyCap
+              ? "Save new required amounts?"
+              : capGoes
+                ? "Save without a cap?"
+                : "Save the new cap?"
+          }
+          description={
+            [
+              !onlyCap &&
+                `This changes what ${members(n)} ${n === 1 ? "owes" : "owe"} for ${name} this term.`,
+              change.cap && capWords(change.cap, kind),
+            ]
+              .filter(Boolean)
+              .join(" ") +
+            behindWords(change.moreBehind ?? 0) +
+            " Nobody is notified."
+          }
           footer={
             <>
               <DialogClose asChild>
                 <Button disabled={saving}>Cancel</Button>
               </DialogClose>
               <Button variant="primary" busy={saving} onClick={onSave}>
-                Save new amounts
+                {!onlyCap
+                  ? "Save new amounts"
+                  : capGoes
+                    ? "Save without a cap"
+                    : "Save new cap"}
               </Button>
             </>
           }
         >
-          {change.wasKind && (
-            // Placeholder copy, not yet worded by the designer.
+          {change.wasKind && (change.unadjusted?.length ?? 0) > 0 && (
             <p className="mb-3">
-              Changing how it&apos;s counted also removes every adjustment for
-              one member.
+              Adjustments for one member are removed, because they were in{" "}
+              {UNITS[change.wasKind]}.
             </p>
           )}
-          <div className="overflow-hidden rounded-md border border-border-default">
-            <ul>
-              {change.changes.map((c) => (
-                <li
-                  key={c.accountTypeId}
-                  className="flex items-baseline gap-2 border-t border-border-muted px-4 py-2 first:border-0"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="font-semibold">{c.name}</span>{" "}
-                    <span className="tabular-nums">
-                      {figure(c.owedFrom, change.wasKind ?? kind)} →{" "}
-                      {figure(c.owedTo, kind)}
+          {!onlyCap && (
+            <div className="overflow-hidden rounded-md border border-border-default">
+              <ul>
+                {rows.map((row) => (
+                  <li
+                    key={row.name}
+                    className="flex items-baseline gap-2 border-t border-border-muted px-4 py-2 first:border-0"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="font-semibold">{row.name}</span>{" "}
+                      <span className="tabular-nums">
+                        {figure(row.from, change.wasKind ?? kind)} →{" "}
+                        {figure(row.to, kind)}
+                        {row.to === 0 && ", Met"}
+                      </span>
                     </span>
-                  </span>
-                  <span className={cn("text-fg-muted", TYPE.small)}>
-                    {members(c.members.length + c.following.length)}
-                  </span>
-                </li>
-              ))}
-              {(change.unadjusted?.length ?? 0) > 0 && (
-                <li className="flex items-baseline gap-2 border-t border-border-muted px-4 py-2 first:border-0">
-                  {/* Placeholder copy, not yet worded by the designer. */}
-                  <span className="min-w-0 flex-1 font-semibold">
-                    Adjustments removed
-                  </span>
-                  <span className={cn("text-fg-muted", TYPE.small)}>
-                    {members(change.unadjusted!.length)}
-                  </span>
-                </li>
-              )}
-            </ul>
-            <div className="border-t border-border-muted px-4 py-2">
-              {showNames ? (
-                <ul className="max-h-[240px] overflow-y-auto">
-                  {everyone.map((m) => (
-                    <li key={m.id} className="flex items-center gap-2 py-1">
-                      <MemberAvatar initials={m.initials} size={24} />
-                      {m.name}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowNames(true)}
-                  className="min-h-11 text-link underline-offset-2 hover:underline md:min-h-0"
-                >
-                  Show the {members(n)}
-                </button>
-              )}
+                    <span className={cn("text-fg-muted", TYPE.small)}>
+                      {members(row.count)}
+                    </span>
+                  </li>
+                ))}
+                {(change.unadjusted?.length ?? 0) > 0 && (
+                  <li className="flex items-baseline gap-2 border-t border-border-muted px-4 py-2 first:border-0">
+                    <span className="min-w-0 flex-1 font-semibold">
+                      Adjustments removed
+                    </span>
+                    <span className={cn("text-fg-muted", TYPE.small)}>
+                      {members(change.unadjusted!.length)}
+                    </span>
+                  </li>
+                )}
+              </ul>
+              <div className="border-t border-border-muted px-4 py-2">
+                {showNames ? (
+                  <ul className="max-h-[240px] overflow-y-auto">
+                    {everyone.map((m) => (
+                      <li key={m.id} className="flex items-center gap-2 py-1">
+                        <MemberAvatar initials={m.initials} size={24} />
+                        {m.name}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowNames(true)}
+                    className="min-h-11 text-link underline-offset-2 hover:underline md:min-h-0"
+                  >
+                    Show the {members(n)}
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
+          )}
+          {!onlyCap && change.keepOwn && (
+            <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+              {change.keepOwn === 1
+                ? "1 adjusted member keeps their own amount."
+                : `${change.keepOwn} adjusted members keep their own amount.`}
+            </p>
+          )}
         </DialogContent>
       )}
     </Dialog>

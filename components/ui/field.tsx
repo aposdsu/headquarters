@@ -6,10 +6,14 @@ import { TYPE } from "./type";
 // Fields: the label, its hint, the control and its error. The control's height
 // matches the buttons': 36px on phones, 40px on tablets, 32px on desktop.
 
-/** A text field or select's classes, red-bordered while it's wrong. */
+/**
+ * A text field, select or text box's classes, red-bordered while it's wrong.
+ * A text box takes its height from its rows or its text at every width: a
+ * plain h-auto would lose to the tablet and desktop heights.
+ */
 export const fieldClass = (error?: string) =>
   cn(
-    "h-9 w-full rounded-md border bg-canvas px-3 text-base leading-6 md:h-10 lg:h-8 lg:text-sm lg:leading-5",
+    "h-9 w-full rounded-md border bg-canvas px-3 text-base leading-6 md:h-10 lg:h-8 lg:text-sm lg:leading-5 [textarea&]:h-auto",
     error ? "border-danger-fg" : "border-border-field",
   );
 

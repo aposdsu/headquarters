@@ -1,5 +1,15 @@
 import { addDays, format, parseISO } from "date-fns";
-import { and, asc, count, eq, inArray, isNull, ne } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  or,
+  type SQL,
+} from "drizzle-orm";
 import { audienceReader, reachedMembers, rowsReaching } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
@@ -10,6 +20,7 @@ import {
   accountTypes,
   groups,
   memberAccountTypes,
+  members,
   positionHolders,
   positions,
   taskAudiences,
@@ -20,7 +31,12 @@ import {
   tasks,
   terms,
 } from "./db/schema.ts";
-import { loadMemberNames, type MemberName } from "./members/name.ts";
+import { isOn } from "./features/check.ts";
+import {
+  FORMER_MEMBER,
+  loadMemberNames,
+  type MemberName,
+} from "./members/name.ts";
 import type { WhoState } from "../lib/whos-done.ts";
 import { can, type Access } from "./permissions/check.ts";
 import {
@@ -29,7 +45,13 @@ import {
   type FormQuestion,
   type FormSection,
   type QuestionKind,
+  fileAnswersOf,
 } from "./task-form-model.ts";
+import {
+  readUploads,
+  type DeleteUploads,
+  type UploadInfo,
+} from "./task-uploads.ts";
 
 // Tasks: what officers ask members to do in a term. Who a task is for and
 // whether it has closed are worked out when it's read, never stored, so a
@@ -155,13 +177,30 @@ export type OwnTask = {
   closesOn: string;
   doneAt: Date | null;
   state: TaskState;
+  /** Where a form's answers stand once sent, and since when; null once approved. */
+  answers: { state: "submitted" | "sent-back"; at: Date } | null;
   /** Set on a task HQ adds for an event, which has no task of its own. */
   event?: Pick<EventTask, "what" | "href" | "doneBy" | "thenApproved">;
 };
 
+/** Where answers waiting for a decision, or sent back, stand and since when. */
+function answersOf(r: {
+  answers: string | null;
+  submittedAt: Date | null;
+  decidedAt: Date | null;
+}): OwnTask["answers"] {
+  if (r.answers === "submitted") {
+    return { state: "submitted", at: r.submittedAt! };
+  }
+  if (r.answers === "sent-back") {
+    return { state: "sent-back", at: r.decidedAt ?? r.submittedAt! };
+  }
+  return null;
+}
+
 /**
  * A member's tasks in a term, in the Tasks section's three tabs. To do puts
- * overdue first, then soonest due; Done and Closed are newest first. A task
+ * overdue first, then soonest due, and forms waiting for approval last; Done and Closed are newest first. A task
  * the member did stays in Done after it closes. Transitions' tasks are left
  * out unless `transitions` is set.
  */
@@ -182,6 +221,9 @@ export async function listOwnTasks(
       dueOn: tasks.dueOn,
       endsOn: terms.endsOn,
       doneAt: taskCompletions.doneAt,
+      answers: taskSubmissions.state,
+      submittedAt: taskSubmissions.submittedAt,
+      decidedAt: taskSubmissions.decidedAt,
     })
     .from(tasks)
     .innerJoin(terms, eq(terms.id, tasks.termId))
@@ -193,6 +235,15 @@ export async function listOwnTasks(
         eq(taskCompletions.memberId, memberId),
       ),
     )
+    // A task changed back from a form keeps its answers, which say nothing now.
+    .leftJoin(
+      taskSubmissions,
+      and(
+        eq(tasks.how, "form"),
+        eq(taskSubmissions.taskId, tasks.id),
+        eq(taskSubmissions.memberId, memberId),
+      ),
+    )
     .where(
       and(
         eq(tasks.termId, where.termId),
@@ -202,6 +253,14 @@ export async function listOwnTasks(
     );
   const own: OwnTask[] = rows.map((r) => {
     const closes = closesOn(r.dueOn, r.endsOn);
+    const state = taskState(
+      { dueOn: r.dueOn, closesOn: closes },
+      r.doneAt,
+      today,
+    );
+    const answers = answersOf(r);
+    // Once it's sent it isn't late, however long approving it takes.
+    const waits = answers?.state === "submitted";
     return {
       id: r.id,
       title: r.title,
@@ -209,7 +268,9 @@ export async function listOwnTasks(
       dueOn: r.dueOn,
       closesOn: closes,
       doneAt: r.doneAt,
-      state: taskState({ dueOn: r.dueOn, closesOn: closes }, r.doneAt, today),
+      state:
+        waits && (state === "due-soon" || state === "overdue") ? "open" : state,
+      answers,
     };
   });
   for (const t of await listEventTasks(db, memberId, where.termId)) {
@@ -222,6 +283,7 @@ export async function listOwnTasks(
       closesOn: t.day,
       doneAt: t.doneAt,
       state: t.doneAt ? "done" : "open",
+      answers: null,
       event: {
         what: t.what,
         href: t.href,
@@ -232,13 +294,15 @@ export async function listOwnTasks(
   }
   const byDue = (a: OwnTask, b: OwnTask) =>
     a.dueOn.localeCompare(b.dueOn) || a.title.localeCompare(b.title);
-  const overdueFirst = (a: OwnTask, b: OwnTask) =>
+  const waiting = (t: OwnTask) => Number(t.answers?.state === "submitted");
+  const inTurn = (a: OwnTask, b: OwnTask) =>
+    waiting(a) - waiting(b) ||
     Number(b.state === "overdue") - Number(a.state === "overdue") ||
     byDue(a, b);
   return {
     todo: own
       .filter((t) => t.state !== "done" && t.state !== "closed")
-      .sort(overdueFirst),
+      .sort(inTurn),
     done: own
       .filter((t) => t.state === "done")
       .sort((a, b) => b.doneAt!.getTime() - a.doneAt!.getTime()),
@@ -257,7 +321,10 @@ export type Task = {
   termName: string;
   dueOn: string;
   closesOn: string;
+  termEndsOn: string;
   createdByMemberId: string | null;
+  /** When members' uploaded files go; any left go once the task closes. */
+  deleteUploads: DeleteUploads;
   /** Who is told of each submission to a form task. */
   approverMemberId: string | null;
 };
@@ -273,16 +340,20 @@ export async function getTask(db: Database, id: string): Promise<Task | null> {
       termId: tasks.termId,
       termName: terms.name,
       dueOn: tasks.dueOn,
-      endsOn: terms.endsOn,
+      termEndsOn: terms.endsOn,
       createdByMemberId: tasks.createdByMemberId,
+      deleteUploads: tasks.deleteUploads,
       approverMemberId: tasks.approverMemberId,
     })
     .from(tasks)
     .innerJoin(terms, eq(terms.id, tasks.termId))
     .where(eq(tasks.id, id));
   if (!row) return null;
-  const { endsOn, ...task } = row;
-  return { ...task, closesOn: closesOn(row.dueOn, endsOn) };
+  return {
+    ...row,
+    deleteUploads: row.deleteUploads as DeleteUploads,
+    closesOn: closesOn(row.dueOn, row.termEndsOn),
+  };
 }
 
 /** When this member marked the task done, or null. */
@@ -404,6 +475,8 @@ export async function audienceWords(
 export type ManagedTask = {
   id: string;
   title: string;
+  /** The dues task, which HQ ticks off by itself. */
+  auto: boolean;
   dueOn: string;
   closesOn: string;
   audience: string;
@@ -413,26 +486,36 @@ export type ManagedTask = {
 };
 
 /**
- * The tasks someone set in a term, for Manage requirements: overdue first,
- * then by due date, each with how many of the members it's for have done it.
+ * A term's tasks for Manage requirements: the ones someone set, the term's
+ * dues task, which nobody sets, and, for whoever approves answers, every task
+ * done by a form. Overdue first, then by due date, each with how many of the
+ * members it's for have done it.
  */
 export async function listManagedTasks(
   db: Database,
-  memberId: string,
   termId: string,
+  which: { setBy: string | null; dues: boolean; forms: boolean },
 ): Promise<ManagedTask[]> {
   const [rows, today] = await Promise.all([
     db
       .select({
         id: tasks.id,
         title: tasks.title,
+        how: tasks.how,
         dueOn: tasks.dueOn,
         endsOn: terms.endsOn,
       })
       .from(tasks)
       .innerJoin(terms, eq(terms.id, tasks.termId))
       .where(
-        and(eq(tasks.termId, termId), eq(tasks.createdByMemberId, memberId)),
+        and(
+          eq(tasks.termId, termId),
+          or(
+            which.setBy ? eq(tasks.createdByMemberId, which.setBy) : undefined,
+            which.dues ? eq(tasks.how, "dues") : undefined,
+            which.forms ? eq(tasks.how, "form") : undefined,
+          ),
+        ),
       ),
     taskToday(db),
   ]);
@@ -461,6 +544,7 @@ export async function listManagedTasks(
     return {
       id: r.id,
       title: r.title,
+      auto: r.how === "dues",
       dueOn: r.dueOn,
       closesOn: closesOn(r.dueOn, r.endsOn),
       audience: words(audience),
@@ -483,6 +567,8 @@ export type WhoRow = {
   status: string | null;
   doneAt: Date | null;
   state: WhoState;
+  /** They sent the task's form, so there are answers to read. */
+  sent: boolean;
 };
 
 /**
@@ -554,6 +640,7 @@ export async function whosDone(db: Database, task: Task): Promise<WhoRow[]> {
               status: typeOf.get(id) ?? null,
               doneAt: doneBy.get(id) ?? null,
               state: stateOf(id),
+              sent: sent.has(id),
             },
           ]
         : [];
@@ -588,6 +675,7 @@ export async function loadForm(
     sections: sections.map((s) => ({
       id: s.id,
       title: s.title ?? "",
+      description: s.description ?? "",
       nextSectionId: s.nextSectionId,
     })),
     questions: questions.map((q) => ({
@@ -644,36 +732,109 @@ export type OwnSubmission = {
   note: string | null;
   /** Who sent it back or approved it, by name. */
   decidedBy: string | null;
+  decidedAt: Date | null;
 };
+
+export type Submission = OwnSubmission & {
+  memberId: string;
+  name: string;
+  decidedByMemberId: string | null;
+  /** What became of each file in the answers, by its id. */
+  files: Record<string, UploadInfo>;
+  /** Their account was deleted, and the answers with it. */
+  accountDeleted: boolean;
+};
+
+/** Submissions with their names filled in, by the sender's last name. */
+async function readSubmissions(
+  db: Database,
+  where: SQL | undefined,
+): Promise<Submission[]> {
+  const found = await db
+    .select({ row: taskSubmissions, deletedAt: members.deletedAt })
+    .from(taskSubmissions)
+    .innerJoin(members, eq(members.id, taskSubmissions.memberId))
+    .where(where);
+  const rows = found.map(({ row, deletedAt }) => ({ ...row, deletedAt }));
+  const [names, uploads] = await Promise.all([
+    loadMemberNames(db, [
+      ...new Set(
+        rows.flatMap((r) => [r.memberId, r.decidedByMemberId ?? r.memberId]),
+      ),
+    ]),
+    readUploads(
+      db,
+      rows.map((r) => r.answers as Answers),
+    ),
+  ]);
+  const sorting = (id: string) => names.get(id)?.lastName ?? "";
+  return rows
+    .map((r) => ({
+      memberId: r.memberId,
+      name: r.deletedAt ? FORMER_MEMBER : (names.get(r.memberId)?.name ?? ""),
+      state: r.state as OwnSubmission["state"],
+      answers: r.answers as Answers,
+      submittedAt: r.submittedAt,
+      note: r.note,
+      decidedByMemberId: r.decidedByMemberId,
+      decidedBy: r.decidedByMemberId
+        ? (names.get(r.decidedByMemberId)?.name ?? null)
+        : null,
+      decidedAt: r.decidedAt,
+      files: Object.fromEntries(
+        fileAnswersOf(r.answers as Answers).flatMap(({ fileId }) => {
+          const info = uploads.get(fileId);
+          return info ? [[fileId, info]] : [];
+        }),
+      ),
+      accountDeleted: r.deletedAt !== null,
+    }))
+    .sort(
+      (a, b) =>
+        sorting(a.memberId).localeCompare(sorting(b.memberId)) ||
+        a.name.localeCompare(b.name),
+    );
+}
+
+const submissionOf = (taskId: string, memberId: string) =>
+  and(
+    eq(taskSubmissions.taskId, taskId),
+    eq(taskSubmissions.memberId, memberId),
+  );
 
 /** What this member sent a task's form, or null when they haven't sent it. */
 export async function getOwnSubmission(
   db: Database,
   access: Access,
   taskId: string,
-): Promise<OwnSubmission | null> {
-  const [row] = await db
-    .select()
-    .from(taskSubmissions)
-    .where(
-      and(
-        eq(taskSubmissions.taskId, taskId),
-        eq(taskSubmissions.memberId, access.memberId),
-      ),
-    );
-  if (!row) return null;
-  const decidedBy = row.decidedByMemberId
-    ? ((await loadMemberNames(db, [row.decidedByMemberId])).get(
-        row.decidedByMemberId,
-      )?.name ?? null)
-    : null;
-  return {
-    state: row.state as OwnSubmission["state"],
-    answers: row.answers as Answers,
-    submittedAt: row.submittedAt,
-    note: row.note,
-    decidedBy,
-  };
+): Promise<Submission | null> {
+  const [own] = await readSubmissions(
+    db,
+    submissionOf(taskId, access.memberId),
+  );
+  return own ?? null;
+}
+
+/** Everything sent to a task's form, or null for someone who can't approve answers. */
+export async function listSubmissions(
+  db: Database,
+  access: Access,
+  taskId: string,
+): Promise<Submission[] | null> {
+  if (!can(access, "approve-form-answers")) return null;
+  return readSubmissions(db, eq(taskSubmissions.taskId, taskId));
+}
+
+/** What one member sent, for people who approve answers; null for anyone else. */
+export async function getSubmission(
+  db: Database,
+  access: Access,
+  taskId: string,
+  memberId: string,
+): Promise<Submission | null> {
+  if (!can(access, "approve-form-answers")) return null;
+  const [found] = await readSubmissions(db, submissionOf(taskId, memberId));
+  return found ?? null;
 }
 
 /**
@@ -701,10 +862,13 @@ export async function saveDuesTask(
     await db.delete(tasks).where(eq(tasks.duesTermId, term.id));
     return null;
   }
+  const [existing] = await db
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(eq(tasks.duesTermId, term.id));
   const [task] = await db
     .insert(tasks)
     .values({
-      // Placeholder copy, not yet worded by the designer.
       title: `Pay ${term.name} dues`,
       termId: term.id,
       dueOn,
@@ -724,21 +888,32 @@ export async function saveDuesTask(
   await syncDuesTasks(
     db,
     holders.map((h) => h.memberId),
+    existing ? undefined : task!.id,
   );
   return task!.id;
 }
+
+/** A member's dues task for a term, just ticked off or opened again. */
+export type DuesTaskChange = {
+  memberId: string;
+  termId: string;
+  now: "done" | "open";
+};
 
 /**
  * Ticks off, or reopens, these members' dues tasks to match what they've
  * paid: done once the term's dues are covered (dues of $0 are covered from
  * the start). Called by everything that changes what a member owes or has
- * paid. A closed task stays as it is.
+ * paid. A closed task stays as it is, except one only just added, which says
+ * nothing about anyone yet. Answers the tasks it ticked off or opened again.
  */
 export async function syncDuesTasks(
   db: Database,
   memberIds: readonly string[],
-): Promise<void> {
-  if (!memberIds.length) return;
+  addedTaskId?: string,
+): Promise<DuesTaskChange[]> {
+  const changes: DuesTaskChange[] = [];
+  if (!memberIds.length) return changes;
   const [rows, today] = await Promise.all([
     db
       .select({
@@ -752,8 +927,10 @@ export async function syncDuesTasks(
       .where(eq(tasks.how, "dues")),
     taskToday(db),
   ]);
-  const open = rows.filter((t) => today <= closesOn(t.dueOn, t.endsOn));
-  if (!open.length) return;
+  const open = rows.filter(
+    (t) => t.id === addedTaskId || today <= closesOn(t.dueOn, t.endsOn),
+  );
+  if (!open.length) return changes;
   const accounts = await loadAccounts(db, memberIds);
   for (const task of open) {
     const covered: string[] = [];
@@ -765,21 +942,59 @@ export async function syncDuesTasks(
       const done = dues && dues.paidCents >= dues.amountCents;
       (done ? covered : uncovered).push(memberId);
     }
+    const note = (rows: { memberId: string }[], now: "done" | "open") => {
+      for (const { memberId } of rows) {
+        changes.push({ memberId, termId: task.termId!, now });
+      }
+    };
     if (covered.length) {
-      await db
+      const ticked = await db
         .insert(taskCompletions)
         .values(covered.map((memberId) => ({ taskId: task.id, memberId })))
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning({ memberId: taskCompletions.memberId });
+      note(ticked, "done");
     }
     if (uncovered.length) {
-      await db
+      const opened = await db
         .delete(taskCompletions)
         .where(
           and(
             eq(taskCompletions.taskId, task.id),
             inArray(taskCompletions.memberId, uncovered),
           ),
-        );
+        )
+        .returning({ memberId: taskCompletions.memberId });
+      note(opened, "open");
     }
   }
+  return changes;
+}
+
+/**
+ * The terms whose dues task can still be ticked off or opened again: there is
+ * one, and it hasn't closed. None while tasks are off for the reader.
+ */
+export async function openDuesTaskTerms(
+  db: Database,
+  access: Access,
+): Promise<Set<string>> {
+  if (!(await isOn(db, "tasks", access))) return new Set();
+  const [rows, today] = await Promise.all([
+    db
+      .select({
+        termId: tasks.duesTermId,
+        dueOn: tasks.dueOn,
+        endsOn: terms.endsOn,
+      })
+      .from(tasks)
+      .innerJoin(terms, eq(terms.id, tasks.termId))
+      .where(eq(tasks.how, "dues")),
+    taskToday(db),
+  ]);
+  return new Set(
+    rows.flatMap((t) =>
+      t.termId && today <= closesOn(t.dueOn, t.endsOn) ? [t.termId] : [],
+    ),
+  );
 }

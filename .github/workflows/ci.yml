@@ -101,7 +101,10 @@ jobs:
           POSTGRES_DB: app
         ports:
           - 5432:5432
+        # Its files are in memory: every save waits for the disk, so a runner
+        # whose disk pauses for a few seconds would fail whichever test is saving.
         options: >-
+          --tmpfs /var/lib/postgresql/data
           --health-cmd "pg_isready -U app"
           --health-interval 5s
           --health-timeout 5s
@@ -127,10 +130,12 @@ jobs:
       - uses: ./.github/actions/setup
       # Vercel's preview build runs the same check before it migrates the shared
       # development database (vercel.json).
-      - name: Migrations follow main's
+      - name: Migrations can land beside main's
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
         run: |
-          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
-          pnpm db:check origin/main
+          git fetch --no-tags --depth=1 origin "$BASE"
+          pnpm db:check "$BASE"
       - name: Run agency.json commands
         run: |
           set -euo pipefail
@@ -175,10 +180,11 @@ jobs:
 
   # Lists the specs a pull request runs before the merge queue, and splits them
   # over as many runners as they need: the specs it adds or changes, the specs of
-  # each app folder it changes (.github/e2e-map.json), and the specs that import
-  # a file it changes. A change that picks more than four runners can finish
-  # leaves the rest to the merge queue, so a pull request never holds more of the
-  # 20 jobs GitHub's free plan runs at once across the whole account.
+  # each app folder or shared file it changes that .github/e2e-map.json lists,
+  # and the specs that import a file it changes. A change that picks more than
+  # four runners can finish leaves the rest to the merge queue, so a pull request
+  # never holds more of the 20 jobs GitHub's free plan runs at once across the
+  # whole account.
   e2e-plan:
     name: e2e (pick specs)
     needs: changes
@@ -208,7 +214,7 @@ jobs:
     needs: [changes, e2e-plan]
     if: needs.e2e-plan.outputs.shards != '[]' && github.event_name != 'merge_group'
     runs-on: ubuntu-24.04
-    # A runner gets up to 300 tests, about 13 minutes with the build.
+    # A runner gets up to 300 tests, at most about 13 minutes with the build.
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -251,7 +257,7 @@ jobs:
           name: playwright-traces-e2e-changed-${{ matrix.shard }}
           path: test-results/
 
-  # The Playwright acceptance tests, split across nine runners. Each width is
+  # The Playwright acceptance tests, split across ten runners. Each width is
   # split on its own: Playwright splits tests in order, so a plain split puts
   # the phone tests in the first runners and every slower desktop test in the
   # last, which then runs out of time. The specs that change something the whole
@@ -264,8 +270,9 @@ jobs:
     runs-on: ubuntu-24.04
     # A shard should finish in under two thirds of this, so a slow runner or a
     # retried test doesn't drop a pull request whose tests all pass. With about
-    # 1,080 tests at each width, that's 12 to 13 minutes. Add a shard to a width
-    # when its shards pass 16.
+    # 1,400 tests at each width, run two at a time, a quarter of a width takes
+    # 13 to 15 minutes. Add a shard to a width when its shards pass 16, and the
+    # same one in launch-check.yml.
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -275,9 +282,10 @@ jobs:
           - { project: desktop, shard: 2, shards: 4 }
           - { project: desktop, shard: 3, shards: 4 }
           - { project: desktop, shard: 4, shards: 4 }
-          - { project: phone, shard: 1, shards: 3 }
-          - { project: phone, shard: 2, shards: 3 }
-          - { project: phone, shard: 3, shards: 3 }
+          - { project: phone, shard: 1, shards: 4 }
+          - { project: phone, shard: 2, shards: 4 }
+          - { project: phone, shard: 3, shards: 4 }
+          - { project: phone, shard: 4, shards: 4 }
           - { project: desktop-alone, shard: 1, shards: 1 }
           - { project: phone-alone, shard: 1, shards: 1 }
     services: *postgres
@@ -341,14 +349,21 @@ jobs:
           name: playwright-traces-screenshots
           path: test-results/
 
-  # The one required check. Runs even when a job above failed or was cancelled,
-  # since a skipped required check would count as passed. A skipped job passes
-  # only when `changes` found docs, design files and agent settings alone, when
-  # it's the screenshot job and `changes` found nothing that draws a component,
-  # when it's an end-to-end job meant for the other event (pull request or merge
-  # queue), or when the plan found no specs for the pull request to run.
+  # The one required check. Runs even when a job above failed or timed out,
+  # since a skipped required check would count as passed. A cancelled pull
+  # request run doesn't start it: GitHub then marks it cancelled, which doesn't
+  # count as passed, and the run that replaced it needn't wait for this one to
+  # get a runner. Nor does a cancelled hand-started run, which then reports no
+  # result on its commit, and a missing one doesn't count as passed either. A
+  # cancelled merge queue run still reports, since nothing waits behind it.
+  #
+  # A skipped job passes only when `changes` found docs, design files and agent
+  # settings alone, when it's the screenshot job and `changes` found nothing
+  # that draws a component, when it's an end-to-end job meant for the other
+  # event (pull request or merge queue), or when the plan found no specs for the
+  # pull request to run.
   ci:
-    if: always()
+    if: ${{ !cancelled() || github.event_name == 'merge_group' }}
     needs: [changes, quick, tests, e2e-plan, e2e-changed, e2e, screenshots]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

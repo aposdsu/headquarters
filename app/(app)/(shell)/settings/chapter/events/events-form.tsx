@@ -61,6 +61,41 @@ function check(fields: Fields, typos: boolean): Errors {
   return errors;
 }
 
+/** The waiting list's settings as they're sent. */
+const waitlistOf = (f: Fields) => ({
+  askFirst: f.askFirst,
+  // Hidden while members can't choose Ask me first, so left as they are.
+  ...(f.askFirst && {
+    holdHours: parseDuration(f.hold)! / 60,
+    waking: { start: clockOf(f.start), end: clockOf(f.end) },
+  }),
+});
+const rulesOf = (f: Fields) => ({
+  chairsCanEditEvents: f.chairsCanEditEvents,
+  cancelAfterStart: f.cancelAfterStart,
+  closeNeedsApproval: f.closeNeedsApproval,
+  chairCredit: f.chairCredit,
+  closeTaskTo: f.closeTaskTo,
+});
+
+/**
+ * The settings that differ from what the page showed, and what it showed for
+ * them, or null when none does.
+ */
+function changedOnly(of: (f: Fields) => object, fields: Fields, kept: Fields) {
+  const before = of({ ...kept, askFirst: true }) as Record<string, unknown>;
+  before.askFirst &&= kept.askFirst;
+  const now = Object.entries(of(fields)).filter(
+    ([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key]),
+  );
+  return now.length
+    ? {
+        now: Object.fromEntries(now),
+        before: Object.fromEntries(now.map(([key]) => [key, before[key]])),
+      }
+    : null;
+}
+
 // Picked or typed, a waking hour is a quarter-hour, as holds run in
 // quarter-hour slots.
 const quarter = (minutes: number) => (Math.round(minutes / 15) * 15) % 1440;
@@ -92,29 +127,17 @@ export function EventsForm({
     if (saving) return;
     setSaving(true);
     try {
-      const waitlist = !waitingList
-        ? undefined
-        : fields.askFirst
-          ? {
-              askFirst: true,
-              holdHours: parseDuration(fields.hold)! / 60,
-              waking: {
-                start: clockOf(fields.start),
-                end: clockOf(fields.end),
-              },
-            }
-          : { askFirst: false };
+      const waits = waitingList ? changedOnly(waitlistOf, fields, kept) : null;
+      const rules = changedOnly(rulesOf, fields, kept);
       const result = await within15s(
         saveEvents({
-          waitlist,
-          chairsCanEditEvents: fields.chairsCanEditEvents,
-          cancelAfterStart: fields.cancelAfterStart,
-          closeNeedsApproval: fields.closeNeedsApproval,
-          chairCredit: fields.chairCredit,
-          closeTaskTo: fields.closeTaskTo,
+          ...(waits && { waitlist: { ...waits.now, loaded: waits.before } }),
+          ...rules?.now,
         }),
       );
       if (!result.ok && result.error === "invalid-input") {
+        const general = result.fieldErrors[""]?.[0];
+        if (general) toast.error(general);
         setErrors({
           hold: result.fieldErrors.holdHours?.[0],
           waking: result.fieldErrors.waking?.[0],

@@ -18,6 +18,9 @@
 //         changes: one row per account type whose own target changes; from/to
 //         are amounts in the kind's unit (minutes for hours) or null; the row's
 //         members are that type's members this term. Nothing changes: { members: 0, changes: [] }.
+//         keepOwn: how many adjusted members have an account type whose amount
+//         changes (itself or through the type it builds on). They keep their own
+//         amount, so they aren't in members or in any row. Left out when none.
 //     setOverride(db, actor, { requirementId, memberId, amount: string, reason: string })
 //         Current term only. Replaces an earlier override for the same member.
 //         reason is required (fieldErrors.reason), amount is read like a target's (fieldErrors.amount).
@@ -368,6 +371,53 @@ describe("Who a change to required amounts affects", () => {
     expect((await w.owes(actives[0]!.id)).amount).toBe(900);
   });
 
+  it("Confirm adjusted members whose account type's amount changes are left out of the change and counted as keeping their own amount", async () => {
+    const w = await world();
+    await w.set({ [w.pnm.id]: "10", [w.active.id]: "15" });
+    const plain = await w.withType(w.active.id);
+    const adjusted = [
+      await w.withType(w.active.id),
+      await w.withType(w.alumni.id), // builds on Active
+    ];
+    // Adjusted, but nothing changes for their type.
+    const elsewhere = await w.withType(w.pnm.id);
+    const change = async () => {
+      const r = await w.actions.describeTargetChange(w.db, w.actor, {
+        id: w.req,
+        targets: [
+          { accountTypeId: w.pnm.id, amount: "10" },
+          { accountTypeId: w.active.id, amount: "18" },
+        ],
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return r.data;
+    };
+    const adjust = async (memberId: string) => {
+      const r = await w.actions.setOverride(w.db, w.actor, {
+        requirementId: w.req,
+        memberId,
+        amount: "8",
+        reason: "Studying abroad",
+      });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    };
+
+    expect(await change()).not.toHaveProperty("keepOwn");
+    await adjust(elsewhere.id);
+    expect(await change()).not.toHaveProperty("keepOwn");
+
+    await adjust(adjusted[0]!.id);
+    expect((await change()).keepOwn).toBe(1);
+    await adjust(adjusted[1]!.id);
+    const r = await change();
+    expect(r.keepOwn).toBe(2);
+    expect(r.members).toBe(1);
+    expect(r.changes[0].members.map((m: { id: string }) => m.id)).toEqual([
+      plain.id,
+    ]);
+    expect(r.changes[0].following).toEqual([]);
+  });
+
   it("Confirm a save that changes nobody's amount affects nobody, and a first amount counts as a change", async () => {
     const w = await world();
     await w.withType(w.pnm.id);
@@ -607,5 +657,121 @@ describe("Required amounts and the requirements switch", () => {
       expect(r.error).toBe("not-found");
     }
     expect((await w.owes(m.id)).amount).toBe(900);
+  });
+});
+
+describe("How many more a change leaves behind", () => {
+  type World = Awaited<ReturnType<typeof world>>;
+  const credit = (w: World, memberId: string, amount: number) =>
+    w.insert(w.s.credits, {
+      requirementId: w.req,
+      termId: w.term.id,
+      memberId,
+      amount,
+      createdAt: new Date("2027-02-01T00:00:00Z"),
+    });
+  const describeChange = async (w: World, input: Record<string, unknown>) => {
+    const r = await w.actions.describeTargetChange(w.db, w.actor, input);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    return r.data;
+  };
+  const active = (w: World, amount: string) => [
+    { accountTypeId: w.active.id, amount },
+  ];
+
+  // About a fifth of the term has gone by, so 15h asks about 3h by now.
+  it("Confirm raising an amount counts who becomes behind, lowering it counts who stops being, and nothing is saved", async () => {
+    const w = await world();
+    await w.set({ [w.active.id]: "15" });
+    const slipping = await w.withType(w.active.id);
+    const ahead = await w.withType(w.active.id);
+    await w.withType(w.active.id); // nothing done: behind either way
+    await credit(w, slipping.id, 180);
+    await credit(w, ahead.id, 600);
+
+    const up = await describeChange(w, {
+      id: w.req,
+      targets: active(w, "18"),
+    });
+    expect(up).toMatchObject({ members: 3, moreBehind: 1 });
+    const same = await describeChange(w, {
+      id: w.req,
+      targets: active(w, "15h 5m"),
+    });
+    expect(same.members).toBe(3);
+    expect(same.moreBehind ?? 0).toBe(0);
+    expect((await w.owes(slipping.id)).amount).toBe(900);
+
+    await w.set({ [w.active.id]: "18" });
+    const down = await describeChange(w, {
+      id: w.req,
+      targets: active(w, "15"),
+    });
+    expect(down.moreBehind).toBe(-1);
+  });
+
+  it("Confirm someone who would no longer be able to meet a percentage counts as behind", async () => {
+    const w = await world();
+    const made = await w.actions.createRequirement(w.db, w.actor, {
+      name: "Meetings",
+      kind: "percentage",
+    });
+    const id = made.data.id as string;
+    await w.set({ [w.active.id]: "25" }, id);
+    await w.withType(w.active.id);
+    // Two meetings missed and two still to come.
+    for (const [day, closed] of [
+      ["2027-01-25", true],
+      ["2027-01-26", true],
+      ["2027-04-01", false],
+      ["2027-04-02", false],
+    ] as const) {
+      const startsAt = new Date(`${day}T18:00:00Z`);
+      const at = closed ? startsAt : null;
+      const e = await w.insert(w.s.events, {
+        title: "Meeting",
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 3_600_000),
+        closedAt: at,
+        closeApprovedAt: at,
+      });
+      await w.db.insert(w.s.eventCredits).values({
+        eventId: e.id,
+        kind: "attending",
+        position: 0,
+        requirementId: id,
+        amount: 1,
+      });
+    }
+    const r = await describeChange(w, { id, targets: active(w, "75") });
+    expect(r.moreBehind).toBe(1);
+  });
+
+  it("Confirm a new cap reports the old and new cap, whose counted credit changes and who becomes behind, and saves nothing", async () => {
+    const w = await world();
+    await w.set({ [w.active.id]: "15" });
+    const { eq } = await import("drizzle-orm");
+    const where = eq(w.s.requirements.id, w.req);
+    await w.db.update(w.s.requirements).set({ outsideCap: 300 }).where(where);
+    const over = await w.withType(w.active.id);
+    const under = await w.withType(w.active.id);
+    await credit(w, over.id, 300);
+    await credit(w, under.id, 60);
+    const input = (cap: string) => ({
+      id: w.req,
+      targets: active(w, "15"),
+      cap,
+      blockHandCredit: false,
+    });
+
+    const r = await describeChange(w, input("2h"));
+    expect(r.cap).toEqual({ from: 300, to: 120, members: 1 });
+    expect(r.moreBehind).toBe(1);
+    expect(await describeChange(w, input("5h"))).toEqual({
+      members: 0,
+      changes: [],
+    });
+    const [kept] = await w.db.select().from(w.s.requirements).where(where);
+    expect(kept.outsideCap).toBe(300);
   });
 });

@@ -96,6 +96,13 @@ export function periodFor(
   };
 }
 
+/** One list of the days from `first` to `last`, whatever months they're in. */
+export function daysBetween(first: string, last: string): string[] {
+  const days: string[] = [];
+  for (let d = first; d <= last; d = shift(d, 1)) days.push(d);
+  return days;
+}
+
 /** An entry as the page draws it. */
 export type ViewEntry = {
   key: string;
@@ -116,6 +123,9 @@ export type ViewEntry = {
   calendarName: string | null;
   place: string | null;
   signedUp: boolean;
+  /** Their place in line, or when the spot held for them runs out: "10:00 AM Thu". */
+  waiting:
+    { kind: "waiting"; place: number } | { kind: "held"; until: string } | null;
   cancelled: boolean;
   suggestion: ChapterEntry["suggestion"];
   suggestedByMe: boolean;
@@ -127,7 +137,10 @@ export type ViewEntry = {
   spotsTaken: number;
   attendanceLimit: number | null;
   action: ChapterEntry["action"];
+  waitingCount: number;
   window: ChapterEntry["window"];
+  /** When sign-ups open, while they haven't: "Mon, Mar 22" and "9:00 AM". */
+  opens: { day: string; time: string } | null;
   /** A subscribed event's description (sanitised HTML) and Google page. */
   description: string | null;
   link: string | null;
@@ -178,6 +191,17 @@ export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
       calendarName: e.calendarName,
       place: chapter?.place ?? theirs?.place ?? null,
       signedUp: chapter?.signedUp ?? false,
+      waiting:
+        chapter?.waiting?.kind === "held"
+          ? {
+              kind: "held",
+              until: formatChapterTime(
+                chapter.waiting.until,
+                timeZone,
+                "h:mm a EEE",
+              ),
+            }
+          : (chapter?.waiting ?? null),
       cancelled: !!chapter?.cancelledAt,
       suggestion: chapter?.suggestion ?? null,
       suggestedByMe: chapter?.suggestedByMe ?? false,
@@ -188,7 +212,14 @@ export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
       spotsTaken: chapter?.spotsTaken ?? 0,
       attendanceLimit: chapter?.attendanceLimit ?? null,
       action: chapter?.action ?? null,
+      waitingCount: chapter?.waitingCount ?? 0,
       window: chapter?.window ?? "locked",
+      opens: chapter?.opensAt
+        ? {
+            day: formatChapterTime(chapter.opensAt, timeZone, "EEE, MMM d"),
+            time: formatChapterTime(chapter.opensAt, timeZone, "h:mm a"),
+          }
+        : null,
       description: theirs?.description ?? null,
       link: theirs?.link ?? null,
     };

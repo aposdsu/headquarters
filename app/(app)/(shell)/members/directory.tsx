@@ -13,15 +13,16 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { buttonClass } from "@/components/ui/button";
-import { StatusLabel } from "@/components/ui/label";
+import { Counter, StatusLabel } from "@/components/ui/label";
 import { IconSegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
+import { mayCorrectAddress, onRestored } from "@/lib/navigation";
 import { DESKTOP, TABLET_UP, useHydrated, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import type { Roster, RosterMember } from "@/server/members/roster";
@@ -32,6 +33,7 @@ import {
   type DirectoryChoices,
   type DirectoryFilter,
 } from "./directory-filter";
+import { searchDirectory } from "./directory-search";
 import { PAGE_SIZES, Pagination, type PageSize } from "./pagination";
 import { VIEW_COOKIE, type MembersView } from "./view-cookie";
 
@@ -96,6 +98,7 @@ export function MembersDirectory({
     () => tabs.find((t) => t.value === address.tab)?.value ?? tabs[0].value,
   );
   const [query, setQuery] = useState(address.q ?? "");
+  const searchField = useRef<HTMLInputElement>(null);
   const [view, setView] = useState<MembersView>(() =>
     address.view === "cards" || address.view === "list"
       ? address.view
@@ -126,7 +129,12 @@ export function MembersDirectory({
     for (const v of filter.pnmClass) next.append("pnmClass", v);
     for (const v of filter.position) next.append("position", v);
     if (filter.family) next.set("family", filter.family);
-    window.history.replaceState(null, "", `/members?${next}`);
+    const to = `/members?${next}`;
+    const correct = () => {
+      if (mayCorrectAddress(to)) window.history.replaceState(null, "", to);
+    };
+    correct();
+    return onRestored(correct);
   }, [tab, query, view, tabs, filter]);
 
   const inTab = filterDirectory(
@@ -136,14 +144,13 @@ export function MembersDirectory({
     filter,
     choices?.familyOf ?? {},
   );
-  const words = query.trim().toLowerCase();
-  const found = words
-    ? inTab.filter((m) =>
-        [m.name, m.pnmClass ?? "", ...m.positions].some((w) =>
-          w.toLowerCase().includes(words),
-        ),
-      )
-    : inTab;
+  const words = query.trim();
+  const { here: found, others } = searchDirectory(
+    filterDirectory(roster.members, filter, choices?.familyOf ?? {}),
+    inTab,
+    query,
+    tabs.map((t) => t.value),
+  );
 
   const perPage = size === "All" ? found.length : Number(size);
   const paged = desktop && found.length > Number(PAGE_SIZES[0]);
@@ -171,8 +178,19 @@ export function MembersDirectory({
 
   const tabLabel = tabs.find((t) => t.value === tab)?.label ?? "";
   const empty = words ? (
-    // Placeholder copy, not yet worded by the designer.
-    <>No members match &ldquo;{query.trim()}&rdquo;.</>
+    <>
+      No members match &ldquo;{words}&rdquo;.{" "}
+      <button
+        type="button"
+        onClick={() => {
+          setQuery("");
+          searchField.current?.focus();
+        }}
+        className="text-link"
+      >
+        Clear search
+      </button>
+    </>
   ) : tab === OFFICERS ? (
     // Placeholder copy, patterned on the designer's "No associates this term."
     "No officers this term."
@@ -248,6 +266,7 @@ export function MembersDirectory({
                   className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
                 />
                 <input
+                  ref={searchField}
                   type="search"
                   name="q"
                   value={query}
@@ -266,7 +285,7 @@ export function MembersDirectory({
                   wide={tablet}
                   choices={choices}
                   filter={filter}
-                  count={found.length}
+                  count={found.length + others.length}
                   onChange={(next) => {
                     setFilter(next);
                     setPage(0);
@@ -293,7 +312,8 @@ export function MembersDirectory({
             />
           )}
 
-          {view === "cards" ? (
+          {/* With nobody in the open tab, only the other tabs' matches show. */}
+          {found.length === 0 && others.length > 0 ? null : view === "cards" ? (
             <Cards
               members={shown}
               total={found.length}
@@ -327,6 +347,20 @@ export function MembersDirectory({
               onNext={at < pages - 1 ? () => setPage(at + 1) : undefined}
             />
           )}
+
+          {others.length > 0 && (
+            <OtherTabs
+              // Each search starts at the first few again.
+              key={`${tab} ${words}`}
+              members={others}
+              view={view}
+              desktop={desktop}
+              under={found.length > 0}
+              picked={pickedMember?.id ?? null}
+              onOpen={open}
+              onPick={setPicked}
+            />
+          )}
         </div>
 
         {pickedMember && (
@@ -337,9 +371,95 @@ export function MembersDirectory({
   );
 }
 
-/** Pronouns, then " · " and the PNM class: "she/her · Fall 2025". */
-const metadata = (m: RosterMember) =>
-  [m.pronouns, m.pnmClass].filter(Boolean).join(" · ");
+/** How many people on other tabs show before "Show 24 more". */
+const OTHERS_SHOWN = 10;
+
+/** A search's matches on the tabs that aren't open, each with their status. */
+function OtherTabs({
+  members,
+  view,
+  desktop,
+  under,
+  picked,
+  onOpen,
+  onPick,
+}: {
+  members: RosterMember[];
+  view: MembersView;
+  desktop: boolean;
+  /** The open tab has matches too, above these. */
+  under: boolean;
+  picked: string | null;
+  onOpen: (m: RosterMember, e: MouseEvent) => void;
+  onPick: (id: string) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all ? members : members.slice(0, OTHERS_SHOWN);
+  const cards = view === "cards";
+  const more = members.length > shown.length && (
+    <button
+      type="button"
+      onClick={() => setAll(true)}
+      className={cn(
+        "flex min-h-11 w-full items-center px-4 py-2 text-left text-link hover:bg-control-hover",
+        cards
+          ? "mt-3 rounded-md border border-border-default bg-canvas"
+          : "rounded-b-md border-t border-border-muted",
+      )}
+    >
+      Show {members.length - shown.length} more
+    </button>
+  );
+  const heading = (
+    <div
+      className={cn(
+        "flex items-center gap-2",
+        cards
+          ? "mb-3"
+          : "rounded-t-md border-b border-border-default bg-canvas-subtle px-4 py-3",
+      )}
+    >
+      <h2 id="other-tabs" className={TYPE.sectionTitle}>
+        In other tabs
+      </h2>
+      <Counter>{members.length}</Counter>
+    </div>
+  );
+  return (
+    <section
+      aria-labelledby="other-tabs"
+      className={cn(
+        under && "mt-4 lg:mt-6",
+        !cards && "rounded-md border border-border-default bg-canvas",
+      )}
+    >
+      {heading}
+      {cards ? (
+        <CardGrid members={shown} picked={picked} onOpen={onOpen} withStatus />
+      ) : desktop ? (
+        <TableRows
+          members={shown}
+          picked={picked}
+          onOpen={onOpen}
+          onPick={onPick}
+          withStatus
+        />
+      ) : (
+        <RowList members={shown} withStatus />
+      )}
+      {more}
+    </section>
+  );
+}
+
+/**
+ * Pronouns, then " · " and the PNM class: "she/her · Fall 2025". Someone on
+ * another tab has their status first.
+ */
+const metadata = (m: RosterMember, withStatus = false) =>
+  [withStatus && m.status?.name, m.pronouns, m.pnmClass]
+    .filter(Boolean)
+    .join(" · ");
 
 function Empty({ children }: { children: React.ReactNode }) {
   return (
@@ -359,12 +479,26 @@ export function Rows({
 }) {
   if (members.length === 0) return <Empty>{empty}</Empty>;
   return (
-    <ul className="divide-y divide-border-muted rounded-md border border-border-default bg-canvas">
+    <div className="rounded-md border border-border-default bg-canvas">
+      <RowList members={members} />
+    </div>
+  );
+}
+
+function RowList({
+  members,
+  withStatus,
+}: {
+  members: RosterMember[];
+  withStatus?: boolean;
+}) {
+  return (
+    <ul className="divide-y divide-border-muted">
       {members.map((m) => (
         <li key={m.id}>
           <Link
             href={`/members/${m.id}`}
-            className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover"
+            className="flex min-h-14 items-center gap-3 px-4 py-3 focus-inside hover:bg-control-hover"
           >
             <MemberAvatar
               initials={m.initials}
@@ -375,11 +509,11 @@ export function Rows({
               <span className={cn("block truncate", TYPE.itemTitle)}>
                 {m.name}
               </span>
-              {metadata(m) && (
+              {metadata(m, withStatus) && (
                 <span
                   className={cn("block truncate text-fg-muted", TYPE.small)}
                 >
-                  {metadata(m)}
+                  {metadata(m, withStatus)}
                 </span>
               )}
             </span>
@@ -448,15 +582,49 @@ function Table({
   onPick: (id: string) => void;
   empty: React.ReactNode;
 }) {
+  return (
+    <div className="rounded-md border border-border-default bg-canvas">
+      <TableRows
+        members={members}
+        picked={picked}
+        onOpen={onOpen}
+        onPick={onPick}
+        empty={empty}
+      />
+    </div>
+  );
+}
+
+function TableRows({
+  members,
+  picked,
+  onOpen,
+  onPick,
+  empty,
+  withStatus,
+}: {
+  members: RosterMember[];
+  picked: string | null;
+  onOpen: (m: RosterMember, e: MouseEvent) => void;
+  onPick: (id: string) => void;
+  empty?: React.ReactNode;
+  /** A Status column after Name. */
+  withStatus?: boolean;
+}) {
   const head = cn("h-9 px-4 text-left font-semibold text-fg-muted", TYPE.label);
   return (
-    <div className="overflow-x-auto rounded-md border border-border-default bg-canvas">
+    <div className="overflow-x-auto rounded-md">
       <table className="w-full border-collapse">
         <thead className="bg-canvas-subtle">
           <tr className="border-b border-border-default">
             <th scope="col" className={head}>
               Name
             </th>
+            {withStatus && (
+              <th scope="col" className={head}>
+                Status
+              </th>
+            )}
             <th scope="col" className={head}>
               Position
             </th>
@@ -516,6 +684,11 @@ function Table({
                     )}
                   </Link>
                 </td>
+                {withStatus && (
+                  <td className="px-4 py-2 whitespace-nowrap">
+                    {m.status?.name}
+                  </td>
+                )}
                 <td className="px-4 py-2">
                   <Positions positions={m.positions} />
                 </td>
@@ -555,48 +728,65 @@ export function Cards({
       <h2 id="cards-count" className={cn("mb-3", TYPE.sectionTitle)}>
         {total === 1 ? "1 member" : `${total} members`}
       </h2>
-      <ul className="grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fill,minmax(184px,1fr))] md:gap-4">
-        {members.map((m) => (
-          <li key={m.id} className="flex">
-            <Link
-              href={`/members/${m.id}`}
-              aria-current={m.id === picked || undefined}
-              onClick={(e) => onOpen(m, e)}
-              className={cn(
-                "flex w-full flex-col items-center rounded-md border border-border-default bg-canvas px-2 pt-4 pb-3 text-center hover:bg-control-hover md:px-3 md:pt-5 md:pb-4",
-                m.id === picked && "bg-control-hover",
-              )}
-            >
-              <MemberAvatar
-                initials={m.initials}
-                size={96}
-                photoUrl={m.photoUrl}
-              />
-              <span className="mt-3 font-semibold break-words">{m.name}</span>
-              {m.pronouns && (
-                <span
-                  className={cn("w-full truncate text-fg-muted", TYPE.small)}
-                >
-                  {m.pronouns}
-                </span>
-              )}
-              {m.pnmClass && (
-                <span
-                  className={cn("w-full truncate text-fg-muted", TYPE.small)}
-                >
-                  {m.pnmClass} PNM class
-                </span>
-              )}
-              {m.positions[0] && (
-                <span className="mt-2">
-                  <StatusLabel>{m.positions[0]}</StatusLabel>
-                </span>
-              )}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <CardGrid members={members} picked={picked} onOpen={onOpen} />
     </section>
+  );
+}
+
+function CardGrid({
+  members,
+  picked,
+  onOpen,
+  withStatus,
+}: {
+  members: RosterMember[];
+  picked: string | null;
+  onOpen: (m: RosterMember, e: MouseEvent) => void;
+  withStatus?: boolean;
+}) {
+  return (
+    <ul className="grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fill,minmax(184px,1fr))] md:gap-4">
+      {members.map((m) => (
+        <li key={m.id} className="flex">
+          <Link
+            href={`/members/${m.id}`}
+            aria-current={m.id === picked || undefined}
+            onClick={(e) => onOpen(m, e)}
+            className={cn(
+              "flex w-full flex-col items-center rounded-md border border-border-default bg-canvas px-2 pt-4 pb-3 text-center hover:bg-control-hover md:px-3 md:pt-5 md:pb-4",
+              m.id === picked && "bg-control-hover",
+            )}
+          >
+            <MemberAvatar
+              initials={m.initials}
+              size={96}
+              photoUrl={m.photoUrl}
+            />
+            <span className="mt-3 font-semibold break-words">{m.name}</span>
+            {withStatus && m.status && (
+              <span className={cn("w-full truncate text-fg-muted", TYPE.small)}>
+                {m.status.name}
+              </span>
+            )}
+            {m.pronouns && (
+              <span className={cn("w-full truncate text-fg-muted", TYPE.small)}>
+                {m.pronouns}
+              </span>
+            )}
+            {m.pnmClass && (
+              <span className={cn("w-full truncate text-fg-muted", TYPE.small)}>
+                {m.pnmClass} PNM class
+              </span>
+            )}
+            {m.positions[0] && (
+              <span className="mt-2">
+                <StatusLabel>{m.positions[0]}</StatusLabel>
+              </span>
+            )}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 

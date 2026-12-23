@@ -376,7 +376,7 @@ async function emailWorld() {
 }
 
 describe("The notification email (the send function and the email handler)", () => {
-  it("Confirm the email has the given subject, the In HQ text as one paragraph, an Open in APO HQ link to the open address, and a plain text part", async () => {
+  it("Confirm the email has the given subject, the In HQ text as one paragraph, an Open in APO App link to the open address, and a plain text part", async () => {
     const w = await emailWorld();
     const { id } = await w.sendTo(w.ana.memberId, {
       email: { subject: "A spot opened for you at Trivia night" },
@@ -395,7 +395,7 @@ describe("The notification email (the send function and the email handler)", () 
     const link = `${APP_URL}/notifications/open/${id}`;
     expect(plain.text).toContain("A spot opened for you at Trivia night.");
     expect(plain.text).toContain(link);
-    expect(html.text).toContain("Open in APO HQ");
+    expect(html.text).toContain("Open in APO App");
     expect(html.text).toContain(link);
     expect(html.text).toContain("A spot opened for you at");
     expect(html.text).toContain("Trivia night");
@@ -651,7 +651,12 @@ const SETTINGS: Record<
       ["behind", true, true, ["falling-behind"]],
       ["task-added", true, false, ["task-added"]],
       ["task-due", true, true, ["task-due", "task-overdue"]],
-      ["form-answered", true, false, ["form-approved", "form-sent-back"]],
+      [
+        "form-answered",
+        true,
+        false,
+        ["form-approved", "form-sent-back", "form-reopened"],
+      ],
       ["dues", true, true, ["dues", "late-fee"]],
       ["store-order", false, true, ["store-order-paid"]],
       ["announcement", false, false, ["announcement"]],
@@ -661,6 +666,7 @@ const SETTINGS: Record<
       ["event-to-close", true, false, ["event-to-close"]],
       ["form-to-approve", true, false, ["form-to-approve"]],
       ["event-suggested", true, false, ["event-suggested"]],
+      ["paid-more-than-owed", true, true, ["paid-more-than-owed"]],
     ] as [string, boolean, boolean, string[]][]
   ).map(([id, push, email, kinds]) => [id, { push, email, kinds }]),
 );
@@ -700,6 +706,19 @@ async function emailQueuedFor(w: World, memberId: string, kind: string) {
 }
 
 describe("Choosing push and email for each kind", () => {
+  it("Confirm the last row, under For officers, is a member paying more than they owe, shown with the dues feature to people with Manage dues and fees", async () => {
+    const { SETTING_KINDS } = await load("@root/server/notifications/kinds.ts");
+    expect(SETTING_KINDS.at(-1)).toMatchObject({
+      id: "paid-more-than-owed",
+      group: "officers",
+      label: "A member has paid more than they owe",
+      push: true,
+      email: true,
+      feature: "dues",
+      permission: "manage-dues-and-fees",
+    });
+  });
+
   it("Confirm a member who has chosen nothing has every kind's starting push and email", async () => {
     const w = await world();
     const mine = await choices(w, w.ana.memberId);

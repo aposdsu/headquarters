@@ -5,8 +5,10 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { dropDrafts } from "@/lib/drafts";
 import { dropKept, keepForms, readKept } from "@/lib/kept-forms";
-import { onSaveAnswers } from "@/lib/signed-out";
+import { leaveFor, onSignOutElsewhere } from "@/lib/leave";
+import { onSaveAnswers, type Refused } from "@/lib/signed-out";
 import {
   changedForms,
   forgetSent,
@@ -14,6 +16,7 @@ import {
   noteSent,
   noteStart,
   restoreForm,
+  restoreLate,
   scopeOf,
 } from "./fields";
 
@@ -21,6 +24,13 @@ import {
 // signed out". Signing in brings them back to the page with what they typed in
 // it, and they save again. Nothing is kept until they choose "Sign in", and
 // the copy goes once the form is saved, closed or left.
+
+const WORDS: Record<Refused, string> = {
+  save: "Your session ended, so this wasn't saved. Sign in again and HQ brings you back here with what you typed.",
+  download:
+    "Your session ended, so the file didn't download. Sign in again and HQ brings you back here to download it.",
+  copy: "Your session ended, so nothing was copied. Sign in again and HQ brings you back here to try again.",
+};
 
 const here = () => window.location.pathname + window.location.search;
 
@@ -34,14 +44,31 @@ export function SignedOut({
   signIn?: "/session-ended" | "/system/sign-in";
 }) {
   const [open, setOpen] = useState(false);
+  const [refused, setRefused] = useState<Refused>("save");
   useStartingValues();
   useRestoredForms(owner);
+
+  // After a session ends, someone else may sign in here. The system admin's
+  // sign-in is apart from the member's, who may still be signed in.
+  useEffect(() => {
+    if (signIn !== "/session-ended") return;
+    try {
+      dropDrafts(sessionStorage, owner);
+    } catch {
+      // Storage is turned off, so nothing was kept.
+    }
+  }, [owner, signIn]);
+
+  useEffect(
+    () => onSignOutElsewhere(() => window.location.replace(signIn)),
+    [signIn],
+  );
 
   useEffect(
     () =>
       onSaveAnswers({
         saved: forgetSent,
-        signedOut: () => {
+        signedOut: (what) => {
           const before = new Set(toast.getToasts().map((t) => t.id));
           // The form handles its answer first. The dialog says what happened,
           // so the "Couldn't save" toast it raised goes.
@@ -49,6 +76,7 @@ export function SignedOut({
             for (const { id } of toast.getToasts()) {
               if (!before.has(id)) toast.dismiss(id);
             }
+            setRefused(what);
             setOpen(true);
           });
         },
@@ -59,20 +87,17 @@ export function SignedOut({
   const goToSignIn = () => {
     const page = here();
     keepForms(sessionStorage, page, owner, changedForms());
-    // A form with unsaved changes asks before it's left; these are kept.
-    window.addEventListener(
-      "beforeunload",
-      (event) => event.stopImmediatePropagation(),
-      { capture: true, once: true },
+    // Nothing is lost by leaving: what was typed is kept.
+    leaveFor(() =>
+      window.location.assign(`${signIn}?next=${encodeURIComponent(page)}`),
     );
-    window.location.assign(`${signIn}?next=${encodeURIComponent(page)}`);
   };
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
         title="You're signed out"
-        description="Your session ended, so this wasn't saved. Sign in again and HQ brings you back here with what you typed."
+        description={WORDS[refused]}
         footer={
           <>
             <DialogClose asChild>
@@ -132,6 +157,7 @@ function useRestoredForms(owner: string) {
     const restore = () => {
       // A form that's gone was closed or left.
       restored = restored.filter((scope) => scope.isConnected);
+      restored.forEach(restoreLate);
       waiting = waiting.filter((form) => {
         const scope = restoreForm(form);
         if (scope) restored.push(scope);

@@ -162,6 +162,8 @@ export function FilterPanel({
         </DialogPrimitive.Trigger>
         <DialogContent
           title="Filter notifications"
+          // Each choice applies at once, so there's nothing to discard.
+          changed={false}
           footer={
             <div className="flex items-center gap-2">
               <Button variant="invisible" className="w-auto!" onClick={clear}>
