@@ -276,6 +276,21 @@ describe("Reading which pull request another one builds on", () => {
     ["in a list with stars, indented", "  * Builds on #12"],
     ["in any case", "BUILDS ON #12"],
     ["said twice", "Builds on #12\n\nbuilds on #12"],
+    ["named twice on one line", "Builds on #12 and #12"],
+    [
+      "with another one in a remark",
+      "Builds on #12 (review against `x`, see #13)",
+    ],
+    ["with another one later in the line", "Builds on #12, which replaces #13"],
+    ["before a comment", "Builds on #12 <!-- the parent -->"],
+    ["after a comment", "<!--\nBuilds on #13\n-->\nBuilds on #12"],
+    ["after a comment about code", "<!-- ``` -->\nBuilds on #12"],
+    ["after code", "```\nBuilds on #13\n```\nBuilds on #12"],
+    ["after code with a comment in it", "```html\n<!--\n```\nBuilds on #12"],
+    ["after code closed with a longer fence", "```\nx\n`````\nBuilds on #12"],
+    ["after code with another fence in it", "~~~\n```\n~~~\nBuilds on #12"],
+    ["after a comment's sign in code", "Hidden with `<!--`.\n\nBuilds on #12"],
+    ["after code on Windows", "```\r\nx\r\n```\r\nBuilds on #12\r\n"],
   ])("Confirm the number is read %s", async (_, body) => {
     const { parentOf } = await stacks();
     expect(parentOf(body, [])).toBe(12);
@@ -287,6 +302,31 @@ describe("Reading which pull request another one builds on", () => {
     ["empty text", ""],
     ["no such line", "Closes #12"],
     ["two different numbers", "Builds on #12\nBuilds on #13"],
+    ["two numbers with and", "Builds on #749 and #746"],
+    ["two numbers with a comma", "Builds on #749, #746"],
+    ["two numbers with an ampersand", "Builds on #749 & #746"],
+    ["three numbers", "Builds on #749, #746 and #745"],
+    ["a comment", "<!-- Builds on #12 -->"],
+    ["a line of its own in a comment", "<!--\nBuilds on #12\n-->"],
+    [
+      "a longer comment",
+      "<!-- For a stack:\n\nBuilds on #12\n\nThanks -->\nHi",
+    ],
+    ["a comment on Windows", "<!--\r\nBuilds on #12\r\n-->"],
+    ["a comment never closed", "<!-- For a stack:\nBuilds on #12"],
+    ["a code block", "```\nBuilds on #12\n```"],
+    ["a code block with a language", "```md\nBuilds on #12\n```"],
+    ["a code block of tildes", "~~~\nBuilds on #12\n~~~"],
+    ["a code block of tildes with a language", "~~~ md\nBuilds on #12\n~~~"],
+    ["a code block never closed", "```\nBuilds on #12\n\nMore."],
+    ["a code block of tildes never closed", "~~~\nBuilds on #12"],
+    [
+      "a code block with a shorter fence in it",
+      "````\n```\nBuilds on #12\n````",
+    ],
+    ["inline code", "`Builds on #12`"],
+    ["inline code in two backticks", "``Builds on #12``"],
+    ["a sentence that starts with code", "`x` Builds on #12"],
     ["a number inside a sentence", "This builds on #12."],
     ["a quoted line", "> Builds on #12"],
     ["no number", "Builds on #"],
@@ -420,11 +460,14 @@ describe("Comparing a stacked pull request with the one it builds on", () => {
    * What the child changes, as CI would see it: checked out as its merge into
    * main, with work in progress that has to be left alone.
    */
-  async function changes({ cwd, git, put }: Repository) {
+  async function changes(
+    { cwd, git, put }: Repository,
+    { parent = "parent" } = {},
+  ) {
     const { ownBase } = await stacks();
     const main = git("rev-parse", "main");
     const head = git("rev-parse", "child");
-    const left = git("merge-base", "parent", "child");
+    const left = git("merge-base", parent, "child");
     git("checkout", "-q", "--detach", main);
     git("merge", "-q", "--no-ff", "--no-edit", head);
     put({ "staged.txt": "staged\n", "both.txt": "not staged\n" });
@@ -551,8 +594,36 @@ describe("Comparing a stacked pull request with the one it builds on", () => {
 
   it("Confirm a child with nothing of its own is compared for nothing", async () => {
     const repo = repository();
-    repo.git("branch", "child", "parent");
+    repo.commit("child", OWN, "parent");
+    repo.commit("child", {
+      "app/changes.txt": "as it was\n",
+      "app/child é new.txt": null,
+    });
     expect(await changes(repo)).toEqual([]);
+  });
+
+  // Nothing changed since it left itself, so without care it would pass with no
+  // spec run and nothing said.
+  const ALL_CHANGES = [
+    "A app/child é new.txt",
+    "A app/parent new.txt",
+    "M app/changes.txt",
+    "M app/parents.txt",
+    "M both.txt",
+  ];
+
+  it("Confirm a pull request that says it builds on itself is compared with main", async () => {
+    const repo = repository();
+    repo.commit("child", OWN, "parent");
+    expect(await changes(repo, { parent: "child" })).toEqual(ALL_CHANGES);
+  });
+
+  it("Confirm a pull request that builds on an open one already holding its commits is compared with main", async () => {
+    const repo = repository();
+    repo.commit("child", OWN, "parent");
+    repo.commit("group", { "app/group.txt": "the group's\n" }, "main");
+    repo.merge("group", "child");
+    expect(await changes(repo, { parent: "group" })).toEqual(ALL_CHANGES);
   });
 });
 
@@ -876,6 +947,7 @@ const jobName = (job: string) =>
 /** Says on the pull request itself that a green run tested nothing in a browser. */
 const NONE_RAN =
   "e2e (no browser specs ran: too many, left to the merge queue)";
+const NONE_PICKED = "e2e (no browser specs ran: this change picks none)";
 
 describe("The ci workflow", () => {
   it("Confirm pull requests run the planned specs split over the planned runners, all behind the required check", () => {
@@ -935,13 +1007,23 @@ describe("The ci workflow", () => {
         );
   });
 
-  it("Confirm a job named after it shows only when every picked spec was left to the merge queue", () => {
-    const { jobs } = workflow("ci.yml");
-    const found = [...jobs].filter(([, job]) => jobName(job) === NONE_RAN);
-    expect(found, `one job is named "${NONE_RAN}"`).toHaveLength(1);
-    const [, job] = found[0];
-    expect(job).not.toMatch(/:\s*write|write-all/);
+  it("Confirm the pull request's token is given to nothing but the script that asks what it builds on", () => {
+    const { head, jobs } = workflow("ci.yml");
+    const picking = [...jobs.values()].find((job) => job.includes(SCRIPT))!;
+    const token = /github\.token|GITHUB_TOKEN|GH_TOKEN/;
+    const [job, ...steps] = picking.split(/^(?= {6}- )/m);
+    expect(job, "not for the whole job").not.toMatch(token);
+    const given = steps.filter((step) => token.test(step));
+    expect(given, "one step can read GitHub").toHaveLength(1);
+    expect(given[0]).toContain(STACK);
+    // Nothing else runs in that step, nor hears the token from it.
+    expect(given[0]).not.toContain(SCRIPT);
+    expect(given[0]).not.toMatch(/\b(pnpm|npm|npx|GITHUB_ENV)\b/);
+    expect(head, "not for the whole workflow").not.toMatch(token);
+  });
 
+  it("Confirm a green run with no browser specs says why in one job's name, and no other run shows either", () => {
+    const { jobs } = workflow("ci.yml");
     const [picking, plan] = [...jobs].find(([, text]) =>
       text.includes(SCRIPT),
     )!;
@@ -950,27 +1032,50 @@ describe("The ci workflow", () => {
     expect(plan).toMatch(
       /^ {6}left:\s*\$\{\{\s*steps\.plan\.outputs\.left\s*\}\}/m,
     );
-    const condition = job.match(/^ {4}if:\s*(.+)$/m)?.[1] ?? "";
-    expect(condition, "it only runs on a condition").not.toBe("");
-    const runs = (outputs: { shards?: string; left?: string }) =>
-      Boolean(
-        new Function(
-          "plan",
-          "github",
-          `return (${condition
-            .replace(/^\$\{\{([\s\S]*)\}\}$/, "$1")
-            .replaceAll(`needs.${picking}`, "plan")});`,
-        )(
-          // GitHub reads an output that was never written as empty.
-          { outputs: { shards: "", left: "", ...outputs } },
-          { event_name: "pull_request" },
-        ),
+
+    const shows = (name: string) => {
+      const found = [...jobs.values()].filter((job) => jobName(job) === name);
+      expect(found, `one job is named "${name}"`).toHaveLength(1);
+      expect(found[0]).not.toMatch(/:\s*write|write-all/);
+      const condition = found[0].match(/^ {4}if:\s*(.+)$/m)?.[1] ?? "";
+      expect(condition, "it only runs on a condition").not.toBe("");
+      // So it's skipped with the picking job: on docs only, and in the queue.
+      expect(condition).not.toMatch(/\b(always|cancelled|failure)\s*\(/);
+      expect(found[0]).toMatch(
+        new RegExp(`^ {4}needs:.*\\b${picking}\\b`, "m"),
       );
-    expect(runs({ shards: "[]", left: "7" }), "all left").toBe(true);
-    expect(runs({ shards: "[]", left: "0" }), "none picked").toBe(false);
-    expect(runs({ shards: "[1]", left: "0" }), "all ran").toBe(false);
-    expect(runs({ shards: "[1,2]", left: "7" }), "some ran").toBe(false);
-    expect(runs({}), "the picking job was skipped").toBe(false);
+      const evaluate = new Function(
+        "plan",
+        "github",
+        `return (${condition
+          .replace(/^\$\{\{([\s\S]*)\}\}$/, "$1")
+          .replaceAll(`needs.${picking}`, "plan")});`,
+      );
+      return (shards: string, left: string) =>
+        Boolean(
+          evaluate(
+            { outputs: { shards, left } },
+            { event_name: "pull_request" },
+          ),
+        );
+    };
+    const tooMany = shows(NONE_RAN);
+    const nothing = shows(NONE_PICKED);
+    // GitHub reads an output that was never written as empty.
+    for (const [what, shards, left, named] of [
+      ["every spec was left", "[]", "7", NONE_RAN],
+      ["no spec was picked", "[]", "0", NONE_PICKED],
+      ["every spec ran", "[1]", "0", null],
+      ["some specs ran", "[1,2]", "7", null],
+      ["the picking job was skipped", "", "", null],
+    ] as const) {
+      expect(tooMany(shards, left), `${what}: too many`).toBe(
+        named === NONE_RAN,
+      );
+      expect(nothing(shards, left), `${what}: picks none`).toBe(
+        named === NONE_PICKED,
+      );
+    }
   });
 
   it("Confirm agency.json tells the browser jobs that ran, the specs left out and the spec files apart", () => {
@@ -1420,13 +1525,17 @@ describe("The required ci check", () => {
       }
   }, 120_000);
 
-  it("Confirm the required check accepts the job that says no browser specs ran as skipped or passed, and never as failed or cancelled", () => {
+  it("Confirm the required check accepts the jobs that say no browser specs ran as skipped or passed, and never as failed or cancelled", () => {
     const { needed, check } = requiredCheck();
-    const none = [...workflow("ci.yml").jobs].find(
-      ([, job]) => jobName(job) === NONE_RAN,
-    )![0];
-    expect(needed).toContain(none);
+    const jobs = [...workflow("ci.yml").jobs];
+    const [tooMany, nothing] = [NONE_RAN, NONE_PICKED].map((name) => {
+      const id = jobs.find(([, job]) => jobName(job) === name)?.[0];
+      expect(id, `a job is named "${name}"`).toBeDefined();
+      expect(needed).toContain(id);
+      return id!;
+    });
     const passed = Object.fromEntries(needed.map((id) => [id, "success"]));
+    const neither = { [tooMany]: "skipped", [nothing]: "skipped" };
     const run = (results: Record<string, string>, shards: string) =>
       check({ ...passed, e2e: "skipped", ...results }, "pull_request", {
         DOCS_ONLY: "",
@@ -1434,29 +1543,32 @@ describe("The required ci check", () => {
         SHARDS: shards,
       });
 
-    const ran = run({ [none]: "skipped" }, "[1]");
+    const ran = run(neither, "[1]");
     expect(ran.code, ran.out).toBe(0);
-    const left = run({ "e2e-changed": "skipped" }, "[]");
-    expect(left.code, left.out).toBe(0);
     const queued = check(
       {
         ...passed,
+        ...neither,
         "e2e-plan": "skipped",
         "e2e-changed": "skipped",
-        [none]: "skipped",
       },
       "merge_group",
       { DOCS_ONLY: "", SCREENSHOTS: "true", SHARDS: "" },
     );
     expect(queued.code, queued.out).toBe(0);
 
-    for (const result of ["failure", "cancelled"]) {
-      const r = run({ "e2e-changed": "skipped", [none]: result }, "[]");
-      expect(r.code, `${result}: ${r.out}`).toBe(1);
-      expect(r.out).toContain(`${none} didn't pass (${result})`);
+    for (const shown of [tooMany, nothing]) {
+      const said = { ...neither, "e2e-changed": "skipped" };
+      const green = run({ ...said, [shown]: "success" }, "[]");
+      expect(green.code, `${shown}: ${green.out}`).toBe(0);
+      for (const result of ["failure", "cancelled"]) {
+        const r = run({ ...said, [shown]: result }, "[]");
+        expect(r.code, `${shown} ${result}: ${r.out}`).toBe(1);
+        expect(r.out).toContain(`${shown} didn't pass (${result})`);
+      }
     }
-    // Only that job's skip is new: the others still have to run.
-    const quick = run({ [none]: "skipped", quick: "skipped" }, "[1]");
+    // Only those jobs' skips are new: the others still have to run.
+    const quick = run({ ...neither, quick: "skipped" }, "[1]");
     expect(quick.code, quick.out).toBe(1);
   }, 120_000);
 });
