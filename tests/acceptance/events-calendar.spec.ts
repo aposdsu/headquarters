@@ -38,13 +38,13 @@ import {
 import { switchOn } from "../support/switches";
 import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
 import {
-  boxOf as edgesOf,
+  boxOf as rectOf,
   cutShort,
   enlarge,
   inside,
   largeTextBrowser,
   overlapping,
-  seen,
+  seen as wordsSeen,
   type LargeText,
   type Rect,
 } from "./large-text-helpers";
@@ -1784,7 +1784,7 @@ test("Confirm with the browser's text size at 200% a phone's List and Day show t
       expect
         .soft(await cutShort(period(page)), `${view}: the period is cut off`)
         .toEqual([]);
-      const title = await seen(period(page), "text");
+      const title = await wordsSeen(period(page), "text");
       expect(title, `${view}: the period can be seen`).not.toBeNull();
       const items: [string, Rect][] = [["the period", title!]];
       const header = main(page);
@@ -1795,7 +1795,7 @@ test("Confirm with the browser's text size at 200% a phone's List and Day show t
         ["View and filter", filterButton(page)],
       ] as const) {
         await expect.soft(at, `${view}: ${name} shows`).toBeVisible();
-        const rect = await seen(at);
+        const rect = await wordsSeen(at);
         expect(rect, `${view}: ${name} can be seen`).not.toBeNull();
         items.push([name, rect!]);
       }
@@ -1838,50 +1838,94 @@ for (const { how, width, height } of [
       await enlarge(page, how);
       await shot(page, testInfo, `large-text-week-${how}-${width}`);
 
-      // Day headers.
+      // Day headers. The week can scroll sideways inside its box, so a day may
+      // start out of view and is brought into it.
       const days = main(page).getByRole("button", {
         name: /open in Day view$/,
       });
       await expect(days).toHaveCount(7);
-      const names: [string, Rect][] = [];
       for (const day of await days.all()) {
         await expect
           .soft(day)
           .toHaveAccessibleName(
-            /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} ?, open in Day view$/,
+            /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat), [A-Z][a-z]{2} \d{1,2}, open in Day view$/,
           );
-        const label = (await day.textContent())!.split(",")[0]!.trim();
-        const words = (await seen(day, "text"))!;
-        expect
-          .soft(
-            inside(words, await edgesOf(day)),
-            `${label} stays in its own column`,
-          )
-          .toBe(true);
+        await day.evaluate((el) =>
+          el.scrollIntoView({ block: "nearest", inline: "center" }),
+        );
+        const label = (await day.textContent())!.trim();
+        const words = await wordsSeen(day, "text");
+        expect.soft(words, `${label} can be seen`).not.toBeNull();
+        if (words) {
+          expect
+            .soft(
+              inside(words, await rectOf(day)),
+              `${label} stays in its own column`,
+            )
+            .toBe(true);
+        }
         expect.soft(await cutShort(day), `${label} is cut off`).toEqual([]);
-        names.push([label, words]);
       }
-      expect.soft(overlapping(names), "day names that overlap").toEqual([]);
-      // The header is still over its own day's events.
-      const weekday = dayLabel(testMonth(), 12).split(",")[0]!;
-      const over = await edgesOf(
-        main(page).getByRole("button", {
-          name: new RegExp(`^${weekday} 12 ?, open in Day view$`),
+      // All seven, read together at one place of the scroll.
+      const headers = await days.evaluateAll((all) =>
+        all.map((el) => {
+          const rects: DOMRect[] = [];
+          const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+            if (!node.textContent!.trim()) continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            rects.push(...range.getClientRects());
+          }
+          const tops: number[] = [];
+          for (const { top } of rects) {
+            if (!tops.some((t) => Math.abs(t - top) < 8)) tops.push(top);
+          }
+          return {
+            words: el.textContent!.trim(),
+            lines: tops.length,
+            left: Math.min(...rects.map((r) => r.left)),
+            right: Math.max(...rects.map((r) => r.right)),
+            top: Math.min(...rects.map((r) => r.top)),
+            bottom: Math.max(...rects.map((r) => r.bottom)),
+          };
         }),
       );
-      const placed = await edgesOf(block);
+      expect
+        .soft(
+          overlapping(headers.map((h): [string, Rect] => [h.words, h])),
+          "day names that overlap",
+        )
+        .toEqual([]);
+      // The day's name has as many letters, and as many lines, in all seven.
+      const forms = headers.map(
+        (h) =>
+          `${h.words.match(/^\D+/)![0].trim().length} letters, ${h.lines} lines`,
+      );
+      expect.soft(new Set(forms).size, `forms: ${forms.join("; ")}`).toBe(1);
+      // The header is still over its own day's events.
+      const over = await rectOf(
+        main(page).getByRole("button", {
+          name: `${dayLabel(testMonth(), 12)}, open in Day view`,
+          exact: true,
+        }),
+      );
+      const placed = await rectOf(block);
       expect
         .soft(
           placed.left >= over.left - 4 && placed.right <= over.right + 4,
           "the event sits under its day's header",
         )
         .toBe(true);
+      expect
+        .soft(await sidewaysScroll(page), "the page scrolls sideways")
+        .toBeLessThanOrEqual(0);
 
       // Hours.
       const gutter = main(page)
         .getByText("3 AM", { exact: true })
         .locator("..");
-      const column = await edgesOf(gutter);
+      const column = await rectOf(gutter);
       const hours = await gutter.evaluate((el) =>
         [...el.children]
           .filter((child) => child.textContent!.trim())
@@ -1982,7 +2026,7 @@ for (const { how, width, height } of [
         .toEqual([]);
       expect
         .soft(
-          inside((await seen(none, "text"))!, await edgesOf(aside)),
+          inside((await wordsSeen(none, "text"))!, await rectOf(aside)),
           "the empty box's words stay in the column",
         )
         .toBe(true);
@@ -1993,12 +2037,12 @@ for (const { how, width, height } of [
           name: "Connect Google Calendar",
         });
         await connect.scrollIntoViewIfNeeded();
-        const card = await edgesOf(
+        const card = await rectOf(
           connect.locator("xpath=ancestor::section[1]"),
         );
         expect
           .soft(
-            inside(await edgesOf(connect), card),
+            inside(await rectOf(connect), card),
             "Connect Google Calendar is inside its box",
           )
           .toBe(true);
@@ -2008,10 +2052,10 @@ for (const { how, width, height } of [
             "Connect Google Calendar's words are cut off",
           )
           .toEqual([]);
-        const words = (await seen(connect, "text"))!;
+        const words = (await wordsSeen(connect, "text"))!;
         expect
           .soft(
-            inside(words, await edgesOf(connect)),
+            inside(words, await rectOf(connect)),
             "the words stay inside the button",
           )
           .toBe(true);
@@ -2086,7 +2130,7 @@ test("Confirm with the page's text at 200% on a 1024px screen the Events title i
     await shot(page, testInfo, "large-text-events-header");
     const screen = { left: 0, top: 0, right: 1024, bottom: 800 };
     expect.soft(await cutShort(title), "the title is cut off").toEqual([]);
-    const words = (await seen(title, "text"))!;
+    const words = (await wordsSeen(title, "text"))!;
     expect
       .soft(inside(words, screen), "the title is inside the window")
       .toBe(true);
@@ -2094,7 +2138,7 @@ test("Confirm with the page's text at 200% on a 1024px screen the Events title i
     // calendar reading off, the button's label is shorter and they may fit.
     let needed = words.right - words.left;
     for (const [, at] of actions) {
-      const box = await edgesOf(at);
+      const box = await rectOf(at);
       needed += 8 + box.right - box.left;
     }
     const room = await page.getByRole("main").evaluate((el) => {
@@ -2109,7 +2153,7 @@ test("Confirm with the page's text at 200% on a 1024px screen the Events title i
     const items: [string, Rect][] = [["the title", words]];
     for (const [name, at] of actions) {
       await expect.soft(at, `${name} shows`).toBeVisible();
-      const box = await edgesOf(at);
+      const box = await rectOf(at);
       expect
         .soft(inside(box, screen), `${name} is inside the window`)
         .toBe(true);
@@ -2252,7 +2296,7 @@ async function weeksStayApart(page: Page) {
     .getByRole("grid")
     .getByRole("row")
     .filter({ has: page.getByRole("gridcell") });
-  const boxes = await Promise.all((await rows.all()).map(edgesOf));
+  const boxes = await Promise.all((await rows.all()).map(rectOf));
   expect(boxes.length).toBeGreaterThan(3);
   boxes.slice(1).forEach((row, i) => {
     expect(
@@ -2262,9 +2306,9 @@ async function weeksStayApart(page: Page) {
   });
   const week = rows.filter({ has: tenthCell(page) });
   expect(
-    (await edgesOf(theTenth(page))).bottom,
+    (await rectOf(theTenth(page))).bottom,
     "the day runs past its week",
-  ).toBeLessThanOrEqual((await edgesOf(week)).bottom + 1);
+  ).toBeLessThanOrEqual((await rectOf(week)).bottom + 1);
 }
 
 /**
@@ -2476,8 +2520,8 @@ test("Confirm Month's weekday row shows first letters when the names don't fit a
       for (const [i, day] of days.entries()) {
         const header = headers.nth(i);
         await expect(header).toHaveAccessibleName(day);
-        const box = await edgesOf(header);
-        const word = (await seen(header, "text"))!;
+        const box = await rectOf(header);
+        const word = (await wordsSeen(header, "text"))!;
         expect(
           Math.min(word.left - box.left, box.right - word.right),
           `room beside ${day} at ${width}px`,
@@ -2598,7 +2642,7 @@ test("Confirm in a short window Month opens with today's week in view", async ({
       .toBeGreaterThan(0);
     await expect(async () => {
       const box = await weeksBox(page);
-      const day = await edgesOf(cell);
+      const day = await rectOf(cell);
       expect(day.top, "today starts in view").toBeGreaterThanOrEqual(
         box.top - 1,
       );
@@ -2746,7 +2790,7 @@ test("Confirm with the page's text at 200% in a window shorter than a week Month
     };
     const sizes = async () => {
       const box = await weeksBox(page);
-      const row = await edgesOf(week);
+      const row = await rectOf(week);
       return { box: box.bottom - box.top, week: row.bottom - row.top };
     };
 
@@ -2765,10 +2809,10 @@ test("Confirm with the page's text at 200% in a window shorter than a week Month
     await expect(async () => {
       const box = await weeksBox(page);
       expect(
-        Math.abs((await edgesOf(week)).top - box.top),
+        Math.abs((await rectOf(week)).top - box.top),
         "today's week starts at the top of the box",
       ).toBeLessThanOrEqual(2);
-      const date = await edgesOf(
+      const date = await rectOf(
         cell.getByText(String(number), { exact: true }),
       );
       expect(date.top, "today's date is in view").toBeGreaterThanOrEqual(
@@ -4680,6 +4724,72 @@ test.describe("Swiping on a phone", () => {
       await onDay(page, day + 1);
     } finally {
       await closeContext(context);
+    }
+  });
+
+  test("Confirm with the browser's text size at 200% a finger moving up or down scrolls a phone's Month weeks and never changes the month, while at normal size a swipe up does", async ({
+    context,
+    page,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const member = await makeMember({
+      lastName: `BigSwipe${tag()}`,
+      signIn: true,
+    });
+    await signIn(context, member.email!);
+    await openToTouch(page, "month", isoOf(1));
+    await expect.poll(async () => (await weeksBox(page)).more).toBe(0);
+    await (await finger(page)).flick({ x: 195, y: 650 }, 0, -200);
+    await expect(period(page)).toHaveText(monthTitle(nextMonth()));
+
+    const large = await largeTextBrowser("browser", {
+      ...devices["Pixel 7"],
+      viewport: { width: 390, height: 844 },
+    });
+    try {
+      await signIn(large.context, member.email!);
+      const on = await large.context.newPage();
+      await openToTouch(on, "month", isoOf(1));
+      await enlarge(on, "browser");
+      const weeks = on.getByRole("grid").getByRole("rowgroup");
+      // The weeks become a Tab stop once the page knows they scroll, which is
+      // when it leaves a finger on them to scroll.
+      await expect(weeks).toHaveAttribute("tabindex", "0");
+      const box = await weeksBox(on);
+      expect(box.more, "the weeks don't all fit").toBeGreaterThan(0);
+      expect(box.at, "the month starts at its first week").toBe(0);
+      const height = box.bottom - box.top;
+      expect(height, "room for a finger to move").toBeGreaterThan(80);
+      const far = Math.min(150, height / 2);
+      const middle = (box.top + box.bottom) / 2;
+      const low = { x: 195, y: middle + far / 2 };
+      const high = { x: 195, y: middle - far / 2 };
+      const at = async () => (await weeksBox(on)).at;
+      const touch = await finger(on);
+      const url = on.url();
+
+      await touch.drag(low, 0, -far);
+      await expect.poll(at, "a finger moving up scrolls").toBeGreaterThan(0);
+      await shot(on, testInfo, "large-text-month-scrolled");
+
+      // At the last week there's nothing left to scroll, and the month stays.
+      await weeks.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      const last = await at();
+      await touch.flick(low, 0, -far);
+      await touch.drag(high, 0, far);
+      await expect.poll(at, "a finger moving down scrolls").toBeLessThan(last);
+
+      // The same at the first week.
+      await weeks.evaluate((el) => (el.scrollTop = 0));
+      await touch.flick(high, 0, far);
+      await expect(period(on)).toHaveText(monthTitle(testMonth()));
+      expect(on.url()).toBe(url);
+
+      // Next moves one month on from where it started, so no swipe moved it.
+      await clickReady(on.getByRole("button", { name: "Next", exact: true }));
+      await expect(period(on)).toHaveText(monthTitle(nextMonth()));
+    } finally {
+      await large.close();
     }
   });
 });
