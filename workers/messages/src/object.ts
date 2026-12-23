@@ -22,7 +22,7 @@ import { letIn } from "./parts/access.ts";
 import * as registry from "./registry.ts";
 import { runSteps } from "./steps.ts";
 import { tables } from "./tables.ts";
-import { visible } from "./visible.ts";
+import { mayUse, visible } from "./visible.ts";
 
 /** Who a connection the Worker let through is for. Never passed on from outside. */
 export const WHO_HEADER = "X-App-Who";
@@ -131,6 +131,8 @@ export class ChapterMessages extends DurableObject<Env> {
     const command = read.value;
     try {
       const { memberId } = this.connections.attached(connection);
+      if (!mayUse(this.ctx.storage.sql, memberId))
+        throw new Refused("not-allowed");
       const place =
         "chatId" in command
           ? visible(this.ctx.storage.sql, memberId, command.chatId)

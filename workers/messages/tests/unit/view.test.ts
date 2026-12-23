@@ -16,7 +16,13 @@ import {
   startClock,
   tick,
 } from "../acceptance/helpers.ts";
-import { chapter, connect, person, putMember } from "../acceptance/service.ts";
+import {
+  chapter,
+  connect,
+  person,
+  putMember,
+  uuid,
+} from "../acceptance/service.ts";
 
 beforeEach(async () => {
   await begin();
@@ -82,6 +88,46 @@ it("shows someone who was removed the chat as it was when they went", async () =
   expect((await openChat(tab, chatId)).chat).toMatchObject({
     name: "New Name",
     size: 3,
+  });
+});
+
+it("shows someone who went nothing of how the chat is run since", async () => {
+  const people = [seat(ana), seat(ben)];
+  const run = {
+    write: "everyone",
+    react: "everyone",
+    add: "everyone",
+    pin: "admins",
+    remove: "admins",
+    edit: "admins",
+  } as const;
+  const chatId = uuid();
+  for (const one of [ana, ben]) await putMember(one);
+  await putChat(chatId, chatOf(people, { kind: "chapter", settings: run }));
+  const tab = await connect(ben);
+  const { chat: before } = await openChat(tab, chatId);
+  tick();
+  const out = seat(ben, {
+    inChat: false,
+    leftHow: "followed",
+    periods: [{ from: 1_000, until: Date.now() }],
+  });
+  const later = {
+    kind: "chapter",
+    settings: { ...run, write: "admins" },
+    everyone: true,
+    readOnly: { until: Date.now() + 1_000, why: "deleted" },
+    takesMessages: false,
+  } as const;
+  await putChat(chatId, chatOf([seat(ana), out], { ...later, version: 2 }));
+  const { chat } = await openChat(tab, chatId);
+  const { settings, everyone, readOnly, event, takesMessages } = before;
+  expect(chat).toMatchObject({
+    settings,
+    everyone,
+    readOnly,
+    event,
+    takesMessages,
   });
 });
 

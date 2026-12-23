@@ -7,7 +7,7 @@ import type {
 } from "../../../../lib/messages/contract.ts";
 import { nextNumber } from "../numbers.ts";
 import type { Chapter, Part } from "../part.ts";
-import { chatFor, peopleIn, youOf } from "../view.ts";
+import { chatFor, lookOf, peopleIn, youOf } from "../view.ts";
 import { visible, type Kept } from "../visible.ts";
 
 const json = (value: unknown) => (value == null ? null : JSON.stringify(value));
@@ -56,21 +56,18 @@ const seatOf = (person: ChatPerson) => ({
   periods: JSON.stringify(person.periods),
 });
 
-/** How a chat looks now to the people in it, for whoever is about to go. */
-function lookOf(
+/** Keeps how a chat looks now, for whoever is about to go. */
+function keeper(
   sql: SqlStorage,
   chatId: string,
 ): (memberId: string) => string | null {
-  const [chat] = sql.exec<Pick<Kept, "name" | "description" | "size">>(
-    "SELECT name, description, size FROM chats WHERE id = ?",
-    chatId,
-  );
+  const chat = lookOf(sql, chatId);
   let people: Kept["first"] | undefined;
   return (memberId) => {
     if (!chat) return null;
     people ??= peopleIn(sql, chatId);
     const first = people.filter((one) => one.memberId !== memberId).slice(0, 4);
-    return JSON.stringify({ ...chat, first } satisfies Kept);
+    return JSON.stringify({ ...chat.look, first } satisfies Kept);
   };
 }
 
@@ -91,14 +88,14 @@ const readBefore = (
     .at(0)?.n ?? 0;
 
 /**
- * Writes only the places that changed: one change resends everyone's. It's told
- * how the chat looked before, and answers with who was in it then.
+ * Writes only the places that changed: one change resends everyone's. It keeps
+ * how the chat looked for whoever goes, and answers with who was in it then.
  */
 function savePeople(
   sql: SqlStorage,
   chatId: string,
   people: readonly ChatPerson[],
-  look: (memberId: string) => string | null,
+  keep: (memberId: string) => string | null,
 ): Set<string> {
   const before = new Map(
     sql
@@ -117,12 +114,13 @@ function savePeople(
   for (const person of people) {
     const was = before.get(person.memberId);
     before.delete(person.memberId);
-    // A name to go by until HQ sends this member's own state, which wins.
+    // A name to go by. They may do nothing until HQ sends their own state, which
+    // wins over this whatever its version.
     if (!was)
       sql.exec(
         `INSERT INTO members (id, version, name, may_use, may_send, show_seen,
            show_online, blocked, devices, push)
-         VALUES (?, -1, ?, 1, 1, 1, 1, '[]', '[]', 0) ON CONFLICT DO NOTHING`,
+         VALUES (?, -1, ?, 0, 0, 0, 0, '[]', '[]', 0) ON CONFLICT DO NOTHING`,
         person.memberId,
         person.name,
       );
@@ -131,7 +129,7 @@ function savePeople(
     const kept = seat.here
       ? null
       : was?.seat.here
-        ? look(person.memberId)
+        ? keep(person.memberId)
         : (was?.kept ?? null);
     sql.exec(
       `INSERT INTO seats (member_id, chat_id, here, admin, lets, left_how, gone,
@@ -218,8 +216,8 @@ function chat(
   const newer = before === null || state.version > before;
   let were = new Set<string>();
   if (newer) {
-    const look = lookOf(sql, chatId);
-    were = savePeople(sql, chatId, state.people, look);
+    const keep = keeper(sql, chatId);
+    were = savePeople(sql, chatId, state.people, keep);
     saveChat(sql, chatId, state);
   }
   // Whatever its version: a line that came late still happened.
