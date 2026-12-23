@@ -1008,15 +1008,12 @@ test("Confirm on a phone HQ's own bars are back on the page you go to from an op
   await signIn(context, SEEDED.plain);
   await page.goto("/");
 
-  // Counted even when covered or hidden, so what's asked is whether a tap
-  // would land on the bar.
-  const appBar = page.getByRole("banner", { includeHidden: true }).filter({
-    has: page.getByRole("link", { name: /App, home/, includeHidden: true }),
-  });
-  const tabBar = page.getByRole("navigation", {
-    name: "Main pages",
-    includeHidden: true,
-  });
+  // Found by what each keeps on every page: the app bar's contents change (a
+  // way back takes the logo's place), and the menu rail shares the tab bar's
+  // name. A covered or hidden bar is still found, so what's asked is whether a
+  // tap would land on it.
+  const appBar = page.locator("[data-app-bar]");
+  const tabBar = page.locator("nav[data-bottom-bar][aria-label='Main pages']");
   const reached = (bar: Locator) =>
     bar.evaluate((el) => {
       const box = el.getBoundingClientRect();
@@ -1034,6 +1031,8 @@ test("Confirm on a phone HQ's own bars are back on the page you go to from an op
   await click(tabBar.getByRole("link", { name: /^Messages/ }));
   await click(row(page, "Jordan Lee"));
   await expect(box(page, "Jordan Lee")).toBeVisible();
+  await expect(appBar).toHaveCount(1);
+  await expect(tabBar).toHaveCount(1);
   await expect.poll(() => reached(appBar), "app bar under a chat").toBe(false);
   await expect.poll(() => reached(tabBar), "tab bar under a chat").toBe(false);
 
@@ -1041,6 +1040,8 @@ test("Confirm on a phone HQ's own bars are back on the page you go to from an op
   await page.evaluate(() => history.go(-2));
   await expect(page).toHaveURL((url) => url.pathname === "/");
   await expect(anyBox(page)).toBeHidden();
+  await expect(appBar).toHaveCount(1);
+  await expect(tabBar).toHaveCount(1);
   await expect.poll(() => reached(appBar), "app bar on Home").toBe(true);
   await expect.poll(() => reached(tabBar), "tab bar on Home").toBe(true);
   expect(
@@ -1205,24 +1206,15 @@ test("Confirm on a phone swiping back from the left edge shows what's underneath
   const width = page.viewportSize()!.width;
   // What's underneath counts though it can't be used yet.
   const under = {
-    row: page
-      .getByRole("region", {
-        name: "Messages",
-        exact: true,
-        includeHidden: true,
-      })
-      .getByRole("link", {
-        name: startsWith("Jordan Lee"),
-        includeHidden: true,
-      }),
+    // Not counting hidden parts: with them, the row's name starts with the
+    // photo's initials, not the person's name.
+    row: row(page, "Jordan Lee"),
     box: page.getByRole("textbox", {
       name: "Message Jordan Lee",
       exact: true,
       includeHidden: true,
     }),
   };
-  const xOf = async (target: Locator) => (await target.boundingBox())!.x;
-
   /** Swipes a little, which springs back, then far enough to close. */
   const swipeBack = async (
     header: Locator,
@@ -1231,20 +1223,24 @@ test("Confirm on a phone swiping back from the left edge shows what's underneath
     what: string,
   ) => {
     await arrived(page);
-    const place = await xOf(header);
+    // Followed as an element: what's underneath can have a button of the
+    // same name once it shows.
+    const held = (await header.elementHandle())!;
+    const x = async () => (await held.boundingBox())!.x;
+    const place = await x();
 
     const short = await finger(page, header);
     await short.to(0.2);
     await short.lift();
     await arrived(page);
-    await expect.poll(() => xOf(header), `${what} springs back`).toBe(place);
+    await expect.poll(x, `${what} springs back`).toBe(place);
     await stillOpen();
 
     const long = await finger(page, header);
     await long.to(0.5);
     await expect(beneath, `under ${what}`).toBeVisible();
     await expect
-      .poll(() => xOf(header), `${what} follows the finger`)
+      .poll(x, `${what} follows the finger`)
       .toBeGreaterThan(place + width * 0.3);
     await shot(page, testInfo, `messages-swiping-${what.replaceAll(" ", "-")}`);
     await long.lift();

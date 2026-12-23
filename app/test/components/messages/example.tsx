@@ -20,6 +20,8 @@ import { stage, type Moment, type Staged } from "./moments";
 /** What a test can make happen, sent as a "messages-test" event on the window. */
 type Happening =
   | { kind: "receive"; chat: ChatKey; from: keyof typeof PEOPLE; text: string }
+  /** Hannah takes Alex out of a group she runs, or adds them back. */
+  | { kind: "removed" | "added"; chat: ChatKey }
   | { kind: "offline" | "online" | "reconnecting" | "answer" };
 
 const nameOf = (chatId: string) =>
@@ -78,11 +80,14 @@ async function load(
     standIn.write(message);
   }
   clock = null;
-  const service = standInService(standIn, made.STAND_IN_SECRETS, {
-    me: PEOPLE.ak,
-    people: EVERYONE.filter((person) => person !== PEOPLE.ak),
-    chatIds,
-  });
+  const serviceFor = (me: (typeof EVERYONE)[number]) =>
+    standInService(standIn, made.STAND_IN_SECRETS, {
+      me,
+      people: EVERYONE.filter((person) => person !== me),
+      chatIds,
+    });
+  const service = serviceFor(PEOPLE.ak);
+  const hannahs = serviceFor(PEOPLE.hp);
   return {
     ...service,
     connect() {
@@ -91,7 +96,7 @@ async function load(
         chat,
         muted,
       });
-      const stop = listen(standIn, staged);
+      const stop = listen(standIn, staged, hannahs);
       const { close } = staged;
       staged.close = () => {
         stop();
@@ -121,7 +126,7 @@ async function readAll(standIn: StandIn, chatIds: readonly string[]) {
   connection.close();
 }
 
-function listen(standIn: StandIn, staged: Staged) {
+function listen(standIn: StandIn, staged: Staged, hannahs: MessagesService) {
   const happen = (e: Event) => {
     const it = (e as CustomEvent<Happening>).detail;
     switch (it.kind) {
@@ -131,6 +136,12 @@ function listen(standIn: StandIn, staged: Staged) {
           from: PEOPLE[it.from].id,
           text: it.text,
         });
+        break;
+      case "removed":
+        void hannahs.removePerson(CHAT_IDS[it.chat], PEOPLE.ak.id);
+        break;
+      case "added":
+        void hannahs.addPeople(CHAT_IDS[it.chat], [PEOPLE.ak.id]);
         break;
       case "offline":
         standIn.behave({ offline: true });

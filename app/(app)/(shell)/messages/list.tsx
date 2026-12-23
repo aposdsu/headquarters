@@ -180,9 +180,12 @@ function Rows({ search }: { search: string }) {
     letGo.current = setTimeout(() => setHeld(null), 600);
   };
 
-  const order = chatsInOrder([...list.ids], chats).filter(
-    (id) => list.only === "archived" || list.search || !chats[id]!.you.archived,
-  );
+  // Leaving a chat takes it off the list; being removed from one doesn't.
+  const order = chatsInOrder([...list.ids], chats).filter((id) => {
+    const { leftHow, archived } = chats[id]!.you;
+    if (leftHow === "left") return false;
+    return list.only === "archived" || list.search || !archived;
+  });
   const shown = held ?? order;
   const answered = !list.asking && list.search === search;
 

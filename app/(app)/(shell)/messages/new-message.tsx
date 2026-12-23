@@ -76,49 +76,13 @@ export function NewMessage() {
         ) : null
       }
     >
-      {picked.length > 0 && (
-        <ul
-          aria-label="Chosen"
-          className="mb-2 flex flex-wrap gap-x-1.5 gap-y-2.5 pt-1"
-        >
-          {picked.map((person) => (
-            <li key={person.id}>
-              <button
-                type="button"
-                aria-label={`Remove ${person.name}`}
-                onClick={() => toggle(person.id)}
-                className={cn(
-                  "relative flex min-h-8.5 items-center gap-1 rounded-full bg-control-hover pr-2 pl-3 before:absolute before:inset-x-0 before:-inset-y-1.5",
-                  TYPE.small,
-                )}
-              >
-                {firstName(person.name)}
-                <X aria-hidden className="size-3.5" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Chosen people={picked} onRemove={toggle} />
       {group && chosen.length === 1 && (
         <p className={cn("mb-2 text-fg-muted", TYPE.small)}>
           Choose at least one more person.
         </p>
       )}
-      {twin && (
-        <div
-          role="status"
-          className="mb-3 flex items-center gap-3 rounded-lg border border-border-default bg-canvas-subtle px-3 py-2.5"
-        >
-          <ChatPhoto chat={twin} size="header" />
-          <span className="min-w-0">
-            <span className="block font-semibold">
-              You already have a chat with these people
-            </span>
-            {chatName(twin)}
-            {twin.you.archived && ", archived"}
-          </span>
-        </div>
-      )}
+      {twin && <SameChat chat={twin} />}
       {group && chosen.length > 1 && !twin && (
         <div className="mb-3">
           <Field id="group-name" label="Group name" optional>
@@ -138,33 +102,8 @@ export function NewMessage() {
           </Field>
         </div>
       )}
-      {failed && (
-        <p
-          role="alert"
-          className={cn(
-            "mb-2 flex items-start gap-1.5 text-danger-fg",
-            TYPE.small,
-          )}
-        >
-          <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-          {failed}
-        </p>
-      )}
-      <div className="relative mb-2">
-        <Search
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
-        />
-        <input
-          type="search"
-          aria-label="Search members"
-          placeholder="Search members"
-          autoComplete="off"
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          className={cn(fieldClass(), "pl-9")}
-        />
-      </div>
+      {failed && <Problem>{failed}</Problem>}
+      <SearchField label="Search members" value={typed} onChange={setTyped} />
       {!group && !search && (
         <>
           <button type="button" className={line} onClick={() => setGroup(true)}>
@@ -211,8 +150,102 @@ export function NewMessage() {
   );
 }
 
+/** The people chosen so far; pressing one takes them out again. */
+export function Chosen({
+  people,
+  onRemove,
+}: {
+  people: readonly Person[];
+  onRemove: (id: string) => void;
+}) {
+  if (people.length === 0) return null;
+  return (
+    <ul
+      aria-label="Chosen"
+      className="mb-2 flex flex-wrap gap-x-1.5 gap-y-2.5 pt-1"
+    >
+      {people.map((person) => (
+        <li key={person.id}>
+          <button
+            type="button"
+            aria-label={`Remove ${person.name}`}
+            onClick={() => onRemove(person.id)}
+            className={cn(
+              "relative flex min-h-8.5 items-center gap-1 rounded-full bg-control-hover pr-2 pl-3 before:absolute before:inset-x-0 before:-inset-y-1.5",
+              TYPE.small,
+            )}
+          >
+            {firstName(person.name)}
+            <X aria-hidden className="size-3.5" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Says there's a chat with these people already, and which, when this tab has it. */
+export function SameChat({ chat }: { chat?: ChatView }) {
+  return (
+    <div
+      role="status"
+      className="mb-3 flex items-center gap-3 rounded-lg border border-border-default bg-canvas-subtle px-3 py-2.5"
+    >
+      {chat && <ChatPhoto chat={chat} size="header" />}
+      <span className="min-w-0">
+        <span className="block font-semibold">
+          You already have a chat with these people
+        </span>
+        {chat && chatName(chat)}
+        {chat?.you.archived && ", archived"}
+      </span>
+    </div>
+  );
+}
+
+/** Why it didn't work, above the list. */
+export function Problem({ children }: { children: string }) {
+  return (
+    <p
+      role="alert"
+      className={cn("mb-2 flex items-start gap-1.5 text-danger-fg", TYPE.small)}
+    >
+      <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+      {children}
+    </p>
+  );
+}
+
+export function SearchField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (typed: string) => void;
+}) {
+  return (
+    <div className="relative mb-2">
+      <Search
+        aria-hidden
+        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
+      />
+      <input
+        type="search"
+        aria-label={label}
+        placeholder={label}
+        autoComplete="off"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(fieldClass(), "pl-9")}
+      />
+    </div>
+  );
+}
+
 /** The group these people already share, among the chats this tab knows. */
-function samePeople(
+export function samePeople(
   chats: Readonly<Record<string, ChatView>>,
   chosen: readonly string[],
 ): ChatView | null {
@@ -229,11 +262,12 @@ function samePeople(
   );
 }
 
-function PeopleList({
+export function PeopleList({
   me,
   search,
   chosen,
   starting,
+  offSays,
   onChoose,
 }: {
   me: string;
@@ -241,6 +275,8 @@ function PeopleList({
   /** Null while choosing one person opens the chat. */
   chosen: readonly string[] | null;
   starting: readonly string[] | null;
+  /** Why someone can't be chosen, in place of their position; null for the rest. */
+  offSays?: (id: string) => string | null;
   onChoose: (id: string) => void;
 }) {
   const { people, peopleFailed, loadPeople } = useMessages();
@@ -278,6 +314,7 @@ function PeopleList({
             person={person}
             checked={chosen?.includes(person.id) ?? null}
             busy={starting !== null}
+            off={offSays?.(person.id) ?? null}
             onChoose={onChoose}
           />
         </li>
@@ -290,18 +327,20 @@ function PersonLine({
   person,
   checked,
   busy,
+  off,
   onChoose,
 }: {
   person: Person;
   checked: boolean | null;
   busy: boolean;
+  off: string | null;
   onChoose: (id: string) => void;
 }) {
   return (
     <button
       type="button"
       {...(checked !== null && { role: "checkbox", "aria-checked": checked })}
-      disabled={busy}
+      disabled={busy || off !== null}
       onClick={() => onChoose(person.id)}
       className={line}
     >
@@ -309,7 +348,7 @@ function PersonLine({
       <span className="min-w-0 flex-1">
         <span className="block truncate">{person.name}</span>
         <span className={cn("block truncate text-fg-muted", TYPE.small)}>
-          {person.detail}
+          {off ?? person.detail}
         </span>
       </span>
       {checked !== null && (
