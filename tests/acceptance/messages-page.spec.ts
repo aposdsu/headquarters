@@ -1080,3 +1080,47 @@ test("Confirm an address naming who to write to only opens New message searched 
     "Only the two of you can read this. Messages are deleted after 12 months.",
   );
 });
+
+test("Confirm Message on a profile does the same thing each time it's pressed", async ({
+  context,
+  page,
+}, testInfo) => {
+  // Not one of the made-up people Messages knows here, so starting the chat
+  // fails, and says so, every time it's asked for.
+  const other = await makeMember({ lastName: `Again${tag()}`, signIn: true });
+  await signIn(context, SEEDED.plain);
+  await page.goto(`/members/${other.id}`);
+  const message = page
+    .getByRole("main")
+    .getByRole("button", { name: "Message", exact: true })
+    .or(
+      page
+        .getByRole("main")
+        .getByRole("link", { name: "Message", exact: true }),
+    );
+  const failed = page.getByText("Couldn't start the chat. Try again.", {
+    exact: true,
+  });
+
+  // Messages stays in the document, hidden, after it's left, with whatever it
+  // remembered. A reload would drop it.
+  await page.evaluate(() => Object.assign(window, { notReloaded: true }));
+  await click(message);
+  await expect(page).toHaveURL((url) => url.pathname === "/messages");
+  await expect(failed).toBeVisible();
+  await click(page.getByRole("button", { name: "Dismiss" }));
+  await expect(failed).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page).toHaveURL(
+    (url) => url.pathname === `/members/${other.id}`,
+  );
+  await click(message);
+  await expect(page).toHaveURL((url) => url.pathname === "/messages");
+  await expect(failed).toBeVisible();
+  expect(
+    await page.evaluate(() => "notReloaded" in window),
+    "the page wasn't loaded again",
+  ).toBe(true);
+  await shot(page, testInfo, "messages-profile-button-again");
+});
