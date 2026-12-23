@@ -3,6 +3,7 @@ import {
   attach,
   writingIn,
 } from "@/app/(app)/(shell)/messages/event-cards/attach";
+import { refusalSays } from "@/app/(app)/(shell)/messages/event-cards/refusal";
 import {
   createEventCards,
   eventCards,
@@ -211,6 +212,41 @@ describe("reading the events on cards", () => {
     await settle();
     expect(asked).toHaveLength(1);
     expect(store.get("e1")).toBeUndefined();
+  });
+});
+
+describe("why signing up or its Undo didn't work", () => {
+  const refused = (...reasons: string[]) => ({
+    ok: false as const,
+    error: "invalid-input" as const,
+    fieldErrors: { "": reasons },
+  });
+  const gone = { ok: false as const, error: "not-found" as const };
+
+  it("gives HQ's own reason when there is one", () => {
+    const full = refused("This event is full.");
+    expect(refusalSays("sign-up", full)).toBe("This event is full.");
+    expect(refusalSays("undo", full)).toBe("This event is full.");
+  });
+
+  it("doesn't blame the connection when HQ answered", () => {
+    for (const answer of [gone, refused()]) {
+      expect(refusalSays("sign-up", answer)).toBe(
+        "You can't sign up for this event right now.",
+      );
+      expect(refusalSays("undo", answer)).toBe(
+        "Couldn't cancel your sign-up. Try again.",
+      );
+    }
+  });
+
+  it("says to check the connection when there was no answer", () => {
+    expect(refusalSays("sign-up", null)).toBe(
+      "Couldn't sign you up. Check your connection and try again.",
+    );
+    expect(refusalSays("undo", null)).toBe(
+      "Couldn't cancel your sign-up. Check your connection and try again.",
+    );
   });
 });
 

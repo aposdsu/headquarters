@@ -49,8 +49,7 @@ export function EventAboveBox({ chat, box }: { chat: ChatView; box: Box }) {
   });
 
   if (!attached) return null;
-  // The one without a title is still being read. Placeholder copy, not yet
-  // worded by the designer.
+  // The one without a title is still being read.
   const title = known?.event?.title ?? attached.title ?? "Event";
   return (
     <>
@@ -79,8 +78,7 @@ export function EventAboveBox({ chat, box }: { chat: ChatView; box: Box }) {
           <Lock aria-hidden className="size-4 shrink-0" />
           {attached.seenBy === "some"
             ? "Only some people in this chat can see this event. The others get just the link."
-            : // Placeholder copy, not yet worded by the designer.
-              "Couldn't check who in this chat can see this event. Anyone who can't gets just the link."}
+            : "Couldn't check who in this chat can see this event. Anyone who can't gets just the link."}
         </p>
       )}
     </>
@@ -116,7 +114,6 @@ export function ShareEvent({
   if (events === "failed") {
     return (
       <p role="alert" className="py-4 text-center text-fg-muted">
-        {/* Placeholder copy, not yet worded by the designer. */}
         {"Couldn't load the events. "}
         <TextButton
           onClick={() => {
@@ -153,7 +150,6 @@ export function ShareEvent({
         />
       </div>
       {!found ? (
-        // Placeholder copy, not yet worded by the designer.
         <div role="status" aria-label="Loading events…">
           <SkeletonRows />
         </div>
@@ -161,8 +157,7 @@ export function ShareEvent({
         <p role="status" className="py-6 text-center text-fg-muted">
           {words
             ? `No upcoming events match "${words}".`
-            : // Placeholder copy, not yet worded by the designer.
-              "No upcoming events."}
+            : "No upcoming events."}
         </p>
       ) : (
         <ul aria-label="Upcoming events">

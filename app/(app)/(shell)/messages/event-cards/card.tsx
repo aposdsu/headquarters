@@ -28,6 +28,7 @@ import type { MessageView } from "@/lib/messages/shapes";
 import { cn, within15s } from "@/lib/utils";
 import { cancelSignUp, signUp } from "../../events/actions";
 import { Bubble } from "../message";
+import { refusalSays } from "./refusal";
 import { eventCards, type Known } from "./store";
 
 // An event in a chat: its card, or only its link for someone who can't see it.
@@ -91,7 +92,6 @@ export function EventInChat({
 function Loading() {
   return (
     <div role="status" className={box}>
-      {/* Placeholder copy, not yet worded by the designer. */}
       <span className="sr-only">Loading the event…</span>
       {["w-3/4", "w-full", "w-1/2"].map((width) => (
         <span
@@ -223,17 +223,6 @@ function Stands({ event }: { event: SharedEvent }) {
   }
 }
 
-type Answer = Awaited<ReturnType<typeof signUp>>;
-
-/** The refusal's own words, or a generic failure. */
-const failed = (answer: Answer | null, otherwise: string) =>
-  toast.error(
-    (answer?.ok === false &&
-      answer.error === "invalid-input" &&
-      answer.fieldErrors[""]?.[0]) ||
-      otherwise,
-  );
-
 function SignUp({ event }: { event: SharedEvent }) {
   const [busy, setBusy] = useState(false);
 
@@ -243,13 +232,7 @@ function SignUp({ event }: { event: SharedEvent }) {
     const answer = await within15s(signUp({ id: event.id })).catch(() => null);
     setBusy(false);
     if (!answer?.ok) {
-      failed(
-        answer,
-        answer
-          ? // Placeholder copy, not yet worded by the designer.
-            "Couldn't sign you up."
-          : "Couldn't sign you up. Check your connection and try again.",
-      );
+      toast.error(refusalSays("sign-up", answer));
       // HQ refused, so something changed since the card was read.
       if (answer) eventCards.lookAgain(event.id);
       return;
@@ -270,12 +253,7 @@ function SignUp({ event }: { event: SharedEvent }) {
       () => null,
     );
     if (answer?.ok) eventCards.put(event);
-    else
-      failed(
-        answer,
-        // Placeholder copy, not yet worded by the designer.
-        "Couldn't cancel your sign-up. Check your connection and try again.",
-      );
+    else toast.error(refusalSays("undo", answer));
   }
 
   return (
