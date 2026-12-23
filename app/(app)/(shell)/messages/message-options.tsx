@@ -31,9 +31,15 @@ const STILL_PX = 10;
 /** Two taps this close together are one double tap. */
 const DOUBLE_MS = 300;
 
-/** Links and buttons in a message do their own thing. */
+/** Links and buttons in a message do their own thing when they're tapped. */
 const isControl = (target: EventTarget) =>
   (target as Element).closest("a, button") !== null;
+/**
+ * A link has a menu of its own when it's held. Nothing else does, and a finger
+ * on the words is given to a reaction just under them, so a held button counts.
+ */
+const isLink = (target: EventTarget) =>
+  (target as Element).closest("a") !== null;
 
 /** Every way a message opens its options, and what a tap on it does. */
 export function useMessageOptions(
@@ -56,6 +62,8 @@ export function useMessageOptions(
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLElement>(null);
   const held = useRef<{ x: number; y: number; timer: number } | null>(null);
+  /** This press opened the options, so letting go of it does nothing more. */
+  const opened = useRef(false);
   const tappedAt = useRef(-Infinity);
   const has =
     at !== null &&
@@ -72,6 +80,12 @@ export function useMessageOptions(
   return {
     has,
     row: {
+      onClickCapture(e: MouseEvent) {
+        if (!opened.current) return;
+        opened.current = false;
+        e.preventDefault();
+        e.stopPropagation();
+      },
       onClick(e: MouseEvent) {
         if (isControl(e.target)) return;
         if (!window.matchMedia("(pointer: coarse)").matches) return;
@@ -83,9 +97,11 @@ export function useMessageOptions(
       },
       onPointerDown(e: PointerEvent) {
         letGo();
-        if (e.pointerType === "mouse" || !has || isControl(e.target)) return;
+        opened.current = false;
+        if (e.pointerType === "mouse" || !has || isLink(e.target)) return;
         const timer = window.setTimeout(() => {
           held.current = null;
+          opened.current = true;
           openFrom(null);
         }, HOLD_MS);
         held.current = { x: e.clientX, y: e.clientY, timer };
@@ -100,7 +116,7 @@ export function useMessageOptions(
       onPointerCancel: letGo,
       onContextMenu(e: MouseEvent) {
         // A link's own menu opens it in a new tab.
-        if (!has || isControl(e.target)) return;
+        if (!has || isLink(e.target)) return;
         e.preventDefault();
         letGo();
         openFrom(more.current);
@@ -116,7 +132,10 @@ export function useMessageOptions(
         at={at}
         body={body}
         back={opener}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          opened.current = false;
+          setOpen(false);
+        }}
       />
     ),
   };
