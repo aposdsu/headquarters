@@ -16,6 +16,7 @@ import { FileUploadField } from "@/components/ui/file-upload-field";
 import { Flash } from "@/components/ui/flash";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TYPE } from "@/components/ui/type";
+import { isSignedOut, reportAnswer } from "@/lib/signed-out";
 import { cn, within15s } from "@/lib/utils";
 import type { LinkCheck } from "@/server/shared-files/check";
 import { UPLOAD_ACCEPT } from "@/server/shared-files/uploadable";
@@ -141,9 +142,12 @@ function AddFileDialog({
     if (!driveFileId) return;
     const result = await within15s(
       finishUpload({ driveFileId, name, folderId }),
+      // Google can be out of reach, and then nothing is saved yet.
+      { read: true },
     );
     if (result.ok) {
       if (result.data.status !== "added") return fail(result.data.status);
+      reportAnswer(result);
       keep();
       added();
     } else if (result.error === "invalid-input" && result.fieldErrors.name) {
@@ -153,7 +157,7 @@ function AddFileDialog({
       result.error === "not-found"
     ) {
       toast.error(FAILED);
-    } else {
+    } else if (!isSignedOut(result)) {
       field.cant();
     }
   }
@@ -186,7 +190,7 @@ function AddFileDialog({
       } else if (result.error === "invalid-input") {
         if (result.fieldErrors.name) setNameError(result.fieldErrors.name[0]);
         else await field.again();
-      } else {
+      } else if (!isSignedOut(result)) {
         field.cant();
       }
     } catch {
@@ -285,7 +289,6 @@ function AddFileDialog({
             </Flash>
           )}
           {!cant && (
-            // Its name is placeholder copy, not yet worded by the designer.
             <SegmentedControl
               label="Add a file by"
               fill
@@ -301,7 +304,6 @@ function AddFileDialog({
           {!cant && side === "upload" && upload.state === "empty" && (
             <FileUploadField
               id="add-file-upload"
-              // Placeholder copy, not yet worded by the designer.
               label="File"
               hint="PDFs, images, and Word, Excel and PowerPoint files, up to 50 MB."
               accept={UPLOAD_ACCEPT}
@@ -367,6 +369,9 @@ function AddFileDialog({
                 {(props) => (
                   <input
                     {...props}
+                    data-kept-about={
+                      "file" in upload ? upload.file.name : field.link
+                    }
                     value={name}
                     maxLength={200}
                     onChange={(e) => setName(e.target.value)}

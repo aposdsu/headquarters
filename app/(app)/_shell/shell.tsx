@@ -85,6 +85,7 @@ export function AppShell({
               {/* On :root, so menus and drawers portaled to the end of <body> get
             it too. The color is a validated #RRGGBB (server/chapter-settings.ts). */}
               <style>{`:root{--chapter:${shell.chapterColor};--on-chapter:${shell.onChapterColor}}`}</style>
+              <TabTitle />
               <SkipLink />
               <FocusTitleOnNavigate />
               <AppBar />
@@ -119,6 +120,19 @@ export function AppShell({
 /** Search, for members: the system admin has no chapter records to search. */
 function MaybeSearch({ on, children }: { on: boolean; children: ReactNode }) {
   return on ? <SearchProvider>{children}</SearchProvider> : children;
+}
+
+/**
+ * The browser tab's title. It's here because the shell stays while pages
+ * change: Next.js sends a page's own metadata with its content, so a title set
+ * there is missing for as long as the page's skeleton shows.
+ */
+function TabTitle() {
+  const { appName } = useShell();
+  // Help is the one page here that names itself. Its address on the server
+  // can be the one the proxy rewrites to, /help/in-app.
+  const help = /^(\/system)?\/help(\/|$)/.test(usePathname());
+  return <title>{help ? `Help · ${appName}` : appName}</title>;
 }
 
 /** First on every page; moves focus to the page's title so keyboard and screen reader users skip the menus. */
@@ -205,7 +219,7 @@ function MenuPageLink({
 }
 
 const iconButton =
-  "flex items-center justify-center rounded-md text-fg-muted hover:bg-control-hover";
+  "flex items-center justify-center rounded-md text-fg-muted hover:bg-control-hover focus-visible:-outline-offset-2";
 
 /** An invisible icon button with a tooltip naming it (the sidebar's top row). */
 function IconButton({
@@ -405,7 +419,7 @@ function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
           href={help.href}
           aria-current={help.current ? "page" : undefined}
           className={cn(
-            "flex min-h-8 items-center gap-2 rounded-md px-2 hover:bg-control-hover",
+            "flex min-h-8 items-center gap-2 rounded-md px-2 hover:bg-control-hover focus-visible:-outline-offset-2",
             help.current && "bg-control-hover font-semibold",
           )}
         >
@@ -427,7 +441,7 @@ function SidebarBottom({ iconsOnly }: { iconsOnly: boolean }) {
           <button
             type="button"
             onClick={reportBug}
-            className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover"
+            className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover focus-visible:-outline-offset-2"
           >
             <Bug aria-hidden className="size-4 text-fg-muted" />
             Report a bug
@@ -529,7 +543,8 @@ function Strip({ onExpand }: { onExpand: () => void }) {
   return (
     <nav
       aria-label="Menu"
-      className="fixed inset-y-0 left-0 z-30 hidden w-14 flex-col items-center border-r border-border-default bg-canvas px-2 lg:flex"
+      // 8px each side of a 40px item, the border included.
+      className="fixed inset-y-0 left-0 z-30 hidden w-14 flex-col items-center border-r border-border-default bg-canvas pr-[7px] pl-2 lg:flex"
     >
       <div className="flex h-14 shrink-0 items-center">
         <HomeLink logo="size-8" />
@@ -573,7 +588,7 @@ function Strip({ onExpand }: { onExpand: () => void }) {
       </div>
       <ScrollingList
         className="w-full"
-        bottomClassName="-mx-2 flex flex-col items-center self-stretch"
+        bottomClassName="-mr-[7px] -ml-2 flex flex-col items-center self-stretch"
         bottom={<SidebarBottom iconsOnly />}
       >
         <NavGroups groups={menu} size="sidebar" iconsOnly />
@@ -676,7 +691,7 @@ function AccountGroup({
   const reportBug = useReportBug();
   const help = useHelp();
   const item = cn(
-    "flex w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover",
+    "flex w-full items-center gap-2 rounded-md px-2 text-left hover:bg-control-hover focus-visible:-outline-offset-2",
     itemClass,
   );
   const icon = "size-4 shrink-0 text-fg-muted";
@@ -812,7 +827,7 @@ function MenuDrawer({
 }
 
 const railItem =
-  "mx-1 flex min-h-16 flex-col items-center justify-center gap-1 rounded-md px-1 text-center text-[13px] leading-5 font-medium text-fg-muted hover:bg-control-hover";
+  "mx-1 flex min-h-16 flex-col items-center justify-center gap-1 rounded-md px-1 text-center text-[13px] leading-5 font-medium text-fg-muted hover:bg-control-hover focus-visible:-outline-offset-2";
 
 /** Tablets: the 96px rail with the top group and More. */
 function Rail() {
@@ -912,7 +927,10 @@ function TabBar() {
             aria-label={item.label}
             aria-current={isCurrent ? "page" : undefined}
             className={cn(
-              "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 text-fg-muted min-[480px]:min-h-14",
+              "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-[10px] text-fg-muted min-[480px]:min-h-14",
+              // In far enough to clear the current one's line. Corners tighten on the
+              // way in, so 10px here draws 6px.
+              "focus-visible:-outline-offset-6",
               isCurrent &&
                 "text-fg-default before:absolute before:inset-x-0 before:top-[-1px] before:h-0.5 before:bg-tab-indicator",
             )}

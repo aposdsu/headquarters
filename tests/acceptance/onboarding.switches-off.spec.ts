@@ -5,6 +5,7 @@ import { getDb } from "../../server/db/index.ts";
 import { invitePerson } from "./onboarding-helpers";
 import { makeMember, tag } from "./roster-helpers";
 import { needsDatabase } from "./shell-helpers";
+import { expectGonePage } from "./title-helpers";
 
 // With the invitations switch off (the second server) an invitation link and
 // the onboarding pages answer not found. Each test first opens the same page
@@ -19,6 +20,7 @@ test("Confirm a working invitation link answers not found while the invitations 
   const { link } = await invitePerson();
   expect((await page.goto(`${baseURL}${link}`))?.status()).toBe(200);
   expect((await page.goto(link))?.status()).toBe(404);
+  await expectGonePage(page);
   await expect(
     page.getByRole("button", { name: "Create account" }),
   ).toHaveCount(0);
@@ -45,5 +47,6 @@ test("Confirm the onboarding pages answer not found while the invitations switch
     "/welcome/details",
   ]) {
     expect((await page.goto(path))?.status(), path).toBe(404);
+    await expectGonePage(page);
   }
 });

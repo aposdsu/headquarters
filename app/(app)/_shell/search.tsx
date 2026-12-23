@@ -31,10 +31,11 @@ export const TYPES: readonly { type: SearchType; label: string }[] = [
   { type: "events", label: "Events" },
   { type: "pages", label: "Pages" },
   { type: "announcements", label: "Announcements" },
+  { type: "blog-posts", label: "Blog posts" },
 ];
 const ALL_TYPES = TYPES.map((t) => t.type);
 
-/** On to start: announcements only when asked. */
+/** On to start: announcements and blog posts only when asked. */
 const STARTING_TYPES: readonly SearchType[] = [
   "members",
   "groups",
@@ -42,11 +43,21 @@ const STARTING_TYPES: readonly SearchType[] = [
   "pages",
 ];
 
-/** The choices this member has: announcements only while they're switched on. */
+/** The choices this member has: only while the feature is switched on. */
 export function useSearchTypes() {
-  const { announcements } = useShell();
-  return TYPES.filter((t) => t.type !== "announcements" || announcements);
+  const { announcements, blog } = useShell();
+  return TYPES.filter(
+    (t) =>
+      (t.type !== "announcements" || announcements) &&
+      (t.type !== "blog-posts" || blog),
+  );
 }
+
+/** The types off to start, each as one result, for "1 blog post matches." */
+export const INCLUDE: Partial<Record<SearchType, string>> = {
+  announcements: "announcement",
+  "blog-posts": "blog post",
+};
 
 export const typeLabel = (type: SearchType) =>
   TYPES.find((t) => t.type === type)!.label;
@@ -338,7 +349,7 @@ function SearchBox({ onDone }: { onDone: () => void }) {
     );
   } else if (current && !options.length) {
     const wouldMatch = current.filter(
-      (g) => g.type === "announcements" && !types.includes(g.type) && g.total,
+      (g) => g.type in INCLUDE && !types.includes(g.type) && g.total,
     );
     body = (
       <>
@@ -349,14 +360,14 @@ function SearchBox({ onDone }: { onDone: () => void }) {
             className={cn("-mt-6 px-4 pb-6 text-center text-fg-muted", SMALL)}
           >
             {g.total === 1
-              ? "1 announcement matches."
-              : `${g.total} announcements match.`}{" "}
+              ? `1 ${INCLUDE[g.type]} matches.`
+              : `${g.total} ${INCLUDE[g.type]}s match.`}{" "}
             <button
               type="button"
               onClick={() => toggle(g.type)}
               className="text-link hover:underline"
             >
-              Include announcements
+              Include {INCLUDE[g.type]}s
             </button>
           </p>
         ))}

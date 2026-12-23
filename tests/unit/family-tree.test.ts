@@ -17,6 +17,7 @@ const person = (id: string, year = 2020) => ({
   status: null,
   pnmClass: `Fall ${year}`,
   classStart: `${year}-08-01`,
+  order: year,
 });
 
 const official = (bigId: string, littleId: string): TreeLink => ({

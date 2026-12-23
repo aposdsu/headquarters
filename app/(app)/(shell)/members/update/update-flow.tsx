@@ -45,7 +45,11 @@ const NO_ID =
   "This file has no HQ ID column. Download the member list and change that file.";
 
 type Sent = { columns: string[]; rows: string[][] };
-type Checked = Omit<Plan, "writes"> & { invitationsFrom: HeldUntil };
+type Checked = Omit<Plan, "writes"> & {
+  /** One id for this update, so a double submit or a retry updates once. */
+  updateId: string;
+  invitationsFrom: HeldUntil;
+};
 type Done = {
   updated: number;
   invitations: number;
@@ -65,7 +69,6 @@ export function UpdateFlow({
   canChangeZone: boolean;
 }) {
   const router = useRouter();
-  const [step, go] = useSteps("/members/update");
   const [file, setFile] = useState<ChosenFile | null>(null);
   const [fileError, setFileError] = useState<string>();
   const [sheet, setSheet] = useState<Sent | null>(null);
@@ -78,14 +81,16 @@ export function UpdateFlow({
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
-  // One id for this update, so a double submit or a retry updates once.
-  const [updateId] = useState(() => crypto.randomUUID());
+  const [step, go] = useSteps("/members/update", (n) =>
+    n === 3 ? !!done : n === 2 && !!sheet && !!checked,
+  );
 
   function remove() {
     setFile(null);
     setSheet(null);
     setFileError(undefined);
     setChecked(null);
+    setDone(null);
   }
 
   async function choose(chosen: File) {
@@ -117,7 +122,7 @@ export function UpdateFlow({
         setFileError(Object.values(result.fieldErrors).flat()[0]);
         return;
       }
-      setChecked(result.data);
+      setChecked({ ...result.data, updateId: crypto.randomUUID() });
       setTab("changes");
       go(2);
     } catch {
@@ -143,10 +148,12 @@ export function UpdateFlow({
   ].filter(Boolean);
 
   async function save() {
-    if (!sheet || saving) return;
+    if (!sheet || !checked || saving) return;
     setSaving(true);
     try {
-      const result = await within15s(runUpdate({ id: updateId, ...sheet }));
+      const result = await within15s(
+        runUpdate({ id: checked.updateId, ...sheet }),
+      );
       if (!result.ok) throw new Error(result.error);
       // Nothing left to change: an earlier try that timed out had saved it.
       setDone(
@@ -161,6 +168,7 @@ export function UpdateFlow({
       );
       setConfirming(false);
       // Nothing of the file stays once it's used.
+      setFile(null);
       setSheet(null);
       go(3);
     } catch {

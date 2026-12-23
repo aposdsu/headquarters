@@ -751,3 +751,77 @@ describe("Closing that needs a second approval", () => {
     expect(saved.value).toMatch(/true/);
   });
 });
+
+describe("the closing queue's numbers", () => {
+  /** The world's event with decisions to count, and a second with other numbers. */
+  async function twoEvents() {
+    const w = await world();
+    const [b1, b2, b3] = [w.organiser, w.chair, w.other];
+    const second = await w.insert(w.s.events, {
+      title: "Food bank",
+      startsAt: new Date(`${DAY}T15:00:00Z`),
+      endsAt: new Date(`${DAY}T17:00:00Z`),
+      organiserMemberId: w.organiser.id,
+    });
+    // Two on the second event's list, and one who cancelled.
+    await w.db.insert(w.s.eventSignUps).values([
+      { eventId: second.id, memberId: b1.id },
+      { eventId: second.id, memberId: b2.id },
+      {
+        eventId: second.id,
+        memberId: b3.id,
+        cancelledAt: new Date(`${DAY}T12:00:00Z`),
+      },
+    ]);
+    await w.db.insert(w.s.eventAttendance).values(
+      [b1, b2].map((m) => ({
+        eventId: second.id,
+        memberId: m.id,
+        summary: "Packed boxes",
+      })),
+    );
+    const { listEventsToClose } = await load("server/closing.ts");
+    const { loadAccess } = await load("server/permissions/check.ts");
+    const queue = async () =>
+      listEventsToClose(w.db, await loadAccess(w.db, w.holder.id));
+    return { w, second, queue };
+  }
+
+  it("Confirm each event waiting to be closed shows how many are on its own list and how many sent attendance, leaving out cancelled sign-ups", async () => {
+    const { w, second, queue } = await twoEvents();
+    expect(
+      (await queue()).toClose.map((e: any) => [
+        e.id,
+        e.onList,
+        e.sentAttendance,
+      ]),
+    ).toEqual([
+      [w.event.id, 3, 1],
+      [second.id, 2, 2],
+    ]);
+  });
+
+  it("Confirm each close waiting for approval shows how many of its own event's members were approved and rejected", async () => {
+    const { w, second, queue } = await twoEvents();
+    const decided = (eventId: string, decisions: string[]) =>
+      w.db.insert(w.s.eventAttendanceDecisions).values(
+        [w.a1, w.a2, w.a3].slice(0, decisions.length).map((m, i) => ({
+          eventId,
+          memberId: m.id,
+          decision: decisions[i]!,
+        })),
+      );
+    await decided(w.event.id, ["approved", "approved", "rejected"]);
+    await decided(second.id, ["rejected", "rejected", "excused"]);
+    await w.db.update(w.s.events).set({
+      closedAt: new Date(`${DAY}T18:00:00Z`),
+      closedByMemberId: w.organiser.id,
+    });
+    const rows = (await queue()).toApprove;
+    expect(
+      Object.fromEntries(
+        rows.map((e: any) => [e.id, [e.approved, e.rejected]]),
+      ),
+    ).toEqual({ [w.event.id]: [2, 1], [second.id]: [0, 2] });
+  });
+});

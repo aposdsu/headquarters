@@ -266,7 +266,7 @@ for (const [menu, signOut] of [
       "only phones have the phone menu",
     );
     const { member, device, other } = await onWithPush(page);
-    const typed = await plantDrafts(page);
+    const typed = await plantDrafts(page, member.memberId);
 
     await signOut(page);
     await signedOut(page);
@@ -290,7 +290,7 @@ test("Confirm a failed sign-out leaves push on and drafts kept, and signing out 
 }, info) => {
   const { member, device, other } = await onWithPush(page);
   const both = [device.endpoint, other.endpoint].sort();
-  const typed = await plantDrafts(page);
+  const typed = await plantDrafts(page, member.memberId);
 
   await page.route("**/api/auth/sign-out", (route) => route.abort());
   await signOutFromAccountMenu(page);
@@ -339,7 +339,7 @@ for (const trouble of ["fails", "never answers"] as const) {
     await page.goto(PAGE);
     await expect(status(page)).toBeVisible();
     await workerReady(page);
-    const typed = await plantDrafts(page);
+    const typed = await plantDrafts(page, member.memberId);
 
     await signOutFromAccountMenu(page);
     await signedOut(page);

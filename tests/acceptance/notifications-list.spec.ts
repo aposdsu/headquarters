@@ -1,5 +1,6 @@
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
+import { focusRings, reachByKeyboard } from "./focus-ring-helpers";
 import { needsDatabase, shot } from "./shell-helpers";
 import {
   DAY,
@@ -103,6 +104,46 @@ test("Confirm all of the member's notifications show newest first under Today, Y
     await y(row(page, "Eleven months one.")),
   );
   await shot(page, info, "list-grouped");
+});
+
+test("Confirm each keyboard stop in a notification's row shows one focus ring: its row's on the link, and their own on its buttons", async ({
+  context,
+  page,
+}, info) => {
+  const text =
+    "A spot opened for the beach cleanup on Saturday morning, and it is held for you until Friday at noon.";
+  await openSeededToday(context, page, async (m) => {
+    await note(m, { text, actions: ["accept-spot", "decline-spot"] });
+  });
+  const item = row(page, text);
+  const link = item.getByRole("link", { name: text });
+  const outline = (target: typeof item) =>
+    target.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { style: style.outlineStyle, width: style.outlineWidth };
+    });
+
+  // Away and back with the keyboard, so the link is reached the way Tab does.
+  await link.focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(link).not.toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+
+  await expect
+    .poll(() => outline(item))
+    .toEqual({ style: "solid", width: "2px" });
+  await expect.poll(async () => (await outline(link)).style).toBe("none");
+  await expect.poll(() => focusRings(page)).toEqual(["around it"]);
+  await shot(page, info, "notification-row-focus");
+
+  for (const name of ["Accept spot", "Decline", "More for this notification"]) {
+    await reachByKeyboard(page, item.getByRole("button", { name }));
+    await expect
+      .poll(() => focusRings(page), { message: name })
+      .toEqual(["its own"]);
+    await expect.poll(async () => (await outline(item)).style).toBe("none");
+  }
 });
 
 test("Confirm a member with no notifications sees No notifications yet and what HQ will tell them", async ({

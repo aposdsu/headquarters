@@ -1,6 +1,7 @@
 import { runDailyStorageCheck } from "../../storage/check.ts";
 import { DELETE_OBJECT_KIND, deleteStoredObject } from "../../storage/files.ts";
 import { sweepUnconfirmedUploads } from "../../storage/sweep.ts";
+import { sweepTaskUploads } from "../../task-uploads.ts";
 import type { Work } from "../handlers.ts";
 
 export default {
@@ -9,10 +10,16 @@ export default {
     [DELETE_OBJECT_KIND]: deleteStoredObject,
   },
   daily: [
-    // Uploads never confirmed after a day, then files in R2 with no record.
+    // Uploads never confirmed after a day, and at the end files in R2 with no
+    // record.
     {
       order: 10,
       task: async ({ db }) => void (await sweepUnconfirmedUploads(db)),
+    },
+    // Files members sent with a form, once its task has closed.
+    {
+      order: 15,
+      task: async ({ db }) => void (await sweepTaskUploads(db)),
     },
     {
       order: 20,

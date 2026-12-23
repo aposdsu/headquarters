@@ -17,8 +17,11 @@ import { getRequestActor } from "@/server/request";
 
 async function call<T>(action: Action<T>, input: unknown) {
   const result = await action(getDb(), await getRequestActor(), input);
-  if (result.ok) refresh();
-  return result;
+  if (!result.ok) return result;
+  refresh();
+  // Only that it worked: the action's own answer names the member for the
+  // record of changes, and the tree doesn't name a deleted account.
+  return { ok: true as const };
 }
 
 export async function saveBigs(input: unknown) {
