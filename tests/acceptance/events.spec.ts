@@ -3329,3 +3329,91 @@ test("Confirm an ordinary event with Everyone in the chapter picked again shows 
     await c.remove();
   }
 });
+
+test("Confirm a date of a series that came from a calendar for some people asks which events first and then about people outside the chapter, and saves only once confirmed", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.exec);
+  const t = tag();
+  const c = await openAndLimitedCalendars(t);
+  try {
+    const title = `Weekly social ${t}`;
+    const renamed = `${title} for all`;
+    const actor = { memberId: await execId() };
+    const fields = {
+      title,
+      starts: "2030-03-05T18:00",
+      ends: "2030-03-05T20:00",
+      attendCredit: [
+        {
+          requirementId: await makeRequirementNamed(`Service ${t}`),
+          credit: "1h",
+        },
+      ],
+    };
+    const made = await createEvent(getDb(), actor, {
+      ...fields,
+      calendarId: c.limited.id,
+      repeat: { every: 1, unit: "week", days: ["TU"], ends: { after: 3 } },
+    });
+    if (!made.ok) throw new Error(JSON.stringify(made));
+    const ids = (
+      await getDb().select().from(events).where(eq(events.title, title))
+    )
+      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+      .map((e) => e.id);
+    expect(ids).toHaveLength(3);
+    const moved = await updateEvent(getDb(), actor, {
+      ...fields,
+      id: ids[0]!,
+      calendarId: c.open.id,
+      applyTo: "all",
+    });
+    expect(moved.ok, JSON.stringify(moved)).toBe(true);
+
+    const stored = async () =>
+      Promise.all(
+        ids.map(async (id) => {
+          const event = (await getEvent(getDb(), id))!;
+          return [event.title, event.keepOffPublic];
+        }),
+      );
+    const whichEvents = page.getByRole("dialog", {
+      name: "Change which events?",
+    });
+    /** Chooses Everyone in the chapter on the second date and saves all dates. */
+    const saveAllForEveryone = async () => {
+      await openEdit(page, ids[1]!);
+      await onlySomePeople(page);
+      await everyoneInTheChapter(page);
+      await expect(said(page, WILL_BE_SEEN)).toBeVisible();
+      await page.getByLabel("Title").filter({ visible: true }).fill(renamed);
+      await save(page);
+      await expect(whichEvents).toBeVisible();
+      await expect(question(page)).toHaveCount(0);
+      await click(whichEvents.getByRole("radio", { name: /^All events/ }));
+      await click(whichEvents.getByRole("button", { name: "Save changes" }));
+      await expect(
+        question(page).getByText(ASK_BODY, { exact: true }),
+      ).toBeVisible();
+    };
+
+    await saveAllForEveryone();
+    await shot(page, testInfo, "series-show-outside-question");
+    await click(question(page).getByRole("button", { name: "Cancel" }));
+    await expect(question(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/edit$/);
+    expect(await stored()).toEqual(Array(3).fill([title, true]));
+
+    await saveAllForEveryone();
+    await click(question(page).getByRole("button", { name: ASK_SAVE }));
+    await expect(
+      page.getByText("Saved.").filter({ visible: true }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
+    expect(await stored()).toEqual(Array(3).fill([renamed, false]));
+  } finally {
+    await c.remove();
+  }
+});
