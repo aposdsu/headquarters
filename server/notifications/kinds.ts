@@ -318,6 +318,17 @@ const ROWS = [
     permission: "manage-calendars",
   },
   {
+    id: "google-calendars-missing",
+    group: "officers",
+    label: "A chapter calendar goes missing in Google",
+    push: true,
+    email: false,
+    happenings: ["google-calendars-missing"],
+    about: "chapter calendars missing from Google",
+    feature: "google-calendars",
+    permission: "manage-calendars",
+  },
+  {
     id: "event-suggested",
     group: "officers",
     label: "An event is suggested",
