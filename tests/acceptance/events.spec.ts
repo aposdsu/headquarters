@@ -4429,18 +4429,18 @@ test("Confirm someone who can't choose a calendar only some people can see is to
   browser,
 }, testInfo) => {
   const t = tag();
-  const type = await makeAccountType(`Organisers ${t}`);
-  const organiser = await asNewMember(browser, {
-    lastName: `Organiser${t}`,
-    typeId: type.id,
-  });
+  const editor = await asNewMember(browser, { lastName: `Editor${t}` });
+  const c = await openAndLimitedCalendars(t);
   try {
-    const id = await makeAudienceEvent({ title: `Organised social ${t}` });
+    // They edit the calendar for everyone alone, so the other isn't offered.
     await getDb()
-      .update(events)
-      .set({ organiserMemberId: organiser.member.id })
-      .where(eq(events.id, id));
-    const { page } = organiser;
+      .insert(calendarEditors)
+      .values({ calendarId: c.open.id, memberId: editor.member.id });
+    const id = await makeAudienceEvent({
+      title: `Edited social ${t}`,
+      calendarId: c.open.id,
+    });
+    const { page } = editor;
 
     await openEdit(page, id);
     await onlySomePeople(page);
@@ -4448,7 +4448,8 @@ test("Confirm someone who can't choose a calendar only some people can see is to
     await expect(MAIN(page).getByText(HIDE_THERE_TOO)).toHaveCount(0);
     await shot(page, testInfo, "only-hides-in-hq-no-limited-calendar");
   } finally {
-    await organiser.context.close();
+    await editor.context.close();
+    await c.remove();
   }
 });
 
