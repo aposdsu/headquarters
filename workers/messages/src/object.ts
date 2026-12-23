@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   readCommand,
+  type CallAnswer,
   type CallName,
   type MessagesEvent,
 } from "../../../lib/messages/contract.ts";
@@ -76,7 +77,7 @@ export class ChapterMessages extends DurableObject<Env> {
     name: CallName,
     about: string | null,
     body: unknown,
-  ): Promise<{ answer: unknown } | "unknown" | "failed"> {
+  ): Promise<{ answer: CallAnswer<CallName> } | "unknown" | "failed"> {
     const handler = registry.calls.get(name);
     if (!handler) return "unknown";
     try {

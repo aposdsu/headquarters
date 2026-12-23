@@ -39,6 +39,5 @@ export default defineConfig({
     url: `${address}/v1/status`,
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { WRANGLER_SEND_METRICS: "false" },
   },
 });

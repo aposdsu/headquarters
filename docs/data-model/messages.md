@@ -83,13 +83,13 @@ They're in the private bucket `app-messages-files`, which only the Worker reache
 | Table | One row for | Key |
 |---|---|---|
 | `members` | A member's state from HQ: name, version, may use, may send, Seen, online, blocked ids, push devices, when access ended; today's counts | member |
-| `chats` | A chat's state from HQ: version, kind, name, description, photo, whether it's the whole chapter's, its event, until when it can only be read and why; the pinned message; whether it's closed for a restore | chat |
-| `seats` | A person's place in a chat: group admin, what HQ's permissions let them do, the periods they can read (all from HQ), read up to, marked unread, muted until, mentions through a mute, pinned, archived at, cleared up to, last pushed and how many times. Also indexed by chat | member and chat |
+| `chats` | A chat's state from HQ: version, kind, name, description, photo, whether it's the whole chapter's, its event, until when it can only be read and why, how many people are in it now; the pinned message; whether it's closed for a restore | chat |
+| `seats` | A person's place in a chat, now or in the past: whether they're in it, how they left, group admin, what HQ's permissions let them do, the periods they can read (all from HQ), read up to, marked unread, muted until, mentions through a mute, pinned, archived at, cleared up to, last pushed and how many times. Also indexed by chat | member and chat |
 | `messages` | A message or a gray line: its id (unique), sender, text, sent, edited, deleted and removed times, the id it replies to, mentions, card, poll, silent | chat and number |
 | `reactions`, `votes` | One reaction; one option chosen | chat, message and member (and option) |
 | `earlier_wording` | An edit's earlier text | chat, message and time |
 | `files` | A photo, file or link, for messages and the Media page | chat, message and position |
-| `due` | Something for the alarm | time, kind and what |
+| `due` | Something for the alarm, and how often it was tried | time, kind and what |
 | `erased_members` | An account erased, kept 60 days for restores | member |
 | `settings` | What HQ sends for the whole service: its address, the app's name, the space for files, where to send measurements | one row |
 | `steps` | A table change that has run, by its part and name | name |
