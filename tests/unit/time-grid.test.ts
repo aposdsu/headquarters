@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deepestIndent, placeOverlaps } from "@/lib/time-grid.ts";
+import { deepestIndent, leastWidth, placeOverlaps } from "@/lib/time-grid.ts";
 
 /** An event from "14:30" to "16:00". */
 const at = (name: string, from: string, to: string) => {
@@ -95,6 +95,39 @@ describe("events that overlap in Day and Week", () => {
     );
     const shares = Object.values(place(all)).map((p) => p.share);
     expect(shares).toEqual(all.map((_, n) => `${n + 1} of 30`));
+  });
+});
+
+describe("the least width of a day", () => {
+  const together = (count: number) =>
+    placeOverlaps(
+      Array.from({ length: count }, (_, n) => at(`${n}`, "14:00", "15:00")),
+      1,
+    );
+
+  it.each([
+    [4, 24, 107],
+    [30, 24, 783],
+    [8, 36, 307],
+    [30, 36, 1143],
+  ])("fits %i at once, each at least %ipx, in %ipx", (count, least, width) => {
+    expect(leastWidth(together(count), 24, least)).toBe(width);
+  });
+
+  it("makes room for the indent of the widest group", () => {
+    const placed = placeOverlaps(
+      [
+        at("long", "13:00", "16:00"),
+        at("one", "14:00", "15:00"),
+        at("two", "14:00", "15:00"),
+      ],
+      1,
+    );
+    expect(leastWidth(placed, 24, 24)).toBe(24 + 55);
+  });
+
+  it("is nothing for an empty day", () => {
+    expect(leastWidth([], 24, 24)).toBe(0);
   });
 });
 

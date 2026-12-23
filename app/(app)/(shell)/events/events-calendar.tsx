@@ -36,7 +36,7 @@ import { stepsFrom } from "@/lib/calendar-steps";
 import { SHOW_COOKIE, setCookie } from "@/lib/events-cookies";
 import { ordinal } from "@/lib/leaderboard";
 import { mayCorrectAddress, onRestored } from "@/lib/navigation";
-import { deepestIndent, placeOverlaps } from "@/lib/time-grid";
+import { deepestIndent, leastWidth, placeOverlaps } from "@/lib/time-grid";
 import { useMedia } from "@/lib/use-media";
 import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
 import { useReturnFocus } from "@/components/ui/return-focus";
@@ -337,11 +337,14 @@ export function EventsCalendar(props: Props) {
       setCookie(SHOW_COOKIE, next);
       router.push(href(shownView, shownDate, next));
     });
-  const go = (to: string) =>
+  const [returns, setReturns] = useState(0);
+  const go = (to: string) => {
+    if (to === date) setReturns((n) => n + 1);
     startPicking(() => {
       setShownDate(to);
       router.push(href(shownView, to, shownShow));
     });
+  };
   const steps = stepsFrom(shownView, shownDate);
 
   const [, startSaving] = useTransition();
@@ -596,6 +599,8 @@ export function EventsCalendar(props: Props) {
             <TimeGrid
               entries={entries}
               days={period.days}
+              date={date}
+              returns={returns}
               today={today}
               now={now}
               phone={phone}
@@ -1841,6 +1846,11 @@ const TABLET = "(min-width: 768px) and (max-width: 1023px)";
 /** The smallest target allowed, and the minutes it covers. */
 const SHORTEST_PX = 24;
 const SHORTEST = (SHORTEST_PX / HOUR_PX) * 60;
+/** Each event's least width: a target in Week; a few letters and a finger in Day. */
+const LEAST_WEEK_PX = 24;
+const LEAST_DAY_PX = 36;
+/** A day's least width in Week, so its name always fits. */
+const LEAST_COLUMN_PX = 64;
 
 /** One day's timed entries, each where it goes when others overlap it. */
 function layOut(list: ViewEntry[], width: number, indent: number) {
@@ -1859,17 +1869,22 @@ function layOut(list: ViewEntry[], width: number, indent: number) {
   );
 }
 
-/** An element's width as it changes; `guess` until it's measured. */
-function useWidth(ref: RefObject<HTMLElement | null>, guess: number) {
-  const [width, setWidth] = useState(guess);
+/** An element's size inside its borders as it changes; a guess until it's measured. */
+function useSize(
+  ref: RefObject<HTMLElement | null>,
+  guess: { width: number; height: number },
+) {
+  const [size, setSize] = useState(guess);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const sizes = new ResizeObserver(() => setWidth(el.clientWidth));
+    const sizes = new ResizeObserver(() =>
+      setSize({ width: el.clientWidth, height: el.clientHeight }),
+    );
     sizes.observe(el);
     return () => sizes.disconnect();
   }, [ref]);
-  return width;
+  return size;
 }
 
 const hour = (h: number) =>
@@ -1878,6 +1893,8 @@ const hour = (h: number) =>
 function TimeGrid({
   entries,
   days,
+  date,
+  returns,
   today,
   now,
   phone,
@@ -1888,6 +1905,10 @@ function TimeGrid({
 }: {
   entries: ViewEntry[];
   days: string[];
+  /** The chosen day, one of `days`. */
+  date: string;
+  /** Goes up when the day already showing is chosen again, as Today does. */
+  returns: number;
   today: string;
   /** The chapter's wall-clock time now, "2030-03-12T14:05". */
   now: string;
@@ -1898,9 +1919,12 @@ function TimeGrid({
   strip: ReactNode;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const firstDay = useRef<HTMLDivElement>(null);
-  // Before it's measured, about what a day gets on a desktop screen.
-  const dayWidth = useWidth(firstDay, week ? 90 : 335);
+  const pinned = useRef<HTMLDivElement>(null);
+  const chosen = useRef<HTMLDivElement>(null);
+  const gutter = phone ? 36 : 52;
+  // Before it's measured, about what it gets on a desktop screen.
+  const { width } = useSize(scroller, { width: 700, height: 0 });
+  const { height: pinnedHeight } = useSize(pinned, { width: 0, height: 33 });
   const indent = useMedia(TABLET, false) ? TABLET_INDENT_PX : INDENT_PX;
   const timed = entries.filter((e) => !e.allDay && daysOf(e).length === 1);
   const allDay = entries.filter((e) => e.allDay || daysOf(e).length > 1);
@@ -1910,149 +1934,214 @@ function TimeGrid({
       .filter((e) => days.includes(e.start.slice(0, 10)))
       .map((e) => minutes(e.start)),
   );
+  // Which events indent follows an equal share of the width, so a day that
+  // gets wider doesn't change its own layout.
+  const share = (width - gutter) / days.length - 1;
+  const layouts = days.map((d) =>
+    layOut(
+      timed.filter((e) => e.start.startsWith(d)),
+      share,
+      indent,
+    ),
+  );
+  const leastEvent = week ? LEAST_WEEK_PX : LEAST_DAY_PX;
+  const least = layouts.map((placed) =>
+    Math.max(
+      week ? LEAST_COLUMN_PX : 0,
+      leastWidth(placed, indent, leastEvent),
+    ),
+  );
+  // The days share the width equally until one needs more than its share.
+  const columns = {
+    gridTemplateColumns: `${gutter}px ${least.map((px) => `minmax(${px}px, 1fr)`).join(" ")}`,
+  };
+  const needed = gutter + least.reduce((a, b) => a + b, 0);
+  const wide = needed > width;
+  const [more, setMore] = useState(true);
+  const shown = days.join();
   useEffect(() => {
-    if (scroller.current)
-      scroller.current.scrollTop = (earliest / 60) * HOUR_PX - 12;
-  }, [earliest, days]);
+    const el = scroller.current;
+    if (!el) return;
+    el.scrollTop = (earliest / 60) * HOUR_PX - 12;
+    const day = chosen.current;
+    if (!day) return;
+    // Beside the hours, unless the chosen day is in view without scrolling.
+    const inView = day.offsetLeft + day.offsetWidth <= el.clientWidth;
+    el.scrollLeft = inView ? 0 : day.offsetLeft - gutter;
+  }, [earliest, shown, date, returns, wide, gutter]);
   // The chapter's time when the page was drawn.
   const nowMinutes = now.startsWith(today) ? minutes(now) : null;
-  const gutter = phone ? "w-9" : "w-[52px]";
+  const besideHours = wide
+    ? "sticky left-0 z-10 bg-canvas shadow-[1px_0_0_var(--color-border-default)]"
+    : "";
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-border-default max-md:-mx-4 md:rounded-md md:border">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border-border-default max-md:-mx-4 max-md:rounded-none md:border">
       {strip}
-      {!(phone && !week) && (
-        <div className="flex border-b border-border-default">
-          <span aria-hidden className={cn(gutter, "shrink-0")} />
-          {days.map((d) => {
-            const label = (
-              <>
-                {dayLabel(d).split(",")[0]}{" "}
-                <span
-                  className={cn(
-                    "font-semibold",
-                    d === today &&
-                      "inline-flex size-6 items-center justify-center rounded-full bg-accent-emphasis text-white",
-                  )}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {/* Focusable, so the hours scroll by keyboard when no event is in them. */}
+        <div
+          ref={scroller}
+          tabIndex={0}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            setMore(el.scrollLeft < el.scrollWidth - el.clientWidth - 1);
+          }}
+          // A focused event stops clear of the hours and the day headers.
+          style={{
+            scrollPadding: `${pinnedHeight + 8}px 12px 8px ${gutter + 8}px`,
+          }}
+          className="min-h-0 flex-1 overflow-x-auto overflow-y-auto overscroll-x-contain"
+        >
+          <div style={{ minWidth: needed }}>
+            <div ref={pinned} className="sticky top-0 z-20 bg-canvas">
+              {!(phone && !week) && (
+                <div
+                  className="grid border-b border-border-default"
+                  style={columns}
                 >
-                  {Number(d.slice(8))}
-                </span>
-              </>
-            );
-            return week ? (
-              <button
-                key={d}
-                type="button"
-                onClick={() => onDay(d)}
-                className="flex h-8 flex-1 items-center justify-center gap-1 text-xs leading-[18px] focus-inside hover:bg-control-hover"
-              >
-                {label}
-                <Spoken>, open in Day view</Spoken>
-              </button>
-            ) : (
-              <span
-                key={d}
-                className="flex h-8 flex-1 items-center justify-center gap-1 text-xs leading-[18px]"
-              >
-                {label}
-              </span>
-            );
-          })}
-        </div>
-      )}
-      {allDay.some((e) => daysOf(e).some((d) => days.includes(d))) && (
-        <div className="flex border-b border-border-default py-1">
-          <span aria-hidden className={cn(gutter, "shrink-0")} />
-          {days.map((d) => (
-            <div
-              key={d}
-              className="flex min-w-0 flex-1 flex-col gap-0.5 px-0.5"
-            >
-              {allDay
-                .filter((e) => daysOf(e).includes(d))
-                .map((e) => (
-                  <MonthLine key={e.key} entry={e} onOpen={onOpen} />
-                ))}
-            </div>
-          ))}
-        </div>
-      )}
-      {/* Focusable, so the hours scroll by keyboard when no event is in them. */}
-      <div
-        ref={scroller}
-        tabIndex={0}
-        className="min-h-0 flex-1 overflow-y-auto focus-visible:-outline-offset-2"
-      >
-        <div className="relative flex" style={{ height: 24 * HOUR_PX }}>
-          <div className={cn(gutter, "relative shrink-0")}>
-            {Array.from({ length: 24 }, (_, h) => (
-              <span
-                key={h}
-                className="absolute right-1 -translate-y-1/2 text-[11px] leading-[14px] text-fg-muted md:right-2 md:text-xs md:leading-[18px]"
-                style={{ top: h * HOUR_PX }}
-              >
-                {h > 0 ? hour(h) : ""}
-              </span>
-            ))}
-          </div>
-          {days.map((d, i) => (
-            <div
-              key={d}
-              ref={i === 0 ? firstDay : undefined}
-              className="relative min-w-0 flex-1 border-l border-border-muted"
-            >
-              {Array.from({ length: 24 }, (_, h) => (
-                <span
-                  key={h}
-                  aria-hidden
-                  className="absolute inset-x-0 border-t border-border-muted"
-                  style={{ top: h * HOUR_PX }}
-                />
-              ))}
-              {layOut(
-                timed.filter((e) => e.start.startsWith(d)),
-                dayWidth,
-                indent,
-              ).map(({ item, level, column, columns, coveredAt }) => {
-                const px = (from: number, to: number) =>
-                  ((to - from) / 60) * HOUR_PX;
-                const height = px(item.start, item.end);
-                // 2px in from the day's edges, and 2px apart.
-                const from = 2 + level * indent;
-                const share = `(100% - ${from + 2 + 2 * (columns - 1)}px) / ${columns}`;
-                return (
-                  <Block
-                    key={item.entry.key}
-                    entry={item.entry}
-                    day={!week}
-                    phone={phone}
-                    onOpen={onOpen}
-                    onTop={level > 0}
-                    room={
-                      coveredAt === null
-                        ? height
-                        : Math.min(height, px(item.start, coveredAt))
-                    }
-                    style={{
-                      top: px(0, item.start),
-                      height,
-                      left: `calc(${from + 2 * column}px + ${column} * ${share})`,
-                      width: `calc(${share})`,
-                    }}
-                  />
-                );
-              })}
-              {d === today && nowMinutes !== null && (
-                <span
-                  aria-hidden
-                  className="absolute inset-x-0 h-0.5 bg-accent-emphasis"
-                  style={{ top: (nowMinutes / 60) * HOUR_PX }}
+                  <span aria-hidden className={besideHours} />
+                  {days.map((d) => {
+                    const label = (
+                      // In view while any of its day is.
+                      <span
+                        className="sticky right-2 flex items-center gap-1"
+                        style={{ left: gutter + 8 }}
+                      >
+                        {dayLabel(d).split(",")[0]}{" "}
+                        <span
+                          className={cn(
+                            "font-semibold",
+                            d === today &&
+                              "inline-flex size-6 items-center justify-center rounded-full bg-accent-emphasis text-white",
+                          )}
+                        >
+                          {Number(d.slice(8))}
+                        </span>
+                      </span>
+                    );
+                    return week ? (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => onDay(d)}
+                        className="flex h-8 items-center justify-center gap-1 text-xs leading-[18px] focus-inside hover:bg-control-hover"
+                      >
+                        {label}
+                        <Spoken>, open in Day view</Spoken>
+                      </button>
+                    ) : (
+                      <span
+                        key={d}
+                        className="flex h-8 items-center justify-center gap-1 text-xs leading-[18px]"
+                      >
+                        {label}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+              {allDay.some((e) => daysOf(e).some((d) => days.includes(d))) && (
+                <div
+                  className="grid border-b border-border-default"
+                  style={columns}
                 >
-                  <span className="absolute -top-[3px] -left-1 size-2 rounded-full bg-accent-emphasis" />
-                </span>
+                  <span aria-hidden className={besideHours} />
+                  {days.map((d) => (
+                    <div
+                      key={d}
+                      className="flex min-w-0 flex-col gap-0.5 px-0.5 py-1"
+                    >
+                      {allDay
+                        .filter((e) => daysOf(e).includes(d))
+                        .map((e) => (
+                          <MonthLine key={e.key} entry={e} onOpen={onOpen} />
+                        ))}
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
-          ))}
+            <div
+              className="relative grid"
+              style={{ ...columns, height: 24 * HOUR_PX }}
+            >
+              <div className={cn("relative", besideHours)}>
+                {Array.from({ length: 24 }, (_, h) => (
+                  <span
+                    key={h}
+                    className="absolute right-1 -translate-y-1/2 text-[11px] leading-[14px] text-fg-muted md:right-2 md:text-xs md:leading-[18px]"
+                    style={{ top: h * HOUR_PX }}
+                  >
+                    {h > 0 ? hour(h) : ""}
+                  </span>
+                ))}
+              </div>
+              {days.map((d, i) => (
+                <div
+                  key={d}
+                  ref={d === date ? chosen : undefined}
+                  className="relative isolate min-w-0 border-l border-border-muted"
+                >
+                  {Array.from({ length: 24 }, (_, h) => (
+                    <span
+                      key={h}
+                      aria-hidden
+                      className="absolute inset-x-0 border-t border-border-muted"
+                      style={{ top: h * HOUR_PX }}
+                    />
+                  ))}
+                  {layouts[i]!.map(
+                    ({ item, level, column, columns, coveredAt }) => {
+                      const px = (from: number, to: number) =>
+                        ((to - from) / 60) * HOUR_PX;
+                      const height = px(item.start, item.end);
+                      // 2px in from the day's edges, and 2px apart.
+                      const from = 2 + level * indent;
+                      const share = `(100% - ${from + 2 + 2 * (columns - 1)}px) / ${columns}`;
+                      return (
+                        <Block
+                          key={item.entry.key}
+                          entry={item.entry}
+                          day={!week}
+                          phone={phone}
+                          onOpen={onOpen}
+                          onTop={level > 0}
+                          room={
+                            coveredAt === null
+                              ? height
+                              : Math.min(height, px(item.start, coveredAt))
+                          }
+                          style={{
+                            top: px(0, item.start),
+                            height,
+                            left: `calc(${from + 2 * column}px + ${column} * ${share})`,
+                            // Dividing can round to just under it.
+                            width: `max(${leastEvent}px, ${share})`,
+                          }}
+                        />
+                      );
+                    },
+                  )}
+                  {d === today && nowMinutes !== null && (
+                    <span
+                      aria-hidden
+                      className="absolute inset-x-0 h-0.5 bg-accent-emphasis"
+                      style={{ top: (nowMinutes / 60) * HOUR_PX }}
+                    >
+                      <span className="absolute -top-[3px] -left-1 size-2 rounded-full bg-accent-emphasis" />
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
+        {wide && more && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 right-0 z-30 w-3 bg-linear-to-l from-(--scroll-fade) to-transparent"
+          />
+        )}
       </div>
     </div>
   );
@@ -2063,6 +2152,8 @@ function TimeGrid({
  * them. Its padding and borders take 14 of those.
  */
 const NO_ROOM = "@max-[14px]:sr-only";
+/** In Day, one narrower than 64px has only its title, on as many lines as fit. */
+const TITLE_ONLY = "@max-[50px]:sr-only";
 
 function Block({
   entry,
@@ -2089,6 +2180,7 @@ function Block({
         .filter(Boolean)
         .join(" · ")
     : entry.short;
+  const lines = Math.max(1, Math.floor((room - 4) / (phone ? 15 : 18)));
   const inside = (
     <>
       {spokenBefore(entry)}
@@ -2096,6 +2188,7 @@ function Block({
         className={cn(
           "flex items-center gap-0.5 text-xs leading-[15px] md:leading-[18px]",
           NO_ROOM,
+          day && "@max-[50px]:items-start",
           entry.kind !== "google" && !entry.suggestion && "font-semibold",
         )}
       >
@@ -2105,11 +2198,22 @@ function Block({
             className="size-3 shrink-0 text-success-fg"
           />
         )}
-        <span className="truncate">
+        <span
+          className={cn(
+            "truncate",
+            day &&
+              "@max-[50px]:line-clamp-(--lines) @max-[50px]:whitespace-normal",
+          )}
+          style={{ "--lines": lines } as React.CSSProperties}
+        >
           <span className={cn(entry.cancelled && STRUCK)}>{entry.title}</span>
           {/* With no room for a line of its own, the time shares the title's. */}
           {!tall && entry.short && (
-            <span className="font-normal text-fg-muted">, {entry.short}</span>
+            <span
+              className={cn("font-normal text-fg-muted", day && TITLE_ONLY)}
+            >
+              , {entry.short}
+            </span>
           )}
         </span>
       </span>
@@ -2117,7 +2221,7 @@ function Block({
         <span
           className={cn(
             "flex items-center gap-0.5 text-[11px] leading-[14px] text-fg-muted md:text-xs md:leading-[18px]",
-            NO_ROOM,
+            day ? TITLE_ONLY : NO_ROOM,
           )}
         >
           {entry.inGoogleCalendar && (

@@ -70,6 +70,21 @@ export function placeOverlaps<T extends Timed>(
   return placed.map(({ group, ...p }) => ({ ...p, columns: group.columns }));
 }
 
+/**
+ * The least width of a day, in pixels, that gives each event drawn in it at
+ * least `least`: its indent, the events side by side with 2px around each, and
+ * the day's own 1px line.
+ */
+export const leastWidth = (
+  placed: { level: number; columns: number }[],
+  indent: number,
+  least: number,
+) =>
+  Math.max(
+    0,
+    ...placed.map((p) => p.level * indent + p.columns * (least + 2) + 3),
+  );
+
 /** How many indents fit while an event keeps at least half the day's width. */
 export const deepestIndent = (width: number, indent: number) =>
   // An event also keeps 2px clear of each edge of the day.
