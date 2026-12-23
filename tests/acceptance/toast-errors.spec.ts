@@ -236,33 +236,61 @@ const settled = (page: Page) =>
   });
 
 /**
- * Two error toasts behind a short one that has no button. The front toast sets
- * the height of those behind, so their buttons stick out above it. The short
- * one stays until `letItGo`, however long the checks take.
+ * Holds each toast's own 4 seconds from the next page load on. Returns what ends
+ * the ones still counting, so a test decides when they're over.
  */
-async function stackBehindShort(page: Page) {
-  type Test = { copyFails: boolean; letItGo: () => void };
+async function holdToastTime(page: Page) {
+  type Time = { end: () => void };
   await page.addInitScript(() => {
-    const waiting: (() => void)[] = [];
-    const test: Test = {
-      copyFails: true,
-      letItGo: () => waiting.splice(0).forEach((end) => end()),
+    const counting = new Map<number, () => void>();
+    const time: Time = {
+      end: () => {
+        const ended = [...counting.values()];
+        counting.clear();
+        for (const run of ended) run();
+      },
     };
-    Object.assign(window, { test });
-    navigator.clipboard.writeText = () =>
-      test.copyFails ? Promise.reject(new Error("refused")) : Promise.resolve();
-    // A toast's own 4 seconds.
+    Object.assign(window, { toastTime: time });
     const start = window.setTimeout.bind(window);
+    const stop = window.clearTimeout.bind(window);
     window.setTimeout = ((
       run: (...args: unknown[]) => void,
       after?: number,
       ...args: unknown[]
     ) => {
+      // A little less than 4 seconds is what's left after a pause.
       if (after === undefined || after <= 3000 || after > 4000)
         return start(run, after, ...args);
-      waiting.push(() => run(...args));
-      return start(() => {}, 0);
+      const id = start(() => {}, 0);
+      counting.set(id, () => run(...args));
+      return id;
     }) as typeof window.setTimeout;
+    window.clearTimeout = (id) => {
+      counting.delete(id as number);
+      stop(id);
+    };
+  });
+  return () =>
+    page.evaluate(() =>
+      (window as unknown as { toastTime: Time }).toastTime.end(),
+    );
+}
+
+/**
+ * Two error toasts behind a short one that has no button. The front toast sets
+ * the height of those behind, so their buttons stick out above it. The short
+ * one stays until `letItGo`, however long the checks take.
+ */
+async function stackBehindShort(page: Page) {
+  const letItGo = await holdToastTime(page);
+  type Copying = { copyFails: boolean };
+  await page.addInitScript(() => {
+    const copying: Copying = { copyFails: true };
+    Object.assign(window, { copying });
+    navigator.clipboard.writeText = () =>
+      copying.copyFails
+        ? Promise.reject(new Error("refused"))
+        : Promise.resolve();
   });
   await signIn(page.context(), SEEDED.exec);
   await page.goto("/profile");
@@ -272,17 +300,14 @@ async function stackBehindShort(page: Page) {
     await expect(toasts(page)).toHaveCount(count);
   }
   await page.evaluate(() => {
-    (window as unknown as { test: Test }).test.copyFails = false;
+    (window as unknown as { copying: Copying }).copying.copyFails = false;
   });
   await click(copy);
   await expect(toasts(page)).toHaveCount(3);
   await expect(toasts(page).first()).toHaveText(SUCCESS);
   await page.mouse.move(0, 0);
   await settled(page);
-  return {
-    letItGo: () =>
-      page.evaluate(() => (window as unknown as { test: Test }).test.letItGo()),
-  };
+  return { letItGo };
 }
 
 /**
@@ -390,4 +415,70 @@ test("Confirm keyboard focus on a stack of error toasts opens it with every butt
   await expect.poll(() => reachable(page)).toEqual(ALL_THREE);
   await shot(page, testInfo, "open-stack-from-keyboard");
   await dismissAll(page);
+});
+
+test("Confirm after a stack of error toasts is dismissed from the keyboard, the next stack is drawn closed", async ({
+  page,
+}, testInfo) => {
+  await stackThree(page);
+  for (let left = 2; left >= 0; left--) {
+    await reachByKeyboard(page, dismissOn(toasts(page).first()));
+    await page.keyboard.press("Enter");
+    await expect(toasts(page)).toHaveCount(left);
+  }
+
+  for (const count of [1, 2, 3]) {
+    await click(page.getByRole("button", { name: "Copy email" }));
+    await expect(toasts(page)).toHaveCount(count);
+  }
+  await page.mouse.move(0, 0);
+  await settled(page);
+  await shot(page, testInfo, "next-stack-closed");
+  expect(await reachable(page), "only the front toast's button").toEqual([
+    "full size",
+  ]);
+  await dismissAll(page);
+});
+
+test("Confirm Escape closes a stack of error toasts opened from the keyboard", async ({
+  page,
+}, testInfo) => {
+  await stackThree(page);
+  await reachByKeyboard(page, dismissOn(toasts(page).first()));
+  await expect.poll(() => reachable(page)).toEqual(ALL_THREE);
+
+  await page.keyboard.press("Escape");
+  await settled(page);
+  await shot(page, testInfo, "stack-closed-with-escape");
+  await expect(toasts(page), "closed, not dismissed").toHaveCount(3);
+  expect(await reachable(page), "only the front toast's button").toEqual([
+    "full size",
+  ]);
+  await dismissAll(page);
+});
+
+test("Confirm a toast that leaves by itself stays while keyboard focus is in it, and leaves once focus has left", async ({
+  page,
+}, testInfo) => {
+  const endToastTime = await holdToastTime(page);
+  const { folder, moved, holder } = await openManageFiles(page);
+  await moveFile(page, moved.name, folder.name);
+  await page.mouse.move(0, 0);
+  await reachByKeyboard(page, undoButton(page));
+
+  await endToastTime();
+  // Long enough for one that is leaving to be gone.
+  await settled(page);
+  await shot(page, testInfo, "toast-stays-with-focus");
+  await expect(undoButton(page), "still there, with the focus").toBeFocused();
+
+  await focusMenuButton(page, holder.name);
+  // Its time starts again, all of it or what was left.
+  await expect
+    .poll(async () => {
+      await endToastTime();
+      return toasts(page).count();
+    })
+    .toBe(0);
+  await expect(moreFor(page, holder.name)).toBeFocused();
 });

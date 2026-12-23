@@ -16,6 +16,12 @@ import {
 import { reachByKeyboard } from "./focus-ring-helpers";
 import { sidewaysScroll } from "./layout-helpers";
 import { officerWith } from "./officer-table-helpers";
+import {
+  hasFocusWithin,
+  previewOf,
+  removeDatedAhead,
+  seedFile,
+} from "./shared-files-helpers";
 import { holdSetupState } from "./setup-checklist-helpers";
 import {
   SEEDED,
@@ -725,6 +731,8 @@ type Move = {
   }>;
   /** The loading screen draws no heading, because the page's own is in its content. */
   noHeadingYet?: boolean;
+  /** Sets its own size, below a desktop's, so it runs once, in the phone's project. */
+  ownSize?: boolean;
 };
 
 const visibleLink = (page: Page, name: string | RegExp) =>
@@ -732,6 +740,61 @@ const visibleLink = (page: Page, name: string | RegExp) =>
     .getByRole("link", { name, exact: true })
     .filter({ visible: true })
     .first();
+
+const groupsLink = (menu: Locator) =>
+  menu
+    .getByRole("link", { name: "Groups and positions", exact: true })
+    .filter({ visible: true })
+    .first();
+
+/**
+ * Opens Home, then two more pages without a reload. The app keeps pages just
+ * left in the document, hidden, so their headings are there to be mistaken for
+ * the next page's.
+ */
+async function visitOthers(page: Page) {
+  await page.goto("/");
+  const pages = page.getByRole("navigation", { name: /^(Main pages|Menu)$/ });
+  for (const name of ["Events", "Requirements"]) {
+    await click(pages.getByRole("link", { name, exact: true }));
+    await expect(
+      page.getByRole("heading", { level: 1, name, exact: true }),
+    ).toBeVisible();
+    await expect(loadingScreen(page)).toHaveCount(0);
+  }
+  await expect
+    .poll(() => page.locator("h1").filter({ visible: false }).count(), {
+      message: "a page visited earlier is still there, hidden",
+    })
+    .toBeGreaterThan(0);
+}
+
+/** Groups and positions, from the list of pages that `opener` opens. */
+const fromSheet = (
+  by: string,
+  opener: string,
+  size: { width: number; height: number },
+): Move => ({
+  by,
+  ownSize: true,
+  start: async (page) => {
+    await page.setViewportSize(size);
+    const officer = await officerWith("manage-groups-and-positions");
+    await signIn(page.context(), officer.email);
+    await visitOthers(page);
+    await click(page.getByRole("button", { name: opener, exact: true }));
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toBeVisible();
+    return {
+      path: "/groups",
+      data: "Executive Board",
+      go: () => click(groupsLink(sheet)),
+      arrived: page
+        .getByRole("main")
+        .getByRole("link", { name: /Executive Board/ }),
+    };
+  },
+});
 
 const MENU_LINK: Move = {
   by: "a menu link",
@@ -744,13 +807,7 @@ const MENU_LINK: Move = {
     return {
       path: "/groups",
       data: "Executive Board",
-      go: () =>
-        click(
-          menu
-            .getByRole("link", { name: "Groups and positions", exact: true })
-            .filter({ visible: true })
-            .first(),
-        ),
+      go: () => click(groupsLink(menu)),
       arrived: page
         .getByRole("main")
         .getByRole("link", { name: /Executive Board/ }),
@@ -825,6 +882,37 @@ const MOVES: Move[] = [
       };
     },
   },
+  {
+    // The menu gives focus back to its button as it closes, which isn't the
+    // member moving it.
+    by: "Your profile in the account menu, after visiting other pages,",
+    start: async (page) => {
+      await signIn(page.context(), SEEDED.exec);
+      await visitOthers(page);
+      await click(
+        control(page, isPhone(page) ? /account|Avery/i : /Avery/).first(),
+      );
+      const item = page.getByRole("menuitem", { name: "Your profile" });
+      await expect(item).toBeVisible();
+      return {
+        path: "/profile",
+        data: "Avery",
+        go: () => click(item),
+        arrived: page.getByRole("heading", { level: 1, name: /^Avery/ }),
+      };
+    },
+    noHeadingYet: true,
+  },
+  fromSheet(
+    "a link in the phone's drawer, after visiting other pages,",
+    "Open menu",
+    { width: 390, height: 844 },
+  ),
+  fromSheet(
+    "a link in the tablet's More, after visiting other pages,",
+    "More",
+    { width: 834, height: 1100 },
+  ),
 ];
 
 const title = (page: Page) =>
@@ -959,6 +1047,10 @@ test.describe("focus after moving to a page that loads slowly", () => {
     test(`Confirm after ${move.by} the new page's heading has focus once the page takes its loading screen's place`, async ({
       page,
     }, testInfo) => {
+      test.skip(
+        !!move.ownSize && testInfo.project.name !== "phone",
+        "Sets its own size.",
+      );
       const { arrive } = await moveWithPageHeld(page, move);
       if (!move.noHeadingYet)
         await expect
@@ -984,4 +1076,65 @@ test.describe("focus after moving to a page that loads slowly", () => {
     await shot(page, testInfo, "moved-focus-stays");
     await expect(events, "focus is where the member put it").toBeFocused();
   });
+
+  test("Confirm a file's preview that opens with its page keeps the focus when the page takes its loading screen's place", async ({
+    page,
+  }, testInfo) => {
+    const mark = randomUUID().slice(0, 8);
+    const reader = await officerWith();
+    // Newer than any other test's, so it's in Home's three newest files.
+    const file = await seedFile({
+      name: `Handbook ${mark}`,
+      addedBy: reader.id,
+      addedAt: new Date(Date.now() + 3 * 86_400_000),
+    });
+    try {
+      const preview = previewOf(page);
+      const { arrive } = await moveWithPageHeld(page, {
+        by: "a file on Home",
+        start: async () => {
+          await signIn(page.context(), reader.email);
+          await page.goto("/");
+          return {
+            path: "/files",
+            data: file.name,
+            go: () => click(visibleLink(page, new RegExp(file.name))),
+            arrived: preview,
+          };
+        },
+      });
+      await arrive();
+      await shot(page, testInfo, "preview-keeps-focus");
+      expect(await hasFocusWithin(preview), "focus is in the preview").toBe(
+        true,
+      );
+      await page.keyboard.press("Escape");
+      await expect(preview).toHaveCount(0);
+    } finally {
+      await removeDatedAhead();
+    }
+  });
+});
+
+test("Confirm opening a record that has gone since the list was drawn puts focus on the heading that says so", async ({
+  page,
+}, testInfo) => {
+  const family = await (await world()).family("Gone");
+  await signIn(page.context(), SEEDED.admin);
+  await page.goto(FAMILIES);
+  const row = visibleLink(page, new RegExp(family.name));
+  await expect(row).toBeVisible();
+  await getDb().$client.query("delete from families where id = $1", [
+    family.id,
+  ]);
+
+  await click(row);
+  const gone = page.getByRole("heading", {
+    level: 1,
+    name: "This is no longer available",
+  });
+  await expect(gone).toBeVisible();
+  await drawn(page);
+  await shot(page, testInfo, "focus-on-gone-heading");
+  await expect(gone).toBeFocused();
 });
