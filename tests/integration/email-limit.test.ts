@@ -20,6 +20,8 @@ import { sendEmails } from "@/server/email/send.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox, type Handlers } from "@/server/jobs/outbox.ts";
 import { askAgain } from "@/server/google/ask-again.ts";
+import { loadGoogleStatus } from "@/server/google/status.ts";
+import { googleWarning } from "@/server/google/warning.ts";
 import { stopsOf } from "@/server/stopped.ts";
 import { createFakeGoogle, type Reply } from "../acceptance/fake-google.ts";
 import { createTestDb } from "../support/db.ts";
@@ -161,6 +163,12 @@ const waiting = async () =>
 const retryWaits = () => sleeps.filter((ms) => ms % 1000 === 0);
 
 describe("each answer Gmail documents", () => {
+  /** Neither a limit nor a refused account, so the next email goes as ever. */
+  async function nothingStopped() {
+    expect(await emailLimit(t.db)).toBeNull();
+    expect(await stopsOf(t.db, ["client", "sending"])).toEqual([]);
+  }
+
   it.each([
     ["the account's sending limit", OVER, "sending", 1],
     [
@@ -194,6 +202,9 @@ describe("each answer Gmail documents", () => {
         [1000, 2000, 4000, 8000].slice(0, tries - 1),
       );
       expect(await emailLimit(t.db)).toEqual({ kind, nextTry: after(15) });
+      expect(await stopsOf(t.db, ["client", "sending"])).toEqual([
+        { service: "sending", reason: "limit", since: START },
+      ]);
       const [row] = await t.db.select().from(outbox);
       expect(row).toMatchObject({ doneAt: null, attempts: 0 });
     },
@@ -215,7 +226,7 @@ describe("each answer Gmail documents", () => {
     google.respond(SEND, answer, answer, OK);
     await send("group-email");
     expect(retryWaits()).toEqual([1000, 2000]);
-    expect(await emailLimit(t.db)).toBeNull();
+    await nothingStopped();
     const [record] = await t.db.select().from(emailSends);
     expect(record!.sentAt).toEqual(START);
   });
@@ -226,26 +237,48 @@ describe("each answer Gmail documents", () => {
       google.respond(SEND, { status });
       await queue("group-email");
       expect(await deliver()).toMatchObject({ failed: 1 });
-      expect(await emailLimit(t.db)).toBeNull();
+      expect(asked()).toBe(5);
+      await nothingStopped();
     },
   );
 
-  it.each([
-    ["400 badRequest", refusal(400, "...", "badRequest")],
-    [
-      "403 domainPolicy",
+  it("counts a 400 badRequest as a failure of that one email, and holds nobody else", async () => {
+    google.respond(SEND, refusal(400, "...", "badRequest"));
+    await queue("group-email");
+    expect(await deliver()).toMatchObject({ failed: 1 });
+    expect(asked()).toBe(1);
+    await nothingStopped();
+  });
+
+  // Gmail is turned off for the account, so every email would be refused.
+  it("waits on a 403 domainPolicy without using a try, says who can fix it, and goes once it works", async () => {
+    google.respond(
+      SEND,
       refusal(
         403,
         "The domain administrators have disabled Gmail apps.",
         "domainPolicy",
       ),
-    ],
-  ])("counts %s as a failure", async (_, answer) => {
-    google.respond(SEND, answer);
+    );
     await queue("group-email");
-    expect(await deliver()).toMatchObject({ failed: 1 });
+    expect(await deliver()).toMatchObject({ processed: 0, failed: 0 });
     expect(asked()).toBe(1);
+    const [row] = await t.db.select().from(outbox);
+    expect(row).toMatchObject({ doneAt: null, attempts: 0 });
     expect(await emailLimit(t.db)).toBeNull();
+    expect(await stopsOf(t.db, ["sending"])).toEqual([
+      { service: "sending", reason: "gmail-off", since: START },
+    ]);
+    expect(googleWarning(await loadGoogleStatus(t.db, env))?.text).toBe(
+      "Google Workspace has Gmail turned off for the sending account. 1 email is waiting. Ask whoever manages the chapter's Google Workspace to turn it on.",
+    );
+
+    google.respond(SEND, OK);
+    later(15);
+    await readAgain();
+    await deliver();
+    expect(await waiting()).toEqual([]);
+    await nothingStopped();
   });
 
   it.each([
