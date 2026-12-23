@@ -68,6 +68,7 @@ function OrderForm({ types, saved }: Props) {
   }
   const leaving = useAskBeforeLeaving({
     changed: !sameOrder(order, saved.accountTypeIds),
+    showsSaved: true,
     saving,
   });
   const rest = types.filter((t) => !order.includes(t.id));

@@ -81,7 +81,11 @@ function OpenAccountAddresses({
 
   const now = (a: Account) => (typed[a] ?? saved[a]).trim();
   const changed = ACCOUNTS.filter((a) => now(a) !== saved[a]);
-  const leaving = useAskBeforeLeaving({ changed: changed.length > 0, saving });
+  const leaving = useAskBeforeLeaving({
+    changed: changed.length > 0,
+    showsSaved: true,
+    saving,
+  });
 
   function submit(event: React.FormEvent) {
     event.preventDefault();

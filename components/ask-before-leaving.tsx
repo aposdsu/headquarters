@@ -21,11 +21,17 @@ import { useLeaving } from "@/lib/use-leaving";
  * the form opened. Call `saved` once a save has worked, so what was sent counts
  * as saved (`as` what it now shows, where a save changes that). A form that
  * works out for itself whether anything has `changed` gives that instead, and
- * still calls `saved`: what's kept if the session ends is compared with it too.
+ * still calls `saved`.
+ *
+ * What's kept if the session ends is what differs from how the form opens
+ * after signing in. A form that opens with what's saved says so with
+ * `showsSaved`, and each save moves that on. One that opens empty doesn't: the
+ * next thing they make with it would lose whatever matched the last.
  */
 export function useAskBeforeLeaving({
   typed,
   changed: own,
+  showsSaved = false,
   saving = false,
   loss = "Your changes won't be saved.",
   stay = "Keep editing",
@@ -33,6 +39,8 @@ export function useAskBeforeLeaving({
 }: {
   typed?: unknown;
   changed?: boolean;
+  /** It opens with what's saved, rather than empty for something new. */
+  showsSaved?: boolean;
   /** A save is on its way, so leaving loses nothing. */
   saving?: boolean;
   loss?: string;
@@ -41,7 +49,8 @@ export function useAskBeforeLeaving({
   onLeave?: () => void;
 }): {
   go: (href: string) => void;
-  saved: (as?: unknown) => void;
+  /** `waiting` has the ids of fields sent but not saved yet, such as a new email sent a link. */
+  saved: (as?: unknown, options?: { waiting?: string[] }) => void;
   question: ReactNode;
 } {
   const router = useRouter();
@@ -96,9 +105,11 @@ export function useAskBeforeLeaving({
 
   return {
     go,
-    saved: (as = typed) => {
+    saved: (as = typed, { waiting = [] } = {}) => {
       setKept(JSON.stringify(as));
-      if (sending.current) startFromSent(sending.current);
+      if (showsSaved && sending.current) {
+        startFromSent(sending.current, waiting);
+      }
       sending.current = null;
     },
     question: (

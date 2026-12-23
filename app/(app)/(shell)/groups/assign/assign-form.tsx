@@ -115,6 +115,7 @@ function OpenAssignForm({
     question: leave,
   } = useAskBeforeLeaving({
     changed: changed.length > 0,
+    showsSaved: true,
     saving,
     // The page can be kept for going back to, so it lets go of the choices too.
     onLeave: () => setHolders(saved),

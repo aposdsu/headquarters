@@ -117,6 +117,7 @@ function OpenReviewForm({
   const unsaved = JSON.stringify(choices()) !== JSON.stringify(choices({}));
   const leaving = useAskBeforeLeaving({
     changed: unsaved && !over,
+    showsSaved: true,
     saving,
     onLeave: letGo,
   });

@@ -56,7 +56,11 @@ function OpenEditMember({
   const changed = changedCells({ [member.id]: draft }, [member], columns)[
     member.id
   ];
-  const leaving = useAskBeforeLeaving({ changed: !!changed, saving });
+  const leaving = useAskBeforeLeaving({
+    changed: !!changed,
+    showsSaved: true,
+    saving,
+  });
   const back = () => leaving.go("/members/manage");
 
   const { ask, question } = useAddressCheck();
@@ -90,7 +94,10 @@ function OpenEditMember({
       }
       // Going Back shows this form as it was left, so the next change starts
       // from what's saved now.
-      leaving.saved();
+      // A new address that goes by a link isn't saved until they follow it.
+      leaving.saved(undefined, {
+        waiting: result.linked.length ? ["edit-email"] : [],
+      });
       setDraft({});
       setMadeFrom({});
       setFailure(null);

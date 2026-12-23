@@ -99,6 +99,7 @@ function OpenFieldForm({
       whoEdits,
       asked,
     },
+    showsSaved: !!editing,
     saving,
   });
   const { keep, showLatest } = useKeptPage();

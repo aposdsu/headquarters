@@ -28,7 +28,7 @@ export type Control = {
   onSaved?: (sent: unknown) => void;
 };
 
-type Field = Control & { name: string; about?: string };
+type Field = Control & { name: string; about?: string; id: string };
 
 const MARK = "data-kept-control";
 /**
@@ -204,6 +204,7 @@ function fieldsIn(scope: HTMLElement, choices = false): Field[] {
       ...control,
       name: nth === 1 ? label : `${label} ${nth}`,
       about: element.getAttribute(ABOUT) ?? undefined,
+      id: element.id,
     });
   }
   return fields;
@@ -352,14 +353,20 @@ export function sendingNow(): Sending | null {
  * Its save worked, so what was sent is what the form starts from now: a field
  * put back as it was before the save is a change again. Only for a save that
  * said it worked. One that was refused saved nothing, and one with no answer
- * may not have.
+ * may not have. `waiting` has the ids of fields that aren't saved yet.
  */
-export function startFromSent({ scope, values }: Sending) {
+export function startFromSent({ scope, values }: Sending, waiting: string[]) {
   noteStart(scope);
   const start = starts.get(scope)!;
-  for (const [name, value] of values) start.values.set(name, value);
-  for (const { name, onSaved } of fieldsIn(scope)) {
-    if (values.has(name)) onSaved?.(values.get(name));
+  const fields = fieldsIn(scope);
+  const unsaved = new Set(
+    fields.filter((f) => f.id && waiting.includes(f.id)).map((f) => f.name),
+  );
+  for (const [name, value] of values) {
+    if (!unsaved.has(name)) start.values.set(name, value);
+  }
+  for (const { name, onSaved } of fields) {
+    if (values.has(name) && !unsaved.has(name)) onSaved?.(values.get(name));
   }
 }
 
