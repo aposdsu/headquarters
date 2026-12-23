@@ -97,6 +97,7 @@ const HERE = [
   "server/members/details.ts › loadMemberDetails",
   "server/members/roster.ts › loadRoster",
   "server/members/update-plan.ts › planMemberUpdate",
+  "server/missing-fields.ts › toFix",
   "server/profile-fields.ts › loadShownFields",
   "server/progress.ts › progressReport",
   "server/report-builder.ts › creditRows",
