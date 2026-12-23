@@ -10,6 +10,7 @@ import {
 } from "./requirement-targets-helpers";
 import { makeMember, tag as memberTag } from "./roster-helpers";
 import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 
 // Required amounts by account type and adjusting one member, screens: the
 // requirement form's "Required amount by account type", the "Save new required
@@ -226,7 +227,7 @@ test("Confirm one member can be adjusted with a reason, and the Required amounts
   ).toHaveCount(0);
 });
 
-test("Confirm a reason is required to adjust a member", async ({
+test("Confirm a reason is required to adjust a member, and Escape over a typed amount asks before discarding it", async ({
   context,
   page,
 }) => {
@@ -234,9 +235,23 @@ test("Confirm a reason is required to adjust a member", async ({
   const w = await chapter();
   const id = await makeRequirement(page, `Service ${w.t}`, { [w.base]: "15" });
   await page.goto(`/requirements/${id}/members/${w.a.id}`);
-  await click(control(page, "Adjust for this member").first());
+  const open = () => click(control(page, "Adjust for this member").first());
+  await open();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Required this term").fill("8");
+  const required = dialog.getByLabel("Required this term");
+
+  await required.fill("8");
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(required).toBeFocused();
+  await expect(required).toHaveValue(/^8/);
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await open();
+  await expect(required).toHaveValue("");
+
+  await required.fill("8");
   await click(dialog.getByRole("button", { name: "Save adjustment" }));
   await expect(dialog.getByText(/Say why/)).toBeVisible();
   await expect(dialog).toBeVisible();

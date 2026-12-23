@@ -16,6 +16,7 @@ import {
   openMenu,
   shot,
 } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { holdChapterSettings } from "./chapter-settings-helpers";
 import { LAST_TERM, THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import { seededTerms } from "./seeded-terms-helpers";
@@ -479,11 +480,35 @@ test("Confirm an admin adds a member to a position's next term holders from its 
     page.getByText("No one holds this position in Spring 2027."),
   ).toBeVisible();
 
-  await click(page.getByRole("button", { name: "Add holders" }).last());
+  const addHolders = page.getByRole("button", { name: "Add holders" }).last();
   const picker = dialog(page);
+  const choose = async () => {
+    await picker.getByRole("combobox").fill(early.lastName);
+    await click(
+      picker.getByRole("option", { name: new RegExp(early.lastName) }),
+    );
+  };
+
+  // With nobody chosen there's nothing to ask about.
+  await click(addHolders);
   await expect(picker).toContainText("Add holders for Spring 2027");
-  await picker.getByRole("combobox").fill(early.lastName);
-  await click(picker.getByRole("option", { name: new RegExp(early.lastName) }));
+  await page.keyboard.press("Escape");
+  await expectNoDialog(page);
+
+  await click(addHolders);
+  await choose();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(picker.getByRole("combobox")).toBeFocused();
+  await expect(
+    picker.getByRole("button", { name: "Add 1 holder" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+
+  await click(addHolders);
+  await choose();
   await click(picker.getByRole("button", { name: "Add 1 holder" }));
   await expect(picker).toBeHidden();
 

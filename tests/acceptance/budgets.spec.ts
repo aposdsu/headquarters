@@ -10,6 +10,7 @@ import {
 import { makeLedgerKeeper, makeMember } from "./ledger-helpers";
 import { choose } from "./roster-helpers";
 import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 
 // Budgets in the browser at phone and desktop width. The rules about amounts
 // and about who sees which budget are in budgets.test.ts.
@@ -132,6 +133,45 @@ test("Confirm on a phone New budget's People and groups opens its sheet with foc
       name: new RegExp(`^Remove .*${keeper.lastName}`),
     }),
   ).toBeVisible();
+});
+
+test("Confirm New budget closes without asking while nothing is changed or it's put back, and over a typed amount asks first, Keep editing returning to the amount and Discard starting it empty next time", async ({
+  context,
+  page,
+}) => {
+  const keeper = await makeLedgerKeeper(`Keeper${tag()}`);
+  await signIn(context, keeper.email);
+  await page.goto(BUDGETS);
+  const open = () =>
+    click(
+      page.getByRole("button", { name: "New budget", exact: true }).first(),
+    );
+  const dialog = page.getByRole("dialog", { name: "New budget" });
+  const amount = dialog.getByRole("textbox", { name: "Amount" });
+
+  await open();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expectNoDialog(page);
+
+  await open();
+  await amount.pressSequentially("5");
+  await amount.press("Backspace");
+  await expect(amount).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expectNoDialog(page);
+
+  await open();
+  await amount.fill("500");
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(amount).toBeFocused();
+  await expect(amount).toHaveValue(/^500/);
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await open();
+  await expect(amount).toHaveValue("");
 });
 
 test("Confirm a second budget for a group in the same term is refused, saying it already has one, with a way to open it", async ({

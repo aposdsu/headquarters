@@ -38,6 +38,7 @@ import {
 } from "./reports-helpers";
 import { makeMany } from "./roster-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 
 // Dues, payments and one-off fees, in the browser at phone and desktop width.
 // What each action does with the numbers is in dues.test.ts.
@@ -172,7 +173,7 @@ test("Confirm adding a one-off fee to a member's account adds it to what they ow
   await shot(page, testInfo, "fee shows on what I owe");
 });
 
-test("Confirm Add fee's Members results keep focus in the field when pressed anywhere, and close on Escape or when focus leaves the field, keeping the dialog and what's in it", async ({
+test("Confirm Add fee's Members results keep focus in the field when pressed anywhere, and close on Escape or when focus leaves the field, each chosen member is listed once, and Escape then asks before discarding what's typed", async ({
   context,
   page,
 }, testInfo) => {
@@ -192,20 +193,31 @@ test("Confirm Add fee's Members results keep focus in the field when pressed any
   await name.fill(feeName);
   const field = dialog.getByRole("combobox", { name: "Members" });
   const options = dialog.getByRole("option", { name: new RegExp(`Many${t}`) });
-  const chosen = dialog
-    .getByRole("button", { name: new RegExp(`^Remove .*Many${t}`) })
-    .first();
+  const chosen = dialog.getByRole("button", {
+    name: new RegExp(`^Remove .*Many${t}`),
+  });
 
   await field.fill(`Many${t}`);
   await expect(options.first()).toBeVisible();
   await page.keyboard.press("Enter");
-  await expect(chosen).toBeVisible();
+  await expect(chosen).toHaveCount(1);
   // Still open for the next one.
   await expect(options.first()).toBeVisible();
   await click(dialog.getByText("Keep typing to narrow it down."));
   await expect(field).toBeFocused();
   await expect(options.first()).toBeVisible();
   await shot(page, testInfo, "add-fee-members-results");
+
+  // Leaving the window or hiding a tablet's keyboard takes focus from the field
+  // without giving it to anything else, which isn't moving on.
+  const typed = await field.inputValue();
+  await field.evaluate((el) =>
+    el.dispatchEvent(
+      new FocusEvent("focusout", { bubbles: true, relatedTarget: null }),
+    ),
+  );
+  await expect(field).toHaveValue(typed);
+  await expect(options.first()).toBeVisible();
 
   await page.keyboard.press("Escape");
   await expect(options).toHaveCount(0);
@@ -218,7 +230,20 @@ test("Confirm Add fee's Members results keep focus in the field when pressed any
   await expect(options).toHaveCount(0);
   await expect(dialog).toBeVisible();
   await expect(name).toHaveValue(feeName);
-  await expect(chosen).toBeVisible();
+  await expect(chosen).toHaveCount(1);
+
+  await name.focus();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue(feeName);
+  await expect(chosen).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await click(page.getByRole("button", { name: "Add fee" }).first());
+  await expect(name).toHaveValue("");
+  await expect(chosen).toHaveCount(0);
 });
 
 test("Confirm Who owes what lists every member with a balance and the amount, and not a member who is paid up", async ({

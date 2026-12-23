@@ -102,6 +102,14 @@ test("Confirm an admin gives the admin role to an alum with an HQ account by nam
     );
     const done = page.getByRole("button", { name: "Done" });
     if (isPhone(page) && (await done.isVisible())) await click(done);
+    // The sheet closes onto the box that now shows who was chosen.
+    if (isPhone(page)) {
+      await expect(
+        add.getByRole("combobox", {
+          name: "Search everyone with an HQ account",
+        }),
+      ).toBeFocused();
+    }
     await shot(page, testInfo, "add-an-admin");
     await click(add.getByRole("button", { name: "Make admin" }));
 

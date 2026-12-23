@@ -3,6 +3,7 @@ import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
 import { control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { expectNoDialog } from "./discard-helpers";
 import {
   END_MESSAGE,
   bell,
@@ -242,7 +243,7 @@ test("Confirm the Only choices narrow the list to rows that need something or ar
   await shot(page, info, "filter-two-on");
 });
 
-test("Confirm From and To dates narrow the list to those days", async ({
+test("Confirm From and To dates narrow the list to those days, and a phone's filter sheet with a date set closes on Escape without asking", async ({
   context,
   page,
 }) => {
@@ -253,6 +254,13 @@ test("Confirm From and To dates narrow the list to those days", async ({
   await closeFilter(page);
   await expect(row(page, "Yesterday's event.")).toHaveCount(0);
   await expect(row(page, "Spot at Trivia.")).toBeVisible();
+
+  // The panel applies as it goes, so it has nothing unsaved to ask about.
+  if (isPhone(page)) {
+    await openFilter(page);
+    await page.keyboard.press("Escape");
+    await expectNoDialog(page);
+  }
 
   await openFilter(page);
   await control(page, "Clear all").click();

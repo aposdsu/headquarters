@@ -20,6 +20,7 @@ import {
   THIS_TERM,
 } from "./roster-helpers";
 import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
+import { expectNoDialog } from "./discard-helpers";
 
 // Deleting a member's account, screens: the "..." menu entry, the "What
 // changes" confirmation with its typed-name guard, the Removed tab entry, a
@@ -144,7 +145,7 @@ test("Confirm an officer deletes an account from the More menu: the dialog says 
   await shot(page, testInfo, "deleted-in-removed-tab");
 });
 
-test("Confirm Cancel closes the delete dialog and deletes nothing", async ({
+test("Confirm Cancel, or Escape over part of the typed name, closes the delete dialog without asking and deletes nothing", async ({
   context,
   page,
 }) => {
@@ -154,8 +155,13 @@ test("Confirm Cancel closes the delete dialog and deletes nothing", async ({
   await signIn(context, officer.email);
   await page.goto(profile(target.id));
   const d = await openDeleteDialog(page);
+  // The name typed to confirm isn't something to save.
+  await d.getByLabel(/^Type .* to confirm$/).fill("Pat");
+  await page.keyboard.press("Escape");
+  await expectNoDialog(page);
+  await openDeleteDialog(page);
   await click(d.getByRole("button", { name: "Cancel" }));
-  await expect(d).toBeHidden();
+  await expectNoDialog(page);
   await expect(page.getByText("Account deleted.")).toHaveCount(0);
   await expect(moreButton(page)).toBeVisible();
 });

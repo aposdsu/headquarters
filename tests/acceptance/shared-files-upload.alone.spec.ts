@@ -54,6 +54,7 @@ import {
   uploadsSection,
 } from "./shared-files-upload-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { answerDiscard } from "./discard-helpers";
 import { asSystemAdmin } from "./system-page-helpers";
 import { onePagePdf } from "./test-files.ts";
 
@@ -426,7 +427,11 @@ test("Confirm switching to Link, Cancel or closing the dialog stops an upload, r
             await click(
               dialog.getByRole("button", { name: "Cancel", exact: true }),
             );
-          else await page.keyboard.press("Escape");
+          else {
+            // A file not yet added is something to lose, so it asks first.
+            await page.keyboard.press("Escape");
+            await answerDiscard(page, "Discard");
+          }
           await expect(dialog).toBeHidden();
         }
 
