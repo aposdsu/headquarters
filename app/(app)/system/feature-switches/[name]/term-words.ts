@@ -1,5 +1,5 @@
 import { monthDay } from "@/lib/term-changes";
-import type { SwitchOnTerm } from "@/server/term-start";
+import type { NothingToCopy, SwitchOnTerm } from "@/server/term-start";
 
 // The words for "Start a new term", whose switch settles which of the terms
 // there are HQ carries over.
@@ -64,8 +64,12 @@ const near = ({ daysAway }: SwitchOnTerm) =>
 const carriedOver = ({ from, startsOn }: SwitchOnTerm) =>
   `Carried over from ${from} on ${monthDay(startsOn)}`;
 
+const nothingYet = (why: NothingToCopy) =>
+  `Nothing to carry over yet: ${why === "first" ? "no term before it has anything set up" : "the term before it was deleted"}`;
+
 /** A term's line on the page, and in the question when there's no choice. */
 export function termLine(term: SwitchOnTerm): string {
+  if (term.nothingYet) return nothingYet(term.nothingYet);
   if (term.what === "choose") {
     return term.ticked
       ? `${carriedOver(term)}, unless you choose otherwise when you turn this on`
@@ -76,7 +80,7 @@ export function termLine(term: SwitchOnTerm): string {
     "under-way": "it's under way",
     chosen: `chosen on ${term.settledOn && monthDay(term.settledOn)}`,
     "began-while-off": "it began while this was off",
-    first: "no term before it has anything set up",
+    first: "no term before it had anything set up",
     "source-deleted": "the term before it was deleted",
   }[term.because!];
   return `Left as it is: ${why}`;
@@ -88,6 +92,9 @@ const counted = (n: number, one: string, many: string) =>
 /** The line under a term's checkbox, which changes with the tick. */
 export function choiceLine(term: SwitchOnTerm, ticked: boolean): string {
   const day = monthDay(term.startsOn);
+  if (ticked && term.nothingYet) {
+    return `${nothingYet(term.nothingYet)}. HQ looks again the evening before ${day}.`;
+  }
   if (ticked) {
     const kept = [
       ...counted(term.people, "person already named", "people already named"),
@@ -110,7 +117,7 @@ export function choiceLine(term: SwitchOnTerm, ticked: boolean): string {
 
 /** What stops once it isn't on for everyone, naming the next term that waits for it. */
 export function stopWords(terms: SwitchOnTerm[]): string {
-  const next = terms.find((t) => t.what === "carry");
+  const next = terms.find((t) => t.what === "carry" && !t.nothingYet);
   return [
     "Within a minute, no term starts by itself and no reminders go out.",
     ...(next

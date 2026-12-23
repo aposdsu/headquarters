@@ -18,11 +18,8 @@ import {
   type Permission,
 } from "./permissions/list.ts";
 import { setupGaps, type Gap } from "./setup-gaps.ts";
-import {
-  REVIEW_WITHIN,
-  termsComingUp,
-  type NothingToCopy,
-} from "./term-notices.ts";
+import { REVIEW_WITHIN, termsComingUp } from "./term-notices.ts";
+import type { NothingToCopy } from "./term-start.ts";
 import { listTerms } from "./terms.ts";
 import {
   includesDay,

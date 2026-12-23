@@ -82,12 +82,12 @@ export const reviewStart = defineAction({
     if (review.state !== "carries" || review.carryOver.started) {
       throw new Closed("That term");
     }
-    const { reviewed, requirementsMoved } = review.carryOver;
-    if ((reviewed?.at.toISOString() ?? null) !== input.seenReviewedAt) {
+    const { saved, requirementsMoved } = review.carryOver;
+    if ((saved?.at.toISOString() ?? null) !== input.seenReviewedAt) {
       const { timeZone } = await getChapterSettings(tx);
       throw new InvalidInput(
         "seenReviewedAt",
-        `${reviewed?.by ?? "Someone"} saved this at ${reviewed && formatChapterTime(reviewed.at, timeZone, "h:mm a")}, after you opened it. Your choices weren't saved.`,
+        `${saved?.by ?? "Someone"} saved this at ${saved && formatChapterTime(saved.at, timeZone, "h:mm a")}, after you opened it. Your choices weren't saved.`,
       );
     }
 
@@ -148,7 +148,7 @@ export const reviewStart = defineAction({
           ),
         ),
       );
-    const saved = {
+    const reviewed = {
       reviewedAt: now(),
       reviewedByMemberId: actor.memberId,
       reviewedFromTermId: from.id,
@@ -157,8 +157,8 @@ export const reviewStart = defineAction({
     // doesn't start it until it's settled.
     await tx
       .insert(termStarts)
-      .values({ termId: term.id, ...saved })
-      .onConflictDoUpdate({ target: termStarts.termId, set: saved });
+      .values({ termId: term.id, ...reviewed })
+      .onConflictDoUpdate({ target: termStarts.termId, set: reviewed });
     // Every one, as they saw it, so a status that changes later doesn't bring
     // back someone they left out.
     if (theirs.length) {

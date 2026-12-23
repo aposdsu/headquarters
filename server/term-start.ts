@@ -113,6 +113,9 @@ export type LeftAlone = NonNullable<
   (typeof termStarts.$inferSelect)["leftAloneBecause"]
 >;
 
+/** Why there's no term to copy. */
+export type NothingToCopy = Extract<LeftAlone, "first" | "source-deleted">;
+
 /** A term that isn't over and that HQ hasn't started, as the switch goes on. */
 export type SwitchOnTerm = {
   id: string;
@@ -124,6 +127,11 @@ export type SwitchOnTerm = {
   what: "choose" | "carry" | "leave";
   /** Why it's left alone. */
   because: LeftAlone | null;
+  /**
+   * Why there's nothing to carry over so far. It isn't left alone for that: HQ
+   * looks again the evening before it starts.
+   */
+  nothingYet: NothingToCopy | null;
   /** The day it was settled, or null when turning the switch on settles it. */
   settledOn: string | null;
   /** How a choice starts out. */
@@ -186,12 +194,13 @@ export async function termsAtSwitchOn(db: Database): Promise<SwitchOnTerm[]> {
     const because = ((): LeftAlone | null => {
       if (start?.leftAloneBecause) return start.leftAloneBecause;
       const ran = last?.id === term.id;
-      if (settledAt && daysAway <= 0) return "began-while-off";
-      if (!settledAt && (daysAway <= 0 || term.isCurrent)) return "under-way";
-      if (ran) return "began-while-off";
-      if (!last && i === 0) return "first";
-      return next ? whyAlone(term.id, copied) : null;
+      if (settledAt) return daysAway <= 0 || ran ? "began-while-off" : null;
+      if (daysAway <= 0 || term.isCurrent) return "under-way";
+      return ran ? "began-while-off" : null;
     })();
+    // Another can still be set up and begin before this one's night.
+    const none = copied === "deleted" && i > 0 ? "source-deleted" : "first";
+    const nothingYet = because || !next || last ? null : none;
     return [
       {
         id: term.id,
@@ -201,6 +210,7 @@ export async function termsAtSwitchOn(db: Database): Promise<SwitchOnTerm[]> {
           (ahead && ahead.startsOn > today ? ahead.name : last?.name) ?? null,
         what: because ? "leave" : settledBefore ? "carry" : "choose",
         because,
+        nothingYet,
         settledOn:
           settledAt && formatChapterTime(settledAt, timeZone, "yyyy-MM-dd"),
         ticked:
@@ -234,21 +244,12 @@ export async function settleTermsAtSwitchOn(
     answered.length !== choices.length ||
     choices.some((t) => !answered.includes(t.id))
   ) {
-    // Placeholder copy, not yet worded by the designer.
     throw new InvalidInput(
       "terms",
-      "The terms have changed since you opened this. Check them again.",
+      "The terms changed while you had this open, so nothing was saved.",
     );
   }
   const { timeZone } = await getChapterSettings(tx);
-  const rows = await tx.select().from(termStarts);
-  const settledBefore = rows.some((r) => r.settledAt);
-  // Settled before, nothing to copy isn't final: until its night comes, another
-  // term can still run before it.
-  const waits = ({ id, because }: SwitchOnTerm) =>
-    settledBefore &&
-    (because === "first" || because === "source-deleted") &&
-    !rows.some((r) => r.termId === id && r.leftAloneBecause);
   const settle = async (termId: string, because: LeftAlone | null) => {
     await tx
       .insert(termStarts)
@@ -262,8 +263,7 @@ export async function settleTermsAtSwitchOn(
       });
   };
   for (const term of shown) {
-    const left = waits(term) ? null : term.because;
-    const because = chosen.leave.includes(term.id) ? "chosen" : left;
+    const because = chosen.leave.includes(term.id) ? "chosen" : term.because;
     await settle(term.id, because);
     await timeStart(tx, term.id, because ? null : nightBefore(term, timeZone));
     // Its night may have come already, when its job found the switch off.

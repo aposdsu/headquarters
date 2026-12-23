@@ -109,7 +109,7 @@ export function ReviewForm({
       const result = await within15s(
         saveReview({
           termId: term.id,
-          seenReviewedAt: carryOver.reviewed?.at.toISOString() ?? null,
+          seenReviewedAt: carryOver.saved?.at.toISOString() ?? null,
           fromTermId: carryOver.from.id,
           choices: choices(),
         }),
@@ -141,8 +141,7 @@ export function ReviewForm({
         throw new Error(result.error);
       }
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save your choices. Try again.");
+      toast.error("Couldn't save. Try again.");
     } finally {
       setSaving(false);
     }

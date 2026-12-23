@@ -84,7 +84,9 @@ type Saved = { at: Date; by: string | null };
 export type CarryOver = {
   term: Named & { startsOn: string };
   from: Named;
-  /** The last time someone saved the choices. */
+  /** The last time someone saved the choices, whichever term they were for. */
+  saved: Saved | null;
+  /** That, when it was for this one, or for another the page can name. */
   reviewed: Saved | null;
   /** The term they were saved for, when it would be carried over from another now. */
   reviewedFrom: string | null;
@@ -280,14 +282,17 @@ async function willCarryOver(
         return [];
       }),
   }));
+  const counts = start !== null && isReviewed(start, from.id);
+  const reviewedFrom =
+    !counts && start?.reviewedFromTermId
+      ? await termName(db, start.reviewedFromTermId)
+      : null;
   return {
     term,
     from,
-    reviewed,
-    reviewedFrom:
-      start?.reviewedFromTermId && start.reviewedFromTermId !== from.id
-        ? await termName(db, start.reviewedFromTermId)
-        : null,
+    saved: reviewed,
+    reviewed: counts || reviewedFrom ? reviewed : null,
+    reviewedFrom,
     requirementsMoved: moved,
     started: null,
     groups: grouped.filter((g) => g.rows.length),
@@ -480,6 +485,7 @@ async function carriedOver(
   return {
     term,
     from,
+    saved: reviewed,
     reviewed: isReviewed(start, start.fromTermId) ? reviewed : null,
     reviewedFrom: null,
     requirementsMoved: moved,

@@ -20,7 +20,7 @@ import {
   canCopy,
   isReviewed,
   whyAlone,
-  type LeftAlone,
+  type NothingToCopy,
   type Term,
 } from "./term-start.ts";
 
@@ -34,8 +34,6 @@ const BEFORE_END = [30, 7];
 /** From when screens say so too: with the first reminder of each. */
 export const REVIEW_WITHIN = BEFORE_START[0]!;
 export const LAST_WITHIN = BEFORE_END[0]!;
-
-export type NothingToCopy = Extract<LeftAlone, "first" | "source-deleted">;
 
 export type ComingUp = {
   /** Terms nobody has reviewed, that can be, with the one each carries over. */
