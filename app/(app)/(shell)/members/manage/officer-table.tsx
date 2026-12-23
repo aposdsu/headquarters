@@ -248,7 +248,7 @@ export function OfficerTableView({
       setOthersSaved(result.saved.length > 0);
       const nameOf = (address: string) => {
         const id = rows.find((row) => row.email === address)?.memberId;
-        return table.rows.find((row) => row.id === id)?.name ?? address;
+        return table.members.find((row) => row.id === id)?.name ?? address;
       };
       for (const address of result.invited) {
         toast.success(

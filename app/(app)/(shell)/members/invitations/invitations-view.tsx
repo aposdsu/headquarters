@@ -128,6 +128,16 @@ export function InvitationsView({
   const [busy, setBusy] = useState<string | null>(null);
   // The person just invited stays first until the page is loaded again.
   const [pinned, setPinned] = useState<string | null>(null);
+  // One just sent from here is gone in a moment, so the list is read once more
+  // then. Only once: a page left open doesn't go on asking.
+  const dueBefore = useRef(due);
+  useEffect(() => {
+    const more = due > dueBefore.current;
+    dueBefore.current = due;
+    if (!more || email !== "works") return;
+    const soon = setTimeout(() => router.refresh(), 5_000);
+    return () => clearTimeout(soon);
+  }, [due, email, router]);
   const count = (s: Show) => items.filter((i) => matches(s, i.state)).length;
   const shown = items
     .filter((i) => matches(show, i.state))
