@@ -3,7 +3,6 @@
 import { Users } from "lucide-react";
 import Link from "next/link";
 import { ImportNeedsJavaScript } from "../import-needs-javascript";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
@@ -71,7 +70,6 @@ export function UpdateFlow({
   /** They can open the chapter setting for the time zone. */
   canChangeZone: boolean;
 }) {
-  const router = useRouter();
   const [file, setFile] = useState<ChosenFile | null>(null);
   const [fileError, setFileError] = useState<string>();
   const [sheet, setSheet] = useState<Sent | null>(null);
