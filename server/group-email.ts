@@ -18,7 +18,6 @@ import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   emailSends,
-  googleConnections,
   groupEmailAudiences,
   groupEmails,
   groupEmailSkipped,
@@ -29,6 +28,7 @@ import {
   savedFilters,
 } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
+import { loadGoogleStatus } from "./google/status.ts";
 import { filterMembers } from "./members/filter-members.ts";
 import { memberInitials, memberName, shownFirstName } from "./members/name.ts";
 import { filterSchema, listSavedFilters } from "./members/saved-filters.ts";
@@ -430,7 +430,7 @@ export type GroupEmailPage = SentEmail & {
   replyTo: string | null;
   /** Gmail's daily limit held the rest until then. */
   heldUntil: Date | null;
-  /** The sending account's Google connection is broken. */
+  /** The sending account lost its Google connection, or is connected as another address than its own. */
   cantSend: boolean;
   /**
    * Who was left out when it was sent, except anyone who has left the chapter
@@ -493,22 +493,16 @@ export async function getGroupEmail(
       ),
     )
     .limit(1);
-  const [broken] = await db
-    .select({ at: googleConnections.brokenAt })
-    .from(googleConnections)
-    .where(
-      and(
-        eq(googleConnections.account, "sending"),
-        isNotNull(googleConnections.brokenAt),
-      ),
-    );
+  const { state } = (await loadGoogleStatus(db)).sending;
   const heldUntil = held?.until && held.until > now() ? held.until : null;
   return {
     ...email,
     body: row!.body,
     replyTo: row!.replyTo,
     heldUntil,
-    cantSend: email.sent < email.recipients && !!broken,
+    cantSend:
+      email.sent < email.recipients &&
+      (state === "broken" || state === "wrong-account"),
     skipped: skipped
       .map((m) => ({
         memberId: m.memberId,
