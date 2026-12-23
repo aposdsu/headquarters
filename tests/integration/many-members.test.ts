@@ -58,7 +58,7 @@ afterEach(async () => {
   await t.close();
 });
 
-/** Members with accounts: every other one has push, every third announcement emails. */
+/** Members with accounts: every other one chose announcements by push, every third by email. */
 async function chapter(count: number) {
   const ids = Array.from({ length: count }, () => randomUUID());
   await t.db.insert(accounts).values(
@@ -88,14 +88,15 @@ async function chapter(count: number) {
     })),
   );
   const onEmail = ids.filter((_, i) => i % 3 === 0);
-  await t.db.insert(notificationChoices).values(
-    onEmail.map((memberId) => ({
-      memberId,
-      kind: "announcement",
-      channel: "email",
-      enabled: true,
-    })),
-  );
+  const chose = (channel: "push" | "email") => (memberId: string) => ({
+    memberId,
+    kind: "announcement",
+    channel,
+    enabled: true,
+  });
+  await t.db
+    .insert(notificationChoices)
+    .values([...onPush.map(chose("push")), ...onEmail.map(chose("email"))]);
   return { ids, onPush, onEmail };
 }
 
