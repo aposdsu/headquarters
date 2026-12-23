@@ -52,6 +52,34 @@ const rowLink = (page: Page) =>
 const listRow = (page: Page, term: string) =>
   main(page).getByRole("link", { name: new RegExp(escape(term)) });
 
+/**
+ * Watches the page's requests from now. The function it returns waits until
+ * none has been running for two seconds, so whatever a save sets off has had
+ * its chance to redraw the page.
+ */
+function watchRequests(page: Page) {
+  const running = new Set<unknown>();
+  let last = Date.now();
+  page.on("request", (request) => {
+    running.add(request);
+    last = Date.now();
+  });
+  const done = (request: unknown) => {
+    running.delete(request);
+    last = Date.now();
+  };
+  page.on("requestfinished", done);
+  page.on("requestfailed", done);
+  return async () => {
+    last = Date.now();
+    await expect
+      .poll(() => running.size === 0 && Date.now() - last > 2000, {
+        timeout: 20_000,
+      })
+      .toBe(true);
+  };
+}
+
 async function open(page: Page, termId: string) {
   await page.goto(reviewPath(termId));
   await expect(
@@ -65,6 +93,8 @@ let days: { id: string; from: string; to: string }[] = [];
 let places: { id: string; place: number | null }[] = [];
 const made = {
   terms: [] as string[],
+  /** Terms added through the screen, whose ids a failed test never learns. */
+  names: [] as string[],
   members: [] as string[],
   positions: [] as string[],
   groups: [] as string[],
@@ -85,6 +115,9 @@ async function setPlaces(list: typeof places) {
 test.beforeEach(async ({}, testInfo) => {
   if (!process.env.DATABASE_URL || !switchOn("start-a-term")) return;
   release = await holdSetupState(testInfo);
+  // HQ remembers the term that last ran. A term of an earlier test's, deleted
+  // since, would leave nothing to carry over.
+  await sql("delete from chapter_settings where name = 'lastTerm'");
   today = chapterToday((await getChapterSettings(getDb())).timeZone);
   days = await sql(
     `select id, starts_on::text as "from", ends_on::text as "to"
@@ -108,6 +141,12 @@ test.beforeEach(async ({}, testInfo) => {
 test.afterEach(async () => {
   if (!release) return;
   try {
+    await sql("delete from chapter_settings where name = 'lastTerm'");
+    const added = await sql(
+      "select id from terms where name = any($1) and id <> all($2)",
+      [made.names, [FALL, SPRING]],
+    );
+    made.terms.push(...added.map((r) => r.id));
     await sql("update terms set is_current = false where is_current");
     await sql("update terms set is_current = true where id = $1", [FALL]);
     for (const table of [
@@ -127,6 +166,11 @@ test.afterEach(async () => {
       [made.terms],
     );
     await sql("delete from terms where id = any($1)", [made.terms]);
+    // A test renames it to free the name, which is only free again now.
+    await sql("update terms set name = $2 where id = $1", [
+      SPRING,
+      seedTerms.spring2027.name,
+    ]);
     await sql(
       "delete from position_holders where position_id = any($1) or member_id = any($2)",
       [made.positions, made.members],
@@ -602,6 +646,7 @@ test.describe("Reviewing what carries over", () => {
   }) => {
     const starts = addDays(await fallEnds(), 30);
     const name = `Term ${tag()}`;
+    made.names.push(name);
     await page.goto(`${TERMS}/new`);
     await page.getByLabel("Name", { exact: true }).fill(name);
     await page.getByLabel("First day").fill(starts);
@@ -737,12 +782,19 @@ test.describe("Reviewing what carries over", () => {
       [term.id, c.chair.id, c.stays.id],
     );
 
+    const settled = watchRequests(page);
     await click(save(page));
-    await expect(
-      main(page).getByText(
-        /Avery Lin saved this at \d{1,2}:\d{2}\s[AP]M, after you opened it\. Your choices weren't saved\./,
-      ),
-    ).toBeVisible();
+    const refused = main(page).getByText(
+      /Avery Lin saved this at \d{1,2}:\d{2}\s[AP]M, after you opened it\. Your choices weren't saved\./,
+    );
+    const latest = main(page)
+      .getByRole("button", { name: "Load the latest" })
+      .or(main(page).getByRole("link", { name: "Load the latest" }));
+    await expect(refused).toBeVisible();
+    // All of it is still there once the page has stopped loading.
+    await settled();
+    await expect(refused).toBeVisible();
+    await expect(latest).toBeVisible();
     await expect(tick(page, c.hours.name)).not.toBeChecked();
     await expect(tick(page, c.chair.name, c.stays.name)).toBeChecked();
     expect(
@@ -752,11 +804,7 @@ test.describe("Reviewing what carries over", () => {
       ),
     ).toEqual([]);
 
-    await click(
-      main(page)
-        .getByRole("button", { name: "Load the latest" })
-        .or(main(page).getByRole("link", { name: "Load the latest" })),
-    );
+    await click(latest);
     await expect(tick(page, c.chair.name, c.stays.name)).not.toBeChecked();
     await expect(tick(page, c.hours.name)).toBeChecked();
     await click(save(page));
@@ -772,19 +820,24 @@ test.describe("Reviewing what carries over", () => {
     await startNow(term.id);
 
     await tick(page, c.chair.name, c.stays.name).uncheck();
+    const settled = watchRequests(page);
     await click(save(page));
     const m = main(page);
-    await expect(
-      m.getByText(`${term.name} has started, so this can't change anymore.`),
-    ).toBeVisible();
+    const started = m.getByText(
+      `${term.name} has started, so this can't change anymore.`,
+    );
+    const carried = m
+      .getByRole("button", { name: "See what carried over" })
+      .or(m.getByRole("link", { name: "See what carried over" }));
+    await expect(started).toBeVisible();
+    // All of it is still there once the page has stopped loading.
+    await settled();
+    await expect(started).toBeVisible();
+    await expect(carried).toBeVisible();
     await expect(save(page)).toHaveCount(0);
     await expect(m.getByRole("checkbox")).toHaveCount(0);
     await expect(m.getByText(/Nothing changes until then/)).toHaveCount(0);
-    await click(
-      m
-        .getByRole("button", { name: "See what carried over" })
-        .or(m.getByRole("link", { name: "See what carried over" })),
-    );
+    await click(carried);
     await expect(
       page.getByRole("heading", { name: `What carried over to ${term.name}` }),
     ).toBeVisible();
@@ -1180,6 +1233,7 @@ async function idsNamed(name: string) {
 
 /** Fills the New term form and presses "Create term". */
 async function submitTerm(page: Page, name: string, startsOn: string) {
+  made.names.push(name);
   await page.goto(`${TERMS}/new`);
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel("First day").fill(startsOn);
@@ -1523,44 +1577,39 @@ test.describe("What officers are told about a new term", () => {
       SPRING,
       "Spring 2027 set aside",
     ]);
-    try {
-      const ahead = addDays(await fallEnds(), 30);
-      const addAhead = async () => {
-        await submitTerm(page, NAME, ahead);
-        await expect(page).toHaveURL(/\/start$/);
-        made.terms.push(...(await idsNamed(NAME)));
-        await expect(
-          page.getByRole("heading", { name: `What carries over to ${NAME}` }),
-        ).toBeVisible();
-        await expect(tick(page, c.chair.name, c.stays.name)).toBeChecked();
-        await expect(tick(page, c.keeps.name)).toBeChecked();
-        await expect(tick(page, c.hours.name)).toBeChecked();
-      };
-      const remove = async () => {
-        const [id] = await idsNamed(NAME);
-        await page.goto(`${TERMS}/${id}`);
-        await click(page.getByRole("button", { name: "Delete term…" }));
-        await click(dialog(page).getByRole("button", { name: "Delete term" }));
-        await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
-        expect(await idsNamed(NAME)).toEqual([]);
-      };
-      await addAhead();
-      await remove();
-      await addAhead();
-      await remove();
-
-      await endFall();
-      await submitTerm(page, NAME, today);
-      const ask = dialog(page);
-      await expect(ask.getByText(`Start ${NAME} now?`)).toBeVisible();
-      expect(await idsNamed(NAME)).toEqual([]);
-      await click(ask.getByRole("button", { name: "Cancel" }));
-      await expect(ask).toBeHidden();
-      expect(await idsNamed(NAME)).toEqual([]);
-    } finally {
+    const ahead = addDays(await fallEnds(), 30);
+    const addAhead = async () => {
+      await submitTerm(page, NAME, ahead);
+      await expect(page).toHaveURL(/\/start$/);
       made.terms.push(...(await idsNamed(NAME)));
-      await sql("update terms set name = $2 where id = $1", [SPRING, NAME]);
-    }
+      await expect(
+        page.getByRole("heading", { name: `What carries over to ${NAME}` }),
+      ).toBeVisible();
+      await expect(tick(page, c.chair.name, c.stays.name)).toBeChecked();
+      await expect(tick(page, c.keeps.name)).toBeChecked();
+      await expect(tick(page, c.hours.name)).toBeChecked();
+    };
+    const remove = async () => {
+      const [id] = await idsNamed(NAME);
+      await page.goto(`${TERMS}/${id}`);
+      await click(page.getByRole("button", { name: "Delete term…" }));
+      await click(dialog(page).getByRole("button", { name: "Delete term" }));
+      await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
+      expect(await idsNamed(NAME)).toEqual([]);
+    };
+    await addAhead();
+    await remove();
+    await addAhead();
+    await remove();
+
+    await endFall();
+    await submitTerm(page, NAME, today);
+    const ask = dialog(page);
+    await expect(ask.getByText(`Start ${NAME} now?`)).toBeVisible();
+    expect(await idsNamed(NAME)).toEqual([]);
+    await click(ask.getByRole("button", { name: "Cancel" }));
+    await expect(ask).toBeHidden();
+    expect(await idsNamed(NAME)).toEqual([]);
   });
 
   test("Confirm 'A new term needs you' is in notification settings for people with Change chapter settings only, on to start", async ({

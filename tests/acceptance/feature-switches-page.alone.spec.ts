@@ -651,6 +651,9 @@ test.describe("turning on Start a new term", () => {
 
   test.beforeEach(async () => {
     today = chapterToday((await getChapterSettings(getDb())).timeZone);
+    // HQ remembers the term that last ran. A deleted term left there, by this
+    // file's own test or another's, would leave nothing to carry over.
+    await rows("delete from chapter_settings where name = 'lastTerm'");
     const records: Record<string, Record<string, unknown>[]> = {};
     for (const table of SPRING_RECORDS) {
       records[table] = await rows(`select * from ${table} where term_id = $1`, [
@@ -676,6 +679,7 @@ test.describe("turning on Start a new term", () => {
 
   test.afterEach(async () => {
     if (!saved) return;
+    await rows("delete from chapter_settings where name = 'lastTerm'");
     await rows("delete from scheduled_job where kind = 'term-start'");
     await rows("delete from term_starts");
     await rows("delete from terms where id = any($1)", [added]);
@@ -989,47 +993,38 @@ test.describe("turning on Start a new term", () => {
   }, testInfo) => {
     const NOTHING = "Nothing to carry over yet: the term before it was deleted";
     // The term HQ last started from is gone, and no other one includes today.
-    const before = await rows(
-      "select * from chapter_settings where name = 'lastTerm'",
-    );
     await rows(
-      `insert into chapter_settings (name, value) values ('lastTerm', gen_random_uuid()::text)
-         on conflict (name) do update set value = excluded.value`,
+      "insert into chapter_settings (name, value) values ('lastTerm', gen_random_uuid()::text)",
     );
-    try {
-      await emptySpring();
-      await fallEnds(addDays(today, -1));
-      await signInSwitchAdmin(context);
-      await page.goto(at("start-a-term"));
-      await expect(box(page, BOX_BEFORE)).toContainText(NOTHING);
+    await emptySpring();
+    await fallEnds(addDays(today, -1));
+    await signInSwitchAdmin(context);
+    await page.goto(at("start-a-term"));
+    await expect(box(page, BOX_BEFORE)).toContainText(NOTHING);
 
-      const ask = await open(page);
-      const looks = `${NOTHING}. HQ looks again the evening before ${springDay()}.`;
-      await expect(tick(ask, "Spring 2027")).toBeChecked();
-      await expect(ask).toContainText(looks);
-      await click(tick(ask, "Spring 2027"));
-      await expect(ask).toContainText(byHand());
-      await expect(ask).not.toContainText(looks);
-      await click(tick(ask, "Spring 2027"));
-      await shot(page, testInfo, "start-a-term-nothing-yet");
-      await turnOn(page);
-      expect(await startRecords()).toContainEqual({
-        id: SPRING,
-        because: null,
-      });
+    const ask = await open(page);
+    const looks = `${NOTHING}. HQ looks again the evening before ${springDay()}.`;
+    await expect(tick(ask, "Spring 2027")).toBeChecked();
+    await expect(ask).toContainText(looks);
+    await click(tick(ask, "Spring 2027"));
+    await expect(ask).toContainText(byHand());
+    await expect(ask).not.toContainText(looks);
+    await click(tick(ask, "Spring 2027"));
+    await shot(page, testInfo, "start-a-term-nothing-yet");
+    await turnOn(page);
+    expect(await startRecords()).toContainEqual({
+      id: SPRING,
+      because: null,
+    });
 
-      // The next time there's no choice, and it still waits for its night.
-      await click(radio(page, "Off"));
-      await save(page);
-      await click(ask.getByRole("button", { name: "Turn off" }));
-      await expect.poll(() => storedState("start-a-term")).toBe("off");
-      await expect(ask).toBeHidden();
-      await open(page);
-      await expect(ask).toContainText(NOTHING);
-      await expect(ask.getByRole("checkbox")).toHaveCount(0);
-    } finally {
-      await rows("delete from chapter_settings where name = 'lastTerm'");
-      await putBack("chapter_settings", before);
-    }
+    // The next time there's no choice, and it still waits for its night.
+    await click(radio(page, "Off"));
+    await save(page);
+    await click(ask.getByRole("button", { name: "Turn off" }));
+    await expect.poll(() => storedState("start-a-term")).toBe("off");
+    await expect(ask).toBeHidden();
+    await open(page);
+    await expect(ask).toContainText(NOTHING);
+    await expect(ask.getByRole("checkbox")).toHaveCount(0);
   });
 });
