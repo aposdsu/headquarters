@@ -18,7 +18,8 @@ const asItIs: Opened = async () => {};
 const sql = async <T = { id: string }>(text: string, values: unknown[] = []) =>
   (await getDb().$client.query(text, values)).rows as T[];
 
-export async function requirement(name = `Kept ${tag()}`) {
+export async function requirement() {
+  const name = `Kept ${tag()}`;
   const made = await createRequirement(
     getDb(),
     { memberId: await execMemberId() },
@@ -137,8 +138,8 @@ export const saveButton = (page: Page, name: string) =>
 /** The app bar's height with one line in it at 200%, its border aside. */
 const ONE_LINE_AT_200 = 112;
 
-/** Fails unless the app bar holds more than one line, as with a name that wraps. */
-async function expectTallAppBar(page: Page) {
+/** Fails unless the app bar holds more than one line, as with a back link that wraps. */
+export async function expectTallAppBar(page: Page) {
   await expect(async () => {
     const { height, border } = await page
       .locator("[data-app-bar]")
@@ -156,8 +157,8 @@ async function expectTallAppBar(page: Page) {
 
 /**
  * A wrong required amount, which the form catches before it sends anything.
- * The requirement's name is long, so that with enlarged text the back link
- * wraps and the app bar is taller, whatever the computer's fonts.
+ * With text at 200% the page's back link, "Manage requirements", wraps, so the
+ * app bar is taller too.
  */
 export async function expectWrongAmountClear(
   page: Page,
@@ -165,9 +166,7 @@ export async function expectWrongAmountClear(
 ) {
   // Enough account types that the last one's row is well down the form.
   for (let i = 0; i < 4; i++) await makeAccountType(`Row ${tag()}`);
-  const r = await requirement(
-    `Hours with a name long enough to wrap the back link ${tag()}`,
-  );
+  const r = await requirement();
   await page.goto(`${r.path}/edit`);
   await opened(page);
   // Anything done on opening here is enlarging the text to 200%.
