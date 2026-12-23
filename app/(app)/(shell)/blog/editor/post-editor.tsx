@@ -830,7 +830,7 @@ function Editor({ data, post, id }: Props & { id: string }) {
         )}
       </form>
       {/* The sticky bar's room at the end of the page. */}
-      <div aria-hidden className="h-[69px] lg:hidden" />
+      <div aria-hidden className="h-17.25 lg:hidden" />
       {cover.dialog}
       {open === "schedule" && (
         <ScheduleDialog
