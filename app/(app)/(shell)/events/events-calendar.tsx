@@ -18,6 +18,7 @@ import { Dialog, Popover } from "radix-ui";
 import {
   Fragment,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useOptimistic,
   useRef,
@@ -1874,13 +1875,19 @@ function useSize(
   ref: RefObject<HTMLElement | null>,
   guess: { width: number; height: number },
 ) {
-  const [size, setSize] = useState(guess);
-  useEffect(() => {
+  const [size, setSize] = useState({ ...guess, measured: false });
+  // Before it's painted, so nothing is seen at the size that was guessed.
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const sizes = new ResizeObserver(() =>
-      setSize({ width: el.clientWidth, height: el.clientHeight }),
-    );
+    const measure = () =>
+      setSize({
+        width: el.clientWidth,
+        height: el.clientHeight,
+        measured: true,
+      });
+    measure();
+    const sizes = new ResizeObserver(measure);
     sizes.observe(el);
     return () => sizes.disconnect();
   }, [ref]);
@@ -1923,7 +1930,7 @@ function TimeGrid({
   const chosen = useRef<HTMLDivElement>(null);
   const gutter = phone ? 36 : 52;
   // Before it's measured, about what it gets on a desktop screen.
-  const { width } = useSize(scroller, { width: 700, height: 0 });
+  const { width, measured } = useSize(scroller, { width: 700, height: 0 });
   const { height: pinnedHeight } = useSize(pinned, { width: 0, height: 33 });
   const indent = useMedia(TABLET, false) ? TABLET_INDENT_PX : INDENT_PX;
   const timed = entries.filter((e) => !e.allDay && daysOf(e).length === 1);
@@ -1959,7 +1966,7 @@ function TimeGrid({
   const wide = needed > width;
   const [more, setMore] = useState(true);
   const shown = days.join();
-  useEffect(() => {
+  const open = useEffectEvent(() => {
     const el = scroller.current;
     if (!el) return;
     el.scrollTop = (earliest / 60) * HOUR_PX - 12;
@@ -1968,7 +1975,10 @@ function TimeGrid({
     // Beside the hours, unless the chosen day is in view without scrolling.
     const inView = day.offsetLeft + day.offsetWidth <= el.clientWidth;
     el.scrollLeft = inView ? 0 : day.offsetLeft - gutter;
-  }, [earliest, shown, date, returns, wide, gutter]);
+  });
+  // Only as it opens or the date is chosen, so a refresh that changes what's on
+  // these days leaves the member where they were.
+  useLayoutEffect(() => open(), [shown, date, returns, measured]);
   // The chapter's time when the page was drawn.
   const nowMinutes = now.startsWith(today) ? minutes(now) : null;
   const besideHours = wide
@@ -2023,11 +2033,11 @@ function TimeGrid({
                       <button
                         key={d}
                         type="button"
+                        aria-label={`${dayLabel(d)}, open in Day view`}
                         onClick={() => onDay(d)}
                         className="flex h-8 items-center justify-center gap-1 text-xs leading-[18px] focus-inside hover:bg-control-hover"
                       >
                         {label}
-                        <Spoken>, open in Day view</Spoken>
                       </button>
                     ) : (
                       <span
