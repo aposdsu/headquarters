@@ -15,7 +15,7 @@ import type {
   WebSocketRoute,
 } from "@playwright/test";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { readEvent } from "../../lib/messages/contract.ts";
+import { PING, PONG, readEvent } from "../../lib/messages/contract.ts";
 import { getDb, type Database } from "../../server/db/index.ts";
 import { messagesMemberVersion, outbox } from "../../server/db/schema.ts";
 import { chatPeople, makeChat } from "../../server/messages/chats.ts";
@@ -322,20 +322,23 @@ export function tokenRequests(page: Page) {
   return asked;
 }
 
+/** Where a page notes that it has closed a connection. */
+const CLOSES = "test:closed-by-page";
+
 /**
  * Stands between one page and the service. Call it before the page loads. A
  * refused attempt closes without ever opening, which is all a browser can tell
  * about a connection that was refused or that failed.
  *
- * It hears the page close a connection. A page left by its address closes
- * nothing that can be heard, so `open` still counts what it had.
+ * A page left by its address is heard as a close too, so `open` drops what it
+ * had. That means hearing a close doesn't show the page's own code closed
+ * anything: `closedByPage` counts its calls to close instead.
  */
 export async function gate(page: Page) {
   type Live = { page: WebSocketRoute; server: WebSocketRoute; gone: boolean };
   const live: Live[] = [];
   const held: WebSocketRoute[] = [];
   let mode: "allow" | "refuse" | "hold" = "allow";
-  let byPage = 0;
   let deaf = false;
   const api = {
     /** When each attempt to connect was made. */
@@ -345,11 +348,13 @@ export async function gate(page: Page) {
     /** Keeps an event from the page, once per true answer. */
     lose: null as null | ((event: Frame) => boolean),
     open: () => live.filter((one) => !one.gone).length,
-    /** How many connections the page has closed itself. */
-    closedByPage: () => byPage,
+    /** How many times the page's own code has closed a connection. */
+    closedByPage: () =>
+      page.evaluate((key) => Number(sessionStorage.getItem(key)), CLOSES),
     /**
      * From now the page hears nothing from the service, not even that it has
      * closed a connection, so whatever the page closes it closes on its own.
+     * Its pings are still answered, or it would give up on the connection.
      */
     deafen: () => void (deaf = true),
     /** Later attempts fail at once. */
@@ -390,6 +395,7 @@ export async function gate(page: Page) {
     const one: Live = { page: route, server, gone: false };
     live.push(one);
     route.onMessage((message) => {
+      if (deaf && String(message) === PING) return route.send(PONG);
       const frame = frameOf(message);
       if (frame) api.sent.push(frame);
       server.send(message);
@@ -404,7 +410,6 @@ export async function gate(page: Page) {
       route.send(message);
     });
     route.onClose(() => {
-      byPage++;
       one.gone = true;
       void server.close().catch(() => undefined);
     });
@@ -414,6 +419,18 @@ export async function gate(page: Page) {
       void route.close({ code, reason }).catch(() => undefined);
     });
   });
+  // After the routing, so that this wraps the class it puts in the page. Kept
+  // in sessionStorage, which has it at once and keeps it when the page is left.
+  await page.addInitScript((key) => {
+    const close = WebSocket.prototype.close;
+    WebSocket.prototype.close = function (...args) {
+      if (this.url.endsWith("/v1/connect")) {
+        const before = Number(sessionStorage.getItem(key));
+        sessionStorage.setItem(key, String(before + 1));
+      }
+      return close.apply(this, args);
+    };
+  }, CLOSES);
   return api;
 }
 

@@ -590,7 +590,7 @@ test("Confirm signing out in one tab closes every tab's connection, clears what 
   for (const tab of tabs) {
     expect(tab.attempts).toHaveLength(1);
     expect(tab.open()).toBe(1);
-    expect(tab.closedByPage()).toBe(0);
+    expect(await tab.closedByPage()).toBe(0);
   }
 
   // The service closes a signed-out session's connections too. Kept from these
@@ -598,7 +598,11 @@ test("Confirm signing out in one tab closes every tab's connection, clears what 
   for (const tab of tabs) tab.deafen();
   await signOutHere(one, alice.lastName);
   await expect(signInHeading(two)).toBeVisible();
-  for (const tab of tabs) await expect.poll(tab.closedByPage).toBe(1);
+  for (const tab of tabs) {
+    await expect.poll(tab.closedByPage).toBe(1);
+    // A connection given up on would have been closed too, then tried again.
+    expect(tab.attempts).toHaveLength(1);
+  }
   for (const page of [one, two]) {
     await expectGone(page, typed);
     await expectNotOnScreen(page, [...typed, "Private words from Bob"]);
@@ -880,7 +884,7 @@ test("Confirm a page with the list, the count and a chat has one connection, kep
   await follow(a.page, "Messages");
   await expect(row(a.page, bob.name)).toBeVisible();
   expect(mine.attempts).toHaveLength(1);
-  expect(mine.closedByPage()).toBe(0);
+  expect(await mine.closedByPage()).toBe(0);
   expect(mine.open()).toBe(1);
 });
 
