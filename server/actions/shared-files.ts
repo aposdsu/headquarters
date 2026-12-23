@@ -291,7 +291,7 @@ export const startSharedFileUpload = defineRead({
       contentType,
       folderId: setup.folderId,
     });
-    if (started === "not-found") return { status: "not-set-up" };
+    if (started === "not-found") return { status: "folder-gone" };
     return typeof started === "string"
       ? { status: started }
       : { status: "ready", ...started };

@@ -51,7 +51,7 @@ export function UploadExamples() {
           [
             { state: "ready", folderId: "1", address: FILES },
             { state: "no-folder", address: FILES },
-            { state: "not-connected" },
+            { state: "not-connected", ended: false },
             {
               state: "wrong-account",
               address: FILES,

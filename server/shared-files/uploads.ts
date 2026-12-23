@@ -39,19 +39,34 @@ const mark = (state: "started" | "added") => ({
 // Someone is waiting on the page, so Google is asked once.
 const ONCE = { retries: 0, timeoutMs: TIMEOUT_MS };
 
-/**
- * Why an upload can't go on: it isn't set up, no Google account works until the
- * system admin fixes a setting, or Google didn't answer.
- */
-export type UploadProblem = "not-set-up" | "not-working" | "google-unavailable";
+/** Why an upload can't go on. */
+export type UploadProblem =
+  /** The files account was never connected, or no folder was ever chosen. */
+  | "not-set-up"
+  /** No Google account works until the system admin fixes a setting. */
+  | "not-working"
+  /** Google didn't answer. */
+  | "google-unavailable"
+  /** The files account has to be connected again. */
+  | "reconnect"
+  /** The chosen folder can't be used anymore. */
+  | "folder-gone"
+  /** The files account's Google storage is full. */
+  | "drive-full"
+  /** The shared drive has as many files as Google allows. */
+  | "shared-drive-full"
+  /** Too much uploading or sharing at once: it works again in a while. */
+  | "too-fast"
+  /** The chapter's Google Workspace doesn't let HQ do it. */
+  | "not-allowed";
 
 export type UploadSetup =
   | { state: "ready"; folderId: string; address: string }
   | { state: "no-folder"; address: string }
   /** No Google account can be used or connected: a setting is missing or wrong. */
   | { state: "not-working" }
-  /** Never connected, no address set, or it has to be connected again. */
-  | { state: "not-connected" }
+  /** Never connected or no address set, or (`ended`) to be connected again. */
+  | { state: "not-connected"; ended: boolean }
   | { state: "wrong-account"; address: string; connectedAs: string };
 
 /** Whether shared files can be uploaded, and if not, what's missing. */
@@ -63,7 +78,10 @@ export async function uploadSetup(db: Database): Promise<UploadSetup> {
   ]);
   const address = settings.filesEmail;
   if (!address || connection?.status !== "connected") {
-    return { state: "not-connected" };
+    return {
+      state: "not-connected",
+      ended: Boolean(address && connection),
+    };
   }
   if (connection.email.toLowerCase() !== address.toLowerCase()) {
     return { state: "wrong-account", address, connectedAs: connection.email };
@@ -75,14 +93,29 @@ export async function uploadSetup(db: Database): Promise<UploadSetup> {
 }
 
 /** What an officer is told when uploads aren't ready. */
-export const notReady = ({
-  state,
-}: UploadSetup): "not-working" | "not-set-up" =>
-  state === "not-working" ? state : "not-set-up";
+export function notReady(setup: UploadSetup): UploadProblem {
+  if (setup.state === "not-working") return "not-working";
+  const again =
+    setup.state === "wrong-account" ||
+    (setup.state === "not-connected" && setup.ended);
+  return again ? "reconnect" : "not-set-up";
+}
+
+// Google's 403 has many meanings, told apart by its reason
+// (developers.google.com/workspace/drive/api/guides/handle-errors).
+const REFUSED: Record<string, UploadProblem> = {
+  storageQuotaExceeded: "drive-full",
+  teamDriveFileLimitExceeded: "shared-drive-full",
+  sharingRateLimitExceeded: "too-fast",
+  domainPolicy: "not-allowed",
+  // The Drive API is off in HQ's own Google project.
+  accessNotConfigured: "not-working",
+};
 
 /**
- * Runs calls to Google and names what went wrong. "refused" is Google's 401
- * or 403, and "not-found" a file the files account can't see.
+ * Runs calls to Google and names what went wrong. "refused" is a 403 whose
+ * reason doesn't say more than that the files account may not do this here,
+ * and "not-found" a file or folder it can't see.
  */
 async function asking<T>(
   work: () => Promise<T>,
@@ -94,14 +127,19 @@ async function asking<T>(
       error instanceof GoogleConnectionBroken ||
       error instanceof GoogleNeedsPermission
     ) {
-      return { failed: "not-set-up" };
+      return { failed: "reconnect" };
     }
     if (error instanceof GoogleRequestFailed) {
       if (error.status === 404) return { failed: "not-found" };
-      if (error.status === 401 || error.status === 403) {
-        return { failed: "refused" };
+      if (error.status === 401) return { failed: "reconnect" };
+      if (error.status === 403) {
+        return { failed: REFUSED[error.reason ?? ""] ?? "refused" };
       }
       return { failed: "google-unavailable" };
+    }
+    // Below 500, what Google kept answering is that HQ is too fast.
+    if (error instanceof GoogleUnavailable && error.status < 500) {
+      return { failed: "too-fast" };
     }
     if (
       error instanceof GoogleUnavailable ||
@@ -177,9 +215,10 @@ export async function startUpload(
   if ("ok" in asked) {
     return asked.ok ? { sessionUrl: asked.ok } : "google-unavailable";
   }
-  if (asked.failed === "refused") return "not-set-up";
-  // For a new file it's the folder that's gone, so uploads need setting up again.
-  if (asked.failed === "not-found") return version ? "not-found" : "not-set-up";
+  // For a new file it's the folder HQ can't see or add to.
+  if (asked.failed === "refused" || asked.failed === "not-found") {
+    return version ? "not-found" : "folder-gone";
+  }
   return asked.failed;
 }
 
@@ -244,9 +283,9 @@ export async function isUsableFolder(
   if ("ok" in read) {
     return !read.ok.trashed && read.ok.mimeType === FOLDER_TYPE;
   }
-  return read.failed === "not-set-up" || read.failed === "google-unavailable"
-    ? read.failed
-    : false;
+  return read.failed === "refused" || read.failed === "not-found"
+    ? false
+    : read.failed;
 }
 
 /** Sets an uploaded file to "Anyone with the link can view", then marks it as added. */
@@ -280,7 +319,8 @@ export async function shareUpload(
   });
   if ("ok" in shared) return "shared";
   // The chapter's Google Workspace doesn't let this account share files.
-  return shared.failed === "google-unavailable" ? shared.failed : "not-set-up";
+  if (shared.failed === "refused") return "not-allowed";
+  return shared.failed === "not-found" ? "google-unavailable" : shared.failed;
 }
 
 /**
@@ -351,9 +391,7 @@ export async function giveUpUpload(
   const setup = await uploadSetup(db);
   if (setup.state !== "ready") return "cancelled";
   const file = await readUpload(db, id, setup.folderId);
-  if (typeof file === "string") {
-    return file === "google-unavailable" ? file : "cancelled";
-  }
+  if (typeof file === "string") return leftFor(file);
   if (file.appProperties?.hqUpload !== "started") return "cancelled";
   const trashed = await asking(() =>
     googleAnswer(
@@ -367,7 +405,11 @@ export async function giveUpUpload(
       ONCE,
     ),
   );
-  return "failed" in trashed && trashed.failed === "google-unavailable"
-    ? trashed.failed
-    : "cancelled";
+  return "failed" in trashed ? leftFor(trashed.failed) : "cancelled";
 }
+
+/** A file Google would let HQ trash another time isn't given up yet. */
+const leftFor = (problem: string) =>
+  problem === "google-unavailable" || problem === "too-fast"
+    ? "google-unavailable"
+    : "cancelled";
