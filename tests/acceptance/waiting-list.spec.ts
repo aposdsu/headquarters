@@ -37,7 +37,7 @@ import {
   ownMonth,
 } from "./events-calendar-helpers";
 import { execMemberId } from "./events-helpers";
-import { makeMember } from "./roster-helpers";
+import { makeAccountType, makeMember } from "./roster-helpers";
 import {
   SEEDED,
   click,
@@ -98,23 +98,23 @@ async function setSignUpsOpen(eventId: string, when: "later" | "already") {
     })
     .where(eq(events.id, eventId));
 }
-/** Narrows who can sign up to one person who isn't in the test, or lifts it. */
-async function setSignUpsFor(
-  eventId: string,
-  who: "someone-else" | "everyone",
-) {
-  const [other] = who === "everyone" ? [] : await people(tag(), 1, "Only");
+/**
+ * Narrows who can sign up to an account type made here, which nobody has, or
+ * lifts it. The reader must not organise or chair the event, since those who do
+ * can always sign up.
+ */
+async function setSignUpsFor(eventId: string, who: "nobody" | "everyone") {
   await getDb()
     .update(events)
     .set({
-      whoCanSignUp: other
-        ? {
-            accountTypeIds: [],
-            groupIds: [],
-            positionIds: [],
-            memberIds: [other.id],
-          }
-        : null,
+      whoCanSignUp:
+        who === "everyone"
+          ? null
+          : {
+              accountTypeIds: [(await makeAccountType(`Only ${tag()}`)).id],
+              groupIds: [],
+              positionIds: [],
+            },
     })
     .where(eq(events.id, eventId));
 }
@@ -260,7 +260,7 @@ test("Confirm a member of a full event sees how many are waiting, joins the wait
 
     // Who can sign up is narrowed while they wait: they keep their place, and
     // aren't counted out in line.
-    await setSignUpsFor(ev.id, "someone-else");
+    await setSignUpsFor(ev.id, "nobody");
     await page.reload();
     await expect(
       visible(page.getByText("You can't sign up for this event")),
@@ -475,7 +475,7 @@ test("Confirm a member with a spot held for them is told so with the date they m
     // same before they are, and can be taken.
     // Nor does narrowing who can sign up take it from them.
     await setSignUpsOpen(ev.id, "later");
-    await setSignUpsFor(ev.id, "someone-else");
+    await setSignUpsFor(ev.id, "nobody");
     await page.reload();
     await expectHeld();
     await expect(page.getByText(/some members only/)).toHaveCount(0);
@@ -920,7 +920,7 @@ test("Confirm the popover for a waiting-list place says which place and offers L
     await s.offers("Leave waiting list");
     await shot(s.page, testInfo, "popover-waiting");
 
-    await setSignUpsFor(s.ev.id, "someone-else");
+    await setSignUpsFor(s.ev.id, "nobody");
     await s.page.reload();
     await clickUntil(s.entry, () => expect(s.popover).toBeVisible());
     await expect(
