@@ -654,8 +654,8 @@
   }
 
   // Invitations that were due and couldn't go out, one for each reason (DESIGN.md › Invitations tab › Not sent)
-  var NOT_SENT = [['gl', 'grace.liu@example.edu', 'Not sent Jan 1. Their email was bouncing.'], ['lp', 'liam.patel@example.edu', 'Not sent Jan 1. They weren’t in the chapter that day.'], ['zm', 'zoe.martinez@example.edu', 'Not sent Jan 1. They had no email that day.'], ['rc', 'ryan.cooper@example.edu', 'Not sent Jan 1. Their link had run out.'], ['kt', 'kai.tanaka@example.edu', 'Their email was changed, so the old invitation stopped.']].map(function (x) { return { id: x[0], email: x[1], st: 'notsent', when: x[2], sent: '—', exp: '—' }; });
-  INV_LBL.notsent = ['attention', 'Not sent']; SHOW.notsent = 'Not sent (5)'; SHOW_EMPTY.notsent = 'Every invitation went out.';
+  var NOT_SENT = [['gl', 'grace.liu@example.edu', 'Not sent Jan 1. Their email was bouncing.'], ['lp', 'liam.patel@example.edu', 'Not sent Jan 1. They weren’t in the chapter that day.'], ['zm', 'zoe.martinez@example.edu', 'Not sent Jan 1. They had no email that day.'], ['rc', 'ryan.cooper@example.edu', 'Not sent Jan 1. Their link had run out.'], ['lr', 'lucia.romero@example.edu', 'Not sent Jan 1. HQ stopped trying after 30 days.'], ['kt', 'kai.tanaka@example.edu', 'Their email was changed, so the old invitation stopped.']].map(function (x) { return { id: x[0], email: x[1], st: 'notsent', when: x[2], sent: '—', exp: '—' }; });
+  INV_LBL.notsent = ['attention', 'Not sent']; SHOW.notsent = 'Not sent (6)'; SHOW_EMPTY.notsent = 'Every invitation went out.';
   function invitations(ctx, st) {
     var d = isD(ctx), show = st.show || 'open';
     if (st.empty || !INVITES.length) return '<div style="height:16px"></div>' + U.box({ body: U.empty({ icon: 'mail', title: 'No invitations yet', text: 'Invite people one at a time, or import a spreadsheet.', btn: U.btn('Invite someone', { size: bsz(ctx), act: 'rs:members:overlay:invite' }) }) });
@@ -665,11 +665,11 @@
     if (st.canceled) pool = pool.filter(function (x) { return x.id !== 'lp'; });
     var list = pool.filter(function (x) { return show === 'all' || (show === 'open' ? x.st !== 'accepted' : x.st === show); });
     if (show === 'notsent') list = NOT_SENT;
-    // st.going: due and not gone yet (DESIGN.md › Invitations tab › Going out): true | paused (Gmail takes no more) | stopped (HQ can't send) | before (their day hasn't come)
-    if (st.going) list = [['lp', 'liam.patel@example.edu'], ['lr', 'lucia.romero@example.edu'], ['kt', 'kai.tanaka@example.edu']].map(function (g) { return { id: g[0], email: g[1], st: 'going', when: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1 · goes out by itself', sent: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1', exp: '—' }; });
-    var NO_NEED = 'You don’t need to do anything, or resend any.';
-    var goFlash = !st.going || st.going === 'before' ? '' : '<div style="height:16px"></div>' + (st.going === 'stopped' ? U.flash('attention', '412 invitations haven’t gone out yet.', 'HQ can’t send email right now. They go out by themselves once an admin fixes it. You don’t need to resend any.')
-      : U.flash('info', '412 invitations are still going out.', (st.going === 'paused' ? 'Gmail isn’t taking more email from HQ for now. HQ sends the rest by itself, within a day or so. ' : 'HQ sends them by itself, a few at a time. ') + NO_NEED));
+    // st.going: due and not gone yet (DESIGN.md › Invitations tab › Going out): true | paused (Gmail takes no more) | stopped (HQ can't send) | before (their day hasn't come). st.goOne: one left
+    if (st.going) list = [['lp', 'liam.patel@example.edu'], ['lr', 'lucia.romero@example.edu'], ['kt', 'kai.tanaka@example.edu']].map(function (g) { return { id: g[0], email: g[1], st: 'going', when: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1 · goes out by itself', sent: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1', exp: '—' }; }).slice(0, st.goOne ? 1 : 3);
+    var one = st.goOne, NO_NEED = 'You don’t need to do anything, or resend ' + (one ? 'it.' : 'any.');
+    var goFlash = !st.going || st.going === 'before' ? '' : '<div style="height:16px"></div>' + (st.going === 'stopped' ? U.flash('attention', one ? '1 invitation hasn’t gone out yet.' : '412 invitations haven’t gone out yet.', 'HQ can’t send email right now. ' + (one ? 'The invitation goes out by itself once an admin fixes it. You don’t need to resend it.' : 'They go out by themselves once an admin fixes it. You don’t need to resend any.'))
+      : U.flash('info', one ? '1 invitation is still going out.' : '412 invitations are still going out.', (st.going === 'paused' ? 'Gmail isn’t taking more email from HQ for now. HQ sends the ' + (one ? 'invitation' : 'rest') + ' by itself, within a day or so. ' : one ? 'HQ sends it by itself. ' : 'HQ sends them by itself, a few at a time. ') + NO_NEED));
     if (st.emptyShow) list = [];
     // The visible button is each state's quickest fix; the "…" holds the rest, for every invitation not accepted yet.
     var button = function (x) {
@@ -706,7 +706,7 @@
         return '<div class="row"><div class="row-main">' + lines + '</div></div>';
       }).join('');
     }
-    var aside = '<span class="t-small muted">Show</span>' + U.input({ value: st.canceled ? SHOW[show].replace('(25)', '(24)').replace('(12)', '(11)').replace('(205)', '(204)') : st.sent && st.newPerson ? SHOW[show].replace('(25)', '(26)').replace('(12)', '(13)').replace('(205)', '(206)') : st.emptyShow ? SHOW[show].replace(/\(\d+\)/, '(0)') : st.going ? 'Going out (412)' : SHOW[show], select: true, cls: 'mb-show', aria: 'Show' });
+    var aside = '<span class="t-small muted">Show</span>' + U.input({ value: st.canceled ? SHOW[show].replace('(25)', '(24)').replace('(12)', '(11)').replace('(205)', '(204)') : st.sent && st.newPerson ? SHOW[show].replace('(25)', '(26)').replace('(12)', '(13)').replace('(205)', '(206)') : st.emptyShow ? SHOW[show].replace(/\(\d+\)/, '(0)') : st.going ? 'Going out (' + (st.goOne ? 1 : 412) + ')' : SHOW[show], select: true, cls: 'mb-show', aria: 'Show' });
     return goFlash + '<div style="height:16px"></div>' + U.box({ cls: st.overlay === 'waitmenu' ? 'ev-ovf' : '', head: '<h2 class="t-section">Invitations</h2>', aside: aside, body: body });
   }
 
