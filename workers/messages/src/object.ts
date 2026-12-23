@@ -1,6 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   CLOSED,
+  PING,
+  PONG,
   readCommand,
   type CallAnswer,
   type CallName,
@@ -9,12 +11,14 @@ import {
 import {
   accessEnded,
   signInAgainAt,
+  signPass,
   type SignIn,
 } from "../../../lib/messages/sign.ts";
-import { Connections } from "./connections.ts";
+import { Connections, isOpen } from "./connections.ts";
 import { Due } from "./due.ts";
 import { logFailure } from "./log.ts";
 import { Refused, type Chapter } from "./part.ts";
+import { letIn } from "./parts/access.ts";
 import * as registry from "./registry.ts";
 import { runSteps } from "./steps.ts";
 import { tables } from "./tables.ts";
@@ -34,6 +38,7 @@ export class ChapterMessages extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.connections = new Connections(ctx);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
     const chapter = this.chapter((act) => act());
     this.due = new Due(
       ctx.storage,
@@ -52,23 +57,34 @@ export class ChapterMessages extends DurableObject<Env> {
 
   /** Opens a connection the Worker has already checked. */
   async fetch(request: Request): Promise<Response> {
-    const who = JSON.parse(
-      decodeURIComponent(request.headers.get(WHO_HEADER)!),
-    ) as SignIn;
-    const [member] = this.ctx.storage.sql.exec<{ may_use: number }>(
-      "SELECT may_use FROM members WHERE id = ?",
-      who.memberId,
-    );
-    if (member?.may_use === 0) return new Response(null, { status: 401 });
-    const { 0: browser, 1: service } = new WebSocketPair();
-    this.connections.accept(service, who);
-    return new Response(null, { status: 101, webSocket: browser });
+    try {
+      const who = JSON.parse(
+        decodeURIComponent(request.headers.get(WHO_HEADER)!),
+      ) as SignIn;
+      // Signed first: a call that ends their access could arrive meanwhile.
+      const pass = await signPass(
+        { current: this.env.MESSAGES_SECRET },
+        who,
+        Date.now(),
+      );
+      if (!this.keep((chapter) => letIn(chapter, who)))
+        return new Response(null, { status: 401 });
+      const { 0: browser, 1: service } = new WebSocketPair();
+      this.connections.accept(service, who);
+      this.connections.send(service, { type: "pass", pass, until: who.endsAt });
+      return new Response(null, { status: 101, webSocket: browser });
+    } catch (error) {
+      logFailure("open a connection", error);
+      return new Response(null, { status: 503 });
+    }
   }
 
   async webSocketMessage(
     connection: WebSocket,
     sent: string | ArrayBuffer,
   ): Promise<void> {
+    // One that was closed can go on sending until it answers.
+    if (!isOpen(connection)) return;
     const event = this.answer(connection, typeof sent === "string" ? sent : "");
     this.connections.send(connection, event);
   }
@@ -94,7 +110,17 @@ export class ChapterMessages extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    await this.due.run();
+    try {
+      await this.due.run();
+    } catch (error) {
+      logFailure("alarm", error);
+      // In a minute and not at once: one that always fails mustn't use up the
+      // day's writes. It isn't thrown for Cloudflare to try again, which would
+      // log its message.
+      await this.ctx.storage
+        .setAlarm(Date.now() + 60_000)
+        .catch((again) => logFailure("set the alarm again", again));
+    }
   }
 
   /** Does one command. Whatever goes wrong in it is its sender's alone. */
