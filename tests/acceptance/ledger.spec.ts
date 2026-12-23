@@ -264,6 +264,54 @@ test("Confirm filtering by dates and by category updates the entry count, the ne
   await expect(main(page).getByText("3 entries")).toBeVisible();
   await expect(main(page).getByText("Net $120.00")).toBeVisible();
 
+  // Each entry's note ends with its direction and date.
+  const order = () =>
+    main(page)
+      .getByRole("row")
+      .allTextContents()
+      .then((rows) =>
+        rows.flatMap(
+          (row) => /(in|out) \d{4}-(\d\d-\d\d)/.exec(row)?.[0] ?? [],
+        ),
+      );
+  const [feb10, feb11, jun10] = [
+    `in ${y}-02-10`,
+    `out ${y}-02-11`,
+    `in ${y}-06-10`,
+  ];
+  await expect.poll(order, "newest first").toEqual([jun10, feb11, feb10]);
+  const header = (name: string) =>
+    main(page)
+      .getByRole("columnheader")
+      .filter({ has: page.getByRole("button", { name, exact: true }) });
+  const press = (name: string) =>
+    click(header(name).getByRole("button", { name, exact: true }));
+  const sorted = async (
+    name: string,
+    sort: string,
+    way: "ascending" | "descending",
+    entries: string[],
+  ) => {
+    await expect.poll(order, sort).toEqual(entries);
+    await expect(header(name)).toHaveAttribute("aria-sort", way);
+    expect(new URL(page.url()).searchParams.get("sort")).toBe(sort);
+  };
+  if (isPhone(page)) {
+    await expect(header("Date")).toHaveText(/^What\s*Date/);
+    // By its sign, so money out comes after money in.
+    await press("Amount");
+    await sorted("Amount", "amount", "descending", [feb10, jun10, feb11]);
+    await press("Amount");
+    await sorted("Amount", "amount-up", "ascending", [feb11, jun10, feb10]);
+    await page.reload();
+    await sorted("Amount", "amount-up", "ascending", [feb11, jun10, feb10]);
+  } else {
+    await press("Out");
+    await expect.poll(async () => (await order())[0], "out").toBe(feb11);
+    await expect(header("Out")).toHaveAttribute("aria-sort", "descending");
+    expect(new URL(page.url()).searchParams.get("sort")).toBe("out");
+  }
+
   await filterBy(page, { from: `${y}-01-01`, to: `${y}-03-31` });
   await expect(main(page).getByText("2 entries")).toBeVisible();
   await expect(main(page).getByText("Net $70.00")).toBeVisible();
