@@ -9,9 +9,12 @@ import {
   calendars,
   events,
   groups,
+  members,
 } from "../../server/db/schema.ts";
 import { officer, tag } from "./closing-helpers";
+import { makeMember } from "./calendar-helpers";
 import { makeAudienceEvent } from "./events-helpers";
+import { memberIdOf } from "./subscribed-calendar-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Calendars in chapter settings, screens. Who sees what, Google and the
@@ -289,6 +292,8 @@ test("Confirm the delete dialog of a calendar only some people can see says the 
 const BECOMES_PUBLIC =
   "People outside the chapter can then see its events on Google too, past ones included: each one's title, time, place and description.";
 const UNASKED = "This changed while you had it open, so nothing was saved.";
+const LATEST =
+  "What's below is the latest. Save again if it still looks right.";
 
 /** Events on a calendar limited to one group: these many seen by only that group, and these many kept off public Google calendars. */
 async function eventsOn(
@@ -389,7 +394,24 @@ for (const { what, onlySome, hidden, sentences } of [
   });
 }
 
-test("Confirm a calendar's question that changed while it was open saves nothing, shows the new count and saves when pressed again", async ({
+/** The notice heads the question, above what it says now, and has the focus. */
+async function expectChangedNotice(page: Page, below: (string | RegExp)[]) {
+  const q = dialog(page);
+  const notice = q.getByText(UNASKED);
+  await expect(notice).toBeVisible();
+  await expect(q.getByText(LATEST)).toBeVisible();
+  const top = async (words: string | RegExp) =>
+    (await q.getByText(words).first().boundingBox())!.y;
+  for (const words of below) {
+    await expect(q.getByText(words).first()).toBeVisible();
+    expect(await top(UNASKED)).toBeLessThan(await top(words));
+    await expect(q.locator(":focus")).not.toContainText(words);
+  }
+  await expect(q.locator(":focus")).toContainText(UNASKED);
+  await expect(q.getByRole("button", { name: "Save changes" })).toBeEnabled();
+}
+
+test("Confirm opening a calendar whose events changed while the question was open saves nothing, says so at the top and saves when pressed again", async ({
   context,
   page,
 }, testInfo) => {
@@ -402,21 +424,72 @@ test("Confirm a calendar's question that changed while it was open saves nothing
     await expect(dialog(page)).toContainText(
       "That includes 1 event only some people can see in HQ.",
     );
+    await expect(dialog(page)).not.toContainText(UNASKED);
     await eventsOn(c, `later ${t}`, 1, 0);
 
     const save = dialog(page).getByRole("button", { name: "Save changes" });
     await click(save);
-    await expect(dialog(page)).toContainText(UNASKED);
-    await expect(dialog(page)).toContainText(
+    await expectChangedNotice(page, [
+      BECOMES_PUBLIC,
       "That includes 2 events only some people can see in HQ.",
-    );
+    ]);
     expect(await c.name()).toBe(`Choices ${t}`);
     expect(await c.groupIds()).toEqual([c.groups[0]!.id]);
-    await shot(page, testInfo, "question-changed-while-open");
+    await shot(page, testInfo, "question-changed-while-opening");
 
     await click(save);
     await expect.poll(c.name).toBe(`Renamed ${t}`);
     expect(await c.groupIds()).toEqual([]);
+  } finally {
+    await c.remove();
+  }
+});
+
+test("Confirm limiting a calendar that got an event while the question was open saves nothing, says so above who loses it and saves when pressed again", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const db = getDb();
+  const c = await calendarFor(t, [{ deleted: false }]);
+  try {
+    // One member chosen by name besides the group, so only they can lose it.
+    const { email } = await makeMember();
+    const memberId = await memberIdOf(email);
+    const [member] = await db
+      .select()
+      .from(members)
+      .where(eq(members.id, memberId));
+    const name = `${member!.firstName} ${member!.lastName}`;
+    await db.insert(calendarAudiences).values({ calendarId: c.id, memberId });
+    const chosen = async () =>
+      (
+        await db
+          .select()
+          .from(calendarAudiences)
+          .where(eq(calendarAudiences.calendarId, c.id))
+      ).length;
+
+    await signIn(context, SEEDED.admin);
+    await page.goto(`${CALENDARS}/${c.id}`);
+    await page.getByLabel("Name").fill(`Renamed ${t}`);
+    await click(main(page).getByRole("button", { name: `Remove ${name}` }));
+    await click(page.getByRole("button", { name: "Save changes" }));
+    const loses = /can't see it anymore/;
+    await expect(dialog(page).getByText(loses)).toBeVisible();
+    await expect(dialog(page)).not.toContainText(UNASKED);
+    await makeAudienceEvent({ title: `Added ${t}`, calendarId: c.id });
+
+    const save = dialog(page).getByRole("button", { name: "Save changes" });
+    await click(save);
+    await expectChangedNotice(page, [loses, name]);
+    expect(await c.name()).toBe(`Choices ${t}`);
+    expect(await chosen()).toBe(2);
+    await shot(page, testInfo, "question-changed-while-limiting");
+
+    await click(save);
+    await expect.poll(c.name).toBe(`Renamed ${t}`);
+    expect(await chosen()).toBe(1);
   } finally {
     await c.remove();
   }
@@ -467,11 +540,12 @@ const AT_FIRST =
 const COULD_NOT_CHECK =
   "HQ couldn't check all its events in Google, so it stays private there.";
 const REFUSED =
-  "HQ asked Google to make it public and it didn't, so it stays private there.";
-const NOT_MADE = "HQ couldn't make this calendar in Google yet.";
+  "Google didn't open it when HQ asked, so it stays private there.";
+const NOT_MADE =
+  "HQ hasn't made this calendar in Google yet, so nobody sees it there.";
 const NOT_TRIED =
   "HQ hasn't opened it in Google yet, so it stays private there.";
-const SEEN_INSIDE = "Everyone in the chapter sees it already.";
+const SEEN_INSIDE = "Everyone in the chapter sees it in HQ already.";
 const TRIES_AGAIN = "HQ tries again at least once a day.";
 const STILL_TRYING =
   "HQ is still trying. Ask the system admin to look into it.";
