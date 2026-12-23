@@ -550,6 +550,7 @@ function FormBody({
   const [repeatState, setRepeatState] = useState(() => noRepeat(defaultEnds));
   // "Change which events?" asks first when a date of a series is saved.
   const [asking, setAsking] = useState(false);
+  const [askingOutside, setAskingOutside] = useState(false);
   const [applyTo, setApplyTo] = useState<"this" | "following" | "all">("this");
   const [typos, setTypos] = useState<Set<string>>(new Set());
   const [refused, setRefused] = useState<Errors>({});
@@ -703,17 +704,31 @@ function FormBody({
   // A calendar for everyone is public in Google, as every requirement's is.
   const publicInGoogle =
     inGoogle !== null && (calendar === "main" || (picked && !picked.seenBy));
-  // Placeholder copy, not yet worded by the designer.
-  const notPublicLine =
-    publicInGoogle && inGoogle.keptOffPublic && !choseEveryone
-      ? "It won't be on a public Google calendar, because it was on one only some people can see."
-      : null;
+  const keptOff = publicInGoogle && inGoogle.keptOffPublic;
+  // Saving puts an event that was kept off the public calendar on it. An event
+  // that's only suggested isn't on any yet.
+  const showsOutside = keptOff && choseEveryone && !saved?.suggestion;
   const calendarLines = calendarLine && (
     <>
       <span className="block">{calendarLine}</span>
-      {notPublicLine && <span className="block">{notPublicLine}</span>}
+      {keptOff && !showsOutside && (
+        <span className="block">
+          People outside the chapter can&apos;t see it, because it was on a
+          calendar only some people can see.
+        </span>
+      )}
     </>
   );
+  const canHideOutside = calendarOptions.some(
+    (o) => calendars.find((c) => c.id === o.value)?.seenBy,
+  );
+  // What people outside the chapter can see, where "Who can see it" doesn't
+  // say it all.
+  const outsideLine = showsOutside
+    ? "When you save, people outside the chapter can see its title, time, place and description too, on the chapter's public Google calendar."
+    : publicInGoogle && !keptOff && seeSome
+      ? `This only hides it in HQ. People outside the chapter can still see its title, time, place and description on the chapter's public Google calendar.${canHideOutside ? " To hide it there too, choose a calendar only some people can see." : ""}`
+      : null;
   // Its main requirement's calendar has to be one they can edit, unless a
   // saved event stays where it is.
   const staysPut =
@@ -863,6 +878,14 @@ function FormBody({
       );
       return;
     }
+    if (showsOutside) {
+      setAskingOutside(true);
+      return;
+    }
+    await checkLeftOut();
+  }
+
+  async function checkLeftOut() {
     // Narrowing who can sign up asks first, naming who's left out; they
     // keep their spot. A date of a series asks which dates change first, and
     // then names who those dates leave out.
@@ -1027,7 +1050,8 @@ function FormBody({
             id: saved.id,
             ...fields,
             ...(scope && { applyTo: scope }),
-            choseEveryone,
+            // Sent only once they've answered the question about it.
+            choseEveryone: showsOutside,
           })
         : create({
             id: newId,
@@ -1459,33 +1483,22 @@ function FormBody({
                 id="event-whoCanSee"
                 label="Who can see it"
                 below={
-                  seeSome ? (
-                    <>
-                      <span className="block">
-                        Only the account types, groups and positions you choose.
+                  <>
+                    <span className="block">
+                      {seeSome
+                        ? "Only the account types, groups and positions you choose."
+                        : "Every member can see it and its details."}
+                    </span>
+                    {outsideLine && (
+                      <span className="mt-2 flex items-start gap-1.5 text-attention-fg">
+                        <CircleAlert
+                          aria-hidden
+                          className="mt-0.5 size-4 shrink-0"
+                        />
+                        <span>{outsideLine}</span>
                       </span>
-                      {publicInGoogle && !inGoogle.keptOffPublic && (
-                        // Placeholder copy, not yet worded by the designer.
-                        <span className="block">
-                          This only applies in HQ. The event&apos;s details are
-                          still on the chapter&apos;s public Google calendar.
-                        </span>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <span className="block">
-                        Every member can see it and its details.
-                      </span>
-                      {publicInGoogle && choseEveryone && (
-                        // Placeholder copy, not yet worded by the designer.
-                        <span className="block">
-                          It will also show on the chapter&apos;s public Google
-                          calendar.
-                        </span>
-                      )}
-                    </>
-                  )
+                    )}
+                  </>
                 }
                 error={errors.whoCanSee}
               >
@@ -1783,6 +1796,29 @@ function FormBody({
         >
           {buttons(true)}
         </div>
+
+        <Dialog open={askingOutside} onOpenChange={setAskingOutside}>
+          <DialogContent
+            title="Let people outside the chapter see this event?"
+            description="Its title, time, place and description go on the chapter's public Google calendar. Until now, only some people could see it."
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button>Cancel</Button>
+                </DialogClose>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setAskingOutside(false);
+                    void checkLeftOut();
+                  }}
+                >
+                  Save and show outside the chapter
+                </Button>
+              </>
+            }
+          />
+        </Dialog>
 
         <Dialog
           open={confirming !== null}

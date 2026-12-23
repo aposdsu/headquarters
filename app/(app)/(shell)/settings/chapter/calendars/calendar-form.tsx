@@ -659,9 +659,8 @@ export function CalendarForm({
               </Field>
               {calendar?.audience.kind !== "everyone" && (
                 <p className={cn("text-fg-muted", TYPE.small)}>
-                  {/* Placeholder copy, not yet worded by the designer. */}
-                  Each event keeps who could see it in HQ, and none of them goes
-                  on a public Google calendar.
+                  The same people can see each event in HQ, and people outside
+                  the chapter still can&apos;t see any of them.
                 </p>
               )}
             </div>
