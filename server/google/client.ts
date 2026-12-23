@@ -9,7 +9,7 @@ import {
   readRefreshToken,
   type GoogleAccount,
 } from "./tokens.ts";
-import { googleUrl } from "./urls.ts";
+import { googleUrl, refuseRealGoogle } from "./urls.ts";
 
 // The one way HQ calls Google's APIs as its own accounts:
 // fetch with a timeout, retries with growing waits, and a zod check of every
@@ -292,6 +292,7 @@ async function call(
   deps: GoogleDeps,
   errors: ErrorClient,
 ): Promise<Answer> {
+  if (!deps.fetch) refuseRealGoogle(url, deps.env);
   const fetchFn = deps.fetch ?? fetch;
   const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;

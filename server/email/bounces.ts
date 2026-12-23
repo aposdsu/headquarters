@@ -15,6 +15,7 @@ import {
   googleRequest,
   type GoogleDeps,
 } from "../google/client.ts";
+import { googleUrl } from "../google/urls.ts";
 import type { DailyTask } from "../jobs/handlers.ts";
 import { Waiting, type Handler } from "../jobs/outbox.ts";
 import { getQStash } from "../jobs/qstash.ts";
@@ -120,7 +121,12 @@ export async function readBounces(
 
   const ask = <T>(path: string, schema: z.ZodType<T>) =>
     googleRequest(
-      { db, account: "sending", url: `${MESSAGES_URL}${path}`, schema },
+      {
+        db,
+        account: "sending",
+        url: googleUrl(`${MESSAGES_URL}${path}`, deps?.env),
+        schema,
+      },
       deps,
     );
   const { ids, tooMany } = await listNotices(ask, after);

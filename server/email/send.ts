@@ -18,6 +18,7 @@ import {
   type GoogleDeps,
 } from "../google/client.ts";
 import { readRefreshToken } from "../google/tokens.ts";
+import { googleUrl } from "../google/urls.ts";
 import { madeProgress, stopIfOutOfTime, Waiting } from "../jobs/outbox.ts";
 import { turnFor } from "../jobs/priority.ts";
 import { appUrl } from "../jobs/qstash.ts";
@@ -183,7 +184,7 @@ export async function sendEmails(
         {
           db,
           account: "sending",
-          url: SEND_URL,
+          url: googleUrl(SEND_URL, deps?.env),
           method: "POST",
           body: { raw: message.toString("base64url") },
           schema: z.object({ id: z.string() }),
