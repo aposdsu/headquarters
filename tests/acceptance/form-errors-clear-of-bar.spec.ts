@@ -394,7 +394,8 @@ test("Confirm granting a role someone already has puts focus on the Give it to b
 }) => {
   const db = getDb();
   const t = tag();
-  const person = await makeMember({ lastName: `Held${t}` });
+  // Give it to offers only people with an account.
+  const person = await makeMember({ lastName: `Held${t}`, signIn: true });
   const [role] = await db
     .insert(roles)
     .values({ name: `Held role ${t}` })
@@ -413,15 +414,16 @@ test("Confirm granting a role someone already has puts focus on the Give it to b
       .selectOption({ label: `Held role ${t}` });
     const holder = page.getByRole("combobox", { name: /Give it to/ });
     await click(holder);
-    await page.keyboard.type(person.lastName);
+    // A phone searches in a sheet, which closes itself once someone's chosen.
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("combobox").fill(person.lastName);
     await click(
-      page.getByRole("option", { name: new RegExp(person.lastName) }).first(),
+      sheet.getByRole("option", { name: new RegExp(person.lastName) }).first(),
     );
-    // A phone's sheet closes with Done; a popover closes with Escape.
-    const done = page.getByRole("button", { name: "Done" });
-    if (await done.isVisible()) await click(done);
-    else await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(sheet).toHaveCount(0);
+    await expect(holder).toContainText(person.lastName);
+    // Closing the sheet leaves focus on the box, so it has to start elsewhere.
+    await page.getByLabel("Term", { exact: true }).focus();
     await scrollToTheEnd(page);
     await click(saveButton(page, "Grant role"));
 
