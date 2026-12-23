@@ -12,6 +12,7 @@ import { loadMemberNames } from "./name.ts";
 export type AddressToCheck = {
   memberId: string;
   name: string;
+  firstName: string;
   email: string;
   correctedBy: string;
 };
@@ -48,6 +49,7 @@ export async function addressesToCheck(
   return rows.map((r) => ({
     memberId: r.id,
     name: names.get(r.id)!.name,
+    firstName: names.get(r.id)!.firstName,
     email: r.email!,
     correctedBy: names.get(r.by!)!.name,
   }));

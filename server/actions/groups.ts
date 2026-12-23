@@ -446,7 +446,7 @@ export const setPositionHolders = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
-  permissionGiversCheck: true,
+  permissionGiversCheck: "assign-positions",
   run: async ({ tx, actor, input }) => {
     const [term] = await tx
       .select({ id: terms.id, name: terms.name })
