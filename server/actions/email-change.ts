@@ -213,6 +213,12 @@ export const resendEmailChange = defineAction({
   run: async ({ tx, actor, input }) => {
     await officerSwitchOn(tx, actor.memberId, input.memberId);
     const member = await memberWithAccount(tx, input.memberId);
+    // The counts first, as a new change takes them, so the two take turns.
+    if (actor.memberId !== input.memberId) {
+      await countOfficerWork(tx, "sign-in-emails", actor.memberId);
+    }
+    const tooMany = await takeNewEmailLink(tx, input.memberId);
+    if (tooMany) throw new InvalidInput("", tooMany);
     const waiting = await getPendingEmailChange(tx, input.memberId, {
       lock: true,
     });
@@ -224,11 +230,6 @@ export const resendEmailChange = defineAction({
         : actor.memberId;
     if (!own && !(await stillTheirs(tx, by, input.memberId))) {
       throw new NotFound("That change");
-    }
-    const tooMany = await takeNewEmailLink(tx, input.memberId);
-    if (tooMany) throw new InvalidInput("", tooMany);
-    if (actor.memberId !== input.memberId) {
-      await countOfficerWork(tx, "sign-in-emails", actor.memberId);
     }
     await sendAgain(tx, input.memberId, waiting, by);
     return { id: member.id, name: memberName(member), email: waiting.email };
