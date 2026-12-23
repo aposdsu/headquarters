@@ -172,9 +172,66 @@ _Avoid_: Favorite, pin
 
 ## Messages
 
-**Conversation**:
-Private messages between two or more **Members**. Only the people in it can read it.
-_Avoid_: Chat, thread, DM
+**Chat**:
+Private messages between two or more **Members**. Only the people in it can read it. There are four kinds: one to one, a **Group chat**, an **Event chat** and a **Chapter chat**.
+_Avoid_: Conversation, thread, DM
+
+**Group chat**:
+A **Chat** that a **Member** starts with two or more others, up to the whole chapter unless the system admin sets a lower limit. On screen it's "the group". It has nothing to do with a **Group**, which holds **Positions**.
+_Avoid_: Channel, room
+
+**Event chat**:
+A **Chat** made with an event. Its organiser and chairs are in it from the start, and **Members** who signed up can join it.
+
+**Chapter chat**:
+A **Chat** the chapter sets up for a mix of its **Groups**, **Positions** and **Account types**, such as the executive board or the whole chapter. HQ adds and takes out people as those change. Making one doesn't make a **Group**. People with "Manage chapter chats" make them and choose who can do what, which never lets them read one they aren't in.
+_Avoid_: Channel, server
+
+**Group admin**:
+Someone who runs one **Group chat**, **Event chat** or **Chapter chat**: they can remove people from a group they run and choose its other group admins. It's only for that chat and only while they're in it, and isn't an HQ **Admin**. In an event chat the organiser and chairs are, and the screen says "Organiser".
+_Avoid_: Owner, moderator
+
+**Block**:
+A **Member** stopping another from messaging them or adding them to a **Group chat**. The one blocked isn't told.
+
+**Mention**:
+Naming someone in a chat with @, which notifies them at once.
+_Avoid_: Tag
+
+**Pinned message**:
+The one message a **Chat** keeps at its top. Everyone in it sees it.
+
+**Pinned chat**:
+A **Chat** a **Member** keeps at the top of their own list, up to 5. Nobody else can tell. On screen it's "Pin to the top", never only "Pin", which is for a **Pinned message**.
+
+**Archived chat**:
+A **Chat** a **Member** cleared from their list. A new message brings it back, unless it's muted. Nobody else can tell.
+_Avoid_: Hidden
+
+**Delete chat**:
+Clearing a **Chat** for yourself only. Everyone else keeps theirs, and a new message starts it again with only what's new.
+
+**Removed message**:
+A message taken down by someone other than its sender: from a **Message report**, or in a **Chapter chat** by whoever it lets. Everyone sees "Message removed". One its own sender takes down is a deleted message.
+
+**Poll**:
+A message that asks a question with 2 to 10 options. Everyone in the **Chat** can see who voted for what.
+_Avoid_: Survey, form (a form belongs to HQ's forms)
+
+**Event card**:
+What an HQ event's address shows as in a message: the event as it is now, for those who may see it.
+
+**Link card**:
+What any other web address shows as in a message: the page's picture, title and address.
+_Avoid_: Link preview, for messages (the action on screen is still "Remove preview")
+
+**Message report**:
+A message someone in the **Chat** reported, with up to 10 messages before it and their photos and files, or a group's name, photo or description. Only the executive board and admins open one.
+_Avoid_: Flag, complaint
+
+**Turn off sending**:
+The executive board or an admin stopping a **Member** from writing messages. They can still read them.
+_Avoid_: Ban, mute (muting is a member silencing a chat for themself)
 
 ## Money
 

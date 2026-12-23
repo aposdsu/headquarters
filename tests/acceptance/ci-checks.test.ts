@@ -1350,6 +1350,20 @@ describe("The ci workflow", () => {
     expect(parts.get("phone")!.length).toBeGreaterThan(2);
   });
 
+  it("Confirm the check before launch gives its runners the same time limit as the merge queue's", () => {
+    // Both split the same tests the same way, so they need the same time.
+    const limit = (file: string) => {
+      const suite = [...workflow(file).jobs.values()].filter((job) =>
+        /project:\s*desktop\b/.test(job),
+      );
+      expect(suite, `${file} has one job for the whole suite`).toHaveLength(1);
+      const minutes = suite[0].match(/^ {4}timeout-minutes:\s*(\d+)/m)?.[1];
+      expect(minutes, `${file} sets a time limit`).toBeDefined();
+      return minutes;
+    };
+    expect(limit("launch-check.yml")).toBe(limit("ci.yml"));
+  });
+
   it("Confirm Vitest runs in a job of its own, split over at least two runners with every part run, on pull requests and in the merge queue", () => {
     const { jobs } = workflow("ci.yml");
     // The agency.json command keys a job loops over.

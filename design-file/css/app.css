@@ -760,18 +760,28 @@
 /* time grid (Day, 3 days and Week): a 44px gutter and 56px hours on phones, 52px and 48px elsewhere (the hour height comes from calendar.js) */
 .app-ui .cal-tg { --gut: 52px; --hr: 48px; }
 .app-ui.sz-phone .cal-tg { --gut: 44px; --hr: 56px; }
-.app-ui .cal-tg-head { display: grid; grid-template-columns: var(--gut) repeat(var(--n), minmax(0, 1fr)); background: var(--canvas-subtle); border-bottom: 1px solid var(--border-default); }
+.app-ui .cal-tg-head { display: grid; grid-template-columns: var(--gut) var(--cols); background: var(--canvas-subtle); border-bottom: 1px solid var(--border-default); }
 /* Each day header is one line, 32px: "Sun 14" in label type, the number 600. On phones in 3 days, "Sun" over "14". */
 .app-ui .cal-tg-head > div { height: 32px; padding: 0 4px; display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--fg-muted); border-left: 1px solid var(--border-muted); min-width: 0; }
-.app-ui .cal-tg-head > div.two { height: 48px; flex-direction: column; gap: 0; }
+.app-ui .cal-hd { display: inline-flex; align-items: center; gap: 4px; }
+/* A week or day too crowded for the screen (DESIGN.md › Calendar time grid › Crowded days) */
+.app-ui .cal-tg.wide { position: relative; overflow: hidden; }
+.app-ui .cal-tg.wide .cal-scroll { overflow: auto; scroll-padding: 40px 12px 8px calc(var(--gut) + 8px); }
+.app-ui .cal-tg.wide .cal-pin { position: sticky; top: 0; z-index: 3; background: var(--canvas); box-shadow: 0 -2px 0 var(--canvas-subtle); }
+.app-ui .cal-tg.wide .cal-col { isolation: isolate; }
+.app-ui .cal-tg.wide .cal-gut { position: sticky; left: 0; z-index: 2; background: var(--canvas); box-shadow: 1px 0 0 var(--border-default); }
+.app-ui .cal-tg.wide .cal-tg-head > div:first-child, .app-ui .cal-tg.wide .cal-allday > div:first-child { position: sticky; left: 0; z-index: 2; background: var(--canvas-subtle); box-shadow: 1px 0 0 var(--border-default); }
+.app-ui .cal-tg.wide .cal-allday > div:first-child { background: var(--canvas); }
+.app-ui .cal-tg.wide .cal-hd { position: sticky; left: calc(var(--gut) + 8px); right: 8px; }
+.app-ui .cal-tg.wide::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 12px; background: linear-gradient(to left, var(--scroll-fade), transparent); pointer-events: none; z-index: 4; }
 .app-ui .cal-tg-head > div:first-child { border-left: 0; }
 .app-ui .cal-tg-head b { display: inline-grid; place-items: center; height: 24px; color: var(--fg-default); font-weight: 600; font-variant-numeric: tabular-nums; }
 .app-ui .cal-tg-head b.today { min-width: 24px; border-radius: 9999px; background: var(--accent-emphasis); color: var(--on-emphasis); }
-.app-ui .cal-allday { display: grid; grid-template-columns: var(--gut) repeat(var(--n), minmax(0, 1fr)); border-bottom: 1px solid var(--border-default); }
+.app-ui .cal-allday { display: grid; grid-template-columns: var(--gut) var(--cols); border-bottom: 1px solid var(--border-default); }
 .app-ui .cal-allday > div { padding: 2px; border-left: 1px solid var(--border-muted); min-width: 0; }
 .app-ui .cal-allday > div:first-child { border-left: 0; }
 .app-ui .cal-scroll { height: calc(var(--hr) * 12); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-default) transparent; }
-.app-ui .cal-tg-body { position: relative; display: grid; grid-template-columns: var(--gut) repeat(var(--n), minmax(0, 1fr)); height: calc(var(--hr) * 24); }
+.app-ui .cal-tg-body { position: relative; display: grid; grid-template-columns: var(--gut) var(--cols); height: calc(var(--hr) * 24); }
 .app-ui .cal-gut { position: relative; }
 .app-ui .cal-gut span { position: absolute; right: 4px; transform: translateY(-50%); font-size: var(--fs-label); line-height: var(--lh-label); color: var(--fg-muted); white-space: nowrap; }
 .app-ui.sz-desktop .cal-gut span, .app-ui.sz-tablet .cal-gut span { right: 8px; }
@@ -3442,6 +3452,10 @@
 .app-ui.sz-phone .ev-page.fill .cal-weeks > .cal-week { flex: 1 1 0; min-height: 0; }
 /* Events › Swiping (phones): the browser keeps vertical scrolling of the hours; sideways (and Month's up and down) is the swipe */
 .app-ui.sz-phone .ev-page.v-day .cal-tg, .app-ui.sz-phone .ev-strip { touch-action: pan-y; }
+/* The hours are their own scroller, so they need it too. A crowded day keeps its sideways scroll, except past an end, where the
+   swipe changes the day: calendar.js sets which way is left, where the browser knows pan-left and pan-right. */
+.app-ui.sz-phone .ev-page.v-day .cal-scroll { touch-action: pan-y; }
+.app-ui.sz-phone .ev-page.v-day .cal-tg.wide, .app-ui.sz-phone .ev-page.v-day .cal-tg.wide .cal-scroll { touch-action: pan-x pan-y; }
 .app-ui.sz-phone .ev-page.v-month .cal-weeks { touch-action: none; }
 .app-ui .sw-clip { position: relative; overflow: hidden; }
 .app-ui .sw-peer { position: absolute; margin: 0; pointer-events: none; }
@@ -3537,3 +3551,60 @@
 .app-ui.sz-phone .at-tbl .sticky-col .who { align-items: flex-start; }
 .app-ui .mn-ltools.at-err { margin-bottom: 0; }
 .app-ui .at-rowerr { margin: 4px 0 16px; }
+
+/* ---------- Messages (DESIGN.md › Layout › Messages) ---------- */
+.app-ui .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The page fills the screen; only the list and the messages scroll. */
+.app-ui .main:has(.ms-page) { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.app-ui .main:has(.ms-page) > .content, .app-ui .main:has(.ms-page) > .content > .no-ph { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; }
+.app-ui .main:has(.ms-page) > .content > .bn-top > .banner { margin: 0; }
+/* The working screens (messages.html). A tablet's is as wide as the screen, its empty rail under HQ's own. */
+.app-ui .ms-live { display: block; width: 100%; height: 100%; border: 0; background: var(--canvas); }
+.app-ui.sz-tablet .ms-page { overflow: hidden; }
+.app-ui.sz-tablet .ms-page .ms-live { flex: none; width: calc(100% + 96px); min-width: 768px; margin-left: -96px; }
+.app-ui .ms-page { flex: 1; min-height: 0; display: flex; }
+/* The Messages tab's count */
+.app-ui .tb-ic { position: relative; display: inline-flex; }
+.app-ui .tb-ic .badge { position: absolute; left: 14px; top: -6px; }
+/* Messages sit at the bottom of the space, newest last, and the pane opens scrolled to the end. */
+.app-ui .ms-day { align-self: center; padding: 16px 0 4px; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; color: var(--fg-muted); }
+.app-ui .ms-day:first-child { padding-top: 0; }
+/* A message's options: tap or click the message. The same button for keyboards and screen readers shows when it has focus. */
+.app-ui .linkbtn { padding: 0; border: 0; background: none; color: var(--link); font: inherit; cursor: pointer; text-decoration: underline; position: relative; }
+.app-ui.sz-phone .linkbtn::after, .app-ui.sz-tablet .linkbtn::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
+.app-ui .ms-fine { margin-top: 16px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
+/* Reactions: small pills under a message; yours has the accent border. The six to choose from sit under an opened message. */
+.app-ui .ms-bar:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+/* Messages: photos, files, previews, replies, mentions, search, a pinned message and the emoji picker */
+.app-ui .ms-phs { display: grid; place-items: center; width: 280px; max-width: 100%; aspect-ratio: 4 / 3; border-radius: 12px; background: var(--avatar-bg); color: var(--fg-muted); }
+.app-ui .ms-phs.n1 { grid-template-columns: 1fr; }
+.app-ui .ms-phs.n3 > :first-child { grid-column: 1 / -1; aspect-ratio: 2 / 1; }
+.app-ui .ms-rhide { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; padding: 12px; border: 1px dashed var(--border-default); border-radius: 6px; background: var(--canvas); }
+.app-ui .ms-rph { margin-top: 8px; }
+.app-ui .ms-dock { position: absolute; z-index: 20; right: 24px; bottom: 0; display: flex; align-items: flex-end; gap: 16px; pointer-events: none; }
+.app-ui .ms-win { pointer-events: auto; width: 360px; height: 560px; max-height: calc(100% - 24px); border: 1px solid var(--border-default); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--canvas); box-shadow: var(--overlay-shadow); overflow: hidden; }
+.app-ui .ms-bar { pointer-events: auto; display: flex; align-items: center; gap: 8px; width: 288px; height: 40px; padding: 0 12px; border: 1px solid var(--border-default); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--canvas-subtle); color: var(--fg-default); box-shadow: var(--overlay-shadow); cursor: pointer; }
+.app-ui .ms-bar:hover { background: var(--control-hover); }
+.app-ui .ms-bar .i { color: var(--fg-muted); }
+.app-ui .ms-bar b { font-weight: 600; }
+.app-ui .ms-bar .chev { margin-left: auto; }
+.app-ui:has(.ms-dock) .main { padding-bottom: 64px; }
+.app-ui:has(.ms-dock) .toast-slot { bottom: 56px !important; }
+/* Message reports */
+.app-ui .ms-rpage { display: grid; gap: 16px; margin-top: 16px; }
+.app-ui.sz-desktop .ms-rpage { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
+.app-ui .ms-raside { display: grid; gap: 16px; }
+.app-ui .ms-raside > .box { margin-top: 0; }
+.app-ui.sz-phone .ms-raside, .app-ui.sz-tablet .ms-raside { order: -1; }
+.app-ui .ms-rt { display: flex; flex-direction: column; padding-bottom: 8px; }
+.app-ui .ms-rt .ms-day { padding: 12px 0 4px; }
+.app-ui .ms-rl { display: flex; gap: 8px; padding: 8px 16px; overflow-wrap: anywhere; }
+.app-ui .ms-rl.flag { background: var(--danger-muted); }
+.app-ui .ms-rl.flag .lbl { background: var(--canvas); }
+.app-ui .ms-rh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.app-ui .ms-rh span { font-size: var(--fs-small); color: var(--fg-muted); }
+.app-ui .ms-rh .lbl .lt { color: var(--danger-fg); }
+.app-ui .ms-rside { padding: 16px; display: grid; gap: 12px; }
+.app-ui .ms-ract { display: flex; flex-wrap: wrap; gap: 8px; }
+.app-ui .ms-off { display: flex; gap: 8px; }
+.app-ui .ms-off .i { flex: none; margin-top: 2px; color: var(--danger-fg); }

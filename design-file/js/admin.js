@@ -29,6 +29,8 @@
     ['terms', 'Terms', 'calendar-range', 'ch-terms'], ['types', 'Account types', 'users', 'ch-types'], ['fields', 'Profile fields', 'id-card', 'profile-fields'],
     ['checkin', 'Check-in', 'qr-code', 'ch-checkin'], ['money', 'Money', 'banknote', 'ch-money'], ['events', 'Events', 'calendar-check', 'ch-events'], ['requirements', 'Requirements', 'clipboard-list', 'req-settings'], ['positions', 'Treasurer and President', 'briefcase', 'ch-positions'], ['google', 'Google connection', 'link-2', 'ch-google']] };
   var SYS = { title: 'Settings', nav: 'sysset', home: 'sysset', sys: true, groups: [['alerts', 'Alerts', 'bell', 'ss-alerts'], ['uploads', 'Uploads', 'image', 'ss-uploads'], ['twostep', 'Two-step sign-in', 'key-round', 'ss-twostep']] };
+  // With the messages switch on for anyone, Settings gains Messages.
+  var SYSM = Object.assign({}, SYS, { groups: SYS.groups.concat([['messages', 'Messages', 'message-square', 'ss-messages']]) });
   window.CH_GROUPS = CH.groups; // members.js, remaining.js and requirements.js draw their Chapter settings sub-navigation from this
   // A group shows only to people with its permission: o.only / st.only (group labels, e.g. ['Terms']) keeps just those.
   function visible(cfg, only) { return only ? cfg.groups.filter(function (g) { return only.indexOf(g[1]) >= 0; }) : cfg.groups; }
@@ -60,7 +62,7 @@
   }
   // A confirmation: phone sheet with stacked buttons; tablet and desktop a 480px dialog.
   function confirmIt(ctx, o) {
-    var body = '<p>' + o.text + '</p>' + (o.extra || '');
+    var body = (o.top || '') + '<p>' + o.text + '</p>' + (o.extra || '');
     var main = U.btn(o.loading ? o.loadingText : o.go, { v: o.green ? 'primary' : 'danger', size: isP(ctx) ? 'lg' : ctx.size === 'tablet' ? 'lg' : 'md', act: o.act || 'close-overlay', loading: o.loading, loadingText: o.loadingText });
     if (!isP(ctx)) return SCR.dialog(ctx, { title: o.title, body: body, foot: U.btn('Cancel', { act: 'close-overlay', size: ctx.size === 'tablet' ? 'lg' : 'md', attrs: { 'data-autofocus': '' } }) + main });
     return SCR.sheet(ctx, { title: o.title, body: body, foot: main + U.btn('Cancel', { act: 'close-overlay', size: 'lg' }), stack: true });
@@ -98,7 +100,9 @@
     var rep = st.reply === 'bad' ? 'officers@aposdsu' : st.reply === 'empty' ? '' : 'officers@aposdsu.org';
     var reply = U.field({ label: 'Address for replies', opt: true, hint: 'When someone replies to an email from HQ, it goes here. Use one that several officers read, like a Google Group, so it doesn’t change with each term.', inp: { value: rep, ph: 'officers@yourchapter.org', state: st.reply === 'bad' ? 'error' : '' }, err: st.reply === 'bad' ? 'Enter an email address, like name@example.com.' : null }) +
       (st.reply === 'empty' ? '<div class="warn-line" style="margin:8px 0 0">' + I('circle-alert', 16) + '<span>Replies go to notifications@app.aposdsu.org, where nobody may read them.</span></div>' : '');
-    var tz = U.field({ label: 'Time zone', hint: 'Event times, due dates and the audit log use it.', inp: { value: st.overlay === 'tz' ? 'Mountain time (Denver)' : 'Pacific time (Los Angeles)', select: true } });
+    // st.givers: a time zone where today is another day, which would change who can change permissions
+    var refused = !st.givers ? '' : U.flash('danger', 'Only someone who can change permissions can choose Hawaii time now, because it’s a different day there and that changes who else can.', 'Ask an admin to do it.') + '<div style="height:16px"></div>';
+    var tz = U.field({ label: 'Time zone', hint: 'Event times, due dates and the audit log use it.', inp: { value: st.givers ? 'Hawaii time' : st.overlay === 'tz' ? 'Mountain time (Denver)' : 'Pacific time (Los Angeles)', select: true } });
     var prev = logo === 'uploaded' || logo === 'notsquare' ? '<span class="logo-prev ad-logo">' + window.M1.logo(48, { k: 0.86, r: 6 / 28 }) + '</span>' : '<span class="logo-prev">' + U.mark(48) + '</span>';
     var under = { placeholder: 'Using the placeholder mark', uploaded: 'Your chapter’s logo', notsquare: 'Your chapter’s logo' }[logo];
     var logoCtl;
@@ -118,7 +122,7 @@
       : st.overlay === 'tz' ? confirmIt(ctx, { title: 'Change the time zone to Mountain time?', text: '38 upcoming events keep the moment they start, so a 7:00 PM event will show as 8:00 PM. Reminders and due dates follow the new time too.', go: 'Change time zone', green: true, act: 'toast:Saved.' })
       : st.overlay === 'domchange' ? confirmIt(ctx, { title: 'Change the Google Workspace domain?', text: '3 position accounts are on @aposdsu.org. They keep working, but new position accounts must be on @newchapter.org.', go: 'Change domain', green: true, act: 'toast:Saved.' })
       : st.overlay === 'domclear' ? confirmIt(ctx, { title: 'Clear the Google Workspace domain?', text: '3 position accounts are on @aposdsu.org. They keep working, but nobody can set a position account until a domain is set.', go: 'Clear domain', green: true, act: 'toast:Saved.' }) : '';
-    return frame(ctx, CH, 'general', 'General', '<div class="form ad-form">' + name + reply + tz + logoF + color + domain + '</div>', { bar: b.bar, deskFoot: b.deskFoot, overlay: overlay, toast: st.toast === 'reply' ? U.toast('Saved. Replies go to officers@aposdsu.org.') : st.toast, warn: st.gbroken ? { google: ['danger', 'Sending account disconnected'] } : st.noTreasurer ? { positions: ['attention', 'No Treasurer chosen'] } : st.calCant ? { calendars: ['attention', 'Gamma Omicron can’t be read'] } : null });
+    return frame(ctx, CH, 'general', 'General', refused + '<div class="form ad-form">' + name + reply + tz + logoF + color + domain + '</div>', { bar: b.bar, deskFoot: b.deskFoot, overlay: overlay, toast: st.toast === 'reply' ? U.toast('Saved. Replies go to officers@aposdsu.org.') : st.toast, warn: st.gbroken ? { google: ['danger', 'Sending account disconnected'] } : st.noTreasurer ? { positions: ['attention', 'No Treasurer chosen'] } : st.calCant ? { calendars: ['attention', 'Gamma Omicron can’t be read'] } : null });
   };
 
   // A "…" menu anchored to its button, so it sits 4px under it wherever the row is. items: [text, act, danger] or '-'.
@@ -199,7 +203,7 @@
     }
     if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove ' + esc(linkWho) + ' from the menu?', text: 'Members stop seeing it in their menu.', go: 'Remove link', act: 'rsm:ch-menu:overlay=|removed=' + gone.concat([linkWho]).filter(Boolean).join('|') + '|toast=Removed.' });
     var body = pagesBox + chapterBox + officerBox + linksBox + addBtnBelow(ctx, 'Add link', 'rs:ch-menu:overlay:add');
-    return frame(ctx, CH, 'menu', 'Menu', body, { lead: 'Pages move and hide within their group. Home is always first; on phones it and the next three of its group are the tabs at the bottom, and every page is in the menu.', overlay: overlay, toast: st.toast });
+    return frame(ctx, CH, 'menu', 'Menu', body, { lead: 'Pages move and hide within their group. Home is always first; on phones this group is the tabs at the bottom, and every page is in the menu.', overlay: overlay, toast: st.toast });
   };
   S.chLinks = function (ctx, st) { return S.chMenu(ctx, st); };
 
@@ -529,9 +533,9 @@
     var also = { send: '.', cal: '. The calendars HQ already made stay in ' + CALA + ', where HQ can’t update them anymore.', files: ' and the system admin chooses their folder again.' };
     var body = U.box({ title: 'HQ’s Google accounts', body: gAccount(ctx, 'send', send, false, { to: st.to ? to.send : null, view: st.view }) + gAccount(ctx, 'cal', cal, false, { view: st.view }) + gAccount(ctx, 'files', files, false, { view: st.view }) });
     var b = null, overlay = '';
-    if (st.view) body += '<p class="t-small muted" style="margin-top:8px">You need Change chapter settings to change these addresses.</p>';
+    if (st.view) body += '<p class="t-small muted" style="margin-top:8px">You also need Change chapter settings to change these addresses.</p>';
     else {
-      var state = { send: send, cal: cal, files: files }, bad = st.err === 'bad' ? 'Enter an email address, like name@example.com.' : st.err === 'cleared' ? 'HQ uses this account, so it needs an address. To switch accounts, type the new one.' : null;
+      var state = { send: send, cal: cal, files: files }, bad = st.err === 'bad' ? 'Enter an email address, like name@example.com.' : st.err === 'cleared' ? 'An address can’t be removed, only changed. Type the new one.' : null;
       var addrF = function (kind, ph) {
         var hit = bad && kind === (st.err === 'bad' ? 'cal' : 'send'), asked = st.ask === kind || (st.ask === 'two' && kind !== 'files');
         return U.field({ label: G_ACC[kind][1], inp: { value: hit ? (st.err === 'bad' ? 'calendar' : '') : asked || (st.to && kind === 'send') ? to[kind] : state[kind] === 'noaddr' ? '' : G_ACC[kind][2], ph: ph, state: hit ? 'error' : '' }, err: hit ? bad : null });
@@ -566,7 +570,7 @@
     ['two-step-sign-in', 'Two-step sign-in', 'Two-step sign-in for admins and members', 1, 'Testers', 6, 'Mar 1 by System admin'],
     ['reports', 'Reports', 'Reports and charts', 1, 'Testers, VP Service', 6, 'Mar 10 by System admin'],
     ['blog', 'Blog', 'Posts, the Blog page and its settings', 1, 'Testers, Diego Flores', 7, 'Mar 14 by System admin'],
-    ['messages', 'Private messages', 'Messages between members', 0, '', 0, 'Never changed'],
+    ['messages', 'Private messages', 'Messages between members, and Message reports', 0, '', 0, 'Never changed'],
     ['suggested-events', 'Suggested events', 'Events suggested from members’ free time', 0, '', 0, 'Never changed'],
     ['subscribed-calendars', 'Subscribed calendars', 'Adding calendars other chapters share, and their events on Events', 0, '', 0, 'Never changed'],
     ['minutes', 'Meeting minutes', 'The Minutes box on an event’s page, and linking a Google Doc to it', 0, '', 0, 'Never changed'],
@@ -630,7 +634,10 @@
       (unt ? (st.soon ? 'Not ticked, because it starts in 5 days and there’s little time to review it. ' : '') + HANDSET : 'Officers, roles, requirements and statuses from Spring 2027, on Aug 24. Keeps the 2 people already named.') + '</div></div></label>';
     var termBox = !isTerm || was === 2 ? '' : '<div style="margin-top:24px">' + U.box({ title: 'What happens to your terms', body: (st.soon ? plain('minus', 'Fall 2027', 'Starts in 5 days, so it isn’t carried over unless you choose it when you turn this on') : UNDER + plain('check', 'Fall 2027', 'Carried over from Spring 2027 on Aug 24, unless you choose otherwise when you turn this on')) }) + '</div>';
     var overlay = '';
+    // st.moved: Spring 2028 was added while the question was open
+    if (st.moved) pick += '<label class="row ts-row"><span class="cb on" role="checkbox" aria-checked="true">' + I('check', 16) + '</span><div class="row-main"><div class="row-title">Carry over into Spring 2028</div><div class="row-meta">Officers, roles, requirements and statuses from Fall 2027, on Jan 25.</div></div></label>';
     if (st.overlay === 'everyone' && isTerm) overlay = confirmIt(ctx, { title: 'Turn on Start a new term for everyone?', go: 'Turn on for everyone', green: true, act: 'toast:Saved.',
+      top: st.moved ? U.flash('danger', 'The terms changed while you had this open, so nothing was saved.', 'What’s below is the latest. Check what’s ticked before you turn it on.') + '<div style="height:16px"></div>' : '',
       text: st.again ? 'What was chosen when it was first switched on still stands:' : 'What you choose here is final for the terms there are:',
       extra: '<div style="margin-top:16px">' + (st.again ? U.box({ title: 'What was chosen for your terms', body: UNDER + plain('check', 'Fall 2027', 'Carried over from Spring 2027 on Aug 24') }) : U.box({ title: 'Your terms', body: (st.soon ? '' : UNDER) + pick })) + '</div>' + (st.again ? '' : '<p style="margin-top:16px">Each term added from now on is carried over.</p>') });
     else if (st.overlay === 'everyone') overlay = confirmIt(ctx, { title: 'Turn on ' + s[1] + ' for everyone?', text: 'Every member sees it within a minute.', go: 'Turn on for everyone', green: true, act: 'toast:Saved.' });
@@ -804,7 +811,7 @@
   S.sysset = function (ctx, st) {
     st = st || {};
     if (!isP(ctx)) return S.ssAlerts(ctx, st);
-    return home(ctx, SYS, { alerts: 'Database hours on; 3 off', uploads: 'Photos 80, graphics 92', twostep: 'Off for admins and members' }, st);
+    return home(ctx, ctx.msgs ? SYSM : SYS, { alerts: 'Database hours on; 3 off', uploads: 'Photos 80, graphics 92', twostep: 'Off for admins and members', messages: 'Groups up to everyone' }, st);
   };
   var ALERTS = [['Database hours', 'At 50% and 80% · System admin, Advisor', true], ['Emails sent today', 'Off'], ['Jobs run today', 'Off'], ['Files stored', 'Off']];
   S.ssAlerts = function (ctx, st) {
@@ -881,6 +888,17 @@
     if (st.overlay === 'turnoff') overlay = confirmIt(ctx, { title: 'Turn off two-step sign-in for everyone?', text: '12 members set it up. HQ stops asking them for a code. What they set up is kept, in case you turn it back on.', go: 'Turn it off', act: 'toast:Saved.' });
     var flash = off ? U.flash('info', 'Two-step sign-in for members isn’t switched on yet. HQ’s developers turn it on once it’s ready.') : null;
     return frame(ctx, SYS, 'twostep', 'Two-step sign-in', '<div class="form ad-form">' + form + '</div>', { lead: 'Your own two-step sign-in is always on.', flash: flash, bar: off ? null : b.bar, deskFoot: off ? '' : b.deskFoot, overlay: overlay, toast: st.toast });
+  };
+
+  // Messages: the most people a group can have. st.set: a number is chosen ; st.err
+  S.ssMessages = function (ctx, st) {
+    st = st || {}; var set = st.set || st.err;
+    var form = '<div class="field" role="radiogroup" aria-label="Most people in a group"><div class="f-label"><span>Most people in a group</span></div>' + U.radio(!set, 'Everyone in the chapter', null, 'rs:ss-messages:set:') + U.radio(!!set, 'A set number', null, 'rs:ss-messages:set:1') +
+      (set ? '<div style="margin:8px 0 0 24px">' + U.field({ hint: 'Counts everyone in the group, including the person who started it.', inp: { value: st.err ? '2' : '40', suffix: 'people', state: st.err ? 'error' : '', cls: 'ad-num w' }, err: st.err ? 'Enter a number from 3 to 500.' : null }) + '</div>' : '') + '</div>' +
+      '<p class="t-small muted" style="margin-top:24px">Groups that are already bigger keep everyone, but nobody can be added.</p>' +
+      '<div style="margin-top:24px">' + U.field({ label: 'Space for photos and files', hint: 'They share HQ’s file storage: 10 GB is free, and more costs about 2 cents per GB a month. When the space runs out, members can still send text.', inp: { value: st.gberr ? '0' : '5', suffix: 'GB', state: st.gberr ? 'error' : '', cls: 'ad-num w' }, err: st.gberr ? 'Enter a number from 1 to 100.' : null }) + '<p class="t-small muted" style="margin-top:8px">1.2 GB used.</p></div>';
+    var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', 'toast:Saved.');
+    return frame(ctx, SYSM, 'messages', 'Messages', '<div class="form ad-form">' + form + '</div>', { bar: b.bar, deskFoot: b.deskFoot, toast: st.toast });
   };
 
   /* ================= Help page ================= */
@@ -1220,7 +1238,7 @@
   window.ADMIN_SF = { twelve: SF_TWELVE };
 
   var NAMES = { 'stored-files': 'storedFiles', 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-menu': 'chMenu', stages: 'stages', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-start': 'chStart', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-events': 'chEvents', 'ch-positions': 'chPositions', 'ch-google': 'chGoogle',
-    'google-warn': 'googleWarn', 'ss-alerts': 'ssAlerts', 'ss-alert': 'ssAlert', 'ss-alert-off': 'ssAlertOff', 'ss-uploads': 'ssUploads', 'ss-twostep': 'ssTwostep', 'chapter-group': 'chapterGroup' };
+    'google-warn': 'googleWarn', 'ss-alerts': 'ssAlerts', 'ss-alert': 'ssAlert', 'ss-alert-off': 'ssAlertOff', 'ss-uploads': 'ssUploads', 'ss-twostep': 'ssTwostep', 'ss-messages': 'ssMessages', 'chapter-group': 'chapterGroup' };
   for (var k in NAMES) S[k] = S[NAMES[k]];
 })();
 

@@ -21,7 +21,8 @@ export default {
     [INVITATIONS_OPEN_KIND]: openInvitations(),
   },
   daily: [
-    // The delivery for the ones held until HQ opens, when none is booked.
-    { order: 5, task: ({ db, qstash }) => bookHeldInvitations(db, qstash) },
+    // The delivery for the ones held until HQ opens, when none is booked. After
+    // starting a term, which comes before everything else.
+    { order: 7, task: ({ db, qstash }) => bookHeldInvitations(db, qstash) },
   ],
 } satisfies Work;

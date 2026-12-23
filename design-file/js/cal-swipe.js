@@ -110,7 +110,9 @@
     var kind = kindAt(e.target); if (!kind) return;
     var app = e.target.closest('.app-ui'), r = app.getBoundingClientRect(), k = r.width / app.offsetWidth || 1;
     if (kind !== 'month' && (e.clientX - r.left < EDGE * k || r.right - e.clientX < EDGE * k)) return; // the phone's Back gesture
-    g = { kind: kind, app: app, k: k, x0: e.clientX, y0: e.clientY, id: e.pointerId, locked: false, base: 0, samples: [] };
+    // A day too crowded for the screen: its own sideways scroll comes first, and only a swipe that starts at that end changes the day.
+    var sc = kind === 'day' && e.target.closest('.cal-tg.wide .cal-scroll');
+    g = { sc: sc, sx: sc ? sc.scrollLeft : 0, kind: kind, app: app, k: k, x0: e.clientX, y0: e.clientY, id: e.pointerId, locked: false, base: 0, samples: [] };
   }, true);
 
   document.addEventListener('pointermove', function (e) {
@@ -120,6 +122,7 @@
     if (!g.locked) {
       if (Math.sqrt(dx * dx + dy * dy) < SLOP) return; // still a tap
       if (Math.abs(prim) < RATIO * Math.abs(sec)) { g = null; return; } // a scroll: the browser has it
+      if (g.sc && (prim < 0 ? g.sx < g.sc.scrollWidth - g.sc.clientWidth - 1 : g.sx > 0)) { g = null; return; }
       g.locked = true; setup(g.app);
       if (!g.size) { cleanup(); return; }
       try { document.querySelector('#device').setPointerCapture(e.pointerId); } catch (err) { /* the pointer already left */ }
