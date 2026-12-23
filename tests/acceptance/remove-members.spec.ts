@@ -491,7 +491,7 @@ test("Confirm a status deleted while the Restore dialog is open turns it into th
 
 for (const choose of [false, true]) {
   const what = choose
-    ? "says so, and that the chosen status wasn't saved"
+    ? "says so, that the chosen status wasn't saved and where to check it, until closed"
     : "says they had already been restored";
   test(`Confirm restoring someone restored in the meantime ${what}`, async ({
     page,
@@ -505,14 +505,28 @@ for (const choose of [false, true]) {
     if (choose) await lapsed.select.selectOption({ label: "Active" });
     await restoredElsewhere(lapsed.target.id);
     await click(lapsed.restore);
-    await expect(
-      page.getByText(
-        choose
-          ? `${lapsed.name} had already been restored, so the status you chose wasn't saved.`
-          : `${lapsed.name} had already been restored.`,
-      ),
-    ).toBeVisible();
+    const said = page.getByText(
+      choose
+        ? `${lapsed.name} had already been restored, so the status you chose wasn't saved. Check theirs in Members.`
+        : `${lapsed.name} had already been restored.`,
+      { exact: true },
+    );
+    await expect(said).toBeVisible();
     await expect(lapsed.dialog).toBeHidden();
+    // Nothing was done, so it has an info icon and no check.
+    const toast = page.locator("[data-sonner-toast]").filter({ has: said });
+    await expect(toast.locator("svg.lucide-info")).toBeVisible();
+    await expect(
+      toast.locator("svg.lucide-check, svg.lucide-circle-check"),
+    ).toHaveCount(0);
+    if (choose) {
+      // Longer than a toast that goes by itself, with no pointer resting on it.
+      await page.mouse.move(0, 0);
+      await page.waitForTimeout(6_000);
+      await expect(said).toBeVisible();
+      await click(toast.getByRole("button", { name: "Dismiss" }));
+      await expect(said).toBeHidden();
+    }
     await expect(page.getByText(/Restored\. /)).toHaveCount(0);
     expect(await thisTermStatus(lapsed.target.id)).toEqual([
       { account_type_id: lapsed.typeId },
