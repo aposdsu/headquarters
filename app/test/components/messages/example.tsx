@@ -7,10 +7,12 @@ import { Toaster } from "@/components/ui/toaster";
 import { MessagesPage } from "@/app/(app)/(shell)/messages/messages";
 import type { ScreenPart } from "@/app/(app)/(shell)/messages/part";
 import type { MessagesService } from "@/app/(app)/(shell)/messages/service";
-import { standInService } from "@/app/(app)/(shell)/messages/stand-in-service";
+import {
+  standInService,
+  type StandIn,
+} from "@/app/(app)/(shell)/messages/stand-in-service";
 import type { Addresses } from "@/app/(app)/(shell)/messages/use-view";
 import { loadStandIn } from "@/lib/messages/load-stand-in";
-import type { StandIn } from "@/lib/messages/stand-in";
 import { CHAT_IDS, EVERYONE, madeUpChats, PEOPLE, type ChatKey } from "./chats";
 import { stage, type Moment, type Staged } from "./moments";
 
