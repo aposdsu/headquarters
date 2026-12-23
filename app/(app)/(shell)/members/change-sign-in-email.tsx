@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { useKeptPage } from "@/components/kept-page";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -53,6 +54,8 @@ export function ChangeSignInEmailDialog({
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  // Saved apart from the form, so a page kept by a refused save shows it too.
+  const { showLatest } = useKeptPage();
 
   function close(next: boolean) {
     if (busy) return;
@@ -76,6 +79,7 @@ export function ChangeSignInEmailDialog({
         return;
       }
       if (!result.ok) throw new Error(result.error);
+      showLatest();
       toast.success(
         result.data.waiting ? `Link sent to ${address}.` : "Saved.",
       );
@@ -100,6 +104,7 @@ export function ChangeSignInEmailDialog({
     try {
       const result = await within15s(action({ memberId }));
       if (!result.ok) throw new Error("refused");
+      showLatest();
       toast.success(done);
       setBusy(false);
       onOpenChange(false);

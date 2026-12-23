@@ -23,6 +23,8 @@ export function useRefusedSave({ record = false, className = "mb-4" } = {}): {
   refuse: (result: Refusal) => boolean;
   clear: () => void;
   why: ReactNode;
+  /** It says to reload, so `KeptNotice` can't also offer to save over the change. */
+  reload: boolean;
 } {
   const { refused } = useKeptPage();
   const [why, setWhy] = useState<string | null>(null);
@@ -43,6 +45,7 @@ export function useRefusedSave({ record = false, className = "mb-4" } = {}): {
       return reason ? say(reason) : false;
     },
     clear: () => setWhy(null),
+    reload: why === RELOAD_TO_SEE,
     why: (
       <RefusalFlash id="refused" className={className}>
         {why}
