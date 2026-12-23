@@ -80,7 +80,7 @@ export function ChatList({ className }: { className?: string }) {
         "@container flex min-w-0 flex-col bg-canvas",
         // On a phone turned sideways the rows alone would have no room to
         // scroll in, so all of it does.
-        "[@media(max-height:499px)]:md:overflow-y-auto [@media(max-height:499px)]:md:overscroll-contain",
+        "[@media(max-height:499px)]:two-panes:overflow-y-auto [@media(max-height:499px)]:two-panes:overscroll-contain",
         className,
       )}
     >
@@ -153,7 +153,7 @@ export function ChatList({ className }: { className?: string }) {
         </div>
       )}
       <ConnectionBand over="list" />
-      <div className="min-h-0 flex-1 md:overflow-y-auto md:overscroll-contain [@media(max-height:499px)]:md:flex-none [@media(max-height:499px)]:md:overflow-visible">
+      <div className="min-h-0 flex-1 two-panes:overflow-y-auto two-panes:overscroll-contain [@media(max-height:499px)]:two-panes:flex-none [@media(max-height:499px)]:two-panes:overflow-visible">
         {load === "loading" || load === "slow" ? (
           <>
             <SkeletonChats widths={CHAT_WIDTHS} />

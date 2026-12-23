@@ -19,6 +19,7 @@ import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { now as clockNow } from "@/server/clock";
+import { hasTwoPanes } from "../../_shell/side-column-room";
 import { ChatPhoto } from "./chat-photo";
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { Message } from "./message";
@@ -131,7 +132,7 @@ function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
   const there = Boolean(chat);
   useEffect(() => {
     // On a phone, the chat's name: the keyboard would cover the chat.
-    if (open && there && window.matchMedia("(width < 48rem)").matches)
+    if (open && there && !hasTwoPanes())
       name.current?.focus({ preventScroll: true });
   }, [open, there]);
 
@@ -146,7 +147,7 @@ function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
         .join(" · ")
     : "";
   return (
-    <div className="@container flex min-h-14 shrink-0 items-center gap-1 border-b border-border-default bg-canvas pr-2.5 pl-1 md:pl-2.5">
+    <div className="@container flex min-h-14 shrink-0 items-center gap-1 border-b border-border-default bg-canvas pr-2.5 pl-1 two-panes:pl-2.5">
       <button
         type="button"
         onClick={nav.up}
@@ -155,7 +156,7 @@ function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
             ? `Back, ${others} other ${others === 1 ? "chat" : "chats"} unread`
             : "Back"
         }
-        className="flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full pr-1.5 hover:bg-control-hover md:hidden"
+        className="flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full pr-1.5 hover:bg-control-hover two-panes:hidden"
       >
         <ChevronLeft aria-hidden className="size-6" />
         {others > 0 && (
