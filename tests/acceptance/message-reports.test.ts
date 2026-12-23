@@ -56,6 +56,7 @@ import { processOutbox } from "@/server/jobs/outbox.ts";
 import { deleteOldReports, listReports } from "@/server/message-reports.ts";
 import { chatPeople } from "@/server/messages/chats.ts";
 import { messagesToken } from "@/server/messages/token.ts";
+import { plainText, type TextPart } from "@/server/notifications/model.ts";
 import { loadChoices, shownKinds } from "@/server/notifications/preferences.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { createTestDb } from "../support/db.ts";
@@ -1429,7 +1430,7 @@ describe("Telling the executive board and admins about a report", () => {
         icon: "flag",
         href: `/message-reports/${id}`,
       });
-      expect(row.parts.map((p) => p.text).join("")).toBe(SENTENCE);
+      expect(plainText(row.parts as TextPart[])).toBe(SENTENCE);
       const mine = queued.filter(
         (q) =>
           (q.payload as { notificationId: string }).notificationId === row.id,
