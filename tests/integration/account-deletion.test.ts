@@ -1287,7 +1287,8 @@ describe("deleting an account", () => {
     });
     await t.db
       .update(s.members)
-      .set({ deletedAt: now(), removedAt: AT })
+      // After the dues were set.
+      .set({ deletedAt: new Date(AT.getTime() + 60_000), removedAt: AT })
       .where(eq(s.members.id, jordan));
     const typePays = (cents: number) =>
       t.db.update(s.duesAmounts).set({ cents });
@@ -1302,6 +1303,42 @@ describe("deleting an account", () => {
     await finishDeletions(t.db);
     await typePays(9500);
     expect(await owes()).toBe(8500);
+  });
+
+  it("never charges dues an officer had lowered when their type had none at the deletion", async () => {
+    const alumni = await add(s.accountTypes, { name: "Alumnus" });
+    const termId = ids.term!;
+    for (const memberId of [jordan, sam]) {
+      await add(s.memberAccountTypes, {
+        memberId,
+        termId,
+        accountTypeId: alumni.id,
+      });
+      await add(s.memberDues, {
+        memberId,
+        termId,
+        cents: 4500,
+        note: "Request form",
+        changedByMemberId: maya,
+      });
+    }
+    await add(s.duesTerms, { termId, dueOn: "2027-03-19" });
+    const account = (memberId: string) => getAccount(t.db, memberId);
+    expect((await account(jordan)).owedCents).toBe(0);
+    await remove();
+
+    await add(s.duesAmounts, {
+      termId,
+      accountTypeId: alumni.id,
+      cents: 9500,
+    });
+    expect(await account(jordan)).toMatchObject({
+      owedCents: 0,
+      charges: [],
+      changes: [],
+    });
+    // Someone still in the chapter owes what the officer set.
+    expect((await account(sam)).owedCents).toBe(4500);
   });
 
   it("won't finish a deletion with a secret the app doesn't use, or one it can't check on a hosted database", async () => {

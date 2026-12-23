@@ -340,7 +340,7 @@ export async function saveMemberRows(
     // Together and in one order, so this can't deadlock with a change to dues.
     await lockMembers(
       tx,
-      rows.data.filter((r) => r.status).map((r) => r.memberId),
+      rows.data.map((r) => r.memberId),
     );
     for (const row of rows.data) {
       try {

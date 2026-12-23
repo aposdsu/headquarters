@@ -442,8 +442,9 @@ export async function loadAccounts(
  * is deleted: dues are worked out from the statuses they had, which stay, so
  * without this a type's dues going up later would charge them more. Lower dues
  * still reach them, and can come back up to this. Terms with dues they weren't
- * charged are kept at nothing, except where an officer had changed theirs: that
- * amount stays. Safe to run again: what's already kept stays as it is.
+ * charged are kept at nothing, whatever an officer had changed theirs to.
+ * Safe to run again: nothing goes up, and an officer's amount that has come
+ * down to what they owe stays lower.
  */
 export async function holdDues(tx: Database, memberId: string) {
   const set = await tx.select({ termId: duesTerms.termId }).from(duesTerms);
@@ -469,11 +470,18 @@ export async function holdDues(tx: Database, memberId: string) {
         setWhere: isNotNull(memberDues.changedByMemberId),
       });
   }
-  // The terms left, with no charge and no officer's amount.
-  await tx
-    .insert(memberDues)
-    .values(set.map((t) => row(t.termId, 0)))
-    .onConflictDoNothing();
+  const none = set.filter((t) => !owed.some((o) => o.termId === t.termId));
+  if (none.length) {
+    await tx
+      .insert(memberDues)
+      .values(none.map((t) => row(t.termId, 0)))
+      // Nobody changed them to nothing, so no officer is named for it.
+      .onConflictDoUpdate({
+        target: [memberDues.memberId, memberDues.termId],
+        set: { cents: 0, changedByMemberId: null },
+        setWhere: isNotNull(memberDues.changedByMemberId),
+      });
+  }
 }
 
 /**
