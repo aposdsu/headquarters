@@ -25,7 +25,7 @@ const labels = (access: MenuAccess) =>
 describe("buildMenu", () => {
   it("gives a member with no permissions the top group and Chapter only", () => {
     expect(labels(member())).toEqual([
-      [null, ["Home", "Events", "Requirements", "What I owe"]],
+      [null, ["Home", "Events", "Requirements", "What I owe", "Messages"]],
       [
         "Chapter",
         [

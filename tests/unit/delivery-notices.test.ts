@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { readNotice, type Part } from "@/server/email/notices.ts";
+import {
+  readNotice,
+  returnedMessageId,
+  type Part,
+} from "@/server/email/notices.ts";
 
 // Delivery failure notices, in the shapes the standard gives (RFC 3464's own
 // examples) with made-up people. What Gmail's own notices look like as a whole
@@ -302,4 +306,38 @@ it("stops at a fixed depth and number of parts", () => {
   expect(bad({ mimeType: "multipart/report", parts: [good, ...wide] })).toEqual(
     ["pat@example.org"],
   );
+});
+
+it("finds the Message-ID of the email a notice returns, and no other", () => {
+  const ID = "<0a1b-2c3d+e=f@app.example.org>";
+  const idIn = (returned: Part, headers: Part["headers"] = []) =>
+    returnedMessageId({
+      mimeType: "multipart/report",
+      headers,
+      parts: [{ mimeType: "text/plain", body: data("Sorry") }, returned],
+    });
+  const attached = (value: string): Part => ({
+    mimeType: "message/rfc822",
+    parts: [
+      { mimeType: "text/plain", headers: [{ name: "Message-Id", value }] },
+    ],
+  });
+  const headersOnly = (text: string): Part => ({
+    mimeType: "text/rfc822-headers",
+    body: data(text),
+  });
+  const found = "0a1b-2c3d+e=f@app.example.org";
+  expect(idIn(attached(ID))).toBe(found);
+  expect(idIn(headersOnly(`Subject: Hi\r\nMessage-ID:\r\n ${ID}\r\n`))).toBe(
+    found,
+  );
+  // The notice's own, and one in the words of the email.
+  const own = [{ name: "Message-ID", value: ID }];
+  expect(idIn({ mimeType: "text/plain" }, own)).toBeNull();
+  expect(idIn(attached(""), own)).toBeNull();
+  expect(idIn(headersOnly(`Subject: Hi\r\n\r\nMessage-ID: ${ID}`))).toBeNull();
+  // Not the shape of one, so it isn't searched for.
+  for (const odd of ["<a@b.example OR in:inbox>", "a@b.example", "<ab>"]) {
+    expect(idIn(attached(odd))).toBeNull();
+  }
 });

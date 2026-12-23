@@ -103,6 +103,22 @@ export function readNotice(message: Part): Notice {
   };
 }
 
+/** The Message-ID of the email a notice returns, without its angle brackets. */
+export function returnedMessageId(message: Part): string | null {
+  const returned = ownParts(message)
+    .flatMap((part) => part.parts ?? [])
+    .find((part) => RETURNED.has(typeOf(part)));
+  if (!returned) return null;
+  const [headers] = ownText(returned).split(/\r?\n\r?\n/, 1);
+  const id =
+    header(returned.parts?.[0] ?? {}, "Message-ID") ??
+    header(returned, "Message-ID") ??
+    /^Message-ID[ \t]*:\s*(.*)$/im.exec(headers ?? "")?.[1];
+  return (
+    /^\s*<([\w.+=-]{1,200}@[\w.-]{1,200})>\s*$/.exec(id ?? "")?.[1] ?? null
+  );
+}
+
 type Person = {
   address: string;
   /** It gave up on them, where "delayed" is still trying. */

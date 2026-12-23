@@ -42,7 +42,7 @@ export default async function EditProfilePage({
     profile.fields.map((f) => ({ ...f, shownTo: f.visibility })),
   );
   const isSelf = viewer.memberId === profile.id;
-  const signIn = await signInEmail(profile.id);
+  const signIn = await signInEmail(profile.id, viewer.managesRoster);
   // Officers who may force a password reset change someone else's sign-in
   // email from here too, unless they can change permissions.
   const access = await getRequestAccess();

@@ -1,0 +1,142 @@
+import type {
+  Command,
+  Connection,
+  MessagesEvent,
+} from "@/lib/messages/contract";
+import type { ChatView } from "@/lib/messages/shapes";
+import { now } from "@/server/clock";
+import type { StandIn } from "@/app/(app)/(shell)/messages/stand-in-service";
+
+// A stand-in connection that can be slow, refuse, or lose its way on purpose,
+// for the moments the test-only page shows.
+
+export type Moment =
+  | "loading"
+  | "failed"
+  | "empty"
+  | "offline"
+  | "lost"
+  | "paused"
+  | "chat-loading"
+  | "chat-failed"
+  | "cannot-open"
+  | "no-answer"
+  | "older-failed"
+  | "older-slow";
+
+export type Staged = Connection & {
+  /** Lets go of everything that was waiting for an answer. */
+  answer: () => void;
+};
+
+/** When the service's day starts again: midnight UTC. */
+const nextDay = () => now().setUTCHours(24, 0, 0, 0);
+
+export function stage(
+  standIn: StandIn,
+  real: Connection,
+  {
+    moment,
+    chat,
+    muted,
+  }: { moment: Moment | null; chat: string | null; muted: readonly string[] },
+): Staged {
+  const listeners = new Set<(event: MessagesEvent) => void>();
+  let held: Command[] = [];
+
+  const tell = (event: MessagesEvent) => {
+    for (const listener of listeners) listener(event);
+  };
+  /** What this member did to their own list, which the stand-in doesn't keep. */
+  const arranged = (view: ChatView): ChatView =>
+    muted.includes(view.chatId)
+      ? { ...view, you: { ...view.you, mutedUntil: "for-good" } }
+      : view;
+
+  // These moments come once there's something on screen to say it about.
+  const later: Partial<Record<Moment, Parameters<StandIn["behave"]>[0]>> = {
+    offline: { offline: true },
+    lost: { lost: "stopped" },
+    paused: { pausedUntil: nextDay() },
+  };
+  let begins = moment ? later[moment] : undefined;
+
+  real.onEvent((event) => {
+    if (event.type === "list") {
+      tell({
+        ...event,
+        ...(moment === "empty"
+          ? { chats: [], more: false, unread: 0 }
+          : { chats: event.chats.map(arranged) }),
+      });
+    } else if (event.type === "chat") {
+      tell({ ...event, chat: arranged(event.chat) });
+    } else if (event.type === "changed" && event.chat) {
+      tell({ ...event, chat: arranged(event.chat) });
+    } else tell(event);
+    if (begins && event.type === (chat ? "chat" : "list")) {
+      const next = begins;
+      begins = undefined;
+      setTimeout(() => standIn.behave(next));
+    }
+  });
+
+  /** Whether this command is answered as usual, refused, or not yet. */
+  function treat({ type }: Command): "refuse" | "not-found" | "hold" | null {
+    switch (moment) {
+      case "loading":
+        return type === "list" ? "hold" : null;
+      case "failed":
+        return type === "list" ? "refuse" : null;
+      case "chat-loading":
+        return type === "open" ? "hold" : null;
+      case "chat-failed":
+        return type === "open" ? "refuse" : null;
+      case "cannot-open":
+        return type === "open" ? "not-found" : null;
+      case "no-answer":
+        return type === "send" ? "hold" : null;
+      case "older-failed":
+        return type === "older" ? "refuse" : null;
+      case "older-slow":
+        return type === "older" ? "hold" : null;
+      default:
+        return null;
+    }
+  }
+
+  return {
+    get state() {
+      return real.state;
+    },
+    send(command) {
+      const how = treat(command);
+      if (how === "hold") {
+        held.push(command);
+        return "sent";
+      }
+      if (how) {
+        const why = how === "refuse" ? "failed" : how;
+        const { requestId } = command;
+        setTimeout(() => tell({ type: "refused", requestId, why }));
+        return "sent";
+      }
+      return real.send(command);
+    },
+    onEvent(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    onState: real.onState,
+    retry() {
+      standIn.behave({ lost: null });
+      real.retry();
+    },
+    close: real.close,
+    answer() {
+      const now = held;
+      held = [];
+      for (const command of now) real.send(command);
+    },
+  };
+}

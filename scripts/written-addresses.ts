@@ -43,15 +43,15 @@ export function addressReader(
     const known = modules.get(file);
     if (known) return known;
     const source = parse(file, read(file));
-    const module: Module = {
+    const parsed: Module = {
       source,
       constants: new Map(),
       imported: new Map(),
     };
-    modules.set(file, module);
+    modules.set(file, parsed);
     const add = (name: string, value: ts.Expression) =>
-      module.constants.set(name, [
-        ...(module.constants.get(name) ?? []),
+      parsed.constants.set(name, [
+        ...(parsed.constants.get(name) ?? []),
         value,
       ]);
     const visit = (node: ts.Node) => {
@@ -81,7 +81,7 @@ export function addressReader(
         const names = node.importClause?.namedBindings;
         if (from && names && ts.isNamedImports(names))
           for (const item of names.elements)
-            module.imported.set(item.name.text, {
+            parsed.imported.set(item.name.text, {
               from,
               name: (item.propertyName ?? item.name).text,
             });
@@ -89,7 +89,7 @@ export function addressReader(
       ts.forEachChild(node, visit);
     };
     visit(source);
-    return module;
+    return parsed;
   };
 
   /** Everything an expression can come to, with what isn't known marked. */
@@ -137,10 +137,10 @@ export function addressReader(
     // It's set from itself, or it's a parameter: either way, not known here.
     if (asked.has(key)) return [UNKNOWN];
     const deeper = new Set([...asked, key]);
-    const module = open(file);
-    const imported = module.imported.get(name);
+    const parsed = open(file);
+    const imported = parsed.imported.get(name);
     if (imported) return named(imported.name, imported.from, deeper, property);
-    const set = module.constants.get(name);
+    const set = parsed.constants.get(name);
     if (!set) return [UNKNOWN];
     const found = set.flatMap((value) => {
       const plain = bare(value);
@@ -221,7 +221,6 @@ function join(before: string[], after: string[], end = ""): string[] {
 /** The addresses in a piece of text, such as a link's `href` in a selector. */
 function addressesIn(text: string): Address[] {
   return [
-    // eslint-disable-next-line no-control-regex
     ...text.matchAll(/(^|[^\w./\0-])?(\0?)((?:\/(?:[\w\-.[\]%]|\0)+)+)/g),
   ].flatMap(([, , unknown, path]) => {
     const parts = path!

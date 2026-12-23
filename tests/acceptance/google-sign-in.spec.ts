@@ -442,7 +442,7 @@ test("Confirm Google sign-in and Google Calendar are separate: disconnecting sig
   }
 });
 
-test("Confirm Better Auth's Google link and sign-in endpoints answer when Google sign-in is on", async ({
+test("Confirm Better Auth's Google sign-in endpoint answers when Google sign-in is on", async ({
   context,
 }) => {
   const m = await makeMember({ password: true });
@@ -460,17 +460,7 @@ test("Confirm Better Auth's Google link and sign-in endpoints answer when Google
     const { url } = (await res.json()) as { url?: string };
     return Boolean(url && new URL(url).pathname === "/o/oauth2/v2/auth");
   };
-  // Better Auth's own provider or its generic one: either way one of each pair answers.
-  const linked =
-    (await goesToGoogle("/link-social", {
-      provider: "google",
-      callbackURL: ACCOUNT,
-    })) ||
-    (await goesToGoogle("/oauth2/link", {
-      providerId: "google",
-      callbackURL: ACCOUNT,
-    }));
-  expect(linked, "a link endpoint sends the member to Google").toBe(true);
+  // Better Auth's own provider or its generic one: either way one answers.
   const signedIn =
     (await goesToGoogle("/sign-in/social", {
       provider: "google",

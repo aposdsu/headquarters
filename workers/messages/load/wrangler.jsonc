@@ -1,0 +1,26 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // The messages service as it is, with what the load test needs around it. A
+  // throwaway copy: the test makes it, and removes it with everything in it.
+  "name": "app-messages-load-test",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-17",
+  "send_metrics": false,
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [
+      { "name": "CHAPTER", "class_name": "ChapterMessages" },
+      { "name": "LINK_READER", "class_name": "LinkReader" },
+    ],
+  },
+  "exports": {
+    "ChapterMessages": { "type": "durable-object", "storage": "sqlite" },
+    "LinkReader": { "type": "durable-object", "storage": "sqlite" },
+  },
+  "secrets": { "required": ["MESSAGES_SECRET"] },
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false },
+  },
+}

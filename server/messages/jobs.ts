@@ -127,7 +127,11 @@ export const resendJob: Handler = async ({ payload, step, db }) => {
 /** The room photos and files may take, in gigabytes, until the system admin sets it. */
 const SPACE_GB = 5;
 
-export const settingsJob: Handler = async ({ db }) => {
+/** Sends the app's own name and address, and what photos and files may take. */
+export async function sendSettings(
+  db: Database,
+  { timeoutMs }: { timeoutMs?: number } = {},
+) {
   const service = serviceNow();
   const version = await nextVersion(db);
   const [space] = await db
@@ -135,6 +139,7 @@ export const settingsJob: Handler = async ({ db }) => {
     .from(chapterSettings)
     .where(eq(chapterSettings.name, "messages:space"));
   await callMessages(service, "settings", {
+    timeoutMs,
     body: {
       version,
       appUrl: new URL(appUrl("/")).origin,
@@ -142,4 +147,6 @@ export const settingsJob: Handler = async ({ db }) => {
       spaceBytes: Math.round((Number(space?.value) || SPACE_GB) * 1e9),
     },
   });
-};
+}
+
+export const settingsJob: Handler = ({ db }) => sendSettings(db);

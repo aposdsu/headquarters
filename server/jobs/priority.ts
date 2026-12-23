@@ -16,6 +16,8 @@ const AT_ONCE = [
   // Someone was signed out or lost Messages, and is still connected to it.
   "messages-follow",
   "messages-access",
+  // The messages service needs the app's address before it hears of anyone.
+  "messages-settings",
 ];
 
 /** Invitations sent by hand, and what replaces one. */
