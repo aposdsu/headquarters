@@ -240,7 +240,9 @@ export async function loadGoogleStatus(
           : undefined;
     // Counted for one that works, too: what was held while it couldn't be used
     // stays held until the next delivery.
-    const waiting = row ? await countWaiting(db, account) : 0;
+    // Email waits for a sending account that was never connected as well.
+    const waiting =
+      row || account === "sending" ? await countWaiting(db, account) : 0;
     return {
       account,
       address,
