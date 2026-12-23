@@ -18,6 +18,7 @@ import {
   showOnly,
   tag,
 } from "./invitations-helpers";
+import { leave } from "./leaving-helpers";
 import {
   IMPORT,
   accountTypesOf,
@@ -451,6 +452,8 @@ test("Confirm the Invitations page has an Import button that opens the first ste
   await next(page, "Back");
   await expectStep(page, 1, "Choose a file");
   await click(control(page, /^Cancel$/).first());
+  // The file is still chosen, so leaving asks.
+  await leave(page);
   await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
 });
 
