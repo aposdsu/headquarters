@@ -9,8 +9,10 @@ import {
   updateRequirement,
 } from "@/server/actions/requirements.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
+import { eventPublicLink } from "@/server/calendar-sharing.ts";
 import {
   admins,
+  calendars,
   eventCredits,
   events,
   featureSwitches,
@@ -29,6 +31,7 @@ import {
   saveGoogleConnection,
 } from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
+import { loadAccess } from "@/server/permissions/check.ts";
 import { createFakeCalendarApi } from "../acceptance/fake-google-calendar-api.ts";
 import { createFakeQstash } from "../acceptance/fake-qstash.ts";
 import { createTestDb } from "../support/db.ts";
@@ -160,6 +163,37 @@ it("writes an event into its calendar in the delivery that makes the calendar", 
   const copy = api.find(made.data.id.replaceAll("-", ""));
   expect(copy?.calendar).toBe("Service");
   expect(copy?.event.summary).toBe("Beach cleanup, moved");
+});
+
+it("keeps the public link of an event whose copy was made before HQ recorded what it sent", async () => {
+  const service = await requirement("Service");
+  const made = await createEvent(t.db, actor, eventInput(service));
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  for (let i = 0; i < 4; i++) await deliver();
+  // Only these two were kept of it then.
+  const [copy] = await t.db.select().from(googleEventCopies);
+  await t.db.delete(googleEventCopies);
+  await t.db.insert(googleEventCopies).values({
+    eventId: copy!.eventId,
+    googleCalendarId: copy!.googleCalendarId,
+  });
+  const [open] = await t.db.select().from(calendars);
+  expect(open).toMatchObject({
+    googleCalendarId: copy!.googleCalendarId,
+    openingSince: null,
+  });
+
+  const access = await loadAccess(t.db, actor.memberId);
+  const link = () => eventPublicLink(t.db, access, made.data.id);
+  const before = await link();
+  expect(before).toMatch(
+    /^https:\/\/calendar\.google\.com\/calendar\/event\?eid=/,
+  );
+  const writes = api.changes().length;
+  await checkGoogleCalendars(t.db, deps());
+  await deliver();
+  expect(api.changes()).toHaveLength(writes);
+  expect(await link()).toBe(before);
 });
 
 it("doesn't keep asking for deliveries while the calendar account is broken", async () => {
