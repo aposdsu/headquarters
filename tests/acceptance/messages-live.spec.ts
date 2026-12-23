@@ -1275,6 +1275,84 @@ test("Confirm in a group, what someone you blocked writes is hidden from you alo
   await shot(a.page, testInfo, "messages-live-blocked-group");
 });
 
+test("Confirm a gray line about what someone you blocked did says neither who nor what, and the group keeps the name they gave it", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob, carol] = [
+    await liveMember(),
+    await liveMember(),
+    await liveMember(),
+  ];
+  const group = await liveChat(alice, bob, carol);
+  const name = `Unkind ${group.id.slice(0, 8)}`;
+  const usual = `${bob.name} named the group ${name}`;
+  const unsaid = "The group's name was changed";
+  const a = await browserFor(browser, testInfo, alice);
+  await a.page.goto(`/messages/${group.id}`);
+  // Until someone writes, only whoever started it has it.
+  await anyBox(a.page).fill("Rides on Saturday");
+  await click(a.page.getByRole("button", { name: "Send", exact: true }));
+  await expect(said(a.page, "Rides on Saturday")).toBeVisible();
+  await expect(a.page.getByText("Sending…")).toHaveCount(0);
+
+  const b = await browserFor(browser, testInfo, bob);
+  await b.page.goto(`/messages/${group.id}`);
+  await expect(anyBox(b.page)).toBeVisible();
+  const bobs = await aboutChat(b.page);
+  await click(bobs.getByRole("tab", { name: "Settings", exact: true }));
+  await click(
+    bobs.getByRole("button", { name: "Edit name, photo and description" }),
+  );
+  const editing = b.page.getByRole("dialog");
+  await editing.getByLabel(/^Name/).fill(name);
+  await click(editing.getByRole("button", { name: "Save", exact: true }));
+  await expect(b.page.getByRole("dialog")).toHaveCount(0);
+
+  const line = (words: string) =>
+    a.page.getByRole("log").getByText(words, { exact: true });
+  const header = a.page.getByRole("button", { name: /about this chat/ });
+  /** The group's row says this under the name, which stays as it was given. */
+  const rowSays = async (words: string) => {
+    await a.page.goto("/messages");
+    await expect(
+      row(a.page, name).getByText(words, { exact: true }),
+    ).toBeVisible();
+  };
+  /** Presses this in the sheet Bob's row opens, from the group. */
+  const onBob = async (press: (sheet: Locator) => Promise<void>) => {
+    await a.page.goto(`/messages/${group.id}`);
+    const about = await aboutChat(a.page);
+    await click(
+      about.getByRole("button", { name: new RegExp(`\\b${bob.name}\\b`) }),
+    );
+    await press(a.page.getByRole("dialog").last());
+    await expect(a.page.getByRole("dialog")).toHaveCount(0);
+    await leaveAbout(about);
+  };
+
+  await expect(line(usual)).toBeVisible();
+  await expect(header).toContainText(name);
+  await rowSays(usual);
+
+  await onBob((sheet) => confirmBlock(a.page, bob.name, sheet));
+  await expect(line(unsaid)).toBeVisible();
+  const log = a.page.getByRole("log");
+  await expect(log).not.toContainText("named the group");
+  await expect(log).not.toContainText(name);
+  // Nothing is missing, so there's nothing to show.
+  await expect(log.getByRole("button", { name: "Show" })).toHaveCount(0);
+  await expect(header).toContainText(name);
+  await shot(a.page, testInfo, "messages-live-blocked-line");
+  await rowSays(unsaid);
+  await expect(row(a.page, name)).not.toContainText(bob.name);
+  await expect(row(a.page, name)).not.toContainText("named the group");
+
+  await onBob((sheet) =>
+    click(sheet.getByRole("button", { name: /^Unblock\b/ })),
+  );
+  await expect(line(usual)).toBeVisible();
+  await rowSays(usual);
+
 // ---- The chapter's chats ----
 //
 // Each chat here is made through the app, for a group made for the test, so

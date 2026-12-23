@@ -20,6 +20,7 @@ import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { now as clockNow } from "@/server/clock";
 import { hasTwoPanes } from "../../_shell/side-column-room";
+import { useHiddenInLines } from "./blocking/use-blocked";
 import { ChatPhoto } from "./chat-photo";
 import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { Message } from "./message";
@@ -546,6 +547,7 @@ function RowView({
   onTap: (id: string) => void;
   times: boolean;
 }) {
+  const hiddenInLines = useHiddenInLines();
   switch (row.kind) {
     case "day":
       return (
@@ -575,7 +577,7 @@ function RowView({
           data-at={row.item.at}
           className={cn(middle, "pt-2.5 pb-1 wrap-anywhere", TYPE.small)}
         >
-          {lineSays(row.item.line, nameOf)}
+          {lineSays(row.item.line, nameOf, hiddenInLines)}
         </p>
       );
     case "said":
