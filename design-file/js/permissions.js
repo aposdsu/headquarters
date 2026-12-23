@@ -243,7 +243,10 @@
       return '<div data-pmdrop="' + g.id + '"' + (chip ? ' style="position:relative"' : '') + '>' + chip + U.box({ title: g.name, body: g.pos.length ? g.pos.map(function (p) { return picker(g, p); }).join('') : U.emptyRow('No positions.'), cls: (g.pos.some(function (p) { return st.open === g.id + ':' + p[0] || st.pmenu === g.id + ':' + p[0]; }) ? 'pm-asg-openbox cm-open' : '') + (st.over === g.id ? ' cm-drop' : '') }) + '</div>'; }).join('<div style="height:' + (d ? 24 : 16) + 'px"></div>');
     var save = function (size, cls) { return U.btn(st.saving ? 'Saving…' : 'Save positions', { v: 'primary', size: size, cls: cls, loading: !!st.saving, loadingText: 'Saving…', act: st.off ? 'rs:groups-assign:overlay:save' : 'rsm:groups-assign:open=|toast=Saved.' }); };
     var cancel = function (size) { return U.btn('Cancel', { v: 'invisible', size: size, go: 'groups', disabled: !!st.saving }); };
-    var body = head(ctx, 'Assign positions') + '<div class="form">' + termField + '</div><div style="height:24px"></div>' + boxes +
+    // Someone else changed the same position (DESIGN.md › Components › Forms › Two people editing the same thing)
+    var asB = function (t) { return U.btn(t, { size: d ? 'sm' : 'md', aria: t + ' for Treasurer', act: 'rs:groups-assign:clash:' }); };
+    var clash = !st.clash ? '' : U.flash('danger', '<b>This changed while you had it open, so nothing was saved.</b>', 'What you chose is still here. Choose which to keep.', { extra: '<ul class="evf-clash"><li><span><a href="#" class="ul">Treasurer</a>: Priya Raman changed it to Grace Liu.</span><span class="evf-clash-b">' + asB('Use theirs') + asB('Keep mine') + '</span></li></ul>' }) + '<div style="height:16px"></div>';
+    var body = head(ctx, 'Assign positions') + clash + '<div class="form">' + termField + '</div><div style="height:24px"></div>' + boxes +
       (d ? '<div class="btn-row" style="margin-top:32px">' + save('md') + cancel('md') + '</div>' : '');
     // Taking someone off this term asks first; so does changing the term with unsaved changes.
     // A past term asks too (st.term 'past'): it changes someone's record, though not what they can do now.

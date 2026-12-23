@@ -451,7 +451,7 @@
       upRows(st, trashNew) + (st.uploading === true || st.uploading === 'true' ? U.fileRow({ name: UPLOADS[(+st.up || 0) % UPLOADS.length][0], uploading: '1.2 of 3.4 MB', pct: 35 }) : '');
     var files = filesField(ctx, 'Files', 'Flyers, documents, photos or links. Members who can see the event can open them.', true, fileRows);
     // Check-in (Kingsley, 2026-12-04): opens 30 minutes before or at the start; closes halfway by default; only times inside the event; at least 30 minutes open.
-    var cerr = !!st.checkErr, open0 = f.opens === 'start' || cerr ? f.s : f.s - 0.5;
+    var cerr = !!st.checkErr || st.clash === 'latest', open0 = f.opens === 'start' || cerr ? f.s : f.s - 0.5;
     var CLOSE = [['start', 'At the start', f.s], ['10a', '10 minutes after the start', f.s + 1 / 6], ['20a', '20 minutes after the start', f.s + 1 / 3], ['30a', '30 minutes after the start', f.s + 0.5], ['60a', '1 hour after the start', f.s + 1], ['half', 'Halfway through', (f.s + f.e) / 2], ['60b', '1 hour before the end', f.e - 1], ['30b', '30 minutes before the end', f.e - 0.5], ['10b', '10 minutes before the end', f.e - 1 / 6], ['end', 'At the end', f.e]];
     // In time order, one choice a time: Halfway through, the one it starts on, when it's one of them.
     var seen = {}, closeItems = CLOSE.slice().sort(function (a, b) { return a[2] - b[2] || (b[0] === 'half') - (a[0] === 'half'); }).filter(function (c) { var k = c[2].toFixed(3); if (c[2] < f.s || c[2] > f.e || c[2] - open0 < 0.5 || seen[k]) return false; seen[k] = 1; return true; }).map(function (c) { return [c[1] + ' (' + tLbl(c[2]) + ')', c[0]]; });
@@ -513,7 +513,7 @@
     if (errTitle) probs.push(['#evf-title', 'Title: add a title.']);
     if (errEnd) probs.push(['#evf-e', 'Ends: enter an end time after the start time.']);
     if (serr && f.rep !== 'none') probs.push(['#', 'Ends: choose an end date after the event’s date.']);
-    if (cerr) probs.push(['#ev-checkin', 'Check-in closes: keep check-in open for at least 30 minutes.']);
+    if (cerr) probs.push(['#ev-checkin', 'Check-in closes: check-in has to be open for at least 30 minutes. Choose a later time.']);
     if (st.audErr && someSign) probs.push(['#', 'Who can sign up: PNMs can’t see this event.']);
     var errN = probs.length;
     var errFlash = st.errors && errN > 1 ? U.flash('danger', 'Fix ' + errN + ' problems before saving.', probs.map(function (x) { return '<a href="' + x[0] + '" class="ul">' + esc(x[1]) + '</a>'; }).join('<br>')) + '<div style="height:16px"></div>' : '';
@@ -521,10 +521,11 @@
     if (st.clash) {
       var CL = { two: [['Location', '#', 'Priya Raman changed it to Mariner’s Point.'], ['Description', '#', 'Priya Raman changed it.']], one: [['Description', '#', 'Priya Raman changed it.']], own: [['Attendance limit', '#', 'You changed it to 20 in another window.']] }[st.clash] || [], own = st.clash === 'own';
       var clB = function (t, p, act) { return U.btn(t, { size: d ? 'sm' : 'md', aria: t + ' for ' + p, act: act }); };
+      var clNews = '<a href="#" class="ul">Date and time</a>, <a href="#ev-checkin" class="ul">Check-in</a>';
       var clRest = function (i) { return i || CL.length < 2 ? 'chosen' : 'one'; };
-      errFlash = (st.clash === 'chosen' ? U.flash('info', 'Nothing is saved yet. Save when you’re ready.')
-        : U.flash('danger', '<b>This changed while you had it open, so nothing was saved.</b>', st.clash === 'latest' ? 'What you typed is still here. These now show the latest: <a href="#" class="ul">Date and time</a>, <a href="#" class="ul">Check-in</a>' : 'What you typed is still here. Choose which to keep.',
-          { extra: st.clash === 'latest' ? '<div style="margin-top:8px"><a href="#ev-checkin" class="ul">Check-in closes: keep check-in open for at least 30 minutes.</a></div>' : '<ul class="evf-clash">' + CL.map(function (c, i) { return '<li><span><a href="' + c[1] + '" class="ul">' + c[0] + '</a>: ' + esc(c[2]) + '</span><span class="evf-clash-b">' + clB(own ? 'Use that' : 'Use theirs', c[0], 'ev:set:clash:' + clRest(i)) + clB(own ? 'Keep this' : 'Keep mine', c[0], 'ev:set:clash:' + clRest(i)) + '</span></li>'; }).join('') + '</ul>' })) + '<div style="height:16px"></div>';
+      errFlash = (st.clash === 'chosen' ? U.flash('info', 'Nothing is saved yet. Save when you’re ready.', 'These also show the latest: ' + clNews)
+        : U.flash('danger', '<b>This changed while you had it open, so nothing was saved.</b>', st.clash === 'latest' ? 'What you typed is still here. This now shows the latest: <a href="#ev-checkin" class="ul">Check-in</a>' : 'What you typed is still here. Choose which to keep.',
+          { extra: st.clash === 'latest' ? '<div style="margin-top:8px"><a href="#ev-checkin" class="ul">Check-in closes: check-in has to be open for at least 30 minutes. Choose a later time.</a></div>' : '<ul class="evf-clash">' + CL.map(function (c, i) { return '<li><span><a href="' + c[1] + '" class="ul">' + c[0] + '</a>: ' + esc(c[2]) + '</span><span class="evf-clash-b">' + clB(own ? 'Use that' : 'Use theirs', c[0], 'ev:set:clash:' + clRest(i)) + clB(own ? 'Keep this' : 'Keep mine', c[0], 'ev:set:clash:' + clRest(i)) + '</span></li>'; }).join('') + '</ul>' + (own ? '' : '<div class="f-2nd" style="margin-top:12px">These also show the latest: ' + clNews + '</div>') })) + '<div style="height:16px"></div>';
     }
     if (st.clash === 'one') main = main.split('De Anza Cove, 3000 N Mission Bay Dr, San Diego').join('Mariner’s Point, San Diego'); // theirs, just used
     var sugFlash = sug && !edit ? U.flash('info', 'An officer approves new events before they go on the calendar.', 'Until then, only you and the officers who approve events can see it.') + '<div style="height:16px"></div>' : '';
