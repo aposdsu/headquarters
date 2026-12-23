@@ -76,6 +76,13 @@ type Confirm = { who: Who; kind: "require" | "turn-off"; count: number };
 const people = (n: number, who: Who) =>
   `${n} ${who === "admins" ? "admin" : "member"}${n === 1 ? "" : "s"}`;
 
+/** What the confirmation says before saving. */
+export function confirmText({ who, kind, count }: Confirm) {
+  return kind === "require"
+    ? `${people(count, who)} ${count === 1 ? "hasn't" : "haven't"} set it up. HQ signs them out now, and they set it up when they sign in again.`
+    : `${people(count, who)} set it up. HQ stops asking them for a code, and their authenticator app and backup codes stop working.`;
+}
+
 function confirmFor(
   saved: TwoStepSettings,
   next: TwoStepSettings,
@@ -250,11 +257,7 @@ export function TwoStepForm({
                 ? `Require two-step sign-in for ${confirm.who}?`
                 : `Turn off two-step sign-in for ${confirm.who}?`
             }
-            description={
-              confirm.kind === "require"
-                ? `${people(confirm.count, confirm.who)} haven't set it up. They'll set it up the next time they sign in.`
-                : `${people(confirm.count, confirm.who)} set it up. HQ stops asking them for a code, and their authenticator app and backup codes stop working.`
-            }
+            description={confirmText(confirm)}
             footer={
               <>
                 <DialogClose asChild>

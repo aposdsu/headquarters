@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Field, fieldClass } from "@/components/ui/field";
+import { showOption } from "@/lib/show-option";
 import { cn } from "@/lib/utils";
 
 /**
@@ -61,7 +62,9 @@ export function AuthorField({
                 e.preventDefault();
                 if (!open) return start();
                 const to = active + (e.key === "ArrowDown" ? 1 : -1);
-                setActive(Math.max(0, Math.min(to, choices.length - 1)));
+                const next = Math.max(0, Math.min(to, choices.length - 1));
+                setActive(next);
+                showOption(`filter-author-${next}`);
               } else if (e.key === "Enter" && open && choices[active]) {
                 e.preventDefault();
                 choose(choices[active].id);

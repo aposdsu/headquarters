@@ -691,5 +691,7 @@ test("Confirm searching the Members page finds people on other tabs under In oth
   await shot(page, testInfo, "members-search-nobody");
   await click(page.getByRole("button", { name: "Clear search" }));
   await expect(searchField(page)).toHaveValue("");
+  // The pressed button is gone, so focus goes to the field, not the page.
+  await expect(searchField(page)).toBeFocused();
   await expect(memberEntry(page, near)).toBeVisible();
 });

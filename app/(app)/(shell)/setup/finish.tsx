@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { TYPE } from "@/components/ui/type";
@@ -29,18 +30,33 @@ export function StartingGrants({ grants }: { grants: StartingGrant[] }) {
 export function FinishSetup({
   ready,
   grants,
+  starts,
 }: {
   ready: boolean;
   grants: StartingGrant[];
+  /** When they start, while the current term is still ahead. */
+  starts: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+
+  function toggle(next: boolean) {
+    setRefused(null);
+    setOpen(next);
+  }
 
   async function confirm() {
     setSaving(true);
+    setRefused(null);
     try {
       const result = await within15s(finish());
-      if (!result.ok) throw new Error(result.error);
+      if (!result.ok) {
+        const why = refusalOf(result);
+        if (!why) throw new Error(result.error);
+        setRefused(why);
+        return;
+      }
       setOpen(false);
       toast.success("Setup finished.");
     } catch {
@@ -55,12 +71,12 @@ export function FinishSetup({
       <Button
         variant={ready ? "primary" : "default"}
         disabled={!ready}
-        onClick={() => setOpen(true)}
+        onClick={() => toggle(true)}
         className="max-lg:h-11 max-lg:font-semibold max-md:flex-1 lg:w-full"
       >
         Finish setup
       </Button>
-      <Dialog open={open} onOpenChange={(o) => !saving && setOpen(o)}>
+      <Dialog open={open} onOpenChange={(o) => !saving && toggle(o)}>
         <DialogContent
           title="Finish setup?"
           description="HQ gives these starting permissions. You can change any of them later in Permissions."
@@ -82,6 +98,10 @@ export function FinishSetup({
           <ul className="overflow-hidden rounded-md border border-border-default">
             <StartingGrants grants={grants} />
           </ul>
+          {starts && (
+            <p className={cn("mt-2 text-fg-muted", TYPE.small)}>{starts}</p>
+          )}
+          <RefusalFlash className="mt-3">{refused}</RefusalFlash>
         </DialogContent>
       </Dialog>
     </>

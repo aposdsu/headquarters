@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Counter } from "@/components/ui/label";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
-import { dueDay, dueLabel, dueNow } from "@/lib/due-label";
+import { chargeLabel, dueDay, dueNow } from "@/lib/due-label";
 import { money } from "@/lib/money";
 import { dayDate } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
@@ -127,7 +127,7 @@ export function MoneyRow({
         <Link
           href={href}
           prefetch={false}
-          className={cn(line, "hover:bg-control-hover")}
+          className={cn(line, "focus-inside hover:bg-control-hover")}
         >
           {body}
           <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />
@@ -170,14 +170,8 @@ export function MutedRow({ children }: { children: ReactNode }) {
   );
 }
 
-export function DueLabel({
-  dueOn,
-  today,
-}: {
-  dueOn: string | null;
-  today: string;
-}) {
-  const label = dueLabel(dueOn, today);
+export function DueLabel({ charge, today }: { charge: Charge; today: string }) {
+  const label = chargeLabel(charge, today);
   if (!label) return null;
   return (
     <StatusLabel variant={label === "Overdue" ? "danger" : "attention"}>
@@ -199,10 +193,7 @@ export function chargeMeta(c: Charge, today: string): string {
     : when;
 }
 
-/**
- * Everything still owed, oldest due first, with the total in the header and
- * a Total row once there are two things.
- */
+/** Everything still owed, oldest due first, with the total in the header. */
 export function ToPayBox({
   account,
   others = [],
@@ -238,7 +229,7 @@ export function ToPayBox({
             <MoneyRow
               key={`${c.kind}-${c.id}`}
               title={c.name}
-              label={<DueLabel dueOn={dueDay(c)} today={today} />}
+              label={<DueLabel charge={c} today={today} />}
               meta={chargeMeta(c, today)}
               amount={money(leftOn(c))}
               menu={c.kind === "fee" ? menu?.(c) : undefined}
@@ -254,12 +245,6 @@ export function ToPayBox({
             />
           ))}
         </>
-      )}
-      {count > 1 && (
-        <li className="flex min-h-11 items-center border-t border-border-muted bg-canvas-subtle px-4 py-3 font-semibold">
-          <span className="flex-1">Total</span>
-          <span className="tabular-nums">{total}</span>
-        </li>
       )}
     </MoneyBox>
   );

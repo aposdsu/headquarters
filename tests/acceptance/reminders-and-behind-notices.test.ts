@@ -1662,6 +1662,154 @@ describe("Telling members they are behind", { timeout: 120_000 }, () => {
     expect(emailsOf(told)).toHaveLength(2);
   });
 
+  it("Confirm the weekly summary and the \"You're behind\" email both open the member's own Requirements page", async () => {
+    const w = await world();
+    const { ana, ben } = await w.behindCast();
+
+    // 14 days before the term ends, so both kinds of notice go.
+    await w.sweepDay("2027-04-30");
+    for (const kind of ["behind-week", "behind-email"] as const) {
+      const made = await w.behindNotices(kind);
+      expect(made.map((x) => x.memberId).sort(), kind).toEqual(
+        [ana.id, ben.id].sort(),
+      );
+      expect(
+        made.map((x) => x.href),
+        kind,
+      ).toEqual(["/tasks", "/tasks"]);
+    }
+  });
+
+  it("Confirm a member whose hours waiting to be counted bring them to what's needed by now gets neither notice", async () => {
+    const w = await world();
+    const service = await w.requirement("Service", "hours", 20 * H);
+    // About 17h 30m is needed 14 days before the end. Both have 16h counted.
+    const ana = await w.member({ type: w.actives });
+    const ben = await w.member({ type: w.actives });
+    await w.credit(service, ana, 16 * H);
+    await w.credit(service, ben, 16 * H);
+    // Ana signed up for a 2h event that has since ended and isn't closed.
+    const eventId = await w.makeEvent({
+      attendCredit: [{ requirementId: service.id, credit: "2h" }],
+    });
+    await w.signUp(eventId, ana);
+
+    await w.sweepDay("2027-04-30");
+    expect((await w.noticesOf("falling-behind")).map(keyOf).sort()).toEqual(
+      [w.behindEmail(ben), w.behindWeek(ben, "2027-04-25")].sort(),
+    );
+    // She may get the event's own reminder, but no email about being behind.
+    expect(
+      w.sent().filter((m) => m.to === ana.email && /behind/i.test(m.subject)),
+    ).toEqual([]);
+    // Her own row still goes by what's counted.
+    const { memberProgress } = await load("@root/server/progress.ts");
+    const rows = await memberProgress(w.db, {
+      memberId: ana.id,
+      termId: w.term.id,
+    });
+    expect(rows.find((r: Rec) => r.requirementId === service.id)).toMatchObject(
+      { term: 16 * H, waiting: 2 * H, status: "behind" },
+    );
+  });
+
+  it("Confirm a percentage requirement the member can't meet is named only once a later meeting that counts is scheduled or two weeks or less are left", async () => {
+    const CANT =
+      "You can't meet Meetings this term. Ask an officer what you can do.";
+    /** Four missed meetings; ana is also behind on Service, ben isn't. */
+    const cast = async () => {
+      const w = await world();
+      const service = await w.requirement("Service", "hours", 100 * H);
+      const meetings = await w.requirement("Meetings", "percentage", 75);
+      const ana = await w.member({ type: w.actives });
+      const ben = await w.member({ type: w.actives });
+      await w.credit(service, ben, 100 * H);
+      const meeting = async (day: string, closed: boolean) => {
+        const startsAt = new Date(`${day}T20:00:00Z`);
+        const at = closed ? startsAt : null;
+        const [e] = await w.db
+          .insert(w.s.events)
+          .values({
+            title: "Weekly sit-down",
+            startsAt,
+            endsAt: new Date(startsAt.getTime() + 3_600_000),
+            closedAt: at,
+            closeApprovedAt: at,
+          })
+          .returning();
+        await w.db.insert(w.s.eventCredits).values({
+          eventId: e.id,
+          kind: "attending",
+          position: 0,
+          requirementId: meetings.id,
+          amount: 1,
+        });
+      };
+      for (const day of ["25", "26", "27", "28"]) {
+        await meeting(`2027-01-${day}`, true);
+      }
+      const textFor = async (key: string) => {
+        const notice = (await w.noticesOf("falling-behind")).find(
+          (x) => keyOf(x) === key,
+        );
+        expect(notice, key).toBeDefined();
+        return textOf(notice!);
+      };
+      return { ...w, ana, ben, meeting, textFor };
+    };
+
+    // 21 days before the end, so both kinds of notice go, with nothing more
+    // scheduled that counts: more meetings may still be.
+    const early = await cast();
+    must(
+      await early.chapterActions.changeChapterSettings(
+        early.db,
+        early.settingsOfficer,
+        { behindEmailDays: 21 },
+      ),
+    );
+    await early.sweepDay("2027-04-23");
+    expect((await early.noticesOf("falling-behind")).map(keyOf).sort()).toEqual(
+      [
+        early.behindEmail(early.ana),
+        early.behindWeek(early.ana, "2027-04-18"),
+      ].sort(),
+    );
+    for (const x of await early.noticesOf("falling-behind")) {
+      expect(textOf(x)).toContain("Service");
+      expect(textOf(x)).not.toContain("Meetings");
+    }
+    expect(early.sent().filter((m) => m.text.includes("Meetings"))).toEqual([]);
+
+    // A later meeting is scheduled, and attending it wouldn't be enough.
+    await early.meeting("2027-05-05", false);
+    await early.sweepDay("2027-04-26");
+    const anas = await early.textFor(early.behindWeek(early.ana, "2027-04-25"));
+    expect(anas).toContain(CANT);
+    expect(anas).toContain("Service");
+    expect(
+      await early.textFor(early.behindWeek(early.ben, "2027-04-25")),
+    ).toContain(CANT);
+
+    // Two weeks left and still nothing scheduled: both notices name it.
+    const late = await cast();
+    await late.sweepDay("2027-04-30");
+    for (const key of [
+      late.behindWeek(late.ana, "2027-04-25"),
+      late.behindEmail(late.ana),
+    ]) {
+      const text = await late.textFor(key);
+      expect(text, key).toContain(CANT);
+      expect(text, key).toContain("Service");
+    }
+    for (const key of [
+      late.behindWeek(late.ben, "2027-04-25"),
+      late.behindEmail(late.ben),
+    ]) {
+      expect(await late.textFor(key), key).toContain(CANT);
+    }
+  });
+
   it("Confirm the chapter's number of days is saved, applies from then on, and the email goes that many days before the term ends", async () => {
     const w = await world();
     const { ana, ben } = await w.behindCast();

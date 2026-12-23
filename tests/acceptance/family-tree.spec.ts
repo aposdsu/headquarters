@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { members } from "../../server/db/schema.ts";
+import { familyLinks, lineFamilies, members } from "../../server/db/schema.ts";
 import { checkAccessibility, expect, test } from "../support/test";
 import {
   FAMILIES,
@@ -45,6 +45,191 @@ async function profileRow(
   await expect(row).toBeVisible();
   return row;
 }
+
+/** Opens Edit bigs from the member's card in the tree. */
+async function editBigs(page: Page, member: Person) {
+  await page.goto(`${TREE}?member=${member.id}`);
+  await click(card(page, member));
+  await click(page.getByRole("button", { name: /^Edit bigs/ }));
+  const form = dialog(page).filter({
+    hasText: new RegExp(`${member.name}['’]s bigs`),
+  });
+  await expect(form).toBeVisible();
+  return form;
+}
+
+test("Confirm on a phone Add a big opens its sheet with focus in the search, by tap or by typing, Enter picks the highlighted person, and Escape or Cancel closes only that sheet, back to the Add a big field", async ({
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only phones open a second sheet.");
+  const w = await world();
+  const big = await w.person("Priya");
+  const little = await w.person("Alex");
+  await signInAs(page, w, "edit-the-family-tree");
+
+  const form = await editBigs(page, little);
+  const field = form.getByRole("combobox", { name: "Add a big" });
+  const sheet = page.getByRole("dialog", { name: "Add a big" });
+  const search = sheet.getByRole("combobox", { name: "Add a big" });
+  const option = sheet.getByRole("option", { name: new RegExp(big.last) });
+
+  // A keyboard alone: typing in the field carries on in the sheet.
+  await field.focus();
+  await expect(field).toBeFocused();
+  await page.keyboard.type(big.last);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue(big.last);
+  await expect(option).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(form).toBeVisible();
+  await expect(field).toBeFocused();
+
+  // After a tap, focus may come back to the box around the field instead, which
+  // leaves the phone's keyboard down; never to the dialog or its x.
+  const backAtTheField = () =>
+    expect
+      .poll(
+        () =>
+          field.evaluate((el) => {
+            const at = document.activeElement;
+            return (
+              !!at &&
+              at.contains(el) &&
+              (at === el || !at.querySelector("button"))
+            );
+          }),
+        { message: "focus is at the Add a big field" },
+      )
+      .toBe(true);
+  for (const leave of ["Escape", "Cancel"]) {
+    await click(field);
+    await expect(search).toBeFocused();
+    if (leave === "Escape") await page.keyboard.press("Escape");
+    else await click(sheet.getByRole("button", { name: "Cancel" }));
+    await expect(sheet).toBeHidden();
+    await expect(form).toBeVisible();
+    await backAtTheField();
+  }
+
+  // A tap: the sheet is ready to type into.
+  await click(field);
+  await expect(search).toBeFocused();
+  await page.keyboard.type(big.last);
+  await expect(option).toBeVisible();
+  await shot(page, testInfo, "add-a-big-sheet");
+  await page.keyboard.press("Enter");
+  await expect(sheet).toBeHidden();
+  await expect(
+    form.getByRole("button", { name: `Remove ${big.name}` }),
+  ).toBeVisible();
+});
+
+test("Confirm Edit bigs closes only its results on the first Escape, and asks Discard changes? before Escape, the x or the backdrop closes it over an unsaved change, Keep editing returning to the choices and the control last used, and Discard saving nothing", async ({
+  page,
+}, testInfo) => {
+  const w = await world();
+  const redwood = await w.family("Redwood");
+  const oak = await w.family("Oak");
+  const big = await w.person("Priya");
+  const little = await w.person("Alex");
+  const root = await w.person("Ben");
+  const other = await w.person("Chloe");
+  await lineIn(big, redwood);
+  await lineIn(root, redwood);
+  await bigOf(big, little);
+  await signInAs(page, w, "edit-the-family-tree", "manage-families");
+
+  const question = page
+    .getByRole("dialog", { name: "Discard changes?" })
+    .or(page.getByRole("alertdialog", { name: "Discard changes?" }));
+  const answer = async (name: "Keep editing" | "Discard") => {
+    await expect(question).toContainText(
+      /Your changes to this won['’]t be saved\./,
+    );
+    await click(question.getByRole("button", { name }));
+    await expect(question).toBeHidden();
+  };
+
+  // Nothing changed: Escape closes the results first, then the dialog.
+  let form = await editBigs(page, little);
+  if (!isPhone(page)) {
+    const field = form.getByRole("combobox", { name: "Add a big" });
+    const option = page.getByRole("option", { name: new RegExp(other.last) });
+    await field.fill(other.last);
+    await expect(option).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(option).toHaveCount(0);
+    await expect(form).toBeVisible();
+    await expect(field).toBeFocused();
+  }
+  await page.keyboard.press("Escape");
+  await expect(form).toBeHidden();
+  await expect(question).toHaveCount(0);
+
+  // Official changed to Unofficial, then Escape.
+  form = await editBigs(page, little);
+  const unofficial = form.getByRole("radio", { name: "Unofficial" });
+  await click(unofficial);
+  await page.keyboard.press("Escape");
+  await answer("Keep editing");
+  await expect(unofficial).toBeChecked();
+  await expect(unofficial).toBeFocused();
+  // The x takes focus when pressed, and going back still returns to the radio.
+  await click(form.getByRole("button", { name: "Close", exact: true }));
+  await answer("Keep editing");
+  await expect(unofficial).toBeFocused();
+  // The dialog's own Cancel asks nothing.
+  await click(form.getByRole("button", { name: "Cancel" }));
+  await expect(form).toBeHidden();
+  await expect(question).toHaveCount(0);
+
+  // Someone removed, then the x and the backdrop.
+  form = await editBigs(page, little);
+  const remove = form.getByRole("button", { name: `Remove ${big.name}` });
+  await click(remove);
+  await click(form.getByRole("button", { name: "Close", exact: true }));
+  await expect(question).toBeVisible();
+  await shot(page, testInfo, "discard-changes");
+  await answer("Keep editing");
+  await expect(form).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  await page.mouse.click(5, 5);
+  await answer("Discard");
+  await expect(form).toBeHidden();
+
+  // Another family chosen.
+  form = await editBigs(page, root);
+  const family = form.getByLabel("Family", { exact: true });
+  await family.selectOption(oak.id);
+  await page.keyboard.press("Escape");
+  await answer("Keep editing");
+  await expect(family).toHaveValue(oak.id);
+  await click(form.getByRole("button", { name: "Close", exact: true }));
+  await answer("Discard");
+  await expect(form).toBeHidden();
+
+  // Someone added.
+  form = await editBigs(page, root);
+  await pick(page, /Add a big|Search members/, other);
+  await click(form.getByRole("button", { name: "Close", exact: true }));
+  await answer("Discard");
+  await expect(form).toBeHidden();
+
+  // Nothing was saved.
+  const links = await getDb()
+    .select()
+    .from(familyLinks)
+    .where(inArray(familyLinks.littleId, [little.id, root.id]));
+  expect(links).toMatchObject([
+    { bigId: big.id, littleId: little.id, official: true },
+  ]);
+  const lines = await getDb()
+    .select()
+    .from(lineFamilies)
+    .where(eq(lineFamilies.rootId, root.id));
+  expect(lines).toMatchObject([{ familyId: redwood.id }]);
+});
 
 for (const end of ["bigs", "littles"] as const) {
   const title =

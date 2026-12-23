@@ -35,7 +35,10 @@ import { profileViewer } from "@/server/profile-fields";
 import { listRequirements } from "@/server/requirements";
 import { getUploadSettings } from "@/server/storage/files";
 import { getTerm, termForToday } from "@/server/terms";
-import { audienceWords } from "../settings/chapter/calendars/who-can-see";
+import {
+  audienceWords,
+  NOBODY_CHOSEN,
+} from "../settings/chapter/calendars/who-can-see";
 import type {
   AudienceChoice,
   CalendarChoice,
@@ -217,7 +220,13 @@ export async function loadFormData(
         name: c.name,
         color: c.color,
         requirementId: c.requirementId,
-        seenBy: who === "Executive board" ? "the executive board" : who,
+        // Read as "Only … can see it."
+        seenBy:
+          who === "Executive board"
+            ? "the executive board"
+            : who === NOBODY_CHOSEN
+              ? "people with Manage calendars"
+              : who,
         approved: !editable.has(c.id),
       };
     })

@@ -340,13 +340,13 @@ export function FormEditor({
             type="button"
             aria-haspopup="dialog"
             onClick={openPreview}
-            className="text-link"
+            className="text-link underline"
           >
             Preview
           </button>
           <Link
             href={`/tasks/${taskId}`}
-            className="ml-2 hidden text-link lg:inline"
+            className="ml-2 hidden text-link underline lg:inline"
           >
             Back to the task
           </Link>
@@ -512,6 +512,8 @@ export function FormEditor({
         {seen && (
           <DialogContent
             title="Preview"
+            // Answers typed in a preview are never kept.
+            changed={false}
             footer={null}
             // The preview's buttons are its own, pinned to the bottom edge.
             bodyClassName="pb-0"

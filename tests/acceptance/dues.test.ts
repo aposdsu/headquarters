@@ -68,8 +68,13 @@
 //           overdueOnly?: boolean (the earliest unpaid charge is past its due date) }. Columns: Member,
 //         Account type, Owes, Next due, Dues, Fees, Late fees, Store (only while the store switch is on
 //         for the downloader; dollars and cents, "85.00"; Next due "YYYY-MM-DD"), Payments (each payment toward each charge, as "<charge name>: <amount> ..."),
-//         and Changed dues ("<name>: <from> to <to>"), the last column: the private reason for changed
-//         dues is not in the file, which can be forwarded to anyone. One audit entry that holds no
+//         and Changed dues ("Yes" or empty, not the amounts), the last column: the private reason for
+//         changed dues is not in the file, which can be forwarded to anyone.
+//         A late fee counts as past due for overdueOnly, whatever date it has. For a term that started
+//         before this one, the file and Copy emails hold only what is still owed from that term, with no
+//         Store column or store orders. A refusal for bad input never carries the validation library's
+//         words; a search over 200 characters says "Use 200 characters or fewer in the search." under
+//         "filters". One audit entry that holds no
 //         member data (not the search words either); none for a refusal.
 //         filters.show is "owe" (the default), "paid" or "everyone". "paid" and "everyone", in the file
 //         and in Copy emails (copyMemberContacts), leave out members who were never charged: no dues,
@@ -256,6 +261,37 @@ describe("Setting dues", () => {
     ]);
     expect((await w.account(pnm.id)).owedCents).toBe(12000);
     expect((await w.account(alum.id)).owedCents).toBe(0);
+  });
+});
+
+describe("A later term's totals", () => {
+  it("Confirm dues set before anyone has a status in the term list its due date and count nobody toward paid in full, and before dues are set there is no count", async () => {
+    const w = await world();
+    const [later] = await w.db
+      .insert(w.s.terms)
+      .values({
+        name: "Fall 2027",
+        startsOn: "2027-08-23",
+        endsOn: "2027-12-10",
+      })
+      .returning();
+
+    const before = await w.reads.loadDuesAndFees(w.db, later.id);
+    expect(before.totals.paidInFull).toBeNull();
+    expect(before.totals.due).toEqual([]);
+
+    const set = await w.actions.setDues(w.db, w.actor, {
+      termId: later.id,
+      dueOn: "2027-09-20",
+      amounts: [{ accountTypeId: w.actives.id, amount: "85.00" }],
+    });
+    expect(set.ok, JSON.stringify(set)).toBe(true);
+
+    const { totals } = await w.reads.loadDuesAndFees(w.db, later.id);
+    expect(totals.due).toEqual([
+      { key: `dues:${later.id}`, name: "Dues", on: "2027-09-20" },
+    ]);
+    expect(totals.paidInFull).toEqual({ members: 0, of: 0 });
   });
 });
 
@@ -2389,7 +2425,7 @@ describe("The Who owes what file", () => {
     expect(cell).not.toContain("Spring 2027 dues");
   });
 
-  it("Confirm the Payments cell names each charge and the amount paid toward it, and Changed dues shows the change, with the note on changed dues nowhere in the file", async () => {
+  it("Confirm the Payments cell names each charge and the amount paid toward it, and Changed dues says Yes for changed dues, with the note on changed dues nowhere in the file", async () => {
     const w = await reportWorld();
     await owedScene(w);
 
@@ -2409,9 +2445,8 @@ describe("The Who owes what file", () => {
       expect(ben).toContain(part);
     }
     const jordan = f.row("Jordan Lee");
-    for (const part of ["Spring 2027 dues", "85.00", "45.00"]) {
-      expect(jordan["Changed dues"]).toContain(part);
-    }
+    expect(jordan["Changed dues"]).toBe("Yes");
+    expect(f.row("Cal Lopez")["Changed dues"]).toBe("");
     // The reason is private, and a file gets forwarded.
     expect(f.header.at(-1)).toBe("Changed dues");
     expect(f.csv).not.toContain("Hardship");
@@ -2451,6 +2486,113 @@ describe("The Who owes what file", () => {
 
     expect(overdue.names).toEqual(["Cal Lopez"]);
     expect(everyone.names).toEqual(["Cal Lopez", "Pia Pnm"]);
+  });
+
+  it("Confirm a late fee counts as overdue for Overdue only, whatever date it has", async () => {
+    const w = await reportWorld();
+    const only = await w.named("Lou", "Lateonly", w.alumni.id);
+    const both = await w.named("Cal", "Lopez");
+    await w.named("Pia", "Ahead");
+    // Dues due Mar 19 and late fees dated Mar 27, all after "now" (Feb 10).
+    await w.setDues([[w.actives.id, "85.00"]]);
+    await w.lateFee(only.id, 1000);
+    await w.lateFee(both.id, 1000);
+
+    const overdue = await w.file(w.quincy, { filters: { overdueOnly: true } });
+
+    expect(overdue.names).toEqual(["Cal Lopez", "Lou Lateonly"]);
+  });
+
+  it("Confirm Who owes what for an earlier term has only what is still owed from that term, in the file and in Copy emails, with no store orders", async () => {
+    const x = await storeScene();
+    const [earlier] = await x.db
+      .insert(x.s.terms)
+      .values({
+        name: "Fall 2026",
+        startsOn: "2026-08-24",
+        endsOn: "2026-12-18",
+      })
+      .returning();
+    /** A fee of the earlier term. */
+    const oldFee = async (memberId: string, amount: string, name: string) => {
+      const r = await x.addFee([memberId], amount, "2026-11-01", name);
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      await x.db
+        .update(x.s.fees)
+        .set({ termId: earlier.id })
+        .where(x.eq(x.s.fees.id, r.data.id));
+      return r.data.id as string;
+    };
+    await oldFee(x.cal.id, "95.00", "Old formal");
+    const dee = await x.named("Dee", "Paidold", x.alumni.id);
+    const shirt = await oldFee(dee.id, "20.00", "Old shirt");
+    await x.payToward(dee.id, "20.00", "2027-02-09", {
+      kind: "fee",
+      feeId: shirt,
+    });
+    // Charged this term only.
+    await x.named("Nia", "New");
+
+    const inTerm = (show: string) =>
+      x.file(x.quincy, { termId: earlier.id, filters: { show } });
+    const owe = await inTerm("owe");
+
+    expect(owe.header).not.toContain("Store");
+    expect(owe.names).toEqual(["Cal Lopez"]);
+    expect(owe.row("Cal Lopez")).toMatchObject({
+      Owes: "95.00",
+      Dues: "0.00",
+      Fees: "95.00",
+    });
+    expect((await inTerm("paid")).names).toEqual(["Dee Paidold"]);
+    expect((await inTerm("everyone")).names).toEqual([
+      "Cal Lopez",
+      "Dee Paidold",
+    ]);
+
+    // This term still counts everything: $85.00, $95.00 and a $40.00 order.
+    const now = await x.file(x.quincy);
+    expect(now.row("Cal Lopez").Owes).toBe("220.00");
+
+    const { copyMemberContacts } = await load(
+      "@root/server/actions/reports.ts",
+    );
+    const copied = await copyMemberContacts(x.db, actorOfQuincy(x), {
+      list: "who-owes",
+      termId: earlier.id,
+      field: "email",
+      filters: { show: "owe" },
+    });
+    expect(copied.ok, JSON.stringify(copied)).toBe(true);
+    const [cal] = await x.db
+      .select({ email: x.s.members.email })
+      .from(x.s.members)
+      .where(x.eq(x.s.members.id, x.cal.id));
+    expect(copied.data).toEqual([cal.email]);
+  });
+
+  it("Confirm a refused download says what to change in HQ's words, never the validation library's", async () => {
+    const w = await reportWorld();
+    const messages = (r: Any) =>
+      Object.values(r.fieldErrors ?? {}).flat() as string[];
+
+    const long = await w.download(w.quincy, {
+      filters: { search: "a".repeat(201) },
+    });
+    const wrong = await w.download(w.quincy, {
+      filters: { accountTypeId: "not-an-id" },
+    });
+
+    for (const r of [long, wrong]) {
+      expect(r).toMatchObject({ ok: false, error: "invalid-input" });
+      for (const message of messages(r)) {
+        expect(message).not.toMatch(/^(Too big|Invalid)/);
+      }
+    }
+    expect(long.fieldErrors.filters).toContain(
+      "Use 200 characters or fewer in the search.",
+    );
+    expect(await w.downloads()).toHaveLength(0);
   });
 
   it("Confirm Paid up and Everyone, in the file and in Copy emails, leave out members who were never charged, and keep those with $0.00 dues, a paid fee or late fee, or a balance from an earlier term", async () => {

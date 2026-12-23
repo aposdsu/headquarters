@@ -195,7 +195,10 @@ function Row({
   return (
     <li className="border-border-muted not-first:border-t">
       {href ? (
-        <Link href={href} className={cn(row, "hover:bg-control-hover")}>
+        <Link
+          href={href}
+          className={cn(row, "focus-inside hover:bg-control-hover")}
+        >
           {content}
         </Link>
       ) : (

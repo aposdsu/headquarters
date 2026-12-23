@@ -31,6 +31,7 @@ import {
   needsDatabase,
   shot,
 } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { openList, optionTexts } from "./select-helpers";
 import { makeMember } from "./roster-helpers";
 import { personRow } from "./closing-helpers";
@@ -925,10 +926,29 @@ test("Confirm the organiser checks members in by hand after check-in has closed,
       page.getByRole("heading", { name: "Check-in has closed" }),
     ).toBeVisible();
     await expect(page.getByText(/^It closed at /)).toBeVisible();
-    await click(control(page, "Check someone in").first());
-    await page
-      .getByRole("checkbox", { name: new RegExp(`HandA${ev.t}`) })
-      .check();
+    const open = () => click(control(page, "Check someone in").first());
+    const first = page.getByRole("checkbox", {
+      name: new RegExp(`HandA${ev.t}`),
+    });
+    // With nobody chosen there's nothing to ask about.
+    await open();
+    await expect(first).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expectNoDialog(page);
+
+    await open();
+    await first.check();
+    await page.keyboard.press("Escape");
+    await answerDiscard(page, "Keep editing");
+    await expect(first).toBeChecked();
+    await expect(first).toBeFocused();
+    await page.keyboard.press("Escape");
+    await answerDiscard(page, "Discard");
+    await expectNoDialog(page);
+
+    await open();
+    await expect(first).not.toBeChecked();
+    await first.check();
     await page
       .getByRole("checkbox", { name: new RegExp(`HandB${ev.t}`) })
       .check();

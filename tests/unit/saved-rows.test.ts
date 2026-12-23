@@ -46,3 +46,20 @@ it("shows the decision that stood in place of the one sent", () => {
     ben: "approved",
   });
 });
+
+it("shows what someone else changed about anyone, but not over a change still being saved", () => {
+  const start = [row("ana"), row("ben"), row("cam")];
+  const book = new SavedRows(start);
+  const ana = [row("ana", "approved")];
+  const ben = [row("ben", "excused")];
+  const rows = book.show(book.show(start, ana), ben);
+  // Another officer rejected all three; ana's save is answered first.
+  const now = ["ana", "ben", "cam"].map((id) => row(id, "rejected"));
+  const after = book.settle(ana, now)(rows);
+  expect(shown(after)).toEqual({
+    ana: "rejected",
+    ben: "excused",
+    cam: "rejected",
+  });
+  expect(shown(book.settle(ben)(after))).toMatchObject({ ben: "rejected" });
+});

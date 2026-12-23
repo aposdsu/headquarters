@@ -344,6 +344,8 @@ export function AddFileDialog({
     <Dialog open={open} onOpenChange={close}>
       <DialogContent
         title="Add file"
+        // Closing over an upload or a link adds nothing, so it doesn't ask.
+        changed={false}
         footer={
           <>
             <DialogClose asChild>
@@ -605,6 +607,7 @@ function LinkSide({
           inputMode="url"
           autoFocus
           value={address}
+          maxLength={2048}
           placeholder="Paste a link to a file or page"
           onChange={(e) => {
             const value = e.target.value;

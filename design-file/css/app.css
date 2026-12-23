@@ -524,7 +524,7 @@
 .app-ui .av-btn::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
 .app-ui .body-row { flex: 1; display: flex; min-height: 0; }
 .app-ui .main { flex: 1; min-width: 0; padding: var(--page-pad); }
-.app-ui.viewport .main-scroll { overflow-y: auto; overflow-x: hidden; }
+.app-ui.viewport .main-scroll { overflow-y: auto; overflow-x: hidden; scroll-padding-block: 4px; } /* a control scrolled into view stops clear of the edges, so its whole focus ring shows */
 .app-ui .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 .app-ui .content { margin: 0; width: 100%; max-width: 1280px; } /* The shell › Page width: up to 1280px on the page's left edge */
 .app-ui .content.full { max-width: none; } /* tables, the calendar's grids and home: the whole width */
@@ -831,9 +831,11 @@
 .app-ui .box .row.is-focus, .app-ui .box .row-link:focus-visible, .app-ui .box .fact.is-focus { outline-offset: -2px; }
 .app-ui .tabs .tab.is-focus, .app-ui .tabs .tab:focus-visible { outline: none; }
 .app-ui .tabs .tab.is-focus .tab-in, .app-ui .tabs .tab:focus-visible .tab-in { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.app-ui .nav-item:focus-visible, .app-ui .seg:focus-visible, .app-ui .rail-item:focus-visible, .app-ui .acct-btn:focus-visible, .app-ui .sbm-item:focus-visible, .app-ui .sbm-acct:focus-visible, .app-ui :is(.sb-tools, .sbm-tools) :is(.ibtn, .bell):focus-visible { outline-offset: -2px; }
+.app-ui .nav-item:focus-visible, .app-ui .seg:focus-visible, .app-ui .rail-item:focus-visible, .app-ui .acct-btn:focus-visible, .app-ui .sbm-item:focus-visible, .app-ui .sbm-acct:focus-visible { outline-offset: -2px; }
 .app-ui .tb-item { border-radius: 10px; }
 .app-ui .tb-item:focus-visible { outline-offset: -6px; } /* 4px in, clear of the current tab's line; 10px here draws 6px corners */
+.app-ui .box:has(.tbl-wrap:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; } /* a table that scrolls sideways: its box shows the ring */
+.app-ui .box .tbl-wrap:focus-visible { outline: none; }
 /* A search field shares its row and can shrink */
 .app-ui .searchrow .inp { min-width: 0; }
 /* Image placeholder: icon and caption together, centred */
@@ -2146,7 +2148,7 @@
 .app-ui .sb-tools .bell, .app-ui .sbm-tools .bell { width: 32px; min-width: 32px; padding: 0; justify-content: center; border-color: transparent; background: transparent; }
 .app-ui .sb-tools .bell:hover, .app-ui .sbm-tools .bell:hover, .app-ui .sb-tools .bell.cur, .app-ui .sbm-tools .bell.cur { background: var(--control-hover); }
 .app-ui .sb-tools .bell::after, .app-ui .sbm-tools .bell::after { display: none; } /* desktop: a pointer, no tap area */
-.app-ui .sb-tools .bell .badge { position: absolute; top: -2px; right: -2px; height: 16px; min-width: 16px; padding: 0 4px; font-size: 12px; line-height: 16px; font-weight: 600; box-shadow: 0 0 0 2px var(--canvas); }
+.app-ui .sb-tools .bell .badge { position: absolute; top: 2px; right: 2px; height: 16px; min-width: 16px; padding: 0 4px; font-size: 12px; line-height: 16px; font-weight: 600; box-shadow: 0 0 0 2px var(--canvas); }
 .app-ui .sb-tip { position: absolute; z-index: 45; white-space: nowrap; pointer-events: none; }
 /* Search in the app bar: a bordered 32px square like the bell, with a 44px tap area */
 .app-ui .sq-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: 6px; border: 1px solid var(--border-default); background: var(--button-default); color: var(--fg-muted); cursor: pointer; }
@@ -3380,7 +3382,7 @@
    the top right corner with a 2px ring in the app bar's colour. The 44px tap area stays. */
 .app-ui .appbar .bell { width: 32px; min-width: 32px; padding: 0; justify-content: center; border-color: transparent; background: transparent; }
 .app-ui .appbar .bell:hover, .app-ui .appbar .bell.cur { background: var(--control-hover); }
-.app-ui .appbar .bell .badge { position: absolute; top: -2px; right: -2px; height: 16px; min-width: 16px; padding: 0 4px; font-size: 12px; line-height: 16px; font-weight: 600; box-shadow: 0 0 0 2px var(--canvas-subtle); }
+.app-ui .appbar .bell .badge { position: absolute; top: 2px; right: 2px; height: 16px; min-width: 16px; padding: 0 4px; font-size: 12px; line-height: 16px; font-weight: 600; box-shadow: 0 0 0 2px var(--canvas-subtle); }
 /* Phones: Search at the top of More, shaped like the search field it opens. */
 .app-ui .more-search { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 12px; margin-bottom: 8px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--field-bg, var(--canvas)); color: var(--fg-muted); font: inherit; text-align: left; cursor: pointer; }
 .app-ui .more-search:hover { border-color: var(--border-strong, var(--border-default)); }

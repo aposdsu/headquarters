@@ -147,9 +147,7 @@ test("Confirm a PDF an officer uploads goes straight from the browser to Google 
       dialog.getByRole("textbox", { name: "Name in HQ" }),
     ).toHaveValue(name);
     await expect(
-      dialog.getByText(
-        "Its name in Drive starts the same. Renaming it later changes only its name in HQ.",
-      ),
+      dialog.getByText("Only changes the name in HQ."),
     ).toBeVisible();
     await expect(
       dialog.getByText(
@@ -565,7 +563,7 @@ test("Confirm the system admin's upload settings say when HQ's files account isn
   const t = tag();
   const { email, folder } = await setUpUploads(t);
   const notConnected =
-    "HQ's files account isn't connected, so uploads to shared files are off. An admin connects it in Chapter settings › Google connection.";
+    "HQ's files account isn't connected, so uploads to shared files are off. An admin connects it in Settings › Google connection.";
   const wrong = `priya-${t}@example.test`;
   await asSystemAdmin(page, async () => {
     const section = uploadsSection(page);
@@ -583,7 +581,7 @@ test("Confirm the system admin's upload settings say when HQ's files account isn
     await page.goto(UPLOADS);
     await expect(
       section.getByText(
-        `HQ's files account is connected as ${wrong}, not ${email}, so uploads to shared files are off. An admin reconnects it as ${email} in Chapter settings › Google connection.`,
+        `HQ's files account is connected as ${wrong}, not ${email}, so uploads to shared files are off. An admin reconnects it as ${email} in Settings › Google connection.`,
       ),
     ).toBeVisible();
     await expect(choose).toHaveCount(0);

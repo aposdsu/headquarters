@@ -153,6 +153,8 @@ export function CustomizeHome({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title="Customize home"
+        // Each choice applies at once, so there's nothing to discard.
+        changed={false}
         footer={
           <>
             <Button

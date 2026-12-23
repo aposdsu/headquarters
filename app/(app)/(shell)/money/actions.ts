@@ -5,6 +5,7 @@ import type { OwesFilters } from "@/lib/report-filters";
 import * as budgets from "@/server/actions/budgets";
 import * as dues from "@/server/actions/dues";
 import * as ledger from "@/server/actions/ledger";
+import { savePreference } from "@/server/actions/preferences";
 import { copyMemberContacts } from "@/server/actions/reports";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
@@ -98,6 +99,17 @@ export async function copyEmails(termId: string, filters: OwesFilters) {
     termId,
     field: "email",
     filters,
+  });
+}
+
+/** Keeps the member's choice to hide or show the totals beside a tab. */
+export async function saveTotals(
+  tab: "who-owes" | "dues-and-fees",
+  value: "shown" | "hidden",
+) {
+  return savePreference(getDb(), await getRequestActor(), {
+    name: `${tab}-totals`,
+    value,
   });
 }
 

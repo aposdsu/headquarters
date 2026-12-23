@@ -252,7 +252,7 @@ export function TaskRow({
         <Link
           href={href}
           prefetch={false}
-          className="flex items-start gap-3 pl-4 hover:bg-control-hover"
+          className="flex items-start gap-3 pl-4 focus-inside hover:bg-control-hover"
         >
           {leadBox}
           <span className={grid}>{body}</span>
@@ -266,7 +266,7 @@ export function TaskRow({
       <Link
         href={href}
         prefetch={false}
-        className={cn(grid, "hover:bg-control-hover")}
+        className={cn(grid, "focus-inside hover:bg-control-hover")}
       >
         {body}
       </Link>

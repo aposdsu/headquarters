@@ -1,7 +1,7 @@
 "use client";
 
 import { Search } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { fieldClass } from "@/components/ui/field";
 import { matches } from "@/lib/announcements";
 import { cn } from "@/lib/utils";
@@ -29,6 +29,7 @@ export function AnnouncementsList({
   below?: (view: AnnouncementView) => ReactNode;
 }) {
   const [search, setSearch] = useState("");
+  const searchField = useRef<HTMLInputElement>(null);
   const now = new Date(nowIso);
   const found = views.filter((v) => matches(v, search));
   return (
@@ -39,6 +40,7 @@ export function AnnouncementsList({
           className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
         />
         <input
+          ref={searchField}
           type="search"
           aria-label="Search announcements"
           placeholder="Search announcements"
@@ -54,7 +56,10 @@ export function AnnouncementsList({
               No announcements match &quot;{search.trim()}&quot;.
               <button
                 type="button"
-                onClick={() => setSearch("")}
+                onClick={() => {
+                  setSearch("");
+                  searchField.current?.focus();
+                }}
                 className="text-link"
               >
                 Clear search

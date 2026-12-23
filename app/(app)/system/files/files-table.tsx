@@ -96,7 +96,7 @@ const STATUS: Record<
 
 const LOCKED = {
   "profile-photo": "Remove it from the profile.",
-  logo: "Change it in Chapter settings.",
+  logo: "Change it in Settings.",
   // Placeholder copy, not yet worded by the designer.
   "blog-public": "HQ removes it when its post is no longer public.",
   backup: "Backups delete themselves after 30 days.",
@@ -309,7 +309,7 @@ export function FilesTable({
                   setKind(k.kind);
                   restart();
                 }}
-                className="flex min-h-11 w-full items-center gap-4 px-4 py-2 text-left tabular-nums hover:bg-control-hover"
+                className="flex min-h-11 w-full items-center gap-4 px-4 py-2 text-left tabular-nums focus-inside hover:bg-control-hover"
               >
                 <span className="flex-1">{k.label}</span>
                 <span className="w-16 text-right text-fg-muted">{k.count}</span>

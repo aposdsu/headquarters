@@ -18,6 +18,7 @@ import { getDb } from "../../server/db/index.ts";
 import { positions } from "../../server/db/schema.ts";
 import { seedGroups } from "../../server/db/seed.ts";
 import { expect } from "../support/test";
+import { escapeRegExp } from "./shared-files-helpers";
 import { query } from "./officer-table-helpers";
 import { LAST_TERM, THIS_TERM } from "./roster-helpers";
 import { optionTexts } from "./select-helpers";
@@ -73,6 +74,16 @@ export async function searchIn(page: Page, field: Locator, text: string) {
 
 export const option = (page: Page, name: string) =>
   page.getByRole("option", { name, exact: true });
+
+/**
+ * The member picker's row for an account type, group, position or saved filter.
+ * Its accessible name is the name and then the row's line, so match the start,
+ * ending at a space so that one name can't match a longer one.
+ */
+export const pickerRow = (page: Page, name: string) =>
+  page.getByRole("option", {
+    name: new RegExp(`^${escapeRegExp(name)}( |$)`),
+  });
 
 /** Chooses each of these in a combobox with search, one after the other. */
 export async function chooseMany(page: Page, label: string, names: string[]) {

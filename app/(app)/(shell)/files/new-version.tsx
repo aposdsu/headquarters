@@ -89,6 +89,8 @@ function NewVersionDialog({
     <Dialog open onOpenChange={(next) => !next && !updating && onClose()}>
       <DialogContent
         title={`New version of ${item.name}`}
+        // Closing over an upload changes nothing, so it doesn't ask.
+        changed={false}
         onInteractOutside={interrupt}
         onEscapeKeyDown={interrupt}
         hideX={over}

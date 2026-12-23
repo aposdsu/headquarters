@@ -18,3 +18,7 @@ export const dueDay = (c: Due) => c.dueOn ?? c.addedOn;
 
 /** Whether it's a fee with no due date, on the day it's added. */
 export const dueNow = (c: Due, today: string) => !c.dueOn && c.addedOn >= today;
+
+/** A charge's due label. A late fee is overdue from the day it's added. */
+export const chargeLabel = (c: Due & { kind: string }, today: string) =>
+  c.kind === "late-fee" ? "Overdue" : dueLabel(dueDay(c), today);

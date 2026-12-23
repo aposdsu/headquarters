@@ -114,16 +114,16 @@ describe("asking for a reset link", () => {
 describe("the reset email", () => {
   it("has the reset link and the account footer", () => {
     const email = resetEmail({
-      app: "APO HQ",
+      app: "APO App",
       firstName: "Jordan",
       address: "jordan@example.test",
       url: "https://app.test/api/auth/reset-password/abc?callbackURL=%2Freset-password",
     });
-    expect(email.subject).toBe("Set a new password for APO HQ");
+    expect(email.subject).toBe("Set a new password for APO App");
     expect(email.to).toEqual({ address: "jordan@example.test" });
     expect(email.text).toContain("Hi Jordan,");
     expect(email.text).toContain(
-      "Someone asked to reset the password you use for APO HQ. Set a new one here:",
+      "Someone asked to reset the password you use for APO App. Set a new one here:",
     );
     expect(email.html).toContain(
       'href="https://app.test/api/auth/reset-password/abc?callbackURL=%2Freset-password"',
@@ -133,7 +133,7 @@ describe("the reset email", () => {
       "It works for 1 hour. If you didn't ask, ignore this email: your password stays the same.",
     );
     expect(email.footer).toBe(
-      "This email is about your APO HQ account, so it always comes.",
+      "This email is about your APO App account, so it always comes.",
     );
     expect(email.unsubscribe).toBeUndefined();
   });

@@ -66,7 +66,7 @@ async function createTask(
     page.getByRole("heading", { name: "New task", level: 1 }),
   ).toBeVisible();
   await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Due date").fill(dueOn);
+  await page.getByLabel("Due date", { exact: true }).fill(dueOn);
   const picker = page.getByRole("combobox", {
     name: /Search account types, groups, positions and members/,
   });
@@ -249,7 +249,7 @@ test("Confirm the task form shows its messages for an empty title, due date and 
   const main = MAIN(page);
   await expect(main.getByText("Choose a due date.")).toBeVisible();
   await expect(main.getByText("Choose who it's for.")).toBeVisible();
-  await page.getByLabel("Due date").fill(inDays(1));
+  await page.getByLabel("Due date", { exact: true }).fill(inDays(1));
   await expect(main.getByText(/^It closes /)).toBeVisible();
   await page.getByRole("button", { name: "Create task" }).click();
   await expect(main.getByText("Give the task a title.")).toBeVisible();
