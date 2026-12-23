@@ -33,7 +33,7 @@ Made in `server/jobs/qstash.ts`.
 
 | We send | Meaning |
 |---|---|
-| The body, as JSON | Passed on to us unchanged [Q5]. At most 1 MB on the free plan [Q2] |
+| The body, as JSON | Passed on to us unchanged [Q5]. At most 1 MB on the free plan [Q2]. **HQ** sends `{}`, or `{"job": "<key>"}` for a job with a time of its own |
 | `Upstash-Delay: 90s` | Wait that long. At most 7 days on the free plan [Q2, Q6]. **HQ** keeps anything later in our own database |
 | `Upstash-Deduplication-Id` | Only one message with this ID in 10 minutes [Q3] |
 
@@ -84,7 +84,7 @@ We don't set how often to repeat, so the default of 3 applies [Q1].
 - `exp` hasn't passed (5 minutes after it was made) and `nbf` has
 - `body` is the SHA-256 of the body exactly as it arrived
 
-Check it with the current key, then with the next one, so that changing the keys doesn't refuse real calls [Q11]. **HQ** does all of this through Upstash's library, and builds the address from `BETTER_AUTH_URL`. **If that setting doesn't match the address QStash calls, every call is refused.**
+Check it with the current key, then with the next one, so that changing the keys doesn't refuse real calls [Q11]. **HQ** does all of this through Upstash's library, and builds the address from `BETTER_AUTH_URL`. **If that setting doesn't match the address QStash calls, every call is refused.** A call that fails the check gets a 401, "Not from QStash", and QStash treats that like any other failure.
 
 **What our answer does** [Q1]:
 

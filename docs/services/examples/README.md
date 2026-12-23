@@ -1,6 +1,6 @@
 # Example answers
 
-One file for each case, used by the page, the mock and the tests, so they can't drift apart. Every person and address is made up (`example.test`, `example.org`).
+One file for each case. **The tests don't use them yet.** The first test or mock that needs them moves this folder in with the tests, so that there's only ever one copy, and the pages then point there. Every person and address is made up (`example.test`, `example.org`).
 
 - **published:** the service's own example, word for word, with only stray commas removed so it's valid JSON.
 - **built:** no example is published. Made from the fields or the standard named here. **Replace it with a real answer** the first time we have one, addresses changed.

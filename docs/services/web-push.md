@@ -34,7 +34,7 @@ Not one service. **Each browser gives us an address at its own maker's push serv
 | We send | Meaning |
 |---|---|
 | The message, encrypted | Title, text, link and tag. Every service takes 4,096 bytes once encrypted, which leaves at most 3,993 for ours [P1, P3]. **HQ** cuts the text at 500 characters |
-| `Authorization: vapid ...` | A signed token saying who we are. It names the push service, a contact address, and an end at most 24 hours away [P2]. `web-push` sets 12 hours |
+| `Authorization: vapid ...` | A signed token saying who we are. It names the push service, a contact address, and an end at most 24 hours away [P2]. `web-push` sets 12 hours. **HQ** makes a new one for every push, where Apple says to refresh it at most once an hour [P5]. Apple's page doesn't say what it does then |
 | `TTL` | Seconds to keep it for a device that's off. Required [P4, P6]. The service may shorten it [P1]. Apple keeps it for 30 days at most [P5]. **HQ** uses a day, or until the words stop being true |
 | `Urgency` | `very-low`, `low`, `normal` or `high`. Without it, `normal` [P1] |
 | `Topic` | A new one replaces one still waiting with the same topic. At most 32 characters: letters, digits, `-` and `_` [P1]. **HQ** uses one for each event |
@@ -49,18 +49,20 @@ Date: Thu, 11 Dec 2014 23:56:55 GMT
 Location: https://push.example.net/message/qDIYHNcfAIPP_5ITvURr-d6BGt
 ```
 
+**How long HQ waits:** 10 seconds for each device.
+
 ## Errors
 
 | Status | Meaning | What to do | What HQ does | What a person notices |
 |---|---|---|---|---|
-| 400 | A header is wrong [P4]. Apple also: `BadTtl` when the time to live is missing or **not above zero**, `BadUrgency`, `BadWebPushTopic`, `BadWebPushRequest` [P5] | Fix it. Repeating won't help | Fails | No push. The notification is still in the app |
+| 400 | A header is wrong [P4]. Apple also: `BadTtl` when the time to live is missing or **not above zero**, `BadUrgency`, `BadWebPushTopic`, `BadWebPushRequest` [P5] | Fix it. Repeating won't help | Tries again like any failure, until the notification is two days old | No push. The notification is still in the app |
 | 401 | The signed token is missing or wrong [P2, P6] | Fix the keys | The same | No pushes until the keys are fixed |
-| 403 | The signed token is wrong, or our key isn't the one the device subscribed with [P2, P5] | If the keys changed, the member has to turn push on again | Tries again later | No push on that device |
+| 403 | The signed token is wrong, or our key isn't the one the device subscribed with [P2, P5] | If the keys changed, the member has to turn push on again | The same | No push on that device |
 | 404 | The subscription ran out. The standard's answer for it [P1, P4] | Forget the device | Forgets it | No more pushes on that device until they turn it on again. Usually they removed it themselves |
 | 410 | The subscription has ended [P4, P5, P6] | Forget the device | Forgets it | The same as 404 |
-| 413 | Too big [P1, P5, P6] | Send less | Fails | No push. Ours are too short for it to happen |
-| 429 | Too many. To this device, for Apple [P5]. Should say how long to wait, in `Retry-After` [P1, P6] | Wait that long | Tries again later | The push is late |
-| 500, 502, 503 | Their trouble [P5, P6] | Wait and try again | Tries again | The push is late, or never comes if its time runs out first |
+| 413 | Too big [P1, P5, P6] | Send less | The same | No push. Ours are too short for it to happen |
+| 429 | Too many. To this device, for Apple [P5]. Should say how long to wait, in `Retry-After` [P1, P6] | Wait that long | The same | The push is late |
+| 500, 502, 503 | Their trouble [P5, P6] | Wait and try again | The same | The push is late, or never comes if its time runs out first |
 
 **Example answers** are in `examples/web-push/`, one file for each case, and `examples/README.md` says which are the service's own. 
 
