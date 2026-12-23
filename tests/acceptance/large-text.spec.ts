@@ -2093,7 +2093,7 @@ test("Confirm a phone's event page shows a member's status whole, clear of the b
     const bar = on
       .locator("[data-bottom-bar]")
       .filter({ has: on.getByText(status) });
-    const words = bar.getByText(status);
+    const words = bar.getByText(status).filter({ visible: true });
     await expect(words).toBeVisible();
     return { bar, words };
   };
@@ -2160,6 +2160,101 @@ test("Confirm a phone's event page shows a member's status whole, clear of the b
           .toBe(false);
       }
       expect.soft(await sidewaysScroll(on), what).toBeLessThanOrEqual(0);
+    }
+  } finally {
+    await large.close();
+  }
+});
+
+/** A name beside its row's buttons still has room: not squeezed to nothing. */
+async function expectNameHasRoom(name: Locator, what: string) {
+  await expect(name).toBeAttached();
+  const found = await name.evaluate((el) => ({
+    width: el.getBoundingClientRect().width,
+    ellipsis: getComputedStyle(el).textOverflow === "ellipsis",
+    over: el.scrollWidth - el.clientWidth,
+  }));
+  expect.soft(found.width, `${what}: width`).toBeGreaterThanOrEqual(60);
+  if (found.ellipsis) return;
+  expect.soft(found.over, `${what}: past its box`).toBeLessThanOrEqual(1);
+  expect.soft(await cutShort(name), `${what}: clipped`).toEqual([]);
+}
+
+async function expectOnOneRow(name: Locator, button: Locator, what: string) {
+  const [words, control] = [await boxOf(name), await boxOf(button)];
+  expect
+    .soft(control.top < words.bottom && control.bottom > words.top, what)
+    .toBe(true);
+}
+
+test("Confirm names beside buttons in the menu settings and the graduation order keep their room on a phone at 200%, and share a row with them at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.setTimeout(120_000);
+  const types = [`Graduate ${tag()}`, `Retiree ${tag()}`];
+  for (const name of types) await makeAccountType(name);
+
+  /** The menu's pages that can be hidden or moved, each with its name. */
+  const menuNames = async (on: Page) => {
+    await on.goto("/settings/chapter/menu");
+    const switches = main(on).getByRole("switch", { name: /^Show / });
+    await expect(switches.first()).toBeVisible();
+    const found = [];
+    for (const toggle of await switches.all()) {
+      const label = (await toggle.getAttribute("aria-label"))!.slice(5);
+      const row = main(on).getByRole("listitem").filter({ has: toggle });
+      found.push({
+        label,
+        name: row.getByText(label, { exact: true }),
+        button: row.getByRole("button", { name: `More for ${label}` }),
+      });
+    }
+    return found;
+  };
+  /** The two types put into the graduation order, which isn't saved. */
+  const graduationNames = async (on: Page) => {
+    await on.goto("/settings/chapter/account-types");
+    const order = on.getByRole("region", { name: "Graduation order" });
+    for (const label of types) {
+      await click(
+        main(on).getByRole("button", { name: "Add an account type" }),
+      );
+      await click(on.getByRole("menuitem", { name: label, exact: true }));
+    }
+    return types.map((label) => {
+      const row = order.getByRole("listitem").filter({ hasText: label });
+      return {
+        label,
+        name: row.getByText(label, { exact: true }),
+        button: row.getByRole("button", { name: `Move ${label} up` }),
+      };
+    });
+  };
+
+  await signIn(context, SEEDED.admin);
+  await page.setViewportSize(PHONE.viewport);
+  for (const names of [menuNames, graduationNames]) {
+    for (const { label, name, button } of await names(page)) {
+      await expectOnOneRow(name, button, `${label}: on its buttons' row`);
+    }
+  }
+
+  const large = await largePhone(SEEDED.admin);
+  try {
+    const on = large.page;
+    for (const [where, names] of [
+      ["menu", menuNames],
+      ["graduation", graduationNames],
+    ] as const) {
+      const rows = await names(on);
+      await enlarge(on, "browser");
+      for (const { label, name } of rows) {
+        await expectNameHasRoom(name, `${where}, ${label}`);
+      }
+      await shot(on, testInfo, `large-names-${where}`);
+      expect.soft(await sidewaysScroll(on), where).toBeLessThanOrEqual(0);
     }
   } finally {
     await large.close();
