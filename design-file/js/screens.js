@@ -55,28 +55,33 @@ window.SCR = (function () {
   // Chapter settings › Menu: ctx.menu = { order, oorder, hidden } (dot-separated keys). Home stays first; the Admin group never changes.
   function byOrder(list, order) { if (!order) return list.slice(); var by = {}; list.forEach(function (t) { by[t[0]] = t; }); var out = String(order).split('.').map(function (k) { return by[k]; }).filter(Boolean); list.forEach(function (t) { if (out.indexOf(t) < 0) out.push(t); }); return out; }
   function hiddenKeys(ctx) { return ctx && ctx.menu && ctx.menu.hidden ? String(ctx.menu.hidden).split('.').filter(Boolean) : []; }
-  function memberNav(ctx) { var h = hiddenKeys(ctx), m = ctx && ctx.menu; return [MEMBER_NAV[0]].concat(byOrder(MEMBER_NAV.slice(1), m && m.order)).filter(function (t) { return h.indexOf(t[0]) < 0; }); }
+  function memberNav(ctx) { var h = hiddenKeys(ctx), m = ctx && ctx.menu; return [MEMBER_NAV[0]].concat(byOrder(MEMBER_NAV.slice(1), m && m.order)).concat(msgsOn(ctx) ? [['messages', 'Messages', 'message-square', MSGS.unread(ctx)]] : []).filter(function (t) { return h.indexOf(t[0]) < 0; }); }
+  // Messages (js/messages.js) is behind a feature switch that's off at launch: ctx.msgs turns it on for its own frames and the demo.
+  function msgsOn(ctx) { return !!(ctx && ctx.msgs && window.MSGS); }
   // The Chapter group: reordered and hidden within itself (ctx.menu.corder).
   function chapterNav(ctx) { var h = hiddenKeys(ctx), m = ctx && ctx.menu; return byOrder(CHAPTER_NAV, m && m.corder).filter(function (t) { return h.indexOf(t[0]) < 0; }); }
-  function tabsFor(ctx) { return memberNav(ctx).slice(0, 4).map(function (t) { return TAB_NAMES[t[0]] ? [t[0], TAB_NAMES[t[0]], t[2]] : t; }).concat([['more', 'More', 'menu']]); }
+  function tabsFor(ctx) { return memberNav(ctx).slice(0, 5).map(function (t) { return TAB_NAMES[t[0]] ? [t[0], TAB_NAMES[t[0]], t[2]] : t; }).concat([['more', 'More', 'menu']]); }
   // 'none': a page that isn't in the menu (your own profile, a page you can't open), and the notifications page: nothing is current.
   function tabKey(nav, ctx) { nav = navKey(nav); if (nav === 'none' || nav === 'notifications') return null; return (ctx ? tabsFor(ctx) : TABS).some(function (t) { return t[0] === nav; }) ? nav : 'more'; }
+  // The Messages tab carries its count, as the bell does.
+  function msgLabel(ctx, t) { var n = t[0] === 'messages' ? MSGS.unread(ctx) : 0; return n ? ' aria-label="Messages, ' + n + ' unread"' : ''; }
+  function msgIcon(ctx, t) { var n = t[0] === 'messages' ? MSGS.unread(ctx) : 0; return n ? '<span class="tb-ic">' + I(t[2], 24) + '<span class="badge" aria-hidden="true"><span class="lt">' + n + '</span></span></span>' : I(t[2], 24); }
   function tabbar(ctx, p) {
     var items = p.sys ? SYS_NAV : tabsFor(ctx).filter(function (t) { return t[0] !== 'more'; }), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
     return '<nav class="tabbar' + (items.length === 4 ? ' four' : items.length === 3 ? ' three' : '') + '" aria-label="Main">' + items.map(function (t) {
-      return '<a href="#" class="tb-item' + (t[0] === cur ? ' cur' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + (t[0] === cur ? ' aria-current="page"' : '') + ' title="' + t[1] + '">' + I(t[2], 24) + '<span class="tb-lbl">' + t[1] + '</span></a>';
+      return '<a href="#" class="tb-item' + (t[0] === cur ? ' cur' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + (t[0] === cur ? ' aria-current="page"' : '') + ' title="' + t[1] + '"' + msgLabel(ctx, t) + '>' + msgIcon(ctx, t) + '<span class="tb-lbl">' + t[1] + '</span></a>';
     }).join('') + '</nav>';
   }
   function rail(ctx, p) {
     var items = p.sys ? SYS_NAV : tabsFor(ctx), cur = p.sys ? p.nav : tabKey(p.nav, ctx);
     return '<nav class="rail" aria-label="Main">' + items.map(function (t) {
-      return '<a href="#" class="rail-item' + (t[0] === cur ? ' cur' : '') + (t[1].length > 14 ? ' two' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + '>' + I(t[2], 24) + '<span>' + t[1] + '</span></a>';
+      return '<a href="#" class="rail-item' + (t[0] === cur ? ' cur' : '') + (t[1].length > 14 ? ' two' : '') + '" ' + (t[0] === 'more' ? 'data-act="more"' : 'data-go="' + t[0] + '"') + msgLabel(ctx, t) + '>' + msgIcon(ctx, t) + '<span>' + t[1] + '</span></a>';
     }).join('') + '</nav>';
   }
   function showOfficer(ctx) { return ctx.role !== 'member'; }
   function showAdmin(ctx) { return ctx.role !== 'member' && ctx.role !== 'officer-only' && ctx.role !== 'money-only'; }
   // Each item shows only with its permission: 'money-only' is a committee chair who has only Money (a budget).
-  function officerNav(ctx) { var h = hiddenKeys(ctx), list = byOrder(OFFICER_NAV, ctx.menu && ctx.menu.oorder).filter(function (t) { return h.indexOf(t[0]) < 0; }); return ctx.role === 'money-only' ? list.filter(function (t) { return t[0] === 'money'; }) : ctx.role === 'admin-only' ? list.filter(function (t) { return t[0] === 'members' || t[0] === 'groups'; }) : list; }
+  function officerNav(ctx) { var h = hiddenKeys(ctx), list = byOrder(OFFICER_NAV, ctx.menu && ctx.menu.oorder).concat(msgsOn(ctx) ? [['msg-reports', 'Message reports', 'flag']] : []).filter(function (t) { return h.indexOf(t[0]) < 0; }); return ctx.role === 'money-only' ? list.filter(function (t) { return t[0] === 'money'; }) : ctx.role === 'admin-only' ? list.filter(function (t) { return t[0] === 'members' || t[0] === 'groups'; }) : list; }
   // The Setup checklist comes first in the Admin group while setup is going on, and moves to the end once it's finished.
   function adminNav(ctx) { return ctx.inSetup ? ADMIN_NAV : ADMIN_NAV.slice(1).concat([ADMIN_NAV[0]]); }
   function navItem(t, cur) {
@@ -212,12 +217,13 @@ window.SCR = (function () {
     // A bare page (no shell) can still have a sticky action bar on phones and tablets (onboarding): pinned to the bottom of the screen.
     var bareBar = p.bare && p.actionBar && !isD(ctx) ? '<div class="actionbar">' + (p.barIn ? '<div class="bar-in">' + p.actionBar + '</div>' : p.actionBar) + '</div>' : '';
     if (p.bare) return '<div class="' + cls + '"' + style + '><div class="main-col"><div class="main-scroll" style="flex:1">' + p.body + '</div>' + bareBar + '</div>' + ov + '</div>';
+    if (msgsOn(ctx)) ov = MSGS.dock(ctx, p) + ov;
     var gflash = p.gflash ? p.gflash : '';
     var main = '<main class="main main-scroll">' + contentWrap(ctx, p) + '</main>';
     var bar = p.actionBar && !isD(ctx) ? '<div class="actionbar">' + p.actionBar + '</div>' : '';
     if (ctx.size === 'phone') {
       // Form pages hide the tab bar on phones (The shell: their save bar is the way out, Kingsley 2026-12-09).
-      return '<div class="' + cls + '"' + style + '>' + appbar(ctx, p) + gflash + main + bar + (formPage(p) ? '' : tabbar(ctx, p)) + ov + '</div>';
+      return '<div class="' + cls + '"' + style + '>' + (p.noBar ? '' : appbar(ctx, p)) + gflash + main + bar + (formPage(p) || p.noTabs ? '' : tabbar(ctx, p)) + ov + '</div>';
     }
     if (ctx.size === 'tablet') {
       return '<div class="' + cls + '"' + style + '>' + appbar(ctx, p) + gflash + '<div class="body-row">' + rail(ctx, p) + '<div class="main-col">' + main + bar + '</div></div>' + ov + '</div>';
