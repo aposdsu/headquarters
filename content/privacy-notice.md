@@ -217,19 +217,20 @@ HQ removes:
 - your contact and profile details, your photo and your APOonline ID
 - your password and your connections to Google
 - your answers to task forms, and the files you sent with them
-- notes you wrote when you signed up for an event or sent your attendance, and notes officers wrote about you
+- notes you wrote when you signed up for an event or sent your attendance
+- officers' notes on your timeline, and their reasons for changing your dues or a requirement
 - your notifications, settings and private reports
 - your seats in other people's cars and, if you drove, where and when you left from
 - your current email address in HQ's records of the emails it sent
 
-You also come off upcoming events, including as a driver or chair, and out of any position or role you have this term or later. HQ stops sharing the chapter's Google calendars with your email address, as it does for anyone removed from the chapter.
+You also come off upcoming events, including as a driver or chair, and out of any position or role you have this term or later. HQ stops sharing the chapter's Google calendars with your email address, unless the chapter still uses that address. It does the same for anyone removed from the chapter.
 
 If you had an APOonline ID, HQ keeps a scrambled code made from it, only so a later import doesn't add you again.
 
 HQ keeps these as part of the chapter's history, with your name:
 
-- **Taking part:** past events you signed up for, went to or ran, the credit you earned, any requirement an officer adjusted for you, your account type for each term, and the positions and roles you had in past terms.
-- **Money:** your dues, fees, payments and store orders.
+- **Taking part:** past events you signed up for, went to (with the times), drove to or ran, the credit you earned (with any note on it), any requirement an officer adjusted for you, your account type for each term, and the positions and roles you had in past terms.
+- **Money:** your dues, fees, payments (with any note on them) and store orders.
 - **What you did or shared for the chapter:** files and photos you added to events, shared files, and your work as an officer, such as posting announcements or approving forms. The record of changes keeps your name too.
 
 HQ keeps these too, but shows "Former member" instead of your name:
@@ -237,7 +238,8 @@ HQ keeps these too, but shows "Former member" instead of your name:
 - your profile page
 - your place in the family tree, linked to your bigs and littles
 - reports you shared
-- events you suggested, tasks you finished, and that you drove to an event
+- events you suggested and tasks you finished
+- a record of each file you sent with a form, without the file or its name
 - upcoming events you were organising
 - your published blog posts and comments (your drafts, likes and views are deleted, but the record of changes still lists them)
 
