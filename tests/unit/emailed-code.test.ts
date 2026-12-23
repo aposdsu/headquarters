@@ -73,6 +73,11 @@ describe("The code step", () => {
           onExpired: () => {},
         }),
       );
+    // Nothing to send again until the first has gone, or couldn't.
+    const first = links(openCode("email", "app"));
+    expect(first).not.toContain("Send another code");
+    expect(first).not.toContain("Email me a code");
+    expect(first).toContain("Use a backup code");
     const failed = links(afterEmailed(openCode("email"), "failed"));
     expect(failed).toContain("Email me a code");
     expect(failed).not.toContain("Send another code");
@@ -118,8 +123,10 @@ describe("Setting up emailed codes", () => {
     ];
     for (const screen of screens) {
       const html = renderToStaticMarkup(screen);
-      expect(html).toContain(SENDING);
+      // Read out when it changes to say the code was sent.
+      expect(html).toMatch(new RegExp(`<p role="status"[^>]*>${SENDING}`));
       expect(html).not.toContain("we emailed");
+      expect(html).not.toContain("Send a new code");
     }
   });
 });

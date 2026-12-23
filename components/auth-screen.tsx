@@ -19,7 +19,7 @@ export function AuthScreen({
   children,
 }: {
   heading: string;
-  /** The small line under the heading. */
+  /** The small line under the heading, read out when it changes. */
   line?: ReactNode;
   /** A result's 48px icon, in place of the logo mark. */
   icon?: ReactNode;
@@ -43,7 +43,10 @@ export function AuthScreen({
           {heading}
         </h1>
         {line && (
-          <p className={cn("mt-1 text-center text-fg-muted", TYPE.small)}>
+          <p
+            role="status"
+            className={cn("mt-1 text-center text-fg-muted", TYPE.small)}
+          >
             {line}
           </p>
         )}

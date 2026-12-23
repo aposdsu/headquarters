@@ -72,7 +72,14 @@ export function AlertForm({
       className="flex flex-col gap-4 pb-24 lg:pb-0"
     >
       {leaving.question}
-      <CheckboxRow checked={fields.on} onCheckedChange={(on) => set({ on })}>
+      <CheckboxRow
+        checked={fields.on}
+        onCheckedChange={(on) => set({ on })}
+        detail={
+          meter === "database-hours" &&
+          "Also warns about the 5 GB of data the database can send out a month. HQ stops for everyone when either runs out."
+        }
+      >
         Send this alert
       </CheckboxRow>
       <fieldset

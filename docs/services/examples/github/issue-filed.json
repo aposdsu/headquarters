@@ -1,0 +1,12 @@
+{
+  "number": 1347,
+  "html_url": "https://github.com/octocat/Hello-World/issues/1347",
+  "state": "open",
+  "title": "Found a bug",
+  "body": "I'm having a problem with this.",
+  "labels": [
+    {
+      "name": "bug"
+    }
+  ]
+}

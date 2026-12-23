@@ -8,16 +8,18 @@ import { formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import {
   FREE_CU_HOURS,
-  PAID_DOLLARS_PER_CU_HOUR,
+  FREE_TRANSFER_BYTES,
   TIMEOUT_MS,
+  paidCost,
   periodEnd,
-  projectUsage,
+  projectMonth,
   readUsage,
 } from "./database-hours.ts";
 import { newestBackupAt, OVERDUE_MS } from "./backups.ts";
 import type { Database } from "./db/index.ts";
 import { emailsHeld } from "./email/limit.ts";
 import { emailsSentToday } from "./email/send.ts";
+import { errorsRefusedAt } from "./error-quota.ts";
 import {
   loadGoogleStatus,
   oldestWaiting,
@@ -32,11 +34,12 @@ import { getStorageUsed, getUnrecordedFiles } from "./storage/check.ts";
 
 // What the System page shows, read when it opens and never in the background.
 
-const TRANSFER_LIMIT_BYTES = 5_000_000_000;
 const HOUR_MS = 60 * 60 * 1000;
 const STORAGE_NEAR = 0.8;
 // The first hours of a day say too little about its pace.
 const MIN_DAY_PACE_HOURS = 3;
+// PostHog's month has started again by then, whatever day it starts on.
+const REFUSED_LOOK_MS = 31 * 24 * HOUR_MS;
 
 export type SystemPage = Awaited<ReturnType<typeof readSystemPage>>;
 type Env = Record<string, string | undefined>;
@@ -206,6 +209,11 @@ export function startSystemPage(deps: Deps) {
     ...(await loadPushStatus(db, env)),
   })).then((r) => r ?? { read: false as const });
 
+  const errors = attempt(async () => ({
+    read: true as const,
+    refusedAt: await errorsRefusedAt(db),
+  })).then((r) => r ?? { read: false as const });
+
   const all = Promise.all([
     zoneRead,
     timeZone,
@@ -217,6 +225,7 @@ export function startSystemPage(deps: Deps) {
     google,
     backups,
     push,
+    errors,
   ]).then((readings) => {
     const [
       zoneRead,
@@ -229,6 +238,7 @@ export function startSystemPage(deps: Deps) {
       google,
       backups,
       push,
+      errors,
     ] = readings;
     // In the boxes' order, after what the whole page rests on.
     const kinds = [
@@ -237,8 +247,10 @@ export function startSystemPage(deps: Deps) {
         ? "database-unreadable"
         : database.hours.status !== "within-limit" && "compute-runs-out",
       database.read &&
-        database.transfer.usedBytes >= database.transfer.limitBytes &&
-        "transfer-used-up",
+        (database.transfer.status === "limit-reached"
+          ? "transfer-used-up"
+          : database.transfer.status === "runs-out-early" &&
+            "transfer-runs-out"),
       !emails.read
         ? "emails-unreadable"
         : emails.held
@@ -265,6 +277,11 @@ export function startSystemPage(deps: Deps) {
         (push.keysWrong || push.refused.length > 0) &&
         "push-refused",
       push.read && push.otherKey > 0 && "push-other-key",
+      !errors.read
+        ? "errors-unreadable"
+        : errors.refusedAt &&
+          readAt.getTime() - errors.refusedAt.getTime() <= REFUSED_LOOK_MS &&
+          "errors-refused",
     ] as const;
     const needsLook = kinds.flatMap((k) =>
       typeof k === "string" ? [{ kind: k }] : [],
@@ -280,6 +297,7 @@ export function startSystemPage(deps: Deps) {
       google,
       backups,
       push,
+      errors,
       needsLook,
     };
   });
@@ -297,6 +315,7 @@ export function startSystemPage(deps: Deps) {
     googleKeyWorks: googleKeyWorks(env),
     backups,
     push,
+    errors,
     all,
   };
 }
@@ -314,7 +333,12 @@ async function readDatabase(
   const usage = await attempt(() => readUsage(fetchImpl, env));
   if (!usage) return { read: false as const };
   const zone = await timeZone;
-  const { monthEndHours, runsOutAt } = projectUsage(usage, readAt);
+  const pace = (used: number, free: number) =>
+    projectMonth(used, free, usage.periodStart, readAt);
+  const hoursPace = pace(usage.hours, FREE_CU_HOURS);
+  const runsOutAt = hoursPace?.runsOutAt ?? null;
+  const transferRunsOutAt =
+    pace(usage.transferBytes, FREE_TRANSFER_BYTES)?.runsOutAt ?? null;
   return {
     read: true as const,
     hours: {
@@ -325,14 +349,21 @@ async function readDatabase(
       runsOutOn: runsOutAt
         ? formatChapterTime(runsOutAt, zone, "yyyy-MM-dd")
         : null,
-      paidCost: runsOutAt
-        ? Math.max(monthEndHours - usage.hours, 0) * PAID_DOLLARS_PER_CU_HOUR
-        : null,
+      paidCost:
+        hoursPace && runsOutAt
+          ? paidCost(usage.hours, hoursPace.monthEnd)
+          : null,
       resetsAt: periodEnd(usage.periodStart),
     },
     transfer: {
       usedBytes: usage.transferBytes,
-      limitBytes: TRANSFER_LIMIT_BYTES,
+      limitBytes: FREE_TRANSFER_BYTES,
+      status: dayStatus(
+        usage.transferBytes,
+        FREE_TRANSFER_BYTES,
+        transferRunsOutAt,
+      ),
+      runsOutAt: transferRunsOutAt,
     },
   };
 }
