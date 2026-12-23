@@ -14,7 +14,7 @@ import {
 import type { ChatView, MessageView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { useParts, useTools } from "./context";
-import { inOrder } from "./part";
+import { inOrder, type ScreenPart, type Tools } from "./part";
 
 // What can be done with a message, around the message itself: the reactions
 // above it and the list under it. On phones and tablets it lifts out of the
@@ -24,6 +24,16 @@ import { inOrder } from "./part";
 const EDGE = 8;
 
 type At = { chat: ChatView; message: MessageView; mine: boolean };
+
+const optionsOf = (parts: readonly ScreenPart[], at: At, tools: Tools) =>
+  inOrder(
+    parts.map((part) =>
+      (at.message.gone ? part.goneOptions : part.options)?.({
+        ...at,
+        ...tools,
+      }),
+    ),
+  );
 
 /** A finger held this long opens the options, unless it moves this far. */
 const HOLD_MS = 450;
@@ -65,9 +75,7 @@ export function useMessageOptions(
   /** This press opened the options, so letting go of it does nothing more. */
   const opened = useRef(false);
   const tappedAt = useRef(-Infinity);
-  const has =
-    at !== null &&
-    parts.some((part) => part.options?.({ ...at, ...tools }).length);
+  const has = at !== null && optionsOf(parts, at, tools).length > 0;
 
   function openFrom(from: HTMLElement | null) {
     opener.current = from;
@@ -91,7 +99,7 @@ export function useMessageOptions(
         if (!window.matchMedia("(pointer: coarse)").matches) return;
         const twice = e.timeStamp - tappedAt.current < DOUBLE_MS;
         tappedAt.current = twice ? -Infinity : e.timeStamp;
-        if (twice && at)
+        if (twice && at && !at.message.gone)
           for (const part of parts) part.onDoubleTap?.({ ...at, ...tools });
         onTap();
       },
@@ -160,9 +168,7 @@ function MessageOptions({
   /** A press began since it opened: the end of the one that opened it doesn't close it. */
   const pressed = useRef(false);
   const chosen = useRef(false);
-  const options = inOrder(
-    parts.map((part) => part.options?.({ ...at, ...tools })),
-  );
+  const options = optionsOf(parts, at, tools);
 
   function close() {
     chosen.current = true;
@@ -226,7 +232,10 @@ function MessageOptions({
             mine={at.mine}
             above={parts.map(
               ({ AboveOptions }, i) =>
-                AboveOptions && <AboveOptions key={i} {...at} close={close} />,
+                AboveOptions &&
+                !at.message.gone && (
+                  <AboveOptions key={i} {...at} close={close} />
+                ),
             )}
           >
             <div

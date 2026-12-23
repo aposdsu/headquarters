@@ -124,7 +124,12 @@ function ReportForm({ chat, message }: About) {
       <div className={quote}>
         <p className="font-semibold">{name ?? chat.name ?? "This group"}</p>
         <p className="whitespace-pre-wrap">
-          {message ? message.text || says(message) : chat.description}
+          {message
+            ? // Placeholder copy for a removed one, not yet worded by the designer.
+              message.gone
+              ? `This message was ${message.gone}. HQ can still send it with your report.`
+              : message.text || says(message)
+            : chat.description}
         </p>
       </div>
       <div className="grid gap-3">
@@ -218,33 +223,43 @@ function ReportGroup({ chat }: { chat: ChatView }) {
   );
 }
 
+const reporting: NonNullable<ScreenPart["options"]> = ({
+  chat,
+  message,
+  mine,
+  model,
+  showSheet,
+}) => {
+  if (mine) return [];
+  const reported = keptIn(model.state.kept).sent.has(message.id);
+  return [
+    {
+      order: 90,
+      label: reported ? "Reported" : "Report",
+      icon: Flag,
+      danger: true,
+      choose: () =>
+        reported
+          ? showSheet({
+              title: "You reported this message",
+              body: (
+                <p>
+                  The executive board and admins have it. One of them will look
+                  at it and may contact you.
+                </p>
+              ),
+              footer: <Done />,
+            })
+          : ask(showSheet, { chat, message }),
+    },
+  ];
+};
+
 export default {
   UnderHeader: LearnReported,
-  options({ chat, message, mine, model, showSheet }) {
-    if (mine) return [];
-    const reported = keptIn(model.state.kept).sent.has(message.id);
-    return [
-      {
-        order: 90,
-        label: reported ? "Reported" : "Report",
-        icon: Flag,
-        danger: true,
-        choose: () =>
-          reported
-            ? showSheet({
-                title: "You reported this message",
-                body: (
-                  <p>
-                    The executive board and admins have it. One of them will
-                    look at it and may contact you.
-                  </p>
-                ),
-                footer: <Done />,
-              })
-            : ask(showSheet, { chat, message }),
-      },
-    ];
-  },
+  options: reporting,
+  // Its words are kept for 14 days, so deleting one doesn't get it out of a report.
+  goneOptions: reporting,
   pageTabs: [
     {
       order: 30,

@@ -54,13 +54,17 @@ export function Message({
   const time = clockTime(said.at, timeZone);
   const shown = message && !message.gone && !message.hidden ? message : null;
   const at = shown && { chat, message: shown, mine };
+  const gone = message?.gone && !message.hidden ? message : null;
   const body = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
-  const options = useMessageOptions(at, {
-    body,
-    more,
-    onTap: () => onTap(said.id),
-  });
+  const options = useMessageOptions(
+    at ?? (gone && { chat, message: gone, mine }),
+    {
+      body,
+      more,
+      onTap: () => onTap(said.id),
+    },
+  );
 
   return (
     <>
