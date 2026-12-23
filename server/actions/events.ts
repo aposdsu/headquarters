@@ -100,6 +100,7 @@ import {
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
 import { timeEventReminders } from "../event-reminders.ts";
 import { isOn } from "../features/check.ts";
+import { requestOf, sentSomethingElse } from "../first-try.ts";
 import { timeGuestAnswerReads } from "../guest-answers.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import {
@@ -2004,13 +2005,27 @@ export const saveSignUpNote = defineAction({
 // Cancelling and deleting. Both reach the dates of a series the same way a
 // change does, and both need permission on every date they reach.
 
+const cancelFields = z.object({
+  id: z.uuid(),
+  applyTo,
+  message: z.string().trim().max(1000).optional(),
+});
+
+/** What a try at cancelling sent, for telling whether a later one differs. */
+const cancelSent = ({
+  id,
+  applyTo,
+  message,
+}: z.output<typeof cancelFields>) => ({
+  id,
+  applyTo,
+  message: message || undefined,
+});
+
 export const cancelEvent = defineAction({
   name: "events.cancel",
-  input: z.object({
-    id: z.uuid(),
-    applyTo,
-    message: z.string().trim().max(1000).optional(),
-  }),
+  input: cancelFields,
+  once: cancelSent,
   // Whoever can edit the event, and every date it reaches; checked
   // against each date in `run`.
   permission: "any-member",
@@ -2065,10 +2080,23 @@ export const cancelEvent = defineAction({
       // Google's copies go too, the chapter's and members' own.
       for (const id of ids) await queueEventSync(tx, id);
     }
+    // An earlier try of theirs cancelled this date with other words, which its
+    // people were told, and this one cancels more dates with the new ones.
+    const keptMessage =
+      ids.length > 0 &&
+      event.cancelled !== null &&
+      (event.cancelled.message || undefined) !== (input.message || undefined) &&
+      (await sentSomethingElse(
+        tx,
+        "events.cancel",
+        actor.memberId,
+        requestOf("events.cancel", cancelSent(input))!,
+      ));
     return {
       id: event.id,
       title: event.title,
       cancelled: ids.length,
+      keptMessage,
     };
   },
   audit: (_input, event) =>
