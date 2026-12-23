@@ -699,7 +699,9 @@ function AppBar() {
           className="flex min-h-11 min-w-0 items-center gap-1 text-link"
         >
           <ChevronLeft aria-hidden className="size-5 shrink-0" />
-          <span className="min-w-0 wrap-anywhere">
+          {/* Two lines, so a long name never takes the screen from the page. The
+              link is still announced by all of it. */}
+          <span className="line-clamp-2 min-w-0 wrap-anywhere">
             {back?.label ?? parent.label}
           </span>
         </Link>
