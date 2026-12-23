@@ -1,5 +1,6 @@
 import { createECDH } from "node:crypto";
 import { getVapidHeaders } from "web-push";
+import { now } from "../clock.ts";
 
 // The signed token that says who a push is from (RFC 8292). Each push service
 // has its own, and it may last 24 hours at most. Apple asks for no new one more
@@ -40,13 +41,13 @@ const kept = new Map<string, { madeFor: string; header: string }>();
 /**
  * The Authorization header for a push service, by its origin. It ends at a time
  * that's the same for everyone who asks in those hours, so when several copies
- * of the server run, their tokens say the same.
- *
- * It goes by the real clock, never the app's: the service checks it by its own.
+ * of the server run, their tokens say the same. `web-push` refuses one that ends
+ * more than 24 hours from the computer's own time, so a test that pins the clock
+ * and sends for real sets that too.
  */
 export function pushAuthorization(origin: string, keys: PushKeys): string {
   const expires =
-    (Math.floor(Date.now() / 1000 / USED_S) + 1) * USED_S + SPARE_S;
+    (Math.floor(now().getTime() / 1000 / USED_S) + 1) * USED_S + SPARE_S;
   const madeFor = JSON.stringify([keys, expires]);
   const have = kept.get(origin);
   if (have?.madeFor === madeFor) return have.header;

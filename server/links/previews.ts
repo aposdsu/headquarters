@@ -7,6 +7,7 @@ import { linkPreviews, linkReads } from "../db/schema.ts";
 import { isOn } from "../features/check.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { previewImageSrc } from "../../lib/link-preview-image.ts";
+import { readableUrl } from "../../lib/links/address.ts";
 import {
   checkLinkOpens,
   checkLinkedFile,
@@ -15,7 +16,6 @@ import {
 } from "./check.ts";
 import { linkPicture, type LinkPicture } from "./pictures.ts";
 import { readLinkPreview, type LinkPreview } from "./preview.ts";
-import { readableUrl } from "./reader.ts";
 
 // What members' pastes and file links ask HQ to read. Reading a link changes
 // nothing a member owns, so these aren't audited actions, but they check who's

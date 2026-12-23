@@ -75,7 +75,7 @@ const heldBackBy = (accounts: GoogleAccount[]) =>
         accounts.flatMap((a) => [
           new GoogleConnectionBroken(a).message,
           new GoogleNeedsPermission(a).message,
-          new GoogleStopped(a).message,
+          new GoogleStopped(a, "not-allowed").message,
         ]),
       ),
       accounts.includes("sending")

@@ -179,8 +179,10 @@ export class GoogleConnectionBroken extends Waiting {
  * wouldn't help, but to the work it's the same: it waits.
  */
 export class GoogleStopped extends GoogleConnectionBroken {
-  constructor(account: GoogleAccount) {
+  readonly reason: StopReason;
+  constructor(account: GoogleAccount, reason: StopReason) {
     super(account);
+    this.reason = reason;
     this.message = `Google doesn't let HQ use its ${account} account for now.`;
     this.name = "GoogleStopped";
   }
@@ -219,6 +221,11 @@ type GoogleRequest = {
   body?: unknown;
   /** Asks even while the account is known to be stopped. */
   evenIfStopped?: boolean;
+  /**
+   * For a call that isn't safe to repeat: a 5xx can come after Google did it,
+   * so only being told to slow down is tried again.
+   */
+  once?: boolean;
 };
 
 /**
@@ -240,7 +247,7 @@ export async function googleAnswer(
   request: GoogleRequest,
   deps: GoogleDeps = {},
 ): Promise<Answer> {
-  const { db, account, url, method = "GET", headers, body } = request;
+  const { db, account, url, method = "GET", headers, body, once } = request;
   const env = deps.env ?? process.env;
   const errors = deps.errors ?? defaultErrors();
 
@@ -259,13 +266,19 @@ export async function googleAnswer(
     return error;
   };
   if (missingSettings(env).length > 0) {
-    throw await stop("client", "missing", new GoogleStopped(account));
+    throw await stop(
+      "client",
+      "missing",
+      new GoogleStopped(account, "missing"),
+    );
   }
   for (const { service, reason } of stops) {
     // One that was missing is back, so nobody has refused it yet.
     if (reason === "missing") continue;
     if (!STOPS_EVERYTHING.has(reason) || request.evenIfStopped) continue;
-    if (!(await mayAskAgain(db, service))) throw new GoogleStopped(account);
+    if (!(await mayAskAgain(db, service))) {
+      throw new GoogleStopped(account, reason);
+    }
   }
 
   // ponytail: a new access token for every request; cache it until it
@@ -292,9 +305,15 @@ export async function googleAnswer(
     throw error;
   }
   const client = clientRefused(tokenResponse);
-  if (client) throw await stop("client", client, new GoogleStopped(account));
+  if (client) {
+    throw await stop("client", client, new GoogleStopped(account, client));
+  }
   if (refusedByWorkspace(tokenResponse)) {
-    throw await stop(account, "not-allowed", new GoogleStopped(account));
+    throw await stop(
+      account,
+      "not-allowed",
+      new GoogleStopped(account, "not-allowed"),
+    );
   }
   const { access_token } = checked(tokenResponse, TokenAnswer);
   if (stops.some((s) => s.service === "client")) {
@@ -314,6 +333,7 @@ export async function googleAnswer(
     },
     deps,
     errors,
+    once,
   );
   if (lacksPermission(response)) {
     const error = new GoogleNeedsPermission(account);
@@ -326,7 +346,7 @@ export async function googleAnswer(
   }
   if (refusedByWorkspace(response)) {
     const why = account === "sending" ? "gmail-off" : "not-allowed";
-    throw await stop(account, why, new GoogleStopped(account));
+    throw await stop(account, why, new GoogleStopped(account, why));
   }
   const full = usedUp(response, account, method);
   if (full) {
@@ -442,6 +462,7 @@ async function call(
   init: RequestInit,
   deps: GoogleDeps,
   errors: ErrorClient,
+  once = false,
 ): Promise<Answer> {
   if (!deps.fetch) refuseRealGoogle(url, deps.env);
   const fetchFn = deps.fetch ?? fetch;
@@ -482,7 +503,11 @@ async function call(
     if (limit && (!isShort || isLast)) {
       throw new GoogleDailyLimit(answer.status, limit, said);
     }
-    if (isLast || (tooFast && asked > LONGEST_SHORT_WAIT_MS)) {
+    if (
+      isLast ||
+      (once && !limit && !tooFast) ||
+      (tooFast && asked > LONGEST_SHORT_WAIT_MS)
+    ) {
       const error = new GoogleUnavailable(answer.status, attempt, said);
       errors.captureException(error);
       throw error;

@@ -348,7 +348,7 @@ If there's no copy of the old key:
 
 1. In the project folder, run `pnpm exec web-push generate-vapid-keys`.
 2. Save both in the password manager and in Vercel. Never change only one.
-3. Redeploy, then tell members to turn push on again in their notification settings, which show it as off after the change. Devices where nobody has yet get no push.
+3. Redeploy, then tell members to turn push on again in their notification settings, which say "Push stopped on this device." after the change. Devices where nobody has yet get no push.
 
 Changed by mistake? Put the old pair back and redeploy: every device that used it gets push again.
 

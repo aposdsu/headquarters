@@ -10,14 +10,7 @@ import { createRequirement } from "../../server/actions/requirements.ts";
 import { keepEventsSettings } from "./chapter-settings-helpers";
 import { execMemberId } from "./events-helpers";
 import { makeMember } from "./roster-helpers";
-import {
-  SEEDED,
-  click,
-  control,
-  isPhone,
-  needsDatabase,
-  shot,
-} from "./shell-helpers";
+import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
 
 // The waiting list's chapter setting ("Members can choose Ask me first") and
 // what it adds to the joining dialog. These tests change chapter-wide rows, so
@@ -180,7 +173,7 @@ test("Confirm while the setting is on the joining dialog asks when a spot opens,
     ).toBeVisible();
     await expect(
       group.getByText(
-        "HQ holds the spot for you for 3 hours, counting only 8 AM to 10 PM. In the last 3 hours before sign-ups close, you're moved in at once.",
+        "HQ holds the spot for you for 3 hours, counting only 8 AM to 10 PM. In the last 3 hours before sign-ups lock, you're moved in at once.",
       ),
     ).toBeVisible();
     await shot(page, testInfo, "join-dialog-with-choice");
@@ -188,11 +181,9 @@ test("Confirm while the setting is on the joining dialog asks when a spot opens,
     await group.getByRole("radio", { name: /^Ask me first/ }).check();
     await click(d.getByRole("button", { name: "Join waiting list" }));
     await expect(page.getByText("You're 1st in line.").first()).toBeVisible();
-    if (!isPhone(page)) {
-      await expect(
-        page.getByText("HQ asks you first when a spot opens.", { exact: true }),
-      ).toBeVisible();
-    }
+    await expect(
+      visible(page.getByText("HQ asks you first when a spot opens.")),
+    ).toBeVisible();
     const [row] = await getDb()
       .select()
       .from(eventWaitlist)

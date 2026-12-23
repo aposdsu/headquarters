@@ -7,6 +7,7 @@ import { handlers } from "@/server/jobs/handlers.ts";
 import {
   deliverSoon,
   queueSideEffect,
+  transactionThenDeliver,
   type Handler,
 } from "@/server/jobs/outbox.ts";
 import { getQStash } from "@/server/jobs/qstash.ts";
@@ -195,7 +196,9 @@ it("carries out work that work queues, and asks QStash again for what failed", a
 
 it("answers 500 when work asks for another delivery and QStash won't take it, so it calls again", async () => {
   answer = status(503);
-  handle(() => deliverSoon());
+  handle(async () => {
+    expect(await deliverSoon()).toBe(false);
+  });
   await queue("a");
   const res = await handleDeliver(qstashRequest("/api/jobs/deliver"), {
     db,
@@ -205,6 +208,32 @@ it("answers 500 when work asks for another delivery and QStash won't take it, so
   });
   expect(res.status).toBe(500);
   expect(mocks.background).toEqual([]);
+});
+
+it("hears it from a transaction inside the work too, and carries out what that queued", async () => {
+  answer = status(503);
+  handle(async ({ payload, db: inDelivery }) => {
+    const { n } = payload as { n: string };
+    done.push(n);
+    if (n !== "first") return;
+    await transactionThenDeliver(inDelivery, (tx) =>
+      queueSideEffect(tx, { key: "next", kind: KIND, payload: { n: "next" } }),
+    );
+  });
+  await queue("first");
+  // It's on this server now, but QStash still didn't take it.
+  expect(await deliverSoon()).toBe(false);
+  await settled();
+  expect(done).toEqual(["first", "next"]);
+});
+
+it("leaves the work to the app when a command asks for a delivery, and says QStash didn't take it", async () => {
+  answer = status(503);
+  await queue("a");
+  expect(await deliverSoon(undefined, { here: false })).toBe(false);
+  expect(mocks.background).toEqual([]);
+  answer = back;
+  expect(await deliverSoon(undefined, { here: false })).toBe(true);
 });
 
 it("hands over a job for later once QStash is back", async () => {

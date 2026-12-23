@@ -18,6 +18,7 @@ import { tryNow } from "@/server/google/try-now.ts";
 import { googleWarning } from "@/server/google/warning.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { dropOldTries } from "@/server/rate-limit.ts";
+import { startUpload } from "@/server/shared-files/uploads.ts";
 import { clearStopped, noteStopped, stopsOf } from "@/server/stopped.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -91,6 +92,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   unpinClock();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   await t.close();
 });
 
@@ -234,6 +237,34 @@ it("a limit on calendar changes stays while reading works, and full storage whil
   );
   expect((await status()).calendar.state).toBe("paused");
   expect((await status()).files.state).toBe("refused");
+});
+
+it("an upload says why it can't go, asks each time, and clears it when one starts", async () => {
+  const start = () =>
+    startUpload(t.db, {
+      name: "a.pdf",
+      folderId: "folder",
+      size: 1,
+      contentType: "application/pdf",
+    });
+  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+  vi.stubEnv("BETTER_AUTH_URL", "https://hq.example.test");
+  vi.stubGlobal("fetch", deps.fetch);
+  api = refuses(403, "domainPolicy");
+  expect(await start()).toBe("not-allowed");
+  expect(await start()).toBe("not-allowed");
+  expect(calls).toHaveLength(2);
+  signIn = () => Response.json({ error: "invalid_client" }, { status: 401 });
+  expect(await start()).toBe("not-working");
+  signIn = () => Response.json({ access_token: "a" });
+  api = () =>
+    new Response("{}", {
+      headers: { location: "https://upload.example.test" },
+    });
+  expect(await start()).toEqual({
+    sessionUrl: "https://upload.example.test",
+  });
+  expect(await stopsOf(t.db, ["client", "files"])).toEqual([]);
 });
 
 it("held emails wait without a try, are counted, and go out once Try now finds it works", async () => {

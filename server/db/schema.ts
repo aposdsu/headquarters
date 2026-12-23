@@ -10,6 +10,7 @@ import {
   index,
   integer,
   jsonb,
+  pgSequence,
   pgTable,
   primaryKey,
   smallint,
@@ -1581,6 +1582,9 @@ export const calendars = pgTable(
     color: text("color").notNull(),
     // Google's id for it, once the outbox has made it there.
     googleCalendarId: text("google_calendar_id"),
+    // The address of HQ's calendar account that made it there. Null for one from
+    // before this was kept.
+    googleMadeBy: text("google_made_by"),
     // Since when a calendar for everyone has waited to be public in Google.
     // Null once it is, and for one only some people can see.
     openingSince: timestamp("opening_since", { withTimezone: true }),
@@ -1988,6 +1992,17 @@ export const googleCopyWrites = pgTable(
   },
   (t) => [primaryKey({ columns: [t.eventId, t.googleCalendarId] })],
 );
+
+/**
+ * The Google calendars HQ made that Google can't find: since when, and on how
+ * many days it said so, until the daily check finds it or it's made again.
+ */
+export const googleCalendarsMissing = pgTable("google_calendars_missing", {
+  googleCalendarId: text("google_calendar_id").primaryKey(),
+  since: timestamp("since", { withTimezone: true }).notNull(),
+  days: smallint("days").notNull(),
+  lastOn: date("last_on").notNull(),
+});
 
 /**
  * What an event gives: for attending, extra for running it (the organiser
@@ -3807,3 +3822,166 @@ export const termStartChoices = pgTable(
       .nullsNotDistinct(),
   ],
 );
+
+/** Who one of a chapter chat's settings lets do something. */
+type ChatAllows = "everyone" | "admins" | "some";
+type SetBy = { memberId: string; at: string };
+
+/**
+ * A private chat between members. The messages themselves are never here:
+ * they're with the messages service, and this is who's in the chat and what
+ * they may do there. `version` goes up with every change to anything the
+ * service is told about a chat, its people included.
+ */
+export const chats = pgTable(
+  "chats",
+  {
+    // The id the browser made, so starting one twice makes one.
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind", {
+      enum: ["direct", "group", "event", "chapter"],
+    }).notNull(),
+    // Null for a one-to-one, or a group nobody named.
+    name: text("name"),
+    description: text("description"),
+    // The file's id in the messages service, which holds it.
+    photoFileId: uuid("photo_file_id"),
+    // A hash of the ids of the people in a one-to-one or a group, sorted.
+    peopleKey: text("people_key"),
+    // A group that ended up with the same people as another one because
+    // someone left. Starting that chat again opens the other one.
+    twin: boolean("twin").notNull().default(false),
+    eventId: uuid("event_id")
+      .unique()
+      .references(() => events.id, { onDelete: "set null" }),
+    // One chat for all of a repeating event's dates.
+    seriesId: uuid("series_id")
+      .unique()
+      .references(() => eventSeries.id, { onDelete: "set null" }),
+    // A chapter chat for the whole chapter.
+    everyone: boolean("everyone").notNull().default(false),
+    // Chapter chats only.
+    permissions:
+      jsonb("permissions").$type<
+        Record<
+          "write" | "react" | "add" | "pin" | "remove" | "edit",
+          ChatAllows
+        >
+      >(),
+    // Null: someone new sees nothing from before they joined. Otherwise when
+    // that was turned on, and someone new sees messages from then on.
+    earlierVisibleSince: timestamp("earlier_visible_since", {
+      withTimezone: true,
+    }),
+    // Who set each and when, for a report about one of them.
+    detailsSet: jsonb("details_set")
+      .$type<Partial<Record<"name" | "description" | "photo", SetBy>>>()
+      .notNull()
+      .default({}),
+    version: integer("version").notNull().default(1),
+    startedByMemberId: uuid("started_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    // When an event's chat moved to Archived for everyone.
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    // When the last person left.
+    emptiedAt: timestamp("emptied_at", { withTimezone: true }),
+    // A chapter chat nobody can write in any more, until it's deleted.
+    readOnlyUntil: timestamp("read_only_until", { withTimezone: true }),
+    readOnlyWhy: text("read_only_why", { enum: ["group-deleted", "deleted"] }),
+    deletedByMemberId: uuid("deleted_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+  },
+  (t) => [
+    check(
+      "chats_kind",
+      sql`${t.kind} in ('direct', 'group', 'event', 'chapter')`,
+    ),
+    check("chats_name_length", sql`char_length(${t.name}) between 1 and 60`),
+    check(
+      "chats_description_length",
+      sql`char_length(${t.description}) between 1 and 140`,
+    ),
+    check(
+      "chats_people_key",
+      sql`(${t.kind} in ('direct', 'group')) = (${t.peopleKey} is not null)`,
+    ),
+    check("chats_twin", sql`not ${t.twin} or ${t.kind} = 'group'`),
+    check(
+      "chats_event",
+      sql`num_nonnulls(${t.eventId}, ${t.seriesId}) <= (${t.kind} = 'event')::int`,
+    ),
+    check(
+      "chats_chapter",
+      sql`(${t.kind} = 'chapter') = (${t.permissions} is not null) and (${t.kind} = 'chapter' or (not ${t.everyone} and ${t.earlierVisibleSince} is null and ${t.readOnlyUntil} is null))`,
+    ),
+    check(
+      "chats_read_only",
+      sql`(${t.readOnlyUntil} is null) = (${t.readOnlyWhy} is null) and (${t.readOnlyWhy} is null or ${t.readOnlyWhy} in ('group-deleted', 'deleted'))`,
+    ),
+    // The same people have one one-to-one and one group.
+    uniqueIndex("chats_same_people_once")
+      .on(t.kind, t.peopleKey)
+      .where(sql`not ${t.twin}`),
+    uniqueIndex("chats_one_for_everyone")
+      .on(t.everyone)
+      .where(sql`${t.everyone} and ${t.readOnlyUntil} is null`),
+  ],
+);
+
+/**
+ * Who is or was in a chat: a row for each time they were, since what they can
+ * read is what was said between `sees_from` and `left_at`.
+ */
+export const chatMembers = pgTable(
+  "chat_members",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => chats.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    joinedAt: timestamp("joined_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    // Set once, as the row is made.
+    seesFrom: timestamp("sees_from", { withTimezone: true }).notNull(),
+    addedByMemberId: uuid("added_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    isAdmin: boolean("is_admin").notNull().default(false),
+    leftAt: timestamp("left_at", { withTimezone: true }),
+    // "followed": HQ took them out of a chapter chat that stopped reaching them.
+    leftHow: text("left_how", {
+      enum: ["left", "removed", "cancelled", "followed"],
+    }),
+  },
+  (t) => [
+    check(
+      "chat_members_left",
+      sql`(${t.leftAt} is null) = (${t.leftHow} is null) and (${t.leftHow} is null or ${t.leftHow} in ('left', 'removed', 'cancelled', 'followed'))`,
+    ),
+    uniqueIndex("chat_members_in_once")
+      .on(t.chatId, t.memberId)
+      .where(sql`${t.leftAt} is null`),
+    index("chat_members_chat_idx").on(t.chatId),
+    index("chat_members_member_idx").on(t.memberId),
+  ],
+);
+
+/**
+ * Numbers what the messages service is told about members. Taken before
+ * reading the member, so the service can tell an older state from a newer one
+ * whatever order they arrive in.
+ */
+export const messagesMemberVersion = pgSequence("messages_member_version");
