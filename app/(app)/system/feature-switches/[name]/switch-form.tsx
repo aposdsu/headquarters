@@ -82,7 +82,7 @@ export function SwitchForm({
     message: string;
   } | null>(null);
   const terms = changed?.terms ?? shownTerms;
-  const changedNotice = useRef<HTMLSpanElement>(null);
+  const changedNotice = useRef<HTMLDivElement>(null);
   // Each new answer moves focus to its message, once it's on the page.
   useEffect(() => {
     if (changed?.message) changedNotice.current?.focus();
@@ -258,12 +258,8 @@ export function SwitchForm({
             {asked && terms && (
               <div className="flex flex-col gap-3">
                 {changed?.message && (
-                  <Flash variant="danger">
-                    <span
-                      ref={changedNotice}
-                      tabIndex={-1}
-                      className="block font-semibold"
-                    >
+                  <Flash ref={changedNotice} tabIndex={-1} variant="danger">
+                    <span className="block font-semibold">
                       {changed.message}
                     </span>
                     <span className="block">
