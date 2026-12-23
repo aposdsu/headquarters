@@ -674,9 +674,11 @@ window.SCR = (function () {
     // Signed up, and sign-ups have locked: the page still says they're going, and who to tell if they can't.
     var going = my === 'locked' && e.my === 'signed', LOCKED = 'Sign-ups are locked. If you can’t come, tell ' + U.name(org) + '.';
     // st.room: waiting while the event has room, so they can sign up
-    var how = st.room ? 'There’s room now, so you can sign up.' : st.closeSoon ? 'Sign-ups lock soon, so the next spot is yours at once.' : st.ask ? 'HQ asks you first when a spot opens.' : 'You get the next spot at once.';
+    // st.notOpen: a place on the list, or a sign-up, before sign-ups open
+    var OPENS = 'Sign-ups open Tue, Mar 16 at 5:00 PM. ';
+    var how = st.notOpen ? OPENS + (st.ask ? 'HQ asks you first when a spot opens.' : 'You get the next spot at once.') : st.room ? 'There’s room now, so you can sign up.' : st.closeSoon ? 'Sign-ups lock soon, so the next spot is yours at once.' : st.ask ? 'HQ asks you first when a spot opens.' : 'You get the next spot at once.';
     // What the action box says under the status on desktop, the spots fact says on phones and tablets.
-    var UNDER = { cant: 'It’s for some members only.', fullnowait: 'If someone cancels, you can sign up here.', waiting: st.room && ctx.size === 'phone' ? 'You’re ' + (e.line || '4th') + ' in line. ' + how + ' Sign-ups lock ' + e.lock + '.' : st.closeSoon ? how : 'Sign-ups lock ' + e.lock + '. ' + how };
+    var UNDER = { cant: 'It’s for some members only.', fullnowait: 'If someone cancels, you can sign up here.', waiting: st.room && ctx.size === 'phone' ? 'You’re ' + (e.line || '4th') + ' in line. ' + how + ' Sign-ups lock ' + e.lock + '.' : st.closeSoon || st.notOpen ? how : 'Sign-ups lock ' + e.lock + '. ' + how };
     if (my === 'fullnowait') spotsV = e.cap + ' of ' + e.cap + ' signed up';
     var spots2 = !isD(ctx) && going ? LOCKED : going ? null : !isD(ctx) && UNDER[my] ? UNDER[my] : my === 'held' ? 'Held for you until ' + e.heldUntil : my === 'locked' || my === 'closed' || my === 'to-close' || my === 'checkin' || my === 'checkedin' || my === 'organiser-live' ? 'Sign-ups locked' : 'Sign-ups lock ' + e.lock;
     // Desktop says it in the action box instead (myStatus); phones and tablets keep the flash, since the bar holds only the buttons.

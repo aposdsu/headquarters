@@ -213,7 +213,7 @@ function Stands({ event }: { event: SharedEvent }) {
     case "held":
       return asks("A spot is held for you", "Accept or decline");
     case "waiting":
-      if (!standing.room)
+      if (!standing.room && !standing.opens)
         return line(`You're ${ordinal(standing.place)} in line`, Clock);
       return (
         <>
@@ -226,10 +226,12 @@ function Stands({ event }: { event: SharedEvent }) {
               <span className="font-semibold">
                 {`You're ${ordinal(standing.place)} in line`}
               </span>
-              <span className="text-fg-muted">{ROOM_NOW}</span>
+              <span className="text-fg-muted">
+                {standing.opens ? `Sign-ups open ${standing.opens}.` : ROOM_NOW}
+              </span>
             </span>
           </span>
-          <SignUp event={event} />
+          {standing.room && <SignUp event={event} />}
         </>
       );
     case "full":

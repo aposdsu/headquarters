@@ -273,12 +273,21 @@ test("Confirm a member waiting for an event with room can sign up from its page,
     const page = me.page;
     const room = "There's room now, so you can sign up.";
 
-    // Before sign-ups open they can't sign up, room or not.
+    // Before sign-ups open they keep their place and can't sign up, room or
+    // not.
     await setSignUpsOpen(ev.id, "later");
     await page.goto(`/events/${ev.id}`);
     await expect(
-      page.getByRole("heading", { level: 1, name: ev.title }),
+      visible(page.getByText(/^You're 1st (in line|on the waiting list)$/)),
     ).toBeVisible();
+    await expect(
+      visible(
+        page.getByText(
+          /Sign-ups open \w{3}, \w{3} \d{1,2} at \d{1,2}:\d\d\s[AP]M\. You get the next spot at once\./,
+        ),
+      ),
+    ).toBeVisible();
+    await expect(visible(control(page, "Leave waiting list"))).toBeVisible();
     await expect(page.getByText(room)).toHaveCount(0);
     await expect(
       control(page, "Sign up").filter({ visible: true }),
@@ -377,32 +386,47 @@ async function holdSpot(eventId: string, memberId: string) {
     });
 }
 
-test("Confirm a member with a spot held for them is told so with the date they must answer by, and accepting signs them up", async ({
+test("Confirm a member with a spot held for them is told so with the date they must answer by and can accept it before sign-ups open, then is told who to tell if they can't come", async ({
   browser,
 }, testInfo) => {
   const ev = await makeLimitedEvent(2);
   const [other] = await people(ev.t, 1, "Other");
   await signUpAll(ev.id, [other!.id]);
   const me = await asNewMember(browser, `Held${ev.t}`);
+  const [organiser] = await people(ev.t, 1, "Organiser");
+  await getDb()
+    .update(events)
+    .set({ organiserMemberId: organiser!.id })
+    .where(eq(events.id, ev.id));
   try {
     await holdSpot(ev.id, me.member.id);
     const page = me.page;
     await page.goto(`/events/${ev.id}`);
-    if (isPhone(page)) {
-      await expect(page.getByText("A spot opened for you.")).toBeVisible();
-    }
-    await expect(
-      visible(
-        page.getByText(
-          /Accept it by .*Mar 1.*, or it goes to the next person on the waiting list\./,
+    const expectHeld = async () => {
+      if (isPhone(page)) {
+        await expect(page.getByText("A spot opened for you.")).toBeVisible();
+      }
+      await expect(
+        visible(
+          page.getByText(
+            /Accept it by .*Mar 1.*, or it goes to the next person on the waiting list\./,
+          ),
         ),
-      ),
-    ).toBeVisible();
-    await expect(
-      visible(page.getByText(/Held for you until .*Mar 1/)),
-    ).toBeVisible();
-    await expect(visible(control(page, "Accept spot"))).toBeVisible();
-    await expect(visible(control(page, "Decline"))).toBeVisible();
+      ).toBeVisible();
+      await expect(
+        visible(page.getByText(/Held for you until .*Mar 1/)),
+      ).toBeVisible();
+      await expect(visible(control(page, "Accept spot"))).toBeVisible();
+      await expect(visible(control(page, "Decline"))).toBeVisible();
+    };
+    await expectHeld();
+
+    // A held spot runs out whether or not sign-ups are open, so it looks the
+    // same before they are, and can be taken.
+    await setSignUpsOpen(ev.id, "later");
+    await page.reload();
+    await expectHeld();
+    await expect(page.getByText(/Sign-ups (aren't )?open/)).toHaveCount(0);
     await shot(page, testInfo, "spot-held");
 
     await click(visible(control(page, "Accept spot")));
@@ -414,6 +438,18 @@ test("Confirm a member with a spot held for them is told so with the date they m
       [other!.id, me.member.id].sort(),
     );
     expect(await waitingIds(ev.id)).toEqual([]);
+    await expect(
+      visible(
+        page.getByText(
+          `Sign-ups aren't open yet. If you can't come, tell Pat ${organiser!.lastName}.`,
+        ),
+      ),
+    ).toBeVisible();
+    for (const name of ["Cancel sign-up", "Edit note", "Sign up"]) {
+      await expect(control(page, name).filter({ visible: true })).toHaveCount(
+        0,
+      );
+    }
     await shot(page, testInfo, "spot-accepted");
   } finally {
     await me.context.close();
@@ -839,12 +875,16 @@ test("Confirm the popover for someone in line says there's room and offers Sign 
     await clickUntil(s.entry, () => expect(s.popover).toBeVisible());
   };
   try {
-    // Before sign-ups open they can't sign up, room or not.
+    // Before sign-ups open they keep their place and can't sign up, room or
+    // not.
     await setSignUpsOpen(s.ev.id, "later");
     await reopen();
     await expect(
-      s.popover.getByRole("link", { name: "Open event" }),
+      s.popover.getByText(
+        /^You're 1st on the waiting list\. Sign-ups open \w{3}, \w{3} \d{1,2}, \d{1,2}:\d\d\s[AP]M\.$/,
+      ),
     ).toBeVisible();
+    await expect(s.button("Leave waiting list")).toBeVisible();
     await expect(s.popover.getByText(/There's room now/)).toHaveCount(0);
     await expect(s.button("Sign up")).toHaveCount(0);
 
