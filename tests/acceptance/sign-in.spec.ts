@@ -182,6 +182,28 @@ test("Confirm anyone not signed in who opens / sees the sign-in screen with emai
 });
 
 // "Static, no database connection": checked in the build output, as 54 does.
+test("Confirm the sign-in page and an ended session open when the page to go back to isn't an address", async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const m = await makeMember();
+
+  // The ended session first, so the sign-in below is from the first address.
+  for (const address of ["/session-ended?next=//&opened=1", "/?next=//"]) {
+    const response = await page.goto(address);
+    expect(response?.status(), address).toBeLessThan(400);
+    await expectSignInScreen(page);
+    await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+    expect(errors, address).toEqual([]);
+  }
+  await shot(page, testInfo, "sign-in-with-no-page-to-go-back-to");
+
+  await signInWithForm(page, m.email, PASSWORD);
+  await expectHome(page);
+  expect(errors).toEqual([]);
+});
+
 test("Confirm the sign-in screen is served as a static page that opens no database connection", async ({
   request,
 }) => {
