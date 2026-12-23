@@ -996,3 +996,251 @@ test("Confirm the page without JavaScript says Messages need it", async ({
     await context.close();
   }
 });
+
+// ---- Reporting ----
+
+const REPORTED = "Four with Noah, so everyone has a seat.";
+const REASONS = [
+  "Harassment or bullying",
+  "Someone may be unsafe",
+  "Spam or a scam",
+  "Something else",
+];
+const HELP =
+  "In danger: call 911. To talk to someone at any hour, about yourself or a friend, call or text 988.";
+
+const menuitem = (page: Page, name: "Report" | "Reported") =>
+  page.getByRole("menuitem", { name, exact: true });
+
+/**
+ * The button that opens what can be done with someone else's message: under it
+ * after a tap on a phone, and beside it on a computer.
+ */
+async function optionsButton(page: Page, words: string) {
+  const message = log(page).getByText(words, { exact: true });
+  if (isPhone(page)) {
+    const under = button(log(page), "Options");
+    // A second tap would put it away again.
+    if (!(await under.isVisible())) await click(message);
+    return under;
+  }
+  await message.hover();
+  const theirs = /^Options for .+ message/;
+  return log(page)
+    .locator("div")
+    .filter({ has: page.getByText(words, { exact: true }) })
+    .filter({ has: page.getByRole("button", { name: theirs }) })
+    .last()
+    .getByRole("button", { name: theirs });
+}
+
+async function report(page: Page, words: string) {
+  await click(await optionsButton(page, words));
+  await click(menuitem(page, "Report"));
+  await expect(dialog(page)).toHaveAccessibleName("Report this message?");
+}
+
+const reason = (page: Page, name: string) =>
+  dialog(page).getByRole("radio", { name, exact: true });
+const note = (page: Page) =>
+  dialog(page).getByRole("textbox", { name: /^Anything they should know/ });
+
+test("Confirm someone else's message can be reported with one of four reasons, and then says Reported", async ({
+  page,
+}, testInfo) => {
+  await open(page, { chat: "jl" });
+  await report(page, REPORTED);
+  await expect(dialog(page)).toContainText(REPORTED);
+  await expect(dialog(page)).toContainText(/What.s wrong\?/);
+  await expect(dialog(page).getByRole("radio")).toHaveCount(REASONS.length);
+  for (const name of REASONS) await expect(reason(page, name)).toBeVisible();
+  await expect(dialog(page)).toContainText(
+    /The executive board and admins get this message, the 10 before it \(yours included\), any photos and files in them, and your name\. Jordan isn.t told, even if they.re on the board\. If someone is in danger, call 911\./,
+  );
+  await expect(dialog(page).getByText("Help right now")).toHaveCount(0);
+  await shot(page, testInfo, "messages-report");
+
+  await click(button(dialog(page), "Send report"));
+  await expect(dialog(page).getByText(/Choose what.s wrong\./)).toBeVisible();
+  await expect(dialog(page)).toHaveAccessibleName("Report this message?");
+
+  await click(reason(page, "Someone may be unsafe"));
+  await expect(dialog(page).getByText("Help right now")).toBeVisible();
+  await expect(dialog(page)).toContainText(HELP);
+  await shot(page, testInfo, "messages-report-unsafe");
+  await click(reason(page, "Harassment or bullying"));
+  await expect(dialog(page).getByText("Help right now")).toHaveCount(0);
+  await note(page).fill("Third zindle this week");
+  await click(button(dialog(page), "Send report"));
+
+  await expect(dialog(page)).toHaveAccessibleName("Report sent");
+  await expect(dialog(page)).toContainText(
+    "The executive board and admins were told. One of them will look at it and may contact you.",
+  );
+  await shot(page, testInfo, "messages-report-sent");
+  await click(button(dialog(page), "Done"));
+  await expect(dialog(page)).toHaveCount(0);
+
+  await click(await optionsButton(page, REPORTED));
+  await expect(menuitem(page, "Report")).toHaveCount(0);
+  await click(menuitem(page, "Reported"));
+  await expect(dialog(page)).toHaveAccessibleName("You reported this message");
+  await expect(dialog(page)).toContainText(
+    "The executive board and admins have it. One of them will look at it and may contact you.",
+  );
+  await expect(dialog(page).getByRole("radio")).toHaveCount(0);
+  await shot(page, testInfo, "messages-already-reported");
+  await click(button(dialog(page), "Done"));
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test("Confirm your own message has no Report among its options", async ({
+  page,
+}) => {
+  await open(page, { chat: "jl" });
+  // Someone else's has it.
+  await click(await optionsButton(page, REPORTED));
+  await expect(menuitem(page, "Report")).toBeVisible();
+
+  await open(page, { chat: "jl" });
+  const own = log(page).getByText("I count three so far.", { exact: true });
+  let options: Locator;
+  if (isPhone(page)) {
+    await click(own);
+    options = button(log(page), "Options");
+  } else {
+    await own.hover();
+    options = button(log(page), /^Options for your message/).last();
+  }
+  if ((await options.count()) > 0) {
+    await click(options);
+    await expect(page.getByRole("menu")).toBeVisible();
+    await expect(menuitem(page, "Report")).toHaveCount(0);
+  }
+});
+
+test("Confirm a report that can't be sent says so and keeps what was chosen and typed", async ({
+  page,
+}, testInfo) => {
+  await open(page, { chat: "jl", moment: "report-fails" });
+  await report(page, REPORTED);
+  await click(reason(page, "Spam or a scam"));
+  await note(page).fill("It keeps selling me gloop");
+  await click(button(dialog(page), "Send report"));
+  await expect(
+    page.getByText(/Couldn.t send the report\. Try again\./),
+  ).toBeVisible();
+  await expect(dialog(page)).toHaveAccessibleName("Report this message?");
+  await expect(reason(page, "Spam or a scam")).toBeChecked();
+  await expect(note(page)).toHaveValue("It keeps selling me gloop");
+  await expect(button(dialog(page), "Send report")).toBeEnabled();
+  await shot(page, testInfo, "messages-report-failed");
+});
+
+test("Confirm a group's name, photo and description can be reported from its page", async ({
+  page,
+}, testInfo) => {
+  await open(page, { chat: "formal" });
+  await click(button(page, /^Spring formal/));
+  await click(button(page, /^Report( the name, photo or description)?$/));
+  await expect(dialog(page)).toHaveAccessibleName("Report this group?");
+  await expect(dialog(page)).toContainText("Spring formal");
+  await expect(dialog(page)).toContainText(
+    "Venue, music and tickets for April 17.",
+  );
+  await expect(dialog(page).getByRole("radio")).toHaveCount(REASONS.length);
+  await expect(dialog(page)).toContainText(
+    "The executive board and admins get",
+  );
+  await checkAccessibility(page);
+  await shot(page, testInfo, "messages-report-group");
+  await click(button(dialog(page), "Send report"));
+  await expect(dialog(page).getByText(/Choose what.s wrong\./)).toBeVisible();
+  await click(reason(page, "Something else"));
+  await click(button(dialog(page), "Send report"));
+  await expect(dialog(page)).toHaveAccessibleName("Report sent");
+  await click(button(dialog(page), "Done"));
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test("Confirm the report dialog passes accessibility checks in light and dark, and fits with a very long word and large text", async ({
+  page,
+}, testInfo) => {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await open(page, { chat: "jl" });
+    await report(page, REPORTED);
+    await click(reason(page, "Someone may be unsafe"));
+    await checkAccessibility(page);
+    await click(button(dialog(page), "Send report"));
+    await expect(dialog(page)).toHaveAccessibleName("Report sent");
+    await checkAccessibility(page);
+  }
+
+  const word = "zindleblorp".repeat(16);
+  await open(page, { chat: "jl" });
+  await expect(box(page, "Jordan Lee")).toBeVisible();
+  await happen(page, { kind: "receive", chat: "jl", from: "jl", text: word });
+  await report(page, word);
+  const fits = async (what: string) => {
+    expect(await sidewaysScroll(page), what).toBe(0);
+    expect(
+      await dialog(page).evaluate((el) => el.scrollWidth - el.clientWidth),
+      what,
+    ).toBeLessThanOrEqual(0);
+    await shot(page, testInfo, what);
+  };
+  await fits("messages-report-long-word");
+  if (isPhone(page)) {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await enlarge(page, "page");
+    await fits("messages-report-320-large");
+    expect(await cutShort(dialog(page))).toEqual([]);
+    await button(dialog(page), "Send report").scrollIntoViewIfNeeded();
+    await expect(button(dialog(page), "Send report")).toBeInViewport();
+  }
+});
+
+test("Confirm a message can be reported by keyboard, and Escape puts focus back", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), "A keyboard is used with a computer");
+  await open(page, { chat: "jl" });
+  const options = await optionsButton(page, REPORTED);
+  const openByKeyboard = async () => {
+    await options.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menu")).toBeVisible();
+    const item = menuitem(page, "Report");
+    await expect(item).toBeVisible();
+    for (let i = 0; i < 10; i++) {
+      if (await item.evaluate((el) => el === document.activeElement)) break;
+      await page.keyboard.press("ArrowDown");
+    }
+    await expect(item).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(dialog(page)).toHaveAccessibleName("Report this message?");
+  };
+  const tabTo = async (target: Locator) => {
+    for (let i = 0; i < 15; i++) {
+      if (await target.evaluate((el) => el === document.activeElement)) return;
+      await page.keyboard.press("Tab");
+    }
+    await expect(target).toBeFocused();
+  };
+
+  await openByKeyboard();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(options).toBeFocused();
+
+  await openByKeyboard();
+  await tabTo(reason(page, REASONS[0]!));
+  await page.keyboard.press("Space");
+  await expect(reason(page, REASONS[0]!)).toBeChecked();
+  await tabTo(note(page));
+  await page.keyboard.type("Typed without a mouse");
+  await tabTo(button(dialog(page), "Send report"));
+  await page.keyboard.press("Enter");
+  await expect(dialog(page)).toHaveAccessibleName("Report sent");
+});
