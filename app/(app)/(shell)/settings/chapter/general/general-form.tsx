@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { LogoMark } from "@/components/logo-mark";
 import { RefusalFlash, refusalOf } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
+import { Button, wrapsLabel } from "@/components/ui/button";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { TYPE } from "@/components/ui/type";
@@ -409,7 +409,7 @@ export function GeneralForm({
                 onChange={(e) => set("color")(e.target.value)}
                 autoComplete="off"
                 spellCheck={false}
-                className={cn(fieldClass(errors.color), "w-34")}
+                className={cn(fieldClass(errors.color), "w-34 min-w-0")}
               />
             </div>
           )}
@@ -490,7 +490,7 @@ export function GeneralForm({
       <div className="mt-6 hidden gap-2 lg:flex">{buttons(false)}</div>
       <div
         data-bottom-bar
-        className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
+        className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
       >
         {buttons(true)}
       </div>
@@ -590,6 +590,7 @@ function LogoField({
               busy={upload.state === "uploading"}
               onClick={() => fileInput.current?.click()}
               aria-describedby={hintId}
+              className={wrapsLabel}
             >
               {upload.state !== "uploading" && <Upload aria-hidden />}
               {upload.state === "uploading" ? "Uploading…" : "Upload logo"}

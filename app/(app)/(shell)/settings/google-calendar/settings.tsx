@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useFormStatus } from "react-dom";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, wrapsLabel } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
@@ -139,7 +139,9 @@ function NotConnected() {
         people are free, never who or why.
       </p>
       <form action={connectGoogleCalendar} className="mt-2">
-        <ConnectButton variant="primary">Connect Google Calendar</ConnectButton>
+        <ConnectButton variant="primary" className={wrapsLabel}>
+          Connect Google Calendar
+        </ConnectButton>
       </form>
     </section>
   );

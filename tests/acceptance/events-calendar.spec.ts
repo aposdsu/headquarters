@@ -4956,3 +4956,64 @@ test.describe("A short phone opening this month by its address", () => {
     }
   });
 });
+
+for (const { device, width, height } of [
+  { device: "phone", width: 390, height: 844 },
+  { device: "tablet", width: 768, height: 1024 },
+  { device: "desktop window", width: 1280, height: 800 },
+]) {
+  test(`Confirm Week on a ${width}px ${device} opens with its hours scrolled inside their box to 12px above 7 AM, at normal size and at 200%`, async ({}, testInfo) => {
+    test.skip(onPhone(), "Sets its own screen size, so it runs once");
+    test.setTimeout(120_000);
+    const member = await makeMember({
+      lastName: `WeekStart${tag()}`,
+      signIn: true,
+    });
+    // At 200% all three screens are narrow enough to be drawn as a phone.
+    for (const how of ["page", "browser"] as const) {
+      const size = how === "browser" ? "200%" : "normal size";
+      // Without enlarging it on the page, the "page" browser is a plain one.
+      const { context, close } = await largeTextBrowser(how, {
+        viewport: { width, height },
+      });
+      try {
+        await signIn(context, member.email!);
+        const page = await context.newPage();
+        // The month is the test's own, so nothing starts before 7 AM.
+        await open(page, "week", `${testMonth()}-12`);
+        if (how === "browser") await enlarge(page, "browser");
+        const label = (words: string) =>
+          main(page)
+            .getByText(words, { exact: true })
+            .locator("xpath=self::*[not(ancestor-or-self::*[@inert])]");
+        await expect(hourLabel(page)).toBeAttached();
+        await expect(async () => {
+          const box = await scrollerOf(hourLabel(page), "y");
+          expect(box, `${size}: the hours scroll in their box`).not.toBeNull();
+          const at = await box!.evaluate((el) => ({
+            scrolled: el.scrollTop,
+            bottom: el.getBoundingClientRect().bottom,
+            screen: window.innerHeight,
+          }));
+          const seven = (await label("7 AM").boundingBox())!;
+          const hour = (await label("8 AM").boundingBox())!.y - seven.y;
+          expect(
+            Math.abs(at.scrolled - (7 * hour - 12)),
+            `${size}: scrolled to ${at.scrolled}px with ${hour}px hours`,
+          ).toBeLessThanOrEqual(2);
+          expect(
+            at.bottom,
+            `${size}: the box ends on screen`,
+          ).toBeLessThanOrEqual(at.screen + 1);
+          expect(
+            await page.evaluate(() => window.scrollY),
+            `${size}: the page itself isn't scrolled`,
+          ).toBe(0);
+        }).toPass({ timeout: 15_000 });
+        await shot(page, testInfo, `week-opens-${width}-${how}`);
+      } finally {
+        await close();
+      }
+    }
+  });
+}
