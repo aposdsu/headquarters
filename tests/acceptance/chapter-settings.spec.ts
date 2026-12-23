@@ -88,7 +88,7 @@ test("Confirm Settings lists the Chapter groups General and Menu for a member wh
   await expect(menu).toBeVisible();
   if (isPhone(page)) {
     // Phones list each group with its summary line.
-    await expect(general).toContainText(/HQ · .+/);
+    await expect(general).toContainText(/App · .+/);
     await expect(menu).toContainText(/\d+ pages/);
   }
   await shot(page, testInfo, "settings-chapter-groups");
@@ -149,7 +149,7 @@ test("Confirm General shows the name, time zone, logo and chapter color fields, 
   ).toBeVisible();
 
   await name.fill("Delta");
-  await expect(page.getByText(/"Delta HQ"/)).toBeVisible();
+  await expect(page.getByText(/"Delta App"/)).toBeVisible();
   await shot(page, testInfo, "settings-general");
 });
 

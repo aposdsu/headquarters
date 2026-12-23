@@ -70,7 +70,7 @@ import { choose } from "./roster-helpers";
 // same test uses a backup code.
 needsDatabase();
 
-const SIGN_IN = "Sign in to APO HQ";
+const SIGN_IN = "Sign in to APO App";
 const APP_STEP = "Enter the 6-digit code from your authenticator app.";
 const BAD_CODE = "That code didn't work. Try the newest code in the app.";
 

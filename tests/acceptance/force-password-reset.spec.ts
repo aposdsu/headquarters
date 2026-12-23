@@ -239,7 +239,7 @@ test("Confirm the member forced to reset sees Set a new password with where the 
 
   await click(page.getByRole("link", { name: "Back to sign in" }));
   await expect(
-    page.getByRole("heading", { name: "Sign in to APO HQ" }),
+    page.getByRole("heading", { name: "Sign in to APO App" }),
   ).toBeVisible();
 
   // The emailed link sets a new password, and it signs in.
@@ -256,7 +256,7 @@ test("Confirm the member forced to reset sees Set a new password with where the 
   await page.waitForURL(/password=set/);
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Sign in to APO HQ" }),
+    page.getByRole("heading", { name: "Sign in to APO App" }),
   ).toBeVisible();
   await signInWithForm(page, target.email, NEW_PASSWORD);
   // Home renders cold after a fresh sign-in, which can take longer than the default.

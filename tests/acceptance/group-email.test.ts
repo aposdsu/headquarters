@@ -37,7 +37,7 @@
 //       Each copy: from the sending account, Reply-To the officer's members.email (not the
 //       chapter's contact address), To the member alone, the subject as written, with the
 //       member's first name in place of {first name} in both the HTML and plain text parts,
-//       a footer "<Officer name> sent this to <audience> through APO HQ. Reply to reach
+//       a footer "<Officer name> sent this to <audience> through APO App. Reply to reach
 //       <first name>." and no unsubscribe link or List-Unsubscribe header.
 //   server/jobs/handlers.ts   the real `handlers` has the row's kind.
 //   server/group-email.ts   (reads take the viewer's Access from loadAccess)
@@ -593,7 +593,7 @@ describe("what each copy says and where replies go", SLOW, () => {
     expect(m!.text.toLowerCase()).not.toContain("unsubscribe");
     expect(m!.html.toLowerCase()).not.toContain("unsubscribe");
     expect(m!.text).toMatch(
-      /Priya Raman sent this to Actives through APO HQ\. Reply to reach Priya\./,
+      /Priya Raman sent this to Actives through APO App\. Reply to reach Priya\./,
     );
     expect(m!.html).toMatch(/Priya Raman sent this to Actives through/);
   });

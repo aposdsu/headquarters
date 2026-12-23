@@ -878,7 +878,7 @@ function worker(windows: number) {
 
 describe("The service worker", () => {
   const payload = {
-    title: "APO HQ",
+    title: "APO App",
     body: "Beach cleanup is now at De Anza Cove.",
     url: "/notifications/open/abc",
     tag: "abc",
@@ -889,7 +889,7 @@ describe("The service worker", () => {
     await sw.push(payload);
     expect(sw.shown).toEqual([
       {
-        title: "APO HQ",
+        title: "APO App",
         options: expect.objectContaining({ body: payload.body, tag: "abc" }),
       },
     ]);

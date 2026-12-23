@@ -17,12 +17,12 @@ test("Confirm /about shows the approved About text with the app's name", async (
 }, testInfo) => {
   await page.goto("/about");
   await expect(
-    page.getByRole("heading", { level: 1, name: "About APO HQ" }),
+    page.getByRole("heading", { level: 1, name: "About APO App" }),
   ).toBeVisible();
   for (const h of [
-    "What you can do in HQ",
+    "What you can do in the app",
     "Who it's for",
-    "How HQ uses your Google account",
+    "How the app uses your Google account",
     "Getting help",
   ]) {
     await expect(
@@ -33,7 +33,7 @@ test("Confirm /about shows the approved About text with the app's name", async (
   expect(text).toContain(
     "Alpha Phi Omega chapter at San Diego State University",
   );
-  expect(text).toContain("HQ can't change your calendar");
+  expect(text).toContain("The app can't change your calendar");
   expect(text).toContain(CONTACT);
   await page.screenshot({ path: testInfo.outputPath("about.png") });
 });
@@ -65,7 +65,7 @@ test("Confirm both pages have a header linking home with a Sign in link, and a f
     await page.goto(url);
     const header = page.getByRole("banner");
     await expect(
-      header.getByRole("link", { name: /APO HQ/ }).first(),
+      header.getByRole("link", { name: /APO App/ }).first(),
     ).toHaveAttribute("href", "/");
     await expect(header.getByRole("link", { name: "Sign in" })).toHaveAttribute(
       "href",
@@ -90,7 +90,7 @@ test("Confirm /privacy covers members, guests, uploaded files, Google Calendar a
     page.getByRole("heading", { level: 1, name: "Privacy notice" }),
   ).toBeVisible();
   for (const h of [
-    "What HQ keeps about members",
+    "What the app keeps about members",
     "Files and photos you upload",
     "Your Google Calendar, if you connect it",
     "Guests",
@@ -112,7 +112,9 @@ test("Confirm /privacy covers members, guests, uploaded files, Google Calendar a
   // Calendar: read-only, limited uses, removed on disconnect.
   expect(text).toContain("never adds, changes or deletes anything");
   expect(text).toContain("The free-time heat map");
-  expect(text).toContain("You can disconnect your calendar in HQ at any time");
+  expect(text).toContain(
+    "You can disconnect your calendar in the app at any time",
+  );
   expect(text).toContain("deletes the busy times it saved");
   // Recordings: who can watch, how long, how to turn off.
   expect(text).toContain(
@@ -139,7 +141,7 @@ test("Confirm the chapter's name and contact address replace every placeholder o
     expect(text).not.toContain("Chapter name");
   }
   await page.goto("/about");
-  await expect(page).toHaveTitle(/APO HQ/);
+  await expect(page).toHaveTitle(/APO App/);
 });
 
 // "Static, no database connection": checked in the build output. Both routes
