@@ -5,7 +5,9 @@ import { getDb } from "../../server/db/index.ts";
 import { accountTypes, calendars } from "../../server/db/schema.ts";
 import { seedGroups } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
+import { makePublisher, makeWriter, seedPost } from "./blog-helpers";
 import { arrangeDues, makeTreasurer } from "./dues-helpers";
 import { bigOf, lineIn, world } from "./family-tree-helpers";
 import { grantOnly } from "./invitations-helpers";
@@ -665,7 +667,7 @@ const homeBlock = (page: Page, name: string) =>
     .filter({ has: page.getByRole("heading", { name, exact: true }) })
     .last();
 
-/** The blocks in the order a new member has them, which is a phone's. */
+/** Five of a new member's blocks, in the order they have them, which is a phone's. */
 const HOME_BLOCKS = [
   "My progress",
   "Announcements",
@@ -1474,9 +1476,9 @@ test("Confirm a phone's forms can be scrolled until their last field and its err
     signIn: true,
   });
   await grantOnly(suggester.id, "suggest-events");
-  // With no calendar at all, everyone's new event waits for approval, the
-  // exec's too. With one, the exec, who edits every calendar, creates events
-  // and the suggester still only asks.
+  // With no calendar at all there is nobody to ask, so even the suggester would
+  // create events. With one, the exec, who edits every calendar, creates them
+  // and the suggester only asks.
   await getDb()
     .insert(calendars)
     .values({ name: `Bar ${tag()}`, color: "blue" });
@@ -1661,5 +1663,91 @@ test("Confirm a chosen reminder and a chosen organiser's long name are shown who
     expect.soft(await sidewaysScroll(on), "sideways").toBeLessThanOrEqual(0);
   } finally {
     await large.close();
+  }
+});
+
+test("Confirm a blog post being edited and one waiting for approval can be scrolled until their end is above the bar of actions on a phone and a tablet at 200%", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.skip(!switchOn("blog"), "The blog is switched off in this run");
+  test.setTimeout(120_000);
+  const writer = await makeWriter();
+  const publisher = await makePublisher();
+  // Long enough that the end is only reached by scrolling.
+  const body = "<p>We picked up litter at Mission Bay.</p>".repeat(30);
+  const t = tag();
+  const draft = await seedPost(writer, `Draft ${t}`, "draft", { body });
+  const waiting = await seedPost(writer, `Waiting ${t}`, "submitted", { body });
+
+  for (const { who, path, action, last } of [
+    {
+      who: writer,
+      path: `/blog/${draft}/edit`,
+      action: "Submit for approval",
+      last: (on: Page) =>
+        main(on).getByRole("button", { name: "Delete draft…" }),
+    },
+    {
+      who: publisher,
+      path: `/blog/${waiting}`,
+      action: "Approve and publish",
+      last: (on: Page) =>
+        main(on).getByText("We picked up litter at Mission Bay.").last(),
+    },
+  ]) {
+    const check = async (on: Page, how: "browser" | "page", device: string) => {
+      await on.goto(path);
+      const bar = main(on).getByRole("button", { name: action, exact: true });
+      await expect(bar).toBeVisible();
+      await expect(last(on)).toBeVisible();
+      await enlarge(on, how);
+      await expectEndClear(bar, `${device} ${path}`);
+      await shot(on, testInfo, `blog-end-${device}-${action}`);
+    };
+
+    await context.clearCookies();
+    await signIn(context, who.email);
+    await page.setViewportSize(TABLET);
+    await check(page, "page", "tablet");
+    const large = await largePhone(who.email);
+    try {
+      await check(large.page, "browser", "phone");
+    } finally {
+      await large.close();
+    }
+  }
+});
+
+test("Confirm on a desktop the totals beside Who owes what are 296px wide at normal size and grow with the page's text, up to 29% of the window", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipOnPhone(page);
+  const treasurer = await makeTreasurer(`Totals${tag()}`);
+  await signIn(context, treasurer.email);
+  const totals = page.getByRole("complementary", { name: "Totals" });
+  const width = async () => {
+    const box = await boxOf(totals);
+    return box.right - box.left;
+  };
+
+  // Twice 296px is more than 29% of the first window and less than 29% of the
+  // second.
+  for (const { window, large } of [
+    { window: 1280, large: 0.29 * 1280 },
+    { window: 2400, large: 592 },
+  ]) {
+    await page.setViewportSize({ width: window, height: 900 });
+    await page.goto("/money");
+    await expect.soft(totals, `${window}px window`).toBeVisible();
+    expect.soft(await width(), `${window}px, normal size`).toBeCloseTo(296, 0);
+    await enlarge(page, "page");
+    expect
+      .soft(await width(), `${window}px, text at 200%`)
+      .toBeCloseTo(large, -0.5);
+    expect.soft(await sidewaysScroll(page), "sideways").toBeLessThanOrEqual(0);
+    await shot(page, testInfo, `large-totals-${window}`);
   }
 });
