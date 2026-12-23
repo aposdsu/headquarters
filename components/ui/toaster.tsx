@@ -1,13 +1,26 @@
 "use client";
 
 import { CircleAlert, Check, Info, X } from "lucide-react";
-import { useEffect, useRef, useState, type MouseEvent as Press } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as Press,
+  type RefObject,
+} from "react";
 import { Toaster as Sonner, toast } from "sonner";
 import { appBarHeight } from "@/lib/app-bar";
 import { notePresses } from "./undo";
 
 /** The focus ring, 2px wide, and 2px to spare. */
 const RING_ROOM = 4;
+
+/** Between a toast and a bar below it, or a control above it. */
+const GAP = 8;
+
+const FRONT_TOAST = "[data-sonner-toast][data-front=true]";
+const isBelowDesktop = () =>
+  window.matchMedia("(max-width: 63.9375rem)").matches;
 
 // How much of the bottom of the screen the fixed bars (tab bar, action bar)
 // take up, and how much of the top the app bar does. Measured, since a bar
@@ -44,13 +57,9 @@ function useBottomBars() {
       if (over) root.setProperty("--app-bar", `${over}px`);
       else root.removeProperty("--app-bar");
       document.documentElement.style.scrollPaddingBottom = `${covered + RING_ROOM}px`;
-      const toast = document.querySelector<HTMLElement>(
-        "[data-sonner-toast][data-front=true]",
-      );
+      const toast = document.querySelector<HTMLElement>(FRONT_TOAST);
       document.body.style.paddingBottom =
-        toast && window.matchMedia("(max-width: 63.9375rem)").matches
-          ? `${toast.offsetHeight + 8}px`
-          : "";
+        toast && isBelowDesktop() ? `${toast.offsetHeight + GAP}px` : "";
     };
     measure();
     const changes = new MutationObserver(measure);
@@ -71,6 +80,68 @@ function useBottomBars() {
     };
   }, []);
   return height;
+}
+
+// Below desktop width, a toast can come up over the control with focus. After a
+// dialog closes that's the button that opened it, the one most likely to be
+// pressed next, so the page scrolls just enough to leave it above the toast.
+// Checked when a toast shows and when focus comes back to the page, since
+// either can be first.
+function useFocusAboveToast(area: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const el = area.current!;
+    let frame = 0;
+    const clear = () => {
+      const toast = el.querySelector<HTMLElement>(FRONT_TOAST);
+      const stack = toast?.closest("[data-sonner-toaster]");
+      const control = document.activeElement;
+      if (!toast || !stack || !control || !isBelowDesktop()) return;
+      if (control === document.body || el.contains(control)) return;
+      // The page behind an open dialog stays where it is.
+      if (control.closest("[role=dialog], [role=alertdialog]")) return;
+      // It would move from under the pointer pressing it.
+      if (control.matches(":active")) return;
+      // Where the toast comes to rest: it's still sliding in.
+      const bottom =
+        window.innerHeight - parseFloat(getComputedStyle(stack).bottom);
+      const top = bottom - toast.offsetHeight;
+      const { left, right } = toast.getBoundingClientRect();
+      const at = control.getBoundingClientRect();
+      const isCovered =
+        at.bottom + RING_ROOM > top &&
+        at.top < bottom &&
+        at.right > left &&
+        at.left < right;
+      if (!isCovered) return;
+      // One taller than the room keeps its top in sight.
+      const room = Math.max(0, at.top - appBarHeight() - RING_ROOM);
+      window.scrollBy({
+        top: Math.min(at.bottom + GAP - top, room),
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
+    };
+    // By then the page has the room at its end that a toast gives it.
+    const soon = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(clear);
+    };
+    const shown = new MutationObserver((changes) => {
+      const isToast = (node: Node) =>
+        node instanceof Element &&
+        (node.matches("[data-sonner-toast]") ||
+          node.querySelector("[data-sonner-toast]"));
+      if (changes.some((c) => [...c.addedNodes].some(isToast))) soon();
+    });
+    shown.observe(el, { childList: true, subtree: true });
+    document.addEventListener("focusin", soon);
+    return () => {
+      cancelAnimationFrame(frame);
+      shown.disconnect();
+      document.removeEventListener("focusin", soon);
+    };
+  }, [area]);
 }
 
 // Sonner notes what had focus before a toast took it, and puts focus back there
@@ -192,6 +263,7 @@ const NO_HOTKEY: string[] = [];
 export function Toaster() {
   const bars = useBottomBars();
   const area = useKeyboard();
+  useFocusAboveToast(area);
   return (
     <div ref={area} className="contents" onMouseDownCapture={keepFocus}>
       <Sonner
@@ -199,9 +271,9 @@ export function Toaster() {
         hotkey={NO_HOTKEY}
         customAriaLabel="Notifications Alt+T"
         duration={4000}
-        offset={bars ? { bottom: bars + 8, right: 24 } : 24}
+        offset={bars ? { bottom: bars + GAP, right: 24 } : 24}
         mobileOffset={{
-          bottom: bars ? bars + 8 : "calc(8px + env(safe-area-inset-bottom))",
+          bottom: bars ? bars + GAP : "calc(8px + env(safe-area-inset-bottom))",
         }}
         icons={{
           close: <X aria-hidden className="size-4" />,
