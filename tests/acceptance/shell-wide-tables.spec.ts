@@ -69,6 +69,8 @@ type Wide = {
   size: { width: number; height: number };
   /** The table has more columns than fit at this width. */
   scrolls: boolean;
+  /** The table rearranges to fit at this width, so it mustn't scroll. */
+  fits?: boolean;
   /** Signs in and leaves the page open with its rows showing. */
   open: () => Promise<void>;
 };
@@ -76,13 +78,15 @@ type Wide = {
 /** Visits every page and says what's wrong on each, so one can't hide another. */
 async function walkPages(page: Page, pages: Wide[]) {
   const failures: string[] = [];
-  for (const { name, size, scrolls, open } of pages) {
+  for (const { name, size, scrolls, fits, open } of pages) {
     await page.setViewportSize(size);
     await page.context().clearCookies();
     await open();
     const where = `${name} at ${size.width}`;
     if (scrolls && !(await tableScrolls(page)))
       failures.push(`${where}: the table doesn't scroll sideways`);
+    if (fits && (await tableScrolls(page)))
+      failures.push(`${where}: the table scrolls sideways`);
     const { width, moved } = await pageSideways(page);
     if (width > size.width || moved > 0)
       failures.push(
@@ -257,9 +261,11 @@ test("Confirm on a phone a wide table scrolls sideways and never takes the page 
     ...wideTables(page, PHONE),
     {
       name: "Notification settings",
-      // Narrower than its three columns need.
+      // Narrower than its three columns need, so the checkboxes go under
+      // each kind's words instead.
       size: SMALL_PHONE,
-      scrolls: true,
+      scrolls: false,
+      fits: true,
       open: async () => {
         const member = await makeMember({
           lastName: `Choices${tag()}`,
@@ -267,9 +273,16 @@ test("Confirm on a phone a wide table scrolls sideways and never takes the page 
         });
         await signIn(page.context(), member.email);
         await page.goto("/settings/notifications");
-        await expect(
-          page.getByRole("main").getByRole("checkbox").first(),
-        ).toBeVisible();
+        for (const channel of ["Push", "Email"]) {
+          const choice = page.getByRole("main").getByRole("checkbox", {
+            name: `An event you signed up for is cancelled, ${channel}`,
+            exact: true,
+          });
+          await choice.scrollIntoViewIfNeeded();
+          await expect(choice).toBeVisible();
+          // All of it, so it isn't clipped by the box around the table.
+          await expect(choice).toBeInViewport({ ratio: 1 });
+        }
       },
     },
   ]);
