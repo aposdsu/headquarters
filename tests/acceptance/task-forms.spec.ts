@@ -30,6 +30,7 @@ import {
 } from "./task-forms-preview-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { onePagePdf } from "./test-files";
+import { expectUnderlined } from "./link-underline-helpers";
 
 // Forms on tasks, screens: "A form" in the task form's "How it's done", the form
 // editor (/tasks/{id}/form), the member's form (/tasks/{id}/answer) and the task
@@ -656,6 +657,14 @@ test("Confirm Preview in the form editor's header opens the form as a member see
   await expect(
     page.getByText("Members fill this in from the task."),
   ).toBeVisible();
+  await expectUnderlined(page, link);
+  // Back to the task is in that line on desktop only.
+  if (!isPhone(page)) {
+    await expectUnderlined(
+      page,
+      page.getByRole("link", { name: "Back to the task" }),
+    );
+  }
 
   const dialog = await openFormPreview(page);
   await expect(

@@ -1072,6 +1072,9 @@ test("Confirm a changed second try at an announcement that had already posted sa
     "It had already posted. Your changes weren't saved. Edit it to add them.",
   );
   await expect(toast).toBeVisible();
+  await expect(
+    page.getByText("Couldn't save the announcement. Try again."),
+  ).toHaveCount(0);
   await expect(page).toHaveURL(/\/announcements\/manage/);
   await expect(
     page.getByRole("heading", { name: "Manage announcements" }),
@@ -1106,7 +1109,42 @@ test("Confirm a second try with the same words at an announcement that had alrea
   await click(postButton(page));
   await expect(said(page, "Posted.")).toBeVisible();
   await expect(rowOf(page, text)).toBeVisible();
+  await expect(
+    page.getByText("Couldn't save the announcement. Try again."),
+  ).toHaveCount(0);
   await shot(page, testInfo, "posted-on-second-try");
+  expect(await textsPostedBy(poster.id)).toEqual([text]);
+});
+
+test("Confirm a second try the server refuses for the words clears the lost try's error and says why at the field", async ({
+  context,
+  page,
+}) => {
+  const poster = await makePoster();
+  const { type } = await makeAudience("Refused");
+  const text = textOf("Refused the second time");
+
+  await signIn(context, poster.email);
+  await postWithAnswerLost(page, poster.id, type.plural, text);
+
+  // The form catches empty words itself, so they're emptied on the way.
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const body = request.postData();
+    if (request.headers()["next-action"] && body?.includes(text)) {
+      await route.fallback({ postData: body.replace(text, "") });
+    } else {
+      await route.fallback();
+    }
+  });
+  await click(postButton(page));
+
+  await expect(
+    said(page, "Write the announcement before posting it."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Couldn't save the announcement. Try again."),
+  ).toHaveCount(0);
   expect(await textsPostedBy(poster.id)).toEqual([text]);
 });
 

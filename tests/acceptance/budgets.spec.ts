@@ -10,6 +10,7 @@ import {
 import { makeLedgerKeeper, makeMember } from "./ledger-helpers";
 import { choose } from "./roster-helpers";
 import { click, needsDatabase, openMenu, shot } from "./shell-helpers";
+import { expectUnderlined } from "./link-underline-helpers";
 
 // Budgets in the browser at phone and desktop width. The rules about amounts
 // and about who sees which budget are in budgets.test.ts.
@@ -121,6 +122,7 @@ test("Confirm a second budget for a group in the same term is refused, saying it
     /^200/,
   );
   await expect(dialog.getByRole("link", { name: "Open it" })).toBeVisible();
+  await expectUnderlined(page, dialog.getByRole("link", { name: "Open it" }));
   await shot(page, testInfo, "budget already exists");
 });
 

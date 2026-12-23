@@ -990,3 +990,124 @@ test("Confirm a skipped member who has since left the chapter is no longer liste
   await expect(main(page)).toContainText("1 more has left the chapter.");
   await shot(page, testInfo, "group-email-skipped-member-left");
 });
+
+test("Confirm the error from a count that failed on Send or Preview goes once a later count works", async ({
+  page,
+}) => {
+  const t = tag();
+  await giveChapterSendingAddress();
+  const sender = await makeSender();
+  const type = await makeType(`Counted${t}`);
+  await typeMembers(type.id, 1, `Counted${t}`);
+  await startEmail(page, sender);
+  await chooseTo(page, `Counted${t}`);
+  await subjectField(page).fill(`Count ${t}`);
+  await click(messageBox(page));
+  await page.keyboard.type("Hello");
+  await expect(
+    page.getByText("Covers 1 member", { exact: true }),
+  ).toBeVisible();
+
+  const countFails = () =>
+    page.route("**/*", async (route) => {
+      const request = route.request();
+      if (
+        request.headers()["next-action"] &&
+        request.postData()?.includes(type.id)
+      ) {
+        await route.abort("failed");
+      } else {
+        await route.fallback();
+      }
+    });
+  const notCounted = page.getByText(
+    "Couldn't count who it goes to. Try again.",
+  );
+  const preview = page.getByRole("button", { name: "Preview", exact: true });
+  const dialog = page.getByRole("dialog");
+
+  // Pressed with the keyboard: the error can lie over the buttons on a phone.
+  await countFails();
+  await sendButton(page).press("Enter");
+  await expect(notCounted).toBeVisible();
+  await page.unroute("**/*");
+  await preview.press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect(notCounted).toHaveCount(0);
+  await click(dialog.getByRole("button", { name: "Close" }));
+  await expect(dialog).toHaveCount(0);
+
+  await countFails();
+  await preview.press("Enter");
+  await expect(notCounted).toBeVisible();
+  await page.unroute("**/*");
+  await sendButton(page).press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect(notCounted).toHaveCount(0);
+});
+
+test("Confirm two positions with one name are told apart by their group in the picker, on their chosen rows and in the Send dialog", async ({
+  page,
+}, testInfo) => {
+  const t = tag();
+  const sender = await makeSender();
+  const position = `Warden ${t}`;
+  const houses = [
+    { group: `East House ${t}`, holders: 1, size: "1 member" },
+    { group: `West House ${t}`, holders: 2, size: "2 members" },
+  ];
+  for (const house of houses) {
+    const [group] = await query<{ id: string }>(
+      "insert into groups (name) values ($1) returning id",
+      [house.group],
+    );
+    const [made] = await query<{ id: string }>(
+      "insert into positions (group_id, name) values ($1, $2) returning id",
+      [group!.id, position],
+    );
+    for (let i = 0; i < house.holders; i++) {
+      const holder = await makeMember({ lastName: `Warden${t}${i}` });
+      await query(
+        "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+        [made!.id, holder.id, THIS_TERM],
+      );
+    }
+  }
+  const line = (house: (typeof houses)[number]) =>
+    `Position · ${house.group} · ${house.size}`;
+
+  await startEmail(page, sender);
+  await searchIn(page, page.getByRole("combobox", { name: /^To/ }), position);
+  for (const house of houses) {
+    const row = page.getByRole("option", {
+      name: `${position} ${line(house)}`,
+      exact: true,
+    });
+    await expect(row).toContainText(line(house));
+    await click(row);
+  }
+  await shot(page, testInfo, "group-email-positions-by-group");
+  const done = page.getByRole("button", { name: "Done", exact: true });
+  if (await done.isVisible()) await click(done);
+  else await page.keyboard.press("Escape");
+
+  const removes = page.getByRole("button", { name: `Remove ${position}` });
+  await expect(removes).toHaveCount(2);
+  for (const [i, house] of houses.entries()) {
+    await expect(page.getByText(line(house), { exact: true })).toBeVisible();
+    await expect(removes.nth(i)).toHaveAccessibleDescription(line(house));
+  }
+
+  await subjectField(page).fill(`Wardens ${t}`);
+  await click(messageBox(page));
+  await page.keyboard.type("Hello");
+  await click(sendButton(page));
+  const dialog = page.getByRole("dialog");
+  for (const house of houses) {
+    await expect(
+      dialog.getByText(`${position} · ${house.group} · ${house.size}`, {
+        exact: true,
+      }),
+    ).toBeVisible();
+  }
+});

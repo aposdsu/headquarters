@@ -19,6 +19,7 @@ import {
 import { holdChapterSettings } from "./chapter-settings-helpers";
 import { LAST_TERM, THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import { seededTerms } from "./seeded-terms-helpers";
+import { expectUnderlined } from "./link-underline-helpers";
 
 // Groups, positions and the executive board, screens. Making a group, adding
 // positions, assigning holders on Assign positions, the empty-positions
@@ -979,4 +980,30 @@ test("Confirm following a link in the app with an unsaved choice on Assign posit
   );
   expect(rows).toEqual([]);
   await deleteGroup(page, url);
+});
+
+test("Confirm an executive board position's page underlines its group in the line saying its holders are officers", async ({
+  context,
+  page,
+}) => {
+  // Only read: other specs rely on the seeded executive board as it is.
+  const { rows } = await getDb().$client.query(
+    `select p.id, p.group_id, g.name from positions p
+       join groups g on g.id = p.group_id
+       where g.is_executive_board and g.deleted_at is null and p.deleted_at is null
+       order by p.name limit 1`,
+  );
+  const [seat] = rows as { id: string; group_id: string; name: string }[];
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/groups/${seat!.group_id}/positions/${seat!.id}`);
+  await expect(
+    page.getByText(`${seat!.name} · makes its holders officers`),
+  ).toBeVisible();
+  await expectUnderlined(
+    page,
+    page
+      .locator("p", { hasText: "makes its holders officers" })
+      .getByRole("link", { name: seat!.name, exact: true }),
+  );
 });
