@@ -1,37 +1,19 @@
-import { format, parseISO } from "date-fns";
 import { FileText, Image as ImageIcon } from "lucide-react";
 import { TYPE } from "@/components/ui/type";
 import { uploadDetail } from "@/lib/file-detail";
 import { cn } from "@/lib/utils";
 import { formatChapterTime } from "@/server/chapter-time";
-import {
-  askedQuestions,
-  isDay,
-  isFileAnswer,
-  type Answers,
-  type FileAnswer,
-  type FormQuestion,
-  type FormSection,
+import type {
+  Answers,
+  FileAnswer,
+  FormQuestion,
+  FormSection,
 } from "@/server/task-form-model";
 import { UPLOAD_DELETED, type UploadInfo } from "@/server/task-uploads";
 import { Box } from "../../groups/parts";
+import { AnswerRows, listedQuestions } from "./answer-rows";
 
-// A member's answers to a task's form as box rows: the question in small
-// `fg-muted`, then the answer under it. A question in a section the answers
-// skipped was never asked, so it's left out.
-
-// Placeholder copy, not yet worded by the designer.
-const NO_ANSWER = "No answer";
-
-/** What a member answered, written out: a date as a day, checkboxes as a list. */
-function written(question: FormQuestion, answers: Answers): string | null {
-  const answer = answers[question.id];
-  if (Array.isArray(answer)) return answer.length ? answer.join(", ") : null;
-  if (typeof answer !== "string" || !answer) return null;
-  return question.kind === "date" && isDay(answer)
-    ? format(parseISO(answer), "EEE, MMM d, yyyy")
-    : answer;
-}
+// A member's answers to a task's form, as sent, in a box.
 
 type Files = {
   taskId: string;
@@ -98,36 +80,13 @@ export function AnswersBox({
   answers: Answers;
   files: Files;
 }) {
-  const asked = new Set(askedQuestions(sections, questions, answers));
-  // An answer kept from before the form changed still shows.
-  const rows = questions.filter((q) => asked.has(q) || q.id in answers);
   return (
     <Box title={title}>
-      {rows.map((q) => {
-        const answer = written(q, answers);
-        const file = answers[q.id];
-        return (
-          <li
-            key={q.id}
-            className="border-border-muted px-4 py-3 not-first:border-t"
-          >
-            <p className={cn("text-fg-muted", TYPE.small)}>{q.label}</p>
-            {isFileAnswer(file) ? (
-              <FileLine file={file} files={files} />
-            ) : (
-              <p
-                className={cn(
-                  "whitespace-pre-line",
-                  TYPE.body,
-                  !answer && "text-fg-muted",
-                )}
-              >
-                {answer ?? NO_ANSWER}
-              </p>
-            )}
-          </li>
-        );
-      })}
+      <AnswerRows
+        questions={listedQuestions(sections, questions, answers)}
+        answers={answers}
+        file={(answer) => <FileLine file={answer} files={files} />}
+      />
     </Box>
   );
 }

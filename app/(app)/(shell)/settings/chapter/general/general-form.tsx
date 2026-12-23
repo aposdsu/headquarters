@@ -504,7 +504,7 @@ function LogoField({
     upload.state === "refused"
       ? upload.reason
       : upload.state === "failed"
-        ? "Upload failed."
+        ? "Couldn't upload."
         : error;
   return (
     <div role="group" aria-labelledby={`${hintId}-label`}>

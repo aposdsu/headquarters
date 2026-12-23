@@ -186,7 +186,7 @@
       var lost = ['Diego Flores', 'Hannah Park', 'Marcus Webb', 'Priya Raman', 'Sam Ortiz', 'Tara Nguyen'];
       var affected = toAll ? '' : '<div style="margin-top:16px">' + U.box({ body: lost.map(function (n, i) { return U.row({ title: esc(n), meta: i < 2 ? 'Signed up for Exec board meeting · Thu, Mar 18' : 'Active' }); }).join('') }) + '</div>';
       overlay = confirmIt(ctx, { title: 'Change who can see ' + c[1] + '?', green: true, go: 'Save changes', act: 'rsm:ch-calendars:toast=Saved.', cancel: close,
-        text: toAll ? 'Everyone in the chapter will see it and its events. It becomes public in Google: anyone with its link can see its events.'
+        text: toAll ? 'Everyone in the chapter will see it and its events. People outside the chapter can then see its events on Google too, past ones included: each one’s title, time, place and description. That includes 3 events only some people can see in HQ.'
           : '6 members can’t see it anymore, and its events leave their calendar. 2 of them are signed up for upcoming events on it: they keep their spot and still see those events.' + (c[3] ? '' : ' It becomes private in Google, so its public link and its events’ public links stop working.'),
         extra: affected });
     }
@@ -195,7 +195,7 @@
       var picked = st.overlay === 'delete-pick', missed = st.err === 'move'; // missed: Delete calendar pressed with nothing chosen
       var sel = '<div class="field" style="margin-top:16px"><div class="f-label"><span>Move its events to</span></div>' + U.input({ value: picked ? 'Chapter meetings' : '', ph: 'Choose a calendar', select: true, state: missed ? 'error' : '' }) +
         (!missed ? '' : '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>Choose where its events go.</span></div>') + '</div>' +
-        '<p class="t-small muted" style="margin-top:8px">Each event keeps who could see it, so moving them shows them to nobody new.</p>';
+        '<p class="t-small muted" style="margin-top:8px">The same people can see each event in HQ, and people outside the chapter still can’t see any of them.</p>';
       overlay = confirmIt(ctx, { title: 'Delete ' + c[1] + '?', go: 'Delete calendar', act: picked ? 'rsm:ch-calendars:gone=exec|toast=Calendar deleted. Its events moved to Chapter meetings.' : missed ? 'rsm:' + R + ':err=|overlay=delete-pick' : 'rs:' + R + ':err:move', cancel: close,
         text: 'Its ' + c[4] + ' events move to another calendar. Nothing is deleted, and nobody is notified.',
         extra: '<div style="margin-top:16px">' + U.box({ body: evs.map(function (e) { return U.row({ title: esc(e[0]), meta: e[1] }); }).join('') }) + '</div>' + sel });

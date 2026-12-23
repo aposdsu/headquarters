@@ -10,11 +10,13 @@ import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { UPLOAD_DELETED } from "@/server/task-uploads";
 import { getSubmission, getTask, loadForm, taskToday } from "@/server/tasks";
 import { Page } from "../../../../../_shell/page-frame";
 import { DetailGrid } from "../../../../groups/parts";
 import { NoPermission } from "../../../../settings/frame";
 import { NeedsJavaScript } from "../../../needs-javascript";
+import { ANSWERS_LABEL } from "../../../state-label";
 import { decidedLine } from "../../../words";
 import { AnswersBox } from "../../answers-box";
 import { Decide, Reopen } from "./decide";
@@ -24,12 +26,6 @@ import { Decide, Reopen } from "./decide";
 export const instant = false;
 
 const UUID = /^[0-9a-f-]{36}$/i;
-
-const LABEL = {
-  submitted: { variant: "attention", text: "Waiting for approval" },
-  approved: { variant: "success", text: "Approved" },
-  "sent-back": { variant: "danger", text: "Sent back" },
-} as const;
 
 export default async function SubmissionPage({
   params,
@@ -57,8 +53,16 @@ export default async function SubmissionPage({
     taskToday(db),
     getChapterSettings(db),
   ]);
-  const label = LABEL[sent.state];
+  const label = ANSWERS_LABEL[sent.state];
   const target = { taskId: task.id, memberId: sent.memberId };
+  const reopen = sent.state === "approved" &&
+    today <= task.termEndsOn && {
+      ...target,
+      name: sent.name,
+      fileDeleted: Object.values(sent.files).some(
+        (f) => f.deleteReason === UPLOAD_DELETED.approved,
+      ),
+    };
   return (
     <Page title={sent.name} width="list" backLabel={task.title}>
       <NeedsJavaScript />
@@ -95,13 +99,16 @@ export default async function SubmissionPage({
           </>
         }
         side={
-          sent.state === "submitted" && (
-            <Decide
-              {...target}
-              name={sent.name}
-              submittedAt={sent.submittedAt.toISOString()}
-            />
-          )
+          <>
+            {sent.state === "submitted" && (
+              <Decide
+                {...target}
+                name={sent.name}
+                submittedAt={sent.submittedAt.toISOString()}
+              />
+            )}
+            {reopen && <Reopen {...reopen} className="w-full max-md:hidden" />}
+          </>
         }
         main={
           <AnswersBox
@@ -113,10 +120,8 @@ export default async function SubmissionPage({
             files={{ taskId: task.id, info: sent.files, timeZone }}
           />
         }
-        remove={
-          sent.state === "approved" &&
-          today <= task.termEndsOn && <Reopen {...target} />
-        }
+        // On phones it comes after the answers instead of before them.
+        remove={reopen && <Reopen {...reopen} className="md:hidden" />}
       />
     </Page>
   );
