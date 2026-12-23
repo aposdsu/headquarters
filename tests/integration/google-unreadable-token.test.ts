@@ -485,12 +485,15 @@ async function words(page: React.ReactNode) {
   const { prelude } = await prerender(page, {
     progressiveChunkSize: Number.POSITIVE_INFINITY,
   });
-  return (await new Response(prelude).text())
-    .replace(/<!--.*?-->/g, "")
-    .replace(/<\/(p|div|li|h\d|span|a|button)>/g, " ")
-    .replace(/<[^>]+>/g, "")
-    .replaceAll("&#x27;", "'")
-    .replace(/\s+/g, " ");
+  const html = await new Response(prelude).text();
+  let text = "";
+  // Each piece is a tag or the words between two. A closed block ends a word.
+  for (const [, block, between] of html.matchAll(
+    /<(?:\/(p|div|li|h\d|span|a|button)|[^>]*)>|([^<]+)/g,
+  )) {
+    text += block ? " " : (between ?? "");
+  }
+  return text.replaceAll("&#x27;", "'").replace(/\s+/g, " ");
 }
 const count = (text: string, part: string) => text.split(part).length - 1;
 
