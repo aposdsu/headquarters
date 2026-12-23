@@ -18,6 +18,8 @@ import { NumberField, toNumber } from "../../number-field";
 import { saveSettings } from "../../save";
 
 const LIST = "/system/settings/alerts";
+/** The fields greyed out while the alert is off, by the id around them. */
+const GREYED = "alert-levels-and-people";
 
 export const AlertForm = startsAfresh(OpenAlertForm);
 
@@ -65,7 +67,8 @@ function OpenAlertForm({
     focusRefused(...Object.keys(result.errors));
     setBusy(false);
     if (!result.ok) return;
-    leaving.saved();
+    // Turned off, what the greyed fields hold wasn't saved.
+    leaving.saved(undefined, { waiting: fields.on ? [] : [GREYED] });
     router.push(LIST);
   }
 
@@ -87,6 +90,7 @@ function OpenAlertForm({
         Send this alert
       </CheckboxRow>
       <fieldset
+        id={GREYED}
         disabled={!fields.on}
         className="flex min-w-0 flex-col gap-4 disabled:opacity-60"
       >

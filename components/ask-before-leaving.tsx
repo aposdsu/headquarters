@@ -49,7 +49,10 @@ export function useAskBeforeLeaving({
   onLeave?: () => void;
 }): {
   go: (href: string) => void;
-  /** `waiting` has the ids of fields sent but not saved yet, such as a new email sent a link. */
+  /**
+   * `waiting` has the ids of fields this save left as they were, or of what's
+   * around them, such as a new email that waits for its link.
+   */
   saved: (as?: unknown, options?: { waiting?: string[] }) => void;
   question: ReactNode;
 } {
