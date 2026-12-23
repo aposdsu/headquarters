@@ -18,13 +18,12 @@ import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 //
 // SHARED STATE: these move terms, give and take grants and hold positions, so
 // the file runs apart from all other specs and puts everything back. Each test
-// starts from a chapter with nothing to say: every position held this term, its
-// board and Treasurer given all their permissions, and next term moved too far
-// off to show. The terms a test adds are its own.
+// starts from a chapter with nothing to say: every position held this term, and
+// next term moved too far off to show. The terms a test adds are its own.
 //
-// The box loads by itself, after the rest of Home. Its place is the element
-// with the test id "home-setup", which is busy while it loads and empty when
-// there's nothing to show, so a test waits for it before looking.
+// The box loads by itself, after the rest of Home. The element with the test id
+// "home-setup" appears once it has loaded, empty when there's nothing to show,
+// so a test waits for it before looking.
 
 needsDatabase();
 
@@ -68,9 +67,6 @@ test.beforeEach(async ({}, testInfo) => {
   ]);
 
   await fillPositions(THIS_TERM);
-  // The seeded roles needn't hold every permission, which would be a row.
-  await giveBoard(THIS_TERM);
-  await giveTreasurer(THIS_TERM);
 });
 
 /** Puts someone in every position nobody holds that term. */
@@ -225,23 +221,15 @@ const NAME_SOMEONE = "Name someone in Assign positions";
 const GIVE_ROLES = "Give them roles in Permissions, under Grants";
 
 /**
- * Opens Home and waits for the box's place to have loaded. Someone who can fix
- * nothing may have no place at all, so for them it waits only for it not to be
- * loading.
+ * Opens Home and waits for the box to have loaded. Someone who can fix nothing
+ * may have no element for it at all, so there's nothing to wait for.
  */
 async function openHome(page: Page, { canFix = true } = {}) {
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "Home" }).first(),
   ).toBeVisible();
-  if (canFix) {
-    await expect(
-      page.locator('[data-testid="home-setup"]:not([aria-busy])'),
-    ).toHaveCount(1);
-  }
-  await expect(
-    page.locator('[data-testid="home-setup"][aria-busy]'),
-  ).toHaveCount(0);
+  if (canFix) await expect(page.getByTestId("home-setup")).toHaveCount(1);
 }
 
 async function asAdmin(context: BrowserContext, page: Page) {
@@ -481,7 +469,7 @@ test("Confirm the box goes once everything is put right, and this term's says wh
   );
 });
 
-test("Confirm a row about only some permissions missing stays after the term's first day, until it's fixed or the term ends", async ({
+test("Confirm a row about only some permissions missing shows until the day before a term starts and is gone from its first day, while officers left with nothing keep a row", async ({
   context,
   page,
 }) => {
@@ -513,38 +501,33 @@ test("Confirm a row about only some permissions missing stays after the term's f
   );
   await giveTreasurer(term.id);
   const sentence = "Nobody on the executive board can manage shared files";
-  const onlyRow = async () => {
-    await expect(header(page, term.name)).toBeVisible();
-    await expectRow(page, grants(term.id), sentence, GIVE_ROLES);
-    await expect(links(page, grants(term.id))).toHaveCount(1);
-    await expect(links(page, assign(term.id))).toHaveCount(0);
-  };
 
+  await dates(1, 30);
   await asAdmin(context, page);
-  await onlyRow();
+  await expect(header(page, term.name)).toBeVisible();
+  await expectRow(page, grants(term.id), sentence, GIVE_ROLES);
+  await expect(links(page, grants(term.id))).toHaveCount(1);
+  await expect(links(page, assign(term.id))).toHaveCount(0);
 
+  // A chapter may give its board less on purpose, so once the term is under
+  // way that says nothing.
   for (const startedDaysAgo of [0, 3]) {
     await dates(-startedDaysAgo, 30);
     await openHome(page);
-    await onlyRow();
-    await expect(
-      main(page).getByText(
-        `Started ${monthDay(addDays(today, -startedDaysAgo))}`,
-        { exact: true },
-      ),
-    ).toBeVisible();
+    await expect(header(page, term.name)).toHaveCount(0);
+    await expect(links(page, grants(term.id))).toHaveCount(0);
   }
 
-  await dates(-20, -1);
+  await sql("delete from grants where term_id = $1", [term.id]);
   await openHome(page);
-  await expect(header(page, term.name)).toHaveCount(0);
-  await expect(links(page, grants(term.id))).toHaveCount(0);
-
-  await dates(-3, 30);
-  await giveBoard(term.id, ["manage-shared-files"]);
-  await openHome(page);
-  await expect(header(page, term.name)).toHaveCount(0);
-  await expect(links(page, grants(term.id))).toHaveCount(0);
+  await expect(header(page, term.name)).toBeVisible();
+  await expectRow(
+    page,
+    grants(term.id),
+    "The executive board and the Treasurer have no roles",
+    GIVE_ROLES,
+  );
+  await expect(links(page, grants(term.id))).toHaveCount(1);
 });
 
 test("Confirm this term's empty positions have one row naming them, unless a row above says somebody is missing", async ({
