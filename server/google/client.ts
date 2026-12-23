@@ -5,6 +5,7 @@ import type { Database } from "../db/index.ts";
 import { Waiting } from "../jobs/outbox.ts";
 import {
   markGoogleConnectionBroken,
+  clearSignInRefused,
   noteGoogleRefused,
   readRefreshToken,
   type GoogleAccount,
@@ -21,6 +22,8 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const TIMEOUT_MS = 10_000;
 // 1s, 2s, 4s, 8s: about 15 seconds before giving up, well inside a delivery.
 const RETRIES = 4;
+/** A time to wait that Google gives is waited out here up to this long. */
+const LONGEST_SHORT_WAIT_MS = 20_000;
 const FIRST_WAIT_MS = 1_000;
 
 type Env = Record<string, string | undefined>;
@@ -249,12 +252,16 @@ export async function googleAnswer(
   if (lacksPermission(response, account)) {
     const error = new GoogleNeedsPermission(account);
     // Reported once, however much work needs it.
-    if (await noteGoogleRefused(db, account, connection.stored)) {
+    const isSignIn = response.status === 401;
+    if (await noteGoogleRefused(db, account, connection.stored, isSignIn)) {
       errors.captureException(error, { properties: { account } });
     }
     throw error;
   }
   refuseFailed(response);
+  if (connection.refused) {
+    await clearSignInRefused(db, account, connection.stored);
+  }
   return response;
 }
 
@@ -318,19 +325,18 @@ async function call(
       throw error;
     }
     const limit = dailyLimit(answer);
-    if (limit) {
-      throw new GoogleDailyLimit(answer.status, limit, refusalOf(answer));
-    }
     const tooFast = isTooFast(answer);
-    if (!tooFast && answer.status < 500) return answer;
-    const wait = FIRST_WAIT_MS * 2 ** attempt;
+    if (!limit && !tooFast && answer.status < 500) return answer;
     const said = refusalOf(answer);
-    // Google gave a time further off than this wait: asking sooner is refused.
-    const tooSoon =
-      tooFast &&
-      said.retryAt !== null &&
-      said.retryAt.getTime() - now().getTime() > wait;
-    if (attempt === retries || tooSoon) {
+    // Asking before the time Google gave is refused again.
+    const asked =
+      said.retryAt === null ? 0 : said.retryAt.getTime() - now().getTime();
+    const isShort = asked > 0 && asked <= LONGEST_SHORT_WAIT_MS;
+    if (limit && (!isShort || attempt === retries)) {
+      throw new GoogleDailyLimit(answer.status, limit, said);
+    }
+    const wait = Math.max(FIRST_WAIT_MS * 2 ** attempt, isShort ? asked : 0);
+    if (attempt === retries || (tooFast && asked > LONGEST_SHORT_WAIT_MS)) {
       const error = new GoogleUnavailable(answer.status, attempt, said);
       errors.captureException(error);
       throw error;

@@ -24,7 +24,13 @@ import { turnFor } from "../jobs/priority.ts";
 import { appUrl } from "../jobs/qstash.ts";
 import { bookBounceCheck } from "./bounces.ts";
 import { createErrorClient } from "../errors.ts";
-import { emailLimit, holdEmails, limitIn, releaseEmails } from "./limit.ts";
+import {
+  emailLimit,
+  holdEmails,
+  isHolding,
+  limitIn,
+  releaseEmails,
+} from "./limit.ts";
 import { takesTurns, waitForTurn } from "./pace.ts";
 import { refusedOneEmail, Refusals } from "./refusals.ts";
 
@@ -148,7 +154,7 @@ export async function sendEmails(
     const limit = await emailLimit(db);
     if (
       limit &&
-      limit.nextTry > now() &&
+      isHolding(limit) &&
       (before || turnFor(email.kind) !== "at-once")
     ) {
       throw new OverDailyLimit(limit.nextTry);

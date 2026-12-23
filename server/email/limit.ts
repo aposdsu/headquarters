@@ -7,7 +7,7 @@ import {
   GoogleUnavailable,
   type GoogleLimit,
 } from "../google/client.ts";
-import { deliverSoon, type Handler } from "../jobs/outbox.ts";
+import { deliverSoon, DUE_EARLY_MS, type Handler } from "../jobs/outbox.ts";
 import { getQStash } from "../jobs/qstash.ts";
 import { scheduleJob } from "../jobs/schedule.ts";
 import { slotFor } from "../jobs/slots.ts";
@@ -51,6 +51,14 @@ export async function emailLimit(db: Database): Promise<EmailLimit | null> {
     : null;
 }
 
+/**
+ * Whether emails wait rather than ask. The job booked for the next try can be
+ * called a moment before its slot, and it's the only one there is, so that
+ * counts as the slot's own.
+ */
+export const isHolding = ({ nextTry }: EmailLimit) =>
+  nextTry.getTime() > now().getTime() + DUE_EARLY_MS;
+
 /** The same while the emails wait, for a screen: null once it's time to ask again. */
 export async function emailsHeld(db: Database): Promise<EmailLimit | null> {
   const limit = await emailLimit(db);
@@ -80,7 +88,7 @@ export async function holdEmails(
 ): Promise<{ until: Date; isNew: boolean }> {
   const at = now().getTime();
   const before = await emailLimit(db);
-  if (before && before.nextTry.getTime() > at) {
+  if (before && isHolding(before)) {
     return { until: before.nextTry, isNew: false };
   }
   await db
@@ -108,10 +116,13 @@ export async function holdEmails(
       target: rateLimits.key,
       set: { count: sql`${rateLimits.count} + 1`, lastRequest: until },
       // Another delivery's refusal a moment ago has booked it already.
-      setWhere: sql`${rateLimits.lastRequest} <= ${at}::bigint`,
+      setWhere: sql`${rateLimits.lastRequest} <= ${at + DUE_EARLY_MS}::bigint`,
     })
     .returning({ nextTry: rateLimits.lastRequest });
-  const nextTry = row ? new Date(row.nextTry) : (await emailLimit(db))!.nextTry;
+  const nextTry = row ? new Date(row.nextTry) : (await emailLimit(db))?.nextTry;
+  // Another delivery's email went through at this moment and ended the limit,
+  // so this refusal starts one of its own.
+  if (!nextTry) return holdEmails(db, { kind, retryAt });
   await scheduleJob(db, getQStash(), {
     key: `${EMAIL_LIMIT_KIND}:${nextTry.toISOString()}`,
     kind: EMAIL_LIMIT_KIND,

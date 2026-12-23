@@ -3,13 +3,19 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
+  accounts,
   chapterSettings,
   emailSends,
   googleConnections,
   outbox,
   scheduledJob,
 } from "@/server/db/schema.ts";
-import { emailsHeld } from "@/server/email/limit.ts";
+import { emailsHeld, holdEmails, releaseEmails } from "@/server/email/limit.ts";
+import {
+  RESET_EMAIL_KIND,
+  resetEmailKey,
+  sendPasswordResetEmail,
+} from "@/server/email/password-reset.ts";
 import { sendEmails } from "@/server/email/send.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox, type Handlers } from "@/server/jobs/outbox.ts";
@@ -266,6 +272,16 @@ describe("each answer Gmail documents", () => {
       // Said once, however often it's refused.
       await deliver();
       expect(reported).toHaveBeenCalledTimes(1);
+
+      // An email that goes through answers a refused sign-in. It says nothing
+      // of a permission that reading the mailbox may still lack.
+      google.respond(SEND, OK);
+      await deliver();
+      expect(await waiting()).toEqual([]);
+      const [connected] = await t.db.select().from(googleConnections);
+      expect(connected!.refusedAt).toEqual(
+        (answer as { status: number }).status === 401 ? null : START,
+      );
     },
   );
 });
@@ -281,7 +297,7 @@ describe("while Gmail takes no email", () => {
       const before = asked();
       at += wait;
       expect((await emailsHeld(t.db))!.nextTry).toEqual(after(at));
-      later(at - 1);
+      later(at - 2);
       await deliver();
       expect(asked()).toBe(before);
       later(at);
@@ -342,6 +358,45 @@ describe("while Gmail takes no email", () => {
     },
   );
 
+  it("asks when its job is called a moment before the slot, and books the next", async () => {
+    google.respond(SEND, OVER);
+    await queue("group-email");
+    await deliver();
+    pinClock(new Date(after(15).getTime() - 30_000));
+    await deliver();
+    expect(asked()).toBe(2);
+    expect((await emailsHeld(t.db))!.nextTry).toEqual(after(45));
+    google.respond(SEND, OK);
+    pinClock(new Date(after(45).getTime() - 30_000));
+    await deliver();
+    expect(await waiting()).toEqual([]);
+  });
+
+  it.each([
+    ["the sending limit", SENDING],
+    ["too fast", SPEED],
+  ])(
+    "waits out a few seconds Gmail gives for %s, and holds nobody",
+    async (_, message) => {
+      retryAfter = "18";
+      google.respond(SEND, refusal(429, message), OK);
+      await queue("group-email");
+      await deliver();
+      expect(retryWaits()).toEqual([18_000]);
+      expect(await waiting()).toEqual([]);
+      expect(await emailsHeld(t.db)).toBeNull();
+    },
+  );
+
+  it("starts a hold of its own when another delivery ends the limit at that moment", async () => {
+    const hold = () => holdEmails(t.db, { kind: "sending", retryAt: null });
+    await hold();
+    later(15);
+    // Both were refused; one of them then got an email through.
+    await Promise.all([hold(), releaseEmails(t.db), hold()]);
+    expect((await hold()).until > after(15)).toBe(true);
+  });
+
   it("doesn't spend its short waits when Gmail says to come back later", async () => {
     retryAfter = "1800";
     google.respond(SEND, refusal(429, SPEED));
@@ -379,6 +434,38 @@ describe("while Gmail takes no email", () => {
     const sent = await t.db.select().from(emailSends);
     expect(sent).toHaveLength(4);
     expect(sent.every((s) => s.sentAt && !s.heldUntil)).toBe(true);
+  });
+
+  it.each([
+    ["sends a link that still works", 59, 1],
+    ["doesn't send a link that has stopped working", 60, 0],
+  ])("once the limit ends, %s", async (_, minutes, sent) => {
+    const requestId = crypto.randomUUID();
+    await t.db.insert(accounts).values({
+      id: "a",
+      name: "Pat",
+      email: "pat@example.test",
+    });
+    await t.db.insert(outbox).values({
+      key: resetEmailKey(requestId),
+      kind: RESET_EMAIL_KIND,
+      payload: { requestId, accountId: "a", url: "https://hq.example.test/r" },
+    });
+    google.respond(SEND, OK);
+    later(minutes);
+    await processOutbox(t.db, {
+      [RESET_EMAIL_KIND]: sendPasswordResetEmail((input) =>
+        sendEmails(input, deps()),
+      ),
+    });
+    expect(asked()).toBe(sent);
+    const [row] = await t.db
+      .select()
+      .from(outbox)
+      .where(eq(outbox.key, resetEmailKey(requestId)));
+    expect(row!.doneAt).not.toBeNull();
+    // The link isn't kept either way.
+    expect(row!.payload).toEqual({ requestId, accountId: "a" });
   });
 
   it("when it's time, tries the most urgent first", async () => {

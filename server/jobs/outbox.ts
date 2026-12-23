@@ -77,7 +77,7 @@ const CLAIM_MS = ROUTE_LIMIT_MS + 60 * 1000;
 // close to its slot when the call is its own. Otherwise that call could find
 // it not yet due, and it would wait for the next sweep. Any other call waits
 // for the slot itself, so a deadline never passes early.
-const DUE_EARLY_MS = 60 * 1000;
+export const DUE_EARLY_MS = 60 * 1000;
 
 /** No time is left in this delivery. The row carries on in the next one. */
 export class OutOfTime extends Waiting {}

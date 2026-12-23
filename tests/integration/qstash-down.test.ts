@@ -141,6 +141,22 @@ it("does each thing once when QStash took the message but its answer was lost", 
   expect(done.sort()).toEqual(["a", "b", "c"]);
 });
 
+it("leaves a PDF's picture to the job routes, which have the fonts for it", async () => {
+  answer = status(503);
+  await db.insert(outbox).values({
+    key: "picture",
+    kind: "shared-file-thumbnail",
+    payload: {},
+  });
+  await deliverSoon();
+  answer = back;
+  await settled();
+  expect(await db.select().from(outbox)).toMatchObject([
+    { attempts: 0, doneAt: null },
+  ]);
+  expect(asked.at(-1)).toMatchObject({ "Upstash-Delay": "60s" });
+});
+
 it("leaves it to QStash when it takes the message", async () => {
   answer = back;
   await queue("a");

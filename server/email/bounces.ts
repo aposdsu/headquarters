@@ -3,7 +3,13 @@ import { and, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { emailSends, mailboxReads, members, outbox } from "../db/schema.ts";
+import {
+  emailSends,
+  mailboxReads,
+  members,
+  outbox,
+  rateLimits,
+} from "../db/schema.ts";
 import { createErrorClient } from "../errors.ts";
 import {
   GoogleBadResponse,
@@ -129,11 +135,13 @@ export async function readBounces(
       },
       deps,
     );
-  const { ids, tooMany } = await listNotices(ask, after);
-  if (tooMany) {
+  const listed = await listNotices(ask, after);
+  // The last read can have stopped part-way through a second.
+  const ids = listed.ids.slice(await readAlready(db, after));
+  if (listed.tooMany) {
     (deps?.errors ?? createErrorClient(process.env)).captureException(
       new Error(
-        `More than ${ids.length} delivery failure notices are waiting. HQ skips the oldest.`,
+        `More than ${listed.ids.length} delivery failure notices are waiting. HQ skips the oldest.`,
       ),
       { properties: { check: "bounces" } },
     );
@@ -144,19 +152,31 @@ export async function readBounces(
     otherReasons: new Map(),
     unread: 0,
   };
-  let readTo: Date | null = null;
+  // The second the last one came in, and how many from it have been read.
+  let second = after + 1;
+  let fromSecond =
+    ids.length < listed.ids.length ? listed.ids.length - ids.length : 0;
+  let dated = false;
+  const count = (at: Date | null) => {
+    if (at) dated = true;
+    if (at && inSeconds(at) !== second) {
+      second = inSeconds(at);
+      fromSecond = 0;
+    }
+    fromSecond++;
+  };
+  // Gmail's search goes by the second, so the next read lists this one again
+  // and passes over the ones already read.
+  const stopHere = async () => {
+    const until = dated ? new Date((second - 1) * 1000) : null;
+    await saveRead(db, deps, seen, until);
+    if (until) await noteReadAlready(db, until, fromSecond);
+  };
   const began = now().getTime();
-  const save = (until: Date | null) => saveRead(db, deps, seen, until);
 
   let done = 0;
-  for (const id of ids) {
+  for (const id of ids.slice(0, MOST_NOTICES)) {
     if (now().getTime() - began >= LONGEST_READ_MS) break;
-    // The next read starts after a whole second, so the ones that came in the
-    // same second as the last go with it.
-    if (done >= MOST_NOTICES) {
-      const next = await arrivedAt(ask, id);
-      if (!next || !readTo || inSeconds(next) !== inSeconds(readTo)) break;
-    }
     try {
       const { notice, at } = await readTwice(ask, id);
       for (const a of notice.badAddresses) seen.badAddresses.add(a);
@@ -164,32 +184,44 @@ export async function readBounces(
         seen.otherReasons.set(code, (seen.otherReasons.get(code) ?? 0) + 1);
       }
       if (!notice.understood) seen.unread++;
-      if (at) readTo = at;
+      count(at);
     } catch (error) {
       if (await isAboutGoogle(ask, error)) {
-        // What was read so far counts, and the rest is read another time, from
-        // the last one's own second: this one may have come in it too.
-        if (readTo) {
-          await save(new Date(Math.max(inSeconds(readTo) - 1, after) * 1000));
-        }
+        // What was read so far counts, and the rest is read another time.
+        if (done > 0) await stopHere();
         throw error;
       }
       // Its own fault, whatever it is: it isn't read again.
       seen.unread++;
+      count(await arrivedAt(ask, id));
     }
     done++;
   }
 
-  if (done === ids.length && !tooMany) return save(startedAt);
-  // One that couldn't be read still has a date, so it isn't first next time.
-  readTo = (await arrivedAt(ask, ids[done - 1]!)) ?? readTo;
-  if (!readTo) return save(null);
-  // Out of time, others from the last one's second may be left, so the next
-  // read starts with that second. It always moves by one, or it could go on
-  // reading the same ones.
-  const second = inSeconds(readTo) - (done < MOST_NOTICES ? 1 : 0);
-  await save(new Date(Math.max(second, after + 1) * 1000));
-  await bookBounceCheck(db, addMinutes(now(), 1));
+  if (done === ids.length && !listed.tooMany) {
+    return saveRead(db, deps, seen, startedAt);
+  }
+  await stopHere();
+  if (dated) await bookBounceCheck(db, addMinutes(now(), 1));
+}
+
+const READ_ALREADY = "bounces-read";
+
+/** How many of the oldest notices after `after` the last read had got to. */
+async function readAlready(db: Database, after: number): Promise<number> {
+  const [row] = await db
+    .select({ count: rateLimits.count, from: rateLimits.lastRequest })
+    .from(rateLimits)
+    .where(eq(rateLimits.key, READ_ALREADY));
+  return row && row.from === after * 1000 ? row.count : 0;
+}
+
+async function noteReadAlready(db: Database, from: Date, count: number) {
+  const values = { count, lastRequest: from.getTime() };
+  await db
+    .insert(rateLimits)
+    .values({ id: crypto.randomUUID(), key: READ_ALREADY, ...values })
+    .onConflictDoUpdate({ target: rateLimits.key, set: values });
 }
 
 const inSeconds = (time: Date) => Math.floor(time.getTime() / 1000);

@@ -402,14 +402,14 @@ it("reads the oldest of many, books the rest, and reads each once", async () => 
   await w.connect();
   const many = Array.from({ length: 60 }, (_, i) => ({
     id: `n${i}`,
-    // Three came in the same second as the 25th, so they go with it.
-    ago: 300 - (i > 24 && i < 28 ? 24 : i),
+    // The first read ends inside one second's, and so does the second.
+    ago: 300 - (i > 20 && i < 55 ? 20 : i),
     payload: good(i === 59 ? "pat@example.test" : "stranger@example.test"),
   }));
   const box = inbox(w, many);
   const deps = { ...w.deps, fetch: box.fetch };
   await readBounces(t.db, deps);
-  expect(box.read).toEqual(many.slice(0, 28).map((n) => n.id));
+  expect(box.read).toEqual(many.slice(0, 25).map((n) => n.id));
   const booked = async () =>
     (await t.db.select().from(scheduledJob)).filter(
       (j) => j.kind === "bounce-check",
