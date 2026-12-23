@@ -44,9 +44,14 @@ import { Status } from "./status-line";
 
 export type SignUpState =
   | { window: "open"; signedUp: boolean; full: boolean }
-  | { window: "locked"; signedUp: boolean; full: boolean }
-  /** `early` is for someone signed up already, who can't cancel yet. */
-  | { window: "not-open"; signedUp: boolean; opens: string; early: string }
+  /** `cantCancel` is for someone signed up, while they can't cancel. */
+  | { window: "locked"; signedUp: boolean; full: boolean; cantCancel: string }
+  | {
+      window: "not-open";
+      signedUp: boolean;
+      opens: string;
+      cantCancel: string;
+    }
   /** They can see the event, but it's for others to sign up for. */
   | { window: "not-allowed" }
   /**
@@ -317,12 +322,10 @@ export function SignUpActions({
       <Status
         icon={<CircleCheck aria-hidden className="text-success-fg" />}
         under={
-          state.window === "locked" ? (
-            "Sign-ups are locked"
-          ) : state.window === "not-open" ? (
+          state.window !== "open" && (
             // On phones and tablets the spots fact says it.
-            <span className="hidden lg:inline">{state.early}</span>
-          ) : undefined
+            <span className="hidden lg:inline">{state.cantCancel}</span>
+          )
         }
       >
         {"You're signed up"}

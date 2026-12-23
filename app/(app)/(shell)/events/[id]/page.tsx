@@ -298,15 +298,18 @@ export default async function EventPage({
   // Placeholder copy, not yet worded by the designer.
   const opens =
     window.state === "not-open" ? `Sign-ups open ${at(window.opensAt)}` : "";
-  const early = [
-    "Sign-ups aren't open yet.",
+  const tell =
     organiser &&
-      organiser.name !== FORMER_MEMBER &&
-      event.organiserId !== access.memberId &&
-      `If you can't come, tell ${organiser.name}.`,
-  ]
-    .filter(Boolean)
-    .join(" ");
+    organiser.name !== FORMER_MEMBER &&
+    event.organiserId !== access.memberId &&
+    loadedAt < event.ends
+      ? ` If you can't come, tell ${organiser.name}.`
+      : "";
+  const cantCancel = `${
+    window.state === "not-open"
+      ? "Sign-ups aren't open yet."
+      : "Sign-ups are locked."
+  }${tell}`;
   const closedBy = event.closedById ? names.get(event.closedById) : null;
   const state: SignUpState = event.closedAt
     ? {
@@ -322,8 +325,10 @@ export default async function EventPage({
     : !mayJoin && !signedUp
       ? { window: "not-allowed" }
       : window.state === "not-open"
-        ? { window: "not-open", signedUp, opens, early }
-        : { window: window.state, signedUp, full: standing.full };
+        ? { window: "not-open", signedUp, opens, cantCancel }
+        : window.state === "locked"
+          ? { window: "locked", signedUp, full: standing.full, cantCancel }
+          : { window: "open", signedUp, full: standing.full };
   const waiting =
     waitlist &&
     (await waitingList(db, event, waitlist, standing, loadedAt, (d) =>
@@ -616,9 +621,11 @@ export default async function EventPage({
             inGoogle={inGoogle?.calendarName ?? null}
             window={window}
             opens={opens}
-            early={
-              state.window === "not-open" && signedUp && !event.cancelled
-                ? early
+            cantCancel={
+              (state.window === "not-open" || state.window === "locked") &&
+              signedUp &&
+              !event.cancelled
+                ? cantCancel
                 : null
             }
             locks={at}
@@ -854,7 +861,7 @@ function Facts({
   inGoogle,
   window,
   opens,
-  early,
+  cantCancel,
   locks,
   repeats,
   carpools,
@@ -884,8 +891,8 @@ function Facts({
   inGoogle: string | null;
   window: SignUpWindow;
   opens: string;
-  /** For someone signed up before sign-ups open, in place of when they do. */
-  early: string | null;
+  /** For someone signed up while they can't cancel, in place of the window. */
+  cantCancel: string | null;
   locks: (at: Date) => string;
 }) {
   const count = event.spotsTaken;
@@ -896,12 +903,15 @@ function Facts({
     (waiting > 0 ? ` · ${waiting} waiting` : "");
   const notOpen = window.state === "not-open";
   const when2 =
-    window.state === "locked"
+    cantCancel ??
+    (window.state === "locked"
       ? "Sign-ups are locked"
       : notOpen
         ? // A held spot can be accepted all the same, so nothing says otherwise.
-          (early ?? (heldUntil ? null : opens))
-        : event.signUpsLockAt && `Sign-ups lock ${locks(event.signUpsLockAt)}`;
+          heldUntil
+          ? null
+          : opens
+        : event.signUpsLockAt && `Sign-ups lock ${locks(event.signUpsLockAt)}`);
   return (
     <ul className="flex flex-col gap-3 rounded-md border border-border-default p-4 lg:order-2">
       <Fact icon={<CalendarDays aria-hidden className="size-4" />}>{when}</Fact>
@@ -949,7 +959,7 @@ function Facts({
               TYPE.small,
               inLine && "max-lg:hidden",
               // On desktop the action box says it.
-              early && "lg:hidden",
+              cantCancel && "lg:hidden",
             )}
           >
             {when2}
