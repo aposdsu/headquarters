@@ -427,6 +427,15 @@
     "sign-in-email-change",
     "stored-files"
   ],
+  "proxy.ts": ["ended-session-links", "failed-pages", "installable-app", "shell-navigation", "sign-in", "system-admin-login", "system-page-access"],
+  "server/actions/define.ts": ["audit-log", "ended-session-links", "error-check", "save-again", "signed-out-forms"],
+  "server/auth.ts": ["accounts-and-sessions", "delete-account", "force-password-reset", "google-sign-in", "onboarding", "sign-in", "sign-in-email-change", "system-admin-login", "two-step-sign-in"],
+  "server/features/check.ts": ["feature-switches", "feature-switches-page"],
+  "server/features/page.ts": ["feature-switches", "feature-switches-page"],
+  "server/permissions/check.ts": ["admin-role", "permission-sources", "position-overrides", "roles-and-grants", "who-gives-permissions"],
+  "server/recording.ts": ["error-check", "posthog"],
+  "server/request.ts": ["ended-session-links", "permission-sources", "shell-navigation", "sign-in"],
+  "server/system-gate.ts": ["system-admin-login", "system-page-access"],
   "server/sessions.ts": [
     "accounts-and-sessions",
     "force-password-reset",

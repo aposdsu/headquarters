@@ -1,6 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { EVERY_REQUEST, reachIn } from "@/scripts/change-reach.ts";
+import { EVERY_REQUEST, mapEntry, reachIn } from "@/scripts/change-reach.ts";
 import { picked, pickNotice, planQueue } from "@/scripts/e2e-specs.ts";
 
 // Which browser specs can notice a change, in a small made-up app.
@@ -55,6 +55,7 @@ const MAP = {
   "app/(app)/(shell)/store": [],
   "app/(app)/(shell)/money": [],
   "app/api/jobs": [],
+  "server/auth.ts": ["files"],
   "content/privacy.md": ["files"],
 };
 const reach = reachIn(
@@ -102,9 +103,14 @@ describe("which browser specs can notice a change", () => {
     expect(runs("components/map.tsx")).toEqual(["carpools", "events"]);
   });
 
-  it("judges a file that sign-in and the shell also use by its own pages", () => {
+  it("judges a file that sign-in also uses by its own pages, and by sign-in's specs", () => {
     // The events import only a type of it, which isn't there when they run.
-    expect(runs("server/tasks.ts")).toEqual(["tables", "tasks.alone", "tasks"]);
+    expect(runs("server/tasks.ts")).toEqual([
+      "files",
+      "tables",
+      "tasks.alone",
+      "tasks",
+    ]);
   });
 
   it("runs the specs that import a helper", () => {
@@ -156,8 +162,13 @@ describe("which browser specs can notice a change", () => {
     expect(pickNotice(strange)).toContain("public/icon.svg, infra/thing.tf");
   });
 
-  it("knows the real files every page goes through by name", () => {
-    for (const file of EVERY_REQUEST) expect(existsSync(file), file).toBe(true);
+  it("knows the real files every page goes through, and the map has specs for each", () => {
+    // Without them, a fault in a file one of these uses could pick no spec.
+    const map = JSON.parse(readFileSync(".github/e2e-map.json", "utf8"));
+    for (const file of EVERY_REQUEST) {
+      expect(existsSync(file), file).toBe(true);
+      expect(map[mapEntry(file, map) ?? ""], file).not.toHaveLength(0);
+    }
   });
 });
 
