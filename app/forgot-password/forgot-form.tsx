@@ -83,6 +83,8 @@ export function ForgotForm({ app }: { app: string }) {
       return;
     }
     setError(undefined);
+    // It stays in the field, in case sending fails.
+    setEmail(address);
     sessionStorage.removeItem(FORGOT_EMAIL_KEY);
     await send(address);
   }
