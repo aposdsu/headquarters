@@ -141,20 +141,26 @@ export async function deliverQueued(db: Database, tx: object): Promise<void> {
   await deliverSoon();
 }
 
+/** Failed tries after which the rest are left to a delivery. */
+const TRIES_FAILED = 3;
+
 async function tryInTurn(
   db: Database,
   tries: readonly { key: string; run: Try }[],
 ): Promise<void> {
-  try {
-    for (const { key, run } of tries) {
+  let failed = 0;
+  for (const { key, run } of tries) {
+    try {
       await run(db);
       await db
         .update(outbox)
         .set({ doneAt: now() })
         .where(and(eq(outbox.key, key), isNull(outbox.doneAt)));
+    } catch {
+      // The row is still there, and a delivery reports what keeps failing. One
+      // that's refused doesn't stop the rest, but a service that's down does.
+      if (++failed === TRIES_FAILED) return;
     }
-  } catch {
-    // The rows are still there, and a delivery reports what keeps failing.
   }
 }
 

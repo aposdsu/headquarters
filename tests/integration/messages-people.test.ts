@@ -29,7 +29,11 @@ import {
 } from "@/server/features/check.ts";
 import { changeSwitch } from "@/server/features/command.ts";
 import { handlers } from "@/server/jobs/handlers.ts";
-import { processOutbox } from "@/server/jobs/outbox.ts";
+import {
+  processOutbox,
+  queueSideEffect,
+  transactionThenDeliver,
+} from "@/server/jobs/outbox.ts";
 import {
   followNewDay,
   tellEveryone,
@@ -520,6 +524,41 @@ it("tells the service as soon as a change is saved, with nothing to deliver it, 
   service.answerCalls("answer");
   await deliver();
   expect(held()).toBe(2);
+});
+
+it("carries on past a call that's refused, and leaves the rest to a delivery when nothing works", async () => {
+  const save = (calls: { key: string; works: boolean }[]) => {
+    const tried: string[] = [];
+    return transactionThenDeliver(t.db, async (tx) => {
+      for (const { key, works } of calls) {
+        await queueSideEffect(tx, { key, kind: "made-up", payload: {} }, () => {
+          tried.push(key);
+          return works ? Promise.resolve() : Promise.reject(new Error("no"));
+        });
+      }
+      return tried;
+    });
+  };
+  const waiting = async () =>
+    (
+      await t.db
+        .select({ key: outbox.key })
+        .from(outbox)
+        .where(isNull(outbox.doneAt))
+        .orderBy(outbox.key)
+    ).map((r) => r.key);
+
+  await save([
+    { key: "a", works: false },
+    { key: "b", works: true },
+  ]);
+  await vi.waitFor(async () => expect(await waiting()).toEqual(["a"]));
+
+  const tried = await save(
+    ["c", "d", "e", "f"].map((key) => ({ key, works: false })),
+  );
+  await vi.waitFor(() => expect(tried).toEqual(["c", "d", "e"]));
+  expect(await waiting()).toEqual(["a", "c", "d", "e", "f"]);
 });
 
 it("follows the day a term begins or ends by its dates alone", async () => {
