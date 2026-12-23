@@ -108,7 +108,7 @@ async function world() {
 
   await db.insert(s.chapterSettings).values([
     { name: "calendarEmail", value: HQ_ADDRESS },
-    { name: "sendingEmail", value: "notifications@example.test" },
+    { name: "sendingEmail", value: "sending@example.test" },
   ]);
   const term = await insert(s.terms, {
     name: "Spring 2027",
