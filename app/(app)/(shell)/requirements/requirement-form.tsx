@@ -853,7 +853,14 @@ function Targets({
                     </span>
                   )}
                 </div>
-                <div className={kind === "hours" ? "w-[120px]" : undefined}>
+                <div
+                  className={
+                    kind === "hours"
+                      ? "w-[120px]"
+                      : // Words under the amount wrap instead of moving it.
+                        "max-w-[calc(100%-6rem)] min-w-min"
+                  }
+                >
                   <div className="flex items-center gap-2">
                     <input
                       id={id}

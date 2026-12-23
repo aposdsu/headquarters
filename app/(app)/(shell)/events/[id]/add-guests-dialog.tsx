@@ -295,7 +295,7 @@ export function AddGuestsDialog({
               {chosen.map((row) => (
                 <li
                   key={row.key}
-                  className="flex min-h-14 flex-wrap items-center gap-3 border-t border-border-muted px-3 first:border-0 lg:min-h-11"
+                  className="flex min-h-14 flex-wrap items-center gap-3 border-t border-border-muted px-3 first:border-0 max-lg:py-1 lg:min-h-11"
                 >
                   {row.problem ? (
                     <SquareAvatar

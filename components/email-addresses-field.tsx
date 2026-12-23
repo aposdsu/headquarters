@@ -105,7 +105,7 @@ export function EmailAddressesField({
             return (
               <li
                 key={address}
-                className="flex min-h-14 flex-wrap items-center gap-3 border-border-muted px-4 not-first:border-t lg:min-h-11"
+                className="flex min-h-14 flex-wrap items-center gap-3 border-border-muted px-4 not-first:border-t max-lg:py-1 lg:min-h-11"
               >
                 <SquareAvatar
                   icon={wrong ? CircleAlert : Mail}
