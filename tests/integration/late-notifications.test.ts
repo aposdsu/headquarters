@@ -5,8 +5,10 @@ import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accountTypes,
   chapterSettings,
+  emailSends,
   events,
   eventSignUps,
+  eventWaitlist,
   members,
   memberAccountTypes,
   notificationChoices,
@@ -16,19 +18,25 @@ import {
   requirementTargets,
   requirementTerms,
   requirements,
+  scheduledJob,
   taskAudiences,
   taskCompletions,
   tasks,
   terms,
 } from "@/server/db/schema.ts";
-import { sendEmails } from "@/server/email/send.ts";
+import { OverDailyLimit, sendEmails } from "@/server/email/send.ts";
 import { eventReminderHandlers } from "@/server/event-reminders.ts";
-import type { Handler } from "@/server/jobs/outbox.ts";
+import { processOutbox, type Handler } from "@/server/jobs/outbox.ts";
 import { createNotificationEmailHandler } from "@/server/notifications/email.ts";
 import { plainText, type TextPart } from "@/server/notifications/model.ts";
-import { createPushHandler } from "@/server/notifications/push.ts";
+import type { NotificationKind } from "@/server/notifications/kinds.ts";
+import {
+  createPushHandler,
+  type SendPush,
+} from "@/server/notifications/push.ts";
 import { sendNotification } from "@/server/notifications/send.ts";
 import { taskReminderHandlers } from "@/server/task-reminders.ts";
+import { passOnHold } from "@/server/waitlist.ts";
 import { createTestDb } from "../support/db.ts";
 
 // A notification made on time can be emailed or pushed hours later, after
@@ -410,6 +418,141 @@ describe("an email offering a held spot", () => {
     expect(await inHq()).toHaveLength(2);
   });
 
+  describe("with the jobs run as they really are, oldest first", () => {
+    const held = at("2027-02-10T11:00");
+    /** An offer as the waiting list makes it: the member's place, the job that ends the hold, and the notification. */
+    async function reallyOffered(choice: { email: boolean; push: boolean }) {
+      const [event] = await t.db
+        .insert(events)
+        .values({
+          title: "Trivia night",
+          startsAt: at("2027-02-12T19:00"),
+          endsAt: at("2027-02-12T21:00"),
+          attendanceLimit: 1,
+        })
+        .returning();
+      const eventId = event!.id;
+      await t.db.insert(notificationChoices).values(
+        (["email", "push"] as const).map((channel) => ({
+          memberId: ana,
+          kind: "sign-up",
+          channel,
+          enabled: choice[channel],
+        })),
+      );
+      const offeredAt = at("2027-02-10T09:00");
+      pinClock(offeredAt);
+      await t.db.insert(eventWaitlist).values({
+        eventId,
+        memberId: ana,
+        askFirst: true,
+        offeredAt,
+        holdUntil: held,
+      });
+      await t.db.insert(scheduledJob).values({
+        key: `waitlist-hold:${eventId}:${ana}`,
+        kind: "spot-opened",
+        payload: { eventId, memberId: ana, offeredAt: offeredAt.toISOString() },
+        runAt: held,
+      });
+      const { id } = await sendNotification(t.db, {
+        key: `spot-opened:${eventId}:${ana}:${offeredAt.getTime()}`,
+        memberId: ana,
+        category: "events",
+        kind: "spot-opened",
+        icon: "clock",
+        text: [{ text: "A spot opened for you. Accept it by 11:00 AM." }],
+        href: `/events/${eventId}`,
+        actions: ["accept-spot", "decline-spot"],
+        trueUntil: held,
+        email: { subject: "A spot opened for you" },
+      });
+      return id;
+    }
+    const pushed = vi.fn<SendPush>(async () => {});
+    /** One delivery at that time, as QStash's call makes it. */
+    const deliver = async (when: Date) => {
+      pinClock(when);
+      await processOutbox(t.db, {
+        "notification-email": createNotificationEmailHandler(),
+        push: createPushHandler(pushed),
+        "spot-opened": passOnHold,
+      });
+    };
+    const waitingRows = async () =>
+      (await t.db.select().from(eventWaitlist)).length;
+    const emailed = () =>
+      vi
+        .mocked(sendEmails)
+        .mock.calls.flatMap(([{ emails }]) => emails)
+        .map((e) => e.subject);
+    beforeEach(() => {
+      pushed.mockReset();
+      vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.mocked(sendEmails).mockReset();
+    });
+
+    it("tells a member once while Gmail's daily limit lasts, though their place is still there when the email's turn comes", async () => {
+      await reallyOffered({ email: true, push: false });
+      vi.mocked(sendEmails).mockRejectedValue(
+        new OverDailyLimit(at("2027-02-11T00:00")),
+      );
+      await deliver(at("2027-02-10T09:00"));
+      await deliver(at("2027-02-10T10:00"));
+      expect(await inHq()).toHaveLength(1);
+      expect(await waitingRows()).toBe(1);
+
+      // The email's row is older than the job that ends the hold.
+      await deliver(held);
+      expect(await waitingRows()).toBe(0);
+      expect(await inHq()).toContain(GONE);
+      await deliver(at("2027-02-10T12:00"));
+      expect(await inHq()).toHaveLength(2);
+
+      // The limit is over: only what's still true goes.
+      vi.mocked(sendEmails).mockReset();
+      await deliver(at("2027-02-11T06:00"));
+      expect(emailed()).toEqual([
+        "The spot held for you at Trivia night is gone",
+      ]);
+    });
+
+    it("tells someone who gets pushes and no emails, when the push couldn't go", async () => {
+      await reallyOffered({ email: false, push: true });
+      pushed.mockRejectedValue(new Error("The push service is down."));
+      await deliver(at("2027-02-10T09:00"));
+      expect(pushed).toHaveBeenCalledTimes(1);
+
+      await deliver(held);
+      const gone = GONE.replace("couldn't email", "couldn't reach");
+      expect(await inHq()).toContain(gone);
+      pushed.mockReset();
+      await deliver(at("2027-02-10T11:15"));
+      expect(
+        pushed.mock.calls.map(([, body]) => JSON.parse(body).body as string),
+      ).toEqual([gone]);
+      expect(emailed()).toEqual([]);
+      expect(await inHq()).toHaveLength(2);
+    });
+
+    it("says nothing about a late push when the email went in time", async () => {
+      const id = await reallyOffered({ email: true, push: true });
+      pushed.mockRejectedValue(new Error("The push service is down."));
+      await deliver(at("2027-02-10T09:00"));
+      expect(emailed()).toEqual(["A spot opened for you"]);
+      await t.db.insert(emailSends).values({
+        jobKey: `notification-email:${id}`,
+        address: "ana@example.com",
+        kind: "notification",
+        sentAt: at("2027-02-10T09:00"),
+      });
+      await deliver(held);
+      expect(await inHq()).toHaveLength(1);
+    });
+  });
+
   it("says nothing more to someone who answered it in HQ, or is signed up since", async () => {
     const { eventId, offerId } = await offered();
     const answer = (actionDone: string | null) =>
@@ -441,6 +584,52 @@ it("doesn't send a kind that can't say it again, once what it says has passed", 
   });
   expect((await deliverAt(at("2027-02-10T10:59"))).emails).toHaveLength(1);
   expect(await deliverAt(at("2027-02-10T11:00"))).toEqual(NOTHING);
+});
+
+it("gives an event's reminder and the news that it changed one topic, so a phone that was off gets the newest", async () => {
+  const [event, other] = await t.db
+    .insert(events)
+    .values(
+      ["Trivia night", "Beach cleanup"].map((title) => ({
+        title,
+        startsAt: at("2027-02-10T19:00"),
+        endsAt: at("2027-02-10T21:00"),
+      })),
+    )
+    .returning();
+  const topics: Record<string, string | undefined> = {};
+  const send = async (kind: NotificationKind, eventId: string) => {
+    const { id } = await sendNotification(t.db, {
+      key: `${kind}:${eventId}:${ana}`,
+      memberId: ana,
+      category: "events",
+      kind,
+      icon: "bell",
+      text: [{ text: kind }],
+      href: null,
+    });
+    await run(
+      createPushHandler(async (_device, _payload, { topic }) => {
+        topics[`${kind} ${eventId}`] = topic;
+      }),
+      { notificationId: id },
+    );
+  };
+  const about = [
+    "event-reminder",
+    "event-moved",
+    "event-cancelled",
+    "event-deleted",
+  ] as const;
+  for (const kind of about) await send(kind, event!.id);
+  await send("event-moved", other!.id);
+  await send("taken-off-list", event!.id);
+
+  const topic = event!.id.replaceAll("-", "");
+  expect(topic).toMatch(/^[0-9a-f]{32}$/);
+  for (const kind of about) expect(topics[`${kind} ${event!.id}`]).toBe(topic);
+  expect(topics[`event-moved ${other!.id}`]).not.toBe(topic);
+  expect(topics[`taken-off-list ${event!.id}`]).toBeUndefined();
 });
 
 it("sends anything else as late as before", async () => {

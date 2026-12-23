@@ -3792,8 +3792,9 @@ async function everyPart(browser: Browser) {
       theirs: { description: "<p>Bring water</p>" },
       enter: (page) =>
         page.getByRole("textbox", { name: "Description" }).fill("Bring gloves"),
-      read: async () => (await event()).descriptionHtml.replace(/<[^>]*>/g, ""),
-      saved: { theirs: "Bring water", mine: "Bring gloves" },
+      read: async () => (await event()).descriptionHtml,
+      // Text typed into an empty editor has no paragraph around it.
+      saved: { theirs: "<p>Bring water</p>", mine: "Bring gloves" },
     },
     attendCredit: {
       name: "Credit for attending",
