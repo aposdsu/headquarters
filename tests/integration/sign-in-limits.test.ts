@@ -316,6 +316,102 @@ describe("Guessing a password", () => {
   });
 });
 
+describe("Changing a password", () => {
+  const WRONG = "not-the-password";
+  /** Someone signed in, and how they change their password from there. */
+  async function changing() {
+    const [email] = await people(1);
+    let cookie = cookiesFrom(
+      await post("/sign-in/email", { email, password: PASSWORD }),
+    );
+    let password = PASSWORD;
+    return {
+      email: email!,
+      password: () => password,
+      async change(newPassword: string, currentPassword = password) {
+        const answer = await post(
+          "/change-password",
+          { currentPassword, newPassword, revokeOtherSessions: true },
+          ROOM,
+          cookie,
+        );
+        if (answer.status === 200) {
+          password = newPassword;
+          cookie = cookiesFrom(answer);
+        }
+        return answer;
+      },
+      signedIn: async () =>
+        (
+          await auth.handler(
+            new Request(
+              `${BASE}/api/auth/get-session?disableCookieCache=true`,
+              {
+                headers: { cookie, "x-forwarded-for": ROOM },
+              },
+            ),
+          )
+        ).json(),
+    };
+  }
+  const emails = async () => (await t.db.select().from(outbox)).length;
+
+  it("works 10 times a day, and the next one changes nothing and signs nobody out", async () => {
+    const me = await changing();
+    for (let i = 0; i < 10; i++) {
+      expect((await me.change(`new-password-${i}`)).status).toBe(200);
+    }
+    expect(await emails()).toBe(10);
+
+    const refused = await me.change("one-too-many");
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toMatchObject({ code: "TOO_MANY_TODAY" });
+    expect(await emails()).toBe(10);
+    expect(await me.signedIn()).toMatchObject({ user: { email: me.email } });
+    expect(await signIn(me.email, me.password())).toBe(200);
+    expect(await signIn(me.email, "one-too-many")).toBe(401);
+    // The other way to a new password is still there.
+    expect(await ask(me.email)).toBe(200);
+
+    wait(24 * 60 * MINUTE);
+    expect(await signIn(me.email, me.password())).toBe(200);
+  });
+
+  it("works again the next day", async () => {
+    const me = await changing();
+    for (let i = 0; i < 10; i++) await me.change(`new-password-${i}`);
+    expect((await me.change("one-too-many")).status).toBe(429);
+    wait(24 * 60 * MINUTE);
+    expect((await me.change("the-next-day")).status).toBe(200);
+  });
+
+  it("doesn't count one that was refused", async () => {
+    const me = await changing();
+    for (let i = 0; i < 9; i++) await me.change(`new-password-${i}`);
+    for (let i = 0; i < 3; i++) {
+      expect((await me.change("a-new-password", WRONG)).status).toBe(400);
+      expect((await me.change("short")).status).toBe(400);
+      expect((await me.change("x".repeat(200))).status).toBe(400);
+    }
+    wait(10 * MINUTE);
+    expect((await me.change("the-tenth")).status).toBe(200);
+    expect((await me.change("one-too-many")).status).toBe(429);
+    // Nor does one refused for having none left.
+    expect((await me.change("one-too-many")).status).toBe(429);
+  });
+
+  it("lets only one of two at once take the last", async () => {
+    const me = await changing();
+    for (let i = 0; i < 9; i++) await me.change(`new-password-${i}`);
+    const both = await Promise.all([
+      me.change("one-of-two"),
+      me.change("two-of-two"),
+    ]);
+    expect(both.filter((a) => a.status === 429)).toHaveLength(1);
+    expect(await emails()).toBeLessThanOrEqual(10);
+  });
+});
+
 describe("Asking for a reset link", () => {
   it("sends one account only so many a day, and says so", async () => {
     const [email] = await people(1);
