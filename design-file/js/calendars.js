@@ -212,7 +212,7 @@
         '<p class="t-small muted cl-always">People with Manage calendars change these.</p>';
       return frame(ctx, title, facts + '<div class="cl-gap"></div>' + editBox(ctx, R, c[0], c[1], st), { editor: true, back: 'Calendars', overlay: editOverlay(ctx, R, c[1], st), toast: removedToast(st) });
     }
-    return frame(ctx, title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : eds + del), { back: 'Calendars', flash: st.opening !== 'late' ? null : U.flash('attention', 'People outside the chapter can’t see ' + esc(c[1]) + ' yet.', 'HQ couldn’t check all its events in Google, so it stays private there. Everyone in the chapter sees it already. HQ tries again at least once a day.'), bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? eds + del : ''), overlay: overlay, toast: removedToast(st) });
+    return frame(ctx, title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : eds + del), { back: 'Calendars', flash: st.opening !== 'late' ? null : U.flash('attention', 'People outside the chapter can’t see ' + esc(c[1]) + ' yet.', 'HQ hasn’t been able to open it in Google. Everyone in the chapter sees it already. HQ tries again at least once a day.'), bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? eds + del : ''), overlay: overlay, toast: removedToast(st) });
   };
 
   /* ================= A requirement's calendar (its page holds who can edit it) ================= */

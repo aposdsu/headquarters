@@ -535,7 +535,7 @@
     var base = window.MB_BASE ? window.MB_BASE() : { missing: {}, bounce: {}, email: {}, table: [] };
     var missing = TDg('members.missing', base.missing) || {}, bounce = TDg('members.bounce', base.bounce) || {}, email = TDg('members.email', base.email) || {}, table = TDg('members.table', base.table) || [];
     var last = {}; table.forEach(function (r) { last[r[0]] = r[3]; });
-    var miss = Object.keys(missing).filter(function (id) { return D.member(id) && (missing[id] || []).length; }).map(function (id) { return { m: D.member(id), f: missing[id].map(function (k) { return RC_FIELDS[k] || k; }), last: last[id] || '–' }; });
+    var miss = Object.keys(missing).filter(function (id) { return D.member(id) && D.member(id).type !== 'Alum' && (missing[id] || []).length; }).map(function (id) { return { m: D.member(id), f: missing[id].map(function (k) { return RC_FIELDS[k] || k; }), last: last[id] || '–' }; });
     var bnc = Object.keys(bounce).filter(function (id) { return D.member(id); }).map(function (id, i) { var m = D.member(id); return { m: m, email: email[id] != null && email[id] !== '' ? email[id] : m.email || '', when: 'Mar ' + (3 + (i * 5) % 12) }; });
     var byField = {}; miss.forEach(function (x) { x.f.forEach(function (f) { byField[f] = (byField[f] || 0) + 1; }); });
     return { miss: miss, bounce: bnc, byField: Object.keys(byField).sort(function (a, b) { return byField[b] - byField[a]; }).map(function (f) { return [f, byField[f]]; }) };
@@ -576,7 +576,7 @@
       var events = rcSum('Events', c.events);
       var moneyBox = lim || !money ? '' : rcSum('Money', [['Billed', money.billed], ['Paid', money.paid], ['Still owed', money.owed, 'strong'], ['Overdue', money.overdueN + (money.overdueN === '1' ? ' member' : ' members')]], rcLinkRow('See who owes what', 'go:money'));
       var pr = st.none ? { miss: [], bounce: [] } : rcProfiles();
-      var profBox = lim ? '' : rcSum('Profiles', [['Missing fields', pr.miss.length + ' members'], ['Email bounces', pr.bounce.length + ' members']], rcLinkRow('See who', 'rsm:reports:tab=profiles'));
+      var profBox = lim ? '' : rcSum('Profiles', [['Missing fields', pr.miss.length + ' members, not counting alumni'], ['Email bounces', pr.bounce.length + ' members']], rcLinkRow('See who', 'rsm:reports:tab=profiles'));
       if (st.loading) {
         var sk = function (title) { return U.box({ title: title, body: U.skelRows(4) }); };
         reqBox = sk('Requirements'); whoBox = sk('Who’s behind'); weekBox = ''; standing = sk(c.term); events = sk('Events'); moneyBox = lim ? '' : sk('Money'); profBox = lim ? '' : sk('Profiles');
@@ -615,7 +615,7 @@
         body = search + line + boxH; // every member on one page (How a list loads more, rule A)
       }
     } else if (tab === 'profiles') {
-      var pf = rcProfiles(), fix = '<a href="#" data-go="members">Fix in Membership</a>';
+      var pf = rcProfiles(), fix = '<a href="#" data-act="rsm:members:fMiss=any field">Fix in Membership</a>';
       var showF = '<span class="t-small muted">Show</span>' + U.input({ value: 'Any field (' + pf.miss.length + ')', select: true, style: 'flex:none;width:160px', aria: 'Show' });
       var missBody;
       if (!pf.miss.length) missBody = U.emptyRow('Every profile has the fields your chapter asks for.');
@@ -629,7 +629,8 @@
         return '<tr class="link" data-go="profile:' + x.m.id + '"><td class="sticky-col nw"><span class="who">' + U.av(x.m, 24) + '<span class="strong">' + esc(U.name(x.m)) + '</span></span></td><td class="rc-mail">' + esc(x.email) + '</td><td class="nw">' + esc(x.when) + '</td><td class="nw">' + esc(x.m.type) + '</td></tr>'; }).join('') + '</tbody></table></div>';
       else bBody = pf.bounce.slice(0, 10).map(function (x) { return U.row({ link: true, go: 'profile:' + x.m.id, lead: U.av(x.m, 32), title: '<span class="strong">' + esc(U.name(x.m)) + '</span>', meta: '<span class="rc-mail">' + esc(x.email) + '</span>', extra: '<div class="t-small danger-text">Bounced ' + esc(x.when) + '</div>' }); }).join('');
       if (pf.bounce.length > 10) bBody += rcLinkRow('Show all ' + pf.bounce.length, 'toast:Showing all ' + pf.bounce.length + '.');
-      body = '<div class="stack">' + U.box({ title: 'Missing fields', counter: pf.miss.length, aside: pf.miss.length ? (d ? showF + fix : fix) : '', body: missBody }) + U.box({ title: 'Email bounces', counter: pf.bounce.length, aside: pf.bounce.length ? fix : '', body: bBody }) + '</div>';
+      if (pf.miss.length) missBody = '<div class="row-empty t-small muted" style="padding:12px 16px">Alumni aren’t included.</div>' + missBody;
+      body = '<div class="stack">' + U.box({ title: 'Missing fields', counter: pf.miss.length, aside: pf.miss.length ? (d ? showF + fix : fix) : '', body: missBody }) + U.box({ title: 'Email bounces', counter: pf.bounce.length, aside: pf.bounce.length ? '<a href="#" data-act="rsm:members:qBounce=true">Fix in Membership</a>' : '', body: bBody }) + '</div>';
     } else {
       var ready = [['Attendance across events', 'Who came to each event this term'], ['Who owes what', 'Dues, fees and store orders not paid'], ['Member details', 'Contact details and profile fields you can see']].filter(function (r) { return !(lim && r[0] === 'Who owes what'); });
       // Attendance across events opens its own page, now and once the report view exists; the other two open in the report view.

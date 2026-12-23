@@ -321,6 +321,8 @@
     var any = function (key, k) { var vs = st[key] ? String(st[key]).split('/') : []; if (vs.length) rows = rows.filter(function (r) { return vs.indexOf(String(val(r, k))) >= 0; }); };
     any('fStatus', 'status'); any('fPos', 'pos'); any('fCls', 'cls');
     if (st.fLast) rows = rows.filter(function (r) { var never = /^(Never|Not joined yet|No email)$/.test(r[3]), dn = dayN(r[3]); return st.fLast === 'Never' ? never : never ? st.fLast === 'Not in the last 30 days' : st.fLast === 'In the last 7 days' ? dn >= dayN('Mar 8') : st.fLast === 'In the last 30 days' ? dn >= dayN('Feb 13') : dn < dayN('Feb 13'); });
+    // Opened from Reports › Profiles: missing one field, or any the chapter asks for; alumni left out until their chip is removed (fMissAll)
+    if (st.fMiss) rows = rows.filter(function (r) { var ms = OT_MISSING[r[0]] || [], k = String(st.fMiss).toLowerCase(); return (st.fMissAll || val(r, 'status') !== 'Alumni') && (k === 'any field' ? ms.length > 0 : ms.indexOf(k === 'birthday' ? 'bday' : k) >= 0); });
     if (st.qNoEmail) rows = rows.filter(function (r) { return !val(r, 'email'); });
     if (st.qBounce) rows = rows.filter(function (r) { return OT_BOUNCE[r[0]]; });
     if (st.q2fa) rows = rows.filter(function (r) { return r[4] === 'Off'; });
@@ -333,8 +335,8 @@
       return s * (x < y ? -1 : x > y ? 1 : 0) || U.name(M(a[0])).localeCompare(U.name(M(b[0])));
     });
   }
-  var nOn = function (st) { return (st.fStatus ? 1 : 0) + (st.fPos ? 1 : 0) + (st.fCls ? 1 : 0) + (st.fLast ? 1 : 0) + (st.qNoEmail ? 1 : 0) + (st.qBounce ? 1 : 0) + (st.q2fa ? 1 : 0) + otRows(st).length; };
-  var CLEAR = 'rsm:members:fStatus=|fPos=|fCls=|fLast=|qNoEmail=false|qBounce=false|q2fa=false|frows=|saved=|fo=|emptyQuick=false';
+  var nOn = function (st) { return (st.fMiss ? st.fMissAll ? 1 : 2 : 0) + (st.fStatus ? 1 : 0) + (st.fPos ? 1 : 0) + (st.fCls ? 1 : 0) + (st.fLast ? 1 : 0) + (st.qNoEmail ? 1 : 0) + (st.qBounce ? 1 : 0) + (st.q2fa ? 1 : 0) + otRows(st).length; };
+  var CLEAR = 'rsm:members:fMiss=|fMissAll=|fStatus=|fPos=|fCls=|fLast=|qNoEmail=false|qBounce=false|q2fa=false|frows=|saved=|fo=|emptyQuick=false';
 
   // A cell's content. The table is read only until "Edit table" (Kingsley, 2026-12-09): values, not fields. While editing (st.edit,
   // tablet and desktop), every editable cell is an editable cell (Components › Table › Editable cells); Bigs and Littles are name
@@ -487,6 +489,7 @@
     var chip = function (k, v, act, label) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc(label || ((k ? k + ' ' : '') + v)) + '" data-act="' + act + '">' + (k ? esc(k) + ' ' : '') + '<b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
     var rows = otRows(st), out = '';
     [['fStatus', 'Status'], ['fPos', 'Position'], ['fCls', 'PNM class']].forEach(function (x) { if (st[x[0]]) out += chip(x[1], String(st[x[0]]).split('/').join(', '), 'rsm:members:' + x[0] + '=|saved=|emptyQuick=false'); });
+    if (st.fMiss) out += chip('Missing', st.fMiss, 'rsm:members:fMiss=|fMissAll=') + (st.fMissAll ? '' : chip('Status isn’t', 'Alumni', 'rsm:members:fMissAll=true')); // opened from Reports › Profiles
     if (st.fLast) out += chip('Last signed in', st.fLast.charAt(0).toLowerCase() + st.fLast.slice(1), 'rsm:members:fLast=|saved=|emptyQuick=false');
     [['qNoEmail', 'No email'], ['qBounce', 'Email bounces'], ['q2fa', 'Two-step sign-in off']].forEach(function (x) { if (st[x[0]]) out += chip('', x[1], 'rsm:members:' + x[0] + '=false|emptyQuick=false'); });
     rows.forEach(function (f, i) {
