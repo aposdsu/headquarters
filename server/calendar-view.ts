@@ -10,6 +10,7 @@ import {
   ne,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import { canSeeCalendar, type AudienceRow } from "./audience.ts";
 import { loadCalendarAudiences, whoCanSeeCalendar } from "./calendars.ts";
@@ -188,6 +189,7 @@ const eventColumns = {
   endsAt: events.endsAt,
   allDay: events.allDay,
   place: sql<string | null>`${events.locations}->0->>'text'`,
+  places: sql<number>`jsonb_array_length(${events.locations})`,
   signUpsOpenAt: events.signUpsOpenAt,
   signUpsLockAt: events.signUpsLockAt,
   attendanceLimit: events.attendanceLimit,
@@ -204,9 +206,11 @@ const eventColumns = {
 
 export type EventRow = Pick<
   typeof events.$inferSelect,
-  Exclude<keyof typeof eventColumns, "place">
+  Exclude<keyof typeof eventColumns, "place" | "places">
 > & {
+  /** Where it is first, and how many places it has. */
   place: string | null;
+  places: number;
   calendarWhoCanSee: "everyone" | AudienceRow[];
   color: string;
   calendarName: string | null;
@@ -233,25 +237,41 @@ const during =
  * each is on and where the member stands: one read, however much the periods
  * overlap.
  */
-export async function eventsBetween(
+export const eventsBetween = (
   db: Database,
   memberId: string,
   audiences: Map<string, AudienceRow[]>,
   ...periods: Period[]
+) =>
+  eventsWhere(
+    db,
+    memberId,
+    audiences,
+    or(
+      ...periods.map(({ from, to }) =>
+        and(gt(events.endsAt, from), to ? lt(events.startsAt, to) : undefined),
+      ),
+    ),
+  );
+
+/** These events, all read at once. One that doesn't exist is left out. */
+export const eventsById = (
+  db: Database,
+  memberId: string,
+  audiences: Map<string, AudienceRow[]>,
+  ids: string[],
+) => eventsWhere(db, memberId, audiences, inArray(events.id, ids));
+
+async function eventsWhere(
+  db: Database,
+  memberId: string,
+  audiences: Map<string, AudienceRow[]>,
+  where: SQL | undefined,
 ) {
   const rows = await db
     .select(eventColumns)
     .from(events)
-    .where(
-      or(
-        ...periods.map(({ from, to }) =>
-          and(
-            gt(events.endsAt, from),
-            to ? lt(events.startsAt, to) : undefined,
-          ),
-        ),
-      ),
-    )
+    .where(where)
     .orderBy(asc(events.startsAt), asc(events.title), asc(events.id));
   if (rows.length === 0) return [];
   const ids = rows.map((e) => e.id);

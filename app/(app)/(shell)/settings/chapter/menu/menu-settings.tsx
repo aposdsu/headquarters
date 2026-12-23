@@ -74,12 +74,13 @@ export function MenuSettingsView({
     if (focus) document.getElementById(focus)?.focus();
   }, [focus, groups, links]);
 
+  // The rest of Home's group, whether shown or not: four with Messages on.
+  const others = groups[0]?.pages.length === 5 ? "four" : "three";
+
   return (
     <div className="flex flex-col gap-4 lg:gap-6">
       <p className={cn("text-fg-muted", small)}>
-        Pages move and hide within their group. Home is always first; on phones
-        it and the next three of its group are the tabs at the bottom, and every
-        page is in the menu.
+        {`Pages move and hide within their group. Home is always first; on phones it and the next ${others} of its group are the tabs at the bottom, and every page is in the menu.`}
       </p>
       {groups.map((group) => (
         <PageBox key={group.heading} group={group} onMoved={setFocus} />

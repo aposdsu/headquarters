@@ -409,6 +409,15 @@
   scroll-margin-top: calc(-1 * var(--top-room));
 }
 
+/* On a phone, a page that covers the screen covers these bars too, so they
+   can't be reached behind it. */
+@media (width < 48rem) {
+  body:has([data-covers-page])
+    :is([data-app-bar], [data-bottom-bar]):not([data-covers-page] *) {
+    visibility: hidden;
+  }
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
