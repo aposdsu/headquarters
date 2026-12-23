@@ -18,6 +18,7 @@ import {
   type Permission,
 } from "./permissions/list.ts";
 import { setupGaps, type Gap } from "./setup-gaps.ts";
+import { REVIEW_WITHIN, termsComingUp } from "./term-notices.ts";
 import { listTerms } from "./terms.ts";
 import {
   includesDay,
@@ -408,6 +409,8 @@ export type TermToReady = {
   gap: Gap;
   /** Positions nobody holds, by name: only in the term today is in. */
   empty: string[];
+  /** It's nearly here, and nobody has reviewed what carries over to it. */
+  unreviewed: boolean;
 };
 
 /**
@@ -437,12 +440,16 @@ export async function termsToReady(db: Database): Promise<TermToReady[]> {
         g.positions.filter((p) => !p.holderIds.length).map((p) => p.name),
       )
     : [];
+  const { unreviewed } = await termsComingUp(db);
+  const soon = new Set(
+    unreviewed.flatMap((u) => (u.days <= REVIEW_WITHIN ? u.term.id : [])),
+  );
   return terms
     .toSorted((a, b) => a.startsOn.localeCompare(b.startsOn))
     .flatMap((term) => {
       const gap = gaps.find((g) => g.id === term.id && g.soon);
       const unfilled = term.id === running?.id ? empty : [];
-      if (!gap && !unfilled.length) return [];
+      if (!gap && !unfilled.length && !soon.has(term.id)) return [];
       return {
         id: term.id,
         name: term.name,
@@ -456,6 +463,7 @@ export async function termsToReady(db: Database): Promise<TermToReady[]> {
           missing: [],
         },
         empty: unfilled,
+        unreviewed: soon.has(term.id),
       };
     });
 }

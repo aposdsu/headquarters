@@ -198,6 +198,7 @@ export async function saveTerm(input: unknown) {
             startsOn: rest.startsOn,
             endsOn: rest.endsOn,
             confirmed: rest.confirmed,
+            starts: rest.starts,
           }),
         );
       }

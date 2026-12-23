@@ -5,6 +5,7 @@ import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { startsTermsByItself } from "@/server/term-start";
 import { listTerms } from "@/server/terms";
 import { NoPermission } from "../../../frame";
 import { TermForm } from "../term-form";
@@ -31,6 +32,7 @@ export default async function NewTermPage() {
       canChangeDates={can(access, "change-term-dates")}
       usage={[]}
       reviews={await isOn(db, "start-a-term", access)}
+      carries={(await startsTermsByItself(db)) ? "new" : null}
     />
   );
 }

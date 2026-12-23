@@ -13,6 +13,7 @@ import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { loadReviewRows } from "@/server/term-review";
+import { startsTermsByItself } from "@/server/term-start";
 import { listTerms } from "@/server/terms";
 import { NoPermission } from "../../../frame";
 import { reviewLine } from "../review-line";
@@ -39,10 +40,14 @@ export default async function TermPage({
   ]);
   const term = terms.find((t) => t.id === id);
   if (!term) notFound();
+  const row = (await loadReviewRows(db)).get(term.id);
   const review =
-    canRename && (await isOn(db, "start-a-term", access))
-      ? (await loadReviewRows(db)).get(term.id)
-      : undefined;
+    canRename && (await isOn(db, "start-a-term", access)) ? row : undefined;
+  // Only a term HQ is still to start, while it's starting terms by itself.
+  const carries =
+    row?.state === "waiting" && row.settled && (await startsTermsByItself(db))
+      ? { reviewed: row.reviewed !== null }
+      : null;
   const form = (
     <TermForm
       // The page can be kept for going back to: once the term has changed, by
@@ -54,6 +59,7 @@ export default async function TermPage({
       canRename={canRename}
       canChangeDates={canChangeDates}
       usage={await termUsage(db, term.id)}
+      carries={carries}
     />
   );
   if (!review) return form;

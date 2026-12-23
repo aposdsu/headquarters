@@ -484,6 +484,8 @@ export type ReviewRow = {
   /** The term it carries over from. */
   from: string;
   state: "waiting" | "started" | "left-alone";
+  /** Settled for HQ to start, not only reviewed by someone testing this. */
+  settled: boolean;
   /** It has begun, or HQ has started it. */
   past: boolean;
   reviewed: Saved | null;
@@ -512,6 +514,7 @@ export async function loadReviewRows(
     rows.set(term.id, {
       from: all[i - 1]!.term.name,
       state,
+      settled: !!start?.settledAt,
       past: term.startsOn <= today || state === "started",
       reviewed: start?.reviewedAt
         ? {

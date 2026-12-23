@@ -10,8 +10,10 @@ import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { loadReviewRows } from "@/server/term-review";
+import { termsComingUp } from "@/server/term-notices";
 import { listTerms } from "@/server/terms";
 import { NoPermission } from "../../frame";
+import { ComingUpFlashes } from "./coming-up";
 import { listLine } from "./review-line";
 
 // Settings › Chapter › Terms.
@@ -30,10 +32,11 @@ export default async function TermsPage() {
   const db = getDb();
   const canCreate = can(access, "change-chapter-settings");
   const reviewing = canCreate && (await isOn(db, "start-a-term", access));
-  const [rows, { timeZone }, reviews] = await Promise.all([
+  const [rows, { timeZone }, reviews, coming] = await Promise.all([
     listTerms(db),
     getChapterSettings(db),
     reviewing ? loadReviewRows(db) : null,
+    reviewing ? termsComingUp(db) : null,
   ]);
   const newTerm = (
     <Link
@@ -52,6 +55,7 @@ export default async function TermsPage() {
           you&apos;re in and make it current.
         </Flash>
       )}
+      {coming && <ComingUpFlashes coming={coming} />}
       <section
         aria-labelledby="terms-heading"
         className="overflow-hidden rounded-md border border-border-default"

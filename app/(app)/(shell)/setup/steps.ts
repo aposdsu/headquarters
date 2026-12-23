@@ -160,8 +160,13 @@ export type ReadyRow = { href: string; title: string; detail: string };
  * Only what this person can fix.
  */
 export function readyRows(
-  { id, gap, empty }: Pick<TermToReady, "id" | "gap" | "empty">,
-  can: { roles: boolean; positions: boolean },
+  {
+    id,
+    gap,
+    empty,
+    unreviewed,
+  }: Pick<TermToReady, "id" | "gap" | "empty" | "unreviewed">,
+  can: { roles: boolean; positions: boolean; settings: boolean },
 ): ReadyRow[] {
   const assign = `/groups/assign?term=${id}`;
   const rows: ReadyRow[] = [];
@@ -194,6 +199,13 @@ export function readyRows(
           ? "1 position has nobody"
           : `${empty.length} positions have nobody`,
       detail: named.length ? `${named.join(", ")} and ${last}` : last,
+    });
+  }
+  if (can.settings && unreviewed) {
+    rows.push({
+      href: `/settings/chapter/terms/${id}/start`,
+      title: "Nobody has reviewed what carries over",
+      detail: "It starts by itself, with last term's officers",
     });
   }
   return rows;

@@ -34,6 +34,9 @@ const termName = z
 /** The term they were told stops being current, and said yes to. */
 const replaces = z.uuid().optional();
 
+/** They were told HQ starts the term as soon as it's saved, and said yes. */
+const starts = z.boolean().optional();
+
 const NAME_TAKEN = (name: string) => `There's already a term called ${name}.`;
 
 /** Refuses dates that are out of order or overlap another term. */
@@ -126,6 +129,7 @@ export const createTerm = defineAction({
     endsOn: day,
     isCurrent: z.boolean().optional(),
     replaces,
+    starts,
   }),
   permission: "change-chapter-settings",
   feature: "chapter-setup",
@@ -147,7 +151,7 @@ export const createTerm = defineAction({
       .returning({ id: terms.id, name: terms.name });
     // First, so it can refuse: starting a term makes it current without asking.
     if (input.isCurrent) await makeCurrent(tx, term.id, input.replaces);
-    await afterTermChange(tx, term.id, "created", actor.memberId);
+    await afterTermChange(tx, term.id, "created", actor.memberId, input.starts);
     if (input.isCurrent) {
       await afterTermChange(tx, term.id, "made-current", actor.memberId);
     }
@@ -212,6 +216,7 @@ export const changeTermDates = defineAction({
     endsOn: day,
     /** They were told officers lose their permissions today, and said yes. */
     confirmed: z.boolean().optional(),
+    starts,
   }),
   permission: "change-term-dates",
   feature: "chapter-setup",
@@ -244,7 +249,13 @@ export const changeTermDates = defineAction({
       .update(terms)
       .set({ startsOn: input.startsOn, endsOn: input.endsOn })
       .where(eq(terms.id, term.id));
-    await afterTermChange(tx, term.id, "dates-changed", actor.memberId);
+    await afterTermChange(
+      tx,
+      term.id,
+      "dates-changed",
+      actor.memberId,
+      input.starts,
+    );
     return term;
   },
   audit: audit("Changed a term's dates"),

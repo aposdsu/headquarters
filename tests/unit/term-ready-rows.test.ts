@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { readyRows } from "@/app/(app)/(shell)/setup/steps.ts";
 import type { Gap } from "@/server/setup-gaps.ts";
 
-const EVERYTHING = { roles: true, positions: true };
+const EVERYTHING = { roles: true, positions: true, settings: true };
 const term = (gap: Partial<Gap> = {}, empty: string[] = []) => ({
   id: "spring",
   gap: {
@@ -14,6 +14,7 @@ const term = (gap: Partial<Gap> = {}, empty: string[] = []) => ({
     ...gap,
   },
   empty,
+  unreviewed: false,
 });
 const lacks = (
   who: "board" | "treasurer",
@@ -72,9 +73,15 @@ it("shows each row only to someone who can fix it", () => {
   const hrefs = (can: typeof EVERYTHING) =>
     readyRows(both, can).map((r) => r.href);
   expect(hrefs(EVERYTHING)).toEqual([ASSIGN, GRANTS]);
-  expect(hrefs({ roles: true, positions: false })).toEqual([GRANTS]);
-  expect(hrefs({ roles: false, positions: true })).toEqual([ASSIGN]);
-  expect(hrefs({ roles: false, positions: false })).toEqual([]);
+  expect(hrefs({ roles: true, positions: false, settings: false })).toEqual([
+    GRANTS,
+  ]);
+  expect(hrefs({ roles: false, positions: true, settings: false })).toEqual([
+    ASSIGN,
+  ]);
+  expect(hrefs({ roles: false, positions: false, settings: false })).toEqual(
+    [],
+  );
 });
 
 it("counts the other empty positions, unless a row above already sends them there", () => {
@@ -96,4 +103,14 @@ it("counts the other empty positions, unless a row above already sends them ther
     ["Nobody holds Treasurer yet", "Name someone in Assign positions"],
   ]);
   expect(row([])).toEqual([]);
+});
+
+it("asks someone who can change settings to review a term that's nearly here, last", () => {
+  const due = { ...term({ missing: [money] }), unreviewed: true };
+  expect(readyRows(due, EVERYTHING).at(-1)).toEqual({
+    href: "/settings/chapter/terms/spring/start",
+    title: "Nobody has reviewed what carries over",
+    detail: "It starts by itself, with last term's officers",
+  });
+  expect(readyRows(due, { ...EVERYTHING, settings: false })).toHaveLength(1);
 });

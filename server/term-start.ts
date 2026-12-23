@@ -51,12 +51,15 @@ import { followAccountTypes } from "./dues-tasks.ts";
 import { defaultState, forcedSwitch } from "./features/check.ts";
 import { getGraduationOrder } from "./graduation.ts";
 import type { DailyTask } from "./jobs/handlers.ts";
-import type { Handlers } from "./jobs/outbox.ts";
+import type { Carrying } from "./permissions/check.ts";
+import { deliverSoon, queuedWorkIn, type Handlers } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
 import { timeJob } from "./jobs/schedule.ts";
 import { lockMembers } from "./members/lock.ts";
 import { memberName, memberNameColumns } from "./members/name.ts";
+import { tellStartedUnreviewed } from "./notifications/new-term.ts";
 import { termIncludingToday } from "./terms.ts";
+import { getWaitlistSettings } from "./waitlist.ts";
 
 // Starting a term. Statuses, positions, given roles and requirements are kept
 // a term at a time, so a new term is empty and nobody could work on its first
@@ -82,7 +85,7 @@ export type Because = NonNullable<
  * job has no member to check. Read each time, not from the list each server
  * keeps for a minute, so turning it off stops it at once.
  */
-async function switchedOn(db: Database): Promise<boolean> {
+export async function startsTermsByItself(db: Database): Promise<boolean> {
   const forced = forcedSwitch(FEATURE);
   if (forced !== null) return forced;
   const [row] = await db
@@ -278,8 +281,10 @@ export async function afterTermChange(
   termId: string,
   because: Exclude<Because, "night-before">,
   byMemberId: string,
+  /** They were told it starts as soon as it's saved, and said yes. */
+  agreed = false,
 ): Promise<void> {
-  if (!(await switchedOn(tx))) return;
+  if (!(await startsTermsByItself(tx))) return;
   const { timeZone } = await getChapterSettings(tx);
   const today = chapterToday(timeZone);
   const [term] = await tx.select().from(terms).where(eq(terms.id, termId));
@@ -306,6 +311,14 @@ export async function afterTermChange(
       : startTerm(tx, termId, because, byMemberId);
   }
   await timeStart(tx, termId, nightBefore(term, timeZone));
+  if (!(await isDue(tx, term))) return;
+  // It can't be undone, so a page that didn't ask is refused.
+  if (!agreed) {
+    throw new InvalidInput(
+      "starts",
+      `${term.name} would start as soon as you save.`,
+    );
+  }
   await startTerm(tx, termId, because, byMemberId);
 }
 
@@ -339,7 +352,7 @@ async function timeStart(tx: Database, termId: string, due: Date | null) {
  * started. Each one is checked again as it starts.
  */
 async function startDue(db: Database, termId?: string): Promise<void> {
-  if (!(await switchedOn(db))) return;
+  if (!(await startsTermsByItself(db))) return;
   const { timeZone } = await getChapterSettings(db);
   const today = chapterToday(timeZone);
   const waiting = await db
@@ -355,7 +368,11 @@ async function startDue(db: Database, termId?: string): Promise<void> {
     )
     .orderBy(asc(terms.startsOn));
   for (const { id } of waiting) {
-    await db.transaction((tx) => startTerm(tx, id, "night-before", null));
+    const queued = await db.transaction(async (tx) => {
+      await startTerm(tx, id, "night-before", null);
+      return queuedWorkIn(tx);
+    });
+    if (queued) await deliverSoon();
   }
 }
 
@@ -481,6 +498,73 @@ async function keepDecided(
     });
 }
 
+/**
+ * What will carry over to each of these terms that HQ is still to start, with
+ * the choices saved so far: nothing for the rest, or while it isn't starting
+ * terms by itself.
+ */
+export async function whatWillCarry(
+  db: Database,
+  termIds: readonly string[],
+): Promise<Carrying[]> {
+  if (!termIds.length || !(await startsTermsByItself(db))) return [];
+  const waiting = await db
+    .select({ term: terms })
+    .from(termStarts)
+    .innerJoin(terms, eq(terms.id, termStarts.termId))
+    .where(and(waitingToStart, inArray(terms.id, [...termIds])));
+  const carrying: Carrying[] = [];
+  for (const { term } of waiting) {
+    const from = await termBefore(db, term);
+    if (!from) continue;
+    const choices = await loadChoices(db, term.id);
+    const holders = await decideHolders(db, term, from, choices);
+    const given = await decideGrants(db, from, choices);
+    carrying.push({
+      to: term.id,
+      from: from.id,
+      holders: new Set(
+        holders.flatMap((h) =>
+          h.carry ? `${h.positionId} ${h.memberId}` : [],
+        ),
+      ),
+      grantIds: new Set(given.flatMap((g) => (g.carry ? g.grant.id : []))),
+    });
+  }
+  return carrying;
+}
+
+/**
+ * Who carries on in each position nobody has been named for in a term HQ is
+ * still to start: their names, or none when everyone was unticked. A position
+ * nobody held, or one that's been handed over, is left out.
+ */
+export async function whoCarriesOn(
+  db: Database,
+  termId: string,
+): Promise<Record<string, string[]>> {
+  if (!(await startsTermsByItself(db))) return {};
+  const [row] = await db
+    .select({ term: terms })
+    .from(termStarts)
+    .innerJoin(terms, eq(terms.id, termStarts.termId))
+    .where(and(waitingToStart, eq(terms.id, termId)));
+  const from = row && (await termBefore(db, row.term));
+  if (!from) return {};
+  const names: Record<string, string[]> = {};
+  const decided = await decideHolders(
+    db,
+    row.term,
+    from,
+    await loadChoices(db, termId),
+  );
+  for (const h of decided) {
+    names[h.positionId] ??= [];
+    if (h.carry) names[h.positionId]!.push(memberName(h.member));
+  }
+  return names;
+}
+
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
@@ -501,7 +585,7 @@ async function startTerm(
 ): Promise<void> {
   await lockLastAdminCheck(tx);
   // Turned off, or a term settled, since this was found to be due.
-  if (!(await switchedOn(tx))) return;
+  if (!(await startsTermsByItself(tx))) return;
   const [term] = await tx
     .select()
     .from(terms)
@@ -556,6 +640,11 @@ async function startTerm(
   await timeStart(tx, termId, null);
   await followAccountTypes(tx, gotStatus);
   for (const entry of audit) await recordAudit(tx, HQ, entry, at);
+  if (!start.reviewedAt) {
+    const { timeZone } = await getChapterSettings(tx);
+    const { waking } = await getWaitlistSettings(tx);
+    await tellStartedUnreviewed(tx, term, { waking, timeZone });
+  }
 }
 
 /** The requirements alone, when a term is made current before its first day. */
@@ -912,7 +1001,7 @@ export async function carryStatusChanges(
   termId: string,
   changes: readonly StatusChange[],
 ): Promise<void> {
-  if (!changes.length || !(await switchedOn(tx))) return;
+  if (!changes.length || !(await startsTermsByItself(tx))) return;
   const today = chapterToday((await getChapterSettings(tx)).timeZone);
   const [next] = await tx
     .select({ id: terms.id })
@@ -949,7 +1038,7 @@ export async function statusesNotCarried(
   db: Database,
   who: { memberId: string } | "everyone-removed",
 ): Promise<{ memberId: string; termId: string; accountTypeId: string }[]> {
-  if (!(await switchedOn(db))) return [];
+  if (!(await startsTermsByItself(db))) return [];
   const today = chapterToday((await getChapterSettings(db)).timeZone);
   const earlier = alias(terms, "earlier");
   const had = alias(memberAccountTypes, "had");

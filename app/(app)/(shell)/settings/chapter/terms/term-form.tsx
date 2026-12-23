@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -13,6 +14,7 @@ import {
   recordsText,
   termQuestions,
   type TermQuestion,
+  type Carries,
   type TermRecords,
 } from "@/lib/term-changes";
 import { within15s } from "@/lib/utils";
@@ -43,6 +45,8 @@ type Agreed = {
   confirmed?: boolean;
   /** The term that stops being current. */
   replaces?: string;
+  /** HQ starting the term as soon as it's saved. */
+  starts?: boolean;
 };
 type Errors = Partial<Record<"name" | "startsOn" | "endsOn", string>>;
 
@@ -67,6 +71,7 @@ export function TermForm({
   canChangeDates,
   usage,
   reviews = false,
+  carries = null,
 }: {
   term: Term | null;
   /** Every other term. */
@@ -78,6 +83,8 @@ export function TermForm({
   usage: TermRecords[];
   /** A new term that starts later opens the page about what carries over. */
   reviews?: boolean;
+  /** Whether HQ carries last term over to this one by itself. */
+  carries?: Carries;
 }) {
   const router = useRouter();
   const saved: Fields = {
@@ -108,12 +115,14 @@ export function TermForm({
 
   const ask = (questions: TermQuestion[], agreed: Agreed = {}) =>
     setAsking({ questions, at: 0, agreed });
-  const asked = (terms: Term[]) =>
+  const asked = (terms: Term[], startsNow = false) =>
     termQuestions({
       saved: term,
       next: { ...fields, name: fields.name.trim() },
       others: terms,
       today,
+      carries,
+      startsNow,
     });
 
   async function save(agreed: Agreed = {}) {
@@ -135,20 +144,35 @@ export function TermForm({
         }),
       );
       if (result.ok) {
-        const made = result.data as { id: string } | null;
-        const carries =
-          !term &&
-          reviews &&
-          made &&
-          fields.startsOn > today &&
-          others.some((t) => t.startsOn < fields.startsOn);
-        toast.success(carries ? `Created ${fields.name.trim()}.` : "Saved.");
-        router.push(carries ? `${LIST}/${made.id}/start` : LIST);
+        const name = fields.name.trim();
+        const { id } = term ?? (result.data as { id: string });
+        // Its page: to review what will carry over, or what just did.
+        const opens =
+          canRename &&
+          (agreed.starts ||
+            (!term &&
+              reviews &&
+              fields.startsOn > today &&
+              others.some((t) => t.startsOn < fields.startsOn)));
+        toast.success(
+          !term && opens
+            ? `Created ${name}.`
+            : agreed.starts
+              ? `Saved. ${name} has started.`
+              : "Saved.",
+        );
+        router.push(opens ? `${LIST}/${id}/start` : LIST);
       } else if (result.error === "invalid-input") {
         const f: Record<string, string[]> = result.fieldErrors;
         if (term && f.confirmed) {
           // The page was open past midnight, or someone else moved the dates.
           ask([outsideToday(term.name)], agreed);
+        } else if (f.starts) {
+          // It was the night before by the time they saved, say.
+          ask(
+            asked(others, true).filter((q) => q.starts),
+            agreed,
+          );
         } else if ("terms" in result && result.terms) {
           // Someone else made a term current since the page opened.
           const now = result.terms.filter((t) => t.id !== term?.id);
@@ -367,6 +391,7 @@ export function TermForm({
                       ...asking.agreed,
                       ...(question.takesAway && { confirmed: true }),
                       ...(question.replaces && { replaces: question.replaces }),
+                      ...(question.starts && { starts: true }),
                     };
                     if (at + 1 < questions.length) {
                       setAsking({ questions, at: at + 1, agreed });
@@ -377,7 +402,25 @@ export function TermForm({
                 </Button>
               </>
             }
-          />
+          >
+            {question.unreviewed && (
+              <p>
+                {canRename && term ? (
+                  <>
+                    Nobody has reviewed what carries over.{" "}
+                    <Link
+                      href={`${LIST}/${term.id}/start`}
+                      className="text-link underline"
+                    >
+                      Review it first
+                    </Link>
+                  </>
+                ) : (
+                  "Nobody has reviewed what carries over, so last term's officers carry on."
+                )}
+              </p>
+            )}
+          </DialogContent>
         )}
       </Dialog>
 
