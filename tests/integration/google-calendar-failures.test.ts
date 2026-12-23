@@ -24,6 +24,8 @@ import {
   checkGoogleCalendars,
   googleCalendarHandlers,
 } from "@/server/google/calendar-sync.ts";
+import { GOOGLE_ACCOUNTS } from "@/server/google/connect.ts";
+import { loadGoogleStatus } from "@/server/google/status.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import {
@@ -646,3 +648,223 @@ it("forgets what stopped a calendar from opening once it's limited, also when th
   await deliver();
   expect(await heldBy()).toBe("google");
 });
+
+// ---- leaving a public calendar when the move fails -------------------------------
+
+const answer = (status: number, reason: string) =>
+  new Response(
+    JSON.stringify({ error: { code: status, errors: [{ reason }] } }),
+    { status },
+  );
+const noAnswer = (): Response => {
+  throw new DOMException("The operation timed out.", "TimeoutError");
+};
+
+/** The account as connected today: with the permissions the app asks for. */
+async function connectedAsNow() {
+  await saveGoogleConnection(
+    t.db,
+    {
+      account: "calendar",
+      email: "calendar@example.test",
+      refreshToken: "calendar-refresh-token",
+      scopes: GOOGLE_ACCOUNTS.calendar.scopes,
+    },
+    env,
+  );
+}
+
+/**
+ * Counts the calls that move an event, and answers the first `times` of them
+ * with `failure` in place of Google. The rest go through.
+ */
+function onMoves(failure?: () => Response, times = Infinity) {
+  const moves = { calls: 0 };
+  meddle = ({ method, path }) => {
+    if (method !== "POST" || !path.endsWith("/move")) return;
+    moves.calls++;
+    if (failure && moves.calls <= times) return failure();
+  };
+  return moves;
+}
+
+/**
+ * An event with a guest, in Google on a calendar anyone can read, then moved in
+ * HQ to one only some people can see. Nothing of the move has been delivered.
+ */
+async function goingPrivate() {
+  await connectedAsNow();
+  const open = await calendar("Open", everyone);
+  const board = await calendar("Board", onlyMe());
+  const id = await event(open);
+  await t.db
+    .insert(eventGuests)
+    .values({ eventId: id, name: "Sam", email: "sam@example.com" });
+  await settle();
+  expect(holders(id)).toEqual(["Open"]);
+  expect(isPublic("Open")).toBe(true);
+  expect(isPublic("Board")).toBe(false);
+  const before = api.changes().length;
+  await edit(id, board);
+  /** What HQ changed in Google since the move was saved. */
+  const since = () => api.changes().slice(before);
+  return { id, since };
+}
+
+const missingAccess = async () =>
+  (await loadGoogleStatus(t.db)).calendar.missingAccess;
+
+/** Off the public calendar with no word to the guests, and invited anew on its own. */
+function expectTakenOffAndWritten(
+  id: string,
+  since: () => ReturnType<typeof api.changes>,
+) {
+  expect(holders(id)).toEqual(["Board"]);
+  const removals = since().filter((c) => c.method === "DELETE");
+  expect(removals.length).toBeGreaterThan(0);
+  for (const c of removals) expect(c.query.sendUpdates).toBe("none");
+  const made = since().filter(
+    (c) => c.method === "POST" && c.path.endsWith("/events"),
+  );
+  expect(made.map((c) => c.query.sendUpdates)).toEqual(["all"]);
+}
+
+it("takes an event off a public calendar in the same delivery when the account lacks the permission to move it", async () => {
+  const { id, since } = await goingPrivate();
+  api.grant(GOOGLE_ACCOUNTS.calendar.scopes);
+  const moves = onMoves();
+
+  await deliver();
+
+  expect(moves.calls).toBe(1);
+  expectTakenOffAndWritten(id, since);
+  expect(await left()).toEqual([]);
+});
+
+it.each([
+  ["403 forbidden", () => answer(403, "forbidden")],
+  ["400", () => answer(400, "invalid")],
+])(
+  "takes an event off a public calendar in the same delivery when Google refuses the move with %s",
+  async (_, refusal) => {
+    const { id, since } = await goingPrivate();
+    const moves = onMoves(refusal);
+
+    await deliver();
+
+    expect(moves.calls).toBe(1);
+    expectTakenOffAndWritten(id, since);
+    expect(await left()).toEqual([]);
+    expect(await missingAccess()).toBe(false);
+  },
+);
+
+// The client itself asks five times over a 500, so that many is one try.
+it.each([
+  ["a 403 quotaExceeded", () => answer(403, "quotaExceeded"), 1],
+  ["a 500 to every ask", () => failed(500), 5],
+  ["no answer", noAnswer, 1],
+])(
+  "tries a move once more after %s, and keeps the same event with its guest's answer",
+  async (_, failure, asks) => {
+    const { id, since } = await goingPrivate();
+    api.guestAnswers(googleId(id), "sam@example.com", "accepted");
+    const moves = onMoves(failure, asks);
+
+    await settle();
+
+    expect(moves.calls).toBe(asks + 1);
+    expect(holders(id)).toEqual(["Board"]);
+    expect(api.find(googleId(id))!.event.attendees).toEqual([
+      expect.objectContaining({
+        email: "sam@example.com",
+        responseStatus: "accepted",
+      }),
+    ]);
+    // Moved, not removed and made again.
+    expect(since().filter((c) => c.method === "DELETE")).toEqual([]);
+    expect(
+      since().filter((c) => c.method === "POST" && c.path.endsWith("/events")),
+    ).toEqual([]);
+    expect(await missingAccess()).toBe(false);
+  },
+);
+
+it.each([
+  ["a 500", () => failed(500), 5],
+  ["no answer", noAnswer, 1],
+  ["a 429", () => answer(429, "rateLimitExceeded"), 5],
+  ["a 403 rateLimitExceeded", () => answer(403, "rateLimitExceeded"), 5],
+  [
+    "a 403 userRateLimitExceeded",
+    () => answer(403, "userRateLimitExceeded"),
+    5,
+  ],
+  ["a 403 quotaExceeded", () => answer(403, "quotaExceeded"), 1],
+])(
+  "takes an event off a public calendar when the move fails twice with %s, without asking to reconnect",
+  async (_, failure, asks) => {
+    const { id, since } = await goingPrivate();
+    const moves = onMoves(failure);
+
+    await deliver();
+    expect(await missingAccess()).toBe(false);
+    await settle();
+
+    expect(moves.calls).toBe(2 * asks);
+    expectTakenOffAndWritten(id, since);
+    expect(await missingAccess()).toBe(false);
+  },
+);
+
+it("keeps at taking an event off a public calendar until a later delivery manages it", async () => {
+  const { id } = await goingPrivate();
+  let removable = false;
+  meddle = ({ method, path }) => {
+    if (method === "POST" && path.endsWith("/move"))
+      return answer(403, "forbidden");
+    if (!removable && method === "DELETE" && path.includes("/events/"))
+      return failed();
+  };
+
+  await deliver();
+  expect(holders(id)).toEqual(["Open"]);
+  expect((await left()).length).toBeGreaterThan(0);
+
+  removable = true;
+  await deliver();
+  expect(holders(id)).toEqual(["Board"]);
+  expect(await left()).toEqual([]);
+});
+
+it.each(["lacks the permission", "answers 403 forbidden"])(
+  "leaves an event where it was, waiting, when a move between two limited calendars is refused because the account %s",
+  async (why) => {
+    await connectedAsNow();
+    const { id } = await onBoard();
+    const other = await calendar("Other", onlyMe());
+    await settle();
+    const before = api.changes().length;
+    await edit(id, other);
+    if (why === "lacks the permission")
+      api.grant(GOOGLE_ACCOUNTS.calendar.scopes);
+    const moves = onMoves(
+      why === "answers 403 forbidden"
+        ? () => answer(403, "forbidden")
+        : undefined,
+    );
+
+    await deliver();
+    await deliver();
+
+    expect(moves.calls).toBeGreaterThan(0);
+    expect(holders(id)).toEqual(["Board"]);
+    expect((await left()).length).toBeGreaterThan(0);
+    expect(
+      api
+        .changes()
+        .slice(before)
+        .filter((c) => c.method === "DELETE"),
+    ).toEqual([]);
+  },
+);
