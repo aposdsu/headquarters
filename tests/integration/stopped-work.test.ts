@@ -710,6 +710,38 @@ it("Try now asks nothing when nothing is stopped, only so often, and as an accou
   expect(calls).toHaveLength(5);
 });
 
+it("Try now says what the page does when Google's answer is about the read or a permission", async () => {
+  const pressed = async (
+    account: "sending" | "calendar",
+    answer: () => Response,
+  ) => {
+    api = refuses(403, "domainPolicy");
+    await expect(ask(account)).rejects.toThrow();
+    api = answer;
+    const tried = await tryNow(t.db, account, deps);
+    const { state, missingAccess } = (await status())[account];
+    return { tried, state, missingAccess };
+  };
+  const works = { works: true, emails: 0, calendarChanges: 0 };
+  // Google answered as the account, so it isn't stopped anymore.
+  expect(await pressed("calendar", refuses(404, "notFound"))).toEqual({
+    tried: works,
+    state: "connected",
+    missingAccess: false,
+  });
+  const noPermission = refuses(403, "insufficientPermissions");
+  expect(await pressed("calendar", noPermission)).toEqual({
+    tried: { works: false, why: "refused" },
+    state: "connected",
+    missingAccess: true,
+  });
+  // Only its mailbox can't be read: email goes out.
+  expect(await pressed("sending", noPermission)).toMatchObject({
+    tried: works,
+    missingAccess: true,
+  });
+});
+
 it("an upload says why it can't go, asks each time, and clears it when one starts", async () => {
   const start = () =>
     startUpload(t.db, {
