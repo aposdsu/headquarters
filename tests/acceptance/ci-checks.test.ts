@@ -52,6 +52,7 @@ type Planner = {
     importers: string[];
     tests: Record<string, number>;
   }): { specs: string[]; shards: number; left: string[] };
+  leftNotice(left: string[], own: string[]): string;
 };
 
 const SCRIPT = "scripts/e2e-specs.ts";
@@ -417,6 +418,59 @@ describe("Planning the runners for a pull request's specs", () => {
       shards: 0,
       left: ["a", "b.alone", "c"].map(spec),
     });
+  });
+});
+
+describe("Saying which specs a pull request left to the merge queue", () => {
+  const listed = (notice: string) =>
+    notice.match(/tests\/acceptance\/\S+?\.spec\.ts/g);
+
+  it("Confirm the specs the change edits are named first, then the others, each in the order given, with how many there are", async () => {
+    const { leftNotice } = await planner();
+    const left = ["d", "a", "e", "b", "c"].map(spec);
+    // One it edits did run, so it isn't left out.
+    const notice = leftNotice(left, ["b", "ran", "e"].map(spec));
+    expect(listed(notice)).toEqual(["e", "b", "d", "a", "c"].map(spec));
+    expect(notice).toMatch(/\b5 spec files\b/);
+    // The notice ends where its line does.
+    expect(notice).not.toMatch(/[\r\n]/);
+  });
+
+  it("Confirm it starts by saying how many of the change's own specs didn't fit, and says nothing of them when they all ran", async () => {
+    const { leftNotice } = await planner();
+    const left = ["a", "b", "c"].map(spec);
+    const own = /^2 of the spec files this change edits didn't fit\. /;
+    const some = leftNotice(left, ["c", "ran", "a"].map(spec));
+    expect(some).toMatch(own);
+    const none = leftNotice(left, [spec("ran")]);
+    expect(none).not.toMatch(/edits/);
+    // The rest is the same but for the order.
+    expect(some.replace(own, "").split(": ")[0]).toBe(none.split(": ")[0]);
+  });
+
+  it("Confirm an edited spec left out is still named where GitHub cuts a long notice short", async () => {
+    const { leftNotice } = await planner();
+    const others = Array.from({ length: 250 }, (_, i) =>
+      spec(`a-spec-with-a-fairly-long-name-${i}`),
+    );
+    const edited = ["y-edited", "z-edited"].map(spec);
+    const notice = leftNotice([...others, ...edited], edited);
+    expect(notice.length).toBeGreaterThan(4_096);
+    expect(listed(notice.slice(0, 4_096))!.slice(0, 2)).toEqual(edited);
+  });
+
+  it("Confirm the run prints that notice, and the plan's own list stays in name order", async () => {
+    const { planSpecs } = await planner();
+    const { left } = planSpecs({
+      own: ["z", "m"].map(spec),
+      mapped: ["m", "b", "z"].map(spec),
+      importers: ["c", "a"].map(spec),
+      tests: Object.fromEntries(
+        ["z", "m", "b", "c", "a"].map((name) => [spec(name), 1_201]),
+      ),
+    });
+    expect(left).toEqual(["a", "b", "c", "m", "z"].map(spec));
+    expect(read(SCRIPT)).toContain("`::notice::${leftNotice(plan.left, own)}`");
   });
 });
 
@@ -1306,7 +1360,7 @@ describe("The ci workflow", () => {
     }
   });
 
-  it("Confirm agency.json tells the browser jobs that ran, the specs left out and the spec files apart", () => {
+  it("Confirm agency.json tells the browser jobs that ran, the specs left out and the spec files apart", async () => {
     const { browser_checks: checks } = JSON.parse(read("agency.json")) as {
       browser_checks?: Record<"ran" | "left_out" | "specs", string>;
     };
@@ -1327,15 +1381,20 @@ describe("The ci workflow", () => {
     expect(changed).toHaveLength(1);
     expect(ran, "only the job that runs the picked specs").toEqual(changed);
 
-    // The notice as the script writes it, with its values filled in.
-    const left = [spec("events"), spec("guests.alone.switches-off")];
-    const notice = read(SCRIPT)
-      .match(/`::notice::([^`]*)`/)?.[1]
-      .replace(/\$\{plan\.left\.join\("([^"]*)"\)\}/, (_, by) => left.join(by))
-      .replace(/\$\{[^}]*\}/g, "4");
-    expect(notice, "the script's notice").toContain(left[0]);
-    const named = notice!.match(new RegExp(checks!.left_out))?.[1];
-    expect(named?.split(/,\s*/), "the specs in its first group").toEqual(left);
+    // The notice as the script writes it, with and without edited specs in it.
+    const { leftNotice } = await planner();
+    const left = ["events", "guests.alone.switches-off", "roster"].map(spec);
+    for (const [out, own] of [
+      [left, []],
+      [left, [spec("roster")]],
+      [left, left],
+      [[left[0]], []],
+      [[left[0]], [left[0]]],
+    ]) {
+      const notice = leftNotice(out, own);
+      const named = notice.match(new RegExp(checks!.left_out))?.[1];
+      expect(named?.split(", ").sort(), notice).toEqual(out);
+    }
     expect("Playwright listed no tests").not.toMatch(
       new RegExp(checks!.left_out),
     );
