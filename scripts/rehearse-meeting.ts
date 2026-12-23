@@ -264,6 +264,17 @@ async function setTheScene() {
     })),
   );
 
+  // Everyone has a phone HQ can push to, so closing sends as much as it can.
+  // Nothing is delivered: the stand-in for QStash only counts.
+  await db.insert(s.pushSubscriptions).values(
+    people.map((p) => ({
+      memberId: p.id,
+      endpoint: `https://push.example.test/${p.id}`,
+      p256dh: "made-up",
+      auth: "made-up",
+    })),
+  );
+
   // The President organises it.
   const email = seedMembers[0]!.email;
   const [president] = await db
@@ -320,6 +331,8 @@ type Step = {
 type Journey = {
   open: Step[];
   home: Step[];
+  /** The event's page, which people open in the minutes before. */
+  event: Step[];
   scan: Step[];
   /** Files Vercel's network answers for by itself. */
   files: { count: number; bytes: number };
@@ -359,6 +372,7 @@ async function realPhone(
   context: BrowserContext,
   base: string,
   person: Person,
+  eventId: string,
   code: () => string,
 ): Promise<Journey> {
   const files = { count: 0, bytes: 0 };
@@ -407,18 +421,25 @@ async function realPhone(
   const second = both.findLastIndex((step) => step.opensPage);
   if (second < 1)
     throw new Error("The real phone's sign-in didn't open HQ's home page.");
+  await page.goto(`${base}/events/${eventId}`);
+  const event = await settled();
   await page.goto(base + code());
   await page.getByRole("button", { name: "Share my location" }).click();
   await page.getByRole("heading", { name: "You're checked in" }).waitFor();
   return {
     open: both.slice(0, second),
     home: both.slice(second),
+    event,
     scan: await settled(),
     files,
   };
 }
 
-type Kept = Call & { signsIn: boolean };
+type Kept = Call & {
+  signsIn: boolean;
+  /** Already in the count of the organiser's requests. */
+  organiser?: true;
+};
 
 /** Everyone else's phone: a cookie jar and the real phone's requests. */
 class Phone {
@@ -520,7 +541,12 @@ const post = (url: string) => ({
 });
 
 /** The organiser's check-in screen, and the codes it has shown. */
-async function organiserScreen(browser: Browser, base: string, scene: Scene) {
+async function organiserScreen(
+  browser: Browser,
+  base: string,
+  scene: Scene,
+  calls: Kept[],
+) {
   const context = await browser.newContext({
     geolocation: HERE,
     permissions: ["geolocation"],
@@ -530,6 +556,23 @@ async function organiserScreen(browser: Browser, base: string, scene: Scene) {
   context.on("request", (request) => {
     const url = new URL(request.url());
     if (url.origin === base && !isFile(url)) requests.count++;
+  });
+  // What the organiser saves is timed like everyone else's.
+  context.on("requestfinished", async (request) => {
+    const url = new URL(request.url());
+    if (url.origin !== base || request.method() !== "POST") return;
+    const response = await request.response().catch(() => null);
+    const { responseEnd } = request.timing();
+    calls.push({
+      at: Date.now() - responseEnd,
+      ms: responseEnd,
+      name: `${nameOf({ method: "POST", url: url.pathname, opensPage: false })} (organiser)`,
+      kind: "save",
+      status: response?.status() ?? 0,
+      bytes: 0,
+      signsIn: url.pathname.startsWith("/api/auth/sign-in"),
+      organiser: true,
+    });
   });
   const page = await signInOnScreen(context, base, scene.organiser);
   await page.goto(`${base}/events/${scene.eventId}/check-in`);
@@ -546,6 +589,7 @@ async function organiserScreen(browser: Browser, base: string, scene: Scene) {
   await look();
   const looking = setInterval(() => void look(), 500);
   return {
+    context,
     shown,
     requests,
     now: () => shown.at(-1)!.path,
@@ -613,12 +657,14 @@ function serverUse(pid: number): { seconds: number; megabytes: number } | null {
   };
 }
 
-/** Closes the event as its organiser, and says whose credit is right. */
-async function closeAndCredit(scene: Scene, attended: string[]) {
-  const { db, s, eventId, people } = scene;
+/** Closes the event on the organiser's screen, as an officer does. */
+async function closeOnScreen(
+  context: BrowserContext,
+  base: string,
+  scene: Scene,
+) {
+  const { db, s, eventId } = scene;
   const { eq } = await import("drizzle-orm");
-  const { closeEvent, saveDecisions } =
-    await import("../server/actions/closing.ts");
   // It has to be over first.
   await db
     .update(s.events)
@@ -627,17 +673,36 @@ async function closeAndCredit(scene: Scene, attended: string[]) {
       endsAt: new Date(Date.now() - 60_000),
     })
     .where(eq(s.events.id, eventId));
-  const organiser = { memberId: scene.organiser.memberId };
-  const saved = await saveDecisions(db, organiser, {
-    eventId,
-    decisions: attended.map((memberId) => ({
-      memberId,
-      decision: "approved" as const,
-    })),
+  const page = await context.newPage();
+  await page.goto(`${base}/events/${eventId}/close`);
+  const everyone = page.getByRole("button", {
+    name: "Approve everyone who checked in",
   });
-  if (!saved.ok) throw new Error(`Closing: ${JSON.stringify(saved)}`);
-  const closed = await closeEvent(db, organiser, { eventId });
-  if (!closed.ok) throw new Error(`Closing: ${JSON.stringify(closed)}`);
+  await everyone.first().click();
+  await everyone.first().waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Close event" }).first().click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close event" })
+    .click();
+  for (let tries = 0; tries < 60; tries++) {
+    const [event] = await db
+      .select({ closedAt: s.events.closedAt })
+      .from(s.events)
+      .where(eq(s.events.id, eventId));
+    if (event?.closedAt) {
+      // What it hands over goes out just after its answer.
+      await sleep(2_000);
+      return;
+    }
+    await sleep(500);
+  }
+  throw new Error("The organiser couldn't close the event on the screen.");
+}
+
+/** How many have exactly the credit the event gives. */
+async function rightCredits({ db, s, eventId, people }: Scene) {
+  const { eq } = await import("drizzle-orm");
   const [worth] = await db
     .select()
     .from(s.eventCredits)
@@ -673,14 +738,20 @@ async function rehearse(
   const calls: Kept[] = [];
 
   console.log("Opening the organiser's screen and the first phone...");
-  const screen = await organiserScreen(browser, base, scene);
+  const screen = await organiserScreen(browser, base, scene, calls);
   const context = await browser.newContext({
     ...devices["Pixel 7"],
     geolocation: NEAR,
     permissions: ["geolocation"],
     extraHTTPHeaders: { "x-forwarded-for": WIFI },
   });
-  const journey = await realPhone(context, base, people[0]!, screen.now);
+  const journey = await realPhone(
+    context,
+    base,
+    people[0]!,
+    eventId,
+    screen.now,
+  );
   await context.close();
   stopIfAsked();
   const watching = watch(db, sql);
@@ -720,7 +791,10 @@ async function rehearse(
       if ((await phone.ask(signIn, { body })).status !== 200) return false;
       const home = await phone.open(journey.home);
       // Signed out, `/` is the sign-in page.
-      return home.status === 200 && !/id="password"/.test(home.text);
+      if (home.status !== 200 || /id="password"/.test(home.text)) return false;
+      // Then they look up where the meeting is.
+      await sleep(random() * (SIGN_IN_MS / 5));
+      return (await phone.open(journey.event)).status === 200;
     }),
   );
   const signInSeconds = (Date.now() - from) / 1000;
@@ -798,7 +872,8 @@ async function rehearse(
     .groupBy(s.auditLog.actorMemberId);
 
   console.log("The organiser closes the event...");
-  const rightCredit = await closeAndCredit(scene, [...listed.keys()]);
+  await closeOnScreen(screen.context, base, scene);
+  const rightCredit = await rightCredits(scene);
 
   const queued = await db
     .select({ kind: s.outbox.kind, rows: count() })
@@ -809,9 +884,10 @@ async function rehearse(
     .from(s.outbox)
     .where(sql`${s.outbox.kind} like '%email%'`);
   const requests =
-    calls.length +
+    calls.filter((call) => !call.organiser).length +
     journey.open.length +
     journey.home.length +
+    journey.event.length +
     journey.scan.length +
     // Its own sign-in and check-in.
     2 +
@@ -914,7 +990,9 @@ async function rehearse(
       `The organiser's screen showed ${screen.shown.length} codes.`,
       `Work queued for later, closing included: ${queued.length ? queued.map((q) => `${q.rows} ${q.kind}`).join(", ") : "none"}.`,
       "Times are this computer's, for every phone but the first. The live site is further from its database, and can start more servers.",
+      "Nobody has turned attendance emails on, as at launch. If all did, closing would queue one for each person.",
       "Not counted: calls QStash makes back to HQ, retries, PostHog (off here), and the hours the live database would stay awake.",
+      "This computer isn't Vercel: the first page after a quiet hour is slower there, while a server starts and the database wakes. Nor is it a phone on campus Wi-Fi.",
     ],
   };
 }
