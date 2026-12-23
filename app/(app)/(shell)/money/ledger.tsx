@@ -1,6 +1,7 @@
 "use client";
 
 import { BookOpen, Download, SlidersHorizontal } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import { money } from "@/lib/money";
 import { dayDate, shortDate } from "@/lib/term-dates";
+import { TABLET_UP, useMedia } from "@/lib/use-media";
 import { cn, within15s } from "@/lib/utils";
 import { ShowMore, TablePages } from "../list-paging";
 import { TablePanel } from "../members/manage/table-panel";
@@ -67,6 +69,7 @@ export function Ledger({
   const router = useRouter();
   const path = usePathname();
   const params = useSearchParams();
+  const wide = useMedia(TABLET_UP);
   const [open, setOpen] = useState<ShownEntry | null>(null);
   const [filtering, setFiltering] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -91,7 +94,16 @@ export function Ledger({
   };
   const otherDates = v.from !== v.start.from || v.to !== v.start.to;
   const changed = Number(otherDates) + Number(Boolean(v.category));
+  const cleared = new URLSearchParams(params);
+  cleared.set("tab", "ledger");
+  for (const k of ["from", "to", "category", "page", "show"]) cleared.delete(k);
   const clear = () => go({ from: null, to: null, category: null });
+  const clearLink = {
+    href: `${path}?${cleared}`,
+    onClick: () => {
+      sent.current = cleared;
+    },
+  };
 
   async function download() {
     if (downloading) return;
@@ -166,13 +178,10 @@ export function Ledger({
         {/* After Category on desktop, and on a line of its own on tablets. */}
         {changed > 0 && <span className="order-last basis-full lg:hidden" />}
         {changed > 0 && (
-          <button
-            type="button"
-            onClick={clear}
-            className="text-link max-lg:order-last max-lg:min-h-11 lg:h-8"
-          >
-            Clear filters
-          </button>
+          <ClearFilters
+            {...clearLink}
+            className="inline-flex items-center max-lg:order-last max-lg:min-h-11 lg:h-8"
+          />
         )}
         {canDownload && (
           <Button className="ml-auto" busy={downloading} onClick={download}>
@@ -244,9 +253,7 @@ export function Ledger({
               onRemove={() => go({ from: null, to: null })}
             />
           )}
-          <button type="button" onClick={clear} className="text-link">
-            Clear filters
-          </button>
+          <ClearFilters {...clearLink} />
         </div>
       )}
 
@@ -374,13 +381,14 @@ export function Ledger({
         )}
       </section>
 
-      <ShowMore
-        className="md:hidden"
-        offset={v.offset}
-        shown={v.entries.length}
-        total={v.count}
-        rows="#ledger-entries button"
-      />
+      {!wide && (
+        <ShowMore
+          offset={v.offset}
+          shown={v.entries.length}
+          total={v.count}
+          rows="#ledger-entries button"
+        />
+      )}
       <TablePages
         className="max-md:hidden"
         offset={v.offset}
@@ -401,6 +409,26 @@ export function Ledger({
         />
       )}
     </div>
+  );
+}
+
+function ClearFilters({
+  className,
+  ...link
+}: {
+  href: string;
+  onClick: () => void;
+  className?: string;
+}) {
+  return (
+    <Link
+      {...link}
+      replace
+      scroll={false}
+      className={cn("text-link", className)}
+    >
+      Clear filters
+    </Link>
   );
 }
 

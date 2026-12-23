@@ -29,3 +29,19 @@ export function readPaging(query: {
     size,
   };
 }
+
+/**
+ * The address's query for the last page there is, when this one is past it,
+ * such as after its rows were deleted. Null for any other.
+ */
+export function lastPageQuery(
+  query: Record<string, string | undefined>,
+  { offset, size }: Paging,
+  total: number,
+): string | null {
+  if (offset < total || offset === 0) return null;
+  const next = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) if (v) next.set(k, v);
+  next.set("page", String(Math.max(1, Math.ceil(total / size))));
+  return `?${next}`;
+}

@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { z } from "zod";
 import { SkeletonRows } from "@/components/ui/skeleton";
-import { readPaging } from "@/lib/paging";
+import { redirect } from "next/navigation";
+import { lastPageQuery, readPaging } from "@/lib/paging";
 import { listBudgets, seesAnyBudget, seesEveryBudget } from "@/server/budgets";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
@@ -167,19 +168,22 @@ export default async function MoneyPage({ searchParams }: Props) {
     const from = dayOr(query.from, term.startsOn);
     const to = dayOr(query.to, term.endsOn);
     const category = z.string().catch("").parse(query.category);
-    const { size, ...range } = readPaging(query);
+    const paging = readPaging(query);
     // Add entry offers this term's budgets, whichever term is shown.
     const [ledger, categories, anyEntries, options] = await Promise.all([
       listLedger(db, {
         from,
         to,
         category: category || undefined,
-        ...range,
+        limit: paging.limit,
+        offset: paging.offset,
       }),
       listCategories(db),
       ledgerHasEntries(db),
       today ? listBudgets(db, access, today.id) : [],
     ]);
+    const last = lastPageQuery(query, paging, ledger.count);
+    if (last) redirect(`/money${last}`);
     const names = await loadMemberNames(db, [
       ...new Set(ledger.entries.flatMap((e) => e.recordedById ?? [])),
     ]);
@@ -216,8 +220,8 @@ export default async function MoneyPage({ searchParams }: Props) {
             category,
             start: { from: term.startsOn, to: term.endsOn },
             anyEntries,
-            offset: range.offset,
-            size,
+            offset: paging.offset,
+            size: paging.size,
           }}
           categories={categories}
           budgets={options}

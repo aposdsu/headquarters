@@ -1,4 +1,5 @@
-import { readPaging } from "@/lib/paging";
+import { redirect } from "next/navigation";
+import { lastPageQuery, readPaging } from "@/lib/paging";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
@@ -29,17 +30,20 @@ export default async function GroupEmailPage({
     );
   }
   const db = getDb();
-  const { size, ...range } = readPaging(await searchParams);
+  const query = await searchParams;
+  const paging = readPaging(query);
   const [emails, total, { timeZone }] = await Promise.all([
-    listGroupEmails(db, access, range),
+    listGroupEmails(db, access, paging),
     countGroupEmails(db, access),
     getChapterSettings(db),
   ]);
+  const last = lastPageQuery(query, paging, total);
+  if (last) redirect(`/group-email${last}`);
   return (
     <SentList
       total={total}
-      offset={range.offset}
-      size={size}
+      offset={paging.offset}
+      size={paging.size}
       emails={emails.map((e) => ({
         id: e.id,
         subject: e.subject,
