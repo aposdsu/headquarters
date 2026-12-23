@@ -18,6 +18,25 @@ export const people = (count: number): Person[] =>
     name: `Made Up ${i + 1}`,
   }));
 
+/** HQ saying they may use messages, which is what lets them in. */
+export async function allow(
+  { call }: Service,
+  members: readonly Person[],
+): Promise<void> {
+  for (const { memberId, name } of members)
+    await call("member", memberId, {
+      version: 1,
+      name,
+      mayUse: true,
+      maySend: true,
+      showSeen: true,
+      showOnline: true,
+      blocked: [],
+      devices: [],
+      push: false,
+    });
+}
+
 export async function makeChat(
   { call }: Service,
   members: readonly Person[],

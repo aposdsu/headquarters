@@ -1,7 +1,7 @@
 // What Cloudflare's free plan does at its daily limits. It uses up the day's
 // allowance for the whole account, so it runs on a day of its own.
 
-import { command, makeChat, people, Tab } from "./people.ts";
+import { allow, command, makeChat, people, Tab } from "./people.ts";
 import type { Service } from "./service.ts";
 import type { Failure, Usage } from "./usage.ts";
 
@@ -18,6 +18,11 @@ const ofFailure = (failure: Failure | null | undefined) =>
 /** Whether a connection opens, a call is answered and a row is written now. */
 async function tryEach(service: Service, say: (words: string) => void) {
   const [who] = people(1);
+  const allowed = await allow(service, [who]).then(
+    () => "answered",
+    (error: Error) => error.message,
+  );
+  say(`HQ's own call: ${allowed}`);
   const connection = await Tab.open(service, who).then(
     (tab) => {
       tab.close();
@@ -39,6 +44,7 @@ export async function findLimits(
   say: (words: string) => void,
 ): Promise<void> {
   const members = people(TABS);
+  await allow(service, members);
   await makeChat(service, members);
   const tabs = await Promise.all(members.map((who) => Tab.open(service, who)));
   let done = 0;

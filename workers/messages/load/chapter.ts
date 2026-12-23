@@ -4,7 +4,7 @@
 
 import { setTimeout as wait } from "node:timers/promises";
 import type { Result } from "./judge.ts";
-import { command, makeChat, people, Tab, type Chat } from "./people.ts";
+import { allow, command, makeChat, people, Tab, type Chat } from "./people.ts";
 import type { Service } from "./service.ts";
 import type { Usage } from "./usage.ts";
 
@@ -26,6 +26,7 @@ export async function busyChapter(
 ): Promise<Result> {
   const { ask } = service;
   const members = people(MEMBERS);
+  await allow(service, members);
   const everyone = await makeChat(service, members);
   const small: Chat[] = [];
   for (let i = 0; i < SMALL_CHATS; i += 1) {
@@ -186,6 +187,8 @@ export async function busyChapter(
   clearInterval(pings);
   for (const { to } of sent.values()) deliveries.lost += to.size;
 
+  if (asked.lists < LISTS || asked.searches < SEARCHES)
+    problem("too few lists or searches were asked for");
   const after = await usage();
   if (after.started !== before.started)
     problem("the object was restarted, so its rows can't be counted");

@@ -1,0 +1,108 @@
+name: messages-load-test
+
+# Plays the whole chapter at once against a throwaway copy of the messages
+# service on Cloudflare, then removes the copy and everything in it. Only ever
+# started by hand (Actions > messages-load-test > Run workflow), and only on main.
+#
+# Both parts use the chapter's free daily allowance, which starts again at
+# 00:00 UTC. "load" writes about 65,000 of the 100,000 rows. "limits" uses all of
+# it on purpose, to see what happens then: never run it once members have
+# messages, which would stop until the reset.
+
+on:
+  workflow_dispatch:
+    inputs:
+      part:
+        description: '"load" for the load test, "limits" to use up a day''s allowance'
+        type: choice
+        options: [load, limits]
+        default: load
+
+permissions:
+  contents: read
+
+# One at a time: two would share the copy, and one would remove it under the other.
+concurrency:
+  group: messages-load-test
+  cancel-in-progress: false
+
+jobs:
+  load-test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    # Only main can use it, and it holds the key that deploys to Cloudflare.
+    environment: messages-live
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            workers/messages/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir workers/messages install --frozen-lockfile
+
+      # Made for this run and kept nowhere else.
+      - name: Make a secret
+        run: |
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$secret"
+          echo "MESSAGES_SECRET=$secret" >> "$GITHUB_ENV"
+
+      - name: Deploy the throwaway copy
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/deployed.ndjson
+        run: |
+          set -euo pipefail
+          printf '{"MESSAGES_SECRET":"%s"}' "$MESSAGES_SECRET" > "$RUNNER_TEMP/secrets.json"
+          pnpm --dir workers/messages exec wrangler deploy \
+            --config load/wrangler.jsonc --secrets-file "$RUNNER_TEMP/secrets.json"
+          rm "$RUNNER_TEMP/secrets.json"
+          host="$(grep -oE -m 1 'app-messages-load-test\.[a-z0-9.-]+' "$WRANGLER_OUTPUT_FILE_PATH" | head -n 1 || true)"
+          if [ -z "$host" ]; then echo "::error::Wrangler didn't say where it put the copy."; exit 1; fi
+          echo "address=https://$host" >> "$GITHUB_OUTPUT"
+
+      - name: Run the test
+        env:
+          ADDRESS: ${{ steps.deploy.outputs.address }}
+          PART: ${{ inputs.part }}
+        run: >-
+          pnpm --dir workers/messages load --address "$ADDRESS" --part "$PART"
+          --report "$GITHUB_STEP_SUMMARY"
+
+      # Whatever happened above, a cancelled run included. Cloudflare deletes a
+      # class's objects and what they stored when a deploy says the class is
+      # gone, so that goes first, and then the Worker itself.
+      - name: Remove the copy and its data
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          set -uo pipefail
+          pnpm --dir workers/messages exec wrangler deploy --config load/gone/wrangler.jsonc \
+            || echo "::warning::Couldn't delete its objects first. Deleting the Worker anyway."
+          pnpm --dir workers/messages exec wrangler delete --config load/gone/wrangler.jsonc --force
+          # Asked of Cloudflare, not taken from the commands above.
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers"
+          for what in scripts durable_objects/namespaces; do
+            left="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/$what?per_page=1000" || true)"
+            # Not being able to tell counts as still there.
+            if ! grep -q '"success": *true' <<< "$left" || grep -q app-messages-load-test <<< "$left"; then
+              echo "::error::The throwaway copy may still be there ($what). In Cloudflare, open Workers & Pages and delete app-messages-load-test."
+              exit 1
+            fi
+          done
+          echo "The throwaway copy and its data are gone."
