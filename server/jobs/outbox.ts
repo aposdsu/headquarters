@@ -67,11 +67,11 @@ const CLAIM_MS = ROUTE_LIMIT_MS + 60 * 1000;
 const DUE_EARLY_MS = 60 * 1000;
 
 /** No time is left in this delivery. The row carries on in the next one. */
-class OutOfTime extends Waiting {}
+export class OutOfTime extends Waiting {}
 
 // The delivery running now: when it stops, for work that takes many calls,
-// and whether it has got anything done.
-type Delivery = { until?: Date; progress: boolean };
+// whether it has got anything done, and whether this row ran out of time.
+type Delivery = { until?: Date; progress: boolean; ranOut?: boolean };
 const running = new AsyncLocalStorage<Delivery>();
 
 /**
@@ -80,8 +80,10 @@ const running = new AsyncLocalStorage<Delivery>();
  * work that calls this between people has to skip the ones it already reached.
  */
 export function stopIfOutOfTime(waitMs = 0): void {
-  const until = running.getStore()?.until;
+  const delivery = running.getStore();
+  const until = delivery?.until;
   if (until && now().getTime() + waitMs >= until.getTime()) {
+    delivery.ranOut = true;
     throw new OutOfTime("Carries on in the next delivery.");
   }
 }
@@ -241,6 +243,7 @@ export async function processOutbox(
     try {
       const handler = handlers[row.kind];
       if (!handler) throw new Error(`Nothing carries out "${row.kind}".`);
+      delivery.ranOut = false;
       await running.run(delivery, () =>
         handler({
           payload: row.payload,
@@ -278,6 +281,8 @@ export async function processOutbox(
         continue;
       }
       failed++;
+      // The row had more to do when the time ran out, and failed as well.
+      if (delivery.ranOut) stoppedAt ??= i;
       // Errors from outside services can quote an address, so the log names
       // the row and the details stay in the database.
       console.error(`Outbox row ${id} (${row.kind}) failed; see last_error.`);

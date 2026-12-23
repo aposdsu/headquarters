@@ -155,8 +155,10 @@ export function startSystemPage(deps: Deps) {
 
   const google = attempt(async () => {
     const accounts = await loadGoogleStatus(db);
-    const stopped = (["sending", "calendar"] as const).filter((a) =>
-      ["broken", "wrong-account"].includes(accounts[a].state),
+    const stopped = (["sending", "calendar"] as const).filter(
+      (a) =>
+        accounts[a].missingAccess ||
+        ["broken", "wrong-account"].includes(accounts[a].state),
     );
     return {
       read: true as const,

@@ -98,9 +98,8 @@ export function GoogleConnection({
     toast.success(
       waiting > 0
         ? account === "sending"
-          ? `Reconnected. ${plural(waiting, "waiting email is", "waiting emails are")} going out now.`
-          : // Placeholder copy: the design words only the email case.
-            `Reconnected. ${plural(waiting, "waiting calendar change is", "waiting calendar changes are")} going out now.`
+          ? `Reconnected. HQ is sending ${plural(waiting, "waiting email", "waiting emails")} now.`
+          : `Reconnected. HQ is making ${plural(waiting, "waiting calendar change", "waiting calendar changes")} now.`
         : "Connected.",
     );
     router.replace(GOOGLE_PAGE);
@@ -187,8 +186,9 @@ function AccountItem({
         <p className={cn(SMALL, "text-fg-muted")}>{does}</p>
         {row.state === "connected" && (
           <p className={cn(SMALL, "mt-1 text-fg-muted")}>
-            Connected {row.connectedOn}
-            {row.connectedBy ? ` by ${row.connectedBy}` : ""}
+            {row.reconnect
+              ? "HQ needs a permission it didn't ask for before."
+              : `Connected ${row.connectedOn}${row.connectedBy ? ` by ${row.connectedBy}` : ""}`}
           </p>
         )}
         {(row.state === "broken" || row.state === "wrong-account") && (
@@ -215,7 +215,9 @@ function AccountItem({
           !hasButton && "lg:col-start-4 lg:justify-self-end",
         )}
       >
-        {row.state === "connected" ? (
+        {row.state === "connected" && row.reconnect ? (
+          <StatusLabel variant="attention">Needs reconnecting</StatusLabel>
+        ) : row.state === "connected" ? (
           <StatusLabel variant="success">Connected</StatusLabel>
         ) : row.state === "broken" ? (
           <StatusLabel variant="danger">Disconnected</StatusLabel>

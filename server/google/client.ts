@@ -4,6 +4,7 @@ import type { Database } from "../db/index.ts";
 import { Waiting } from "../jobs/outbox.ts";
 import {
   markGoogleConnectionBroken,
+  noteGoogleRefused,
   readRefreshToken,
   type GoogleAccount,
 } from "./tokens.ts";
@@ -125,6 +126,21 @@ export class GoogleConnectionBroken extends Waiting {
   }
 }
 
+/**
+ * Google refused a call because the account was connected without a permission
+ * it needs. Trying again won't change that, so its outbox rows wait, without
+ * counting attempts, and the Google connection page asks an admin to connect
+ * the account again. The account's other work goes on.
+ */
+export class GoogleNeedsPermission extends Waiting {
+  readonly account: GoogleAccount;
+  constructor(account: GoogleAccount) {
+    super(`HQ's ${account} Google account needs a permission.`);
+    this.account = account;
+    this.name = "GoogleNeedsPermission";
+  }
+}
+
 type GoogleRequest = {
   db: Database;
   account: GoogleAccount;
@@ -200,6 +216,17 @@ export async function googleAnswer(
     deps,
     errors,
   );
+  if (
+    response.status === 403 &&
+    reasonOf(response.json) === "insufficientPermissions"
+  ) {
+    const error = new GoogleNeedsPermission(account);
+    // Reported once, however much work needs it.
+    if (await noteGoogleRefused(db, account, connection.stored)) {
+      errors.captureException(error, { properties: { account } });
+    }
+    throw error;
+  }
   refuseFailed(response);
   return response;
 }
