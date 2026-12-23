@@ -19,8 +19,6 @@ const ROWS: {
   label: string;
   on: string;
   off: string;
-  /** Only desktop has what it's about. */
-  desktop?: true;
 }[] = [
   {
     name: "showSeen",
@@ -39,13 +37,6 @@ const ROWS: {
     label: "Join an event's chat when I sign up",
     on: "You're added when you sign up. You can leave any time.",
     off: "You choose Join chat on each event.",
-  },
-  {
-    name: "showBar",
-    label: "Show the Messages bar on every page",
-    on: "",
-    off: "",
-    desktop: true,
   },
 ];
 
@@ -79,29 +70,25 @@ export function MessagesPrivacy({ start }: { start: Choices }) {
       >
         Messages
       </h3>
-      {ROWS.map(({ name, label, on, off, desktop }) => {
-        const note = choices[name] ? on : off;
+      {ROWS.map(({ name, label, on, off }) => {
+        const note = `messages-${name}-note`;
         return (
           <div
             key={name}
-            className={cn(
-              "border-t border-border-muted first-of-type:border-t-0",
-              desktop && "max-lg:hidden",
-            )}
+            className="border-t border-border-muted first-of-type:border-t-0"
           >
             <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 px-4 py-3">
               {label}
               <Switch
+                aria-describedby={note}
                 checked={choices[name]}
                 disabled={saving || !online}
                 onCheckedChange={(next) => void change(name, next)}
               />
             </label>
-            {note && (
-              <p className={cn("px-4 pb-3 text-fg-muted", TYPE.small)}>
-                {note}
-              </p>
-            )}
+            <p id={note} className={cn("px-4 pb-3 text-fg-muted", TYPE.small)}>
+              {choices[name] ? on : off}
+            </p>
           </div>
         );
       })}

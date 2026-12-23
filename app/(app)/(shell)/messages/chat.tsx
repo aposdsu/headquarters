@@ -380,9 +380,14 @@ function Talk({
     if (el.scrollTop < NEAR_TOP && room.older === "more")
       void model.loadOlder(chatId);
     read();
-    // The day of what's in sight floats at the top for a moment.
+    // The day of what's in sight floats at the top for a moment, except over the
+    // chat's own first line, which may ask to try again.
     const id = place.current.row?.dataset.at;
-    if (left > FAR && id) {
+    const atTop =
+      log.current!.firstElementChild!.getBoundingClientRect().bottom >
+      el.getBoundingClientRect().top;
+    if (atTop) setDay(null);
+    else if (left > FAR && id) {
       setDay(dayName(Number(id), clockNow().getTime(), timeZone));
       clearTimeout(hideDay.current);
       hideDay.current = setTimeout(() => setDay(null), 1200);

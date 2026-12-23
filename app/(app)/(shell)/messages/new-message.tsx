@@ -1,7 +1,13 @@
 "use client";
 
 import { Check, CircleAlert, Search, Users, X } from "lucide-react";
-import { useDeferredValue, useState } from "react";
+import {
+  useDeferredValue,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -55,6 +61,17 @@ export function NewMessage() {
   const openChat = (chat: ChatView) =>
     nav.go({ chatId: chat.chatId, about: false });
 
+  const members = (
+    <PeopleList
+      me={me}
+      search={search}
+      chosen={group ? chosen : null}
+      starting={starting}
+      onChoose={(id) => (group ? toggle(id) : void begin([id]))}
+    />
+  );
+  const problem = failed && <Problem>{failed}</Problem>;
+
   return (
     <DialogContent
       title={group ? "New group" : "New message"}
@@ -77,32 +94,7 @@ export function NewMessage() {
       }
     >
       <Chosen people={picked} onRemove={toggle} />
-      {group && chosen.length === 1 && (
-        <p className={cn("mb-2 text-fg-muted", TYPE.small)}>
-          Choose at least one more person.
-        </p>
-      )}
-      {twin && <SameChat chat={twin} />}
-      {group && chosen.length > 1 && !twin && (
-        <div className="mb-3">
-          <Field id="group-name" label="Group name" optional>
-            {(props) => (
-              <input
-                {...props}
-                maxLength={LIMITS.chatName}
-                autoComplete="off"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={picked
-                  .map((person) => firstName(person.name))
-                  .join(", ")}
-                className={cn(fieldClass(), "text-ellipsis")}
-              />
-            )}
-          </Field>
-        </div>
-      )}
-      {failed && <Problem>{failed}</Problem>}
+      {!group && problem}
       <SearchField label="Search members" value={typed} onChange={setTyped} />
       {!group && !search && (
         <>
@@ -139,14 +131,66 @@ export function NewMessage() {
           )}
         </>
       )}
-      <PeopleList
-        me={me}
-        search={search}
-        chosen={group ? chosen : null}
-        starting={starting}
-        onChoose={(id) => (group ? toggle(id) : void begin([id]))}
-      />
+      {group ? <ScrollingMembers>{members}</ScrollingMembers> : members}
+      {group && (chosen.length > 0 || problem) && (
+        <div className="shrink-0 pt-3">
+          {chosen.length === 1 && (
+            <p className={cn("text-fg-muted", TYPE.small)}>
+              Choose at least one more person.
+            </p>
+          )}
+          {twin && <SameChat chat={twin} />}
+          {chosen.length > 1 && !twin && (
+            <Field id="group-name" label="Group name" optional>
+              {(props) => (
+                <input
+                  {...props}
+                  maxLength={LIMITS.chatName}
+                  autoComplete="off"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={picked
+                    .map((person) => firstName(person.name))
+                    .join(", ")}
+                  className={cn(fieldClass(), "text-ellipsis")}
+                />
+              )}
+            </Field>
+          )}
+          {problem && <div className="mt-2">{problem}</div>}
+        </div>
+      )}
     </DialogContent>
+  );
+}
+
+/**
+ * The members of a new group, which scroll on their own between who's chosen
+ * and the group's name. Those grow as people are ticked, so the row just
+ * pressed is put back where it was. With too little room for that, on a short
+ * screen or with large text, the rest scrolls too.
+ */
+function ScrollingMembers({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const pressed = useRef<{ row: Element; top: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!pressed.current) return;
+    const { row, top } = pressed.current;
+    pressed.current = null;
+    box.current!.scrollTop += row.getBoundingClientRect().top - top;
+  });
+  return (
+    <div
+      ref={box}
+      onClickCapture={(e) => {
+        const row = (e.target as Element).closest("li");
+        if (row)
+          pressed.current = { row, top: row.getBoundingClientRect().top };
+      }}
+      className="-mx-4 min-h-40 overflow-y-auto overscroll-contain px-4"
+    >
+      {children}
+    </div>
   );
 }
 
@@ -162,7 +206,7 @@ export function Chosen({
   return (
     <ul
       aria-label="Chosen"
-      className="mb-2 flex flex-wrap gap-x-1.5 gap-y-2.5 pt-1"
+      className="mb-2 flex shrink-0 flex-wrap gap-x-1.5 gap-y-2.5 pt-1"
     >
       {people.map((person) => (
         <li key={person.id}>
@@ -226,7 +270,7 @@ export function SearchField({
   onChange: (typed: string) => void;
 }) {
   return (
-    <div className="relative mb-2">
+    <div className="relative mb-2 shrink-0">
       <Search
         aria-hidden
         className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
@@ -307,7 +351,7 @@ export function PeopleList({
     );
   }
   return (
-    <ul aria-label="Members">
+    <ul aria-label="Members" className="@container">
       {found.map((person) => (
         <li key={person.id}>
           <PersonLine
@@ -345,9 +389,17 @@ function PersonLine({
       className={line}
     >
       <PersonPhoto memberId={person.id} size="header" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{person.name}</span>
-        <span className={cn("block truncate text-fg-muted", TYPE.small)}>
+      <span className="min-w-0 flex-1 wrap-anywhere">
+        {/* With large text there's too little of a name left to cut it short. */}
+        <span className="block truncate @max-[18rem]:whitespace-normal">
+          {person.name}
+        </span>
+        <span
+          className={cn(
+            "block truncate text-fg-muted @max-[18rem]:whitespace-normal",
+            TYPE.small,
+          )}
+        >
           {off ?? person.detail}
         </span>
       </span>
