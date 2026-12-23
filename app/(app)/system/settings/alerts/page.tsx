@@ -46,9 +46,9 @@ export default async function AlertsPage() {
               >
                 <Link
                   href={`/system/settings/alerts/${meter}`}
-                  className="flex min-h-14 items-center gap-3 px-4 py-3 focus-inside hover:bg-control-hover"
+                  className="flex min-h-14 flex-wrap items-center gap-3 px-4 py-3 focus-inside hover:bg-control-hover"
                 >
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-20 flex-1">
                     <span className={cn("block", TYPE.itemTitle)}>
                       {METER_LABELS[meter]}
                     </span>

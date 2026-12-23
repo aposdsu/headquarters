@@ -61,7 +61,7 @@ function Box({
         <h3 id={id} className={TYPE.sectionTitle}>
           {title}
         </h3>
-        <span className="min-w-[22px] rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
+        <span className="min-w-5.5 rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
           {count}
         </span>
         {add && <div className="ml-auto hidden md:block">{add}</div>}

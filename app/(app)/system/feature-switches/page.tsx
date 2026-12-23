@@ -36,11 +36,11 @@ function Row({ s }: { s: SwitchView }) {
         <Link
           href={`/system/feature-switches/${s.name}`}
           className={cn(
-            "flex items-center gap-3 px-4 py-3 focus-inside hover:bg-control-hover lg:gap-4",
+            "flex flex-wrap items-center gap-3 px-4 py-3 focus-inside hover:bg-control-hover lg:gap-4",
             COLUMNS,
           )}
         >
-          <span className="min-w-0 flex-1">
+          <span className="min-w-20 flex-1">
             <span className={cn("mr-2", TYPE.itemTitle)}>{s.label}</span>
             <StatusLabel variant={state.variant} className="lg:hidden">
               {state.label}

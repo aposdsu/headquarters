@@ -193,7 +193,7 @@ export function AccountTypeForm({
   );
 
   return (
-    <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+    <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
       {question}
       {errors.form && (
         <div
@@ -276,7 +276,7 @@ export function AccountTypeForm({
       <div className="mt-6 hidden gap-2 lg:flex">{buttons(false)}</div>
       <div
         data-bottom-bar
-        className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
+        className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
       >
         {buttons(true)}
       </div>
@@ -313,7 +313,7 @@ const field = (error?: string) =>
   );
 
 const small =
-  "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
+  "text-[0.8125rem] leading-4.5 md:text-sm md:leading-5 lg:text-xs lg:leading-4.5";
 
 /** A label, its hint, the control and its error. */
 function Field({

@@ -178,7 +178,7 @@ export function TotalsGrid({
     <div
       className={cn(
         "grid grid-cols-1 items-start gap-4",
-        !hidden && "lg:grid-cols-[minmax(0,1fr)_296px] lg:gap-x-6",
+        !hidden && "lg:grid-cols-[minmax(0,1fr)_var(--side-column)] lg:gap-x-6",
         after && "lg:grid-rows-[auto_1fr]",
       )}
     >

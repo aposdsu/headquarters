@@ -321,7 +321,7 @@ function Form({
     <form
       onSubmit={submit}
       noValidate
-      className={preview ? undefined : "pb-[69px] lg:pb-0"}
+      className={preview ? undefined : "pb-17.25 lg:pb-0"}
     >
       <div className="flex flex-col gap-4">
         {missing > 1 && (

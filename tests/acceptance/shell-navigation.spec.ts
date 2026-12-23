@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Locator, Page } from "@playwright/test";
+import { devices, type Locator, type Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { PHONE_STEP } from "../../server/shared-files/address.ts";
 import { signIn } from "../support/auth";
@@ -15,8 +15,20 @@ import {
   world,
 } from "./family-tree-helpers";
 import { reachByKeyboard } from "./focus-ring-helpers";
+import {
+  boxOf,
+  cutShort,
+  enlarge,
+  inside,
+  largeTextBrowser,
+  overlapping,
+  overlaps,
+  seen,
+  type Rect,
+} from "./large-text-helpers";
 import { sidewaysScroll } from "./layout-helpers";
 import { officerWith } from "./officer-table-helpers";
+import { makeAccountType, makeMember, tag } from "./roster-helpers";
 import {
   hasFocusWithin,
   previewOf,
@@ -384,7 +396,8 @@ async function pageEdges(
   ).toHaveCount(0);
   const title = scope.getByRole("heading", { level: 1 });
   await expect(title).toBeVisible();
-  const box = (await title.locator("..").boundingBox())!;
+  const header = title.locator("xpath=ancestor::header[1]");
+  const box = (await header.boundingBox())!;
   return {
     left: box.x,
     right: (await clientWidth(page)) - (box.x + box.width),
@@ -716,6 +729,257 @@ test("Confirm a failed sign-out shows an error toast that stays until dismissed,
   // Still signed in.
   await page.reload();
   await expect(account.first()).toBeVisible();
+});
+
+// Text at twice its size: by the browser's own setting, which moves the
+// breakpoints (a sidebar from 2048px), or on the page alone, which keeps them
+// and so leaves a small desktop the least room.
+for (const { how, width, height } of [
+  { how: "browser", width: 2100, height: 1200 },
+  { how: "page", width: 1024, height: 800 },
+  { how: "page", width: 1280, height: 800 },
+] as const) {
+  const by = how === "browser" ? "the browser's text size" : "the page's text";
+
+  test(`Confirm with ${by} at 200% on a ${width}px screen the sidebar's top row overlaps nothing and the menu's names are whole`, async ({}, testInfo) => {
+    test.skip(
+      testInfo.project.name.startsWith("phone"),
+      "Sets its own screen size, so it runs once",
+    );
+    test.setTimeout(120_000);
+    const { context, close } = await largeTextBrowser(how, {
+      viewport: { width, height },
+    });
+    try {
+      await signIn(context, SEEDED.exec);
+      const page = await context.newPage();
+      await page.goto("/");
+      await expect(
+        page.getByRole("button", { name: "Collapse sidebar" }),
+      ).toBeVisible();
+      await enlarge(page, how);
+      const sidebar = page.getByRole("navigation", { name: "Menu" });
+      // With the name beside it the logo's link is called by that name, so
+      // it's found as the sidebar's first link.
+      await expect(sidebar.getByRole("link").first()).toHaveAttribute(
+        "href",
+        "/",
+      );
+      const title = page.getByRole("heading", { level: 1 }).first();
+      await shot(page, testInfo, `large-text-sidebar-${how}-${width}`);
+
+      const controls: [string, Rect][] = [];
+      for (const [name, at] of [
+        ["the logo", sidebar.getByRole("link").first()],
+        ["Search", control(sidebar, /^Search/)],
+        ["the bell", control(sidebar, /Notifications/)],
+        ["Settings", control(sidebar, /^Settings$/).first()],
+        ["Collapse", control(sidebar, /^Collapse sidebar$/)],
+      ] as const) {
+        await expect.soft(at, `${name} shows`).toBeVisible();
+        const rect = await seen(at);
+        expect(rect, `${name} can be seen`).not.toBeNull();
+        controls.push([name, rect!]);
+      }
+      expect.soft(overlapping(controls), "controls that overlap").toEqual([]);
+      const edges = await boxOf(sidebar);
+      const titleRect = (await seen(title, "text"))!;
+      for (const [name, rect] of controls) {
+        expect
+          .soft(inside(rect, edges), `${name} is inside the sidebar`)
+          .toBe(true);
+        expect
+          .soft(overlaps(rect, titleRect), `${name} overlaps the page title`)
+          .toBe(false);
+      }
+
+      for (const name of ["Requirements", "What I owe", "Leaderboards"]) {
+        const item = sidebar.getByRole("link", {
+          name: new RegExp(`^${name}`),
+        });
+        await item.scrollIntoViewIfNeeded();
+        await expect.soft(item).toContainText(name);
+        expect.soft(await cutShort(item), `${name} is cut short`).toEqual([]);
+        const words = (await seen(item, "text"))!;
+        expect
+          .soft(
+            inside(words, await boxOf(item)),
+            `${name} stays in its own menu item`,
+          )
+          .toBe(true);
+      }
+    } finally {
+      await close();
+    }
+  });
+}
+
+test("Confirm with the browser's text size at 200% a phone's app bar keeps Open menu, the logo, the bell and the account button apart and on screen", async ({}, testInfo) => {
+  test.skip(!testInfo.project.name.startsWith("phone"), "Phone rules");
+  test.setTimeout(120_000);
+  const { context, close } = await largeTextBrowser("browser", {
+    ...devices["Pixel 7"],
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    await signIn(context, SEEDED.exec);
+    const page = await context.newPage();
+    await page.goto("/");
+    await enlarge(page, "browser");
+    const bar = page.getByRole("banner").filter({
+      has: page.getByRole("link", { name: /App, home/ }),
+    });
+    await shot(page, testInfo, "large-text-phone-app-bar");
+    const window = { left: 0, top: 0, right: 390, bottom: 844 };
+    const items: [string, Rect][] = [];
+    for (const [name, at] of [
+      ["Open menu", control(bar, "Open menu")],
+      ["the logo", bar.getByRole("link", { name: /App, home/ })],
+      ["the bell", control(bar, /notifications/i).first()],
+      ["the account button", control(bar, /account|Avery/i).first()],
+    ] as const) {
+      await expect.soft(at, `${name} shows`).toBeVisible();
+      const rect = await seen(at);
+      expect(rect, `${name} can be seen`).not.toBeNull();
+      expect
+        .soft(inside(rect!, window), `${name} is inside the window`)
+        .toBe(true);
+      items.push([name, rect!]);
+    }
+    expect.soft(overlapping(items), "controls that overlap").toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test("Confirm at normal text size a desktop's sidebar is 280px wide with a 56px top row", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "Desktop rules");
+  await signIn(context, SEEDED.exec);
+  await page.goto("/");
+  const sidebar = page.getByRole("navigation", { name: "Menu" });
+  await expect(sidebar).toBeVisible();
+  expect((await sidebar.boundingBox())!.width).toBe(280);
+  const logo = sidebar.getByRole("link").first();
+  await expect(logo).toHaveAttribute("href", "/");
+  const topRow = logo.locator("..");
+  expect((await topRow.boundingBox())!.height).toBe(56);
+});
+
+test("Confirm with the page's text at 200% in a short window the sidebar's last menu item and account button can be scrolled to and seen", async ({}, testInfo) => {
+  test.skip(
+    testInfo.project.name.startsWith("phone"),
+    "Sets its own screen size, so it runs once",
+  );
+  test.setTimeout(120_000);
+  const { context, close } = await largeTextBrowser("page", {
+    viewport: { width: 1024, height: 400 },
+  });
+  try {
+    await signIn(context, SEEDED.exec);
+    const page = await context.newPage();
+    await page.goto("/");
+    const sidebar = page.getByRole("navigation", { name: "Menu" });
+    await expect(sidebar).toBeVisible();
+    await enlarge(page, "page");
+    // The menu's last item is the link just before Help.
+    const links = sidebar.getByRole("link");
+    const names = await links.allInnerTexts();
+    const help = names.findIndex((name) => name.trim() === "Help");
+    expect(help, "Help follows the menu").toBeGreaterThan(1);
+    // Wholly inside the window, with nothing on top of it.
+    const shown = (at: Locator) =>
+      at.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const top = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        );
+        return (
+          box.top >= -1 &&
+          box.bottom <= window.innerHeight + 1 &&
+          el.contains(top)
+        );
+      });
+    // Scrolled with the wheel, as a person would, which moves only what
+    // really scrolls.
+    await page.mouse.move(100, 200);
+    for (const [what, at] of [
+      ["the last menu item", links.nth(help - 1)],
+      ["the account button", control(sidebar, /Avery/).first()],
+    ] as const) {
+      await expect
+        .poll(
+          async () => {
+            if (await shown(at)) return true;
+            await page.mouse.wheel(0, 60);
+            return false;
+          },
+          { message: `${what} can be scrolled to`, intervals: [100] },
+        )
+        .toBe(true);
+      await shot(page, testInfo, `short-window-${what.replaceAll(" ", "-")}`);
+    }
+  } finally {
+    await close();
+  }
+});
+
+test("Confirm on a tablet a profile's left column and main column stay apart with the page's text at 200%, with no sideways scrolling", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const t = tag();
+  const type = await makeAccountType(`Profile type ${t}`);
+  const member = await makeMember({
+    firstName: "Rowan",
+    lastName: `Columns${t}`,
+    // Their own profile then shows the full first name, so it has an About
+    // box for the main column.
+    preferredFirstName: "Ro",
+    typeId: type.id,
+    pronouns: "they/them",
+    phone: "619-555-0142",
+    birthday: [3, 14],
+    signIn: true,
+  });
+  await signIn(context, member.email!);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto(`/members/${member.id}`);
+  // The left column: picture and name, Edit profile, contact.
+  const header = page.getByRole("heading", { level: 1 }).locator("..");
+  const left = [
+    ["picture and name", header],
+    ["Edit profile", page.getByRole("link", { name: "Edit profile" })],
+    ["contact", page.getByRole("region", { name: "Contact" })],
+  ] as const;
+  const about = page.getByRole("region", { name: "About" });
+  for (const [, at] of left) await expect(at).toBeVisible();
+  await expect(about).toBeVisible();
+
+  const normal = await boxOf(header);
+  expect(normal.right - normal.left, "left column's width").toBe(256);
+  expect((await boxOf(about)).left - normal.right, "the space between").toBe(
+    24,
+  );
+
+  await enlarge(page, "page");
+  await shot(page, testInfo, "tablet-profile-large-text");
+  const main = (await seen(about))!;
+  for (const [name, at] of left) {
+    expect
+      .soft(
+        overlaps((await seen(at))!, main),
+        `${name} overlaps the main column`,
+      )
+      .toBe(false);
+  }
+  expect
+    .soft(await sidewaysScroll(page), "sideways scroll")
+    .toBeLessThanOrEqual(0);
 });
 
 // --- Focus on a page's heading after moving to it ------------------------------

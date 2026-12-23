@@ -24,7 +24,7 @@ import { useLeaving } from "@/lib/use-leaving";
 import { cn } from "@/lib/utils";
 import type { SearchGroup, SearchType, Sort } from "@/server/search";
 import {
-  Highlight,
+  ResultWords,
   ResultIcon,
   SMALL,
   TYPES,
@@ -87,7 +87,7 @@ export function SearchResults({
   const offered = useSearchTypes();
   const [pending, startTransition] = useTransition();
   const slow = useAfter(pending, 300);
-  const desktop = useMedia("(min-width: 1024px)");
+  const desktop = useMedia("(min-width: 64rem)");
 
   // The choices asked for so far, shown and built on at once while the results
   // load, so one made before the last has arrived keeps it.
@@ -449,7 +449,7 @@ function SortMenu({
 
 function Counter({ children }: { children: ReactNode }) {
   return (
-    <span className="ml-2 inline-flex h-5 min-w-[22px] items-center justify-center rounded-full bg-counter-bg px-[7px] text-xs leading-[18px] font-medium text-fg-default tabular-nums md:text-[13px] md:leading-5 lg:text-xs lg:leading-[18px]">
+    <span className="ml-2 inline-flex h-5 min-w-5.5 items-center justify-center rounded-full bg-counter-bg px-[7px] text-xs leading-4.5 font-medium text-fg-default tabular-nums md:text-[0.8125rem] md:leading-5 lg:text-xs lg:leading-4.5">
       {children}
     </span>
   );
@@ -498,15 +498,7 @@ function Rows({
             className="flex min-h-14 items-center gap-2 px-4 py-2.5 focus-inside hover:bg-control-hover lg:min-h-12 lg:py-3"
           >
             <ResultIcon icon={row.icon} />
-            <span className="min-w-0 flex-1 truncate">
-              <Highlight text={row.label} match={q.trim()} />
-            </span>
-            {row.detail && (
-              <span className={cn("shrink-0 text-fg-muted", SMALL)}>
-                {" "}
-                {row.detail}
-              </span>
-            )}
+            <ResultWords row={row} match={q.trim()} />
           </Link>
         </li>
       ))}

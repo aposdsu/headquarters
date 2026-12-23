@@ -32,7 +32,7 @@ export function TermSelect({
         value: t.id,
         label: t.isCurrent ? `${t.name} (current)` : t.name,
       }))}
-      className="md:w-[200px]"
+      className="md:w-50"
     />
   );
 }
