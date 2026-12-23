@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createEvent, signUpForEvent } from "@/server/actions/events.ts";
+import {
+  cancelEvent,
+  createEvent,
+  signUpForEvent,
+} from "@/server/actions/events.ts";
 import {
   importPeople,
   previewPeopleImport,
@@ -182,28 +186,79 @@ describe("an import", () => {
     expect(preview.data).toMatchObject({
       ready: 1,
       existing: 1,
+      // Apart from members who were in HQ before this file.
+      fromFirstTry: 1,
       wontImport: 0,
       rows: [{ result: "existing", toCheck: false }, { result: "ready" }],
     });
   });
 });
 
+async function newEvent(more: object = {}) {
+  const requirement = await createRequirement(t.db, admin, {
+    name: "Service",
+    kind: "hours",
+  });
+  if (!requirement.ok) throw new Error(JSON.stringify(requirement));
+  const event = await createEvent(t.db, admin, {
+    title: "Beach cleanup",
+    starts: "2027-03-02T14:00",
+    ends: "2027-03-02T16:00",
+    attendCredit: [{ requirementId: requirement.data.id, credit: "2h" }],
+    ...more,
+  });
+  if (!event.ok) throw new Error(JSON.stringify(event));
+  return event.data.id;
+}
+
+describe("cancelling an event", () => {
+  const cancel = async (input: object) => {
+    const r = await cancelEvent(t.db, admin, input);
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    return r;
+  };
+  const messages = async () =>
+    (await t.db.select().from(s.events).orderBy(s.events.startsAt)).map(
+      (e) => e.cancelMessage,
+    );
+
+  it("says the first was kept when the message was changed, and not for the same again", async () => {
+    const id = await newEvent();
+    const input = { id, applyTo: "this", message: "It's raining." };
+    expect((await cancel(input)).keptFirst).toBeUndefined();
+    expect((await cancel(input)).keptFirst).toBeUndefined();
+    const changed = await cancel({ ...input, message: "The beach is closed." });
+    expect(changed.keptFirst).toBe(true);
+    expect(changed.data).toMatchObject({ cancelled: 0, keptMessage: false });
+    expect(await messages()).toEqual(["It's raining."]);
+    expect(await audited("events.cancel")).toHaveLength(1);
+  });
+
+  it("says this date's people have the first message when the second try cancels more dates", async () => {
+    const id = await newEvent({
+      repeat: { every: 1, unit: "week", days: ["TU"], ends: { after: 4 } },
+    });
+    await cancel({ id, applyTo: "this", message: "It's raining." });
+    const dates = (await messages()).length;
+    expect(dates).toBeGreaterThan(1);
+    const all = await cancel({
+      id,
+      applyTo: "all",
+      message: "The beach is closed.",
+    });
+    expect(all.keptFirst).toBeUndefined();
+    expect(all.data).toMatchObject({ cancelled: dates - 1, keptMessage: true });
+    expect(await messages()).toEqual([
+      "It's raining.",
+      ...Array<string>(dates - 1).fill("The beach is closed."),
+    ]);
+  });
+});
+
 describe("a sign-up", () => {
   let id: string;
   beforeEach(async () => {
-    const requirement = await createRequirement(t.db, admin, {
-      name: "Service",
-      kind: "hours",
-    });
-    if (!requirement.ok) throw new Error(JSON.stringify(requirement));
-    const event = await createEvent(t.db, admin, {
-      title: "Beach cleanup",
-      starts: "2027-03-02T14:00",
-      ends: "2027-03-02T16:00",
-      attendCredit: [{ requirementId: requirement.data.id, credit: "2h" }],
-    });
-    if (!event.ok) throw new Error(JSON.stringify(event));
-    id = event.data.id;
+    id = await newEvent();
   });
   const signUp = async (note?: string, noteForEveryone?: boolean) => {
     const r = await signUpForEvent(t.db, admin, { id, note, noteForEveryone });
