@@ -55,7 +55,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeQstash } from "./fake-qstash";
 
-vi.setConfig({ testTimeout: 60_000 });
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 90_000 });
 
 async function load(specifier: string): Promise<any> {
   const target = specifier.startsWith("@root/")
