@@ -8,6 +8,7 @@ import {
   inObject,
   person,
   putMember,
+  sendCommand,
   uuid,
   type Tab,
 } from "./service.ts";
@@ -39,6 +40,66 @@ afterEach(end);
 
 const unreadOf = async (tab: Tab, chatId: string) =>
   (await list(tab)).chats.find((chat) => chat.chatId === chatId)!.you.unread;
+
+/** The rows written while this runs, by the database's own count. */
+async function rowsWrittenBy(run: () => Promise<unknown>): Promise<number> {
+  const cursors: { rowsWritten: number }[] = [];
+  await inObject((state) => {
+    const sql = state.storage.sql;
+    const exec = sql.exec;
+    Object.defineProperty(sql, "exec", {
+      configurable: true,
+      value: (query: string, ...bindings: unknown[]) => {
+        const cursor = exec.call(sql, query, ...bindings);
+        cursors.push(cursor);
+        return cursor;
+      },
+    });
+  });
+  await run();
+  return inObject((state) => {
+    Reflect.deleteProperty(state.storage.sql, "exec");
+    return cursors.reduce((sum, one) => sum + one.rowsWritten, 0);
+  });
+}
+
+/** A member with two tabs and two messages they haven't read. */
+async function twoUnread() {
+  startClock();
+  const [me, b] = [person("Made Up Replier"), person("Made Up B")];
+  // Theirs from the start, so the other's first message there tells their tabs
+  // of no new chat, and a "changed" afterwards could only be something read.
+  const startedBy = me.memberId;
+  const chatId = await newChat([me, b], { startedBy });
+  const otherChat = await newChat([me, b], {
+    name: "Made Up Other Group",
+    startedBy,
+  });
+  const writer = await connect(b);
+  const phone = await connect(me);
+  const laptop = await connect(me);
+  const first = await say(writer, chatId, "Are you coming");
+  await say(writer, chatId, "Let me know");
+  expect(await unreadOf(laptop, chatId)).toBe(2);
+  return { chatId, otherChat, writer, phone, laptop, first };
+}
+
+/** Nothing was marked read, and no tab was told anything had changed. */
+async function stillUnread(
+  tabs: Tab[],
+  chatId: string,
+  firstUnread: string,
+): Promise<void> {
+  for (const tab of tabs) {
+    await tab.caughtUp();
+    expect(
+      tab.events.filter((e) => e.type === "changed" && e.chatId === chatId),
+    ).toEqual([]);
+    expect(await unreadOf(tab, chatId)).toBe(2);
+  }
+  // Asked last: it's the one thing here that changes which chat is open.
+  expect((await openChat(tabs.at(-1)!, chatId)).firstUnread).toBe(firstUnread);
+}
 
 describe("Reading up to a message", () => {
   it("Confirm reading up to a message drops the count on all of the member's connections, and nobody else's", async () => {
@@ -88,46 +149,74 @@ describe("Reading up to a message", () => {
     expect(await unreadOf(bystander, chatId)).toBe(5);
   });
 
-  it("Confirm sending a message counts as having read the chat up to it, and still writes 2 rows", async () => {
-    startClock();
-    const [me, b] = [person("Made Up Replier"), person("Made Up B")];
-    const chatId = await newChat([me, b]);
-    const writer = await connect(b);
-    const phone = await connect(me);
-    const laptop = await connect(me);
-    await say(writer, chatId, "Are you coming");
-    await say(writer, chatId, "Let me know");
-    expect(await unreadOf(laptop, chatId)).toBe(2);
+  it("Confirm sending from the tab that has the chat open marks it read up to that message, on every tab", async () => {
+    const { chatId, writer, phone, laptop } = await twoUnread();
+    await openChat(phone, chatId);
 
-    // Every statement's cursor, for the database's own count of rows written.
-    const cursors: { rowsWritten: number }[] = [];
-    await inObject((state) => {
-      const sql = state.storage.sql;
-      const exec = sql.exec;
-      Object.defineProperty(sql, "exec", {
-        configurable: true,
-        value: (query: string, ...bindings: unknown[]) => {
-          const cursor = exec.call(sql, query, ...bindings);
-          cursors.push(cursor);
-          return cursor;
-        },
-      });
-    });
-    await say(phone, chatId, "On my way");
-    const written = await inObject((state) => {
-      Reflect.deleteProperty(state.storage.sql, "exec");
-      return cursors.reduce((sum, one) => sum + one.rowsWritten, 0);
-    });
-    expect(written, "rows written to send it").toBe(2);
+    const clearing = await rowsWrittenBy(() => say(phone, chatId, "On my way"));
+    expect(clearing, "the message, and how far they've read").toBe(3);
 
+    for (const tab of [phone, laptop]) {
+      await tab.next(
+        "changed",
+        (e) => e.chatId === chatId && e.chat?.you.unread === 0,
+      );
+    }
     const listed = await list(laptop);
-    expect(listed.chats[0].you.unread).toBe(0);
+    expect(listed.chats.find((c) => c.chatId === chatId)!.you.unread).toBe(0);
     expect(listed.unread).toBe(0);
+
+    const again = await rowsWrittenBy(() => say(phone, chatId, "Nearly there"));
+    expect(again, "nothing was unread").toBe(2);
     expect((await openChat(laptop, chatId)).firstUnread).toBeNull();
 
     const next = await say(writer, chatId, "Great");
     expect(await unreadOf(laptop, chatId)).toBe(1);
     expect((await openChat(laptop, chatId)).firstUnread).toBe(next.id);
+  });
+
+  for (const where of [
+    "no chat open",
+    "another chat open",
+    "the chat closed again",
+  ] as const) {
+    it(`Confirm a message sent from a tab with ${where} leaves what was unread as it was`, async () => {
+      const { chatId, otherChat, phone, laptop, first } = await twoUnread();
+      // Open on their other tab, which says nothing about the one that sends.
+      await openChat(laptop, chatId);
+      if (where !== "no chat open") await openChat(phone, chatId);
+      if (where === "another chat open") await openChat(phone, otherChat);
+      if (where === "the chat closed again") {
+        const requestId = uuid();
+        expect(await phone.ask({ type: "leave", requestId })).toEqual({
+          type: "done",
+          requestId,
+        });
+      }
+
+      const written = await rowsWrittenBy(() =>
+        say(phone, chatId, "Sent without looking"),
+      );
+      expect(written, "rows written to send it").toBe(2);
+
+      await stillUnread([phone, laptop], chatId, first.id);
+    });
+  }
+
+  it("Confirm a repeat of a saved message marks nothing as read", async () => {
+    const { chatId, phone, laptop, first } = await twoUnread();
+    const command = sendCommand(chatId, "Waited to be sent again");
+    const saved = await phone.ask(command);
+    expect(saved).toMatchObject({ type: "sent" });
+
+    await openChat(phone, chatId);
+    const requestId = uuid();
+    expect(await phone.ask({ ...command, requestId })).toEqual({
+      ...saved,
+      requestId,
+    });
+
+    await stillUnread([phone, laptop], chatId, first.id);
   });
 });
 
@@ -260,8 +349,7 @@ describe("Someone they blocked", () => {
     // Nothing changes for the others.
     const theirs = await openChat(other, chatId);
     expect(hiddenOf(theirs.items)).toEqual(marked.map(([id]) => [id, false]));
-    // Only what came after their own message: writing it read the rest.
-    expect(theirs.chat.you.unread).toBe(1);
+    expect(theirs.chat.you.unread).toBe(2);
 
     // Blocking someone later covers what they had already written.
     await putMember(me, {

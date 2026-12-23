@@ -7,8 +7,9 @@ import type {
 } from "../../../../lib/messages/contract.ts";
 import { newestNumber, nextNumber, numberBefore } from "../numbers.ts";
 import type { Chapter, Part } from "../part.ts";
-import { chatFor, lookOf, peopleIn, youOf } from "../view.ts";
-import { visible, type Kept } from "../visible.ts";
+import { showChat, unseenChat } from "../unseen.ts";
+import { lookOf, peopleIn, youOf } from "../view.ts";
+import type { Kept } from "../visible.ts";
 
 const json = (value: unknown) => (value == null ? null : JSON.stringify(value));
 const flag = (value: boolean) => (value ? 1 : 0);
@@ -24,14 +25,14 @@ function saveChat(sql: SqlStorage, id: string, state: ChatState): void {
   sql.exec(
     `INSERT INTO chats
        (id, version, kind, name, description, photo, takes_messages, everyone,
-        event, settings, read_only, size)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        event, settings, read_only, size, started_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT DO UPDATE SET version = excluded.version, kind = excluded.kind,
        name = excluded.name, description = excluded.description,
        photo = excluded.photo, takes_messages = excluded.takes_messages,
        everyone = excluded.everyone, event = excluded.event,
        settings = excluded.settings, read_only = excluded.read_only,
-       size = excluded.size`,
+       size = excluded.size, started_by = excluded.started_by`,
     id,
     state.version,
     state.kind,
@@ -44,6 +45,7 @@ function saveChat(sql: SqlStorage, id: string, state: ChatState): void {
     json(state.settings),
     json(state.readOnly),
     state.people.filter((person) => person.inChat).length,
+    state.startedBy ?? null,
   );
 }
 
@@ -188,30 +190,6 @@ function saveLine(chapter: Chapter, chatId: string, line: Line): void {
   }));
 }
 
-/** Shows the chat as it is now to the people in it, and to whoever just went. */
-function tellChanged(
-  chapter: Chapter,
-  chatId: string,
-  were: ReadonlySet<string>,
-): void {
-  const { sql, connections, tell } = chapter;
-  const people = peopleIn(sql, chatId);
-  const online = new Set(
-    connections.all().map((one) => connections.attached(one).memberId),
-  );
-  for (const memberId of online) {
-    const place = visible(sql, memberId, chatId);
-    if (!place || !(place.seat.inChat || were.has(memberId))) continue;
-    tell(memberId, {
-      type: "changed",
-      chatId,
-      messages: [],
-      chat: chatFor(chapter, place),
-      people: place.seat.inChat ? people : [],
-    });
-  }
-}
-
 function chat(
   chapter: Chapter,
   chatId: string,
@@ -228,7 +206,18 @@ function chat(
   }
   // Whatever its version: a line that came late still happened.
   for (const line of lines) saveLine(chapter, chatId, line);
-  if (newer) tellChanged(chapter, chatId, were);
+  if (newer) {
+    const unseen = unseenChat(sql, chatId);
+    showChat(
+      chapter,
+      chatId,
+      // The people in it, and whoever just went.
+      ({ memberId, seat }) =>
+        (seat.inChat || were.has(memberId)) &&
+        (!unseen || unseen.startedBy === memberId),
+      { withPeople: true },
+    );
+  }
   return { version: newer ? state.version : before };
 }
 

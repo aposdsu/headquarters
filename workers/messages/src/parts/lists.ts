@@ -6,6 +6,7 @@ import {
   type MessagesEvent,
 } from "../../../../lib/messages/contract.ts";
 import type { Chapter, From, Part } from "../part.ts";
+import { knowsOf } from "../unseen.ts";
 import { chatFor, youOf } from "../view.ts";
 import { placesOf } from "../visible.ts";
 
@@ -68,7 +69,12 @@ function list(
   const all = placesOf(sql, memberId)
     // Leaving takes it off the list. Being removed doesn't.
     .filter((place) => place.leftHow !== "left")
-    .map((place) => chatFor(chapter, place))
+    .map((place) => ({ place, chat: chatFor(chapter, place) }))
+    // With a message they can read, there's no need to ask.
+    .filter(
+      ({ place, chat }) => chat.last?.kind === "message" || knowsOf(sql, place),
+    )
+    .map(({ chat }) => chat)
     .sort((a, b) => b.movedAt - a.movedAt || (a.chatId < b.chatId ? -1 : 1));
   const words = search?.trim().toLowerCase();
   const matching = words ? named(sql, memberId, all, words) : null;

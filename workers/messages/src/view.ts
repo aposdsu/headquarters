@@ -21,10 +21,14 @@ export type MessageRow = {
   deleted_at: number | null;
   removed_at: number | null;
   line: string | null;
+  card: string | null;
   silent: number;
 };
 export const MESSAGE_COLUMNS =
-  "id, n, kind, sender_id, text, sent_at, edited_at, deleted_at, removed_at, line, silent";
+  "id, n, kind, sender_id, text, sent_at, edited_at, deleted_at, removed_at, line, card, silent";
+
+const parsed = <T>(value: string | null): T | null =>
+  value === null ? null : (JSON.parse(value) as T);
 
 /** What was said and what happened, as this person sees it. */
 export function itemsFor(
@@ -59,7 +63,7 @@ export function itemsFor(
       replyTo: null,
       mentions: [],
       files: [],
-      card: null,
+      card: gone ? null : parsed(row.card),
       poll: null,
       reactions: [],
     };
@@ -139,28 +143,12 @@ const firstPeople = (
     .toArray()
     .map(personFrom);
 
-/**
- * How far someone has read: what they said they had, or their own latest message
- * when that's later, since they had the chat open to write it. Worked out here
- * because keeping it would write a third row for every message.
- */
-export function readUpTo(sql: SqlStorage, place: Visible): number {
-  const { memberId, readTo, where, values } = place;
-  const [own] = sql.exec<{ n: number }>(
-    `SELECT n FROM messages WHERE ${where} AND sender_id = ?
-     ORDER BY n DESC LIMIT 1`,
-    ...values({ after: readTo }),
-    memberId,
-  );
-  return own?.n ?? readTo;
-}
-
 /** What's new to someone in a chat: what others wrote after what they read. */
 export function unreadIn(
   sql: SqlStorage,
   place: Visible,
 ): { count: number; firstId: string | null } {
-  const { memberId, blocked, where, values } = place;
+  const { memberId, readTo, blocked, where, values } = place;
   // As one value, because a query takes 100 at most.
   const notBlocked =
     blocked.size > 0
@@ -172,7 +160,7 @@ export function unreadIn(
       `SELECT COUNT(*) AS count, MIN(n) AS first, id FROM messages
        WHERE ${where} AND kind = 'message' AND sender_id <> ?
          AND deleted_at IS NULL AND removed_at IS NULL ${notBlocked}`,
-      ...values({ after: readUpTo(sql, place) }),
+      ...values({ after: readTo }),
       memberId,
       ...(blocked.size > 0 ? [JSON.stringify([...blocked])] : []),
     )
@@ -191,9 +179,6 @@ type ChatRow = {
   read_only: string | null;
   size: number;
 };
-
-const parsed = <T>(value: string | null): T | null =>
-  value === null ? null : (JSON.parse(value) as T);
 
 /** What kind of chat it is and how it looks now, or null before HQ has sent it. */
 export function lookOf(

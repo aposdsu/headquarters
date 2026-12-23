@@ -4,6 +4,7 @@ import {
   type MessagesEvent,
 } from "../../../../lib/messages/contract.ts";
 import { Refused, type Chapter, type From, type Part } from "../part.ts";
+import { markRead } from "../read.ts";
 import {
   chatFor,
   itemsFor,
@@ -135,26 +136,13 @@ function newer(
 
 function read(
   chapter: Chapter,
-  { memberId, place }: From<"read">,
-  { chatId, upTo }: CommandOf<"read">,
+  { place }: From<"read">,
+  { upTo }: CommandOf<"read">,
 ): void {
-  const { sql, tell } = chapter;
-  const n = numberOf(sql, place, upTo);
+  const n = numberOf(chapter.sql, place, upTo);
   // Never back: another tab may have read further.
   if (n <= place.readTo) return;
-  sql.exec(
-    "UPDATE seats SET read_n = ? WHERE member_id = ? AND chat_id = ?",
-    n,
-    memberId,
-    chatId,
-  );
-  tell(memberId, {
-    type: "changed",
-    chatId,
-    messages: [],
-    chat: chatFor(chapter, { ...place, readTo: n }),
-    people: null,
-  });
+  markRead(chapter, place, n);
 }
 
 /** Opening a chat, going through its messages, and keeping how far each person has read. */

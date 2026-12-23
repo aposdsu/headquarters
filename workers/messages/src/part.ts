@@ -38,7 +38,8 @@ export interface Chapter {
   tell(memberId: string, event: MessagesEvent): void;
   /**
    * Sends to every connection of the people in a chat now who may read
-   * something from then, each their own version of it. `besides` is left out.
+   * something from then, each their own version of it. `besides` is left out,
+   * and so is everyone who doesn't know of the chat yet.
    */
   tellChat(
     chatId: string,
