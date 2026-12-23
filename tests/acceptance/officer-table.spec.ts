@@ -478,6 +478,60 @@ test("Confirm an officer marks a bouncing email as working from the member's pro
   await expect(page.getByText("No members match")).toBeVisible();
   await expect(row(page, name)).toHaveCount(0);
 
+  const bounceAgain = () =>
+    query(
+      "update members set email_bounced_at = '2026-03-13T20:00:00Z' where id = $1",
+      [member.id],
+    );
+  const working = page.getByText(
+    "HQ emails Jordan again. If one bounces, the mark comes back.",
+  );
+  const bouncedAt = async () =>
+    (
+      await query("select email_bounced_at from members where id = $1", [
+        member.id,
+      ])
+    )[0]!.email_bounced_at;
+  const rowMore = row(page, name).getByRole("button", {
+    name: `More for ${name}`,
+  });
+
+  // The same from the menu on the member's row in the table.
+  await bounceAgain();
+  await openTable(page, t);
+  await click(rowMore);
+  await expect(item).toContainText("Bounced Mar 13");
+  await click(item);
+  await expect(working).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await bouncedAt()).toBeNull();
+
+  // Phones also have it under the email on the row's Edit details page.
+  if (isPhone(page)) {
+    await bounceAgain();
+    const editor = await officerWith(
+      "manage-the-roster",
+      "edit-member-details",
+    );
+    await context.clearCookies();
+    await signInAndOpen(page, editor, t);
+    await click(rowMore);
+    await click(page.getByRole("menuitem", { name: "Edit details" }));
+    const hint = page.getByText(
+      /Emails to this address bounce\. Check it with Jordan\./,
+    );
+    await expect(hint).toBeVisible();
+    const mark = { name: "Mark email as working" };
+    await click(
+      page.getByRole("link", mark).or(page.getByRole("button", mark)),
+    );
+    await expect(working).toBeVisible();
+    await expect(hint).toHaveCount(0);
+    expect(await bouncedAt()).toBeNull();
+    await context.clearCookies();
+    await signIn(context, officer.email);
+  }
+
   // The same from the Change sign-in email dialog, once it bounces again.
   await query("update members set email_bounced_at = now() where id = $1", [
     member.id,
