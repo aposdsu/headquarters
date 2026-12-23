@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   MemberPicker,
@@ -87,10 +87,21 @@ export function TaskForm({
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
   const [covers, setCovers] = useState<number | null>(task?.covers ?? null);
+  // What saving would change, and which question about it is on screen.
   const [change, setChange] = useState<{
     gain: string[];
     lose: string[];
+    ticks: number;
   } | null>(null);
+  const [asking, setAsking] = useState<"audience" | "ticks" | null>(null);
+  // The second question's button takes the first one's place, so it rests for a
+  // moment: a double tap never answers a question nobody has read.
+  const [resting, setResting] = useState(false);
+  useEffect(() => {
+    if (!resting) return;
+    const timer = setTimeout(() => setResting(false), 500);
+    return () => clearTimeout(timer);
+  }, [resting]);
   // The form's idempotency key, so a double submit makes one task.
   const [key] = useState(() => crypto.randomUUID());
 
@@ -153,11 +164,13 @@ export function TaskForm({
     event.preventDefault();
     if (saving || !check()) return;
     if (task) {
-      // A change to who it's for is confirmed first.
+      // A change to who it's for is confirmed first, and so is one to a form,
+      // which removes the ticks.
       const saved = initial.chosen.slice().sort().join(",");
       if (
         saved !== values.chosen.slice().sort().join(",") ||
-        initial.termId !== values.termId
+        initial.termId !== values.termId ||
+        initial.how !== values.how
       ) {
         setSaving(true);
         try {
@@ -166,12 +179,20 @@ export function TaskForm({
               id: task.id,
               termId: values.termId,
               audience: audienceOf(values.chosen),
+              how: values.how,
             }),
             { read: true },
           );
           if (!r.ok) throw new Error(r.error);
-          if (r.data.gain.length || r.data.lose.length) {
+          const first =
+            r.data.gain.length || r.data.lose.length
+              ? "audience"
+              : r.data.ticks
+                ? "ticks"
+                : null;
+          if (first) {
             setChange(r.data);
+            setAsking(first);
             setSaving(false);
             return;
           }
@@ -198,11 +219,16 @@ export function TaskForm({
         // A task done by a form goes on to build it; any other to the task,
         // where officers reach Who's done and Edit task.
         const id = task?.id ?? key;
-        router.push(
-          values.how === "form" && initial.how !== "form"
-            ? `/tasks/${id}/form`
-            : `/tasks/${id}`,
-        );
+        // The page is kept for when the officer comes back, ready to save again.
+        startTransition(() => {
+          setSaving(false);
+          setAsking(null);
+          router.push(
+            values.how === "form" && initial.how !== "form"
+              ? `/tasks/${id}/form`
+              : `/tasks/${id}`,
+          );
+        });
         return;
       }
       if (result.error === "invalid-input") {
@@ -214,7 +240,7 @@ export function TaskForm({
           approver: f.approverMemberId?.[0],
           audience: f.audience?.[0] ?? f[""]?.[0],
         });
-        setChange(null);
+        setAsking(null);
       } else {
         throw new Error(result.error);
       }
@@ -365,12 +391,26 @@ export function TaskForm({
       )}
 
       <Dialog
-        open={change !== null}
-        onOpenChange={(o) => !o && !saving && setChange(null)}
+        open={asking === "audience"}
+        onOpenChange={(o) => !o && !saving && setAsking(null)}
       >
         {change && (
           <DialogContent
             title="Save who it's for?"
+            description={
+              <>
+                {[
+                  change.gain.length > 0 &&
+                    `${plural(change.gain.length, "member")} ${change.gain.length === 1 ? "gets" : "get"} this task`,
+                  change.lose.length > 0 &&
+                    `${change.lose.length} ${change.lose.length === 1 ? "loses" : "lose"} it`,
+                ]
+                  .filter(Boolean)
+                  .join(" and ")}
+                .
+              </>
+            }
+            bodyClassName="*:first:mt-0"
             footer={
               <>
                 <DialogClose asChild>
@@ -379,24 +419,17 @@ export function TaskForm({
                 <Button
                   variant="primary"
                   busy={saving}
-                  onClick={() => void save()}
+                  onClick={() => {
+                    if (!change.ticks) return void save();
+                    setAsking("ticks");
+                    setResting(true);
+                  }}
                 >
                   Save changes
                 </Button>
               </>
             }
           >
-            <p>
-              {[
-                change.gain.length > 0 &&
-                  `${plural(change.gain.length, "member")} ${change.gain.length === 1 ? "gets" : "get"} this task`,
-                change.lose.length > 0 &&
-                  `${change.lose.length} ${change.lose.length === 1 ? "loses" : "lose"} it`,
-              ]
-                .filter(Boolean)
-                .join(" and ")}
-              .
-            </p>
             <Affected
               rows={[
                 ...(change.gain.length
@@ -418,6 +451,36 @@ export function TaskForm({
               ]}
             />
           </DialogContent>
+        )}
+      </Dialog>
+      <Dialog
+        open={asking === "ticks"}
+        onOpenChange={(o) => !o && !saving && setAsking(null)}
+      >
+        {change && (
+          <DialogContent
+            title="Make this task a form?"
+            description={
+              change.ticks === 1
+                ? "1 member has ticked it off. Their tick is removed, and they fill in the form instead. Changing it back later doesn't bring the tick back."
+                : `${change.ticks} members have ticked it off. Their ticks are removed, and they fill in the form instead. Changing it back later doesn't bring the ticks back.`
+            }
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button disabled={saving}>Cancel</Button>
+                </DialogClose>
+                <Button
+                  variant="danger"
+                  busy={saving}
+                  disabled={resting}
+                  onClick={() => void save()}
+                >
+                  Make it a form
+                </Button>
+              </>
+            }
+          />
         )}
       </Dialog>
     </>

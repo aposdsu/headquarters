@@ -1,6 +1,7 @@
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { tablesHolding } from "./people-import-helpers";
 import {
   MAIN,
@@ -162,7 +163,7 @@ test("Confirm pasting a link checks it at once, showing Checking the link… and
   await expectPassed(dialog, ARTICLE_TITLE);
 });
 
-test("Confirm a link anyone can open, from Drive or any other site, shows the file's row with its kind and site, Anyone can open it and the title in Name in HQ, and only then is Add file enabled", async ({
+test("Confirm a link anyone can open, from Drive or any other site, shows the file's row with its kind and site, Anyone can open it and the title in Name in HQ, and only then is Add file enabled, and closing asks only once a name is typed over that title", async ({
   context,
   page,
 }, testInfo) => {
@@ -215,6 +216,23 @@ test("Confirm a link anyone can open, from Drive or any other site, shows the fi
       await shot(page, testInfo, `link-passed-${i}`);
     });
   }
+
+  // Nothing was added, so closing over a checked link loses nothing.
+  await page.keyboard.press("Escape");
+  await expectNoDialog(page);
+
+  await openAddLink(page);
+  await enterLink(dialog, article(t));
+  await expectPassed(dialog, ARTICLE_TITLE);
+  const nameField = dialog.getByRole("textbox", { name: "Name in HQ" });
+  await nameField.fill(`Typed ${t}`);
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(nameField).toBeFocused();
+  await expect(nameField).toHaveValue(`Typed ${t}`);
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
 });
 
 test("Confirm a link that asks people to sign in, shows Request access, doesn't exist, can't be reached or isn't a link shows its failure row and leaves Add file disabled", async ({

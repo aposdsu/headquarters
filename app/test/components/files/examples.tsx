@@ -29,7 +29,7 @@ const failed: UploadState = {
   total: 2 * MB,
   contentType: "application/pdf",
   thumbnail: null,
-  problem: "Upload failed.",
+  problem: "Couldn't upload.",
   retry: new File([], "Sign-in sheet.pdf"),
 };
 const wrongKind: UploadState = {

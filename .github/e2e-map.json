@@ -89,7 +89,9 @@
     "groups-and-positions",
     "loading-screens",
     "position-overrides",
-    "transitions"
+    "position-page",
+    "transitions",
+    "who-gives-permissions"
   ],
   "app/(app)/(shell)/help": ["help-page"],
   "app/(app)/(shell)/home": ["home-blocks"],
@@ -156,7 +158,8 @@
     "feature-switches-page",
     "permission-sources",
     "roles-and-grants",
-    "signed-out-forms"
+    "signed-out-forms",
+    "who-gives-permissions"
   ],
   "app/(app)/(shell)/profile": [
     "groups-and-positions",
@@ -371,5 +374,17 @@
     "waits-for-switch"
   ],
   "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],
-  "app/unsubscribe": ["notifications", "notifications-unsubscribe"]
+  "app/unsubscribe": ["notifications", "notifications-unsubscribe"],
+  "components/ui/button.tsx": [
+    "bug-reports",
+    "buttons-and-dialogs",
+    "delete-account",
+    "early-press",
+    "error-check",
+    "force-password-reset",
+    "guests",
+    "people-import",
+    "sign-in-email-change",
+    "stored-files"
+  ]
 }

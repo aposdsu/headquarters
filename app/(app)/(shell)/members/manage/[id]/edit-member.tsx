@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAddressCheck } from "@/components/address-check";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -15,7 +16,7 @@ import {
   type Column,
   type TableMember,
 } from "@/server/members/table-view";
-import { saveRows } from "../actions";
+import { saveCheckedRows } from "../save-rows";
 import { CellEditor } from "../cell-editor";
 
 export function EditMember({
@@ -40,6 +41,8 @@ export function EditMember({
     : columns;
   const back = () => router.push("/members/manage");
 
+  const { ask, question } = useAddressCheck();
+
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
@@ -49,8 +52,9 @@ export function EditMember({
     if (!changed) return back();
     setSaving(true);
     try {
-      const result = await within15s(
-        saveRows([toRow(member.id, changed, columns)]),
+      const result = await saveCheckedRows(
+        [toRow(member.id, changed, columns)],
+        ask,
       );
       if (!result || "error" in result) throw new Error("refused");
       const [failed] = result.failed;
@@ -76,6 +80,7 @@ export function EditMember({
   return (
     <Page title={`Edit ${member.name}`} width="form">
       <form onSubmit={(e) => void save(e)} noValidate className="pb-24">
+        {question}
         {failure && (
           <Flash variant="danger" className="mb-4">
             {failure.message}

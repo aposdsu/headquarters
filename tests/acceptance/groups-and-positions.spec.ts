@@ -16,9 +16,11 @@ import {
   openMenu,
   shot,
 } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { holdChapterSettings } from "./chapter-settings-helpers";
 import { LAST_TERM, THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import { seededTerms } from "./seeded-terms-helpers";
+import { expectUnderlined } from "./link-underline-helpers";
 
 // Groups, positions and the executive board, screens. Making a group, adding
 // positions, assigning holders on Assign positions, the empty-positions
@@ -369,13 +371,45 @@ test("Confirm deleting a position with holders says what changes first, holders 
   await deleteGroup(page, url);
 });
 
-test("Confirm marking a group as the executive board shows who stops and who starts being an officer before it saves, and cancelling changes nothing", async ({
+test("Confirm marking a group as the executive board shows who stops and who starts being an officer before it saves, and cancelling changes nothing, and Escape there on a new group asks before dropping it", async ({
   context,
   page,
 }, testInfo) => {
   await signIn(context, SEEDED.admin);
   const t = tag();
   const name = `Candidate ${t}`;
+
+  // A new group's form is behind the confirmation, so closing there asks.
+  const fresh = `Newcomers ${t}`;
+  await page.goto("/groups");
+  await click(
+    main(page)
+      .getByRole("button", { name: "New group" })
+      .or(main(page).getByRole("link", { name: "New group" }))
+      .first(),
+  );
+  const draft = dialog(page);
+  const draftName = draft.getByLabel("Name");
+  const board = draft.getByLabel("This is the executive board");
+  const question = draft.getByText(`Make ${fresh} the executive board?`);
+  await draftName.fill(fresh);
+  await board.check();
+  await click(draft.getByRole("button", { name: "Create group" }));
+  await expect(question).toBeVisible();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(question).toBeVisible();
+  // Its Cancel still goes back to the form, which still asks.
+  await click(draft.getByRole("button", { name: "Cancel" }));
+  await expect(draftName).toHaveValue(fresh);
+  await expect(board).toBeChecked();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await expect(
+    main(page).getByRole("link", { name: new RegExp(fresh) }),
+  ).toHaveCount(0);
+
   const url = await groupWith(page, name, [`Lead ${t}`]);
 
   await click(page.getByRole("button", { name: "Edit group" }).first());
@@ -479,11 +513,35 @@ test("Confirm an admin adds a member to a position's next term holders from its 
     page.getByText("No one holds this position in Spring 2027."),
   ).toBeVisible();
 
-  await click(page.getByRole("button", { name: "Add holders" }).last());
+  const addHolders = page.getByRole("button", { name: "Add holders" }).last();
   const picker = dialog(page);
+  const choose = async () => {
+    await picker.getByRole("combobox").fill(early.lastName);
+    await click(
+      picker.getByRole("option", { name: new RegExp(early.lastName) }),
+    );
+  };
+
+  // With nobody chosen there's nothing to ask about.
+  await click(addHolders);
   await expect(picker).toContainText("Add holders for Spring 2027");
-  await picker.getByRole("combobox").fill(early.lastName);
-  await click(picker.getByRole("option", { name: new RegExp(early.lastName) }));
+  await page.keyboard.press("Escape");
+  await expectNoDialog(page);
+
+  await click(addHolders);
+  await choose();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(picker.getByRole("combobox")).toBeFocused();
+  await expect(
+    picker.getByRole("button", { name: "Add 1 holder" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+
+  await click(addHolders);
+  await choose();
   await click(picker.getByRole("button", { name: "Add 1 holder" }));
   await expect(picker).toBeHidden();
 
@@ -1126,4 +1184,61 @@ test("Confirm following a link in the app with an unsaved choice on Assign posit
   );
   expect(rows).toEqual([]);
   await deleteGroup(page, url);
+});
+
+test("Confirm an executive board position's page underlines its group in the line saying its holders are officers", async ({
+  context,
+  page,
+}) => {
+  // Only read: other specs rely on the seeded executive board as it is.
+  const { rows } = await getDb().$client.query(
+    `select p.id, p.group_id, g.name from positions p
+       join groups g on g.id = p.group_id
+       where g.is_executive_board and g.deleted_at is null and p.deleted_at is null
+       order by p.name limit 1`,
+  );
+  const [seat] = rows as { id: string; group_id: string; name: string }[];
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/groups/${seat!.group_id}/positions/${seat!.id}`);
+  await expect(
+    page.getByText(`${seat!.name} · makes its holders officers`),
+  ).toBeVisible();
+  await expectUnderlined(
+    page,
+    page
+      .locator("p", { hasText: "makes its holders officers" })
+      .getByRole("link", { name: seat!.name, exact: true }),
+  );
+});
+
+test("Confirm an ordinary position's page underlines its group's name only under the pointer", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const { $client } = getDb();
+  const [group] = (
+    await $client.query("insert into groups (name) values ($1) returning id", [
+      `Gardeners ${t}`,
+    ])
+  ).rows as { id: string }[];
+  const [position] = (
+    await $client.query(
+      "insert into positions (group_id, name) values ($1, $2) returning id",
+      [group!.id, `Waterer ${t}`],
+    )
+  ).rows as { id: string }[];
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/groups/${group!.id}/positions/${position!.id}`);
+  const link = page
+    .locator("p")
+    .getByRole("link", { name: `Gardeners ${t}`, exact: true });
+  await page.mouse.move(0, 0);
+  await expect(link).toHaveCSS("text-decoration-line", "none");
+  if (!isPhone(page)) {
+    await link.hover();
+    await expect(link).toHaveCSS("text-decoration-line", "underline");
+  }
 });

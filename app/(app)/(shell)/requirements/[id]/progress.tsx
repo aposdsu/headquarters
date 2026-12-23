@@ -16,6 +16,7 @@ import { fieldClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import { attendedWords } from "@/lib/attended-words";
+import { isBehind } from "@/lib/progress-status";
 import { cn } from "@/lib/utils";
 import type { ProgressStatus, RequirementProgressRow } from "@/server/progress";
 import type { Kind } from "@/server/requirements";
@@ -44,9 +45,6 @@ const PACES: { value: Pace | "all"; label: string }[] = [
   { value: "met", label: "Met" },
   { value: "cant-meet", label: "Can't meet" },
 ];
-
-const isBehind = (status: ProgressStatus) =>
-  status === "behind" || status === "cant-meet";
 
 /** Whether the Pace filter keeps a status. Behind keeps everyone "6 behind" counts. */
 export const inPace = (status: ProgressStatus, pace: Pace) =>
@@ -387,6 +385,11 @@ export function ProgressTable({
                           </span>
                         )}
                       </span>
+                      {m.waiting > 0 && (
+                        <span className={cn("block text-fg-muted", TYPE.small)}>
+                          {m.attendance ? m.waiting : fig(m.waiting)} waiting
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-2 md:hidden">
                       <ProgressLabel status={m.status} />

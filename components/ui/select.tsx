@@ -2,7 +2,7 @@
 
 import { Check, ChevronDown } from "lucide-react";
 import { Select as SelectPrimitive } from "radix-ui";
-import { Fragment, useId, useRef } from "react";
+import { Fragment, useRef } from "react";
 import { useKeptControl } from "@/components/signed-out/use-kept-control";
 import { cn } from "@/lib/utils";
 import { fieldClass, type FieldControlProps } from "./field";
@@ -45,7 +45,6 @@ export function Select({
   placeholder?: string;
   className?: string;
 }) {
-  const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   useKeptControl(trigger, {
     choice: true,
@@ -87,7 +86,7 @@ export function Select({
           className="z-50 max-h-[var(--radix-select-content-available-height)] w-[var(--radix-select-trigger-width)] min-w-[200px] overflow-hidden rounded-md border border-border-default bg-canvas text-base leading-6 shadow-overlay lg:text-sm lg:leading-5"
         >
           <SelectPrimitive.Viewport className="p-1">
-            {options.map((o, i) => (
+            {options.map((o) => (
               <Fragment key={o.value}>
                 {o.dividerBefore && (
                   <SelectPrimitive.Separator className="-mx-1 my-1 h-px bg-border-muted" />
@@ -95,10 +94,9 @@ export function Select({
                 <SelectPrimitive.Item
                   value={o.value}
                   disabled={o.disabled}
-                  // Read after the name, so a disabled option says why.
-                  aria-describedby={
-                    o.description ? `${id}-${i}-description` : undefined
-                  }
+                  // Radix names an option by its first line alone. Without that,
+                  // it's read with everything it shows, so a disabled one says why.
+                  {...(o.description && { "aria-labelledby": undefined })}
                   className="relative flex cursor-default rounded-md py-2 pr-3 pl-8 outline-none select-none data-[disabled]:text-fg-muted data-[highlighted]:bg-control-hover"
                 >
                   <SelectPrimitive.ItemIndicator className="absolute top-2.5 left-2">
@@ -116,10 +114,7 @@ export function Select({
                       {o.label}
                     </SelectPrimitive.ItemText>
                     {o.description && (
-                      <span
-                        id={`${id}-${i}-description`}
-                        className={cn("text-fg-muted", TYPE.small)}
-                      >
+                      <span className={cn("text-fg-muted", TYPE.small)}>
                         {o.description}
                       </span>
                     )}

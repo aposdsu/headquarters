@@ -52,6 +52,7 @@ import {
   type TreeData,
   type TreeIndex,
 } from "@/lib/family-tree";
+import { showOption } from "@/lib/show-option";
 import { DESKTOP, TABLET_UP, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { CARD_HEIGHT, Diagram, PANEL_WIDTH } from "./diagram";
@@ -698,12 +699,12 @@ function FindMember({
 
   function key(e: KeyboardEvent) {
     if (e.key === "Escape") setSearch("");
-    else if (e.key === "ArrowDown") {
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      setActive((a) => Math.min(a + 1, shown.length - 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActive((a) => Math.max(a - 1, 0));
+      const to = active + (e.key === "ArrowDown" ? 1 : -1);
+      const next = Math.max(0, Math.min(to, shown.length - 1));
+      setActive(next);
+      if (shown[next]) showOption(`found-${shown[next].id}`);
     } else if (e.key === "Enter" && shown[active]) {
       e.preventDefault();
       choose(shown[active].id);

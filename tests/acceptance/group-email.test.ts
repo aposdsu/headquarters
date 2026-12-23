@@ -919,3 +919,53 @@ describe("who the footer says it went to", SLOW, () => {
     }
   });
 });
+
+describe("two positions with one name", SLOW, () => {
+  it("Confirm the email's footer writes each with its group when both are chosen, and just the name when one is or the names differ", async () => {
+    const w = await world();
+    const holder = await w.member({ email: "h@example.test" });
+    const position = async (group: string, name: string) => {
+      const g = await w.insert(w.s.groups, { name: group });
+      const p = await w.insert(w.s.positions, { groupId: g.id, name });
+      await w.insert(w.s.positionHolders, {
+        positionId: p.id,
+        memberId: holder.id,
+        termId: w.term.id,
+      });
+      return p.id as string;
+    };
+    const east = await position("East House", "Warden");
+    const west = await position("West House", "Warden");
+    const porter = await position("North House", "Porter");
+
+    // The text and html footers of the holder's copy of this email.
+    const footers = async (subject: string, positionIds: string[]) => {
+      const r = await w.send({ subject, audience: w.to({ positionIds }) });
+      expect(r.ok).toBe(true);
+      await w.deliver();
+      const copy = w
+        .sent()
+        .find((m: Any) => m.to === "h@example.test" && m.subject === subject)!;
+      return [copy.text, copy.html].map((part) => part.replace(/\s+/g, " "));
+    };
+    const saysTo = (part: string, ...orders: string[]) =>
+      expect(
+        orders.some((o) => part.includes(`sent this to ${o} through APO HQ`)),
+        part,
+      ).toBe(true);
+
+    for (const part of await footers("Both", [east, west])) {
+      saysTo(
+        part,
+        "Warden (East House), Warden (West House)",
+        "Warden (West House), Warden (East House)",
+      );
+    }
+    for (const part of await footers("One", [east])) {
+      saysTo(part, "Warden");
+    }
+    for (const part of await footers("Different", [east, porter])) {
+      saysTo(part, "Warden, Porter", "Porter, Warden");
+    }
+  });
+});

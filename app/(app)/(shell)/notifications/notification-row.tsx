@@ -22,6 +22,7 @@ import {
   MapPin,
   Megaphone,
   Newspaper,
+  RotateCcw,
   ShoppingBag,
   Trash2,
   Wallet,
@@ -37,6 +38,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { StatusLabel } from "@/components/ui/status-label";
 import { cn } from "@/lib/utils";
+import { showWholeRing } from "@/lib/whole-ring";
 import {
   ACTION_DONE_TEXT,
   ACTION_LABELS,
@@ -66,6 +68,7 @@ const ICONS: Record<NotificationIcon, LucideIcon> = {
   "map-pin": MapPin,
   megaphone: Megaphone,
   newspaper: Newspaper,
+  "rotate-ccw": RotateCcw,
   "shopping-bag": ShoppingBag,
   "trash-2": Trash2,
   wallet: Wallet,
@@ -134,6 +137,7 @@ export function NotificationRow({
       // The row shows the ring. The app's own focus style is outside
       // Tailwind's layers, so it takes the "!" to turn it off here.
       className="after:absolute after:inset-0 focus-visible:outline-none!"
+      onKeyUp={(e) => showWholeRing(e, "li")}
     >
       {text}
     </Link>

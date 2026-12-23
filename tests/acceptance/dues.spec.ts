@@ -26,6 +26,7 @@ import {
   tag,
 } from "./dues-helpers";
 import { grantOnly } from "./invitations-helpers";
+import { arrowTo, expectHighlighted } from "./picker-helpers";
 import { officerWith, query } from "./officer-table-helpers";
 import {
   THIS_SLUG,
@@ -38,6 +39,7 @@ import {
 } from "./reports-helpers";
 import { makeMany } from "./roster-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 
 // Dues, payments and one-off fees, in the browser at phone and desktop width.
 // What each action does with the numbers is in dues.test.ts.
@@ -83,7 +85,7 @@ test("Confirm the Treasurer sets dues for an account type with a due date and a 
       .or(page.getByRole("link", { name: /^(Set dues|Edit)$/ }))
       .first(),
   );
-  await page.getByLabel("Due date").fill("2099-03-19");
+  await page.getByLabel("Due date", { exact: true }).fill("2099-03-19");
   await page.getByRole("textbox", { name: type.name }).fill("85");
   await click(page.getByRole("button", { name: "Save dues" }));
   await click(
@@ -170,6 +172,139 @@ test("Confirm adding a one-off fee to a member's account adds it to what they ow
   await expect(main(page).getByText(feeName).first()).toBeVisible();
   await expect(main(page).getByText("$125.00").first()).toBeVisible();
   await shot(page, testInfo, "fee shows on what I owe");
+});
+
+test("Confirm Add fee's Members results keep focus in the field when pressed anywhere, and close on Escape or when focus leaves the field, each chosen member is listed once, and Escape then asks before discarding what's typed, with the arrow keys keeping the highlighted row in view", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Phones choose members in a sheet instead.");
+  const t = tag();
+  const type = await makeAccountType(`Fee type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  // More than the results show at once, so they end in words to press.
+  await makeMany(`Many${t}`, 51, type.id);
+  const feeName = `Formal ticket ${t}`;
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money?tab=dues-and-fees");
+  await click(page.getByRole("button", { name: "Add fee" }).first());
+  const dialog = page.getByRole("dialog", { name: "Add fee" });
+  const name = dialog.getByLabel("What it's for");
+  await name.fill(feeName);
+  const field = dialog.getByRole("combobox", { name: "Members" });
+  const options = dialog.getByRole("option", { name: new RegExp(`Many${t}`) });
+  const chosen = dialog.getByRole("button", {
+    name: new RegExp(`^Remove .*Many${t}`),
+  });
+
+  await field.fill(`Many${t}`);
+  await expect(options.first()).toBeVisible();
+  // Past the rows that show at once and back again.
+  await expectHighlighted(page, field, 0);
+  await arrowTo(page, field, 0, 15);
+  await arrowTo(page, field, 15, 0);
+  await arrowTo(page, field, 0, 15);
+  // Another search starts again at the top.
+  await field.fill(`Many${t}0`);
+  await expectHighlighted(page, field, 0);
+  await expect(options.first()).toBeInViewport({ ratio: 0.99 });
+  await arrowTo(page, field, 0, 15);
+  await arrowTo(page, field, 15, 12);
+  const highlighted = await expectHighlighted(page, field, 12);
+  const picked = (await highlighted.innerText()).match(
+    new RegExp(`Pat Many${t}\\d{3}`),
+  )![0];
+  await page.keyboard.press("Enter");
+  await expect(chosen).toHaveCount(1);
+  await expect(chosen).toHaveAccessibleName(`Remove ${picked}`);
+  // Still open for the next one.
+  await expect(options.first()).toBeVisible();
+  await click(dialog.getByText("Keep typing to narrow it down."));
+  await expect(field).toBeFocused();
+  await expect(options.first()).toBeVisible();
+  await shot(page, testInfo, "add-fee-members-results");
+
+  // Leaving the window or hiding a tablet's keyboard takes focus from the field
+  // without giving it to anything else, which isn't moving on.
+  const typed = await field.inputValue();
+  await field.evaluate((el) =>
+    el.dispatchEvent(
+      new FocusEvent("focusout", { bubbles: true, relatedTarget: null }),
+    ),
+  );
+  await expect(field).toHaveValue(typed);
+  await expect(options.first()).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(options).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(field).toBeFocused();
+
+  await field.fill(`Many${t}`);
+  await expect(options.first()).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(options).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(name).toHaveValue(feeName);
+  await expect(chosen).toHaveCount(1);
+
+  await name.focus();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue(feeName);
+  await expect(chosen).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await click(page.getByRole("button", { name: "Add fee" }).first());
+  await expect(name).toHaveValue("");
+  await expect(chosen).toHaveCount(0);
+});
+
+test("Confirm on a phone Add fee's Choose members sheet keeps the row the arrow keys highlight in view, starts again at the top on a new search, and Enter chooses that row", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only phones choose members in a sheet.");
+  const t = tag();
+  const type = await makeAccountType(`Fee type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  // More than the sheet shows at once.
+  await makeMany(`Many${t}`, 30, type.id);
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money?tab=dues-and-fees");
+  await click(page.getByRole("button", { name: "Add fee" }).first());
+  const dialog = page.getByRole("dialog", { name: "Add fee" });
+  await click(dialog.getByRole("combobox", { name: "Members" }));
+
+  const sheet = page.getByRole("dialog", { name: "Choose members" });
+  const search = sheet.getByRole("combobox", { name: "Members" });
+  const options = sheet.getByRole("option", { name: new RegExp(`Many${t}`) });
+  await expect(search).toBeFocused();
+  await page.keyboard.type(`Many${t}`);
+  await expect(options.first()).toBeVisible();
+  await expectHighlighted(page, search, 0);
+  await arrowTo(page, search, 0, 15);
+  await arrowTo(page, search, 15, 0);
+  await arrowTo(page, search, 0, 15);
+  // Another search starts again at the top.
+  await page.keyboard.type("0");
+  await expectHighlighted(page, search, 0);
+  await expect(options.first()).toBeInViewport({ ratio: 0.99 });
+  await arrowTo(page, search, 0, 15);
+  const highlighted = await expectHighlighted(page, search, 15);
+  const picked = (await highlighted.innerText()).match(
+    new RegExp(`Pat Many${t}\\d{3}`),
+  )![0];
+  await page.keyboard.press("Enter");
+  await shot(page, testInfo, "choose-members-sheet");
+  await click(sheet.getByRole("button", { name: "Done" }));
+  await expect(
+    dialog.getByRole("button", { name: `Remove ${picked}` }),
+  ).toBeVisible();
 });
 
 test("Confirm Who owes what lists every member with a balance and the amount, and not a member who is paid up", async ({
@@ -860,7 +995,7 @@ test("Confirm the dues confirmation leaves out types with no members, and a save
   // A save that changes no amounts, only the due date, still asks. Cancelled,
   // so the term's due date, which every test shares, stays as it was.
   await openForm();
-  await page.getByLabel("Due date").fill("2099-03-20");
+  await page.getByLabel("Due date", { exact: true }).fill("2099-03-20");
   await save();
   await expect(dialog).toBeVisible();
   await click(dialog.getByRole("button", { name: "Cancel" }));
@@ -2264,6 +2399,8 @@ test("Confirm a wide Who owes what table scrolls sideways inside its box with th
     await page.goto("/money");
     await searchBox(page).fill(t);
     await expect(table.getByRole("link")).toHaveCount(1);
+    // On a phone the totals come first, so the row starts below the window.
+    await name.scrollIntoViewIfNeeded();
     const nameAt = await x(name);
     const owesAt = await x(owesHeading);
     const scrolled = await scrollToEnd();
@@ -2286,7 +2423,7 @@ test("Confirm a wide Who owes what table scrolls sideways inside its box with th
   expect(await check(390, 844)).toBe(true);
 });
 
-test("Confirm editing for everyone a fee added before today says an empty due date meant the day it was added, while Add fee says it is due now", async ({
+test("Confirm editing for everyone a fee added before today says an empty due date meant the day it was added, while Add fee says it is due now, and Edit fee still asks before discarding a new amount after its confirmation is cancelled", async ({
   context,
   page,
 }, testInfo) => {
@@ -2323,6 +2460,19 @@ test("Confirm editing for everyone a fee added before today says an empty due da
   ).toBeVisible();
   await expect(dialog.getByText(addHint)).toHaveCount(0);
   await shot(page, testInfo, "edit fee due date hint");
+
+  const amount = dialog.getByRole("textbox", { name: "Amount" });
+  await amount.fill("7.00");
+  await click(dialog.getByRole("button", { name: "Save fee" }));
+  await expect(page.getByText(`Change ${name} to $7.00?`)).toBeVisible();
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expect(amount).toHaveValue("7.00");
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(amount).toHaveValue("7.00");
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
 });
 
 test("Confirm clicking anywhere on a member's row in Who owes what opens their account, with one link on the row and column headers that still sort", async ({

@@ -35,11 +35,13 @@ import {
   memberNameColumns,
   shownFirstName,
 } from "../members/name.ts";
+import { forgetMember } from "../members/forget.ts";
 import {
   emailHeld,
   firstEmailRefused,
   givesPermissions,
 } from "../members/sign-in-guard.ts";
+import { correctedBy } from "../members/address-check.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
 import { removalImpact } from "../members/removal-impact.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
@@ -67,6 +69,7 @@ import {
   Forbidden,
   InvalidInput,
   NotFound,
+  lockLastAdminCheck,
   type Actor,
 } from "./define.ts";
 import { recordStatuses } from "./officer-table.ts";
@@ -170,6 +173,7 @@ export const addMember = defineAction({
   }),
   permission: "manage-the-roster",
   feature: "roster",
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const id = input.id ?? randomUUID();
     const [existing] = await tx
@@ -326,6 +330,7 @@ export const changeMemberEmail = defineAction({
   // Which permission depends on whether the member signs in; checked in run.
   permission: "any-member",
   run: async ({ tx, actor, input }) => {
+    await lockLastAdminCheck(tx);
     const access = await loadAccess(tx, actor.memberId);
     const [target] = await tx
       .select({
@@ -405,9 +410,15 @@ export const changeMemberEmail = defineAction({
     if (taken) {
       throw new InvalidInput("email", "Another member already has this email.");
     }
+    const changed =
+      target.recordEmail?.toLowerCase() !== input.email.toLowerCase();
     const [member] = await tx
       .update(members)
-      .set({ email: input.email, emailBouncedAt: null })
+      .set({
+        email: input.email,
+        emailBouncedAt: null,
+        ...(changed && { emailCorrectedByMemberId: correctedBy(access) }),
+      })
       .where(eq(members.id, input.memberId))
       .returning(memberNameColumns);
     if (!member) throw new NotFound("That member");
@@ -442,11 +453,7 @@ export const changeMemberEmail = defineAction({
         newEmail: input.email,
       });
       if (invited) await sendAgain(tx, pending.id, actor.memberId);
-      else if (
-        target.recordEmail?.toLowerCase() !== input.email.toLowerCase()
-      ) {
-        await replaceSentLink(tx, pending);
-      }
+      else if (changed) await replaceSentLink(tx, pending);
     }
     return {
       id: member.id,
@@ -557,6 +564,7 @@ export const removeMember = defineAction({
   permission: "remove-members",
   feature: "remove-members",
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     // Nobody removes themself: the menu never offers it on their own record.
     if (input.memberId === actor.memberId) throw new Forbidden();
@@ -665,6 +673,7 @@ export const restoreMember = defineAction({
   }),
   permission: "remove-members",
   feature: "remove-members",
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     const [member] = await tx
       .select({
@@ -726,8 +735,9 @@ export const restoreMember = defineAction({
  * Deletes a member's account: they're removed from the chapter (unless they
  * already are), their sign-in account goes, and every personal detail with it
  * (contact details, birthday, pronouns, profile answers, photo, Google
- * connection). Only the name as shown stays, so past events and credit still
- * say who it was. It can't be undone.
+ * connection), what they wrote, and every setting that chose them
+ * (server/members/forget.ts). Only the name as shown stays, so past events and
+ * credit still say who it was. It can't be undone.
  */
 export const deleteAccount = defineAction({
   name: "members.delete-account",
@@ -735,6 +745,7 @@ export const deleteAccount = defineAction({
   permission: "delete-an-account",
   feature: "remove-members",
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, actor, input }) => {
     // Nobody deletes themself: the menu never offers it on their own record.
     if (input.memberId === actor.memberId) throw new Forbidden();
@@ -745,6 +756,7 @@ export const deleteAccount = defineAction({
         ...memberNameColumns,
         accountId: members.accountId,
         removedAt: members.removedAt,
+        apoonlineId: members.apoonlineId,
         deletedAt: members.deletedAt,
       })
       .from(members)
@@ -756,6 +768,7 @@ export const deleteAccount = defineAction({
     if (member.deletedAt) return { id: member.id, name, changed: false };
     if (!member.removedAt) await removeFromChapter(tx, member, actor.memberId);
     await forgetStoppedDriver(tx, member.id);
+    await forgetMember(tx, member, actor.memberId);
     await forgetGoogleCalendar(tx, member);
     // The last-admin check can still refuse after this, so the photo's
     // objects go only once the deletion commits.
@@ -938,7 +951,16 @@ export const saveProfileAnswers = defineAction({
       return f;
     };
 
-    const onMember: Partial<typeof members.$inferInsert> = {};
+    const onMember: Partial<
+      Pick<
+        typeof members.$inferInsert,
+        | "preferredFirstName"
+        | "pronouns"
+        | "phone"
+        | "birthdayMonth"
+        | "birthdayDay"
+      >
+    > = {};
     if (input.preferredFirstName !== undefined) {
       onMember.preferredFirstName = input.preferredFirstName;
     }

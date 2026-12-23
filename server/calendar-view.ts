@@ -158,7 +158,7 @@ export type CalendarView = {
   counts: { signedUp: number; fits: number | null };
 };
 
-type EventRow = typeof events.$inferSelect & {
+export type EventRow = typeof events.$inferSelect & {
   calendarId: string | null;
   calendarWhoCanSee: "everyone" | AudienceRow[];
   color: string;
@@ -172,7 +172,7 @@ type EventRow = typeof events.$inferSelect & {
 };
 
 /** The events overlapping [from, to), with the calendar each is on and its chairs. */
-async function eventsBetween(
+export async function eventsBetween(
   db: Database,
   audiences: Map<string, AudienceRow[]>,
   from: Date,
@@ -260,7 +260,7 @@ async function eventsBetween(
   });
 }
 
-const audienceOf = (e: EventRow) => ({
+export const audienceOf = (e: EventRow) => ({
   whoCanSee: e.whoCanSee ?? ("everyone" as const),
   calendarId: e.calendarId,
   calendarWhoCanSee: e.calendarWhoCanSee,
@@ -310,7 +310,7 @@ export function firstClash(
     .sort((a, b) => a.start.getTime() - b.start.getTime())[0];
 }
 
-const closesAt = (e: EventRow) =>
+export const closesAt = (e: EventRow) =>
   waitlistClosesAt({ signUpsLockAt: e.signUpsLockAt, starts: e.startsAt });
 
 const span = (e: EventRow) => ({
@@ -324,7 +324,7 @@ const span = (e: EventRow) => ({
  * cancelled sign-ups left out, and the ones they're waiting for a spot at.
  * Together, `has`, they're what the member means to go to.
  */
-async function theirs(
+export async function theirs(
   db: Database,
   memberId: string,
   access: Access,
@@ -506,7 +506,11 @@ async function byNeed(db: Database, memberId: string, fits: EventRow[]) {
  * calendar tidies the view, so it never hides an event they've signed up for
  * or are waiting for a spot at.
  */
-async function whatTheySee(db: Database, memberId: string, access: Access) {
+export async function whatTheySee(
+  db: Database,
+  memberId: string,
+  access: Access,
+) {
   const hidden = new Set(
     (
       await db
@@ -607,12 +611,18 @@ export async function loadUpcomingEvents(
 
 /**
  * The member's calendar between `from` (included) and `to` (excluded), with
- * the counts the Show choices and the summary boxes carry.
+ * the counts the Show choices and the summary boxes carry. With `only`, its
+ * entries are those chapter events and nothing else, on hidden calendars too.
  */
 export async function loadCalendarView(
   db: Database,
   memberId: string,
-  { from, to, show = "all" }: { from: Date; to: Date; show?: Show },
+  {
+    from,
+    to,
+    show = "all",
+    only,
+  }: { from: Date; to: Date; show?: Show; only?: ReadonlySet<string> },
   deps: MemberGoogleDeps = {},
 ): Promise<CalendarView> {
   const at = now();
@@ -645,7 +655,7 @@ export async function loadCalendarView(
     : new Map<string, (typeof calendarList)[number]>();
   const theirShown = [...theirCalendars.keys()].filter((id) => !hidden.has(id));
   const theirEvents =
-    show !== "all" || theirShown.length === 0
+    show !== "all" || only || theirShown.length === 0
       ? []
       : await db
           .select()
@@ -687,8 +697,8 @@ export async function loadCalendarView(
     [...allInPeriod, ...upcoming],
     at,
   );
-  const inPeriod = allInPeriod.filter(
-    (e) => onShown(e) || (show === "signed-up" && mine.has(e)),
+  const inPeriod = allInPeriod.filter((e) =>
+    only ? only.has(e.id) : onShown(e) || (show === "signed-up" && mine.has(e)),
   );
 
   const attendance = await attendanceAt(db, memberId, inPeriod, mine.signedUp);
@@ -813,7 +823,7 @@ export async function loadCalendarView(
         : true,
   );
   const entries: Entry[] = [
-    ...(show === "fits" && own.status !== "ok" ? [] : google),
+    ...(only || (show === "fits" && own.status !== "ok") ? [] : google),
     ...shown,
     ...subscribed,
   ].sort(

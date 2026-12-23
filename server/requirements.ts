@@ -293,6 +293,11 @@ export async function targetsOf(
   requirementIds: readonly string[],
   termId: string,
   memberIds?: readonly string[],
+  /**
+   * Account types' own amounts to go by instead of the saved ones, and
+   * whether members' adjustments still count.
+   */
+  instead?: { own: Map<string, number>; adjusted: boolean },
 ): Promise<Map<string, Map<string, EffectiveTarget>>> {
   const ids = [...requirementIds];
   if (ids.length === 0 || (memberIds && memberIds.length === 0)) {
@@ -348,11 +353,12 @@ export async function targetsOf(
     ids.map((id) => {
       const targets = resolveTargets(
         types,
-        new Map(
-          own
-            .filter((o) => o.requirementId === id)
-            .map((o) => [o.accountTypeId, o.amount]),
-        ),
+        instead?.own ??
+          new Map(
+            own
+              .filter((o) => o.requirementId === id)
+              .map((o) => [o.accountTypeId, o.amount]),
+          ),
       );
       const byType = new Map(targets.map((t) => [t.accountTypeId, t]));
       const result = new Map<string, EffectiveTarget>();
@@ -372,7 +378,7 @@ export async function targetsOf(
         );
       }
       for (const o of overrides) {
-        if (o.requirementId !== id) continue;
+        if (o.requirementId !== id || instead?.adjusted === false) continue;
         result.set(o.memberId, { amount: o.amount, source: "override" });
       }
       return [id, result];

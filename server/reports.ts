@@ -34,7 +34,7 @@ import {
   requirements,
 } from "./db/schema.ts";
 import { loadWhoOwes } from "./who-owes.ts";
-import { loadMemberNames } from "./members/name.ts";
+import { deletedAmong, loadMemberNames } from "./members/name.ts";
 import { type Access, can } from "./permissions/check.ts";
 import {
   canSee,
@@ -134,6 +134,7 @@ export async function attendanceReport(
   }
 
   const names = await loadMemberNames(db, [...marks.keys()]);
+  const deleted = await deletedAmong(db, [...marks.keys()]);
   report.rows = [...marks]
     .flatMap(([memberId, own]): AttendanceRow[] => {
       const who = names.get(memberId);
@@ -145,6 +146,7 @@ export async function attendanceReport(
           memberId,
           name: who.name,
           initials: who.initials,
+          hasProfile: !deleted.has(memberId),
           marks: own,
           attended,
           expected: attended + values.filter((v) => v === "missed").length,

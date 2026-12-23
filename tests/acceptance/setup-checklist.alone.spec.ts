@@ -533,6 +533,34 @@ async function startCurrentTermLater() {
 
 const top = async (target: Locator) => (await target.boundingBox())!.y;
 
+/**
+ * The box of each line these words take inside the element. Two sentences in
+ * one paragraph share the element's box, so it can't say which is read first.
+ */
+const linesOf = (holder: Locator, words: string) =>
+  holder.evaluate((element, words) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const nodes: Text[] = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+    const start = nodes
+      .map((node) => node.data)
+      .join("")
+      .indexOf(words);
+    if (start < 0) throw new Error(`"${words}" isn't in this element`);
+    const range = document.createRange();
+    let passed = 0;
+    for (const node of nodes) {
+      const next = passed + node.length;
+      if (start >= passed && start < next) {
+        range.setStart(node, start - passed);
+      }
+      const end = start + words.length;
+      if (end > passed && end <= next) range.setEnd(node, end - passed);
+      passed = next;
+    }
+    return Array.from(range.getClientRects(), (box) => box.toJSON() as DOMRect);
+  }, words);
+
 test("Confirm with the current term still ahead, the checklist and the finish confirmation say when officers get their permissions", async ({
   context,
   page,
@@ -555,11 +583,24 @@ test("Confirm with the current term still ahead, the checklist and the finish co
   const later = `These start on ${day}, the first day of Fall 2026. Until then, only admins can do them.`;
   const sentence = shown(page, later);
   await expect(sentence).toBeVisible();
-  const above = isPhone(page)
-    ? shown(page, /Roles and invitations can wait until after\./)
-    : shown(page, "Finishing gives");
-  await expect(above).toBeVisible();
-  expect(await top(sentence)).toBeGreaterThan(await top(above));
+  if (isPhone(page)) {
+    // Read after the hint: further along its last line, or on a line below.
+    const hint = "Roles and invitations can wait until after.";
+    const above = shown(page, hint);
+    await expect(above).toBeVisible();
+    const before = (await linesOf(above, hint)).at(-1)!;
+    const after = (await linesOf(sentence, later))[0]!;
+    const down = after.top - before.top;
+    expect(
+      down > before.height / 2 ||
+        (down > -before.height / 2 && after.left >= before.right - 1),
+      "the sentence is read after the line saying what can wait",
+    ).toBe(true);
+  } else {
+    const above = shown(page, "Finishing gives");
+    await expect(above).toBeVisible();
+    expect(await top(sentence)).toBeGreaterThan(await top(above));
+  }
   await shot(page, testInfo, "setup-term-starts-later");
 
   await press(finishButton(page));

@@ -10,11 +10,12 @@ import {
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
-import { MemberAvatar } from "@/components/ui/avatar";
+import { FormerMemberAvatar, MemberAvatar } from "@/components/ui/avatar";
 import { buttonClass } from "@/components/ui/button";
 import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
+import { FORMER_MEMBER } from "@/server/members/name";
 import type { Profile } from "@/server/members/roster";
 import {
   ON_MEMBER,
@@ -221,7 +222,7 @@ export function MemberProfile({
                   <Link
                     href={h.href}
                     prefetch={false}
-                    className="flex min-h-14 items-center gap-2 px-4 py-2 hover:bg-control-hover"
+                    className="flex min-h-14 items-center gap-2 px-4 py-2 focus-inside hover:bg-control-hover"
                   >
                     {text}
                     <ChevronRight
@@ -363,40 +364,25 @@ export function MemberProfile({
   );
 }
 
-/** A deleted account's profile: only the name is left. */
+/** A deleted account's profile, for an old link to it: when it went, and no name. */
 export function DeletedProfile({
-  name,
-  initials,
   on,
 }: {
-  name: string;
-  initials: string;
   /** When it was deleted: "Mar 2". */
   on: string;
 }) {
   return (
-    <Page title={name} width="list" titleInContent>
+    <Page title={FORMER_MEMBER} width="list" titleInContent>
       <header className="flex flex-col items-center text-center">
-        <MemberAvatar
-          initials={initials}
-          size={96}
-          photoUrl={null}
-          className="lg:size-32 lg:text-[40px]"
-        />
+        <FormerMemberAvatar size={96} className="lg:size-32" />
         <h1
           id="page-title"
           tabIndex={-1}
-          className="mt-3 text-xl leading-7 font-semibold break-words lg:text-2xl lg:leading-8"
+          className="mt-3 text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
         >
-          {name}
+          {FORMER_MEMBER}
         </h1>
-        <p className="mt-2">
-          <StatusLabel>Account deleted</StatusLabel>
-        </p>
-        <p className="mt-2 text-fg-muted">
-          This account was deleted {on}. Its name stays on past events and
-          credit.
-        </p>
+        <p className="mt-2 text-fg-muted">This account was deleted {on}.</p>
       </header>
     </Page>
   );

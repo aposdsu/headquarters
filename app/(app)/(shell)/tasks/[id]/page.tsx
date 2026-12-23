@@ -7,6 +7,7 @@ import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
+import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { listMoneyTerms } from "@/server/dues";
 import { isOn } from "@/server/features/check";
@@ -31,11 +32,12 @@ import {
   DetailGrid,
   sideButton,
 } from "../../groups/parts";
-import { STATE_LABEL, taskDay } from "../state-label";
+import { ANSWERS_LABEL, STATE_LABEL, taskDay } from "../state-label";
 import { decidedLine, doneDay } from "../words";
 import { AnswersBox } from "./answers-box";
 import { TransitionTask } from "./transition";
 import { MarkDone } from "./mark-done";
+import { ApprovedFirst, ClosedFirst } from "./unsent-answers";
 import { NeedsJavaScript } from "../needs-javascript";
 
 // A task: what to do and by when, and for the member it's for, marking it
@@ -98,7 +100,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
     getChapterSettings(db),
     byForm && forMe ? getOwnSubmission(db, access, task.id) : null,
   ]);
-  const form = own ? await getTaskForm(db, access, task.id) : null;
+  const form = byForm && forMe ? await getTaskForm(db, access, task.id) : null;
   const auto = task.how === "dues";
   const seesDues =
     auto &&
@@ -114,21 +116,28 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
   const label =
     byForm && forMe
       ? own?.state === "approved"
-        ? ({ variant: "success", text: "Approved" } as const)
+        ? ANSWERS_LABEL.approved
         : closed
           ? STATE_LABEL.closed
-          : own?.state === "sent-back"
-            ? ({ variant: "danger", text: "Sent back" } as const)
-            : own
-              ? ({
-                  variant: "attention",
-                  text: "Waiting for approval",
-                } as const)
-              : state && STATE_LABEL[state]
+          : own
+            ? ANSWERS_LABEL[own.state]
+            : state && STATE_LABEL[state]
       : state && STATE_LABEL[state];
   const open =
     byForm && forMe && formOn && !closed && own?.state !== "approved";
   const answerLink = `/tasks/${task.id}/answer`;
+  // Answers sent earlier can still be approved after the task closes, which
+  // isn't what stopped a member sending changes.
+  const approvedFirst =
+    own?.state === "approved" &&
+    own.decidedAt !== null &&
+    formatChapterTime(own.decidedAt, timeZone, "yyyy-MM-dd") <= task.closesOn;
+  // What this member typed on this device and can't send any more.
+  const typed = {
+    taskId: task.id,
+    memberId: actor.memberId,
+    sentAt: own?.submittedAt.getTime() ?? null,
+  };
 
   const officerButtons = (manages || reviews) && (
     <div className="flex gap-2 md:flex-col md:gap-0 max-md:[&>*]:flex-1">
@@ -269,6 +278,19 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
         }
         main={
           <>
+            {approvedFirst ? (
+              <ApprovedFirst {...typed} />
+            ) : (
+              form &&
+              closed && (
+                <ClosedFirst
+                  {...typed}
+                  sections={form.sections}
+                  questions={form.questions}
+                  sent={own?.answers ?? {}}
+                />
+              )
+            )}
             {auto && state && state !== "closed" ? (
               <Flash
                 variant="info"
