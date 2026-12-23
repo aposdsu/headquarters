@@ -45,6 +45,17 @@
 //       true for the system admin account; true for an account whose member
 //       has an admins row and a system_grants row; otherwise false.
 //
+// - The error tracker keeps a set number of errors a month and throws the rest
+//   away, and HQ notes when that happens:
+//   server/error-quota.ts
+//     noteErrorsRefused(db) -> Promise<void>
+//       records the clock's time as the last time an error was thrown away.
+//   readSystemPage's result also has
+//     errors: { read: true, refusedAt: Date | null } | { read: false }
+//   and needsLook has { kind: "errors-refused" }, last in the list, unless the
+//   last one noted is more than 31 days old: the month's number has started
+//   again by then.
+//
 // Dates: the chapter's time zone is America/Los_Angeles. Neon's period starts
 // 2027-02-01T00:00:00Z (28 days). "Now" is pinned to 2027-02-11T00:00:00Z, ten
 // days in, unless a test pins another.
@@ -907,6 +918,69 @@ describe("System page: each reading fails on its own", () => {
       "storage-near-limit",
       "sending-disconnected",
       "backup-overdue",
+    ]);
+  });
+});
+
+describe("System page: errors thrown away", () => {
+  const DAY = 24 * HOUR;
+  const daysBefore = (days: number) => new Date(Date.parse(NOON) - days * DAY);
+
+  /** Notes a thrown-away error as of `at`, then puts the clock back to noon. */
+  async function refused(w: World, at: Date) {
+    const { noteErrorsRefused } = await load("@root/server/error-quota.ts");
+    w.clock.pinClock(at);
+    await noteErrorsRefused(w.db);
+    w.clock.pinClock(new Date(NOON));
+  }
+
+  it("Confirm that with no error ever thrown away, there is no time to show and nothing to look at", async () => {
+    const w = await quiet();
+    const page = await readAll(w);
+    expect(page.errors).toEqual({ read: true, refusedAt: null });
+    expect(page.needsLook).toEqual([]);
+  });
+
+  it("Confirm an error thrown away ten days ago shows when, and needs a look", async () => {
+    const w = await quiet();
+    await refused(w, daysBefore(10));
+    const page = await readAll(w);
+    expect(page.errors).toEqual({ read: true, refusedAt: daysBefore(10) });
+    expect(page.needsLook).toEqual([{ kind: "errors-refused" }]);
+  });
+
+  it("Confirm another error thrown away later moves the time to the later one", async () => {
+    const w = await quiet();
+    await refused(w, daysBefore(10));
+    await refused(w, daysBefore(2));
+    const page = await readAll(w);
+    expect(page.errors).toEqual({ read: true, refusedAt: daysBefore(2) });
+    expect(page.needsLook).toEqual([{ kind: "errors-refused" }]);
+  });
+
+  it("Confirm an error thrown away still needs a look 30 days later, and no longer after more than 31", async () => {
+    const recent = await quiet();
+    await refused(recent, daysBefore(30));
+    expect((await readAll(recent)).needsLook).toEqual([
+      { kind: "errors-refused" },
+    ]);
+
+    const old = await quiet();
+    await refused(old, daysBefore(32));
+    const page = await readAll(old);
+    expect(page.errors.read).toBe(true);
+    expect(page.needsLook).toEqual([]);
+  });
+
+  it("Confirm errors thrown away are listed last among what needs a look", async () => {
+    const w = await world(NOON); // no backup at all, so that is overdue too
+    await files(w, [2e9, 2e9, 2e9, 2e9, 6e8]);
+    await refused(w, daysBefore(1));
+    const page = await readAll(w);
+    expect(page.needsLook).toEqual([
+      { kind: "storage-near-limit" },
+      { kind: "backup-overdue" },
+      { kind: "errors-refused" },
     ]);
   });
 });

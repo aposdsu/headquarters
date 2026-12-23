@@ -1,4 +1,5 @@
-// Acceptance tests for the database-hours alert. No screen, so
+// Acceptance tests for the database-hours alert, which warns about the
+// database's compute hours and, in emails of its own, its data transfer. No screen, so
 // these are Vitest integration tests (PGlite). The fakes are the edges HQ
 // doesn't own: Neon's project details API (below) and Gmail (fake-google.ts).
 // Project modules are loaded with load() so a missing module fails only the
@@ -35,6 +36,17 @@
 //       The outbox handlers for the work the task queues, keyed by whatever
 //       kind the code chose, so a test hands them to processOutbox(). They send
 //       through server/email/send.ts sendEmails(), passing `google` as its deps.
+//       Data transfer is the same task, alert setting ("database-hours", so off
+//       means neither is sent), handlers, people and levels, in a separate
+//       email. The free plan's 5 GB is 5e9 data_transfer_bytes:
+//         - it first reaches 50%, and again at 80% (one email per level per
+//           period; a jump past both sends one), or
+//         - it is on pace to run out before the month ends, by the hours' pace
+//           rule (nothing judged in the period's first 3 days); the email names
+//           the day it runs out.
+//       Its levels are remembered apart from the hours' ones. At 80% used the
+//       subject is "HQ alert: data transfer at 80%" and the first line "Data
+//       transfer: 4 of 5 GB used this month (80%).".
 //   server/jobs/handlers.ts wires both in: `handlers` includes
 //   databaseHoursHandlers(...) and `dailyTasks` calls checkDatabaseHours(...).
 import { randomBytes } from "node:crypto";
@@ -384,5 +396,184 @@ describe("Database-hours alert", () => {
     const src = jobWorkSource();
     expect(src).toMatch(/checkDatabaseHours\s*\(/);
     expect(src).toMatch(/databaseHoursHandlers\s*\(/);
+  });
+});
+
+describe("Data transfer alert", () => {
+  const GB = 1_000_000_000;
+
+  type Mail = { to: string; subject: string };
+  const about = (mail: Mail[], what: RegExp) =>
+    mail
+      .filter((m) => what.test(m.subject))
+      .map((m) => m.to)
+      .sort();
+  const DATA = /data transfer/i;
+  const HOURS = /database hours/i;
+
+  /** Few enough hours that they never reach a level or a run-out pace. */
+  const quietHours = (transferBytes: number, periodStart = FEB) => ({
+    hours: 5,
+    periodStart,
+    transferBytes,
+  });
+
+  it("Confirm data transfer crossing 50% while the hours are low emails the system admin and the advisor once each, and not again under 80%", async () => {
+    const w = await world();
+    // Feb 20 12:00 = day 19.5 of 28: 2.75 GB is a pace of 3.9 GB.
+    w.usage(quietHours(2.75 * GB));
+    await w.sweep("2027-02-20T12:00:00Z");
+    expect(w.sentTo()).toEqual(BOTH);
+    expect(about(w.sent(), DATA)).toEqual(BOTH);
+
+    // Next day: 3 GB, a pace of 4.1 GB.
+    w.usage(quietHours(3 * GB));
+    await w.sweep("2027-02-21T12:00:00Z");
+    // And the same numbers again.
+    await w.sweep("2027-02-21T12:00:00Z");
+    expect(w.sent()).toHaveLength(2);
+  });
+
+  it("Confirm data transfer crossing 80% sends one more email to each, and not again the next day", async () => {
+    const w = await world();
+    w.usage(quietHours(2.75 * GB));
+    await w.sweep("2027-02-20T12:00:00Z");
+    expect(w.sent()).toHaveLength(2);
+
+    // Feb 25 12:00 = day 24.5: 4.25 GB is a pace of 4.9 GB.
+    w.usage(quietHours(4.25 * GB));
+    await w.sweep("2027-02-25T12:00:00Z");
+    expect(w.sent()).toHaveLength(4);
+    expect(about(w.sent().slice(2), DATA)).toEqual(BOTH);
+
+    // Feb 26 12:00 = day 25.5.
+    w.usage(quietHours(4.3 * GB));
+    await w.sweep("2027-02-26T12:00:00Z");
+    expect(w.sent()).toHaveLength(4);
+  });
+
+  it("Confirm a first sweep with data transfer already past 80% sends one email to each, not one per level", async () => {
+    const w = await world();
+    // Feb 27 12:00 = day 26.5: 4.25 GB is a pace of 4.5 GB.
+    w.usage(quietHours(4.25 * GB));
+    await w.sweep("2027-02-27T12:00:00Z");
+    expect(w.sentTo()).toEqual(BOTH);
+    expect(about(w.sent(), DATA)).toEqual(BOTH);
+  });
+
+  it("Confirm data transfer on pace to run out before the month ends sends the email even below 50%, naming the day", async () => {
+    const w = await world();
+    // Feb 10 00:00: 9 days gone, 2 GB sent. That pace reaches 5 GB after 22.5
+    // days: Feb 23.
+    w.usage(quietHours(2 * GB));
+    await w.sweep("2027-02-10T00:00:00Z");
+    expect(w.sentTo()).toEqual(BOTH);
+    expect(about(w.sent(), DATA)).toEqual(BOTH);
+    for (const m of w.sent())
+      expect(m.text).toMatch(/Feb(ruary)?\.?\s+23\b|\b23\s+Feb|2027-02-23/i);
+  });
+
+  it("Confirm no data transfer pace is judged in the period's first 3 days", async () => {
+    const w = await world();
+    // Two and a half days in, 2 GB would run out on the 7th.
+    w.usage(quietHours(2 * GB));
+    await w.sweep("2027-02-03T12:00:00Z");
+    expect(w.sent()).toHaveLength(0);
+    expect(w.reported).toHaveLength(0);
+
+    // The same figure once the pace counts: 2 GB in 4 days.
+    await w.sweep("2027-02-05T00:00:00Z");
+    expect(about(w.sent(), DATA)).toEqual(BOTH);
+  });
+
+  it("Confirm the data transfer email has the GB used with the percent, the run-out date, the Open the System page link and why they get it", async () => {
+    vi.stubEnv("BETTER_AUTH_URL", "https://hq.example.test");
+    const w = await world();
+    // Feb 15 00:00: 14 of 28 days gone, 4 GB sent, so on pace to run out on
+    // Feb 18.
+    w.usage(quietHours(4 * GB));
+    await w.sweep("2027-02-15T00:00:00Z");
+
+    expect(w.sent()).toHaveLength(2);
+    for (const m of w.sent()) {
+      expectAlertLayout(m, {
+        subject: "HQ alert: data transfer at 80%",
+        firstLine: "Data transfer: 4 of 5 GB used this month (80%).",
+        systemPage: "https://hq.example.test/system",
+      });
+      expect(m.text).toMatch(/Feb(ruary)?\.?\s+18\b|\b18\s+Feb|2027-02-18/i);
+    }
+  });
+
+  it("Confirm hours and data transfer both past a level in one sweep send each person two emails, one about each", async () => {
+    const w = await world();
+    w.usage({ hours: 55, periodStart: FEB, transferBytes: 2.75 * GB });
+    await w.sweep("2027-02-20T12:00:00Z");
+    expect(w.sent()).toHaveLength(4);
+    expect(about(w.sent(), HOURS)).toEqual(BOTH);
+    expect(about(w.sent(), DATA)).toEqual(BOTH);
+
+    await w.sweep("2027-02-20T12:00:00Z");
+    expect(w.sent()).toHaveLength(4);
+  });
+
+  it("Confirm an email about the hours doesn't count as the data transfer one, nor the other way round", async () => {
+    const hoursFirst = await world();
+    hoursFirst.usage({ hours: 55, periodStart: FEB });
+    await hoursFirst.sweep("2027-02-20T12:00:00Z");
+    expect(hoursFirst.sent()).toHaveLength(2);
+    hoursFirst.usage({
+      hours: 56,
+      periodStart: FEB,
+      transferBytes: 3 * GB,
+    });
+    await hoursFirst.sweep("2027-02-21T12:00:00Z");
+    expect(hoursFirst.sent()).toHaveLength(4);
+    expect(about(hoursFirst.sent().slice(2), DATA)).toEqual(BOTH);
+
+    const dataFirst = await world();
+    dataFirst.usage(quietHours(2.75 * GB));
+    await dataFirst.sweep("2027-02-20T12:00:00Z");
+    expect(about(dataFirst.sent(), DATA)).toEqual(BOTH);
+    dataFirst.usage({ hours: 56, periodStart: FEB, transferBytes: 3 * GB });
+    await dataFirst.sweep("2027-02-21T12:00:00Z");
+    expect(dataFirst.sent()).toHaveLength(4);
+    expect(about(dataFirst.sent().slice(2), HOURS)).toEqual(BOTH);
+  });
+
+  it("Confirm a new period starts the data transfer levels again", async () => {
+    const w = await world();
+    w.usage(quietHours(4.25 * GB));
+    await w.sweep("2027-02-27T12:00:00Z");
+    expect(w.sent()).toHaveLength(2);
+
+    w.usage(quietHours(0.2 * GB, MAR));
+    await w.sweep("2027-03-03T12:00:00Z");
+    expect(w.sent()).toHaveLength(2);
+
+    // March 20 12:00 = day 19.5 of 31: 2.75 GB is a pace of 4.4 GB.
+    w.usage(quietHours(2.75 * GB, MAR));
+    await w.sweep("2027-03-20T12:00:00Z");
+    expect(w.sent()).toHaveLength(4);
+    expect(about(w.sent().slice(2), DATA)).toEqual(BOTH);
+  });
+
+  it("Confirm turning the database-hours alert off stops the data transfer emails too", async () => {
+    const { getAlertSettings, storeAlert } = await load(
+      "@root/server/meter-alerts.ts",
+    );
+    const off = await world();
+    const saved = (await getAlertSettings(off.db))["database-hours"];
+    await storeAlert(off.db, "database-hours", { ...saved, on: false });
+    off.usage(quietHours(4.5 * GB));
+    await off.sweep("2027-02-27T12:00:00Z");
+    expect(off.sent()).toHaveLength(0);
+
+    // The same figures with the alert left on do send, so it's the switch that
+    // stopped them.
+    const on = await world();
+    on.usage(quietHours(4.5 * GB));
+    await on.sweep("2027-02-27T12:00:00Z");
+    expect(about(on.sent(), DATA)).toEqual(BOTH);
   });
 });
