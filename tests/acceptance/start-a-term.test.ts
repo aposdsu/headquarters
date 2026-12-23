@@ -928,16 +928,17 @@ describe("Turning the switch on", () => {
   });
 
   /** Someone testing the feature looked the term over before it was on. */
-  const review = (w: any, termId: string) =>
+  const review = (w: any, termId: string, fromId: string) =>
     w.insert(w.s.termStarts, {
       termId,
+      reviewedFromTermId: fromId,
       reviewedAt: new Date("2027-01-15T20:00:00Z"),
       reviewedByMemberId: w.admin.id,
     });
 
   it("Confirm a term starting within 7 days that has been reviewed is ticked to start", async () => {
     const w = await beforeSpring("2027-01-16T12:00:00-08:00");
-    await review(w, w.spring.id);
+    await review(w, w.spring.id, w.older.id);
     expect(await w.shownFor(w.spring.id)).toMatchObject({
       what: "choose",
       ticked: true,
@@ -949,7 +950,7 @@ describe("Turning the switch on", () => {
 
   it("Confirm a term that was reviewed but never settled isn't started", async () => {
     const w = await emptyFall();
-    await review(w, w.fall);
+    await review(w, w.fall, w.spring.id);
     await w.sql(
       "update feature_switch set state = 'everyone' where name = 'start-a-term'",
     );

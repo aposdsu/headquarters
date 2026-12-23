@@ -136,7 +136,8 @@ export type SwitchOnTerm = {
 
 /**
  * Whether someone reviewed what carries over from this term. A review saved
- * while another was the one to copy listed other officers, so it doesn't count.
+ * while another was the one to copy listed other officers, so it doesn't count,
+ * even once that term is deleted and this column is blank.
  */
 export const isReviewed = (
   start: Pick<
@@ -145,8 +146,7 @@ export const isReviewed = (
   >,
   fromId: string | null | undefined,
 ): boolean =>
-  start.reviewedAt !== null &&
-  (start.reviewedFromTermId === null || start.reviewedFromTermId === fromId);
+  start.reviewedAt !== null && start.reviewedFromTermId === (fromId ?? null);
 
 /**
  * What HQ does with the terms there are, soonest first, for the question asked

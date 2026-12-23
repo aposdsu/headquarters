@@ -838,3 +838,27 @@ it("doesn't count a review saved for one term once another is the one carried ov
     reviewed: null,
   });
 });
+
+it("doesn't count a review whose term was deleted since", async () => {
+  expect(await untick(ids.historian)).toMatchObject({ ok: true });
+  const reviewed = async () =>
+    (await loadReviewRows(t.db)).get(ids.fall)!.reviewed;
+  expect(await reviewed()).not.toBeNull();
+  // Deleting the term it was saved for leaves the column blank.
+  await t.db.update(termStarts).set({ reviewedFromTermId: null });
+  expect(await reviewed()).toBeNull();
+});
+
+it("doesn't call a term reviewed once another is added before it", async () => {
+  expect(await untick(ids.historian)).toMatchObject({ ok: true });
+  // Summer comes first now, so it's Summer that Fall will carry over.
+  await t.db.insert(terms).values({
+    name: "Summer 2027",
+    startsOn: "2027-06-01",
+    endsOn: "2027-08-01",
+  });
+  expect((await loadReviewRows(t.db)).get(ids.fall)).toMatchObject({
+    from: "Summer 2027",
+    reviewed: null,
+  });
+});
