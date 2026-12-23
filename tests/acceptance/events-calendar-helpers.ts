@@ -312,10 +312,18 @@ export async function scrollerOf(part: Locator, axis: "x" | "y") {
   return handle.asElement();
 }
 
-/** Where the hours end on the right. No test puts an event at 9 AM here. */
+/**
+ * The 9 AM label of the grid on the screen, not of one waiting off screen for a
+ * swipe. No test that looks for it puts an event at 9 AM.
+ */
+export const hourLabel = (page: Page) =>
+  main(page)
+    .getByText("9 AM", { exact: true })
+    .locator("xpath=self::*[not(ancestor-or-self::*[@inert])]");
+
+/** Where the hours end on the right. */
 export async function hoursRight(page: Page) {
-  const label = main(page).getByText("9 AM", { exact: true });
-  const box = (await label.boundingBox())!;
+  const box = (await hourLabel(page).boundingBox())!;
   return box.x + box.width;
 }
 

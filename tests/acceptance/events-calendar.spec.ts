@@ -52,6 +52,7 @@ import {
   dayLabel,
   expectAtDayStart,
   gridBlock,
+  hourLabel,
   hoursRight,
   leftmost,
   scrollerOf,
@@ -61,6 +62,17 @@ import {
   MONTH,
 } from "./events-calendar-helpers";
 import { clickMenu } from "./held-navigation-helpers";
+import {
+  makeAudience,
+  makePoster,
+  toAccountTypes,
+} from "./announcements-helpers";
+import {
+  bannerFor,
+  bannerOf,
+  seed,
+  visit,
+} from "./announcements-banners-helpers";
 import { execMemberId } from "./events-helpers";
 
 // The Events page's calendar views, screens (Playwright, phone and desktop).
@@ -2524,7 +2536,7 @@ test("Confirm a day too crowded for the screen opens at its start and scrolls si
             })
           : null;
       const entry = gridBlock(page, allDay.title);
-      const hour = main(page).getByText("9 AM", { exact: true });
+      const hour = hourLabel(page);
       const where = async () => ({
         block: (await block.boundingBox())!,
         entry: (await entry.boundingBox())!,
@@ -2662,34 +2674,698 @@ test("Confirm in a day too crowded for the screen, an event reached by keyboard 
   }
 });
 
-test("Confirm on a phone a sideways swipe scrolls a crowded day and stays on that day", async ({
-  browser,
-}) => {
-  test.skip(!onPhone(), "Phones swipe");
-  const calendar = await makeCalendar();
-  const crowd = await crowdOf(calendar, 30);
-  const { context, page } = await asNewMember(browser, "Swiper");
-  try {
-    await open(page, "day", `${testMonth()}-20`);
-    const blocks = gridBlock(page, crowd);
-    await expect(blocks).toHaveCount(30);
-    const block = await leftmost(blocks);
-    const across = (await scrollerOf(block, "x"))!;
-    const before = await across.evaluate((el) => el.scrollLeft);
-    const url = page.url();
-    const box = (await block.boundingBox())!;
-    const touch = await context.newCDPSession(page);
-    await touch.send("Input.synthesizeScrollGesture", {
-      x: Math.round(box.x + 150),
-      y: Math.round(box.y + box.height / 2),
-      xDistance: -200,
-      gestureSourceType: "touch",
+// ---- swiping on a phone --------------------------------------------------------
+// Real touches, sent to Chromium, so a tap, a scroll and a swipe are told apart
+// the way they are under a finger.
+
+type Point = { x: number; y: number };
+
+async function finger(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  let at: Point = { x: 0, y: 0 };
+  const send = (type: "touchStart" | "touchMove" | "touchEnd") =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [at],
     });
-    await expect
-      .poll(() => across.evaluate((el) => el.scrollLeft))
-      .toBeGreaterThan(before + 100);
-    expect(page.url()).toBe(url);
-  } finally {
-    await closeContext(context);
+  const down = async (point: Point) => {
+    at = point;
+    await send("touchStart");
+  };
+  /** Moves to this far from here, in a few steps. */
+  const move = async (dx: number, dy: number, steps = 3) => {
+    const from = at;
+    for (let i = 1; i <= steps; i++) {
+      at = { x: from.x + (dx * i) / steps, y: from.y + (dy * i) / steps };
+      await send("touchMove");
+    }
+  };
+  const up = () => send("touchEnd");
+  return {
+    down,
+    move,
+    up,
+    /** A quick swipe, let go while still moving. */
+    flick: async (from: Point, dx: number, dy: number) => {
+      await down(from);
+      await move(dx, dy);
+      await up();
+    },
+    /** A drag that stops and holds before letting go, so only how far counts. */
+    drag: async (from: Point, dx: number, dy: number) => {
+      await down(from);
+      await move(dx, dy);
+      await page.waitForTimeout(300);
+      await up();
+    },
+    tap: async (point: Point) => {
+      await down(point);
+      await up();
+    },
+  };
+}
+
+/** Where each of these shows on the screen, leaving out what's clipped away. */
+const seen = (target: Locator) =>
+  target.evaluateAll((found) =>
+    found.flatMap((el) => {
+      if (!el.checkVisibility({ visibilityProperty: true })) return [];
+      const own = el.getBoundingClientRect();
+      let left = Math.max(own.left, 0);
+      let right = Math.min(own.right, window.innerWidth);
+      let top = Math.max(own.top, 0);
+      let bottom = Math.min(own.bottom, window.innerHeight);
+      for (let box = el.parentElement; box; box = box.parentElement) {
+        const style = getComputedStyle(box);
+        if (style.overflowX === "visible" && style.overflowY === "visible") {
+          continue;
+        }
+        const clip = box.getBoundingClientRect();
+        left = Math.max(left, clip.left);
+        right = Math.min(right, clip.right);
+        top = Math.max(top, clip.top);
+        bottom = Math.min(bottom, clip.bottom);
+      }
+      if (right - left <= 1 || bottom - top <= 1) return [];
+      return [
+        {
+          x: own.x,
+          y: own.y,
+          width: own.width,
+          height: own.height,
+          name: el.getAttribute("aria-label") ?? el.textContent ?? "",
+        },
+      ];
+    }),
+  );
+
+/** Where the words are once they're on the screen, and NaN while they aren't. */
+const placeOf = async (page: Page, words: string) => {
+  const [first] = await seen(main(page).getByText(words));
+  return { x: first?.x ?? NaN, y: first?.y ?? NaN };
+};
+
+/** The words come to rest here, after whatever settling there is. */
+async function restsAt(page: Page, words: string, at: Point) {
+  await expect
+    .poll(async () => {
+      const now = await placeOf(page, words);
+      return Math.abs(now.x - at.x) <= 2 && Math.abs(now.y - at.y) <= 2;
+    })
+    .toBe(true);
+}
+
+/** The dates of the test's month and on, as the address and the screen say them. */
+const isoOf = (day: number) => {
+  const [year, month] = testMonth().split("-").map(Number);
+  return new Date(Date.UTC(year!, month! - 1, day)).toISOString().slice(0, 10);
+};
+const labelOf = (day: number) => {
+  const iso = isoOf(day);
+  return dayLabel(iso.slice(0, 7), Number(iso.slice(8)));
+};
+const monthTitle = (month: string) =>
+  new Date(`${month}-15T12:00:00Z`).toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+const nextMonth = () => {
+  const [year, month] = testMonth().split("-").map(Number);
+  return new Date(Date.UTC(year!, month!, 15)).toISOString().slice(0, 7);
+};
+
+/** The week strip's days on the screen, by name, left to right. */
+const stripDays = async (page: Page) =>
+  (
+    await seen(
+      page.getByRole("button", {
+        name: /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat), [A-Z][a-z]{2} \d{1,2}(, no events)?$/,
+        includeHidden: true,
+      }),
+    )
+  )
+    .sort((a, b) => a.x - b.x)
+    .map((day) => day.name);
+
+const stripDay = (page: Page, day: number) =>
+  page.getByRole("button", {
+    name: new RegExp(`^${labelOf(day)}(, no events)?$`),
+  });
+
+/** The week that starts on this Sunday, as the strip names it without events. */
+const weekFrom = (sunday: number) =>
+  Array.from({ length: 7 }, (_, i) => labelOf(sunday + i));
+const shownWeek = async (page: Page) =>
+  (await stripDays(page)).map((name) => name.replace(", no events", ""));
+
+async function onDay(page: Page, day: number) {
+  await expect(period(page)).toHaveText(labelOf(day));
+  await expect(page).toHaveURL(new RegExp(`date=${isoOf(day)}`));
+}
+
+/** Opens the view and waits until the page answers touches. */
+async function openToTouch(page: Page, view: string, date: string) {
+  await open(page, view, date);
+  const next = page.getByRole("button", { name: "Next", exact: true });
+  await expect
+    .poll(() =>
+      next.evaluate((el) =>
+        Object.keys(el).some((key) => key.startsWith("__reactProps$")),
+      ),
+    )
+    .toBe(true);
+}
+
+/** Where a finger starts on Day's hours: toward one side, well below the strip. */
+const RIGHT: Point = { x: 300, y: 560 };
+const LEFT: Point = { x: 90, y: 560 };
+
+test.describe("Swiping on a phone", () => {
+  test.beforeEach(() => {
+    test.skip(!onPhone(), "Only phones swipe");
+  });
+
+  test("Confirm a swipe on Day's hours moves one day each way and the hours keep their place, and past Saturday the week strip moves on", async ({
+    browser,
+  }, testInfo) => {
+    const calendar = await makeCalendar();
+    const saturday = thursday() + 2;
+    const here = await timed(calendar, "10:00", "11:00", undefined, saturday);
+    const after = await timed(
+      calendar,
+      "10:00",
+      "11:00",
+      undefined,
+      saturday + 1,
+    );
+    const { context, page } = await asNewMember(browser, "Days");
+    try {
+      await openToTouch(page, "day", isoOf(saturday));
+      await onDay(page, saturday);
+      await expect.poll(() => shownWeek(page)).toEqual(weekFrom(saturday - 6));
+      const touch = await finger(page);
+      const hour = main(page).getByText("9 AM", { exact: true });
+      const opened = (await seen(hour))[0]!.y;
+      await touch.drag(RIGHT, 0, -60);
+      await expect
+        .poll(async () => (await seen(hour))[0]?.y)
+        .toBeLessThan(opened - 20);
+      // The scroll coasts a moment.
+      await page.waitForTimeout(500);
+      const scrolled = (await seen(hour))[0]!.y;
+      const place = await placeOf(page, here.title);
+
+      await touch.flick(RIGHT, -170, 0);
+      await onDay(page, saturday + 1);
+      await expect.poll(() => shownWeek(page)).toEqual(weekFrom(saturday + 1));
+      await restsAt(page, after.title, place);
+      await expect
+        .poll(async () => (await seen(hour))[0]?.y)
+        .toBeCloseTo(scrolled, -0.5);
+      await shot(page, testInfo, "next-day");
+
+      await touch.flick(LEFT, 170, 0);
+      await onDay(page, saturday);
+      await expect.poll(() => shownWeek(page)).toEqual(weekFrom(saturday - 6));
+      await restsAt(page, here.title, place);
+    } finally {
+      await closeContext(context);
+    }
+  });
+
+  test("Confirm a swipe on the week strip moves one week and keeps the weekday", async ({
+    browser,
+  }) => {
+    const calendar = await makeCalendar();
+    const day = thursday();
+    const later = await timed(calendar, "10:00", "11:00", undefined, day + 7);
+    const { context, page } = await asNewMember(browser, "Weeks");
+    try {
+      await openToTouch(page, "day", isoOf(day));
+      const touch = await finger(page);
+      const box = (await stripDay(page, day).boundingBox())!;
+      const y = box.y + box.height / 2;
+
+      await touch.flick({ x: 300, y }, -170, 0);
+      await onDay(page, day + 7);
+      await expect.poll(() => shownWeek(page)).toEqual(weekFrom(day + 3));
+      await expect(stripDay(page, day + 7)).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      // The hours came along.
+      await expect
+        .poll(async () => (await placeOf(page, later.title)).x)
+        .toBeLessThan(100);
+
+      await touch.flick({ x: 90, y }, 170, 0);
+      await onDay(page, day);
+      await expect.poll(() => shownWeek(page)).toEqual(weekFrom(day - 4));
+    } finally {
+      await closeContext(context);
+    }
+  });
+
+  test("Confirm in Month a swipe up shows the next month and down the one before, and a sideways swipe does nothing", async ({
+    browser,
+  }, testInfo) => {
+    const calendar = await makeCalendar();
+    const here = await timed(calendar, "10:00", "11:00", undefined, 12);
+    const { context, page } = await asNewMember(browser, "Months");
+    try {
+      await openToTouch(page, "month", isoOf(1));
+      const month = testMonth();
+      await expect(period(page)).toHaveText(monthTitle(month));
+      const touch = await finger(page);
+      const weekday = main(page).getByText("Sun", { exact: true });
+      const weekdays = (await seen(weekday))[0]!.y;
+      const place = await placeOf(page, here.title);
+
+      await touch.flick({ x: 195, y: 650 }, 0, -200);
+      await expect(period(page)).toHaveText(monthTitle(nextMonth()));
+      await expect(page).toHaveURL(new RegExp(`date=${nextMonth()}-`));
+      expect((await seen(weekday))[0]!.y, "the weekdays stay put").toBeCloseTo(
+        weekdays,
+        0,
+      );
+      await shot(page, testInfo, "next-month");
+
+      await touch.flick({ x: 195, y: 400 }, 0, 200);
+      await expect(period(page)).toHaveText(monthTitle(month));
+      await restsAt(page, here.title, place);
+
+      const url = page.url();
+      await touch.down({ x: 320, y: 500 });
+      await touch.move(-150, 0);
+      await restsAt(page, here.title, place);
+      await touch.move(-100, 0);
+      await touch.up();
+      await touch.flick({ x: 70, y: 500 }, 200, 0);
+      await page.waitForTimeout(500);
+      await restsAt(page, here.title, place);
+      await expect(period(page)).toHaveText(monthTitle(month));
+      expect(page.url()).toBe(url);
+    } finally {
+      await closeContext(context);
+    }
+  });
+
+  test("Confirm a short drag held still before letting go springs back and changes nothing, and one past half the screen moves on", async ({
+    browser,
+  }) => {
+    const calendar = await makeCalendar();
+    const day = thursday();
+    const here = await timed(calendar, "10:00", "11:00", undefined, day);
+    const { context, page } = await asNewMember(browser, "Springs");
+    try {
+      await openToTouch(page, "day", isoOf(day));
+      const place = await placeOf(page, here.title);
+      const url = page.url();
+      const touch = await finger(page);
+      await touch.drag(RIGHT, -80, 0);
+      await page.waitForTimeout(400);
+      await restsAt(page, here.title, place);
+      await onDay(page, day);
+      expect(page.url()).toBe(url);
+
+      await touch.drag({ x: 340, y: RIGHT.y }, -260, 0);
+      await onDay(page, day + 1);
+    } finally {
+      await closeContext(context);
+    }
+  });
+
+  for (const motion of ["no-preference", "reduce"] as const) {
+    test(`Confirm ${motion === "reduce" ? "with reduced motion, " : ""}during a drag the day follows the finger with the next one already drawn beside it${motion === "reduce" ? ", and letting go settles at once" : ""}`, async ({
+      browser,
+    }, testInfo) => {
+      const calendar = await makeCalendar();
+      const day = thursday();
+      const here = await timed(calendar, "10:00", "11:00", undefined, day);
+      const next = await timed(calendar, "10:00", "11:00", undefined, day + 1);
+      const { context, page } = await asNewMember(browser, "Follows");
+      try {
+        await page.emulateMedia({ reducedMotion: motion });
+        await openToTouch(page, "day", isoOf(day));
+        const place = await placeOf(page, here.title);
+        const touch = await finger(page);
+        await touch.down({ x: 340, y: RIGHT.y });
+        await touch.move(-100, 0);
+        const first = await placeOf(page, here.title);
+        await touch.move(-60, 0);
+        await expect
+          .poll(async () => (await placeOf(page, here.title)).x - first.x)
+          .toBeCloseTo(-60, -0.5);
+        const moved = await placeOf(page, here.title);
+        expect(moved.y, "it moves only sideways").toBeCloseTo(place.y, 0);
+        // The next day is beside it, a day's width along: the screen's, less
+        // the hours if they stay put.
+        const width = page.viewportSize()!.width;
+        const apart = async () => (await placeOf(page, next.title)).x - moved.x;
+        await expect.poll(apart).toBeGreaterThan(width - 90);
+        expect(await apart()).toBeLessThanOrEqual(width + 2);
+        await expect(period(page)).toHaveText(labelOf(day));
+        await shot(page, testInfo, `dragging-${motion}`);
+
+        await page.waitForTimeout(300);
+        await touch.up();
+        if (motion === "reduce") {
+          // A few frames, far less than the 200ms springing back takes.
+          await page.evaluate(async () => {
+            for (let i = 0; i < 4; i++)
+              await new Promise((frame) => requestAnimationFrame(frame));
+          });
+          expect((await placeOf(page, here.title)).x).toBeCloseTo(
+            place.x,
+            -0.5,
+          );
+        }
+        await restsAt(page, here.title, place);
+        await onDay(page, day);
+      } finally {
+        await closeContext(context);
+      }
+    });
   }
+
+  test("Confirm during a drag in Month the weeks follow the finger with the next month already drawn below", async ({
+    browser,
+  }) => {
+    const calendar = await makeCalendar();
+    const here = await timed(calendar, "10:00", "11:00", undefined, 12);
+    const month = nextMonth();
+    const next = await makeCalendarEvent({
+      calendar,
+      // The 8th is never among the days this month's grid runs on to.
+      starts: `${month}-08T10:00`,
+      ends: `${month}-08T11:00`,
+    });
+    const { context, page } = await asNewMember(browser, "Below");
+    try {
+      await openToTouch(page, "month", isoOf(1));
+      const place = await placeOf(page, here.title);
+      const touch = await finger(page);
+      await touch.down({ x: 195, y: 700 });
+      await touch.move(0, -150);
+      const first = await placeOf(page, here.title);
+      await touch.move(0, -60);
+      await expect
+        .poll(async () => (await placeOf(page, here.title)).y - first.y)
+        .toBeCloseTo(-60, -0.5);
+      await expect
+        .poll(async () => (await seen(main(page).getByText(next.title))).length)
+        .toBeGreaterThan(0);
+      await page.waitForTimeout(300);
+      await touch.up();
+      await restsAt(page, here.title, place);
+      await expect(period(page)).toHaveText(monthTitle(testMonth()));
+    } finally {
+      await closeContext(context);
+    }
+  });
+
+  test("Confirm a tap still opens an event, even with a finger that moves a little, and scrolling the hours up and down doesn't change the day", async ({
+    browser,
+  }) => {
+    const calendar = await makeCalendar();
+    const day = thursday();
+    const event = await timed(calendar, "10:00", "11:00", undefined, day);
+    const { context, page } = await asNewMember(browser, "Taps");
+    try {
+      await openToTouch(page, "day", isoOf(day));
+      const touch = await finger(page);
+      const hour = main(page).getByText("9 AM", { exact: true });
+      const url = page.url();
+      // Straight up, then up and a little to the side.
+      for (const [dx, dy] of [
+        [0, -150],
+        [-70, -130],
+      ] as const) {
+        const before = (await seen(hour))[0]!.y;
+        await touch.drag(RIGHT, dx, dy);
+        await expect
+          .poll(async () => (await seen(hour))[0]?.y ?? -Infinity)
+          .toBeLessThan(before - 40);
+        await page.waitForTimeout(500);
+        await onDay(page, day);
+        expect(page.url()).toBe(url);
+        await touch.drag({ x: 200, y: 400 }, 0, -dy);
+        await page.waitForTimeout(500);
+      }
+
+      for (const slip of [0, 6]) {
+        await openToTouch(page, "day", isoOf(day));
+        const box = (await gridBlock(page, event.title).boundingBox())!;
+        const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        await touch.down(middle);
+        if (slip) await touch.move(slip, 0, 1);
+        await touch.up();
+        await expect(page).toHaveURL(new RegExp(`/events/${event.id}$`));
+      }
+    } finally {
+      await closeContext(context);
+    }
+  });
+
+  test("Confirm a touch that starts within 24px of either side of the screen is left alone", async ({
+    browser,
+  }) => {
+    const calendar = await makeCalendar();
+    const day = thursday();
+    const here = await timed(calendar, "10:00", "11:00", undefined, day);
+    const { context, page } = await asNewMember(browser, "Edges");
+    try {
+      await openToTouch(page, "day", isoOf(day));
+      const place = await placeOf(page, here.title);
+      const url = page.url();
+      const width = page.viewportSize()!.width;
+      const touch = await finger(page);
+      for (const [x, dx] of [
+        [12, 250],
+        [width - 12, -250],
+      ] as const) {
+        await touch.down({ x, y: RIGHT.y });
+        await touch.move(dx, 0);
+        expect(await placeOf(page, here.title)).toEqual(place);
+        await touch.up();
+        await page.waitForTimeout(500);
+        await onDay(page, day);
+        expect(page.url()).toBe(url);
+      }
+      // Just inside, the same swipe counts.
+      await touch.flick({ x: 40, y: RIGHT.y }, 170, 0);
+      await onDay(page, day - 1);
+    } finally {
+      await closeContext(context);
+    }
+  });
+
+  test("Confirm a crowded day scrolls first, and only a swipe that starts at its end changes the day", async ({
+    browser,
+  }) => {
+    test.slow();
+    const calendar = await makeCalendar();
+    const day = thursday();
+    const crowd = await crowdOf(calendar, 30, day);
+    const { context, page } = await asNewMember(browser, "Swiper");
+    try {
+      await openToTouch(page, "day", isoOf(day));
+      const blocks = gridBlock(page, crowd);
+      await expect(blocks).toHaveCount(30);
+      const across = (await scrollerOf(await leftmost(blocks), "x"))!;
+      const scrolled = () => across.evaluate((el) => el.scrollLeft);
+      const touch = await finger(page);
+
+      expect(await scrolled()).toBe(0);
+      await touch.flick(RIGHT, -170, 0);
+      await expect.poll(scrolled).toBeGreaterThan(100);
+      await page.waitForTimeout(800);
+      await onDay(page, day);
+
+      // A swipe that reaches the end on its way stays on the day.
+      await across.evaluate(
+        (el) => (el.scrollLeft = el.scrollWidth - el.clientWidth - 40),
+      );
+      await touch.flick(RIGHT, -170, 0);
+      await page.waitForTimeout(800);
+      await onDay(page, day);
+
+      await across.evaluate((el) => (el.scrollLeft = el.scrollWidth));
+      await touch.flick(RIGHT, -170, 0);
+      await onDay(page, day + 1);
+
+      // At its start, a swipe back goes to the day before.
+      await openToTouch(page, "day", isoOf(day));
+      await expect(blocks).toHaveCount(30);
+      await touch.flick(LEFT, 170, 0);
+      await onDay(page, day - 1);
+    } finally {
+      await closeContext(context);
+    }
+  });
+
+  test("Confirm the week strip marks every day with something on, not only the chosen one", async ({
+    browser,
+  }, testInfo) => {
+    const calendar = await makeCalendar();
+    const day = thursday();
+    const busy = [day - 2, day, day + 1, day + 7];
+    for (const d of busy) {
+      await timed(calendar, "10:00", "11:00", undefined, d);
+    }
+    const { context, page } = await asNewMember(browser, "Marks");
+    /** Each day of the week from this Sunday: named, and dotted, as it should be. */
+    const marked = async (sunday: number) => {
+      for (let d = sunday; d < sunday + 7; d++) {
+        const on = busy.includes(d);
+        await expect(stripDay(page, d)).toHaveAccessibleName(
+          on ? labelOf(d) : `${labelOf(d)}, no events`,
+        );
+        await expect
+          .poll(
+            () =>
+              stripDay(page, d).evaluate((el) =>
+                [...el.querySelectorAll("*")].some((part) => {
+                  const box = part.getBoundingClientRect();
+                  return (
+                    box.width === 4 &&
+                    box.height === 4 &&
+                    part.checkVisibility({ visibilityProperty: true }) &&
+                    getComputedStyle(part).backgroundColor !==
+                      "rgba(0, 0, 0, 0)"
+                  );
+                }),
+              ),
+            { message: `${labelOf(d)}: a dot` },
+          )
+          .toBe(on);
+      }
+    };
+    try {
+      await openToTouch(page, "day", isoOf(day));
+      await marked(day - 4);
+      await shot(page, testInfo, "week-marks");
+      const box = (await stripDay(page, day).boundingBox())!;
+      const touch = await finger(page);
+      await touch.flick({ x: 300, y: box.y + box.height / 2 }, -170, 0);
+      await onDay(page, day + 7);
+      await marked(day + 3);
+    } finally {
+      await closeContext(context);
+    }
+  });
+
+  for (const view of ["day", "month"] as const) {
+    test(`Confirm the announcement banner folds away at the first ${view === "day" ? "scroll of Day's hours" : "swipe in Month"}, stays folded on Events, and is back on the next page`, async ({
+      browser,
+    }, testInfo) => {
+      const poster = await makePoster();
+      const { type, readers } = await makeAudience("Folders");
+      const words = `Folding words ${tag()}`;
+      await seed(poster, {
+        text: `Folding news ${tag()}`,
+        audience: toAccountTypes(type),
+        ...bannerFor(words, "warning"),
+      });
+      const { context, page } = await visit(browser, readers[0]!.email, "/");
+      const banner = async () => (await seen(page.getByText(words))).length;
+      try {
+        await openToTouch(page, view, isoOf(12));
+        await expect(bannerOf(page, words)).toBeVisible();
+        const top = async () => (await period(page).boundingBox())!.y;
+        const unfolded = await top();
+        const touch = await finger(page);
+        if (view === "day") {
+          await touch.drag(RIGHT, 0, -150);
+        } else {
+          await touch.flick({ x: 195, y: 650 }, 0, -200);
+          await expect(period(page)).toHaveText(monthTitle(nextMonth()));
+        }
+        await expect.poll(banner).toBe(0);
+        await expect
+          .poll(top, "the calendar takes its room")
+          .toBeLessThan(unfolded - 20);
+        await shot(page, testInfo, `banner-folded-${view}`);
+
+        // Still on Events, by another view.
+        await chooseView(page, view === "day" ? "Month" : "Day");
+        await expect(page).toHaveURL(
+          new RegExp(`view=${view === "day" ? "month" : "day"}`),
+        );
+        expect(await banner()).toBe(0);
+
+        await clickMenu(page, "Home");
+        await expect(page).toHaveURL(/\/$/);
+        await expect.poll(banner).toBe(1);
+        await clickMenu(page, "Events");
+        await expect(page).toHaveURL(/\/events/);
+        await expect(period(page)).toBeVisible();
+        await expect.poll(banner).toBe(1);
+      } finally {
+        await closeContext(context);
+      }
+    });
+  }
+
+  test("Confirm a phone's Month day with more events than fit shows as many as fit, then how many more", async ({
+    browser,
+  }, testInfo) => {
+    test.slow();
+    const calendar = await makeCalendar();
+    const full = `Full ${tag()}`;
+    for (let i = 1; i <= 9; i++) {
+      await timed(calendar, "10:00", "11:00", `${full} ${i}`, 12);
+    }
+    const two = `Two ${tag()}`;
+    for (let i = 1; i <= 2; i++) {
+      await timed(calendar, "10:00", "11:00", `${two} ${i}`, 13);
+    }
+    const { context, page } = await asNewMember(browser, "Cells");
+    const cell = (day: number, count: number) =>
+      main(page).getByRole("button", {
+        name: new RegExp(
+          `^${labelOf(day)}, ${count} events, open in Day view$`,
+        ),
+      });
+    try {
+      // A tall phone, then a short one.
+      for (const size of [
+        { width: 390, height: 844 },
+        { width: 375, height: 667 },
+      ]) {
+        await page.setViewportSize(size);
+        await open(page, "month", isoOf(1));
+        await expect(cell(12, 9)).toBeVisible();
+        const titles = await seen(cell(12, 9).getByText(full));
+        const more = await seen(cell(12, 9).getByText(/^\+\d+$/));
+        const at = `${size.height}px tall`;
+        expect(titles.length, `${at}: titles`).toBeGreaterThanOrEqual(1);
+        expect(more, `${at}: how many more`).toHaveLength(1);
+        expect(titles.length + Number(more[0]!.name.slice(1)), at).toBe(9);
+        const box = (await cell(12, 9).boundingBox())!;
+        for (const line of [...titles, ...more]) {
+          expect(
+            line.y + line.height,
+            `${at}: inside the day`,
+          ).toBeLessThanOrEqual(box.y + box.height + 0.5);
+        }
+        expect(more[0]!.y, `${at}: the count is last`).toBeGreaterThan(
+          Math.max(...titles.map((t) => t.y)),
+        );
+        // No room is left for another 15px line.
+        expect(
+          box.y + box.height - (more[0]!.y + more[0]!.height),
+          `${at}: as many as fit`,
+        ).toBeLessThan(16);
+        await expect
+          .poll(async () => (await seen(cell(13, 2).getByText(two))).length)
+          .toBe(2);
+        await expect(cell(13, 2).getByText(/^\+\d+$/)).toHaveCount(0);
+        await shot(page, testInfo, `month-cells-${size.height}`);
+      }
+    } finally {
+      await closeContext(context);
+    }
+  });
 });
