@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   dropLate,
   isChanged,
+  isTouch,
   noteStart,
   registerControl,
   restoreForm,
@@ -89,6 +90,34 @@ it("puts back a field that registers after the rest of its form was", () => {
   expect(isChanged(scope())).toBe(true);
 });
 
+it("puts back two fields that share one value, such as a date and its time", () => {
+  restore(
+    { name: "Start date", value: "Mar 8" },
+    { name: "Start time", value: "7 PM" },
+  );
+  let start = { date: "Mar 1", time: "6 PM" };
+  // As a form does, each is registered again with the value as it now is.
+  const show = () => {
+    form.fields = [];
+    const at = start;
+    for (const part of ["date", "time"] as const) {
+      const element = new FakeElement(form);
+      registerControl(element as unknown as Element, {
+        label: `Start ${part}`,
+        get: () => at[part],
+        set: (kept) => {
+          start = { ...at, [part]: kept as string };
+          show();
+        },
+      });
+      form.fields.push(element);
+    }
+  };
+  show();
+  restoreLate(scope());
+  expect(start).toEqual({ date: "Mar 8", time: "7 PM" });
+});
+
 it("puts it back only once, so a later change of the member's stays", () => {
   restore(LINKED);
   const linked = field("Linked events", "Saved list");
@@ -150,4 +179,21 @@ it("forgets what hasn't shown once the form is saved, dropped or left", () => {
   const name = field("Name", "a", "a.pdf");
   restoreLate(scope());
   expect([linked.value, name.value]).toEqual(["Saved list", "a"]);
+});
+
+it.each([
+  ["a mouse button going down", "pointerdown", { pointerType: "mouse" }, true],
+  ["a finger going down", "pointerdown", { pointerType: "touch" }, false],
+  ["a finger coming up", "pointerup", { pointerType: "touch" }, true],
+  ["a pen going down", "pointerdown", { pointerType: "pen" }, false],
+  ["a pen coming up", "pointerup", { pointerType: "pen" }, true],
+  ["Tab", "keydown", { key: "Tab" }, false],
+  ["Shift", "keydown", { key: "Shift" }, false],
+  ["a letter", "keydown", { key: "a" }, true],
+  ["sending the form", "submit", {}, true],
+  ["an event the page sent itself", "click", { isTrusted: false }, false],
+])("knows whether %s is the member doing something", (_, type, more, does) => {
+  expect(isTouch({ type, isTrusted: true, ...more } as unknown as Event)).toBe(
+    does,
+  );
 });

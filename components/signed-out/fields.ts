@@ -431,21 +431,39 @@ export function restoreForm(form: KeptForm): HTMLElement | null {
 export function restoreLate(scope: HTMLElement) {
   const waiting = late.get(scope);
   if (!waiting?.length) return;
-  const shown = fieldsIn(scope);
-  const found = waiting.flatMap((kept) => {
-    const field = shown.find((f) => f.name === kept.name);
-    return field ? [{ kept, field }] : [];
-  });
+  const shown = new Set(fieldsIn(scope).map((f) => f.name));
+  const found = waiting.filter((kept) => shown.has(kept.name));
   if (!found.length) return;
   late.set(
     scope,
-    waiting.filter((kept) => !found.some((f) => f.kept === kept)),
+    waiting.filter((kept) => !shown.has(kept.name)),
   );
   // What it opened with, so what's typed back counts as a change.
   noteStart(scope);
-  for (const { kept, field } of found) {
-    if (field.about === kept.about) flushSync(() => field.set(kept.value));
+  for (const { name, about, value } of found) {
+    // Looked up again each time: a date and its time are parts of one value,
+    // and a field found before the other was set would put the old one back.
+    const field = fieldsIn(scope).find(
+      (f) => f.name === name && f.about === about,
+    );
+    if (field) flushSync(() => field.set(value));
   }
+}
+
+/** Whether an event means the member did something there, not only passed by. */
+export function isTouch(event: Event): boolean {
+  // Typing a form back sends events too.
+  if (!event.isTrusted) return false;
+  const { type } = event;
+  // A finger or pen going down may be scrolling, which never comes up.
+  if (type === "pointerdown" || type === "pointerup") {
+    const mouse = (event as PointerEvent).pointerType === "mouse";
+    return mouse === (type === "pointerdown");
+  }
+  if (type === "keydown") {
+    return !["Tab", "Shift"].includes((event as KeyboardEvent).key);
+  }
+  return true;
 }
 
 /**

@@ -14,6 +14,7 @@ import {
   dropLate,
   forgetSent,
   isChanged,
+  isTouch,
   noteSent,
   noteStart,
   restoreForm,
@@ -174,9 +175,11 @@ function useRestoredForms(owner: string) {
         dropIfDone();
       });
 
-    // Only what the member does: typing a form back sends events too.
-    const touch = ({ isTrusted, target }: Event) => {
-      if (isTrusted && target instanceof Element) touchForms(restored, target);
+    const touch = (event: Event) => {
+      const { target } = event;
+      if (isTouch(event) && target instanceof Element) {
+        touchForms(restored, target);
+      }
     };
 
     // The form may arrive after the page, become interactive later, or be in
@@ -186,8 +189,17 @@ function useRestoredForms(owner: string) {
     const retry = setInterval(restore, 250);
     const stopRetrying = setTimeout(() => clearInterval(retry), 10_000);
     document.addEventListener("click", undone);
-    const touches = ["pointerdown", "keydown", "beforeinput", "click"];
-    for (const name of touches) document.addEventListener(name, touch, true);
+    const touches = [
+      "pointerdown",
+      "pointerup",
+      "keydown",
+      "beforeinput",
+      "click",
+      // A form's button can be outside it.
+      "submit",
+    ];
+    // On the window, so it's before the form is noted as sent.
+    for (const name of touches) window.addEventListener(name, touch, true);
     const stopHearing = onSaveAnswers({
       saved: () => {
         if (restored.length === 0) return;
@@ -202,9 +214,7 @@ function useRestoredForms(owner: string) {
       clearInterval(retry);
       clearTimeout(stopRetrying);
       document.removeEventListener("click", undone);
-      for (const name of touches) {
-        document.removeEventListener(name, touch, true);
-      }
+      for (const name of touches) window.removeEventListener(name, touch, true);
       stopHearing();
     }
     return () => {
