@@ -8,10 +8,11 @@ Part of [HQ's data model](../../../data-model.md).
 
 - **Tables read:** `terms`, `members`, `member_account_types`, `account_types`, `position_holders`, `positions`, `position_transitions`, `roles`, `grants`, `groups`, `requirement_terms`, `requirement_targets`, `feature_switch`.
 - **Tables added:**
-  - `term_starts`: a term HQ starts by itself. `term_id` primary key → terms, cascade; `from_term_id` → terms, set null; `reviewed_at`, `reviewed_by_member_id`; `requirements_carried_at`, `requirements_carried_by_member_id`; `carried_at`, `carried_by_member_id` (null when HQ did it the night before), `carried_because` ('night-before', 'made-current', 'created', 'dates-changed'). A term with no row was set up by hand and is never touched.
+  - `term_starts`: what HQ does about a term. `term_id` primary key → terms, cascade; `left_alone_at` (officers set it up by hand, so HQ never carries anything into it); `from_term_id` → terms, set null; `reviewed_at`, `reviewed_by_member_id`; `requirements_carried_at`, `requirements_carried_by_member_id`; `carried_at`, `carried_by_member_id` (null when HQ did it the night before), `carried_because` ('night-before', 'made-current', 'created', 'dates-changed'). A term with no row is never touched either.
   - `term_start_choices`: `term_id` → term_starts, cascade; exactly one of (`position_id` with `member_id`), `grant_id` (last term's) or `requirement_id`, each cascade; `carry`; unique per term and target. Before the term starts it holds only what differs from the starting ticks, so anything added after a review uses its starting tick. Starting the term writes the rest, and then it's the record of what was carried and left out.
 - **Server functions:** in `server/term-start.ts`, none callable from a page.
-  - `beforeTermChange` and `afterTermChange`, called by `terms.create`, `terms.update` and `terms.change-dates`: they time the term's job, or start it when it's due.
+  - `afterTermChange`, called by `terms.create`, `terms.update` and `terms.change-dates`: times the term's job, or starts it when it's due.
+  - `termsAtSwitchOn` and `recordTermsAtSwitchOn`, for `feature-switches.change` as the switch goes on for everyone: which terms HQ carries over and which it leaves alone, shown first, then recorded for good.
   - `carryStatusChanges`, called wherever a status is recorded (`recordStatuses`, `insertMember`, the people import): a change in a term also reaches the next one, once that has started from it and until its first day.
   - `statusesNotCarried`, for `members.restore`: the last status of someone who was out of the chapter when the term started.
 - **Jobs:** `term-start`, one a term, at 11:45 pm chapter time the night before. A daily task starts any term that was missed.

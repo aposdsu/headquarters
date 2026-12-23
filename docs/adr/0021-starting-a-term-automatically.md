@@ -10,7 +10,7 @@ HQ keeps statuses, positions, given roles and requirements a term at a time. Wit
 
 So just before midnight on the night before a term, HQ carries those four things over from the term before it. Officers can untick anything beforehand. It happens once, and either all of it is saved or none of it.
 
-HQ only does this for terms added after the feature is turned on for everyone. Any other term, Spring 2027 included, was set up by hand, and HQ never copies anything into it.
+When the feature is turned on, HQ decides once, for good, about each term that's already there. One that has begun, is current, or has anyone given a status, position or role in it was set up by hand, and HQ never copies anything into it. An empty one still ahead is carried over like any other. Whoever turns the feature on sees both lists first and has to say yes.
 
 ## Context
 
@@ -24,11 +24,16 @@ HQ only does this for terms added after the feature is turned on for everyone. A
 
 ### Which terms
 
-A term gets a row in `term_starts` when it's created while `start-a-term` is on for everyone, another term starts before it, and it isn't over. HQ starts only terms with a row. Nothing else ever adds one.
+HQ carries over only terms it has a waiting row for in `term_starts`. A term with no row, or one marked `left_alone_at`, is never touched. Rows are added at two moments only:
 
-- The migration adds two empty tables and fills in nothing, so a term the old version creates while it's still running is safe too.
-- A term with a row that begins while the switch is off was run by hand. When the switch comes back on, its row is deleted before anything else happens. The date the switch was turned on says which terms those are.
-- The switch is read from the database each time rather than from the list each server keeps for a minute, so turning it off stops this at once.
+- **A term is created while `start-a-term` is on for everyone,** with a term before it, and it isn't over.
+- **The switch goes on for everyone.** Every term without a row gets one. It's left alone if it has begun, is marked current, or has any status, position or role recorded in it. Otherwise it's carried over like any other, whenever it was added, so a Fall 2027 added early doesn't open with no officers. A term that was waiting but began while the switch was off is left alone too, because it was run by hand.
+
+What's decided stays decided. New dates, a new current mark, people assigned or removed, and turning the switch off and on again never turn a term that's left alone into one that's carried.
+
+Turning the switch on asks first, naming the terms HQ will carry over and the ones it leaves, and says so first when one it will carry starts within 7 days. The save carries the terms that person was shown. If they've changed since, nothing is saved and it asks again. The developers' command can't ask, so it refuses to turn this one on for everyone.
+
+The migration adds two empty tables and fills in nothing, so the version still running during a deploy can create terms without knowing about them. The switch is read from the database each time rather than from the list each server keeps for a minute, so turning it off stops this at once.
 
 ### When
 
@@ -48,12 +53,15 @@ HQ carries over positions and roles that can change permissions, as it does any 
 
 ## Consequences
 
-- The switch has to be on for everyone before the first term that should carry over is added. A term added earlier stays by hand.
+- Turn the switch on after Spring 2027 has begun or is current. Spring 2027 is also safe once anyone is assigned in it, but an empty Spring 2027 would be carried over, which the question says.
+- Naming one officer in a later term, or graduating someone into it, before the switch goes on makes HQ leave that whole term alone. After the switch is on it doesn't: that position or status stays as it was set, and the rest is carried over.
 - Someone who should have left keeps their position until an officer looks, if nobody reviewed the term.
 - Changing question 71's answer to "only admins until someone reviews it" means two things: the starting ticks for positions and roles (one place, `startsTicked` in `server/term-start.ts`) depend on whether the term was reviewed, and the review has to stay open after the first day, then carry what was held back.
 
 ## Alternatives considered
 
 - **Mark every existing term as already carried in the migration.** A term added after the deploy but before the switch is on would have no mark, and would be carried over when the switch came on. Missing a mark would do harm; missing a row does nothing.
+- **Never touch a term added before the switch was on.** Safest for Spring 2027, but a Fall 2027 added early would open with no officers, which is the problem being solved.
+- **Leave alone only terms that have begun or are current.** An officer assigned in a Spring 2027 that hasn't begun would be joined by last term's, unless the switch went on in the right order. The order is still the advice, but nothing depends on it alone.
 - **A "Start term" button.** Nothing would happen if nobody pressed it, which is the problem being solved.
 - **Reading last term's records when the new term has none.** Nothing to copy, but every read of a status, position, role or requirement would need the rule, and removing the last officer would bring back last term's.
