@@ -499,4 +499,18 @@ it("says who has paid toward each fee, which holds it, and nobody for a fee not 
     Formal: { members: 2, cents: 6000, name: null },
     Photo: null,
   });
+
+  // Leaving the chapter takes nobody's payment back, so it still holds the fee.
+  await t.db
+    .update(members)
+    .set({ removedAt: new Date("2027-02-10T19:00:00Z") })
+    .where(eq(members.id, hannah.id));
+  expect(await paid()).toEqual({
+    Formal: { members: 2, cents: 6000, name: null },
+    Photo: null,
+  });
+  expect(await removeFee(t.db, actor, { feeId: formal })).toMatchObject({
+    ok: false,
+    error: "invalid-input",
+  });
 });
