@@ -1798,7 +1798,8 @@ function MonthView({
       );
     }
     put.current = el.scrollTop;
-  }, [month, shownWeek, small]);
+    // `least` too: a phone's weeks get shorter once it's known to be one.
+  }, [month, shownWeek, small, least]);
   return (
     <div
       role="grid"
@@ -1857,8 +1858,10 @@ function MonthView({
         // Focusable while it scrolls, so it scrolls with the keyboard.
         tabIndex={main && scrolls ? 0 : undefined}
         onScroll={(e) => {
-          if (main && Math.abs(e.currentTarget.scrollTop - put.current) > 1)
-            onScrolled();
+          const el = e.currentTarget;
+          // When the weeks get shorter, the browser itself moves back to the end.
+          const at = Math.min(put.current, el.scrollHeight - el.clientHeight);
+          if (main && Math.abs(el.scrollTop - at) > 1) onScrolled();
         }}
         className="grid min-h-0 flex-1 overflow-y-auto bg-canvas focus-inside md:auto-rows-[minmax(min-content,1fr)]"
         style={small ? { gridAutoRows: `minmax(${least}rem, 1fr)` } : undefined}
