@@ -284,3 +284,31 @@ test("Confirm the delete dialog of a calendar only some people can see says each
     await c.remove();
   }
 });
+
+test("Confirm opening a calendar only some people can see to everyone says it becomes public in Google and that events from other such calendars stay off it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const c = await calendarFor(t, [{ deleted: false }]);
+  try {
+    await signIn(context, SEEDED.admin);
+    await page.goto(`${CALENDARS}/${c.id}`);
+    await click(
+      main(page).getByRole("combobox", { name: "Who can see it" }).first(),
+    );
+    await click(
+      page.getByRole("option", { name: "Everyone in the chapter" }).first(),
+    );
+    await click(page.getByRole("button", { name: "Save changes" }));
+    await expect(
+      dialog(page).getByText(
+        "It becomes public in Google: anyone with its link can see its events, past ones included. Events that came from another calendar only some people can see stay off it.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await shot(page, testInfo, "calendar-becomes-public");
+  } finally {
+    await c.remove();
+  }
+});
