@@ -25,6 +25,7 @@ import {
   pressRenewing,
   replacesWarning,
   takeTheLatest,
+  watchRequests,
 } from "./keep-unsaved-work-helpers";
 import {
   LIST as FIELDS,
@@ -406,6 +407,28 @@ test("Confirm after deleting a term from its question, a refused save of another
     );
     await expectRefusedDatesFocusChanged(page, term.id);
   });
+});
+
+test("Confirm coming back to a term after its name was refused leaves focus alone", async ({
+  page,
+}) => {
+  const term = await openTerm(page);
+  const name = page
+    .getByLabel("Name", { exact: true })
+    .filter({ visible: true });
+  await saveTakenName(page);
+  await expect(name).toBeFocused();
+
+  // Through HQ's own links, so the page is kept as it was left.
+  await click(control(main(page), "Cancel").filter({ visible: true }).first());
+  await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
+  const settled = watchRequests(page);
+  await click(control(main(page), new RegExp(term.name)).first());
+  await expect(page).toHaveURL(new RegExp(`${TERMS}/${term.id}$`));
+  // Still showing, so this is the form that was left and not a new one.
+  await expect(page.getByText(TAKEN).filter({ visible: true })).toBeVisible();
+  await settled();
+  await expect(name).not.toBeFocused();
 });
 
 // ---- Treasurer and President ---------------------------------------------------

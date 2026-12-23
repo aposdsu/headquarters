@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { readMoney } from "../../lib/money.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
 import { createStoreItem } from "../../server/actions/store.ts";
 import { deleteTask } from "../../server/actions/tasks.ts";
@@ -667,6 +668,34 @@ test("Confirm a refused save of a store item nobody else changed keeps what was 
   await expect(page).toHaveURL(new RegExp(`${item.path}$`));
   await page.goto(`${item.path}/edit`);
   await expect(description(page)).toHaveValue("Warm and striped.");
+});
+
+test("Confirm saving a store item with a size or price missing puts focus on that row's field, with why", async ({
+  context,
+  page,
+}) => {
+  const item = await storeItem();
+  await signIn(context, item.manager.email);
+  await page.goto(`${item.path}/edit`);
+  await click(button(page, "Add size"));
+  const second = page
+    .getByRole("listitem")
+    .filter({ has: field(page, "Size") })
+    .nth(1);
+  const size = second.getByLabel("Size", { exact: true });
+  const price = second.getByLabel("Price", { exact: true });
+  const noPrice = readMoney("") as { error: string };
+
+  await size.fill("L");
+  await click(button(page, "Save changes"));
+  await expect(second.getByText(noPrice.error)).toBeVisible();
+  await expect(price).toBeFocused();
+
+  await price.fill("40.00");
+  await size.fill("");
+  await click(button(page, "Save changes"));
+  await expect(second.getByText("Enter a size.")).toBeVisible();
+  await expect(size).toBeFocused();
 });
 
 test("Confirm choosing a photo keeps what was typed when someone else changed the item meanwhile, and says so", async ({
