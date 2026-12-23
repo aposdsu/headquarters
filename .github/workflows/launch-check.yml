@@ -3,7 +3,7 @@ name: launch-check
 # The whole end-to-end suite with every feature switch set the way members will
 # find it on January 1. The list is tests/launch-switches.json. Only ever
 # started by hand (Actions > launch-check > Run workflow), and it isn't a
-# required check. It uses 16 of the 20 jobs the account runs at once, so
+# required check. It uses 14 of the 20 jobs the account runs at once, so
 # start it when no pull request is waiting to merge.
 on:
   workflow_dispatch:
@@ -61,18 +61,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { project: desktop, shard: 1, shards: 6 }
-          - { project: desktop, shard: 2, shards: 6 }
-          - { project: desktop, shard: 3, shards: 6 }
-          - { project: desktop, shard: 4, shards: 6 }
-          - { project: desktop, shard: 5, shards: 6 }
-          - { project: desktop, shard: 6, shards: 6 }
-          - { project: phone, shard: 1, shards: 6 }
-          - { project: phone, shard: 2, shards: 6 }
-          - { project: phone, shard: 3, shards: 6 }
-          - { project: phone, shard: 4, shards: 6 }
-          - { project: phone, shard: 5, shards: 6 }
-          - { project: phone, shard: 6, shards: 6 }
+          - { project: desktop, shard: 1, shards: 5 }
+          - { project: desktop, shard: 2, shards: 5 }
+          - { project: desktop, shard: 3, shards: 5 }
+          - { project: desktop, shard: 4, shards: 5 }
+          - { project: desktop, shard: 5, shards: 5 }
+          - { project: phone, shard: 1, shards: 5 }
+          - { project: phone, shard: 2, shards: 5 }
+          - { project: phone, shard: 3, shards: 5 }
+          - { project: phone, shard: 4, shards: 5 }
+          - { project: phone, shard: 5, shards: 5 }
           - { project: desktop-alone, shard: 1, shards: 2 }
           - { project: desktop-alone, shard: 2, shards: 2 }
           - { project: phone-alone, shard: 1, shards: 2 }
