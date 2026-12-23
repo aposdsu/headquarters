@@ -8,13 +8,12 @@ import { StatusLabel } from "@/components/ui/status-label";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
-import type { BehindRow } from "@/lib/whos-behind";
+import { NAMED, type BehindRow } from "@/lib/whos-behind";
 import type { ContactField } from "@/server/reports";
 import { copyBehind } from "./actions";
 
 const ROWS = 8;
 const PHONE_ROWS = 5;
-const LABELS = 3;
 
 /**
  * Who's behind, on the report card: the members furthest behind, with what
@@ -111,10 +110,10 @@ export function WhosBehind({
 
 /** At most three labels, then "+2", whose tooltip names the rest. */
 function Requirements({ all }: { all: BehindRow["requirements"] }) {
-  const rest = all.slice(LABELS).map((r) => r.name);
+  const rest = all.slice(NAMED).map((r) => r.name);
   return (
     <div className="mt-1 flex flex-wrap gap-1">
-      {all.slice(0, LABELS).map((r) => (
+      {all.slice(0, NAMED).map((r) => (
         <RequirementLabel key={r.name} color={r.color}>
           {r.name}
         </RequirementLabel>

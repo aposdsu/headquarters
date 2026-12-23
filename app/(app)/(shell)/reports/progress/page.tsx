@@ -57,11 +57,13 @@ export default async function MemberProgressPage({ searchParams }: Props) {
   ]);
   return (
     <ProgressView
+      // "See all" opens it afresh; another term keeps the search and filters.
       key={show}
-      firstShow={show}
+      onBehind={show === "behind"}
       tabs={
         <ReportsTabs
           current="progress"
+          term={asked}
           builder={await isOn(db, "report-builder", access)}
         />
       }

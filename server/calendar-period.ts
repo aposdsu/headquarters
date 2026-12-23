@@ -139,8 +139,8 @@ export type ViewEntry = {
   action: ChapterEntry["action"];
   waitingCount: number;
   window: ChapterEntry["window"];
-  /** "Sign-ups open Mon, Mar 22 at 9:00 AM", while they haven't. */
-  opens: string | null;
+  /** When sign-ups open, while they haven't: "Mon, Mar 22" and "9:00 AM". */
+  opens: { day: string; time: string } | null;
   /** A subscribed event's description (sanitised HTML) and Google page. */
   description: string | null;
   link: string | null;
@@ -215,7 +215,10 @@ export function viewEntries(entries: Entry[], timeZone: string): ViewEntry[] {
       waitingCount: chapter?.waitingCount ?? 0,
       window: chapter?.window ?? "locked",
       opens: chapter?.opensAt
-        ? `Sign-ups open ${formatChapterTime(chapter.opensAt, timeZone, "EEE, MMM d 'at' h:mm a")}`
+        ? {
+            day: formatChapterTime(chapter.opensAt, timeZone, "EEE, MMM d"),
+            time: formatChapterTime(chapter.opensAt, timeZone, "h:mm a"),
+          }
         : null,
       description: theirs?.description ?? null,
       link: theirs?.link ?? null,

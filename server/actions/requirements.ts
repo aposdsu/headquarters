@@ -779,7 +779,7 @@ export const describeTargetChange = defineRead({
           ? { from: found.cap, to: cap, members: recounted }
           : undefined,
       changes,
-      keepOwn: keepOwn || undefined,
+      ...(keepOwn ? { keepOwn } : {}),
       wasKind: kindChanges ? wasKind : undefined,
       unadjusted: kindChanges ? unadjusted : undefined,
     };

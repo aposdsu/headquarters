@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 export function ReportsTabs({
   current,
   builder,
+  term,
 }: {
   current: "overview" | "progress" | "custom";
   /**
@@ -13,7 +14,10 @@ export function ReportsTabs({
    * and Reports opens on Overview; without it, Reports is Custom reports.
    */
   builder: boolean;
+  /** The term asked for in the address, which goes with every tab. */
+  term?: string;
 }) {
+  const query = term ? `?term=${encodeURIComponent(term)}` : "";
   const tabs = [
     ...(builder
       ? [{ id: "overview", label: "Overview", href: "/reports" }]
@@ -33,7 +37,7 @@ export function ReportsTabs({
       {tabs.map((t) => (
         <Link
           key={t.id}
-          href={t.href}
+          href={`${t.href}${query}`}
           prefetch={false}
           aria-current={t.id === current ? "page" : undefined}
           className={cn(

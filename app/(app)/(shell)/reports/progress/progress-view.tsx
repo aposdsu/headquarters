@@ -96,10 +96,10 @@ export function ProgressView({
   copyable,
   canDownload,
   tabs,
-  firstShow,
+  onBehind,
 }: {
-  /** What Show starts on. */
-  firstShow: ProgressShow;
+  /** Opened from Who's behind, so Show starts on "Behind on something". */
+  onBehind: boolean;
   /** Reports' tabs, under the header. */
   tabs: ReactNode;
   report: ProgressReport;
@@ -113,13 +113,19 @@ export function ProgressView({
 }) {
   const { requirements, members } = report;
   const [search, setSearch] = useState("");
-  const [show, setShow] = useState<ProgressShow>(firstShow);
+  const [show, setShow] = useState<ProgressShow>(
+    onBehind ? "behind" : "everyone",
+  );
   const [type, setType] = useState("");
   const [filtering, setFiltering] = useState(false);
   const [sort, setSort] = useState<{ id: SortId; up: boolean }>({
     id: "behind",
     up: false,
   });
+
+  // Kept in the address, so the page doesn't start over in another term.
+  const toTerm = (t: MoneyTerm) =>
+    `/reports/progress?term=${t.slug}${onBehind ? "&show=behind" : ""}`;
 
   const filters: ProgressFilters = {
     search,
@@ -272,13 +278,7 @@ export function ProgressView({
       <Page
         title="Reports"
         width="full"
-        period={
-          <PeriodTitle
-            terms={terms}
-            term={term}
-            href={(t) => `/reports/progress?term=${t.slug}`}
-          />
-        }
+        period={<PeriodTitle terms={terms} term={term} href={toTerm} />}
       >
         {tabs}
         <section className="rounded-md border border-border-default px-4 py-6 text-center">
@@ -295,13 +295,7 @@ export function ProgressView({
     <Page
       title="Reports"
       width="full"
-      period={
-        <PeriodTitle
-          terms={terms}
-          term={term}
-          href={(t) => `/reports/progress?term=${t.slug}`}
-        />
-      }
+      period={<PeriodTitle terms={terms} term={term} href={toTerm} />}
       actions={
         canDownload && (
           <DownloadCsvButton download={() => download(term.id, filters)} />

@@ -927,19 +927,26 @@ export function capWords(
 ): string {
   const { from, to, members } = cap;
   const goes =
-    from !== null && to !== null
-      ? `The cap goes from ${capFigure(kind, from)} to ${capFigure(kind, to)}.`
-      : // Placeholder copy, not yet worded by the designer: a first cap, or
-        // none any more.
-        to !== null
-        ? `The cap will be ${capFigure(kind, to)}.`
-        : `The ${capFigure(kind, from!)} cap goes away.`;
+    to === null
+      ? `All credit added by hand will count, not only the first ${capFigure(kind, from!)}.`
+      : from === null
+        ? `Credit added by hand will count up to ${capFigure(kind, to)} a member. Until now it all counted.`
+        : `The cap goes from ${capFigure(kind, from)} to ${capFigure(kind, to)}.`;
   return `${goes} That changes what counts for ${members} ${members === 1 ? "member" : "members"}.`;
 }
 
+/** What an adjustment made while it was counted this way is in. */
+const UNITS: Record<Kind, string> = {
+  hours: "hours",
+  // Placeholder copy, not yet worded by the designer: only hours are.
+  count: "counts",
+  percentage: "percentages",
+  counter: "counts",
+};
+
 /**
  * What a save changes, before it's saved: "Save new required amounts?", with
- * who owes something else, or "Save the new cap?" when only the cap does.
+ * who owes something else, or a question about the cap when only it changes.
  */
 function SaveAmounts({
   change,
@@ -959,6 +966,7 @@ function SaveAmounts({
   const [showNames, setShowNames] = useState(false);
   const n = change?.members ?? 0;
   const onlyCap = n === 0;
+  const capGoes = change?.cap?.to === null;
   // A 0 has no unit: "15h → 0, Met", since nothing is asked of them then.
   const figure = (amount: number | null, unit: Kind) =>
     amount === null ? "–" : amount === 0 ? "0" : amountFigure(unit, amount);
@@ -990,7 +998,13 @@ function SaveAmounts({
     >
       {change && (
         <DialogContent
-          title={onlyCap ? "Save the new cap?" : "Save new required amounts?"}
+          title={
+            !onlyCap
+              ? "Save new required amounts?"
+              : capGoes
+                ? "Save without a cap?"
+                : "Save the new cap?"
+          }
           description={
             [
               !onlyCap &&
@@ -1008,16 +1022,19 @@ function SaveAmounts({
                 <Button disabled={saving}>Cancel</Button>
               </DialogClose>
               <Button variant="primary" busy={saving} onClick={onSave}>
-                {onlyCap ? "Save new cap" : "Save new amounts"}
+                {!onlyCap
+                  ? "Save new amounts"
+                  : capGoes
+                    ? "Save without a cap"
+                    : "Save new cap"}
               </Button>
             </>
           }
         >
-          {change.wasKind && (
-            // Placeholder copy, not yet worded by the designer.
+          {change.wasKind && (change.unadjusted?.length ?? 0) > 0 && (
             <p className="mb-3">
-              Changing how it&apos;s counted also removes every adjustment for
-              one member.
+              Adjustments for one member are removed, because they were in{" "}
+              {UNITS[change.wasKind]}.
             </p>
           )}
           {!onlyCap && (
@@ -1043,7 +1060,6 @@ function SaveAmounts({
                 ))}
                 {(change.unadjusted?.length ?? 0) > 0 && (
                   <li className="flex items-baseline gap-2 border-t border-border-muted px-4 py-2 first:border-0">
-                    {/* Placeholder copy, not yet worded by the designer. */}
                     <span className="min-w-0 flex-1 font-semibold">
                       Adjustments removed
                     </span>

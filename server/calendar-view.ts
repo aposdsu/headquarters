@@ -93,7 +93,10 @@ export type ChapterEntry = {
   /** How many are on its waiting list; 0 while the list is switched off. */
   waitingCount: number;
   window: "open" | "not-open" | "locked";
-  /** When sign-ups open, while they haven't. */
+  /**
+   * When sign-ups open, while they haven't, for an event they could sign up
+   * for then: not cancelled, not theirs already, and one they may join.
+   */
   opensAt: Date | null;
 };
 
@@ -803,7 +806,15 @@ export async function loadCalendarView(
                   : null,
       waitingCount: waitlistOn ? e.waitlist.length : 0,
       window,
-      opensAt: signUps.state === "not-open" ? signUps.opensAt : null,
+      opensAt:
+        signUps.state === "not-open" &&
+        !signedUp &&
+        !waiting &&
+        !e.cancelledAt &&
+        !e.suggestionState &&
+        mayJoinEvent(access, audienceOf(e))
+          ? signUps.opensAt
+          : null,
     };
   };
   const chapter = inPeriod.map(toEntry);

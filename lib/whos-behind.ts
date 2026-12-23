@@ -7,6 +7,9 @@ import { formatDuration } from "./duration.ts";
 import { isBehind } from "./progress-status.ts";
 import type { RequirementColor } from "./requirement-colors.ts";
 
+/** How many of a member's requirements the box names; the rest are "+2". */
+export const NAMED = 3;
+
 /** One member in Reports' Who's behind box. */
 export type BehindRow = {
   memberId: string;
@@ -16,7 +19,7 @@ export type BehindRow = {
   behindOn: number;
   /** The requirements they're behind on, in the chapter's order. */
   requirements: { name: string; color: RequirementColor }[];
-  /** "3h of Service waiting to be counted", among those; null for none. */
+  /** "3h of Service waiting to be counted", for the ones named; null for none. */
   waiting: string | null;
 };
 
@@ -50,11 +53,13 @@ export function whosBehind(report: ProgressReport): BehindRow[] {
         a.m.name.localeCompare(b.m.name),
     )
     .map(({ m, behind }) => {
-      const waiting = behind.flatMap(({ r, s }) =>
-        s.waiting > 0
-          ? `${r.kind === "hours" ? formatDuration(s.waiting) : s.waiting} of ${r.name}`
-          : [],
-      );
+      const waiting = behind
+        .slice(0, NAMED)
+        .flatMap(({ r, s }) =>
+          s.waiting > 0
+            ? `${r.kind === "hours" ? formatDuration(s.waiting) : s.waiting} of ${r.name}`
+            : [],
+        );
       return {
         memberId: m.memberId,
         name: m.name,
