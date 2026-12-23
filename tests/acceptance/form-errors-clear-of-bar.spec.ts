@@ -490,9 +490,17 @@ test("Confirm a calendar for an account type deleted since the form opened says 
 
   const why = page.getByText("Choose at least one account type.");
   await expect(why).toBeVisible();
-  expect((await why.boundingBox())!.y).toBeGreaterThan(
-    (await mine.boundingBox())!.y,
-  );
+  // A save brings back the types as they are now, so the deleted one leaves the
+  // list and nothing is left ticked.
+  await expect(mine).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  // The account types are the form's last checkboxes.
+  const last = page.getByRole("checkbox").last();
+  await expect(async () => {
+    expect((await why.boundingBox())!.y).toBeGreaterThan(
+      (await last.boundingBox())!.y,
+    );
+  }).toPass({ timeout: 5000 });
 });
 
 // Filling a field, or closing what it opened, leaves focus on it. A save is
