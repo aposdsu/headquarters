@@ -1264,7 +1264,7 @@ describe("Sending 200 invitations through the outbox in batches", () => {
   );
 
   it(
-    "Confirm sending 200 invitations schedules one delivery-failure check per outbox row, 8 and not 200, and a failure in the middle then a retry neither sends anyone two emails nor adds checks",
+    "Confirm 200 invitations sent at the same moment schedule one delivery-failure check between them, and a failure in the middle then a retry neither sends anyone two emails nor adds a check",
     async () => {
       const w = await world();
       const checks = async () =>
@@ -1292,8 +1292,7 @@ describe("Sending 200 invitations through the outbox in batches", () => {
       expect(w.delivered).toHaveLength(200);
       expect(new Set(w.delivered).size).toBe(200);
       const scheduled = await checks();
-      expect(scheduled).toHaveLength(8);
-      expect(new Set(scheduled.map((j) => j.key)).size).toBe(8);
+      expect(scheduled).toHaveLength(1);
 
       // Processing again changes nothing.
       await w.deliver();

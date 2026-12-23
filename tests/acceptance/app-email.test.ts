@@ -18,7 +18,8 @@
 //       sending and marked sent after; recipients already sent for the job are
 //       skipped. Gmail: POST .../gmail/v1/users/me/messages/send, { raw }
 //       (base64url). Throws when Gmail can't take the message, so the outbox
-//       row stays pending.
+//       row stays pending. With no sending address set or no connection the
+//       email waits: no record of it, and no failed attempt.
 //     emailsSentToday(db): Promise<number>   sent today, in the chapter's zone.
 // A daily-limit refusal (403 dailyLimitExceeded, or 429 "Daily user sending
 // limit exceeded") must not be tried again the same day, and is tried again
