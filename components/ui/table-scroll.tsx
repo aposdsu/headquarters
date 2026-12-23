@@ -23,12 +23,29 @@ export function TableScroll({
     if (!el) return;
     const look = () =>
       setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
-    // Rows and columns come and go, which changes the table's width.
-    const resized = new ResizeObserver(look);
+    // Tried with its words wrapped first: only a table that's too wide even so
+    // gives them the room to be read on fewer lines, since it scrolls anyway.
+    const fit = () => {
+      const left = el.scrollLeft;
+      el.dataset.text = "wrapped";
+      if (el.scrollWidth > el.clientWidth + 1) el.dataset.text = "roomy";
+      el.scrollLeft = left;
+      look();
+    };
+    // Rows and columns come and go, which changes the table's width. It's
+    // measured in the next frame, as changing it inside an observer would set
+    // that off again.
+    let frame = 0;
+    const resized = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    });
+    fit();
     resized.observe(el);
     for (const table of el.children) resized.observe(table);
     el.addEventListener("scroll", look, { passive: true });
     return () => {
+      cancelAnimationFrame(frame);
       resized.disconnect();
       el.removeEventListener("scroll", look);
     };
@@ -39,7 +56,7 @@ export function TableScroll({
       <div
         ref={box}
         {...(label && { role: "region", "aria-label": label, tabIndex: 0 })}
-        className="@container overflow-x-auto"
+        className="group/table @container overflow-x-auto"
       >
         {children}
       </div>
