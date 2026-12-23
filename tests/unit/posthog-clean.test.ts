@@ -64,6 +64,14 @@ it.each([
   ["Failed query: select 1\nparams: Jordan,Lee", "Failed query: select 1"],
   ["x is not a function", "x is not a function"],
   ["Use and/or, 1/2", "Use and/or, 1/2"],
+  [
+    "No file at /files/Jordan+Lee,+Taxes today",
+    "No file at /files/[folder] today",
+  ],
+  [
+    "No answer from //jordan.example/lee+1",
+    "No answer from https://jordan.example",
+  ],
 ])("sends the message %j as %j", (message, sent) => {
   expect(cleanText(message, HQ)).toBe(sent);
 });
@@ -83,6 +91,14 @@ it.each([
   ],
   [`No member called "Jordan Lee"`, "No member called [text]"],
   ["No member called 'jordan'", "No member called [text]"],
+  [`Bad JSON: "Jordan Lee`, "Bad JSON: [text]"],
+  [`Bad JSON: "Jordan" Lee`, "Bad JSON: [text]"],
+  [`JSON: Unexpected token 'J', "Jordan Lee`, "JSON: Unexpected token [text]"],
+  [`Bad JSON: "${"Jordan ".repeat(700)}"`, "Bad JSON: [text]"],
+  [
+    `Expected ',' or '}' after property value in JSON at position 12 (line 1 column 13)`,
+    "Expected [text] after property value in JSON at position 12 (line 1 column 13)",
+  ],
   ["No member called “Jordan”", "No member called [text]"],
   ["Can't find 'Jordan's list' here", "Can't find [text] here"],
   [`Cut short: "Jordan Le`, "Cut short: [text]"],

@@ -64,7 +64,15 @@ export function cleanAddress(address: string, origin: string): string {
 
 const WHOLE_ADDRESS = /\b[a-z][a-z\d+.-]*:\/\/[^\s"'`<>]+/gi;
 const OTHER_LINK = /\b(mailto|tel|sms|data):[^\s"'`<>]+/gi;
-const PATH = /(^|[\s"'`(=])(\/[\w\-.~%:@[\]/]*(?:\?[^\s"'`<>)]*)?)/g;
+const PATH = /(^|[\s"'`(=])(\/[^\s"'`<>]*)/g;
+
+/** A path as text holds it, which stays without the site's name. */
+function cleanLocal(path: string, origin: string): string {
+  if (path === "/") return path;
+  const clean = cleanAddress(path, origin);
+  // Two slashes start another site's address.
+  return clean.startsWith(origin) ? clean.slice(origin.length) : clean;
+}
 
 /** Enough to say what went wrong. Searching a very long text would hold the page up. */
 const LONGEST = 4_000;
@@ -86,10 +94,9 @@ export function cleanText(text: string, origin: string): string {
       .split("\nparams:")[0]!
       .replace(WHOLE_ADDRESS, (address) => cleanAddress(address, origin))
       .replace(OTHER_LINK, (_, kind: string) => `${kind}:`)
-      .replace(PATH, (_, before: string, path: string) =>
-        path === "/"
-          ? `${before}/`
-          : before + cleanAddress(path, origin).slice(origin.length),
+      .replace(
+        PATH,
+        (_, before: string, path: string) => before + cleanLocal(path, origin),
       )
       .replace(EMAIL, "[email]")
       .replace(UUID, "[id]")
@@ -116,6 +123,10 @@ const isCode = (quoted: string, before: string) =>
   (NAMES_CODE.test(before) && CODE.test(quoted)) ||
   /^[a-z]+[A-Z][A-Za-z]{0,30}$/.test(quoted);
 
+/** How a browser goes on after the piece of JSON it quotes. */
+const AFTER_JSON =
+  /^(\.{3})?( is not valid JSON| after [a-z ]+ in JSON at position \d+( \(line \d+ column \d+\))?)$/;
+
 /** Without what a message quotes, which can be what someone typed. */
 function withoutQuotes(text: string): string {
   // A message about JSON quotes a piece of it, with quotes of its own inside.
@@ -123,7 +134,10 @@ function withoutQuotes(text: string): string {
     const first = text.search(/["'`“‘]/);
     if (first === -1) return text;
     const last = Math.max(...[...`"'\`”’`].map((q) => text.lastIndexOf(q)));
-    return `${text.slice(0, first)}[text]${text.slice(Math.max(last, first) + 1)}`;
+    // Only the browser's own ending stays: after a quote that never closes, or
+    // a text cut short, comes more of the piece.
+    const after = text.slice(last + 1);
+    return `${text.slice(0, first)}[text]${AFTER_JSON.test(after) ? after : ""}`;
   }
   let out = "";
   for (let i = 0; i < text.length; i++) {

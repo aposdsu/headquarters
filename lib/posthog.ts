@@ -107,10 +107,13 @@ export async function startBrowserPostHog<P extends PostHogLike>({
   ]);
   posthog.init(
     config.apiKey,
-    cleaning(config.options, {
-      origin: globalThis.location?.origin ?? "",
-      sends: (event) => countsVisits || event === "$exception",
-    }),
+    cleaning(
+      { ...config.options, api_host: config.apiHost },
+      {
+        origin: globalThis.location?.origin ?? "",
+        sends: (event) => countsVisits || event === "$exception",
+      },
+    ),
   );
   running = posthog;
   return posthog;
