@@ -19,6 +19,9 @@ import { makeMember } from "./notifications-helpers";
 
 needsDatabase();
 
+// A service worker's requests, and its page's, can get past page.route.
+test.use({ serviceWorkers: "block" });
+
 const PAGE = "/settings/privacy";
 
 const record = (page: Page) =>
@@ -124,6 +127,8 @@ async function standInForPostHog(page: Page): Promise<string[]> {
             supportedCompression: ["gzip-js"],
             hasFeatureFlags: false,
             autocaptureExceptions: true,
+            // As when PostHog's own settings turn its Logs feature on.
+            logs: { captureConsoleLogs: true },
             heatmaps: true,
             capturePerformance: { network_timing: true, web_vitals: false },
             sessionRecording: {
@@ -140,23 +145,53 @@ async function standInForPostHog(page: Page): Promise<string[]> {
 test("Confirm nothing a member typed, no name, id or link of theirs reaches PostHog from a page view, a tap, an error or a recording", async ({
   page,
 }) => {
+  // PostHog sends in batches, a few seconds apart, and this waits for several.
+  test.setTimeout(90_000);
   const sent = await standInForPostHog(page);
+  const count = (what: string) => sent.filter((s) => s === what).length;
+  const arrives = (what: string, after = 0) =>
+    expect
+      .poll(() => count(what), { message: what, timeout: 20_000 })
+      .toBeGreaterThan(after);
+  const remove = page.getByRole("button", { name: "Remove Jordan Lee" });
+
   await page.goto("/test/posthog?q=jordan-typed&token=jordan-secret");
   await expect(page.getByRole("status")).toHaveText("Started");
-  await click(page.getByRole("button", { name: "Remove Jordan Lee" }));
+  // PostHog sends nothing of a recording until someone uses the page, and
+  // notes no tap before it has its settings. A first piece of the recording
+  // shows that both have happened.
+  await expect(async () => {
+    await page.getByRole("heading", { level: 1 }).click();
+    expect(sent).toContain("$snapshot");
+  }).toPass({ timeout: 20_000 });
+
+  const recorded = count("$snapshot");
+  await click(remove);
   await page.getByLabel("Search").fill("jordan again");
   await click(page.getByRole("button", { name: "Cause an error" }));
+  for (const event of ["$pageview", "$autocapture", "$exception"])
+    await arrives(event);
+  // What was done since is recorded too.
+  await arrives("$snapshot", recorded);
 
-  for (const event of ["$pageview", "$autocapture", "$exception", "$snapshot"])
-    await expect
-      .poll(() => sent.includes(event), { message: event, timeout: 20_000 })
-      .toBe(true);
-  // The recording holds the page itself, not only its size.
+  // The settings turned the console's log on, so its script is asked for.
   await expect
-    .poll(() => sent.includes("viewBox") || sent.includes("tagName"), {
+    .poll(() => sent.some((s) => /\/logs\.js(\?|$)/.test(s)), {
       timeout: 20_000,
     })
     .toBe(true);
+  await page.evaluate(() => console.log("Jordan Lee is on this page"));
+  // A line of the log would go a few seconds after it's written. Of two taps,
+  // one after the other has arrived, the second is sent later than that.
+  for (let tap = 0; tap < 2; tap++) {
+    const before = count("$autocapture");
+    await click(remove);
+    await arrives("$autocapture", before);
+  }
+  expect(sent.filter((s) => s.includes("/i/v1/logs"))).toEqual([]);
+
+  // The recording holds the page itself, not only its size.
+  expect(sent).toContain("tagName");
   expect(sent.some((s) => s.endsWith("/test/posthog"))).toBe(true);
   for (const secret of [/jordan/i, /5d1c0a52/])
     expect(sent.filter((s) => secret.test(s))).toEqual([]);
