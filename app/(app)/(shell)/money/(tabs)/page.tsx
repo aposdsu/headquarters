@@ -45,6 +45,7 @@ type Props = {
     from?: string;
     to?: string;
     category?: string;
+    sort?: string;
     page?: string;
     size?: string;
     show?: string;
