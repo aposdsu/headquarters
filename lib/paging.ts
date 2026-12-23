@@ -31,17 +31,16 @@ export function readPaging(query: {
 }
 
 /**
- * The address's query for the last page there is, when this one is past it,
- * such as after its rows were deleted. Null for any other.
+ * What to read for the last page there is, when the address is past it, such as
+ * after its rows were deleted. Null for any other. The page shows it in place:
+ * a redirect would come after the page has begun to show, and browsers then load
+ * it a second time a moment later.
  */
-export function lastPageQuery(
-  query: Record<string, string | undefined>,
-  { offset, size }: Paging,
-  total: number,
-): string | null {
+export function lastPage(paging: Paging, total: number): Paging | null {
+  const { offset, size } = paging;
   if (offset < total || offset === 0) return null;
-  const next = new URLSearchParams();
-  for (const [k, v] of Object.entries(query)) if (v) next.set(k, v);
-  next.set("page", String(Math.max(1, Math.ceil(total / size))));
-  return `?${next}`;
+  return {
+    ...paging,
+    offset: Math.max(0, Math.ceil(total / size) - 1) * size,
+  };
 }
