@@ -2356,7 +2356,7 @@ function FormBody({
                       description: c.description,
                     }))}
                     error={errors.reminder}
-                    className="md:max-w-[320px]"
+                    className="md:max-w-80"
                   />
                 )}
               </Field>
