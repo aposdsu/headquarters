@@ -11,8 +11,9 @@ import { makeMember, tag } from "./roster-helpers";
 import { holdSetupState } from "./setup-checklist-helpers";
 import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 
-// The page where officers review what carries over to a new term, and the
-// record it becomes once the term starts. What the start copies is in
+// The page where officers review what carries over to a new term, the record it
+// becomes once the term starts, and the warnings, questions and lines about it
+// on other screens (Home's are in home-term-ready.alone.spec.ts). What the start copies is in
 // start-a-term.test.ts.
 //
 // SHARED STATE: these add terms, move the seeded ones and start terms, so the
@@ -1037,4 +1038,458 @@ test("Confirm with Start a new term switched off there's no review page and no w
   await page.goto(`${TERMS}/${SPRING}`);
   await expect(page.getByLabel("First day")).toBeVisible();
   await expect(rowLink(page)).toHaveCount(0);
+});
+
+const FALL_NAME = FROM;
+
+const dialog = (page: Page) =>
+  page.getByRole("dialog").or(page.getByRole("alertdialog"));
+const action = (scope: ReturnType<typeof main>, name: string) =>
+  scope.getByRole("button", { name }).or(scope.getByRole("link", { name }));
+
+/** Ends Fall 2026 that many days from today. */
+const fallEndsIn = (days: number) =>
+  sql("update terms set ends_on = $2 where id = $1", [
+    FALL,
+    addDays(today, days),
+  ]);
+
+/** Makes Fall 2026 the last term there is, moving any later one to the past. */
+async function fallIsLast() {
+  const later = await sql<{ id: string; from: string; to: string }>(
+    `select id, starts_on::text as "from", ends_on::text as "to" from terms
+      where starts_on > (select starts_on from terms where id = $1)`,
+    [FALL],
+  );
+  for (const [i, term] of later.entries()) {
+    if (term.id !== SPRING) days.push(term);
+    await sql("update terms set starts_on = $2, ends_on = $3 where id = $1", [
+      term.id,
+      `${1900 + i}-01-10`,
+      `${1900 + i}-05-10`,
+    ]);
+  }
+}
+
+const reviewed = (termId: string) =>
+  sql(
+    `update term_starts set reviewed_at = now(), reviewed_by_member_id =
+       (select id from members where email = $2) where term_id = $1`,
+    [termId, SEEDED.admin],
+  );
+
+async function idsNamed(name: string) {
+  const rows = await sql("select id from terms where name = $1", [name]);
+  return rows.map((r) => r.id);
+}
+
+/** Fills the New term form and presses "Create term". */
+async function submitTerm(page: Page, name: string, startsOn: string) {
+  await page.goto(`${TERMS}/new`);
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("First day").fill(startsOn);
+  await page.getByLabel("Last day").fill(addDays(startsOn, 60));
+  await click(page.getByRole("button", { name: "Create term" }));
+}
+
+/** Ticks "This is the current term" and saves, to get the question. */
+async function askToMakeCurrent(
+  page: Page,
+  term: { id: string; name: string },
+) {
+  await page.goto(`${TERMS}/${term.id}`);
+  await page
+    .getByRole("checkbox", { name: "This is the current term" })
+    .check();
+  await click(page.getByRole("button", { name: "Save changes" }));
+  await expect(
+    dialog(page).getByText(`Make ${term.name} the current term?`),
+  ).toBeVisible();
+  return dialog(page);
+}
+
+const UNREVIEWED = "Nobody has reviewed what carries over.";
+
+test.describe("What officers are told about a new term", () => {
+  test.skip(
+    !switchOn("start-a-term"),
+    "Start a new term is switched off in this run.",
+  );
+
+  test.beforeEach(async ({ context }) => {
+    await signIn(context, SEEDED.admin);
+  });
+
+  test("Confirm Terms warns within 14 days of a term nobody has reviewed, and stops once it's reviewed", async ({
+    page,
+  }, testInfo) => {
+    await fallEndsIn(3);
+    const term = await addTerm({ startsOn: addDays(today, 20) });
+    const warning = main(page).getByText(
+      new RegExp(
+        `${escape(term.name)} starts on \\w{3}, \\w{3} \\d+, and nobody has reviewed what carries over\\.`,
+      ),
+    );
+    await page.goto(TERMS);
+    await expect(listRow(page, term.name)).toBeVisible();
+    await expect(warning).toHaveCount(0);
+
+    await sql("update terms set starts_on = $2 where id = $1", [
+      term.id,
+      addDays(today, 14),
+    ]);
+    await page.reload();
+    await expect(warning).toBeVisible();
+    await shot(page, testInfo, "terms-review-warning");
+    await click(action(main(page), "Review it"));
+    await expect(page).toHaveURL(new RegExp(`${reviewPath(term.id)}$`));
+    await click(save(page));
+    await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
+    await expect(listRow(page, term.name)).toBeVisible();
+    await expect(warning).toHaveCount(0);
+  });
+
+  test("Confirm Terms says nothing about reviewing a term HQ leaves alone", async ({
+    page,
+  }) => {
+    await fallEndsIn(3);
+    const term = await addTerm({
+      startsOn: addDays(today, 10),
+      leftAlone: "chosen",
+    });
+    await page.goto(TERMS);
+    await expect(listRow(page, term.name)).toBeVisible();
+    await expect(main(page).getByText(/nobody has reviewed/i)).toHaveCount(0);
+  });
+
+  test("Confirm from 30 days before the last term ends, Terms says nothing comes after it, and says so once it has ended", async ({
+    page,
+  }) => {
+    await fallIsLast();
+    await fallEndsIn(40);
+    const m = main(page);
+    const gap = m.getByText(/there's no term after it/);
+    await page.goto(TERMS);
+    await expect(listRow(page, FALL_NAME)).toBeVisible();
+    await expect(gap).toHaveCount(0);
+
+    await fallEndsIn(30);
+    await page.reload();
+    await expect(
+      m.getByText(
+        new RegExp(
+          `${FALL_NAME} ends on \\w{3}, ${monthDay(addDays(today, 30))}, and there's no term after it\\. Only admins have their permissions until the next one starts\\.`,
+        ),
+      ),
+    ).toBeVisible();
+    await click(
+      m
+        .getByText(/there's no term after it/)
+        .locator("xpath=ancestor::*[.//a or .//button][1]")
+        .getByText("New term"),
+    );
+    await expect(page).toHaveURL(new RegExp(`${TERMS}/new$`));
+
+    await fallEndsIn(-1);
+    await page.goto(TERMS);
+    await expect(
+      m.getByText(
+        new RegExp(
+          `${FALL_NAME} ended on \\w{3}, ${monthDay(addDays(today, -1))}, and there's no term after it\\. Only admins have their permissions\\.`,
+        ),
+      ),
+    ).toBeVisible();
+  });
+
+  test("Confirm making a term current while another runs says the ticked requirements come now, and that nobody has reviewed it", async ({
+    page,
+  }) => {
+    const term = await addTerm();
+    const words = `The ones ticked in What carries over come with it. Everything else follows the dates, so it switches on ${monthDay(term.startsOn)}.`;
+    let ask = await askToMakeCurrent(page, term);
+    await expect(ask.getByText(words, { exact: false })).toBeVisible();
+    await expect(ask.getByText(UNREVIEWED)).toBeVisible();
+    await expect(
+      ask.getByRole("link", { name: "Review it first" }),
+    ).toHaveAttribute("href", reviewPath(term.id));
+    await click(ask.getByRole("button", { name: "Cancel" }));
+
+    await reviewed(term.id);
+    ask = await askToMakeCurrent(page, term);
+    await expect(ask.getByText(words, { exact: false })).toBeVisible();
+    await expect(ask.getByText(UNREVIEWED)).toHaveCount(0);
+    await click(ask.getByRole("button", { name: "Cancel" }));
+
+    await sql(
+      "update term_starts set left_alone_because = 'chosen' where term_id = $1",
+      [term.id],
+    );
+    ask = await askToMakeCurrent(page, term);
+    await expect(ask.getByText(/What carries over/)).toHaveCount(0);
+    await expect(ask.getByText(UNREVIEWED)).toHaveCount(0);
+  });
+
+  test("Confirm making a term current in a break says it starts now, and when officers get their permissions", async ({
+    page,
+  }) => {
+    await endFall();
+    const term = await addTerm({ startsOn: addDays(today, 10) });
+    const words = `${FALL_NAME} stops being current. ${term.name} starts now, with what's ticked in What carries over. Officers get their permissions on ${monthDay(term.startsOn)}, its first day.`;
+    let ask = await askToMakeCurrent(page, term);
+    await expect(ask.getByText(words, { exact: false })).toBeVisible();
+    await expect(ask.getByText(UNREVIEWED)).toBeVisible();
+    await expect(
+      ask.getByRole("link", { name: "Review it first" }),
+    ).toBeVisible();
+    await click(ask.getByRole("button", { name: "Cancel" }));
+
+    await reviewed(term.id);
+    ask = await askToMakeCurrent(page, term);
+    await expect(ask.getByText(words, { exact: false })).toBeVisible();
+    await expect(ask.getByText(UNREVIEWED)).toHaveCount(0);
+  });
+
+  test("Confirm adding a term that already includes today asks first, Cancel adds nothing, and agreeing starts it and opens its record", async ({
+    page,
+  }, testInfo) => {
+    await endFall();
+    const name = `Term ${tag()}`;
+    await submitTerm(page, name, today);
+    const ask = dialog(page);
+    await expect(ask.getByText(`Start ${name} now?`)).toBeVisible();
+    await expect(
+      ask.getByText(
+        new RegExp(
+          `Its first day was (\\w{3}, )?${monthDay(today)}\\. Last term's officers, roles, requirements and statuses carry over as soon as you save\\.`,
+        ),
+      ),
+    ).toBeVisible();
+    await shot(page, testInfo, "term-start-now");
+    await click(ask.getByRole("button", { name: "Cancel" }));
+    await expect(ask).toBeHidden();
+    expect(await idsNamed(name)).toEqual([]);
+
+    await click(page.getByRole("button", { name: "Create term" }));
+    await click(dialog(page).getByRole("button", { name: "Create and start" }));
+    await expect(page).toHaveURL(/\/settings\/chapter\/terms\/[^/]+\/start$/);
+    made.terms.push(...(await idsNamed(name)));
+    await expect(
+      page.getByRole("heading", { name: `What carried over to ${name}` }),
+    ).toBeVisible();
+  });
+
+  test("Confirm adding a term that's already over asks nothing", async ({
+    page,
+  }) => {
+    const name = `Term ${tag()}`;
+    await submitTerm(page, name, "2026-06-01");
+    await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
+    made.terms.push(...(await idsNamed(name)));
+    await expect(listRow(page, name)).toBeVisible();
+  });
+
+  for (const hasReview of [false, true]) {
+    test(`Confirm moving the dates of a term ${hasReview ? "someone has reviewed" : "nobody has reviewed"} to include today asks before it starts`, async ({
+      page,
+    }) => {
+      await endFall();
+      const term = await addTerm({ startsOn: addDays(today, 30) });
+      if (hasReview) await reviewed(term.id);
+      await page.goto(`${TERMS}/${term.id}`);
+      await page.getByLabel("First day").fill(today);
+      await click(page.getByRole("button", { name: "Save changes" }));
+      const ask = dialog(page);
+      await expect(ask.getByText(`Start ${term.name} now?`)).toBeVisible();
+      await expect(
+        ask.getByText(
+          "With these dates it includes today, so what's ticked in What carries over takes effect as soon as you save.",
+        ),
+      ).toBeVisible();
+      await expect(ask.getByText(UNREVIEWED)).toHaveCount(hasReview ? 0 : 1);
+      await expect(
+        ask.getByRole("link", { name: "Review it first" }),
+      ).toHaveCount(hasReview ? 0 : 1);
+
+      await click(ask.getByRole("button", { name: "Cancel" }));
+      await expect(ask).toBeHidden();
+      expect(
+        await sql("select id from terms where id = $1 and starts_on = $2", [
+          term.id,
+          today,
+        ]),
+      ).toEqual([]);
+
+      await click(page.getByRole("button", { name: "Save changes" }));
+      await click(dialog(page).getByRole("button", { name: "Save and start" }));
+      await expect(page).toHaveURL(new RegExp(`${reviewPath(term.id)}$`));
+      await expect(
+        page.getByRole("heading", {
+          name: `What carried over to ${term.name}`,
+        }),
+      ).toBeVisible();
+    });
+  }
+
+  test("Confirm a position with nobody named for the new term says who carries on, on its page and in Assign positions", async ({
+    page,
+  }) => {
+    const c = await chapter();
+    const term = await addTerm();
+    const carriesOn = `${c.stays.name} carries on unless you name someone.`;
+    const empty = "Nobody carries on. It starts empty.";
+    const open = (positionId: string) =>
+      page.goto(`/groups/${c.groupId}/positions/${positionId}`);
+    const m = main(page);
+
+    await open(c.chair.id);
+    await expect(m.getByText(carriesOn)).toBeVisible();
+    await open(c.scribe.id);
+    await expect(m.getByText(empty)).toBeVisible();
+    await page.goto(`/groups/assign?term=${term.id}`);
+    await expect(m.getByText(carriesOn).first()).toBeVisible();
+    await expect(m.getByText(empty).first()).toBeVisible();
+
+    // Unticked on the review.
+    await sql(
+      "insert into term_start_choices (term_id, position_id, member_id, carry) values ($1, $2, $3, false)",
+      [term.id, c.chair.id, c.stays.id],
+    );
+    await reviewed(term.id);
+    await open(c.chair.id);
+    await expect(m.getByText(empty)).toBeVisible();
+    await expect(m.getByText(carriesOn)).toHaveCount(0);
+
+    // A term HQ leaves alone says neither.
+    await sql(
+      "update term_starts set left_alone_because = 'chosen' where term_id = $1",
+      [term.id],
+    );
+    await open(c.chair.id);
+    await expect(
+      m.getByText(`No one holds this position in ${term.name}.`),
+    ).toBeVisible();
+    await expect(m.getByText(/carries on/)).toHaveCount(0);
+    await page.goto(`/groups/assign?term=${term.id}`);
+    await expect(m.getByText(c.chair.name).first()).toBeVisible();
+    await expect(m.getByText(/carries on/)).toHaveCount(0);
+  });
+
+  test("Confirm the grants of a term that hasn't started say what's ticked starts with it", async ({
+    page,
+  }) => {
+    const term = await addTerm();
+    const grants = `/permissions?tab=grants&term=${term.id}`;
+    await page.goto(grants);
+    await expect(
+      main(page).getByText(
+        `No grants in ${term.name} yet. What's ticked in What carries over starts with it.`,
+      ),
+    ).toBeVisible();
+
+    await sql(
+      "update term_starts set left_alone_because = 'chosen' where term_id = $1",
+      [term.id],
+    );
+    await page.reload();
+    await expect(
+      main(page).getByText(`No grants in ${term.name}.`),
+    ).toBeVisible();
+    await expect(main(page).getByText(/What carries over/)).toHaveCount(0);
+  });
+
+  test("Confirm a Spring 2027 that's deleted and added again opens its review while it's ahead, and asks before starting once its dates include today", async ({
+    page,
+  }) => {
+    const c = await chapter();
+    const NAME = "Spring 2027";
+    await sql("update terms set name = $2 where id = $1", [
+      SPRING,
+      "Spring 2027 set aside",
+    ]);
+    try {
+      const ahead = addDays(await fallEnds(), 30);
+      const addAhead = async () => {
+        await submitTerm(page, NAME, ahead);
+        await expect(page).toHaveURL(/\/start$/);
+        made.terms.push(...(await idsNamed(NAME)));
+        await expect(
+          page.getByRole("heading", { name: `What carries over to ${NAME}` }),
+        ).toBeVisible();
+        await expect(tick(page, c.chair.name, c.stays.name)).toBeChecked();
+        await expect(tick(page, c.keeps.name)).toBeChecked();
+        await expect(tick(page, c.hours.name)).toBeChecked();
+      };
+      const remove = async () => {
+        const [id] = await idsNamed(NAME);
+        await page.goto(`${TERMS}/${id}`);
+        await click(page.getByRole("button", { name: "Delete term…" }));
+        await click(dialog(page).getByRole("button", { name: "Delete term" }));
+        await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
+        expect(await idsNamed(NAME)).toEqual([]);
+      };
+      await addAhead();
+      await remove();
+      await addAhead();
+      await remove();
+
+      await endFall();
+      await submitTerm(page, NAME, today);
+      const ask = dialog(page);
+      await expect(ask.getByText(`Start ${NAME} now?`)).toBeVisible();
+      expect(await idsNamed(NAME)).toEqual([]);
+      await click(ask.getByRole("button", { name: "Cancel" }));
+      await expect(ask).toBeHidden();
+      expect(await idsNamed(NAME)).toEqual([]);
+    } finally {
+      made.terms.push(...(await idsNamed(NAME)));
+      await sql("update terms set name = $2 where id = $1", [SPRING, NAME]);
+    }
+  });
+
+  test("Confirm 'A new term needs you' is in notification settings for people with Change chapter settings only, on to start", async ({
+    context,
+    page,
+  }) => {
+    const box = (channel: string) =>
+      page.getByRole("checkbox", {
+        name: `A new term needs you, ${channel}`,
+        exact: true,
+      });
+    await officer(context, "change-chapter-settings");
+    await page.goto("/settings/notifications");
+    await expect(box("Push")).toBeChecked();
+    await expect(box("Email")).toBeChecked();
+
+    await officer(context, "change-term-dates");
+    await page.goto("/settings/notifications");
+    await expect(page.getByRole("checkbox").first()).toBeVisible();
+    await expect(box("Email")).toHaveCount(0);
+  });
+});
+
+test("Confirm with Start a new term switched off, no screen says a term will start or carry over by itself", async ({
+  context,
+  page,
+}) => {
+  test.skip(
+    switchOn("start-a-term"),
+    "Only when the run leaves Start a new term off.",
+  );
+  await signIn(context, SEEDED.admin);
+  const claims = /carr(y|ies) (over|on)|starts by itself|nobody has reviewed/i;
+  for (const path of [
+    TERMS,
+    "/",
+    `/groups/assign?term=${SPRING}`,
+    `/permissions?tab=grants&term=${SPRING}`,
+  ]) {
+    await page.goto(path);
+    await expect(main(page)).toBeVisible();
+    await expect(main(page).getByText(claims), path).toHaveCount(0);
+  }
+  const ask = await askToMakeCurrent(page, {
+    id: SPRING,
+    name: seedTerms.spring2027.name,
+  });
+  await expect(ask.getByText(claims)).toHaveCount(0);
 });

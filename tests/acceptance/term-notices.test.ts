@@ -549,7 +549,7 @@ describe("Started without a review", () => {
     await w.job(fall);
 
     const notices = await w.notices("term-started-unreviewed");
-    expect(notices.filter((x) => x.memberId === w.admin.id)).toEqual([
+    expect(notices.filter((x: any) => x.memberId === w.admin.id)).toEqual([
       {
         memberId: w.admin.id,
         text: "Fall 2027 started without a review, so last term's officers carried on. Check who holds each position.",
@@ -579,7 +579,7 @@ describe("Started without a review", () => {
     w.at(on("2027-08-30"));
     const fall = await w.add("Fall 2027", "2027-08-23", "2027-12-17", true);
     expect(
-      (await w.notices("term-started-unreviewed")).map((x) => x.href),
+      (await w.notices("term-started-unreviewed")).map((x: any) => x.href),
     ).toContain(`/groups/assign?term=${fall}`);
   });
 
