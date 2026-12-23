@@ -4,7 +4,11 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { jobCalls } from "../db/schema.ts";
 import type { DailyTask } from "./handlers.ts";
-import { processOutbox, type Handlers } from "./outbox.ts";
+import {
+  DELIVERY_MAX_ATTEMPTS,
+  processOutbox,
+  type Handlers,
+} from "./outbox.ts";
 import type { QStashClient } from "./qstash.ts";
 import { handOverJobs } from "./schedule.ts";
 
@@ -19,10 +23,6 @@ type Deps = {
 
 // What a delivery's body may say: the scheduled job it's for (schedule.ts).
 const DeliveryBody = z.object({ job: z.string().max(500).optional() });
-
-// A row that has failed this often waits for the daily sweep, so one broken
-// row can't fail every delivery and spend QStash's retries.
-const DELIVERY_MAX_ATTEMPTS = 5;
 
 /** QStash's call after an action queued work, or when a job's slot comes. */
 export async function handleDeliver(

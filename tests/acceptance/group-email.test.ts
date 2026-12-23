@@ -37,7 +37,7 @@
 //       Each copy: from the sending account, Reply-To the officer's members.email (not the
 //       chapter's contact address), To the member alone, the subject as written, with the
 //       member's first name in place of {first name} in both the HTML and plain text parts,
-//       a footer "<Officer name> sent this to <audience> through APO HQ. Reply to reach
+//       a footer "<Officer name> sent this to <audience> through APO App. Reply to reach
 //       <first name>." and no unsubscribe link or List-Unsubscribe header.
 //   server/jobs/handlers.ts   the real `handlers` has the row's kind.
 //   server/group-email.ts   (reads take the viewer's Access from loadAccess)
@@ -593,7 +593,7 @@ describe("what each copy says and where replies go", SLOW, () => {
     expect(m!.text.toLowerCase()).not.toContain("unsubscribe");
     expect(m!.html.toLowerCase()).not.toContain("unsubscribe");
     expect(m!.text).toMatch(
-      /Priya Raman sent this to Actives through APO HQ\. Reply to reach Priya\./,
+      /Priya Raman sent this to Actives through APO App\. Reply to reach Priya\./,
     );
     expect(m!.html).toMatch(/Priya Raman sent this to Actives through/);
   });
@@ -842,5 +842,130 @@ describe("who sees what was sent", SLOW, () => {
       early.data.id,
     );
     expect(seen.subject).toBe("From Priya");
+  });
+});
+
+describe("who the footer says it went to", SLOW, () => {
+  /** An officer's two account types, the second building on the first. */
+  async function builtOn() {
+    const w = await world();
+    const actives = await w.accountType("Active");
+    const half = await w.accountType("Half active", { buildsOnId: actives.id });
+    await w.member({ email: "h@example.test", typeId: half.id });
+    const group = await w.insert(w.s.groups, { name: "Service" });
+    const chair = await w.insert(w.s.positions, {
+      groupId: group.id,
+      name: "Chair",
+    });
+    return { w, actives, half, group, chair };
+  }
+
+  async function footers(w: Awaited<ReturnType<typeof world>>) {
+    await w.deliver();
+    const copy = w.sent().find((m: Any) => m.to === "h@example.test")!;
+    return [copy.text, copy.html].map((part) => part.replace(/\s+/g, " "));
+  }
+
+  it("Confirm the copy a member gets through a type that builds on the chosen one names the chosen type and then theirs", async () => {
+    const { w, actives } = await builtOn();
+    await w.send({ audience: w.to({ accountTypeIds: [actives.id] }) });
+    for (const part of await footers(w)) {
+      expect(part).toContain(
+        "sent this to Actives, Half actives through APO App",
+      );
+    }
+  });
+
+  it("Confirm the footer names what was chosen before the types it brings along", async () => {
+    const { w, actives, chair } = await builtOn();
+    await w.send({
+      audience: w.to({
+        accountTypeIds: [actives.id],
+        positionIds: [chair.id],
+      }),
+    });
+    for (const part of await footers(w)) {
+      expect(part).toContain(
+        "sent this to Actives, Chair, Half actives through APO App",
+      );
+    }
+  });
+
+  it("Confirm more than three names are cut to three and a count, account types first, then the saved filter, groups and positions", async () => {
+    const { w, actives, group, chair } = await builtOn();
+    const alumni = await w.accountType("Alumnus");
+    await w.member({ email: "x@example.test", typeId: alumni.id });
+    const saved = await w.saveFilter(
+      { memberId: w.officer.id },
+      "Old friends",
+      {
+        status: [alumni.id],
+      },
+    );
+    expect(saved.ok).toBe(true);
+    const r = await w.send({
+      audience: w.to({
+        accountTypeIds: [actives.id],
+        groupIds: [group.id],
+        positionIds: [chair.id],
+      }),
+      savedFilterId: saved.data.id,
+    });
+    expect(r.ok).toBe(true);
+    for (const part of await footers(w)) {
+      expect(part).toContain(
+        "sent this to Actives, Old friends, Service and 2 more through APO App",
+      );
+    }
+  });
+});
+
+describe("two positions with one name", SLOW, () => {
+  it("Confirm the email's footer writes each with its group when both are chosen, and just the name when one is or the names differ", async () => {
+    const w = await world();
+    const holder = await w.member({ email: "h@example.test" });
+    const position = async (group: string, name: string) => {
+      const g = await w.insert(w.s.groups, { name: group });
+      const p = await w.insert(w.s.positions, { groupId: g.id, name });
+      await w.insert(w.s.positionHolders, {
+        positionId: p.id,
+        memberId: holder.id,
+        termId: w.term.id,
+      });
+      return p.id as string;
+    };
+    const east = await position("East House", "Warden");
+    const west = await position("West House", "Warden");
+    const porter = await position("North House", "Porter");
+
+    // The text and html footers of the holder's copy of this email.
+    const footers = async (subject: string, positionIds: string[]) => {
+      const r = await w.send({ subject, audience: w.to({ positionIds }) });
+      expect(r.ok).toBe(true);
+      await w.deliver();
+      const copy = w
+        .sent()
+        .find((m: Any) => m.to === "h@example.test" && m.subject === subject)!;
+      return [copy.text, copy.html].map((part) => part.replace(/\s+/g, " "));
+    };
+    const saysTo = (part: string, ...orders: string[]) =>
+      expect(
+        orders.some((o) => part.includes(`sent this to ${o} through APO App`)),
+        part,
+      ).toBe(true);
+
+    for (const part of await footers("Both", [east, west])) {
+      saysTo(
+        part,
+        "Warden (East House), Warden (West House)",
+        "Warden (West House), Warden (East House)",
+      );
+    }
+    for (const part of await footers("One", [east])) {
+      saysTo(part, "Warden");
+    }
+    for (const part of await footers("Different", [east, porter])) {
+      saysTo(part, "Warden, Porter", "Porter, Warden");
+    }
   });
 });

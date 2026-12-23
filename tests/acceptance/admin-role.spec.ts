@@ -6,6 +6,7 @@ import { admins } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { main, makeMember, tag } from "./roster-helpers";
 
 // The Admins tab under Permissions. Who can change what, the last-admin
@@ -76,7 +77,7 @@ test("Confirm an admin finds the Admins tab with its explanation, the seeded adm
   await shot(page, testInfo, "admins-tab");
 });
 
-test("Confirm an admin gives the admin role to an alum with an HQ account by name, sees the toast and the new row, and can remove it again after a confirmation", async ({
+test("Confirm an admin gives the admin role to an alum with an HQ account by name, sees the toast and the new row, and can remove it again after a confirmation, a discarded choice not being there the next time", async ({
   context,
   page,
 }, testInfo) => {
@@ -94,14 +95,39 @@ test("Confirm an admin gives the admin role to an alum with an HQ account by nam
     await expect(
       add.getByText("Officers, members and alumni can all be admins."),
     ).toBeVisible();
-    const field = add.getByRole("combobox").first();
-    await click(field);
-    await page.keyboard.type(person.lastName);
-    await click(
-      page.getByRole("option", { name: new RegExp(person.lastName) }).first(),
-    );
-    const done = page.getByRole("button", { name: "Done" });
-    if (isPhone(page) && (await done.isVisible())) await click(done);
+    const choose = async () => {
+      const field = add.getByRole("combobox").first();
+      await click(field);
+      await page.keyboard.type(person.lastName);
+      await click(
+        page.getByRole("option", { name: new RegExp(person.lastName) }).first(),
+      );
+      const done = page.getByRole("button", { name: "Done" });
+      if (isPhone(page) && (await done.isVisible())) await click(done);
+    };
+    const chosen = add.getByRole("button", { name: `Clear ${name}` });
+
+    // A choice thrown away isn't there the next time.
+    await choose();
+    await expect(chosen).toBeVisible();
+    await page.keyboard.press("Escape");
+    await answerDiscard(page, "Discard");
+    await expectNoDialog(page);
+    await click(main(page).getByRole("button", { name: "Add an admin" }));
+    await expect(
+      add.getByRole("combobox", { name: "Search everyone with an HQ account" }),
+    ).toHaveValue("");
+    await expect(chosen).toHaveCount(0);
+
+    await choose();
+    // The sheet closes onto the box that now shows who was chosen.
+    if (isPhone(page)) {
+      await expect(
+        add.getByRole("combobox", {
+          name: "Search everyone with an HQ account",
+        }),
+      ).toBeFocused();
+    }
     await shot(page, testInfo, "add-an-admin");
     await click(add.getByRole("button", { name: "Make admin" }));
 

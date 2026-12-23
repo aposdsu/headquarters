@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { RELOAD_TO_SEE } from "../../lib/event-changes.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import {
   attendanceCredit,
@@ -19,6 +20,7 @@ import type { Database } from "../db/index.ts";
 import {
   credits,
   eventAttendanceDecisions,
+  eventCars,
   eventChairCredits,
   eventChairs,
   eventCredits,
@@ -164,15 +166,34 @@ export const saveDecisions = defineAction({
   name: "events.save-decisions",
   input: z.object({
     eventId: z.uuid(),
+    /**
+     * The event's credits as the page shows them. The answer's amounts are by
+     * the same keys, so a page showing other credits has to reload.
+     */
+    credits: z
+      .array(
+        z.object({
+          key: z.string().max(40),
+          requirementId: z.uuid(),
+          amount: z.int(),
+        }),
+      )
+      .max(100)
+      .optional(),
     decisions: z
       .array(
         z.object({
           memberId: z.uuid(),
-          decision: z.enum(DECISIONS),
+          // Each part left out stays as it is, so two people changing
+          // different parts of one person don't undo each other.
+          decision: z.enum(DECISIONS).optional(),
+          /** The credits that change; null puts them all back to the event's. */
           amounts: z
             .record(z.string().max(40), z.number().int().min(0).max(MAX_AMOUNT))
             .nullish(),
-          drove: z.boolean(),
+          /** The requirement of each changed amount, from an older page. */
+          requirements: z.record(z.string().max(40), z.uuid()).optional(),
+          drove: z.boolean().optional(),
           /**
            * The decision the page showed, null for none, when this isn't a
            * new one: it saves only while that still stands. Left out, it
@@ -208,6 +229,24 @@ export const saveDecisions = defineAction({
     const amountsOf = new Map(
       rows.map((r) => [creditKey(r.kind, r.position), r.amount]),
     );
+    const requirementOf = new Map(
+      rows.map((r) => [creditKey(r.kind, r.position), r.requirementId]),
+    );
+    const other = (key: string, id: string) => requirementOf.get(key) !== id;
+    if (
+      (input.credits &&
+        (input.credits.length !== rows.length ||
+          input.credits.some(
+            (c) =>
+              other(c.key, c.requirementId) ||
+              amountsOf.get(c.key) !== c.amount,
+          ))) ||
+      input.decisions.some((d) =>
+        Object.entries(d.requirements ?? {}).some(([k, id]) => other(k, id)),
+      )
+    ) {
+      throw new InvalidInput("", RELOAD_TO_SEE);
+    }
     // The event is locked, so nobody changes these before they're saved.
     const before = new Map(
       (
@@ -218,6 +257,7 @@ export const saveDecisions = defineAction({
             amounts: eventAttendanceDecisions.amounts,
             drove: eventAttendanceDecisions.drove,
             byId: eventAttendanceDecisions.decidedByMemberId,
+            at: eventAttendanceDecisions.decidedAt,
           })
           .from(eventAttendanceDecisions)
           .where(eq(eventAttendanceDecisions.eventId, event.id))
@@ -229,12 +269,30 @@ export const saveDecisions = defineAction({
     const stillStands = (d: (typeof input.decisions)[number]) =>
       d.seen === undefined ||
       d.seen === (before.get(d.memberId)?.decision ?? null);
+    // Until someone decides, whether they drove is whether they offered to.
+    const offered = new Set(
+      (
+        await tx
+          .select({ memberId: eventCars.driverId })
+          .from(eventCars)
+          .where(eq(eventCars.eventId, event.id))
+      ).map((c) => c.memberId),
+    );
     const at = now();
     const values = input.decisions.filter(stillStands).map((d) => {
-      const amounts = d.amounts ?? null;
-      if (amounts && Object.keys(amounts).some((k) => !amountsOf.has(k))) {
+      const was = before.get(d.memberId);
+      if (d.amounts && Object.keys(d.amounts).some((k) => !amountsOf.has(k))) {
         throw new InvalidInput("decisions", "That credit isn't the event's.");
       }
+      // An amount changed earlier goes with its credit once the event no
+      // longer gives it.
+      const stored = Object.entries(was?.amounts ?? {}).filter(([k]) =>
+        amountsOf.has(k),
+      );
+      const amounts =
+        d.amounts === null
+          ? null
+          : { ...Object.fromEntries(stored), ...d.amounts };
       // Amounts that are all the event's own are no change.
       const changed =
         amounts &&
@@ -242,11 +300,14 @@ export const saveDecisions = defineAction({
       return {
         eventId: event.id,
         memberId: d.memberId,
-        decision: d.decision,
+        // Someone undecided whose credit or drive is set came, so they're
+        // approved.
+        decision: d.decision ?? was?.decision ?? "approved",
         amounts: changed ? amounts : null,
-        drove: d.drove,
-        decidedByMemberId: actor.memberId,
-        decidedAt: at,
+        drove: d.drove ?? was?.drove ?? offered.has(d.memberId),
+        // Whose decision it is, which changing another part doesn't take over.
+        decidedByMemberId: was && !d.decision ? was.byId : actor.memberId,
+        decidedAt: was && !d.decision ? was.at : at,
       };
     });
     if (values.length) {
@@ -274,17 +335,34 @@ export const saveDecisions = defineAction({
       tx,
       kept.flatMap((k) => k.found?.byId ?? []),
     );
+    const after = new Map(before);
+    for (const v of values) {
+      after.set(v.memberId, {
+        decision: v.decision,
+        amounts: v.amounts,
+        drove: v.drove,
+        byId: v.decidedByMemberId,
+        at: v.decidedAt,
+      });
+    }
     return {
       id: event.id,
       title: event.title,
       saved: values.length,
+      /** Everyone decided, as it now stands, so the page shows others' changes. */
+      decisions: [...after].map(([memberId, { decision, amounts, drove }]) => ({
+        memberId,
+        decision,
+        amounts,
+        drove,
+      })),
       // What stands in place of the ones not saved, and whose decision it is,
       // for the page to show.
       kept: kept.map(({ memberId, found }) => {
         if (!found) return { memberId, standing: null };
-        const { byId, ...standing } = found;
+        const { byId, decision, amounts, drove } = found;
         const by = (byId && names.get(byId)?.name) || null;
-        return { memberId, standing: { ...standing, by } };
+        return { memberId, standing: { decision, amounts, drove, by } };
       }),
     };
   },

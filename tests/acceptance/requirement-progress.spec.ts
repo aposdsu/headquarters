@@ -1,7 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
   credits,
+  eventCredits,
+  events,
+  eventSignUps,
   requirementOverrides,
   requirements,
   requirementTargets,
@@ -364,4 +368,51 @@ test("Confirm each filter chip on a phone is named by its visible text followed 
   await expect(pace).toHaveCount(0);
   await expect(type).toBeVisible();
   await expect(rowOf(page, met)).toBeVisible();
+});
+
+test("Confirm the progress table shows hours waiting to be counted under a member's figure, and nothing for hours only signed up for", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUp([{ minutes: 60 }, { minutes: 60 }]);
+  const [waiting, signedUp] = s.members as [Person, Person];
+  const db = getDb();
+  const made: string[] = [];
+  // Over and not closed for one member; still to come for the other.
+  for (const [member, startsIn] of [
+    [waiting, -3],
+    [signedUp, 24],
+  ] as const) {
+    const startsAt = new Date(Date.now() + startsIn * 3_600_000);
+    const [e] = await db
+      .insert(events)
+      .values({
+        title: `Waiting ${s.t}`,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 3_600_000),
+      })
+      .returning({ id: events.id });
+    made.push(e!.id);
+    await db.insert(eventCredits).values({
+      eventId: e!.id,
+      kind: "attending",
+      position: 0,
+      requirementId: s.id,
+      amount: 180,
+    });
+    await db
+      .insert(eventSignUps)
+      .values({ eventId: e!.id, memberId: member.id });
+  }
+  try {
+    await signIn(context, SEEDED.exec);
+    await openProgress(page, s.id);
+    await expect(rowOf(page, waiting).getByText("3h waiting")).toBeVisible();
+    await expect(rowOf(page, signedUp)).toBeVisible();
+    await expect(rowOf(page, signedUp)).not.toContainText(/waiting|signed up/);
+    await shot(page, testInfo, "requirement-progress-waiting");
+  } finally {
+    // Left unclosed, they would stay in other specs' closing queues.
+    for (const id of made) await db.delete(events).where(eq(events.id, id));
+  }
 });

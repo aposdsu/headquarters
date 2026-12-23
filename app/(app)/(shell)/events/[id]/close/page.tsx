@@ -83,6 +83,7 @@ export default async function CloseEventPage({
           name: r.name,
           initials: r.initials,
           photoUrl: r.photoUrl,
+          hasProfile: r.hasProfile,
           happened: r.happened,
           checkedIn: r.checkIn !== null,
           checkInPhotoUrl: r.checkInPhotoUrl,

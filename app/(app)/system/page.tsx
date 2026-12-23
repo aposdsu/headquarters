@@ -192,7 +192,7 @@ async function Boxes() {
                   TYPE.small,
                 )}
               >
-                An admin reconnects it in Chapter settings.
+                An admin reconnects it in Settings › Google connection.
               </p>
             )
           }
@@ -220,7 +220,7 @@ async function Boxes() {
             href={href}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center justify-between gap-2 border-t border-border-muted px-4 py-3 first:border-t-0 hover:bg-control-hover"
+            className="flex items-center justify-between gap-2 border-t border-border-muted px-4 py-3 focus-inside first:border-t-0 hover:bg-control-hover"
           >
             <span>
               <span className={cn("block", TYPE.itemTitle)}>{name}</span>

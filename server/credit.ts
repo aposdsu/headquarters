@@ -1,7 +1,21 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import {
+  eventsWithCalendar,
+  loadCalendarAudiences,
+  whoCanSeeCalendar,
+} from "./calendars.ts";
 import type { Database } from "./db/index.ts";
-import { credits, requirementParts, requirements } from "./db/schema.ts";
+import {
+  credits,
+  eventChairs,
+  events,
+  eventSignUps,
+  requirementParts,
+  requirements,
+} from "./db/schema.ts";
+import { canSeeEvent, suggestionColumns, suggestionOf } from "./events.ts";
 import { loadMemberNames } from "./members/name.ts";
+import type { Access } from "./permissions/check.ts";
 
 // How a member's credits on one requirement in one term add up to progress.
 // Every credit is stored at the amount it was given; what counts is worked
@@ -53,6 +67,8 @@ export type CreditRow = {
   /** How much of it counts towards progress, after the cap. */
   counted: number;
   fromEvent: boolean;
+  /** The event it came from; null for hand credit, or one the viewer can't see. */
+  event: { id: string; title: string } | null;
   partName: string | null;
   /** Who added it by hand; null once they're gone, or for event credit. */
   addedBy: string | null;
@@ -62,11 +78,17 @@ export type CreditRow = {
 
 /**
  * A requirement's credits in a term, newest first, each with how much of it
- * counts. Leave `memberId` out for everyone's.
+ * counts. Leave `memberId` out for everyone's. Pass the `viewer` for the names
+ * of the events it came from.
  */
 export async function listCredits(
   db: Database,
-  where: { requirementId: string; termId: string; memberId?: string },
+  where: {
+    requirementId: string;
+    termId: string;
+    memberId?: string;
+    viewer?: Access;
+  },
 ): Promise<CreditRow[]> {
   const [req] = await db
     .select({ cap: requirements.outsideCap })
@@ -83,6 +105,7 @@ export async function listCredits(
       note: credits.note,
       createdAt: credits.createdAt,
       source: credits.source,
+      eventId: credits.eventId,
     })
     .from(credits)
     .leftJoin(requirementParts, eq(requirementParts.id, credits.partId))
@@ -102,6 +125,11 @@ export async function listCredits(
       ),
     ),
   ]);
+  const seen = where.viewer
+    ? await eventsSeen(db, where.viewer, [
+        ...new Set(rows.flatMap((r) => r.eventId ?? [])),
+      ])
+    : new Map<string, string>();
   // Credit from closing an event or a linked set always counts in full.
   const shaped = rows.map((r) => ({ ...r, fromEvent: r.source !== "hand" }));
   const counted = new Map<string, number>();
@@ -118,11 +146,72 @@ export async function listCredits(
     amount: r.amount,
     counted: counted.get(r.id) ?? r.amount,
     fromEvent: r.fromEvent,
+    event:
+      r.eventId && seen.has(r.eventId)
+        ? { id: r.eventId, title: seen.get(r.eventId)! }
+        : null,
     partName: r.partName,
     addedBy: r.addedById ? (names.get(r.addedById)?.name ?? null) : null,
     note: r.note,
     createdAt: r.createdAt,
   }));
+}
+
+/** The titles, by id, of the events among these that the viewer may see. */
+async function eventsSeen(
+  db: Database,
+  viewer: Access,
+  ids: string[],
+): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const [rows, chairs, onCalendar, audiences, theirs] = await Promise.all([
+    db
+      .select({
+        id: events.id,
+        title: events.title,
+        whoCanSee: events.whoCanSee,
+        organiserId: events.organiserMemberId,
+        ...suggestionColumns,
+      })
+      .from(events)
+      .where(inArray(events.id, ids)),
+    db
+      .select({ eventId: eventChairs.eventId, memberId: eventChairs.memberId })
+      .from(eventChairs)
+      .where(inArray(eventChairs.eventId, ids)),
+    eventsWithCalendar(db).where(inArray(events.id, ids)),
+    loadCalendarAudiences(db),
+    db
+      .select({ eventId: eventSignUps.eventId })
+      .from(eventSignUps)
+      .where(
+        and(
+          inArray(eventSignUps.eventId, ids),
+          eq(eventSignUps.memberId, viewer.memberId),
+          isNull(eventSignUps.cancelledAt),
+        ),
+      ),
+  ]);
+  const calendarOf = new Map(onCalendar.map((c) => [c.eventId, c.calendarId]));
+  const signedUp = new Set(theirs.map((s) => s.eventId));
+  return new Map(
+    rows
+      .filter((r) => {
+        const calendarId = calendarOf.get(r.id) ?? null;
+        return canSeeEvent(viewer, {
+          whoCanSee: r.whoCanSee ?? "everyone",
+          calendarId,
+          calendarWhoCanSee: whoCanSeeCalendar(audiences, calendarId),
+          organiserId: r.organiserId,
+          chairIds: chairs
+            .filter((c) => c.eventId === r.id)
+            .map((c) => c.memberId),
+          signedUpIds: signedUp.has(r.id) ? [viewer.memberId] : [],
+          suggestion: suggestionOf(r),
+        });
+      })
+      .map((r) => [r.id, r.title]),
+  );
 }
 
 /** A member's progress on a requirement in a term, in its unit. */

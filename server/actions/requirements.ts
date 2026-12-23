@@ -41,6 +41,7 @@ import {
 } from "../requirements.ts";
 import { readAmount, resolveTargets } from "../../lib/targets.ts";
 import { now } from "../clock.ts";
+import { progressChange } from "../progress.ts";
 import {
   otherCalendarColors,
   queueRequirementCalendarDelete,
@@ -164,7 +165,7 @@ type Fields = {
   cap?: string | null;
 };
 
-/** The cap in the kind's unit, or an error for the cap field. */
+/** The cap typed, in the kind's unit, or an error for the cap field. */
 function readCap(i: Fields): number | null | { error: string } {
   if (i.kind === "percentage" || i.blockHandCredit || !i.cap) return null;
   if (i.kind === "hours") return parseDuration(i.cap) ?? { error: HOURS_ERROR };
@@ -173,6 +174,18 @@ function readCap(i: Fields): number | null | { error: string } {
   }
   return Number(i.cap);
 }
+
+/**
+ * The cap a save leaves, given the one typed. The form hides the field while
+ * hand entry is blocked: the saved cap stays then, since credit already added
+ * by hand still counts up to it. A new kind has another unit, so the old cap
+ * can't stay.
+ */
+const capToSave = <C>(
+  was: { kind: string; cap: number | null },
+  to: { kind: string; blockHandCredit: boolean },
+  typed: C,
+) => (to.blockHandCredit && was.kind === to.kind ? was.cap : typed);
 
 /** Checks the cap against the kind and swaps the typed text for its value. */
 function withCap<T extends Fields>(i: T, ctx: z.RefinementCtx) {
@@ -205,7 +218,11 @@ async function termNow(tx: Database): Promise<string> {
 /** Refuses a requirement that isn't set for the current term. */
 async function lockCurrent(tx: Database, id: string, termId: string) {
   const [row] = await tx
-    .select({ id: requirements.id, kind: requirements.kind })
+    .select({
+      id: requirements.id,
+      kind: requirements.kind,
+      cap: requirements.outsideCap,
+    })
     .from(requirements)
     .innerJoin(
       requirementTerms,
@@ -342,7 +359,7 @@ export const updateRequirement = defineAction({
         ...(input.color ? { color: input.color } : {}),
         kind: input.kind,
         handCreditBlocked: input.blockHandCredit,
-        outsideCap: input.cap,
+        outsideCap: capToSave(was, input, input.cap),
       })
       .where(eq(requirements.id, input.id))
       .returning({ id: requirements.id, name: requirements.name });
@@ -545,6 +562,13 @@ type Named = { id: string; name: string; initials: string };
 export type TargetChange = {
   /** How many members would owe a different amount. */
   members: number;
+  /**
+   * How many more members would be behind, below 0 for fewer: the count over
+   * the requirement's progress table. Left out when nothing changes.
+   */
+  moreBehind?: number;
+  /** A new cap that changes how much credit counts, and for how many members. */
+  cap?: { from: number | null; to: number | null; members: number };
   /** How it was counted, when the change counts it another way; `from` amounts are in its unit. */
   wasKind?: Kind;
   /** Members whose adjustment is removed because how it's counted changes. */
@@ -567,21 +591,27 @@ export type TargetChange = {
 };
 
 /**
- * Who saving these targets would change what they owe, for "Save new
- * required amounts?". Members with an override owe the same either way, so
+ * Who saving these targets and this cap would change what they owe or what
+ * counts for them, and how many more would be behind, for "Save new required
+ * amounts?" and "Save the new cap?". Members with an override owe the same either way, so
  * they're left out of the rows; when how it's counted changes too, every
  * override is dropped, so they're listed apart. Saves nothing.
  */
 export const describeTargetChange = defineRead({
   // `kind` is the form's, when it changes how the requirement is counted too.
-  input: targetsInput.extend({ kind: z.enum(KINDS).optional() }),
+  // The cap is what was typed; left out, it stays as it is.
+  input: targetsInput.extend({
+    kind: z.enum(KINDS).optional(),
+    cap: fields.cap,
+    blockHandCredit: fields.blockHandCredit,
+  }),
   permission: PERMISSION,
   feature: FEATURE,
   run: async ({ db, input }): Promise<TargetChange> => {
     const term = await currentTerm(db);
     const [found] = term
       ? await db
-          .select({ kind: requirements.kind })
+          .select({ kind: requirements.kind, cap: requirements.outsideCap })
           .from(requirements)
           .innerJoin(
             requirementTerms,
@@ -595,10 +625,20 @@ export const describeTargetChange = defineRead({
     if (!term || !found)
       throw new NotFound("That requirement in the current term");
     const wasKind = found.kind as Kind;
-    const kindChanges = input.kind !== undefined && input.kind !== wasKind;
+    const kind = input.kind ?? wasKind;
+    const kindChanges = kind !== wasKind;
+    const cap = capToSave(
+      { kind: wasKind, cap: found.cap },
+      { kind, blockHandCredit: input.blockHandCredit },
+      input.cap === undefined ? found.cap : readCap({ ...input, kind }),
+    );
+    // The form checks the cap before asking; an unreadable one changes nothing.
+    if (typeof cap === "object" && cap) return { members: 0, changes: [] };
+    // A new kind has no credit yet, so its cap changes what counts for nobody.
+    const capChanges = !kindChanges && cap !== found.cap;
     let after: Map<string, number>;
     try {
-      after = await readTargets(db, input.kind ?? wasKind, input.targets);
+      after = await readTargets(db, kind, input.targets);
     } catch (error) {
       // The form checks amounts before asking; an unreadable one changes nothing.
       if (error instanceof InvalidInput) return { members: 0, changes: [] };
@@ -624,9 +664,14 @@ export const describeTargetChange = defineRead({
             ),
           )
       : [];
-    if (!changed.length && !adjusted.length) {
+    if (!changed.length && !adjusted.length && !capChanges) {
       return { members: 0, changes: [] };
     }
+    const { moreBehind, recounted } = await progressChange(
+      db,
+      { requirementId: input.id, termId: term.id },
+      { kind, cap, own: after, adjusted: !kindChanges },
+    );
 
     const was = resolveTargets(types, before);
     const will = resolveTargets(types, after);
@@ -717,6 +762,11 @@ export const describeTargetChange = defineRead({
         (n, r) => n + r.members.length + r.following.length,
         unadjusted.length,
       ),
+      moreBehind,
+      cap:
+        capChanges && recounted > 0
+          ? { from: found.cap, to: cap, members: recounted }
+          : undefined,
       changes,
       wasKind: kindChanges ? wasKind : undefined,
       unadjusted: kindChanges ? unadjusted : undefined,

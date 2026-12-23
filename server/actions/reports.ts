@@ -99,7 +99,10 @@ export const downloadMemberDetails = defineAction({
 });
 
 const progressFilters = z.object({
-  search: z.string().max(200).optional(),
+  search: z
+    .string()
+    .max(200, "Use 200 characters or fewer in the search.")
+    .optional(),
   show: z.enum(PROGRESS_SHOWS).optional(),
   accountTypeId: z.uuid().optional(),
 });
@@ -320,7 +323,9 @@ const definitionShape = {
         z.object({
           column: z.string().max(64),
           condition: z.enum(CONDITION_KEYS),
-          value: z.string().max(200),
+          value: z
+            .string()
+            .max(200, "Use 200 characters or fewer in a filter."),
         }),
       )
       .max(20),

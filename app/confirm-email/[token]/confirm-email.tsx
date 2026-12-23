@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthScreen, authLinkClass } from "@/components/auth-screen";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
+import { PUSH_DEVICE_HEADER, pushDeviceHeader } from "@/lib/push-device";
 import { cn, within15s } from "@/lib/utils";
 import { confirmLink } from "./actions";
 
@@ -26,7 +27,8 @@ export function ConfirmEmail() {
     const token = location.pathname.split("/").pop() ?? "";
     let result: Awaited<ReturnType<typeof confirmLink>>;
     try {
-      result = await within15s(confirmLink(token));
+      const device = (await pushDeviceHeader())[PUSH_DEVICE_HEADER];
+      result = await within15s(confirmLink(token, device));
     } catch {
       setShown({ kind: "failed" });
       return;

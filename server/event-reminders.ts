@@ -1,20 +1,23 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
-import {
-  isEventReminder,
-  reminderTime,
-  type EventReminder,
-} from "../lib/event-reminder.ts";
+import { isEventReminder, reminderTime } from "../lib/event-reminder.ts";
 import { linkKind } from "../lib/locations.ts";
+import { daysBetween } from "../lib/repeat.ts";
 import { dayDate } from "../lib/term-dates.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
-import { formatChapterTime } from "./chapter-time.ts";
+import {
+  chapterDayStart,
+  chapterToday,
+  formatChapterTime,
+} from "./chapter-time.ts";
+import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { eventSignUps, events, members } from "./db/schema.ts";
 import { notSuggested } from "./events.ts";
 import { deliverSoon, queuedWorkIn, type Handlers } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
 import { timeJob } from "./jobs/schedule.ts";
+import type { About, Words } from "./notifications/late.ts";
 import { sendNotificationToMembers } from "./notifications/send.ts";
 import { withNotificationsOn } from "./notifications/switch.ts";
 
@@ -24,6 +27,7 @@ import { withNotificationsOn } from "./notifications/switch.ts";
 const EVENT_REMINDER_KIND = "event-reminder";
 const SUBJECT_MAX = 200;
 const HOUR = 60 * 60 * 1000;
+const QUARTER_HOUR = HOUR / 4;
 
 const payload = z.object({ eventId: z.uuid() });
 
@@ -73,19 +77,8 @@ export function eventReminderHandlers(): Handlers {
     [EVENT_REMINDER_KIND]: async ({ payload: raw, db }) => {
       const { eventId } = payload.parse(raw);
       const queued = await db.transaction(async (tx) => {
-        const [event] = await tx
-          .select()
-          .from(events)
-          .where(eq(events.id, eventId));
-        // Cancelled or deleted since, or changed to no reminder: nothing to say.
-        if (
-          !event ||
-          event.cancelledAt ||
-          !isEventReminder(event.reminder) ||
-          event.reminder === "none"
-        ) {
-          return false;
-        }
+        const words = await reminderWords(tx, eventId);
+        if (!words) return false;
         const signedUp = await tx
           .select({ id: members.id })
           .from(eventSignUps)
@@ -103,16 +96,16 @@ export function eventReminderHandlers(): Handlers {
         );
         if (memberIds.length === 0) return false;
 
-        const { timeZone } = await getChapterSettings(tx);
-        const wording = reminderWording(event, event.reminder, timeZone);
         await sendNotificationToMembers(tx, memberIds, {
           key: jobKey(eventId),
           category: "events",
           kind: "event-reminder",
           icon: "bell",
-          text: wording.text,
+          text: words.text,
+          trueUntil: words.trueUntil,
+          push: words.push,
           href: `/events/${eventId}`,
-          email: { subject: wording.subject, details: wording.details },
+          email: { subject: words.subject, details: words.details },
         });
         return queuedWorkIn(tx);
       });
@@ -121,20 +114,61 @@ export function eventReminderHandlers(): Handlers {
   };
 }
 
+/**
+ * What a reminder made earlier says now, when it's only sent now, or null for
+ * someone who isn't signed up anymore.
+ */
+export async function eventReminderNow(
+  db: Database,
+  { memberId, href }: About,
+): Promise<Words | null> {
+  const eventId = /^\/events\/([0-9a-f-]{36})$/i.exec(href ?? "")?.[1];
+  if (!eventId) return null;
+  const [signedUp] = await db
+    .select({ memberId: eventSignUps.memberId })
+    .from(eventSignUps)
+    .where(
+      and(
+        eq(eventSignUps.eventId, eventId),
+        eq(eventSignUps.memberId, memberId),
+        isNull(eventSignUps.cancelledAt),
+      ),
+    );
+  return signedUp ? reminderWords(db, eventId) : null;
+}
+
+/**
+ * What the event's reminder says now, or null when there's nothing to say: it
+ * was cancelled, deleted or changed to no reminder, or it has started.
+ */
+async function reminderWords(
+  db: Database,
+  eventId: string,
+): Promise<Words | null> {
+  const [event] = await db.select().from(events).where(eq(events.id, eventId));
+  if (
+    !event ||
+    event.cancelledAt ||
+    event.startsAt <= now() ||
+    !isEventReminder(event.reminder) ||
+    event.reminder === "none"
+  ) {
+    return null;
+  }
+  return reminderWording(event, (await getChapterSettings(db)).timeZone);
+}
+
 type EventRow = typeof events.$inferSelect;
 
-/** What the reminder says: the sentence, its email's subject, and the email's lines of small type. */
-function reminderWording(
-  event: EventRow,
-  reminder: Exclude<EventReminder, "none">,
-  timeZone: string,
-) {
-  const at = reminderTime(
-    reminder,
-    { starts: event.startsAt, madeAt: event.createdAt },
-    timeZone,
-  );
-  const twoHours = !!at && event.startsAt.getTime() - at.getTime() <= 2 * HOUR;
+/**
+ * What the reminder says: the sentence, its email's subject, and the email's
+ * lines of small type. It counts from now rather than from when it was due,
+ * since a job can be delivered late.
+ */
+function reminderWording(event: EventRow, timeZone: string): Words {
+  // A job runs at the quarter hour before it's due.
+  const left = event.startsAt.getTime() - now().getTime();
+  const twoHours = !event.allDay && Math.abs(left - 2 * HOUR) < QUARTER_HOUR;
   const time = formatChapterTime(event.startsAt, timeZone, "h:mm a");
   const place = event.locations.find((l) => l.text.trim())?.text.trim();
   const link = place ? linkKind(place) : null;
@@ -148,19 +182,22 @@ function reminderWording(
   const placeText = place ? `, ${where}` : "";
   const title = event.title;
 
+  const date = formatChapterTime(event.startsAt, timeZone, "yyyy-MM-dd");
+  const day = dayDate(date);
+  const days = daysBetween(chapterToday(timeZone), date);
+  const [on, On] =
+    days === 0
+      ? ["today", "Today"]
+      : days === 1
+        ? ["tomorrow", "Tomorrow"]
+        : [`on ${day}`, day];
   // An all-day event has no time of day to give.
-  const sentence =
-    twoHours && !event.allDay
-      ? ` starts at ${time}, in 2 hours${placeText}.`
-      : ` is tomorrow${event.allDay ? "" : ` at ${time}`}${placeText}.`;
-  const subject =
-    twoHours && !event.allDay
-      ? `In 2 hours: ${title}, ${time}`
-      : `Tomorrow: ${title}${event.allDay ? "" : `, ${time}`}`;
-
-  const day = dayDate(
-    formatChapterTime(event.startsAt, timeZone, "yyyy-MM-dd"),
-  );
+  const sentence = twoHours
+    ? ` starts at ${time}, in 2 hours${placeText}.`
+    : ` is ${on}${event.allDay ? "" : ` at ${time}`}${placeText}.`;
+  const subject = twoHours
+    ? `In 2 hours: ${title}, ${time}`
+    : `${On}: ${title}${event.allDay ? "" : `, ${time}`}`;
   const when = event.allDay
     ? `${day}, all day`
     : `${day}, ${time}–${formatChapterTime(event.endsAt, timeZone, "h:mm a")}`;
@@ -168,5 +205,17 @@ function reminderWording(
     text: [{ text: title, bold: true }, { text: sentence }],
     subject: subject.slice(0, SUBJECT_MAX),
     details: place ? [when, place] : [when],
+    // "Tomorrow" ends at midnight; "today" and a date hold until it starts.
+    trueUntil: twoHours
+      ? new Date(event.startsAt.getTime() - 2 * HOUR + QUARTER_HOUR)
+      : days === 1
+        ? chapterDayStart(date, timeZone)
+        : event.startsAt,
+    // The day by its date, unless it's today: it may reach a phone tomorrow.
+    push: {
+      text: `${title} is ${days === 0 ? "today" : `on ${day}`}${event.allDay ? "" : ` at ${time}`}${placeText}.`,
+      // An all-day event starts at midnight, while a phone may still be off.
+      until: event.allDay ? event.endsAt : event.startsAt,
+    },
   };
 }

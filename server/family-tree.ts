@@ -15,8 +15,8 @@ import {
   terms,
 } from "./db/schema.ts";
 import {
-  FORMER_MEMBER,
-  loadMemberNames,
+  formerMember,
+  loadNamesOrFormer,
   memberNameColumns,
   toMemberName,
   type MemberName,
@@ -120,35 +120,6 @@ function byClassThenName(a: Unplaced, b: Unplaced): number {
   );
 }
 
-/** Someone whose account was deleted, whose name the tree doesn't keep. */
-const formerMember = (id: string) => ({
-  id,
-  name: FORMER_MEMBER,
-  firstName: FORMER_MEMBER,
-  initials: "",
-});
-
-/** The names of these members as the tree says them: none for a deleted account. */
-export async function loadTreeNames(
-  db: Database,
-  memberIds: readonly string[],
-): Promise<
-  Map<string, Pick<MemberName, "id" | "name" | "firstName" | "initials">>
-> {
-  const names = await loadMemberNames(db, memberIds);
-  if (names.size === 0) return names;
-  const deleted = await db
-    .select({ id: members.id })
-    .from(members)
-    .where(
-      and(inArray(members.id, [...names.keys()]), isNotNull(members.deletedAt)),
-    );
-  return new Map([
-    ...names,
-    ...deleted.map(({ id }) => [id, formerMember(id)] as const),
-  ]);
-}
-
 /** Members no longer in the chapter who are still someone's big or little. */
 async function linkedButGone(
   db: Database,
@@ -197,7 +168,7 @@ export async function profileFamily(
     db.select().from(lineFamilies),
   ]);
   const ids = [memberId, ...links.flatMap((l) => [l.bigId, l.littleId])];
-  const names = await loadTreeNames(db, ids);
+  const names = await loadNamesOrFormer(db, ids);
   const index = indexTree({
     people: [...names.values()].map((m) => ({
       ...m,

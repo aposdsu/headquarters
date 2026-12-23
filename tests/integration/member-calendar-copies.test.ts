@@ -20,7 +20,7 @@ import {
   terms,
 } from "@/server/db/schema.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import { addingSettings } from "@/server/google/member-copies.ts";
+import { addingSettings, catchUpOffer } from "@/server/google/member-copies.ts";
 import { handlers } from "@/server/jobs/handlers.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { createFakeCalendarApi } from "../acceptance/fake-google-calendar-api.ts";
@@ -141,7 +141,7 @@ async function connected(scopes: string[]) {
   return { id: m.id, as: { memberId: m.id }, personal };
 }
 
-async function signedUpEvent(as: { memberId: string }) {
+async function signedUpEvent(as: { memberId: string }, day = "2027-03-02") {
   const r = await createRequirement(t.db, as, {
     name: `Service ${++n}`,
     kind: "hours",
@@ -149,8 +149,8 @@ async function signedUpEvent(as: { memberId: string }) {
   if (!r.ok) throw new Error(JSON.stringify(r));
   const e = await createEvent(t.db, as, {
     title: "Beach cleanup",
-    starts: "2027-03-02T14:00",
-    ends: "2027-03-02T16:00",
+    starts: `${day}T14:00`,
+    ends: `${day}T16:00`,
     attendCredit: [{ requirementId: r.data.id, credit: "2h" }],
   });
   if (!e.ok) throw new Error(JSON.stringify(e));
@@ -226,4 +226,23 @@ it("retries a copy Google refuses for a reason HQ doesn't know, such as a daily 
 
   expect(failed).toBe(1);
   expect(await addingSettings(t.db, m.id)).toMatchObject({ stopped: false });
+});
+
+it("offers the signed-up events in the term today is in, whichever term is marked current, and the marked term's between terms", async () => {
+  const m = await connected([...READ, ADDING]);
+  await signedUpEvent(m.as, "2027-03-02");
+  await signedUpEvent(m.as, "2027-05-14"); // the term's last day
+  await signedUpEvent(m.as, "2027-07-06");
+  await t.db.update(terms).set({ isCurrent: false });
+  await t.db.insert(terms).values({
+    name: "Summer 2027",
+    startsOn: "2027-06-01",
+    endsOn: "2027-08-14",
+    isCurrent: true,
+  });
+  const offered = async () => (await catchUpOffer(t.db, m.id))?.count;
+
+  expect(await offered()).toBe(2);
+  pinClock(new Date("2027-05-20T20:00:00Z"));
+  expect(await offered()).toBe(1);
 });

@@ -29,6 +29,8 @@ import {
   signOut,
   storedInBrowser,
 } from "./sign-out-helpers";
+import { LAST_TERM } from "./roster-helpers";
+import { asksBeforeLeaving, recordDialogs } from "./sign-out-helpers";
 
 // Sections and branching in task forms, screens: building them in the form editor
 // (/tasks/{id}/form) and filling the form in (/tasks/{id}/answer). The rules
@@ -72,6 +74,8 @@ async function makeSectionedTask(
   member: Person,
   t: string,
   descriptions: (string | undefined)[] = [],
+  /** An optional question under "Tax ID" in the second section. */
+  alsoAsked?: string,
 ) {
   const task = await makeFormTask({
     officer,
@@ -116,6 +120,9 @@ async function makeSectionedTask(
           options: [{ label: "Yes", goTo: c }, { label: "No" }],
         },
         { sectionId: b, kind: "short", label: "Tax ID", required: true },
+        ...(alsoAsked
+          ? [{ sectionId: b, kind: "short" as const, label: alsoAsked }]
+          : []),
         { sectionId: c, kind: "short", label: "Signature", required: true },
       ],
     },
@@ -725,3 +732,107 @@ for (const way of WAYS) {
     expect(await readSubmissions(task.id)).toEqual([]);
   });
 }
+
+test("Confirm a form with sections brings everything typed back on the section the member left, after leaving the page, a reload or closing the tab, and leaving never asks", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t);
+  const answer = `/tasks/${task.id}/answer`;
+  await signIn(context, a.member.email);
+  // Typed in a tab of its own, which is closed at the end.
+  const tab = await context.newPage();
+  const asked = recordDialogs(tab);
+  await tab.goto(answer);
+  const stillHere = (p: Page) =>
+    p.getByText(/^Your answers from \w{3}, \w{3} \d{1,2} are still here\.$/);
+
+  await tab.getByLabel("Full name").fill("Alex Kim");
+  await click(tab.getByRole("radio", { name: "No", exact: true }));
+  await click(next(tab, "Tax forms"));
+  // Typed and left at once, on the second section.
+  await tab.getByLabel("Tax ID").pressSequentially("123-45");
+  expect(await asksBeforeLeaving(tab)).toBe(false);
+
+  const expectSecond = async (p: Page) => {
+    await expect(title(p, "Tax forms")).toBeVisible();
+    await expect(p.getByLabel("Tax ID")).toHaveValue("123-45");
+    await expect(stillHere(p)).toBeVisible();
+  };
+  // Only the first section has Cancel: leave by the menu, or the app bar's way
+  // back on a phone.
+  await click(
+    isPhone(tab)
+      ? tab.getByRole("banner").getByRole("link").first()
+      : tab
+          .getByRole("navigation", { name: "Menu" })
+          .getByRole("link", { name: "Home", exact: true }),
+  );
+  await expect(tab).not.toHaveURL(new RegExp(`/tasks/${task.id}/answer$`));
+  await tab.goto(answer);
+  await expectSecond(tab);
+  await tab.reload();
+  await expectSecond(tab);
+  await shot(tab, testInfo, "section-answers-still-here");
+
+  await tab.close();
+  await page.goto(answer);
+  await expectSecond(page);
+  await click(back(page));
+  await expect(page.getByLabel("Full name")).toHaveValue("Alex Kim");
+  expect(asked, "the browser asked before leaving").toEqual([]);
+});
+
+test("Confirm What you typed keeps an answer typed in a section later skipped, and leaves out that section's unanswered question, in the box and in what Copy copies", async ({
+  context,
+  page,
+}, testInfo) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const task = await makeSectionedTask(officer, a.member, a.t, [], "Employer");
+  await signIn(context, a.member.email);
+  await page.goto(`/tasks/${task.id}/answer`);
+
+  // Typed into the tax forms, then a changed answer skips that section.
+  await page.getByLabel("Full name").fill("Alex Kim");
+  await click(page.getByRole("radio", { name: "No", exact: true }));
+  await click(next(page, "Tax forms"));
+  await page.getByLabel("Tax ID").fill("123-45");
+  await click(back(page));
+  await click(page.getByRole("radio", { name: "Yes", exact: true }));
+  await click(next(page, "Finish"));
+  await page.getByLabel("Signature").fill("A. Kim");
+  await getDb().$client.query(
+    "update tasks set term_id = $2, due_on = '2026-03-01' where id = $1",
+    [task.id, LAST_TERM],
+  );
+  await click(send(page));
+
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  const main = page.getByRole("main");
+  // The form just left stays in the page, hidden.
+  const shown = (text: string, exact = false) =>
+    main.getByText(text, { exact }).filter({ visible: true });
+  await expect(
+    main.getByRole("heading", { name: "What you typed" }),
+  ).toBeVisible();
+  await expect(shown("A. Kim", true)).toBeVisible();
+  await expect(shown("Alex Kim", true)).toBeVisible();
+  // Nothing they wrote is lost, though its section is skipped now.
+  await expect(shown("Tax ID", true)).toBeVisible();
+  await expect(shown("123-45", true)).toBeVisible();
+  await expect(shown("Employer")).toHaveCount(0);
+  await expect(shown("No answer")).toHaveCount(0);
+  await shot(page, testInfo, "typed-without-skipped-section");
+  await click(main.getByRole("button", { name: "Copy" }));
+  await expect(page.getByText("Copied.")).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain("A. Kim");
+  expect(copied).toContain("Tax ID");
+  expect(copied).toContain("123-45");
+  expect(copied).not.toContain("Employer");
+  expect(copied).not.toContain("No answer");
+});

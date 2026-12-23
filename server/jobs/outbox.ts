@@ -31,6 +31,19 @@ export type Handlers = Record<string, Handler>;
  */
 export class Waiting extends Error {}
 
+/**
+ * Work the service it's for refuses, where asking again soon won't help but
+ * another day may. The row is left to the daily sweep at once, and isn't
+ * reported as a failure each time.
+ */
+export class UntilSweep extends Error {}
+
+/**
+ * A row that has failed this often waits for the daily sweep, so one broken
+ * row can't fail every delivery and spend QStash's retries.
+ */
+export const DELIVERY_MAX_ATTEMPTS = 5;
+
 export const DELIVER_PATH = "/api/jobs/deliver";
 
 // A delivery holds a row this long; past it, a delivery that died is assumed
@@ -161,6 +174,17 @@ export async function processOutbox(
         await db
           .update(outbox)
           .set({ lastError: error.message, claimedUntil: null })
+          .where(eq(outbox.id, id));
+        continue;
+      }
+      if (error instanceof UntilSweep) {
+        await db
+          .update(outbox)
+          .set({
+            attempts: sql`greatest(${outbox.attempts}, ${DELIVERY_MAX_ATTEMPTS})`,
+            lastError: error.message,
+            claimedUntil: null,
+          })
           .where(eq(outbox.id, id));
         continue;
       }

@@ -1,6 +1,7 @@
 "use client";
 
 import { Ellipsis, Plus, Search } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DurationField } from "@/components/duration-field";
@@ -41,6 +42,8 @@ export type ShownCredit = {
   amount: number;
   counted: number;
   fromEvent: boolean;
+  /** Null for hand credit, or an event the viewer can't see. */
+  event: { id: string; title: string } | null;
   partName: string | null;
   addedBy: string | null;
   note: string | null;
@@ -251,6 +254,7 @@ export function AddCredit({
                     {...props}
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
+                    maxLength={40}
                     inputMode="numeric"
                     autoComplete="off"
                     className={cn(fieldClass(errors.amount), "w-[72px]")}
@@ -293,6 +297,10 @@ export function AddCredit({
   );
 }
 
+/** Who added a credit by hand, or only that it was once they're gone. */
+const addedBy = (c: ShownCredit) =>
+  c.addedBy ? `Added by ${c.addedBy}` : "Added by hand";
+
 /** The Credit tab: every credit this term, newest first. */
 export function CreditTab({
   requirement: r,
@@ -315,8 +323,19 @@ export function CreditTab({
   const shown = needle
     ? credits.filter((c) => c.memberName.toLocaleLowerCase().includes(needle))
     : credits;
-  const from = (c: ShownCredit) =>
-    c.addedBy ? `Added by ${c.addedBy}` : "Added by hand";
+  const from = (c: ShownCredit) => {
+    if (!c.fromEvent) return addedBy(c);
+    if (!c.event) return "From an event you can't see";
+    return (
+      <Link
+        href={`/events/${c.event.id}`}
+        prefetch={false}
+        className="relative text-link before:absolute before:inset-x-0 before:-inset-y-3 hover:underline lg:before:hidden"
+      >
+        {c.event.title}
+      </Link>
+    );
+  };
   const over = (c: ShownCredit) =>
     c.counted < c.amount &&
     `${fig(c.counted)} counts · over the ${fig(r.cap ?? 0)} cap`;
@@ -538,8 +557,7 @@ function DeleteCredit({
             <div className="min-w-0 flex-1">
               <p className={TYPE.itemTitle}>{c.memberName}</p>
               <p className={cn("text-fg-muted", TYPE.small)}>
-                {c.addedBy ? `Added by ${c.addedBy}` : "Added by hand"} ·{" "}
-                {c.date}
+                {addedBy(c)} · {c.date}
               </p>
               {c.note && <p className={TYPE.body}>{c.note}</p>}
             </div>

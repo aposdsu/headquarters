@@ -106,7 +106,7 @@ export function EventPeople({
   organiser,
   chairs,
 }: {
-  organiser: MemberName | null;
+  organiser: { name: string } | null;
   chairs: MemberName[];
 }) {
   if (!organiser && chairs.length === 0) return null;

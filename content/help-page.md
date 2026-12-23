@@ -2,12 +2,12 @@
 
 # Help
 
-How to do the main things in HQ. If something's missing or broken, report a bug from the menu.
+How to do the main things in [App name]. If something's missing or broken, report a bug from the menu.
 
 On this page:
 
 - [Signing in](#signing-in)
-- [Adding HQ to your home screen](#home-screen)
+- [Adding the app to your home screen](#home-screen)
 - [Checking your progress](#progress)
 - [Signing up for events](#signing-up)
 - [Checking in](#checking-in)
@@ -21,16 +21,16 @@ On this page:
 
 Sign in with the email your invitation went to and your password. If you've connected Google in **Settings**, you can use **Sign in with Google** instead.
 
-Forgot your password? Choose **Forgot password?** on the sign-in page, and HQ emails you a link to set a new one.
+Forgot your password? Choose **Forgot password?** on the sign-in page, and the app emails you a link to set a new one.
 
-If you use two-step sign-in, HQ asks for a code from your authenticator app after your password. HQ may require it, or you can turn it on yourself in **Settings**, under **Account**, when HQ lets members choose. Lost your phone? Choose **Use a backup code** and enter one of the codes you saved when you set it up. Each code works once.
+If you use two-step sign-in, the app asks for a code from your authenticator app after your password. The app may require it, or you can turn it on yourself in **Settings**, under **Account**, when the app lets members choose. Lost your phone? Choose **Use a backup code** and enter one of the codes you saved when you set it up. Each code works once. Lost the codes too? Ask an officer to reset your two-step sign-in.
 
-## Adding HQ to your home screen {#home-screen}
+## Adding the app to your home screen {#home-screen}
 
-HQ works in your phone's browser, and you can add it to your home screen so it opens like an app.
+The app works in your phone's browser, and you can add it to your home screen so it opens like any other app.
 
-- **iPhone:** open HQ in Safari, tap the Share button, then **Add to Home Screen**. Push notifications on an iPhone work only from the home screen.
-- **Android:** open HQ in Chrome, tap the menu, then **Add to Home screen** or **Install app**.
+- **iPhone:** open the app in Safari, tap the Share button, then **Add to Home Screen**. Push notifications on an iPhone work only from the home screen.
+- **Android:** open the app in Chrome, tap the menu, then **Add to Home screen** or **Install app**.
 
 ## Checking your progress {#progress}
 
@@ -46,13 +46,13 @@ Credit comes from events once the organiser closes them, or from an officer who 
 
 Open **Events**, choose an event, and tap **Sign up**. To add a note for the organiser, such as when you'll arrive, tap **Add a note**.
 
-If an event is full, tap **Join waiting list**. When a spot opens, HQ moves you in or asks you first, whichever you chose. If HQ holds a spot for you, accept it before the time it shows, or it goes to the next person.
+If an event is full, tap **Join waiting list**. When a spot opens, the app moves you in or asks you first, whichever you chose. If the app holds a spot for you, accept it before the time it shows, or it goes to the next person.
 
 Changed your mind? Open the event and tap **Cancel sign-up**. After sign-ups lock, ask the organiser.
 
 ## Checking in {#checking-in}
 
-At the event, the organiser shows a QR code on their phone. Scan it with your phone's camera and open the link. HQ checks your location once to confirm you're there, and doesn't keep it.
+At the event, the organiser shows a QR code on their phone. Scan it with your phone's camera and open the link. The app checks your location once to confirm you're there, and doesn't keep it.
 
 If scanning doesn't work, choose **Send a photo instead** and take a photo that shows you're there. At online events, type the code from the organiser's screen.
 
@@ -64,11 +64,11 @@ If you went to an event and didn't check in, open the event and send your attend
 
 **Tasks** are things you need to get done by a date, such as paying dues or turning in a transcript. They don't earn credit.
 
-Some tasks you tick off yourself. Some HQ ticks off when it sees them happen. Some ask you to fill in a form, which an officer approves or sends back with a reason.
+Some tasks you tick off yourself. The app ticks off some when it sees them happen. Some ask you to fill in a form, which an officer approves or sends back with a reason.
 
 ## Dues and what you owe {#dues}
 
-**What I owe** lists your dues and fees, when each is due, and what you've paid. Pay the way your chapter asks, and the Treasurer marks it paid in HQ.
+**What I owe** lists your dues and fees, when each is due, and what you've paid. Pay the way your chapter asks, and the Treasurer marks it paid in the app.
 
 ## Notifications {#notifications}
 
@@ -78,4 +78,4 @@ The bell at the top shows what's new: changes to events you signed up for, credi
 
 Choose **Report a bug** in the menu, on any page. Describe what you did, what you expected, and what happened instead.
 
-Reports are public on GitHub, so leave out names, phone numbers and anything private. HQ adds the page's address, your device and a link to a recording of your visit, but not your name or email. You can send 5 reports a day.
+Reports are public on GitHub, so leave out names, phone numbers and anything private. The app adds the page's address, your device and a link to a recording of your visit, but not your name or email. You can send 5 reports a day.

@@ -264,6 +264,8 @@ export function FilterSheet({
       </button>
       <DialogContent
         title="Filter files"
+        // Each choice applies at once, so there's nothing to discard.
+        changed={false}
         footer={
           <div className="flex items-center gap-2 md:justify-between">
             <Button variant="invisible" className="w-auto!" onClick={onClear}>
