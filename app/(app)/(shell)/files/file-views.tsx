@@ -668,7 +668,7 @@ function FolderTiles({
             <DragHandle
               item={managedFolder(folder)}
               onStart={drag.start}
-              className={cn(TILE_HANDLE, "absolute top-0 left-0")}
+              className={cn(TILE_HANDLE, "absolute top-1 left-1")}
             />
           )}
           <span className="absolute top-0 right-1 flex h-[46px] items-center">
