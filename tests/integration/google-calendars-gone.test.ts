@@ -19,6 +19,8 @@ import {
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { plainText, type TextPart } from "@/server/notifications/model.ts";
+import { shownKinds } from "@/server/notifications/preferences.ts";
+import { loadAccess } from "@/server/permissions/check.ts";
 import {
   allowMoving,
   createFakeCalendarApi,
@@ -251,6 +253,26 @@ it("makes it again once Google has said so on three days, and tells who manages 
   await check(5);
   expect(made).toBe(3);
   expect(await told()).toHaveLength(1);
+});
+
+it("has a row in notification settings for who manages calendars, while HQ's Google calendars are on", async () => {
+  const shows = async (memberId: string) =>
+    (await shownKinds(t.db, await loadAccess(t.db, memberId))).includes(
+      "google-calendars-missing",
+    );
+  const officer = await calendarOfficer();
+  const [other] = await t.db
+    .insert(s.members)
+    .values({ firstName: "Noah", lastName: "Kim" })
+    .returning();
+  expect(await shows(officer)).toBe(true);
+  expect(await shows(other!.id)).toBe(false);
+  await t.db
+    .update(s.featureSwitches)
+    .set({ state: "off" })
+    .where(eq(s.featureSwitches.name, "google-calendars"));
+  clearSwitchCache();
+  expect(await shows(officer)).toBe(false);
 });
 
 it("makes it again at once when Google says it was deleted", async () => {
