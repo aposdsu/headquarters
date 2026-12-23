@@ -184,14 +184,8 @@ export function Chosen({
   );
 }
 
-/** Says there's a chat with these people already. `name` is for one this tab doesn't have. */
-export function SameChat({
-  chat,
-  name,
-}: {
-  chat?: ChatView;
-  name?: string | null;
-}) {
+/** Says there's a chat with these people already, and which, when this tab has it. */
+export function SameChat({ chat }: { chat?: ChatView }) {
   return (
     <div
       role="status"
@@ -202,7 +196,7 @@ export function SameChat({
         <span className="block font-semibold">
           You already have a chat with these people
         </span>
-        {chat ? chatName(chat) : name}
+        {chat && chatName(chat)}
         {chat?.you.archived && ", archived"}
       </span>
     </div>

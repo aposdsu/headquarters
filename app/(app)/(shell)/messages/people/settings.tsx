@@ -31,7 +31,7 @@ export function GroupSettings({ chat }: { chat: ChatView }) {
           }
         >
           <SquarePen aria-hidden />
-          Edit name and description
+          Edit name, photo and description
         </button>
       )}
       <button

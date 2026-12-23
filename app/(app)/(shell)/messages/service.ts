@@ -31,14 +31,11 @@ export type MessagesService = {
 
   // ---- A group ----
 
-  /** `existing` is another group that has exactly these people already: nobody was added. */
+  /** Refused with `existing` when that group has exactly these people already. */
   addPeople: (
     chatId: string,
     memberIds: string[],
-  ) => Promise<
-    | { ok: true; existing: { id: string; name: string | null } | null }
-    | { ok: false; words: string | null }
-  >;
+  ) => Promise<Changed & { existing?: string }>;
   removePerson: (chatId: string, memberId: string) => Promise<Changed>;
   /** Who becomes a group admin if this member leaves now, or null when nobody has to. */
   nextAdmin: (chatId: string) => Promise<string | null>;

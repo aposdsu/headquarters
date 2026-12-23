@@ -200,11 +200,9 @@ export function standInService(
       ]);
       all.delete(me.id);
       const same = groupWith([...all]);
-      if (same && same !== chatId) {
-        const name = standIn.held.chat(same)?.name ?? null;
-        return { ok: true, existing: { id: same, name } };
-      }
-      const done = await change(chatId, (chat, at) => {
+      if (same && same !== chatId)
+        return { ok: false, words: null, existing: same };
+      return change(chatId, (chat, at) => {
         const adding = memberIds.filter(
           (id) => !chat.people.some((p) => p.memberId === id && p.inChat),
         );
@@ -229,7 +227,6 @@ export function standInService(
         }
         return adding.length > 0 ? [{ what: "added", memberIds: adding }] : [];
       });
-      return done.ok ? { ok: true, existing: null } : done;
     },
     removePerson: (chatId, memberId) =>
       change(chatId, (chat, at) => {

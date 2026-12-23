@@ -27,17 +27,14 @@ export function AddPeople({ chatId }: { chatId: string }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   /** The group HQ says has these people already. */
-  const [existing, setExisting] = useState<{
-    id: string;
-    name: string | null;
-  } | null>(null);
+  const [existing, setExisting] = useState<string | null>(null);
   const search = useDeferredValue(typed.trim());
 
   const here = new Set(inChat?.map((p) => p.memberId));
   const others = [...here].filter((id) => id !== me);
   const known =
     chosen.length > 0 ? samePeople(chats, [...others, ...chosen]) : null;
-  const sameId = known?.chatId ?? existing?.id;
+  const sameId = known?.chatId ?? existing;
   const picked = chosen.flatMap((id) => people?.get(id) ?? []);
 
   const toggle = (id: string) => {
@@ -54,8 +51,8 @@ export function AddPeople({ chatId }: { chatId: string }) {
       ?.addPeople(chatId, [...chosen])
       .catch(() => null);
     setAdding(false);
+    if (answer?.existing) return setExisting(answer.existing);
     if (!answer?.ok) return setFailed(answer?.words ?? DIDNT_SAVE);
-    if (answer.existing) return setExisting(answer.existing);
     nav.closeSheet();
     toast.success(
       picked.length === 1
@@ -92,9 +89,7 @@ export function AddPeople({ chatId }: { chatId: string }) {
       <p className={cn("mb-2 text-fg-muted", TYPE.small)}>
         They see messages from now on, not earlier ones.
       </p>
-      {sameId && (
-        <SameChat chat={chats[sameId]} name={existing?.name ?? null} />
-      )}
+      {sameId && <SameChat chat={chats[sameId]} />}
       {failed && <Problem>{failed}</Problem>}
       <SearchField label="Search members" value={typed} onChange={setTyped} />
       <PeopleList

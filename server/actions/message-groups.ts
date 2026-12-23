@@ -73,12 +73,11 @@ async function readGroup(
   return { chat, people, isAdmin: me.isAdmin };
 }
 
-export type AddedPeople = {
-  /** Another group that already has exactly these people: nobody was added. */
-  existing: { id: string; name: string | null } | null;
-};
-
-/** Adds people to a group. Anyone in it can; whoever's in it already is left as they are. */
+/**
+ * Adds people to a group. Anyone in it can; whoever's in it already is left as
+ * they are. When another group has exactly these people, the refusal says so
+ * under "same-people", with that group's id under "chat-id" to open it.
+ */
 export const addPeople = defineAction({
   name: "messages.add-people",
   input: z.object({
@@ -87,24 +86,29 @@ export const addPeople = defineAction({
   }),
   permission: "any-member",
   feature: "messages",
-  run: async ({ tx, actor, input }): Promise<AddedPeople> => {
+  run: async ({ tx, actor, input }) => {
     const { people } = await theirGroup(tx, input.chatId, actor.memberId);
     const here = people.map((p) => p.memberId);
     const adding = [...new Set(input.memberIds)].filter(
       (id) => !here.includes(id),
     );
-    if (adding.length === 0) return { existing: null };
+    if (adding.length === 0) return;
     await everyoneCanGetMessages(tx, adding, "group");
     refuseFullGroup(here.length + adding.length, await groupLimit(tx));
     const same = await findChat(tx, "group", [...here, ...adding]);
-    if (same) return { existing: { id: same.id, name: same.name } };
+    if (same) {
+      const words = "You already have a chat with these people";
+      throw new InvalidInput("same-people", words, {
+        "same-people": [words],
+        "chat-id": [same.id],
+      });
+    }
     await chatPeople(tx, input.chatId, { add: adding, by: actor.memberId });
-    return { existing: null };
   },
   audit: () => null,
 });
 
-/** Takes someone out of a group, which only its group admins do. Going yourself is `leaveGroup`. */
+/** Takes someone out of a group, which only its group admins do. Going yourself is `leave`. */
 export const removePerson = defineAction({
   name: "messages.remove-person",
   input: z.object({ chatId, memberId }),
@@ -139,7 +143,7 @@ export const nextGroupAdmin = defineRead({
  * longest becomes one. Two groups can end up with the same people this way,
  * and both stay.
  */
-export const leaveGroup = defineAction({
+export const leave = defineAction({
   name: "messages.leave",
   input: z.object({ chatId }),
   permission: "any-member",
@@ -155,7 +159,7 @@ export const leaveGroup = defineAction({
 });
 
 /** Makes someone in a group a group admin, or stops them being one while another stays. */
-export const setGroupAdmin = defineAction({
+export const setAdmin = defineAction({
   name: "messages.set-admin",
   input: z.object({ chatId, memberId, isAdmin: z.boolean() }),
   permission: "any-member",
@@ -199,8 +203,8 @@ const words = (max: number) =>
     .transform((typed) => typed || null)
     .nullable();
 
-/** Saves a group's name and description. What's left out, or is the same, stays as it is. */
-export const saveGroupDetails = defineAction({
+/** Saves a group's name and description; an empty one takes it away. What's left out, or is the same, stays as it is. */
+export const saveDetails = defineAction({
   name: "messages.save-details",
   input: z.object({
     chatId,
