@@ -3,7 +3,13 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 import { ColorField } from "@/components/color-field";
 import { MemberPicker } from "@/components/member-picker";
@@ -157,6 +163,11 @@ export function CalendarForm({
   const [allLosing, setAllLosing] = useState(false);
   /** What the confirmation said wasn't true anymore, so it says it again. */
   const [askedAgain, setAskedAgain] = useState(false);
+  const changedNotice = useRef<HTMLSpanElement>(null);
+  // Each new answer moves focus to the message, once it's on the page.
+  useEffect(() => {
+    if (change && askedAgain) changedNotice.current?.focus();
+  }, [change, askedAgain]);
   const [deleting, setDeleting] = useState<Deleting | null>(null);
   /** The delete dialog's details are loading. */
   const [asking, setAsking] = useState(false);
@@ -321,11 +332,6 @@ export function CalendarForm({
       setAllLosing(false);
       setAskedAgain(again);
       setChange(said.data);
-      if (again) {
-        requestAnimationFrame(() =>
-          document.getElementById("calendar-changed")?.focus(),
-        );
-      }
     } catch {
       setChange(null);
       // Placeholder copy, not yet worded by the designer.
@@ -613,7 +619,7 @@ export function CalendarForm({
             <>
               <Flash variant="danger" className="mb-4">
                 <span
-                  id="calendar-changed"
+                  ref={changedNotice}
                   tabIndex={-1}
                   className="block font-semibold"
                 >
