@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import { z } from "zod";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
@@ -45,7 +46,7 @@ export default async function GooglePage({ searchParams }: Props) {
     getChapterSettings(db),
     searchParams,
   ]);
-  await askForHeldWork(db, status);
+  after(() => askForHeldWork(db, status));
   const day = (d: Date) => formatChapterTime(d, timeZone, "MMM d");
   const rows: AccountRow[] = [
     status.sending,

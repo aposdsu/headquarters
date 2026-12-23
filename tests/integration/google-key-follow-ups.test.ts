@@ -92,9 +92,9 @@ it("counts work still held for an account that works again, and asks for a deliv
     const page = startSystemPage({
       db: t.db,
       env,
-      qstash,
       fetch: async () => Response.error(),
     });
+    await askForHeldWork(t.db, await loadGoogleStatus(t.db, env), qstash);
     return page.google;
   };
   expect(await look()).toMatchObject({ waiting: { emails: 0 } });

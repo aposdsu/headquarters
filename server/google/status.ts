@@ -8,6 +8,7 @@ import {
   queueSideEffect,
 } from "../jobs/outbox.ts";
 import { getQStash, type QStashClient } from "../jobs/qstash.ts";
+import { logError } from "../log.ts";
 import { memberName } from "../members/name.ts";
 import { GoogleConnectionBroken, GoogleNeedsPermission } from "./client.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
@@ -90,7 +91,9 @@ export const HELD_WORK_KIND = "google-held-work";
  * Asks for a delivery when work is still held for an account that works again,
  * as after the right key is put back: nothing else would send it before the
  * next change or the daily sweep. At most once an hour, however often it's
- * called, since QStash allows so many messages a day.
+ * called, since QStash allows so many messages a day. A request QStash misses
+ * uses up that hour's, and the next change or the daily sweep sends the work.
+ * For after a page is shown, so it never throws.
  */
 export async function askForHeldWork(
   db: Database,
@@ -101,18 +104,22 @@ export async function askForHeldWork(
     .filter((a) => a.state === "connected" && !a.missingAccess && a.waiting > 0)
     .map((a) => a.account);
   if (!qstash || ready.length === 0) return;
-  // A delivery leaves the ones that failed too often to the daily sweep.
-  const sendable = await db.$count(
-    outbox,
-    and(heldBackBy(ready), lt(outbox.attempts, DELIVERY_MAX_ATTEMPTS)),
-  );
-  if (sendable === 0) return;
-  const queued = await queueSideEffect(db, {
-    key: `${HELD_WORK_KIND}:${now().toISOString().slice(0, 13)}`,
-    kind: HELD_WORK_KIND,
-    payload: {},
-  });
-  if (queued) await deliverSoon(qstash);
+  try {
+    // A delivery leaves the ones that failed too often to the daily sweep.
+    const sendable = await db.$count(
+      outbox,
+      and(heldBackBy(ready), lt(outbox.attempts, DELIVERY_MAX_ATTEMPTS)),
+    );
+    if (sendable === 0) return;
+    const queued = await queueSideEffect(db, {
+      key: `${HELD_WORK_KIND}:${now().toISOString().slice(0, 13)}`,
+      kind: HELD_WORK_KIND,
+      payload: {},
+    });
+    if (queued) await deliverSoon(qstash);
+  } catch (error) {
+    logError("Couldn't ask for a delivery of held Google work", error);
+  }
 }
 
 export async function loadGoogleStatus(

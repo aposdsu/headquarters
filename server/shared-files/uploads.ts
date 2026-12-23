@@ -75,7 +75,9 @@ export async function uploadSetup(db: Database): Promise<UploadSetup> {
 }
 
 /** What an officer is told when uploads aren't ready. */
-export const notReady = ({ state }: UploadSetup) =>
+export const notReady = ({
+  state,
+}: UploadSetup): "not-working" | "not-set-up" =>
   state === "not-working" ? state : "not-set-up";
 
 /**
