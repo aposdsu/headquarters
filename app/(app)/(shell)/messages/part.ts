@@ -3,14 +3,13 @@
 // a new feature changes none of the page's own files.
 //
 // Components can use `useMessages()` and `useModel()` (context.tsx) for the
-// model, the people and the sheets; functions are given the model. A part keeps
+// model, the people and the sheets; functions are given `Tools`. A part keeps
 // state of its own with `model.keep(name, value)`, which draws the page again.
 // Everything is drawn in `order`, lower first.
 
 import type { LucideIcon } from "lucide-react";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { ChatView, MessageView, Thing } from "@/lib/messages/shapes";
-import type { Messages } from "./context";
 import type { MessagesModel, SendExtras } from "./model";
 
 type Ordered = { order: number };
@@ -60,8 +59,22 @@ export type TakenBox = {
   problem: string | null;
 };
 
+/** A sheet from the bottom on phones, a dialog on wider screens. Back closes it, and `nav.closeSheet()`. */
+export type PartSheet = {
+  title: string;
+  body: ReactNode;
+  /** Its buttons. */
+  footer?: ReactNode;
+};
+
+/** What every function of a part is given. */
+export type Tools = {
+  model: MessagesModel;
+  showSheet: (sheet: PartSheet) => void;
+};
+
 type InChat = { chat: ChatView };
-type InList = InChat & { model: MessagesModel };
+type InList = InChat & Tools;
 type InMessage = InChat & { message: MessageView; mine: boolean };
 type InBox = InChat & { box: Box };
 
@@ -91,13 +104,11 @@ export type ScreenPart = {
   /** On the bubble's lower edge or under it: reactions, "Edited". */
   UnderMessage?: ComponentType<InMessage>;
   /** Two quick taps on a message, or two clicks. */
-  onDoubleTap?: (at: InMessage & { model: MessagesModel }) => void;
+  onDoubleTap?: (at: InMessage & Tools) => void;
   /** Over a message's options: the reactions. */
   AboveOptions?: ComponentType<InMessage & { close: () => void }>;
   /** What can be done with a message; none when it can't be. */
-  options?: (
-    at: InMessage & Pick<Messages, "model" | "showSheet">,
-  ) => readonly (Ordered & Choice)[];
+  options?: (at: InMessage & Tools) => readonly (Ordered & Choice)[];
 
   // ---- The box ----
 
@@ -105,7 +116,7 @@ export type ScreenPart = {
   plus?: readonly (Ordered & {
     label: string;
     icon: LucideIcon;
-    choose: (at: InBox & { model: MessagesModel }) => void;
+    choose: (at: InBox & Tools) => void;
   })[];
   /** Above the box: a reply, photos waiting to be sent, a link's card. */
   AboveBox?: ComponentType<InBox>;
@@ -120,25 +131,25 @@ export type ScreenPart = {
     /** What has to be allowed in the chat for it to be listed. Writing, when left out. */
     needs?: Thing;
     /** Runs with what was typed after the name; the box is empty by then. */
-    run: (at: InBox & { rest: string; model: MessagesModel }) => void;
+    run: (at: InBox & { rest: string } & Tools) => void;
   })[];
   /** Goes with whatever is sent next: a reply, photos, a silent message. */
-  sendsWith?: (at: InChat & { model: MessagesModel }) => SendExtras | null;
+  sendsWith?: (at: InChat & Tools) => SendExtras | null;
   /** A message has just been sent from the box, so what went with it can go. */
-  afterSend?: (at: InChat & { model: MessagesModel }) => void;
+  afterSend?: (at: InChat & Tools) => void;
   /** Takes the box over, such as while a sent message is changed. */
-  takesBox?: (at: InChat & { model: MessagesModel }) => TakenBox | null;
+  takesBox?: (at: InChat & Tools) => TakenBox | null;
   /** The up arrow in an empty box, on a computer. True when it did something. */
-  onUpArrow?: (at: InBox & { model: MessagesModel }) => boolean;
+  onUpArrow?: (at: InBox & Tools) => boolean;
   /** In the box's place, such as "You blocked Jordan."; null leaves the box. */
   insteadOfBox?: (
-    at: InChat & { model: MessagesModel },
+    at: InChat & Tools,
   ) => { words: string; action?: Pick<Choice, "label" | "choose"> } | null;
 
   // ---- A chat ----
 
   /** Before the header's own line: "Online". */
-  headerSays?: (at: InChat & { model: MessagesModel }) => string | null;
+  headerSays?: (at: InChat & Tools) => string | null;
   /** Between the header and the messages: the pinned message. */
   UnderHeader?: ComponentType<InChat>;
   /** After the newest message, outside what's read out: "Seen", typing. */
@@ -148,7 +159,7 @@ export type ScreenPart = {
 
   /** The round buttons under its name: Search, Mute. */
   pageActions?: (
-    at: InChat & { model: MessagesModel },
+    at: InChat & Tools,
   ) => readonly (Ordered & Pick<Choice, "label" | "icon" | "choose">)[];
   /** Its tabs: People, Media, Settings. Two parts that name the same one share it. */
   pageTabs?: readonly (Ordered & {
@@ -166,9 +177,9 @@ export type ScreenPart = {
   /** On a person's photo: the green dot. */
   OnPhoto?: ComponentType<{ memberId: string }>;
   /** More lines at the top of New message. */
-  newMessage?: (model: MessagesModel) => readonly (Ordered & Choice)[];
+  newMessage?: (tools: Tools) => readonly (Ordered & Choice)[];
   /** More lines in Message settings. */
-  settings?: (model: MessagesModel) => readonly (Ordered & Choice)[];
+  settings?: (tools: Tools) => readonly (Ordered & Choice)[];
 };
 
 /** Everything of one kind the parts have, in order. */

@@ -974,17 +974,25 @@ test("Confirm chats slide in and sent messages rise, and with reduced motion not
   }
 });
 
-test.describe("without JavaScript", () => {
-  test.use({ javaScriptEnabled: false });
-
-  test("Confirm the page without JavaScript says Messages need it", async ({
-    page,
-  }) => {
+test("Confirm the page without JavaScript says Messages need it", async ({
+  browser,
+  viewport,
+}) => {
+  // A context of its own: the shared page is checked with axe, which can't run
+  // where scripts are off.
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    viewport,
+  });
+  try {
+    const page = await context.newPage();
     await page.goto(PAGE);
     await expect(
       page.getByText(
         "Messages need JavaScript. Turn it on in your browser to read and send them.",
       ),
     ).toBeVisible();
-  });
+  } finally {
+    await context.close();
+  }
 });

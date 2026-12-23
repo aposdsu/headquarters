@@ -1,26 +1,14 @@
 "use client";
 
-import {
-  createContext,
-  use,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { createContext, use, useSyncExternalStore } from "react";
 import type { MessageView } from "@/lib/messages/shapes";
 import type { MessagesModel, State } from "./model";
-import type { ScreenPart } from "./part";
+import type { PartSheet, ScreenPart, Tools } from "./part";
 import type { MessagesService, Person } from "./service";
 import type { Nav } from "./use-view";
 
 // What every piece of the Messages screens reaches: the model, who's who, where
 // the member is, and the parts other features add.
-
-export type PartSheet = {
-  title: string;
-  body: ReactNode;
-  /** Its buttons. */
-  footer?: ReactNode;
-};
 
 export type Messages = {
   model: MessagesModel;
@@ -65,6 +53,12 @@ export function useModel<T>(pick: (state: State) => T): T {
 export function useParts(): Messages["parts"] {
   useModel((state) => state.kept);
   return useMessages().parts;
+}
+
+/** What the parts' functions are given. */
+export function useTools(): Tools {
+  const { model, showSheet } = useMessages();
+  return { model, showSheet };
 }
 
 const MINUTE = 60_000;

@@ -12,7 +12,7 @@ import {
 } from "react";
 import type { ChatView, MessageView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
-import { useMessages, useParts } from "./context";
+import { useParts, useTools } from "./context";
 import { inOrder } from "./part";
 
 // What can be done with a message, around the message itself: the reactions
@@ -52,7 +52,7 @@ export function useMessageOptions(
     onTap: () => void;
   },
 ) {
-  const { model, showSheet } = useMessages();
+  const tools = useTools();
   const parts = useParts();
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLElement>(null);
@@ -60,7 +60,7 @@ export function useMessageOptions(
   const tappedAt = useRef(0);
   const has =
     at !== null &&
-    parts.some((part) => part.options?.({ ...at, model, showSheet }).length);
+    parts.some((part) => part.options?.({ ...at, ...tools }).length);
 
   function openFrom(from: HTMLElement | null) {
     opener.current = from;
@@ -79,7 +79,7 @@ export function useMessageOptions(
         const twice = Date.now() - tappedAt.current < DOUBLE_MS;
         tappedAt.current = twice ? 0 : Date.now();
         if (twice && at)
-          for (const part of parts) part.onDoubleTap?.({ ...at, model });
+          for (const part of parts) part.onDoubleTap?.({ ...at, ...tools });
         onTap();
       },
       onPointerDown(e: PointerEvent) {
@@ -136,7 +136,7 @@ function MessageOptions({
   back: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
-  const { model, showSheet } = useMessages();
+  const tools = useTools();
   const parts = useParts();
   const content = useRef<HTMLDivElement>(null);
   const around = useRef<HTMLDivElement>(null);
@@ -144,7 +144,7 @@ function MessageOptions({
   const openedAt = useRef(0);
   const chosen = useRef(false);
   const options = inOrder(
-    parts.map((part) => part.options?.({ ...at, model, showSheet })),
+    parts.map((part) => part.options?.({ ...at, ...tools })),
   );
 
   useLayoutEffect(() => {

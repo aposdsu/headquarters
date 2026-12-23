@@ -7,9 +7,9 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { TYPE } from "@/components/ui/type";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
-import { useMessages, useModel, type PartSheet } from "./context";
+import { useMessages, useModel, useTools } from "./context";
 import { NewMessage } from "./new-message";
-import { inOrder, type Box } from "./part";
+import { inOrder, type Box, type PartSheet } from "./part";
 
 // The sheets over Messages: from the bottom on phones, a dialog on wider
 // screens. Each is a step in the history, so Back closes it.
@@ -83,8 +83,9 @@ export function Sheets({
 }
 
 function Settings() {
-  const { model, parts } = useMessages();
-  const more = inOrder(parts.map((part) => part.settings?.(model)));
+  const { parts } = useMessages();
+  const tools = useTools();
+  const more = inOrder(parts.map((part) => part.settings?.(tools)));
   return (
     <>
       <Link href="/settings/privacy" className={line}>
@@ -110,6 +111,7 @@ function Settings() {
 
 function Plus({ chat }: { chat: ChatView }) {
   const { model, parts, nav } = useMessages();
+  const tools = useTools();
   const { chatId } = chat;
   const box: Box = {
     text: model.state.drafts[chatId] ?? "",
@@ -127,8 +129,8 @@ function Plus({ chat }: { chat: ChatView }) {
             key={label}
             type="button"
             onClick={() => {
-              nav.closeSheet();
-              choose({ chat, box, model });
+              choose({ chat, box, ...tools });
+              nav.closeSheet("plus");
             }}
             className={cn(
               "flex flex-col items-center gap-2 rounded-md py-2 focus-inside",

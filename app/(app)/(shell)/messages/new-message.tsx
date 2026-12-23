@@ -10,7 +10,7 @@ import { TYPE } from "@/components/ui/type";
 import { LIMITS, type ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
 import { ChatPhoto, PersonPhoto } from "./chat-photo";
-import { useMessages, useModel } from "./context";
+import { useMessages, useModel, useTools } from "./context";
 import { inOrder } from "./part";
 import type { Person } from "./service";
 import { TextButton } from "./states";
@@ -26,7 +26,8 @@ const round =
   "flex size-[min(2.5rem,13vw)] shrink-0 items-center justify-center rounded-full bg-control-hover";
 
 export function NewMessage() {
-  const { model, nav, parts, people, me } = useMessages();
+  const { nav, parts, people, me } = useMessages();
+  const tools = useTools();
   const chats = useModel((state) => state.chats);
   const { start, starting } = useStartChat();
   const [group, setGroup] = useState(false);
@@ -37,7 +38,7 @@ export function NewMessage() {
   const search = useDeferredValue(typed.trim());
 
   const everyone = Object.values(chats).find((chat) => chat.everyone);
-  const more = inOrder(parts.map((part) => part.newMessage?.(model)));
+  const more = inOrder(parts.map((part) => part.newMessage?.(tools)));
   const twin = group ? samePeople(chats, chosen) : null;
   const picked = chosen.flatMap((id) => people?.get(id) ?? []);
 

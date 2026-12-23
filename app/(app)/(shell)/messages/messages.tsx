@@ -16,15 +16,10 @@ import { cn } from "@/lib/utils";
 import builtParts from "./_parts/index.generated";
 import { AboutChat } from "./about";
 import { Chat } from "./chat";
-import {
-  MessagesProvider,
-  useMessages,
-  type Messages,
-  type PartSheet,
-} from "./context";
+import { MessagesProvider, useMessages, type Messages } from "./context";
 import { ChatList } from "./list";
 import { createModel } from "./model";
-import type { ScreenPart } from "./part";
+import type { PartSheet, ScreenPart } from "./part";
 import type { MessagesService, Person } from "./service";
 import { Sheets } from "./sheets";
 import { Nothing } from "./states";
