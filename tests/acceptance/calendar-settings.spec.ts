@@ -8,6 +8,7 @@ import {
   calendarAudiences,
   calendars,
   groups,
+  outbox,
 } from "../../server/db/schema.ts";
 import { officer, tag } from "./closing-helpers";
 import { makeAudienceEvent } from "./events-helpers";
@@ -310,5 +311,94 @@ test("Confirm opening a calendar only some people can see to everyone says it be
     await shot(page, testInfo, "calendar-becomes-public");
   } finally {
     await c.remove();
+  }
+});
+
+test("Confirm a calendar for everyone that couldn't be made public in Google says so and why, until the work is done", async ({
+  context,
+  page,
+}, testInfo) => {
+  const db = getDb();
+  const t = tag();
+  const [open] = await db
+    .insert(calendars)
+    .values({
+      name: `Waiting ${t}`,
+      color: "blue",
+      googleCalendarId: `waiting-${t}@group.calendar.google.com`,
+    })
+    .returning();
+  const limited = await calendarFor(t, [{ deleted: false }]);
+  const rowFor = async (calendarId: string) => {
+    const [row] = await db
+      .insert(outbox)
+      .values({
+        key: `e2e-sharing-${calendarId}`,
+        kind: "google-calendar-sharing",
+        payload: { calendarId },
+        attempts: 2,
+        lastError: "Error: Google answered 400.",
+        // Held, so no delivery another test starts carries it out.
+        claimedUntil: new Date("2100-01-01T00:00:00Z"),
+      })
+      .returning();
+    return row!.id;
+  };
+  const rows: string[] = [];
+  const notPublic = "This calendar isn't public in Google yet.";
+  const trying =
+    "HQ keeps trying, at least once a day. Until then, only people it's shared with can see it in Google.";
+  try {
+    const row = await rowFor(open!.id);
+    rows.push(row);
+    rows.push(await rowFor(limited.id));
+    const set = (values: { lastError?: string | null; doneAt?: Date }) =>
+      db.update(outbox).set(values).where(eq(outbox.id, row));
+    const openPage = async (id: string) => {
+      await page.goto(`${CALENDARS}/${id}`);
+      await expect(page.getByLabel("Name")).toBeVisible();
+    };
+    const said = (words: string) => main(page).getByText(words).first();
+    await signIn(context, SEEDED.admin);
+
+    for (const [lastError, why] of [
+      [
+        "NotReadyToOpen: An event is still being written to the calendar.",
+        "Some of its events still have to be updated in Google first.",
+      ],
+      [
+        "HQ's calendar Google account needs connecting.",
+        "HQ's calendar account isn't connected to Google.",
+      ],
+      [
+        "Error: Google answered 400.\n    at request",
+        "Google didn't accept the change.",
+      ],
+    ] as const) {
+      await set({ lastError });
+      await openPage(open!.id);
+      await expect(said(notPublic)).toBeVisible();
+      await expect(said(why)).toBeVisible();
+      await expect(said(trying)).toBeVisible();
+    }
+    await shot(page, testInfo, "calendar-not-public-yet");
+
+    await openPage(limited.id);
+    await expect(main(page).getByText(notPublic)).toHaveCount(0);
+
+    await set({ lastError: null });
+    await openPage(open!.id);
+    await expect(main(page).getByText(notPublic)).toHaveCount(0);
+
+    await set({
+      lastError: "Error: Google answered 400.",
+      doneAt: new Date(),
+    });
+    await openPage(open!.id);
+    await expect(main(page).getByText(notPublic)).toHaveCount(0);
+  } finally {
+    for (const id of rows) await db.delete(outbox).where(eq(outbox.id, id));
+    await db.delete(calendars).where(eq(calendars.id, open!.id));
+    await limited.remove();
   }
 });

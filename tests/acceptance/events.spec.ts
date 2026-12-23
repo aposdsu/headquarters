@@ -3382,8 +3382,17 @@ test("Confirm a date of a series that came from a calendar for some people asks 
     const whichEvents = page.getByRole("dialog", {
       name: "Change which events?",
     });
-    /** Chooses Everyone in the chapter on the second date and saves all dates. */
-    const saveAllForEveryone = async () => {
+    const one = { title: ASK_TITLE, body: ASK_BODY };
+    const many = {
+      title: "Let people outside the chapter see these events?",
+      body: "Their titles, times, places and descriptions go on the chapter's public Google calendar. Until now, only some people could see them.",
+    };
+    const asking = (title: string) =>
+      page
+        .getByRole("dialog", { name: title })
+        .or(page.getByRole("alertdialog", { name: title }));
+    /** Chooses Everyone in the chapter on the second date and saves those dates. */
+    const saveForEveryone = async (dates: RegExp, ask: typeof one) => {
       await openEdit(page, ids[1]!);
       await onlySomePeople(page);
       await everyoneInTheChapter(page);
@@ -3391,23 +3400,32 @@ test("Confirm a date of a series that came from a calendar for some people asks 
       await page.getByLabel("Title").filter({ visible: true }).fill(renamed);
       await save(page);
       await expect(whichEvents).toBeVisible();
-      await expect(question(page)).toHaveCount(0);
-      await click(whichEvents.getByRole("radio", { name: /^All events/ }));
+      await expect(asking(one.title)).toHaveCount(0);
+      await expect(asking(many.title)).toHaveCount(0);
+      await click(whichEvents.getByRole("radio", { name: dates }));
       await click(whichEvents.getByRole("button", { name: "Save changes" }));
       await expect(
-        question(page).getByText(ASK_BODY, { exact: true }),
+        asking(ask.title).getByText(ask.body, { exact: true }),
       ).toBeVisible();
     };
+    const cancel = async (title: string) => {
+      await click(asking(title).getByRole("button", { name: "Cancel" }));
+      await expect(asking(title)).toHaveCount(0);
+      await expect(page).toHaveURL(/\/edit$/);
+      expect(await stored()).toEqual(Array(3).fill([unchanged, true]));
+    };
+    const unchanged = title;
 
-    await saveAllForEveryone();
+    await saveForEveryone(/^This event/, one);
+    await cancel(one.title);
+    await saveForEveryone(/^This and following events/, many);
+    await cancel(many.title);
+    await saveForEveryone(/^All events/, many);
     await shot(page, testInfo, "series-show-outside-question");
-    await click(question(page).getByRole("button", { name: "Cancel" }));
-    await expect(question(page)).toHaveCount(0);
-    await expect(page).toHaveURL(/\/edit$/);
-    expect(await stored()).toEqual(Array(3).fill([title, true]));
+    await cancel(many.title);
 
-    await saveAllForEveryone();
-    await click(question(page).getByRole("button", { name: ASK_SAVE }));
+    await saveForEveryone(/^All events/, many);
+    await click(asking(many.title).getByRole("button", { name: ASK_SAVE }));
     await expect(
       page.getByText("Saved.").filter({ visible: true }),
     ).toBeVisible();

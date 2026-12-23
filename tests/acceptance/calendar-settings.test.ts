@@ -50,6 +50,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createFakeCalendarApi,
   type FakeCalendarApi,
+  tidyHtml,
 } from "./fake-google-calendar-api.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1588,5 +1589,101 @@ describe("Choosing Everyone in the chapter for an event kept off public Google c
     await edit(w, id, service, { choseEveryone: true });
     await deliverAll(w);
     await expectPublic(w, id, "Open");
+  });
+});
+
+describe("Text that Google keeps in its own way", () => {
+  const DESCRIPTION = [
+    "<p>Bring <strong>gloves</strong> &amp; water.</p>",
+    '<p><a href="https://example.com/sign-up" data-preview="">Sign up</a></p>',
+    "<ul>",
+    "<li>Towel</li>",
+    "<li>Hat</li>",
+    "</ul>",
+  ].join("\n");
+
+  /** An event with a formatted description, in a Google that rewrites text. */
+  async function tidyingWorld(audience?: unknown) {
+    const w = await world();
+    w.api.tidiesText();
+    const service = await w.requirement("Service");
+    const calendarId = await w.makeId("Socials", audience);
+    const id = await w.event(service, {
+      calendarId,
+      description: DESCRIPTION,
+    });
+    await deliverAll(w);
+    const [{ description }] = await w.db
+      .select()
+      .from(w.s.events)
+      .where(eq(w.s.events.id, id));
+    const asKept = tidyHtml(description);
+    expect(asKept, "Google's text differs from HQ's").not.toBe(description);
+    const copy = () => holding(w, id)[0].events.get(googleIdOfEvent(id));
+    expect(copy().description).toBe(asKept);
+    /** Writes of any event to Google since the given number of changes. */
+    const writesSince = (from: number) =>
+      w.api
+        .changes()
+        .slice(from)
+        .filter(
+          (c) =>
+            /\/events(\/[a-v0-9]+)?$/.test(c.path) &&
+            ["POST", "PUT", "PATCH"].includes(c.method) &&
+            c.body !== null,
+        );
+    return { w, service, calendarId, id, asKept, copy, writesSince };
+  }
+
+  it("Confirm opening a calendar to everyone makes it public with its events' text, writing no event more than once", async () => {
+    const { w, service, calendarId, id, asKept, copy, writesSince } =
+      await tidyingWorld({ kind: "executive-board" });
+    const other = await w.event(service, {
+      calendarId,
+      description: DESCRIPTION,
+    });
+    await deliverAll(w);
+    const from = w.api.changes().length;
+
+    const opened = await w.cal.updateCalendar(w.db, w.as, {
+      calendarId,
+      audience: { kind: "everyone" },
+    });
+    expect(opened.ok, JSON.stringify(opened)).toBe(true);
+    for (let i = 0; i < 3; i++) await w.deliver();
+
+    expect(isPublic(w.api.calendar("Socials"))).toBe(true);
+    await deliverAll(w);
+    expect(copy().description).toBe(asKept);
+    for (const event of [id, other]) {
+      const written = writesSince(from).filter(
+        (c) =>
+          c.path.endsWith(`/${googleIdOfEvent(event)}`) ||
+          c.body!.id === googleIdOfEvent(event),
+      );
+      expect(written.length, "writes of one event").toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("Confirm the daily check leaves an unchanged event alone day after day, and puts back text edited in Google once", async () => {
+    const { w, id, asKept, copy, writesSince } = await tidyingWorld();
+    const { pinClock } = await load("@root/server/clock.ts");
+    let day = 0;
+    /** The next day's check, and what it wrote. */
+    const nextDay = async () => {
+      pinClock(new Date(PINNED.getTime() + ++day * 24 * 60 * 60 * 1000));
+      const from = w.api.changes().length;
+      await dailyCheck(w);
+      return writesSince(from).map((c) => `${c.method} ${c.path}`);
+    };
+
+    for (let i = 0; i < 3; i++) expect(await nextDay()).toEqual([]);
+
+    w.api.edit(googleIdOfEvent(id), {
+      description: "<p>Changed in Google</p>",
+    });
+    expect((await nextDay()).length).toBeGreaterThan(0);
+    expect(copy().description).toBe(asKept);
+    expect(await nextDay()).toEqual([]);
   });
 });

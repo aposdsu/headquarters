@@ -1385,3 +1385,126 @@ describe("Guests and the Google calendar holding their event", () => {
     expect(hidden(w, ids)).toEqual(ids);
   });
 });
+
+describe("Who Google emails when an event moves between calendars", () => {
+  async function deliverAll(w: World) {
+    for (let i = 0; i < 10; i++) {
+      await w.deliver();
+      if ((await w.outboxRows()).every((r) => r.doneAt)) return;
+    }
+    expect((await w.outboxRows()).filter((r) => !r.doneAt)).toEqual([]);
+  }
+
+  /** The event with an emailed guest, on a calendar only some people can see. */
+  async function invitedWorld() {
+    const w = await world();
+    const manager = await w.member();
+    const role = (
+      await w.db.insert(w.s.roles).values({ name: "Calendars" }).returning()
+    )[0];
+    await w.db
+      .insert(w.s.rolePermissions)
+      .values({ roleId: role.id, permission: "manage-calendars" });
+    const [term] = await w.db.select().from(w.s.terms);
+    await w.db
+      .insert(w.s.grants)
+      .values({ roleId: role.id, termId: term.id, memberId: manager.id });
+    const cal = await load("@root/server/actions/calendars.ts");
+    const make = async (name: string, extra: Row = {}) => {
+      const r = await cal.createCalendar(w.db, w.as(manager), {
+        name,
+        ...extra,
+      });
+      expect(r.ok, messages(r)).toBe(true);
+      return r.data.id as string;
+    };
+    const limited = await make("Committee", {
+      audience: {
+        kind: "custom",
+        accountTypeIds: [],
+        groupIds: [],
+        positionIds: [],
+        memberIds: [manager.id],
+      },
+    });
+    const open = await make("Open");
+    const second = await make("Second open");
+    const save = async (over: Row) => {
+      const r = await w.evActions.updateEvent(w.db, w.as(w.creator), {
+        ...w.eventInput(),
+        id: w.eventId,
+        ...over,
+      });
+      expect(r.ok, messages(r)).toBe(true);
+    };
+    await save({ calendarId: limited });
+    await deliverAll(w);
+    await w.add(w.organiser, { email: "sam@example.com" });
+    await deliverAll(w);
+    /** Writes carrying the event since a number of writes. */
+    const since = (from: number) => w.writes().slice(from);
+    const emailing = (from: number) =>
+      since(from).filter((c) => c.query.sendUpdates !== "none");
+    const holder = () =>
+      w.api.calendars().filter((c) => c.events.has(w.googleId));
+    return { w, open, second, save, since, emailing, holder };
+  }
+
+  it("Confirm a new title saved as the event goes on a public Google calendar emails its guests once", async () => {
+    const { w, open, save, since, holder } = await invitedWorld();
+    await save({ calendarId: open });
+    await deliverAll(w);
+    const from = w.writes().length;
+
+    await save({ title: "Beach cleanup, moved", choseEveryone: true });
+    await deliverAll(w);
+
+    expect(holder().map((c) => c.summary)).toEqual(["Open"]);
+    const writes = since(from);
+    const invited = writes.filter(
+      (c) => c.body?.attendees && c.query.sendUpdates === "all",
+    );
+    expect(invited.map((c) => c.body!.summary)).toEqual([
+      "Beach cleanup, moved",
+    ]);
+    for (const other of writes.filter((c) => c !== invited[0]))
+      expect(other.query.sendUpdates).toBe("none");
+  });
+
+  it("Confirm moving an event with nothing else changed emails no one", async () => {
+    const { w, open, second, save, emailing, holder } = await invitedWorld();
+    const moves: [string, Row, string | null][] = [
+      ["off a calendar for some people", { calendarId: open }, null],
+      ["onto the public calendar", { choseEveryone: true }, "Open"],
+      ["to another calendar", { calendarId: second }, "Second open"],
+    ];
+    for (const [move, change, on] of moves) {
+      const from = w.writes().length;
+      await save(change);
+      await deliverAll(w);
+      expect(holder(), move).toHaveLength(1);
+      if (on) expect(holder()[0]!.summary, move).toBe(on);
+      expect(
+        emailing(from).map((c) => `${c.method} ${c.query.sendUpdates}`),
+        move,
+      ).toEqual([]);
+    }
+    expect(w.statuses()).toEqual({ "sam@example.com": "needsAction" });
+  });
+
+  it("Confirm a guest added as the event moves is invited by email", async () => {
+    const { w, open, save, since } = await invitedWorld();
+    const from = w.writes().length;
+
+    await save({ calendarId: open });
+    await w.add(w.organiser, { name: "Alex Chen", email: "alex@example.com" });
+    await deliverAll(w);
+
+    const first = since(from).find((c) =>
+      (c.body?.attendees as Row[] | undefined)?.some(
+        (a) => a.email === "alex@example.com",
+      ),
+    );
+    expect(first?.query.sendUpdates).toBe("all");
+  });
+});
