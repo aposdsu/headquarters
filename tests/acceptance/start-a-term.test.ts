@@ -11,18 +11,24 @@
 //                       reviewedByMemberId, requirementsCarriedAt,
 //                       requirementsCarriedByMemberId, carriedAt,
 //                       carriedByMemberId (null when HQ did it),
+//                       settledAt (when it was decided, carried or not),
+//                       leftAloneBecause: null for one HQ carries, or
+//                       "under-way" | "chosen" | "began-while-off" | "first",
 //                       carriedBecause: "night-before" | "made-current" |
 //                       "created" | "dates-changed" }
 //     termStartChoices  { termId, positionId with memberId | grantId (last
 //                       term's grant) | requirementId, carry }
 //   When the switch goes on for everyone, a term that has begun or is marked
-//   current, and the first term of all, are left alone (termStarts.leftAloneAt
-//   set). Every other undecided term has a tick box: ticked to start, unless it
-//   begins within 7 days. What's confirmed is recorded once, for good. A term
-//   added while the switch is on is carried, with no question, if it starts
-//   after another term and isn't over. In a carried term, everyone already
-//   named stays and HQ fills only what's empty. HQ never starts a term that's
-//   left alone or has no row.
+//   current ("under-way"), and the first term of all ("first"), are left alone.
+//   The first time, every other term has a tick box: ticked to start, unless it
+//   begins within 7 days and nobody has reviewed it. What's confirmed is settled
+//   for good ("chosen" for an unticked one). Once anything is settled there are
+//   no more boxes: a term added while the switch was off is carried. One to be
+//   carried that began while it was off is left alone ("began-while-off"). A
+//   term added while the switch is on is carried if it starts after another
+//   term and isn't over. In a carried term, everyone already named stays and HQ
+//   fills only what's empty. A row may exist unsettled (reviewed before the
+//   switch was on); HQ never starts a term that isn't settled as carried.
 //   server/actions/feature-switches.ts  saveSwitch and saveSwitchAsSystemAdmin
 //                            turn it on, with terms { carry, leave }: the ids
 //                            of the ticked and unticked terms, in any order.
@@ -32,14 +38,8 @@
 //   server/term-start.ts     termsAtSwitchOn(db): the terms that aren't over
 //                            and haven't started through HQ, soonest first:
 //                            { id, name, startsOn, from, what: "choose" |
-//                            "carry" | "leave", underWay, ticked, daysAway }.
-//   server/actions/terms.ts  createTerm, updateTerm and changeTermDates start
-//                            the term when it's due.
-//   server/jobs/handlers.ts  handlers["term-start"], payload { termId }, saved
-//                            as a scheduled job for 11:45 pm chapter time the
-//                            day before the first day, moved with the dates.
-//   server/term-start.ts     startDueTerms({ db, qstash }), the daily check:
-//                            starts a term that includes today and was missed.
+//                            "carry" | "leave", because, settledOn, ticked,
+//                            daysAway, people, statuses }.
 // "Last term" is the one just before it by date. Entries HQ writes about a
 // start have the actor kind "hq", whoever set it off.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -382,6 +382,18 @@ async function world({ state = "everyone" as State } = {}) {
     (await db.select().from(s.termStarts)).find(
       (r: any) => r.termId === termId,
     ) as any;
+  /** Settled as left alone, for this reason. */
+  const expectLeft = async (termId: string, because: string) => {
+    const row = await startRow(termId);
+    expect(row.leftAloneBecause).toBe(because);
+    expect(row.settledAt).not.toBeNull();
+  };
+  /** Settled as one HQ carries. */
+  const expectToCarry = async (termId: string) => {
+    const row = await startRow(termId);
+    expect(row.leftAloneBecause).toBeNull();
+    expect(row.settledAt).not.toBeNull();
+  };
   const hqAudit = async (): Promise<string[]> =>
     (await sql("select summary from audit_log where actor_kind = 'hq'")).map(
       (r) => r.summary as string,
@@ -456,6 +468,8 @@ async function world({ state = "everyone" as State } = {}) {
     jobsFor,
     records,
     startRow,
+    expectLeft,
+    expectToCarry,
     hqAudit,
     isCurrent,
     expectNothingCopied,
@@ -498,14 +512,6 @@ describe("The switch", () => {
     expect(FEATURES.map((f: any) => f.name)).toContain("start-a-term");
   });
 
-  it("Confirm the start-a-term switch says it's for terms added once it's on for everyone", async () => {
-    const { FEATURES } = await load("@root/server/features/list.ts");
-    const feature = FEATURES.find((f: any) => f.name === "start-a-term");
-    expect(feature?.covers).toMatch(
-      /for terms added once it's on for everyone$/,
-    );
-  });
-
   for (const state of ["off", "some"] as const) {
     it(`Confirm with the switch ${state === "off" ? "off" : "on for some people only"}, adding a term, changing its dates, the job and the daily check start nothing`, async () => {
       const w = await world();
@@ -541,7 +547,16 @@ describe("The switch", () => {
     await w.dates(fall, STARTS, "2027-12-18");
     await w.markCurrent(fall);
     await w.expectNothingCopied(fall);
-    expect((await w.startRow(fall)).leftAloneAt).not.toBeNull();
+    await w.expectLeft(fall, "began-while-off");
+
+    // Nor once its dates are moved ahead again.
+    await w.dates(fall, "2027-10-01", ENDS);
+    w.at("2027-09-30T23:45:00-07:00");
+    await w.job(fall);
+    w.at("2027-10-15T12:00:00-07:00");
+    await w.daily();
+    await w.expectLeft(fall, "began-while-off");
+    await w.expectNothingCopied(fall);
   });
 });
 
@@ -572,8 +587,8 @@ describe("Which terms HQ starts", () => {
 
   /** It stays left alone, whatever is done to it and the switch afterwards. */
   const staysAlone = async (w: any, fall: string) => {
-    const left = (await w.startRow(fall)).leftAloneAt;
-    expect(left).not.toBeNull();
+    await w.expectLeft(fall, "under-way");
+    const left = (await w.startRow(fall)).settledAt;
     await w.dates(fall, STARTS, "2027-12-18");
     await w.markCurrent(w.spring.id);
     await w.markCurrent(fall);
@@ -584,7 +599,8 @@ describe("Which terms HQ starts", () => {
     await w.job(fall);
     w.at(MID_TERM);
     await w.daily();
-    expect((await w.startRow(fall)).leftAloneAt).toEqual(left);
+    await w.expectLeft(fall, "under-way");
+    expect((await w.startRow(fall)).settledAt).toEqual(left);
     await w.expectNothingCopied(fall);
   };
 
@@ -594,7 +610,7 @@ describe("Which terms HQ starts", () => {
       const fall = await made[how](w);
       w.at(AUGUST);
       await w.switchTo("everyone");
-      expect((await w.startRow(fall)).leftAloneAt).toBeNull();
+      await w.expectToCarry(fall);
       expect(await w.jobsFor(fall)).toEqual(["2027-08-23T06:45:00.000Z"]);
       w.at(NIGHT_BEFORE);
       await w.job(fall);
@@ -651,7 +667,7 @@ describe("Which terms HQ starts", () => {
     await w.daily();
 
     expect(await w.records(w.spring.id)).toEqual(before);
-    expect((await w.startRow(w.spring.id)).leftAloneAt).not.toBeNull();
+    await w.expectLeft(w.spring.id, "under-way");
     expect(await w.hqAudit()).toEqual([]);
   });
 
@@ -750,16 +766,24 @@ describe("Turning the switch on", () => {
     const list = await w.shown();
     expect(list).toHaveLength(3);
     expect(list).toMatchObject([
-      { id: w.spring.id, name: "Spring 2027", what: "leave", underWay: true },
+      {
+        id: w.spring.id,
+        name: "Spring 2027",
+        what: "leave",
+        because: "under-way",
+      },
       {
         id: w.fall,
         name: "Fall 2027",
         startsOn: STARTS,
         from: "Spring 2027",
         what: "choose",
-        underWay: false,
+        because: null,
+        settledOn: null,
         ticked: true,
         daysAway: 144,
+        people: 0,
+        statuses: 0,
       },
       {
         id: w.later,
@@ -771,6 +795,19 @@ describe("Turning the switch on", () => {
     ]);
   });
 
+  it("Confirm a term's row counts who is already named in it and the statuses already set", async () => {
+    const w = await emptyFall();
+    await w.hold(w.president.id, w.diego.id, w.fall);
+    await w.hold(w.treasurer.id, w.cal.id, w.fall);
+    await w.status(w.ben.id, w.fall, w.pledge.id);
+    expect(await w.shownFor(w.fall)).toMatchObject({
+      people: 2,
+      statuses: 1,
+      what: "choose",
+      ticked: true,
+    });
+  });
+
   it("Confirm a ticked term is carried, an unticked one is left alone, and the ticks can be given in any order", async () => {
     const w = await twoAhead();
     await w.ok(
@@ -779,10 +816,9 @@ describe("Turning the switch on", () => {
         terms: { carry: [w.later, w.fall], leave: [] },
       }),
     );
-    for (const id of [w.fall, w.later]) {
-      expect((await w.startRow(id)).leftAloneAt).toBeNull();
-    }
-    expect((await w.startRow(w.spring.id)).leftAloneAt).not.toBeNull();
+    await w.expectToCarry(w.fall);
+    await w.expectToCarry(w.later);
+    await w.expectLeft(w.spring.id, "under-way");
     w.at(NIGHT_BEFORE);
     await w.job(w.fall);
     expect(await w.records(w.fall)).toEqual(STARTING);
@@ -794,9 +830,8 @@ describe("Turning the switch on", () => {
         terms: { carry: [], leave: [u.later, u.fall] },
       }),
     );
-    for (const id of [u.fall, u.later]) {
-      expect((await u.startRow(id)).leftAloneAt).not.toBeNull();
-    }
+    await u.expectLeft(u.fall, "chosen");
+    await u.expectLeft(u.later, "chosen");
     u.at(NIGHT_BEFORE);
     await u.job(u.fall);
     await u.expectNothingCopied(u.fall);
@@ -832,7 +867,7 @@ describe("Turning the switch on", () => {
       daysAway: 3,
     });
     await w.switchTo("everyone");
-    expect((await w.startRow(w.spring.id)).leftAloneAt).not.toBeNull();
+    await w.expectLeft(w.spring.id, "chosen");
     w.at(SPRING_EVE);
     await w.job(w.spring.id);
     w.at("2027-02-01T12:00:00-08:00");
@@ -867,6 +902,42 @@ describe("Turning the switch on", () => {
     });
   });
 
+  /** Someone testing the feature looked the term over before it was on. */
+  const review = (w: any, termId: string) =>
+    w.insert(w.s.termStarts, {
+      termId,
+      reviewedAt: new Date("2027-01-15T20:00:00Z"),
+      reviewedByMemberId: w.admin.id,
+    });
+
+  it("Confirm a term starting within 7 days that has been reviewed is ticked to start", async () => {
+    const w = await beforeSpring("2027-01-16T12:00:00-08:00");
+    await review(w, w.spring.id);
+    expect(await w.shownFor(w.spring.id)).toMatchObject({
+      what: "choose",
+      ticked: true,
+      daysAway: 3,
+    });
+    await w.switchTo("everyone");
+    await w.expectToCarry(w.spring.id);
+  });
+
+  it("Confirm a term that was reviewed but never settled isn't started", async () => {
+    const w = await emptyFall();
+    await review(w, w.fall);
+    await w.sql(
+      "update feature_switch set state = 'everyone' where name = 'start-a-term'",
+    );
+    await w.dates(w.fall, STARTS, "2027-12-18");
+    await w.markCurrent(w.fall);
+    w.at(NIGHT_BEFORE);
+    await w.job(w.fall);
+    w.at(MID_TERM);
+    await w.daily();
+    expect((await w.startRow(w.fall)).settledAt).toBeNull();
+    await w.expectNothingCopied(w.fall);
+  });
+
   const cannot = {
     "has begun": async (w: any) => {
       w.at(APRIL);
@@ -885,7 +956,10 @@ describe("Turning the switch on", () => {
     it(`Confirm a term that ${why} can't be ticked, and is left alone`, async () => {
       const w = await beforeSpring();
       await arrange(w);
-      expect(await w.shownFor(w.spring.id)).toMatchObject({ what: "leave" });
+      expect(await w.shownFor(w.spring.id)).toMatchObject({
+        what: "leave",
+        because: "under-way",
+      });
       const result = await w.saveSwitch({
         state: "everyone",
         terms: { carry: [w.spring.id], leave: [] },
@@ -895,7 +969,7 @@ describe("Turning the switch on", () => {
       expect(await w.switchState()).toBe("off");
 
       await w.switchTo("everyone");
-      expect((await w.startRow(w.spring.id)).leftAloneAt).not.toBeNull();
+      await w.expectLeft(w.spring.id, "under-way");
     });
   }
 
@@ -907,7 +981,7 @@ describe("Turning the switch on", () => {
         terms: { carry: [], leave: [w.fall] },
       }),
     );
-    const left = (await w.startRow(w.fall)).leftAloneAt;
+    const left = (await w.startRow(w.fall)).settledAt;
 
     await w.dates(w.fall, "2027-08-30", ENDS);
     await w.markCurrent(w.fall);
@@ -915,7 +989,11 @@ describe("Turning the switch on", () => {
     await w.hold(w.president.id, w.ana.id, w.fall);
     await w.sql("delete from position_holders where term_id = $1", [w.fall]);
     await w.switchTo("off");
-    expect(await w.shownFor(w.fall)).toMatchObject({ what: "leave" });
+    expect(await w.shownFor(w.fall)).toMatchObject({
+      what: "leave",
+      because: "chosen",
+      settledOn: "2027-04-01",
+    });
     const result = await w.saveSwitch({
       state: "everyone",
       terms: { carry: [w.fall], leave: [] },
@@ -927,7 +1005,8 @@ describe("Turning the switch on", () => {
     await w.job(w.fall);
     w.at(MID_TERM);
     await w.daily();
-    expect((await w.startRow(w.fall)).leftAloneAt).toEqual(left);
+    await w.expectLeft(w.fall, "chosen");
+    expect((await w.startRow(w.fall)).settledAt).toEqual(left);
     await w.expectNothingCopied(w.fall);
   });
 
@@ -935,18 +1014,53 @@ describe("Turning the switch on", () => {
     const w = await emptyFall();
     await w.switchTo("everyone");
     await w.switchTo("off");
-    expect(await w.shownFor(w.fall)).toMatchObject({ what: "carry" });
+    expect(await w.shownFor(w.fall)).toMatchObject({
+      what: "carry",
+      because: null,
+      settledOn: "2027-04-01",
+    });
     await w.ok(w.saveSwitch({ state: "everyone" }));
-    expect((await w.startRow(w.fall)).leftAloneAt).toBeNull();
+    await w.expectToCarry(w.fall);
     w.at(NIGHT_BEFORE);
     await w.job(w.fall);
     expect(await w.records(w.fall)).toEqual(STARTING);
   });
 
+  it("Confirm once anything has been settled, a term added while the switch was off is carried with no question when it goes back on", async () => {
+    const w = await world();
+    await w.switchTo("off");
+    const fall = await w.create();
+    w.at("2027-08-20T12:00:00-07:00");
+    expect(await w.shownFor(fall)).toMatchObject({ what: "carry" });
+    await w.ok(w.saveSwitch({ state: "everyone" }));
+    await w.expectToCarry(fall);
+    w.at(NIGHT_BEFORE);
+    await w.job(fall);
+    expect(await w.records(fall)).toEqual(STARTING);
+  });
+
+  it("Confirm a term added while the switch was off that is current or has begun by then is left alone", async () => {
+    const current = await world();
+    await current.switchTo("off");
+    const marked = await current.create();
+    await current.markCurrent(marked);
+    await current.ok(current.saveSwitch({ state: "everyone" }));
+    await current.expectLeft(marked, "under-way");
+
+    const begun = await world();
+    await begun.switchTo("off");
+    const fall = await begun.create();
+    begun.at(MID_TERM);
+    await begun.ok(begun.saveSwitch({ state: "everyone" }));
+    await begun.job(fall);
+    await begun.daily();
+    await begun.expectNothingCopied(fall);
+  });
+
   it("Confirm a term added while the switch is on is carried, with no question", async () => {
     const w = await world();
     const fall = await w.create();
-    expect((await w.startRow(fall)).leftAloneAt).toBeNull();
+    await w.expectToCarry(fall);
     expect(await w.shownFor(fall)).toMatchObject({ what: "carry" });
   });
 
@@ -968,10 +1082,10 @@ describe("Turning the switch on", () => {
       endsOn: ENDS,
     });
     expect(await w.shown()).toMatchObject([
-      { id: only.id, from: null, what: "leave" },
+      { id: only.id, from: null, what: "leave", because: "first" },
     ]);
     await w.ok(w.saveSwitch({ state: "everyone" }));
-    expect((await w.startRow(only.id)).leftAloneAt).not.toBeNull();
+    await w.expectLeft(only.id, "first");
   });
 
   it("Confirm two Treasurers already named are kept and no one is added beside them, while everything else is carried", async () => {
@@ -1071,7 +1185,7 @@ describe("Turning the switch on", () => {
       }),
     );
     expect(await w.switchState()).toBe("everyone");
-    expect((await w.startRow(w.fall)).leftAloneAt).toBeNull();
+    await w.expectToCarry(w.fall);
   });
 
   it("Confirm with no term to tick, it's turned on without an answer", async () => {
@@ -1086,40 +1200,32 @@ describe("Turning the switch on", () => {
     expect(await none.switchState()).toBe("everyone");
   });
 
-  it("Confirm the record of changes names what was ticked and what someone unticked, and nothing settled already", async () => {
+  it("Confirm turning it on writes one entry in the record of changes, naming the terms it carries over", async () => {
     const on = "Turned Start a new term on for everyone";
-    const carrying = (name: string) =>
-      `Agreed to HQ carrying last term over to ${name}`;
-    const leaving = (name: string) =>
-      `Agreed to HQ leaving ${name} as set up by hand`;
 
     const both = await twoAhead();
-    await both.ok(
-      both.saveSwitch({
+    await both.switchTo("everyone");
+    expect(await both.switchAudit()).toEqual([
+      `${on}, carrying over Fall 2027 and Spring 2028`,
+    ]);
+
+    const one = await twoAhead();
+    await one.ok(
+      one.saveSwitch({
         state: "everyone",
-        terms: { carry: [both.fall], leave: [both.later] },
+        terms: { carry: [one.fall], leave: [one.later] },
       }),
     );
-    expect((await both.switchAudit()).sort()).toEqual(
-      [on, carrying("Fall 2027"), leaving("Spring 2028")].sort(),
-    );
+    expect(await one.switchAudit()).toEqual([`${on}, carrying over Fall 2027`]);
 
-    const carried = await emptyFall();
-    await carried.switchTo("everyone");
-    expect((await carried.switchAudit()).sort()).toEqual(
-      [on, carrying("Fall 2027")].sort(),
-    );
-
-    const left = await emptyFall();
-    await left.ok(
-      left.saveSwitch({
+    const none = await emptyFall();
+    await none.ok(
+      none.saveSwitch({
         state: "everyone",
-        terms: { carry: [], leave: [left.fall] },
+        terms: { carry: [], leave: [none.fall] },
       }),
     );
-    expect((await left.switchAudit()).sort()).toEqual(
-      [on, leaving("Fall 2027")].sort(),
-    );
+    expect(await none.switchAudit()).toEqual([on]);
 
     const settled = await world();
     expect(await settled.switchAudit()).toEqual([on]);

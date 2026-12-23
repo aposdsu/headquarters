@@ -44,7 +44,7 @@ import {
   shot,
 } from "./shell-helpers";
 import { asSystemAdmin } from "./system-page-helpers";
-import { seedGroups, seedTerms } from "../../server/db/seed.ts";
+import { seedGroups, seedPositions, seedTerms } from "../../server/db/seed.ts";
 
 const LIST = "/system/feature-switches";
 const at = (name: string) => `${LIST}/${name}`;
@@ -475,6 +475,8 @@ const COVERS: Record<string, string> = {
   "family-tree": "The family tree, families, and bigs and littles on profiles",
   "graduation-order":
     "The graduation order, and graduating members from Membership",
+  "start-a-term":
+    "Reviewing what carries over to a new term, starting it by itself, and the reminders",
   "groups-and-positions":
     "Groups, their positions, and who holds each one each term",
   "member-timeline":
@@ -586,14 +588,14 @@ test.describe("turning on Start a new term", () => {
   const SPRING_RECORDS = ["grants", "position_holders", "member_account_types"];
   const ASK = "Turn on Start a new term for everyone?";
   const BOX_BEFORE = "What happens to your terms";
-  const BOX_AFTER = "What HQ decided about your terms";
-  const INTRO = "HQ decides this once, now, for the terms there are:";
-  const AFTERWARDS =
-    "Turning it off and on again won't change it. Each term added from now on is carried over.";
-  const STANDS = "What HQ decided when it was first switched on still stands:";
+  const BOX_AFTER = "What was chosen for your terms";
+  const FINAL = "What you choose here is final for the terms there are:";
+  const AFTERWARDS = "Each term added from now on is carried over.";
+  const STANDS = "What was chosen when it was first switched on still stands:";
+  const UNDER_WAY = "Left as it is: it's under way";
   const NONE =
     "There are no terms to decide about. Each term added from now on is carried over from the one before it.";
-  const OFF =
+  const STOPS =
     "Within a minute, no term starts by itself and no reminders go out.";
   const CHANGED =
     "The terms have changed since you opened this. Check them again.";
@@ -689,10 +691,29 @@ test.describe("turning on Start a new term", () => {
 
   const startRecords = () =>
     rows(
-      `select term_id as id, left_alone_at is not null as "leftAlone"
-         from term_starts`,
+      `select term_id as id, left_alone_because as because
+         from term_starts where settled_at is not null`,
     );
+  /** Two officers and one status already in Spring 2027. */
+  const nameEarly = async () => {
+    await emptySpring();
+    for (const position of [seedPositions.president, seedPositions.treasurer]) {
+      await rows(
+        `insert into position_holders (position_id, member_id, term_id)
+           select position_id, member_id, $1 from position_holders
+            where term_id = $2 and position_id = $3 limit 1`,
+        [SPRING, FALL, position.id],
+      );
+    }
+    await rows(
+      `insert into member_account_types (member_id, term_id, account_type_id)
+         select member_id, $1, account_type_id from member_account_types
+          where term_id = $2 limit 1`,
+      [SPRING, FALL],
+    );
+  };
 
+  type Within = ReturnType<typeof dialog>;
   async function open(page: Parameters<typeof save>[0]) {
     await page.goto(at("start-a-term"));
     await click(radio(page, "Everyone"));
@@ -701,43 +722,52 @@ test.describe("turning on Start a new term", () => {
     await expect(ask.getByRole("heading", { name: ASK })).toBeVisible();
     return ask;
   }
-  type Within = ReturnType<typeof dialog>;
   const tick = (within: Within, name: string) =>
     within.getByRole("checkbox", { name: `Carry over into ${name}` });
-  const turnOn = (ask: Within) =>
-    click(ask.getByRole("button", { name: "Turn on for everyone" }));
-  /** "Tue, Jan 26", for the day that many from today. */
-  const weekdayAndDay = (days: number) => {
-    const day = addDays(today, days);
-    const weekday = new Intl.DateTimeFormat("en-US", {
-      weekday: "short",
-      timeZone: "UTC",
-    }).format(new Date(`${day}T00:00:00Z`));
-    return `${weekday}, ${monthDay(day)}`;
-  };
+  /** Confirms the question and waits for the switch to be on. */
+  async function turnOn(page: Parameters<typeof save>[0]) {
+    const ask = dialog(page);
+    await click(ask.getByRole("button", { name: "Turn on for everyone" }));
+    await expect.poll(() => storedState("start-a-term")).toBe("everyone");
+    await expect(ask).toBeHidden();
+  }
+  const springDay = () => monthDay(addDays(today, 60));
+  const fromFall = () =>
+    `Officers, roles, requirements and statuses from Fall 2026, on ${springDay()}.`;
+  const byHand = () =>
+    `It starts on ${springDay()} with only what's been set up by hand.`;
+  const newest = (page: Parameters<typeof save>[0]) =>
+    box(page, "Changes").getByRole("listitem").first();
 
-  test("Confirm the page and the question list the terms with a tick box for Spring 2027, and Cancel changes nothing", async ({
+  test("Confirm the page lists what happens to each term and the question ticks Spring 2027, keeping who is already named, and Cancel changes nothing", async ({
     page,
     context,
   }, testInfo) => {
+    await nameEarly();
     await signInSwitchAdmin(context);
     await page.goto(at("start-a-term"));
     const terms = box(page, BOX_BEFORE);
-    await expect(tick(terms, "Spring 2027")).toBeChecked();
-    await expect(terms).toContainText("Fall 2026");
-    await expect(terms).toContainText("Left as it is: it's under way");
-    await expect(tick(terms, "Fall 2026")).toHaveCount(0);
+    await expect(terms).toContainText(UNDER_WAY);
+    await expect(terms).toContainText(
+      `Carried over from Fall 2026 on ${springDay()}, unless you choose otherwise when you turn this on`,
+    );
+    await expect(terms.getByRole("checkbox")).toHaveCount(0);
     await shot(page, testInfo, "start-a-term-before");
 
     await click(radio(page, "Everyone"));
     await save(page);
     const ask = dialog(page);
     await expect(ask.getByRole("heading", { name: ASK })).toBeVisible();
-    await expect(ask).toContainText(INTRO);
+    await expect(ask).toContainText(FINAL);
+    await expect(ask).toContainText("Your terms");
+    await expect(ask).toContainText(UNDER_WAY);
+    await expect(tick(ask, "Fall 2026")).toHaveCount(0);
     await expect(tick(ask, "Spring 2027")).toBeChecked();
-    await expect(ask).toContainText("Left as it is: it's under way");
+    await expect(ask).toContainText(fromFall());
+    await expect(ask).toContainText(
+      "Keeps the 2 people already named and the 1 status already set.",
+    );
     await expect(ask).toContainText(AFTERWARDS);
-    await expect(ask).not.toContainText("starts in");
     await shot(page, testInfo, "start-a-term-turn-on");
 
     await click(ask.getByRole("button", { name: "Cancel" }));
@@ -746,123 +776,168 @@ test.describe("turning on Start a new term", () => {
     expect(await startRecords()).toEqual([]);
 
     await save(page);
-    await turnOn(ask);
-    await expect.poll(() => storedState("start-a-term")).toBe("everyone");
-    await expect(ask).toBeHidden();
+    await turnOn(page);
     const records = await startRecords();
-    expect(records).toContainEqual({ id: SPRING, leftAlone: false });
-    expect(records).toContainEqual({ id: FALL, leftAlone: true });
+    expect(records).toContainEqual({ id: SPRING, because: null });
+    expect(records).toContainEqual({ id: FALL, because: "under-way" });
     await expect(box(page, BOX_BEFORE)).toHaveCount(0);
+    await expect(newest(page)).toContainText(
+      "turned it on for everyone, carrying over Spring 2027",
+    );
   });
 
-  test("Confirm a term unticked in the question is left alone", async ({
+  test("Confirm a term unticked in the question is left alone, and says so once the switch is off again", async ({
     page,
     context,
   }) => {
+    await emptySpring();
     await signInSwitchAdmin(context);
     const ask = await open(page);
     await click(tick(ask, "Spring 2027"));
     await expect(tick(ask, "Spring 2027")).not.toBeChecked();
-    await turnOn(ask);
-    await expect.poll(() => storedState("start-a-term")).toBe("everyone");
+    await expect(ask).toContainText(byHand());
+    await expect(ask).not.toContainText(fromFall());
+    await turnOn(page);
     expect(await startRecords()).toContainEqual({
       id: SPRING,
-      leftAlone: true,
+      because: "chosen",
     });
+    await expect(newest(page)).toContainText("turned it on for everyone");
+
+    // Nothing waits to be carried, so only what stops is said.
+    await click(radio(page, "Off"));
+    await save(page);
+    await expect(ask).toContainText(STOPS);
+    await expect(ask).not.toContainText("officers on");
+    await click(ask.getByRole("button", { name: "Turn off" }));
+    await expect.poll(() => storedState("start-a-term")).toBe("off");
+    await page.reload();
+    await expect(box(page, BOX_AFTER)).toContainText(
+      `Left as it is: chosen on ${monthDay(today)}`,
+    );
   });
 
-  test("Confirm a term starting within 7 days is said first and left unticked", async ({
+  test("Confirm a term starting within 7 days is unticked and says why, unless it has been reviewed", async ({
     page,
     context,
   }, testInfo) => {
+    await emptySpring();
     await springStarts(3);
-    await signInSwitchAdmin(context);
+    const admin = await signInSwitchAdmin(context);
+    await page.goto(at("start-a-term"));
+    await expect(box(page, BOX_BEFORE)).toContainText(
+      "Starts in 3 days, so it isn't carried over unless you choose it when you turn this on",
+    );
     let ask = await open(page);
-    const soon = `Spring 2027 starts in 3 days, on ${weekdayAndDay(3)}.`;
-    await expect(ask).toContainText(soon);
-    const text = (await ask.innerText()).replace(/\s+/g, " ");
-    expect(text.indexOf(soon)).toBeLessThan(text.indexOf(INTRO));
     await expect(tick(ask, "Spring 2027")).not.toBeChecked();
+    await expect(ask).toContainText(
+      `Not ticked, because it starts in 3 days and there's little time to review it. It starts on ${monthDay(addDays(today, 3))} with only what's been set up by hand.`,
+    );
     await shot(page, testInfo, "start-a-term-turn-on-soon");
 
     await springStarts(1);
     ask = await open(page);
-    await expect(ask).toContainText("Spring 2027 starts tomorrow");
-    await turnOn(ask);
-    await expect.poll(() => storedState("start-a-term")).toBe("everyone");
-    expect(await startRecords()).toContainEqual({
-      id: SPRING,
-      leftAlone: true,
-    });
+    await expect(ask).toContainText(
+      "Not ticked, because it starts tomorrow and there's little time to review it.",
+    );
+
+    await rows(
+      "insert into term_starts (term_id, reviewed_at, reviewed_by_member_id) values ($1, now(), $2)",
+      [SPRING, admin.id],
+    );
+    ask = await open(page);
+    await expect(tick(ask, "Spring 2027")).toBeChecked();
+    await expect(ask).not.toContainText("Not ticked");
   });
 
-  test("Confirm turning it off says what stops and who won't have officers, and asking again shows what was decided", async ({
+  test("Confirm turning it off, or to Some people, says who won't have officers, and turning it on again shows what was chosen", async ({
     page,
     context,
   }, testInfo) => {
     await emptySpring();
     await signInSwitchAdmin(context);
-    let ask = await open(page);
-    await turnOn(ask);
-    await expect.poll(() => storedState("start-a-term")).toBe("everyone");
+    await open(page);
+    await turnOn(page);
+    const ask = dialog(page);
+    const warning = `${STOPS} Spring 2027 won't have last term's officers on ${springDay()} unless this is back on by then.`;
+    const carried = `Carried over from Fall 2026 on ${springDay()}`;
+
+    await click(radio(page, "Some people"));
+    await save(page);
+    await expect(
+      ask.getByRole("heading", { name: "Stop starting terms by itself?" }),
+    ).toBeVisible();
+    await expect(ask).toContainText(warning);
+    await click(ask.getByRole("button", { name: "Save changes" }));
+    await expect.poll(() => storedState("start-a-term")).toBe("some");
     await expect(ask).toBeHidden();
 
+    // No term was starting by itself, so it asks as any switch does.
     await click(radio(page, "Off"));
     await save(page);
     await expect(
       ask.getByRole("heading", { name: "Turn off Start a new term?" }),
     ).toBeVisible();
-    const day = monthDay(addDays(today, 60));
     await expect(ask).toContainText(
-      `${OFF} Spring 2027 won't have officers on ${day} unless this is back on by then, or someone sets it up.`,
+      "People stop seeing its pages within a minute. Nothing in it is deleted.",
     );
-    await shot(page, testInfo, "start-a-term-turn-off");
     await click(ask.getByRole("button", { name: "Turn off" }));
     await expect.poll(() => storedState("start-a-term")).toBe("off");
-
-    ask = await open(page);
-    await expect(ask).toContainText(STANDS);
-    await expect(ask).toContainText(
-      `HQ carries it over from Fall 2026 on ${day}`,
-    );
-    await expect(ask.getByRole("checkbox")).toHaveCount(0);
-    await expect(ask).not.toContainText("Each term added from now on");
-    await click(ask.getByRole("button", { name: "Cancel" }));
-    await expect(box(page, BOX_AFTER)).toContainText(
-      `HQ carries it over from Fall 2026 on ${day}`,
-    );
-  });
-
-  test("Confirm turning it off with no term waiting to be carried says only what stops", async ({
-    page,
-    context,
-  }) => {
-    await signInSwitchAdmin(context);
-    const ask = await open(page);
-    await click(tick(ask, "Spring 2027"));
-    await turnOn(ask);
-    await expect.poll(() => storedState("start-a-term")).toBe("everyone");
     await expect(ask).toBeHidden();
 
+    await open(page);
+    await expect(ask).toContainText(STANDS);
+    await expect(ask).toContainText(carried);
+    await expect(ask.getByRole("checkbox")).toHaveCount(0);
+    await expect(ask).not.toContainText(AFTERWARDS);
+    await click(ask.getByRole("button", { name: "Cancel" }));
+    await expect(box(page, BOX_AFTER)).toContainText(carried);
+    await expect(box(page, BOX_AFTER)).toContainText(UNDER_WAY);
+    await shot(page, testInfo, "start-a-term-chosen-before");
+
+    await click(radio(page, "Everyone"));
+    await save(page);
+    await turnOn(page);
     await click(radio(page, "Off"));
     await save(page);
-    await expect(ask).toContainText(OFF);
-    await expect(ask).not.toContainText("won't have officers");
+    await expect(
+      ask.getByRole("heading", { name: "Turn off Start a new term?" }),
+    ).toBeVisible();
+    await expect(ask).toContainText(warning);
+    await shot(page, testInfo, "start-a-term-turn-off");
   });
 
-  test("Confirm with no term to list the question says there's nothing to decide", async ({
+  test("Confirm going from Off to Some people asks nothing and settles no term", async ({
     page,
     context,
   }) => {
-    // Every term over: this one ended yesterday, and Spring 2027 long ago.
-    await fallEnds(addDays(today, -1));
+    await signInSwitchAdmin(context);
+    await page.goto(at("start-a-term"));
+    await click(radio(page, "Some people"));
+    await save(page);
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+    expect(await storedState("start-a-term")).toBe("some");
+    expect(await startRecords()).toEqual([]);
+  });
+
+  test("Confirm with only a term under way there's nothing to tick, and with none that isn't over there's nothing to decide", async ({
+    page,
+    context,
+  }) => {
     await setDays(SPRING, "2019-01-10", "2019-05-10");
     await signInSwitchAdmin(context);
-    const ask = await open(page);
-    await expect(ask).toContainText(NONE);
+    let ask = await open(page);
+    await expect(ask).toContainText(
+      "HQ leaves the term that's under way as it is:",
+    );
+    await expect(ask).toContainText(UNDER_WAY);
     await expect(ask.getByRole("checkbox")).toHaveCount(0);
-    await turnOn(ask);
-    await expect.poll(() => storedState("start-a-term")).toBe("everyone");
+
+    await fallEnds(addDays(today, -1));
+    ask = await open(page);
+    await expect(ask).toContainText(NONE);
+    await expect(box(page, BOX_BEFORE)).toHaveCount(0);
+    await turnOn(page);
   });
 
   test("Confirm terms that change while the question is open are shown again before it turns on", async ({
@@ -872,7 +947,7 @@ test.describe("turning on Start a new term", () => {
     await signInSwitchAdmin(context);
     const ask = await open(page);
     const later = await addTerm(200);
-    await turnOn(ask);
+    await click(ask.getByRole("button", { name: "Turn on for everyone" }));
 
     await expect(ask.getByRole("alert")).toContainText(CHANGED);
     await expect(tick(ask, later)).toBeVisible();
@@ -881,8 +956,6 @@ test.describe("turning on Start a new term", () => {
     expect(await startRecords()).toEqual([]);
     await shot(page, testInfo, "start-a-term-terms-changed");
 
-    await turnOn(ask);
-    await expect.poll(() => storedState("start-a-term")).toBe("everyone");
-    await expect(ask).toBeHidden();
+    await turnOn(page);
   });
 });
