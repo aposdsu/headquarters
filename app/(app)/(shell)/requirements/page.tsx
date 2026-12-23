@@ -124,11 +124,7 @@ function NewRequirement() {
     <Link
       href="/requirements/new"
       aria-label="New requirement"
-      className={buttonClass(
-        "primary",
-        "control",
-        "max-md:size-9 max-md:px-0",
-      )}
+      className={buttonClass("primary", "control", "max-md:size-9 max-md:px-0")}
     >
       <Plus aria-hidden className="md:hidden" />
       <span aria-hidden className="max-md:hidden">
