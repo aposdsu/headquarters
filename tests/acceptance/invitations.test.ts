@@ -239,7 +239,7 @@ async function world() {
   const plain = await member("Plain", "Member", "plain@example.test");
   const jordan = await member("Jordan", "Lee", "jordan.lee@example.test");
 
-  // The app is called "APO HQ", and HQ's sending account is connected.
+  // The app is called "APO App", and HQ's sending account is connected.
   const changed = await changeChapterSettings(
     db,
     { memberId: admin.id },
@@ -409,7 +409,7 @@ describe("Inviting one person", () => {
     expect(JSON.stringify(audit[0])).not.toContain("liam.patel@");
   });
 
-  it("Confirm the queued email is sent once from the app's name at the sending address, with the subject Join APO HQ, the inviter's name and the accept link", async () => {
+  it("Confirm the queued email is sent once from the app's name at the sending address, with the subject Join APO App, the inviter's name and the accept link", async () => {
     const w = await world();
     await w.invite();
 
@@ -418,9 +418,9 @@ describe("Inviting one person", () => {
     const [mail, ...rest] = w.mails();
     expect(rest).toHaveLength(0);
     expect(mail.to).toBe("liam.patel@example.test");
-    expect(mail.h.subject).toBe("Join APO HQ");
+    expect(mail.h.subject).toBe("Join APO App");
     expect(mail.h.from).toContain(SENDING);
-    expect(mail.h.from).toContain("APO HQ");
+    expect(mail.h.from).toContain("APO App");
     expect(mail.text).toContain("Priya Raman");
     expect(mail.token, "the email holds an accept link").toBeTruthy();
     expect(mail.text).toContain(`${APP_URL}/invite/${mail.token}`);
@@ -665,7 +665,7 @@ describe("An invitation whose email bounced", () => {
     const mails = w.mails();
     expect(mails).toHaveLength(2);
     expect(mails[1]!.to).toBe("liam.fixed@example.test");
-    expect(mails[1]!.h.subject).toBe("Join APO HQ");
+    expect(mails[1]!.h.subject).toBe("Join APO App");
     expect(mails[1]!.token).toBeTruthy();
     expect(mails[1]!.token).not.toBe(first.token);
     expect(
@@ -729,7 +729,7 @@ describe("Resending an invitation", () => {
     const mails = w.mails();
     expect(mails).toHaveLength(2);
     expect(mails[1]!.to).toBe("liam.patel@example.test");
-    expect(mails[1]!.h.subject).toBe("Join APO HQ");
+    expect(mails[1]!.h.subject).toBe("Join APO App");
     expect(mails[1]!.token).toBeTruthy();
     expect(mails[1]!.token).not.toBe(first.token);
 
@@ -1010,13 +1010,13 @@ describe("Telling the old address that an invitation has moved", () => {
         .mails()
         .filter(
           (m: any) =>
-            m.h.subject === "Your APO HQ invitation is going to a new address",
+            m.h.subject === "Your APO App invitation is going to a new address",
         );
       expect(notices).toHaveLength(1);
       expect(notices[0]!.to).toBe("liam.patel@example.test");
       const text = notices[0]!.text.replace(/\s+/g, " ");
       expect(text).toMatch(
-        /Priya Raman changed the address your invitation to join APO HQ goes to, to \S*•+\S*@example\.test\. The link sent to this address no longer works\./,
+        /Priya Raman changed the address your invitation to join APO App goes to, to \S*•+\S*@example\.test\. The link sent to this address no longer works\./,
       );
       expect(text).toContain("If you didn't expect this, talk to an officer.");
       expect(text).not.toContain("moved@example.test");
@@ -1063,7 +1063,7 @@ describe("Telling the old address that an invitation has moved", () => {
   });
 });
 
-const MOVED_SUBJECT = "Your APO HQ invitation is going to a new address";
+const MOVED_SUBJECT = "Your APO App invitation is going to a new address";
 const noticesTo = (w: World) =>
   w
     .mails()

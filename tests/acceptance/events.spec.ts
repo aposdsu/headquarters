@@ -106,14 +106,21 @@ const execId = async () =>
       .where(eq(members.email, SEEDED.exec))
   )[0]!.id;
 
+/** An option that isn't offered fails here, by name. */
+const OPTION_MS = 10_000;
+
 /** Works for a native <select> and for a custom one that opens a list. */
 async function choose(field: Locator, option: string | RegExp) {
   const isNative = await field.evaluate((el) => el.tagName === "SELECT");
   if (isNative) {
-    await field.selectOption({ label: String(option) });
+    await field.selectOption({ label: String(option) }, { timeout: OPTION_MS });
   } else {
     await click(field);
-    await field.page().getByRole("option", { name: option }).first().click();
+    await field
+      .page()
+      .getByRole("option", { name: option })
+      .first()
+      .click({ timeout: OPTION_MS });
   }
 }
 
@@ -136,7 +143,10 @@ async function pickPerson(page: Page, picker: string, name: string) {
   const field = page.getByRole("combobox", { name: picker, exact: true });
   await click(field);
   await page.keyboard.type(name);
-  await click(page.getByRole("option", { name: new RegExp(name) }).first());
+  await page
+    .getByRole("option", { name: new RegExp(name) })
+    .first()
+    .click({ timeout: OPTION_MS });
   // A phone's sheet closes with Done; a popover closes with Escape.
   const done = page.getByRole("button", { name: "Done" });
   if (isPhone(page) && (await done.isVisible())) await click(done);
@@ -909,7 +919,10 @@ async function pickAudience(page: Page, nth: number, name: string) {
   if (isPhone(page)) await expect(sheetSearch.last()).toBeVisible();
   if (await sheetSearch.count()) await sheetSearch.last().fill(name);
   else await page.keyboard.type(name);
-  await click(page.getByRole("option", { name: new RegExp(name) }).first());
+  await page
+    .getByRole("option", { name: new RegExp(name) })
+    .first()
+    .click({ timeout: OPTION_MS });
   const done = page.getByRole("button", { name: "Done" });
   if (isPhone(page) && (await done.isVisible())) {
     await click(done);
@@ -3475,10 +3488,10 @@ for (const keep of ["Keep this", "Use that"] as const) {
 test("Confirm changing only the title from a form that still says everyone keeps the event limited to whom someone else chose", async ({
   browser,
 }, testInfo) => {
+  const name = `Limit ${tag()}`;
+  const [group] = await getDb().insert(groups).values({ name }).returning();
   const s = await twoEditors(browser);
   try {
-    const name = `Limit ${s.t}`;
-    const [group] = await getDb().insert(groups).values({ name }).returning();
     await choose(audienceSelect(s.a, "Who can see it"), "Only some people");
     await pickAudience(s.a, 0, name);
     await s.saved(s.a);
@@ -3761,7 +3774,8 @@ async function everyPart(browser: Browser) {
   const t = tag();
   const db = getDb();
   const { values, service } = await formValues(t);
-  const person = (lastName: string) => makeMember({ lastName });
+  // The pickers list members who can sign in.
+  const person = (lastName: string) => makeMember({ lastName, signIn: true });
   const organisers = [
     await person(`Orgtheirs${t}`),
     await person(`Orgmine${t}`),
@@ -3867,7 +3881,15 @@ async function everyPart(browser: Browser) {
     organiser: {
       name: "Organiser",
       theirs: { organiserId: organisers[0]!.id },
-      enter: (page) => pickPerson(page, "Organiser", `Orgmine${t}`),
+      enter: async (page) => {
+        // It starts as whoever made the event, and takes typing once cleared.
+        await click(
+          page
+            .getByRole("combobox", { name: "Organiser", exact: true })
+            .getByRole("button", { name: /^Clear / }),
+        );
+        await pickPerson(page, "Organiser", `Orgmine${t}`);
+      },
       read: async () => (await row()).organiserMemberId,
       saved: { theirs: organisers[0]!.id, mine: organisers[1]!.id },
     },
@@ -4024,7 +4046,7 @@ async function everyPart(browser: Browser) {
       if (undo) {
         await toast(s.b, `${p.name} now has `)
           .getByRole("button", { name: "Undo" })
-          .press("Enter");
+          .click();
       }
     }
     await expect(
@@ -4224,12 +4246,12 @@ for (const alsoMoved of [false, true]) {
       });
       await shot(s.b, testInfo, "check-in-no-longer-fits");
 
-      await choose(closes(s.b), /^At the end/);
+      await choose(closes(s.b), /^Halfway through/);
       await s.saved(s.b);
       expect(await stored()).toEqual({
         title: `Short ${s.t}`,
         minutes: 60,
-        closes: "at-end",
+        closes: "halfway",
       });
     } finally {
       await s.close();

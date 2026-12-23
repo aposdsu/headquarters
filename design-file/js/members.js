@@ -101,12 +101,12 @@
     // Kingsley, 2026-12-09: "What PNMs see" (with Manage families) joins them, first.
     var action = !isP(ctx) ? '<div class="btn-row">' + U.btn('What PNMs see', { icon: 'eye', size: 'lg', act: 'rs:members:overlay:pnm' }) + '<span class="menu-anchor r">' + U.btn('Import', { icon: 'upload', size: 'lg', act: 'rs:members:overlay:' + (st.overlay === 'importmenu' ? '' : 'importmenu'), attrs: { 'aria-expanded': st.overlay === 'importmenu' ? 'true' : 'false' } }) + (st.overlay === 'importmenu' ? importMenu() : '') + '</span>' + U.btn('Invite someone', { v: st.edit && tab === 'members' ? null : 'primary', size: 'lg', act: 'rs:members:overlay:invite' }) + '</div>'
       : '<div class="btn-row" style="gap:8px">' + U.btn('', { icon: 'user-plus', aria: 'Invite someone', size: 'lg', cls: 'sq', act: 'rs:members:overlay:invite' }) + U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for Membership', size: 'lg', act: 'rs:members:overlay:importmenu' }) + '</div>';
-    var tabs = '<div class="bleed">' + U.tabs([{ t: 'Members', n: OT_TOTAL, cur: tab === 'members', act: 'rs:members:tab:members' }, { t: 'Invitations', n: st.empty && tab === 'invitations' ? 0 : st.canceled ? INVITES_N() - 1 : st.sent && st.newPerson ? INVITES_N() + 1 : INVITES_N(), cur: tab === 'invitations', act: 'rs:members:tab:invitations' }, { t: 'Removed', n: st.empty && tab === 'removed' ? 0 : REMOVED.length, cur: tab === 'removed', act: 'rs:members:tab:removed' }]) + '</div>';
+    var tabs = '<div class="bleed">' + U.tabs([{ t: 'Members', n: OT_TOTAL, cur: tab === 'members', act: 'rs:members:tab:members' }, { t: 'Invitations', n: st.empty && tab === 'invitations' ? 0 : st.canceled ? INVITES_N() - 1 : st.sent && st.newPerson ? INVITES_N() + 1 : INVITES_N(), cur: tab === 'invitations', act: 'rs:members:tab:invitations' }, { t: 'Removed', n: st.empty && tab === 'removed' ? 0 : REMOVED.filter(function (r) { return r[0] !== st.deleted; }).length, cur: tab === 'removed', act: 'rs:members:tab:removed' }]) + '</div>';
     if (st.overlay === 'editdet' && isP(ctx)) return editDetails(ctx, st);
     var out = {};
     var body = tab === 'invitations' ? invitations(ctx, st) : tab === 'removed' ? removed(ctx, st) : membersTab(ctx, st, out);
     var ov = tab === 'members' ? otOverlay(ctx, st) : '';
-    return { nav: 'members', width: d ? 'wide' : '', body: head(ctx, 'Membership', action) + tabs + body, actionBar: out.bar || null, overlay: ov || overlays(ctx, st), toast: st.toast ? U.toast(st.toast) : null };
+    return { nav: 'members', width: d ? 'wide' : '', body: head(ctx, 'Membership', action) + tabs + body, actionBar: out.bar || null, overlay: ov || overlays(ctx, st), toast: st.toast ? U.toast(st.toast, st.tinfo ? 'info' : '') : null };
   };
   // Import is a menu (Kingsley, 2026-12-17): new people from a spreadsheet, or updating members from HQ's own list.
   var IMPORT_ITEMS = [['New people from a spreadsheet', 'file-spreadsheet', 'import'], ['Update members from HQ’s list', 'refresh-cw', 'members-update']];
@@ -779,9 +779,9 @@
       return modal(ctx, { title: 'Graduate ' + list.length + (list.length === 1 ? ' member' : ' members'), cls: 'wide tall', body: gbody, foot: foot(ctx, greenBtn('Graduate ' + n + (n === 1 ? ' member' : ' members'), 'rsx:members:overlay,sel:,:Graduated ' + n + (n === 1 ? ' member.' : ' members.'), { disabled: none })) });
     }
     // Omar's status was deleted while they were away: restore-status asks for one; restore-noperm is for an officer who can't give one
-    if (ov === 'restore-status') return modal(ctx, { title: 'Restore Omar Haddad?', body: '<p>They can sign in again. Their old positions, sign-ups and tasks don’t come back.</p><div style="margin-top:16px">' + U.field({ label: 'Status', hint: 'Theirs, Honorary, was deleted.', inp: { value: '', ph: 'Choose a status', select: true, state: st.err ? 'error' : '' }, err: st.err ? 'Choose a status.' : null }) + '</div>', foot: foot(ctx, greenBtn('Restore', 'rsm:members:err=true')) });
+    if (ov === 'restore-status') return modal(ctx, { title: 'Restore Omar Haddad?', body: '<p>They can sign in again. Their old positions, sign-ups, tasks and shared Google calendars don’t come back.</p><div style="margin-top:16px">' + U.field({ label: 'Status', hint: 'Theirs, Honorary, was deleted.', inp: { value: '', ph: 'Choose a status', select: true, state: st.err ? 'error' : '' }, err: st.err ? 'Choose a status.' : null }) + '</div>', foot: foot(ctx, greenBtn('Restore', 'rsm:members:err=true')) });
     if (ov === 'restore-noperm') { var clo = U.btn('Close', { size: isD(ctx) ? 'md' : 'lg', act: 'close-overlay', attrs: { 'data-autofocus': '' } }); return modal(ctx, { title: 'Omar Haddad can’t be restored yet', body: '<p>Their status, Honorary, was deleted, and you can’t give them another. Ask an admin to restore them.</p>', foot: clo }); }
-    if (ov === 'restore') return modal(ctx, { title: 'Restore Omar Haddad?', body: '<p>They can sign in again. Their old positions, sign-ups and tasks don’t come back.</p>', foot: foot(ctx, greenBtn('Restore', 'rsx:members:overlay::Restored. Omar Haddad can sign in again.')) });
+    if (ov === 'restore') return modal(ctx, { title: 'Restore Omar Haddad?', body: '<p>They can sign in again. Their old positions, sign-ups, tasks and shared Google calendars don’t come back.</p>', foot: foot(ctx, greenBtn('Restore', 'rsx:members:overlay::Restored. Omar Haddad can sign in again.')) });
     if (ov === 'lastadmin') return lastAdmin(ctx, 'Diego Flores', 'removed');
     return '';
   }
@@ -1010,7 +1010,7 @@
     if (/^reset2/.test(ov)) return modal(ctx, reset2(ctx, mm, ov === 'reset2-bounce', 'rsx:profile:overlay::', ov === 'reset2-bounce'));
     if (ov === 'lastadmin') return lastAdmin(ctx, name, 'removed');
     if (ov === 'lastadmin-delete') return lastAdmin(ctx, name, 'deleted');
-    if (ov === 'restore') return modal(ctx, { title: 'Restore ' + name + '?', body: '<p>They can sign in again. Their old positions, sign-ups and tasks don’t come back.</p>', foot: foot(ctx, greenBtn('Restore', 'rsx:profile:removed:false:Restored. Jordan Lee can sign in again.')) });
+    if (ov === 'restore') return modal(ctx, { title: 'Restore ' + name + '?', body: '<p>They can sign in again. Their old positions, sign-ups, tasks and shared Google calendars don’t come back.</p>', foot: foot(ctx, greenBtn('Restore', 'rsx:profile:removed:false:Restored. Jordan Lee can sign in again.')) });
     if (/^email/.test(ov)) {
       var fn = mm.first, links = function (a, b) { return '<div class="mb-links">' + a + b + '</div>'; };
       var eb = '<p>' + fn + ' signs in with this address, and members see it as ' + fn + '’s contact email. It changes once ' + fn + ' opens the link we send to the new address.</p>';

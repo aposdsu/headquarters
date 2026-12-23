@@ -71,7 +71,7 @@ It's working when:
 
 - Built with Next.js 16, shadcn/ui components and Tailwind 4, in "our own plain styling in the spirit of GitHub".
 - The chapter's name, color and logo come from chapter settings. HQ uses APO SDSU's own words (family, line, big, little, pledge class), which aren't renamed in settings (decided 2026-12-04). The design must work with any chapter's color and with names of any length.
-- HQ is called "[chapter name] HQ", set in settings. The chapter's own name for HQ isn't decided yet.
+- The app is called "[chapter name] App" for now, set in settings (decided 2026-12-22). Its final name isn't decided yet.
 - English only.
 - $0 a month to run. Fonts count as dependencies, so they need approval like any package, and they're self-hosted.
 - Engineers never pick fonts, colors or spacing; they build only to `DESIGN.md`.

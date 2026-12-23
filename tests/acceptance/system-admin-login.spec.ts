@@ -31,7 +31,7 @@ import { mistypedBackupCode } from "./two-step-sign-in-helpers";
 //   from a fresh made-up address.
 
 const LOCK = 40_000_038;
-const SIGN_IN_HEADING = "Sign in to APO HQ";
+const SIGN_IN_HEADING = "Sign in to APO App";
 const REFUSED = "Incorrect email or password.";
 const BAD_CODE = "That code didn't work. Try the newest code in the app.";
 // A used backup code and a mistyped one can't be told apart, so both get this.
