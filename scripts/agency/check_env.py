@@ -2,7 +2,8 @@
 
 Usage: python3 scripts/agency/check_env.py [VAR ...]
 With names, checks only those (for example the ones the feature you are working on needs).
-A variable counts as set if it's in the environment or has a non-empty value in .env.
+A variable counts as set if it's in the environment or has a non-empty value in .env
+or .env.local, where the app reads .env.local first.
 Exit code 1 if any required variable is missing.
 """
 import os
@@ -18,7 +19,7 @@ if not example.exists():
 
 required, optional = [], []
 comment = ""
-for line in example.read_text().splitlines():
+for line in example.read_text(encoding="utf-8").splitlines():
     if line.startswith("#"):
         comment = line
         continue
@@ -28,9 +29,12 @@ for line in example.read_text().splitlines():
         comment = ""
 
 local = {}
-env_file = root / ".env"
-if env_file.exists():
-    for line in env_file.read_text().splitlines():
+# In this order, so .env.local's value wins, as it does for the app.
+for name in (".env", ".env.local"):
+    env_file = root / name
+    if not env_file.exists():
+        continue
+    for line in env_file.read_text(encoding="utf-8").splitlines():
         m = re.match(r"^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*)$", line)
         if m:
             local[m.group(1)] = m.group(2).strip().strip('"').strip("'")
