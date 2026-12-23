@@ -1,7 +1,9 @@
 import type { Browser, Page, Route } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { symmetricEncrypt } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { accounts } from "../../server/db/schema.ts";
+import { accounts, rateLimits, twoFactors } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { checkAccessibility, expect, test } from "../support/test";
 import {
@@ -1011,5 +1013,125 @@ test("Confirm asking for an emailed code after the code step has run out says to
         .or(m.getByRole("link", { name: "Back to sign in" })),
     );
     await expect(m.getByRole("heading", { name: SIGN_IN })).toBeVisible();
+  });
+});
+
+// ---- the day's codes by email, used up --------------------------------------
+
+const CODES_TODAY = "You've reached today's limit for codes by email.";
+
+async function accountIdOf(email: string) {
+  const [account] = await getDb()
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(eq(accounts.email, email));
+  return account!.id;
+}
+
+/** As if HQ had emailed this account all the codes a day allows. */
+async function useUpCodes(accountId: string) {
+  const count = { count: 20, lastRequest: Date.now() };
+  await getDb()
+    .insert(rateLimits)
+    .values({
+      id: randomUUID(),
+      key: `emailed-code-today|${accountId}`,
+      ...count,
+    })
+    .onConflictDoUpdate({ target: rateLimits.key, set: count });
+}
+
+test("Confirm with the day's emailed codes used up, someone with an authenticator app and backup codes is told to use those, back at the app's code", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const member = await makeMember({ password: true });
+  await asSystemAdmin(page, async () => {
+    const { restore } = await configure(page, {
+      everyone: "Optional",
+      kinds: { authenticator: true, email: true },
+    });
+    try {
+      const { page: m, context } = await memberBrowser(browser, page, baseURL!);
+      await signIn(context, member.email);
+      await setUpFromAccount(m);
+      await useUpCodes(await accountIdOf(member.email));
+      await context.clearCookies();
+      await submitPassword(m, member.email);
+      await expect(stepHeading(m)).toBeVisible();
+
+      await click(askByEmail(m));
+      await expect(
+        m.getByText(
+          `${CODES_TODAY} Use your authenticator app or a backup code.`,
+        ),
+      ).toBeVisible();
+      await expect(
+        m.getByText("Enter the 6-digit code from your authenticator app."),
+      ).toBeVisible();
+      await expect(codeField(m)).toBeVisible();
+      await shot(m, testInfo, "codes-used-up-with-the-app");
+      await context.close();
+    } finally {
+      await restore();
+    }
+  });
+});
+
+test("Confirm with the day's emailed codes used up and email the only way in, the step offers setting a new password, with the email filled in", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const member = await makeMember({ password: true });
+  await asSystemAdmin(page, async () => {
+    const { restore } = await configure(page, {
+      everyone: "Required",
+      kinds: { authenticator: false, email: true },
+    });
+    try {
+      const { page: m, context } = await memberBrowser(browser, page, baseURL!);
+      await submitPassword(m, member.email);
+      await expect(setupHeading(m)).toBeVisible();
+      await enterCode(m, await emailedCode(member.email));
+      await saveBackupCodes(m);
+      await expectHome(m);
+
+      const accountId = await accountIdOf(member.email);
+      // Every backup code spent.
+      await getDb()
+        .update(twoFactors)
+        .set({
+          backupCodes: await symmetricEncrypt({
+            key: process.env.BETTER_AUTH_SECRET!,
+            data: "[]",
+          }),
+        })
+        .where(eq(twoFactors.userId, accountId));
+      await useUpCodes(accountId);
+      await context.clearCookies();
+      await submitPassword(m, member.email);
+      await expect(stepHeading(m)).toBeVisible();
+
+      const said = m.getByText(
+        `${CODES_TODAY} Set a new password to sign in today, or try again tomorrow.`,
+      );
+      // The code is asked for at once, or from the link.
+      await expect(said.or(askByEmail(m)).first()).toBeVisible();
+      if (!(await said.isVisible())) await click(askByEmail(m));
+      await expect(said).toBeVisible();
+      await expect(stepHeading(m)).toBeVisible();
+      await shot(m, testInfo, "codes-used-up-email-only");
+
+      await click(m.getByRole("link", { name: "Set a new password" }));
+      await expect(m).toHaveURL(/\/forgot-password/);
+      await expect(m.getByLabel("Email")).toHaveValue(member.email);
+      for (const form of [member.email, encodeURIComponent(member.email)])
+        expect(m.url()).not.toContain(form);
+      await context.close();
+    } finally {
+      await restore();
+    }
   });
 });

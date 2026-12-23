@@ -13,6 +13,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { dayLimitOf, RefusalFlash } from "@/components/refusal";
 import { Flash } from "@/components/ui/flash";
 import {
   DropdownMenu,
@@ -88,12 +89,19 @@ export function MemberMenu({
   const { markEmailWorking } = useMarkEmailWorking();
   // The last-admin refusal, shown above the buttons.
   const [refused, setRefused] = useState<string | null>(null);
+  const [dayLimit, setDayLimit] = useState<string | null>(null);
 
   async function reset() {
     if (busy) return;
     setBusy(true);
     try {
       const result = await within15s(resetPassword({ memberId }));
+      const limit = dayLimitOf(result);
+      if (limit) {
+        setDayLimit(limit);
+        setBusy(false);
+        return;
+      }
       if (!result.ok && result.error === "invalid-input") {
         setRefused(Object.values(result.fieldErrors).flat()[0] ?? null);
         setBusy(false);
@@ -126,6 +134,7 @@ export function MemberMenu({
               disabled={!!blocked}
               onSelect={() => {
                 setRefused(null);
+                setDayLimit(null);
                 setOpen(true);
               }}
             >
@@ -243,12 +252,18 @@ export function MemberMenu({
               <DialogClose asChild>
                 <Button disabled={busy}>Cancel</Button>
               </DialogClose>
-              <Button variant="danger" busy={busy} onClick={reset}>
+              <Button
+                variant="danger"
+                busy={busy}
+                disabled={dayLimit !== null}
+                onClick={reset}
+              >
                 {busy ? "Resetting…" : "Reset password"}
               </Button>
             </>
           }
         >
+          <RefusalFlash>{dayLimit}</RefusalFlash>
           {refused && (
             <Flash variant="danger" className="whitespace-pre-line">
               {refused}

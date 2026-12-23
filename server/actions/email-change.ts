@@ -33,6 +33,7 @@ import {
 import { can, loadAccess } from "../permissions/check.ts";
 import { giveTryBack, takeTry } from "../rate-limit.ts";
 import { endSessions } from "../sessions.ts";
+import { countOfficerWork } from "../officer-limits.ts";
 import { ownPassword, takeNewEmailLink } from "../sign-in-limits.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
@@ -226,6 +227,9 @@ export const resendEmailChange = defineAction({
     }
     const tooMany = await takeNewEmailLink(tx, input.memberId);
     if (tooMany) throw new InvalidInput("", tooMany);
+    if (actor.memberId !== input.memberId) {
+      await countOfficerWork(tx, "sign-in-emails", actor.memberId);
+    }
     await sendAgain(tx, input.memberId, waiting, by);
     return { id: member.id, name: memberName(member), email: waiting.email };
   },

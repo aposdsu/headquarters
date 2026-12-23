@@ -4,9 +4,10 @@ import {
   APIError,
   getIP,
   getSessionFromCtx,
+  isAPIError,
   type createAuthMiddleware,
 } from "better-auth/api";
-import { like } from "drizzle-orm";
+import { inArray, like } from "drizzle-orm";
 import { TOO_MANY_TODAY, tooManyResets } from "../lib/sign-in.ts";
 import type { Database } from "./db/index.ts";
 import { rateLimits } from "./db/schema.ts";
@@ -185,11 +186,40 @@ export async function takeSignInTry(db: Database, ctx: HookContext) {
 export const takeCodeTry = (db: Database, path: string, accountId: string) =>
   take(db, checking(path, accountId));
 
-/** A code to be emailed. The browser's own wait starts again on a reload. */
+/** Codes emailed to one account. The browser's own wait starts again on a reload. */
+const emailedCodes = (accountId: string): Limit[] => [
+  { key: `emailed-code|${accountId}`, max: 5, seconds: 10 * MINUTE },
+  { key: `emailed-code-today|${accountId}`, max: 20, seconds: LONGEST_SECONDS },
+];
+
+/** Takes one of the codes that may be emailed. */
 export const takeEmailedCode = (db: Database, accountId: string) =>
-  take(db, [
-    { key: `emailed-code|${accountId}`, max: 5, seconds: 10 * MINUTE },
-  ]);
+  take(db, emailedCodes(accountId));
+
+/** For an account whose two-step sign-in was reset: its codes start again. */
+export async function forgetEmailedCodes(db: Database, accountId: string) {
+  await db.delete(rateLimits).where(
+    inArray(
+      rateLimits.key,
+      emailedCodes(accountId).map(({ key }) => key),
+    ),
+  );
+}
+
+/**
+ * For someone who set a new password from a link: codes sent to whoever had
+ * the old one don't hold them up. Only so often, so there's still a most an
+ * account can be sent in a day.
+ */
+export async function forgetEmailedCodesForNewPassword(
+  db: Database,
+  accountId: string,
+) {
+  const again = { max: 3, seconds: LONGEST_SECONDS };
+  if (await takeTry(db, `codes-again-today|${accountId}`, again)) {
+    await forgetEmailedCodes(db, accountId);
+  }
+}
 
 /**
  * Better Auth's after hook: only wrong passwords and codes count, and only
@@ -197,7 +227,7 @@ export const takeEmailedCode = (db: Database, accountId: string) =>
  */
 export async function giveSignInTryBack(db: Database, ctx: HookContext) {
   if (!ctx.request) return;
-  if (ctx.context.returned instanceof APIError) {
+  if (isAPIError(ctx.context.returned)) {
     const session = changesPassword(ctx) && (await getSessionFromCtx(ctx));
     if (session) await giveTriesBack(db, [passwordChange(session.user.id)]);
     return;

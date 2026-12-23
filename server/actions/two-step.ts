@@ -21,6 +21,7 @@ import {
 } from "../members/sign-in-guard.ts";
 import { keepingAccessInStep } from "../messages/access.ts";
 import { endSessions } from "../sessions.ts";
+import { forgetEmailedCodes } from "../sign-in-limits.ts";
 import { changeKey } from "../two-step-auth.ts";
 import { saveTwoStepSettings } from "../two-step.ts";
 import {
@@ -137,6 +138,7 @@ async function clearTwoStep(
       ),
     );
   await endSessions(tx, accountId);
+  await forgetEmailedCodes(tx, accountId);
   await queueTwoStepResetEmail(tx, {
     memberId,
     byMemberId,

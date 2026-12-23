@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { dayLimitOf, RefusalFlash } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { within15s } from "@/lib/utils";
@@ -34,12 +35,13 @@ export function EmailDialog({
 }) {
   const [email, setEmail] = useState(current);
   const [error, setError] = useState<string>();
+  const [dayLimit, setDayLimit] = useState<string | null>(null);
   const [owner, setOwner] = useState<EmailOwner | null>(null);
   const [saving, setSaving] = useState(false);
 
   async function send(event: React.FormEvent) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || dayLimit !== null) return;
     setError(undefined);
     setOwner(null);
     if (!email.trim()) {
@@ -59,7 +61,10 @@ export function EmailDialog({
         onClose();
         return;
       }
-      if (result.error === "invalid-input") {
+      const limit = dayLimitOf(result);
+      if (limit) {
+        setDayLimit(limit);
+      } else if (result.error === "invalid-input") {
         setError(result.fieldErrors.email?.[0] ?? "Check the email address.");
         setOwner(result.owner);
       } else {
@@ -91,12 +96,14 @@ export function EmailDialog({
               form="invitation-email-form"
               variant="primary"
               busy={saving}
+              disabled={dayLimit !== null}
             >
               {saving ? "Sending…" : "Send invitation"}
             </Button>
           </>
         }
       >
+        <RefusalFlash className="mb-4">{dayLimit}</RefusalFlash>
         <form id="invitation-email-form" onSubmit={send} noValidate>
           <EmailField
             value={email}

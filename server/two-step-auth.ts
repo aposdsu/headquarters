@@ -5,6 +5,7 @@ import {
   createAuthMiddleware,
   getSessionFromCtx,
   sensitiveSessionMiddleware,
+  isAPIError,
 } from "better-auth/api";
 import { deleteSessionCookie } from "better-auth/cookies";
 import {
@@ -154,7 +155,7 @@ export async function twoStepAfterPassword(db: Database, ctx: HookContext) {
 const isPlainAnswer = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" &&
   value !== null &&
-  !(value instanceof APIError) &&
+  !isAPIError(value) &&
   !(value instanceof Response);
 
 /**
@@ -199,10 +200,9 @@ async function askAfterGoogle(db: Database, ctx: HookContext) {
   );
   // Where Google's sign-in was going, kept for after the code.
   const returned = ctx.context.returned;
-  const location =
-    returned instanceof APIError
-      ? new Headers(returned.headers).get("location")
-      : null;
+  const location = isAPIError(returned)
+    ? new Headers(returned.headers).get("location")
+    : null;
   const url = location ? new URL(location, ctx.context.baseURL) : null;
   const next = localPath(url ? url.pathname + url.search : null);
   throw ctx.redirect(
@@ -215,6 +215,28 @@ function newBackupCodes() {
     const code = generateRandomString(10, "a-z", "0-9", "A-Z");
     return `${code.slice(0, 5)}-${code.slice(5)}`;
   });
+}
+
+/** Whether an account has backup codes left. */
+async function hasBackupCodes(
+  db: Database,
+  accountId: string,
+  key: HookContext["context"]["secretConfig"],
+): Promise<boolean> {
+  const [row] = await db
+    .select({ sealed: twoFactors.backupCodes })
+    .from(twoFactors)
+    .where(eq(twoFactors.userId, accountId));
+  if (!row) return false;
+  try {
+    const codes: unknown = JSON.parse(
+      await symmetricDecrypt({ key, data: row.sealed }),
+    );
+    return Array.isArray(codes) && codes.length > 0;
+  } catch {
+    // None that can't be read would be taken, either.
+    return false;
+  }
 }
 
 /** A sign-in's session is fresh enough to set up without the password again. */
@@ -236,8 +258,8 @@ export function hqTwoStep(db: Database) {
     endpoints: {
       /**
        * What the code step offers a sign-in waiting for it: the
-       * authenticator app (when one is set up), emailed codes (when allowed)
-       * and where they go, masked.
+       * authenticator app (when one is set up), backup codes (while some are
+       * left), emailed codes (when allowed) and where they go, masked.
        */
       twoStepChallenge: createAuthEndpoint(
         "/two-step/challenge",
@@ -248,6 +270,7 @@ export function hqTwoStep(db: Database) {
           if (!id || !rule) throw new APIError("UNAUTHORIZED");
           return ctx.json({
             app: await hasAuthenticatorApp(db, id),
+            backup: await hasBackupCodes(db, id, secretKey(ctx)),
             email: await mayEmailCodes(db, id, rule),
             to: maskEmail(rule.address),
           });
