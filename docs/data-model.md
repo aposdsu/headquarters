@@ -24,9 +24,10 @@ The doc is this file and the files it links in [`docs/data-model/`](data-model/)
 10. [Notifications and email](data-model/notifications-and-email.md) (6)
 11. [System](data-model/system.md) (9)
 12. [Blog](data-model/blog.md) (8)
-13. [Landing: tables in open pull requests](data-model/landing.md)
-14. [Conflicts and engineering calls](data-model/conflicts-and-engineering-calls.md)
-15. [Build plan](data-model/build-plan.md): the schema pull request, enabler tickets, slices, the squash, questions for the client, and every remaining ticket's Data and API section
+13. [Messages](data-model/messages.md) (7, not built yet)
+14. [Landing: tables in open pull requests](data-model/landing.md)
+15. [Conflicts and engineering calls](data-model/conflicts-and-engineering-calls.md)
+16. [Build plan](data-model/build-plan.md): the schema pull request, enabler tickets, slices, the squash, questions for the client, and every remaining ticket's Data and API section
     - [Data and API: milestone 1](data-model/data-and-api/milestone-1/)
     - [Data and API: milestone 2](data-model/data-and-api/milestone-2/)
     - [Data and API: milestone 3](data-model/data-and-api/milestone-3/)
