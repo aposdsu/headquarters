@@ -1,10 +1,10 @@
 import type {
   Command,
   Connection,
-  ConnectionState,
   MessagesEvent,
 } from "@/lib/messages/contract";
 import type { ChatView } from "@/lib/messages/shapes";
+import type { Behavior, StandIn } from "@/lib/messages/stand-in";
 
 // A stand-in connection that can be slow, refuse, or lose its way on purpose,
 // for the moments the test-only page shows.
@@ -24,8 +24,6 @@ export type Moment =
   | "older-slow";
 
 export type Staged = Connection & {
-  /** Shows this state, whatever the stand-in's own is; null goes back to it. */
-  pretend: (state: ConnectionState | null) => void;
   /** Lets go of everything that was waiting for an answer. */
   answer: () => void;
 };
@@ -34,6 +32,7 @@ export type Staged = Connection & {
 const nextDay = () => new Date().setUTCHours(24, 0, 0, 0);
 
 export function stage(
+  standIn: StandIn,
   real: Connection,
   {
     moment,
@@ -41,18 +40,11 @@ export function stage(
     muted,
   }: { moment: Moment | null; chat: string | null; muted: readonly string[] },
 ): Staged {
-  const eventListeners = new Set<(event: MessagesEvent) => void>();
-  const stateListeners = new Set<(state: ConnectionState) => void>();
-  let pretended: ConnectionState | null = null;
+  const listeners = new Set<(event: MessagesEvent) => void>();
   let held: Command[] = [];
-  const waiting: Command[] = [];
 
   const tell = (event: MessagesEvent) => {
-    for (const listener of eventListeners) listener(event);
-  };
-  const state = () => pretended ?? real.state;
-  const tellState = () => {
-    for (const listener of stateListeners) listener(state());
+    for (const listener of listeners) listener(event);
   };
   /** What this member did to their own list, which the stand-in doesn't keep. */
   const arranged = (view: ChatView): ChatView =>
@@ -60,24 +52,14 @@ export function stage(
       ? { ...view, you: { ...view.you, mutedUntil: "for-good" } }
       : view;
 
-  function pretend(next: ConnectionState | null) {
-    pretended = next;
-    tellState();
-    if (state().is === "open")
-      for (const command of waiting.splice(0)) real.send(command);
-  }
-
   // These moments come once there's something on screen to say it about.
-  const later: Partial<Record<Moment, () => ConnectionState>> = {
-    offline: () => ({ is: "offline" }),
-    lost: () => ({ is: "stopped" }),
-    paused: () => ({ is: "paused", until: nextDay() }),
+  const later: Partial<Record<Moment, Partial<Behavior>>> = {
+    offline: { offline: true },
+    lost: { lost: "stopped" },
+    paused: { pausedUntil: nextDay() },
   };
   let begins = moment ? later[moment] : undefined;
 
-  real.onState(() => {
-    if (!pretended) tellState();
-  });
   real.onEvent((event) => {
     if (event.type === "list") {
       tell({
@@ -94,7 +76,7 @@ export function stage(
     if (begins && event.type === (chat ? "chat" : "list")) {
       const next = begins;
       begins = undefined;
-      setTimeout(() => pretend(next()));
+      setTimeout(() => standIn.behave(next));
     }
   });
 
@@ -124,7 +106,7 @@ export function stage(
 
   return {
     get state() {
-      return state();
+      return real.state;
     },
     send(command) {
       const how = treat(command);
@@ -138,30 +120,18 @@ export function stage(
         setTimeout(() => tell({ type: "refused", requestId, why }));
         return "sent";
       }
-      if (!pretended) return real.send(command);
-      if (command.type !== "send" || pretended.is === "paused")
-        return "not-sent";
-      waiting.push(command);
-      return "waiting";
+      return real.send(command);
     },
     onEvent(listener) {
-      eventListeners.add(listener);
-      return () => void eventListeners.delete(listener);
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
     },
-    onState(listener) {
-      stateListeners.add(listener);
-      return () => void stateListeners.delete(listener);
-    },
+    onState: real.onState,
     retry() {
-      if (pretended) pretend(null);
-      else real.retry();
+      standIn.behave({ lost: null });
+      real.retry();
     },
-    close() {
-      real.close();
-      eventListeners.clear();
-      stateListeners.clear();
-    },
-    pretend,
+    close: real.close,
     answer() {
       const now = held;
       held = [];

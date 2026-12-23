@@ -12,7 +12,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
-import { TABLET_UP, useHydrated, useMedia } from "@/lib/use-media";
+import { TABLET_UP, useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import builtParts from "./_parts/index.generated";
 import { AboutChat } from "./about";
@@ -167,7 +167,6 @@ const away = "max-md:invisible max-md:translate-x-full";
 function Panes() {
   const { nav } = useMessages();
   const { chatId, about } = nav.view;
-  const hydrated = useHydrated();
   const wide = useMedia(TABLET_UP);
   const chatPane = useRef<HTMLElement>(null);
   const aboutPane = useRef<HTMLElement>(null);
@@ -234,7 +233,7 @@ function Panes() {
           about && "motion-reduce:delay-0 max-md:delay-300",
         )}
       >
-        {shown && hydrated ? (
+        {shown ? (
           <Chat
             key={`${shown} ${visit.count}`}
             chatId={shown}
@@ -250,9 +249,7 @@ function Panes() {
         aria-label="About this chat"
         className={cn(pane, slides, about ? "" : cn(away, "md:hidden"))}
       >
-        {shown && hydrated && (
-          <AboutChat key={shown} chatId={shown} open={about} />
-        )}
+        {shown && <AboutChat key={shown} chatId={shown} open={about} />}
       </section>
     </div>
   );

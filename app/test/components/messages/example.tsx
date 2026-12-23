@@ -83,19 +83,21 @@ async function load(
   return {
     ...service,
     connect() {
-      const staged = stage(service.connect(), { moment, chat, muted });
-      const stop = listen(standIn, staged);
-      return Object.assign(staged, {
-        close: chain(stop, staged.close.bind(staged)),
+      const staged = stage(standIn, service.connect(), {
+        moment,
+        chat,
+        muted,
       });
+      const stop = listen(standIn, staged);
+      const { close } = staged;
+      staged.close = () => {
+        stop();
+        close();
+      };
+      return staged;
     },
   };
 }
-
-const chain = (first: () => void, then: () => void) => () => {
-  first();
-  then();
-};
 
 /** Reads every chat to its end, as Alex would have by now. */
 async function readAll(standIn: StandIn, chatIds: readonly string[]) {
@@ -128,13 +130,13 @@ function listen(standIn: StandIn, staged: Staged) {
         });
         break;
       case "offline":
-        staged.pretend({ is: "offline" });
+        standIn.behave({ offline: true });
         break;
       case "reconnecting":
-        staged.pretend({ is: "reconnecting" });
+        standIn.behave({ lost: "reconnecting" });
         break;
       case "online":
-        staged.pretend(null);
+        standIn.behave({ offline: false, lost: null });
         break;
       case "answer":
         staged.answer();
