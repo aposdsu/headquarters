@@ -1,7 +1,8 @@
 "use client";
 
-import { Bookmark, Plus, X } from "lucide-react";
+import { Bookmark, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FilterLines } from "@/components/filter-lines";
 import { MultiCombobox } from "@/components/multi-combobox";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { TYPE } from "@/components/ui/type";
@@ -153,96 +154,107 @@ export function FilterPanel({
         <h3 className={cn("font-semibold text-fg-muted", TYPE.small)}>
           More filters
         </h3>
-        {filter.rows.map((row, at) => {
-          const chosen = column(row.column);
-          const conditions = conditionsFor(chosen?.type ?? "text");
-          const needsValue = !["empty", "not-empty", "last-30"].includes(
-            row.condition,
-          );
-          return (
-            <div key={at} className="flex flex-wrap gap-2">
-              <select
-                aria-label="Column"
-                value={row.column}
-                onChange={(e) =>
-                  setRow(at, {
-                    column: e.target.value,
-                    condition: conditionsFor(column(e.target.value)!.type)[0]!,
-                    value: "",
-                  })
-                }
-                className={cn(inputClass(), "w-auto flex-1")}
-              >
-                <option value="" disabled>
-                  Column
-                </option>
-                {all.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Condition"
-                value={row.condition}
-                onChange={(e) => setRow(at, { condition: e.target.value })}
-                className={cn(inputClass(), "w-auto flex-1")}
-              >
-                {conditions.map((c) => (
-                  <option key={c} value={c}>
-                    {CONDITIONS[c]}
-                  </option>
-                ))}
-              </select>
-              {needsValue &&
-                (chosen?.options && chosen.type !== "date" ? (
-                  <select
-                    aria-label="Value"
-                    value={row.value}
-                    onChange={(e) => setRow(at, { value: e.target.value })}
-                    className={cn(inputClass(), "w-auto flex-1")}
-                  >
-                    <option value="" disabled>
-                      Value
-                    </option>
-                    {chosen.options.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <label className={cn(fieldTap, "min-w-0 flex-1")}>
-                    <input
-                      aria-label="Value"
-                      type={
-                        chosen?.type === "date" || chosen?.type === "instant"
-                          ? "date"
-                          : "text"
+        {filter.rows.length > 0 && (
+          <div className="flex flex-col gap-4">
+            {filter.rows.map((row, at) => {
+              const chosen = column(row.column);
+              const conditions = conditionsFor(chosen?.type ?? "text");
+              const needsValue = !["empty", "not-empty", "last-30"].includes(
+                row.condition,
+              );
+              return (
+                <FilterLines
+                  key={at}
+                  column={
+                    <select
+                      aria-label="Column"
+                      value={row.column}
+                      onChange={(e) =>
+                        setRow(at, {
+                          column: e.target.value,
+                          condition: conditionsFor(
+                            column(e.target.value)!.type,
+                          )[0]!,
+                          value: "",
+                        })
                       }
-                      value={row.value}
-                      maxLength={200}
-                      onChange={(e) => setRow(at, { value: e.target.value })}
                       className={inputClass()}
-                    />
-                  </label>
-                ))}
-              <Button
-                variant="invisible"
-                size="icon"
-                aria-label="Remove this filter"
-                onClick={() =>
-                  onChange({
-                    ...filter,
-                    rows: filter.rows.filter((_, i) => i !== at),
-                  })
-                }
-              >
-                <X aria-hidden />
-              </Button>
-            </div>
-          );
-        })}
+                    >
+                      <option value="" disabled>
+                        Column
+                      </option>
+                      {all.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  }
+                  condition={
+                    <select
+                      aria-label="Condition"
+                      value={row.condition}
+                      onChange={(e) =>
+                        setRow(at, { condition: e.target.value })
+                      }
+                      className={inputClass()}
+                    >
+                      {conditions.map((c) => (
+                        <option key={c} value={c}>
+                          {CONDITIONS[c]}
+                        </option>
+                      ))}
+                    </select>
+                  }
+                  value={
+                    needsValue &&
+                    (chosen?.options && chosen.type !== "date" ? (
+                      <select
+                        aria-label="Value"
+                        value={row.value}
+                        onChange={(e) => setRow(at, { value: e.target.value })}
+                        className={inputClass()}
+                      >
+                        <option value="" disabled>
+                          Value
+                        </option>
+                        {chosen.options.map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <label className={fieldTap}>
+                        <input
+                          aria-label="Value"
+                          type={
+                            chosen?.type === "date" ||
+                            chosen?.type === "instant"
+                              ? "date"
+                              : "text"
+                          }
+                          value={row.value}
+                          maxLength={200}
+                          onChange={(e) =>
+                            setRow(at, { value: e.target.value })
+                          }
+                          className={inputClass()}
+                        />
+                      </label>
+                    ))
+                  }
+                  onRemove={() =>
+                    onChange({
+                      ...filter,
+                      rows: filter.rows.filter((_, i) => i !== at),
+                    })
+                  }
+                />
+              );
+            })}
+          </div>
+        )}
         <Button
           variant="invisible"
           className="self-start"
