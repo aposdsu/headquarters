@@ -9,6 +9,15 @@ What Google does with each request the app makes to show a member's own events, 
 - **Where HQ does this:** `server/google/member-calendar.ts` (reading), `member-copies.ts` (adding) and `revoke.ts`.
 - **See also:** `google-sign-in.md` for connecting, and `chapter-calendars.md` for everything the two have in common: IDs, errors, limits and lost answers.
 
+## Before this is turned on
+
+Two things have to be right first, because nobody would be told about either:
+
+1. **One calendar that can't be read must not hide the others.** People have old and shared calendars in their list, and one that answers 403 or 404 should be left out while the rest still show (`loadOwnEvents`).
+2. **When a member deletes the calendar they chose for copies, HQ has to stop and say so.** Replacing and adding then both answer 404, and trying again never helps (`syncCopy`).
+
+Google also has to approve the permissions first. Don't test this on the members' project before that: only 100 people can ever connect until it's approved, and the count can't be reset. See `google-sign-in.md`.
+
 ## The short version
 
 1. **The member connects their own account,** through the members' project. They can untick either permission.
