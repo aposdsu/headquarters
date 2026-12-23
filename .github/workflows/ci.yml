@@ -434,7 +434,12 @@ jobs:
           SHARDS: ${{ needs.e2e-plan.outputs.shards }}
           NEEDS: ${{ toJSON(needs) }}
         run: |
-          for pair in $(jq -r 'to_entries[] | "\(.key)=\(.value.result)"' <<< "$NEEDS"); do
+          set -euo pipefail
+          # Read first, on its own line: inside the loop, a jq that failed would
+          # leave nothing to check, and this would pass.
+          pairs="$(jq -r 'to_entries[] | "\(.key)=\(.value.result)"' <<< "$NEEDS")"
+          if [ -z "$pairs" ]; then echo "::error::Couldn't read which jobs ran, so this can't say they passed."; exit 1; fi
+          for pair in $pairs; do
             job="${pair%%=*}"; result="${pair#*=}"
             if [ "$result" = success ]; then continue; fi
             if [ "$result" = skipped ] && [ "$DOCS_ONLY" = true ]; then continue; fi
