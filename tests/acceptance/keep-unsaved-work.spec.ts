@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { readMoney } from "../../lib/money.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
 import { createStoreItem } from "../../server/actions/store.ts";
 import { deleteTask } from "../../server/actions/tasks.ts";
@@ -19,7 +20,7 @@ import {
   takeTheLatest,
   whileRenewing,
 } from "./keep-unsaved-work-helpers";
-import { THIS_TERM, makeMember, tag } from "./roster-helpers";
+import { THIS_TERM, makeAccountType, makeMember, tag } from "./roster-helpers";
 import { SEEDED, click, isPhone, needsDatabase } from "./shell-helpers";
 import {
   ENDED_ON_SERVER,
@@ -225,9 +226,10 @@ test("Confirm a requirement deleted by someone else keeps what was typed to copy
 
 /** Enough on the form that its top is far above its end, on a phone. */
 async function fillToTheEnd(page: Page) {
+  const had = await page.getByLabel(/^Part \d+$/).count();
   for (const [i, name] of ["Alpha", "Bravo", "Delta", "Echo"].entries()) {
     await click(button(page, "Add a part"));
-    await field(page, `Part ${i + 2}`).fill(name);
+    await field(page, `Part ${had + i + 1}`).fill(name);
   }
   await button(page, "Delete requirement…").scrollIntoViewIfNeeded();
   await expect(field(page, "Name")).not.toBeInViewport();
@@ -292,6 +294,31 @@ test("Confirm on a phone, a refused save from the bottom of a long form nobody e
   await refuseKindFromTheEnd(page);
 
   await expect(changedFlash(page)).toHaveCount(0);
+});
+
+const NOT_A_TYPE = "Required amounts can only be set for account types.";
+
+test("Confirm on a phone, a save from the bottom of a long form refused as a whole puts focus on the message at the top", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isPhone(page), "Only a phone's screen is this far from the top.");
+  const r = await requirementWithCredit();
+  const type = await makeAccountType(`Gone ${tag()}`);
+  await signIn(context, SEEDED.exec);
+  await page.goto(`${r.path}/edit`);
+  await field(page, type.name).fill("2h");
+  await fillToTheEnd(page);
+  await sql("update account_types set deleted_at = now() where id = $1", [
+    type.id,
+  ]);
+  await pressRenewing(page, button(page, "Save changes"));
+
+  const why = flash(page, NOT_A_TYPE);
+  await expect(why).toBeFocused();
+  await expect(why).toBeInViewport();
+  await expect(changedFlash(page)).toHaveCount(0);
+  await expect(field(page, type.name)).toHaveValue("2h");
 });
 
 test("Confirm a question opened while someone else's change is showing has the focus, and Cancel gives it back to Save changes", async ({
@@ -642,6 +669,34 @@ test("Confirm a refused save of a store item nobody else changed keeps what was 
   await expect(page).toHaveURL(new RegExp(`${item.path}$`));
   await page.goto(`${item.path}/edit`);
   await expect(description(page)).toHaveValue("Warm and striped.");
+});
+
+test("Confirm saving a store item with a size or price missing puts focus on that row's field, with why", async ({
+  context,
+  page,
+}) => {
+  const item = await storeItem();
+  await signIn(context, item.manager.email);
+  await page.goto(`${item.path}/edit`);
+  await click(button(page, "Add size"));
+  const second = page
+    .getByRole("listitem")
+    .filter({ has: field(page, "Size") })
+    .nth(1);
+  const size = second.getByLabel("Size", { exact: true });
+  const price = second.getByLabel("Price", { exact: true });
+  const noPrice = readMoney("") as { error: string };
+
+  await size.fill("L");
+  await click(button(page, "Save changes"));
+  await expect(second.getByText(noPrice.error)).toBeVisible();
+  await expect(price).toBeFocused();
+
+  await price.fill("40.00");
+  await size.fill("");
+  await click(button(page, "Save changes"));
+  await expect(second.getByText("Enter a size.")).toBeVisible();
+  await expect(size).toBeFocused();
 });
 
 test("Confirm choosing a photo keeps what was typed when someone else changed the item meanwhile, and says so", async ({

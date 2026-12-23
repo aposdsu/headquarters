@@ -25,6 +25,7 @@ import {
   pressRenewing,
   replacesWarning,
   takeTheLatest,
+  watchRequests,
 } from "./keep-unsaved-work-helpers";
 import {
   LIST as FIELDS,
@@ -307,15 +308,18 @@ async function withTermThatGivesPermissions(
   });
 }
 
-/** Someone else renames the open term, then these dates are refused. */
-async function expectRefusedDatesFocusChanged(page: Page, id: string) {
+/**
+ * Moves the open term to years far ahead, which is refused as a whole.
+ * `meanwhile` is what happens to it after it opened and before the save.
+ */
+async function saveRefusedDates(
+  page: Page,
+  meanwhile: () => Promise<unknown> = async () => {},
+) {
   const first = page.getByLabel("First day").filter({ visible: true });
   const last = lastDay(page).filter({ visible: true });
   await expect(first).toBeVisible();
-  await sql("update terms set name = $2 where id = $1", [
-    id,
-    `Renamed term ${tag()}`,
-  ]);
+  await meanwhile();
   const year = 3000 + Math.floor(Math.random() * 6000);
   await first.fill(`${year}-08-10`);
   await last.fill(`${year}-12-10`);
@@ -324,10 +328,38 @@ async function expectRefusedDatesFocusChanged(page: Page, id: string) {
   await expect(
     page.getByText(/can save these dates/).filter({ visible: true }),
   ).toBeVisible();
-  await expect(flash(page, CHANGED)).toBeFocused();
   await expect(first).toHaveValue(`${year}-08-10`);
   await expect(last).toHaveValue(`${year}-12-10`);
 }
+
+/** Someone else renames the open term, then these dates are refused. */
+async function expectRefusedDatesFocusChanged(page: Page, id: string) {
+  await saveRefusedDates(page, () =>
+    sql("update terms set name = $2 where id = $1", [
+      id,
+      `Renamed term ${tag()}`,
+    ]),
+  );
+  await expect(flash(page, CHANGED)).toBeFocused();
+}
+
+test("Confirm a term's dates refused as a whole with nobody else's change put focus on why, with no notice", async ({
+  context,
+  page,
+}) => {
+  const officer = await makeOfficer("change-term-dates");
+  await context.clearCookies();
+  await signIn(context, officer.email);
+  await withTermThatGivesPermissions(async (term) => {
+    await page.goto(`${TERMS}/${term.id}`);
+    await saveRefusedDates(page);
+
+    const why = flash(page, "can save these dates");
+    await expect(why).toBeFocused();
+    await expect(why).toBeInViewport();
+    await expect(changedFlash(page)).toHaveCount(0);
+  });
+});
 
 test("Confirm a term's dates refused as a whole after someone else changed it put focus on the changed notice", async ({
   context,
@@ -375,6 +407,28 @@ test("Confirm after deleting a term from its question, a refused save of another
     );
     await expectRefusedDatesFocusChanged(page, term.id);
   });
+});
+
+test("Confirm coming back to a term after its name was refused leaves focus alone", async ({
+  page,
+}) => {
+  const term = await openTerm(page);
+  const name = page
+    .getByLabel("Name", { exact: true })
+    .filter({ visible: true });
+  await saveTakenName(page);
+  await expect(name).toBeFocused();
+
+  // Through HQ's own links, so the page is kept as it was left.
+  await click(control(main(page), "Cancel").filter({ visible: true }).first());
+  await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
+  const settled = watchRequests(page);
+  await click(control(main(page), new RegExp(term.name)).first());
+  await expect(page).toHaveURL(new RegExp(`${TERMS}/${term.id}$`));
+  // Still showing, so this is the form that was left and not a new one.
+  await expect(page.getByText(TAKEN).filter({ visible: true })).toBeVisible();
+  await settled();
+  await expect(name).not.toBeFocused();
 });
 
 // ---- Treasurer and President ---------------------------------------------------

@@ -41,10 +41,11 @@ export type SavedItem = {
 };
 
 type Row = { key: string; size: string; price: string };
+type RowError = { at: "size" | "price"; message: string };
 type Errors = {
   name?: string;
   sizes?: string;
-  rows?: Record<number, string>;
+  rows?: Record<number, RowError>;
   photo?: string;
   form?: string;
 };
@@ -71,14 +72,16 @@ function check(name: string, oneSize: boolean, rows: Row[]): Errors {
   const errors: Errors = {};
   if (!name.trim()) errors.name = "Enter the item's name.";
   const used = new Set<string>();
-  const bad: Record<number, string> = {};
+  const bad: Record<number, RowError> = {};
   rows.forEach((r, i) => {
     const size = r.size.trim().toLowerCase();
     const cents = readMoney(r.price);
-    if (!oneSize && !size) bad[i] = "Enter a size.";
+    if (!oneSize && !size) bad[i] = { at: "size", message: "Enter a size." };
     else if (!oneSize && used.has(size)) {
-      bad[i] = "Each size can be listed once.";
-    } else if (typeof cents !== "number") bad[i] = cents.error;
+      bad[i] = { at: "size", message: "Each size can be listed once." };
+    } else if (typeof cents !== "number") {
+      bad[i] = { at: "price", message: cents.error };
+    }
     used.add(size);
   });
   if (Object.keys(bad).length) errors.rows = bad;
@@ -243,7 +246,11 @@ function Form({
     setChecked(true);
     setErrors(found);
     if (found.name) return focusField("name");
-    if (found.rows || found.sizes) return;
+    if (found.rows) {
+      const i = priced.findIndex((_, at) => found.rows![at]);
+      return focusField(oneSize ? "price" : `${found.rows[i]!.at}-${i}`);
+    }
+    if (found.sizes) return;
     setSaving(true);
     keep();
     try {
@@ -284,7 +291,11 @@ function Form({
             ? "name"
             : f.photoFileId || f.fileId
               ? "photo"
-              : f.sizes && (oneSize ? "price" : "size-0"),
+              : !f.sizes
+                ? "refused"
+                : oneSize
+                  ? "price"
+                  : "size-0",
         );
       } else if (!refused(result.error)) {
         toast.error(NOT_SAVED);
@@ -334,7 +345,12 @@ function Form({
     <form onSubmit={submit} noValidate>
       <KeptNotice thing="item" busy={saving} />
       {errors.form && (
-        <p role="alert" className="mb-4 text-danger-fg">
+        <p
+          id="refused"
+          tabIndex={-1}
+          role="alert"
+          className="mb-4 text-danger-fg"
+        >
           {errors.form}
         </p>
       )}
@@ -431,7 +447,7 @@ function Form({
             <Field
               id="price"
               label="Price"
-              error={errors.rows?.[0] ?? errors.sizes}
+              error={errors.rows?.[0]?.message ?? errors.sizes}
             >
               {(props) => (
                 <MoneyInput
@@ -450,73 +466,82 @@ function Form({
                 ref={sizesBox}
                 className="mt-2 rounded-md border border-border-default bg-canvas"
               >
-                {rows.map((r, i) => (
-                  <li
-                    key={r.key}
-                    className="border-border-muted px-3 py-2 not-first:border-t"
-                  >
-                    <div className="flex items-center gap-2">
-                      <input
-                        id={`size-${i}`}
-                        aria-label="Size"
-                        value={r.size}
-                        maxLength={20}
-                        autoComplete="off"
-                        aria-invalid={errors.rows?.[i] ? true : undefined}
-                        aria-describedby={
-                          errors.rows?.[i]
-                            ? `size-${i}-error`
-                            : i === 0 && errors.sizes
-                              ? "sizes-error"
-                              : undefined
-                        }
-                        onChange={(e) =>
-                          edit(setRows)(
-                            rows.map((x) =>
-                              x.key === r.key
-                                ? { ...x, size: e.target.value }
-                                : x,
+                {rows.map((r, i) => {
+                  const error = errors.rows?.[i];
+                  const wrong = (at: RowError["at"]) =>
+                    error?.at === at
+                      ? ({
+                          "aria-invalid": true,
+                          "aria-describedby": `size-${i}-error`,
+                        } as const)
+                      : {};
+                  return (
+                    <li
+                      key={r.key}
+                      className="border-border-muted px-3 py-2 not-first:border-t"
+                    >
+                      <div className="flex items-center gap-2">
+                        <input
+                          id={`size-${i}`}
+                          aria-label="Size"
+                          value={r.size}
+                          maxLength={20}
+                          autoComplete="off"
+                          aria-describedby={
+                            i === 0 && errors.sizes ? "sizes-error" : undefined
+                          }
+                          {...wrong("size")}
+                          onChange={(e) =>
+                            edit(setRows)(
+                              rows.map((x) =>
+                                x.key === r.key
+                                  ? { ...x, size: e.target.value }
+                                  : x,
+                              ),
+                            )
+                          }
+                          className={cn(
+                            fieldClass(
+                              error?.at === "size" ? error.message : undefined,
                             ),
-                          )
-                        }
-                        className={cn(
-                          fieldClass(errors.rows?.[i]),
-                          "w-[120px]",
-                        )}
-                      />
-                      <MoneyInput
-                        id={`price-${i}`}
-                        aria-label="Price"
-                        inRow
-                        value={r.price}
-                        onChange={(price) =>
-                          edit(setRows)(
-                            rows.map((x) =>
-                              x.key === r.key ? { ...x, price } : x,
-                            ),
-                          )
-                        }
-                      />
-                      <Button
-                        variant="invisible"
-                        size="icon"
-                        // Placeholder copy, not yet worded by the designer.
-                        aria-label={`Remove ${r.size || `row ${i + 1}`}`}
-                        disabled={rows.length === 1}
-                        onClick={() =>
-                          edit(setRows)(rows.filter((x) => x.key !== r.key))
-                        }
-                      >
-                        <X aria-hidden />
-                      </Button>
-                    </div>
-                    {errors.rows?.[i] && (
-                      <FieldError id={`size-${i}-error`}>
-                        {errors.rows[i]}
-                      </FieldError>
-                    )}
-                  </li>
-                ))}
+                            "w-[120px]",
+                          )}
+                        />
+                        <MoneyInput
+                          id={`price-${i}`}
+                          {...wrong("price")}
+                          aria-label="Price"
+                          inRow
+                          value={r.price}
+                          onChange={(price) =>
+                            edit(setRows)(
+                              rows.map((x) =>
+                                x.key === r.key ? { ...x, price } : x,
+                              ),
+                            )
+                          }
+                        />
+                        <Button
+                          variant="invisible"
+                          size="icon"
+                          // Placeholder copy, not yet worded by the designer.
+                          aria-label={`Remove ${r.size || `row ${i + 1}`}`}
+                          disabled={rows.length === 1}
+                          onClick={() =>
+                            edit(setRows)(rows.filter((x) => x.key !== r.key))
+                          }
+                        >
+                          <X aria-hidden />
+                        </Button>
+                      </div>
+                      {error && (
+                        <FieldError id={`size-${i}-error`}>
+                          {error.message}
+                        </FieldError>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
               <Button
                 className="mt-2"

@@ -334,7 +334,9 @@ function Form({
           targets: f.targets?.[0],
           form: f[""]?.[0],
         });
-        focusRefused((["name", "kind", "cap"] as const).find((k) => f[k]));
+        focusRefused(
+          (["name", "kind", "cap"] as const).find((k) => f[k]) ?? "refused",
+        );
       } else if (notSaved(result.error)) {
         setAffects(null);
       } else {
@@ -422,7 +424,7 @@ function Form({
         </Flash>
       )}
       {(errors.form || (problems.length === 1 && errors.targets)) && (
-        <Flash variant="danger" className="mb-4">
+        <Flash id="refused" tabIndex={-1} variant="danger" className="mb-4">
           {errors.form ?? errors.targets}
         </Flash>
       )}

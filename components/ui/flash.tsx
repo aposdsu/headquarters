@@ -40,6 +40,7 @@ export function Flash({
   action,
   className,
   icon: OwnIcon,
+  id,
   ref,
   tabIndex,
 }: {
@@ -49,6 +50,7 @@ export function Flash({
   children: ReactNode;
   action?: ReactNode;
   className?: string;
+  id?: string;
   /** With `tabIndex={-1}`, to move focus to it, so all of it is read out. */
   ref?: Ref<HTMLDivElement>;
   tabIndex?: number;
@@ -57,6 +59,7 @@ export function Flash({
   const Icon = OwnIcon ?? VariantIcon;
   return (
     <div
+      id={id}
       ref={ref}
       tabIndex={tabIndex}
       role={variant === "danger" ? "alert" : "status"}
