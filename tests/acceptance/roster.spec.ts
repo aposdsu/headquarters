@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -694,4 +694,241 @@ test("Confirm searching the Members page finds people on other tabs under In oth
   // The pressed button is gone, so focus goes to the field, not the page.
   await expect(searchField(page)).toBeFocused();
   await expect(memberEntry(page, near)).toBeVisible();
+});
+
+/** The name boxes on Edit profile. */
+const nameBoxes = (page: Page) => ({
+  first: page.getByRole("textbox", { name: /^First name/ }),
+  middle: page.getByRole("textbox", { name: /^Middle name/ }),
+  last: page.getByRole("textbox", { name: /^Last name/ }),
+  preferred: page.getByRole("textbox", { name: /^Preferred first name/ }),
+});
+
+const editProfilePath = (id: string) => `${profilePath(id)}/edit`;
+
+const saveProfile = (page: Page) =>
+  click(page.getByRole("button", { name: "Save changes", exact: true }));
+
+async function savedNames(id: string) {
+  const { rows } = await getDb().$client.query(
+    "select first_name, middle_name, last_name from members where id = $1",
+    [id],
+  );
+  return rows[0] as {
+    first_name: string;
+    middle_name: string | null;
+    last_name: string;
+  };
+}
+
+/**
+ * How many times these words show with one box: from its top to the top of the
+ * next, since the line sits beside its box on wider screens and under it on
+ * phones. Counted by place, since other fields further down say the same words.
+ */
+async function linesBetween(
+  page: Page,
+  words: string | RegExp,
+  above: Locator,
+  below: Locator,
+) {
+  const from = (await above.boundingBox())!;
+  const to = (await below.boundingBox())!;
+  let found = 0;
+  const matches = page
+    .getByText(words, { exact: true })
+    .filter({ visible: true });
+  for (const line of await matches.all()) {
+    const at = (await line.boundingBox())!;
+    if (at.y >= from.y - 1 && at.y < to.y - 1) found++;
+  }
+  return found;
+}
+
+test("Confirm Edit profile starts with a Name section after the photo: first, middle, last and preferred first name, then pronouns", async ({
+  context,
+  page,
+}, testInfo) => {
+  const me = await makeMember({ lastName: `Order${tag()}`, signIn: true });
+  await signIn(context, me.email);
+  await page.goto(editProfilePath(me.id));
+
+  const boxes = nameBoxes(page);
+  const inOrder = [
+    page.getByRole("button", { name: /^(Add|Change) photo/ }),
+    page.getByRole("heading", { name: "Name", exact: true }),
+    boxes.first,
+    boxes.middle,
+    boxes.last,
+    boxes.preferred,
+    page.getByRole("combobox", { name: /^Pronouns/ }),
+    page.getByRole("heading", { name: "Contact", exact: true }),
+  ];
+  let y = 0;
+  for (const part of inOrder) {
+    await expect(part).toBeVisible();
+    const at = (await part.boundingBox())!;
+    expect(at.y, String(part)).toBeGreaterThan(y);
+    y = at.y;
+  }
+  await expect(
+    page.getByText("Shown everywhere in HQ.", { exact: true }),
+  ).toBeVisible();
+  await expect(boxes.first).toHaveValue("Pat");
+  await expect(boxes.middle).toHaveValue("");
+  await shot(page, testInfo, "edit profile name section");
+});
+
+test("Confirm a member corrects their own misspelled first and last name, and their profile and the member list show the new name", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Spelled${t}`);
+  const me = await makeMember({
+    firstName: "Jonh",
+    lastName: `Smiht${t}`,
+    signIn: true,
+    typeId: type.id,
+  });
+  await signIn(context, me.email);
+  await page.goto(editProfilePath(me.id));
+
+  const boxes = nameBoxes(page);
+  await boxes.first.fill("John");
+  await boxes.last.fill(`Smith${t}`);
+  await saveProfile(page);
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${profilePath(me.id)}$`));
+  await expect(
+    page.getByRole("heading", { name: `John Smith${t}`, level: 1 }),
+  ).toBeVisible();
+  await shot(page, testInfo, "own name corrected");
+
+  await page.goto("/members");
+  await openTab(page, new RegExp(`^Spelled${t}\\s*1$`));
+  await expect(memberEntry(page, `John Smith${t}`)).toBeVisible();
+  await expect(page.getByText(`Jonh Smiht${t}`)).toHaveCount(0);
+  expect(await savedNames(me.id)).toEqual({
+    first_name: "John",
+    middle_name: null,
+    last_name: `Smith${t}`,
+  });
+});
+
+test("Confirm an officer who manages members corrects someone else's name", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeOfficer(`Fixer${t}`);
+  const them = await makeMember({
+    firstName: "Mraia",
+    lastName: `Lopze${t}`,
+  });
+  await signIn(context, officer.email);
+  await page.goto(editProfilePath(them.id));
+
+  const boxes = nameBoxes(page);
+  await boxes.first.fill("Maria");
+  await boxes.middle.fill("Elena");
+  await boxes.last.fill(`Lopez${t}`);
+  await saveProfile(page);
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: `Maria Lopez${t}`, level: 1 }),
+  ).toBeVisible();
+  expect(await savedNames(them.id)).toEqual({
+    first_name: "Maria",
+    middle_name: "Elena",
+    last_name: `Lopez${t}`,
+  });
+});
+
+test("Confirm an emptied first or last name is refused with its message, the first one gets focus and nothing is saved", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const me = await makeMember({ lastName: `Blank${t}`, signIn: true });
+  await signIn(context, me.email);
+  await page.goto(editProfilePath(me.id));
+
+  const boxes = nameBoxes(page);
+  await boxes.first.fill("");
+  await boxes.last.fill("");
+  await saveProfile(page);
+  await expect(
+    page.getByText("Enter a first name.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Enter a last name.", { exact: true }),
+  ).toBeVisible();
+  await expect(boxes.first).toBeFocused();
+  await shot(page, testInfo, "names left empty");
+  await expect(page).toHaveURL(new RegExp(`${editProfilePath(me.id)}$`));
+  expect(await savedNames(me.id)).toEqual({
+    first_name: "Pat",
+    middle_name: null,
+    last_name: `Blank${t}`,
+  });
+});
+
+test("Confirm who sees the middle name is always said under it, and under First name only while a preferred first name is filled in", async ({
+  context,
+  page,
+}, testInfo) => {
+  const me = await makeMember({ lastName: `Seen${tag()}`, signIn: true });
+  await signIn(context, me.email);
+  await page.goto(editProfilePath(me.id));
+
+  const boxes = nameBoxes(page);
+  await expect(boxes.preferred).toHaveValue("");
+  const words = "Only you and officers who manage members see this.";
+  const underFirst = () => linesBetween(page, words, boxes.first, boxes.middle);
+  const underMiddle = () => linesBetween(page, words, boxes.middle, boxes.last);
+
+  await expect.poll(underMiddle).toBe(1);
+  expect(await underFirst()).toBe(0);
+  await boxes.preferred.fill("Jo");
+  await expect.poll(underFirst).toBe(1);
+  expect(await underMiddle()).toBe(1);
+  await shot(page, testInfo, "who sees the first name");
+  await boxes.preferred.fill("");
+  await expect.poll(underFirst).toBe(0);
+  expect(await underMiddle()).toBe(1);
+});
+
+test("Confirm an officer is told who sees someone's middle name, and their first name once a preferred one is typed, by the member's first name", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeOfficer(`Reader${t}`);
+  const them = await makeMember({
+    firstName: "Jordan",
+    lastName: `Theirs${t}`,
+  });
+  await signIn(context, officer.email);
+  await page.goto(editProfilePath(them.id));
+
+  const boxes = nameBoxes(page);
+  const words = "Only Jordan and officers who manage members see this.";
+  await expect
+    .poll(() => linesBetween(page, words, boxes.middle, boxes.last))
+    .toBe(1);
+  expect(await linesBetween(page, words, boxes.first, boxes.middle)).toBe(0);
+  // Which name the line calls them by while the preferred one is unsaved
+  // isn't settled, so either will do.
+  await boxes.preferred.fill("Jo");
+  await expect
+    .poll(() =>
+      linesBetween(
+        page,
+        /^Only (Jordan|Jo) and officers who manage members see this\.$/,
+        boxes.first,
+        boxes.middle,
+      ),
+    )
+    .toBe(1);
 });

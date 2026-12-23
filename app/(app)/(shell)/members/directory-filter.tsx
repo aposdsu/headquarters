@@ -31,7 +31,7 @@ export const NO_DIRECTORY_FILTER: DirectoryFilter = {
 export type DirectoryChoices = {
   pnmClasses: string[];
   positions: string[];
-  /** Left out when the family tree is off. */
+  /** Left out when the family tree is off, or families are hidden from the viewer. */
   families: { id: string; name: string }[] | null;
   /** Each member's family id; members with none are left out. */
   familyOf: Record<string, string>;

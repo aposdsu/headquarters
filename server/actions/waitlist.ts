@@ -39,6 +39,7 @@ import {
   takeHeldSpot,
   WAITLIST_SETTING_ROWS,
   waitlistClosesAt,
+  waitingOn,
 } from "../waitlist.ts";
 import { removeCar } from "./carpools.ts";
 import {
@@ -213,23 +214,36 @@ export const leaveWaitlist = defineAction({
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     const event = await lockedEvent(tx, input.eventId);
+    // Whoever is waiting can leave even once they can't see the event, but
+    // learns no more about it.
+    const sees = canSeeEvent(await loadAccess(tx, actor.memberId), event);
+    // Offered a spot since their page loaded: leaving the line isn't a no to
+    // that, so they decide on it first.
+    const place = waitingOn(
+      { ...event, cancelled: event.cancelled !== null },
+      await loadWaitlist(tx, event.id),
+      actor.memberId,
+      now(),
+    );
+    if (sees && place?.kind === "held") {
+      throw new InvalidInput(
+        "",
+        "A spot is held for you now. Decline it if you don't want it.",
+      );
+    }
     const { was } = await giveUpPlace(
       tx,
       event.id,
       actor.memberId,
       "event-page",
     );
-    // Whoever is waiting can leave even once they can't see the event, but
-    // learns no more about it.
-    const sees = canSeeEvent(await loadAccess(tx, actor.memberId), event);
     if (was === "none") {
       if (!sees) throw new NotFound("That event");
       // Moved in since their page loaded, so there was no place to leave.
       if (event.signedUpIds.includes(actor.memberId)) {
-        // Placeholder copy, not yet worded by the designer.
         throw new InvalidInput(
           "",
-          "You already have a spot. Cancel your sign-up if you can't come.",
+          "You're signed up now, because a spot opened. Cancel your sign-up if you can't come.",
         );
       }
     }

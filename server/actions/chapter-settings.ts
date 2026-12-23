@@ -17,15 +17,67 @@ import { can, loadAccess } from "../permissions/check.ts";
 import { TERM_REFUSAL } from "../permissions/givers.ts";
 import { readObjectStart } from "../storage/client.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
+import { followTimeZone, movingTimes } from "../time-zone-change.ts";
 import {
   changingTerm,
   defineAction,
+  defineRead,
   Forbidden,
   InvalidInput,
   lockLastAdminCheck,
+  wouldBeRefused,
 } from "./define.ts";
 
 const PERMISSION = "change-chapter-settings";
+
+type Entries = [ChapterSettingName, string | boolean | number | null][];
+
+async function write(tx: Database, entries: Entries) {
+  const cleared = entries.filter(([, v]) => v === null).map(([k]) => k);
+  // Saved as text: a yes-or-no setting as "true" or "false", a number as its digits.
+  const saved = entries.flatMap(([name, value]) =>
+    value === null ? [] : [{ name, value: String(value) }],
+  );
+  if (cleared.length) {
+    await tx
+      .delete(chapterSettings)
+      .where(inArray(chapterSettings.name, cleared));
+  }
+  if (saved.length) {
+    await tx
+      .insert(chapterSettings)
+      .values(saved)
+      .onConflictDoUpdate({
+        target: chapterSettings.name,
+        set: { value: sql`excluded.value` },
+      });
+  }
+}
+
+/**
+ * What choosing this time zone would do, for the form to ask about: why it
+ * would be refused, or what still to come would show another time.
+ * Nothing's saved.
+ */
+export const describeTimeZoneChange = defineRead({
+  input: chapterSettingsSchema.pick({ timeZone: true }),
+  permission: PERMISSION,
+  feature: "chapter-setup",
+  run: async ({ db, actor, input: { timeZone } }) => {
+    const refused = await wouldBeRefused(db, async (tx) => {
+      await lockLastAdminCheck(tx);
+      await changingTerm(
+        tx,
+        actor,
+        PERMISSION,
+        TERM_REFUSAL.timeZone(timeZone),
+        () => write(tx, [["timeZone", timeZone]]),
+      );
+    });
+    const { timeZone: from } = await getChapterSettings(db);
+    return { refused, ...(await movingTimes(db, from, timeZone)) };
+  },
+});
 
 /** Changes one or more chapter settings. Null puts a setting back to its default. */
 export const changeChapterSettings = defineAction({
@@ -50,39 +102,17 @@ export const changeChapterSettings = defineAction({
       const emptied = addresses.find((name) => input[name] === null);
       if (emptied) throw new InvalidInput(emptied, NEEDS_ADDRESS);
     }
-    const entries = Object.entries(input) as [
-      ChapterSettingName,
-      string | boolean | number | null,
-    ][];
-    const cleared = entries.filter(([, v]) => v === null).map(([k]) => k);
-    // Saved as text: a yes-or-no setting as "true" or "false", a number as its digits.
-    const saved = entries.flatMap(([name, value]) =>
-      value === null ? [] : [{ name, value: String(value) }],
-    );
+    const entries = Object.entries(input) as Entries;
     const held = await importSendTime(tx);
-    const refusal = TERM_REFUSAL.timeZone(
-      input.timeZone ?? CHAPTER_SETTING_DEFAULTS.timeZone,
-    );
-    const write = async () => {
-      if (cleared.length) {
-        await tx
-          .delete(chapterSettings)
-          .where(inArray(chapterSettings.name, cleared));
-      }
-      if (saved.length) {
-        await tx
-          .insert(chapterSettings)
-          .values(saved)
-          .onConflictDoUpdate({
-            target: chapterSettings.name,
-            set: { value: sql`excluded.value` },
-          });
-      }
-    };
+    const { timeZone: before } = await getChapterSettings(tx);
+    const after = input.timeZone ?? CHAPTER_SETTING_DEFAULTS.timeZone;
     await (zone
-      ? changingTerm(tx, actor, PERMISSION, refusal, write)
-      : write());
+      ? changingTerm(tx, actor, PERMISSION, TERM_REFUSAL.timeZone(after), () =>
+          write(tx, entries),
+        )
+      : write(tx, entries));
     if (zone) {
+      await followTimeZone(tx, before, after);
       if (held.invitationsOn) await moveHeldInvitations(tx, held.sentAt);
       // Moves the daily sweep to 6:00 am in the new zone. A new key each
       // time: the handler reads the zone when it runs, so repeats are harmless.

@@ -4,7 +4,7 @@ import { getGoogleConnection } from "@/server/google/tokens";
 
 /**
  * Whether to warn that a calendar for everyone isn't public in Google yet.
- * While the calendar account is disconnected, the admins' banner says so
+ * While the calendar account can't be used, the admins' banner says so
  * instead.
  */
 export async function warnsNotOpen(
@@ -12,5 +12,6 @@ export async function warnsNotOpen(
   opening: Opening | null,
 ): Promise<boolean> {
   if (opening !== "late" && opening !== "stuck") return false;
-  return (await getGoogleConnection(db, "calendar"))?.status !== "broken";
+  const connection = await getGoogleConnection(db, "calendar");
+  return !connection || connection.status === "connected";
 }

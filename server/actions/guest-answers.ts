@@ -12,6 +12,7 @@ import {
   saveAnswers,
   type AnswersRead,
 } from "../guest-answers.ts";
+import { logError } from "../log.ts";
 import { loadAccess } from "../permissions/check.ts";
 import {
   defineAction,
@@ -77,7 +78,7 @@ export async function refreshGuestAnswers(
   try {
     read = await askGoogle(db, eventId, { ...deps, ...PAGE_WAIT });
   } catch (error) {
-    console.error("Couldn't read guests' answers from Google", error);
+    logError("Couldn't read guests' answers from Google", error);
     return done("failed");
   }
   if (!read) return done("none");

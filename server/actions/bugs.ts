@@ -8,6 +8,7 @@ import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import { accounts, auditLog, members } from "../db/schema.ts";
 import { fileBugIssue } from "../github.ts";
+import { logError } from "../log.ts";
 import { defineAction, defineRead, InvalidInput } from "./define.ts";
 
 // "Report a bug": a member's words filed as a public GitHub issue. The audit
@@ -154,7 +155,7 @@ export const reportBug = defineAction({
       });
       return { url: issue.url, repeat: false };
     } catch (error) {
-      console.error("Filing a bug report failed", error);
+      logError("Filing a bug report failed", error);
       throw new InvalidInput("", FAILED_MESSAGE);
     }
   },

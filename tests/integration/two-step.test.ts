@@ -2,7 +2,13 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { getActor } from "@/server/actions/actor.ts";
 import { saveTwoStepSettingsAsSystemAdmin } from "@/server/actions/two-step.ts";
-import { accounts, admins, auditLog, sessions } from "@/server/db/schema.ts";
+import {
+  accounts,
+  admins,
+  auditLog,
+  members,
+  sessions,
+} from "@/server/db/schema.ts";
 import { seed, seedAccounts, seedMembers } from "@/server/db/seed.ts";
 import {
   getTwoStepSettings,
@@ -110,4 +116,26 @@ it("holds a member back until they set it up, only while it's required", async (
     }),
   ).toBe(false);
   expect((await twoStepCounts(t.db)).everyone.setUp).toBe(1);
+});
+
+it("counts nobody who was removed from the chapter", async () => {
+  await t.db.delete(admins);
+  await t.db.insert(admins).values({ memberId: member.id });
+  await t.db
+    .update(accounts)
+    .set({ twoFactorEnabled: true })
+    .where(eq(accounts.id, member.account));
+  const before = await twoStepCounts(t.db);
+  expect(before).toMatchObject({
+    everyone: { setUp: 1 },
+    admins: { setUp: 1, notSetUp: 0 },
+  });
+  await t.db
+    .update(members)
+    .set({ removedAt: new Date() })
+    .where(eq(members.id, member.id));
+  expect(await twoStepCounts(t.db)).toEqual({
+    everyone: { setUp: 0, notSetUp: before.everyone.notSetUp },
+    admins: { setUp: 0, notSetUp: 0 },
+  });
 });

@@ -28,6 +28,7 @@ import {
 } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
 import { loadGoogleStatus } from "./google/status.ts";
+import { cannotBeUsed } from "./google/warning.ts";
 import { filterMembers } from "./members/filter-members.ts";
 import { memberInitials, memberName, shownFirstName } from "./members/name.ts";
 import { filterSchema, listSavedFilters } from "./members/saved-filters.ts";
@@ -431,7 +432,7 @@ export type GroupEmailPage = SentEmail & {
   replyTo: string | null;
   /** Gmail's daily limit held the rest until then. */
   heldUntil: Date | null;
-  /** The sending account lost its Google connection, or is connected as another address than its own. */
+  /** The sending account was connected and can't be used now. */
   cantSend: boolean;
   /**
    * Who was left out when it was sent, except anyone who has left the chapter
@@ -501,9 +502,7 @@ export async function getGroupEmail(
     body: row!.body,
     replyTo: row!.replyTo,
     heldUntil,
-    cantSend:
-      email.sent < email.recipients &&
-      (state === "broken" || state === "wrong-account"),
+    cantSend: email.sent < email.recipients && cannotBeUsed(state),
     skipped: skipped
       .map((m) => ({
         memberId: m.memberId,

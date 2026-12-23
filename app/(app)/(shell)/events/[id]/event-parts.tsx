@@ -8,6 +8,7 @@ import { RICH_TEXT } from "@/components/rich-text-style";
 import { buttonClass, INVISIBLE_ON_DESKTOP } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { formatDuration } from "@/lib/duration";
+import { plural } from "@/lib/family-tree";
 import { linkHref } from "@/lib/locations";
 import { repeatWords } from "@/lib/repeat";
 import { splitAtPreviews } from "@/lib/rich-text";
@@ -82,7 +83,7 @@ export function repeatsWords(
   if (event.repeat === "none" || !series) return null;
   return {
     words: `Repeats ${repeatWords(event.repeat, formatChapterTime(event.starts, timeZone, "yyyy-MM-dd")).replace(/^Every/, "every")}`,
-    until: `Until ${formatChapterTime(series.lastStarts, timeZone, "EEE, MMM d")} · ${series.events} events`,
+    until: `Until ${formatChapterTime(series.lastStarts, timeZone, "EEE, MMM d")} · ${plural(series.events, "event")}`,
   };
 }
 

@@ -132,15 +132,22 @@ export function KeptNotice({
   replaces = true,
   busy,
   toasts = false,
+  reload = false,
   className = "mb-4",
 }: {
   thing?: string;
   replaces?: boolean;
   busy?: boolean;
   toasts?: boolean;
+  /**
+   * The form already says it has changed and to reload. Saving would be refused
+   * again, so "your version replaces theirs" stays away.
+   */
+  reload?: boolean;
   className?: string;
 }) {
-  const { notice, showLatest, refusals } = useKeptPage();
+  const { notice: found, showLatest, refusals } = useKeptPage();
+  const notice = reload && found === "changed" ? null : found;
   const flash = useRef<HTMLDivElement>(null);
   const saved = useRef(false);
   const told = useRef(refusals);

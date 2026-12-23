@@ -32,8 +32,10 @@ const fileId = z.object({ fileId: z.uuid() });
 
 const uploadInput = z.object({
   // A task's uploads have their own way in, which checks the task, and only
-  // HQ itself puts a file in the public blog.
-  kind: z.enum(STORED_FILE_KINDS).exclude(["blog-public", "task-upload"]),
+  // HQ itself puts a file in the public blog or keeps a link's picture.
+  kind: z
+    .enum(STORED_FILE_KINDS)
+    .exclude(["blog-public", "link-picture", "task-upload"]),
   contentType: z.enum(UPLOAD_TYPES),
   size: z.int().positive(),
   belongsToType: z.string().trim().min(1).max(40),

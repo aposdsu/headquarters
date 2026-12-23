@@ -74,6 +74,7 @@ const HOUR = 3_600_000;
 const ENV = {
   NEON_API_KEY: "neon-key-abc",
   NEON_PROJECT_ID: "proj-test-123",
+  GOOGLE_TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
 };
 
 type Neon = { hours: number; bytes?: number; periodStart?: string };
@@ -711,13 +712,22 @@ async function connect(
   account: "sending" | "calendar" | "files",
   brokenAt: string | null,
 ) {
-  await w.db.insert(w.s.googleConnections).values({
-    account,
-    email: `${account}@example.test`,
-    refreshToken: "v1.AAAA.AAAA.AAAA",
-    scopes: [],
-    brokenAt: brokenAt ? new Date(brokenAt) : null,
-  });
+  const { saveGoogleConnection } = await load("@root/server/google/tokens.ts");
+  await saveGoogleConnection(
+    w.db,
+    {
+      account,
+      email: `${account}@example.test`,
+      refreshToken: `refresh-${account}`,
+      scopes: [],
+    },
+    ENV,
+  );
+  if (brokenAt)
+    await w.client.query(
+      `update google_connections set broken_at = $1 where account = $2`,
+      [new Date(brokenAt), account],
+    );
 }
 
 describe("System page: the Google connection", () => {

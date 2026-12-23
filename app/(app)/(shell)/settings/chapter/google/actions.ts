@@ -15,7 +15,7 @@ import {
   GOOGLE_PAGE,
 } from "@/server/google/connect";
 import { mayManageGoogle } from "@/server/google/guard";
-import { GOOGLE_ACCOUNT_IDS } from "@/server/google/tokens";
+import { GOOGLE_ACCOUNT_IDS, googleKeyWorks } from "@/server/google/tokens";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { deliverSoon } from "@/server/jobs/outbox";
 import { appUrl } from "@/server/jobs/qstash";
@@ -50,8 +50,9 @@ export async function startGoogleConnect(formData: FormData): Promise<void> {
     redirect(GOOGLE_PAGE);
 
   // Without the internal project's sign-in client (a preview, say), Google
-  // would only show its own error page.
-  if (!process.env.GOOGLE_INTERNAL_CLIENT_ID)
+  // would only show its own error page. Without the key, HQ couldn't save what
+  // Google gives it.
+  if (!process.env.GOOGLE_INTERNAL_CLIENT_ID || !googleKeyWorks())
     redirect(`${GOOGLE_PAGE}?result=failed`);
 
   const nonce = randomUUID();

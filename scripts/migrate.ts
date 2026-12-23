@@ -9,21 +9,24 @@
 // (scripts/migrations.ts), so migrations from pull requests merged in any order
 // all reach every database.
 //
-// ponytail: every preview migrates the one development database, so a preview
-// of a pull request that's later closed, or whose migration is regenerated,
-// leaves it out of step with main ("already exists"). The fix is to wipe it
-// and migrate from scratch: a preview built with RESET_PREVIEW_DATABASE=1 does
-// that (the preview workflow's reset_database option sets it), then seeds the
-// made-up chapter again, since local development uses the same database. It
-// refuses outside a Vercel preview build.
-// A Neon branch per preview would remove this, if it starts happening often.
+// A preview has a database of its own beside the shared development one, wiped
+// and seeded again by each build, so a pull request's changes to the tables
+// never reach another preview, and one that's changed or closed leaves nothing
+// behind.
 
 import { execFileSync } from "node:child_process";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { addChairRoleAsSystemAdmin } from "../server/actions/setup.ts";
 import * as schema from "../server/db/schema.ts";
+import {
+  databaseAddress,
+  finishedPreviewDatabases,
+  previewDatabase,
+  verifiedAddress,
+} from "../server/db/address.ts";
 import { applyMigrations } from "./migrations.ts";
+import { wipePreviewDatabase } from "./preview-database.ts";
 
 const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
 if (!url) {
@@ -31,24 +34,19 @@ if (!url) {
   process.exit(1);
 }
 
-const reset = process.env.RESET_PREVIEW_DATABASE === "1";
-if (reset && process.env.VERCEL_ENV !== "preview") {
-  console.error(
-    "RESET_PREVIEW_DATABASE wipes the database, so it only runs in a Vercel preview build. Nothing was changed.",
-  );
-  process.exit(1);
-}
+const preview = previewDatabase();
+if (preview) await makePreviewDatabase(url, preview);
 
-const client = new pg.Client({ connectionString: url });
+const client = new pg.Client({
+  connectionString: verifiedAddress(databaseAddress(url)),
+});
 await client.connect();
 try {
-  if (reset) {
-    await client.query(
-      "DROP SCHEMA IF EXISTS drizzle CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;",
-    );
-    console.log("Wiped the preview database.");
-  }
   const db = drizzle({ client, schema });
+  if (preview) {
+    await wipePreviewDatabase(db, preview);
+    console.log(`Wiped this preview's own database, ${preview}.`);
+  }
   const applied = await applyMigrations(db, "drizzle");
   for (const tag of applied) console.log(`Applied ${tag}.`);
   console.log(
@@ -62,5 +60,38 @@ try {
 } finally {
   await client.end();
 }
-if (reset)
+if (preview)
   execFileSync(process.execPath, ["scripts/seed.ts"], { stdio: "inherit" });
+
+/**
+ * Makes the preview's database when it has none yet, and drops the ones whose
+ * pull requests are closed. The names are checked to be preview_ and a number,
+ * so they're safe to write into these commands, which take no parameters.
+ */
+async function makePreviewDatabase(shared: string, name: string) {
+  const client = new pg.Client({
+    connectionString: verifiedAddress(shared),
+  });
+  await client.connect();
+  try {
+    const { rows } = await client.query<{ datname: string }>(
+      "SELECT datname FROM pg_database",
+    );
+    const names = rows.map((row) => row.datname);
+    if (!names.includes(name)) await client.query(`CREATE DATABASE ${name}`);
+    const finished = finishedPreviewDatabases(
+      names,
+      process.env.OPEN_PULL_REQUESTS ?? "",
+    );
+    for (const old of finished) {
+      // One that can't be dropped now is tried again by the next preview.
+      await client.query(`DROP DATABASE IF EXISTS ${old} WITH (FORCE)`).then(
+        () => console.log(`Dropped ${old}: its pull request is closed.`),
+        (error: Error) =>
+          console.warn(`Couldn't drop ${old}: ${error.message}`),
+      );
+    }
+  } finally {
+    await client.end();
+  }
+}
