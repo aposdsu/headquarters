@@ -50,6 +50,11 @@ import {
   testMonth,
   useMonth,
   dayLabel,
+  expectAtDayStart,
+  gridBlock,
+  hoursRight,
+  leftmost,
+  scrollerOf,
   showChip,
   untick,
   signedInPage,
@@ -1624,7 +1629,7 @@ test("Confirm a week block too narrow for words shows none and is still named by
 }, testInfo) => {
   test.skip(onPhone(), "phones have no Week view");
   const calendar = await makeCalendar();
-  // Eight at once, so each gets an eighth of one day's column.
+  // Eight at once, so the day widens and each gets no more than it needs.
   const atOnce = [];
   for (let i = 0; i < 8; i++) {
     atOnce.push(await makeCalendarEvent({ calendar }));
@@ -2125,25 +2130,22 @@ test("Confirm the pop-up of an event whose sign-ups haven't opened says the day 
 // Events that overlap in Day and Week. Each test uses the 20th of its own
 // month, a week no other test fills and never a week the clocks change.
 
-/** An event on the 20th, from one "hh:mm" to another; "24:00" is midnight. */
+/** An event on the 20th, or another day, from one "hh:mm" to another; "24:00" is midnight. */
 const timed = (
   calendar: Awaited<ReturnType<typeof makeCalendar>>,
   from: string,
   to: string,
   title?: string,
+  day = 20,
 ) =>
   makeCalendarEvent({
     calendar,
     ...(title ? { title } : {}),
-    starts: `${testMonth()}-20T${from}`,
+    starts: `${testMonth()}-${day}T${from}`,
     ends:
-      to === "24:00" ? `${testMonth()}-21T00:00` : `${testMonth()}-20T${to}`,
-  });
-
-/** An event's block in Day or Week: a link on a phone, a button on larger screens. */
-const gridBlock = (page: Page, title: string) =>
-  main(page).getByRole(isPhone(page) ? "link" : "button", {
-    name: new RegExp(title),
+      to === "24:00"
+        ? `${testMonth()}-${day + 1}T00:00`
+        : `${testMonth()}-${day}T${to}`,
   });
 
 async function boxOf(page: Page, title: string) {
@@ -2165,7 +2167,12 @@ function near(actual: number, wanted: number, what: string, by = 2.5) {
 /** The words a block shows: each text as far as the boxes clipping it let it. */
 const shownWords = (block: Locator) =>
   block.evaluate((el) => {
-    const shown: { text: string; bottom: number }[] = [];
+    const shown: {
+      text: string;
+      left: number;
+      right: number;
+      bottom: number;
+    }[] = [];
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (!node.nodeValue?.trim()) continue;
@@ -2185,7 +2192,7 @@ const shownWords = (block: Locator) =>
       }
       // Words kept only for screen readers are clipped to a pixel.
       if (right - left > 1 && bottom - top > 1) {
-        shown.push({ text: node.nodeValue, bottom });
+        shown.push({ text: node.nodeValue, left, right, bottom });
       }
     }
     return shown;
@@ -2355,43 +2362,334 @@ test("Confirm an event ending at midnight reaches the bottom of the day", async 
   }
 });
 
+/** A phone's own width; on a larger screen, a desktop and then a tablet. */
+const gridWidths = (page: Page) =>
+  isPhone(page) ? [page.viewportSize()!.width] : [1280, 900];
+
+/** What the page itself scrolls sideways by, which should be nothing. */
+const pageSideways = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+
+async function crowdOf(
+  calendar: Awaited<ReturnType<typeof makeCalendar>>,
+  count: number,
+  day = 20,
+) {
+  const crowd = `Crowd ${tag()}`;
+  for (let i = 1; i <= count; i++) {
+    const title = `${crowd} ${String(i).padStart(2, "0")}`;
+    await timed(calendar, "10:00", "11:00", title, day);
+  }
+  return crowd;
+}
+
 for (const count of [4, 8, 30]) {
-  test(`Confirm ${count} events at the same hour are all there in Day and Week, on a page that passes the accessibility check`, async ({
+  test(`Confirm ${count} events at the same hour are all there in Day and Week, each wide enough to press, on a page that passes the accessibility check`, async ({
     browser,
   }, testInfo) => {
     test.slow();
     const calendar = await makeCalendar();
-    const crowd = `Crowd ${tag()}`;
-    for (let i = 1; i <= count; i++) {
-      await timed(
-        calendar,
-        "10:00",
-        "11:00",
-        `${crowd} ${String(i).padStart(2, "0")}`,
-      );
-    }
+    const crowd = await crowdOf(calendar, count);
     const { context, page } = await asNewMember(browser, "Crowd");
     try {
-      for (const view of gridViews(page)) {
-        await open(page, view, `${testMonth()}-20`);
-        const blocks = gridBlock(page, crowd);
-        await expect(blocks, `${view}: every event`).toHaveCount(count);
-        for (const each of await blocks.all()) {
-          expect(
-            (await each.boundingBox())?.width,
-            `${view}: every event has room on the screen`,
-          ).toBeGreaterThan(0);
+      for (const width of gridWidths(page)) {
+        await page.setViewportSize({
+          width,
+          height: page.viewportSize()!.height,
+        });
+        for (const view of gridViews(page)) {
+          const at = `${view} at ${width}px`;
+          await open(page, view, `${testMonth()}-20`);
+          const blocks = gridBlock(page, crowd);
+          await expect(blocks, `${at}: every event`).toHaveCount(count);
+          await expect(
+            main(page).getByText(/^(\+\s*)?\d+ more$/),
+            `${at}: nothing is folded away`,
+          ).toHaveCount(0);
+          const least = view === "week" ? 24 : 36;
+          for (const each of await blocks.all()) {
+            const box = (await each.boundingBox())!;
+            expect(box.width, `${at}: an event's width`).toBeGreaterThanOrEqual(
+              least - 0.5,
+            );
+            // Four or more overfill a day of the week, and thirty a day on
+            // its own, so there each gets the least and no more.
+            if (view === "week" || count === 30) {
+              expect(
+                box.width,
+                `${at}: the day takes only what it needs`,
+              ).toBeLessThanOrEqual(least + 1.5);
+            }
+          }
+          if (view === "week") {
+            const headers = main(page).getByRole("button", {
+              name: /, open in Day view$/,
+            });
+            await expect(headers).toHaveCount(7);
+            const crowded = main(page).getByRole("button", {
+              name: `${dayLabel(testMonth(), 20)}, open in Day view`,
+            });
+            const need = (await crowded.boundingBox())!.width;
+            // Each event and the 2px after it, 2px before, and the day's line.
+            near(need, count * 26 + 3, `${at}: the crowded day's width`);
+            const others: number[] = [];
+            for (const header of await headers.all()) {
+              const box = (await header.boundingBox())!;
+              if (Math.abs(box.width - need) > 1.5) others.push(box.width);
+            }
+            expect(others, `${at}: the other days`).toHaveLength(6);
+            expect(
+              Math.max(...others) - Math.min(...others),
+              `${at}: the other days are equal`,
+            ).toBeLessThanOrEqual(1.5);
+            expect(
+              Math.min(...others),
+              `${at}: the other days' least width`,
+            ).toBeGreaterThanOrEqual(62.5);
+          } else {
+            const one = blocks.first();
+            const words = (await shownWords(one)).map((w) => w.text).join("");
+            expect(words, `${at}: the title shows`).toContain("Crowd");
+            if ((await one.boundingBox())!.width < 64) {
+              expect(words, `${at}: only the title`).not.toMatch(/\d:\d\d|AM/);
+            } else {
+              expect(words, `${at}: the time shows too`).toMatch(/10:00/);
+            }
+            await expect(one).toHaveAccessibleName(/10:00.+11:00/);
+          }
+          expect(await pageSideways(page), `${at}: the page stays put`).toBe(0);
+          await shot(page, testInfo, `${count}-at-once-${view}-${width}`);
+          // This page was signed in by the test, so nothing else checks it.
+          await checkAccessibility(page);
         }
-        await expect(
-          main(page).getByText(/^(\+\s*)?\d+ more$/),
-          `${view}: nothing is folded away`,
-        ).toHaveCount(0);
-        await shot(page, testInfo, `${count}-at-once-${view}`);
-        // This page was signed in by the test, so nothing else checks it.
-        await checkAccessibility(page);
       }
     } finally {
       await closeContext(context);
     }
   });
 }
+
+/** A Thursday of the test's month, late enough that no clock change is near. */
+function thursday() {
+  for (let day = 15; ; day++) {
+    if (new Date(`${testMonth()}-${day}T12:00:00Z`).getUTCDay() === 4) {
+      return day;
+    }
+  }
+}
+
+/** A crowded Thursday with an all-day event too, and how its grid is asked for. */
+async function crowdedThursday() {
+  const calendar = await makeCalendar();
+  const day = thursday();
+  const crowd = await crowdOf(calendar, 30, day);
+  const allDay = await makeCalendarEvent({
+    calendar,
+    title: `Retreat ${tag()}`,
+    allDay: true,
+    starts: `${testMonth()}-${day}T00:00`,
+    ends: `${testMonth()}-${day}T00:00`,
+  });
+  return { day, crowd, allDay, date: `${testMonth()}-${day}` };
+}
+
+test("Confirm a day too crowded for the screen opens at its start and scrolls sideways inside its box, the hours staying left and the headers and all-day row moving with it", async ({
+  browser,
+}, testInfo) => {
+  test.slow();
+  const { day, crowd, allDay, date } = await crowdedThursday();
+  const { context, page } = await asNewMember(browser, "Sideways");
+  try {
+    for (const view of gridViews(page)) {
+      await open(page, view, date);
+      const blocks = gridBlock(page, crowd);
+      await expect(blocks).toHaveCount(30);
+      await expectAtDayStart(page, blocks, `${view}: opens on the day`);
+      const block = await leftmost(blocks);
+      const across = await scrollerOf(block, "x");
+      const down = await scrollerOf(block, "y");
+      expect(across, `${view}: the grid scrolls sideways`).not.toBeNull();
+      expect(down, `${view}: the hours scroll`).not.toBeNull();
+      expect(await pageSideways(page), `${view}: the page doesn't`).toBe(0);
+
+      // Phones have no header row in Day.
+      const header =
+        view === "week"
+          ? main(page).getByRole("button", {
+              name: `${dayLabel(testMonth(), day)}, open in Day view`,
+            })
+          : null;
+      const entry = gridBlock(page, allDay.title);
+      const hour = main(page).getByText("9 AM", { exact: true });
+      const where = async () => ({
+        block: (await block.boundingBox())!,
+        entry: (await entry.boundingBox())!,
+        header: header ? (await header.boundingBox())! : null,
+        hour: (await hour.boundingBox())!,
+      });
+
+      const before = await where();
+      await down!.evaluate((el) => (el.scrollTop += 100));
+      await expect
+        .poll(async () => Math.round((await where()).block.y))
+        .toBe(Math.round(before.block.y - 100));
+      const lower = await where();
+      near(lower.entry.y, before.entry.y, `${view}: the all-day row stays`);
+      if (lower.header) {
+        near(lower.header.y, before.header!.y, `${view}: the header stays`);
+      }
+
+      await across!.evaluate((el) => (el.scrollLeft += 200));
+      await expect
+        .poll(async () => Math.round((await where()).block.x))
+        .toBe(Math.round(lower.block.x - 200));
+      // The headers and all-day row may follow a moment after.
+      await expect
+        .poll(async () => Math.round((await where()).entry.x))
+        .toBe(Math.round(lower.entry.x - 200));
+      const along = await where();
+      near(along.hour.x, lower.hour.x, `${view}: the hours stay at the left`);
+      const covered = await hour.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          box.x + box.width / 2,
+          box.y + box.height / 2,
+        );
+        return !(hit && (el.contains(hit) || hit.contains(el)));
+      });
+      expect(covered, `${view}: the hours are over the events`).toBe(false);
+      if (header) {
+        near(
+          along.header!.x,
+          lower.header!.x - 200,
+          `${view}: the header moves with its day`,
+        );
+        const right = await across!.evaluate(
+          (el) => el.getBoundingClientRect().right,
+        );
+        const from = await hoursRight(page);
+        const words = await shownWords(header);
+        expect(words.length).toBeGreaterThan(0);
+        for (const word of words) {
+          expect(word.left, `${view}: "${word.text}" in view`).toBeGreaterThan(
+            from - 1,
+          );
+          expect(word.right, `${view}: "${word.text}" in view`).toBeLessThan(
+            right + 1,
+          );
+        }
+      }
+      await shot(page, testInfo, `scrolled-${view}`);
+
+      const press = (name: string) =>
+        clickReady(page.getByRole("button", { name, exact: true }));
+      await press("Next");
+      await expect(page).not.toHaveURL(new RegExp(`date=${date}`));
+      await press("Previous");
+      await expect(page).toHaveURL(new RegExp(`date=${date}`));
+      await expectAtDayStart(page, blocks, `${view}: Previous goes back to it`);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm in a day too crowded for the screen, an event reached by keyboard is clear of the hours and headers", async ({
+  browser,
+}, testInfo) => {
+  test.slow();
+  const { crowd, allDay, date } = await crowdedThursday();
+  const { context, page } = await asNewMember(browser, "Tabbing");
+  try {
+    for (const view of gridViews(page)) {
+      await open(page, view, date);
+      const blocks = gridBlock(page, crowd);
+      await expect(blocks).toHaveCount(30);
+      await expectAtDayStart(page, blocks, `${view}: opens on the day`);
+      const all = await blocks.all();
+      const xs = await Promise.all(
+        all.map(async (b) => (await b.boundingBox())!.x),
+      );
+      // The first event, scrolled off past the hours; then the last, off to the
+      // right. Both above the hours in view.
+      for (const [x, away] of [
+        [Math.min(...xs), "end"],
+        [Math.max(...xs), "start"],
+      ] as const) {
+        const target = all[xs.indexOf(x)]!;
+        const across = (await scrollerOf(target, "x"))!;
+        const down = (await scrollerOf(target, "y"))!;
+        await target.focus();
+        await page.keyboard.press("Shift+Tab");
+        await across.evaluate(
+          (el, away) => (el.scrollLeft = away === "end" ? el.scrollWidth : 0),
+          away,
+        );
+        await down.evaluate((el) => (el.scrollTop = el.scrollHeight));
+        await page.keyboard.press("Tab");
+        await expect(target).toBeFocused();
+        await expect
+          .poll(
+            async () => {
+              const box = (await target.boundingBox())!;
+              const above = (await gridBlock(
+                page,
+                allDay.title,
+              ).boundingBox())!;
+              const edge = await down.evaluate((el) => {
+                const r = el.getBoundingClientRect();
+                return { right: r.right, bottom: r.bottom };
+              });
+              const hidden = [];
+              if (box.x < (await hoursRight(page)) - 0.5) hidden.push("left");
+              if (box.y < above.y + above.height - 0.5) hidden.push("top");
+              if (box.x + box.width > edge.right + 0.5) hidden.push("right");
+              if (box.y + box.height > edge.bottom + 0.5) hidden.push("bottom");
+              return hidden;
+            },
+            { message: `${view}: nothing covers the focused event` },
+          )
+          .toEqual([]);
+      }
+      await shot(page, testInfo, `keyboard-${view}`);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm on a phone a sideways swipe scrolls a crowded day and stays on that day", async ({
+  browser,
+}) => {
+  test.skip(!onPhone(), "Phones swipe");
+  const calendar = await makeCalendar();
+  const crowd = await crowdOf(calendar, 30);
+  const { context, page } = await asNewMember(browser, "Swiper");
+  try {
+    await open(page, "day", `${testMonth()}-20`);
+    const blocks = gridBlock(page, crowd);
+    await expect(blocks).toHaveCount(30);
+    const block = await leftmost(blocks);
+    const across = (await scrollerOf(block, "x"))!;
+    const before = await across.evaluate((el) => el.scrollLeft);
+    const url = page.url();
+    const box = (await block.boundingBox())!;
+    const touch = await context.newCDPSession(page);
+    await touch.send("Input.synthesizeScrollGesture", {
+      x: Math.round(box.x + 150),
+      y: Math.round(box.y + box.height / 2),
+      xDistance: -200,
+      gestureSourceType: "touch",
+    });
+    await expect
+      .poll(() => across.evaluate((el) => el.scrollLeft))
+      .toBeGreaterThan(before + 100);
+    expect(page.url()).toBe(url);
+  } finally {
+    await closeContext(context);
+  }
+});

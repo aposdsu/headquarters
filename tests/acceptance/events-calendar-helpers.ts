@@ -280,3 +280,68 @@ export async function chooseShow(page: Page, show: Show) {
 
 export const showChip = (page: Page, show: Show) =>
   page.getByRole("button", { name: `Remove filter: ${show}` });
+
+// The hour grid of Day and Week, and a day too crowded for it, which gets
+// wider and scrolls sideways inside its box.
+
+/** An event's block in Day or Week: a link on a phone, a button on larger screens. */
+export const gridBlock = (page: Page, title: string) =>
+  main(page).getByRole(isPhone(page) ? "link" : "button", {
+    name: new RegExp(title),
+  });
+
+/** The box around part of the grid that scrolls one way. Null when nothing does. */
+export async function scrollerOf(part: Locator, axis: "x" | "y") {
+  const handle = await part.evaluateHandle((el, axis) => {
+    for (
+      let box = el.parentElement;
+      box && box !== document.body;
+      box = box.parentElement
+    ) {
+      const style = getComputedStyle(box);
+      const [overflow, over] =
+        axis === "x"
+          ? [style.overflowX, box.scrollWidth - box.clientWidth]
+          : [style.overflowY, box.scrollHeight - box.clientHeight];
+      if ((overflow === "auto" || overflow === "scroll") && over > 1) {
+        return box;
+      }
+    }
+    return null;
+  }, axis);
+  return handle.asElement();
+}
+
+/** Where the hours end on the right. No test puts an event at 9 AM here. */
+export async function hoursRight(page: Page) {
+  const label = main(page).getByText("9 AM", { exact: true });
+  const box = (await label.boundingBox())!;
+  return box.x + box.width;
+}
+
+export async function leftmost(blocks: Locator) {
+  const all = await blocks.all();
+  const boxes = await Promise.all(all.map((b) => b.boundingBox()));
+  const xs = boxes.map((b) => b!.x);
+  const at = xs.indexOf(Math.min(...xs));
+  return all[at]!;
+}
+
+/** The crowded day is in view from its start: its first event is beside the hours. */
+export async function expectAtDayStart(
+  page: Page,
+  blocks: Locator,
+  message: string,
+) {
+  await expect
+    .poll(
+      async () => {
+        const box = (await (await leftmost(blocks)).boundingBox())!;
+        const gap = box.x - (await hoursRight(page));
+        // The label's own space from the grid, and the block's from its day.
+        return gap > 0 && gap <= 18 ? "beside the hours" : `${gap}px away`;
+      },
+      { message },
+    )
+    .toBe("beside the hours");
+}
