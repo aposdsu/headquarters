@@ -1,6 +1,5 @@
 import { eq } from "drizzle-orm";
 import { afterEach, expect, it } from "vitest";
-import { discardEventUpload } from "@/server/actions/event-files.ts";
 import {
   confirmUpload,
   getDownloadLink,
@@ -8,19 +7,14 @@ import {
   requestUpload,
 } from "@/server/actions/files.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
-import {
-  admins,
-  auditLog,
-  featureSwitches,
-  members,
-} from "@/server/db/schema.ts";
-import { clearSwitchCache } from "@/server/features/check.ts";
+import { admins, auditLog, members, storedFiles } from "@/server/db/schema.ts";
 import { getStorageUsed } from "@/server/storage/check.ts";
 import { resetStorage, setStorage } from "@/server/storage/client.ts";
+import { removeStoredFileAfterCommit } from "@/server/storage/files.ts";
 import { sweepUnconfirmedUploads } from "@/server/storage/sweep.ts";
 import { createFakeR2 } from "../acceptance/support/fake-r2.ts";
 import { createTestDb } from "../support/db.ts";
-import { deleteQueuedObjects, failSaves } from "../support/stored-objects.ts";
+import { deleteQueuedObjects } from "../support/stored-objects.ts";
 
 // The rules around stored files that the acceptance tests don't
 // cover: who may open a file, confirming only a finished upload,
@@ -39,10 +33,6 @@ async function world() {
   setStorage(fake.storage);
   const { db, close } = await createTestDb();
   closers.push(close);
-  await db
-    .insert(featureSwitches)
-    .values({ name: "events", state: "everyone" });
-  clearSwitchCache();
   let n = 0;
   const member = async (admin = false) => {
     const [m] = await db
@@ -82,8 +72,17 @@ it("keeps a file's object when its deletion couldn't be saved", async () => {
   const w = await world();
   const me = await w.member();
   const fileId = await w.upload(me);
-  await failSaves(w.db);
-  await expect(discardEventUpload(w.db, me, { fileId })).rejects.toThrow();
+  const [file] = await w.db
+    .select()
+    .from(storedFiles)
+    .where(eq(storedFiles.id, fileId));
+  // What every action that deletes one calls, in a change that then fails.
+  await expect(
+    w.db.transaction(async (tx) => {
+      await removeStoredFileAfterCommit(tx, file!, me.memberId, "Not needed");
+      throw new Error("The save failed.");
+    }),
+  ).rejects.toThrow("The save failed.");
   await deleteQueuedObjects(w.db);
   expect(w.fake.keys()).toHaveLength(1);
   expect((await getDownloadLink(w.db, me, { fileId })).ok).toBe(true);
@@ -151,7 +150,10 @@ it("confirms only a finished upload, by its uploader, and counts confirmed bytes
   expect((await confirmUpload(w.db, me, { fileId: done })).ok).toBe(true);
   expect(await getStorageUsed(w.db)).toBe(700);
 
-  await discardEventUpload(w.db, me, { fileId: done });
+  await w.db
+    .update(storedFiles)
+    .set({ deletedAt: now(), deleteReason: "Replaced" })
+    .where(eq(storedFiles.id, done));
   expect(await getStorageUsed(w.db)).toBe(0);
 });
 
