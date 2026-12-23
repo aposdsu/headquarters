@@ -486,7 +486,7 @@ export const checkInByHand = defineAction({
     const found = await tx
       .select({ id: members.id })
       .from(members)
-      .where(inArray(members.id, ids));
+      .where(and(inArray(members.id, ids), isNull(members.deletedAt)));
     if (found.length !== ids.length) throw new NotFound("That member");
     const added = await checkIn(tx, event.id, ids, "hand", actor.memberId);
     return { ...event, count: added.length };

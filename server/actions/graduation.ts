@@ -4,7 +4,11 @@ import { accountTypes, members } from "../db/schema.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { getGraduationOrder, loadOpenStatuses } from "../graduation.ts";
 import { lockMembers } from "../members/lock.ts";
-import { memberName, memberNameColumns } from "../members/name.ts";
+import {
+  deletedAmong,
+  memberName,
+  memberNameColumns,
+} from "../members/name.ts";
 import { loadStatuses } from "../members/roster.ts";
 import { graduationStep, type GraduationSkips } from "../members/table-view.ts";
 import { termForToday } from "../terms.ts";
@@ -98,8 +102,13 @@ export const graduateMembers = defineAction({
     const typeNames = new Map(
       (await loadStatuses(tx)).map((t) => [t.id, t.name]),
     );
+    const deleted = await deletedAmong(tx, ids);
     const skipped: GraduationSkips = { statusChanged: 0, orderChanged: 0 };
     const moves = found.flatMap((m) => {
+      if (deleted.has(m.id)) {
+        skipped.statusChanged++;
+        return [];
+      }
       const step = graduationStep(
         { order, terms, statuses },
         m.id,

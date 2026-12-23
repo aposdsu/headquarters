@@ -213,6 +213,13 @@ export const addMember = defineAction({
 const PRONOUNS_TOO_LONG = "Keep your pronouns to 40 characters or fewer.";
 
 /**
+ * A member whose details can change. Deleting an account empties them, so a
+ * page left open since can't put any back.
+ */
+const notDeleted = (memberId: string) =>
+  and(eq(members.id, memberId), isNull(members.deletedAt));
+
+/**
  * Changes what a member's profile shows about them. A field left out of the
  * input stays as it is; an empty one is cleared. Members change their own;
  * officers who manage the roster change anyone's.
@@ -286,12 +293,12 @@ export const updateProfile = defineAction({
       ? await tx
           .update(members)
           .set(changes)
-          .where(eq(members.id, memberId))
+          .where(notDeleted(memberId))
           .returning(memberNameColumns)
       : await tx
           .select(memberNameColumns)
           .from(members)
-          .where(eq(members.id, memberId));
+          .where(notDeleted(memberId));
     if (!member) throw new NotFound("That member");
     return { id: member.id, name: memberName(member) };
   },
@@ -335,7 +342,8 @@ export const changeMemberEmail = defineAction({
       })
       .from(members)
       .leftJoin(accounts, eq(accounts.id, members.accountId))
-      .where(eq(members.id, input.memberId));
+      .where(notDeleted(input.memberId))
+      .for("update", { of: members });
     if (target?.accountEmail) {
       // Your own goes through Settings › Account, which asks for your
       // password, checks Google sign-in and tells the old address.
@@ -918,7 +926,8 @@ export const saveProfileAnswers = defineAction({
     const [member] = await tx
       .select(memberNameColumns)
       .from(members)
-      .where(eq(members.id, input.memberId));
+      .where(notDeleted(input.memberId))
+      .for("update");
     if (!member) throw new NotFound("That member");
     const viewer = {
       memberId: actor.memberId,
@@ -1043,7 +1052,7 @@ export const setMemberPhoto = defineAction({
     const [member] = await tx
       .select(memberNameColumns)
       .from(members)
-      .where(eq(members.id, input.memberId))
+      .where(notDeleted(input.memberId))
       .for("update");
     if (!member) throw new NotFound("That member");
     const copies = [

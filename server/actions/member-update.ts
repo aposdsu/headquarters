@@ -14,6 +14,7 @@ import {
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { lockMembers } from "../members/lock.ts";
+import { deletedAmong } from "../members/name.ts";
 import {
   NoIdColumn,
   planMemberUpdate,
@@ -134,12 +135,18 @@ export const updateMembers = defineAction({
   // A status change can take away the last person who can change permissions.
   lastAdminCheck: true,
   run: async ({ tx, actor, input }) => {
-    const { writes } = await plan(tx, actor.memberId, input);
+    const { writes: planned } = await plan(tx, actor.memberId, input);
     // Together and in one order, so this can't deadlock with a change to dues.
     await lockMembers(
       tx,
-      writes.map((w) => w.memberId),
+      planned.map((w) => w.memberId),
     );
+    // An account deleted just now stays empty.
+    const deleted = await deletedAmong(
+      tx,
+      planned.map((w) => w.memberId),
+    );
+    const writes = planned.filter((w) => !deleted.has(w.memberId));
     let links = 0;
     const moved: string[] = [];
     for (const w of writes) {

@@ -38,7 +38,8 @@ async function named(tx: Database, memberId: string) {
   const [member] = await tx
     .select(memberNameColumns)
     .from(members)
-    .where(and(eq(members.id, memberId), isNull(members.deletedAt)));
+    .where(and(eq(members.id, memberId), isNull(members.deletedAt)))
+    .for("update");
   if (!member) throw new NotFound("That member");
   return { id: memberId, name: memberName(member) };
 }

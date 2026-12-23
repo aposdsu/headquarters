@@ -5,7 +5,16 @@ import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { approveSubmission, reopenSubmission } from "@/server/actions/tasks.ts";
 import { previewPeopleImport } from "@/server/actions/import-people.ts";
-import { deleteAccount } from "@/server/actions/members.ts";
+import { addAdmin } from "@/server/actions/admins.ts";
+import { addHolders, setPositionHolders } from "@/server/actions/groups.ts";
+import {
+  changeMemberEmail,
+  deleteAccount,
+  saveProfileAnswers,
+  updateProfile,
+} from "@/server/actions/members.ts";
+import { setMemberPositions } from "@/server/actions/officer-table.ts";
+import { grantRole } from "@/server/actions/roles.ts";
 import { addTimelineNote } from "@/server/actions/timeline.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import * as schema from "@/server/db/schema.ts";
@@ -14,7 +23,7 @@ import {
   countDeleted,
   finishDeletions,
 } from "@/server/members/finish-deletions.ts";
-import { getMoneyMember } from "@/server/dues.ts";
+import { getAccount, getMoneyMember, loadDuesAndFees } from "@/server/dues.ts";
 import { getClosingList } from "@/server/closing.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { attendanceReport } from "@/server/reports.ts";
@@ -1112,6 +1121,90 @@ describe("deleting an account", () => {
     ]);
   });
 
+  it("gives a deleted account nothing back from a page left open since", async () => {
+    for (const name of ["groups-and-positions", "roles-and-grants"]) {
+      await add(s.featureSwitches, { name, state: "everyone" });
+    }
+    clearSwitchCache();
+    const group = await add(s.groups, { name: "Service" });
+    const [chair, other] = [
+      await add(s.positions, { name: "Chair", groupId: group.id }),
+      await add(s.positions, { name: "Vice chair", groupId: group.id }),
+    ];
+    const role = await add(s.roles, { name: "Helper" });
+    const [past] = await t.db
+      .select()
+      .from(s.terms)
+      .where(eq(s.terms.name, "Fall 2026"));
+    const held = { positionId: chair.id, memberId: jordan, termId: past!.id };
+    await add(s.positionHolders, held);
+    const [phone] = await t.db
+      .select()
+      .from(s.profileFields)
+      .where(eq(s.profileFields.key, "phone"));
+    const termId = ids.term!;
+    const by = { memberId: maya };
+    /** What an officer's open page can save about someone. */
+    const saves = async (memberId: string, email: string) => ({
+      profile: await updateProfile(t.db, by, {
+        memberId,
+        phone: "(619) 555-0134",
+      }),
+      answers: await saveProfileAnswers(t.db, by, {
+        memberId,
+        preferredFirstName: "Jo",
+        answers: { [phone!.id]: "(619) 555-0134" },
+      }),
+      email: await changeMemberEmail(t.db, by, { memberId, email }),
+      admin: await addAdmin(t.db, by, { memberId }),
+      role: await grantRole(t.db, by, { memberId, roleId: role.id, termId }),
+      tablePosition: await setMemberPositions(t.db, by, {
+        memberId,
+        positionIds: [chair.id],
+      }),
+      position: await addHolders(t.db, by, {
+        positionId: chair.id,
+        termId,
+        memberIds: [memberId],
+      }),
+      pastPosition: await setPositionHolders(t.db, by, {
+        termId: past!.id,
+        positions: [{ positionId: other.id, memberIds: [memberId] }],
+      }),
+    });
+    for (const [what, r] of Object.entries(
+      await saves(sam, "sam@example.test"),
+    )) {
+      expect(r, what).toMatchObject({ ok: true });
+    }
+
+    await remove();
+    const row = async () =>
+      (await t.db.select().from(s.members).where(eq(s.members.id, jordan)))[0];
+    const before = await row();
+    for (const [what, r] of Object.entries(await saves(jordan, ADDRESS))) {
+      expect(r, what).toMatchObject({ ok: false, error: "not-found" });
+    }
+    expect(await row()).toEqual(before);
+    for (const table of [s.admins, s.grants, s.profileAnswers, s.invitations]) {
+      expect(await t.db.$count(table, eq(table.memberId, jordan))).toBe(0);
+    }
+
+    // The position they held in a term that has ended is still saved with it.
+    expect(
+      await setPositionHolders(t.db, by, {
+        termId: past!.id,
+        positions: [{ positionId: chair.id, memberIds: [jordan, sam] }],
+      }),
+    ).toMatchObject({ ok: true });
+    expect(
+      await t.db.$count(
+        s.positionHolders,
+        eq(s.positionHolders.memberId, jordan),
+      ),
+    ).toBe(1);
+  });
+
   it("asks an officer to check an import's row with the name of a deleted account", async () => {
     await add(s.featureSwitches, { name: "invitations", state: "everyone" });
     clearSwitchCache();
@@ -1161,6 +1254,54 @@ describe("deleting an account", () => {
     }
     expect(await finishDeletions(t.db)).toBe(1);
     expect((await own()).apoonlineId).toBe(apoonlineId);
+  });
+
+  it("says how many of a fee's members have a deleted account, since a raise leaves theirs", async () => {
+    const termId = ids.term!;
+    const fee = await add(s.fees, {
+      id: crypto.randomUUID(),
+      termId,
+      name: "Formal",
+    });
+    for (const memberId of [jordan, sam]) {
+      await add(s.memberFees, { feeId: fee.id, memberId, cents: 4000 });
+    }
+    await remove();
+    const { fees } = await loadDuesAndFees(t.db, termId);
+    expect(fees).toMatchObject([{ name: "Formal", members: 2, deleted: 1 }]);
+  });
+
+  it("holds the dues of an account deleted before dues were kept, at what it owes when the clean-up runs", async () => {
+    const actives = await add(s.accountTypes, { name: "Active" });
+    const termId = ids.term!;
+    await add(s.memberAccountTypes, {
+      memberId: jordan,
+      termId,
+      accountTypeId: actives.id,
+    });
+    await add(s.duesTerms, { termId, dueOn: "2027-03-19" });
+    await add(s.duesAmounts, {
+      termId,
+      accountTypeId: actives.id,
+      cents: 8500,
+    });
+    await t.db
+      .update(s.members)
+      .set({ deletedAt: now(), removedAt: AT })
+      .where(eq(s.members.id, jordan));
+    const typePays = (cents: number) =>
+      t.db.update(s.duesAmounts).set({ cents });
+    const owes = async () => (await getAccount(t.db, jordan)).owedCents;
+
+    await finishDeletions(t.db);
+    await typePays(9500);
+    expect(await owes()).toBe(8500);
+    // Running it again while they owe less doesn't lower what's kept.
+    await typePays(7000);
+    expect(await owes()).toBe(7000);
+    await finishDeletions(t.db);
+    await typePays(9500);
+    expect(await owes()).toBe(8500);
   });
 
   it("won't finish a deletion with a secret the app doesn't use, or one it can't check on a hosted database", async () => {
