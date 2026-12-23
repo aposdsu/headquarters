@@ -57,6 +57,7 @@ HQ uses PostHog's free plan to show how members actually use it: which pages the
 - PostHog tracks errors in place of Sentry: errors in the browser, and on the server in pages, form actions and route handlers, through Next.js's error hook. Background failures no code catches are reported too.
 - Error reports carry no personal data: no request bodies, no form values, and messages are written without names or emails (`docs/engineering-principles.md`: no personal data in logs).
 - Turning recording off stops recordings, not error reports.
+- When PostHog throws a server error away because the month's amount is used up, HQ notes it and the System page says so. `posthog-node` sends to PostHog's newer address, which answers 402 or names the amount beside the error it dropped. The amount is one for the browser and the server together. Recordings have their own, and nothing in HQ notices when that's used up.
 - Only the live site reports errors. In previews and tests, errors show in the test results and QA instead.
 - Source maps are uploaded at each production build, so errors point to the right line of code.
 - Grouping rules are set so repeats of one bug land in one issue.

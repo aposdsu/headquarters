@@ -265,6 +265,11 @@ async function Boxes() {
               <span className={cn("block text-fg-muted", TYPE.small)}>
                 {note}
               </span>
+              {name === "PostHog" && (
+                <Suspense>
+                  <ErrorsRefused readings={readings} />
+                </Suspense>
+              )}
             </span>
             <ExternalLink aria-hidden className="size-4 text-fg-muted" />
           </a>
@@ -274,12 +279,24 @@ async function Boxes() {
   );
 }
 
+/** Under PostHog's name: when it last threw an error away, while that's recent. */
+async function ErrorsRefused({ readings }: { readings: Readings }) {
+  const { errors, needsLook, timeZone } = await readings.all;
+  if (!errors.read || !errors.refusedAt) return null;
+  if (!needsLook.some((n) => n.kind === "errors-refused")) return null;
+  return (
+    <span className={cn("block text-attention-fg", TYPE.small)}>
+      {`PostHog dropped an error report on ${formatChapterTime(errors.refusedAt, timeZone, "MMM d")}. The month's free amount was used up, so new ones may not reach it until its month starts again.`}
+    </span>
+  );
+}
+
 const hour = (d: Date, timeZone: string) =>
   formatChapterTime(d, timeZone, "h a");
 
 async function NeedsLook({ readings }: { readings: Readings }) {
   const reading = await readings.all;
-  const { needsLook, database, emails, jobs, storage, push, timeZone } =
+  const { needsLook, database, emails, jobs, storage, push, errors, timeZone } =
     reading;
   if (needsLook.length === 0) {
     return (
@@ -319,6 +336,15 @@ async function NeedsLook({ readings }: { readings: Readings }) {
           text: database.read
             ? usedUp("Data transfer", date(database.hours.resetsAt))
             : "Data transfer used up",
+        };
+      case "transfer-runs-out":
+        return {
+          href: "#database",
+          danger: true,
+          text:
+            database.read && database.transfer.runsOutAt
+              ? `Data transfer runs out ${date(database.transfer.runsOutAt)}`
+              : "Data transfer runs out",
         };
       case "database-unreadable":
         return { href: "#database", text: "Couldn't read database hours" };
@@ -432,6 +458,19 @@ async function NeedsLook({ readings }: { readings: Readings }) {
             ? `Push is off on ${plural(push.otherKey, "device")} since its key changed`
             : "Push is off on some devices since its key changed",
         };
+      case "errors-refused":
+        return {
+          href: "#usage",
+          text:
+            errors.read && errors.refusedAt
+              ? `PostHog dropped an error report on ${date(errors.refusedAt)}`
+              : "PostHog dropped an error report",
+        };
+      case "errors-unreadable":
+        return {
+          href: "#usage",
+          text: "Couldn't read whether PostHog dropped error reports",
+        };
     }
   });
   return (
@@ -479,20 +518,28 @@ async function Database({ readings }: { readings: Readings }) {
     );
   }
   const day: Day = (d) => formatChapterTime(d, timeZone, "MMM d");
-  const transferUsedUp =
-    database.transfer.usedBytes >= database.transfer.limitBytes;
+  const transferUsedUp = database.transfer.status === "limit-reached";
+  const transferRunsOut =
+    database.transfer.status === "runs-out-early"
+      ? database.transfer.runsOutAt
+      : null;
   const transfer = `${gigabytes(database.transfer.usedBytes)} of ${gigabytes(database.transfer.limitBytes)} GB`;
   return (
     <>
       <HoursMeter hours={database.hours} day={day} timeZone={timeZone} />
       <Meter
         limitReached={transferUsedUp}
+        runsOutEarly={transferRunsOut !== null}
         name="Data transfer"
         figures={transfer}
         spoken={transfer}
         used={database.transfer.usedBytes}
         limit={database.transfer.limitBytes}
-        note={`${transferUsedUp ? "Back" : "Resets"} ${day(database.hours.resetsAt)}`}
+        note={
+          transferRunsOut
+            ? `Runs out ${day(transferRunsOut)} at this pace`
+            : `${transferUsedUp ? "Back" : "Resets"} ${day(database.hours.resetsAt)}`
+        }
       />
     </>
   );
