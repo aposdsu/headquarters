@@ -12,6 +12,7 @@ import {
 } from "./outbox.ts";
 import { appUrl, type QStashClient } from "./qstash.ts";
 import { jobsToHandOver } from "./schedule.ts";
+import { noteIfRefused } from "./stopped-jobs.ts";
 
 // How long this goes on starting work. The function has already spent some of
 // its 300 seconds on the request, and what's under way still has to end.
@@ -32,9 +33,14 @@ const ASK_AGAIN_SECONDS = 60;
  * when QStash took the message after all, or when another server does the same.
  * Whatever is left, QStash is asked for once more: it may be back.
  */
-export async function deliverHere(qstash: QStashClient): Promise<void> {
+export async function deliverHere(
+  qstash: QStashClient,
+  /** Why it didn't. */
+  refusal?: unknown,
+): Promise<void> {
   try {
     const db = getDb();
+    await noteIfRefused(db, refusal);
     const until = now().getTime() + HERE_MS;
     let result: Awaited<ReturnType<typeof processOutbox>>;
     let rounds = 0;

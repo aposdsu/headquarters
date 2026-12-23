@@ -41,7 +41,7 @@
 //     Data on pace to run out is "transfer-runs-out"; with all 5 GB used it is
 //     "transfer-used-up" instead, never both.
 //     }
-//     While Gmail takes no more email, `emails` also has
+//     From a Gmail limit until an email goes through, `emails` also has
 //     held: { kind, nextTry } (no key otherwise) and needsLook lists
 //     "emails-held" in place of "emails-run-out". The hold is a rate_limit row
 //     keyed "gmail-limit:<sending|project|speed>" whose last_request is when HQ
@@ -637,7 +637,7 @@ describe("System page: email", () => {
     expect(page.needsLook).toEqual([{ kind: "emails-run-out" }]);
   });
 
-  it("Confirm while Gmail takes no more email the reading says until when, and the summary lists the pause in place of running out, until it's time to try again", async () => {
+  it("Confirm while Gmail takes no more email the reading says until when, and the summary lists the pause in place of running out, until an email goes through", async () => {
     const w = await quiet();
     await sent(w, 2000, "2027-02-10T09:00:00.000Z");
     const nextTry = new Date("2027-02-10T23:15:00.000Z");
@@ -651,7 +651,16 @@ describe("System page: email", () => {
     expect(during.emails.held).toEqual({ kind: "sending", nextTry });
     expect(during.needsLook).toEqual([{ kind: "emails-held" }]);
 
+    // The time to try has passed and Gmail hasn't answered: still held.
     w.clock.pinClock(new Date("2027-02-10T23:16:00.000Z"));
+    const due = await readAll(w);
+    expect(due.emails.held).toEqual({ kind: "sending", nextTry });
+    expect(due.needsLook).toEqual([{ kind: "emails-held" }]);
+
+    // One went through, which takes the hold away.
+    await w.client.query(
+      "delete from rate_limit where key = 'gmail-limit:sending'",
+    );
     const after = await readAll(w);
     expect(after.emails).not.toHaveProperty("held");
     expect(after.needsLook).toEqual([{ kind: "emails-run-out" }]);

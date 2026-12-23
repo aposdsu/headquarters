@@ -231,7 +231,7 @@ export async function deliverSoon(
       // Loaded only now: it knows every handler, and they all load this file.
       waitUntil(
         import("./deliver-here.ts").then(({ deliverHere }) =>
-          deliverHere(qstash),
+          deliverHere(qstash, error),
         ),
       );
     }

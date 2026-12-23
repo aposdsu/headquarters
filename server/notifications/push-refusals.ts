@@ -151,6 +151,8 @@ export type PushStatus = {
   /** How many devices push goes to, and how many turned it on with another key. */
   devices: number;
   otherKey: number;
+  /** How many of `devices` push still reaches. */
+  reached: number;
 };
 
 /** How push is doing, for the System page. */
@@ -162,15 +164,21 @@ export async function loadPushStatus(
   const all = await db.select().from(pushSubscriptions);
   const theirs = all.filter((d) => isUsable(d, key));
   const counted = now().getTime() - COUNTED_MS;
+  const keysWrong = pushKeysWrong(env);
+  const refused: PushStatus["refused"] = [];
+  let reached = 0;
+  for (const [service, devices] of Map.groupBy(theirs, (d) =>
+    serviceOf(d.endpoint),
+  )) {
+    const since = refusingSince(devices);
+    if (since) refused.push({ maker: makerOf(service), since });
+    else if (!keysWrong) reached += devices.length;
+  }
   return {
-    keysWrong: pushKeysWrong(env),
-    refused: [...Map.groupBy(theirs, (d) => serviceOf(d.endpoint))].flatMap(
-      ([service, devices]) => {
-        const since = refusingSince(devices);
-        return since ? [{ maker: makerOf(service), since }] : [];
-      },
-    ),
+    keysWrong,
+    refused,
     devices: theirs.length,
+    reached,
     otherKey: all.filter(
       (d) =>
         !isUsable(d, key) && (d.lastUsedAt ?? d.createdAt).getTime() > counted,

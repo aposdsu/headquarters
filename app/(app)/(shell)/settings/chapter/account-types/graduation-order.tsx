@@ -3,6 +3,7 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave } from "@/components/refused-save";
@@ -29,7 +30,9 @@ const rowsOf = (ids: string[]) => ids.map((id) => ({ key: id }));
 type Props = { types: AccountTypeRow[]; saved: GraduationOrder };
 
 /** Starts again from what's saved only when they ask for the latest. */
-export function GraduationOrderSection(props: Props) {
+export const GraduationOrderSection = startsAfresh(OpenGraduationOrderSection);
+
+function OpenGraduationOrderSection(props: Props) {
   return <OrderForm key={useKeptPage().loads} {...props} />;
 }
 

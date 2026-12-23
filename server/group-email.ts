@@ -25,7 +25,7 @@ import {
   positions,
   savedFilters,
 } from "./db/schema.ts";
-import { emailsHeld } from "./email/limit.ts";
+import { emailLimit } from "./email/limit.ts";
 import { isOn } from "./features/check.ts";
 import { loadGoogleStatus } from "./google/status.ts";
 import { cannotBeUsed } from "./google/warning.ts";
@@ -444,7 +444,7 @@ export type GroupEmailPage = SentEmail & {
   body: string;
   /** Where replies go: the sender's email. */
   replyTo: string | null;
-  /** Gmail takes no more email for now: HQ sends the rest from then. */
+  /** Gmail takes no more email for now: when HQ asks again, which may have passed. */
   heldUntil: Date | null;
   /** The sending account was connected and can't be used now. */
   cantSend: boolean;
@@ -498,7 +498,7 @@ export async function getGroupEmail(
     .where(
       and(eq(groupEmailSkipped.groupEmailId, id), isNull(members.removedAt)),
     );
-  const held = email.sending ? await emailsHeld(db) : null;
+  const held = email.sending ? await emailLimit(db) : null;
   const { state } = (await loadGoogleStatus(db)).sending;
   return {
     ...email,

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { pinClock, unpinClock } from "@/server/clock.ts";
+import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accounts,
   chapterSettings,
@@ -10,7 +10,7 @@ import {
   outbox,
   scheduledJob,
 } from "@/server/db/schema.ts";
-import { emailsHeld, holdEmails, releaseEmails } from "@/server/email/limit.ts";
+import { emailLimit, holdEmails, releaseEmails } from "@/server/email/limit.ts";
 import {
   RESET_EMAIL_KIND,
   resetEmailKey,
@@ -19,6 +19,8 @@ import {
 import { sendEmails } from "@/server/email/send.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox, type Handlers } from "@/server/jobs/outbox.ts";
+import { askAgain } from "@/server/google/ask-again.ts";
+import { stopsOf } from "@/server/stopped.ts";
 import { createFakeGoogle, type Reply } from "../acceptance/fake-google.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -143,6 +145,14 @@ const handlers: Handlers = {
   "bounce-check": async () => {},
 };
 const deliver = () => processOutbox(t.db, handlers);
+/** The small read booked for when it's time to ask a refused account again. */
+const readAgain = async () => {
+  google.respond(`${SEND.replace("/send", "")}?maxResults=1`, {
+    status: 200,
+    json: {},
+  });
+  await askAgain(t.db, "sending", deps());
+};
 const waiting = async () =>
   (await t.db.select().from(outbox))
     .filter((r) => !r.doneAt && KINDS.includes(r.kind))
@@ -183,7 +193,7 @@ describe("each answer Gmail documents", () => {
       expect(retryWaits()).toEqual(
         [1000, 2000, 4000, 8000].slice(0, tries - 1),
       );
-      expect(await emailsHeld(t.db)).toEqual({ kind, nextTry: after(15) });
+      expect(await emailLimit(t.db)).toEqual({ kind, nextTry: after(15) });
       const [row] = await t.db.select().from(outbox);
       expect(row).toMatchObject({ doneAt: null, attempts: 0 });
     },
@@ -205,7 +215,7 @@ describe("each answer Gmail documents", () => {
     google.respond(SEND, answer, answer, OK);
     await send("group-email");
     expect(retryWaits()).toEqual([1000, 2000]);
-    expect(await emailsHeld(t.db)).toBeNull();
+    expect(await emailLimit(t.db)).toBeNull();
     const [record] = await t.db.select().from(emailSends);
     expect(record!.sentAt).toEqual(START);
   });
@@ -216,7 +226,7 @@ describe("each answer Gmail documents", () => {
       google.respond(SEND, { status });
       await queue("group-email");
       expect(await deliver()).toMatchObject({ failed: 1 });
-      expect(await emailsHeld(t.db)).toBeNull();
+      expect(await emailLimit(t.db)).toBeNull();
     },
   );
 
@@ -235,7 +245,7 @@ describe("each answer Gmail documents", () => {
     await queue("group-email");
     expect(await deliver()).toMatchObject({ failed: 1 });
     expect(asked()).toBe(1);
-    expect(await emailsHeld(t.db)).toBeNull();
+    expect(await emailLimit(t.db)).toBeNull();
   });
 
   it.each([
@@ -267,7 +277,15 @@ describe("each answer Gmail documents", () => {
         .select()
         .from(googleConnections)
         .where(eq(googleConnections.account, "sending"));
-      expect(connection!.refusedAt).toEqual(START);
+      const isSignIn = (answer as { status: number }).status === 401;
+      expect(connection!.refusedAt).toEqual(isSignIn ? null : START);
+      expect(await stopsOf(t.db, ["sending"])).toEqual([
+        {
+          service: "sending",
+          reason: isSignIn ? "sign-in" : "permission",
+          since: START,
+        },
+      ]);
       expect(await waiting()).toEqual(["group-email"]);
       // Said once, however often it's refused.
       await deliver();
@@ -276,12 +294,13 @@ describe("each answer Gmail documents", () => {
       // An email that goes through answers a refused sign-in. It says nothing
       // of a permission that reading the mailbox may still lack.
       google.respond(SEND, OK);
+      later(15);
+      await readAgain();
       await deliver();
       expect(await waiting()).toEqual([]);
+      expect(await stopsOf(t.db, ["sending"])).toEqual([]);
       const [connected] = await t.db.select().from(googleConnections);
-      expect(connected!.refusedAt).toEqual(
-        (answer as { status: number }).status === 401 ? null : START,
-      );
+      expect(connected!.refusedAt).toEqual(isSignIn ? null : START);
     },
   );
 });
@@ -296,7 +315,7 @@ describe("while Gmail takes no email", () => {
     for (const wait of [15, 30, 60, 120, 120]) {
       const before = asked();
       at += wait;
-      expect((await emailsHeld(t.db))!.nextTry).toEqual(after(at));
+      expect((await emailLimit(t.db))!.nextTry).toEqual(after(at));
       later(at - 2);
       await deliver();
       expect(asked()).toBe(before);
@@ -354,7 +373,7 @@ describe("while Gmail takes no email", () => {
       google.respond(SEND, refusal(429, message, undefined, more));
       await queue("group-email");
       await deliver();
-      expect((await emailsHeld(t.db))!.nextTry).toEqual(after(minutes));
+      expect((await emailLimit(t.db))!.nextTry).toEqual(after(minutes));
     },
   );
 
@@ -365,12 +384,12 @@ describe("while Gmail takes no email", () => {
     pinClock(new Date(after(15).getTime() - 30_000));
     await deliver();
     expect(asked()).toBe(2);
-    expect((await emailsHeld(t.db))!.nextTry).toEqual(after(45));
+    expect((await emailLimit(t.db))!.nextTry).toEqual(after(45));
     // The time Gmail gives now is in the very slot whose job is calling.
     pinClock(new Date(after(45).getTime() - 30_000));
     retryAfter = "25";
     await deliver();
-    expect((await emailsHeld(t.db))!.nextTry).toEqual(after(60));
+    expect((await emailLimit(t.db))!.nextTry).toEqual(after(60));
     const jobs = await t.db.select().from(scheduledJob);
     expect(jobs.map((j) => j.runAt)).toContainEqual(after(60));
 
@@ -386,7 +405,7 @@ describe("while Gmail takes no email", () => {
     await queue("group-email");
     await deliver();
     expect(retryWaits()).toEqual([18_000]);
-    expect((await emailsHeld(t.db))!.kind).toBe("sending");
+    expect((await emailLimit(t.db))!.kind).toBe("sending");
   });
 
   it("keeps asking for a missing permission after a refused sign-in works again", async () => {
@@ -400,6 +419,9 @@ describe("while Gmail takes no email", () => {
     ]) {
       google.respond(SEND, answer);
       await deliver();
+      // A refused sign-in is asked about again at its time.
+      pinClock(new Date(now().getTime() + 15 * MINUTE));
+      await readAgain();
     }
     expect(await waiting()).toEqual([]);
     expect(await refusedAt()).toEqual(START);
@@ -417,7 +439,7 @@ describe("while Gmail takes no email", () => {
       await deliver();
       expect(retryWaits()).toEqual([18_000]);
       expect(await waiting()).toEqual([]);
-      expect(await emailsHeld(t.db)).toBeNull();
+      expect(await emailLimit(t.db)).toBeNull();
     },
   );
 
@@ -436,7 +458,7 @@ describe("while Gmail takes no email", () => {
     await queue("group-email");
     await deliver();
     expect(asked()).toBe(1);
-    expect((await emailsHeld(t.db))!.nextTry).toEqual(after(30));
+    expect((await emailLimit(t.db))!.nextTry).toEqual(after(30));
   });
 
   it("tries a password reset at once, and sends everything once one goes through", async () => {
@@ -452,7 +474,7 @@ describe("while Gmail takes no email", () => {
     await deliver();
     expect(asked()).toBe(2);
     // The next try stays where it was, and nothing is tried before it.
-    expect((await emailsHeld(t.db))!.nextTry).toEqual(after(15));
+    expect((await emailLimit(t.db))!.nextTry).toEqual(after(15));
     await deliver();
     expect(asked()).toBe(2);
 
@@ -461,7 +483,7 @@ describe("while Gmail takes no email", () => {
     later(5);
     await queue("password-reset-email", "reset-2");
     await deliver();
-    expect(await emailsHeld(t.db)).toBeNull();
+    expect(await emailLimit(t.db)).toBeNull();
     await deliver();
     expect(await waiting()).toEqual([]);
     const sent = await t.db.select().from(emailSends);
@@ -544,6 +566,6 @@ describe("while Gmail takes no email", () => {
     later(45);
     await deliver();
     expect(answers().at(-1)![1].properties.limit).toBe("project");
-    expect((await emailsHeld(t.db))!.kind).toBe("project");
+    expect((await emailLimit(t.db))!.kind).toBe("project");
   });
 });

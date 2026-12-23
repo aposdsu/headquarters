@@ -32,8 +32,6 @@ export type Words = {
 export type About = {
   /** The notification's own key, which says what it was made for. */
   key: string;
-  /** Which of the two is going late. */
-  via: "email" | "push";
   memberId: string;
   href: string | null;
   text: TextPart[];

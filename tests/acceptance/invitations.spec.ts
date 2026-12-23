@@ -419,7 +419,9 @@ test("Confirm resending a waiting invitation from its menu and an expired one fr
   await expect(page.getByText(toast)).toBeVisible();
   await expect(invitationRow(page, waiting.name)).toBeVisible();
 
-  // The first toast has to be gone, or it would pass for the second one.
+  // The first toast has to be gone, or it would pass for the second one. It
+  // stays while the pointer rests on it, as it may after the menu, so move off.
+  await page.mouse.move(0, 0);
   await expect(page.getByText(toast)).toHaveCount(0, { timeout: 15_000 });
   // An expired one has Resend, and is waiting again afterwards.
   await click(
