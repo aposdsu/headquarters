@@ -45,3 +45,12 @@ it("compares a third try with the record made again, not the one that was delete
     .orderBy(asc(auditLog.at));
   expect(entries).toEqual([{ hash: null }, { hash: again.hash }]);
 });
+
+it("doesn't call the order people were ticked in a change, but does for any other list", () => {
+  const hash = (sent: object) => requestOf(ACTION, { id: ID, ...sent })!.hash;
+  expect(hash({ audience: { memberIds: [A, B] } })).toBe(
+    hash({ audience: { memberIds: [B, A] } }),
+  );
+  expect(hash({ memberIds: [A, B] })).not.toBe(hash({ memberIds: [A] }));
+  expect(hash({ sizes: ["S", "M"] })).not.toBe(hash({ sizes: ["M", "S"] }));
+});

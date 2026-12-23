@@ -75,7 +75,8 @@ export const createRole = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   permissionGiversCheck: true,
-  once: (input) => input,
+  // The order they were ticked in isn't a change.
+  once: (input) => ({ ...input, permissions: input.permissions.toSorted() }),
   run: async ({ tx, input }) => {
     const id = input.id ?? randomUUID();
     const [already] = await tx

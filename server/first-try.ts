@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
+import { z } from "zod";
 import type { Database } from "./db/index.ts";
 import { auditLog } from "./db/schema.ts";
 
@@ -11,6 +12,15 @@ import { auditLog } from "./db/schema.ts";
 /** What a form sent to make something new. */
 export type Request = { id: string; hash: string };
 
+const ids = z.array(z.uuid());
+
+/**
+ * Lists of ids are people, groups or types that were ticked, so the order they
+ * were ticked in isn't a change. Any other list keeps its order.
+ */
+const anyOrder = (_key: string, value: unknown) =>
+  ids.safeParse(value).success ? (value as string[]).toSorted() : value;
+
 /** `sent` is the input with its id, without anything a plain retry changes. */
 export function requestOf(
   action: string,
@@ -19,7 +29,7 @@ export function requestOf(
   if (!sent.id) return null;
   // The id is part of what's hashed, so the same words sent twice never match.
   const hash = createHmac("sha256", process.env.BETTER_AUTH_SECRET ?? "")
-    .update(`request:${action}:${JSON.stringify(sent)}`)
+    .update(`request:${action}:${JSON.stringify(sent, anyOrder)}`)
     .digest("hex");
   return { id: sent.id, hash };
 }
