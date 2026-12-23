@@ -72,6 +72,8 @@ export async function noteOpening(
       waits
         ? {
             openingSince: sql`coalesce(${calendars.openingSince}, ${now()})`,
+            // What stopped an earlier wait says nothing of a new one.
+            openingHeldBy: sql`case when ${calendars.openingSince} is null then null else ${calendars.openingHeldBy} end`,
           }
         : NOT_OPENING,
     )

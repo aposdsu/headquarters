@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
-import { updateCalendar } from "../../server/actions/calendars.ts";
+import { changeAudience } from "../support/calendar-audience.ts";
 import { getDb } from "../../server/db/index.ts";
 import {
   calendarAudiences,
@@ -115,7 +115,7 @@ test("Confirm changing a calendar's name from a page loaded before someone limit
     await page.goto(`${CALENDARS}/${id}`);
     await expect(page.getByLabel("Name")).toHaveValue(`Limited ${t}`);
 
-    const limited = await updateCalendar(
+    const limited = await changeAudience(
       db,
       { memberId: other.id },
       {

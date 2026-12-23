@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createEvent, updateEvent } from "@/server/actions/events.ts";
-import { createCalendar, updateCalendar } from "@/server/actions/calendars.ts";
+import { createCalendar } from "@/server/actions/calendars.ts";
 import {
   createRequirement,
   deleteRequirement,
@@ -34,6 +34,7 @@ import { processOutbox } from "@/server/jobs/outbox.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { createFakeCalendarApi } from "../acceptance/fake-google-calendar-api.ts";
 import { createFakeQstash } from "../acceptance/fake-qstash.ts";
+import { changeAudience } from "../support/calendar-audience.ts";
 import { createTestDb } from "../support/db.ts";
 
 // What the acceptance tests don't reach: an event whose calendar wasn't in
@@ -350,7 +351,7 @@ it("moves an event that can't be on a public calendar off before its calendar op
     })
     .where(eq(events.id, id));
 
-  const opened = await updateCalendar(t.db, actor, {
+  const opened = await changeAudience(t.db, actor, {
     calendarId: board,
     audience: { kind: "everyone" },
   });
