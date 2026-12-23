@@ -138,15 +138,17 @@ export const addMenuLink = defineAction({
     const settings = await lockMenuSettings(tx);
     const id = input.id ?? randomUUID();
     const link = { id, name: input.name, url: input.url };
-    if (!settings.links.some((l) => l.id === id)) {
-      await saveMenuSettings(tx, {
-        ...settings,
-        links: [...settings.links, link],
-      });
+    if (settings.links.some((l) => l.id === id)) {
+      return { ...link, added: false };
     }
-    return link;
+    await saveMenuSettings(tx, {
+      ...settings,
+      links: [...settings.links, link],
+    });
+    return { ...link, added: true };
   },
-  audit: (_input, link) => linkAudit("Added a link to the menu", link),
+  audit: (_input, link) =>
+    link.added ? linkAudit("Added a link to the menu", link) : null,
 });
 
 export const editMenuLink = defineAction({
