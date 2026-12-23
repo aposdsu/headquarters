@@ -340,8 +340,15 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
       });
     }
     if (!chat) return;
-    const isNew = !state.chats[chatId];
+    const before = state.chats[chatId];
+    const isNew = !before;
     set({ chats: { ...state.chats, [chatId]: chat } });
+    // Someone who's back missed what was said until the service knew they were,
+    // so it's asked for again.
+    if (before && !before.you.inChat && chat.you.inChat) {
+      if (opened?.chatId === chatId) openChat(chatId);
+      if (state.list.ids.has(chatId)) loadList();
+    }
     if (isNew && !state.list.search && !state.list.only)
       setList({ ids: new Set([...state.list.ids, chatId]) });
   }
