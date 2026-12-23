@@ -26,7 +26,7 @@ import { richTextPreviewLinks } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { googleTemplateUrl } from "@/server/add-to-calendar";
 import { publicLinkOf } from "@/server/calendar-sharing";
-import { getCalendar } from "@/server/calendars";
+import { getCalendar, mayBeOnGoogle } from "@/server/calendars";
 import {
   droppedBy,
   listCars,
@@ -459,7 +459,12 @@ export default async function EventPage({
           guests={
             addsGuests
               ? {
-                  calendarName: calendar?.name ?? null,
+                  // HQ's own private calendar sends them when it's kept off its own.
+                  calendarName:
+                    calendar &&
+                    mayBeOnGoogle(event, event.calendarWhoCanSee === "everyone")
+                      ? calendar.name
+                      : null,
                   spotsLeft:
                     event.attendanceLimit === null
                       ? null

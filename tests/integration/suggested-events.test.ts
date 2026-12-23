@@ -425,7 +425,10 @@ it("a suggestion has no public link and never reaches Google until it's approved
   const suggest = async () =>
     ok(await createEvent(db, w.suggester, w.input)).id as string;
   const [approved, declined] = [await suggest(), await suggest()];
-  await db.update(s.calendars).set({ googleCalendarId: GOOGLE_CALENDAR });
+  // Made in Google and open to everyone there.
+  await db
+    .update(s.calendars)
+    .set({ googleCalendarId: GOOGLE_CALENDAR, openingSince: null });
   const officer = await loadAccess(db, w.officer.memberId);
   const link = (id: string) => eventPublicLink(db, officer, id);
   const sentToGoogle = async () =>

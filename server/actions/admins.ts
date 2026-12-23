@@ -78,6 +78,7 @@ export const addAdmin = defineAction({
   input,
   permission: "change-permissions",
   feature: "roles-and-grants",
+  permissionGiversCheck: true,
   run: ({ tx, actor, input }) => give(tx, input.memberId, actor.memberId),
   audit: audit(GAVE),
 });
@@ -88,6 +89,7 @@ export const removeAdmin = defineAction({
   permission: "change-permissions",
   feature: "roles-and-grants",
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: ({ tx, input }) => take(tx, input.memberId),
   audit: audit(REMOVED),
 });
@@ -95,6 +97,7 @@ export const removeAdmin = defineAction({
 export const addAdminAsSystemAdmin = defineSystemAction({
   name: "admins.add",
   input,
+  permissionGiversCheck: true,
   run: ({ tx, input }) => give(tx, input.memberId, null),
   audit: audit(GAVE),
 });

@@ -656,3 +656,49 @@ describe("The way from a progress row to more events", () => {
     expect(met.links).toEqual([]);
   });
 });
+
+describe("The line saying what counts", () => {
+  it("Confirm it says whether credit an officer adds by hand counts, up to how much, and what added before it was blocked still does", async () => {
+    const w = await world();
+    const m = await w.member();
+    const made = (name: string, over: Record<string, unknown>) =>
+      w.requirement({ name, ...over }, [w.term], 20 * H);
+    await made("Service", {});
+    await made("Fellowship", { outsideCap: 5 * H });
+    await made("Leadership", { handCreditBlocked: true, outsideCap: 5 * H });
+    const before = await made("Fundraising", {
+      handCreditBlocked: true,
+      outsideCap: 5 * H,
+    });
+    const uncapped = await made("Outreach", { handCreditBlocked: true });
+    for (const r of [before, uncapped]) await w.credit(r.id, m.id, H);
+
+    const { ProgressRows } = await load(
+      "@root/app/(app)/(shell)/requirements/progress-rows.tsx",
+    );
+    const text = renderToStaticMarkup(
+      createElement(
+        "ul",
+        null,
+        createElement(ProgressRows, {
+          rows: await w.progress(m.id),
+          own: true,
+          counts: true,
+        }),
+      ),
+    )
+      .split(/<[^>]*>/)
+      .join("\n");
+    const lines = text.split("\n").filter((l) => l.startsWith("Counts:"));
+
+    expect(lines.sort()).toEqual(
+      [
+        "Counts: events that give Service credit, and anything an officer adds for service outside the chapter.",
+        "Counts: events that give Fellowship credit, and up to 5h an officer adds for fellowship outside the chapter.",
+        "Counts: events that give Leadership credit.",
+        "Counts: events that give Fundraising credit. What officers added by hand before still counts, up to 5h.",
+        "Counts: events that give Outreach credit. What officers added by hand before still counts.",
+      ].sort(),
+    );
+  });
+});

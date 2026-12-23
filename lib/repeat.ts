@@ -4,6 +4,8 @@ import { RRule, type Options } from "rrule";
 import { z } from "zod";
 import { weekdayOfMonth } from "./times.ts";
 
+export { daysBetween } from "./term-dates.ts";
+
 // How an event repeats: the shape the event form and the server share, the
 // dates a rule makes (read with rrule, the way Google Calendar writes rules)
 // and the rule in words. Every series ends, so every date can be made up
@@ -74,11 +76,6 @@ export function dayOf(date: string): Day {
 /** The date this many days after "yyyy-mm-dd". */
 export function addDays(date: string, days: number): string {
   return ymd(new Date(utc(date).getTime() + days * DAY_MS));
-}
-
-/** Whole days from the first date to the second. */
-export function daysBetween(from: string, to: string): number {
-  return Math.round((utc(to).getTime() - utc(from).getTime()) / DAY_MS);
 }
 
 /** Every date the repeat makes from the start, in order (the start first), up to one past the most a series may have. */

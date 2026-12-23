@@ -153,7 +153,18 @@ function SkipLink() {
   );
 }
 
-/** After a move to another page without a reload, focus goes to its title. */
+/** The page's title. Pages left a moment ago stay in the document, hidden. */
+const pageTitle = () =>
+  [...document.querySelectorAll<HTMLElement>("h1")].find(
+    // Not checkVisibility(), which iPhones before iOS 17.4 don't have.
+    (h) => h.getClientRects().length > 0,
+  );
+
+/**
+ * After a move to another page without a reload, focus goes to its title. A
+ * loading screen has no title, or one that goes when the page is ready, so focus
+ * follows on to the page's, unless the member has moved it themselves.
+ */
 function FocusTitleOnNavigate() {
   const pathname = usePathname();
   const first = useRef(true);
@@ -162,7 +173,53 @@ function FocusTitleOnNavigate() {
       first.current = false;
       return;
     }
-    document.querySelector<HTMLElement>("h1")?.focus();
+    let reached = false;
+    const focusTitle = (options?: FocusOptions) => {
+      const title = pageTitle();
+      title?.focus(options);
+      reached ||= title !== undefined;
+    };
+    const follow = () => {
+      const at = document.activeElement;
+      const nowhere = !at || at === document.body;
+      // Until there's a title, focus may still be on the menu that led here, or
+      // back on its button once it closes.
+      const onMenu =
+        !reached && !at?.closest("main, [role=dialog], [role=menu]");
+      // Without a scroll: they may have started down the page by now.
+      if (nowhere || onMenu) focusTitle({ preventScroll: true });
+    };
+    const changes = new MutationObserver(follow);
+    const stop = () => {
+      changes.disconnect();
+      document.removeEventListener("focusin", moved);
+      document.removeEventListener("keydown", pressed);
+      document.removeEventListener("pointerdown", stop);
+    };
+    const moved = ({ target }: FocusEvent) => {
+      if (target instanceof HTMLHeadingElement) return;
+      if (reached || (target as Element).closest("main")) stop();
+      else follow();
+    };
+    const pressed = ({ key, repeat }: KeyboardEvent) => {
+      // The Enter that led here can still be held down.
+      if (!repeat && ["Tab", "Enter", " "].includes(key)) stop();
+    };
+    focusTitle();
+    changes.observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("focusin", moved);
+    document.addEventListener("keydown", pressed);
+    document.addEventListener("pointerdown", stop);
+    return () => {
+      stop();
+      // A record that's gone takes the whole shell with it, and the focus. The
+      // page that says so is there a moment later.
+      setTimeout(() => {
+        const at = document.activeElement;
+        if (!at || at === document.body)
+          pageTitle()?.focus({ preventScroll: true });
+      });
+    };
   }, [pathname]);
   return null;
 }

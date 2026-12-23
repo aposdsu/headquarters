@@ -9,15 +9,17 @@ import {
 import { graduateMembers } from "@/server/actions/graduation";
 import { isSignedOut } from "@/lib/signed-out";
 import { getDb } from "@/server/db";
+import { askAbout, type CheckedAddress } from "@/server/members/address-check";
 import { getRequestActor } from "@/server/request";
 
 // The officer table's Server Actions: each calls its action for whoever is
 // signed in (the actions hold every rule).
 
-export async function saveRows(rows: unknown) {
+/** Rows with an address to check come back failed, to save again once it's `checked`. */
+export async function saveRows(rows: unknown, checked: CheckedAddress[] = []) {
   const actor = await getRequestActor();
   if (!actor) return { ok: false, error: "not-signed-in" } as const;
-  const result = await saveMemberRows(getDb(), actor, rows);
+  const result = await saveMemberRows(getDb(), actor, rows, askAbout(checked));
   // Even a refused row can mean the table is out of date.
   if (result) refresh();
   return result;

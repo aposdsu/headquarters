@@ -1,11 +1,15 @@
 import type { Page } from "@playwright/test";
 import { changeMemberEmail } from "../../server/actions/members.ts";
 import { getDb } from "../../server/db/index.ts";
-import { invitations } from "../../server/db/schema.ts";
+import { emailSends, invitations, members } from "../../server/db/schema.ts";
+import { sendInvitationEmail } from "../../server/email/invite.ts";
+import type { sendEmails } from "../../server/email/send.ts";
 import {
   invitationExpiry,
   newInvitationToken,
 } from "../../server/invitations.ts";
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
@@ -500,7 +504,7 @@ test("Confirm the Invitations table scrolls inside its box, never the whole page
   await shot(page, testInfo, "invitations-table");
 });
 
-test("Confirm an invitation that couldn't go out is labelled Not sent, and Resend puts it back to Waiting", async ({
+test("Confirm an invitation that couldn't go out is labelled Not sent, is found by the Not sent filter, and Resend puts it back to Waiting", async ({
   context,
   page,
 }, testInfo) => {
@@ -540,7 +544,328 @@ test("Confirm an invitation that couldn't go out is labelled Not sent, and Resen
   await expect(row.getByText("Not sent", { exact: true })).toBeVisible();
   await shot(page, testInfo, "invitation-not-sent");
 
+  // The filter has it, with a count, between bounces and expired ones.
+  const show = page.getByRole("combobox", { name: /^Show/ });
+  let choices: string[];
+  if ((await show.evaluate((el) => el.tagName)) === "SELECT") {
+    choices = await show.locator("option").allInnerTexts();
+  } else {
+    await click(show);
+    choices = await page.getByRole("option").allInnerTexts();
+    await page.keyboard.press("Escape");
+  }
+  const at = (label: string) => choices.findIndex((c) => c.startsWith(label));
+  expect(choices[at("Not sent")]).toMatch(/^Not sent \([1-9]\d*\)$/);
+  expect(at("Not sent")).toBe(at("Email bounces") + 1);
+  expect(at("Expired")).toBe(at("Not sent") + 1);
+  await showOnly(page, /^Not sent/);
+  await expect(row).toBeVisible();
+
   await click(row.getByRole("button", { name: "Resend", exact: true }));
+  // There's no old link to stop.
+  await expect(
+    page.getByText(`Invitation sent to later-${t}@example.test.`),
+  ).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await showOnly(page, /^All/);
   await expect(row.getByText("Waiting", { exact: true })).toBeVisible();
-  await expect(row.getByText("Not sent", { exact: true })).toHaveCount(0);
+});
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Takes an email as sent, and records it as the real one does. */
+const taken: typeof sendEmails = async ({ emails, jobKey, db }) => {
+  for (const { to, kind } of emails) {
+    await db.insert(emailSends).values({
+      jobKey,
+      address: to.address.toLowerCase(),
+      kind,
+      sentAt: new Date(),
+    });
+  }
+};
+
+/** Someone with an invitation that was due at `due`. */
+async function invitationDue(
+  officer: { id: string },
+  lastName: string,
+  due: Date,
+  email?: string | null,
+) {
+  const person = await makeMember({ lastName, email });
+  const { token, tokenHash } = newInvitationToken();
+  const [made] = await getDb()
+    .insert(invitations)
+    .values({
+      memberId: person.id,
+      tokenHash,
+      sentAt: due,
+      expiresAt: invitationExpiry(due),
+      invitedByMemberId: officer.id,
+    })
+    .returning({ id: invitations.id });
+  return {
+    ...person,
+    name: `Pat ${lastName}`,
+    invitationId: made!.id,
+    /** HQ's own job for this one email, and no other. */
+    send: () =>
+      sendInvitationEmail(taken)({
+        payload: { invitationId: made!.id, sendId: randomUUID(), token },
+        db: getDb(),
+        step: (_name, work) => work(),
+      }),
+  };
+}
+
+const change = (id: string, values: Partial<typeof members.$inferInsert>) =>
+  getDb().update(members).set(values).where(eq(members.id, id));
+
+test("Confirm each Not sent invitation says on which day it wasn't sent and why", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeInviter(`Inviter${t}`);
+  // Someone who may see removed members is told when that was why.
+  await grantOnly(officer.id, "remove-members");
+  const due = new Date(Date.now() - 2 * DAY);
+  const longAgo = new Date(Date.now() - 10 * DAY);
+
+  const removed = await invitationDue(officer, `Removed${t}`, due);
+  await change(removed.id, { removedAt: new Date() });
+  await removed.send();
+  await change(removed.id, { removedAt: null });
+
+  const bouncing = await invitationDue(officer, `Bounced${t}`, due);
+  await change(bouncing.id, { emailBouncedAt: new Date() });
+  await bouncing.send();
+  await change(bouncing.id, { emailBouncedAt: null });
+
+  const nameless = await invitationDue(officer, `Nameless${t}`, due);
+  await change(nameless.id, { email: null });
+  await nameless.send();
+  await change(nameless.id, { email: nameless.email });
+
+  const ranOut = await invitationDue(officer, `Late${t}`, longAgo);
+  await ranOut.send();
+
+  // It went out, then an officer with invitations switched off corrected the
+  // address.
+  const moved = await invitationDue(officer, `Moved${t}`, due);
+  await moved.send();
+  const editor = await makeMember({ lastName: `Editor${t}`, signIn: true });
+  await grantOnly(editor.id, "edit-member-details");
+  const before = process.env.APP_SWITCHES;
+  process.env.APP_SWITCHES = "on except invitations";
+  try {
+    const changed = await changeMemberEmail(
+      getDb(),
+      { memberId: editor.id },
+      { memberId: moved.id, email: `moved-${t}@example.test` },
+    );
+    expect(changed.ok, JSON.stringify(changed)).toBe(true);
+  } finally {
+    if (before === undefined) delete process.env.APP_SWITCHES;
+    else process.env.APP_SWITCHES = before;
+  }
+
+  // One HQ has no reason for.
+  const unknown = await invitationDue(officer, `Unsaid${t}`, due);
+  await getDb()
+    .update(invitations)
+    .set({ expiresAt: due })
+    .where(eq(invitations.id, unknown.invitationId));
+
+  await signIn(context, officer.email);
+  await openInvitations(page);
+  await showOnly(page, /^Not sent/);
+  for (const [person, words] of [
+    [
+      removed,
+      `Not sent ${shortDate(due)}. They weren't in the chapter that day.`,
+    ],
+    [bouncing, `Not sent ${shortDate(due)}. Their email was bouncing.`],
+    [nameless, `Not sent ${shortDate(due)}. They had no email that day.`],
+    [ranOut, `Not sent ${shortDate(longAgo)}. Their link had run out.`],
+    [moved, "Their email was changed, so the old invitation stopped."],
+    [unknown, `Not sent ${shortDate(due)}.`],
+  ] as const) {
+    await expect(invitationRow(page, person.name)).toContainText(words);
+  }
+  await expect(invitationRow(page, moved.name)).not.toContainText(
+    `Not sent ${shortDate(due)}`,
+  );
+  await expect(invitationRow(page, unknown.name)).not.toContainText(
+    /Their |They /,
+  );
+  // On a desktop's table, Sent and Expires have nothing to say.
+  if (!isPhone(page)) {
+    await expect(
+      invitationRow(page, removed.name).getByRole("cell", {
+        name: "–",
+        exact: true,
+      }),
+    ).toHaveCount(2);
+  }
+  await shot(page, testInfo, "invitations-not-sent-why");
+
+  // The row's menu sends it too, with the same words as the button.
+  await click(
+    invitationRow(page, removed.name).getByRole("button", {
+      name: `More for ${removed.name}`,
+    }),
+  );
+  await click(page.getByRole("menuitem", { name: "Resend invitation" }));
+  await expect(
+    page.getByText(`Invitation sent to ${removed.email}.`),
+  ).toBeVisible();
+  await expect(invitationRow(page, removed.name)).toHaveCount(0);
+});
+
+test("Confirm an officer who can't see removed members isn't told an invitation wasn't sent because the person wasn't in the chapter", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeInviter(`Inviter${t}`);
+  const due = new Date(Date.now() - 2 * DAY);
+  const removed = await invitationDue(officer, `Removed${t}`, due);
+  await change(removed.id, { removedAt: new Date() });
+  await removed.send();
+  await change(removed.id, { removedAt: null });
+
+  await signIn(context, officer.email);
+  await openInvitations(page);
+  const row = invitationRow(page, removed.name);
+  await expect(row).toContainText(`Not sent ${shortDate(due)}.`);
+  await expect(row).not.toContainText("in the chapter");
+});
+
+test("Confirm the invitation list is in order of bounces, not sent, expired, no email, waiting and accepted", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeInviter(`Inviter${t}`);
+  const due = new Date(Date.now() - DAY);
+  const of = (name: string, email?: string | null) =>
+    invitationDue(officer, `${name}${t}`, due, email);
+  const accepted = await of("Accepted");
+  const waiting = await of("Waiting");
+  const noEmail = await of("Noemail", null);
+  const expired = await of("Expired");
+  const notSent = await of("Unsent");
+  const bouncing = await of("Bouncing");
+  await markAccepted(accepted.id);
+  await markExpired(expired.id);
+  await markBounced(bouncing.id);
+  await getDb()
+    .update(invitations)
+    .set({ expiresAt: due })
+    .where(eq(invitations.id, notSent.invitationId));
+
+  await signIn(context, officer.email);
+  await openInvitations(page);
+  await showOnly(page, /^All/);
+  const inOrder = [bouncing, notSent, expired, noEmail, waiting, accepted].map(
+    (p) => p.name,
+  );
+  await expect(invitationRow(page, accepted.name)).toBeVisible();
+  expect(await namesInOrder(page, [...inOrder].reverse())).toEqual(inOrder);
+});
+
+/** Resends from a row's own button, by keyboard. */
+async function pressResend(page: Page, name: string) {
+  const button = invitationRow(page, name).getByRole("button", {
+    name: "Resend",
+    exact: true,
+  });
+  await button.focus();
+  await page.keyboard.press("Enter");
+}
+
+/** Resends from a row's menu, by keyboard. */
+async function chooseResend(page: Page, name: string) {
+  await invitationRow(page, name)
+    .getByRole("button", { name: `More for ${name}` })
+    .focus();
+  await page.keyboard.press("Enter");
+  const item = page.getByRole("menuitem", { name: "Resend invitation" });
+  await item.focus();
+  await page.keyboard.press("Enter");
+}
+
+test("Confirm after Resend by keyboard, from the button or the menu, focus is on that row's next control", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeInviter(`Inviter${t}`);
+  const due = new Date(Date.now() - DAY);
+  const expired = await invitationDue(officer, `Ran${t}`, due);
+  const waiting = await invitationDue(officer, `Still${t}`, due);
+  await markExpired(expired.id);
+
+  await signIn(context, officer.email);
+  await openInvitations(page);
+  for (const [resend, person] of [
+    [pressResend, expired],
+    [chooseResend, waiting],
+  ] as const) {
+    await resend(page, person.name);
+    const more = invitationRow(page, person.name).getByRole("button", {
+      name: `More for ${person.name}`,
+    });
+    const toast = page.getByText(
+      "Sent a new invitation. The old link no longer works.",
+    );
+    await expect(toast).toBeVisible();
+    await expect(more).toBeFocused();
+    // Gone before the next one, or it would pass for it.
+    await expect(toast).toHaveCount(0, { timeout: 15_000 });
+  }
+});
+
+test("Confirm with Not sent chosen, resending by keyboard moves focus to the row that takes its place", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeInviter(`Inviter${t}`);
+  // Far ahead, so these three are first in the list and next to each other.
+  const people = [];
+  for (const [at, name] of ["First", "Second", "Third"].entries()) {
+    const due = new Date(Date.UTC(2099, 0, 20 - at));
+    const person = await invitationDue(officer, `${name}${t}`, due);
+    await getDb()
+      .update(invitations)
+      .set({ expiresAt: due })
+      .where(eq(invitations.id, person.invitationId));
+    people.push(person);
+  }
+  const [first, second, third] = people;
+  const hasFocus = (name: string) => () =>
+    invitationRow(page, name).evaluate((el) =>
+      el.contains(document.activeElement),
+    );
+  try {
+    await signIn(context, officer.email);
+    await openInvitations(page);
+    await showOnly(page, /^Not sent/);
+
+    await pressResend(page, first!.name);
+    await expect(invitationRow(page, first!.name)).toHaveCount(0);
+    await expect.poll(hasFocus(second!.name)).toBe(true);
+
+    await chooseResend(page, second!.name);
+    await expect(invitationRow(page, second!.name)).toHaveCount(0);
+    await expect.poll(hasFocus(third!.name)).toBe(true);
+  } finally {
+    for (const person of people) {
+      await getDb()
+        .delete(invitations)
+        .where(eq(invitations.id, person.invitationId));
+    }
+  }
 });
