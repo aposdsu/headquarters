@@ -120,6 +120,8 @@ describe("saving the accounts' addresses", () => {
   const FILES = "files@example.org";
   const SEND = "https://www.googleapis.com/auth/gmail.send";
   const HELD = "HQ's sending Google account needs connecting.";
+  /** What saving answers when no waiting work can go out. */
+  const NOTHING = { emails: 0, calendarChanges: 0 };
 
   let savedSwitches: string | undefined;
   afterEach(async () => {
@@ -250,7 +252,7 @@ describe("saving the accounts' addresses", () => {
 
     expect(await w.save({ sending: OLD })).toEqual({
       ok: true,
-      data: { changed: ["sending"], waiting: 0 },
+      data: { changed: ["sending"], waiting: NOTHING },
     });
     expect(await w.addresses()).toEqual({
       sending: OLD,
@@ -260,7 +262,7 @@ describe("saving the accounts' addresses", () => {
     expect(await w.log()).toHaveLength(1);
 
     const two = await w.save({ calendar: CALENDAR, files: FILES });
-    expect(two).toMatchObject({ ok: true, data: { waiting: 0 } });
+    expect(two).toMatchObject({ ok: true, data: { waiting: NOTHING } });
     expect([...two.data.changed].sort()).toEqual(["calendar", "files"]);
     expect(await w.addresses()).toEqual({
       sending: OLD,
@@ -285,7 +287,7 @@ describe("saving the accounts' addresses", () => {
 
     expect(await w.save(all)).toEqual({
       ok: true,
-      data: { changed: [], waiting: 0 },
+      data: { changed: [], waiting: NOTHING },
     });
     expect(await w.addresses()).toEqual(all);
     const entries = await w.log();
@@ -366,7 +368,7 @@ describe("saving the accounts' addresses", () => {
 
     expect(await w.save({ sending: NEW })).toEqual({
       ok: true,
-      data: { changed: ["sending"], waiting: 0 },
+      data: { changed: ["sending"], waiting: NOTHING },
     });
 
     await expect(w.call()).rejects.toBeInstanceOf(
@@ -401,7 +403,10 @@ describe("saving the accounts' addresses", () => {
 
     expect(await w.save({ sending: OLD })).toEqual({
       ok: true,
-      data: { changed: ["sending"], waiting: 2 },
+      data: {
+        changed: ["sending"],
+        waiting: { emails: 2, calendarChanges: 0 },
+      },
     });
     await w.call();
     expect(w.google.calls.length).toBeGreaterThan(0);
@@ -425,6 +430,38 @@ describe("saving the accounts' addresses", () => {
     await w.deliver();
     for (const row of await w.rows()) expect(row.doneAt).not.toBeNull();
     expect((await w.state()).state).toBe("connected");
+  });
+
+  it("Confirm changing both addresses back says how many emails and how many calendar changes were waiting", async () => {
+    const w = await connected();
+    await w.save({ calendar: CALENDAR });
+    await w.tokens.saveGoogleConnection(
+      w.db,
+      {
+        account: "calendar",
+        email: CALENDAR,
+        refreshToken: "1//0g-calendar",
+        scopes: [],
+      },
+      w.env,
+    );
+    const away = { sending: NEW, calendar: "dates@example.test" };
+    expect(await w.save(away)).toMatchObject({
+      ok: true,
+      data: { waiting: NOTHING },
+    });
+    await w.deliver();
+    await w.db.insert(w.s.outbox).values({
+      key: "calendar:1",
+      kind: "calendar",
+      payload: {},
+      lastError: "HQ's calendar Google account needs connecting.",
+    });
+
+    const back = await w.save({ sending: OLD, calendar: CALENDAR });
+    expect(back).toMatchObject({ ok: true });
+    expect([...back.data.changed].sort()).toEqual(["calendar", "sending"]);
+    expect(back.data.waiting).toEqual({ emails: 2, calendarChanges: 1 });
   });
 
   it("Confirm a difference in letter case alone never stops a connected account", async () => {

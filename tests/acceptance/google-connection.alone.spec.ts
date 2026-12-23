@@ -79,7 +79,7 @@ const FIELD = {
 };
 const NOT_AN_ADDRESS = "Enter an email address, like name@example.com.";
 const NEEDS_ADDRESS =
-  "HQ uses this account, so it needs an address. To switch accounts, type the new one.";
+  "An address can't be removed, only changed. Type the new one.";
 
 // The box of accounts has a row under each of the same names as the fields.
 const box = (page: Page) =>
@@ -573,8 +573,12 @@ test("Confirm something that isn't an email address, or an emptied one, shows an
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByText(/^Saved\./)).toHaveCount(0);
     expect(await savedAddresses()).toEqual(before);
+    if (error === NEEDS_ADDRESS) {
+      // With the field on screen, clear of anything fixed over the page.
+      await field(page, account).scrollIntoViewIfNeeded();
+      await shot(page, testInfo, `account-address-emptied-${account}`);
+    } else await shot(page, testInfo, "account-address-invalid");
   }
-  await shot(page, testInfo, "account-address-invalid");
 });
 
 test("Confirm changing a connected account's address asks first, and then shows the wrong account until it's reconnected as the new one", async ({
@@ -677,32 +681,56 @@ test("Confirm changing a connected account's address asks first, and then shows 
 test("Confirm changing an address back to the connected account says how much waiting work HQ is now doing", async ({
   context,
   page,
-}) => {
+}, testInfo) => {
   await seedConnection("sending", false);
   await seedConnection("calendar", false);
-  await putAddress("sendingEmail", "announcements@example.test");
-  await putAddress("calendarEmail", "dates@example.test");
-  await queueWaiting("sending", 1);
-  await queueWaiting("calendar", 2);
   await signIn(context, SEEDED.admin);
 
-  await page.goto(SCREEN);
-  await field(page, "sending").fill(ADDRESS.sending);
-  await save(page);
-  await expect(
-    toast(page, "Saved. HQ is sending 1 waiting email now."),
-  ).toBeVisible();
+  /** Both accounts stopped again, then these changed back in one save. */
+  const changeBack = async (...accounts: ("sending" | "calendar")[]) => {
+    await putAddress("sendingEmail", "announcements@example.test");
+    await putAddress("calendarEmail", "dates@example.test");
+    await page.goto(SCREEN);
+    for (const account of accounts)
+      await field(page, account).fill(ADDRESS[account]);
+    await save(page);
+  };
 
-  await page.goto(SCREEN);
-  await field(page, "calendar").fill(ADDRESS.calendar);
-  await save(page);
+  await queueWaiting("sending", 1);
+  await queueWaiting("calendar", 1);
+  await changeBack("sending", "calendar");
   await expect(
-    toast(page, "Saved. HQ is making 2 waiting calendar changes now."),
+    toast(
+      page,
+      "Saved. HQ is sending 1 waiting email and making 1 waiting calendar change now.",
+    ),
   ).toBeVisible();
+  await shot(page, testInfo, "addresses-changed-back-one-each");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(box(page).getByText("Connected", { exact: true })).toHaveCount(
     2,
   );
+
+  // One kind alone is worded on its own.
+  await changeBack("sending");
+  await expect(
+    toast(page, "Saved. HQ is sending 1 waiting email now."),
+  ).toBeVisible();
+  await queueWaiting("calendar", 1);
+  await changeBack("calendar");
+  await expect(
+    toast(page, "Saved. HQ is making 2 waiting calendar changes now."),
+  ).toBeVisible();
+
+  await queueWaiting("sending", 2);
+  await changeBack("sending", "calendar");
+  await expect(
+    toast(
+      page,
+      "Saved. HQ is sending 3 waiting emails and making 2 waiting calendar changes now.",
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "addresses-changed-back-several");
 });
 
 test("Confirm a field nobody has touched takes an address someone else saved, and doesn't put the old one back", async ({
@@ -762,7 +790,7 @@ test("Confirm someone who can manage the Google connection but not change chapte
     await expect(page.getByText("Add it below.")).toHaveCount(0);
     await expect(
       page.getByText(
-        "People with Change chapter settings change these addresses.",
+        "You also need Change chapter settings to change these addresses.",
       ),
     ).toBeVisible();
     await expect(page.getByRole("textbox", { name: /account$/ })).toHaveCount(
