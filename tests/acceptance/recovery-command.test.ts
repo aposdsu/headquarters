@@ -478,7 +478,7 @@ describe("Adding the first member", () => {
 
   it("stops with a message naming BETTER_AUTH_URL, before connecting and printing no link, when run without the app's address", () => {
     const root = path.join(import.meta.dirname, "../..");
-    const env = {
+    const env: NodeJS.ProcessEnv = {
       ...process.env,
       // Nothing listens here, so connecting would fail with another message.
       DATABASE_URL: "postgres://nobody@127.0.0.1:9/none",
