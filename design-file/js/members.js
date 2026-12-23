@@ -59,9 +59,9 @@
     { id: 'ed', email: 'emma.davis@example.edu', st: 'accepted', when: 'Accepted Mar 9', sent: 'Mar 8', exp: 'Accepted Mar 9' }
   ];
   var INVITES_N = function () { return INVITES === (BASE && BASE.invites) || !BASE ? 25 : INVITES.filter(function (x) { return x.st !== 'accepted'; }).length; }; // Typical's tab counts 25 not accepted
-  var INV_LBL = { bounce: ['danger', 'Email bounces'], expired: ['attention', 'Expired'], none: ['', 'No email'], waiting: ['', 'Waiting'], accepted: ['success', 'Accepted'] };
-  var SHOW = { open: 'Not accepted (25)', bounce: 'Email bounces (1)', expired: 'Expired (3)', none: 'No email (9)', waiting: 'Waiting (12)', accepted: 'Accepted (180)', all: 'All (205)' };
-  var SHOW_EMPTY = { bounce: 'No invitations are bouncing.', expired: 'No invitations have expired.', none: 'Everyone has an email.', waiting: 'No invitations are waiting.', accepted: 'No one has accepted yet.' };
+  var INV_LBL = { bounce: ['danger', 'Email bounces'], expired: ['attention', 'Expired'], none: ['', 'No email'], going: ['', 'Going out'], waiting: ['', 'Waiting'], accepted: ['success', 'Accepted'] };
+  var SHOW = { open: 'Not accepted (25)', bounce: 'Email bounces (1)', expired: 'Expired (3)', none: 'No email (9)', going: 'Going out (0)', waiting: 'Waiting (12)', accepted: 'Accepted (180)', all: 'All (205)' };
+  var SHOW_EMPTY = { bounce: 'No invitations are bouncing.', expired: 'No invitations have expired.', none: 'Everyone has an email.', going: 'No invitations are going out.', waiting: 'No invitations are waiting.', accepted: 'No one has accepted yet.' };
   var REMOVED = [['oh', 'Removed Mar 15 by Diego Flores', 'Mar 15', 'Diego Flores'], ['cw', 'Removed Feb 20 by Maya Chen', 'Feb 20', 'Maya Chen'], ['jb', 'Removed Jan 28 by Diego Flores', 'Jan 28', 'Diego Flores']];
 
   /* ---------- The test data sets (js/testdata.js) ----------
@@ -664,6 +664,11 @@
     if (st.canceled) pool = pool.filter(function (x) { return x.id !== 'lp'; });
     var list = pool.filter(function (x) { return show === 'all' || (show === 'open' ? x.st !== 'accepted' : x.st === show); });
     if (show === 'notsent') list = NOT_SENT;
+    // st.going: due and not gone yet (DESIGN.md › Invitations tab › Going out): true | paused (Gmail takes no more) | stopped (HQ can't send) | before (their day hasn't come)
+    if (st.going) list = [['lp', 'liam.patel@example.edu'], ['lr', 'lucia.romero@example.edu'], ['kt', 'kai.tanaka@example.edu']].map(function (g) { return { id: g[0], email: g[1], st: 'going', when: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1 · goes out by itself', sent: st.going === 'before' ? 'Goes out Jan 1' : 'Due Jan 1', exp: '—' }; });
+    var NO_NEED = 'You don’t need to do anything, or resend any.';
+    var goFlash = !st.going || st.going === 'before' ? '' : '<div style="height:16px"></div>' + (st.going === 'stopped' ? U.flash('attention', '412 invitations haven’t gone out yet.', 'HQ can’t send email right now. They go out by themselves once an admin fixes it. You don’t need to resend any.')
+      : U.flash('info', '412 invitations are still going out.', (st.going === 'paused' ? 'Gmail isn’t taking more email from HQ for now. HQ sends the rest by itself, within a day or so. ' : 'HQ sends them by itself, a few at a time. ') + NO_NEED));
     if (st.emptyShow) list = [];
     // The visible button is each state's quickest fix; the "…" holds the rest, for every invitation not accepted yet.
     var button = function (x) {
@@ -700,8 +705,8 @@
         return '<div class="row"><div class="row-main">' + lines + '</div></div>';
       }).join('');
     }
-    var aside = '<span class="t-small muted">Show</span>' + U.input({ value: st.canceled ? SHOW[show].replace('(25)', '(24)').replace('(12)', '(11)').replace('(205)', '(204)') : st.sent && st.newPerson ? SHOW[show].replace('(25)', '(26)').replace('(12)', '(13)').replace('(205)', '(206)') : st.emptyShow ? SHOW[show].replace(/\(\d+\)/, '(0)') : SHOW[show], select: true, cls: 'mb-show', aria: 'Show' });
-    return '<div style="height:16px"></div>' + U.box({ cls: st.overlay === 'waitmenu' ? 'ev-ovf' : '', head: '<h2 class="t-section">Invitations</h2>', aside: aside, body: body });
+    var aside = '<span class="t-small muted">Show</span>' + U.input({ value: st.canceled ? SHOW[show].replace('(25)', '(24)').replace('(12)', '(11)').replace('(205)', '(204)') : st.sent && st.newPerson ? SHOW[show].replace('(25)', '(26)').replace('(12)', '(13)').replace('(205)', '(206)') : st.emptyShow ? SHOW[show].replace(/\(\d+\)/, '(0)') : st.going ? 'Going out (412)' : SHOW[show], select: true, cls: 'mb-show', aria: 'Show' });
+    return goFlash + '<div style="height:16px"></div>' + U.box({ cls: st.overlay === 'waitmenu' ? 'ev-ovf' : '', head: '<h2 class="t-section">Invitations</h2>', aside: aside, body: body });
   }
 
   function removed(ctx, st) {
