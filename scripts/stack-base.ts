@@ -21,7 +21,7 @@ const COMMIT = /^[0-9a-f]{40}$/;
 
 /** What a reader of the pull request doesn't see as text: comments and code. */
 const HIDDEN =
-  /<!--[\s\S]*?(?:-->|(?![\s\S]))|^[ \t]*(```+|~~~+)[\s\S]*?(?:^[ \t]*\1[ \t]*$|(?![\s\S]))|`[^`\n]*`/gm;
+  /<!--[\s\S]*?(?:-->|(?![\s\S]))|^[ \t]*(```+(?=[^`\n]*$)|~~~+)[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))|(`+)(?!`)[^\n]*?[^`\n]\2(?!`)/gm;
 
 /**
  * The number of the pull request this text says it builds on, or null when it
@@ -31,7 +31,11 @@ const HIDDEN =
 export function parentOf(body: string | null, labels: string[]): number | null {
   if (labels.includes(GROUP)) return null;
   const named = new Set<number>();
-  const text = (body ?? "").replace(HIDDEN, "");
+  // Code inside a line leaves a mark, so what follows it isn't read as the start
+  // of one.
+  const text = (body ?? "").replace(HIDDEN, (_, _fence, code) =>
+    code ? "`" : "",
+  );
   const line =
     /^[ \t*_#-]*Builds on (#\d{1,9}(?![\w$])(?:(?:,? and |, ?| ?& ?)#\d{1,9}(?![\w$]))*)/gim;
   for (const [, list] of text.matchAll(line))
