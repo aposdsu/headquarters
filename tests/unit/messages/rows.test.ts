@@ -172,3 +172,24 @@ describe("gray lines", () => {
     [{ what: "made-admin", memberIds: ["me"] }, "You are now a group admin"],
   ])("%#", (line, words) => expect(says(line)).toBe(words));
 });
+
+it("says what a message holds while it's still being sent", () => {
+  const event = "00000000-0000-4000-8000-000000000201";
+  const unsent = {
+    id: "u",
+    chatId: "c",
+    text: "",
+    extras: { event },
+    at: START,
+    state: "sending",
+  } as const;
+  const [, row] = rowsOf([], [unsent], {
+    me: "me",
+    newFrom: null,
+    timeZone: ZONE,
+  });
+  if (row?.kind !== "said") throw new Error("It isn't there.");
+  expect(row.said.view.card).toEqual({ kind: "event", eventId: event });
+  // Nothing can be done with it until the service has it.
+  expect(row.said.message).toBeNull();
+});
