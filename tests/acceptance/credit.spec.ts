@@ -16,6 +16,11 @@ import {
 import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
 import { endedEvent } from "./closing-helpers";
 import { click, needsDatabase, shot } from "./shell-helpers";
+import {
+  answerDiscard,
+  discardQuestion,
+  expectNoDialog,
+} from "./discard-helpers";
 
 // Credit added by hand, screens: a requirement's page (/requirements/{id}) with
 // its Credit tab, the "Add credit" dialog and "Delete credit…". The server
@@ -162,6 +167,44 @@ test("Confirm an officer adds 2 hours of credit with a note through one duration
       .first(),
   ).toBeVisible();
   await shot(page, testInfo, "credit-added");
+});
+
+test("Confirm Add credit asks before Escape, the x or the backdrop closes it over a typed note, Keep editing returning to the note, while its Cancel closes at once", async ({
+  context,
+  page,
+}, testInfo) => {
+  const officer = await officerFor();
+  const service = await makeRequirement();
+  await signIn(context, officer.email);
+  await openCreditTab(page, service.id);
+  const open = () =>
+    click(page.getByRole("button", { name: "Add credit" }).first());
+  const dialog = page.getByRole("dialog", { name: "Add credit" });
+  const note = dialog.getByLabel("Note");
+  const typed = "Food drive";
+  const keptEditing = async () => {
+    await answerDiscard(page, "Keep editing");
+    await expect(note).toBeFocused();
+    await expect(note).toHaveValue(typed);
+  };
+
+  await open();
+  await note.fill(typed);
+  await click(dialog.getByRole("button", { name: "Close", exact: true }));
+  await expect(discardQuestion(page)).toBeVisible();
+  await shot(page, testInfo, "discard-credit");
+  await keptEditing();
+  await page.mouse.click(5, 5);
+  await keptEditing();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+
+  await open();
+  await expect(note).toHaveValue("");
+  await note.fill(typed);
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expectNoDialog(page);
 });
 
 test("Confirm the amount can be typed as 1:30 and 90m and is refused when it can't be read", async ({

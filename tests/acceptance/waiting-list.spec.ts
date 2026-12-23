@@ -45,6 +45,7 @@ import {
   needsDatabase,
   shot,
 } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 
 // The waiting list, screens: joining the waiting list of a full event, being
 // on it, moving in, a spot held for the member, and the organiser changing the
@@ -386,9 +387,29 @@ test("Confirm the organiser adds two members to a full event past its limit with
   await signIn(context, SEEDED.exec);
   await page.goto(`/events/${ev.id}`);
 
-  await click(visible(control(page, "Add people")));
   const d = dialog(page, "Add people");
+
+  // Someone chosen and not yet added: Escape asks before letting them go.
+  const search = d.getByRole("combobox", { name: "Search members" });
+  const chosen = d.getByRole("button", { name: /^Remove / });
+  await click(visible(control(page, "Add people")));
+  await search.fill(a!.lastName);
+  await click(d.getByRole("option", { name: new RegExp(a!.lastName) }));
+  // The first Escape is for the results.
+  await page.keyboard.press("Escape");
+  await expect(d.getByRole("option")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(search).toBeFocused();
+  await expect(chosen).toHaveCount(1);
+  // Focus coming back to the field doesn't open the results again.
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+
+  await click(visible(control(page, "Add people")));
   await expect(d).toBeVisible();
+  await expect(chosen).toHaveCount(0);
   for (const m of [a!, b!]) {
     await d.getByRole("combobox", { name: "Search members" }).fill(m.lastName);
     await click(d.getByRole("option", { name: new RegExp(m.lastName) }));

@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { MemberAvatar } from "@/components/ui/avatar";
@@ -98,6 +98,7 @@ export function MembersDirectory({
     () => tabs.find((t) => t.value === address.tab)?.value ?? tabs[0].value,
   );
   const [query, setQuery] = useState(address.q ?? "");
+  const searchField = useRef<HTMLInputElement>(null);
   const [view, setView] = useState<MembersView>(() =>
     address.view === "cards" || address.view === "list"
       ? address.view
@@ -179,7 +180,14 @@ export function MembersDirectory({
   const empty = words ? (
     <>
       No members match &ldquo;{words}&rdquo;.{" "}
-      <button type="button" onClick={() => setQuery("")} className="text-link">
+      <button
+        type="button"
+        onClick={() => {
+          setQuery("");
+          searchField.current?.focus();
+        }}
+        className="text-link"
+      >
         Clear search
       </button>
     </>
@@ -258,6 +266,7 @@ export function MembersDirectory({
                   className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
                 />
                 <input
+                  ref={searchField}
                   type="search"
                   name="q"
                   value={query}
