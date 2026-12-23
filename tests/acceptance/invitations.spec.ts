@@ -498,7 +498,7 @@ test("Confirm the Invitations table scrolls inside its box, never the whole page
   await shot(page, testInfo, "invitations-table");
 });
 
-test("Confirm an invitation that couldn't go out is labelled Not sent, and Resend puts it back to Waiting", async ({
+test("Confirm an invitation that couldn't go out is labelled Not sent, is found by the Not sent filter, and Resend puts it back to Waiting", async ({
   context,
   page,
 }, testInfo) => {
@@ -538,7 +538,25 @@ test("Confirm an invitation that couldn't go out is labelled Not sent, and Resen
   await expect(row.getByText("Not sent", { exact: true })).toBeVisible();
   await shot(page, testInfo, "invitation-not-sent");
 
+  // The filter has it, with a count, between bounces and expired ones.
+  const show = page.getByRole("combobox", { name: /^Show/ });
+  let choices: string[];
+  if ((await show.evaluate((el) => el.tagName)) === "SELECT") {
+    choices = await show.locator("option").allInnerTexts();
+  } else {
+    await click(show);
+    choices = await page.getByRole("option").allInnerTexts();
+    await page.keyboard.press("Escape");
+  }
+  const at = (label: string) => choices.findIndex((c) => c.startsWith(label));
+  expect(choices[at("Not sent")]).toMatch(/^Not sent \([1-9]\d*\)$/);
+  expect(at("Not sent")).toBe(at("Email bounces") + 1);
+  expect(at("Expired")).toBe(at("Not sent") + 1);
+  await showOnly(page, /^Not sent/);
+  await expect(row).toBeVisible();
+
   await click(row.getByRole("button", { name: "Resend", exact: true }));
+  await expect(row).toHaveCount(0);
+  await showOnly(page, /^All/);
   await expect(row.getByText("Waiting", { exact: true })).toBeVisible();
-  await expect(row.getByText("Not sent", { exact: true })).toHaveCount(0);
 });
