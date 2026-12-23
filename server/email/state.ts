@@ -1,7 +1,7 @@
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { loadGoogleStatus } from "../google/status.ts";
-import { cannotBeUsed } from "../google/warning.ts";
+import { cannotWork } from "../google/warning.ts";
 
 type EmailState = "works" | "paused" | "stopped";
 
@@ -30,7 +30,7 @@ export async function emailState(
   db: Database,
   env: Record<string, string | undefined> = process.env,
 ): Promise<EmailState> {
-  const { state, cantSend } = (await loadGoogleStatus(db, env)).sending;
-  if (cannotBeUsed(state) || cantSend) return "stopped";
-  return state === "paused" ? "paused" : "works";
+  const { sending } = await loadGoogleStatus(db, env);
+  if (cannotWork(sending)) return "stopped";
+  return sending.state === "paused" ? "paused" : "works";
 }
