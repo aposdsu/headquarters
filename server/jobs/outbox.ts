@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { waitUntil } from "@vercel/functions";
 import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -132,6 +133,24 @@ export async function deliverSoon(
   } catch (error) {
     console.error("Couldn't ask QStash for a delivery", error);
   }
+}
+
+/**
+ * A transaction outside any action, such as in Better Auth's hooks. What it
+ * queued goes out once it has committed and the request is answered.
+ */
+export async function transactionThenDeliver<T>(
+  db: Database,
+  work: (tx: Database) => Promise<T>,
+): Promise<T> {
+  let queued = false;
+  const result = await db.transaction(async (tx) => {
+    const done = await work(tx);
+    queued = queuedWorkIn(tx);
+    return done;
+  });
+  if (queued) waitUntil(deliverSoon());
+  return result;
 }
 
 /**

@@ -79,12 +79,15 @@ export async function loadChatState(
   const people = ids.map((memberId): ChatPerson => {
     const theirs = rows.filter((r) => r.memberId === memberId);
     const now = theirs.find((r) => !r.leftAt);
+    // The last time, for someone who was in it more than once.
+    const last = now ? undefined : theirs.at(-1);
     const isAdmin = now?.isAdmin ?? false;
     return {
       memberId,
       name: names.get(memberId)?.name ?? FORMER_MEMBER,
       isAdmin,
       inChat: now !== undefined,
+      leftHow: last?.leftHow ?? null,
       gone: gone.get(memberId) ?? null,
       periods: periodsOf(theirs),
       lets:

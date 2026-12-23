@@ -4,7 +4,7 @@ import { LIMITS, type Line } from "../../lib/messages/shapes.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { chapterSettings, chatMembers, chats } from "../db/schema.ts";
-import { queueChat } from "./queue.ts";
+import { queueChat, queueMembers } from "./queue.ts";
 
 // Who is in each chat. Every change to that, and to anything else the messages
 // service is told about a chat, goes through here: it raises the chat's
@@ -329,8 +329,12 @@ export async function leaveChats(tx: Database, memberId: string) {
   }
 }
 
-/** Sends every chat someone is or was in again, once their account is gone. */
-export async function resendChatsOf(tx: Database, memberId: string) {
+/**
+ * Someone's account was deleted: every chat they are or were in is sent again,
+ * without their name.
+ */
+export async function accountDeleted(tx: Database, memberId: string) {
+  await queueMembers(tx, [memberId]);
   await lockPeople(tx);
   const all = await tx
     .selectDistinct({ id: chatMembers.chatId })

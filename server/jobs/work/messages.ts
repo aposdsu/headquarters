@@ -1,4 +1,4 @@
-import { followNewDay } from "../../messages/access.ts";
+import { followLater, followNewDay } from "../../messages/access.ts";
 import {
   accessJob,
   chatJob,
@@ -7,7 +7,9 @@ import {
 } from "../../messages/jobs.ts";
 import {
   MESSAGES_ACCESS,
+  followPayload,
   MESSAGES_CHAT,
+  MESSAGES_FOLLOW,
   MESSAGES_MEMBER,
   MESSAGES_SETTINGS,
   queueSettings,
@@ -25,6 +27,9 @@ export default {
     [MESSAGES_ACCESS]: accessJob,
     // The app's own name and address.
     [MESSAGES_SETTINGS]: settingsJob,
+    // A switch changed from the command line.
+    [MESSAGES_FOLLOW]: ({ payload, db }) =>
+      followLater(db, followPayload.parse(payload)),
   },
   daily: [
     {

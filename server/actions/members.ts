@@ -49,6 +49,7 @@ import {
 import { correctedBy } from "../members/address-check.ts";
 import { loadPhotoFiles, photoOwner } from "../members/photos.ts";
 import { removalImpact } from "../members/removal-impact.ts";
+import { accountDeleted, resendDirectChats } from "../messages/chats.ts";
 import { removeFromChapter, unendedTermIds } from "../members/removal.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import {
@@ -739,6 +740,7 @@ export const restoreMember = defineAction({
         member.id,
         input.accountTypeId,
       );
+      await resendDirectChats(tx, [member.id]);
     }
     return {
       id: member.id,
@@ -861,6 +863,7 @@ export const deleteAccount = defineAction({
         deletedByMemberId: actor.memberId,
       })
       .where(eq(members.id, member.id));
+    await accountDeleted(tx, member.id);
     return { id: member.id, name, changed: true };
   },
   // Only the name: nothing deleted is written down again here.

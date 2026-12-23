@@ -14,11 +14,17 @@ export const MESSAGES_CHAT = "messages-chat";
 export const MESSAGES_MEMBER = "messages-member";
 export const MESSAGES_ACCESS = "messages-access";
 export const MESSAGES_SETTINGS = "messages-settings";
+export const MESSAGES_FOLLOW = "messages-follow";
 
 export const chatPayload = z.object({ chatId: id, lines: z.array(line) });
 export const memberPayload = z.object({ memberIds: z.array(id) });
 export const accessPayload = memberPayload.extend({
   endedAt: z.number().int(),
+});
+
+export const followPayload = z.object({
+  lost: z.array(id),
+  gained: z.array(id),
 });
 
 const queue = async (
@@ -82,6 +88,20 @@ export async function queueAccessEnded(
     } satisfies z.input<typeof accessPayload>,
     key,
   );
+}
+
+/** Whoever gained or lost Messages, for the app to tell the service about, whether or not this copy has one. */
+export async function queueFollow(
+  tx: Database,
+  lost: string[],
+  gained: string[],
+) {
+  if (lost.length + gained.length === 0) return;
+  await queueSideEffect(tx, {
+    key: `${MESSAGES_FOLLOW}:${crypto.randomUUID()}`,
+    kind: MESSAGES_FOLLOW,
+    payload: { lost, gained } satisfies z.input<typeof followPayload>,
+  });
 }
 
 /** Only the live app says its name and address, so a preview's copy sends no push. */

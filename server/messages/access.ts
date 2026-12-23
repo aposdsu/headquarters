@@ -4,10 +4,10 @@ import { getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { accounts, admins, members } from "../db/schema.ts";
-import { whoHas } from "../features/check.ts";
+import { isOnForAnyone, whoHas } from "../features/check.ts";
 import { getTwoStepSettings } from "../two-step.ts";
 import { resendDirectChats } from "./chats.ts";
-import { queueAccessEnded, queueMembers } from "./queue.ts";
+import { queueAccessEnded, queueFollow, queueMembers } from "./queue.ts";
 import { messagesService } from "./service.ts";
 
 // Who can use Messages, and telling the service when that changes. Losing it
@@ -68,8 +68,33 @@ export async function keepingAccessInStep<T>(
   if (!messagesService()) return work();
   const before = await whoMayUse(tx);
   const result = await work();
-  await tellChanged(tx, before, await whoMayUse(tx));
+  await tell(tx, compare(before, await whoMayUse(tx)));
   return result;
+}
+
+/**
+ * The same for a command run against the database from someone's computer,
+ * which doesn't know whether the app has a messages service: it leaves a job
+ * for the app, which does.
+ */
+export async function keepingAccessInStepLater<T>(
+  tx: Database,
+  work: () => Promise<T>,
+): Promise<T> {
+  const before = await whoMayUse(tx);
+  const result = await work();
+  const { lost, gained } = compare(before, await whoMayUse(tx));
+  await queueFollow(tx, lost, gained);
+  return result;
+}
+
+/** What `keepingAccessInStepLater` left, carried out in the app. */
+export async function followLater(
+  db: Database,
+  { lost, gained }: { lost: string[]; gained: string[] },
+) {
+  if (!messagesService()) return;
+  await db.transaction((tx) => tell(tx, { lost, gained }));
 }
 
 /**
@@ -86,25 +111,57 @@ export async function followNewDay(db: Database): Promise<void> {
     "yyyy-MM-dd",
   );
   await db.transaction(async (tx) => {
-    await tellChanged(
+    await tell(
       tx,
-      await whoMayUse(tx, { day: yesterday }),
-      await whoMayUse(tx, { day: today }),
+      compare(
+        await whoMayUse(tx, { day: yesterday }),
+        await whoMayUse(tx, { day: today }),
+      ),
       today,
     );
   });
 }
 
-async function tellChanged(
+const compare = (before: ReadonlySet<string>, after: ReadonlySet<string>) => ({
+  lost: [...before].filter((id) => !after.has(id)),
+  gained: [...after].filter((id) => !before.has(id)),
+});
+
+async function tell(
   tx: Database,
-  before: ReadonlySet<string>,
-  after: ReadonlySet<string>,
+  { lost, gained }: { lost: string[]; gained: string[] },
   key?: string,
 ) {
-  const lost = [...before].filter((id) => !after.has(id));
-  const gained = [...after].filter((id) => !before.has(id));
   await queueAccessEnded(tx, lost, key);
   await accessChanged(tx, [...lost, ...gained], key);
+}
+
+/**
+ * Tells the service about members whose name, devices or choices changed.
+ * While Messages is off for everyone it isn't told: turning it on sends the
+ * state of everyone it's on for.
+ */
+export async function membersChanged(
+  tx: Database,
+  memberIds: readonly string[],
+) {
+  if (memberIds.length === 0 || !messagesService()) return;
+  if (await isOnForAnyone(tx, "messages")) await queueMembers(tx, memberIds);
+}
+
+/**
+ * An account's sessions were ended on purpose, so its member's connections
+ * close too. The system admin login has no member, and nothing to close.
+ */
+export async function sessionsEnded(tx: Database, accountId: string) {
+  if (!messagesService()) return;
+  const [member] = await tx
+    .select({ id: members.id })
+    .from(members)
+    .where(eq(members.accountId, accountId));
+  if (!member || !(await isOnForAnyone(tx, "messages"))) return;
+  await queueAccessEnded(tx, [member.id]);
+  await accessChanged(tx, [member.id]);
 }
 
 /** Tells the service what these members may do now, and whom that lets write to them. */

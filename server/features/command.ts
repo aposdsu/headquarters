@@ -12,6 +12,7 @@ import {
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { loadPositionNames } from "../position-names.ts";
 import { FEATURES, isFeature } from "./list.ts";
+import { keepingAccessInStepLater } from "../messages/access.ts";
 import { loadAudience, storeSwitch, type SwitchState } from "./store.ts";
 
 // The developers' feature switch command (scripts/switch.ts): lists the
@@ -222,16 +223,18 @@ export async function changeSwitch(
     const targets: Found[] = [];
     for (const text of who) targets.push(await resolve(tx, text));
     const at = now();
-    await storeSwitch(tx, {
-      name,
-      state: state as State,
-      targets: targets.map(({ kind, id }) => ({
-        kind: kind === "type" ? "account-type" : kind,
-        id,
-      })),
-      at,
-      memberId: null,
-    });
+    await keepingAccessInStepLater(tx, () =>
+      storeSwitch(tx, {
+        name,
+        state: state as State,
+        targets: targets.map(({ kind, id }) => ({
+          kind: kind === "type" ? "account-type" : kind,
+          id,
+        })),
+        at,
+        memberId: null,
+      }),
+    );
     const result =
       state === "everyone"
         ? "on for everyone"

@@ -55,6 +55,7 @@ import { getQStash } from "./jobs/qstash.ts";
 import { timeJob } from "./jobs/schedule.ts";
 import { lockMembers } from "./members/lock.ts";
 import { memberName, memberNameColumns } from "./members/name.ts";
+import { keepingAccessInStep } from "./messages/access.ts";
 import { tellStartedUnreviewed } from "./notifications/new-term.ts";
 import { loadPositionNames } from "./position-names.ts";
 import {
@@ -396,7 +397,9 @@ async function startDue(db: Database, termId?: string): Promise<void> {
     .orderBy(asc(terms.startsOn));
   for (const { id } of waiting) {
     const queued = await db.transaction(async (tx) => {
-      await startTerm(tx, id, "night-before", null);
+      await keepingAccessInStep(tx, () =>
+        startTerm(tx, id, "night-before", null),
+      );
       return queuedWorkIn(tx);
     });
     if (queued) await deliverSoon();
