@@ -16,6 +16,7 @@ import {
   invitations,
   members,
   outbox,
+  rateLimits,
   scheduledJob,
 } from "@/server/db/schema.ts";
 import { EMAIL_BATCH_SIZE, queueInBatches } from "@/server/email/batches.ts";
@@ -723,6 +724,38 @@ describe("an email Gmail won't take", () => {
     expect(await t.db.$count(emailSends, eq(emailSends.address, ONE))).toBe(0);
   });
 
+  it("isn't held up by three people Gmail always refuses at the start of a batch", async () => {
+    const first = ["waiting0@", "waiting1@", "waiting2@"];
+    await invited(25, START);
+    const handlers = batches(refusing(first, 400, refusal));
+    // Gmail took someone else's email a while ago.
+    await t.db.insert(emailSends).values({
+      jobKey: "earlier",
+      address: "earlier@example.test",
+      kind: "notification",
+      sentAt: new Date(START.getTime() - 30 * 60 * SECOND),
+    });
+    await processOutbox(t.db, handlers);
+    everyoneOnce(22);
+    for (let tries = 1; tries < DELIVERY_MAX_ATTEMPTS; tries++) {
+      await processOutbox(t.db, handlers);
+    }
+    everyoneOnce(22);
+    expect((await states())("not-sent")).toHaveLength(3);
+    await nobodyMarked();
+  });
+
+  it("isn't given up on at the last try when Gmail has taken nothing lately", async () => {
+    await invited(2, START);
+    const broken = batches(refusing(EVERYONE, 400, refusal));
+    for (let tries = 0; tries <= DELIVERY_MAX_ATTEMPTS; tries++) {
+      expect(await processOutbox(t.db, broken)).toMatchObject({ failed: 1 });
+    }
+    expect((await states())("waiting")).toHaveLength(2);
+    await processOutbox(t.db, batches(google()));
+    everyoneOnce(2);
+  });
+
   it("goes at a later try when it was only refused for a while", async () => {
     await invited(25, START);
     await processOutbox(t.db, batches(refusing([ONE], 400, refusal)));
@@ -738,6 +771,36 @@ describe("an email Gmail won't take", () => {
         groupEmailHandlers({ google: refusing([ONE], 400, refusal) }),
       ),
     ).toMatchObject({ failed: 1 });
+    everyoneOnce(24);
+    await nobodyMarked();
+  });
+
+  it("lets a group email and a notice end after the last try", async () => {
+    vi.stubEnv("BETTER_AUTH_SECRET", "s".repeat(32));
+    await (await groupEmail(await people(25, false))).batches();
+    const [memberId] = await people(1);
+    await sendNotification(t.db, {
+      key: "dues",
+      memberId: memberId!,
+      category: "money",
+      kind: "dues",
+      icon: "wallet",
+      text: [{ text: "Dues are due Friday." }],
+      href: "/owe",
+      email: { subject: "Dues are due Friday" },
+    });
+    const deps = refusing([ONE, "m0@example.test"], 400, refusal);
+    const handlers = {
+      ...groupEmailHandlers({ google: deps }),
+      "notification-email": createNotificationEmailHandler(deps),
+    };
+    for (let tries = 1; tries < DELIVERY_MAX_ATTEMPTS; tries++) {
+      expect(await processOutbox(t.db, handlers)).toMatchObject({ failed: 2 });
+    }
+    expect(await processOutbox(t.db, handlers)).toMatchObject({
+      processed: 2,
+      failed: 0,
+    });
     everyoneOnce(24);
     await nobodyMarked();
   });
@@ -951,6 +1014,17 @@ describe("the pace", () => {
     everyoneOnce(200);
     expect(qstash.published).toEqual([]);
   }, 60_000);
+
+  it("starts again when the stored turn is further ahead than any can be", async () => {
+    await t.db.insert(rateLimits).values({
+      id: "wrong",
+      key: "gmail-sending",
+      count: 1,
+      lastRequest: START.getTime() + 24 * 3600 * SECOND,
+    });
+    expect(await waited("group-email")).toBe(0);
+    expect(await waited("group-email")).toBeLessThan(2 * SECOND);
+  });
 
   it("lets a password reset and an invitation go ahead of emails to everyone", async () => {
     for (let i = 0; i < 5; i++) await one("group-email");

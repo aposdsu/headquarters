@@ -114,7 +114,7 @@ export function eventCancelledEmail(input: {
  * retry after a failure emails only the people not yet reached.
  */
 export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
-  return async ({ payload, step, db }) => {
+  return async ({ payload, step, db, lastTry }) => {
     const { eventIds } = Payload.parse(payload);
     const jobKey = eventCancelledKey(eventIds);
     const { timeZone } = await getChapterSettings(db);
@@ -163,7 +163,7 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
     }
 
     let queued = false;
-    const refusals = new Refusals();
+    const refusals = new Refusals(db, lastTry);
     for (const [memberId, person] of people) {
       const mine = dates.filter((d) => person.ids.has(d.id));
       for (const date of mine) {
@@ -210,12 +210,12 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
           refusals.went();
         });
       } catch (error) {
-        refusals.pass(error);
+        await refusals.pass(error);
       }
     }
     // The pushes are rows of their own, for a delivery after this one.
     if (queued) await deliverSoon();
-    refusals.finish();
+    await refusals.finish();
   };
 }
 

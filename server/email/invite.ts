@@ -15,7 +15,7 @@ import {
 } from "../invitations.ts";
 import { Waiting, type Handler } from "../jobs/outbox.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
-import { refusedOneEmail, Refusals } from "./refusals.ts";
+import { Refusals } from "./refusals.ts";
 import { escapeHtml, link, sendEmails, type Email } from "./send.ts";
 
 // The email with an invitation's link, queued by the invitation actions.
@@ -116,7 +116,9 @@ export function sendInvitationEmail(send: Send = sendEmails): Handler {
     try {
       await emailInvitation(db, send, key, { invitationId, token });
     } catch (error) {
-      if (!lastTry || !refusedOneEmail(error)) throw error;
+      const refusals = new Refusals(db, lastTry);
+      await refusals.pass(error);
+      await refusals.finish();
       await markNotSent(db, token, null);
     }
     await forgetToken(db, key, { invitationId, sendId });
@@ -139,7 +141,7 @@ export function sendInvitationBatch(send: Send = sendEmails): Handler {
     // One job key for the whole batch, so Gmail's failure notices are checked
     // once for it and not once for every person.
     const jobKey = `${INVITE_BATCH_KIND}:${batchId}`;
-    const refusals = new Refusals();
+    const refusals = new Refusals(db, lastTry);
     const refused: string[] = [];
     for (const { invitationId, token } of batch) {
       if (!token) continue;
@@ -149,11 +151,11 @@ export function sendInvitationBatch(send: Send = sendEmails): Handler {
             refusals.went();
         });
       } catch (error) {
-        refusals.pass(error);
+        await refusals.pass(error);
         refused.push(token);
       }
     }
-    if (!lastTry) refusals.finish();
+    await refusals.finish();
     for (const token of refused) await markNotSent(db, token, null);
     await db
       .update(outbox)

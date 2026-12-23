@@ -55,7 +55,7 @@ What HQ sends:
 - **Before the sending account is connected**, emails wait without using up their tries. Connecting it starts them at once.
 - **Invitations held until HQ opens** have a delivery booked for that moment, so they don't depend on something else happening that night. It moves with the chapter's time zone.
 
-- **When Gmail refuses one email**, the others in its batch still go, and it's tried again later. Its answer doesn't say whether the address or the email is at fault, so it never marks an address as bouncing: only a failure notice does. If the first three of a batch are refused, HQ takes the fault to be its own and stops the batch. An invitation still refused at the last try shows as "Not sent".
+- **When Gmail refuses one email**, the others in its batch still go, and it's tried again later. Its answer doesn't say whether the address or the email is at fault, so it never marks an address as bouncing: only a failure notice does. If three are refused and Gmail has taken no email in the last hour, HQ takes the fault to be its own and stops the batch. At the last try HQ gives up on that one email, and an invitation shows as "Not sent". While Gmail takes nobody's emails, HQ keeps them all to try again.
 
 ### People who haven't accepted their invitation
 

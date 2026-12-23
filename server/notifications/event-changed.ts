@@ -142,7 +142,7 @@ function notice(
  * and one email however many dates that is.
  */
 export function sendEventChangedNotices(send = sendEmails): Handler {
-  return async ({ payload, db }) => {
+  return async ({ payload, db, lastTry }) => {
     const { at, changes } = Payload.parse(payload);
     const jobKey = `${EVENT_CHANGED_KIND}:${changes[0]!.eventId}:${at}`;
     const settings = await getChapterSettings(db);
@@ -180,7 +180,7 @@ export function sendEventChangedNotices(send = sendEmails): Handler {
       .orderBy(asc(members.id));
 
     let queued = false;
-    const refusals = new Refusals();
+    const refusals = new Refusals(db, lastTry);
     for (const memberId of new Set(signedUp.map((s) => s.id))) {
       const rows = signedUp.filter((s) => s.id === memberId);
       const made: (ReturnType<typeof notice> & { id: string })[] = [];
@@ -237,11 +237,11 @@ export function sendEventChangedNotices(send = sendEmails): Handler {
         await send(email);
         refusals.went();
       } catch (error) {
-        refusals.pass(error);
+        await refusals.pass(error);
       }
     }
     // The pushes are rows of their own, for a delivery after this one.
     if (queued) await deliverSoon();
-    refusals.finish();
+    await refusals.finish();
   };
 }

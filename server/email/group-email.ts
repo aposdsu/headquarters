@@ -97,10 +97,13 @@ export function groupEmailHandlers(
   deps: { google?: GoogleDeps } = {},
 ): Handlers {
   return {
-    [GROUP_EMAIL_KIND]: async ({ payload, db }) => {
+    [GROUP_EMAIL_KIND]: async ({ payload, db, lastTry }) => {
       const { id, memberIds } = groupEmailPayload.parse(payload);
       const emails = await groupEmailCopies(db, id, memberIds);
-      await sendEmails({ db, jobKey: groupEmailKey(id), emails }, deps.google);
+      await sendEmails(
+        { db, jobKey: groupEmailKey(id), emails, lastTry },
+        deps.google,
+      );
     },
   };
 }

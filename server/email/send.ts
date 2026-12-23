@@ -82,10 +82,15 @@ const BOUNCE_CHECK_AFTER_MINUTES = 30;
  * delivery runs out of time the rest go in the next one. With no sending
  * account set or connected they all wait, without a turn or a record, until
  * an admin connects it. When Gmail refuses one email, the rest still go
- * before this throws.
+ * before this throws, or at the last try gives up on that one.
  */
 export async function sendEmails(
-  { db, jobKey, emails }: { db: Database; jobKey: string; emails: Email[] },
+  {
+    db,
+    jobKey,
+    emails,
+    lastTry,
+  }: { db: Database; jobKey: string; emails: Email[]; lastTry?: boolean },
   deps?: GoogleDeps,
 ): Promise<void> {
   if (emails.length === 0) return;
@@ -121,7 +126,7 @@ export async function sendEmails(
 
   const paced = takesTurns(deps?.env);
   let connected = false;
-  const refusals = new Refusals();
+  const refusals = new Refusals(db, lastTry);
   for (const [address, email] of byAddress) {
     const before = records.get(address);
     if (before?.sentAt) continue;
@@ -160,7 +165,7 @@ export async function sendEmails(
         await db.delete(emailSends).where(eq(emailSends.id, record.id));
       }
       if (!(error instanceof GoogleDailyLimit)) {
-        refusals.pass(error);
+        await refusals.pass(error);
         continue;
       }
       // Gmail's limit runs over a rolling 24 hours; the next chapter day's
@@ -191,7 +196,7 @@ export async function sendEmails(
     timing: "deadline",
     due,
   });
-  refusals.finish();
+  await refusals.finish();
 }
 
 async function recordTry(

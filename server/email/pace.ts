@@ -28,13 +28,14 @@ const AHEAD: Record<Turn, number> = { "at-once": 9, invitation: 2, rest: 0 };
 export const takesTurns = (env?: Record<string, string | undefined>) =>
   !usesFakeGoogle(env);
 
-// No wait is ever longer than this, since nobody takes a turn further ahead.
-// Only a test that holds the clock still sees one, for time that doesn't pass.
-const LONGEST_WAIT_MS = (AHEAD["at-once"] + 1) * TURN_MS;
+// Nobody takes a turn further ahead than this. A stored one that is, such as
+// from a clock that was wrong, starts again from now, so no wait is longer.
+const FURTHEST_MS = (AHEAD["at-once"] + 1) * TURN_MS;
 
 /** Takes a turn at `at` and answers 0, or how long to wait before asking again. */
 async function takeTurn(db: Database, turn: Turn, at: number): Promise<number> {
   const latest = at + AHEAD[turn] * TURN_MS;
+  const wrong = sql`${rateLimits.lastRequest} > ${at + FURTHEST_MS}::bigint`;
   // `lastRequest` holds when the turns taken so far run out. One statement, so
   // two deliveries never take the same turn.
   const [taken] = await db
@@ -48,9 +49,9 @@ async function takeTurn(db: Database, turn: Turn, at: number): Promise<number> {
     .onConflictDoUpdate({
       target: rateLimits.key,
       set: {
-        lastRequest: sql`greatest(${rateLimits.lastRequest}, ${at}::bigint) + ${TURN_MS}`,
+        lastRequest: sql`case when ${wrong} then ${at}::bigint else greatest(${rateLimits.lastRequest}, ${at}::bigint) end + ${TURN_MS}`,
       },
-      setWhere: sql`${rateLimits.lastRequest} <= ${latest}::bigint`,
+      setWhere: sql`${rateLimits.lastRequest} <= ${latest}::bigint or ${wrong}`,
     })
     .returning({ id: rateLimits.id });
   if (taken) return 0;
@@ -77,7 +78,7 @@ export async function waitForTurn(
   for (;;) {
     const wait = await takeTurn(db, turn, at);
     if (wait === 0) return;
-    stopIfOutOfTime(Math.min(wait, LONGEST_WAIT_MS));
+    stopIfOutOfTime(wait);
     await sleep(wait);
     at = Math.max(at + wait, now().getTime());
   }

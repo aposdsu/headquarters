@@ -67,7 +67,7 @@ const payload = z.object({
 export function weeklyEventsHandlers({
   google,
 }: { google?: GoogleDeps } = {}): Handlers {
-  const handler: Handler = async ({ payload: raw, step, db }) => {
+  const handler: Handler = async ({ payload: raw, step, db, lastTry }) => {
     const { memberIds, ...job } = payload.parse(raw);
     const sendAt = new Date(job.sendAt);
     const jobKey = `${WEEKLY_EVENTS_KIND}:${sendAt.toISOString()}`;
@@ -176,7 +176,7 @@ export function weeklyEventsHandlers({
       });
     }
     if (!emails.length) return;
-    await sendEmails({ db, jobKey, emails }, google);
+    await sendEmails({ db, jobKey, emails, lastTry }, google);
   };
   return { [WEEKLY_EVENTS_KIND]: handler };
 }
