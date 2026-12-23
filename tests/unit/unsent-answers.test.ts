@@ -26,7 +26,8 @@ it("goes back to what was sent for a file HQ no longer has, and keeps the rest",
     transcript: file("first"),
     letter: file("sent"),
   };
-  expect(withoutGone(unsent, sent, ["still-there"])).toEqual(
+  const gone = ["first", "sent", "replacement", "never-sent-one"];
+  expect(withoutGone(unsent, sent, gone)).toEqual(
     kept({
       name: "Fran again",
       transcript: file("first"),
@@ -36,4 +37,9 @@ it("goes back to what was sent for a file HQ no longer has, and keeps the rest",
       days: ["Mon"],
     }),
   );
+});
+
+it("keeps a file uploaded since the page's list of deleted ones was made", () => {
+  const unsent = kept({ transcript: file("just-uploaded") });
+  expect(withoutGone(unsent, {}, [])).toEqual(unsent);
 });
