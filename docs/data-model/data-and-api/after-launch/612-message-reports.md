@@ -11,6 +11,6 @@ Part of [HQ's data model](../../../data-model.md). The tables are described in [
 - **Signed calls:** `POST /v1/chats/{id}/report` (`{ reportId, messageId or none, reporterId }` → the copy; its files are copied to `r/{reportId}/` from `due`), `POST /v1/chats/{id}/remove`, `POST /v1/reports/{id}/links`, `DELETE /v1/reports/{id}`, `GET /v1/reports` (which have copies, so the sweep deletes strays older than a day).
 - **Jobs:** the daily sweep deletes reports made 12 months ago or more, and queues `messages-report-gone` for each, which calls `DELETE /v1/reports/{id}`.
 - **Notifications:** kinds `message-reported` (push and email on; only for people who can open reports), `report-looked-at` and `sending-changed` (HQ only).
-- **Changed code:** the audit log's page and download leave out entries whose record is a report about the person reading.
+- **Changed code:** the audit log's page and download leave out entries whose record is a report about the person reading. Once a report is deleted nothing says who it was about, so its entries are left out for everyone; the rows stay.
 - **Routes:** `/message-reports`, `/message-reports/{id}`.
 - **Files and areas:** `server/db/schema.ts` (new tables), `server/actions/message-reports.ts`, `server/message-reports.ts`, `server/menu-entries/message-reports.ts`, `server/notifications/kinds.ts`, `server/audit-log.ts`, `app/(app)/(shell)/message-reports/`; the `reports` part in the contract, the Worker and the screens.

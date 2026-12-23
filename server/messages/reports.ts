@@ -34,9 +34,13 @@ export const aboutOf = (
 export const isAbout = (memberId: string): SQL =>
   sql`(${messageReports.reportedMemberId} is not distinct from ${memberId}::uuid or exists (select 1 from jsonb_each(coalesce(${messageReports.groupDetails}, '{}'::jsonb)) as detail where detail.value->>'memberId' = ${memberId}))`;
 
-/** Leaves out of the audit log what was done with reports about this member, so it can't tell them there was one. */
+/**
+ * Leaves out of the audit log what was done with reports about this member, so
+ * it can't tell them there was one. Once a report is deleted nothing says who
+ * it was about, so its entries are left out for everyone.
+ */
 export const notOnReportsAbout = (memberId: string): SQL =>
-  sql`not (${auditLog.recordType} = ${REPORT_RECORD} and exists (select 1 from ${messageReports} where ${messageReports.id}::text = ${auditLog.recordId} and ${isAbout(memberId)}))`;
+  sql`(${auditLog.recordType} <> ${REPORT_RECORD} or exists (select 1 from ${messageReports} where ${messageReports.id}::text = ${auditLog.recordId} and not ${isAbout(memberId)}))`;
 
 /** The id of the message a report is about: the last one of its copy. */
 export const reportedMessageId = sql<string>`${messageReports.messages}->-1->>'id'`;

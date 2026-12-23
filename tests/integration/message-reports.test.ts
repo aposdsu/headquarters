@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { reportMessage } from "@/server/actions/message-reports.ts";
+import { openReport, reportMessage } from "@/server/actions/message-reports.ts";
+import { listAuditLog } from "@/server/audit-log.ts";
 import {
   accounts,
+  admins,
   chatMembers,
   chats,
   featureSwitches,
@@ -22,9 +24,10 @@ beforeEach(async () => {
   vi.stubEnv("MESSAGES_URL", "https://messages.test");
   vi.stubEnv("MESSAGES_SECRET", "made-up-messages-secret-for-this-test-only");
   t = await createTestDb();
-  await t.db
-    .insert(featureSwitches)
-    .values({ name: "messages", state: "everyone" });
+  await t.db.insert(featureSwitches).values([
+    { name: "messages", state: "everyone" },
+    { name: "audit-log", state: "everyone" },
+  ]);
   clearSwitchCache();
 });
 afterEach(async () => {
@@ -97,6 +100,27 @@ it("keeps a message whose characters the database can't store", async () => {
     earlier: [{ text: "Bad\ufffd words \ufffd here 🎉" }],
   });
   expect(saved!.note).toBe("See\ufffd this");
+});
+
+it("leaves a deleted report's entries out of the audit log, since nothing says who it was about", async () => {
+  const sent = await reportSaying("Anything");
+  if (!sent.ok) throw new Error(sent.error);
+  const reportId = sent.data.id;
+  const [reader, about] = [await person("Olive"), await person("Pat")];
+  await t.db.insert(admins).values([{ memberId: reader }, { memberId: about }]);
+  await t.db.update(messageReports).set({ reportedMemberId: about });
+  expect(
+    await openReport(t.db, { memberId: reader }, { reportId }),
+  ).toMatchObject({ ok: true });
+  const opened = async (memberId: string) => {
+    const log = await listAuditLog(t.db, { memberId });
+    if (!log.ok) throw new Error(log.error);
+    const theirs = log.data.entries.filter((e) => e.recordId === reportId);
+    return theirs.length;
+  };
+  expect([await opened(reader), await opened(about)]).toEqual([1, 0]);
+  await t.db.delete(messageReports);
+  expect([await opened(reader), await opened(about)]).toEqual([0, 0]);
 });
 
 it("fails without repeating the message or the note", async () => {
