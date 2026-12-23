@@ -141,6 +141,12 @@ function pageFor(
   return term.startsOn <= today && !start?.settledAt ? null : "waiting";
 }
 
+/** The term before this one hasn't started, so it's the next to carry over. */
+const comesFirst = (
+  before: { term: Term; start: Start | null },
+  today: string,
+) => before.term.startsOn > today && !before.start?.carriedAt;
+
 export async function loadTermReview(
   db: Database,
   termId: string,
@@ -180,7 +186,7 @@ export async function loadTermReview(
       carryOver: await carriedOver(db, term, from, start!),
     };
   }
-  if (before.term.startsOn > today && !before.start?.carriedAt) {
+  if (comesFirst(before, today)) {
     return { state: "another-first", term, first: before.term };
   }
   const from = await termBefore(db, term);
@@ -537,14 +543,16 @@ export async function loadReviewRows(
   for (const [i, { term, start }] of all.entries()) {
     const state = pageFor(term, start, all[i - 1]?.term, today);
     if (!state) continue;
-    const before = all[i - 1]!.term;
-    const from =
-      state === "waiting"
-        ? await termBefore(db, term)
-        : all.find((t) => t.term.id === start?.fromTermId)?.term;
+    const before = all[i - 1]!;
+    let from: Named | undefined;
+    if (state !== "waiting") {
+      from = all.find((t) => t.term.id === start?.fromTermId)?.term;
+    } else if (!comesFirst(before, today)) {
+      from = await termBefore(db, term);
+    }
     const by = start?.reviewedByMemberId;
     rows.set(term.id, {
-      from: (from ?? before).name,
+      from: (from ?? before.term).name,
       state,
       past: term.startsOn <= today || state === "started",
       reviewed: start?.reviewedAt
