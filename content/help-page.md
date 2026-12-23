@@ -19,7 +19,7 @@ On this page:
 
 ## Signing in {#signing-in}
 
-Sign in with the email your invitation went to and your password. If you've connected Google in **Settings**, you can use **Sign in with Google** instead.
+Sign in with your email and password. Your email is the one your invitation went to, unless you've changed it since. If you've connected Google in **Settings**, you can use **Sign in with Google** instead.
 
 Forgot your password? Choose **Forgot password?** on the sign-in page, and the app emails you a link to set a new one.
 

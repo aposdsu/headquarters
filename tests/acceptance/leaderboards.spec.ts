@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import type { Locator, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import {
   credits,
@@ -618,4 +618,199 @@ test("Confirm a tablet's leaderboard fits the screen with more requirement tabs 
   );
   expect.soft(cut, "parts of the row cut short").toBe(0);
   await shot(page, testInfo, "tablet-leaderboard-long-name");
+});
+
+/** A board long enough to scroll well down, with its viewer signed in. */
+async function longBoard(page: Page, context: BrowserContext) {
+  // Its own members, so the board is long whatever else has run.
+  const s = await setUp([
+    { first: "Alma", last: "Sticky", minutes: 60 },
+    ...Array.from({ length: 49 }, (_, i) => ({
+      first: "Cleo",
+      last: `Filler${i}x`,
+    })),
+  ]);
+  await signIn(context, s.viewer.email);
+  await openBoard(page, s.name, s.last("Sticky"));
+  await expect
+    .poll(() => entries(page).count(), { message: "a long board" })
+    .toBeGreaterThan(40);
+  return s;
+}
+
+const tabRow = (page: Page) => MAIN(page).getByRole("tablist").first();
+
+async function scrollWellDown(page: Page) {
+  await page.evaluate(() => window.scrollTo(0, 1200));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(1200);
+}
+
+/** Where the app bar ends, or the window's top once it has scrolled away. */
+const appBarBottom = (page: Page) =>
+  page.evaluate(() => {
+    const bar = document.querySelector("[data-app-bar]");
+    return Math.max(0, bar?.getBoundingClientRect().bottom ?? 0);
+  });
+
+/**
+ * The places, from `top` down to the tab row's end and across the board, where
+ * something other than the row's own painted strip is on top or shows through.
+ */
+const showingThrough = (
+  page: Page,
+  top: number,
+  across: { x: number; width: number },
+) =>
+  tabRow(page).evaluate(
+    (tabs, { top, left, width }) => {
+      let strip: Element | null = tabs;
+      while (strip && getComputedStyle(strip).position !== "sticky")
+        strip = strip.parentElement;
+      if (!strip) return ["the tab row doesn't stick"];
+      const painted = (hit: Element) => {
+        for (let at: Element | null = hit; at; at = at.parentElement) {
+          const color = getComputedStyle(at).backgroundColor;
+          const clear = color === "transparent" || /[,/] ?0\)$/.test(color);
+          if (!clear) return true;
+          if (at === strip) break;
+        }
+        return false;
+      };
+      const bottom = tabs.getBoundingClientRect().bottom;
+      const wrong: string[] = [];
+      for (const y of [top + 1, (top + bottom) / 2, bottom - 3]) {
+        for (let i = 0; i <= 8; i++) {
+          const x = left + 1 + ((width - 2) * i) / 8;
+          const hit = document.elementFromPoint(x, y);
+          if (!hit || !strip.contains(hit) || !painted(hit))
+            wrong.push(`${Math.round(x)},${Math.round(y)}`);
+        }
+      }
+      return wrong;
+    },
+    { top, left: across.x, width: across.width },
+  );
+
+/** The tab row is in view from `under` down, with nothing over or through it. */
+async function expectTabsStuck(page: Page, under: number) {
+  const tabs = (await tabRow(page).boundingBox())!;
+  expect
+    .soft(tabs.y, "the tab row is below what's pinned above it")
+    .toBeGreaterThanOrEqual(under - 1);
+  expect
+    .soft(tabs.y - under, "the tab row is right under it")
+    .toBeLessThanOrEqual(8);
+  const across = (await entries(page).nth(1).boundingBox())!;
+  expect
+    .soft(await showingThrough(page, under, across), "over or through the row")
+    .toEqual([]);
+}
+
+test("Confirm on a phone and a tablet the leaderboard's tabs stay under the app bar down a long board, and pressing one there switches the board", async ({
+  context,
+  page,
+}, testInfo) => {
+  if (!isPhone(page)) await page.setViewportSize({ width: 768, height: 900 });
+  await longBoard(page, context);
+  await scrollWellDown(page);
+
+  const bar = await appBarBottom(page);
+  expect(bar, "the app bar is pinned").toBeGreaterThan(0);
+  await expectTabsStuck(page, bar);
+  await shot(page, testInfo, "leaderboard-tabs-stuck");
+
+  const other = tabRow(page)
+    .getByRole("tab", { selected: false })
+    .filter({ hasNotText: /^More/ })
+    .first();
+  const name = (await other.innerText()).trim();
+  await expect(other).toBeInViewport();
+  await click(other);
+  await expect(
+    tabRow(page).getByRole("tab", { name, exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+});
+
+test("Confirm on a phone and a tablet moving back up a leaderboard grouped by class never leaves the focused row hidden under the tabs", async ({
+  context,
+  page,
+}) => {
+  if (!isPhone(page)) await page.setViewportSize({ width: 768, height: 600 });
+  else await page.setViewportSize({ width: 390, height: 600 });
+  // Classes of their own, enough that grouped by class the board still scrolls.
+  const year = randomInt(1000, 1600);
+  const s = await setUp(
+    Array.from({ length: 16 }, (_, i) => ({
+      first: "Cleo",
+      last: `Class${i}x`,
+      minutes: 60,
+      pnmClass: `Fall ${year + i}`,
+    })),
+  );
+  await signIn(context, s.viewer.email);
+  await openBoard(page, s.name, s.last("Class0x"));
+  await openFilter(page);
+  await click(page.getByRole("checkbox", { name: "Group by PNM class" }));
+  await closeFilter(page);
+  await expect(row(page, `Fall ${year}`)).toBeVisible();
+
+  await MAIN(page).locator("a[href], button").last().focus();
+  let below = 0;
+  let onTabs = false;
+  for (let i = 0; i < 80 && !onTabs; i++) {
+    await page.keyboard.press("Shift+Tab");
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+    const at = await tabRow(page).evaluate((tabs) => {
+      const el = document.activeElement as HTMLElement;
+      const bar = tabs.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return {
+        onTabs: tabs.contains(el),
+        name: el.innerText.replace(/\s+/g, " ").slice(0, 40),
+        hidden:
+          !tabs.contains(el) &&
+          box.top < bar.bottom - 1 &&
+          box.bottom > bar.top + 1,
+      };
+    });
+    onTabs = at.onTabs;
+    if (!onTabs) below++;
+    expect.soft(at.hidden, `"${at.name}" is under the tabs`).toBe(false);
+  }
+  expect(onTabs, "focus reached the tabs").toBe(true);
+  expect(below, "rows passed on the way up").toBeGreaterThanOrEqual(16);
+});
+
+test("Confirm on a desktop the leaderboard's tabs scroll away with the page", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "Sets its own width");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await longBoard(page, context);
+  await scrollWellDown(page);
+
+  const tabs = (await tabRow(page).boundingBox())!;
+  expect(tabs.y + tabs.height).toBeLessThanOrEqual(0);
+});
+
+test("Confirm in a phone's or a tablet's window under 500px tall the leaderboard's tabs stick to the window's top", async ({
+  context,
+  page,
+}, testInfo) => {
+  await page.setViewportSize({
+    width: isPhone(page) ? 390 : 768,
+    height: 480,
+  });
+  await longBoard(page, context);
+  await scrollWellDown(page);
+
+  expect(await appBarBottom(page), "the app bar has scrolled away").toBe(0);
+  await expectTabsStuck(page, 0);
+  await shot(page, testInfo, "leaderboard-tabs-stuck-short-window");
 });

@@ -294,7 +294,10 @@ test("Confirm when nobody in the audience has connected a calendar it says so, a
   await expect(page.getByText("No calendars connected")).toHaveCount(0);
   await expect(cell(page, WEDNESDAY, "10:00 AM", "0 of 1 free")).toBeVisible();
   await expect(page.locator("main")).toContainText(
-    /1 of 3\s+have connected Google Calendar/,
+    /1 of 3\s+has connected Google Calendar/,
+  );
+  await expect(page.locator("main")).not.toContainText(
+    /1 of 3\s+have connected/,
   );
   await shot(page, info);
 });

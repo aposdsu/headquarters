@@ -169,6 +169,8 @@ export async function loadStatuses(db: Database): Promise<Status[]> {
 export type Profile = RosterMember & {
   /** The full first name: only for the member and officers who manage the roster. */
   fullFirstName: string;
+  /** Only for the same people; null when they have none. */
+  middleName: string | null;
   preferredFirstName: string | null;
   birthday: { month: number; day: number } | null;
   /**
@@ -203,6 +205,7 @@ export async function loadProfile(
   const [row] = await db
     .select({
       ...memberNameColumns,
+      middleName: members.middleName,
       phone: members.phone,
       email: members.email,
       birthdayMonth: members.birthdayMonth,
@@ -241,6 +244,7 @@ export async function loadProfile(
     email: shown.has("email") ? row.email : null,
     photoUrl: photos.get(row.id) ?? null,
     fullFirstName: seesPrivate ? row.firstName : "",
+    middleName: seesPrivate ? row.middleName : null,
     preferredFirstName: row.preferredFirstName,
     birthday:
       shown.has("birthday") && row.birthdayMonth && row.birthdayDay

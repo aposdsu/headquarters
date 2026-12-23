@@ -19,6 +19,7 @@
 //
 // "Today" is pinned to 2027-02-10 (20:00 UTC).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { deleteQueuedObjects, failSaves } from "../support/stored-objects.ts";
 import { createFakeR2 } from "./support/fake-r2.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -246,6 +247,7 @@ describe("Setting a photo", () => {
       expect(String(old.deleteReason)).not.toBe("");
       expect(old.deletedBy).toBe(me.id);
     }
+    await deleteQueuedObjects(w.db);
     for (const key of firstKeys) expect(w.fake.keys()).not.toContain(key);
 
     const now = await w.current(me.id);
@@ -267,6 +269,7 @@ describe("Setting a photo", () => {
 
     expect((await w.remove(officer, lex)).ok).toBe(true);
     expect(await w.current(lex.id)).toHaveLength(0);
+    await deleteQueuedObjects(w.db);
     expect(w.fake.keys()).toEqual([]);
     const audit = await w.auditRows("members.removePhoto");
     expect(audit).toHaveLength(1);
@@ -362,8 +365,27 @@ describe("Removing a photo", () => {
       expect(f.deletedAt).toBeTruthy();
       expect(String(f.deleteReason)).not.toBe("");
     }
+    await deleteQueuedObjects(w.db);
     expect(w.fake.keys()).toEqual([]);
     expect(await w.auditRows("members.removePhoto")).toHaveLength(1);
+  });
+
+  it("Confirm when a new photo, or removing it, couldn't be saved, the photo the member had is still stored", async () => {
+    const w = await world();
+    const me = await w.member();
+    const first = await w.pair(me, me);
+    expect((await w.set(me, me, first)).ok).toBe(true);
+    const second = await w.pair(me, me);
+
+    await failSaves(w.db);
+    await expect(w.set(me, me, second)).rejects.toThrow();
+    await expect(w.remove(me, me)).rejects.toThrow();
+    await deleteQueuedObjects(w.db);
+    for (const id of [first.largeFileId, first.smallFileId]) {
+      const { key, deletedAt } = await w.byId(id);
+      expect(deletedAt).toBeNull();
+      expect(w.fake.keys()).toContain(key);
+    }
   });
 });
 

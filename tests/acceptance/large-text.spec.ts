@@ -3064,6 +3064,27 @@ for (const width of [768, 1280]) {
   });
 }
 
+/**
+ * Waits until the box's sideways scroll has held still for some frames, and
+ * gives where. A key scrolls smoothly, and one pressed while the last is still
+ * moving can cancel it out.
+ */
+const restingScroll = (box: Locator) =>
+  box.evaluate(
+    (el) =>
+      new Promise<number>((done) => {
+        let last = el.scrollLeft;
+        let still = 0;
+        const look = () => {
+          still = el.scrollLeft === last ? still + 1 : 0;
+          last = el.scrollLeft;
+          if (still >= 10) done(last);
+          else requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      }),
+  );
+
 test("Confirm on a tablet at 200% New account type fits the page, Add subscribed calendar is whole, and the audit log's table scrolls to its last column", async ({
   context,
   page,
@@ -3149,8 +3170,9 @@ test("Confirm on a tablet at 200% New account type fits the page, Add subscribed
   await expect(region).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect.poll(scrolled, { message: "right" }).toBeGreaterThan(0);
+  await restingScroll(region);
   await region.evaluate((el) => (el.scrollLeft = el.scrollWidth));
-  const atEnd = await scrolled();
+  const atEnd = await restingScroll(region);
   await page.keyboard.press("ArrowLeft");
   await expect.poll(scrolled, { message: "left" }).toBeLessThan(atEnd);
 });

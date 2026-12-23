@@ -477,19 +477,19 @@ it("limits wrong passwords when changing your own email", async () => {
     requestEmailChange(t.db, { memberId: pat.id }, { email, password });
   const right = "a-long-made-up-password";
   // A mistake in the address isn't a wrong password.
-  for (let i = 0; i < 4; i++) await ask(right, "not an address");
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 11; i++) await ask(right, "not an address");
+  for (let i = 0; i < 10; i++) {
     expect(await ask("wrong")).toMatchObject({
       fieldErrors: { password: ["That's not your password."] },
     });
   }
   expect(await ask(right)).toMatchObject({
     fieldErrors: {
-      password: ["Too many tries. Wait a few seconds and try again."],
+      password: ["Too many tries. Try again in a few minutes."],
     },
   });
   expect(await getPendingEmailChange(t.db, pat.id)).toBeNull();
-  pinClock(new Date(NOW + 11_000));
+  pinClock(new Date(NOW + 10 * 60_000));
   expect(await ask(right)).toMatchObject({ ok: true });
 });
 

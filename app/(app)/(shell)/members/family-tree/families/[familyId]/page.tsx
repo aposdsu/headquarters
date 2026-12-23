@@ -21,7 +21,9 @@ export default async function FamilyPage({
   ]);
   if (!viewer || !access || !can(access, "manage-families")) notFound();
   const { familyId } = await params;
-  const index = indexTree(await loadTree(getDb(), viewer));
+  const tree = await loadTree(getDb(), viewer);
+  if (!tree) notFound();
+  const index = indexTree(tree);
   const family =
     familyId === "new"
       ? null

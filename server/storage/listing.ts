@@ -87,6 +87,8 @@ export const KIND_LABELS: Record<string, { many: string; one: string }> = {
   // Placeholder copy, not yet worded by the designer.
   "blog-image": { many: "Blog images", one: "Blog image" },
   "blog-public": { many: "Public blog files", one: "Public blog file" },
+  // Placeholder copy, not yet worded by the designer.
+  "link-picture": { many: "Link pictures", one: "Link picture" },
   logo: { many: "Logo", one: "Logo" },
   backup: { many: "Backups", one: "Backup" },
   // Placeholder copy, not yet worded by the designer.
@@ -308,6 +310,9 @@ export async function listStoredFiles(
       belongsTo = { label: "Blog", href: "/settings/chapter/blog" };
       inUse = true;
       locked = "blog-public";
+    } else if (f.belongsToType === "link-preview") {
+      belongsTo = { label: new URL(f.belongsToId).hostname, href: null };
+      inUse = true;
     } else if (f.belongsToType === "chapter-settings") {
       belongsTo = {
         label: "Settings",

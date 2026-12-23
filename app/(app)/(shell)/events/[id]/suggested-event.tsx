@@ -14,6 +14,7 @@ import {
   seriesSummary,
   type EventDetail,
 } from "@/server/events";
+import { isOn } from "@/server/features/check";
 import { keptPreviews } from "@/server/links/previews";
 import { loadMemberNames, organiserOf } from "@/server/members/name";
 import { canEditCalendar, type Access } from "@/server/permissions/check";
@@ -70,6 +71,7 @@ export async function SuggestedEvent({
     sameTime,
     toTell,
     othersWait,
+    carpools,
   ] = await Promise.all([
     getChapterSettings(db),
     loadMemberNames(db, [
@@ -90,6 +92,7 @@ export async function SuggestedEvent({
     deciding ? eventsAtSameTime(db, access, event) : [],
     deciding ? suggesterToTell(db, suggestion.byId, access.memberId) : null,
     deciding && waitsForOthers(db, access, event),
+    isOn(db, "carpools", access),
   ]);
   const day = (d: Date) => formatChapterTime(d, timeZone, "EEE, MMM d");
   const nameOf = (id: string | null) => (id ? names.get(id) : undefined);
@@ -126,7 +129,7 @@ export async function SuggestedEvent({
             />
             <CreditLine
               title="Credit for drivers"
-              rows={event.driverCredit}
+              rows={carpools ? event.driverCredit : []}
               requirements={requirements}
             />
           </div>

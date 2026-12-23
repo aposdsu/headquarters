@@ -3,6 +3,7 @@ import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { jobCalls } from "../db/schema.ts";
+import { logError } from "../log.ts";
 import type { DailyTask } from "./handlers.ts";
 import {
   DELIVER_PATH,
@@ -76,7 +77,7 @@ export async function handleSweep(
       await task({ db, qstash });
     } catch (error) {
       failed = true;
-      console.error("A daily task failed", error);
+      logError("A daily task failed", error);
     }
   }
   return failed ? text("A daily task failed", 500) : text("OK", 200);
@@ -114,7 +115,7 @@ async function askForTheRest(
     if (heldUntil) await askAfter(qstash, heldUntil);
     return true;
   } catch (error) {
-    console.error("Couldn't ask QStash for another delivery", error);
+    logError("Couldn't ask QStash for another delivery", error);
     return false;
   }
 }
@@ -129,7 +130,7 @@ async function askInCaseThisDies(request: Request, qstash: QStashClient) {
     // Every hold it takes ends within two of its own limits.
     await askAfter(qstash, new Date(now().getTime() + 2 * ROUTE_LIMIT_MS));
   } catch (error) {
-    console.error("Couldn't ask QStash for a later delivery", error);
+    logError("Couldn't ask QStash for a later delivery", error);
   }
 }
 

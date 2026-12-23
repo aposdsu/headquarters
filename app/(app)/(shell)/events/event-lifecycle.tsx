@@ -41,6 +41,8 @@ type Mode = "cancel" | "delete";
 type CancelInfo = {
   events: number;
   people: { id: string; name: string; initials: string }[];
+  /** Which credit goes, when an event that has started gave some. */
+  creditTaken: string | null;
 };
 type DeleteInfo = {
   events: number;
@@ -213,7 +215,16 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
       {mode === "cancel" && cancelInfo && (
         <DialogContent
           title="Cancel this event?"
-          description="It stays in HQ, marked cancelled, and never counts toward anyone's progress. Everyone signed up is told in HQ, and by email unless they've turned that email off."
+          description={
+            <>
+              It stays in HQ, marked cancelled, and never counts toward
+              anyone&apos;s progress. Everyone signed up is told in HQ, and by
+              email unless they&apos;ve turned that email off.
+              {cancelInfo.creditTaken && (
+                <span className="mt-2 block">{cancelInfo.creditTaken}</span>
+              )}
+            </>
+          }
           footer={
             <>
               <DialogClose asChild>

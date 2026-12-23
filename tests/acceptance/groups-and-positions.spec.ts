@@ -1245,3 +1245,94 @@ test("Confirm an ordinary position's page underlines its group's name only under
     await expect(link).toHaveCSS("text-decoration-line", "underline");
   }
 });
+
+test("Confirm when someone else changed a position meanwhile, saving on Assign positions saves nothing, closes Save positions?, says who holds it now with the picks kept, and saving again works", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const t = tag();
+  const [before, theirs, mine] = [
+    await makeMember({ lastName: `Was${t}`, signIn: true }),
+    await makeMember({
+      firstName: "Maya",
+      lastName: `Chen${t}`,
+      signIn: true,
+    }),
+    await makeMember({ lastName: `Own${t}`, signIn: true }),
+  ];
+  const position = `Purser ${t}`;
+  const url = await groupWith(page, `Meanwhile ${t}`, [position]);
+  const id = await positionId(position);
+  const { $client } = getDb();
+  await $client.query(
+    "insert into position_holders (position_id, member_id, term_id) values ($1, $2, $3)",
+    [id, before.id, THIS_TERM],
+  );
+  const holders = async () =>
+    (
+      await $client.query(
+        "select member_id from position_holders where position_id = $1 and term_id = $2",
+        [id, THIS_TERM],
+      )
+    ).rows.map((r) => (r as { member_id: string }).member_id);
+
+  await page.goto("/groups/assign");
+  const picked = (name: string) =>
+    main(page).getByRole("button", { name: `Remove ${name}` });
+  await click(picked(`Pat ${before.lastName}`));
+  await pick(page, position, mine.lastName);
+
+  // Another officer saves this position while the page is open.
+  await $client.query(
+    "update position_holders set member_id = $2 where position_id = $1",
+    [id, theirs.id],
+  );
+
+  const question = saveQuestion(page);
+  await click(page.getByRole("button", { name: "Save positions" }));
+  await click(question.getByRole("button", { name: "Save positions" }));
+  await expect(question).toBeHidden();
+
+  const flash = page.locator(":focus");
+  await expect(flash).toContainText(
+    "This changed while you had it open, so nothing was saved.",
+  );
+  await expect(flash).toContainText(
+    `What you chose is still here. Check ${position}, then save again.`,
+  );
+  const holdsNow = main(page).getByText(
+    `Maya ${theirs.lastName} holds it now.`,
+  );
+  await expect(holdsNow).toBeVisible();
+  await expect(picked(`Pat ${mine.lastName}`)).toBeVisible();
+  await expect(picked(`Pat ${before.lastName}`)).toHaveCount(0);
+  expect(await holders()).toEqual([theirs.id]);
+  await shot(page, testInfo, "positions-changed-meanwhile");
+
+  await click(flash.getByRole("link", { name: position }));
+  const field = page.getByRole("combobox", { name: `Holders for ${position}` });
+  await expect
+    .poll(() =>
+      field.evaluate((input) => {
+        const at = document.activeElement;
+        return (
+          at !== null &&
+          at !== document.body &&
+          at.contains(input) &&
+          at.querySelectorAll('[role="combobox"]').length === 1
+        );
+      }),
+    )
+    .toBe(true);
+
+  await click(page.getByRole("button", { name: "Save positions" }));
+  await expect(question).toContainText(
+    `Maya ${theirs.lastName} comes off ${position}`,
+  );
+  await click(question.getByRole("button", { name: "Save positions" }));
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(holdsNow).toHaveCount(0);
+  expect(await holders()).toEqual([mine.id]);
+  await deleteGroup(page, url);
+});

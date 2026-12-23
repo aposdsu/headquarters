@@ -38,11 +38,16 @@
 // Every call is recorded in `calls`. An event is kept as the body HQ sent, so a
 // write replaces the attendees and their answers with what it carried;
 // `guestAnswers` changes one attendee's answer as a guest answering in Google.
+// Every answer with one event carries its `etag`, which changes with anything
+// about it, and a PUT or PATCH whose If-Match names another one is a 412 that
+// changes nothing. `beforeNextPut` runs something once, just before Google
+// takes HQ's next PUT, such as a guest answering in that moment.
 // `tidiesText` makes the chapter's own calendars keep an event's text the way
 // Google may, on POST, PUT and PATCH: the description as `tidyHtml` rewrites
 // it, the summary and location trimmed. It is off unless a test turns it on,
 // gives the same result every time, and tidying tidied text changes nothing.
 // What a test puts in with `edit` or `put` is kept as given.
+import { createHash } from "node:crypto";
 import { GOOGLE_ACCOUNTS } from "../../server/google/connect.ts";
 import {
   allows,
@@ -194,6 +199,12 @@ const json = (status: number, body: unknown) =>
     headers: { "content-type": "application/json" },
   });
 
+const etagOf = (event: GoogleBody) =>
+  `"${createHash("sha1").update(JSON.stringify(event)).digest("hex")}"`;
+
+const oneEvent = (event: GoogleBody) =>
+  json(200, { ...event, etag: etagOf(event) });
+
 export function createFakeCalendarApi() {
   const calls: FakeCall[] = [];
   const calendars = new Map<string, Calendar>();
@@ -208,6 +219,7 @@ export function createFakeCalendarApi() {
     issued.has(bearer) && !members.has(bearer) && !allows(granted, needs);
   let outage: number | "timeout" | null = null;
   let tidies = false;
+  let beforePut: (() => void) | null = null;
   const others = new Map<string, Shared>();
   const otherCalendar = (id: string) => {
     const found = others.get(id);
@@ -372,7 +384,12 @@ export function createFakeCalendarApi() {
         return json(400, { error: "invalid event id" });
       if (calendar.events.has(id)) return json(409, { error: "duplicate" });
       calendar.events.set(id, kept(body));
-      return json(200, calendar.events.get(id));
+      return oneEvent(calendar.events.get(id)!);
+    }
+    if (method === "PUT") {
+      const run = beforePut;
+      beforePut = null;
+      run?.();
     }
     const existing = calendar.events.get(eventId);
     if (!existing) return json(404, { error: "event not found" });
@@ -387,11 +404,16 @@ export function createFakeCalendarApi() {
       calendar.events.delete(eventId);
       return new Response(null, { status: 204 });
     }
+    const match = new Headers(init?.headers).get("if-match");
+    if (method !== "GET" && match && match !== etagOf(existing))
+      return json(412, {
+        error: { code: 412, errors: [{ reason: "conditionNotMet" }] },
+      });
     if (method === "PUT")
       calendar.events.set(eventId, { ...kept(body), id: eventId });
     if (method === "PATCH")
       calendar.events.set(eventId, { ...existing, ...kept(body) });
-    return json(200, calendar.events.get(eventId));
+    return oneEvent(calendar.events.get(eventId)!);
   }) as typeof fetch;
 
   const byName = (name: string) =>
@@ -529,6 +551,10 @@ export function createFakeCalendarApi() {
           ),
         });
       }
+    },
+    /** Runs this once, just before Google takes HQ's next PUT of an event. */
+    beforeNextPut(run: () => void) {
+      beforePut = run;
     },
     /** Someone deletes the event in Google itself. */
     remove(eventId: string) {

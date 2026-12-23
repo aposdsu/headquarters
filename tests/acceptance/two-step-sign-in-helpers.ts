@@ -113,7 +113,9 @@ async function saveAndConfirm(page: Page): Promise<string | null> {
   if (!shown) return null;
   const heading = await dialog.getByRole("heading").first().innerText();
   await click(
-    dialog.getByRole("button", { name: /^(Require it|Turn it off)$/ }),
+    dialog.getByRole("button", {
+      name: /^(Require it|Turn it on|Turn it off|Save changes)$/,
+    }),
   );
   await expect(dialog).toBeHidden();
   return heading;

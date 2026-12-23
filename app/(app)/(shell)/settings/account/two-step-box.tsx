@@ -10,7 +10,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { postAuth } from "@/lib/sign-in";
-import { BACKUP_CODE_COUNT } from "@/lib/two-step";
+import { BACKUP_CODE_COUNT, newCodesText } from "@/lib/two-step";
 import { cn } from "@/lib/utils";
 import { handOver } from "./two-step/flow";
 
@@ -116,7 +116,7 @@ export function TwoStepBox({
                 <PasswordDialog
                   trigger="Make new codes…"
                   title="Make new backup codes?"
-                  description={`Your ${codesLeft} unused codes stop working.`}
+                  description={newCodesText(codesLeft)}
                   confirm="Make new codes"
                   busy="Making codes…"
                   danger

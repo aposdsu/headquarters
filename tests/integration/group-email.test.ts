@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sendGroupEmail } from "@/server/actions/group-email.ts";
@@ -30,6 +30,7 @@ import {
   type Covered,
 } from "@/server/group-email.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
+import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { createTestDb } from "../support/db.ts";
 
 // Runs after sending has looked for an earlier try and before it saves, where
@@ -101,6 +102,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   unpinClock();
+  vi.unstubAllEnvs();
   clearSwitchCache();
   await t.close();
 });
@@ -386,10 +388,11 @@ it("says a waiting email can't go out while the sending account is connected as 
   await t.db
     .insert(chapterSettings)
     .values({ name: "sendingEmail", value: "new@example.test" });
-  await t.db.insert(googleConnections).values({
+  vi.stubEnv("GOOGLE_TOKEN_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
+  await saveGoogleConnection(t.db, {
     account: "sending",
     email: "old@example.test",
-    refreshToken: "v1.AAAA.AAAA.AAAA",
+    refreshToken: "refresh-old",
     scopes: [],
   });
   const cantSend = async () =>
