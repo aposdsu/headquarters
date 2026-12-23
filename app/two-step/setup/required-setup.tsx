@@ -7,7 +7,6 @@ import {
   AuthenticatorSetup,
   BackupCodesStep,
   EmailedSetup,
-  nextEmailed,
   setupLine,
   SignOutLink,
   type Emailed,
@@ -78,7 +77,8 @@ export function RequiredSetup({
             <EmailedSetup
               onFlash={setFlash}
               onVerified={done}
-              onEmailed={(news) => setEmailed((now) => nextEmailed(now, news))}
+              emailed={emailed}
+              onEmailed={setEmailed}
             />
           )}
           <SignOutLink

@@ -89,7 +89,7 @@ export function TwoStepSignIn() {
         <>
           <CodeStep
             key={state.step.mode}
-            mode={state.step.mode}
+            step={state.step}
             methods={state.methods}
             onMode={(mode) =>
               setState({ ...state, step: openCode(mode, state.step.mode) })

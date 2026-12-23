@@ -114,7 +114,7 @@ export function SystemSignIn({ heading }: { heading: string }) {
       {step.name === "code" && (
         <CodeStep
           key={step.mode}
-          mode={step.mode}
+          step={openCode(step.mode)}
           methods={METHODS}
           onMode={(mode) => setStep({ name: "code", mode })}
           onDone={open}

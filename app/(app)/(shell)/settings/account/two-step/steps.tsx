@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import {
   AuthenticatorKey,
   BackupCodesStep,
-  nextEmailed,
   setupLine,
   useEmailedCode,
   useSetupCode,
@@ -112,10 +111,7 @@ function EmailForm({ to, onVerified }: { to: string; onVerified: () => void }) {
     setFlash,
   );
   const [emailed, setEmailed] = useState<Emailed>("sending");
-  const { send, link } = useEmailedCode(setFlash, (news) =>
-    setEmailed((now) => nextEmailed(now, news)),
-  );
-  const line = setupLine(emailed, to);
+  const { send, link } = useEmailedCode(emailed, setFlash, setEmailed);
   const sent = useRef(false);
   useEffect(() => {
     if (sent.current) return;
@@ -130,7 +126,7 @@ function EmailForm({ to, onVerified }: { to: string; onVerified: () => void }) {
         </Flash>
       )}
       <div className={BOX}>
-        {line && <p>{line}</p>}
+        <p>{setupLine(emailed, to)}</p>
         {field}
         <p className={TYPE.small}>{link}</p>
       </div>

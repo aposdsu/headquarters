@@ -7,7 +7,7 @@ import { RequiredSetup } from "@/app/two-step/setup/required-setup.tsx";
 import {
   afterEmailed,
   codeLine,
-  nextEmailed,
+  CodeStep,
   openCode,
   setupLine,
 } from "@/components/two-step.tsx";
@@ -19,6 +19,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
 const TO = "j•••••@example.test";
 const SENDING = `Sending a code to ${TO}…`;
+const FAILED = `We'll email a 6-digit code to ${TO}.`;
 const SENT = `We emailed a 6-digit code to ${TO}. It works for 10 minutes.`;
 
 describe("The code step", () => {
@@ -39,20 +40,42 @@ describe("The code step", () => {
     }
   });
 
-  it("stays, claiming nothing, when there's no other way to go back to", () => {
+  it("stays, saying it will send one, when there's no other way to go back to", () => {
     const failed = afterEmailed(openCode("email"), "failed");
     expect(failed.mode).toBe("email");
-    expect(line(failed)).toBeUndefined();
+    expect(line(failed)).toBe(FAILED);
     const again = afterEmailed(failed, "sending");
     expect(line(again)).toBe(SENDING);
     expect(line(afterEmailed(again, "sent"))).toBe(SENT);
   });
 
-  it("keeps the code that arrived when another can't be sent", () => {
+  it("stays when a second code can't be sent", () => {
     const sent = afterEmailed(openCode("email", "app"), "sent");
-    for (const news of ["sending", "failed"] as const) {
-      expect(afterEmailed(sent, news)).toEqual(sent);
-    }
+    const again = afterEmailed(sent, "sending");
+    expect(line(again)).toBe(SENDING);
+    const failed = afterEmailed(again, "failed");
+    expect(failed.mode).toBe("email");
+    expect(line(failed)).toBe(FAILED);
+  });
+
+  it("offers to email one, not another, once one couldn't be sent", () => {
+    const links = (step: Parameters<typeof codeLine>[0]) =>
+      renderToStaticMarkup(
+        createElement(CodeStep, {
+          step,
+          methods: { app: false, email: true, to: TO },
+          onMode: () => {},
+          onDone: () => {},
+          onFlash: () => {},
+          onExpired: () => {},
+        }),
+      );
+    const failed = links(afterEmailed(openCode("email"), "failed"));
+    expect(failed).toContain("Email me a code");
+    expect(failed).not.toContain("Send another code");
+    const sent = links(afterEmailed(openCode("email"), "sent"));
+    expect(sent).toContain("Send another code");
+    expect(sent).not.toContain("Email me a code");
   });
 
   it("leaves the way in chosen since alone", () => {
@@ -64,11 +87,10 @@ describe("The code step", () => {
 describe("Setting up emailed codes", () => {
   it("says a code was emailed only once it was", () => {
     expect(setupLine("sending", TO)).toBe(SENDING);
-    expect(setupLine("failed", TO)).toBeUndefined();
-    expect(setupLine(nextEmailed("sending", "sent"), TO)).toBe(
+    expect(setupLine("failed", TO)).toBe(FAILED);
+    expect(setupLine("sent", TO)).toBe(
       `Enter the 6-digit code we emailed to ${TO}.`,
     );
-    expect(nextEmailed("sent", "failed")).toBe("sent");
   });
 
   it("opens before one is sent, at sign-in and from Settings", () => {

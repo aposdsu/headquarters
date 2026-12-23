@@ -25,7 +25,6 @@ export const WRONG_CODE =
 export const TOO_MANY = "Too many tries. Try again in a few minutes.";
 // Placeholder copy, not yet worded by the designer.
 export const OFFLINE = "Couldn't sign in. Check your connection and try again.";
-const NOT_SENT = "Couldn't send the code. Check your connection and try again.";
 const WRONG_EMAILED = "That code isn't right. Check the email and try again.";
 const EXPIRED_EMAILED = "That code has expired. Send another code.";
 /** Seconds between emailed codes. */
@@ -131,19 +130,23 @@ const clock = (seconds: number) =>
 async function sendCode(): Promise<string | undefined> {
   const sent = await postAuth("/two-factor/send-otp", {});
   if (sent.ok) return undefined;
-  return sent.status === 429 ? TOO_MANY : NOT_SENT;
+  if (sent.status === 429) return TOO_MANY;
+  return sent.status === 0
+    ? "Couldn't send the code. Check your connection and try again."
+    : "Couldn't send the code. Try again.";
 }
 
 /** Where an emailed code is. */
 export type Emailed = "sending" | "sent" | "failed";
 
-/** One that arrived stays the news while another is sent. */
-export const nextEmailed = (now: Emailed, news: Emailed): Emailed =>
-  now === "sent" ? now : news;
+const notSentLine = (emailed: "sending" | "failed", to?: string) =>
+  emailed === "sending"
+    ? `Sending a code to ${to}…`
+    : `We'll email a 6-digit code to ${to}.`;
 
-/** What to say about an emailed code while it isn't sent: nothing once it couldn't be. */
-const notSentLine = (emailed: Emailed, to?: string) =>
-  emailed === "sending" ? `Sending a code to ${to}…` : undefined;
+/** The link that sends one: `another` unless the last couldn't be sent. */
+const sendLink = (emailed: Emailed, another: string) =>
+  emailed === "failed" ? "Email me a code" : another;
 
 export type CodeMode = "app" | "backup" | "email";
 export type CodeMethods = {
@@ -162,7 +165,7 @@ export const firstMode = (methods: CodeMethods): CodeMode =>
 /** The code step: the way in that's open, and what became of an emailed code. */
 export type CodeState = {
   mode: CodeMode;
-  /** The way in it was chosen from, to go back to when no code can be sent. */
+  /** The way in it was chosen from, to go back to until a code is sent. */
   from?: CodeMode;
   emailed: Emailed;
 };
@@ -177,10 +180,12 @@ export const openCode = (mode: CodeMode, from?: CodeMode): CodeState => ({
 export function afterEmailed(now: CodeState, news: Emailed): CodeState {
   // They've chosen another way in since.
   if (now.mode !== "email") return now;
-  const emailed = nextEmailed(now.emailed, news);
-  return emailed === "failed" && now.from
-    ? openCode(now.from)
-    : { ...now, emailed };
+  if (news === "failed" && now.from) return openCode(now.from);
+  return {
+    mode: now.mode,
+    from: news === "sent" ? undefined : now.from,
+    emailed: news,
+  };
 }
 
 /**
@@ -220,7 +225,7 @@ export const setupLine = (emailed: Emailed, to: string) =>
  * an emailed one. Emailed codes go out when that way is chosen.
  */
 export function CodeStep({
-  mode,
+  step: { mode, emailed },
   methods,
   onMode,
   onDone,
@@ -228,7 +233,7 @@ export function CodeStep({
   onExpired,
   onEmailed,
 }: {
-  mode: CodeMode;
+  step: CodeState;
   methods: CodeMethods;
   onMode: (mode: CodeMode) => void;
   onDone: () => void;
@@ -334,7 +339,7 @@ export function CodeStep({
             <p className="text-fg-muted">Send another code in {clock(wait)}</p>
           ) : (
             <button type="button" onClick={emailCode} className={authLinkClass}>
-              Send another code
+              {sendLink(emailed, "Send another code")}
             </button>
           ))}
         {links.map((link) => (
@@ -499,6 +504,7 @@ export function AuthenticatorSetup({
 
 /** "Send a new code", waiting a minute between codes, for emailed setup. */
 export function useEmailedCode(
+  emailed: Emailed,
   onFlash: (message: string | undefined) => void,
   onEmailed: (news: Emailed) => void,
 ) {
@@ -520,7 +526,7 @@ export function useEmailedCode(
       <span className="text-fg-muted">Send a new code in {clock(wait)}</span>
     ) : (
       <button type="button" onClick={send} className={authLinkClass}>
-        Send a new code
+        {sendLink(emailed, "Send a new code")}
       </button>
     );
   return { send, link };
@@ -531,10 +537,12 @@ export function useEmailedCode(
  * scan, so a code is emailed and checked.
  */
 export function EmailedSetup({
+  emailed,
   onVerified,
   onFlash,
   onEmailed,
 }: {
+  emailed: Emailed;
   onVerified: () => void;
   onFlash: (message: string | undefined) => void;
   onEmailed: (news: Emailed) => void;
@@ -544,7 +552,7 @@ export function EmailedSetup({
     onVerified,
     onFlash,
   );
-  const { send, link } = useEmailedCode(onFlash, onEmailed);
+  const { send, link } = useEmailedCode(emailed, onFlash, onEmailed);
   const sent = useRef(false);
   useEffect(() => {
     if (sent.current) return;
