@@ -18,6 +18,7 @@ import { Dialog, Popover } from "radix-ui";
 import {
   Fragment,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useOptimistic,
   useRef,
@@ -2031,13 +2032,17 @@ function useSize(
   ref: RefObject<HTMLElement | null>,
   guess: { width: number; height: number },
 ) {
-  const [size, setSize] = useState(guess);
+  const [size, setSize] = useState({ ...guess, measured: false });
   // Before it's painted, so nothing is seen at the size that was guessed.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const measure = () =>
-      setSize({ width: el.clientWidth, height: el.clientHeight });
+      setSize({
+        width: el.clientWidth,
+        height: el.clientHeight,
+        measured: true,
+      });
     measure();
     const sizes = new ResizeObserver(measure);
     sizes.observe(el);
@@ -2088,7 +2093,7 @@ function TimeGrid({
   const chosen = useRef<HTMLDivElement>(null);
   const gutter = phone ? 36 : 52;
   // Before it's measured, about what it gets on a desktop screen.
-  const { width } = useSize(scroller, { width: 700, height: 0 });
+  const { width, measured } = useSize(scroller, { width: 700, height: 0 });
   const { height: pinnedHeight } = useSize(pinned, { width: 0, height: 33 });
   const indent = useMedia(TABLET, false) ? TABLET_INDENT_PX : INDENT_PX;
   const timed = entries.filter((e) => !e.allDay && daysOf(e).length === 1);
@@ -2126,8 +2131,7 @@ function TimeGrid({
   const shown = days.join();
   // Where it was last put, to tell the member's own scrolling from that.
   const put = useRef({ top: 0, left: 0 });
-  // Before it's painted, so a new day never shows at the last one's place.
-  useLayoutEffect(() => {
+  const open = useEffectEvent(() => {
     const el = scroller.current;
     const day = chosen.current;
     if (!el || !day) return;
@@ -2136,7 +2140,11 @@ function TimeGrid({
     const inView = day.offsetLeft + day.offsetWidth <= el.clientWidth;
     el.scrollLeft = inView ? 0 : day.offsetLeft - gutter;
     put.current = { top: el.scrollTop, left: el.scrollLeft };
-  }, [earliest, shown, date, returns, wide, gutter, hoursRef]);
+  });
+  // Only as it opens or the date is chosen, so a refresh that changes what's on
+  // these days leaves the member where they were. Before it's painted, so a new
+  // day never shows at the last one's place.
+  useLayoutEffect(() => open(), [shown, date, returns, measured]);
   // The chapter's time when the page was drawn.
   const nowMinutes = now.startsWith(today) ? minutes(now) : null;
   const besideHours = wide
@@ -2199,11 +2207,11 @@ function TimeGrid({
                       <button
                         key={d}
                         type="button"
+                        aria-label={`${dayLabel(d)}, open in Day view`}
                         onClick={() => onDay(d)}
                         className="flex h-8 items-center justify-center gap-1 text-xs leading-[18px] focus-inside hover:bg-control-hover"
                       >
                         {label}
-                        <Spoken>, open in Day view</Spoken>
                       </button>
                     ) : (
                       <span
