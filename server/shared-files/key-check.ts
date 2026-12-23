@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { readableUrl } from "../links/reader.ts";
+import { readableUrl } from "../../lib/links/address.ts";
 import { driveFileId, readDriveFile } from "./drive.ts";
 
 // Whether Google's Drive API answers an API key about a file anyone with the
