@@ -12,6 +12,7 @@ import {
   accounts,
   members,
   outbox,
+  rateLimits,
   sessions,
   sharedFiles,
   verifications,
@@ -638,6 +639,39 @@ test("Confirm changing the password with the right current password signs the me
     await other.close();
     await getDb().delete(sharedFiles).where(eq(sharedFiles.id, file.id));
   }
+});
+
+test("Confirm with the day's password changes used up, Change password says to try again tomorrow and stays open", async ({
+  context,
+  page,
+}, testInfo) => {
+  const m = await makeMember();
+  await getDb()
+    .insert(rateLimits)
+    .values({
+      id: randomUUID(),
+      key: `password-change-today|${m.id}`,
+      count: 10,
+      lastRequest: Date.now(),
+    });
+  await context.addCookies(await freshSession(m.email));
+  await page.goto("/settings/account/password");
+
+  await page.getByLabel("Current password").fill(PASSWORD);
+  await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
+  await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
+  await click(page.getByRole("button", { name: "Change password" }));
+
+  await expect(
+    page.getByText(
+      "Too many tries today. Try again tomorrow, or ask an officer for help.",
+    ),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/account\/password$/);
+  await expect(
+    page.getByRole("heading", { name: "Change password" }),
+  ).toBeVisible();
+  await shot(page, testInfo, "change-password-too-many-today");
 });
 
 test("Confirm signing out ends the session and pages behind sign-in send the member to the sign-in screen at /", async ({

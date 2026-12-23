@@ -324,7 +324,11 @@ describe("Emails about passwords", () => {
             .join("; ")
         : null;
     };
-    const changePassword = (cookie: string) =>
+    const changePassword = (
+      cookie: string,
+      currentPassword = PASSWORD,
+      newPassword = NEXT,
+    ) =>
       w.auth.handler(
         new Request(`${ORIGIN}/api/auth/change-password`, {
           method: "POST",
@@ -335,8 +339,8 @@ describe("Emails about passwords", () => {
             cookie,
           },
           body: JSON.stringify({
-            currentPassword: PASSWORD,
-            newPassword: NEXT,
+            currentPassword,
+            newPassword,
             revokeOtherSessions: true,
           }),
         }),
@@ -509,5 +513,50 @@ describe("Emails about passwords", () => {
       "A password was set for your APO App account on Thu, Mar 18 at 4:12 PM. You can sign in with it and your email. If that wasn't you, reset it now:",
     );
     expect(await w.cookies(next, NEXT)).not.toBeNull();
+  });
+
+  it("Confirm after 10 password changes in a day the next is refused until tomorrow, leaving the member signed in with their latest password", async () => {
+    const w = await world();
+    const clock = await load("@root/server/clock.ts");
+    const email = "jordan.lee@example.test";
+    const { id: accountId } = await w.create(email);
+    await w.insert(w.s.members, {
+      firstName: "Jordan",
+      lastName: "Lee",
+      email,
+      accountId,
+    });
+    let cookie = (await w.cookies(email, PASSWORD))!;
+    let current = PASSWORD;
+    const change = async (newPassword: string) => {
+      const res = await w.changePassword(cookie, current, newPassword);
+      if (res.status === 200) {
+        // The other sessions end, and this device gets a new one.
+        cookie = res.headers
+          .getSetCookie()
+          .map((c) => c.split(";")[0])
+          .join("; ");
+        current = newPassword;
+      }
+      return res;
+    };
+
+    for (let i = 1; i <= 10; i++)
+      expect((await change(`password-number-${i}`)).status, `${i}`).toBe(200);
+    const refused = await change("password-number-11");
+
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toMatchObject({ code: "TOO_MANY_TODAY" });
+    expect(await w.rows(KIND)).toHaveLength(10);
+    const session = await w.auth.api.getSession({
+      headers: new Headers({ cookie }),
+    });
+    expect(session?.user.id).toBe(accountId);
+    expect(await w.cookies(email, "password-number-10")).not.toBeNull();
+    expect(await w.cookies(email, "password-number-11")).toBeNull();
+
+    clock.pinClock(new Date(AT.getTime() + 25 * 60 * 60 * 1000));
+    expect((await change("password-number-11")).status).toBe(200);
+    expect(await w.rows(KIND)).toHaveLength(11);
   });
 });
