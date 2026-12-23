@@ -62,6 +62,15 @@ const orList = (names: string[]) =>
 const namesOf = (people: MemberName[]) => people.map((p) => p.name);
 const day = (date: string) => format(parseISO(date), "MMM d");
 
+/** Above the account steps: how an incoming holder gets in to do them. */
+export const signInLines = (h: Transition): string[] => [
+  `Do these signed in to ${h.position.accountEmail}.`,
+  // Nobody who holds it now is there to share the password.
+  ...(h.people.outgoing.length || h.people.staying.length
+    ? []
+    : ["If nobody can give you its password, ask an admin for a new one."]),
+];
+
 /** An account step's words, before it's done. */
 export function stepWords(
   h: Transition,
@@ -316,7 +325,9 @@ export function TransitionTask({
               {side === "incoming" && open && changesHands(h) && (
                 <li className="px-4 pb-3">
                   <Flash variant="info">
-                    Do these signed in to {h.position.accountEmail}.
+                    {signInLines(h).map((line) => (
+                      <p key={line}>{line}</p>
+                    ))}
                   </Flash>
                 </li>
               )}
