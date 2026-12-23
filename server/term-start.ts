@@ -16,15 +16,12 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { lockLastAdminCheck } from "./actions/define.ts";
+import { addDays } from "../lib/term-dates.ts";
+import { InvalidInput, lockLastAdminCheck } from "./actions/define.ts";
 import { HQ } from "./audit-kinds.ts";
 import { recordAudit } from "./audit-record.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
-import {
-  chapterTimeOnDay,
-  chapterToday,
-  formatChapterTime,
-} from "./chapter-time.ts";
+import { chapterTimeOnDay, chapterToday } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -60,9 +57,11 @@ import { termIncludingToday } from "./terms.ts";
 // day. HQ carries them over from the term before it, once, just before
 // midnight the night before.
 //
-// It only ever touches a term that was created while the switch is on for
-// everyone: that's what gives it a row in term_starts. A term with no row was
-// set up by hand and stays as it is, whatever its dates or mark become.
+// It only ever touches a term it decided to carry: one created while the
+// switch is on for everyone, or one that was still empty and ahead when the
+// switch went on, which whoever turned it on was told and said yes to. That's
+// what a row in term_starts says. A term officers set up by hand is recorded
+// as left alone, for good, whatever its dates, mark or holders become.
 
 const FEATURE = "start-a-term";
 const KIND = "term-start";
@@ -73,26 +72,25 @@ export type Because = NonNullable<
 >;
 
 /**
- * Whether HQ starts terms by itself, and since when. It has to be on for
- * everyone, because a job has no member to check. Read each time, not from the
- * list each server keeps for a minute, so turning it off stops it at once.
+ * Whether HQ starts terms by itself. It has to be on for everyone, because a
+ * job has no member to check. Read each time, not from the list each server
+ * keeps for a minute, so turning it off stops it at once.
  */
-async function switchedOn(
-  db: Database,
-): Promise<{ since: Date | null } | null> {
+async function switchedOn(db: Database): Promise<boolean> {
   const forced = forcedSwitch(FEATURE);
-  if (forced !== null) return forced ? { since: null } : null;
+  if (forced !== null) return forced;
   const [row] = await db
-    .select({
-      state: featureSwitches.state,
-      changedAt: featureSwitches.changedAt,
-    })
+    .select({ state: featureSwitches.state })
     .from(featureSwitches)
     .where(eq(featureSwitches.name, FEATURE));
-  return (row?.state ?? defaultState()) === "everyone"
-    ? { since: row?.changedAt ?? null }
-    : null;
+  return (row?.state ?? defaultState()) === "everyone";
 }
+
+/** Not started yet, and not a term HQ leaves alone. */
+const waitingToStart = and(
+  isNull(termStarts.carriedAt),
+  isNull(termStarts.leftAloneAt),
+);
 
 /** 11:45 pm on the day before its first day, in the chapter's time zone. */
 const nightBefore = (term: Pick<Term, "startsOn">, timeZone: string) =>
@@ -102,32 +100,109 @@ const nightBefore = (term: Pick<Term, "startsOn">, timeZone: string) =>
 
 const inChapter = and(isNull(members.removedAt), isNull(members.deletedAt));
 
+/** How close a term is when turning the switch on says so first. */
+const DAYS_SOON = 7;
+
+export type SwitchOnTerms = {
+  /** The terms HQ would carry over, soonest first. */
+  carry: { id: string; name: string; startsOn: string; soon: boolean }[];
+  /** The ones it leaves as they are, that aren't over. */
+  leave: { id: string; name: string }[];
+};
+
 /**
- * Call before adding a term or changing one. Takes the lock every change of
- * terms takes first, and forgets the terms that began while the switch was
- * off: officers set those up by hand, so HQ leaves them alone from then on.
+ * What turning the switch on for everyone does with the terms there already.
+ * HQ leaves alone any that has begun, is current, or has anyone given a
+ * status, position or role in it, since officers are setting it up. One it
+ * had left alone before stays that way.
  */
-export async function beforeTermChange(tx: Database): Promise<void> {
-  const on = await switchedOn(tx);
-  if (!on) return;
+async function decideTerms(db: Database) {
+  const today = chapterToday((await getChapterSettings(db)).timeZone);
+  const all = await db
+    .select({
+      term: terms,
+      start: termStarts,
+      setUp: sql<boolean>`
+        exists (select 1 from ${memberAccountTypes} where ${memberAccountTypes.termId} = ${terms.id})
+        or exists (select 1 from ${positionHolders} where ${positionHolders.termId} = ${terms.id})
+        or exists (select 1 from ${grants} where ${grants.termId} = ${terms.id})`,
+    })
+    .from(terms)
+    .leftJoin(termStarts, eq(termStarts.termId, terms.id))
+    .orderBy(asc(terms.startsOn));
+  return all
+    .filter(({ start }) => !start?.carriedAt)
+    .map(({ term, start, setUp }) => {
+      const begun = term.startsOn <= today;
+      const byHand = start
+        ? // HQ was to carry this one, but it began while the switch was off.
+          start.leftAloneAt !== null || begun
+        : // The first of all has nothing before it to carry.
+          begun || term.isCurrent || setUp || term.id === all[0].term.id;
+      return { term, byHand, over: term.endsOn < today, today };
+    });
+}
+
+/** For the question asked before the switch goes on for everyone. */
+export async function termsAtSwitchOn(db: Database): Promise<SwitchOnTerms> {
+  const decided = await decideTerms(db);
+  return {
+    carry: decided
+      .filter((d) => !d.byHand)
+      .map(({ term, today }) => ({
+        id: term.id,
+        name: term.name,
+        startsOn: term.startsOn,
+        soon: term.startsOn <= addDays(today, DAYS_SOON),
+      })),
+    leave: decided
+      .filter((d) => d.byHand && !d.over)
+      .map(({ term }) => ({ id: term.id, name: term.name })),
+  };
+}
+
+/**
+ * Records, once and for good, which terms HQ carries over and which it leaves
+ * alone, as the switch goes on for everyone. `agreed` is what whoever turned
+ * it on was shown: refuses when that has changed since, so nothing is carried
+ * into a term they weren't asked about. Answers what it recorded.
+ */
+export async function recordTermsAtSwitchOn(
+  tx: Database,
+  agreed: { carry: string[]; leave: string[] } | undefined,
+): Promise<SwitchOnTerms> {
   await lockLastAdminCheck(tx);
-  if (!on.since) return;
-  const { timeZone } = await getChapterSettings(tx);
-  const day = formatChapterTime(on.since, timeZone, "yyyy-MM-dd");
-  await tx
-    .delete(termStarts)
-    .where(
-      and(
-        isNull(termStarts.carriedAt),
-        inArray(
-          termStarts.termId,
-          tx
-            .select({ id: terms.id })
-            .from(terms)
-            .where(lte(terms.startsOn, day)),
-        ),
-      ),
+  const shown = await termsAtSwitchOn(tx);
+  const same = (now: { id: string }[], then: string[] = []) =>
+    now.map((t) => t.id).join() === then.join();
+  if (!same(shown.carry, agreed?.carry) || !same(shown.leave, agreed?.leave)) {
+    // Placeholder copy, not yet worded by the designer.
+    throw new InvalidInput(
+      "terms",
+      "The terms have changed since you opened this. Check them again.",
     );
+  }
+  const { timeZone } = await getChapterSettings(tx);
+  for (const { term, byHand } of await decideTerms(tx)) {
+    if (!byHand) {
+      await tx
+        .insert(termStarts)
+        .values({ termId: term.id })
+        .onConflictDoNothing();
+      await timeStart(tx, term.id, nightBefore(term, timeZone));
+      continue;
+    }
+    await tx
+      .insert(termStarts)
+      .values({ termId: term.id, leftAloneAt: now() })
+      .onConflictDoUpdate({
+        target: termStarts.termId,
+        set: { leftAloneAt: now() },
+        setWhere: isNull(termStarts.leftAloneAt),
+      });
+    await timeStart(tx, term.id, null);
+  }
+  return shown;
 }
 
 /**
@@ -157,8 +232,8 @@ export async function afterTermChange(
   const [start] = await tx
     .select()
     .from(termStarts)
-    .where(eq(termStarts.termId, termId));
-  if (!start || start.carriedAt || term.endsOn < today) return;
+    .where(and(eq(termStarts.termId, termId), waitingToStart));
+  if (!start || term.endsOn < today) return;
   if (because === "made-current") {
     const running = await termIncludingToday(tx);
     // Requirements follow the mark. The rest follows the dates, so it waits.
@@ -186,7 +261,6 @@ const timeStart = (tx: Database, termId: string, due: Date | null) =>
  */
 async function startDue(db: Database, termId?: string): Promise<void> {
   if (!(await switchedOn(db))) return;
-  await db.transaction(beforeTermChange);
   const { timeZone } = await getChapterSettings(db);
   const today = chapterToday(timeZone);
   const waiting = await db
@@ -195,7 +269,7 @@ async function startDue(db: Database, termId?: string): Promise<void> {
     .innerJoin(terms, eq(terms.id, termStarts.termId))
     .where(
       and(
-        isNull(termStarts.carriedAt),
+        waitingToStart,
         gte(terms.endsOn, today),
         termId ? eq(terms.id, termId) : lte(terms.startsOn, today),
       ),
@@ -325,9 +399,9 @@ async function startTerm(
   const [start] = await tx
     .select()
     .from(termStarts)
-    .where(eq(termStarts.termId, termId))
+    .where(and(eq(termStarts.termId, termId), waitingToStart))
     .for("update");
-  if (!term || !start || start.carriedAt) return;
+  if (!term || !start) return;
   const from = await termBefore(tx, term);
   // The terms before it have been deleted since, so there's nothing to carry.
   if (!from) return;

@@ -3650,14 +3650,18 @@ export const blogPostViews = pgTable(
 );
 
 /**
- * A term HQ starts by itself, carrying over what the term before it had: one
- * row for each term created while that's on. A term with no row was set up by
- * hand, and HQ never copies anything into it.
+ * What HQ does about a term by itself. It carries over what the term before it
+ * had, or it leaves the term alone for good because officers set it up by
+ * hand. That's decided once: when the term is created while the switch is on
+ * for everyone, or for the terms there already, when the switch goes on. HQ
+ * never copies anything into a term with no row.
  */
 export const termStarts = pgTable("term_starts", {
   termId: uuid("term_id")
     .primaryKey()
     .references(() => terms.id, { onDelete: "cascade" }),
+  // HQ never carries anything into it, whatever changes later.
+  leftAloneAt: timestamp("left_alone_at", { withTimezone: true }),
   // The term it was carried over from, once anything has been.
   fromTermId: uuid("from_term_id").references(() => terms.id, {
     onDelete: "set null",

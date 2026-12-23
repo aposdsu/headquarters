@@ -7,7 +7,7 @@ import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import { terms } from "../db/schema.ts";
 import { termUsage } from "../term-records.ts";
-import { afterTermChange, beforeTermChange } from "../term-start.ts";
+import { afterTermChange } from "../term-start.ts";
 import {
   defineAction,
   InvalidInput,
@@ -130,8 +130,7 @@ export const createTerm = defineAction({
   permission: "change-chapter-settings",
   feature: "chapter-setup",
   run: async ({ tx, actor, input }) => {
-    if (input.isCurrent) await lockTerms(tx);
-    await beforeTermChange(tx);
+    await lockTerms(tx);
     await checkNameFree(tx, input.name);
     await checkDates(tx, input.startsOn, input.endsOn);
     const [term] = await tx
@@ -164,10 +163,7 @@ export const updateTerm = defineAction({
   permission: "change-chapter-settings",
   feature: "chapter-setup",
   run: async ({ tx, actor, input }) => {
-    if (input.isCurrent) {
-      await lockTerms(tx);
-      await beforeTermChange(tx);
-    }
+    if (input.isCurrent) await lockTerms(tx);
     const [term] = await tx
       .select({ id: terms.id, name: terms.name, isCurrent: terms.isCurrent })
       .from(terms)
@@ -213,7 +209,6 @@ export const changeTermDates = defineAction({
   feature: "chapter-setup",
   lastAdminCheck: true,
   run: async ({ tx, actor, input }) => {
-    await beforeTermChange(tx);
     const [term] = await tx
       .select({
         id: terms.id,

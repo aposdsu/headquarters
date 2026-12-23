@@ -7,6 +7,7 @@ import { clearSwitchCache } from "../features/check.ts";
 import { FEATURES, type Feature } from "../features/list.ts";
 import { loadAudience, storeSwitch, type Target } from "../features/store.ts";
 import { loadMemberNames } from "../members/name.ts";
+import { recordTermsAtSwitchOn, type SwitchOnTerms } from "../term-start.ts";
 import {
   CHANGE_FEATURE_SWITCHES,
   memberChangesSwitches,
@@ -33,6 +34,8 @@ const input = z
     positionIds: ids,
     accountTypeIds: ids,
     memberIds: ids,
+    /** For "Start a new term": the terms they were shown, and said yes to. */
+    terms: z.object({ carry: ids, leave: ids }).optional(),
   })
   .strict()
   .refine(
@@ -46,7 +49,7 @@ const input = z
     "Choose at least one person, group, position or account type.",
   );
 
-type Saved = { name: Feature; summary: string | null };
+type Saved = { name: Feature; summary: string | null; terms?: SwitchOnTerms };
 
 const labelOf = (name: Feature) => FEATURES.find((f) => f.name === name)!.label;
 
@@ -55,7 +58,7 @@ const key = (targets: Target[]) =>
 
 async function save(
   tx: Database,
-  { name, state, ...chosen }: z.output<typeof input>,
+  { name, state, terms: agreed, ...chosen }: z.output<typeof input>,
   memberId: string | null,
 ): Promise<Saved> {
   const of = (kind: Target["kind"], list: string[]) =>
@@ -78,23 +81,40 @@ async function save(
   ) {
     return { name, summary: null };
   }
+  // Turning this one on decides what HQ does with the terms there already.
+  const terms =
+    name === "start-a-term" && state === "everyone"
+      ? await recordTermsAtSwitchOn(tx, agreed)
+      : undefined;
   await storeSwitch(tx, { name, state, targets, at: now(), memberId });
   let on = state === "off" ? "off" : "on for everyone";
   if (state === "some") {
     const names = (await loadAudience(tx, name)).map((a) => a.name).sort();
     on = `on for some people (${names.join(", ")})`;
   }
-  return { name, summary: `Turned ${labelOf(name)} ${on}` };
+  return { name, summary: `Turned ${labelOf(name)} ${on}`, terms };
 }
 
-function audit(_input: unknown, { name, summary }: Saved): AuditEntry | null {
-  if (!summary) return null;
-  return {
+function audit(_input: unknown, saved: Saved): AuditEntry[] {
+  const { name, summary, terms } = saved;
+  if (!summary) return [];
+  const names = (list: { name: string }[]) =>
+    list.map((t) => t.name).join(", ");
+  return [
     summary,
+    // Placeholder copy for both, not yet worded by the designer.
+    ...(terms?.carry.length
+      ? [`Agreed to HQ carrying last term over to ${names(terms.carry)}`]
+      : []),
+    ...(terms?.leave.length
+      ? [`Agreed to HQ leaving ${names(terms.leave)} as set up by hand`]
+      : []),
+  ].map((text) => ({
+    summary: text,
     recordType: "feature-switch",
     recordId: name,
     recordName: labelOf(name),
-  };
+  }));
 }
 
 /** The server that saved reads the switch again at once; others within a minute. */

@@ -1,5 +1,5 @@
 {
-  "id": "0ad56580-c2e6-468d-8867-902c4a747b21",
+  "id": "ba286ba8-b56d-4e93-a8e3-732960c63c2d",
   "prevId": "67b27eaa-1532-4fac-8c61-49d96f0fc155",
   "version": "7",
   "dialect": "postgresql",
@@ -12277,6 +12277,12 @@
           "type": "uuid",
           "primaryKey": true,
           "notNull": true
+        },
+        "left_alone_at": {
+          "name": "left_alone_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "from_term_id": {
           "name": "from_term_id",

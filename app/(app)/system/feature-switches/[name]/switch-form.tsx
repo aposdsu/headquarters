@@ -4,15 +4,18 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { MemberPicker } from "@/components/member-picker";
+import { RefusalFlash } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
-import { cn, saved as succeeded } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 import type { SwitchState } from "@/server/features/store";
 import type { Choice } from "@/server/features/switches";
 import { FormButtons } from "../../../(shell)/members/form-buttons";
+import type { SwitchOnTerms } from "@/server/term-start";
 import { save as saveSwitch } from "../actions";
+import { termSentences } from "./term-words";
 
 const STATES = [
   {
@@ -40,6 +43,7 @@ export function SwitchForm({
   savedChosen,
   choices,
   names,
+  terms: shownTerms,
 }: {
   name: string;
   label: string;
@@ -48,6 +52,8 @@ export function SwitchForm({
   choices: Choice[];
   /** Every member's id and name, A to Z. */
   names: [string, string][];
+  /** For the switch that decides what HQ does with the terms there already. */
+  terms?: SwitchOnTerms;
 }) {
   const router = useRouter();
   const [state, setState] = useState(saved);
@@ -62,6 +68,13 @@ export function SwitchForm({
   const [error, setError] = useState(false);
   const [confirm, setConfirm] = useState<"off" | "everyone" | null>(null);
   const [busy, setBusy] = useState(false);
+  // The terms as they were when a save found they'd changed, with what it said.
+  const [changed, setChanged] = useState<{
+    terms: SwitchOnTerms;
+    message: string;
+  } | null>(null);
+  const terms = changed?.terms ?? shownTerms;
+  const aboutTerms = terms ? termSentences(terms).join(" ") : "";
 
   const picked = choices.filter((c) => chosen.includes(key(c)));
   const reached = new Set(picked.flatMap((c) => c.reach));
@@ -71,7 +84,8 @@ export function SwitchForm({
     setBusy(true);
     const ids = (kind: Choice["kind"]) =>
       picked.filter((c) => c.kind === kind).map((c) => c.id);
-    const ok = await succeeded(
+    const termIds = (list: { id: string }[]) => list.map((t) => t.id);
+    const result = await within15s(
       saveSwitch({
         name,
         state,
@@ -79,11 +93,27 @@ export function SwitchForm({
         positionIds: ids("position"),
         accountTypeIds: ids("account-type"),
         memberIds: ids("member"),
+        ...(terms &&
+          state === "everyone" && {
+            terms: {
+              carry: termIds(terms.carry),
+              leave: termIds(terms.leave),
+            },
+          }),
       }),
-    );
+    ).catch(() => null);
     setBusy(false);
+    if (result && "terms" in result) {
+      setChanged({
+        terms: result.terms,
+        message: result.fieldErrors.terms[0],
+      });
+      setConfirm("everyone");
+      return;
+    }
     setConfirm(null);
-    if (!ok) {
+    setChanged(null);
+    if (!result?.ok) {
       toast.error(`Couldn't change ${label}. Try again.`);
       return;
     }
@@ -165,7 +195,7 @@ export function SwitchForm({
             description={
               confirm === "off"
                 ? "People stop seeing its pages within a minute. Nothing in it is deleted."
-                : "Every member sees it within a minute."
+                : aboutTerms || "Every member sees it within a minute."
             }
             footer={
               <>
@@ -183,7 +213,9 @@ export function SwitchForm({
                 </Button>
               </>
             }
-          />
+          >
+            {changed && <RefusalFlash>{changed.message}</RefusalFlash>}
+          </DialogContent>
         )}
       </Dialog>
     </form>
