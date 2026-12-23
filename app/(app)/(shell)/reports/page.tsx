@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { TYPE } from "@/components/ui/type";
 import { chapterProgress } from "@/lib/chapter-progress";
+import { midSentence } from "@/lib/mid-sentence";
 import { dayDate, termWeek } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
 import { whosBehind } from "@/lib/whos-behind";
@@ -16,7 +17,7 @@ import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
-import { seesProfilesToFix } from "@/server/missing-fields";
+import { seesProfilesToFix, type ProfilesToFix } from "@/server/missing-fields";
 import { can } from "@/server/permissions/check";
 import { copyableFields } from "@/server/reports";
 import { getRequestAccess, getRequestActor } from "@/server/request";
@@ -36,6 +37,14 @@ import { WhosBehind } from "./whos-behind";
 export const instant = false;
 
 const count = (n: number) => n.toLocaleString("en-US");
+
+/** "14", or "14 members, not counting alumni" when a status is left out. */
+function missingWords({ missing, leftOut }: ProfilesToFix): string {
+  const n = count(missing.length);
+  return leftOut
+    ? `${n} ${missing.length === 1 ? "member" : "members"}, not counting ${midSentence(leftOut)}`
+    : n;
+}
 
 type Props = { searchParams: Promise<{ term?: string }> };
 
@@ -125,7 +134,8 @@ export default async function ReportsPage({ searchParams }: Props) {
               rows={[
                 {
                   name: "Missing fields",
-                  figure: count(profiles.data.missing.length),
+                  figure: missingWords(profiles.data),
+                  words: true,
                 },
                 {
                   name: "Email bounces",

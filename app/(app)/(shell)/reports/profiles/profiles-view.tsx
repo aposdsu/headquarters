@@ -6,6 +6,7 @@ import { MemberAvatar } from "@/components/ui/avatar";
 import { Counter } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
+import { midSentence } from "@/lib/mid-sentence";
 import { cn } from "@/lib/utils";
 import type { ProfilesToFix, ProfileToFix } from "@/server/missing-fields";
 
@@ -70,18 +71,12 @@ export function ProfilesView({
         title="Missing fields"
         rows={shown}
         list={field}
-        empty="Every profile has the fields your chapter asks for."
+        empty={`${leftOut ? `Everyone except ${midSentence(leftOut)}` : "Every profile"} has the fields your chapter asks for.`}
         fix={canFix && `${MEMBERSHIP}?missing=${field}`}
         aside={show("max-lg:hidden")}
         above={
           <>
-            {missing.length > 0 && (
-              <div className="border-b border-border-muted px-4 py-2 lg:hidden">
-                {show("")}
-              </div>
-            )}
             {leftOut && (
-              // Placeholder copy, not yet worded by the designer.
               <p
                 className={cn(
                   "border-b border-border-muted px-4 py-2 text-fg-muted",
@@ -90,6 +85,11 @@ export function ProfilesView({
               >
                 {leftOut} aren&apos;t included.
               </p>
+            )}
+            {missing.length > 0 && (
+              <div className="border-b border-border-muted px-4 py-2 lg:hidden">
+                {show("")}
+              </div>
             )}
           </>
         }

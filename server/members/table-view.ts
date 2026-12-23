@@ -45,9 +45,18 @@ export type Filter = {
   signedIn: "" | "7" | "30" | "not-30" | "never";
   bounces: boolean;
   twoStepOff: boolean;
+  rows: { column: string; condition: string; value: string }[];
+};
+
+/**
+ * What a link from Reports narrows the table to, on top of the filters: they
+ * aren't in the filter panel, and a saved filter never holds them.
+ */
+export type LinkFilter = {
   /** Missing a field the chapter asks for: "any", or that field's id. */
   missing?: string;
-  rows: { column: string; condition: string; value: string }[];
+  /** The status whose fields aren't looked at. */
+  notStatus?: string;
 };
 
 export type OfficerTable = {
@@ -62,8 +71,15 @@ export type OfficerTable = {
   /** The officer's own saved filters, by name. */
   filters: { id: string; name: string; filter: Filter }[];
   termName: string | null;
-  /** The fields the chapter asks every member for, for `Filter.missing`. */
-  askedFields: { id: string; name: string }[];
+  /**
+   * For `LinkFilter`: the fields the chapter asks every member for, and the
+   * status Reports leaves out. Null when the officer may not see who is
+   * missing what.
+   */
+  missingFields: {
+    asked: { id: string; name: string }[];
+    leftOutStatusId: string | null;
+  } | null;
   /** What "Graduate…" needs, or null when it isn't offered. */
   graduation: Graduation | null;
 };
@@ -417,6 +433,17 @@ function matchesRow(
     : raw.slice(0, 10) > value;
 }
 
+/** Whether a member is among those a link from Reports opened the table on. */
+export const matchesLink = (
+  m: TableMember,
+  { missing, notStatus }: LinkFilter,
+): boolean =>
+  (!missing ||
+    (missing === "any"
+      ? !!m.missing?.length
+      : !!m.missing?.includes(missing))) &&
+  (!notStatus || m.values.status !== notStatus);
+
 /** Whether a member matches the search and every filter. */
 export function matches(
   m: TableMember,
@@ -456,14 +483,6 @@ export function matches(
     if (!ok) return false;
   }
   if (filter.bounces && !m.bounced) return false;
-  if (
-    filter.missing &&
-    !(filter.missing === "any"
-      ? m.missing?.length
-      : m.missing?.includes(filter.missing))
-  ) {
-    return false;
-  }
   if (filter.twoStepOff && m.values["two-step"] !== "off") return false;
   return filter.rows.filter(rowIsOn).every((r) => {
     const column =

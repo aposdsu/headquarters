@@ -26,7 +26,6 @@ export const filterSchema = z.object({
   signedIn: z.enum(["", "7", "30", "not-30", "never"]).default(""),
   bounces: z.boolean().default(false),
   twoStepOff: z.boolean().default(false),
-  missing: z.string().max(36).optional(),
   rows: z
     .array(
       z.object({

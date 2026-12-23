@@ -89,6 +89,8 @@ type Row = {
   strong?: boolean;
   /** Something wrong with them, in red. */
   danger?: boolean;
+  /** The figure is a few words, which wrap beside the name. */
+  words?: boolean;
 };
 
 export function TotalsBox({
@@ -122,10 +124,18 @@ export function TotalsBox({
             key={r.key ?? r.name}
             className="flex justify-between gap-2 border-border-muted px-4 py-2 not-first:border-t"
           >
-            <dt className="min-w-0 break-words text-fg-muted">{r.name}</dt>
+            <dt
+              className={cn(
+                "text-fg-muted",
+                r.words ? "shrink-0" : "min-w-0 break-words",
+              )}
+            >
+              {r.name}
+            </dt>
             <dd
               className={cn(
-                "shrink-0 text-right tabular-nums",
+                "text-right tabular-nums",
+                r.words ? "min-w-0 break-words" : "shrink-0",
                 (r.strong || r.danger) && "font-semibold",
                 r.danger && "text-danger-fg",
               )}

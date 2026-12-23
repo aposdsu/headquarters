@@ -67,8 +67,9 @@ const isAsked = (f: ProfileField) =>
 
 /**
  * The status the chapter has stopped asking for anything: the last one in the
- * graduation order, unless its members still owe a requirement this term. An
- * order can end at a status that's still active.
+ * graduation order, unless its members still have something to do for a
+ * requirement this term (a required 0 asks for nothing). An order can end at a
+ * status that's still active.
  */
 async function finishedStatus(
   db: Database,
@@ -93,12 +94,15 @@ async function finishedStatus(
       resolveTargets(
         types,
         new Map(own.map((t) => [t.accountTypeId, t.amount])),
-      ).some((t) => t.accountTypeId === last && t.amount !== null),
+      ).some((t) => t.accountTypeId === last && (t.amount ?? 0) > 0),
   );
   return owes ? null : { id: last, pluralName: type!.pluralName || type!.name };
 }
 
-/** Everyone still in the chapter, by name, with the fields they're missing. */
+/**
+ * Everyone still in the chapter, by name, with the fields they're missing, and
+ * the status whose missing fields Reports leaves out.
+ */
 async function readProfiles(db: Database) {
   const [allFields, term] = await Promise.all([
     listProfileFields(db),
@@ -168,17 +172,17 @@ async function readProfiles(db: Database) {
         return answered.has(`${f.id}/${r.id}`);
     }
   };
+  const isFinished = (r: (typeof rows)[number]) =>
+    finished !== null && r.accountTypeId === finished.id;
   return {
     asked: asked.map(({ id, name }): AskedField => ({ id, name })),
-    leftOut: finished?.pluralName ?? null,
+    finished,
     people: rows.map((r) => ({
       ...r,
-      fields:
-        finished && r.accountTypeId === finished.id
-          ? []
-          : asked
-              .filter((f) => !has(r, f))
-              .map(({ id, name }): AskedField => ({ id, name })),
+      isFinished: isFinished(r),
+      fields: asked
+        .filter((f) => !has(r, f))
+        .map(({ id, name }): AskedField => ({ id, name })),
     })),
   };
 }
@@ -190,27 +194,28 @@ const toFix = (p: Person): ProfileToFix => {
   return { memberId: p.id, name, initials, accountType: p.accountType };
 };
 
+/** Whether they're in the list of missing fields. */
+const isListed = (p: Person) => !p.isFinished && p.fields.length > 0;
+
 /** The two lists, for someone `seesProfilesToFix` lets in. */
 export async function loadProfilesToFix(
   db: Database,
   access: Access,
 ): Promise<ProfilesToFix> {
-  const [{ people, leftOut }, sees, { timeZone }] = await Promise.all([
+  const [{ people, finished }, sees, { timeZone }] = await Promise.all([
     readProfiles(db),
     emailVisibility(db, access),
     getChapterSettings(db),
   ]);
   return {
-    leftOut,
-    missing: people
-      .filter((p) => p.fields.length > 0)
-      .map((p) => ({
-        ...toFix(p),
-        lastSignedIn:
-          p.lastSignedInAt &&
-          formatChapterTime(p.lastSignedInAt, timeZone, "MMM d"),
-        fields: p.fields,
-      })),
+    leftOut: finished?.pluralName ?? null,
+    missing: people.filter(isListed).map((p) => ({
+      ...toFix(p),
+      lastSignedIn:
+        p.lastSignedInAt &&
+        formatChapterTime(p.lastSignedInAt, timeZone, "MMM d"),
+      fields: p.fields,
+    })),
     bounces: people.flatMap((p) =>
       p.bouncedAt
         ? [
@@ -230,7 +235,7 @@ export async function profilesToFixRows(
   db: Database,
   access: Access,
 ): Promise<string[][]> {
-  const [{ people }, sees, { timeZone }] = await Promise.all([
+  const [{ people, finished }, sees, { timeZone }] = await Promise.all([
     readProfiles(db),
     emailVisibility(db, access),
     getChapterSettings(db),
@@ -238,11 +243,15 @@ export async function profilesToFixRows(
   return [
     ["Member", "Email", "Missing fields", "Email bounces"],
     ...people
-      .filter((p) => p.fields.length > 0 || p.bouncedAt)
+      .filter((p) => isListed(p) || p.bouncedAt)
       .map((p) => [
         toFix(p).name,
         (sees(p.id) && p.email) || "",
-        p.fields.map((f) => f.name).join(", "),
+        // Blank would read as nothing missing. Placeholder copy, not yet
+        // worded by the designer.
+        p.isFinished
+          ? `${finished!.pluralName} aren't included`
+          : p.fields.map((f) => f.name).join(", "),
         p.bouncedAt
           ? formatChapterTime(p.bouncedAt, timeZone, "MMM d, yyyy")
           : "",
@@ -255,15 +264,21 @@ async function emailVisibility(db: Database, access: Access) {
   return (memberId: string) => sees("email", memberId);
 }
 
-/** What Membership needs to list the same people: who is missing which field. */
+/**
+ * For Membership, which opens on the same people with the left-out status as a
+ * filter of its own: which fields everyone is missing, that status's members
+ * too. Ids and field names only, for someone `seesProfilesToFix` lets in.
+ */
 export async function loadMissingFields(db: Database): Promise<{
   asked: AskedField[];
+  leftOutStatusId: string | null;
   /** Field ids by member id. */
   byMember: Map<string, string[]>;
 }> {
-  const { asked, people } = await readProfiles(db);
+  const { asked, finished, people } = await readProfiles(db);
   return {
     asked,
+    leftOutStatusId: finished?.id ?? null,
     byMember: new Map(people.map((p) => [p.id, p.fields.map((f) => f.id)])),
   };
 }

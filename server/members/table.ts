@@ -355,7 +355,10 @@ export async function loadOfficerTable(
     rowsPerPage: view?.rowsPerPage ?? "50",
     canSaveFilters: filtersOn && manages,
     filters: filtersOn ? saved : [],
-    askedFields: missing?.asked ?? [],
+    missingFields: missing && {
+      asked: missing.asked,
+      leftOutStatusId: missing.leftOutStatusId,
+    },
     termName: roster.term?.name ?? null,
     graduation:
       graduationOn && changesStatus && roster.term

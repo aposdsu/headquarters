@@ -40,6 +40,7 @@ import {
   changedCells,
   CONDITIONS,
   matches,
+  matchesLink,
   NAME_COLUMN,
   NO_FILTER,
   rawValue,
@@ -51,6 +52,7 @@ import {
   type Column,
   type Drafts,
   type Filter,
+  type LinkFilter,
   type OfficerTable,
   type TableMember,
 } from "@/server/members/table-view";
@@ -87,8 +89,8 @@ export function OfficerTableView({
   opensOn,
 }: {
   table: OfficerTable;
-  /** The filters it starts with, from the address. */
-  opensOn: Pick<Filter, "missing" | "bounces">;
+  /** What it starts narrowed to, from the address. */
+  opensOn: { link: LinkFilter; bounces: boolean };
   /** The officer's own member id. */
   self: string;
   /** May change something here: the roster, or members' statuses. */
@@ -114,8 +116,9 @@ export function OfficerTableView({
   const searchField = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<Filter>({
     ...NO_FILTER,
-    ...opensOn,
+    bounces: opensOn.bounces,
   });
+  const [link, setLink] = useState<LinkFilter>(opensOn.link);
   const [sort, setSort] = useState<{ id: string; direction: 1 | -1 }>({
     id: "status",
     direction: 1,
@@ -179,7 +182,10 @@ export function OfficerTableView({
   }, [unsaved]);
 
   const found = sortMembers(
-    table.members.filter((m) => matches(m, table.columns, filter, search, now)),
+    table.members.filter(
+      (m) =>
+        matchesLink(m, link) && matches(m, table.columns, filter, search, now),
+    ),
     byId.get(sort.id) ?? NAME_COLUMN,
     sort.direction,
   );
@@ -198,6 +204,11 @@ export function OfficerTableView({
 
   function narrow(next: Filter) {
     setFilter(next);
+    setPage(0);
+  }
+
+  function narrowLink(next: LinkFilter) {
+    setLink(next);
     setPage(0);
   }
 
@@ -302,7 +313,17 @@ export function OfficerTableView({
     }
   }
 
-  const chips = chipList(filter, byId, table.askedFields);
+  const filterChips = chipList(filter, byId);
+  const chips = [
+    ...linkChips(link, table.missingFields?.asked ?? [], byId).map((chip) => ({
+      ...chip,
+      remove: () => narrowLink(chip.without),
+    })),
+    ...filterChips.map((chip) => ({
+      ...chip,
+      remove: () => narrow(chip.without),
+    })),
+  ];
 
   const header = (column: Column) => {
     const on = sort.id === column.id;
@@ -595,7 +616,7 @@ export function OfficerTableView({
             <Button>
               <SlidersHorizontal aria-hidden />
               Filter
-              {chips.length > 0 && <span>{chips.length}</span>}
+              {filterChips.length > 0 && <span>{filterChips.length}</span>}
             </Button>
           }
         >
@@ -639,21 +660,24 @@ export function OfficerTableView({
             <button
               key={chip.key}
               type="button"
-              aria-label={`${chip.name} ${chip.value}, remove`}
-              onClick={() => narrow(chip.without)}
+              aria-label={`${chip.name} ${chip.value}, remove`.trim()}
+              onClick={chip.remove}
               className={cn(
                 "relative flex h-8 items-center gap-1 rounded-full border border-border-default bg-button-default pr-2.5 pl-3 before:absolute before:inset-x-0 before:-inset-y-1.5 lg:before:hidden",
                 TYPE.small,
               )}
             >
-              <span className="text-fg-muted">{chip.name}</span>{" "}
+              {chip.name && <span className="text-fg-muted">{chip.name}</span>}{" "}
               <span className="font-semibold">{chip.value}</span>
               <X aria-hidden className="size-3" />
             </button>
           ))}
           <button
             type="button"
-            onClick={() => narrow(NO_FILTER)}
+            onClick={() => {
+              narrow(NO_FILTER);
+              setLink({});
+            }}
             className="text-link"
           >
             Clear filters
@@ -960,12 +984,42 @@ export function OfficerTableView({
   );
 }
 
-/** One chip per filter that's on, with the filter as it is without it. */
-function chipList(
-  filter: Filter,
+/** The chips for what a link from Reports narrowed the table to. */
+function linkChips(
+  link: LinkFilter,
+  asked: readonly { id: string; name: string }[],
   columns: ReadonlyMap<string, Column>,
-  askedFields: OfficerTable["askedFields"],
 ) {
+  const chips: {
+    key: string;
+    name: string;
+    value: string;
+    without: LinkFilter;
+  }[] = [];
+  if (link.missing) {
+    chips.push({
+      key: "missing",
+      name: "Missing",
+      value: asked.find((f) => f.id === link.missing)?.name ?? "any field",
+      without: { ...link, missing: undefined },
+    });
+  }
+  if (link.notStatus) {
+    const status = columns
+      .get("status")
+      ?.options?.find((o) => o.value === link.notStatus);
+    chips.push({
+      key: "notStatus",
+      name: "Status isn't",
+      value: status?.label ?? "",
+      without: { ...link, notStatus: undefined },
+    });
+  }
+  return chips;
+}
+
+/** One chip per filter that's on, with the filter as it is without it. */
+function chipList(filter: Filter, columns: ReadonlyMap<string, Column>) {
   const chips: {
     key: string;
     name: string;
@@ -1003,23 +1057,9 @@ function chipList(
     if (!filter[key]) continue;
     chips.push({
       key,
-      name: "Only",
+      name: "",
       value,
       without: { ...filter, [key]: false },
-    });
-  }
-  if (filter.missing) {
-    const field = askedFields.find((f) => f.id === filter.missing);
-    chips.push({
-      key: "missing",
-      name: "Missing",
-      // Placeholder copy, not yet worded by the designer. A saved filter can
-      // outlive the chapter asking for its field.
-      value:
-        filter.missing === "any"
-          ? "any field"
-          : (field?.name ?? "a field your chapter no longer asks for"),
-      without: { ...filter, missing: undefined },
     });
   }
   filter.rows.forEach((row, at) => {
