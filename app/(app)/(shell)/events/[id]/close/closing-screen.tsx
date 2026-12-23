@@ -761,9 +761,12 @@ function Attendance({
               </li>
             )}
             {rows.map((row) => (
+              // A phone or tablet draws a row only once it's near the screen,
+              // so a long list opens sooner. It's still read out and printed.
+              // Find on page misses the ones not drawn yet in Safari 18 up to 26.
               <li
                 key={row.memberId}
-                className="flex flex-col gap-2 border-b border-border-muted px-4 py-3 last:border-b-0 md:min-h-16 md:@min-[36rem]:flex-row md:@min-[36rem]:flex-wrap md:@min-[36rem]:items-center md:@min-[36rem]:gap-3"
+                className="flex flex-col gap-2 border-b border-border-muted px-4 py-3 [contain-intrinsic-size:auto_5.25rem] [content-visibility:auto] last:border-b-0 md:min-h-16 md:@min-[36rem]:flex-row md:@min-[36rem]:flex-wrap md:@min-[36rem]:items-center md:@min-[36rem]:gap-3 md:@min-[36rem]:[contain-intrinsic-size:auto_2.625rem] lg:@min-[36rem]:[contain-intrinsic-size:auto_2.4375rem] print:[content-visibility:visible]"
               >
                 <div className="flex min-w-0 flex-1 items-start gap-3 md:@min-[36rem]:min-w-44">
                   <MemberAvatar

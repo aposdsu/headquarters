@@ -28,7 +28,8 @@
 //   server/ledger.ts          reads, amounts in whole cents (integers)
 //     listLedger(db, { from?, to?, category?, limit?, offset? }) -> {
 //       entries: [{ id, direction: "in" | "out", amountCents, date, category, note, recordedById }],
-//          newest date first, then newest recorded first; `limit` and `offset` page them,
+//          newest date first, then newest recorded first, and in a steady order when both tie,
+//          so no page repeats or skips one; `limit` and `offset` page them,
 //       count, inCents, outCents, netCents   over every entry the filters match, not the page }
 //       `from` and `to` are dates, both included; left out they are the current term's start and end.
 //       `category` is a name; left out it's every category.
@@ -528,6 +529,40 @@ describe("Filtering and totals", () => {
     expect(page).toMatchObject({ count: 60, inCents: 6000, netCents: 6000 });
     const next = await w.list({ limit: 50, offset: 50 });
     expect(next.entries).toHaveLength(10);
+  });
+});
+
+describe("Paging through entries that tie", () => {
+  it("Confirm entries on the same day recorded at the same moment never repeat or go missing between pages", async () => {
+    const w = await world();
+    const { eq } = await load("drizzle-orm");
+    await w.db.insert(w.s.ledgerEntries).values(
+      Array.from({ length: 120 }, (_, i) => ({
+        direction: "in",
+        cents: 100,
+        enteredOn: "2027-02-10",
+        category: "Other",
+        note: `Tie ${i}`,
+        recordedByMemberId: w.treasurer.id,
+        recordedAt: PINNED,
+      })),
+    );
+    const all = (await w.list()).entries.map((e) => e.id);
+    expect(new Set(all).size).toBe(120);
+
+    for (const limit of [25, 50]) {
+      const seen: string[] = [];
+      for (let offset = 0; offset < 120; offset += limit) {
+        const ids = (await w.list({ limit, offset })).entries.map((e) => e.id);
+        seen.push(...ids);
+        // A change to an entry already read moves it where it's stored.
+        await w.db
+          .update(w.s.ledgerEntries)
+          .set({ note: `Read at ${offset}` })
+          .where(eq(w.s.ledgerEntries.id, ids[0]!));
+      }
+      expect(seen, `${limit} a page`).toEqual(all);
+    }
   });
 });
 

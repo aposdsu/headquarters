@@ -14,6 +14,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { isDialogChanged } from "@/components/signed-out/fields";
+import { askOnBack } from "@/lib/leaving-page";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { useReturnFocus } from "./return-focus";
@@ -267,12 +268,10 @@ function useBack(
   });
   useEffect(() => {
     const back = (e: Event) => {
-      const { navigationType } = e as Event & { navigationType?: string };
-      if (navigationType !== "traverse" || !e.cancelable) return;
       const dialog = content.current;
       // Fading out, it's closed already.
       if (dialog?.dataset.state !== "open") return;
-      if (e.defaultPrevented || !latest.current.wouldLose(dialog)) return;
+      if (!latest.current.wouldLose(dialog)) return;
       e.preventDefault();
       // A picker's sheet, a menu, or a list open in one of its fields.
       const at = document.activeElement;
@@ -288,9 +287,7 @@ function useBack(
       }
       latest.current.ask();
     };
-    const { navigation } = window as { navigation?: EventTarget };
-    navigation?.addEventListener("navigate", back);
-    return () => navigation?.removeEventListener("navigate", back);
+    return askOnBack("dialog", back);
   }, [content]);
 }
 

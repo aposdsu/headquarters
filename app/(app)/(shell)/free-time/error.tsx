@@ -1,23 +1,7 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { Flash } from "@/components/ui/flash";
-import { Page } from "../../_shell/page-frame";
+import { pageFailed } from "@/app/(app)/_shell/failed";
 
-// Shown when the free-time counts fail to load.
-export default function FreeTimeFailed({ retry }: { retry: () => void }) {
-  return (
-    <Page title="Free time" width="list">
-      <Flash
-        variant="danger"
-        action={
-          <Button size="small" onClick={retry}>
-            Try again
-          </Button>
-        }
-      >
-        Couldn&apos;t load free time.
-      </Flash>
-    </Page>
-  );
-}
+export default pageFailed("Free time", {
+  says: "Couldn’t load free time.",
+});

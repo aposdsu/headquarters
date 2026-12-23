@@ -1,6 +1,7 @@
 import { createNotificationEmailHandler } from "../../notifications/email.ts";
 import { createPushHandler } from "../../notifications/push.ts";
 import { deleteOldNotifications } from "../../notifications/retention.ts";
+import { deleteFinishedDeliveries } from "../retention.ts";
 import type { Work } from "../handlers.ts";
 
 export default {
@@ -16,5 +17,7 @@ export default {
       order: 30,
       task: async ({ db }) => void (await deleteOldNotifications(db)),
     },
+    // The jobs that sent their emails and pushes, a month after they went.
+    { order: 37, task: ({ db }) => deleteFinishedDeliveries(db) },
   ],
 } satisfies Work;

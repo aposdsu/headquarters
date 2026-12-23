@@ -10,6 +10,13 @@ on:
   # screenshots workflow starts this by hand on the branch it pushed to. It runs
   # what a pull_request run would, on the branch's own commit.
   workflow_dispatch:
+  # nightly.yml runs all of it on main, every browser spec included.
+  workflow_call:
+    inputs:
+      everything:
+        description: Run every browser spec, whatever changed.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,8 +24,9 @@ permissions:
 # A new push to a pull request cancels the run it replaces. Each merge queue
 # run has a branch, and so a group, of its own, so each queued merge gets checked.
 concurrency:
-  group: ci-${{ github.event.pull_request.head.label || format('{0}:{1}', github.repository_owner, github.ref_name) }}
-  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
+  # The nightly run has its own, so one started by hand on main doesn't stop it.
+  group: ci-${{ inputs.everything && 'nightly' || github.event.pull_request.head.label || format('{0}:{1}', github.repository_owner, github.ref_name) }}
+  cancel-in-progress: ${{ github.event_name != 'merge_group' && !inputs.everything }}
 
 # The jobs below run side by side. Branch protection requires only the last
 # one, `ci`, which passes when every other job passed.
@@ -58,12 +66,14 @@ jobs:
         id: diff
         env:
           GH_TOKEN: ${{ github.token }}
-          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           set -euo pipefail
           case "$GITHUB_EVENT_NAME" in
             pull_request) base=$(git rev-parse HEAD^1) ;;
-            merge_group) base=$QUEUE_BASE ;;
+            # Not the queued change ahead of this one: whether that one has to
+            # pass by itself is a setting, and if it doesn't, what it changed is
+            # tested here or nowhere.
+            merge_group) base=$(git ls-remote origin refs/heads/main | cut -f1) ;;
             # Where the branch left main.
             *) base=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .merge_base_commit.sha) ;;
           esac
@@ -243,13 +253,14 @@ jobs:
             echo "::endgroup::"
           done
 
-  # Lists the specs a pull request runs before the merge queue, and splits them
-  # over as many runners as they need: the specs it adds or changes, the specs of
-  # each app folder or shared file it changes that .github/e2e-map.json lists,
-  # and the specs that import a file it changes. A change that picks more than
-  # four runners can finish leaves the rest to the merge queue, so a pull request
-  # never holds more of the 20 jobs GitHub's free plan runs at once across the
-  # whole account.
+  # Lists the browser specs that can notice this change, and splits them over as
+  # many runners as they need. scripts/change-reach.ts follows each changed file
+  # to the pages made of it: none for a job, a script or a workflow, and all of
+  # them for what every page shares or for a file it can't place. The run says
+  # why. On a pull request, what four runners can't finish is left to the merge
+  # queue, so it never holds more of the 20 jobs GitHub's free plan runs at once
+  # across the whole account. The queue runs everything that was picked, and
+  # when that's most of the suite, `full` starts the whole of it below.
   #
   # A pull request with the line "Builds on #12" is compared with that one, not
   # with main, so it runs what it changes itself (scripts/stack-base.ts). Its text
@@ -257,7 +268,7 @@ jobs:
   e2e-plan:
     name: e2e (pick specs)
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true' && github.event_name != 'merge_group'
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -267,6 +278,7 @@ jobs:
       specs: ${{ steps.plan.outputs.specs }}
       shards: ${{ steps.plan.outputs.shards }}
       left: ${{ steps.plan.outputs.left }}
+      full: ${{ steps.plan.outputs.full }}
     steps:
       # Two commits deep: the merge's second parent is the pull request's commit.
       - uses: actions/checkout@v5
@@ -289,12 +301,17 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 origin "$BASE"
-          own="$(node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/stack-base.ts "$BASE")"
+          # A queued merge and main itself are compared as they are.
+          own="$BASE"
+          if [ "$GITHUB_REF_NAME" != main ] && [ "$GITHUB_EVENT_NAME" != merge_group ]; then
+            own="$(node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/stack-base.ts "$BASE")"
+          fi
           echo "base=$own" >> "$GITHUB_OUTPUT"
       - id: plan
         env:
           OWN: ${{ steps.own.outputs.base }}
-        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e-specs.ts "$OWN"
+          MODE: ${{ inputs.everything && '--everything' || github.event_name == 'merge_group' && '--queue' || '' }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e-specs.ts "$OWN" $MODE
 
   # Only the names of these two matter: a green run would otherwise look as if
   # browser specs had passed.
@@ -311,17 +328,17 @@ jobs:
   e2e-nothing:
     name: "e2e (no browser specs ran: this change picks none)"
     needs: e2e-plan
-    if: needs.e2e-plan.outputs.shards == '[]' && needs.e2e-plan.outputs.left == '0'
+    if: needs.e2e-plan.outputs.shards == '[]' && needs.e2e-plan.outputs.left == '0' && needs.e2e-plan.outputs.full != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
     steps:
-      - run: echo "Open e2e (pick specs) to see what this change was compared with."
+      - run: echo "Open e2e (pick specs) to see why, and what this change was compared with."
 
   e2e-changed:
     name: "e2e (changed specs ${{ matrix.shard }}/${{ strategy.job-total }}${{ needs.e2e-plan.outputs.left != '0' && format(', spec files left to the merge queue: {0}', needs.e2e-plan.outputs.left) || '' }})"
     needs: [changes, e2e-plan]
-    if: needs.e2e-plan.outputs.shards != '[]' && github.event_name != 'merge_group'
+    if: needs.e2e-plan.outputs.shards != '[]'
     runs-on: ubuntu-24.04
     # A runner gets up to 300 tests, at most about 13 minutes with the build.
     timeout-minutes: 25
@@ -368,7 +385,8 @@ jobs:
           name: playwright-traces-e2e-changed-${{ matrix.shard }}
           path: test-results/
 
-  # The Playwright acceptance tests, split across 14 runners. Each width is
+  # All the Playwright acceptance tests, for a queued change that can reach most
+  # of the app and for the nightly run, split across 14 runners. Each width is
   # split on its own: Playwright splits tests in order, so a plain split puts
   # the phone tests in the first runners and every slower desktop test in the
   # last, which then runs out of time. The specs that change something the whole
@@ -376,8 +394,8 @@ jobs:
   # its own server and database, where they run one at a time beside nothing else.
   e2e:
     name: e2e (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
-    needs: changes
-    if: needs.changes.outputs.docs_only != 'true' && github.event_name == 'merge_group'
+    needs: [changes, e2e-plan]
+    if: needs.e2e-plan.outputs.full == 'true'
     runs-on: ubuntu-24.04
     # A shard should finish in under two thirds of this, so a slow runner or a
     # retried test doesn't drop a pull request whose tests all pass. With about
@@ -416,6 +434,8 @@ jobs:
       - name: Run agency.json commands
         env:
           E2E_MESSAGES: "1"
+          # The nightly run writes down which pages each spec opens.
+          OPENED_PAGES: ${{ inputs.everything && 'opened-pages' || '' }}
         run: |
           set -euo pipefail
           for key in install messages_install build e2e; do
@@ -434,6 +454,21 @@ jobs:
         with:
           name: playwright-traces-e2e-${{ matrix.project }}-${{ matrix.shard }}
           path: test-results/
+      - name: Keep which pages each spec opened
+        if: ${{ !cancelled() && inputs.everything }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: opened-pages-${{ matrix.project }}-${{ matrix.shard }}
+          path: opened-pages/
+          if-no-files-found: ignore
+      # Apart from the traces, which are large: nightly.yml reads all of these.
+      - name: Keep the names of the specs that failed
+        if: failure() && inputs.everything
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-specs-${{ matrix.project }}-${{ matrix.shard }}
+          path: test-results/failed-specs.txt
+          if-no-files-found: ignore
 
   # Compares each component example with its saved pictures.
   screenshots:
@@ -479,9 +514,10 @@ jobs:
   # A skipped job passes only when `changes` found docs, design files and agent
   # settings alone, when it's the screenshot job and `changes` found nothing
   # that draws a component, when it's the messages job and `changes` found nothing
-  # the messages service is made of, when it's an end-to-end job meant for the other
-  # event (pull request or merge queue), when the plan found no specs for the
-  # pull request to run, or when it's a job that says no specs ran.
+  # the messages service is made of, when it's the end-to-end job for picked specs
+  # and the plan gave it none, when it's the one for every spec and the plan said
+  # it isn't needed, or when it's a job that says no specs ran. The plan itself
+  # has to pass, so a plan that broke never lets a change through untested.
   ci:
     if: ${{ !cancelled() || github.event_name == 'merge_group' }}
     needs:
@@ -508,8 +544,8 @@ jobs:
           SCREENSHOTS: ${{ needs.changes.outputs.screenshots }}
           MESSAGES: ${{ needs.changes.outputs.messages }}
           CHANGES: ${{ needs.changes.result }}
-          EVENT: ${{ github.event_name }}
           SHARDS: ${{ needs.e2e-plan.outputs.shards }}
+          FULL: ${{ needs.e2e-plan.outputs.full }}
           NEEDS: ${{ toJSON(needs) }}
         run: |
           set -euo pipefail
@@ -523,17 +559,16 @@ jobs:
             if [ "$result" = skipped ] && [ "$DOCS_ONLY" = true ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = screenshots ] && [ "$CHANGES" = success ] && [ "$SCREENSHOTS" != true ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = messages ] && [ "$CHANGES" = success ] && [ "${MESSAGES:-}" != true ]; then continue; fi
-            if [ "$result" = skipped ] && [ "$job" = e2e-plan ] && [ "$EVENT" = merge_group ]; then continue; fi
             if [ "$result" = skipped ] && { [ "$job" = e2e-none ] || [ "$job" = e2e-nothing ]; }; then continue; fi
-            if [ "$result" = skipped ] && [ "$job" = e2e-changed ] && { [ "$EVENT" = merge_group ] || [ "$SHARDS" = "[]" ]; }; then continue; fi
-            if [ "$result" = skipped ] && [ "$job" = e2e ] && [ "$EVENT" != merge_group ]; then continue; fi
+            if [ "$result" = skipped ] && [ "$job" = e2e-changed ] && [ "$SHARDS" = "[]" ]; then continue; fi
+            if [ "$result" = skipped ] && [ "$job" = e2e ] && [ "${FULL:-}" = false ]; then continue; fi
             echo "::error::$job didn't pass ($result). Open it above to see why."
             exit 1
           done
       # GitHub doesn't show a hand-started run on the pull request, so report its
       # result there as a commit status with the required check's name.
       - name: Report a hand-started run on its commit
-        if: always() && github.event_name == 'workflow_dispatch'
+        if: always() && github.event_name == 'workflow_dispatch' && !inputs.everything
         env:
           GH_TOKEN: ${{ github.token }}
           STATE: ${{ job.status == 'success' && 'success' || 'failure' }}

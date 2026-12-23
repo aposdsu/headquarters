@@ -295,7 +295,7 @@ export function FileQuestion({
                     disabled={!settings}
                     aria-describedby={describedBy}
                     onClick={pick}
-                    className="text-link disabled:text-fg-muted"
+                    className="text-link underline disabled:text-fg-muted"
                   >
                     choose a file
                   </button>

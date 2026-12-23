@@ -206,7 +206,7 @@
       ['A closed event is waiting for your approval', '', [1, 0], 'closeApproval'],
       // For people with Manage calendars, only while subscribed calendars are switched on (st.subCals).
       ['A new term needs you', 'To review before it starts, started without a review, or missing after the last one', [1, 1]],
-      ['A subscribed calendar can’t be read', '', [1, 0], 'subCals']]]
+      ['A chapter calendar goes missing in Google', '', [1, 0]], ['A subscribed calendar can’t be read', '', [1, 0], 'subCals']]]
   ];
   var CH = ['Push', 'Email'];
   window.SETTINGS_KINDS = KINDS;
@@ -221,6 +221,8 @@
     var d = isD(ctx), push = st.push || 'off';
     var fl = { off: U.flash('info', 'Push goes to devices where you turn it on.', null, { extra: '<div style="margin-top:8px">' + U.btn('Turn on push for this device', { size: d ? 'md' : 'lg', act: 'set-pushon' }) + '</div>' }),
       blocked: U.flash('attention', 'This browser blocks notifications from HQ.', 'Allow them in the browser’s site settings to get push here.'),
+      // This device was set up with a key HQ no longer uses (DESIGN.md › Stopped work › Push notifications)
+      old: U.flash('attention', 'Push stopped on this device.', 'HQ’s setup for push changed. Turn it on again to keep getting it here.', { extra: '<div style="margin-top:8px">' + U.btn('Turn on push for this device', { size: d ? 'md' : 'lg', act: 'set-pushon' }) + '</div>' }),
       none: U.flash('info', 'This browser can’t get push.', 'Your choices still count on your other devices.'),
       ios: U.flash('info', 'To get push on an iPhone or iPad, add HQ to your Home Screen and open it from there.', '<a href="#" data-go="help">How to add HQ</a>') }[push] || '';
     var head = '<thead><tr><th><span class="sr-only">Notification</span></th>' + CH.map(function (c) { return '<th class="c">' + c + '</th>'; }).join('') + '</tr></thead>';

@@ -33,7 +33,7 @@ import {
 import { can, loadAccess } from "../permissions/check.ts";
 import { giveTryBack, takeTry } from "../rate-limit.ts";
 import { endSessions } from "../sessions.ts";
-import { ownPassword } from "../sign-in-limits.ts";
+import { ownPassword, takeNewEmailLink } from "../sign-in-limits.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 
 // A member changing the email they sign in with, from Settings › Account.
@@ -116,6 +116,8 @@ const request = defineAction({
     }
     if (same) await matchRecordToSignIn(tx, member.id, member.email);
     else {
+      const tooMany = await takeNewEmailLink(tx, member.id);
+      if (tooMany) throw new InvalidInput("email", tooMany);
       await startEmailChange(tx, {
         memberId: member.id,
         email: input.email,
@@ -222,6 +224,8 @@ export const resendEmailChange = defineAction({
     if (!own && !(await stillTheirs(tx, by, input.memberId))) {
       throw new NotFound("That change");
     }
+    const tooMany = await takeNewEmailLink(tx, input.memberId);
+    if (tooMany) throw new InvalidInput("", tooMany);
     await sendAgain(tx, input.memberId, waiting, by);
     return { id: member.id, name: memberName(member), email: waiting.email };
   },
@@ -313,7 +317,11 @@ const confirm = defineAction({
     if (!changed) throw new NotFound("That link");
     await tx
       .update(members)
-      .set({ email: pending.email, emailBouncedAt: null })
+      .set({
+        email: pending.email,
+        emailBouncedAt: null,
+        emailWorkingSince: null,
+      })
       .where(eq(members.id, member.id));
     await tx
       .delete(verifications)

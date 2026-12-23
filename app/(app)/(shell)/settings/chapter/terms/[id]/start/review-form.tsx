@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
@@ -39,7 +41,9 @@ export type Can = {
  * What carries over to a term that hasn't started, with a checkbox for each
  * thing an officer can choose. Saving without a change counts as a review.
  */
-export function ReviewForm({
+export const ReviewForm = startsAfresh(OpenReviewForm);
+
+function OpenReviewForm({
   carryOver,
   can,
   intro,
@@ -73,8 +77,8 @@ export function ReviewForm({
       }),
   });
 
-  /** Everything they can choose, as it stands on the page. */
-  const choices = () => [
+  /** Everything they can choose, as it stands on the page or with other ticks. */
+  const choices = (ticked = changed) => [
     ...(can.positions
       ? carryOver.groups.flatMap((g) =>
           g.rows.flatMap((r) =>
@@ -82,7 +86,7 @@ export function ReviewForm({
               ? {
                   positionId: r.positionId,
                   memberId: r.memberId,
-                  carry: isTicked(holderKey(r.positionId, r.memberId), r.carry),
+                  carry: ticked[holderKey(r.positionId, r.memberId)] ?? r.carry,
                 }
               : [],
           ),
@@ -93,16 +97,29 @@ export function ReviewForm({
           .filter((g) => !g.already)
           .map(({ grantId, carry }) => ({
             grantId,
-            carry: isTicked(grantId, carry),
+            carry: ticked[grantId] ?? carry,
           }))
       : []),
     ...(can.requirements && !moved
       ? carryOver.requirements.map(({ requirementId, carry }) => ({
           requirementId,
-          carry: isTicked(requirementId, carry),
+          carry: ticked[requirementId] ?? carry,
         }))
       : []),
   ];
+
+  // The page can be kept for going back to, so its ticks go with leaving it.
+  function letGo() {
+    setChanged({});
+    setRefused(null);
+    showLatest();
+  }
+  const unsaved = JSON.stringify(choices()) !== JSON.stringify(choices({}));
+  const leaving = useAskBeforeLeaving({
+    changed: unsaved && !over,
+    saving,
+    onLeave: letGo,
+  });
 
   function refuse(refusal: Refusal) {
     setRefused(refusal);
@@ -125,7 +142,7 @@ export function ReviewForm({
       );
       if (result.ok) {
         toast.success(savedToast);
-        showLatest();
+        letGo();
         router.push(LIST);
       } else if (
         result.error === "invalid-input" &&
@@ -162,6 +179,7 @@ export function ReviewForm({
 
   return (
     <form onSubmit={submit} noValidate>
+      {leaving.question}
       <h3 className="text-base leading-6 font-semibold">
         {`What carries over to ${term.name}`}
       </h3>
@@ -265,11 +283,8 @@ export function ReviewForm({
           busyLabel="Saving…"
           busy={saving}
           onCancel={() => {
-            // The page can be kept for going back to, so its ticks go now.
-            setChanged({});
-            setRefused(null);
-            showLatest();
-            router.push(LIST);
+            if (!unsaved) letGo();
+            leaving.go(LIST);
           }}
         />
       )}

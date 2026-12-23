@@ -5,6 +5,7 @@ import type { Database } from "../db/index.ts";
 import { accounts, members, signInMethods } from "../db/schema.ts";
 import { forcedSwitch, switchState } from "../features/check.ts";
 import { googleUrl } from "./urls.ts";
+import { EmailVerified } from "./verified.ts";
 
 // Signing in with Google: a member connects their own Google account from
 // Settings, and Google then signs them in. It goes through the external
@@ -18,7 +19,8 @@ export const SIGN_IN_PROVIDER = "google";
 /** Everything HQ asks Google for: who the person is, and nothing else. */
 export const SIGN_IN_SCOPES = ["openid", "email", "profile"];
 
-export const USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo";
+/** Google's published address for it, in its OpenID configuration. */
+export const USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo";
 const TIMEOUT_MS = 5_000;
 
 /** Better Auth's error code for a Google account with another address. */
@@ -27,7 +29,7 @@ export const WRONG_ADDRESS = "email_does_not_match";
 const UserInfo = z.object({
   sub: z.string().min(1),
   email: z.string().min(1),
-  email_verified: z.boolean().optional(),
+  email_verified: EmailVerified,
   name: z.string().optional(),
   picture: z.string().optional(),
 });
@@ -54,7 +56,7 @@ export async function googleSignInUser(
   );
   if (!response.ok) return null;
   const info = UserInfo.safeParse(await response.json());
-  if (!info.success || info.data.email_verified !== true) return null;
+  if (!info.success) return null;
   const { sub, email, name, picture } = info.data;
 
   const state = await getOAuthState();

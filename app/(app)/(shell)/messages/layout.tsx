@@ -5,7 +5,7 @@ import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { messagesService } from "@/server/messages/service";
 import { can } from "@/server/permissions/check";
-import { getRequestAccess, getRequestActor } from "@/server/request";
+import { getRequestAccess } from "@/server/request";
 import { EventsOffered } from "./event-cards/offered";
 import { LiveMessages } from "./live";
 import { MadeUpMessages } from "./made-up";
@@ -20,10 +20,9 @@ export default async function MessagesLayout({
   children: ReactNode;
 }) {
   await requireFeature("messages");
-  const actor = await getRequestActor();
-  if (!actor) return null;
-  const db = getDb();
   const access = await getRequestAccess();
+  if (!access) return null;
+  const db = getDb();
   const [{ timeZone }, events] = await Promise.all([
     getChapterSettings(db),
     isOn(db, "events", access),
@@ -33,8 +32,8 @@ export default async function MessagesLayout({
       <EventsOffered on={events} />
       {messagesService() ? (
         <LiveMessages
-          me={actor.memberId}
-          managesChats={access !== null && can(access, "manage-chapter-chats")}
+          me={access.memberId}
+          managesChats={can(access, "manage-chapter-chats")}
           timeZone={timeZone}
         />
       ) : (

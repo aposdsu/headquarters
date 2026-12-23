@@ -439,7 +439,7 @@ export function AddFileDialog({
                       <button
                         type="button"
                         onClick={() => picker.current?.click()}
-                        className="font-semibold text-link"
+                        className="font-semibold text-link underline"
                       >
                         choose files
                       </button>

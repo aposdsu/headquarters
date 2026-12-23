@@ -9,7 +9,7 @@ import { within15s } from "@/lib/utils";
 import { finishVersion, startVersion } from "./actions";
 import { FAILED, GONE, type ManagedFile } from "./file-actions";
 import { FileInput, UploadProgress } from "./upload-progress";
-import { useDriveUpload } from "./use-drive-upload";
+import { isStuck, useDriveUpload } from "./use-drive-upload";
 
 /**
  * "Upload a new version…": `choose` opens the device's file chooser for a
@@ -54,7 +54,7 @@ function NewVersionDialog({
 }) {
   // Drive swaps the file's content when the last piece arrives, so that waits
   // for "Update file", and cancelling leaves the file as it was.
-  const { upload, begin, retry, finish, fail, keep } = useDriveUpload(
+  const { upload, begin, retry, arrived, finish, fail, keep } = useDriveUpload(
     (chosen) => startVersion({ fileId: item.id, ...chosen }),
     { holdLast: true },
   );
@@ -64,6 +64,7 @@ function NewVersionDialog({
   useEffect(() => void first.current(), []);
 
   async function update() {
+    if (updating) return;
     setUpdating(true);
     try {
       if (!(await finish())) return;
@@ -83,7 +84,7 @@ function NewVersionDialog({
     }
   }
 
-  const over = upload.state === "cant" || upload.state === "not-set-up";
+  const over = isStuck(upload);
   const interrupt = (e: Event) => updating && e.preventDefault();
   return (
     <Dialog open onOpenChange={(next) => !next && !updating && onClose()}>
@@ -133,7 +134,13 @@ function NewVersionDialog({
           upload.state !== "empty" && (
             <UploadProgress
               upload={upload}
-              onRetry={() => void retry()}
+              // Content that's all in Drive only needs recording.
+              onRetry={() =>
+                void (upload.state === "too-fast" && arrived()
+                  ? update()
+                  : retry())
+              }
+              orLink={false}
               onChoose={(next) => void begin(next)}
             />
           )

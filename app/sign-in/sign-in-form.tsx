@@ -5,6 +5,7 @@ import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { authLinkClass, panelClass } from "@/components/auth-screen";
+import { KeptFormsExpiry } from "@/components/signed-out/kept-forms-expiry";
 import { EarlyForm } from "@/components/early-form";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -117,6 +118,7 @@ export function SignInForm() {
 
   return (
     <>
+      <KeptFormsExpiry signedOut />
       {(failed ?? googleRefused) ? (
         <Flash variant="danger" className="mt-4">
           {failed ?? GOOGLE_REFUSED}

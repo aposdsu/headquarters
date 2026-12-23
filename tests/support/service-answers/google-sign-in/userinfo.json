@@ -1,0 +1,7 @@
+{
+  "sub": "100000000000000000001",
+  "email": "member@example.test",
+  "email_verified": true,
+  "name": "Made-up Member",
+  "picture": "https://example.test/picture.jpg"
+}

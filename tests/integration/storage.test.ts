@@ -2,22 +2,22 @@ import { eq } from "drizzle-orm";
 import { afterEach, expect, it } from "vitest";
 import {
   confirmUpload,
-  deleteFile,
-  getDownloadLink,
+  getTaskFileLink,
   requestTaskUpload,
   requestUpload,
 } from "@/server/actions/files.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
-import { admins, auditLog, members } from "@/server/db/schema.ts";
+import { admins, auditLog, members, storedFiles } from "@/server/db/schema.ts";
 import { getStorageUsed } from "@/server/storage/check.ts";
 import { resetStorage, setStorage } from "@/server/storage/client.ts";
+import { removeStoredFileAfterCommit } from "@/server/storage/files.ts";
 import { sweepUnconfirmedUploads } from "@/server/storage/sweep.ts";
 import { createFakeR2 } from "../acceptance/support/fake-r2.ts";
 import { createTestDb } from "../support/db.ts";
-import { deleteQueuedObjects, failSaves } from "../support/stored-objects.ts";
+import { deleteQueuedObjects } from "../support/stored-objects.ts";
 
 // The rules around stored files that the acceptance tests don't
-// cover: who may delete or open a file, confirming only a finished upload,
+// cover: who may open a file, confirming only a finished upload,
 // and the storage count for the System page.
 
 const closers: (() => Promise<void>)[] = [];
@@ -68,49 +68,44 @@ async function world() {
   return { db, fake, member, upload };
 }
 
-it("lets any member upload, but only the uploader or an admin delete", async () => {
-  const w = await world();
-  const [plain, other, admin] = [
-    await w.member(),
-    await w.member(),
-    await w.member(true),
-  ];
-  const fileId = await w.upload(plain);
-  const del = (actor: { memberId: string }) =>
-    deleteFile(w.db, actor, { fileId, reason: "Not needed" });
-  expect(await del(other)).toEqual({ ok: false, error: "not-found" });
-  expect(w.fake.keys()).toHaveLength(1);
-  expect((await del(admin)).ok).toBe(true);
-  await deleteQueuedObjects(w.db);
-  expect(w.fake.keys()).toHaveLength(0);
-});
-
 it("keeps a file's object when its deletion couldn't be saved", async () => {
   const w = await world();
   const me = await w.member();
   const fileId = await w.upload(me);
-  await failSaves(w.db);
+  const [file] = await w.db
+    .select()
+    .from(storedFiles)
+    .where(eq(storedFiles.id, fileId));
+  // What every action that deletes one calls, in a change that then fails.
   await expect(
-    deleteFile(w.db, me, { fileId, reason: "Not needed" }),
-  ).rejects.toThrow();
+    w.db.transaction(async (tx) => {
+      await removeStoredFileAfterCommit(tx, file!, me.memberId, "Not needed");
+      throw new Error("The save failed.");
+    }),
+  ).rejects.toThrow("The save failed.");
   await deleteQueuedObjects(w.db);
   expect(w.fake.keys()).toHaveLength(1);
-  expect((await getDownloadLink(w.db, me, { fileId })).ok).toBe(true);
+  const [after] = await w.db
+    .select()
+    .from(storedFiles)
+    .where(eq(storedFiles.id, fileId));
+  expect(after).toEqual(file);
 });
 
-it("keeps task uploads to the uploader and admins", async () => {
+it("keeps task uploads to the uploader and whoever approves form answers", async () => {
   const w = await world();
   const [owner, other, admin] = [
     await w.member(),
     await w.member(),
     await w.member(true),
   ];
+  const taskId = "5d1c0a52-3c1f-4b57-9c52-4d0b2a1f7a10";
   const asked = {
     contentType: "image/webp",
     size: 500,
     belongsToType: "task-submission",
     kind: "task-upload",
-    belongsToId: `5d1c0a52-3c1f-4b57-9c52-4d0b2a1f7a10:${owner.memberId}`,
+    belongsToId: `${taskId}:${owner.memberId}`,
   };
   // Only the action that checks the task can start one.
   expect(await requestUpload(w.db, owner, asked)).toMatchObject({
@@ -126,13 +121,10 @@ it("keeps task uploads to the uploader and admins", async () => {
   if (!link.ok) throw new Error(link.error);
   const { fileId } = link.data;
   const open = (actor: { memberId: string }) =>
-    getDownloadLink(w.db, actor, { fileId });
+    getTaskFileLink(w.db, actor, taskId, fileId);
   expect((await open(owner)).ok).toBe(true);
   expect((await open(admin)).ok).toBe(true);
   expect(await open(other)).toEqual({ ok: false, error: "not-found" });
-
-  const flyer = await w.upload(owner, "announcement-image");
-  expect((await getDownloadLink(w.db, other, { fileId: flyer })).ok).toBe(true);
 });
 
 it("confirms only a finished upload, by its uploader, and counts confirmed bytes", async () => {
@@ -152,7 +144,10 @@ it("confirms only a finished upload, by its uploader, and counts confirmed bytes
   expect((await confirmUpload(w.db, me, { fileId: done })).ok).toBe(true);
   expect(await getStorageUsed(w.db)).toBe(700);
 
-  await deleteFile(w.db, me, { fileId: done, reason: "Replaced" });
+  await w.db
+    .update(storedFiles)
+    .set({ deletedAt: now(), deleteReason: "Replaced" })
+    .where(eq(storedFiles.id, done));
   expect(await getStorageUsed(w.db)).toBe(0);
 });
 

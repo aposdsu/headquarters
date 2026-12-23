@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { permissionName } from "@/lib/google-permissions";
 import { connectGoogleAccount } from "@/server/actions/google-connection";
 import { getDb } from "@/server/db";
 import {
@@ -67,6 +68,12 @@ export async function GET(request: Request) {
       maxAge: 60,
     });
     return response;
+  }
+  if (result.kind === "missing-permission") {
+    return back("missing-permission", {
+      account,
+      missing: result.missing.map(permissionName).join(","),
+    });
   }
   if (result.kind === "failed") return back("failed");
 

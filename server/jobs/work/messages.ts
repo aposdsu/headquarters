@@ -16,6 +16,8 @@ import {
   settingsJob,
 } from "../../messages/jobs.ts";
 import {
+  dropWaiting,
+  followPayload,
   MESSAGES_ACCESS,
   MESSAGES_CHAT,
   MESSAGES_CHAT_DELETED,
@@ -23,7 +25,6 @@ import {
   MESSAGES_MEMBER,
   MESSAGES_RESEND,
   MESSAGES_SETTINGS,
-  queueSettings,
 } from "../../messages/queue.ts";
 import type { Work } from "../handlers.ts";
 import { deliverSoon, queuedWorkIn } from "../outbox.ts";
@@ -43,21 +44,20 @@ export default {
     // The app's own name and address.
     [MESSAGES_SETTINGS]: settingsJob,
     // A switch changed from the command line.
-    [MESSAGES_FOLLOW]: ({ db }) => followSwitch(db),
+    [MESSAGES_FOLLOW]: ({ payload, db }) =>
+      followSwitch(db, followPayload.parse(payload)),
   },
   daily: [
     {
       order: 170,
       task: async ({ db, qstash }) => {
         const queued = await db.transaction(async (tx) => {
+          await dropWaiting(tx);
           await followNewDay(tx);
           // A term can begin or end by its dates alone.
           await followChapterChats(tx);
           await deleteUnreadableChats(tx);
           await tellEveryone(tx);
-          // The app's address is set where it's hosted, so nothing in HQ says
-          // when it changed.
-          await queueSettings(tx);
           return queuedWorkIn(tx);
         });
         if (queued) await deliverSoon(qstash);

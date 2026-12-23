@@ -11,7 +11,7 @@ import { sendNotificationToMembers } from "./notifications/send.ts";
 const SUBJECT_MAX = 200;
 
 /** What members are told about a task to do: added, due soon and overdue. */
-const TASK_KINDS = ["task-added", "task-due", "task-overdue"];
+export const TASK_KINDS = ["task-added", "task-due", "task-overdue"];
 
 /**
  * Tells these members a task was added, once each: asking again for a member
@@ -69,6 +69,24 @@ export async function matchTaskButtons(
         done
           ? isNull(notifications.actionDone)
           : eq(notifications.actionDone, "mark-done"),
+      ),
+    );
+}
+
+/** Takes a task's unused "Mark as done" off this member's rows, once it can't work for them. */
+export async function removeTaskButtons(
+  tx: Database,
+  taskId: string,
+  memberId: string,
+): Promise<void> {
+  await tx
+    .update(notifications)
+    .set({ actions: [] })
+    .where(
+      and(
+        eq(notifications.memberId, memberId),
+        hasTaskButton(taskId),
+        isNull(notifications.actionDone),
       ),
     );
 }

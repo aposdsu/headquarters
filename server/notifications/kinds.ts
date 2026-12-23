@@ -37,6 +37,7 @@ type Row = {
   /** The row shows only while this feature is on. */
   feature?:
     | "events"
+    | "google-calendars"
     | "minutes"
     | "requirements"
     | "subscribed-calendars"
@@ -315,6 +316,17 @@ const ROWS = [
     happenings: ["calendar-unreadable"],
     about: "subscribed calendars that can't be read",
     feature: "subscribed-calendars",
+    permission: "manage-calendars",
+  },
+  {
+    id: "google-calendars-missing",
+    group: "officers",
+    label: "A chapter calendar goes missing in Google",
+    push: true,
+    email: false,
+    happenings: ["google-calendars-missing"],
+    about: "chapter calendars missing from Google",
+    feature: "google-calendars",
     permission: "manage-calendars",
   },
   {

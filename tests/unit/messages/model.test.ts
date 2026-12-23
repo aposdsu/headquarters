@@ -72,9 +72,10 @@ describe("a chat", () => {
   });
 });
 
-it("loads a chat again when its member is back in it", async () => {
-  const sent: string[] = [];
-  const { service, model } = await begin((connection) => ({
+/** The same connection, noting what's sent. Its state is read, not copied. */
+const noting =
+  (sent: string[]) =>
+  (connection: Connection): Connection => ({
     onEvent: connection.onEvent,
     onState: connection.onState,
     retry: connection.retry,
@@ -86,7 +87,11 @@ it("loads a chat again when its member is back in it", async () => {
       sent.push(command.type);
       return connection.send(command);
     },
-  }));
+  });
+
+it("loads a chat again when its member is back in it", async () => {
+  const sent: string[] = [];
+  const { service, model } = await begin(noting(sent));
   model.open(CHATS.carpool);
   await settle();
   const chat = model.state.chats[CHATS.carpool]!;
@@ -100,6 +105,22 @@ it("loads a chat again when its member is back in it", async () => {
     chat: back,
     people: null,
   });
+  await settle();
+  expect(sent).toEqual(["open", "list"]);
+});
+
+it("asks for the open chat and the list again when who's blocked changes", async () => {
+  const sent: string[] = [];
+  const { service, model } = await begin(noting(sent));
+  model.open(CHATS.beach);
+  await settle();
+  const you = model.state.you!;
+  sent.length = 0;
+  service.tell(MEMBERS.maya, { type: "you", you: { ...you, maySend: false } });
+  await settle();
+  expect(sent).toEqual([]);
+  const blocked = [MEMBERS.noah];
+  service.tell(MEMBERS.maya, { type: "you", you: { ...you, blocked } });
   await settle();
   expect(sent).toEqual(["open", "list"]);
 });

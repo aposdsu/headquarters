@@ -22,6 +22,7 @@ import {
   NotFound,
   type Actor,
 } from "./define.ts";
+import { eventRefusal } from "./event-refusal.ts";
 
 // Guests: people on an event's sign-up list who aren't members. Whoever can
 // edit the event adds them by name, with an email when Google should invite
@@ -47,10 +48,9 @@ async function editable(
 ): Promise<EventDetail> {
   await lockEvent(tx, eventId);
   const event = await getEvent(tx, eventId);
-  if (!event) throw new NotFound("That event");
   const access = await loadAccess(tx, actor.memberId);
-  if (!runsEvent(access, event) && !canEditEvent(access, event)) {
-    throw new Forbidden();
+  if (!event || !(runsEvent(access, event) || canEditEvent(access, event))) {
+    throw eventRefusal(access, event);
   }
   if (event.suggestion) throw new InvalidInput("", NOT_ON_CALENDAR);
   return event;
