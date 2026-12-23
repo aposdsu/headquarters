@@ -24,9 +24,16 @@
 //       adds it back
 //     describeCalendarAudienceChange(db, actor, { calendarId, audience })
 //       -> data { lose: { memberId, name }[], signedUp: { memberId, name }[],
-//                 google: "private" | "public" | null }
+//                 google: "private" | "public" | null, onlySomeInHq, stayHidden }
 //       who could see it and won't (live members, by name), which of them have an
-//       un-cancelled sign-up for an upcoming event on it, and whether Google changes
+//       un-cancelled sign-up for an upcoming event on it, and whether Google changes.
+//       The two numbers are 0 unless it becomes public, and count the events on
+//       the calendar, past ones included, not cancelled ones or suggestions not
+//       approved: stayHidden those kept off public Google calendars, onlySomeInHq
+//       the others that only some people can see in HQ
+//     updateCalendar(..., asked?: { lose: memberId[], signedUp: memberId[], google,
+//       onlySomeInHq, stayHidden })  what the person was shown; if the answer is
+//       different as it saves, nothing is saved: invalid-input on "asked"
 //     describeCalendarDelete(db, actor, { id }) gains everyEventHasRequirement: boolean
 //     deleteCalendar(db, actor, { id, moveTo? })  moveTo is another chapter calendar's id;
 //       null or left out sends each event to its main requirement's calendar, and with
@@ -572,7 +579,13 @@ describe("Changing a calendar", () => {
       calendarId: id,
       audience: { kind: "everyone" },
     });
-    expect(same.data).toEqual({ lose: [], signedUp: [], google: null });
+    expect(same.data).toEqual({
+      lose: [],
+      signedUp: [],
+      google: null,
+      onlySomeInHq: 0,
+      stayHidden: 0,
+    });
   });
 
   it("Confirm the confirmation says Google becomes public going back to everyone, and nothing when the audience only narrows", async () => {
@@ -586,6 +599,8 @@ describe("Changing a calendar", () => {
       lose: [],
       signedUp: [],
       google: "public",
+      onlySomeInHq: 0,
+      stayHidden: 0,
     });
     const narrower = await w.cal.describeCalendarAudienceChange(w.db, w.as, {
       calendarId: id,
@@ -1747,6 +1762,86 @@ describe("A calendar being opened to everyone", () => {
     expect(result).toEqual({ processed: 0, failed: 0 });
   }
 
+  const heldBy = async (w: World, id: string) =>
+    (await w.db.select().from(w.s.calendars).where(eq(w.s.calendars.id, id)))[0]
+      .openingHeldBy;
+
+  it("Confirm a calendar Google won't make public says Google stopped it, until it opens or is limited again", async () => {
+    const w = await world();
+    const opened = await w.makeId("Committee", { kind: "executive-board" });
+    const limited = await w.makeId("Crew", { kind: "executive-board" });
+    await deliverAll(w);
+    const restore = refusing(w, makingPublic);
+    await setAudience(w, opened, "everyone");
+    await setAudience(w, limited, "everyone");
+    expect(await heldBy(w, opened)).toBeNull();
+
+    await w.deliver();
+
+    expect(await heldBy(w, opened)).toBe("google");
+    expect(await heldBy(w, limited)).toBe("google");
+    expect(await openingSince(w, opened)).toEqual(PINNED);
+
+    await setAudience(w, limited, "executive-board");
+    expect(await heldBy(w, limited)).toBeNull();
+
+    restore();
+    await deliverAll(w);
+    expect(isPublic(await googleOf(w, opened))).toBe(true);
+    expect(await heldBy(w, opened)).toBeNull();
+    expect(await openingSince(w, opened)).toBeNull();
+  });
+
+  for (const [what, keptOff] of [
+    ["has to be taken off it", true],
+    ["can't be brought up to date on it", false],
+  ] as const) {
+    it(`Confirm a calendar with an event that ${what} and can't be written says its events stopped it, until it opens or is limited again`, async () => {
+      const w = await world();
+      const service = await w.requirement("Service");
+      const first = await w.makeId("First", { kind: "executive-board" });
+      const id = await w.makeId("Second", { kind: "executive-board" });
+      const event = await w.event(service, {
+        calendarId: keptOff ? first : id,
+      });
+      await deliverAll(w);
+      if (keptOff) {
+        // Moved from another calendar for some people, so it may not be public.
+        await edit(w, event, service, { calendarId: id });
+        await deliverAll(w);
+      }
+      const googleId = googleIdOfEvent(event);
+      const restore = refusing(
+        w,
+        (url, init) =>
+          (init.method ?? "GET") !== "GET" &&
+          (url.includes(googleId) || String(init.body).includes(googleId)),
+      );
+      if (!keptOff)
+        await edit(w, event, service, {
+          calendarId: id,
+          title: "Beach cleanup, later",
+        });
+      await setAudience(w, id, "everyone");
+
+      await w.deliver();
+
+      expect(await heldBy(w, id)).toBe("events");
+      expect(await openingSince(w, id)).toEqual(PINNED);
+      expect(isPublic(await googleOf(w, id))).toBe(false);
+
+      if (keptOff) {
+        await setAudience(w, id, "executive-board");
+        expect(await heldBy(w, id)).toBeNull();
+      } else {
+        restore();
+        await deliverAll(w);
+        expect(isPublic(await googleOf(w, id))).toBe(true);
+        expect(await heldBy(w, id)).toBeNull();
+      }
+    });
+  }
+
   it("Confirm a calendar changed to everyone is marked as opening from that moment until Google has it public", async () => {
     const w = await world();
     const id = await w.makeId("Committee", { kind: "executive-board" });
@@ -1833,5 +1928,260 @@ describe("A calendar being opened to everyone", () => {
 
     expect(isPublic(await googleOf(w, id))).toBe(true);
     expect(await openingSince(w, id)).toBeNull();
+  });
+});
+
+describe("Confirming a change to who can see a calendar", () => {
+  const narrow = (w: World) => ({
+    accountTypeIds: [w.types.pnm.id],
+    groupIds: [],
+    positionIds: [],
+  });
+  const describeChange = async (
+    w: World,
+    calendarId: string,
+    audience: unknown,
+  ) => {
+    const r = await w.cal.describeCalendarAudienceChange(w.db, w.as, {
+      calendarId,
+      audience,
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    return r.data;
+  };
+  const EVERYONE = { kind: "everyone" };
+
+  /**
+   * An executive board calendar holding events of every sort. Three can be
+   * seen by only some people in HQ (one of them past), two are kept off public
+   * Google calendars (one of which only some people can see too).
+   */
+  async function mixedWorld() {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const other = await w.makeId("Other", { kind: "executive-board" });
+    const elsewhere = await w.makeId("Elsewhere", { kind: "executive-board" });
+    const id = await w.makeId("Committee", { kind: "executive-board" });
+    const on = (calendarId: string, over = {}) =>
+      w.event(service, { calendarId, ...over });
+    const some = { whoCanSee: narrow(w) };
+    const set = (event: string, values: Record<string, unknown>) =>
+      w.db.update(w.s.events).set(values).where(eq(w.s.events.id, event));
+    /** Moved here from another calendar for some people. */
+    const cameFromOther = async (over: Record<string, unknown> = {}) => {
+      const event = await on(other, over);
+      await deliverAll(w);
+      await edit(w, event, service, { calendarId: id, ...over });
+      expect((await w.getEvent(w.db, event)).keepOffPublic).toBe(true);
+      return event;
+    };
+
+    const forEveryone = await on(id);
+    const narrower = [await on(id, some), await on(id, some)];
+    const past = await on(id, some);
+    await set(past, {
+      startsAt: new Date("2027-02-01T22:00:00Z"),
+      endsAt: new Date("2027-02-02T00:00:00Z"),
+    });
+    narrower.push(past);
+    const keptOff = [await cameFromOther(), await cameFromOther(some)];
+    await set(await on(id, some), { cancelledAt: PINNED });
+    await set(await cameFromOther(), { cancelledAt: PINNED });
+    await set(await on(id, some), { suggestionState: "waiting" });
+    await set(await on(id, some), { suggestionState: "declined" });
+    await on(elsewhere, some);
+    await deliverAll(w);
+    return { w, id, service, forEveryone, narrower, keptOff };
+  }
+
+  it("Confirm opening a calendar counts the events on it only some people can see in HQ, and those that stay hidden from people outside", async () => {
+    const { w, id } = await mixedWorld();
+
+    expect(await describeChange(w, id, EVERYONE)).toEqual({
+      lose: [],
+      signedUp: [],
+      google: "public",
+      onlySomeInHq: 3,
+      stayHidden: 2,
+    });
+  });
+
+  it("Confirm the events counted are the ones Google then shows or keeps off the public calendar", async () => {
+    const { w, id, forEveryone, narrower, keptOff } = await mixedWorld();
+    const said = await describeChange(w, id, EVERYONE);
+
+    const r = await w.cal.updateCalendar(w.db, w.as, {
+      calendarId: id,
+      audience: EVERYONE,
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    await deliverAll(w);
+
+    const shown = w.api.calendar("Committee")!;
+    expect(isPublic(shown)).toBe(true);
+    for (const event of [forEveryone, ...narrower])
+      expect(shown.events.has(googleIdOfEvent(event))).toBe(true);
+    expect(narrower).toHaveLength(said.onlySomeInHq);
+    expect(
+      keptOff.filter((e) => !shown.events.has(googleIdOfEvent(e))),
+    ).toHaveLength(said.stayHidden);
+    for (const event of keptOff) heldPrivately(w, event);
+  });
+
+  it("Confirm nothing is counted when a calendar only narrows or goes from everyone to some people", async () => {
+    const { w, id, service } = await mixedWorld();
+    const none = { onlySomeInHq: 0, stayHidden: 0 };
+
+    expect(
+      await describeChange(w, id, {
+        kind: "account-types",
+        accountTypeIds: [w.types.pnm.id],
+      }),
+    ).toMatchObject({ google: null, ...none });
+
+    const open = await w.makeId("Open");
+    await w.event(service, { calendarId: open, whoCanSee: narrow(w) });
+    const moved = await w.event(service, { calendarId: id });
+    await deliverAll(w);
+    await edit(w, moved, service, { calendarId: open });
+    expect((await w.getEvent(w.db, moved)).keepOffPublic).toBe(true);
+    expect(
+      await describeChange(w, open, { kind: "executive-board" }),
+    ).toMatchObject({ google: "private", ...none });
+  });
+
+  type Said = {
+    lose: { memberId: string }[];
+    signedUp: { memberId: string }[];
+    google: string | null;
+    onlySomeInHq: number;
+    stayHidden: number;
+  };
+  const asShown = (said: Said) => ({
+    ...said,
+    lose: said.lose.map((m) => m.memberId).reverse(),
+    signedUp: said.signedUp.map((m) => m.memberId).reverse(),
+  });
+
+  type Setup = {
+    w: World;
+    service: string;
+    calendarId: string;
+    event: string;
+    member: { id: string };
+  };
+  const toSomePeople = (w: World) => ({
+    kind: "account-types",
+    accountTypeIds: [w.types.outsider.id],
+  });
+  const changes: {
+    since: string;
+    from?: "executive-board";
+    change: (s: Setup) => Promise<unknown>;
+  }[] = [
+    {
+      since: "an event only some people can see was added",
+      from: "executive-board",
+      change: ({ w, service, calendarId }) =>
+        w.event(service, { calendarId, whoCanSee: narrow(w) }),
+    },
+    {
+      since: "an event was limited to some people",
+      from: "executive-board",
+      change: ({ w, service, calendarId, event }) =>
+        edit(w, event, service, { calendarId, whoCanSee: narrow(w) }),
+    },
+    {
+      since: "someone who would lose it joined",
+      change: ({ w }) => w.person("Newcomer", w.types.pnm.id),
+    },
+    {
+      since: "someone who would lose it signed up",
+      change: async ({ w, event, member }) => {
+        const r = await w.evActions.signUpForEvent(
+          w.db,
+          { memberId: member.id },
+          { id: event },
+        );
+        expect(r.ok, JSON.stringify(r)).toBe(true);
+      },
+    },
+  ];
+  for (const { since, from, change } of changes) {
+    it(`Confirm saving is refused with nothing changed when ${since} after the person was asked, and saves once asked again`, async () => {
+      const w = await world();
+      const service = await w.requirement("Service");
+      const member = await w.person("Ann", w.types.pnm.id);
+      await w.person("Bob", w.types.pnm.id);
+      const calendarId = await w.makeId(
+        "Committee",
+        from ? { kind: from } : undefined,
+      );
+      const event = await w.event(service, { calendarId });
+      await deliverAll(w);
+      const audience = from ? EVERYONE : toSomePeople(w);
+      const shown = asShown(await describeChange(w, calendarId, audience));
+      await change({ w, service, calendarId, event, member });
+      await deliverAll(w);
+
+      const state = async () => ({
+        calendar: (
+          await w.db
+            .select()
+            .from(w.s.calendars)
+            .where(eq(w.s.calendars.id, calendarId))
+        )[0],
+        audience: await w.rowsOf(calendarId),
+        jobs: (await w.db.select().from(w.s.outbox)).length,
+      });
+      const before = await state();
+      const save = (asked: unknown) =>
+        w.cal.updateCalendar(w.db, w.as, {
+          calendarId,
+          name: "Renamed",
+          color: before.calendar.color === "purple" ? "green" : "purple",
+          audience,
+          asked,
+        });
+
+      const refused = await save(shown);
+      expect(refused.ok).toBe(false);
+      expect(refused.error).toBe("invalid-input");
+      expect(refused.fieldErrors.asked).toEqual([expect.any(String)]);
+      expect(await state()).toEqual(before);
+
+      const saved = await save(
+        asShown(await describeChange(w, calendarId, audience)),
+      );
+      expect(saved.ok, JSON.stringify(saved)).toBe(true);
+      expect((await state()).calendar.name).toBe("Renamed");
+    });
+  }
+
+  it("Confirm saving with what the person was shown goes through while it is still true, in any order", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const calendarId = await w.makeId("Committee");
+    const event = await w.event(service, { calendarId });
+    for (const name of ["Ann", "Bob"]) {
+      const member = await w.person(name, w.types.pnm.id);
+      await w.evActions.signUpForEvent(
+        w.db,
+        { memberId: member.id },
+        { id: event },
+      );
+    }
+    const audience = toSomePeople(w);
+    const said = await describeChange(w, calendarId, audience);
+    expect(said.signedUp).toHaveLength(2);
+
+    const r = await w.cal.updateCalendar(w.db, w.as, {
+      calendarId,
+      audience,
+      asked: asShown(said),
+    });
+
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await w.rowsOf(calendarId)).toHaveLength(1);
   });
 });
