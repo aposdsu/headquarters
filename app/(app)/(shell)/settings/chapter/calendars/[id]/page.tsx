@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
+import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { COLOR_NAMES, type RequirementColor } from "@/lib/requirement-colors";
 import { cn } from "@/lib/utils";
@@ -8,6 +9,7 @@ import type { ReactNode } from "react";
 import { canSeeCalendar } from "@/server/audience";
 import { listCalendarEditors } from "@/server/calendar-editors";
 import { getChapterSettings } from "@/server/chapter-settings";
+import { whyNotPublicYet, type NotPublicYet } from "@/server/calendar-sharing";
 import { getCalendar, listCalendars } from "@/server/calendars";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
@@ -31,6 +33,14 @@ import { audienceWords } from "../who-can-see";
 // can edit it. A calendar's editors without Manage calendars see its name,
 // color and who can see it as facts, and change only who can edit it.
 export const instant = false;
+
+// Placeholder copy, not yet worded by the designer, as is the box they're in.
+const WHY_NOT_PUBLIC: Record<NotPublicYet, string> = {
+  events: "Some of its events still have to be updated in Google first.",
+  account: "HQ's calendar account isn't connected to Google.",
+  google: "Google didn't accept the change.",
+};
+
 export default async function CalendarPage({
   params,
 }: {
@@ -90,6 +100,17 @@ export default async function CalendarPage({
       {whoEdits}
     </>
   );
+  const why = await whyNotPublicYet(db, calendar);
+  const notPublicYet = why && (
+    <Flash variant="attention" className="mb-6">
+      This calendar isn&apos;t public in Google yet.
+      <span className="block">{WHY_NOT_PUBLIC[why]}</span>
+      <span className="block">
+        HQ keeps trying, at least once a day. Until then, only people it&apos;s
+        shared with can see it in Google.
+      </span>
+    </Flash>
+  );
   const colorValue = (
     <span className="flex items-center gap-2">
       <span
@@ -122,6 +143,7 @@ export default async function CalendarPage({
     ];
     return (
       <div>
+        {notPublicYet}
         <h3 className="mb-4 text-base leading-6 font-semibold">
           {calendar.name}
         </h3>
@@ -135,6 +157,7 @@ export default async function CalendarPage({
     const named = (await audienceWords(db, [calendar]))(calendar);
     return (
       <div>
+        {notPublicYet}
         <h3 className="mb-4 text-base leading-6 font-semibold">
           {calendar.name}
         </h3>
@@ -155,20 +178,23 @@ export default async function CalendarPage({
 
   const data = await loadCalendarFormData(db, access);
   return (
-    <CalendarForm
-      calendar={{
-        id: calendar.id,
-        name: calendar.name,
-        color,
-        audience: await choiceOf(db, calendar.audience, data.boardId),
-      }}
-      data={data}
-      others={(await listCalendars(db)).filter(
-        (c) => !c.requirementId && c.id !== calendar.id,
-      )}
-      timeZone={(await getChapterSettings(db)).timeZone}
-      editors={editors}
-    />
+    <>
+      {notPublicYet}
+      <CalendarForm
+        calendar={{
+          id: calendar.id,
+          name: calendar.name,
+          color,
+          audience: await choiceOf(db, calendar.audience, data.boardId),
+        }}
+        data={data}
+        others={(await listCalendars(db)).filter(
+          (c) => !c.requirementId && c.id !== calendar.id,
+        )}
+        timeZone={(await getChapterSettings(db)).timeZone}
+        editors={editors}
+      />
+    </>
   );
 }
 

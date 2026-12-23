@@ -1,5 +1,6 @@
 import {
   and,
+  desc,
   eq,
   exists,
   inArray,
@@ -11,8 +12,11 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import {
+  CALENDAR_KIND,
+  CALENDAR_SHARING_KIND,
   getCalendar,
   mayBeOnGoogle,
+  NOT_READY,
   type CalendarAudience,
 } from "./calendars.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
@@ -25,7 +29,11 @@ import {
 } from "./db/schema.ts";
 import { canEditEvent, getEvent, type EventDetail } from "./events.ts";
 import { googleEventId } from "./google/calendar-sync.ts";
-import { googleRequest, type GoogleDeps } from "./google/client.ts";
+import {
+  GoogleConnectionBroken,
+  googleRequest,
+  type GoogleDeps,
+} from "./google/client.ts";
 import { googleUrl } from "./google/urls.ts";
 import { queueSideEffect } from "./jobs/outbox.ts";
 import type { Access } from "./permissions/check.ts";
@@ -305,6 +313,39 @@ async function sharedWith(
     else people.delete(r.email);
   }
   return [...people].sort();
+}
+
+/** Why a calendar everyone in the chapter can see isn't public in Google yet. */
+export type NotPublicYet = "events" | "account" | "google";
+
+/**
+ * Why the last try at making this calendar public didn't work, or null when it
+ * did, or hasn't been tried yet. The daily sweep tries again if nothing else
+ * does.
+ */
+export async function whyNotPublicYet(
+  db: Database,
+  calendar: { id: string; audience: CalendarAudience },
+): Promise<NotPublicYet | null> {
+  if (calendar.audience !== "everyone") return null;
+  const [row] = await db
+    .select({ error: outbox.lastError })
+    .from(outbox)
+    .where(
+      and(
+        inArray(outbox.kind, [CALENDAR_KIND, CALENDAR_SHARING_KIND]),
+        sql`${outbox.payload}->>'calendarId' = ${calendar.id}`,
+        isNull(outbox.doneAt),
+        isNotNull(outbox.lastError),
+      ),
+    )
+    .orderBy(desc(outbox.createdAt))
+    .limit(1);
+  if (!row?.error) return null;
+  if (row.error === new GoogleConnectionBroken("calendar").message) {
+    return "account";
+  }
+  return row.error.includes(NOT_READY) ? "events" : "google";
 }
 
 /** A public calendar's addresses; null for one only some people see, or not in Google yet. */

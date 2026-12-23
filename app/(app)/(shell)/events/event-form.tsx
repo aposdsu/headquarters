@@ -719,6 +719,8 @@ function FormBody({
       )}
     </>
   );
+  const severalDates =
+    saved !== undefined && series !== null && applyTo !== "this";
   const canHideOutside = calendarOptions.some(
     (o) => calendars.find((c) => c.id === o.value)?.seenBy,
   );
@@ -1799,8 +1801,18 @@ function FormBody({
 
         <Dialog open={askingOutside} onOpenChange={setAskingOutside}>
           <DialogContent
-            title="Let people outside the chapter see this event?"
-            description="Its title, time, place and description go on the chapter's public Google calendar. Until now, only some people could see it."
+            // The words for several dates are placeholder copy, not yet
+            // worded by the designer.
+            title={
+              severalDates
+                ? "Let people outside the chapter see these events?"
+                : "Let people outside the chapter see this event?"
+            }
+            description={
+              severalDates
+                ? "Their titles, times, places and descriptions go on the chapter's public Google calendar. Until now, only some people could see them."
+                : "Its title, time, place and description go on the chapter's public Google calendar. Until now, only some people could see it."
+            }
             footer={
               <>
                 <DialogClose asChild>
