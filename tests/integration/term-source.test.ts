@@ -236,6 +236,10 @@ describe("The term a new one carries over", () => {
   });
 
   it("follows the order two terms ahead run in, once they've swapped", async () => {
+    // Carried over, unlike a role given to one person.
+    await t.db
+      .insert(grants)
+      .values({ roleId: w.keeping, termId: w.spring, positionId: w.head });
     const first = await add("One", FALL);
     const second = await add("Two", LATER);
     await move(first, ["2029-01-16", "2029-05-11"]);
@@ -259,8 +263,26 @@ describe("The term a new one carries over", () => {
     expect(
       await removeHolder(t.db, w.admin, { ...holder, termId: between }),
     ).toMatchObject(ok);
+    await morning("2027-09-01");
     await morning(LATER[0]);
     expect(await startOf(later)).toMatchObject({ fromTermId: between });
+    expect(await changesPermissions(w.lou)).toBe(false);
+  });
+
+  it("is one that started on its last day", async () => {
+    await headGives(w.spring);
+    const holder = { positionId: w.head, memberId: w.lou };
+    await t.db.insert(positionHolders).values({ ...holder, termId: w.spring });
+    const next = await add("Next", FALL, w.admin);
+    await morning("2027-05-14");
+    pinClock(new Date("2027-06-01T20:00:00Z"));
+    const short = await add("Short", ["2027-05-24", "2027-06-01"], w.admin);
+    expect(await startOf(short)).toMatchObject({ fromTermId: w.spring });
+    expect(
+      await removeHolder(t.db, w.admin, { ...holder, termId: short }),
+    ).toMatchObject(ok);
+    await morning(FALL[0]);
+    expect(await startOf(next)).toMatchObject({ fromTermId: short });
     expect(await changesPermissions(w.lou)).toBe(false);
   });
 

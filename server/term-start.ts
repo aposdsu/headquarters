@@ -595,6 +595,8 @@ async function startTerm(
       }),
     })
     .where(eq(termStarts.termId, termId));
+  // Today may be its last day, and the next daily check too late.
+  await rememberTerm(tx);
   await timeStart(tx, termId, null);
   await followAccountTypes(tx, gotStatus);
   for (const entry of audit) await recordAudit(tx, HQ, entry, at);
