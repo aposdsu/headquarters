@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TYPE } from "@/components/ui/type";
+import { sameOrder, whenSavedOrderChanges } from "@/lib/saved-order";
 import { cn, within15s } from "@/lib/utils";
 import type { AccountTypeRow } from "@/server/account-types";
 import type { GraduationOrder } from "@/server/graduation";
@@ -24,7 +25,6 @@ import { saveGraduationOrder } from "../../actions";
 // The order "Graduate members" moves people along. Nothing is saved until
 // "Save changes".
 
-const same = (a: string[], b: string[]) => a.join() === b.join();
 const rowsOf = (ids: string[]) => ids.map((id) => ({ key: id }));
 
 type Props = { types: AccountTypeRow[]; saved: GraduationOrder };
@@ -41,8 +41,8 @@ function OrderForm({ types, saved }: Props) {
   // What it was picked from. When the saved order changes, it shows that one,
   // unless something is picked and not saved yet.
   const [from, setFrom] = useState(saved.accountTypeIds);
-  /** What this form last sent, until the page shows what's saved since. */
-  const [sent, setSent] = useState<string[] | null>(null);
+  /** What this form sent, until the page shows it saved. */
+  const [sent, setSent] = useState<string[][]>([]);
   /** Someone else saved another order under what's picked. */
   const [behind, setBehind] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -53,20 +53,21 @@ function OrderForm({ types, saved }: Props) {
   // A type deleted from the list above leaves the order too.
   const listed = (ids: string[]) => ids.filter((id) => byId.has(id));
   const order = listed(picked);
-  if (!same(from, saved.accountTypeIds)) {
+  if (!sameOrder(from, saved.accountTypeIds)) {
+    const next = whenSavedOrderChanges({
+      saved: saved.accountTypeIds,
+      from,
+      picked,
+      sent,
+      listed,
+    });
     setFrom(saved.accountTypeIds);
-    setSent(null);
-    // Their own save, which the list can be changed again before: what's
-    // picked now stays.
-    if (sent && same(sent, saved.accountTypeIds)) setBehind(false);
-    else if (same(picked, from)) setOrder(saved.accountTypeIds);
-    // Not when it only lost a type that was deleted, or is what they saved.
-    else if (!same(listed(from), saved.accountTypeIds)) {
-      setBehind(!same(order, saved.accountTypeIds));
-    }
+    setOrder(next.picked);
+    setSent(next.sent);
+    if (next.behind !== undefined) setBehind(next.behind);
   }
   const leaving = useAskBeforeLeaving({
-    changed: !same(order, saved.accountTypeIds),
+    changed: !sameOrder(order, saved.accountTypeIds),
     saving,
   });
   const rest = types.filter((t) => !order.includes(t.id));
@@ -92,7 +93,7 @@ function OrderForm({ types, saved }: Props) {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    setSent(order);
+    setSent((all) => [...all, order]);
     clear();
     keep();
     try {
@@ -100,6 +101,8 @@ function OrderForm({ types, saved }: Props) {
         saveGraduationOrder({ accountTypeIds: order }),
       );
       if (!result.ok) {
+        // Nothing was saved. With no answer at all it may have been.
+        setSent((all) => all.filter((o) => o !== order));
         if (refuse(result)) return;
         throw new Error(result.error);
       }
