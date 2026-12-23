@@ -8,6 +8,7 @@ const OPENING = ["invitations-open"];
 /** Someone is at a screen waiting for it, or has to know at once. */
 const AT_ONCE = [
   "password-reset-email",
+  "password-changed-email",
   "two-step-code-email",
   "two-step-reset-email",
   "email-change-confirm",

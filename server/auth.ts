@@ -27,6 +27,10 @@ import {
   verifications,
 } from "./db/schema.ts";
 import {
+  rememberWhoResets,
+  tellOfNewPassword,
+} from "./email/password-changed.ts";
+import {
   RESET_EMAIL_KIND,
   RESET_LINK_MINUTES,
   resetEmailKey,
@@ -215,10 +219,16 @@ export function authOptions(db: Database) {
       },
       account: {
         create: {
-          before: async (account) => ({ data: { ...account, idToken: null } }),
+          before: async (account, ctx) => {
+            await tellOfNewPassword(db, account, ctx);
+            return { data: { ...account, idToken: null } };
+          },
         },
         update: {
-          before: async (account) => ({ data: { ...account, idToken: null } }),
+          before: async (account, ctx) => {
+            await tellOfNewPassword(db, account, ctx);
+            return { data: { ...account, idToken: null } };
+          },
         },
       },
     },
@@ -232,6 +242,7 @@ export function authOptions(db: Database) {
         await refuseForcedReset(db, ctx);
         await twoStepRules(db, ctx);
         await forgetSignedOutDevice(db, ctx);
+        await rememberWhoResets(ctx);
       }),
       after: createAuthMiddleware(async (ctx) => {
         await giveSignInTryBack(db, ctx);

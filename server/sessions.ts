@@ -9,7 +9,9 @@ import { forgetDevices, thisDevice } from "./notifications/devices.ts";
 // The one place HQ ends sessions, so everything that has to stop with them
 // always does.
 
-type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
+export type HookContext = Parameters<
+  Parameters<typeof createAuthMiddleware>[0]
+>[0];
 
 /** A browser that stays signed in, by its session's id or token, and its own push address. */
 export type KeptBrowser = {

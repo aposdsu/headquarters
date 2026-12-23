@@ -1,0 +1,158 @@
+import { and, eq, isNotNull } from "drizzle-orm";
+import { z } from "zod";
+import { appName, getChapterSettings } from "../chapter-settings.ts";
+import { formatChapterTime } from "../chapter-time.ts";
+import { now } from "../clock.ts";
+import type { Database } from "../db/index.ts";
+import { members, signInMethods } from "../db/schema.ts";
+import {
+  queueSideEffect,
+  transactionThenDeliver,
+  type Handler,
+} from "../jobs/outbox.ts";
+import { appUrl } from "../jobs/qstash.ts";
+import {
+  memberName,
+  memberNameColumns,
+  shownFirstName,
+} from "../members/name.ts";
+import type { HookContext } from "../sessions.ts";
+import { escapeHtml, link, sendEmails } from "./send.ts";
+
+// The email telling someone their password was changed, or that one was set for
+// an account that had none, and what to do if it wasn't them. It holds no
+// password and no reset link of its own. Joining sends neither: choosing a
+// password is part of accepting an invitation, which doesn't come through here.
+
+export const PASSWORD_CHANGED_KIND = "password-changed-email";
+
+const Payload = z.object({
+  changeId: z.uuid(),
+  /** Null for the system admin's login, which isn't a member's. */
+  memberId: z.uuid().nullable(),
+  /** The account had no password before. */
+  first: z.boolean(),
+  at: z.iso.datetime(),
+  // The address the account had at the change. Read later instead, it could be
+  // one whoever is taking the account over has moved it to.
+  to: z.string(),
+});
+
+const jobKey = (memberId: string | null, changeId: string) =>
+  `${PASSWORD_CHANGED_KIND}:${memberId ?? "system-admin"}:${changeId}`;
+
+/** Queues it in the caller's transaction, once for each change. */
+export async function queuePasswordChangedEmail(
+  tx: Database,
+  account: { id: string; email: string },
+  first: boolean,
+) {
+  const [member] = await tx
+    .select({ id: members.id })
+    .from(members)
+    .where(eq(members.accountId, account.id));
+  const memberId = member?.id ?? null;
+  const changeId = crypto.randomUUID();
+  await queueSideEffect(tx, {
+    key: jobKey(memberId, changeId),
+    kind: PASSWORD_CHANGED_KIND,
+    payload: {
+      changeId,
+      memberId,
+      first,
+      at: now().toISOString(),
+      to: account.email,
+    },
+  });
+}
+
+/** Whose password a reset link is setting, by the request that brought it. */
+const resetting = new WeakMap<Request, { id: string; email: string }>();
+
+/** Better Auth's before hook: finds whose reset link it is, while it can. */
+export async function rememberWhoResets(ctx: HookContext) {
+  if (ctx.path !== "/reset-password" || !ctx.request) return;
+  const token = (ctx.body as { token?: unknown } | null)?.token;
+  if (typeof token !== "string") return;
+  const { internalAdapter } = ctx.context;
+  const link = await internalAdapter.findVerificationValue(
+    `reset-password:${token}`,
+  );
+  const user = link && (await internalAdapter.findUserById(link.value));
+  if (user) resetting.set(ctx.request, { id: user.id, email: user.email });
+}
+
+/**
+ * For Better Auth's hook that runs just before it saves a way of signing in:
+ * queues the email when that's a password. If this fails, the password isn't
+ * saved either, so nobody's is changed without their being told.
+ */
+export async function tellOfNewPassword(
+  db: Database,
+  saving: Record<string, unknown>,
+  ctx: HookContext | null,
+) {
+  if (typeof saving.password !== "string") return;
+  const user =
+    ctx?.path === "/reset-password"
+      ? ctx.request && resetting.get(ctx.request)
+      : ctx?.context.session?.user;
+  if (!user) throw new Error("A password is being set for nobody known.");
+  await transactionThenDeliver(db, async (tx) => {
+    const had = await tx.$count(
+      signInMethods,
+      and(eq(signInMethods.userId, user.id), isNotNull(signInMethods.password)),
+    );
+    await queuePasswordChangedEmail(tx, user, had === 0);
+  });
+}
+
+export function sendPasswordChangedEmail(
+  send: typeof sendEmails = sendEmails,
+): Handler {
+  return async ({ payload, db }) => {
+    const { changeId, memberId, first, at, to } = Payload.parse(payload);
+    const [member] = memberId
+      ? await db
+          .select(memberNameColumns)
+          .from(members)
+          .where(eq(members.id, memberId))
+      : [];
+    if (memberId && !member) return;
+    const settings = await getChapterSettings(db);
+    const app = appName(settings);
+    const when = formatChapterTime(
+      new Date(at),
+      settings.timeZone,
+      "EEE, MMM d 'at' h:mm a",
+    );
+    // The system admin's login has no name.
+    const greeting = member ? `Hi ${shownFirstName(member)},` : "Hi,";
+    const what = first
+      ? `A password was set for your ${app} account on ${when}. You can sign in with it and your email. If that wasn't you, reset it now:`
+      : `Your password was changed on ${when}. If that wasn't you, reset it now:`;
+    const reset = appUrl("/forgot-password");
+    await send({
+      db,
+      jobKey: jobKey(memberId, changeId),
+      emails: [
+        {
+          kind: PASSWORD_CHANGED_KIND,
+          to: { ...(member && { name: memberName(member) }), address: to },
+          subject: first
+            ? `A password was set for your ${app} account`
+            : `Your ${app} password was changed`,
+          text: `${greeting}\n\n${what}\n${reset}\n`,
+          html: [
+            escapeHtml(greeting),
+            escapeHtml(what),
+            link(reset, "Reset your password"),
+          ]
+            .map((p) => `<p>${p}</p>`)
+            .join("\n"),
+          footer: `This email is about your ${app} account, so it always comes.`,
+        },
+      ],
+    });
+  };
+}
