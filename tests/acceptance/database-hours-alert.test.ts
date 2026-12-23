@@ -3,9 +3,8 @@
 // these are Vitest integration tests (PGlite). The fakes are the edges HQ
 // doesn't own: Neon's project details API (below) and Gmail (fake-google.ts).
 // Project modules are loaded with load() so a missing module fails only the
-// test that needs it. The email has a set subject, first line, link to the
-// System page and closing line; the run-out date and paid-plan cost are only
-// looked for as a date and a dollar amount.
+// test that needs it. The email has a set subject, first line, second line about
+// the pace, link to the System page and closing line.
 //
 // The interface these tests build to:
 //   server/database-hours.ts
@@ -27,8 +26,17 @@
 //           far / time elapsed * month length > 100), even below 50%.
 //       Levels already sent are remembered per month (in the database), so a new
 //       consumption_period_start starts them again.
-//       Email text carries the hours used, the date it is on pace to run out
-//       and the cost of the paid plan ($0.106 per hour, as a dollar amount).
+//       The first line is "Database hours: 80 of 100 hours used this month
+//       (80%).". The line after it, when on pace to run out:
+//         "At this pace it runs out on February 18, and HQ stops working for
+//         everyone until February 28. Moving HQ to Neon's paid plan before then
+//         avoids it. That would cost about $8.48 for the rest of February."
+//       Both days are in the chapter's time zone (America/Los_Angeles unless set),
+//       the second the day the period ends. The cost is the hours still to come at
+//       this pace (pace * month length - hours used) at $0.106 an hour. Otherwise
+//       the line is "At this pace it ends the month at 79 of 100 hours.". In the
+//       period's first 3 days there is neither.
+//       The email says nothing about data transfer.
 //       A Neon failure (non-2xx, network error, bad body) is passed to
 //       errors.captureException once and the task RESOLVES (like the backup check), so the
 //       sweep's other tasks run and QStash isn't made to repeat the sweep.
@@ -42,8 +50,9 @@
 //         - it first reaches 50%, and again at 80% (one email per level per
 //           period; a jump past both sends one), or
 //         - it is on pace to run out before the month ends, by the hours' pace
-//           rule (nothing judged in the period's first 3 days); the email names
-//           the day it runs out.
+//           rule (nothing judged in the period's first 3 days).
+//       The line after the first is the hours' one without the cost, or "At this
+//       pace it ends the month at 3.9 of 5 GB.".
 //       Its levels are remembered apart from the hours' ones. At 80% used the
 //       subject is "HQ alert: data transfer at 80%" and the first line "Data
 //       transfer: 4 of 5 GB used this month (80%).".
@@ -206,6 +215,17 @@ async function world(opts: { advisor?: string | null } = {}) {
 }
 
 const BOTH = [ADMIN, ADVISOR].sort();
+
+const GB = 1_000_000_000;
+const DATA = /data transfer/i;
+const HOURS = /database hours/i;
+
+/** Who got an email whose subject matches `what`. */
+const about = (mail: { to: string; subject: string }[], what: RegExp) =>
+  mail
+    .filter((m) => what.test(m.subject))
+    .map((m) => m.to)
+    .sort();
 
 describe("Database-hours alert", () => {
   it("Confirm usage crossing 50% emails the system admin and the advisor once each, with the hours used, the run-out date and a dollar cost", async () => {
@@ -400,17 +420,6 @@ describe("Database-hours alert", () => {
 });
 
 describe("Data transfer alert", () => {
-  const GB = 1_000_000_000;
-
-  type Mail = { to: string; subject: string };
-  const about = (mail: Mail[], what: RegExp) =>
-    mail
-      .filter((m) => what.test(m.subject))
-      .map((m) => m.to)
-      .sort();
-  const DATA = /data transfer/i;
-  const HOURS = /database hours/i;
-
   /** Few enough hours that they never reach a level or a run-out pace. */
   const quietHours = (transferBytes: number, periodStart = FEB) => ({
     hours: 5,
@@ -575,5 +584,110 @@ describe("Data transfer alert", () => {
     on.usage(quietHours(4.5 * GB));
     await on.sweep("2027-02-27T12:00:00Z");
     expect(about(on.sent(), DATA)).toEqual(BOTH);
+  });
+});
+
+describe("What the database alert emails say happens next", () => {
+  type Mail = ReturnType<typeof readMessage>;
+  const lines = (m: Mail) =>
+    m.plain
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+  const paceLines = (m: Mail) =>
+    lines(m).filter((line) => line.startsWith("At this pace"));
+  const apostrophes = (html: string) =>
+    html.replace(/&#39;|&#x27;|&apos;/gi, "'");
+
+  /** The one hours email and the one data email each person was sent. */
+  function pairs(mail: Mail[]) {
+    const hours = mail.filter((m) => HOURS.test(m.subject));
+    const data = mail.filter((m) => DATA.test(m.subject));
+    expect(about(hours, HOURS)).toEqual(BOTH);
+    expect(about(data, DATA)).toEqual(BOTH);
+    return { hours, data };
+  }
+
+  const runsOut = (on: string, until: string) =>
+    `At this pace it runs out on ${on}, and HQ stops working for everyone ` +
+    `until ${until}. Moving HQ to Neon's paid plan before then avoids it.`;
+  const cost = (dollars: string) =>
+    ` That would cost about ${dollars} for the rest of February.`;
+
+  it("Confirm the line under the figures says when it runs out, how long HQ stops and what avoids it, with the cost on the hours email only", async () => {
+    const w = await world();
+    // Feb 15 00:00: 14 of 28 days gone. 80 hours and 4 GB both run out on
+    // Feb 18. 80 more hours at that pace are $8.48.
+    w.usage({ hours: 80, periodStart: FEB, transferBytes: 4 * GB });
+    await w.sweep("2027-02-15T00:00:00Z");
+
+    const { hours, data } = pairs(w.sent());
+    const stops = runsOut("February 18", "February 28");
+    for (const [mail, first, next] of [
+      [
+        hours,
+        "Database hours: 80 of 100 hours used this month (80%).",
+        stops + cost("$8.48"),
+      ],
+      [data, "Data transfer: 4 of 5 GB used this month (80%).", stops],
+    ] as const)
+      for (const m of mail) {
+        expect(lines(m)[lines(m).indexOf(first) + 1]).toBe(next);
+        expect(paceLines(m)).toEqual([next]);
+        expect(apostrophes(m.html)).toContain(next);
+      }
+  });
+
+  it("Confirm the line says where the month will end when it isn't on pace to run out", async () => {
+    const w = await world();
+    // Feb 20 12:00 = day 19.5 of 28: 55 hours ends at 79, 2.75 GB at 3.9 GB.
+    w.usage({ hours: 55, periodStart: FEB, transferBytes: 2.75 * GB });
+    await w.sweep("2027-02-20T12:00:00Z");
+
+    const { hours, data } = pairs(w.sent());
+    for (const [mail, next] of [
+      [hours, "At this pace it ends the month at 79 of 100 hours."],
+      [data, "At this pace it ends the month at 3.9 of 5 GB."],
+    ] as const)
+      for (const m of mail) {
+        expect(paceLines(m)).toEqual([next]);
+        expect(apostrophes(m.html)).toContain(next);
+      }
+  });
+
+  it("Confirm 50% passed on the period's second day is emailed with no line about the pace", async () => {
+    const w = await world();
+    w.usage({ hours: 55, periodStart: FEB, transferBytes: 2.75 * GB });
+    await w.sweep("2027-02-02T12:00:00Z");
+
+    pairs(w.sent());
+    for (const m of w.sent()) {
+      expect(m.plain).not.toContain("At this pace");
+      expect(m.html).not.toContain("At this pace");
+    }
+  });
+
+  it("Confirm the run-out day is the chapter's, when it is already the next day in UTC", async () => {
+    const w = await world();
+    // Feb 11 00:00: 10 days gone. 40 hours and 2 GB both run out after 25 days,
+    // at midnight UTC on Feb 26, which is still Feb 25 in Los Angeles. 72 more
+    // hours at that pace are $7.63.
+    w.usage({ hours: 40, periodStart: FEB, transferBytes: 2 * GB });
+    await w.sweep("2027-02-11T00:00:00Z");
+
+    const { hours, data } = pairs(w.sent());
+    const stops = runsOut("February 25", "February 28");
+    for (const m of hours)
+      expect(paceLines(m)).toEqual([stops + cost("$7.63")]);
+    for (const m of data) expect(paceLines(m)).toEqual([stops]);
+  });
+
+  it("Confirm the hours email says nothing about data transfer", async () => {
+    const w = await world();
+    w.usage({ hours: 55, periodStart: FEB, transferBytes: 1.5 * GB });
+    await w.sweep("2027-02-20T12:00:00Z");
+
+    expect(w.sentTo()).toEqual(BOTH);
+    for (const m of w.sent()) expect(m.text).not.toMatch(DATA);
   });
 });

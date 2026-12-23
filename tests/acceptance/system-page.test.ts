@@ -29,12 +29,17 @@
 //                      runsOutOn: string | null,  // that day in the chapter's time zone, yyyy-MM-dd
 //                      paidCost: number | null,   // dollars for the rest of the month, only when it runs out early
 //                      resetsAt: Date },          // the end of Neon's monthly period
-//             transfer: { usedBytes, limitBytes } },
+//             transfer: { usedBytes, limitBytes,
+//                         status: "within-limit" | "runs-out-early" | "limit-reached",
+//                         runsOutAt: Date | null } },  // by the hours' pace rule
 //       backups: { read: false }
 //         | { read: true, newestAt: Date | null, hoursAgo: number | null, overdue: boolean },
 //       timeZone: string,                     // the chapter's, or UTC when its settings can't be read
 //       unrecordedFiles: number | null,       // files in R2 with no record, null when that can't be read
-//       needsLook: { kind: "compute-runs-out" | "backup-overdue" | "database-unreadable" }[],
+//       needsLook: { kind: "compute-runs-out" | "transfer-runs-out" | "transfer-used-up"
+//                    | "backup-overdue" | "database-unreadable" }[],
+//     Data on pace to run out is "transfer-runs-out"; with all 5 GB used it is
+//     "transfer-used-up" instead, never both.
 //     }
 //     `fetch` and `env` default to the global fetch and process.env. Used hours
 //     are compute_time_seconds / 3600; the pace rule and $0.106 per compute-hour
@@ -54,7 +59,9 @@
 //     errors: { read: true, refusedAt: Date | null } | { read: false }
 //   and needsLook has { kind: "errors-refused" }, last in the list, unless the
 //   last one noted is more than 31 days old: the month's number has started
-//   again by then.
+//   again by then. The time is kept in the chapter_settings row
+//   "errorsRefusedAt". When it can't be read, errors is { read: false } and
+//   needsLook ends with { kind: "errors-unreadable" }.
 //
 // Dates: the chapter's time zone is America/Los_Angeles. Neon's period starts
 // 2027-02-01T00:00:00Z (28 days). "Now" is pinned to 2027-02-11T00:00:00Z, ten
@@ -185,9 +192,12 @@ describe("System page: the database meters", () => {
     expect(page.database.read).toBe(true);
     expect(page.database.hours.used).toBeCloseTo(71.3, 5);
     expect(page.database.hours.limit).toBe(100);
+    // 2 GB in 10 days reaches 5 GB after 25.
     expect(page.database.transfer).toEqual({
       usedBytes: 2_000_000_000,
       limitBytes: 5_000_000_000,
+      status: "runs-out-early",
+      runsOutAt: new Date("2027-02-26T00:00:00.000Z"),
     });
     expect(page.database.hours.resetsAt).toEqual(
       new Date("2027-03-01T00:00:00.000Z"),
@@ -890,6 +900,7 @@ describe("System page: each reading fails on its own", () => {
       { kind: "time-zone-unreadable" },
       { kind: "emails-unreadable" },
       { kind: "google-unreadable" },
+      { kind: "errors-unreadable" },
     ]);
   });
 
@@ -982,5 +993,67 @@ describe("System page: errors thrown away", () => {
       { kind: "backup-overdue" },
       { kind: "errors-refused" },
     ]);
+  });
+});
+
+describe("System page: data transfer", () => {
+  async function readData(bytes: number, at = NOW) {
+    const w = await quiet(at);
+    return w.read({
+      db: w.db,
+      fetch: usage({ hours: 5, bytes }).fetch,
+      env: ENV,
+    });
+  }
+
+  it("Confirm data on pace to pass 5 GB reads Runs out early, with when, and needs a look", async () => {
+    // 2 GB in 10 of 28 days: 5 GB is reached on day 25.
+    const page = await readData(2_000_000_000);
+    expect(page.database.transfer.status).toBe("runs-out-early");
+    expect(page.database.transfer.runsOutAt).toEqual(
+      new Date("2027-02-26T00:00:00.000Z"),
+    );
+    expect(page.needsLook).toEqual([{ kind: "transfer-runs-out" }]);
+  });
+
+  it("Confirm data on pace to stay within 5 GB reads Within limit and needs no look", async () => {
+    const page = await readData(1_000_000_000);
+    expect(page.database.transfer.status).toBe("within-limit");
+    expect(page.database.transfer.runsOutAt).toBeNull();
+    expect(page.needsLook).toEqual([]);
+  });
+
+  it("Confirm all 5 GB used is listed as used up, not as running out too", async () => {
+    const page = await readData(5_000_000_000);
+    expect(page.database.transfer.status).toBe("limit-reached");
+    expect(page.needsLook).toEqual([{ kind: "transfer-used-up" }]);
+  });
+
+  it("Confirm no data pace is judged in the first 3 days of the period", async () => {
+    const page = await readData(2_000_000_000, "2027-02-03T12:00:00.000Z");
+    expect(page.database.transfer.status).toBe("within-limit");
+    expect(page.database.transfer.runsOutAt).toBeNull();
+    expect(page.needsLook).toEqual([]);
+  });
+});
+
+describe("System page: the note about errors thrown away can't be read", () => {
+  it("Confirm that it says couldn't read, the other readings still show, and it is flagged", async () => {
+    const w = await quiet();
+    await w.db
+      .insert(w.s.chapterSettings)
+      .values({ name: "errorsRefusedAt", value: "not a time" });
+    const page = await readAll(w);
+    expect(page.errors).toEqual({ read: false });
+    for (const part of [
+      "database",
+      "emails",
+      "jobs",
+      "storage",
+      "google",
+      "backups",
+    ])
+      expect(page[part]?.read, part).toBe(true);
+    expect(page.needsLook).toEqual([{ kind: "errors-unreadable" }]);
   });
 });
