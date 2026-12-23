@@ -1051,7 +1051,7 @@ test("Confirm the error from a count that failed on Send or Preview goes once a 
   await expect(notCounted).toHaveCount(0);
 });
 
-test("Confirm two positions with one name are told apart by their group in the picker, on their chosen rows and in the Send dialog", async ({
+test("Confirm two positions with one name are told apart by their group in the picker, on their chosen rows and in the Send dialog, and one chosen alone is still written with its group in Preview, the Sent list and the email's page", async ({
   page,
 }, testInfo) => {
   const t = tag();
@@ -1135,6 +1135,37 @@ test("Confirm two positions with one name are told apart by their group in the p
   });
   await page.goto("/group-email");
   await expect(main(page)).toContainText(new RegExp(both));
+
+  // One chosen alone: a reader still can't tell which it is by its name.
+  await startEmail(page, sender);
+  await searchIn(page, page.getByRole("combobox", { name: /^To/ }), position);
+  await click(
+    page.getByRole("option", {
+      name: `${position} ${line(houses[0]!)}`,
+      exact: true,
+    }),
+  );
+  if (await done.isVisible()) await click(done);
+  else await page.keyboard.press("Escape");
+  await subjectField(page).fill(`One warden ${t}`);
+  await click(messageBox(page));
+  await page.keyboard.type("Hello");
+  await click(page.getByRole("button", { name: "Preview", exact: true }));
+  await expect(dialog).toContainText(`sent this to ${east} through`);
+  await click(dialog.getByRole("button", { name: "Close" }));
+  await expect(dialog).toHaveCount(0);
+
+  await click(sendButton(page));
+  await click(sendEmailButton(page));
+  await expect(emailHeading(page, `One warden ${t}`)).toBeVisible();
+  await expect(main(page)).toContainText(`To ${east}`, { useInnerText: true });
+  await page.goto("/group-email");
+  await expect(
+    main(page)
+      .getByRole(isPhone(page) ? "link" : "row")
+      .filter({ hasText: `One warden ${t}` }),
+  ).toContainText(east!);
+  await shot(page, testInfo, "group-email-one-of-two-positions");
 });
 
 test("Confirm a second failed count takes the first error away and raises a new one", async ({

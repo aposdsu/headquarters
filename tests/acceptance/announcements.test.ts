@@ -696,14 +696,15 @@ describe("editing and deleting", () => {
 });
 
 describe("two positions with one name", () => {
-  it("Confirm an announcement's row writes each with its group when both are chosen, and just the name when one is", async () => {
+  it("Confirm an announcement's row writes a position with its group when another has the same name, even when only one is chosen, and just the name of one nobody else in the chapter has", async () => {
     const w = await world();
     const holder = await w.member();
-    const position = async (group: string) => {
+    const position = async (group: string, name = "Warden", more = {}) => {
       const g = await w.insert(w.s.groups, { name: group });
       const p = await w.insert(w.s.positions, {
         groupId: g.id,
-        name: "Warden",
+        name,
+        ...more,
       });
       await w.insert(w.s.positionHolders, {
         positionId: p.id,
@@ -714,6 +715,9 @@ describe("two positions with one name", () => {
     };
     const east = await position("East House");
     const west = await position("West House");
+    const porter = await position("North House", "Porter");
+    // A deleted one of the same name isn't another one in the chapter.
+    await position("Old House", "Porter", { deletedAt: NOW });
     const rowFor = async (text: string, positionIds: string[]) => {
       const r = await w.post({
         text,
@@ -730,6 +734,7 @@ describe("two positions with one name", () => {
       "Warden (East House), Warden (West House)",
       "Warden (West House), Warden (East House)",
     ]).toContain(await rowFor("Both wardens", [east, west]));
-    expect(await rowFor("One warden", [east])).toBe("Warden");
+    expect(await rowFor("One warden", [east])).toBe("Warden (East House)");
+    expect(await rowFor("The porter", [porter])).toBe("Porter");
   });
 });

@@ -921,7 +921,7 @@ describe("who the footer says it went to", SLOW, () => {
 });
 
 describe("two positions with one name", SLOW, () => {
-  it("Confirm the email's footer writes each with its group when both are chosen, and just the name when one is or the names differ", async () => {
+  it("Confirm the email's footer writes a position with its group when another has the same name, even when only one is chosen, and just the name of one nobody else has", async () => {
     const w = await world();
     const holder = await w.member({ email: "h@example.test" });
     const position = async (group: string, name: string) => {
@@ -962,10 +962,17 @@ describe("two positions with one name", SLOW, () => {
       );
     }
     for (const part of await footers("One", [east])) {
-      saysTo(part, "Warden");
+      saysTo(part, "Warden (East House)");
+    }
+    for (const part of await footers("Alone", [porter])) {
+      saysTo(part, "Porter");
     }
     for (const part of await footers("Different", [east, porter])) {
-      saysTo(part, "Warden, Porter", "Porter, Warden");
+      saysTo(
+        part,
+        "Warden (East House), Porter",
+        "Porter, Warden (East House)",
+      );
     }
   });
 });
