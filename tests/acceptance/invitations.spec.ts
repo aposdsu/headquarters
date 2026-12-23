@@ -11,7 +11,6 @@ import {
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { resendInvitation } from "../../server/actions/invitations.ts";
-import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
@@ -479,7 +478,10 @@ for (const { when, days } of [
     } else {
       // The table's Sent and Expires columns.
       await expect(
-        row.getByRole("cell", { name: `Due ${day}`, exact: true }),
+        row.getByRole("cell", {
+          name: days > 0 ? `Goes out ${day}` : `Due ${day}`,
+          exact: true,
+        }),
       ).toBeVisible();
       await expect(
         row.getByRole("cell", { name: "—", exact: true }),
@@ -667,7 +669,7 @@ test("Confirm the Invitations table scrolls inside its box, never the whole page
   await shot(page, testInfo, "invitations-table");
 });
 
-test("Confirm an invitation that couldn't go out is labelled Not sent, is found by the Not sent filter, and Resend puts it back to Waiting", async ({
+test("Confirm an invitation that couldn't go out is labelled Not sent, is found by the Not sent filter, and Resend puts it back to Going out", async ({
   context,
   page,
 }, testInfo) => {
@@ -731,7 +733,7 @@ test("Confirm an invitation that couldn't go out is labelled Not sent, is found 
   ).toBeVisible();
   await expect(row).toHaveCount(0);
   await showOnly(page, /^All/);
-  await expect(row.getByText("Waiting", { exact: true })).toBeVisible();
+  await expect(row.getByText("Going out", { exact: true })).toBeVisible();
 });
 
 const DAY = 24 * 60 * 60 * 1000;

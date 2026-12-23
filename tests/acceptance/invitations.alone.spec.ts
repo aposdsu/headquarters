@@ -6,9 +6,9 @@ import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
-import { ADDRESS, saveConnection } from "./google-connection-helpers";
 import {
   chooseType,
+  connectSending,
   holdFor,
   invitationRow,
   invitationRows,
@@ -43,13 +43,22 @@ test.afterEach(async () => {
   if (process.env.DATABASE_URL) await emailWorks();
 });
 
-/** No sending account, and nothing noted against it: HQ takes it that it works. */
+/** The sending account connected, with nothing noted against it. */
 async function emailWorks() {
-  const { $client } = getDb();
-  await $client.query(
+  await clearNotes();
+  await connectSending();
+}
+
+/** As before anyone has connected the sending account. */
+async function neverConnected() {
+  await clearNotes();
+  await getDb().$client.query(
     "delete from google_connections where account = 'sending'",
   );
-  await $client.query(
+}
+
+async function clearNotes() {
+  await getDb().$client.query(
     `delete from rate_limit
      where key like 'stopped:sending:%' or key like 'gmail-limit:%'
         or key = 'asked-while-stopped|sending'`,
@@ -65,18 +74,9 @@ async function plant(key: string, at: number) {
   );
 }
 
-/** The sending account, connected as the chapter's address. */
-async function connected() {
-  const { rows } = await getDb().$client.query<{ value: string }>(
-    "select value from chapter_settings where name = 'sendingEmail'",
-  );
-  await saveConnection("sending", rows[0]?.value ?? ADDRESS.sending);
-}
-
 /** Gmail takes no more email from HQ for now. */
 async function gmailFull() {
   await emailWorks();
-  await connected();
   const hour = 60 * 60 * 1000;
   await plant("stopped:sending:limit", Date.now() - hour);
   await plant("gmail-limit:sending", Date.now() + hour);
@@ -87,7 +87,6 @@ async function gmailFull() {
 /** Google ended HQ's access to the sending account. */
 async function accountStopped() {
   await emailWorks();
-  await connected();
   await getDb().$client.query(
     "update google_connections set broken_at = now() where account = 'sending'",
   );
@@ -186,6 +185,39 @@ test("Confirm inviting someone while Gmail takes no more says their invitation g
     invitationRow(page, `Liam Patel${t}`).getByText("Going out", {
       exact: true,
     }),
+  ).toBeVisible();
+});
+
+test("Confirm with no sending account connected, the page says HQ can't send email, and inviting says their invitation goes out once it can", async ({
+  context,
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { t, officer, type } = await goingOut(["Unsendable"]);
+  await neverConnected();
+  await signIn(context, officer.email);
+  await openInvitations(page);
+  await expectFlash(
+    page,
+    "1 invitation hasn't gone out yet.",
+    "HQ can't send email right now. The invitation goes out by itself once an admin fixes it. You don't need to resend it.",
+  );
+
+  const dialog = await openInviteDialog(page);
+  await dialog.getByLabel("First name", { exact: true }).fill("Liam");
+  await dialog.getByLabel("Last name", { exact: true }).fill(`Patel${t}`);
+  await dialog
+    .getByLabel("Email", { exact: true })
+    .fill(`liam-${t}@example.test`);
+  await chooseType(dialog, type.name);
+  await click(dialog.getByRole("button", { name: "Send invitation" }));
+  await expect(
+    page.getByText(
+      `Liam Patel${t}'s invitation goes out by itself, once HQ can send email again.`,
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText("2 invitations haven't gone out yet."),
   ).toBeVisible();
 });
 
