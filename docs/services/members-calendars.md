@@ -21,7 +21,7 @@ Google also has to approve the permissions first. Don't test this on the members
 ## The short version
 
 1. **The member connects their own account,** through the members' project. They can untick either permission.
-2. **While that project is in "Testing" it's only for tests:** 100 named people, and 7 days each. See `google-sign-in.md`.
+2. **While that project is in "Testing" it's only for tests:** named people, and 7 days each. See `google-sign-in.md`.
 3. **We read, and don't keep.** Each page asks Google again, and waits 5 seconds at most.
 4. **A copy we add is ours by its ID,** so adding it again never makes a second one.
 5. **Nobody is emailed.** The copies have no guests.

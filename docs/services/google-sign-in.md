@@ -12,7 +12,7 @@ What Google does when someone signs in with it, and when an account is connected
 
 1. **Two Google projects.** The internal one is for the app's own three accounts. The members' one is for signing in, and later for members' own calendars.
 2. **A person can untick permissions.** Google shows boxes whenever we ask for who they are plus anything else, even one thing [G3]. So "yes" never means "yes to all", and we have to check.
-3. **Signing in works while the members' project is in "Testing".** Members' calendars don't, not for real use: 100 people named one by one, a warning, and access that ends after 7 days [G4].
+3. **Signing in works while the members' project is in "Testing".** Members' calendars don't, not for real use: a warning, and access that ends after 7 days [G4].
 4. **Ending one permission ends them all,** for everything that person gave that project [G2].
 5. **Google refuses to sign anyone in inside another app's own browser,** on its own error page [G2].
 
@@ -112,11 +112,11 @@ What Google does when someone signs in with it, and when an account is connected
 
 | | Only signing in | Anything more, such as calendars |
 |---|---|---|
-| Who can use it | Anyone | At most 100 people, each named in Google Cloud |
+| Who can use it | Anyone | Only people named in Google Cloud |
 | Warning screen | No | Yes |
 | Ends after 7 days | No | **Yes, the refresh token too** |
 
-**After "Publish app",** a project that asks for sensitive permissions Google hasn't approved shows a warning, and only so many people can say yes [G4]. So calendars stay off until Google has approved them, and nobody should test them on the live project.
+Members' calendars stay off until Google has approved the permissions they need, and nobody should test them on the live project.
 
 ## Unticked boxes
 
