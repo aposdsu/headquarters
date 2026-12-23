@@ -7,6 +7,7 @@ import {
   createEvent,
   updateEvent,
 } from "@/server/actions/events.ts";
+import { connectGoogleAccount } from "@/server/actions/google-connection.ts";
 import { createRequirement } from "@/server/actions/requirements.ts";
 import {
   appName,
@@ -16,9 +17,11 @@ import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   admins,
   calendars,
+  chapterSettings,
   eventGuests,
   events,
   featureSwitches,
+  googleConnections,
   members,
   outbox,
   terms,
@@ -29,6 +32,7 @@ import {
   googleCalendarHandlers,
 } from "@/server/google/calendar-sync.ts";
 import { GOOGLE_ACCOUNTS } from "@/server/google/connect.ts";
+import { readUpcomingGuestAnswers } from "@/server/guest-answers.ts";
 import { loadGoogleStatus } from "@/server/google/status.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
@@ -993,47 +997,51 @@ describe.each(BOUND_FOR)("an event bound for %s", (kind) => {
     ["a 403 quotaExceeded", () => answer(403, "quotaExceeded"), 1],
     ["no answer", noAnswer, 1],
   ])(
-    "is moved there, guest's answer and all, when a second try in the same delivery makes it after %s",
-    async (_, failure, asks) => {
-      const { id, name, since } = await boundFor(kind);
-      api.guestAnswers(googleId(id), "sam@example.com", "accepted");
-      const makes = onMakes(failure, asks);
-
-      await deliverUntilAsked(makes);
-
-      expect(makes.calls).toBe(asks + 1);
-      expect(made(name)).toHaveLength(1);
-      expect(holders(id)).toEqual([name]);
-      expect(api.find(googleId(id))!.event.attendees).toEqual([
-        expect.objectContaining({
-          email: "sam@example.com",
-          responseStatus: "accepted",
-        }),
-      ]);
-      // Moved, not removed and made again.
-      expect(removalsIn(since())).toEqual([]);
-      expect(eventsMadeIn(since())).toEqual([]);
-    },
-  );
-
-  it.each([
-    ["a 500", () => failed(500), 5],
-    ["a 429", () => answer(429, "rateLimitExceeded"), 5],
-    ["a 403 quotaExceeded", () => answer(403, "quotaExceeded"), 1],
-    ["no answer", noAnswer, 1],
-  ])(
-    "leaves the public calendar in the delivery where making it fails twice with %s",
+    "leaves the public calendar in the delivery where making it fails with %s",
     async (_, failure, asks) => {
       const { id, name, since } = await boundFor(kind);
       const makes = onMakes(failure);
 
       await deliverUntilAsked(makes);
 
-      expect(makes.calls).toBe(2 * asks);
+      expect(makes.calls).toBe(asks);
       await expectTakenOff(id, since);
+      // Trying again, and failing again, changes nothing more.
+      const changes = since().length;
+      await deliver();
+      expect(makes.calls).toBe(2 * asks);
+      expect(since()).toHaveLength(changes);
       await expectWrittenOnceMade(id, name, since);
     },
   );
+
+  it("leaves the public calendar in its own first delivery when making it had already failed", async () => {
+    await connectedAsNow();
+    const open = await calendar("Open", everyone);
+    const chosen = kind === "a calendar someone chose";
+    const passed = chosen ? null : await calendar("Passed", onlyMe());
+    const id = await event(open);
+    const first = chosen ? null : await event(open);
+    await settle();
+    const makes = onMakes(() => failed(500));
+    const board = passed ? null : await calendar("Board", onlyMe());
+    // Another event sends HQ to make its private calendar.
+    if (passed) {
+      await edit(first!, passed);
+      await edit(first!, open);
+    }
+    await deliverUntilAsked(makes);
+    expect(holders(id)).toEqual(["Open"]);
+
+    if (passed) {
+      await edit(id, passed);
+      await edit(id, open);
+    } else await edit(id, board);
+    await deliver();
+
+    expect(holders(id)).toEqual([]);
+    expect((await left()).length).toBeGreaterThan(0);
+  });
 
   it("is still taken off the public calendar by a later delivery when taking it off fails at first", async () => {
     const { id, name, since } = await boundFor(kind);
@@ -1061,7 +1069,11 @@ describe.each(BOUND_FOR)("an event bound for %s", (kind) => {
   it("is moved there with its guest's answer when Google makes it at once", async () => {
     const { id, name, since } = await boundFor(kind);
     api.guestAnswers(googleId(id), "sam@example.com", "accepted");
+    const makes = onMakes();
 
+    await deliver();
+    // Until making it has been tried, the event stays where it is.
+    if (!makes.calls) expect(holders(id)).toEqual(["Open"]);
     await settle();
 
     expect(made(name)).toHaveLength(1);
@@ -1100,4 +1112,262 @@ it("tries once, and leaves the event where it is, when a calendar for everyone c
   expect(makes.calls).toBe(5);
   expect(holders(id)).toEqual(["Open"]);
   expect((await left()).length).toBeGreaterThan(0);
+});
+
+// ---- nothing of a limited event stays on a public calendar -----------------------
+
+/** The calendars anyone can read, as Google has them, that hold the event. */
+const publicHolders = (id: string) =>
+  api
+    .calendars()
+    .filter(
+      (c) =>
+        c.events.has(googleId(id)) &&
+        c.acl.some((rule) => rule.scope.type === "default"),
+    )
+    .map((c) => c.summary);
+
+/** Something done to a calendar in Google itself, behind HQ's back. */
+async function inGoogle(name: string, path: string, init: RequestInit) {
+  const id = encodeURIComponent(api.calendar(name)!.id);
+  const response = await api.fetch(
+    `https://www.googleapis.com/calendar/v3/calendars/${id}${path}`,
+    init,
+  );
+  expect(response.ok).toBe(true);
+}
+const openInGoogle = (name: string) =>
+  inGoogle(name, "/acl", {
+    method: "POST",
+    body: JSON.stringify({ role: "reader", scope: { type: "default" } }),
+  });
+
+const refuseMoves: Meddle = ({ method, path }) =>
+  method === "POST" && path.endsWith("/move")
+    ? answer(403, "forbidden")
+    : undefined;
+
+it("takes every limited event off a deleted public calendar in one delivery, though Google refuses the first move", async () => {
+  await connectedAsNow();
+  const open = await calendar("Open", everyone);
+  const passed = await calendar("Passed", onlyMe());
+  // HQ's own private calendar is in Google already.
+  const earlier = await event(open);
+  await edit(earlier, passed);
+  await edit(earlier, open);
+  await settle();
+  expect(holders(earlier)).toEqual([HQ]);
+  // The one that may stay public comes first, so its move is tried first.
+  const stays = await event(open);
+  const limited = [await event(open), await event(open)];
+  await settle();
+  for (const id of [stays, ...limited]) expect(holders(id)).toEqual(["Open"]);
+  expect(isPublic("Service")).toBe(true);
+  for (const id of limited)
+    await t.db
+      .update(events)
+      .set({ keepOffPublic: true })
+      .where(eq(events.id, id));
+
+  const r = await deleteCalendar(t.db, actor, { id: open, moveTo: null });
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  meddle = refuseMoves;
+  await deliver();
+
+  for (const id of limited) expect(holders(id)).not.toContain("Open");
+  expect(holders(stays)).toEqual(["Open"]);
+  expect((await left()).length).toBeGreaterThan(0);
+
+  meddle = null;
+  await settle();
+  expect(holders(stays)).toEqual(["Service"]);
+  for (const id of limited) expect(holders(id)).toEqual([HQ]);
+});
+
+it("takes an event off the public calendar when its limited calendar was deleted in Google", async () => {
+  const { id } = await goingPrivate();
+  await inGoogle("Board", "", { method: "DELETE" });
+
+  await deliver();
+
+  expect(publicHolders(id)).toEqual([]);
+});
+
+it("takes an event off the public calendar when Google won't make its limited calendar private", async () => {
+  const { id } = await goingPrivate();
+  await openInGoogle("Board");
+  meddle = ({ method, path }) =>
+    method === "DELETE" && path.endsWith("/acl/default")
+      ? answer(403, "forbidden")
+      : undefined;
+
+  await deliver();
+
+  // Its own calendar is still public in Google, so it isn't written there either.
+  expect(publicHolders(id)).toEqual([]);
+});
+
+it("takes an event off a calendar only HQ has as public when Google refuses the move", async () => {
+  const { id } = await goingPrivate();
+  await inGoogle("Open", "/acl/default", { method: "DELETE" });
+  meddle = refuseMoves;
+
+  await deliver();
+
+  expect(holders(id)).toEqual(["Board"]);
+});
+
+it("takes an event off a calendar only Google has as public when Google refuses the move", async () => {
+  await connectedAsNow();
+  const stale = await calendar("Stale", onlyMe());
+  const board = await calendar("Board", onlyMe());
+  const id = await event(stale);
+  await settle();
+  expect(holders(id)).toEqual(["Stale"]);
+  await openInGoogle("Stale");
+  await edit(id, board);
+  meddle = refuseMoves;
+
+  await deliver();
+
+  expect(holders(id)).toEqual(["Board"]);
+});
+
+it.each(["a calendar that's there", ...BOUND_FOR])(
+  "takes nothing off, and calls Google for nothing, while the connection is broken and an event is bound for %s",
+  async (kind) => {
+    const { id } =
+      kind === "a calendar that's there"
+        ? await goingPrivate()
+        : await boundFor(kind as (typeof BOUND_FOR)[number]);
+    await t.db.update(googleConnections).set({ brokenAt: new Date() });
+    let calls = 0;
+    meddle = () => void calls++;
+
+    await deliver();
+    await deliver();
+
+    expect(calls).toBe(0);
+    expect(holders(id)).toEqual(["Open"]);
+    expect((await left()).length).toBeGreaterThan(0);
+  },
+);
+
+// ---- a missing permission is reported once, and asks for a reconnect -------------
+
+/** Errors reported for want of a permission, among all that reach `errors`. */
+function reports() {
+  const captured: Error[] = [];
+  return {
+    errors: {
+      captureException: (e: unknown) => void captured.push(e as Error),
+    },
+    count: () => captured.filter((e) => /permission/i.test(e.message)).length,
+  };
+}
+
+async function connectAgain() {
+  await t.db
+    .insert(chapterSettings)
+    .values({ name: "calendarEmail", value: "calendar@example.test" })
+    .onConflictDoNothing();
+  const r = await connectGoogleAccount(t.db, actor, {
+    account: "calendar",
+    email: "calendar@example.test",
+    refreshToken: "calendar-refresh-token-2",
+    scopes: GOOGLE_ACCOUNTS.calendar.scopes,
+  });
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+}
+
+/** Events with a guest, in Google on a public calendar, and a limited one to move them to. */
+async function onOpen(count: number) {
+  await connectedAsNow();
+  await t.db
+    .insert(featureSwitches)
+    .values({ name: "guests", state: "everyone" });
+  clearSwitchCache();
+  const open = await calendar("Open", everyone);
+  const board = await calendar("Board", onlyMe());
+  const ids: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const id = await event(open);
+    await t.db
+      .insert(eventGuests)
+      .values({ eventId: id, name: "Sam", email: "sam@example.com" });
+    ids.push(id);
+  }
+  await settle();
+  return { ids, board };
+}
+
+const delivering = (errors: ReturnType<typeof reports>["errors"]) =>
+  processOutbox(t.db, googleCalendarHandlers({ ...deps(), errors }));
+
+/** The daily read of guests' answers, a few days before the events. */
+async function readAnswers(errors: ReturnType<typeof reports>["errors"]) {
+  pinClock(new Date("2027-02-25T20:00:00Z"));
+  await readUpcomingGuestAnswers({ ...deps(), errors })({
+    db: t.db,
+    qstash,
+  });
+}
+
+const refuseReads: Meddle = ({ method, path }) =>
+  method === "GET" && path.includes("/events/")
+    ? answer(403, "insufficientPermissions")
+    : undefined;
+
+it("reports a move refused for want of a permission once until the account is connected again, though nothing is left waiting", async () => {
+  const { ids, board } = await onOpen(3);
+  const seen = reports();
+  api.grant(GOOGLE_ACCOUNTS.calendar.scopes);
+  expect(await missingAccess()).toBe(false);
+
+  await edit(ids[0]!, board);
+  await delivering(seen.errors);
+  expect(await left()).toEqual([]);
+  expect(seen.count()).toBe(1);
+  expect(await missingAccess()).toBe(true);
+
+  await edit(ids[1]!, board);
+  await delivering(seen.errors);
+  expect(seen.count()).toBe(1);
+
+  await connectAgain();
+  expect(await missingAccess()).toBe(false);
+  await edit(ids[2]!, board);
+  await delivering(seen.errors);
+  expect(seen.count()).toBe(2);
+  expect(await missingAccess()).toBe(true);
+});
+
+it("reports a refused daily read of guests' answers once until the account is connected again", async () => {
+  await onOpen(2);
+  const seen = reports();
+  meddle = refuseReads;
+
+  await readAnswers(seen.errors);
+  expect(seen.count()).toBe(1);
+  expect(await missingAccess()).toBe(true);
+  await readAnswers(seen.errors);
+  expect(seen.count()).toBe(1);
+
+  await connectAgain();
+  expect(await missingAccess()).toBe(false);
+  await readAnswers(seen.errors);
+  expect(seen.count()).toBe(2);
+});
+
+it("reports a missing permission once for the account, whatever kind of work is refused", async () => {
+  const { ids, board } = await onOpen(2);
+  const seen = reports();
+  api.grant(GOOGLE_ACCOUNTS.calendar.scopes);
+  await edit(ids[0]!, board);
+  await delivering(seen.errors);
+  expect(seen.count()).toBe(1);
+
+  meddle = refuseReads;
+  await readAnswers(seen.errors);
+  expect(seen.count()).toBe(1);
 });
