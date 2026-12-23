@@ -2125,7 +2125,7 @@ describe("Saving a review", () => {
     const result = await w.review(
       w.ticks({}, [
         ...w.POSITIONS,
-        ...w.GRANTS.filter((g) => g !== "leads"),
+        ...w.GRANTS.filter((g: string) => g !== "leads"),
         ...w.REQUIREMENTS,
       ]),
     );
