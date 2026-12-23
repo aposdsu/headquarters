@@ -682,6 +682,92 @@ test("Confirm what was typed isn't given back more than 30 minutes after being s
   await expectNotStored(a.page, typed);
 });
 
+/**
+ * Alice types without sending and leaves HQ in that tab, her session ends while
+ * no page of HQ's is open to notice, and the tab comes back to the sign-in
+ * screen. The page's clock carries on across all of it.
+ */
+async function endedWhileAway(
+  browser: Parameters<typeof browserFor>[0],
+  testInfo: Parameters<typeof browserFor>[1],
+) {
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const chat = await liveChat(alice, bob);
+  const a = await browserFor(browser, testInfo, alice);
+  await a.page.clock.install();
+  await openChat(a.page, chat.id, bob.name);
+  const typed = `Left behind ${randomUUID()}`;
+  await box(a.page, bob.name).fill(typed);
+  await expectStored(a.page, typed);
+
+  // The tab keeps what it stored for HQ while it's somewhere else.
+  await a.page.goto("about:blank");
+  await a.context.clearCookies({ name: /session_data/ });
+  await getDb().delete(sessions).where(eq(sessions.userId, alice.accountId));
+  await a.page.goto(`/messages/${chat.id}`);
+  await expect(signInHeading(a.page)).toBeVisible();
+
+  // The screen starts the half hour by itself, with nobody signing in.
+  await expect
+    .poll(
+      () =>
+        a.page.evaluate(
+          (words) =>
+            Object.values(sessionStorage).some(
+              (value) => value.includes(words) && /"until":\d/.test(value),
+            ),
+          typed,
+        ),
+      { message: "what was typed has a time limit" },
+    )
+    .toBe(true);
+  return { alice, bob, chat, a, typed };
+}
+
+/** Moves the tab's clock on, and checks it's the clock the page reads. */
+async function passes(page: Page, minutes: number) {
+  const before = await page.evaluate(() => Date.now());
+  await page.clock.fastForward(minutes * 60_000);
+  expect(await page.evaluate(() => Date.now())).toBeGreaterThanOrEqual(
+    before + minutes * 60_000,
+  );
+}
+
+test("Confirm what was typed before a session ended unnoticed comes back to whoever signs in within half an hour", async ({
+  browser,
+}, testInfo) => {
+  const { alice, bob, chat, a, typed } = await endedWhileAway(
+    browser,
+    testInfo,
+  );
+  await passes(a.page, 29);
+  await expectStored(a.page, typed);
+  await fillSignIn(a.page, alice);
+  await expect(signInHeading(a.page)).toHaveCount(0);
+  await openChat(a.page, chat.id, bob.name);
+  await expect(box(a.page, bob.name)).toHaveValue(typed);
+});
+
+test("Confirm what was typed before a session ended unnoticed is gone after half an hour on the sign-in screen", async ({
+  browser,
+}, testInfo) => {
+  const { alice, bob, chat, a, typed } = await endedWhileAway(
+    browser,
+    testInfo,
+  );
+  await passes(a.page, 31);
+  // By itself: nothing on the screen has been touched.
+  await expect(signInHeading(a.page)).toBeVisible();
+  await expectNotStored(a.page, typed);
+  await shot(a.page, testInfo, "messages-live-left-on-sign-in");
+
+  await fillSignIn(a.page, alice);
+  await expect(signInHeading(a.page)).toHaveCount(0);
+  await openChat(a.page, chat.id, bob.name);
+  await expect(box(a.page, bob.name)).toHaveValue("");
+  await expectNotStored(a.page, typed);
+});
+
 test("Confirm a chat that can't be opened says so, whether it isn't there or isn't yours", async ({
   browser,
 }, testInfo) => {
