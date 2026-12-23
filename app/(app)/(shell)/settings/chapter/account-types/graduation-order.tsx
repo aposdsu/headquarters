@@ -34,7 +34,7 @@ export function GraduationOrderSection({
   const [order, setOrder] = useState(saved.accountTypeIds);
   const [saving, setSaving] = useState(false);
   const { keep, showLatest } = useKeptPage();
-  const { refuse, clear, why } = useRefusedSave({ className: "mt-4" });
+  const { refuse, clear, why, reload } = useRefusedSave({ className: "mt-4" });
 
   const byId = new Map(types.map((t) => [t.id, t]));
   const rest = types.filter((t) => !order.includes(t.id));
@@ -87,7 +87,7 @@ export function GraduationOrderSection({
         The order Graduate members moves people along, like Potential New Member
         to Active to Alumni.
       </p>
-      <KeptNotice busy={saving} toasts className="mt-4" />
+      <KeptNotice busy={saving} toasts reload={reload} className="mt-4" />
       {why}
 
       <section

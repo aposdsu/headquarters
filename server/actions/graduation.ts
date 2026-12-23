@@ -1,5 +1,6 @@
 import { eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
+import type { Database } from "../db/index.ts";
 import { accountTypes, members } from "../db/schema.ts";
 import { followAccountTypes } from "../dues-tasks.ts";
 import { getGraduationOrder, loadOpenStatuses } from "../graduation.ts";
@@ -19,6 +20,20 @@ import { recordStatuses } from "./officer-table.ts";
 // members" (Membership's Members tab).
 
 const FEATURE = "graduation-order";
+
+/** What to take out of the order: account types deleted since it was opened. */
+async function goneFrom(tx: Database, ids: string[]): Promise<string> {
+  const rows = await tx
+    .select({ id: accountTypes.id, name: accountTypes.name })
+    .from(accountTypes)
+    .where(inArray(accountTypes.id, ids));
+  const names = ids.flatMap((id) => rows.find((r) => r.id === id)?.name ?? []);
+  if (!names.length) return "This account type isn't in HQ anymore.";
+  const listed = new Intl.ListFormat("en-US").format(names);
+  return names.length === 1
+    ? `${listed} isn't in HQ anymore. Take it out of the order, then save again.`
+    : `${listed} aren't in HQ anymore. Take them out of the order, then save again.`;
+}
 
 /** Replaces the whole order. */
 export const setGraduationOrder = defineAction({
@@ -41,9 +56,8 @@ export const setGraduationOrder = defineAction({
       .where(isNull(accountTypes.deletedAt))
       .for("update");
     const live = new Set(types.map((t) => t.id));
-    if (!input.accountTypeIds.every((id) => live.has(id))) {
-      throw new InvalidInput("", "This account type isn't in HQ anymore.");
-    }
+    const gone = input.accountTypeIds.filter((id) => !live.has(id));
+    if (gone.length) throw new InvalidInput("", await goneFrom(tx, gone));
     for (const { id } of types) {
       const at = input.accountTypeIds.indexOf(id);
       await tx

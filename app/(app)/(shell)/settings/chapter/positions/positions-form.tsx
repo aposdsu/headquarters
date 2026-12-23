@@ -27,7 +27,7 @@ export function PositionsForm({
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const { keep, showLatest } = useKeptPage();
-  const { refuse, clear, why } = useRefusedSave();
+  const { refuse, clear, why, reload } = useRefusedSave();
 
   function failed() {
     // Placeholder copy, not yet worded by the designer.
@@ -77,7 +77,7 @@ export function PositionsForm({
 
   return (
     <form noValidate onSubmit={submit}>
-      <KeptNotice busy={saving} toasts />
+      <KeptNotice busy={saving} toasts reload={reload} />
       {why}
       <div className="flex flex-col gap-4">
         <PositionFields
