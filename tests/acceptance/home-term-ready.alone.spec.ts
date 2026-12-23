@@ -53,6 +53,9 @@ const sql = async <T = { id: string }>(text: string, values: unknown[] = []) =>
 test.beforeEach(async ({}, testInfo) => {
   if (!process.env.DATABASE_URL) return;
   release = await holdSetupState(testInfo);
+  // HQ remembers the term that last ran. A term of an earlier test's, deleted
+  // since, would leave nothing to carry over.
+  await sql("delete from chapter_settings where name = 'lastTerm'");
   today = chapterToday((await getChapterSettings(getDb())).timeZone);
 
   const [days] = await sql<NonNullable<typeof movedTerm>>(
@@ -87,6 +90,7 @@ async function fillPositions(termId: string) {
 test.afterEach(async () => {
   if (!release) return;
   try {
+    await sql("delete from chapter_settings where name = 'lastTerm'");
     await sql(
       "delete from position_holders where term_id = any($1) or member_id = any($2) or position_id = any($3)",
       [made.terms, made.members, made.positions],
