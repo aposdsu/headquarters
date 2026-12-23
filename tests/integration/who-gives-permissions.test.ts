@@ -577,3 +577,49 @@ it("doesn't ask about an address someone who can change permissions corrected", 
     ),
   ).toMatchObject({ ok: true });
 });
+
+it("asks about everyone at once when a list or what a status builds on lets several people", async () => {
+  const lou = await member("Lou");
+  await t.db
+    .insert(memberAccountTypes)
+    .values({ memberId: lou, termId: w.spring, accountTypeId: w.regular });
+  for (const [id, email] of [
+    [w.pat, "pat@example.test"],
+    [lou, "lou@example.test"],
+  ] as const) {
+    await changeMemberEmail(t.db, w.officer, { memberId: id, email });
+  }
+  const askFirst = { askFirst: true };
+  const both = expect.arrayContaining([
+    expect.objectContaining({ email: "pat@example.test" }),
+    expect.objectContaining({ email: "lou@example.test" }),
+  ]);
+  const file = {
+    id: randomUUID(),
+    columns: ["HQ ID", "Status"],
+    rows: [
+      [w.pat, "Steward"],
+      [lou, "Steward"],
+    ],
+  };
+  const type = {
+    id: w.regular,
+    name: "Regular",
+    pluralName: "Regulars",
+    buildsOnId: w.steward,
+  };
+  const before = await decides();
+  expect(await updateMembers(t.db, w.admin, file, askFirst)).toMatchObject({
+    ok: false,
+    check: both,
+  });
+  expect(await editAccountType(t.db, w.admin, type, askFirst)).toMatchObject({
+    ok: false,
+    check: both,
+  });
+  expect(await decides()).toEqual(before);
+  expect(await updateMembers(t.db, w.admin, file)).toMatchObject({
+    ok: true,
+    data: { updated: 2 },
+  });
+});

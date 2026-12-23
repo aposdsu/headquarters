@@ -4,6 +4,7 @@ import { refresh, updateTag } from "next/cache";
 import {
   lockLastAdminCheck,
   type Action,
+  type ActionOptions,
   type ActionResult,
 } from "@/server/actions/define";
 import {
@@ -53,8 +54,12 @@ import { getRequestActor } from "@/server/request";
 // signed in (the actions hold every rule), then refreshes the page, so the
 // menu and the app bar change at once.
 
-async function run<T>(action: Action<T>, input: unknown) {
-  const result = await action(getDb(), await getRequestActor(), input);
+async function run<T>(
+  action: Action<T>,
+  input: unknown,
+  options?: ActionOptions,
+) {
+  const result = await action(getDb(), await getRequestActor(), input, options);
   if (result.ok) refresh();
   return result;
 }
@@ -209,8 +214,9 @@ export async function removeTerm(input: unknown) {
 
 export const addAccountType = async (input: unknown) =>
   run(createAccountType, input);
-export const changeAccountType = async (input: unknown) =>
-  run(editAccountType, input);
+/** Comes back with the addresses to check, if any, until they're `checked`. */
+export const changeAccountType = async (input: unknown, checked = false) =>
+  run(editAccountType, input, { askFirst: !checked });
 /** What the form's confirmation lists. Nothing is saved, so nothing refreshes. */
 export const previewBuildsOn = async (input: unknown) =>
   readBuildsOnChange(getDb(), await getRequestActor(), input);

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { useAddressCheck } from "@/components/address-check";
 import { Button, buttonClass } from "@/components/ui/button";
 import { refusalOf } from "@/components/refusal";
 import { cn, within15s } from "@/lib/utils";
@@ -118,12 +119,17 @@ export function AccountTypeForm({
     await save();
   }
 
+  const { withCheck, question } = useAddressCheck();
+
   async function save() {
     setSaving(true);
     try {
-      const result = await within15s(
-        editing ? changeAccountType(input) : addAccountType(input),
+      const result = await withCheck((checked) =>
+        within15s(
+          editing ? changeAccountType(input, checked) : addAccountType(input),
+        ),
       );
+      if (!result) return;
       if (!result.ok) return refused(result);
       toast.success("Saved.");
       router.push(LIST);
@@ -188,6 +194,7 @@ export function AccountTypeForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+      {question}
       {errors.form && (
         <div
           role="alert"

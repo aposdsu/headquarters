@@ -20,8 +20,11 @@ export async function check(input: unknown) {
   return previewMemberUpdate(getDb(), await getRequestActor(), input);
 }
 
-export async function runUpdate(input: unknown) {
-  const result = await updateMembers(getDb(), await getRequestActor(), input);
+/** Comes back with the addresses to check, if any, until they're `checked`. */
+export async function runUpdate(input: unknown, checked = false) {
+  const result = await updateMembers(getDb(), await getRequestActor(), input, {
+    askFirst: !checked,
+  });
   if (result.ok) refresh();
   return result;
 }
