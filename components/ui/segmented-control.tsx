@@ -116,6 +116,8 @@ export function SegmentedControl<V extends string>({
             className={cn(
               "focus-visible:-outline-offset-2 data-disabled:cursor-not-allowed data-disabled:opacity-50",
               "relative flex h-9 min-w-0 flex-1 items-center justify-center rounded-md border border-transparent px-2 text-base leading-6 text-fg-default md:h-10 lg:h-8 lg:text-sm lg:leading-5",
+              // On the narrowest phones the padding gives way before the words.
+              "@min-[15.5rem]:@max-[16.5rem]:px-0.5",
               // With larger text the words may not fit side by side: a segment
               // keeps its own width, and the next goes under it.
               "@max-[15.5rem]:h-auto @max-[15.5rem]:min-h-9 @max-[15.5rem]:min-w-fit @max-[15.5rem]:md:min-h-10 @max-[15.5rem]:lg:min-h-8",
