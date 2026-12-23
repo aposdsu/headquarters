@@ -650,7 +650,7 @@
   }
 
   // Invitations that were due and couldn't go out, one for each reason (DESIGN.md › Invitations tab › Not sent)
-  var NOT_SENT = [['gl', 'grace.liu@example.edu', 'Not sent Jan 1. Their email was bouncing.'], ['lp', 'liam.patel@example.edu', 'Not sent Jan 1. They weren’t in the chapter that day.'], ['zm', 'zoe.martinez@example.edu', 'Not sent Jan 1. They had no email that day.'], ['rc', 'ryan.cooper@example.edu', 'Not sent Jan 1. Their link had run out.'], ['kt', 'kai.tanaka@example.edu', 'Their email was changed after it was sent.']].map(function (x) { return { id: x[0], email: x[1], st: 'notsent', when: x[2], sent: '–', exp: '–' }; });
+  var NOT_SENT = [['gl', 'grace.liu@example.edu', 'Not sent Jan 1. Their email was bouncing.'], ['lp', 'liam.patel@example.edu', 'Not sent Jan 1. They weren’t in the chapter that day.'], ['zm', 'zoe.martinez@example.edu', 'Not sent Jan 1. They had no email that day.'], ['rc', 'ryan.cooper@example.edu', 'Not sent Jan 1. Their link had run out.'], ['kt', 'kai.tanaka@example.edu', 'Their email was changed, so the old invitation stopped.']].map(function (x) { return { id: x[0], email: x[1], st: 'notsent', when: x[2], sent: '–', exp: '–' }; });
   INV_LBL.notsent = ['attention', 'Not sent']; SHOW.notsent = 'Not sent (5)'; SHOW_EMPTY.notsent = 'Every invitation went out.';
   function invitations(ctx, st) {
     var d = isD(ctx), show = st.show || 'open';
@@ -673,7 +673,7 @@
     var more2 = function (x, i, all) {
       if (x.st === 'accepted') return '';
       var open = st.overlay === 'waitmenu' && (st.who || 'lp') === x.id, items = [];
-      if (x.st === 'waiting' || x.st === 'expired' || x.st === 'notsent') items.push('<a href="#" class="menu-item" role="menuitem" data-act="rsx:members:overlay::Sent a new invitation. The old link no longer works.">' + I('mail', 16) + 'Resend invitation</a>');
+      if (x.st === 'waiting' || x.st === 'expired' || x.st === 'notsent') items.push('<a href="#" class="menu-item" role="menuitem" data-act="rsx:members:overlay::' + (x.st === 'notsent' ? 'Invitation sent to ' + x.email + '.' : 'Sent a new invitation. The old link no longer works.') + '">' + I('mail', 16) + 'Resend invitation</a>');
       items.push('<a href="#" class="menu-item" role="menuitem" data-act="rsm:members:overlay=' + (x.st === 'none' ? 'add' : 'change') + '|who=' + x.id + '">' + I('pencil', 16) + (x.st === 'none' ? 'Add email' : 'Change email') + '</a>', '<div class="menu-div" role="separator"></div>',
         '<a href="#" class="menu-item danger" role="menuitem" data-act="rsm:members:overlay=cancelinv|who=' + x.id + '">' + I('trash-2', 16) + 'Cancel invitation…</a>');
       return '<span class="menu-anchor r' + (i > 2 && i > all - 3 ? ' up' : '') + '">' + more(ctx, nm(x.id), 'rsm:members:overlay=' + (open ? '' : 'waitmenu') + '|who=' + x.id) + (open ? '<div class="popover menu open-in" role="menu" aria-label="More for ' + esc(nm(x.id)) + '">' + items.join('') + '</div>' : '') + '</span>';

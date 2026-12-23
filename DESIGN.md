@@ -2042,17 +2042,20 @@ The family tree's two permissions (Kingsley, 2026-12-08): "Edit the family tree"
 - second line: "Make someone else an admin first."
 Where HQ already knows (the only admin's row on the Admins tab), it says so before anyone tries, and the action isn't offered (see Admins).
 
-**Only someone who can change permissions changes who else can** (2026-12-22). Anyone else is refused when they give or take away a position, a status, a role, a grant or the admin role that lets people change permissions, or remove, restore or delete someone who can. Nothing is saved, and what they chose stays. It shows where last-admin protection does: a danger flash above the buttons in a dialog or sheet, a danger flash at the top of a form page, an error toast after a button on a page.
+**Only someone who can change permissions changes who else can** (2026-12-22). Anyone else is refused when they give or take away a position, a status, a role, a grant or the admin role that lets people change permissions, or remove, restore or delete someone who can. Nothing is saved, and what they chose stays (the Membership table still saves its other rows, below).
+- **It never stops** finishing a hand-over, since whoever named the next holder was checked then; changing a term's dates; or the system admin.
+- **Where it shows,** as last-admin protection does: a danger flash above the buttons in a dialog or sheet, a danger flash at the top of a form page, an error toast after a button on a page.
 - **It names the cause,** since one save can hold many changes: "Only someone who can change permissions can do this, because President lets its holders change them."
   - A status: "because Active lets members change them." A role: "because Executive board includes it." Several: "because President and Secretary let their holders change them.", then "President, Secretary and 2 more".
   - Removing, restoring or deleting someone: "because Diego Flores can change them." (restoring: "because Diego Flores could change them again.")
-- **Second line:** "Ask an admin to do it." Where the save holds other changes too (Assign positions, a bulk edit): "Leave President as it was to save the rest, or ask an admin."
-- **In an imported member list** only the rows it's about are left out, on the Skipped tab with the danger label "Status not changed": "Only someone who can change permissions can give or take away Active, because it lets members change them."
+- **Second line:** "Ask an admin to do it." In Assign positions, where one save holds many positions: "Leave President as it was to save the rest, or ask an admin." When importing new people: "Give those people another status, or ask an admin to import them."
+- **The Membership table** saves the rows it can, as for any row that fails, and the row's line in its flash is "Jordan Lee: only someone who can change permissions can give or take away Active, because it lets members change them." For a position: "Jordan Lee: only someone who can change permissions can change who holds President, because it lets its holders change them."
+- **Updating members from HQ's list** leaves out only that status and uses the rest of the row. It's on the Skipped tab with that tab's own label, "Can't change": "Only someone who can change permissions can give or take away Active, because it lets members change them."
 
 **Checking an address before giving someone permissions** (2026-12-22). Someone with no account yet makes theirs from the invitation sent to their email, so whoever opens that email gets what they're given. When an officer who can't change permissions has corrected the address, HQ asks before saving anything that lets its owner change permissions. A dialog on tablet and desktop, a sheet on phones:
 - **Title:** "Is this Grace Liu's email?" ("Are these their emails?" for more than one).
 - **Text:** "Grace hasn't made an account yet. Whoever opens the invitation sent to this address will be able to change permissions, so check it with Grace in person or by phone first." For more than one: "They haven't made accounts yet. Whoever opens the invitations sent to these addresses will be able to change permissions, so check each one in person or by phone first." Never "by email": that would ask whoever holds the address.
-- **A box, a row each:** the name in item title type, the address in full in body type (it wraps, never cut short, since it's what's being checked), and "Changed by Priya Raman, Mar 12" in small `fg-muted`.
+- **A box, a row each:** the name in item title type, the address in full in body type (it wraps, never cut short, since it's what's being checked), and "Changed by Priya Raman" in small `fg-muted`.
 - **Buttons:** green "It's right, save" ("They're right, save") and a default "Go back", which saves nothing and keeps the form as it was. Under the box, small `fg-muted`: "If it's wrong, go back and change it in Membership, under Invitations."
 
 **Assign positions** (decided 2026-12-06): one page to fill every position for a term, at `/groups/assign`, for anyone who can manage groups and positions.
@@ -3703,8 +3706,8 @@ Designed 2026-12-04. The admin's page for the people in the chapter, built the w
     - "Their email was bouncing.",
     - "They had no email that day.",
     - "Their link had run out.", or
-    - "Their email was changed after it was sent.", without the date before it.
-    When HQ doesn't know why, only the date.
+    - "Their email was changed, so the old invitation stopped.", without the date before it.
+    When HQ doesn't know why, only the date. The table's Sent and Expires columns both show "–".
   - **Expired** (attention "Expired"): "Resend".
   - **No email** (default "No email"): "Add email".
   - **Waiting** (default "Waiting"): no button, only the "…".
