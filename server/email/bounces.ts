@@ -137,7 +137,8 @@ export async function readBounces(
     );
   const listed = await listNotices(ask, after);
   // The last read can have stopped part-way through a second.
-  const ids = listed.ids.slice(await readAlready(db, after));
+  const skipped = Math.min(await readAlready(db, after), listed.ids.length);
+  const ids = listed.ids.slice(skipped);
   if (listed.tooMany) {
     (deps?.errors ?? createErrorClient(process.env)).captureException(
       new Error(
@@ -154,11 +155,8 @@ export async function readBounces(
   };
   // The second the last one came in, and how many from it have been read.
   let second = after + 1;
-  let fromSecond =
-    ids.length < listed.ids.length ? listed.ids.length - ids.length : 0;
-  let dated = false;
+  let fromSecond = skipped;
   const count = (at: Date | null) => {
-    if (at) dated = true;
     if (at && inSeconds(at) !== second) {
       second = inSeconds(at);
       fromSecond = 0;
@@ -166,11 +164,17 @@ export async function readBounces(
     fromSecond++;
   };
   // Gmail's search goes by the second, so the next read lists this one again
-  // and passes over the ones already read.
-  const stopHere = async () => {
-    const until = dated ? new Date((second - 1) * 1000) : null;
-    await saveRead(db, deps, seen, until);
-    if (until) await noteReadAlready(db, until, fromSecond);
+  // and passes over the ones already read. Google doesn't say whether a search
+  // after a second includes it. Where the next one starts at the same second as
+  // this did, everything read so far is passed over, so it always gets further.
+  const stopHere = async (done: number) => {
+    const from = Math.max(second - 1, after);
+    await saveRead(db, deps, seen, new Date(from * 1000));
+    await noteReadAlready(
+      db,
+      from,
+      from === after ? skipped + done : fromSecond,
+    );
   };
   const began = now().getTime();
 
@@ -188,7 +192,7 @@ export async function readBounces(
     } catch (error) {
       if (await isAboutGoogle(ask, error)) {
         // What was read so far counts, and the rest is read another time.
-        if (done > 0) await stopHere();
+        if (done > 0) await stopHere(done);
         throw error;
       }
       // Its own fault, whatever it is: it isn't read again.
@@ -201,8 +205,8 @@ export async function readBounces(
   if (done === ids.length && !listed.tooMany) {
     return saveRead(db, deps, seen, startedAt);
   }
-  await stopHere();
-  if (dated) await bookBounceCheck(db, addMinutes(now(), 1));
+  await stopHere(done);
+  await bookBounceCheck(db, addMinutes(now(), 1));
 }
 
 const READ_ALREADY = "bounces-read";
@@ -216,8 +220,8 @@ async function readAlready(db: Database, after: number): Promise<number> {
   return row && row.from === after * 1000 ? row.count : 0;
 }
 
-async function noteReadAlready(db: Database, from: Date, count: number) {
-  const values = { count, lastRequest: from.getTime() };
+async function noteReadAlready(db: Database, from: number, count: number) {
+  const values = { count, lastRequest: from * 1000 };
   await db
     .insert(rateLimits)
     .values({ id: crypto.randomUUID(), key: READ_ALREADY, ...values })
@@ -336,19 +340,17 @@ async function saveRead(
   db: Database,
   deps: GoogleDeps | undefined,
   { badAddresses, otherReasons, unread }: Seen,
-  until: Date | null,
+  until: Date,
 ): Promise<void> {
   const marked = await markBouncing(db, [...badAddresses]);
   // Only after everything is marked, so a read that fails is repeated.
-  if (until) {
-    await db
-      .insert(mailboxReads)
-      .values({ account: "sending", readUntil: until })
-      .onConflictDoUpdate({
-        target: mailboxReads.account,
-        set: { readUntil: until },
-      });
-  }
+  await db
+    .insert(mailboxReads)
+    .values({ account: "sending", readUntil: until })
+    .onConflictDoUpdate({
+      target: mailboxReads.account,
+      set: { readUntil: until },
+    });
 
   const errors = deps?.errors ?? createErrorClient(process.env);
   // Counts only, never who.

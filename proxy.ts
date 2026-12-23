@@ -28,8 +28,35 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
+/**
+ * The address with its letters, digits, "-", ".", "_" and "~" written plainly.
+ * "%61" and "a" are the same address, and Next opens the same page for both,
+ * so everything below, and every page, compares only the plain one.
+ */
+function plainly(pathname: string): string {
+  return pathname.replace(/%[0-9a-f]{2}/gi, (code) => {
+    const char = String.fromCharCode(parseInt(code.slice(1), 16));
+    return /[\w.~-]/.test(char) ? char : code;
+  });
+}
+
+/** A slash or backslash written as a code, which no address of the app has. */
+const CODED_SLASH = /%(2f|5c)/i;
+
 async function route(request: NextRequest): Promise<Response> {
   const { pathname } = request.nextUrl;
+  const plain = plainly(pathname);
+  // Next opens the page for the plain slash too, which nothing below compares.
+  if (CODED_SLASH.test(plain)) return notFoundPage(request);
+  if (plain !== pathname) {
+    const url = new URL(request.url);
+    url.pathname = plain;
+    // Next sends only the path, and a path that starts with two slashes would
+    // read as the name of another site. Set first, since setting it can take
+    // a "." step out from between them.
+    url.pathname = url.pathname.replace(/^\/{2,}/, "/");
+    return NextResponse.redirect(url, 308);
+  }
 
   // Checks the design file's password before anything under /design is served.
   if (pathname === "/design" || pathname.startsWith("/design/")) {
@@ -93,16 +120,19 @@ async function route(request: NextRequest): Promise<Response> {
   // order (test-only pages, switched-off features, pages a member may not
   // see), answer 404 before they render.
   if (system === "not-found" || (await notFound(request))) {
-    // Next's own not-found route: it renders app's not-found page. It isn't a
-    // documented rewrite target, but the switches-off e2e spec checks the 404,
-    // so a Next upgrade that changes it fails CI. The status is set here
-    // because the route alone answers a client-side navigation with 200.
-    return NextResponse.rewrite(new URL("/_not-found", request.url), {
-      status: 404,
-    });
+    return notFoundPage(request);
   }
   return NextResponse.next({ request: { headers: withPath(request) } });
 }
+
+/**
+ * Next's own not-found route: it renders app's not-found page. It isn't a
+ * documented rewrite target, but the switches-off e2e spec checks the 404, so
+ * a Next upgrade that changes it fails CI. The status is set here because the
+ * route alone answers a client-side navigation with 200.
+ */
+const notFoundPage = (request: NextRequest) =>
+  NextResponse.rewrite(new URL("/_not-found", request.url), { status: 404 });
 
 /** Whether a route rule answers 404, checking them in order until one does. */
 async function notFound(request: NextRequest): Promise<boolean> {

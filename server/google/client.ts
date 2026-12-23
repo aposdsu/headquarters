@@ -20,10 +20,12 @@ import { googleUrl, refuseRealGoogle } from "./urls.ts";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const TIMEOUT_MS = 10_000;
-// 1s, 2s, 4s, 8s: about 15 seconds before giving up, well inside a delivery.
+// 1s, 2s, 4s, 8s: about 15 seconds before giving up. Where Google gives a time
+// it can be longer, but never past the longest a call waits in all.
 const RETRIES = 4;
 /** A time to wait that Google gives is waited out here up to this long. */
 const LONGEST_SHORT_WAIT_MS = 20_000;
+const LONGEST_WAITED_MS = 30_000;
 const FIRST_WAIT_MS = 1_000;
 
 type Env = Record<string, string | undefined>;
@@ -312,6 +314,7 @@ async function call(
   const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
   const retries = deps.retries ?? RETRIES;
 
+  let waited = 0;
   for (let attempt = 0; ; attempt++) {
     let answer: Answer;
     try {
@@ -339,12 +342,13 @@ async function call(
     const asked =
       said.retryAt === null ? 0 : said.retryAt.getTime() - now().getTime();
     const isShort = asked > 0 && asked <= LONGEST_SHORT_WAIT_MS;
-    if (limit && (!isShort || attempt === retries)) {
+    const wait = Math.max(FIRST_WAIT_MS * 2 ** attempt, isShort ? asked : 0);
+    const isLast = attempt === retries || waited + wait > LONGEST_WAITED_MS;
+    if (limit && (!isShort || isLast)) {
       throw new GoogleDailyLimit(answer.status, limit, said);
     }
-    const wait = Math.max(FIRST_WAIT_MS * 2 ** attempt, isShort ? asked : 0);
     if (
-      attempt === retries ||
+      isLast ||
       (once && !limit && !tooFast) ||
       (tooFast && asked > LONGEST_SHORT_WAIT_MS)
     ) {
@@ -352,6 +356,7 @@ async function call(
       errors.captureException(error);
       throw error;
     }
+    waited += wait;
     await sleep(wait);
   }
 }

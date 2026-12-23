@@ -252,7 +252,11 @@ type Arrived = {
 function inbox(
   w: { google: ReturnType<typeof createFakeGoogle> },
   arrived: Arrived[],
-  { down = () => false } = {},
+  {
+    down = () => false,
+    /** Whether a search after a second includes it, which Google doesn't say. */
+    includesAfter = false,
+  }: { down?: () => boolean; includesAfter?: boolean } = {},
 ) {
   const began = Date.now();
   const at = (n: Arrived) => began - n.ago * 60_000;
@@ -268,7 +272,9 @@ function inbox(
         /after:(\d+)/.exec(searchParams.get("q") ?? "")?.[1] ?? 0,
       );
       const messages = arrived
-        .filter((n) => Math.floor(at(n) / 1000) > after)
+        .filter(
+          (n) => Math.floor(at(n) / 1000) >= after + (includesAfter ? 0 : 1),
+        )
         .reverse()
         .sort((a, b) => at(b) - at(a))
         .map(({ id }) => ({ id }));
@@ -397,29 +403,38 @@ it("stops when it's Google that's down, keeps what it read, and carries on after
   expect(await isEmailBouncing(t.db, w.sam.id)).toBe(true);
 });
 
-it("reads the oldest of many, books the rest, and reads each once", async () => {
-  const w = await setup();
-  await w.connect();
-  const many = Array.from({ length: 60 }, (_, i) => ({
-    id: `n${i}`,
-    // The first read ends inside one second's, and so does the second.
-    ago: 300 - (i > 20 && i < 55 ? 20 : i),
-    payload: good(i === 59 ? "pat@example.test" : "stranger@example.test"),
-  }));
-  const box = inbox(w, many);
-  const deps = { ...w.deps, fetch: box.fetch };
-  await readBounces(t.db, deps);
-  expect(box.read).toEqual(many.slice(0, 25).map((n) => n.id));
-  const booked = async () =>
-    (await t.db.select().from(scheduledJob)).filter(
+it.each([
+  ["leaves out", false],
+  ["includes", true],
+])(
+  "reads every one of many, the oldest first, when Gmail's search after a second %s it",
+  async (_, includesAfter) => {
+    const w = await setup();
+    await w.connect();
+    const many = Array.from({ length: 95 }, (_, i) => ({
+      id: `n${i}`,
+      // More came in one second than two reads take, and one the second before.
+      ago: i === 19 ? 280 + 1 / 60 : 300 - (i > 20 && i < 85 ? 20 : i),
+      payload: good(i === 94 ? "pat@example.test" : "stranger@example.test"),
+    }));
+    const box = inbox(w, many, { includesAfter });
+    const deps = { ...w.deps, fetch: box.fetch };
+    await readBounces(t.db, deps);
+    expect(box.read).toEqual(many.slice(0, 25).map((n) => n.id));
+    const booked = (await t.db.select().from(scheduledJob)).filter(
       (j) => j.kind === "bounce-check",
-    ).length;
-  expect(await booked()).toBe(1);
-  await readBounces(t.db, deps);
-  await readBounces(t.db, deps);
-  expect(box.read).toEqual(many.map((n) => n.id));
-  expect(await isEmailBouncing(t.db, w.pat.id)).toBe(true);
-});
+    );
+    expect(booked).toHaveLength(1);
+
+    for (let reads = 1; reads < 6; reads++) await readBounces(t.db, deps);
+    expect([...new Set(box.read)]).toEqual(many.map((n) => n.id));
+    // Read twice only where the search lists the second before again.
+    expect(box.read.length - many.length).toBeLessThanOrEqual(
+      includesAfter ? 2 : 0,
+    );
+    expect(await isEmailBouncing(t.db, w.pat.id)).toBe(true);
+  },
+);
 
 it.each(["Google says too fast", "the time runs out"])(
   "loses none from one second when it stops part-way because %s",
