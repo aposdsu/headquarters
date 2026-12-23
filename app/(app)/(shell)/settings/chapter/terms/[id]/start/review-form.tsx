@@ -228,7 +228,12 @@ export function ReviewForm({
           submit="Save choices"
           busyLabel="Saving…"
           busy={saving}
-          onCancel={() => router.push(LIST)}
+          onCancel={() => {
+            // The page can be kept for going back to, so its ticks go now.
+            setChanged({});
+            setRefused(null);
+            router.push(LIST);
+          }}
         />
       )}
     </form>
