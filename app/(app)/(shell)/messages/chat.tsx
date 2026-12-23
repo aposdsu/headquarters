@@ -413,7 +413,7 @@ function Talk({
           tabIndex={0}
           role="group"
           aria-label="Messages in this chat"
-          className="min-h-0 flex-1 touch-pan-y overflow-x-clip overflow-y-auto overscroll-contain pb-2.5 focus-inside [overflow-anchor:none]"
+          className="min-h-0 flex-1 touch-pan-y touch-pinch-zoom overflow-x-clip overflow-y-auto overscroll-contain pb-2.5 focus-inside [overflow-anchor:none]"
         >
           <div ref={log} role="log" aria-label={`Chat with ${chatName(chat)}`}>
             <Top chat={chat} room={room} />

@@ -31,6 +31,9 @@ describe("addresses in a message", () => {
     ["https://x.example/a(b)", ["https://x.example/a(b"]],
     ["write jo@school.edu", ["mailto:jo@school.edu"]],
     ["https://a.org/x\u202egnp.exe", ["https://a.org/x"]],
+    ["https://a.org:8080 and a.org:", ["https://a.org:8080", "https://a.org"]],
+    ["see a.org.\n<b.org>", ["https://a.org", "https://b.org"]],
+    ["a.org... or b.org?!", ["https://a.org", "https://b.org"]],
     ["(sandiego.gov)\u201d", ["https://sandiego.gov"]],
     ["\u201cSandiego.gov/a\u201d, ok", ["https://Sandiego.gov/a"]],
     ["Https://a.org/caf\u00e9", ["Https://a.org/caf\u00e9"]],
@@ -62,6 +65,14 @@ describe("addresses in a message", () => {
     "\u202ehttps://apple.com",
     "https://a\u034fpple.com",
     "https://a\u3164pple.com",
+    // Hyphens, dots and spaces that aren't the usual ones.
+    "https://wells\u2011fargo.com",
+    "https://wells.com\u2011fargo.com",
+    "https://www\u2024apple.com",
+    "https://a\u200apple.com",
+    "https://a\ufeffpple.com",
+    "https://apple.com@example.org",
+    "apple.com.example",
   ])("leaves %s as words", (text) => expect(hrefs(text)).toEqual([]));
 });
 

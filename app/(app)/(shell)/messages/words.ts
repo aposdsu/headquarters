@@ -149,6 +149,10 @@ export function lineSays(line: ShownLine, nameOf: NameOf): string {
       ? "are"
       : "is";
   const was = are === "are" ? "were" : "was";
+  const admin =
+    "memberIds" in line && line.memberIds.length > 1
+      ? "group admins"
+      : "a group admin";
   const said = () => {
     switch (line.what) {
       case "joined":
@@ -171,12 +175,9 @@ export function lineSays(line: ShownLine, nameOf: NameOf): string {
       case "photographed":
         return did("changed the photo", "The photo was changed");
       case "made-admin":
-        return did(
-          `made ${whom} a group admin`,
-          `${whom} ${are} now a group admin`,
-        );
+        return did(`made ${whom} ${admin}`, `${whom} ${are} now ${admin}`);
       case "stopped-admin":
-        return `${whom} ${are} no longer a group admin`;
+        return `${whom} ${are} no longer ${admin}`;
       case "audience-added":
         return did(
           `added ${line.value} to this chat`,
@@ -194,7 +195,7 @@ export function lineSays(line: ShownLine, nameOf: NameOf): string {
         );
       case "earlier-off":
         return did(
-          "stopped new people seeing earlier messages",
+          "stopped new people from seeing earlier messages",
           "New people don't see earlier messages",
         );
       case "pinned":
@@ -268,21 +269,26 @@ export const isOnlyEmoji = (text: string) =>
 
 export type Piece = { text: string; href?: string; newTab?: true };
 
+// A link is always a whole word: it starts at the beginning, or after an ordinary
+// space, an opening bracket or a quote, and ends before one that closes, or before
+// punctuation. Anything else beside an address could be part of a longer one:
+// a letter of another alphabet, a hyphen or dot that isn't the usual one, or a
+// space too thin to see. `\s` takes those spaces too, so they're named here.
+const SPACE = String.raw` \t\n\r\u00a0\u3000`;
+export const STARTS = String.raw`(?<=^|[${SPACE}(<\["'“‘«])`;
+export const ENDS = String.raw`(?=$|[${SPACE}.,!?;:)>\]"'”’»…])(?!\.[^${SPACE})>\]"'”’».…])`;
 // Characters that show nothing, or turn the text around them.
 const UNSEEN = String.raw`\p{Cf}\p{Default_Ignorable_Code_Point}`;
-// Those, and a letter or digit of any alphabet. An address never starts or ends
-// beside one, so a link is always a whole word and never part of a longer one.
-const ANY = String.raw`\p{L}\p{M}\p{N}${UNSEEN}`;
-const STARTS = String.raw`(?<![${ANY}_@./=+-])`;
 const HOST = String.raw`(?:[A-Za-z0-9-]+\.)+`;
-const HOST_ENDS = String.raw`(?![${ANY}_-])(?!\.(?![A-Za-z0-9])[${ANY}])`;
-const EMAIL = String.raw`${STARTS}[\w.+-]+@${HOST}[A-Za-z]{2,}${HOST_ENDS}`;
+const EMAIL = String.raw`${STARTS}[\w.+-]+@${HOST}[A-Za-z]{2,}${ENDS}`;
 // US numbers written with spaces, dots, dashes or parentheses. A run of digits
 // alone could be anything.
-const PHONE = String.raw`${STARTS}(?:\+?1[ .-]?)?(?:\(\d{3}\) ?|\d{3}[ .-])\d{3}[ .-]\d{4}(?![${ANY}_])`;
+const PHONE = String.raw`${STARTS}(?:\+?1[ .-]?)?(?:\(\d{3}\) ?|\d{3}[ .-])\d{3}[ .-]\d{4}${ENDS}`;
 // With https://, any address; without, only endings nobody types by accident.
-const SITE = String.raw`(?:[Hh]ttps?:\/\/${HOST}[A-Za-z]{2,}|${HOST}(?:gov|org|com|edu|net|us|be))${HOST_ENDS}`;
-const WEB = String.raw`${STARTS}${SITE}(?::\d+)?(?:[/?#](?:[^\s<${UNSEEN}]*[^\s<${UNSEEN}.,!?;:)'"’”])?)?`;
+const SITE = String.raw`(?:[Hh]ttps?:\/\/${HOST}[A-Za-z]{2,}|${HOST}(?:gov|org|com|edu|net|us|be))(?::\d+)?`;
+const REST = String.raw`[^\s<${UNSEEN}]*[^\s<${UNSEEN}.,!?;:)'"’”]`;
+const PATH = String.raw`(?:\/(?:${REST})?|[?#]${REST})`;
+const WEB = String.raw`${STARTS}${SITE}(?:${PATH}|${ENDS})`;
 // No "i": with "u" it also takes letters that only look like a to z.
 const ADDRESSES = new RegExp(`(${EMAIL})|(${PHONE})|(${WEB})`, "gu");
 
