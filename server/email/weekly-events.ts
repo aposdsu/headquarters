@@ -24,6 +24,7 @@ import { appUrl } from "../jobs/qstash.ts";
 import { wants } from "../notifications/preferences.ts";
 import { unsubscribeUrls } from "../notifications/unsubscribe.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { loadWaitlists, waitingOn } from "../waitlist.ts";
 import { EMAIL_BATCH_SIZE, queueInBatches } from "./batches.ts";
 import { sendEmails, type Email } from "./send.ts";
 
@@ -109,6 +110,10 @@ export function weeklyEventsHandlers({
       if (event) coming.push(event);
     }
     if (!coming.length) return;
+    const waitlists = await loadWaitlists(
+      db,
+      coming.map((e) => e.id),
+    );
 
     const people = await db
       .select({
@@ -156,17 +161,29 @@ export function weeklyEventsHandlers({
       ) {
         continue;
       }
-      const lines = coming
-        .filter(
-          (e) =>
-            mayJoinEvent(access, e) &&
-            (e.signedUpIds.includes(person.id) ||
-              signUpWindow(e, from).state !== "locked"),
-        )
-        .map((e) => ({
-          event: e,
-          text: line(e, e.signedUpIds.includes(person.id), settings.timeZone),
-        }));
+      const waitlistOn = await isOn(db, "waiting-list", access);
+      const lines = coming.flatMap((e) => {
+        const waiting = waitlistOn
+          ? waitingOn(
+              { ...e, cancelled: false },
+              waitlists.get(e.id) ?? [],
+              person.id,
+              from,
+            )
+          : null;
+        // A place they have is theirs even when who can sign up was narrowed
+        // since. Someone still waiting then is passed over, so it's left out.
+        const own = e.signedUpIds.includes(person.id)
+          ? "Signed up"
+          : waiting?.kind === "held"
+            ? `Spot held until ${formatChapterTime(waiting.until, settings.timeZone, "h:mm a EEE, MMM d")}`
+            : null;
+        const offered =
+          mayJoinEvent(access, e) && signUpWindow(e, from).state !== "locked";
+        if (!own && !offered) return [];
+        const standing = own ?? (waiting && "Waiting list");
+        return { event: e, text: line(e, standing, settings.timeZone) };
+      });
       if (!lines.length) continue;
       const n = lines.length;
       emails.push({
@@ -194,17 +211,25 @@ export function weeklyEventsHandlers({
   return { [WEEKLY_EVENTS_KIND]: handler };
 }
 
-/** "Thu, Mar 18 · 7:00 PM · Trivia night · 6 of 12 spots", and "Signed up · " before the member's own. */
-function line(e: EventDetail, signedUp: boolean, timeZone: string): string {
+/**
+ * "Thu, Mar 18 · 7:00 PM · Trivia night · 6 of 12 spots", or where the member
+ * stands first and no spots: "Signed up · Thu, Mar 18 · 7:00 PM · Trivia night".
+ */
+function line(
+  e: EventDetail,
+  standing: string | null,
+  timeZone: string,
+): string {
   const parts = [
+    ...(standing ? [standing] : []),
     formatChapterTime(e.starts, timeZone, "EEE, MMM d"),
     e.allDay ? "All day" : formatChapterTime(e.starts, timeZone, "h:mm a"),
     e.title,
   ];
-  if (e.attendanceLimit !== null) {
+  if (!standing && e.attendanceLimit !== null) {
     parts.push(spotsOf(e.spotsTaken, e.attendanceLimit));
   }
-  return `${signedUp ? "Signed up · " : ""}${parts.join(" · ")}`;
+  return parts.join(" · ");
 }
 
 function escapeHtml(value: string): string {

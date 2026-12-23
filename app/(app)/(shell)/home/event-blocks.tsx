@@ -161,6 +161,21 @@ export function EventRow({
           <span className={cn("block text-fg-muted", TYPE.small)}>
             {[when, event.place].filter(Boolean).join(" · ")}
           </span>
+          {event.heldUntil && (
+            <span
+              className={cn(
+                "block font-semibold text-attention-fg",
+                TYPE.small,
+              )}
+            >
+              Accept it by{" "}
+              {formatChapterTime(
+                event.heldUntil,
+                timeZone,
+                "h:mm a EEE, MMM d",
+              )}
+            </span>
+          )}
           {credit && (
             <span className={cn("block text-fg-muted", TYPE.small)}>
               {credit}

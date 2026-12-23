@@ -654,6 +654,8 @@ export type UpcomingEvent = {
 /** Whether the member has a spot, waits for one, or has one held for them. */
 export type OwnEvent = UpcomingEvent & {
   standing: "signed-up" | Waiting["kind"];
+  /** When the spot held for them runs out, while one is. */
+  heldUntil: Date | null;
 };
 
 /**
@@ -694,10 +696,14 @@ export async function loadUpcomingEvents(
     attendanceLimit: e.attendanceLimit,
   });
   return {
-    signedUp: upcoming.filter(mine.has).map((e) => ({
-      ...row(e),
-      standing: mine.waiting.get(e.id)?.kind ?? "signed-up",
-    })),
+    signedUp: upcoming.filter(mine.has).map((e) => {
+      const waiting = mine.waiting.get(e.id);
+      return {
+        ...row(e),
+        standing: waiting?.kind ?? "signed-up",
+        heldUntil: waiting?.kind === "held" ? waiting.until : null,
+      };
+    }),
     open: upcoming
       .filter(
         (e) =>

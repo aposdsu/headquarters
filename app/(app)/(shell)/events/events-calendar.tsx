@@ -2831,6 +2831,16 @@ function SummaryBox({
                       <span className={cn(SMALL, "block text-fg-muted")}>
                         {e.when.split(", ").slice(0, 2).join(" · ")}
                       </span>
+                      {e.waiting?.kind === "held" && (
+                        <span
+                          className={cn(
+                            SMALL,
+                            "block font-semibold text-attention-fg",
+                          )}
+                        >
+                          Accept it by {e.waiting.acceptBy}
+                        </span>
+                      )}
                       <span className={cn(ITEM_TITLE, "block")}>{e.title}</span>
                       {e.cancelled && (
                         <span className="mt-1 flex">
