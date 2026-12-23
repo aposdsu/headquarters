@@ -28,8 +28,26 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
+/**
+ * The address with its letters, digits, "-", ".", "_" and "~" written plainly.
+ * "%61" and "a" are the same address, and Next opens the same page for both,
+ * so everything below, and every page, compares only the plain one.
+ */
+function plainly(pathname: string): string {
+  return pathname.replace(/%[0-9a-f]{2}/gi, (code) => {
+    const char = String.fromCharCode(parseInt(code.slice(1), 16));
+    return /[\w.~-]/.test(char) ? char : code;
+  });
+}
+
 async function route(request: NextRequest): Promise<Response> {
   const { pathname } = request.nextUrl;
+  const plain = plainly(pathname);
+  if (plain !== pathname) {
+    const url = new URL(request.url);
+    url.pathname = plain;
+    return NextResponse.redirect(url, 308);
+  }
 
   // Checks the design file's password before anything under /design is served.
   if (pathname === "/design" || pathname.startsWith("/design/")) {
