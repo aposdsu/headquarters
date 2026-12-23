@@ -1848,12 +1848,12 @@ for (const { how, width, height } of [
         await expect
           .soft(day)
           .toHaveAccessibleName(
-            /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat), [A-Z][a-z]{2} \d{1,2}, open in Day view$/,
+            /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} ?, open in Day view$/,
           );
         await day.evaluate((el) =>
           el.scrollIntoView({ block: "nearest", inline: "center" }),
         );
-        const label = (await day.textContent())!.trim();
+        const label = (await day.textContent())!.split(",")[0]!.trim();
         const words = await wordsSeen(day, "text");
         expect.soft(words, `${label} can be seen`).not.toBeNull();
         if (words) {
@@ -1870,9 +1870,16 @@ for (const { how, width, height } of [
       const headers = await days.evaluateAll((all) =>
         all.map((el) => {
           const rects: DOMRect[] = [];
+          const shown: string[] = [];
           const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
           for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-            if (!node.textContent!.trim()) continue;
+            const parent = node.parentElement!;
+            // Words for screen readers alone sit in a box a pixel wide.
+            const hidden =
+              getComputedStyle(parent).position === "absolute" &&
+              parent.clientWidth <= 1;
+            if (hidden || !node.textContent!.trim()) continue;
+            shown.push(node.textContent!.trim());
             const range = document.createRange();
             range.selectNodeContents(node);
             rects.push(...range.getClientRects());
@@ -1882,7 +1889,7 @@ for (const { how, width, height } of [
             if (!tops.some((t) => Math.abs(t - top) < 8)) tops.push(top);
           }
           return {
-            words: el.textContent!.trim(),
+            words: shown.join(" "),
             lines: tops.length,
             left: Math.min(...rects.map((r) => r.left)),
             right: Math.max(...rects.map((r) => r.right)),
@@ -1905,10 +1912,7 @@ for (const { how, width, height } of [
       expect.soft(new Set(forms).size, `forms: ${forms.join("; ")}`).toBe(1);
       // The header is still over its own day's events.
       const over = await rectOf(
-        main(page).getByRole("button", {
-          name: `${dayLabel(testMonth(), 12)}, open in Day view`,
-          exact: true,
-        }),
+        main(page).getByRole("button", { name: weekHeaderName(12) }),
       );
       const placed = await rectOf(block);
       expect
