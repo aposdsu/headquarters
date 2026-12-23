@@ -5,6 +5,7 @@ import {
   type SignIn,
 } from "../../../../lib/messages/sign.ts";
 import type { Chapter, Part } from "../part.ts";
+import { mayUse } from "../visible.ts";
 
 const MINUTE = 60_000;
 const CHECK_EVERY = 2 * MINUTE;
@@ -31,11 +32,7 @@ export function letIn(
   { memberId, signedInAt }: SignIn,
 ): boolean {
   const { sql, connections, close } = chapter;
-  const [member] = sql.exec<{ may_use: number }>(
-    "SELECT may_use FROM members WHERE id = ?",
-    memberId,
-  );
-  if (member?.may_use === 0) return false;
+  if (!mayUse(sql, memberId)) return false;
   const endedAt = lastEnded(sql, memberId);
   if (endedAt !== null && accessEnded(signedInAt, endedAt)) return false;
 

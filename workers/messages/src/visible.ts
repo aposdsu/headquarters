@@ -8,8 +8,21 @@ import type {
 /** A person's place in a chat, now or in the past. */
 export type Seat = Pick<ChatPerson, "inChat" | "isAdmin" | "lets">;
 
-/** How a chat looked to someone when they went: all they're told of it since. */
-export type Kept = Pick<ChatView, "name" | "description" | "size" | "first">;
+/** How a chat looks to the people in it. */
+export type Look = Pick<
+  ChatView,
+  | "name"
+  | "description"
+  | "size"
+  | "everyone"
+  | "event"
+  | "settings"
+  | "readOnly"
+  | "takesMessages"
+>;
+
+/** How it looked to someone when they went: all they're told of it since. */
+export type Kept = Look & Pick<ChatView, "first">;
 
 /** What one person may read in one chat. */
 export interface Visible {
@@ -81,6 +94,19 @@ function placeFrom(memberId: string, row: SeatRow): Visible {
     values: [chatId, row.periods],
   };
 }
+
+/**
+ * Whether HQ says this member may use messages. Not until it has said so: being
+ * named in a chat isn't enough.
+ */
+export const mayUse = (sql: SqlStorage, memberId: string): boolean =>
+  sql
+    .exec<{ may_use: number }>(
+      "SELECT may_use FROM members WHERE id = ?",
+      memberId,
+    )
+    .toArray()
+    .at(0)?.may_use === 1;
 
 /**
  * The one way to any message: every read, and every message passed on, goes

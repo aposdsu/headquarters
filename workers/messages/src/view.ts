@@ -7,7 +7,7 @@ import type {
   PersonView,
 } from "../../../lib/messages/contract.ts";
 import type { Chapter } from "./part.ts";
-import type { Kept, Visible } from "./visible.ts";
+import type { Kept, Look, Visible } from "./visible.ts";
 
 /** A row of `messages`: a message, or a gray line. */
 export type MessageRow = {
@@ -89,22 +89,23 @@ export function youOf(
   sql: SqlStorage,
   memberId: string,
 ): EventOf<"you">["you"] {
-  const [member] = sql.exec<{
-    may_send: number;
-    show_seen: number;
-    show_online: number;
-    blocked: string;
-  }>(
-    "SELECT may_send, show_seen, show_online, blocked FROM members WHERE id = ?",
-    memberId,
-  );
-  // Until HQ has said anything about them, as it would be for someone new.
+  const member = sql
+    .exec<{
+      may_send: number;
+      show_seen: number;
+      show_online: number;
+      blocked: string;
+    }>(
+      "SELECT may_send, show_seen, show_online, blocked FROM members WHERE id = ?",
+      memberId,
+    )
+    .one();
   return {
     memberId,
-    maySend: member?.may_send !== 0,
-    showSeen: member?.show_seen !== 0,
-    showOnline: member?.show_online !== 0,
-    blocked: member ? JSON.parse(member.blocked) : [],
+    maySend: member.may_send === 1,
+    showSeen: member.show_seen === 1,
+    showOnline: member.show_online === 1,
+    blocked: JSON.parse(member.blocked) as string[],
   };
 }
 
@@ -176,26 +177,64 @@ type ChatRow = {
   size: number;
 };
 
+const parsed = <T>(value: string | null): T | null =>
+  value === null ? null : (JSON.parse(value) as T);
+
+/** What kind of chat it is and how it looks now, or null before HQ has sent it. */
+export function lookOf(
+  sql: SqlStorage,
+  chatId: string,
+): { kind: ChatState["kind"]; look: Look } | null {
+  const [chat] = sql.exec<ChatRow>(
+    `SELECT kind, name, description, takes_messages, everyone, event,
+       settings, read_only, size FROM chats WHERE id = ?`,
+    chatId,
+  );
+  if (!chat) return null;
+  return {
+    kind: chat.kind as ChatState["kind"],
+    look: {
+      name: chat.name,
+      description: chat.description,
+      size: chat.size,
+      everyone: chat.everyone === 1,
+      event: parsed(chat.event),
+      settings: parsed(chat.settings),
+      readOnly: parsed(chat.read_only),
+      takesMessages: chat.takes_messages === 1,
+    },
+  };
+}
+
+/** All that can be said of a chat someone was only ever known to be out of. */
+const UNKNOWN: Kept = {
+  name: null,
+  description: null,
+  size: 0,
+  first: [],
+  everyone: false,
+  event: null,
+  settings: null,
+  readOnly: null,
+  takesMessages: true,
+};
+
 /** One chat as this person sees it on their list and at its top. */
 export function chatFor(chapter: Chapter, place: Visible): ChatView {
   const { sql } = chapter;
   const { chatId, memberId, seat, where, values } = place;
-  const chat = sql
-    .exec<ChatRow>(
-      `SELECT kind, name, description, takes_messages, everyone, event,
-         settings, read_only, size FROM chats WHERE id = ?`,
-      chatId,
+  const { kind, look } = lookOf(sql, chatId)!;
+  const { may_send } = sql
+    .exec<{ may_send: number }>(
+      "SELECT may_send FROM members WHERE id = ?",
+      memberId,
     )
     .one();
-  const [member] = sql.exec<{ may_send: number }>(
-    "SELECT may_send FROM members WHERE id = ?",
-    memberId,
-  );
-  const newest = (kind: string) =>
+  const newest = (only: string) =>
     sql
       .exec<MessageRow>(
         `SELECT ${MESSAGE_COLUMNS} FROM messages
-         WHERE ${where} ${kind} ORDER BY n DESC LIMIT 1`,
+         WHERE ${where} ${only} ORDER BY n DESC LIMIT 1`,
         ...values,
       )
       .toArray();
@@ -205,31 +244,19 @@ export function chatFor(chapter: Chapter, place: Visible): ChatView {
     const message = newest("AND kind = 'message'");
     if (message.length > 0) last = message;
   }
-  const shown: Kept = seat.inChat
-    ? {
-        name: chat.name,
-        description: chat.description,
-        size: chat.size,
-        first: firstPeople(sql, place, chat.kind),
-      }
-    : (place.kept ?? { name: null, description: null, size: 0, first: [] });
-  const parsed = <T>(value: string | null): T | null =>
-    value === null ? null : (JSON.parse(value) as T);
+  const shown = seat.inChat
+    ? { ...look, first: firstPeople(sql, place, kind) }
+    : (place.kept ?? UNKNOWN);
   return {
     chatId,
-    kind: chat.kind as ChatState["kind"],
+    kind,
     ...shown,
     photo: null,
-    everyone: chat.everyone === 1,
-    event: parsed(chat.event),
-    settings: parsed(chat.settings),
-    readOnly: parsed(chat.read_only),
-    takesMessages: chat.takes_messages === 1,
     you: {
       ...seat,
       lets: [...seat.lets],
       leftHow: place.leftHow,
-      maySend: member?.may_send !== 0,
+      maySend: may_send === 1,
       unread: unreadIn(sql, place).count,
       markedUnread: false,
       mentionedBy: null,

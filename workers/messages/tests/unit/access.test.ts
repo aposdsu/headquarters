@@ -156,10 +156,27 @@ async function nextCheck() {
 
 const member = () => crypto.randomUUID();
 
+/** Someone HQ has said may use messages, which is what lets them in. */
+async function allowed(id = member()): Promise<string> {
+  const state = {
+    version: 1,
+    name: "Made Up Person",
+    mayUse: true,
+    maySend: true,
+    showSeen: true,
+    showOnline: true,
+    blocked: [],
+    devices: [],
+    push: false,
+  };
+  await call("member", state, id);
+  return id;
+}
+
 // ---- Passes and the 12 hours ----
 
 it("gives a tab a pass that opens a connection, and never past 12 hours from the token", async () => {
-  const first = await connect(await token(member()));
+  const first = await connect(await token(await allowed()));
   const pass = await first.next("pass");
   expect(pass.until).toBe(start + 12 * HOUR);
 
@@ -177,11 +194,11 @@ it("gives a tab a pass that opens a connection, and never past 12 hours from the
 });
 
 it("closes a connection 12 hours after its token, though it opened later and the object slept", async () => {
-  const id = member();
+  const id = await allowed();
   const { pass } = await (await connect(await token(id))).next("pass");
   wait(11 * HOUR);
   const late = await connect(pass);
-  const other = await connect(await token(member()));
+  const other = await connect(await token(await allowed()));
   await evictDurableObject(object());
   vi.setSystemTime(start + 12 * HOUR);
   await runDurableObjectAlarm(object());
@@ -193,7 +210,7 @@ it("closes a connection 12 hours after its token, though it opened later and the
 // ---- Lost connections ----
 
 it("answers a ping without waking, and goes by the last one", async () => {
-  const tab = await connect(await token(member()));
+  const tab = await connect(await token(await allowed()));
   // Said long ago, so only the ping can keep it open.
   wait(-HOUR);
   await tab.show(true);
@@ -221,7 +238,7 @@ it("answers a ping without waking, and goes by the last one", async () => {
 });
 
 it("closes a lost phone within 3 minutes, and counts it as gone though it never answers", async () => {
-  const id = member();
+  const id = await allowed();
   const lost = await connect(await token(id), false);
   const [{ at }] = (await due()) as { at: number }[];
   // The longest it can take: a check comes just before a minute has passed.
@@ -246,8 +263,8 @@ it("closes a lost phone within 3 minutes, and counts it as gone though it never 
 });
 
 it("leaves a hidden tab open, and one that's just been shown", async () => {
-  const hidden = await connect(await token(member()));
-  const shown = await connect(await token(member()));
+  const hidden = await connect(await token(await allowed()));
+  const shown = await connect(await token(await allowed()));
   for (let check = 0; check < 5; check++) await nextCheck();
   const [{ at }] = (await due()) as { at: number }[];
   vi.setSystemTime(at - 30 * SECOND);
@@ -260,11 +277,11 @@ it("leaves a hidden tab open, and one that's just been shown", async () => {
 
 it("notes one check however many connect, and none once nobody is there", async () => {
   const tabs = [
-    await connect(await token(member())),
-    await connect(await token(member())),
+    await connect(await token(await allowed())),
+    await connect(await token(await allowed())),
   ];
   wait(30 * SECOND);
-  tabs.push(await connect(await token(member())));
+  tabs.push(await connect(await token(await allowed())));
   expect(await due()).toHaveLength(1);
   await nextCheck();
   const [{ at }, ...more] = (await due()) as { at: number }[];
@@ -280,8 +297,8 @@ it("notes one check however many connect, and none once nobody is there", async 
 // ---- 10 connections ----
 
 it("closes a member's oldest connection when they open an eleventh", async () => {
-  const id = member();
-  const other = await connect(await token(member()));
+  const id = await allowed();
+  const other = await connect(await token(await allowed()));
   const tabs = [];
   for (let n = 0; n < 11; n++) tabs.push(await connect(await token(id)));
   expect(await tabs[0].closedWith()).toBe(CLOSED.tooMany);
@@ -294,7 +311,7 @@ it("closes a member's oldest connection when they open an eleventh", async () =>
 // ---- Ending access ----
 
 it("ends connections by when they signed in, and refuses the pass they renewed since", async () => {
-  const id = member();
+  const id = await allowed();
   const before = await connect(await token(id));
   wait(5 * MINUTE);
   const endedAt = Date.now();
@@ -302,7 +319,7 @@ it("ends connections by when they signed in, and refuses the pass they renewed s
   const renewed = await connect((await before.next("pass")).pass);
   const { pass } = await renewed.next("pass");
   const after = await connect(await token(id));
-  const other = await connect(await token(member()));
+  const other = await connect(await token(await allowed()));
   wait(MINUTE);
   await call("close", { memberIds: [id], endedAt });
 
@@ -319,21 +336,7 @@ it("refuses a token from the 5 seconds after, of someone it never heard of, whic
   const id = member();
   await call("close", { memberIds: [id], endedAt: start });
   await call("close", { memberIds: [id], endedAt: start - HOUR });
-  await call(
-    "member",
-    {
-      version: 1,
-      name: "Made Up Person",
-      mayUse: true,
-      maySend: true,
-      showSeen: true,
-      showOnline: true,
-      blocked: [],
-      devices: [],
-      push: false,
-    },
-    id,
-  );
+  await allowed(id);
   wait(6 * SECOND);
   await evictDurableObject(object());
   expect((await offer(await token(id, start + 5 * SECOND))).status).toBe(401);
@@ -341,7 +344,7 @@ it("refuses a token from the 5 seconds after, of someone it never heard of, whic
 });
 
 it("does nothing a closed connection still asks for", async () => {
-  const tab = await connect(await token(member()));
+  const tab = await connect(await token(await allowed()));
   await tab.next("pass");
   await runInDurableObject(object(), async (instance, ctx) => {
     const [connection] = ctx.getWebSockets();
@@ -374,7 +377,7 @@ it("forgets when access ended once every sign-in from before then is too old", a
 // ---- What a connection keeps, and what it costs ----
 
 it("keeps whether a tab is on screen and shows Messages through a sleep, and writes no row for it", async () => {
-  const tab = await connect(await token(member()));
+  const tab = await connect(await token(await allowed()));
   const saved = await Promise.all([due(), rows("SELECT * FROM members")]);
   await tab.show(true, true);
   await tab.ping();
@@ -420,11 +423,11 @@ it("answers which chats to send again and which HQ doesn't have", async () => {
 it("answers a failure without throwing it or logging its message, and tries the alarm again", async () => {
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
-    await connect(await token(member()));
+    await connect(await token(await allowed()));
     await runInDurableObject(object(), (_, { storage }) => {
       storage.sql.exec("DROP TABLE ended; DROP TABLE due");
     });
-    expect((await offer(await token(member()))).status).toBe(503);
+    expect((await offer(await token(await allowed()))).status).toBe(503);
     await runInDurableObject(object(), async (instance, { storage }) => {
       await storage.deleteAlarm();
       await instance.alarm();

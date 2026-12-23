@@ -9,6 +9,8 @@ import {
 import {
   checkCall,
   checkSignIn,
+  SIGNATURE_HEADER,
+  TIME_HEADER,
   type Secrets,
 } from "../../../lib/messages/sign.ts";
 import { logFailure } from "./log.ts";
@@ -64,6 +66,9 @@ async function answerCall(
   { pathname, search }: URL,
 ): Promise<Response> {
   const { method, headers } = request;
+  // Before its body is read: nobody unsigned gets that much done.
+  if (!headers.has(SIGNATURE_HEADER) || !headers.has(TIME_HEADER))
+    return refuse(401);
   const matched = matchCall("service", method, pathname);
   const body = await request.text();
   const signed = await checkCall(
