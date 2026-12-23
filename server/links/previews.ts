@@ -13,8 +13,9 @@ import {
   whyNotOpening,
   type LinkOpens,
 } from "./check.ts";
+import { linkPicture, type LinkPicture } from "./pictures.ts";
 import { readLinkPreview, type LinkPreview } from "./preview.ts";
-import { readUrl, readableUrl } from "./reader.ts";
+import { readableUrl } from "./reader.ts";
 
 // What members' pastes and file links ask HQ to read. Reading a link changes
 // nothing a member owns, so these aren't audited actions, but they check who's
@@ -189,27 +190,19 @@ export async function keptPreviews(
   return out;
 }
 
-/** Preview images may be bigger than a page's head, but not much. */
-export const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
-
 /**
- * A kept preview's image or site icon, read through the safe reader, so a
- * reader's browser never loads anything from the other site. Only for links
- * HQ has a preview of: it reads no other address.
+ * A kept preview's image or site icon, as HQ keeps it. Only for links HQ has a
+ * preview of: it reads no other address.
  */
 export async function previewImage(
   db: Database,
+  memberId: string,
   pageUrl: string,
   part: "image" | "icon",
-): Promise<{ body: Buffer; contentType: string } | null> {
+): Promise<LinkPicture | null> {
   const preview = (await keptPreviews(db, [pageUrl])).get(pageUrl);
   const address = part === "image" ? preview?.imageUrl : preview?.iconUrl;
-  if (!address) return null;
-  const read = await readUrl(address, {
-    want: "image",
-    maxBytes: IMAGE_MAX_BYTES,
-  });
-  return read.ok ? { body: read.body, contentType: read.contentType } : null;
+  return address ? linkPicture(db, memberId, pageUrl, address) : null;
 }
 
 /** How long a link's passed check lets it be added without checking again. */

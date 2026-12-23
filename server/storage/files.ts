@@ -26,6 +26,8 @@ export const STORED_FILE_KINDS = [
   // The blog's files anyone can open: copies of public posts' images, the RSS
   // feed and the list of public posts. Only HQ makes them.
   "blog-public",
+  // The copy of a picture a link's preview shows. Only HQ makes them.
+  "link-picture",
 ] as const;
 
 export type StoredFileKind = (typeof STORED_FILE_KINDS)[number];

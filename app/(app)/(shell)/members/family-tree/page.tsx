@@ -22,6 +22,7 @@ export default async function FamilyTreePage() {
     loadTree(getDb(), viewer),
     cookies(),
   ]);
+  if (!data) notFound();
   return (
     <FamilyTreeScreen
       data={data}

@@ -65,6 +65,7 @@ import { saveCheckedRows } from "./save-rows";
 import { BulkDialog } from "./bulk-dialog";
 import { CellEditor, inputClass } from "./cell-editor";
 import { DownloadCsvButton } from "@/components/download-csv-button";
+import type { FamilySight } from "@/server/family-sight";
 import { ImportMenu } from "../import-menu";
 import { downloadList } from "../update/actions";
 import { ColumnsPanel } from "./columns-panel";
@@ -88,6 +89,7 @@ export function OfficerTableView({
   removed,
   now,
   canUpdate,
+  pnmsSee,
   canDownload,
   opensOn,
 }: {
@@ -107,6 +109,8 @@ export function OfficerTableView({
   removed: number | null;
   /** The server's time, for "in the last 30 days". */
   now: number;
+  /** What PNMs see of the family tree, for someone who may change it. */
+  pnmsSee: FamilySight | null;
   /** Whether "Update members from HQ's list" is offered. */
   canUpdate: boolean;
   canDownload: boolean;
@@ -539,9 +543,9 @@ export function OfficerTableView({
     </>
   );
 
-  const actions = (invitations || canUpdate) && (
+  const actions = (invitations || canUpdate || pnmsSee) && (
     <>
-      <ImportMenu add={!!invitations} update={canUpdate} />
+      <ImportMenu add={!!invitations} update={canUpdate} pnmsSee={pnmsSee} />
       {invitations && (
         <Button
           variant="primary"
