@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { readMoney } from "../../lib/money.ts";
 import { createStoreItem } from "../../server/actions/store.ts";
 import { deleteTask } from "../../server/actions/tasks.ts";
@@ -6,20 +6,31 @@ import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { deleteAccountByOfficer } from "./delete-account-helpers";
 import { chooseKind, requirementWithCredit } from "./form-errors-helpers";
 import {
   CHANGED,
+  FAILED,
+  NO_PERMISSION,
   changedFlash,
   expectChangedNotice,
   expectFocusInside,
   expectNoticeInside,
+  expectWhyAtTop,
   flash,
   loadLatest,
   pressRenewing,
   takeTheLatest,
   whileRenewing,
 } from "./keep-unsaved-work-helpers";
-import { THIS_TERM, makeAccountType, makeMember, tag } from "./roster-helpers";
+import { cleanUpFields, makeField } from "./profile-fields-helpers";
+import {
+  THIS_TERM,
+  makeOfficer as makeRosterOfficer,
+  makeAccountType,
+  makeMember,
+  tag,
+} from "./roster-helpers";
 import { SEEDED, click, isPhone, needsDatabase } from "./shell-helpers";
 import {
   ENDED_ON_SERVER,
@@ -39,12 +50,12 @@ import {
 import { solidPng } from "./test-files";
 
 // What someone typed stays when their save is refused, even when the reply
-// brings back a newer page: on a requirement, a task's form and a store item.
+// brings back a newer page: on a requirement, a task's form, a store item and
+// Edit profile.
 // Each test makes its own records and nothing seeded is changed.
 
 needsDatabase();
 
-const NO_PERMISSION = "You don't have permission to do that.";
 const gone = (thing: string) => `This ${thing} isn't in HQ anymore.`;
 
 const sql = async <T = { id: string }>(text: string, values: unknown[] = []) =>
@@ -743,4 +754,81 @@ test("Confirm someone whose permission was taken away keeps what was typed and i
     page.getByText("You don't have permission to see this."),
   ).toBeVisible();
   await expect(description(page)).toHaveCount(0);
+});
+
+// ---- Edit profile ----------------------------------------------------------------
+
+const preferredName = (page: Page) => page.getByLabel(/^Preferred first name/);
+
+/** An officer on someone else's Edit profile. */
+async function openSomeonesProfile(context: BrowserContext, page: Page) {
+  const officer = await makeRosterOfficer(`Roster${tag()}`);
+  const member = await makeMember({ lastName: `Edited${tag()}` });
+  await signIn(context, officer.email);
+  await page.goto(`/members/${member.id}/edit`);
+  await expect(preferredName(page)).toBeVisible();
+  return member;
+}
+
+test("Confirm Edit profile for a member whose account was deleted meanwhile keeps what was typed and says they're gone, with focus on why", async ({
+  context,
+  page,
+}) => {
+  const member = await openSomeonesProfile(context, page);
+  const typed = `Typed ${tag()}`;
+  await preferredName(page).fill(typed);
+  await deleteAccountByOfficer(member.id);
+  await pressRenewing(page, button(page, "Save changes"));
+
+  await expectWhyAtTop(
+    page,
+    "This member isn't in HQ anymore.",
+    preferredName(page),
+  );
+  await expect(preferredName(page)).toHaveValue(typed);
+  expect(
+    await sql("select id from members where preferred_first_name = $1", [
+      typed,
+    ]),
+  ).toEqual([]);
+});
+
+test("Confirm Edit profile says which profile field was deleted meanwhile, under that field with focus in it, and keeps every answer", async ({
+  context,
+  page,
+}) => {
+  try {
+    const staying = await makeField("Stays");
+    const deleted = await makeField("Goes");
+    const member = await openSomeonesProfile(context, page);
+    const typed = `Typed ${tag()}`;
+    await preferredName(page).fill(typed);
+    await field(page, staying.name).fill("Kept answer");
+    await field(page, deleted.name).fill("Answer with nowhere to go");
+    await sql("delete from profile_fields where id = $1", [deleted.id]);
+    await pressRenewing(page, button(page, "Save changes"));
+
+    const missing = field(page, deleted.name);
+    await expect(missing).toHaveAccessibleDescription(
+      new RegExp(gone("field")),
+    );
+    await expect(page.getByText(gone("field"))).toBeVisible();
+    await expect(missing).toBeFocused();
+    await expect(page.getByText(FAILED)).toHaveCount(0);
+    await expect(missing).toHaveValue("Answer with nowhere to go");
+    await expect(field(page, staying.name)).toHaveValue("Kept answer");
+    await expect(preferredName(page)).toHaveValue(typed);
+    expect(
+      await sql("select 1 from profile_answers where member_id = $1", [
+        member.id,
+      ]),
+    ).toEqual([]);
+    expect(
+      await sql("select id from members where preferred_first_name = $1", [
+        typed,
+      ]),
+    ).toEqual([]);
+  } finally {
+    await cleanUpFields();
+  }
 });
