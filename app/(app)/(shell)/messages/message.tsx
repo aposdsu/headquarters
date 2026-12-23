@@ -19,6 +19,7 @@ import {
   goneSays,
   isOnlyEmoji,
   pieces,
+  type Piece,
   shortName,
 } from "./words";
 
@@ -299,6 +300,9 @@ export function Bubble({
 }) {
   const [open, setOpen] = useState(false);
   const start = open ? null : folded(text);
+  const shown: Piece[] = href
+    ? [{ text, href, newTab: true }]
+    : pieces(start ?? text);
   return (
     <div
       className={cn(
@@ -312,23 +316,23 @@ export function Bubble({
           : [!first && "rounded-tl-md", !last && "rounded-bl-md"],
       )}
     >
-      {(href ? [{ text, href, newTab: true }] : pieces(start ?? text)).map(
-        (piece, i) =>
-          piece.href ? (
-            <a
-              key={i}
-              href={piece.href}
-              {...(piece.newTab && {
-                target: "_blank",
-                rel: "noopener noreferrer",
-              })}
-              className="underline underline-offset-3 focus-visible:outline-current"
-            >
-              {piece.text}
-            </a>
-          ) : (
-            <Fragment key={i}>{piece.text}</Fragment>
-          ),
+      {shown.map((piece, i) =>
+        piece.href ? (
+          <a
+            key={i}
+            href={piece.href}
+            {...(piece.newTab && {
+              target: "_blank",
+              rel: "noopener noreferrer",
+            })}
+            className="underline underline-offset-3 focus-visible:outline-current"
+          >
+            {/* Always left to right, whatever the words around it are. */}
+            <bdi dir="ltr">{piece.text}</bdi>
+          </a>
+        ) : (
+          <Fragment key={i}>{piece.text}</Fragment>
+        ),
       )}
       {start !== null && (
         <button

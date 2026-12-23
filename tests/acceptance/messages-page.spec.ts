@@ -988,12 +988,95 @@ test("Confirm the page without JavaScript says Messages need it", async ({
   try {
     const page = await context.newPage();
     await page.goto(PAGE);
-    await expect(
-      page.getByText(
-        "Messages need JavaScript. Turn it on in your browser to read and send them.",
-      ),
-    ).toBeVisible();
+    // Found by tag: text locators skip everything inside <noscript>.
+    const note = page.locator("noscript p").filter({ visible: true });
+    await expect(note, "one note").toHaveCount(1);
+    await expect(note).toHaveText(
+      "Messages need JavaScript. Turn it on in your browser to read and send them.",
+    );
+    // Nothing in the list can load, so it isn't drawn.
+    await expect(list(page)).toBeHidden();
   } finally {
     await context.close();
   }
+});
+
+test("Confirm on a phone HQ's own bars are back on the page you go to from an open chat", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "A phone's chat takes the whole screen");
+  await signIn(context, SEEDED.plain);
+  await page.goto("/");
+
+  // Counted even when covered or hidden, so what's asked is whether a tap
+  // would land on the bar.
+  const appBar = page.getByRole("banner", { includeHidden: true }).filter({
+    has: page.getByRole("link", { name: /App, home/, includeHidden: true }),
+  });
+  const tabBar = page.getByRole("navigation", {
+    name: "Main pages",
+    includeHidden: true,
+  });
+  const reached = (bar: Locator) =>
+    bar.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const top = document.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2,
+      );
+      return box.height > 0 && el.contains(top);
+    });
+
+  // Every move from here is inside the app. A page stays in the document,
+  // hidden, after it's left, and a reload would drop it along with whatever it
+  // still does to the bars.
+  await page.evaluate(() => Object.assign(window, { notReloaded: true }));
+  await click(tabBar.getByRole("link", { name: /^Messages/ }));
+  await click(row(page, "Jordan Lee"));
+  await expect(box(page, "Jordan Lee")).toBeVisible();
+  await expect.poll(() => reached(appBar), "app bar under a chat").toBe(false);
+  await expect.poll(() => reached(tabBar), "tab bar under a chat").toBe(false);
+
+  // Straight from the chat back to Home, without passing the list.
+  await page.evaluate(() => history.go(-2));
+  await expect(page).toHaveURL((url) => url.pathname === "/");
+  await expect(anyBox(page)).toBeHidden();
+  await expect.poll(() => reached(appBar), "app bar on Home").toBe(true);
+  await expect.poll(() => reached(tabBar), "tab bar on Home").toBe(true);
+  expect(
+    await page.evaluate(() => "notReloaded" in window),
+    "the page wasn't loaded again",
+  ).toBe(true);
+  await shot(page, testInfo, "messages-bars-back");
+});
+
+test("Confirm an address naming who to write to only opens New message searched for them, and starts nothing until they're chosen", async ({
+  context,
+  page,
+}, testInfo) => {
+  // Priya Raman among the made-up members, who has no chat of their own with
+  // the member looking.
+  const priya = "00000000-0000-4000-8000-000000000003";
+  await signIn(context, SEEDED.plain);
+  await page.goto(`/messages?with=${priya}`);
+
+  await expect(page.getByRole("dialog", { name: "New message" })).toBeVisible();
+  await expect(memberSearch(page)).toHaveValue("Priya Raman");
+  await expect(button(dialog(page), /^Priya Raman/)).toBeVisible();
+  // Counted though the dialog hides what's behind it.
+  await expect(
+    page.getByRole("textbox", { name: /^Message /, includeHidden: true }),
+  ).toHaveCount(0);
+  await expect(page).toHaveURL(
+    (url) => url.pathname === "/messages" && !url.searchParams.has("with"),
+  );
+  await shot(page, testInfo, "messages-with-someone");
+
+  await click(button(dialog(page), /^Priya Raman/));
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(box(page, "Priya Raman")).toBeVisible();
+  await expect(log(page)).toHaveText(
+    "Only the two of you can read this. Messages are deleted after 12 months.",
+  );
 });
