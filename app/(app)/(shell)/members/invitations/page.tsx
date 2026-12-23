@@ -6,7 +6,7 @@ import { getDb } from "@/server/db";
 import { countMembers } from "@/server/members/removal";
 import { pnmSightFor } from "@/server/family-sight";
 import { isOn } from "@/server/features/check";
-import { emailState, recentEmailState } from "@/server/email/state";
+import { emailNow } from "@/server/email/now";
 import { requireFeature } from "@/server/features/page";
 import { listInvitations, type NotSentReason } from "@/server/invitations";
 import { loadStatuses } from "@/server/members/roster";
@@ -116,7 +116,7 @@ export default async function InvitationsPage() {
       items={items}
       due={due}
       // Asked only while the page has something to say about it.
-      email={due > 0 ? await recentEmailState(() => emailState(db)) : "works"}
+      email={due > 0 ? await emailNow() : "works"}
       statuses={statuses}
       term={term?.name ?? null}
       profilesOn={profilesOn}

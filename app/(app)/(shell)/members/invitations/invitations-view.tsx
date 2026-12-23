@@ -24,7 +24,7 @@ import type { EmailState } from "@/server/email/state";
 import type { HeldUntil, InvitationState } from "@/server/invitations";
 import { resend } from "./actions";
 import { ImportMenu } from "../import-menu";
-import { goOutAt, sentOrHeld } from "../invitations-go-out";
+import { goOutAt, sentOrWaits } from "../invitations-go-out";
 import { GoingOutFlash } from "./going-out-flash";
 import { EmailDialog } from "./email-dialog";
 import { InviteDialog } from "./invite-dialog";
@@ -196,8 +196,9 @@ export function InvitationsView({
         toast.info("It hasn't gone out yet. It goes by itself.");
       } else if (result.ok) {
         toast.success(
-          sentOrHeld(
-            result.data.heldUntil,
+          sentOrWaits(
+            result.data,
+            result.email,
             item.state === "not-sent"
               ? `Invitation sent to ${item.email}.`
               : "Sent a new invitation. The old link no longer works.",

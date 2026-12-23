@@ -153,6 +153,7 @@ export function ChangeSignInEmailDialog({
   const same =
     signIn.record !== null &&
     email.trim().toLowerCase() === signIn.current.toLowerCase();
+  const limited = dayLimit !== null && !same;
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent
@@ -168,9 +169,7 @@ export function ChangeSignInEmailDialog({
             <Button
               variant="primary"
               busy={saving}
-              disabled={
-                dayLimit !== null || (Boolean(waiting) && !email.trim())
-              }
+              disabled={limited || (Boolean(waiting) && !email.trim())}
               onClick={() => void send()}
             >
               {same
@@ -191,7 +190,7 @@ export function ChangeSignInEmailDialog({
             // React passes events up through the portal: opened from Edit
             // profile, this would also submit that form.
             e.stopPropagation();
-            if (dayLimit === null && (!waiting || email.trim())) void send();
+            if (!limited && (!waiting || email.trim())) void send();
           }}
           className="flex flex-col gap-4"
         >

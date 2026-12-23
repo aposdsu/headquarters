@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { Flash } from "@/components/ui/flash";
 import { timeZoneLabel } from "@/lib/time-zones";
+import type { EmailState } from "@/server/email/state";
 import type { HeldUntil } from "@/server/invitations";
 
 // When the invitations an import or an update makes go out, while they wait
@@ -40,8 +41,19 @@ export function goOutAt({ at, timeZone }: Held, deviceZone?: string) {
 }
 
 /** After sending one person's: `sent`, or when it goes out while it waits. */
-export const sentOrHeld = (held: HeldUntil | undefined, sent: string) =>
-  held ? `Their invitation goes out on ${heldDay(held)}.` : sent;
+export function sentOrWaits(
+  { name, heldUntil }: { name: string; heldUntil?: HeldUntil },
+  email: EmailState,
+  sent: string,
+) {
+  if (heldUntil) {
+    return `Their invitation goes out on ${heldDay(heldUntil)}.`;
+  }
+  if (email === "works") return sent;
+  return `${name}'s invitation goes out by itself, once ${
+    email === "paused" ? "Gmail takes more email" : "HQ can send email again"
+  }.`;
+}
 
 /** The last step's sentence. */
 export function invitationsWentOut(held: HeldUntil, deviceZone?: string) {

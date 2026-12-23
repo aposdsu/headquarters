@@ -66,7 +66,7 @@ import {
   type TableMember,
 } from "@/server/members/table-view";
 import { InviteDialog } from "../invitations/invite-dialog";
-import { sentOrHeld } from "../invitations-go-out";
+import { sentOrWaits } from "../invitations-go-out";
 import { useMarkEmailWorking } from "../mark-email-working";
 import { PAGE_SIZES, Pagination, type PageSize } from "../pagination";
 import { saveFilter as saveFilterAction, saveView } from "./actions";
@@ -246,9 +246,17 @@ export function OfficerTableView({
       if (!result || "error" in result) throw new Error("refused");
       setFailures(result.failed);
       setOthersSaved(result.saved.length > 0);
+      const nameOf = (address: string) => {
+        const id = rows.find((row) => row.email === address)?.memberId;
+        return table.rows.find((row) => row.id === id)?.name ?? address;
+      };
       for (const address of result.invited) {
         toast.success(
-          sentOrHeld(result.held?.[address], `Invitation sent to ${address}.`),
+          sentOrWaits(
+            { name: nameOf(address), heldUntil: result.held?.[address] },
+            result.email,
+            `Invitation sent to ${address}.`,
+          ),
         );
       }
       for (const address of result.linked) {

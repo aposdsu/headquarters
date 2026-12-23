@@ -31,6 +31,7 @@ export async function saveCheckedRows(
       invited: [...result.invited, ...next.invited],
       held: { ...result.held, ...next.held },
       linked: [...result.linked, ...next.linked],
+      email: next.email === "works" ? result.email : next.email,
     };
   }
   return result;

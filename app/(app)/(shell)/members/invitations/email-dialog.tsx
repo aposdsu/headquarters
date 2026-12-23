@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { within15s } from "@/lib/utils";
 import type { EmailOwner } from "@/server/invitations";
-import { sentOrHeld } from "../invitations-go-out";
+import { sentOrWaits } from "../invitations-go-out";
 import { changeEmail } from "./actions";
 import { EmailField } from "./email-form";
 
@@ -53,8 +53,9 @@ export function EmailDialog({
       const result = await within15s(changeEmail({ memberId, email }));
       if (result.ok) {
         toast.success(
-          sentOrHeld(
-            result.data.heldUntil,
+          sentOrWaits(
+            result.data,
+            result.email,
             `Invitation sent to ${email.trim()}.`,
           ),
         );
@@ -107,7 +108,11 @@ export function EmailDialog({
         <form id="invitation-email-form" onSubmit={send} noValidate>
           <EmailField
             value={email}
-            onChange={setEmail}
+            onChange={(value) => {
+              setEmail(value);
+              // The limit can be about the address that was there.
+              setDayLimit(null);
+            }}
             error={error}
             owner={owner}
             profilesOn={profilesOn}
