@@ -16,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TYPE } from "@/components/ui/type";
-import { sameOrder, whenSavedOrderChanges } from "@/lib/saved-order";
+import { sameOrder, whenSavedOrderChanges, withSent } from "@/lib/saved-order";
 import { cn, within15s } from "@/lib/utils";
 import type { AccountTypeRow } from "@/server/account-types";
 import type { GraduationOrder } from "@/server/graduation";
@@ -93,7 +93,7 @@ function OrderForm({ types, saved }: Props) {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    setSent((all) => [...all, order]);
+    setSent((all) => withSent(all, from, order));
     clear();
     keep();
     try {

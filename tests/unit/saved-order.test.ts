@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { whenSavedOrderChanges } from "../../lib/saved-order.ts";
+import { whenSavedOrderChanges, withSent } from "../../lib/saved-order.ts";
 
 // Each starts from the saved order pledge, active, with alumni added and saved.
 const start = {
@@ -52,4 +52,32 @@ it("says someone else saved the same order when none of this form's saves is wai
       listed: all,
     }),
   ).toEqual({ picked: ["active"], sent: [], behind: true });
+});
+
+it("says someone else saved the order this form sent twice, once the page has shown it", () => {
+  const { from, sent } = start;
+  const [added] = sent;
+  // The first try's answer was lost, so the same order is sent again.
+  const waiting = withSent(withSent([], from, added), from, added);
+  const shown = whenSavedOrderChanges({
+    saved: added,
+    from,
+    picked: added,
+    sent: waiting,
+    listed: all,
+  });
+  // Later, someone else saves another order and then this one again.
+  expect(
+    whenSavedOrderChanges({
+      from,
+      saved: added,
+      picked: ["active"],
+      sent: shown.sent,
+      listed: all,
+    }).behind,
+  ).toBe(true);
+});
+
+it("doesn't remember a save of the order the page already shows", () => {
+  expect(withSent([], start.from, start.from)).toEqual([]);
 });
