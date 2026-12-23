@@ -310,7 +310,7 @@ jobs:
       - id: plan
         env:
           OWN: ${{ steps.own.outputs.base }}
-          MODE: ${{ inputs.everything && '--everything' || github.event_name == 'merge_group' && '--queue' || '' }}
+          MODE: --everything
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e-specs.ts "$OWN" $MODE
 
   # Only the names of these two matter: a green run would otherwise look as if
