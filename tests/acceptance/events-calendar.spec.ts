@@ -2382,6 +2382,15 @@ test("Confirm an event ending at midnight reaches the bottom of the day", async 
   }
 });
 
+/**
+ * A Week day header's name: the words it shows ("Thu 18"), then what it does.
+ * Exact, so it takes no other day's.
+ */
+const weekHeaderName = (day: number) =>
+  new RegExp(
+    `^${dayLabel(testMonth(), day).slice(0, 3)} ${day}, open in Day view$`,
+  );
+
 /** A phone's own width; on a larger screen, a desktop and then a tablet. */
 const gridWidths = (page: Page) =>
   isPhone(page) ? [page.viewportSize()!.width] : [1280, 900];
@@ -2451,7 +2460,7 @@ for (const count of [4, 8, 30]) {
             });
             await expect(headers).toHaveCount(7);
             const crowded = main(page).getByRole("button", {
-              name: `${dayLabel(testMonth(), 20)}, open in Day view`,
+              name: weekHeaderName(20),
             });
             const need = (await crowded.boundingBox())!.width;
             // Each event and the 2px after it, 2px before, and the day's line.
@@ -2540,7 +2549,7 @@ test("Confirm a day too crowded for the screen opens at its start and scrolls si
       const header =
         view === "week"
           ? main(page).getByRole("button", {
-              name: `${dayLabel(testMonth(), day)}, open in Day view`,
+              name: weekHeaderName(day),
             })
           : null;
       const entry = gridBlock(page, allDay.title);
@@ -2621,7 +2630,7 @@ test("Confirm a day too crowded for the screen opens at its start and scrolls si
           new RegExp(`date=${testMonth()}-${sunday}`),
         );
         const first = main(page).getByRole("button", {
-          name: `${dayLabel(testMonth(), sunday)}, open in Day view`,
+          name: weekHeaderName(sunday),
         });
         await expect
           .poll(
