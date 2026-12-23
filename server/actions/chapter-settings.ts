@@ -4,6 +4,7 @@ import {
   CHAPTER_SETTING_LABELS,
   type ChapterSettingName,
   chapterSettingsSchema,
+  getChapterSettings,
 } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import { chapterSettings, storedFiles } from "../db/schema.ts";
@@ -64,6 +65,46 @@ export const changeChapterSettings = defineAction({
     recordId: "chapter",
     recordName: "Chapter settings",
   }),
+});
+
+/**
+ * Sets where replies to HQ's emails go. With none, they go to the account HQ
+ * sends from, so that's the address a change is recorded from or to. The
+ * record names both: a wrong one sends members' replies to a stranger.
+ */
+export const setReplyAddress = defineAction({
+  name: "chapter-settings.set-reply-address",
+  input: chapterSettingsSchema.pick({ contactEmail: true }),
+  permission: "change-chapter-settings",
+  feature: "chapter-setup",
+  run: async ({ tx, input }) => {
+    const { contactEmail: before, sendingEmail } = await getChapterSettings(tx);
+    const after = input.contactEmail;
+    if (after === before) return null;
+    if (after === null) {
+      await tx
+        .delete(chapterSettings)
+        .where(eq(chapterSettings.name, "contactEmail"));
+    } else {
+      await tx
+        .insert(chapterSettings)
+        .values({ name: "contactEmail", value: after })
+        .onConflictDoUpdate({
+          target: chapterSettings.name,
+          set: { value: after },
+        });
+    }
+    // Placeholder copy, not yet worded by the designer: no sending account yet.
+    const none = sendingEmail ?? "nowhere";
+    return { from: before ?? none, to: after ?? none };
+  },
+  audit: (_input, change) =>
+    change && {
+      summary: `Changed the address for replies from ${change.from} to ${change.to}.`,
+      recordType: "chapter-settings",
+      recordId: "chapter",
+      recordName: "Chapter settings",
+    },
 });
 
 /** Saved logos are a 512-pixel PNG; PNG keeps the logo's transparent background. */

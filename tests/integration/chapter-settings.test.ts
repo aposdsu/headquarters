@@ -51,8 +51,8 @@ it("puts a setting back to its default with null, and names the settings, not th
 
   const summaries = (await t.db.select().from(auditLog)).map((e) => e.summary);
   expect(summaries).toEqual([
-    "Changed the chapter's contact address, Google Workspace domain",
-    "Changed the chapter's contact address",
+    "Changed the chapter's address for replies, Google Workspace domain",
+    "Changed the chapter's address for replies",
   ]);
 });
 

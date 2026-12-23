@@ -26,7 +26,7 @@ export type ChapterSettings = {
   color: string;
   /** The logo's file in storage, or null for no logo. */
   logoFileKey: string | null;
-  /** Where replies to automatic emails go. */
+  /** Where replies to automatic emails go; the sending account when it's empty. */
   contactEmail: string | null;
   /** The chapter's Google Workspace domain. */
   workspaceDomain: string | null;
@@ -90,7 +90,7 @@ export const CHAPTER_SETTING_LABELS: Record<ChapterSettingName, string> = {
   timeZone: "time zone",
   color: "color",
   logoFileKey: "logo",
-  contactEmail: "contact address",
+  contactEmail: "address for replies",
   workspaceDomain: "Google Workspace domain",
   sendingEmail: "sending account",
   calendarEmail: "calendar account",
@@ -116,6 +116,7 @@ function isTimeZone(value: string): boolean {
 }
 
 const email = z.email().max(254);
+const EMAIL_ERROR = "Enter an email address, like name@example.com.";
 const driveId = z.string().regex(/^[\w-]{10,200}$/);
 
 /**
@@ -136,7 +137,11 @@ export const chapterSettingsSchema = z.object({
     .regex(/^#[0-9a-f]{6}$/i, "Enter a color like #003087.")
     .transform((c) => c.toUpperCase()),
   logoFileKey: z.string().trim().min(1).max(500).nullable(),
-  contactEmail: email.nullable(),
+  contactEmail: z
+    .string()
+    .trim()
+    .pipe(z.email(EMAIL_ERROR).max(254, EMAIL_ERROR))
+    .nullable(),
   workspaceDomain: z
     .string()
     .transform(normalizeDomain)
