@@ -59,15 +59,12 @@ export function createWeeklyEventsTask(): DailyTask {
 }
 
 /** Moves the Sunday email already waiting, after the chapter's time zone changed. */
-export async function moveWeeklyEvents(
-  tx: Database,
-  from: string,
-  to: string,
-): Promise<void> {
+export async function moveWeeklyEvents(tx: Database): Promise<void> {
+  const { timeZone } = await getChapterSettings(tx);
   await moveWaitingJobs(tx, getQStash(), [WEEKLY_EVENTS_KIND], async (job) => {
-    const was = new Date(payload.parse(job.payload).sendAt);
-    const sunday = formatChapterTime(was, from, "yyyy-MM-dd");
-    const due = chapterTimeOnDay(sunday, to, SEND_HOUR);
+    // Its key names the Sunday, whatever zone it was made in.
+    const sunday = job.key.slice(WEEKLY_EVENTS_KIND.length + 1);
+    const due = chapterTimeOnDay(sunday, timeZone, SEND_HOUR);
     return { due, payload: { sendAt: due.toISOString() } };
   });
 }

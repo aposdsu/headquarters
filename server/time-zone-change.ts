@@ -1,4 +1,5 @@
 import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
+import { scheduleAttendanceNotices } from "./attendance-notices.ts";
 import { formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
@@ -67,6 +68,10 @@ export async function movingEvents(
 /** Call it once the new zone is saved, in the same transaction. */
 export async function followTimeZone(tx: Database, from: string, to: string) {
   if (from === to) return;
+  const wholeDays = await tx
+    .select({ id: events.id })
+    .from(events)
+    .where(and(eq(events.allDay, true), gt(events.endsAt, now())));
   for (const table of [events, subscribedCalendarEvents]) {
     const midnight = (at: typeof table.startsAt | typeof table.endsAt) =>
       sql`(${at} at time zone ${from}) at time zone ${to}`;
@@ -78,9 +83,14 @@ export async function followTimeZone(tx: Database, from: string, to: string) {
       })
       .where(eq(table.allDay, true));
   }
+  // Their end moved, and with it the notice that goes out then.
+  await scheduleAttendanceNotices(
+    tx,
+    wholeDays.map((e) => e.id),
+  );
   await moveEventReminders(tx);
   await moveTaskReminders(tx);
   await moveDuesReminders(tx);
-  await moveWeeklyEvents(tx, from, to);
+  await moveWeeklyEvents(tx);
   await moveTermStarts(tx);
 }

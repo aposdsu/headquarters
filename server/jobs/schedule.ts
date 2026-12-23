@@ -111,6 +111,7 @@ export async function moveWaitingJobs(
   qstash: QStashClient | null,
   kinds: readonly string[],
   newDue: (job: {
+    key: string;
     kind: string;
     payload: unknown;
   }) => Promise<{ due: Date; payload?: unknown } | null>,

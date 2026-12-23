@@ -4,6 +4,7 @@ import {
   changeChapterSettings,
   describeTimeZoneChange,
 } from "@/server/actions/chapter-settings.ts";
+import { ATTENDANCE_NOTICE_KIND } from "@/server/attendance-notices.ts";
 import { formatChapterTime } from "@/server/chapter-time.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import * as s from "@/server/db/schema.ts";
@@ -378,6 +379,79 @@ describe("reminders already waiting", () => {
     const [job, ...more] = [...(await waiting()).values()];
     expect(more).toEqual([]);
     expect(reads(job.runAt, EASTERN)).toBe("2027-08-22 23:45");
+  });
+
+  it("ends where it began when the zone changes and changes back", async () => {
+    const allDay = await event({
+      allDay: true,
+      startsAt: at("2027-02-20T08:00:00Z"),
+      endsAt: at("2027-02-21T08:00:00Z"),
+    });
+    const timed = await event({ startsAt: at("2027-02-20T03:00:00Z") });
+    await timeEventReminders(t.db, [allDay.id, timed.id]);
+    await createWeeklyEventsTask()({ db: t.db, qstash: null } as never);
+    const before = await waiting();
+
+    await change(HAWAII);
+    await change("Asia/Tokyo");
+    await change(PACIFIC);
+
+    expect(await eventNow(allDay.id)).toEqual(allDay);
+    const after = await waiting();
+    for (const [key, job] of before) expect(after.get(key), key).toEqual(job);
+  });
+
+  it("keeps the Sunday email on its Sunday when a zone where it's already Monday comes between", async () => {
+    // Sunday, 5 PM in Los Angeles: an hour to go. In Tokyo it's Monday morning.
+    pinClock(at("2027-02-15T01:00:00Z"));
+    await createWeeklyEventsTask()({ db: t.db, qstash: null } as never);
+    const [key, made] = [...(await waiting())][0];
+    expect(reads(made.runAt, PACIFIC)).toBe("2027-02-14 18:00");
+    await change("Asia/Tokyo");
+    expect((await waiting()).get(key)).toEqual(made);
+    await change(HAWAII);
+    expect(reads((await waiting()).get(key)!.runAt, HAWAII)).toBe(
+      "2027-02-14 18:00",
+    );
+  });
+
+  it("doesn't send again what has already gone", async () => {
+    const e = await event({ startsAt: at("2027-02-12T03:00:00Z") });
+    await timeEventReminders(t.db, [e.id]);
+    // It went at 6 PM; in Honolulu that's still two hours away.
+    pinClock(at("2027-02-11T02:05:00Z"));
+    await t.db
+      .update(s.scheduledJob)
+      .set({ queuedAt: at("2027-02-11T02:00:00Z") });
+    const sent = await waiting();
+    await change(HAWAII);
+    expect(await waiting()).toEqual(sent);
+  });
+
+  it("leaves a timed event under way alone, and ends an all-day one at midnight in the new zone", async () => {
+    // Noon in Los Angeles.
+    const timed = await event({
+      startsAt: at("2027-02-10T19:00:00Z"),
+      endsAt: at("2027-02-10T22:00:00Z"),
+    });
+    const allDay = await event({
+      allDay: true,
+      startsAt: at("2027-02-10T08:00:00Z"),
+      endsAt: at("2027-02-11T08:00:00Z"),
+    });
+    const asked = await describeTimeZoneChange(t.db, admin, {
+      timeZone: EASTERN,
+    });
+    expect(asked).toMatchObject({ ok: true, data: { events: 0, next: null } });
+    await change(EASTERN);
+    expect(await eventNow(timed.id)).toEqual(timed);
+    const ends = (await eventNow(allDay.id)).endsAt;
+    expect(reads(ends, EASTERN)).toBe("2027-02-11 00:00");
+    // The notice to who didn't check in goes when it ends.
+    const notices = [...(await waiting())].filter(([key]) =>
+      key.startsWith(`${ATTENDANCE_NOTICE_KIND}:${allDay.id}`),
+    );
+    expect(notices.map(([, job]) => job.runAt)).toEqual([ends]);
   });
 
   it("still sends a reminder whose new time has just passed, at the time it had", async () => {
