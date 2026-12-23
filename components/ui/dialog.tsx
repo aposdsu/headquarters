@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import {
+  useEffect,
   useId,
   useRef,
   useState,
@@ -84,12 +85,21 @@ export function DialogContent({
       keepEditing();
       return;
     }
-    // While it saves, the dialog's own rule says whether it can close.
-    if (dialog.querySelector("button[aria-busy=true]")) return;
-    if (!(changed ?? isDialogChanged(dialog))) return;
+    if (!hasUnsaved(dialog)) return;
     e.preventDefault();
     setAsking(true);
   }
+
+  function hasUnsaved(dialog: HTMLElement) {
+    // While it saves, the dialog's own rule says whether it can close.
+    if (dialog.querySelector("button[aria-busy=true]")) return false;
+    return changed ?? isDialogChanged(dialog);
+  }
+
+  useBack(() => {
+    const dialog = content.current;
+    return !!dialog && (asking || hasUnsaved(dialog));
+  });
 
   /** A link to another page takes the dialog away too. */
   function onLink(e: MouseEvent<HTMLElement>) {
@@ -214,6 +224,37 @@ export function DialogContent({
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );
+}
+
+/**
+ * Makes the browser's Back do what Escape does while `wouldLose` says leaving
+ * the page would lose something: close what's on top, or ask first. Only where
+ * the browser lets a page stop Back; elsewhere it leaves the page. Browsers
+ * don't let a page stop it twice in a row, so nobody can be kept here.
+ */
+function useBack(wouldLose: () => boolean) {
+  const latest = useRef(wouldLose);
+  useEffect(() => {
+    latest.current = wouldLose;
+  });
+  useEffect(() => {
+    const back = (e: Event) => {
+      const { navigationType } = e as Event & { navigationType?: string };
+      if (navigationType !== "traverse" || !e.cancelable) return;
+      if (e.defaultPrevented || !latest.current()) return;
+      e.preventDefault();
+      (document.activeElement ?? document).dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    };
+    const { navigation } = window as { navigation?: EventTarget };
+    navigation?.addEventListener("navigate", back);
+    return () => navigation?.removeEventListener("navigate", back);
+  }, []);
 }
 
 function DialogFooter(props: ComponentProps<"div">) {
