@@ -53,6 +53,8 @@ export const reviewStart = defineAction({
     termId: z.uuid(),
     /** When the page they're saving from was last saved, or null for never. */
     seenReviewedAt: z.iso.datetime().nullable(),
+    /** The term the page listed, which can change as terms come and go. */
+    fromTermId: z.uuid().optional(),
     choices: z.array(choice).max(2000),
   }),
   permission: "change-chapter-settings",
@@ -83,9 +85,18 @@ export const reviewStart = defineAction({
       );
     }
 
+    const { from } = review.carryOver;
+    if (input.fromTermId && input.fromTermId !== from.id) {
+      // Placeholder copy, not yet worded by the designer.
+      throw new InvalidInput(
+        "fromTermId",
+        `${term.name} now carries over from ${from.name}. Your choices weren't saved.`,
+      );
+    }
+
     // One that's no longer there, such as a holder taken off since the page
     // opened, has nothing to save.
-    const ticks = await startingTicks(tx, term.id, review.carryOver.from);
+    const ticks = await startingTicks(tx, term.id, from);
     const sent = input.choices.flatMap((c) => {
       const tick = ticks.get(keyOf(c));
       if (!tick) return [];
@@ -103,7 +114,7 @@ export const reviewStart = defineAction({
     await checkGivers(
       tx,
       access,
-      [review.carryOver.from.id, term.id],
+      [from.id, term.id],
       theirs.flatMap(({ choice: c, carry }) =>
         "positionId" in c && c.carry !== carry ? c.positionId : [],
       ),
@@ -135,6 +146,7 @@ export const reviewStart = defineAction({
     const saved = {
       reviewedAt: now(),
       reviewedByMemberId: actor.memberId,
+      reviewedFromTermId: from.id,
     };
     // Someone testing the feature can be the first to touch the term. HQ
     // doesn't start it until it's settled.

@@ -386,8 +386,12 @@ export const startsTicked = {
 
 export type Named = { id: string; name: string };
 
-/** The last term before this one that has records: it has begun, or HQ started it. */
-async function termBefore(
+/**
+ * The term this one copies from: the last before it that has records, because
+ * it has begun or HQ started it. The one place that decides it, for the start
+ * and for every screen that names it.
+ */
+export async function termBefore(
   tx: Database,
   term: Term,
 ): Promise<Named | undefined> {

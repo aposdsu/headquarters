@@ -110,6 +110,7 @@ export function ReviewForm({
         saveReview({
           termId: term.id,
           seenReviewedAt: carryOver.reviewed?.at.toISOString() ?? null,
+          fromTermId: carryOver.from.id,
           choices: choices(),
         }),
       );
@@ -123,6 +124,14 @@ export function ReviewForm({
         setRefused({
           why: "saved-first",
           message: result.fieldErrors.seenReviewedAt[0]!,
+        });
+      } else if (
+        result.error === "invalid-input" &&
+        result.fieldErrors.fromTermId
+      ) {
+        setRefused({
+          why: "saved-first",
+          message: result.fieldErrors.fromTermId[0]!,
         });
       } else if (refusalOf(result)) {
         setRefused({ why: "not-theirs", message: refusalOf(result)! });
@@ -148,6 +157,12 @@ export function ReviewForm({
         {`What carries over to ${term.name}`}
       </h3>
       {!over && <p className={cn("text-fg-muted", TYPE.small)}>{intro}</p>}
+      {carryOver.reviewedFrom && !refused && (
+        <Flash variant="attention" className="mt-4">
+          {/* Placeholder copy, not yet worded by the designer. */}
+          {`This was reviewed when it carried over from ${carryOver.reviewedFrom}. It carries over from ${carryOver.from.name} now, so check it again.`}
+        </Flash>
+      )}
       {refused && (
         <Flash
           variant="danger"

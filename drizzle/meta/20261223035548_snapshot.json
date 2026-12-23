@@ -1,6 +1,6 @@
 {
-  "id": "e671aedb-aedb-4bf1-b889-1e9f5bfc69e3",
-  "prevId": "711dcbcf-044b-42ff-a768-32c288b6fd12",
+  "id": "11aa8966-977d-47ec-b8d3-68028083bada",
+  "prevId": "5bf4386a-7cac-4d97-8c45-0a89eeb46070",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2201,6 +2201,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "opening_since": {
+          "name": "opening_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opening_held_by": {
+          "name": "opening_held_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "subscribed_google_id": {
           "name": "subscribed_google_id",
           "type": "text",
@@ -4365,6 +4377,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "keep_off_public": {
+          "name": "keep_off_public",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "created_by_member_id": {
           "name": "created_by_member_id",
           "type": "uuid",
@@ -5110,6 +5129,42 @@
       },
       "isRLSEnabled": false
     },
+    "public.google_copy_writes": {
+      "name": "google_copy_writes",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "google_calendar_id": {
+          "name": "google_calendar_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sending_until": {
+          "name": "sending_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "google_copy_writes_event_id_google_calendar_id_pk": {
+          "name": "google_copy_writes_event_id_google_calendar_id_pk",
+          "columns": ["event_id", "google_calendar_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.google_event_copies": {
       "name": "google_event_copies",
       "schema": "",
@@ -5125,6 +5180,18 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "sent_hash": {
+          "name": "sent_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "returned_hash": {
+          "name": "returned_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -5802,6 +5869,12 @@
         "accepted_at": {
           "name": "accepted_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "not_sent_reason": {
+          "name": "not_sent_reason",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -11201,6 +11274,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "reviewed_from_term_id": {
+          "name": "reviewed_from_term_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "requirements_carried_at": {
           "name": "requirements_carried_at",
           "type": "timestamp with time zone",
@@ -11263,6 +11342,15 @@
           "tableFrom": "term_starts",
           "tableTo": "members",
           "columnsFrom": ["reviewed_by_member_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "term_starts_reviewed_from_term_id_terms_id_fk": {
+          "name": "term_starts_reviewed_from_term_id_terms_id_fk",
+          "tableFrom": "term_starts",
+          "tableTo": "terms",
+          "columnsFrom": ["reviewed_from_term_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
@@ -11582,7 +11670,8 @@
     "tables": {}
   },
   "prevIds": [
-    "0277be77-7ef9-431c-b541-f0220f045b01",
-    "711dcbcf-044b-42ff-a768-32c288b6fd12"
+    "4956a02e-1e06-4fcf-87d9-1179c140ac35",
+    "711dcbcf-044b-42ff-a768-32c288b6fd12",
+    "5bf4386a-7cac-4d97-8c45-0a89eeb46070"
   ]
 }

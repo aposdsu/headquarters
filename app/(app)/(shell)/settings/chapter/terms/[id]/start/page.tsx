@@ -91,7 +91,7 @@ export default async function StartPage({
   return (
     <ReviewForm
       // Loading the latest after someone else saved starts from their ticks.
-      key={carryOver.reviewed?.at.getTime() ?? "new"}
+      key={`${carryOver.from.id} ${carryOver.reviewed?.at.getTime()}`}
       carryOver={carryOver}
       can={{
         positions: can(access, "manage-groups-and-positions"),

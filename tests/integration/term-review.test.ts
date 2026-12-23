@@ -489,3 +489,45 @@ it("names the term it really copied from, even once another is added between", a
   });
   expect((await loadReviewRows(t.db)).get(ids.fall)?.from).toBe("Spring 2027");
 });
+
+it("names the term it would carry over from now, and says when that has changed since the review", async () => {
+  expect(await untick(ids.historian)).toMatchObject({ ok: true });
+  expect(await record()).toMatchObject({
+    from: { name: "Spring 2027" },
+    reviewedFrom: null,
+  });
+  const [summer] = await t.db
+    .insert(terms)
+    .values({
+      name: "Summer 2027",
+      startsOn: "2027-06-01",
+      endsOn: "2027-08-01",
+    })
+    .returning();
+  pinClock(new Date("2027-06-10T19:00:00Z"));
+  expect(await record()).toMatchObject({
+    from: { name: "Summer 2027" },
+    reviewedFrom: "Spring 2027",
+  });
+  expect((await loadReviewRows(t.db)).get(ids.fall)?.from).toBe("Summer 2027");
+  // A page opened before that isn't saved for a term it didn't list.
+  await t.db.insert(admins).values({ memberId: ids.olive });
+  const [start] = await t.db.select().from(termStarts);
+  const save = (fromTermId: string) =>
+    reviewStart(
+      t.db,
+      { memberId: ids.olive },
+      {
+        termId: ids.fall,
+        seenReviewedAt: start.reviewedAt!.toISOString(),
+        fromTermId,
+        choices: [],
+      },
+    );
+  expect(await save(ids.spring)).toMatchObject({
+    ok: false,
+    fieldErrors: { fromTermId: [expect.stringContaining("Summer 2027")] },
+  });
+  expect(await save(summer.id)).toMatchObject({ ok: true });
+  expect(await record()).toMatchObject({ reviewedFrom: null });
+});

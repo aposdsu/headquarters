@@ -3718,6 +3718,10 @@ export const termStarts = pgTable("term_starts", {
     () => members.id,
     { onDelete: "set null" },
   ),
+  // The term it would have been carried over from then.
+  reviewedFromTermId: uuid("reviewed_from_term_id").references(() => terms.id, {
+    onDelete: "set null",
+  }),
   // Requirements follow the current mark, so making the term current early
   // carries them before the rest.
   requirementsCarriedAt: timestamp("requirements_carried_at", {
