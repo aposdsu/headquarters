@@ -4,10 +4,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Flash } from "@/components/ui/flash";
 import { Switch } from "@/components/ui/switch";
 import { TYPE } from "@/components/ui/type";
 import { cn, saved } from "@/lib/utils";
-import type { FamilySight } from "@/server/family-sight";
+import type { FamilySight, PnmSight } from "@/server/family-sight";
 import { saveWhatPnmsSee } from "./family-tree/actions";
 
 // Membership's "What PNMs see": families, and lines with every big and
@@ -38,11 +39,12 @@ export function WhatPnmsSee({
   onOpenChange,
 }: {
   /** What they see as the page loads. */
-  opensOn: FamilySight;
+  opensOn: PnmSight;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [sight, setSight] = useState(opensOn);
+  const [sight, setSight] = useState<FamilySight>(opensOn);
+  const { statuses } = opensOn;
   const [saving, setSaving] = useState<keyof FamilySight | null>(null);
 
   async function change(row: (typeof ROWS)[number], shown: boolean) {
@@ -61,16 +63,28 @@ export function WhatPnmsSee({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title="What PNMs see"
+        // Placeholder copy, not yet worded by the designer: the status, and
+        // the notice when there's none.
         description={
-          <span className="text-fg-muted">
-            PNMs don&apos;t see these until you turn them on. Everyone else
-            always does.
-          </span>
+          statuses.length > 0 && (
+            <span className="text-fg-muted">
+              PNMs don&apos;t see these until you turn them on. Everyone else
+              always does. PNMs are members whose status is{" "}
+              {statuses.join(" or ")}.
+            </span>
+          )
         }
         hideX
         changed={false}
         footer={<Button onClick={() => onOpenChange(false)}>Close</Button>}
       >
+        {statuses.length === 0 && (
+          <Flash variant="attention" className="mb-4">
+            HQ can&apos;t tell which status is for PNMs, so everyone sees these.
+            In Settings, under Account types, name it Potential New Member or
+            put it first in the graduation order.
+          </Flash>
+        )}
         <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
           {ROWS.map((row) => (
             <li

@@ -18,7 +18,7 @@ import {
   roles,
   terms,
 } from "@/server/db/schema.ts";
-import { familySight } from "@/server/family-sight.ts";
+import { familySight, pnmSightFor } from "@/server/family-sight.ts";
 import {
   loadMemberFamilies,
   loadTree,
@@ -96,6 +96,12 @@ const show = async (what: "families" | "lines", shown = true) =>
     t.db,
     { memberId: await person(active, { can: ["manage-families"] }) },
     { what, shown },
+  );
+
+const sightForOfficer = async () =>
+  pnmSightFor(
+    t.db,
+    await loadAccess(t.db, await person(active, { can: ["manage-families"] })),
   );
 
 beforeEach(async () => {
@@ -222,6 +228,21 @@ it("takes the first step of the graduation order for a chapter with its own word
     .where(eq(accountTypes.id, pnm));
   expect(await familySight(t.db, alex)).toEqual(NOTHING);
   expect(await familySight(t.db, ben)).toEqual(EVERYTHING);
+  expect((await sightForOfficer())!.statuses).toEqual(["Pledge"]);
+});
+
+it("names the status the choices apply to, or none when it can't tell, for someone who may change them", async () => {
+  expect(await sightForOfficer()).toEqual({
+    ...NOTHING,
+    statuses: ["Potential New Member"],
+  });
+  await t.db.update(accountTypes).set({ graduationPlace: null });
+  await t.db
+    .update(accountTypes)
+    .set({ name: "Pledge" })
+    .where(eq(accountTypes.id, pnm));
+  expect((await sightForOfficer())!.statuses).toEqual([]);
+  expect(await pnmSightFor(t.db, await loadAccess(t.db, ben))).toBeNull();
 });
 
 it("refuses the setting without Manage families, and records each change once", async () => {

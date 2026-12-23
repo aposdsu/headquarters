@@ -65,7 +65,7 @@ import { saveCheckedRows } from "./save-rows";
 import { BulkDialog } from "./bulk-dialog";
 import { CellEditor, inputClass } from "./cell-editor";
 import { DownloadCsvButton } from "@/components/download-csv-button";
-import type { FamilySight } from "@/server/family-sight";
+import type { PnmSight } from "@/server/family-sight";
 import { ImportMenu } from "../import-menu";
 import { downloadList } from "../update/actions";
 import { ColumnsPanel } from "./columns-panel";
@@ -110,7 +110,7 @@ export function OfficerTableView({
   /** The server's time, for "in the last 30 days". */
   now: number;
   /** What PNMs see of the family tree, for someone who may change it. */
-  pnmsSee: FamilySight | null;
+  pnmsSee: PnmSight | null;
   /** Whether "Update members from HQ's list" is offered. */
   canUpdate: boolean;
   canDownload: boolean;

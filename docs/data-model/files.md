@@ -19,7 +19,7 @@ erDiagram
 
 **`unrecorded_files`**: keys the daily check found in R2 with no `stored_files` row, for the System page.
 
-**`link_previews`**: what HQ read from a pasted link (title, image, site), so the same link isn't read again for a while; `opens_checked_at` when HQ last found it opens for anyone. Primary key `url`. The pictures it shows are kept in R2 as `stored_files` of kind `link-picture` (`server/links/pictures.ts`), read again after 7 days and deleted 30 days after HQ last read them.
+**`link_previews`**: what HQ read from a pasted link (title, image, site), so the same link isn't read again for a while; `opens_checked_at` when HQ last found it opens for anyone. Primary key `url`. The pictures it shows are kept in R2 as `stored_files` of kind `link-picture` (`server/links/pictures.ts`), read again after 7 days and deleted 30 days after HQ last read them; past 500 MB in all, a new one is shown without being kept.
 
 **`link_reads`**: each link read a member caused, for a per-member limit. Old rows are deleted as new ones are added.
 

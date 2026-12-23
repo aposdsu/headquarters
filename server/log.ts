@@ -24,8 +24,11 @@ export function withoutValues(message: string): string {
     .replace(/value "[\s\S]*" is out of range/g, 'value "…" is out of range');
 }
 
+/** How many causes are followed, since two errors can each name the other. */
+const MAX_CAUSES = 5;
+
 /** An error as the log shows it, with what caused it. */
-export function describeError(error: unknown): string {
+export function describeError(error: unknown, causes = MAX_CAUSES): string {
   if (typeof error === "string") return withoutValues(error);
   if (!(error instanceof Error)) return `A thrown ${typeof error}`;
   const parts = DATABASE_PARTS.flatMap((part) => {
@@ -44,9 +47,9 @@ export function describeError(error: unknown): string {
     `${error.name}: ${withoutValues(message)}`,
     ...parts.map((part) => `    ${part}`),
     ...places,
-    ...(error.cause === undefined || error.cause === error
+    ...(error.cause === undefined || causes === 0
       ? []
-      : [`Caused by ${describeError(error.cause)}`]),
+      : [`Caused by ${describeError(error.cause, causes - 1)}`]),
   ].join("\n");
 }
 
