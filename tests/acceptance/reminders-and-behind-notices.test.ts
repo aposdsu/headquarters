@@ -1632,7 +1632,10 @@ describe("Telling members they are behind", { timeout: 120_000 }, () => {
     expect((await w.noticesOf("falling-behind")).map(keyOf).sort()).toEqual(
       [w.behindEmail(ben), w.behindWeek(ben, "2027-04-25")].sort(),
     );
-    expect(w.sent().map((m) => m.to)).not.toContain(ana.email);
+    // She may get the event's own reminder, but no email about being behind.
+    expect(
+      w.sent().filter((m) => m.to === ana.email && /behind/i.test(m.subject)),
+    ).toEqual([]);
     // Her own row still goes by what's counted.
     const { memberProgress } = await load("@root/server/progress.ts");
     const rows = await memberProgress(w.db, {

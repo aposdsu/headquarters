@@ -53,6 +53,10 @@ export function totp(secret: string): string {
 export const wrongCode = (secret: string) =>
   totp(secret) === "000000" ? "111111" : "000000";
 
+/** A code shaped like a backup code that isn't one of these. */
+export const mistypedBackupCode = (codes: string[]) =>
+  codes.includes("aaaaa-aaaaa") ? "bbbbb-bbbbb" : "aaaaa-aaaaa";
+
 // --- a second browser for the member ------------------------------------------------
 
 /** A fresh signed-out browser for the member, while the page holds the system admin. */

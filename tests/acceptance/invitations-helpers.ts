@@ -145,7 +145,9 @@ export const invitationRows = (page: Page): Locator =>
   main(page)
     .getByRole("row")
     .or(main(page).getByRole("listitem"))
-    .filter({ hasText: /Waiting|Accepted|Expired|Email bounces|No email/ });
+    .filter({
+      hasText: /Waiting|Accepted|Expired|Email bounces|No email|Not sent/,
+    });
 
 /** One person's invitation, by name. */
 export const invitationRow = (page: Page, name: string): Locator =>

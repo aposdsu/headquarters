@@ -219,6 +219,7 @@ export function FilterPanel({
                         : "text"
                     }
                     value={row.value}
+                    maxLength={200}
                     onChange={(e) => setRow(at, { value: e.target.value })}
                     className={cn(inputClass(), "w-auto min-w-0 flex-1")}
                   />
