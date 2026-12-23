@@ -8,6 +8,7 @@ import { formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import {
   FREE_CU_HOURS,
+  FREE_TRANSFER_BYTES,
   PAID_DOLLARS_PER_CU_HOUR,
   TIMEOUT_MS,
   periodEnd,
@@ -30,7 +31,6 @@ import { getStorageUsed, getUnrecordedFiles } from "./storage/check.ts";
 
 // What the System page shows, read when it opens and never in the background.
 
-const TRANSFER_LIMIT_BYTES = 5_000_000_000;
 const HOUR_MS = 60 * 60 * 1000;
 const STORAGE_NEAR = 0.8;
 // The first hours of a day say too little about its pace.
@@ -308,7 +308,7 @@ async function readDatabase(
     },
     transfer: {
       usedBytes: usage.transferBytes,
-      limitBytes: TRANSFER_LIMIT_BYTES,
+      limitBytes: FREE_TRANSFER_BYTES,
     },
   };
 }
