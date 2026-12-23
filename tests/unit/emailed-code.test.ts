@@ -123,7 +123,8 @@ describe("Setting up emailed codes", () => {
     ];
     for (const screen of screens) {
       const html = renderToStaticMarkup(screen);
-      expect(html).toContain(SENDING);
+      // Read out when it changes to say the code was sent.
+      expect(html).toMatch(new RegExp(`<p role="status"[^>]*>${SENDING}`));
       expect(html).not.toContain("we emailed");
       expect(html).not.toContain("Send a new code");
     }
