@@ -7,7 +7,7 @@ import { expect } from "../support/test";
  * Holds every server action whose body has `words`, and fails each one in the
  * browser when told to. It never reaches the server.
  */
-async function holdAndFail(page: Page, words: string) {
+export async function holdAndFail(page: Page, words: string) {
   const held: (() => void)[] = [];
   await page.route("**/*", async (route) => {
     const request = route.request();

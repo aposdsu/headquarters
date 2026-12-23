@@ -17,7 +17,10 @@ import {
   signOut,
   storedInBrowser,
 } from "./sign-out-helpers";
-import { expectNewMessageEachFailure } from "./failed-tries-helpers";
+import {
+  expectNewMessageEachFailure,
+  holdAndFail,
+} from "./failed-tries-helpers";
 
 // The Group email screens: the list of sent emails, writing a new one, the
 // preview, the confirmation, and the email's own page. What is sent, to whom,
@@ -1157,4 +1160,56 @@ test("Confirm a second failed count takes the first error away and raises a new 
     page.getByText("Couldn't count who it goes to. Try again."),
     () => sendButton(page).press("Enter"),
   );
+});
+
+test("Confirm the error from a failed count stays through leaving and picking the draft up again, and goes on Preview", async ({
+  page,
+}) => {
+  const t = tag();
+  await giveChapterSendingAddress();
+  const sender = await makeSender();
+  const type = await makeType(`Kept${t}`);
+  await typeMembers(type.id, 1, `Kept${t}`);
+  await startEmail(page, sender);
+  await chooseTo(page, `Kept${t}`);
+  await subjectField(page).fill(`Kept ${t}`);
+  await click(messageBox(page));
+  await page.keyboard.type("Hello");
+  await expect(
+    page.getByText("Covers 1 member", { exact: true }),
+  ).toBeVisible();
+
+  const notCounted = page.getByText(
+    "Couldn't count who it goes to. Try again.",
+  );
+  const tries = await holdAndFail(page, type.id);
+  await sendButton(page).press("Enter");
+  await tries.underWay();
+  tries.fail();
+  await expect(notCounted).toBeVisible();
+  await page.unroute("**/*");
+
+  // By the app's own links: loading a page afresh would drop the message
+  // anyway. Pressed with the keyboard, since it can lie over them on a phone.
+  await page
+    .getByRole("link", { name: /^(Cancel|(Back to )?Group email)$/ })
+    .filter({ visible: true })
+    .first()
+    .press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Group email", level: 1 }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "New email" })
+    .or(page.getByRole("link", { name: "New email" }))
+    .filter({ visible: true })
+    .press("Enter");
+  await expect(page.getByText("Picking up where you left off.")).toBeVisible();
+  await expect(notCounted).toBeVisible();
+
+  await page
+    .getByRole("button", { name: "Preview", exact: true })
+    .press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(notCounted).toHaveCount(0);
 });

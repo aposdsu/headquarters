@@ -48,7 +48,10 @@ import {
   whoFor,
   TZ,
 } from "./announcements-helpers";
-import { expectNewMessageEachFailure } from "./failed-tries-helpers";
+import {
+  expectNewMessageEachFailure,
+  holdAndFail,
+} from "./failed-tries-helpers";
 
 // Announcements, screens: reading them (Announcements, home, notifications,
 // search) and writing them (Manage announcements and its form). What the actions
@@ -1442,4 +1445,51 @@ test("Confirm a link elsewhere in the app, pressed with something typed, asks 'L
   await shot(page, testInfo, "leave-by-a-link");
   await click(dialog.getByRole("button", { name: "Leave" }));
   await expect(page).toHaveURL(target);
+});
+
+test("Confirm a failed try's error stays through leaving and opening a new form, and goes when that one posts", async ({
+  context,
+  page,
+}) => {
+  const poster = await makePoster();
+  const { type } = await makeAudience("Afresh");
+  const lost = textOf("Left unsent");
+  const sent = textOf("Sent from the next form");
+  const notSaved = page.getByText("Couldn't save the announcement. Try again.");
+
+  await signIn(context, poster.email);
+  await openForm(page);
+  await textBox(page).fill(lost);
+  await onlyType(page, type.plural);
+  const tries = await holdAndFail(page, lost);
+  await click(postButton(page));
+  await tries.underWay();
+  tries.fail();
+  await expect(notSaved).toBeVisible();
+  await page.unroute("**/*");
+
+  // By the app's own links: loading a page afresh would drop the message
+  // anyway. Pressed with the keyboard, since it can lie over them on a phone.
+  await page
+    .getByRole("button", { name: "Cancel", exact: true })
+    .or(
+      page.getByRole("link", {
+        name: /^(Cancel|(Back to )?Manage announcements)$/,
+      }),
+    )
+    .filter({ visible: true })
+    .first()
+    .press("Enter");
+  await leaveDialog(page).getByRole("button", { name: "Leave" }).press("Enter");
+  await onManage(page);
+  await newButton(page).first().press("Enter");
+  await expect(textBox(page)).toHaveValue("");
+  await expect(notSaved).toBeVisible();
+
+  await textBox(page).fill(sent);
+  await onlyType(page, type.plural);
+  await postButton(page).press("Enter");
+  await expect(said(page, "Posted.")).toBeVisible();
+  await expect(notSaved).toHaveCount(0);
+  expect(await textsPostedBy(poster.id)).toEqual([sent]);
 });
