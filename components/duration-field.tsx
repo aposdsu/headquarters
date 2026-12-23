@@ -49,7 +49,7 @@ export function DurationField({
           maxLength={40}
           autoComplete="off"
           placeholder={placeholder}
-          className={cn(fieldClass(error), "md:w-[120px]", className)}
+          className={cn(fieldClass(error), "md:w-30", className)}
         />
       )}
     </Field>

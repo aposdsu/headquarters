@@ -26,7 +26,7 @@ export function SheetContent({
       <SheetPrimitive.Content
         aria-describedby={undefined}
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-[min(320px,85vw)] flex-col rounded-r-lg border-r border-border-default bg-canvas shadow-overlay duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=closed]:ease-[cubic-bezier(0.4,0,1,1)] data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left motion-reduce:animate-none",
+          "fixed inset-y-0 left-0 z-50 flex w-[min(20rem,85vw)] flex-col rounded-r-lg border-r border-border-default bg-canvas shadow-overlay duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=closed]:ease-[cubic-bezier(0.4,0,1,1)] data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left motion-reduce:animate-none",
           className,
         )}
         onCloseAutoFocus={onCloseAutoFocus}

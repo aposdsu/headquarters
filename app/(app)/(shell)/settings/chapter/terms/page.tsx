@@ -60,11 +60,11 @@ export default async function TermsPage() {
         aria-labelledby="terms-heading"
         className="overflow-hidden rounded-md border border-border-default"
       >
-        <header className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
+        <header className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
           <h3 id="terms-heading" className="text-base leading-6 font-semibold">
             Terms
           </h3>
-          <span className="min-w-[22px] rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
+          <span className="min-w-5.5 rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
             {rows.length}
           </span>
           {canCreate && rows.length > 0 && (
@@ -89,18 +89,18 @@ export default async function TermsPage() {
                   className="flex min-h-14 items-center gap-3 px-4 py-3 focus-inside hover:bg-control-hover"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] leading-5 font-semibold">
+                    <span className="block text-[0.9375rem] leading-5 font-semibold">
                       {t.name}
                     </span>
-                    <span className="block text-[13px] leading-[18px] text-fg-muted tabular-nums">
+                    <span className="block text-[0.8125rem] leading-4.5 text-fg-muted tabular-nums">
                       {termRange(t.startsOn, t.endsOn)}
                     </span>
-                    <span className="block text-[13px] leading-[18px] text-fg-muted empty:hidden">
+                    <span className="block text-[0.8125rem] leading-4.5 text-fg-muted empty:hidden">
                       {listLine(reviews?.get(t.id), timeZone)}
                     </span>
                   </span>
                   {t.isCurrent && (
-                    <span className="text-[13px] leading-[18px] font-semibold text-link">
+                    <span className="text-[0.8125rem] leading-4.5 font-semibold text-link">
                       Current
                     </span>
                   )}

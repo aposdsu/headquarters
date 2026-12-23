@@ -48,7 +48,7 @@ export function NumberField({
             className={cn(
               fieldClass(error),
               "tabular-nums disabled:opacity-50",
-              wide ? "w-[120px]" : "w-24",
+              wide ? "w-30" : "w-24",
             )}
           />
           {suffix && <span className="text-fg-muted">{suffix}</span>}

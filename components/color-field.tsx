@@ -38,7 +38,7 @@ export function ColorField({
         aria-describedby="color-hint"
         orientation="horizontal"
         loop
-        className="mt-2 grid w-fit grid-cols-4 gap-3 md:flex lg:gap-2"
+        className="mt-2 grid w-fit grid-cols-4 gap-3 md:flex md:flex-wrap lg:gap-2"
       >
         {SWATCH_ORDER.map((color) => (
           <RadioGroup.Item

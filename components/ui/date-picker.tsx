@@ -91,7 +91,7 @@ export function DatePicker({
         ref={field}
         aria-label={chosen ? `${what}, ${format(chosen, "EEE, MMM d")}` : what}
         className={cn(
-          "flex h-10 w-full items-center rounded-md border border-border-field bg-canvas px-3 text-left lg:h-8",
+          "flex h-10 w-full items-center rounded-md border border-border-field bg-canvas px-3 text-left whitespace-nowrap lg:h-8",
           !chosen && "text-fg-muted",
           className,
         )}

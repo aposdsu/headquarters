@@ -185,6 +185,7 @@
     "delete-account",
     "ended-session-links",
     "form-review",
+    "keep-unsaved-work",
     "percentage-progress",
     "progress-details",
     "requirement-progress",
@@ -228,7 +229,8 @@
   "app/(app)/(shell)/settings/chapter": ["chapter-settings"],
   "app/(app)/(shell)/settings/chapter/account-types": [
     "account-types",
-    "graduation"
+    "graduation",
+    "keep-unsaved-work"
   ],
   "app/(app)/(shell)/settings/chapter/blog": ["blog"],
   "app/(app)/(shell)/settings/chapter/calendars": [
@@ -257,8 +259,19 @@
     "workspace-domain"
   ],
   "app/(app)/(shell)/settings/chapter/money": ["chapter-settings", "late-fees"],
-  "app/(app)/(shell)/settings/chapter/profile-fields": ["profile-fields"],
-  "app/(app)/(shell)/settings/chapter/terms": ["start-a-term", "terms"],
+  "app/(app)/(shell)/settings/chapter/positions": [
+    "chapter-settings",
+    "keep-unsaved-work"
+  ],
+  "app/(app)/(shell)/settings/chapter/profile-fields": [
+    "keep-unsaved-work",
+    "profile-fields"
+  ],
+  "app/(app)/(shell)/settings/chapter/terms": [
+    "keep-unsaved-work",
+    "start-a-term",
+    "terms"
+  ],
   "app/(app)/(shell)/settings/google-calendar": [
     "calendar-connection",
     "flash",
@@ -285,13 +298,18 @@
     "home-term-ready",
     "setup-checklist"
   ],
-  "app/(app)/(shell)/store": ["file-picker-focus", "store"],
+  "app/(app)/(shell)/store": [
+    "file-picker-focus",
+    "keep-unsaved-work",
+    "store"
+  ],
   "app/(app)/(shell)/tasks": [
     "ended-session-links",
     "form-review",
     "form-sections",
     "form-uploads",
     "hq-tasks",
+    "keep-unsaved-work",
     "member-progress",
     "percentage-progress",
     "progress-details",
@@ -378,6 +396,7 @@
   ],
   "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],
   "app/unsubscribe": ["notifications", "notifications-unsubscribe"],
+  "components/kept-page.tsx": ["keep-unsaved-work", "start-a-term"],
   "components/ui/button.tsx": [
     "bug-reports",
     "buttons-and-dialogs",
@@ -420,6 +439,7 @@
   "server/calendar-period.ts": ["events-calendar"],
   "server/calendar-sharing.ts": ["calendar-sharing"],
   "server/calendar-view.ts": ["events-calendar", "subscribed-calendars"],
+  "server/kept-page.tsx": ["keep-unsaved-work"],
   "server/subscribed-calendars.ts": ["subscribed-calendars"],
   "server/actions/closing.ts": ["closing", "closing-queue"],
   "server/actions/google-calendar.ts": [

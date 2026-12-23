@@ -26,7 +26,7 @@ export function Avatar({ size }: { size: 24 | 32 }) {
       aria-hidden
       className={cn(
         "flex shrink-0 items-center justify-center rounded-full bg-avatar-bg font-semibold text-fg-muted shadow-[inset_0_0_0_1px_var(--logo-outline)]",
-        size === 24 ? "size-6 text-xs" : "size-8 text-[13px]",
+        size === 24 ? "size-6 text-xs" : "size-8 text-[0.8125rem]",
       )}
     >
       {member.initials}
@@ -59,7 +59,8 @@ export function AccountMenu({
           onClick={(e) => e.preventDefault()}
           className={cn(
             "flex items-center rounded-md hover:bg-control-hover",
-            variant === "avatar" && "size-11 justify-center rounded-full",
+            variant === "avatar" &&
+              "h-11 w-[min(2.75rem,20vw)] justify-center rounded-full",
             variant === "sidebar" &&
               "min-h-10 w-full gap-2 px-2 text-left focus-visible:-outline-offset-2",
             variant === "strip" &&
@@ -85,10 +86,10 @@ export function AccountMenu({
         align={variant === "avatar" ? "end" : "start"}
       >
         <div className="px-2 py-1">
-          <p className="line-clamp-2 text-[15px] leading-5 font-semibold md:leading-[22px] lg:text-sm lg:leading-5">
+          <p className="line-clamp-2 text-[0.9375rem] leading-5 font-semibold md:leading-5.5 lg:text-sm lg:leading-5">
             {member.name}
           </p>
-          <p className="truncate text-[13px] leading-[18px] text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]">
+          <p className="truncate text-[0.8125rem] leading-4.5 text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5">
             {member.email}
           </p>
         </div>

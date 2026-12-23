@@ -1,8 +1,9 @@
 import { and, eq } from "drizzle-orm";
-import { notFound } from "next/navigation";
+import { KeptPage } from "@/components/kept-page";
 import { getDb } from "@/server/db";
 import { credits } from "@/server/db/schema";
 import { requireFeature } from "@/server/features/page";
+import { notFoundOrKept } from "@/server/kept-page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import {
@@ -28,9 +29,11 @@ export default async function EditRequirementPage({ params }: Props) {
   const access = await getRequestAccess();
   if (!access || !can(access, "set-requirements")) {
     return (
-      <Page title="Edit requirement" width="form">
-        <NoPermission />
-      </Page>
+      <KeptPage lost="not-allowed">
+        <Page title="Edit requirement" width="form">
+          <NoPermission />
+        </Page>
+      </KeptPage>
     );
   }
   const { id } = await params;
@@ -40,7 +43,7 @@ export default async function EditRequirementPage({ params }: Props) {
     term && /^[0-9a-f-]{36}$/i.test(id)
       ? await getRequirement(db, id, term.id)
       : null;
-  if (!r) notFound();
+  if (!r) return notFoundOrKept();
   const [types, own, handCredits] = await Promise.all([
     chapterTypes(db),
     ownTargets(db, r.id, r.termId),
@@ -62,16 +65,19 @@ export default async function EditRequirementPage({ params }: Props) {
       [...own].map(([typeId, amount]) => [typeId, amountText(r.kind, amount)]),
     ),
   };
+  const version = JSON.stringify(saved);
   return (
-    <Page title={`Edit ${r.name}`} width="form">
-      <NeedsJavaScript />
-      <RequirementForm
-        newColor={r.color}
-        types={types}
-        // Starts again from what's saved when that changes.
-        key={JSON.stringify(saved)}
-        saved={saved}
-      />
-    </Page>
+    <KeptPage version={version}>
+      <Page title={`Edit ${r.name}`} width="form">
+        <NeedsJavaScript />
+        <RequirementForm
+          newColor={r.color}
+          types={types}
+          // Starts again from what's saved when that changes.
+          key={version}
+          saved={saved}
+        />
+      </Page>
+    </KeptPage>
   );
 }

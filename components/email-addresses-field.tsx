@@ -63,7 +63,7 @@ export function EmailAddressesField({
     <div ref={root}>
       <Field id={id} label={label} hint={hint}>
         {(props) => (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <input
               {...props}
               type="text"
@@ -84,7 +84,7 @@ export function EmailAddressesField({
                 e.preventDefault();
                 take(`${text} ${pasted}`);
               }}
-              className={cn(fieldClass(), "min-w-0 flex-1")}
+              className={cn(fieldClass(), "min-w-20 flex-1")}
             />
             <Button
               disabled={disabled || !text.trim()}
@@ -105,7 +105,7 @@ export function EmailAddressesField({
             return (
               <li
                 key={address}
-                className="flex min-h-14 items-center gap-3 border-border-muted px-4 not-first:border-t lg:min-h-11"
+                className="flex min-h-14 flex-wrap items-center gap-3 border-border-muted px-4 not-first:border-t max-lg:py-1 lg:min-h-11"
               >
                 <SquareAvatar
                   icon={wrong ? CircleAlert : Mail}
@@ -114,7 +114,7 @@ export function EmailAddressesField({
                     wrong ? "bg-danger-muted text-danger-fg" : undefined
                   }
                 />
-                <span className="min-w-0 flex-1">
+                <span className="min-w-20 flex-1">
                   <span className="block truncate">{address}</span>
                   {wrong && (
                     <span className={cn("block text-danger-fg", TYPE.small)}>

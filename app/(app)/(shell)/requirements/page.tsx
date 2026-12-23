@@ -198,9 +198,9 @@ async function List({
             <Link
               href={`/requirements/${r.id}${termQuery}`}
               prefetch={false}
-              className="flex min-h-11 items-center gap-2 px-4 py-3 focus-inside hover:bg-control-hover"
+              className="flex min-h-11 flex-wrap items-center gap-2 px-4 py-3 focus-inside hover:bg-control-hover"
             >
-              <span className="min-w-0 flex-1">
+              <span className="min-w-20 flex-1">
                 <RequirementLabel color={r.color}>{r.name}</RequirementLabel>
                 <span className={cn("mt-1 block text-fg-muted", TYPE.small)}>
                   {[KIND_WORDS[r.kind], required(r).join(", ")]
@@ -222,7 +222,7 @@ async function List({
         ))}
       </ul>
       <table className="hidden w-full text-sm leading-5 lg:table">
-        <thead className="bg-canvas-subtle text-xs leading-[18px] font-semibold text-fg-muted">
+        <thead className="bg-canvas-subtle text-xs leading-4.5 font-semibold text-fg-muted">
           <tr className="h-9 text-left">
             <th className="px-4 font-semibold">Requirement</th>
             <th className="px-4 font-semibold">Kind</th>
@@ -277,7 +277,7 @@ async function List({
 function OutsideCredit({ r }: { r: Requirement }) {
   if (r.blockHandCredit) {
     return (
-      <span className="inline-flex h-[22px] items-center rounded-full border border-border-default px-2 text-xs leading-[18px] font-medium text-fg-muted">
+      <span className="inline-flex h-5.5 items-center rounded-full border border-border-default px-2 text-xs leading-4.5 font-medium text-fg-muted">
         Hand entry off
       </span>
     );

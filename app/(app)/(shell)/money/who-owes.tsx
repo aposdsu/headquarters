@@ -230,8 +230,8 @@ export function WhoOwes({
       }
     >
       <div className="flex min-w-0 flex-col gap-4">
-        <div className="flex gap-2">
-          <div className="relative min-w-0 flex-1 md:max-w-[320px]">
+        <div className="flex flex-wrap gap-2">
+          <div className="relative min-w-32 flex-1 md:max-w-[320px]">
             <Search
               aria-hidden
               className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted"
@@ -353,7 +353,7 @@ export function WhoOwes({
           ) : (
             <div className="@container overflow-x-auto">
               <table className="w-full text-sm leading-5">
-                <thead className="bg-canvas-subtle text-xs leading-[18px] text-fg-muted">
+                <thead className="bg-canvas-subtle text-xs leading-4.5 text-fg-muted">
                   <tr className="h-9 text-left">{columns.map(header)}</tr>
                 </thead>
                 <tbody>

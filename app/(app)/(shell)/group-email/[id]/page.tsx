@@ -206,8 +206,8 @@ export default async function GroupEmailDetailPage({
                   >
                     <MemberAvatar initials={m.initials} size={32} />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className={cn(TYPE.itemTitle, "min-w-0 flex-1")}>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={cn(TYPE.itemTitle, "min-w-20 flex-1")}>
                           {m.name}
                         </span>
                         <StatusLabel variant={SKIPPED[m.now].variant}>

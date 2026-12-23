@@ -32,15 +32,25 @@ const left = (
 ) => term("Spring 2027", { what: "leave", because, ...more });
 const soon = term("Summer 2027", { ticked: false, daysAway: 5 });
 
-it("sends every term with a choice, ticked or not, and no other", () => {
-  const terms = [left("under-way"), soon, term("Fall 2027")];
+it("sends every term with a choice, ticked or not, and the first day it showed for each term", () => {
+  const terms = [
+    left("under-way", { startsOn: "2027-01-19" }),
+    soon,
+    term("Fall 2027"),
+  ];
+  const firstDays = {
+    "Spring 2027": "2027-01-19",
+    "Summer 2027": "2027-08-24",
+    "Fall 2027": "2027-08-24",
+  };
   expect(chosenTerms(terms, {})).toEqual({
     carry: ["Fall 2027"],
     leave: ["Summer 2027"],
+    firstDays,
   });
   expect(
     chosenTerms(terms, { "Summer 2027": true, "Fall 2027": false }),
-  ).toEqual({ carry: ["Summer 2027"], leave: ["Fall 2027"] });
+  ).toEqual({ carry: ["Summer 2027"], leave: ["Fall 2027"], firstDays });
 });
 
 it("says the choice is final the first time, and still stands after that", () => {

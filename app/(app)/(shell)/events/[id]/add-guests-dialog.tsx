@@ -250,7 +250,7 @@ export function AddGuestsDialog({
             }
           >
             {(props) => (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <input
                   {...props}
                   type="text"
@@ -276,7 +276,7 @@ export function AddGuestsDialog({
                       take(text + " " + pasted);
                     }
                   }}
-                  className={cn(fieldClass(), "min-w-0 flex-1")}
+                  className={cn(fieldClass(), "min-w-20 flex-1")}
                 />
                 <Button
                   disabled={full || adding || !text.trim()}
@@ -295,7 +295,7 @@ export function AddGuestsDialog({
               {chosen.map((row) => (
                 <li
                   key={row.key}
-                  className="flex min-h-14 items-center gap-3 border-t border-border-muted px-3 first:border-0 lg:min-h-11"
+                  className="flex min-h-14 flex-wrap items-center gap-3 border-t border-border-muted px-3 first:border-0 max-lg:py-1 lg:min-h-11"
                 >
                   {row.problem ? (
                     <SquareAvatar
@@ -311,7 +311,7 @@ export function AddGuestsDialog({
                       size={32}
                     />
                   )}
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-20 flex-1">
                     <span className="block truncate">{row.value}</span>
                     {row.problem && (
                       <span className={cn("block text-danger-fg", TYPE.small)}>

@@ -158,7 +158,10 @@ export function MinutesBox({
   );
   return (
     <Box className={className}>
-      <div ref={box} className="relative flex items-center gap-3 px-4 py-3">
+      <div
+        ref={box}
+        className="relative flex flex-wrap items-center gap-3 px-4 py-3"
+      >
         <span
           className={cn(
             "flex size-10 shrink-0 items-center justify-center rounded-md lg:size-8",
@@ -176,13 +179,13 @@ export function MinutesBox({
           />
         </span>
         {unavailable ? (
-          <div className="min-w-0 flex-1">{words}</div>
+          <div className="min-w-20 flex-1">{words}</div>
         ) : (
           <a
             href={minutes.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="min-w-0 flex-1 text-fg-default no-underline after:absolute after:inset-0"
+            className="min-w-20 flex-1 text-fg-default no-underline after:absolute after:inset-0"
           >
             {words}
           </a>

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useFormStatus } from "react-dom";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, wrapsLabel } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
 import { cn } from "@/lib/utils";
@@ -44,9 +44,9 @@ export type CameBack =
   | null;
 
 const SMALL =
-  "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
+  "text-[0.8125rem] leading-4.5 md:text-sm md:leading-5 lg:text-xs lg:leading-4.5";
 const ITEM_TITLE =
-  "text-[15px] leading-5 font-semibold md:leading-[22px] lg:text-sm lg:leading-5";
+  "text-[0.9375rem] leading-5 font-semibold md:leading-5.5 lg:text-sm lg:leading-5";
 
 const ABOUT = {
   sending: {
@@ -148,7 +148,7 @@ export function GoogleConnection({
         >
           HQ&apos;s Google accounts
         </h3>
-        <ul>
+        <ul className="@container">
           {rows.map((row) => (
             <AccountItem
               key={row.account}
@@ -174,7 +174,7 @@ function AccountItem({
   const hasButton =
     (row.state !== "connected" || row.reconnect) && !!row.address;
   return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-2 border-b border-border-muted px-4 py-3 last:border-b-0 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto] lg:items-start">
+    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-2 border-b border-border-muted px-4 py-3 last:border-b-0 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto] lg:items-start @max-[16rem]:grid-cols-[auto_minmax(0,1fr)]">
       <Icon aria-hidden className="mt-0.5 size-4 text-fg-muted" />
       <div className="min-w-0">
         <p className={ITEM_TITLE}>{label}</p>
@@ -209,6 +209,8 @@ function AccountItem({
       <div
         className={cn(
           "col-start-3 row-start-1",
+          // Under the words when there's no room beside them.
+          "@max-[16rem]:col-start-2 @max-[16rem]:row-start-2",
           // Far right when there is no button beside it.
           !hasButton && "lg:col-start-4 lg:justify-self-end",
         )}
@@ -228,9 +230,9 @@ function AccountItem({
       {hasButton && (
         <ConnectForm
           account={row.account}
-          className="col-span-2 col-start-2 row-start-2 md:justify-self-start lg:col-span-1 lg:col-start-4 lg:row-start-1"
+          className="col-span-2 col-start-2 row-start-2 md:justify-self-start lg:col-span-1 lg:col-start-4 lg:row-start-1 @max-[16rem]:col-span-1 @max-[16rem]:col-start-2 @max-[16rem]:row-start-3"
         >
-          <ConnectButton className="w-full md:w-auto">
+          <ConnectButton className={cn(wrapsLabel, "w-full md:w-auto")}>
             {row.state === "never" ? "Continue with Google" : "Reconnect"}
           </ConnectButton>
         </ConnectForm>

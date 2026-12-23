@@ -1021,3 +1021,22 @@ it("names a position with its group where two share a name and the group doesn't
   await start();
   expect(await shown()).toEqual([names, []]);
 });
+
+it("doesn't settle the terms when one's first day changed while the question was open", async () => {
+  await neverSwitchedOn();
+  const settleSeen = (firstDays: Record<string, string>) =>
+    t.db.transaction((tx) =>
+      settleTermsAtSwitchOn(tx, { carry: [ids.fall], leave: [], firstDays }),
+    );
+  const seen = Object.fromEntries(
+    (await termsAtSwitchOn(t.db)).map((s) => [s.id, s.startsOn]),
+  );
+  await t.db
+    .update(terms)
+    .set({ startsOn: "2027-08-30" })
+    .where(eq(terms.id, ids.fall));
+  await expect(settleSeen(seen)).rejects.toMatchObject({ field: "terms" });
+  expect(await t.db.select().from(termStarts)).toEqual([]);
+  await settleSeen({ ...seen, [ids.fall]: "2027-08-30" });
+  expect(await leftAlone(ids.fall)).toBeNull();
+});

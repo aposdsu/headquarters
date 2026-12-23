@@ -44,7 +44,7 @@ export default async function WhatIOwePage() {
 
   return (
     <Page title="What I owe" width="list">
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_296px] lg:gap-x-6">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_var(--side-column)] lg:gap-x-6">
         {owes && (
           <aside
             aria-label="Payment details"
