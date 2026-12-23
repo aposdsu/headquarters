@@ -129,8 +129,24 @@ const clock = (seconds: number) =>
 /** Asks Better Auth to email a code; a flash's message when it couldn't. */
 async function sendCode(): Promise<string | undefined> {
   const sent = await postAuth("/two-factor/send-otp", {});
-  return sent.ok ? undefined : (failure(sent.status) ?? OFFLINE);
+  if (sent.ok) return undefined;
+  if (sent.status === 429) return TOO_MANY;
+  return sent.status === 0
+    ? "Couldn't send the code. Check your connection and try again."
+    : "Couldn't send the code. Try again.";
 }
+
+/** Where an emailed code is. */
+export type Emailed = "sending" | "sent" | "failed";
+
+const notSentLine = (emailed: "sending" | "failed", to?: string) =>
+  emailed === "sending"
+    ? `Sending a code to ${to}…`
+    : `We'll email a 6-digit code to ${to}.`;
+
+/** The link that sends one: `another` unless the last couldn't be sent. */
+const sendLink = (emailed: Emailed, another: string) =>
+  emailed === "failed" ? "Email me a code" : another;
 
 export type CodeMode = "app" | "backup" | "email";
 export type CodeMethods = {
@@ -146,6 +162,32 @@ export type CodeMethods = {
 export const firstMode = (methods: CodeMethods): CodeMode =>
   methods.app ? "app" : methods.email ? "email" : "backup";
 
+/** The code step: the way in that's open, and what became of an emailed code. */
+export type CodeState = {
+  mode: CodeMode;
+  /** The way in it was chosen from, to go back to until a code is sent. */
+  from?: CodeMode;
+  emailed: Emailed;
+};
+
+export const openCode = (mode: CodeMode, from?: CodeMode): CodeState => ({
+  mode,
+  from,
+  emailed: "sending",
+});
+
+/** The step once an emailed code's news is in. */
+export function afterEmailed(now: CodeState, news: Emailed): CodeState {
+  // They've chosen another way in since.
+  if (now.mode !== "email") return now;
+  if (news === "failed" && now.from) return openCode(now.from);
+  return {
+    mode: now.mode,
+    from: news === "sent" ? undefined : now.from,
+    emailed: news,
+  };
+}
+
 /**
  * What a code that didn't work is told. HQ can't tell a used backup code from
  * a mistyped one, so it never says a code was used: someone locked out would
@@ -160,9 +202,11 @@ export const wrongCodeText = (mode: CodeMode) =>
   })[mode];
 
 /** The line under the code step's heading. */
-export function codeLine(mode: CodeMode, to?: string) {
+export function codeLine({ mode, emailed }: CodeState, to?: string) {
   if (mode === "email") {
-    return `We emailed a 6-digit code to ${to}. It works for 10 minutes.`;
+    return emailed === "sent"
+      ? `We emailed a 6-digit code to ${to}. It works for 10 minutes.`
+      : notSentLine(emailed, to);
   }
   return mode === "backup"
     ? // Placeholder copy, not yet worded by the designer.
@@ -170,24 +214,33 @@ export function codeLine(mode: CodeMode, to?: string) {
     : "Enter the 6-digit code from your authenticator app.";
 }
 
+/** The line over the code field when setting up emailed codes. */
+export const setupLine = (emailed: Emailed, to: string) =>
+  emailed === "sent"
+    ? `Enter the 6-digit code we emailed to ${to}.`
+    : notSentLine(emailed, to);
+
 /**
  * The code step of a sign-in: the authenticator app's code, a backup code or
  * an emailed one. Emailed codes go out when that way is chosen.
  */
 export function CodeStep({
-  mode,
+  step: { mode, emailed },
   methods,
   onMode,
   onDone,
   onFlash,
   onExpired,
+  onEmailed,
 }: {
-  mode: CodeMode;
+  step: CodeState;
   methods: CodeMethods;
   onMode: (mode: CodeMode) => void;
   onDone: () => void;
   onFlash: (message: string | undefined) => void;
   onExpired: (message: string) => void;
+  /** News of an emailed code, where they're allowed. */
+  onEmailed?: (news: Emailed) => void;
 }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string>();
@@ -200,9 +253,12 @@ export function CodeStep({
   async function emailCode() {
     if (sending.current) return;
     sending.current = true;
+    onFlash(undefined);
+    onEmailed?.("sending");
     const problem = await sendCode();
     sending.current = false;
     onFlash(problem);
+    onEmailed?.(problem ? "failed" : "sent");
     if (!problem) startWait();
   }
 
@@ -283,7 +339,7 @@ export function CodeStep({
             <p className="text-fg-muted">Send another code in {clock(wait)}</p>
           ) : (
             <button type="button" onClick={emailCode} className={authLinkClass}>
-              Send another code
+              {sendLink(emailed, "Send another code")}
             </button>
           ))}
         {links.map((link) => (
@@ -447,15 +503,22 @@ export function AuthenticatorSetup({
 }
 
 /** "Send a new code", waiting a minute between codes, for emailed setup. */
-export function useEmailedCode(onFlash: (message: string | undefined) => void) {
+export function useEmailedCode(
+  emailed: Emailed,
+  onFlash: (message: string | undefined) => void,
+  onEmailed: (news: Emailed) => void,
+) {
   const [wait, startWait] = useWait();
   const sending = useRef(false);
   async function send() {
     if (sending.current) return;
     sending.current = true;
+    onFlash(undefined);
+    onEmailed("sending");
     const problem = await sendCode();
     sending.current = false;
     onFlash(problem);
+    onEmailed(problem ? "failed" : "sent");
     if (!problem) startWait();
   }
   const link =
@@ -463,7 +526,7 @@ export function useEmailedCode(onFlash: (message: string | undefined) => void) {
       <span className="text-fg-muted">Send a new code in {clock(wait)}</span>
     ) : (
       <button type="button" onClick={send} className={authLinkClass}>
-        Send a new code
+        {sendLink(emailed, "Send a new code")}
       </button>
     );
   return { send, link };
@@ -474,18 +537,22 @@ export function useEmailedCode(onFlash: (message: string | undefined) => void) {
  * scan, so a code is emailed and checked.
  */
 export function EmailedSetup({
+  emailed,
   onVerified,
   onFlash,
+  onEmailed,
 }: {
+  emailed: Emailed;
   onVerified: () => void;
   onFlash: (message: string | undefined) => void;
+  onEmailed: (news: Emailed) => void;
 }) {
   const { field, busy, verify } = useSetupCode(
     "/two-factor/verify-otp",
     onVerified,
     onFlash,
   );
-  const { send, link } = useEmailedCode(onFlash);
+  const { send, link } = useEmailedCode(emailed, onFlash, onEmailed);
   const sent = useRef(false);
   useEffect(() => {
     if (sent.current) return;

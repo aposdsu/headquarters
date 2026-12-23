@@ -721,7 +721,7 @@ async function Backups({ readings }: { readings: Readings }) {
               overdue ? "font-semibold text-danger-fg" : "text-fg-muted",
             )}
           >
-            {`${hoursAgo} hours ago`}
+            {plural(hoursAgo, "hour")} ago
           </p>
         )}
       </div>

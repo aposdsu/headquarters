@@ -18,6 +18,7 @@ import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/label";
 import { TimePicker } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
+import { plural } from "@/lib/family-tree";
 import { useOnOpen } from "@/lib/use-on-open";
 import { cn, within15s } from "@/lib/utils";
 import { change, leave, offer, stop, take } from "./actions";
@@ -178,7 +179,7 @@ export function Carpools({
               </h2>
               {car.seatsLeft > 0 ? (
                 <span className={cn("shrink-0 text-fg-muted", TYPE.small)}>
-                  {car.seatsLeft} of {car.seats} seats left
+                  {car.seatsLeft} of {plural(car.seats, "seat")} left
                 </span>
               ) : (
                 <StatusLabel>Full</StatusLabel>

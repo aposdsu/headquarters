@@ -1,3 +1,5 @@
+import { plural } from "./family-tree.ts";
+
 // The system admin's two-step sign-in rules, shared by the server and the
 // settings form. Each of "For everyone" and "For admins" is Off (nobody is
 // asked), Optional (each person can turn it on in Settings) or Required.
@@ -39,8 +41,64 @@ export function twoStepSummary({ everyone, admins }: TwoStepSettings) {
   return `${word[admins]} for admins, ${word[everyone].toLowerCase()} for members`;
 }
 
+type SetUpCounts = { setUp: number; notSetUp: number };
+/** How many have and haven't set it up. "Everyone" counts the admins too. */
+export type TwoStepCounts = { everyone: SetUpCounts; admins: SetUpCounts };
+
+/** Something new rules do to people as soon as they're saved. */
+export type TwoStepChange = {
+  /** "members" when turning theirs off leaves the admins' on. */
+  who: "everyone" | "members" | "admins";
+  /** Those who haven't set it up are held back, or those who have aren't asked. */
+  kind: "require" | "turn-off";
+  /** Never 0: with nobody to tell about, there's nothing to ask. */
+  count: number;
+};
+
+/**
+ * What saving asks first. Everyone's setting speaks for the admins too when
+ * theirs changes with it, and leaves them out of the count when it doesn't.
+ */
+export function changesToConfirm(
+  saved: TwoStepSettings,
+  next: TwoStepSettings,
+  counts: TwoStepCounts,
+): TwoStepChange[] {
+  const changes = (["everyone", "admins"] as const).flatMap(
+    (setting): TwoStepChange[] => {
+      const level = next[setting];
+      if (level === "optional" || saved[setting] === level) return [];
+      const together =
+        next.everyone === next.admins &&
+        saved.everyone !== level &&
+        saved.admins !== level;
+      if (setting === "admins" && together) return [];
+      const has = level === "required" ? "notSetUp" : "setUp";
+      const count =
+        counts[setting][has] -
+        (setting === "everyone" && !together ? counts.admins[has] : 0);
+      return level === "required"
+        ? [{ who: setting, kind: "require", count }]
+        : [
+            {
+              who: setting === "everyone" && !together ? "members" : setting,
+              kind: "turn-off",
+              count,
+            },
+          ];
+    },
+  );
+  return changes.filter((change) => change.count > 0);
+}
+
 /** How many backup codes a set holds. */
 export const BACKUP_CODE_COUNT = 10;
+
+/** What making new backup codes does to the ones left. */
+export const newCodesText = (left: number) =>
+  left === 0
+    ? "You've used all your codes."
+    : `Your ${plural(left, "unused code")} ${left === 1 ? "stops" : "stop"} working.`;
 
 /** Better Auth's error for a code that wasn't right. */
 export const INVALID_CODE = "INVALID_CODE";
