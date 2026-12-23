@@ -90,6 +90,7 @@ function OpenEditMember({
       }
       // Going Back shows this form as it was left, so the next change starts
       // from what's saved now.
+      leaving.saved();
       setDraft({});
       setMadeFrom({});
       setFailure(null);

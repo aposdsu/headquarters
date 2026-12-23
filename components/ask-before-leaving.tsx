@@ -1,7 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  sendingNow,
+  startFromSent,
+  type Sending,
+} from "@/components/signed-out/fields";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { askOnBack, askOnOpening, goAfterAll } from "@/lib/leaving-page";
@@ -15,7 +20,8 @@ import { useLeaving } from "@/lib/use-leaving";
  * Give it what's `typed`, as the form would save it: it compares that with how
  * the form opened. Call `saved` once a save has worked, so what was sent counts
  * as saved (`as` what it now shows, where a save changes that). A form that
- * works out for itself whether anything has `changed` gives that instead.
+ * works out for itself whether anything has `changed` gives that instead, and
+ * still calls `saved`: what's kept if the session ends is compared with it too.
  */
 export function useAskBeforeLeaving({
   typed,
@@ -45,6 +51,12 @@ export function useAskBeforeLeaving({
   const asks = changed && !saving;
   /** What to do after "Leave", while it asks. */
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
+
+  // What's being saved, as it was sent: more can be typed before the answer.
+  const sending = useRef<Sending | null>(null);
+  useEffect(() => {
+    if (saving) sending.current = sendingNow();
+  }, [saving]);
 
   const go = (href: string) => {
     const open = () => router.push(href);
@@ -84,7 +96,11 @@ export function useAskBeforeLeaving({
 
   return {
     go,
-    saved: (as = typed) => setKept(JSON.stringify(as)),
+    saved: (as = typed) => {
+      setKept(JSON.stringify(as));
+      if (sending.current) startFromSent(sending.current);
+      sending.current = null;
+    },
     question: (
       <Dialog
         open={leaving !== null}

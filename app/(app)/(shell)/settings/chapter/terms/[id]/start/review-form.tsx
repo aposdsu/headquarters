@@ -142,6 +142,7 @@ function OpenReviewForm({
       );
       if (result.ok) {
         toast.success(savedToast);
+        leaving.saved();
         letGo();
         router.push(LIST);
       } else if (

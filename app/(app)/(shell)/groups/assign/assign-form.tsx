@@ -109,7 +109,11 @@ function OpenAssignForm({
       memberIds,
       loaded: saved[positionId] ?? [],
     }));
-  const { go, question: leave } = useAskBeforeLeaving({
+  const {
+    go,
+    saved: nowSaved,
+    question: leave,
+  } = useAskBeforeLeaving({
     changed: changed.length > 0,
     saving,
     // The page can be kept for going back to, so it lets go of the choices too.
@@ -174,6 +178,7 @@ function OpenAssignForm({
       );
       if (!result) return;
       if (result.ok) {
+        nowSaved();
         setSaved(holders);
         setClash(null);
         setConfirming(false);

@@ -121,6 +121,7 @@ function OpenAccountAddresses({
     try {
       const result = await within15s(saveGoogleAddresses(sent));
       if (result.ok) {
+        leaving.saved();
         setSaved((s) => ({ ...s, ...sent }));
         // Keeps anything typed since.
         setTyped((t) =>

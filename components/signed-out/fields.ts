@@ -24,6 +24,8 @@ export type Control = {
   choice?: boolean;
   get: () => unknown;
   set: (value: unknown) => void;
+  /** Hears that what was sent, as `get` gave it, is what's saved now. */
+  onSaved?: (sent: unknown) => void;
 };
 
 type Field = Control & { name: string; about?: string };
@@ -331,6 +333,34 @@ export function noteSent(scope: HTMLElement) {
 
 export function forgetSent() {
   sent = null;
+}
+
+/** What a form held as its save was sent. */
+export type Sending = { scope: HTMLElement; values: Map<string, unknown> };
+
+/** The form that was just submitted, as it's being saved. */
+export function sendingNow(): Sending | null {
+  if (!sent?.scope.isConnected) return null;
+  const { scope } = sent;
+  return {
+    scope,
+    values: new Map(fieldsIn(scope).map((f) => [f.name, f.get()])),
+  };
+}
+
+/**
+ * Its save worked, so what was sent is what the form starts from now: a field
+ * put back as it was before the save is a change again. Only for a save that
+ * said it worked. One that was refused saved nothing, and one with no answer
+ * may not have.
+ */
+export function startFromSent({ scope, values }: Sending) {
+  noteStart(scope);
+  const start = starts.get(scope)!;
+  for (const [name, value] of values) start.values.set(name, value);
+  for (const { name, onSaved } of fieldsIn(scope)) {
+    if (values.has(name)) onSaved?.(values.get(name));
+  }
 }
 
 /** What the member changed in each of the page's forms. */
