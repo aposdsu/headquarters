@@ -2204,7 +2204,11 @@ test("Confirm names beside buttons in the menu settings and the graduation order
     const found = [];
     for (const toggle of await switches.all()) {
       const label = (await toggle.getAttribute("aria-label"))!.slice(5);
-      const row = main(on).getByRole("listitem").filter({ has: toggle });
+      const row = main(on)
+        .getByRole("listitem")
+        .filter({
+          has: on.getByRole("switch", { name: `Show ${label}`, exact: true }),
+        });
       found.push({
         label,
         name: row.getByText(label, { exact: true }),
