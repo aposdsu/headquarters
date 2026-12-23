@@ -173,7 +173,17 @@ export function Decide({
   );
 }
 
-export function Reopen(target: Target) {
+export function Reopen({
+  name,
+  fileDeleted,
+  className,
+  ...target
+}: Target & {
+  name: string;
+  /** Approving them deleted a file they sent. */
+  fileDeleted: boolean;
+  className?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -186,23 +196,35 @@ export function Reopen(target: Target) {
 
   return (
     <>
-      <Button variant="danger-outline" onClick={() => setOpen(true)}>
+      <Button onClick={() => setOpen(true)} className={className}>
         <RotateCcw aria-hidden />
         Reopen…
       </Button>
       <Dialog open={open} onOpenChange={(o) => !busy && setOpen(o)}>
         <DialogContent
-          // Placeholder copy, not yet worded by the designer.
-          title="Reopen these answers?"
-          // Placeholder copy, not yet worded by the designer.
-          description="They go back to waiting for approval, and the task is no longer done."
+          title={`Reopen ${name}'s answers?`}
+          description={
+            <>
+              <span className="block">
+                They go back to waiting for approval, and the task is no longer
+                done. {name} is told.
+              </span>
+              {fileDeleted && (
+                <span className="mt-3 block">
+                  The file they sent was deleted when it was approved, and it
+                  doesn&apos;t come back. If you need it again, send the answers
+                  back after you reopen them.
+                </span>
+              )}
+            </>
+          }
           footer={
             <>
               <DialogClose asChild>
                 <Button disabled={busy}>Cancel</Button>
               </DialogClose>
               <Button
-                variant="danger"
+                variant="primary"
                 busy={busy}
                 onClick={() => void reopen()}
               >

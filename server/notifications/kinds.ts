@@ -185,9 +185,10 @@ const ROWS = [
     id: "form-answered",
     group: "tasks",
     label: "A form you sent is approved or sent back",
+    detail: "Or reopened after it was approved",
     push: true,
     email: false,
-    happenings: ["form-approved", "form-sent-back"],
+    happenings: ["form-approved", "form-sent-back", "form-reopened"],
     about: "your forms being approved or sent back",
   },
   {

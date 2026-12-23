@@ -1,9 +1,13 @@
 import type { Page } from "@playwright/test";
+import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { pick } from "./feature-switches-page-helpers";
 import { makeAccountType, makeMember, tag } from "./roster-helpers";
 import { SEEDED, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { dayDate } from "../../lib/term-dates.ts";
+import { formTasksInEveryState } from "./form-row-helpers";
+import { makeFormTask, makeOfficer } from "./task-forms-helpers";
 
 // Tasks, screens: the Tasks section of Requirements (/tasks), the officer's
 // task list on Manage requirements (/requirements?tab=tasks), the task form
@@ -269,4 +273,284 @@ test("Confirm a member without Create tasks can't open the task form or edit a t
   );
   await page.goto("/tasks");
   await expect(newTaskControl(page)).toHaveCount(0);
+});
+
+test("Confirm on Requirements a form's row has no checkbox, opens the task, and says when it was sent or sent back, with waiting forms last", async ({
+  context,
+  page,
+}, testInfo) => {
+  const a = await newAudience();
+  const officer = await makeOfficer();
+  const forms = await formTasksInEveryState(officer, a.member, a.t);
+  await signIn(context, a.member.email);
+  await page.goto("/tasks");
+  const rows = MAIN(page).getByRole("listitem").filter({ hasText: a.t });
+  // Waiting forms have nothing for the member to do, so they come last.
+  await expect(rows).toContainText([
+    forms.back.title,
+    forms.unsent.title,
+    forms.waiting.title,
+  ]);
+  const row = (title: string) => rows.filter({ hasText: title });
+  // Sending a form and having it approved is what does it: nothing to tick.
+  for (const task of Object.values(forms)) {
+    await expect(row(task.title).getByRole("checkbox")).toHaveCount(0);
+  }
+
+  const waiting = row(forms.waiting.title);
+  await expect(
+    waiting.getByText("Waiting for approval", { exact: true }),
+  ).toBeVisible();
+  await expect(waiting).toContainText(/Sent \w{3}, \w{3} \d{1,2}/);
+  // Once it's sent it isn't late, though its date has passed.
+  await expect(waiting).not.toContainText("Overdue");
+  await expect(waiting).not.toContainText("Due soon");
+
+  const back = row(forms.back.title);
+  await expect(back.getByText("Sent back", { exact: true })).toBeVisible();
+  await expect(back).toContainText(
+    new RegExp(
+      `Sent back \\w{3}, \\w{3} \\d{1,2} · Was due ${dayDate(forms.back.dueOn)}`,
+    ),
+  );
+  await expect(back).not.toContainText("Overdue");
+  await shot(page, testInfo, "form-rows");
+
+  await waiting.getByRole("link").first().click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${forms.waiting.id}$`));
+
+  if (!isPhone(page)) return;
+  // A title with no spaces wraps in its row, all of it readable.
+  const long = `Transcript${"andproofofenrolment".repeat(3)}${a.t}`;
+  await getDb().$client.query("update tasks set title = $2 where id = $1", [
+    forms.unsent.id,
+    long,
+  ]);
+  await page.goto("/tasks");
+  const title = MAIN(page).getByText(long, { exact: true });
+  await expect(title).toBeVisible();
+  const laidOut = await title.evaluate((el) => {
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    const lines = [...text.getClientRects()];
+    const row = el.closest("li")!.getBoundingClientRect();
+    return {
+      wraps: new Set(lines.map((line) => Math.round(line.top))).size > 1,
+      inRow: lines.every((line) => line.right <= row.right + 0.5),
+    };
+  });
+  expect(laidOut).toEqual({ wraps: true, inRow: true });
+});
+
+/** A task members tick off, for two of them, with the officer on its edit page. */
+async function tickTask(ticked: number) {
+  const a = await newAudience();
+  const second = await makeMember({
+    lastName: `Second${a.t}`,
+    signIn: true,
+    typeId: a.type.id,
+  });
+  const officer = await makeOfficer();
+  const made = await makeFormTask({
+    officer,
+    members: [a.member, second],
+    questions: [],
+    title: `Bylaws ${a.t}`,
+  });
+  // The same task, done by ticking.
+  await getDb().$client.query(
+    "update tasks set how = 'tick', approver_member_id = null where id = $1",
+    [made.id],
+  );
+  const { markTaskDone } = await import("../../server/actions/tasks.ts");
+  for (const member of [a.member, second].slice(0, ticked)) {
+    const r = await markTaskDone(
+      getDb(),
+      { memberId: member.id },
+      { id: made.id },
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r));
+  }
+  const stored = async () => {
+    const { rows } = await getDb().$client.query(
+      `select t.how,
+              (select count(*)::int from task_completions c where c.task_id = t.id) as ticks,
+              (select count(*)::int from task_audiences u where u.task_id = t.id) as audience
+         from tasks t where t.id = $1`,
+      [made.id],
+    );
+    return rows[0] as { how: string; ticks: number; audience: number };
+  };
+  return { a, second, officer, id: made.id, stored };
+}
+
+const question = (page: Page, name: string) =>
+  page
+    .getByRole("dialog", { name })
+    .or(page.getByRole("alertdialog", { name }));
+
+test("Confirm changing a ticked task to a form asks first with how many ticked it, Cancel saving nothing, and asks nothing when nobody has", async ({
+  context,
+  page,
+}, testInfo) => {
+  const task = await tickTask(2);
+  await signIn(context, task.officer.email);
+  await page.goto(`/tasks/${task.id}/edit`);
+  const how = page.getByLabel("How it's done");
+  await how.selectOption({ label: "A form" });
+  const save = MAIN(page).getByRole("button", { name: "Save changes" });
+  await save.click();
+
+  const ask = question(page, "Make this task a form?");
+  await expect(ask).toContainText(
+    "2 members have ticked it off. Their ticks are removed, and they fill in the form instead. Changing it back later doesn't bring the ticks back.",
+  );
+  await expect(ask).toHaveAccessibleDescription(
+    /2 members have ticked it off\. Their ticks are removed/,
+  );
+  await shot(page, testInfo, "make-a-form-question");
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(ask).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/edit$`));
+  await expect(how.locator("option:checked")).toHaveText("A form");
+  expect(await task.stored()).toMatchObject({ how: "tick", ticks: 2 });
+
+  await save.click();
+  await ask.getByRole("button", { name: "Make it a form" }).click();
+  await expect.poll(task.stored).toMatchObject({ how: "form", ticks: 0 });
+
+  const untouched = await tickTask(0);
+  await context.clearCookies();
+  await signIn(context, untouched.officer.email);
+  await page.goto(`/tasks/${untouched.id}/edit`);
+  await how.selectOption({ label: "A form" });
+  await save.click();
+  await expect.poll(untouched.stored).toMatchObject({ how: "form" });
+  await expect(question(page, "Make this task a form?")).toHaveCount(0);
+});
+
+test("Confirm changing who a ticked task is for and making it a form asks about both, who first, and saves nothing until both are answered", async ({
+  context,
+  page,
+}) => {
+  const task = await tickTask(2);
+  const other = await makeAccountType(`Extra type ${task.a.t}`);
+  await makeMember({
+    lastName: `Extra${task.a.t}`,
+    signIn: true,
+    typeId: other.id,
+  });
+  await signIn(context, task.officer.email);
+  await page.goto(`/tasks/${task.id}/edit`);
+  const picker = page.getByRole("combobox", {
+    name: /Search account types, groups, positions and members/,
+  });
+  await pick(page, picker, other.name, new RegExp(other.name));
+  await page.getByLabel("How it's done").selectOption({ label: "A form" });
+  const save = MAIN(page).getByRole("button", { name: "Save changes" });
+  const who = question(page, "Save who it's for?");
+  const form = question(page, "Make this task a form?");
+  const before = await task.stored();
+
+  // Cancel on the first.
+  await save.click();
+  await expect(who).toBeVisible();
+  await expect(who).toHaveAccessibleDescription(/1 member gets this task/);
+  await expect(form).toHaveCount(0);
+  await who.getByRole("button", { name: "Cancel" }).click();
+  await expect(who).toBeHidden();
+  expect(await task.stored()).toEqual(before);
+
+  // Cancel on the second.
+  await save.click();
+  await who.getByRole("button", { name: "Save changes" }).click();
+  await expect(form).toBeVisible();
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(form).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/edit$`));
+  expect(await task.stored()).toEqual(before);
+
+  await save.click();
+  await who.getByRole("button", { name: "Save changes" }).click();
+  await form.getByRole("button", { name: "Make it a form" }).click();
+  await expect
+    .poll(task.stored)
+    .toEqual({ how: "form", ticks: 0, audience: before.audience + 1 });
+});
+
+test("Confirm a double tap on Save changes in Save who it's for? doesn't also answer Make this task a form?", async ({
+  context,
+  page,
+}) => {
+  const task = await tickTask(2);
+  const other = await makeAccountType(`Extra type ${task.a.t}`);
+  await makeMember({
+    lastName: `Extra${task.a.t}`,
+    signIn: true,
+    typeId: other.id,
+  });
+  await signIn(context, task.officer.email);
+  await page.goto(`/tasks/${task.id}/edit`);
+  const picker = page.getByRole("combobox", {
+    name: /Search account types, groups, positions and members/,
+  });
+  await pick(page, picker, other.name, new RegExp(other.name));
+  await page.getByLabel("How it's done").selectOption({ label: "A form" });
+  const before = await task.stored();
+  await MAIN(page).getByRole("button", { name: "Save changes" }).click();
+
+  await question(page, "Save who it's for?")
+    .getByRole("button", { name: "Save changes" })
+    .dblclick();
+
+  const form = question(page, "Make this task a form?");
+  await expect(form).toBeVisible();
+  await expect(
+    form.getByRole("button", { name: "Make it a form" }),
+  ).toBeEnabled();
+  expect(await task.stored()).toEqual(before);
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(form).toBeHidden();
+  expect(await task.stored()).toEqual(before);
+});
+
+test("Confirm after making a task a form and saving its questions, Edit task opens ready to use with no dialog", async ({
+  context,
+  page,
+}) => {
+  const task = await tickTask(2);
+  await signIn(context, task.officer.email);
+  // By way of the task, so going back to Edit task is within the app.
+  await page.goto(`/tasks/${task.id}`);
+  const edit = MAIN(page).getByRole("link", { name: "Edit task" });
+  // By role, which passes over the pages kept hidden behind this one.
+  const how = page.getByRole("combobox", { name: "How it's done" });
+  await edit.click();
+  await how.selectOption({ label: "A form" });
+  await MAIN(page).getByRole("button", { name: "Save changes" }).click();
+  await question(page, "Make this task a form?")
+    .getByRole("button", { name: "Make it a form" })
+    .click();
+
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/form$`));
+  await page.getByRole("button", { name: "Add question" }).click();
+  await page
+    .getByRole("textbox", { name: "Question", exact: true })
+    .fill("Full name");
+  await page.getByRole("button", { name: "Save form" }).click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+  await edit.click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}/edit$`));
+
+  await expect(
+    page.getByRole("dialog").or(page.getByRole("alertdialog")),
+  ).toHaveCount(0);
+  await expect(how.locator("option:checked")).toHaveText("A form");
+  const save = MAIN(page).getByRole("button", { name: "Save changes" });
+  await expect(save).toBeEnabled();
+  await page
+    .getByRole("textbox", { name: "Title", exact: true })
+    .fill(`Bylaws again ${task.a.t}`);
+  await save.click();
+  await expect(page.getByText("Saved.", { exact: true }).last()).toBeVisible();
 });
