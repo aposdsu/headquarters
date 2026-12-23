@@ -69,7 +69,7 @@ function savePeople(
       sql.exec(
         `INSERT INTO members (id, version, name, may_use, may_send, show_seen,
            show_online, blocked, devices, push)
-         VALUES (?, 0, ?, 1, 1, 1, 1, '[]', '[]', 0) ON CONFLICT DO NOTHING`,
+         VALUES (?, -1, ?, 1, 1, 1, 1, '[]', '[]', 0) ON CONFLICT DO NOTHING`,
         person.memberId,
         person.name,
       );
