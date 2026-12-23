@@ -277,7 +277,7 @@ test("Confirm more than four kinds of reaction show as the three most used, your
         emoji,
       });
   };
-  await others("❤️", "jl", "pr", "gl");
+  await others("❤️", "df", "pr", "gl");
   await others("😂", "mc", "hp");
   await others("🎉", "en", "am");
   await react(page, "Bring sunscreen", "👍");
@@ -303,7 +303,7 @@ test("Confirm tapping a reaction shows who reacted by name, and you can add it o
   await open(page, { chat: "beach" });
   await receive(page, "beach", "nw", "Bring sunscreen");
   for (const [from, emoji] of [
-    ["jl", "❤️"],
+    ["df", "❤️"],
     ["pr", "❤️"],
     ["mc", "😂"],
   ] as const) {
@@ -317,7 +317,7 @@ test("Confirm tapping a reaction shows who reacted by name, and you can add it o
   }
 
   await click(pill(page, "❤️", 2));
-  await expect(whoReacted(page)).toContainText("Jordan");
+  await expect(whoReacted(page)).toContainText("Diego");
   await expect(whoReacted(page)).toContainText("Priya");
   await expect(whoReacted(page)).not.toContainText("Maya");
   await shot(page, testInfo, "messages-who-reacted");
@@ -358,6 +358,8 @@ test("Confirm editing your message keeps what you had typed, shows the new words
   await expect(field).toHaveValue("Half a thought");
   await shot(page, testInfo, "messages-edited");
   await toList(page);
+  // The list leaves out the draft of the chat that's open beside it.
+  if (!isPhone(page)) await click(row(page, "Priya Raman"));
   await expect(row(page, "Jordan Lee")).toContainText("Draft: Half a thought");
 });
 
