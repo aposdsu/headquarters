@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import type { Locator, Page, Request } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { addEntry } from "../../server/actions/ledger.ts";
 import { createStoreItem, placeOrder } from "../../server/actions/store.ts";
 import { getDb } from "../../server/db/index.ts";
@@ -25,6 +25,7 @@ import {
   makeMember,
   tag,
 } from "./ledger-helpers";
+import { watchLoads } from "./load-helpers";
 import { choose } from "./roster-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
@@ -885,16 +886,11 @@ test("Confirm a ledger address past the last page shows the last page on a table
   const keeper = await makeLedgerKeeper(`Keeper${t}`);
   await seedRows(keeper, t, category, 120, () => `${y}-03-04`);
   await signIn(context, keeper.email);
-  const isLoad = (request: Request) =>
-    request.isNavigationRequest() && request.frame() === page.mainFrame();
-  let loads = 0;
-  page.on("request", (request) => {
-    if (isLoad(request)) loads += 1;
-  });
+  const loads = watchLoads(page, "redirects counted");
 
   for (const width of [1280, 768]) {
     await page.setViewportSize({ width, height: 900 });
-    loads = 0;
+    loads.restart();
     await page.goto(address(y, category, "&page=9"));
     await expect(said(page, "101–120 of 120")).toBeVisible();
     await expect(entryRows(page, t)).toHaveCount(20);
@@ -905,12 +901,7 @@ test("Confirm a ledger address past the last page shows the last page on a table
     await expect(
       main(page).getByRole("button", { name: "Previous", exact: true }),
     ).toBeEnabled();
-    // A page that sends itself on once it shows loads again under the reader,
-    // as much as 1 second later, so give a second load time to start.
-    await page
-      .waitForEvent("request", { predicate: isLoad, timeout: 2_000 })
-      .catch(() => null);
-    expect(loads, `page loads at ${width}px`).toBe(1);
+    expect(await loads.settled(), `page loads at ${width}px`).toBe(1);
   }
 });
 

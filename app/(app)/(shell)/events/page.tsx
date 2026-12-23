@@ -1,7 +1,6 @@
 import { Plus } from "lucide-react";
 import { cookies, headers } from "next/headers";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { after, connection } from "next/server";
 import { Suspense } from "react";
 import { buttonClass } from "@/components/ui/button";
@@ -39,8 +38,8 @@ import { SummaryProvider, SummaryToggle } from "./summary-toggle";
 // `month-calendar` on, on a calendar (Day, Week and Month), with their own
 // Google events beside them, read from Google as they look. The view, the
 // period and Show are in the address; the view and Show are remembered. With a
-// requirement in the address, it's the list of the events the member can still
-// sign up for that give its credit, and nothing is remembered.
+// requirement they owe in the address, it's the list of the events the member
+// can still sign up for that give its credit, and nothing is remembered.
 export const instant = false;
 
 type Params = { view?: string; date?: string; show?: string; credit?: string };
@@ -69,8 +68,13 @@ export default async function EventsPage({ searchParams }: Props) {
   // Without month views there is only the list; with them, an address that
   // names no view waits for the browser to open the member's last one.
   const params = column ? await searchParams : null;
-  const asked =
-    params && !params.credit ? VIEWS.find((v) => v === params.view) : "list";
+  // Whether they owe the requirement in one isn't known yet, so it could show
+  // either.
+  const asked = !params
+    ? "list"
+    : params.credit
+      ? "credit"
+      : VIEWS.find((v) => v === params.view);
   return (
     <SummaryProvider hidden={jar.get(SUMMARY_COOKIE)?.value === "hidden"}>
       <Page
@@ -171,14 +175,14 @@ async function EventsBody({ searchParams }: Props) {
   const chapter = await isOn(db, "events", access);
 
   // One requirement's events. A requirement they don't owe, or any while its
-  // switch or Events is off, opens Events as they left it.
+  // switch or Events is off, shows Events as they left it. Shown here, not by
+  // a redirect: the page has begun to show, so it would load twice.
   const credit =
     typeof params.credit === "string" &&
     chapter &&
     (await isOn(db, "requirements", access))
       ? await loadCreditEvents(db, access, params.credit)
       : null;
-  if (params.credit && !credit) redirect("/events");
 
   // Without a view in the address the browser picks the member's last one
   // for its kind of screen.
