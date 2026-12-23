@@ -111,6 +111,7 @@
     "member-progress",
     "member-timeline",
     "member-update",
+    "missing-fields",
     "officer-table",
     "people-import",
     "permission-sources",
@@ -172,6 +173,7 @@
   "app/(app)/(shell)/reports": [
     "attendance-report",
     "buttons-and-dialogs",
+    "missing-fields",
     "report-builder",
     "report-builder-signed-out",
     "reports",

@@ -29,6 +29,11 @@ export type TableMember = {
   /** Whether the officer may change this member's email. */
   emailEditable: boolean;
   bounced: boolean;
+  /**
+   * The ids of the fields the chapter asks for that they haven't filled in;
+   * absent when the officer may not see who is missing what.
+   */
+  missing?: string[];
   /** "Mar 12", or null for never. */
   lastSignedIn: string | null;
 };
@@ -43,6 +48,17 @@ export type Filter = {
   rows: { column: string; condition: string; value: string }[];
 };
 
+/**
+ * What a link from Reports narrows the table to, on top of the filters: they
+ * aren't in the filter panel, and a saved filter never holds them.
+ */
+export type LinkFilter = {
+  /** Missing a field the chapter asks for: "any", or that field's id. */
+  missing?: string;
+  /** The status whose fields aren't looked at. */
+  notStatus?: string;
+};
+
 export type OfficerTable = {
   columns: Column[];
   /** By shown name, which is how the Name column sorts. */
@@ -55,6 +71,15 @@ export type OfficerTable = {
   /** The officer's own saved filters, by name. */
   filters: { id: string; name: string; filter: Filter }[];
   termName: string | null;
+  /**
+   * For `LinkFilter`: the fields the chapter asks every member for, and the
+   * status Reports leaves out. Null when the officer may not see who is
+   * missing what.
+   */
+  missingFields: {
+    asked: { id: string; name: string }[];
+    leftOutStatusId: string | null;
+  } | null;
   /** What "Graduate…" needs, or null when it isn't offered. */
   graduation: Graduation | null;
 };
@@ -407,6 +432,17 @@ function matchesRow(
     ? raw.slice(0, 10) < value
     : raw.slice(0, 10) > value;
 }
+
+/** Whether a member is among those a link from Reports opened the table on. */
+export const matchesLink = (
+  m: TableMember,
+  { missing, notStatus }: LinkFilter,
+): boolean =>
+  (!missing ||
+    (missing === "any"
+      ? !!m.missing?.length
+      : !!m.missing?.includes(missing))) &&
+  (!notStatus || m.values.status !== notStatus);
 
 /** Whether a member matches the search and every filter. */
 export function matches(

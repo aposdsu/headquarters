@@ -1,0 +1,284 @@
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { resolveTargets } from "../lib/targets.ts";
+import { getChapterSettings } from "./chapter-settings.ts";
+import { formatChapterTime } from "./chapter-time.ts";
+import type { Database } from "./db/index.ts";
+import {
+  accounts,
+  accountTypes,
+  memberAccountTypes,
+  members,
+  profileAnswers,
+  requirementTargets,
+} from "./db/schema.ts";
+import { getGraduationOrder } from "./graduation.ts";
+import {
+  memberNameColumns,
+  shownFirstNameSql,
+  toMemberName,
+} from "./members/name.ts";
+import { rosterVisibility } from "./members/roster.ts";
+import { filledInOnboarding } from "./onboarding.ts";
+import { can, type Access } from "./permissions/check.ts";
+import {
+  listProfileFields,
+  profileViewer,
+  type ProfileField,
+} from "./profile-fields.ts";
+import { chapterTypes } from "./requirements.ts";
+import { termForToday } from "./terms.ts";
+
+// Whose profile is missing something the chapter asks every member for, and
+// whose email bounces. Only the names of fields leave here, never an answer.
+
+export type AskedField = { id: string; name: string };
+
+/** Someone in either list. */
+export type ProfileToFix = {
+  memberId: string;
+  name: string;
+  initials: string;
+  accountType: string | null;
+};
+
+export type ProfilesToFix = {
+  /** By name, each with the fields they're missing in profile order. */
+  missing: (ProfileToFix & {
+    /** "Mar 12", or null for never. */
+    lastSignedIn: string | null;
+    fields: AskedField[];
+  })[];
+  /** By name. The address is null when the viewer may not see it. */
+  bounces: (ProfileToFix & { email: string | null; bouncedOn: string })[];
+  /** The plural name of the status whose fields aren't looked at, or null. */
+  leftOut: string | null;
+};
+
+/** Whether someone may see whose profile needs fixing. */
+export const seesProfilesToFix = (access: Access) =>
+  can(access, "view-reports") && can(access, "edit-member-details");
+
+/** The words Membership's columns use for these two. */
+const SHORT_NAMES: Record<string, string> = { phone: "Phone", email: "Email" };
+
+/** Phone and email, and whatever else onboarding won't let a new member skip. */
+const isAsked = (f: ProfileField) =>
+  f.key === "phone" || f.key === "email" || filledInOnboarding(f);
+
+/**
+ * The status the chapter has stopped asking for anything: the last one in the
+ * graduation order, unless its members still have something to do for a
+ * requirement this term (a required 0 asks for nothing). An order can end at a
+ * status that's still active.
+ */
+async function finishedStatus(
+  db: Database,
+  termId: string,
+): Promise<{ id: string; pluralName: string } | null> {
+  const { accountTypeIds } = await getGraduationOrder(db);
+  const last = accountTypeIds.at(-1);
+  if (!last || accountTypeIds.length < 2) return null;
+  const [types, targets, [type]] = await Promise.all([
+    chapterTypes(db),
+    db
+      .select()
+      .from(requirementTargets)
+      .where(eq(requirementTargets.termId, termId)),
+    db
+      .select({ name: accountTypes.name, pluralName: accountTypes.pluralName })
+      .from(accountTypes)
+      .where(eq(accountTypes.id, last)),
+  ]);
+  const owes = [...Map.groupBy(targets, (t) => t.requirementId).values()].some(
+    (own) =>
+      resolveTargets(
+        types,
+        new Map(own.map((t) => [t.accountTypeId, t.amount])),
+      ).some((t) => t.accountTypeId === last && (t.amount ?? 0) > 0),
+  );
+  return owes ? null : { id: last, pluralName: type!.pluralName || type!.name };
+}
+
+/**
+ * Everyone still in the chapter, by name, with the fields they're missing, and
+ * the status whose missing fields Reports leaves out.
+ */
+async function readProfiles(db: Database) {
+  const [allFields, term] = await Promise.all([
+    listProfileFields(db),
+    termForToday(db),
+  ]);
+  const asked = allFields.filter(isAsked).map((f) => ({
+    id: f.id,
+    key: f.key,
+    name: SHORT_NAMES[f.key ?? ""] ?? f.name,
+  }));
+  const [finished, rows, answers] = await Promise.all([
+    term ? finishedStatus(db, term.id) : null,
+    db
+      .select({
+        ...memberNameColumns,
+        phone: members.phone,
+        email: members.email,
+        birthdayMonth: members.birthdayMonth,
+        birthdayDay: members.birthdayDay,
+        bouncedAt: members.emailBouncedAt,
+        lastSignedInAt: accounts.lastSignedInAt,
+        accountTypeId: accountTypes.id,
+        accountType: accountTypes.name,
+      })
+      .from(members)
+      .leftJoin(accounts, eq(accounts.id, members.accountId))
+      .leftJoin(
+        memberAccountTypes,
+        and(
+          eq(memberAccountTypes.memberId, members.id),
+          term ? eq(memberAccountTypes.termId, term.id) : sql`false`,
+        ),
+      )
+      .leftJoin(
+        accountTypes,
+        eq(accountTypes.id, memberAccountTypes.accountTypeId),
+      )
+      .where(isNull(members.removedAt))
+      .orderBy(asc(shownFirstNameSql), asc(members.lastName), asc(members.id)),
+    // Which answers there are, not what they say.
+    db
+      .select({
+        memberId: profileAnswers.memberId,
+        fieldId: profileAnswers.fieldId,
+      })
+      .from(profileAnswers)
+      .where(
+        and(
+          inArray(
+            profileAnswers.fieldId,
+            asked.map((f) => f.id),
+          ),
+          sql`btrim(${profileAnswers.value}) <> ''`,
+        ),
+      ),
+  ]);
+  const answered = new Set(answers.map((a) => `${a.fieldId}/${a.memberId}`));
+  const has = (r: (typeof rows)[number], f: (typeof asked)[number]) => {
+    switch (f.key) {
+      case "phone":
+        return !!r.phone?.trim();
+      case "email":
+        return !!r.email?.trim();
+      case "birthday":
+        return !!(r.birthdayMonth && r.birthdayDay);
+      default:
+        return answered.has(`${f.id}/${r.id}`);
+    }
+  };
+  const isFinished = (r: (typeof rows)[number]) =>
+    finished !== null && r.accountTypeId === finished.id;
+  return {
+    asked: asked.map(({ id, name }): AskedField => ({ id, name })),
+    finished,
+    people: rows.map((r) => ({
+      ...r,
+      isFinished: isFinished(r),
+      fields: asked
+        .filter((f) => !has(r, f))
+        .map(({ id, name }): AskedField => ({ id, name })),
+    })),
+  };
+}
+
+type Person = Awaited<ReturnType<typeof readProfiles>>["people"][number];
+
+const toFix = (p: Person): ProfileToFix => {
+  const { name, initials } = toMemberName(p);
+  return { memberId: p.id, name, initials, accountType: p.accountType };
+};
+
+/** Whether they're in the list of missing fields. */
+const isListed = (p: Person) => !p.isFinished && p.fields.length > 0;
+
+/** The two lists, for someone `seesProfilesToFix` lets in. */
+export async function loadProfilesToFix(
+  db: Database,
+  access: Access,
+): Promise<ProfilesToFix> {
+  const [{ people, finished }, sees, { timeZone }] = await Promise.all([
+    readProfiles(db),
+    emailVisibility(db, access),
+    getChapterSettings(db),
+  ]);
+  return {
+    leftOut: finished?.pluralName ?? null,
+    missing: people.filter(isListed).map((p) => ({
+      ...toFix(p),
+      lastSignedIn:
+        p.lastSignedInAt &&
+        formatChapterTime(p.lastSignedInAt, timeZone, "MMM d"),
+      fields: p.fields,
+    })),
+    bounces: people.flatMap((p) =>
+      p.bouncedAt
+        ? [
+            {
+              ...toFix(p),
+              email: sees(p.id) ? p.email : null,
+              bouncedOn: formatChapterTime(p.bouncedAt, timeZone, "MMM d"),
+            },
+          ]
+        : [],
+    ),
+  };
+}
+
+/** Both lists as one table for a file: everyone in either, once each, by name. */
+export async function profilesToFixRows(
+  db: Database,
+  access: Access,
+): Promise<string[][]> {
+  const [{ people, finished }, sees, { timeZone }] = await Promise.all([
+    readProfiles(db),
+    emailVisibility(db, access),
+    getChapterSettings(db),
+  ]);
+  return [
+    ["Member", "Email", "Missing fields", "Email bounces"],
+    ...people
+      .filter((p) => isListed(p) || p.bouncedAt)
+      .map((p) => [
+        toFix(p).name,
+        (sees(p.id) && p.email) || "",
+        // Blank would read as nothing missing. Placeholder copy, not yet
+        // worded by the designer.
+        p.isFinished
+          ? `${finished!.pluralName} aren't included`
+          : p.fields.map((f) => f.name).join(", "),
+        p.bouncedAt
+          ? formatChapterTime(p.bouncedAt, timeZone, "MMM d, yyyy")
+          : "",
+      ]),
+  ];
+}
+
+async function emailVisibility(db: Database, access: Access) {
+  const sees = await rosterVisibility(db, await profileViewer(db, access));
+  return (memberId: string) => sees("email", memberId);
+}
+
+/**
+ * For Membership, which opens on the same people with the left-out status as a
+ * filter of its own: which fields everyone is missing, that status's members
+ * too. Ids and field names only, for someone `seesProfilesToFix` lets in.
+ */
+export async function loadMissingFields(db: Database): Promise<{
+  asked: AskedField[];
+  leftOutStatusId: string | null;
+  /** Field ids by member id. */
+  byMember: Map<string, string[]>;
+}> {
+  const { asked, finished, people } = await readProfiles(db);
+  return {
+    asked,
+    leftOutStatusId: finished?.id ?? null,
+    byMember: new Map(people.map((p) => [p.id, p.fields.map((f) => f.id)])),
+  };
+}

@@ -389,7 +389,11 @@ const WAY_BACK: readonly {
   },
 ];
 
-const TAB_ADDRESSES = new Set(["/reports/progress", "/reports/custom"]);
+const TAB_ADDRESSES = new Set([
+  "/reports/progress",
+  "/reports/profiles",
+  "/reports/custom",
+]);
 
 /**
  * Whether the address is a signed-in page or one below it: every page in

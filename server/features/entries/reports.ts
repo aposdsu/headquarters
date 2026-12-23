@@ -11,6 +11,7 @@ export default {
   paths: [
     "/reports",
     "/reports/progress",
+    "/reports/profiles",
     "/reports/attendance",
     "/reports/member-details",
   ],
