@@ -288,6 +288,23 @@ it("makes no account for someone the chapter hasn't invited", async () => {
   expect(await t.db.select().from(members)).toHaveLength(1);
 });
 
+it("takes a page's address of an ordinary length, and answers at once to any other", async () => {
+  const page = `/members?${"q".repeat(1_900)}`;
+  expect(
+    await asked(await start("signing in", { callbackURL: page })),
+  ).not.toHaveLength(0);
+  for (const long of [
+    `/%${"25".repeat(50_000)}`,
+    `/${"a/".repeat(50_000)}`,
+    `/?${"q".repeat(100_000)}`,
+  ])
+    for (const field of ["callbackURL", "errorCallbackURL"]) {
+      const from = performance.now();
+      await startsNothing(await start("signing in", { [field]: long }), 400);
+      expect(performance.now() - from).toBeLessThan(1_000);
+    }
+});
+
 // ---- coming back from Google -----------------------------------------------------
 
 const CALENDAR_ADDRESS = "pat.calendar@example.org";
@@ -400,6 +417,15 @@ it.each(
   },
 );
 
+it("connects no calendar once calendars are switched off", async () => {
+  google();
+  const started = await start("connecting a calendar");
+  await turn("off", "calendar-reading");
+  const back = await comeBack(started, CALENDAR_PROVIDER);
+  expect(back.status).toBe(404);
+  expect(await connections()).toEqual(["credential"]);
+});
+
 it("signs nobody in with a calendar", async () => {
   google();
   await connect("connecting a calendar");
@@ -418,37 +444,52 @@ it("signs nobody in with a calendar", async () => {
 
 /** The ones the app's pages, emails and Google use. */
 const SERVED = [
-  "/callback/:id",
-  "/change-password",
-  "/error",
-  "/get-session",
-  "/ok",
-  "/request-password-reset",
-  "/reset-password",
-  "/reset-password/:token",
-  "/sign-in/email",
-  "/sign-in/social",
-  "/sign-out",
-  "/two-factor/disable",
-  "/two-factor/enable",
-  "/two-factor/generate-backup-codes",
-  "/two-factor/send-otp",
-  "/two-factor/verify-backup-code",
-  "/two-factor/verify-otp",
-  "/two-factor/verify-totp",
-  "/two-step/challenge",
-  "/two-step/change",
-  "/two-step/change/verify",
-  "/two-step/setup",
+  "GET /error",
+  "GET /ok",
+  "GET /reset-password/:token",
+  "GET /two-step/challenge",
+  "GET, POST /callback/:id",
+  "GET, POST /get-session",
+  "POST /change-password",
+  "POST /request-password-reset",
+  "POST /reset-password",
+  "POST /sign-in/email",
+  "POST /sign-in/social",
+  "POST /sign-out",
+  "POST /two-factor/disable",
+  "POST /two-factor/enable",
+  "POST /two-factor/generate-backup-codes",
+  "POST /two-factor/send-otp",
+  "POST /two-factor/verify-backup-code",
+  "POST /two-factor/verify-otp",
+  "POST /two-factor/verify-totp",
+  "POST /two-step/change",
+  "POST /two-step/change/verify",
+  "POST /two-step/setup",
 ];
 
-it("answers only at addresses that were decided on", () => {
-  const all = Object.values(auth.api)
-    .map((endpoint) => (endpoint as { path?: string }).path)
-    .filter((path) => path !== undefined);
+it("answers only at addresses, and in ways, that were decided on", () => {
   const off: string[] = authOptions(t.db).disabledPaths;
+  const all = Object.values(auth.api).flatMap((endpoint) => {
+    const { path, options } = endpoint as {
+      path?: string;
+      options?: { method?: string | string[] };
+    };
+    return path === undefined
+      ? []
+      : [{ path, ways: [options?.method ?? "*"].flat().sort().join(", ") }];
+  });
   // A new one: add it to SERVED if a page uses it, or else to disabledPaths.
-  expect([...new Set(all)].sort()).toEqual([...SERVED, ...off].sort());
+  expect(
+    all
+      .filter(({ path }) => !off.includes(path))
+      .map(({ path, ways }) => `${ways} ${path}`)
+      .sort(),
+  ).toEqual(SERVED);
+  // Each is off by its exact text, so none can have a part that changes.
+  expect(off.filter((path) => /[:*]/.test(path))).toEqual([]);
+  const known = all.map(({ path }) => path);
+  expect(off.filter((path) => !known.includes(path))).toEqual([]);
 });
 
 it("answers at none of the others", async () => {
