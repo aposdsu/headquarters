@@ -4,6 +4,7 @@ import { CalendarDays } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { CodeToCopy } from "@/components/codes";
+import { startsAfresh } from "@/components/starts-afresh";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
@@ -25,7 +26,9 @@ type Found = {
 
 const UNREACHED = "Couldn't reach Google. Try again.";
 
-export function FindCalendar({
+export const FindCalendar = startsAfresh(OpenFindCalendar);
+
+function OpenFindCalendar({
   shareWith,
   data,
   timeZone,

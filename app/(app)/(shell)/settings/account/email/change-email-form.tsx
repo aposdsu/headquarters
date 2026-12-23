@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { EarlyForm } from "@/components/early-form";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -11,6 +13,7 @@ import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
 import { cn, within15s } from "@/lib/utils";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { requestNewEmail } from "../actions";
 
 // Change email: the new address and the password. HQ emails a link to the
@@ -23,12 +26,21 @@ const ORDER = ["email", "password"] as const;
 const IDS = { email: "new-email", password: "password" };
 const BACK = "/settings/account";
 
-export function ChangeEmailForm() {
+export const ChangeEmailForm = startsAfresh(OpenChangeEmailForm);
+
+function OpenChangeEmailForm() {
   const router = useRouter();
   const [fields, setFields] = useState<Fields>({ email: "", password: "" });
   const [errors, setErrors] = useState<Errors>({});
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The password alone isn't worth keeping.
+  const leaving = useAskBeforeLeaving({
+    typed: fields.email.trim(),
+    saving: busy,
+  });
+  // Saved and gone back to, it's ready to be saved again.
+  useOnLeave(() => setBusy(false));
   const focusRefused = useRefusedField();
 
   const set = (key: keyof Fields) => (value: string) =>
@@ -43,6 +55,7 @@ export function ChangeEmailForm() {
       const result = await within15s(requestNewEmail(fields));
       if (result.ok) {
         toast.success(result.data.waiting ? "Link sent." : "Saved.");
+        leaving.saved();
         router.push(BACK);
         return;
       }
@@ -87,6 +100,7 @@ export function ChangeEmailForm() {
 
   return (
     <EarlyForm onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      {leaving.question}
       <p className={cn("-mt-2 text-fg-muted", TYPE.small)}>
         You sign in with this address. It changes once you open the link we send
         to the new one.

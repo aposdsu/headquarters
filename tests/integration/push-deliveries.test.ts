@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { generateVAPIDKeys } from "web-push";
 import { postScheduled } from "@/server/actions/announcements.ts";
-import { pinClock, unpinClock } from "@/server/clock.ts";
+import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import {
   announcements,
   events,
@@ -58,6 +58,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   unpinClock();
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -236,6 +237,8 @@ it("sends a signed, encrypted message to the push service, and removes a device 
   vi.stubEnv("VAPID_PUBLIC_KEY", keys.publicKey);
   vi.stubEnv("VAPID_PRIVATE_KEY", keys.privateKey);
   vi.stubEnv("CHAPTER_CONTACT_EMAIL", "contact@example.org");
+  // web-push checks the token's end by the computer's own time.
+  vi.useFakeTimers({ toFake: ["Date"], now: now() });
   const browser = createECDH("prime256v1");
   browser.generateKeys();
   await t.db.insert(pushSubscriptions).values({
@@ -275,5 +278,6 @@ it("offers push only once both keys are set", async () => {
   expect(await loadPushSetup(t.db, access)).toEqual({
     publicKey: "public",
     endpoints: [],
+    stopped: [],
   });
 });

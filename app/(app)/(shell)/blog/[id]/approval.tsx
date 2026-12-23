@@ -10,9 +10,9 @@ import { Flash } from "@/components/ui/flash";
 import { NOTE_MAX } from "@/lib/blog";
 import { cn, saved, within15s } from "@/lib/utils";
 import type { PostPage } from "@/server/blog/read";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { actionBar } from "../../groups/parts";
 import { approve, sendBack } from "../actions";
-import { useOnLeave } from "../use-on-leave";
 import { dayAndTime } from "../when";
 
 /** In the bottom bar its label wraps rather than being cut. */

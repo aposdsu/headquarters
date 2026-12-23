@@ -1,8 +1,6 @@
 "use client";
 
+import { errorPage } from "@/app/(app)/_shell/failed";
 import { SentFailed } from "./sent-list";
 
-// A Group email page that failed to load. The shell around it still works.
-export default function GroupEmailFailed({ retry }: { retry: () => void }) {
-  return <SentFailed retry={retry} />;
-}
+export default errorPage(SentFailed);

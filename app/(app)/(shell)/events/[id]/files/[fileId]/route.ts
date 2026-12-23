@@ -1,5 +1,6 @@
 import { getDb } from "@/server/db";
 import { storedEventFile } from "@/server/event-files";
+import { canSeeEvent, getEvent } from "@/server/events";
 import { isOn } from "@/server/features/check";
 import { getRequestAccess } from "@/server/request";
 import { signDownload } from "@/server/storage/client";
@@ -19,6 +20,8 @@ export async function GET(
   const access = await getRequestAccess();
   const db = getDb();
   if (!access || !(await isOn(db, "events", access))) return notFound();
+  const event = await getEvent(db, id);
+  if (!event || !canSeeEvent(access, event)) return notFound();
   const file = await storedEventFile(db, id, fileId);
   if (!file) return notFound();
   return new Response(null, {

@@ -34,6 +34,7 @@ const member = (
 ): TableMember => ({
   id: name,
   name,
+  firstName: name,
   initials: "",
   pronouns: null,
   photoUrl: null,
@@ -41,6 +42,7 @@ const member = (
   positionIds: [],
   emailEditable: false,
   bounced: false,
+  bouncedOn: null,
   lastSignedIn: null,
 });
 

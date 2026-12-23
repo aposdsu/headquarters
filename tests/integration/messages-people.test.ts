@@ -611,6 +611,12 @@ it("keeps the name and devices of someone who can't use Messages, but for a name
   );
   const state = (id: string) => loadMemberState(t.db, id, 1);
   expect(await state(a)).toMatchObject({ devices: [{ auth: "auth" }] });
+  // One set up with another key than the app's would refuse every push.
+  vi.stubEnv("VAPID_PUBLIC_KEY", "the-app's");
+  await t.db.update(pushSubscriptions).set({ publicKey: "another" });
+  expect(await state(a)).toMatchObject({ devices: [] });
+  await t.db.update(pushSubscriptions).set({ publicKey: "the-app's" });
+  expect(await state(a)).toMatchObject({ devices: [{ auth: "auth" }] });
   await switchTo("some", [{ memberId: c }]);
   expect(await state(a)).toMatchObject({
     mayUse: false,

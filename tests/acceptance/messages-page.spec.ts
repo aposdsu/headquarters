@@ -904,6 +904,50 @@ test("Confirm a chat can be opened, written in and left by keyboard, with focus 
   await expect(button(page, "New message")).toBeFocused();
 });
 
+/** Waits for whatever is sliding to arrive. */
+const arrived = (page: Page) =>
+  page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
+
+/**
+ * The words cut off by their own box or one around it, up to this list. Rows
+ * still to be scrolled to don't count, as they would against the whole page,
+ * which can't scroll behind a dialog.
+ */
+const cutInList = (list: Locator) =>
+  list.evaluate((root) => {
+    const cut: string[] = [];
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const words = node.textContent!.trim();
+      if (!words) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) {
+        let at = node.parentElement;
+        let out = rect.left < 0 || rect.right > window.innerWidth + 1;
+        while (at && at !== root.parentElement) {
+          const style = getComputedStyle(at);
+          const box = at.getBoundingClientRect();
+          out ||=
+            (style.overflowX !== "visible" &&
+              (rect.left < box.left - 1 || rect.right > box.right + 1)) ||
+            ((style.overflowY === "hidden" || style.overflowY === "clip") &&
+              (rect.top < box.top - 3 || rect.bottom > box.bottom + 3));
+          at = at.parentElement;
+        }
+        if (out) cut.push(words);
+      }
+    }
+    return cut;
+  });
+
 test("Confirm the list, a chat and New message fit at 320px and with text twice the size, without scrolling sideways", async ({
   page,
 }, testInfo) => {
@@ -916,6 +960,8 @@ test("Confirm the list, a chat and New message fit at 320px and with text twice 
     await page.setViewportSize({ width, height: 700 });
     const fits = async (what: string) => {
       if (large) await enlarge(page, "page");
+      // A dialog or a chat may still be sliding in.
+      await arrived(page);
       expect(await sidewaysScroll(page), `${what} at ${width}px`).toBe(0);
       await shot(
         page,
@@ -945,7 +991,7 @@ test("Confirm the list, a chat and New message fit at 320px and with text twice 
     await expect(members).toBeVisible();
     await fits("new-message");
     // Names go on to more lines rather than being cut off.
-    if (large) expect(await cutShort(members)).toEqual([]);
+    if (large) expect(await cutInList(members)).toEqual([]);
     await open(page, { chat: "long" });
     await expect(anyBox(page)).toBeVisible();
     await fits("chat");
@@ -1028,17 +1074,6 @@ test("Confirm on a phone a chat opened by tapping puts focus on its name", async
   await row(page, "Jordan Lee").tap();
   await expect(button(page, /^Jordan Lee/)).toBeFocused();
 });
-
-/** Waits for whatever is sliding to arrive. */
-const arrived = (page: Page) =>
-  page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
-        .map((a) => a.finished.catch(() => undefined)),
-    ),
-  );
 
 /**
  * A finger put down at the left edge of what `on` is part of and drawn to the

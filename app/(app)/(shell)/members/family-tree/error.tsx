@@ -1,7 +1,7 @@
 "use client";
 
-import { TreeFailed } from "./states";
+import { pageFailed } from "@/app/(app)/_shell/failed";
 
-export default function Failed({ retry }: { retry: () => void }) {
-  return <TreeFailed retry={retry} />;
-}
+export default pageFailed("Family tree", {
+  says: "Couldn’t load the family tree.",
+});

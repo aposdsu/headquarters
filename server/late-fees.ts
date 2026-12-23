@@ -17,7 +17,7 @@ import { loadAccounts } from "./dues.ts";
 import { syncDuesTasks } from "./tasks.ts";
 import { deliverSoon, queuedWorkIn } from "./jobs/outbox.ts";
 import { loadMemberNames } from "./members/name.ts";
-import { sendNotification } from "./notifications/send.ts";
+import { sendNotifications } from "./notifications/send.ts";
 
 // Automatic late fees: off to start. Once a money officer turns them on, the
 // daily sweep adds one late fee to each member who still owes a term's dues
@@ -153,7 +153,10 @@ export async function addLateFees(db: Database): Promise<number> {
           recordId: memberId,
           recordName: names.get(memberId)?.name ?? "",
         });
-        await sendNotification(tx, {
+      }
+      await sendNotifications(
+        tx,
+        rows.map(({ memberId }) => ({
           key: `late-fee:${memberId}:${term.termId}`,
           memberId,
           category: "money",
@@ -166,8 +169,8 @@ export async function addLateFees(db: Database): Promise<number> {
           ],
           href: "/owe",
           email: { subject: "A late fee was added" },
-        });
-      }
+        })),
+      );
       queued ||= queuedWorkIn(tx);
       return rows.length;
     });

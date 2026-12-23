@@ -25,6 +25,8 @@ export type Column = {
 export type TableMember = {
   id: string;
   name: string;
+  /** The first name everyone sees. */
+  firstName: string;
   initials: string;
   pronouns: string | null;
   photoUrl: string | null;
@@ -34,6 +36,11 @@ export type TableMember = {
   /** Whether the officer may change this member's email. */
   emailEditable: boolean;
   bounced: boolean;
+  /**
+   * The day it first bounced ("Mar 13"), when the officer can mark the email
+   * as working.
+   */
+  bouncedOn: string | null;
   /**
    * The ids of the fields the chapter asks for that they haven't filled in;
    * absent when the officer may not see who is missing what.

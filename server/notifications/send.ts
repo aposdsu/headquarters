@@ -2,7 +2,7 @@ import { eq, inArray } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { notifications, pushSubscriptions } from "../db/schema.ts";
-import { queueSideEffect } from "../jobs/outbox.ts";
+import { queueSideEffects } from "../jobs/outbox.ts";
 import { getQStash } from "../jobs/qstash.ts";
 import { scheduleJob } from "../jobs/schedule.ts";
 import type { NotificationKind } from "./kinds.ts";
@@ -14,7 +14,7 @@ import type {
   NotificationIcon,
   TextPart,
 } from "./model.ts";
-import { wants, whoWants } from "./preferences.ts";
+import { whoWants } from "./preferences.ts";
 
 export { NOTIFICATION_CATEGORIES } from "./model.ts";
 
@@ -68,67 +68,55 @@ export async function sendNotification(
   tx: Database,
   n: NewNotification,
 ): Promise<{ id: string; created: boolean }> {
-  const [row] = await tx
-    .insert(notifications)
-    .values({
-      key: n.key,
-      memberId: n.memberId,
-      category: n.category,
-      kind: n.kind,
-      icon: n.icon,
-      parts: n.text,
-      href: n.href,
-      actions: n.actions ?? [],
-      priority: n.announcement?.priority ?? null,
-      bannerTone: n.announcement?.tone ?? null,
-      popup: n.announcement?.popup ?? false,
-      execBoard: n.announcement?.execBoard ?? false,
-      createdAt: n.createdAt ?? now(),
-    })
-    .onConflictDoNothing({ target: notifications.key })
-    .returning({ id: notifications.id });
-  if (!row) {
-    const [existing] = await tx
-      .select({ id: notifications.id })
-      .from(notifications)
-      .where(eq(notifications.key, n.key));
-    return { id: existing.id, created: false };
-  }
-  await queuePushes(tx, [{ id: row.id, memberId: n.memberId }], n);
-  // Not queued when the member turned it off, so it costs no job; the handler
-  // asks again, in case they turn it off before it sends.
-  if (n.email && (await wants(tx, n.memberId, n.kind, "email"))) {
-    await queueSideEffect(tx, {
-      key: `notification-email:${row.id}`,
-      kind: "notification-email",
-      payload: {
-        notificationId: row.id,
-        subject: n.email.subject,
-        details: n.email.details,
-        trueUntil: n.email.trueUntil ?? n.trueUntil,
-      },
-    });
-  }
-  return { id: row.id, created: true };
+  const [made] = await sendNotifications(tx, [n]);
+  if (made) return { id: made.id, created: true };
+  const [existing] = await tx
+    .select({ id: notifications.id })
+    .from(notifications)
+    .where(eq(notifications.key, n.key));
+  return { id: existing.id, created: false };
 }
 
 /**
- * Sends one notification to many members in a few queries, for something
- * every member is told. `key` gets the member's id added, so sending it twice
- * makes one notification each.
+ * Sends one notification to many members, for something every member is told.
+ * `key` gets the member's id added, so sending it twice makes one notification
+ * each.
  */
 export async function sendNotificationToMembers(
   tx: Database,
   memberIds: string[],
   n: Omit<NewNotification, "memberId">,
 ): Promise<void> {
-  if (memberIds.length === 0) return;
+  await sendNotifications(
+    tx,
+    memberIds.map((memberId) => ({
+      ...n,
+      key: `${n.key}:${memberId}`,
+      memberId,
+    })),
+  );
+}
+
+type Made = NewNotification & { id: string };
+
+/**
+ * `sendNotification` for many, each with words of its own, in a few queries
+ * however many there are. Answers the ones it made: a key sent before is left
+ * out, with its push and email.
+ */
+export async function sendNotifications(
+  tx: Database,
+  all: NewNotification[],
+): Promise<Made[]> {
+  if (all.length === 0) return [];
+  // Each row holds its member's, in the order every other change takes them.
+  const inOrder = [...all].sort((a, b) => (a.memberId < b.memberId ? -1 : 1));
   const rows = await tx
     .insert(notifications)
     .values(
-      memberIds.map((memberId) => ({
-        key: `${n.key}:${memberId}`,
-        memberId,
+      inOrder.map((n) => ({
+        key: n.key,
+        memberId: n.memberId,
         category: n.category,
         kind: n.kind,
         icon: n.icon,
@@ -143,66 +131,76 @@ export async function sendNotificationToMembers(
       })),
     )
     .onConflictDoNothing({ target: notifications.key })
-    .returning({ id: notifications.id, memberId: notifications.memberId });
-  if (rows.length === 0) return;
-  await queuePushes(tx, rows, n);
-  const { email } = n;
-  if (!email) return;
-  const emailed = await whoWants(
+    .returning({ id: notifications.id, key: notifications.key });
+  const byKey = new Map(all.map((n) => [n.key, n]));
+  const made = rows.map(({ id, key }) => ({ ...byKey.get(key)!, id }));
+  if (made.length === 0) return made;
+  await queuePushes(tx, made);
+  // Not queued when the member turned it off, so it costs no job; the handler
+  // asks again, in case they turn it off before it sends.
+  const emailed = await wanting(
     tx,
-    rows.map((r) => r.memberId),
-    n.kind,
+    made.filter((n) => n.email),
     "email",
   );
-  for (const row of rows) {
-    if (!emailed.has(row.memberId)) continue;
-    await queueSideEffect(tx, {
-      key: `notification-email:${row.id}`,
+  await queueSideEffects(
+    tx,
+    emailed.map(({ id, email, trueUntil }) => ({
+      key: `notification-email:${id}`,
       kind: "notification-email",
       payload: {
-        notificationId: row.id,
-        subject: email.subject,
-        details: email.details,
-        trueUntil: email.trueUntil ?? n.trueUntil,
+        notificationId: id,
+        subject: email!.subject,
+        details: email!.details,
+        trueUntil: email!.trueUntil ?? trueUntil,
       },
-    });
+    })),
+  );
+  return made;
+}
+
+/** The ones whose member wants their kind this way: one look for each kind. */
+async function wanting(
+  tx: Database,
+  made: Made[],
+  channel: "email" | "push",
+): Promise<Made[]> {
+  const wanted: Made[] = [];
+  for (const kind of new Set(made.map((n) => n.kind))) {
+    const ofKind = made.filter((n) => n.kind === kind);
+    const memberIds = ofKind.map((n) => n.memberId);
+    const who = await whoWants(tx, memberIds, kind, channel);
+    wanted.push(...ofKind.filter((n) => who.has(n.memberId)));
   }
+  return wanted;
 }
 
 /**
  * Queues a push for each of these new notifications whose member has a device
- * to push to and wants this kind, so the rest cost no job. An announcement
+ * to push to and wants its kind, so the rest cost no job. An announcement
  * with an Urgent banner is pushed whatever they chose.
  */
-async function queuePushes(
-  tx: Database,
-  rows: { id: string; memberId: string }[],
-  n: Pick<
-    NewNotification,
-    "kind" | "announcement" | "pushFrom" | "trueUntil" | "push"
-  >,
-): Promise<void> {
+async function queuePushes(tx: Database, made: Made[]): Promise<void> {
+  const memberIds = made.map((n) => n.memberId);
   const subscribed = await tx
     .selectDistinct({ memberId: pushSubscriptions.memberId })
     .from(pushSubscriptions)
-    .where(
-      inArray(
-        pushSubscriptions.memberId,
-        rows.map((r) => r.memberId),
-      ),
-    );
+    .where(inArray(pushSubscriptions.memberId, memberIds));
   if (subscribed.length === 0) return;
-  const memberIds = subscribed.map((s) => s.memberId);
-  const pushed =
-    n.announcement?.tone === "urgent"
-      ? new Set(memberIds)
-      : await whoWants(tx, memberIds, n.kind, "push");
-  for (const { id, memberId } of rows) {
-    if (!pushed.has(memberId)) continue;
+  const reached = new Set(subscribed.map((s) => s.memberId));
+  const onDevice = made.filter((n) => reached.has(n.memberId));
+  const urgent = (n: Made) => n.announcement?.tone === "urgent";
+  const chosen = await wanting(
+    tx,
+    onDevice.filter((n) => !urgent(n)),
+    "push",
+  );
+  const soon = [];
+  for (const n of [...onDevice.filter(urgent), ...chosen]) {
     const work = {
-      key: `push:${id}`,
+      key: `push:${n.id}`,
       kind: "push",
-      payload: { notificationId: id, trueUntil: n.trueUntil, push: n.push },
+      payload: { notificationId: n.id, trueUntil: n.trueUntil, push: n.push },
     };
     if (n.pushFrom && n.pushFrom > now()) {
       await scheduleJob(tx, getQStash(), {
@@ -210,8 +208,7 @@ async function queuePushes(
         timing: "deadline",
         due: n.pushFrom,
       });
-    } else {
-      await queueSideEffect(tx, work);
-    }
+    } else soon.push(work);
   }
+  await queueSideEffects(tx, soon);
 }

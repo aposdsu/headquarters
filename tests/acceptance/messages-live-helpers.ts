@@ -219,7 +219,7 @@ export async function expectCount(page: Page, count: number | "99+") {
 }
 
 /** Follows a menu link, as a member would, without loading the page again. */
-export async function follow(page: Page, name: "Events" | "Messages") {
+export async function follow(page: Page, name: "Home" | "Events" | "Messages") {
   const link = isPhone(page)
     ? page
         .getByRole("navigation", { name: "Main pages" })
@@ -326,12 +326,17 @@ export function tokenRequests(page: Page) {
  * Stands between one page and the service. Call it before the page loads. A
  * refused attempt closes without ever opening, which is all a browser can tell
  * about a connection that was refused or that failed.
+ *
+ * It hears the page close a connection. A page left by its address closes
+ * nothing that can be heard, so `open` still counts what it had.
  */
 export async function gate(page: Page) {
   type Live = { page: WebSocketRoute; server: WebSocketRoute; gone: boolean };
   const live: Live[] = [];
   const held: WebSocketRoute[] = [];
   let mode: "allow" | "refuse" | "hold" = "allow";
+  let byPage = 0;
+  let deaf = false;
   const api = {
     /** When each attempt to connect was made. */
     attempts: [] as number[],
@@ -340,6 +345,13 @@ export async function gate(page: Page) {
     /** Keeps an event from the page, once per true answer. */
     lose: null as null | ((event: Frame) => boolean),
     open: () => live.filter((one) => !one.gone).length,
+    /** How many connections the page has closed itself. */
+    closedByPage: () => byPage,
+    /**
+     * From now the page hears nothing from the service, not even that it has
+     * closed a connection, so whatever the page closes it closes on its own.
+     */
+    deafen: () => void (deaf = true),
     /** Later attempts fail at once. */
     refuse: () => void (mode = "refuse"),
     /** Later attempts neither open nor fail. */
@@ -383,6 +395,7 @@ export async function gate(page: Page) {
       server.send(message);
     });
     server.onMessage((message) => {
+      if (deaf) return;
       const frame = frameOf(message);
       if (frame) {
         api.received.push(frame);
@@ -391,11 +404,12 @@ export async function gate(page: Page) {
       route.send(message);
     });
     route.onClose(() => {
+      byPage++;
       one.gone = true;
       void server.close().catch(() => undefined);
     });
     server.onClose((code, reason) => {
-      if (one.gone) return;
+      if (deaf || one.gone) return;
       one.gone = true;
       void route.close({ code, reason }).catch(() => undefined);
     });

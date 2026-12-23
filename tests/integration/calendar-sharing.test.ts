@@ -28,8 +28,10 @@ import {
 } from "@/server/db/schema.ts";
 import { startEmailChange } from "@/server/email-change.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
+import { askAgain } from "@/server/google/ask-again.ts";
 import { calendarShareHandlers } from "@/server/google/calendar-share.ts";
 import { CALENDAR_PROVIDER } from "@/server/google/member-calendar.ts";
+import { loadGoogleStatus } from "@/server/google/status.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { removalImpact } from "@/server/members/removal-impact.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
@@ -617,26 +619,42 @@ it("a stop Google refuses while they're still on its list waits for the daily sw
   expect([...shared]).toEqual([]);
 });
 
-it.each([
-  [401, "authError", []],
-  // Being too fast is reported as a 429 is, once HQ's own retries run out.
-  [
-    403,
-    "rateLimitExceeded",
-    ["GoogleUnavailable: Google still answered 403 after 4 retries."],
-  ],
-])(
-  "a stop refused with %i %s is an ordinary failure, tried again",
-  async (status, reason, reports) => {
-    await share();
-    await deliver();
-    await unshare();
-    refuseStop = status;
-    refuseReason = reason;
-    expect(await deliver()).toEqual({ processed: 0, failed: 1 });
-    expect(reported.map(String)).toEqual(reports);
-  },
-);
+// Being too fast is reported as a 429 is, once HQ's own retries run out.
+it("a stop refused for being too fast is an ordinary failure, tried again", async () => {
+  await share();
+  await deliver();
+  await unshare();
+  refuseStop = 403;
+  refuseReason = "rateLimitExceeded";
+  expect(await deliver()).toEqual({ processed: 0, failed: 1 });
+  expect(reported.map(String)).toEqual([
+    "GoogleUnavailable: Google still answered 403 after 4 retries.",
+  ]);
+});
+
+// Google refuses the account itself, so nothing else it asks would work either.
+it("a stop refused with a 401 waits without using a try, says the account is disconnected, and goes once it works", async () => {
+  await share();
+  await deliver();
+  await unshare();
+  refuseStop = 401;
+  refuseReason = "authError";
+  expect(await deliver()).toEqual({ processed: 0, failed: 0 });
+  expect(askedToStop).toBe(1);
+  expect(
+    (await t.db.select().from(outbox)).filter((r) => !r.doneAt),
+  ).toMatchObject([{ attempts: 0 }]);
+  expect(reported).toHaveLength(1);
+  expect(String(reported[0])).not.toContain(EMAIL);
+  const { calendar } = await loadGoogleStatus(t.db, env);
+  expect(calendar).toMatchObject({ state: "broken", waiting: 1 });
+
+  refuseStop = null;
+  await askAgain(t.db, "calendar", { ...deps(), evenIfStopped: true });
+  expect(await deliver()).toEqual({ processed: 1, failed: 0 });
+  expect([...shared]).toEqual([]);
+  expect((await loadGoogleStatus(t.db, env)).calendar.waiting).toBe(0);
+});
 
 it("deleting an account leaves a position's account its calendars too", async () => {
   const address = "shared.account@hq.test";

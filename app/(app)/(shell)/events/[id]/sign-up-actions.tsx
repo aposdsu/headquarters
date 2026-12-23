@@ -61,7 +61,8 @@ export type SignUpState =
 export type WaitlistView = {
   standing:
     | { kind: "none"; nextPlace: number }
-    | { kind: "waiting"; place: number; how: string }
+    /** `room` is whether they can sign up now, with `how` saying so. */
+    | { kind: "waiting"; place: number; room: boolean; how: string }
     | { kind: "held"; acceptBy: string };
   /** The Ask me first choice's sentence, while the chapter lets members choose. */
   askFirstHint: string | null;
@@ -233,6 +234,9 @@ export function SignUpActions({
   let status: ReactNode = null;
   let main: ReactNode = null;
   let noteButton = false;
+  // Two buttons in words leave no room for the status in the phone's bar, so
+  // the spots fact says it there.
+  let twoButtons = false;
   if (state.window === "closed" && state.waiting) {
     status =
       closing === "open-closing" ? (
@@ -375,7 +379,7 @@ export function SignUpActions({
       </div>
     );
   } else if (waitlist?.standing.kind === "waiting") {
-    const { place, how } = waitlist.standing;
+    const { place, room, how } = waitlist.standing;
     status = (
       <Status
         icon={<Clock aria-hidden className="text-attention-fg" />}
@@ -387,15 +391,35 @@ export function SignUpActions({
         </span>
       </Status>
     );
-    main = (
+    const leave = (
       <Button
         size="bar"
         busy={busy === "leave"}
         onClick={doLeave}
-        className="order-2 lg:h-10 lg:w-full lg:font-medium"
+        className={cn(
+          "lg:h-10 lg:w-full lg:font-medium",
+          room ? "order-1 lg:order-2" : "order-2",
+        )}
       >
         Leave waiting list
       </Button>
+    );
+    twoButtons = room;
+    main = !room ? (
+      leave
+    ) : (
+      <div className="contents lg:flex lg:flex-col lg:gap-2">
+        <Button
+          variant="primary"
+          size="bar"
+          busy={busy === "sign-up"}
+          onClick={() => doSignUp()}
+          className="order-2 flex-1 md:flex-none lg:order-1 lg:h-10 lg:w-full lg:font-medium"
+        >
+          {busy === "sign-up" ? "Signing up…" : "Sign up"}
+        </Button>
+        {leave}
+      </div>
     );
   } else if (state.full && waitlist?.standing.kind === "none") {
     const { nextPlace } = waitlist.standing;
@@ -436,6 +460,7 @@ export function SignUpActions({
   const checkingIn = !attendance && state.window !== "closed" ? checkIn : null;
   if (checkingIn?.kind === "run") {
     noteButton = false;
+    twoButtons = false;
     main = (
       <Link
         href={`/events/${id}/check-in`}
@@ -451,6 +476,7 @@ export function SignUpActions({
     );
   } else if (checkingIn?.kind === "scan") {
     noteButton = false;
+    twoButtons = false;
     main = (
       <Button
         variant="primary"
@@ -464,6 +490,7 @@ export function SignUpActions({
     );
   } else if (checkingIn?.kind === "done") {
     noteButton = false;
+    twoButtons = false;
     main = null;
     status = (
       <Status
@@ -478,6 +505,7 @@ export function SignUpActions({
   // Once the event ends, its organiser and chairs close it from here.
   if (closing === "close") {
     noteButton = false;
+    twoButtons = false;
     main = (
       <Link
         href={`/events/${id}/close`}
@@ -529,7 +557,11 @@ export function SignUpActions({
         {status ? (
           // The action box on desktop: the status, then its button.
           <div className="contents lg:order-1 lg:flex lg:flex-col lg:gap-3 lg:rounded-md lg:border lg:border-border-default lg:bg-canvas lg:p-4">
-            {status}
+            {twoButtons ? (
+              <div className="hidden md:contents">{status}</div>
+            ) : (
+              status
+            )}
             {main}
           </div>
         ) : (
