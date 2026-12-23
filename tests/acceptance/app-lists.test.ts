@@ -98,6 +98,16 @@ const SETTINGS = {
 const NO_SETTINGS = { order: [], hidden: [], links: [] };
 // JSON drops undefined fields, as the saved lists did.
 const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
+// Pages added since the lists moved are pinned by their own tests.
+const ADDED_PAGES = ["/messages"];
+const asBefore = (x: unknown) =>
+  JSON.parse(
+    JSON.stringify(x, (_key, value) =>
+      Array.isArray(value)
+        ? value.filter((entry) => !ADDED_PAGES.includes(entry?.href))
+        : value,
+    ),
+  );
 
 describe("Feature switches are the same list as before", () => {
   it("Confirm the feature switches are the same switches with the same fields in the same order", async () => {
@@ -144,34 +154,34 @@ describe("Feature switches are the same list as before", () => {
 describe("The menu is the same as before", () => {
   it("Confirm the menu's groups and entries are the same, in the same order", async () => {
     const { MENU } = await load("@root/server/menu.ts");
-    expect(plain(MENU)).toEqual(before.menu);
+    expect(asBefore(MENU)).toEqual(before.menu);
   });
 
   it("Confirm a member with full access sees the same menu, and so do the other cases", async () => {
     const { buildMenu } = await load("@root/server/menu.ts");
     const { fullAccess, withoutMembersPage, noPermissions, chapterSettings } =
       before.buildMenu;
-    expect(plain(buildMenu(ALL))).toEqual(fullAccess);
+    expect(asBefore(buildMenu(ALL))).toEqual(fullAccess);
     expect(
-      plain(buildMenu({ ...ALL, isOn: (f: string) => f !== "roster" })),
+      asBefore(buildMenu({ ...ALL, isOn: (f: string) => f !== "roster" })),
     ).toEqual(withoutMembersPage);
-    expect(plain(buildMenu(NOBODY))).toEqual(noPermissions);
-    expect(plain(buildMenu(ALL, SETTINGS))).toEqual(chapterSettings);
-    expect(plain(buildMenu({ ...ALL, setupPending: true }))).toEqual(
+    expect(asBefore(buildMenu(NOBODY))).toEqual(noPermissions);
+    expect(asBefore(buildMenu(ALL, SETTINGS))).toEqual(chapterSettings);
+    expect(asBefore(buildMenu({ ...ALL, setupPending: true }))).toEqual(
       before.buildMenu.setupPending,
     );
   });
 
   it("Confirm the Menu settings page lists the same pages in the same order", async () => {
     const { menuPageGroups } = await load("@root/server/menu.ts");
-    expect(plain(menuPageGroups(() => true, NO_SETTINGS))).toEqual(
+    expect(asBefore(menuPageGroups(() => true, NO_SETTINGS))).toEqual(
       before.menuPageGroups.plain,
     );
-    expect(plain(menuPageGroups(() => true, SETTINGS))).toEqual(
+    expect(asBefore(menuPageGroups(() => true, SETTINGS))).toEqual(
       before.menuPageGroups.arranged,
     );
     expect(
-      plain(menuPageGroups((f: string) => f !== "roster", NO_SETTINGS)),
+      asBefore(menuPageGroups((f: string) => f !== "roster", NO_SETTINGS)),
     ).toEqual(before.menuPageGroups.withoutMembersPage);
   });
 

@@ -6,7 +6,7 @@
 
 ## In plain English
 
-Members will be able to message each other inside HQ, one to one and in groups, much like Messenger or WhatsApp. Messages arrive at once when the other person has HQ open, and as a push notification when they don't. It runs on Cloudflare's free plan, so it costs $0. We expect a busy day to use about a sixth of the free daily allowance.
+Members will be able to message each other inside HQ, one to one and in groups, much like Messenger or WhatsApp. Messages arrive at once when the other person has HQ open, and as a push notification when they don't. It runs on Cloudflare's free plan, so it costs $0. We expect a busy day to use less than a fifth of the free daily allowance.
 
 Messages are kept in Cloudflare, apart from HQ's main database, so reading and writing them never uses that database's small free allowance. HQ still decides who is in each chat and what they may do there.
 
@@ -66,7 +66,7 @@ flowchart LR
   T -- a token, people's names, event cards --> H
 ```
 
-**Why one object, when Cloudflare advises against it.** Its guidance shows one object for all chat rooms as a bad example, because it becomes a bottleneck and one failure reaches everyone. The same guidance names a customer's workspace as a fair unit for one object, and one chapter of 150 is that. The earlier design, one object for each chat and each member, spent most of its allowance on objects telling each other things: 52% of a busy day's rows written, so a day twice as busy would have stopped messages. One object sends to every tab for free and uses about 17%. Our busiest moments are about 10 requests a second against a soft limit of 1,000.
+**Why one object, when Cloudflare advises against it.** Its guidance shows one object for all chat rooms as a bad example, because it becomes a bottleneck and one failure reaches everyone. The same guidance names a customer's workspace as a fair unit for one object, and one chapter of 150 is that. The earlier design, one object for each chat and each member, spent most of its allowance on objects telling each other things: 52% of a busy day's rows written, so a day twice as busy would have stopped messages. One object sends to every tab for free and uses about 18%. Our busiest moments are about 10 requests a second against a soft limit of 1,000.
 
 What it costs us:
 
@@ -84,6 +84,20 @@ This is the first ticket once the service can send, list and catch up. It brings
 - **It passes if** no message is lost or doubled, 95% arrive within 300 ms, nothing hits a processor or memory limit, and the rows written match this record's count for a message.
 - **Where:** first on an engineer's computer, then on a throwaway copy on Cloudflare that the test makes and removes. That's done before any member has messages, because it uses the account's daily allowance.
 - **The same throwaway copy** settles two facts on one day: whether the daily cut-off counts 20 to 1, and the exact error Cloudflare gives at a limit.
+
+**Measured on 2026-12-23, on an engineer's computer** (Windows, `wrangler dev`, with other work running beside it). It passed:
+
+| | Asked for | Found |
+|---|---|---|
+| Messages lost or doubled | None | None of 231,900 deliveries |
+| Time to arrive, 95% | 300 ms | 43 ms. Half within 22 ms, 99% within 125 ms |
+| Rows written | Within a fifth of the plan | 26,431 against 25,182 planned: 2 for a message, 1 for reading up to one, 3 for each check for lost connections. The rest is messages that also marked a chat read |
+| Lists and searches of 20,000 messages during it | 20 and 20 | All answered |
+
+- It read 1,649,181 rows. Each message looks up everyone who has a tab open, 2 rows each, so rows read grow with the people connected and not with how long a chat is.
+- A list used to read every message sent since someone went, or before they came: 20,009 and 10,013 rows with 5,000 messages. Each person's place now keeps the first and last numbers they can read, and a list reads fewer than 60 rows for such a chat.
+- Two earlier full runs, with more builds and tests running on that computer, passed with 121 ms and 258 ms.
+- This computer enforces none of Cloudflare's limits on processor time or memory. The run on Cloudflare is still to come, and with it the two facts above.
 
 **If it fails:** one hub object for lists, connections and who's online, and one object for each chat's messages. That's about 12,000 requests on a busy day. HQ, the contract and the screens don't change, only the inside of the Worker. That's why everything outside the Worker can be built before the test has passed.
 
@@ -182,6 +196,7 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 - **Getting back in.** The object then gives the tab a signed pass for up to 12 hours, kept in the tab's memory. Reconnecting uses that, so a wobbly connection doesn't wake HQ's database. A pass is refused if the member's access ended after the token it goes back to.
 - **Twelve hours from HQ, whatever happens.** A pass carries the time of the token it goes back to (`signedInAt`), and a new pass keeps that time, so reconnecting can't stretch it. Each connection keeps it too, on its attachment, so it's still known after the object has slept. A connection that has been open for 12 hours since its token is closed too, by the alarm that closes lost ones, and a tab that's on screen asks HQ for a new token at once. The member sees nothing.
 - **Ending access.** Whatever ends a member's sessions ends their connections: removing or deleting them, changing or resetting a password, an officer forcing a reset, a confirmed email change, finishing two-step setup, and an officer resetting it. So does turning the switch off for someone. All of HQ's own go through one function that deletes the sessions and queues the call, with the time it happened, and a test fails if code anywhere else ends one. The one exception is the second step after Google sign-in, which ends the new session before the browser has it, so nothing can be connected with it. Better Auth ends some itself, and its hooks queue the same call. The object keeps that time, and compares it with `signedInAt`, never with when a pass was made: the call can arrive late, and a tab may have renewed its pass in between. Whatever goes back to a token made before then, or in the 5 seconds after, is refused, and those connections are closed. One that goes back to a later token stays open. A browser that's still signed in is told that access ended, waits out the 5 seconds, and asks HQ for a new token by itself, which works because HQ still knows its session.
+- **Signing out in one browser** leaves the member's other devices connected, as it leaves them signed in. Every tab of that browser closes its connection and forgets its pass, not only the one where it was pressed, because people share computers.
 - **Calls between HQ and the Worker** are signed with HMAC-SHA256 over the method, path, time and a hash of the body, and refused after 5 minutes.
 - **One secret for each copy,** `MESSAGES_SECRET`. The keys for tokens, calls, passes, file addresses and restoring are each made from it with HKDF and a label, so one can't be used as another. HQ holding the file key adds no power it lacks: it can already sign anyone in. A second value (`MESSAGES_SECRET_NEXT`) lets it be changed without stopping messages.
 - **One way to a message.** Every command names its chat, and the dispatcher looks the person's place in it up before the command runs. Every read goes through one function, `visible(person, chat)`, which knows since when they may read, until when, what they cleared, and whom they blocked. The tests run every command there is as someone who isn't in the chat, and a command added later is covered without a new test. The answer is the same as for a chat that doesn't exist.
@@ -233,7 +248,7 @@ Six things can be allowed: write; react and vote; add photos, files, events and 
 
 ### Event cards and polls
 
-- **An event card** is only the event's address. The browser asks HQ about the events on screen in one request, and HQ answers with what that member may see now. This is the one part of reading messages that uses HQ's database. It happens when a card comes on screen and the last answer is 5 minutes old, never on a timer.
+- **An event card** holds only which event it is, by its id: an event's address in the words is only a link. The browser asks HQ about the events on screen in one request, and HQ answers with what that member may see now. This is the one part of reading messages that uses HQ's database. It happens when a card comes on screen and the last answer is 5 minutes old, never on a timer.
 - **A poll** is a message whose text is the question. A vote sends everything the member now chooses, so one that repeats does no harm. Everyone in the chat can see who voted for what. A secret vote would still be readable by whoever runs the Worker, so HQ doesn't offer one.
 
 ### Search, mentions and the pinned message
@@ -334,15 +349,16 @@ An estimate for a busy day, not a measurement: 100 members, 1,600 messages, 1,50
 | Messages turning 12 months old | 3,900 |
 | Alarms | 1,000 |
 | Pushes to send, each noted and then cleared | 3,200 |
+| Checks for lost connections every 2 minutes, each noted and then cleared | 1,400 |
 | When each person was last pushed | 800 |
 | Reactions, votes and edits | 500 |
 | Files and links | 300 |
 | Who's in what, from HQ | 500 |
 | Everything else | 500 |
-| **Total** | **about 17,000 (17%)** |
+| **Total** | **about 18,000 (18%)** |
 
 - **Rows read:** about 900,000 (18%), because lists are worked out and not stored. **Run time:** under 10%, and at most 85% if the object never slept.
-- **At three times a busy day:** 15% of requests, 51% of rows written, 54% of rows read.
+- **At three times a busy day:** 15% of requests, 55% of rows written, 54% of rows read.
 - **If the daily cut-off turns out to count every incoming message,** a busy day is about 41% of requests. Twice that still fits, and three times doesn't.
 - **Stored:** 240,000 short messages took 40 MB in a local test, so a year is well under the 1 GB to plan for. Photos and files: about 4 GB in R2 once a year's worth is kept.
 - **Watching it:** the 6:00 am sweep reads the day before's usage from Cloudflare's GraphQL Analytics API and shows it on the System page. The alert starts on, at 60% and 80%.

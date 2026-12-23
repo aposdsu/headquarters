@@ -3,6 +3,7 @@
 import { CircleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { DurationField } from "@/components/duration-field";
 import { Button } from "@/components/ui/button";
@@ -104,7 +105,9 @@ function changedOnly(of: (f: Fields) => object, fields: Fields, kept: Fields) {
 // quarter-hour slots.
 const quarter = (minutes: number) => (Math.round(minutes / 15) * 15) % 1440;
 
-export function EventsForm({
+export const EventsForm = startsAfresh(OpenEventsForm);
+
+function OpenEventsForm({
   saved,
   waitingList,
   waiting,
@@ -281,7 +284,7 @@ export function EventsForm({
               className="mt-2"
               checked={fields.askFirst}
               onCheckedChange={(on) => set({ askFirst: on })}
-              detail="Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and a spot is held for anyone who chose Ask me first, for as long as you set. In the last 3 hours before sign-ups close, everyone is moved in at once."
+              detail="Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and a spot is held for anyone who chose Ask me first, for as long as you set. In the last 3 hours before sign-ups lock, everyone is moved in at once."
             >
               Members can choose &ldquo;Ask me first&rdquo;
             </CheckboxRow>

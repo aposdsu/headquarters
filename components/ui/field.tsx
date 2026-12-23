@@ -48,7 +48,8 @@ export function Field({
   info?: ReactNode;
   /** Right-aligned on the label's line, such as "Forgot password?". */
   aside?: ReactNode;
-  hint?: string;
+  /** Plain words, but for a link that follows them. */
+  hint?: ReactNode;
   /**
    * The id of a line `children` shows beside the control, such as who sees the
    * answer, so a screen reader reads it with the field.

@@ -167,6 +167,7 @@ export const updateMembers = defineAction({
             // A corrected address gets email again.
             ...(w.columns.email && {
               emailBouncedAt: null,
+              emailWorkingSince: null,
               emailCorrectedByMemberId: corrector,
             }),
           })

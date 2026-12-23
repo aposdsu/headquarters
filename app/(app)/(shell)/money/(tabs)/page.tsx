@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import { z } from "zod";
 import { SkeletonRows } from "@/components/ui/skeleton";
-import { redirect } from "next/navigation";
-import { lastPageQuery, readPaging } from "@/lib/paging";
+import { lastPage, readPaging, type Paging } from "@/lib/paging";
 import { listBudgets, seesAnyBudget, seesEveryBudget } from "@/server/budgets";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
@@ -168,22 +167,25 @@ export default async function MoneyPage({ searchParams }: Props) {
     const from = dayOr(query.from, term.startsOn);
     const to = dayOr(query.to, term.endsOn);
     const category = z.string().catch("").parse(query.category);
-    const paging = readPaging(query);
-    // Add entry offers this term's budgets, whichever term is shown.
-    const [ledger, categories, anyEntries, options] = await Promise.all([
+    const asked = readPaging(query);
+    const read = ({ limit, offset }: Paging) =>
       listLedger(db, {
         from,
         to,
         category: category || undefined,
-        limit: paging.limit,
-        offset: paging.offset,
-      }),
+        limit,
+        offset,
+      });
+    // Add entry offers this term's budgets, whichever term is shown.
+    const [first, categories, anyEntries, options] = await Promise.all([
+      read(asked),
       listCategories(db),
       ledgerHasEntries(db),
       today ? listBudgets(db, access, today.id) : [],
     ]);
-    const last = lastPageQuery(query, paging, ledger.count);
-    if (last) redirect(`/money${last}`);
+    const last = lastPage(asked, first.count);
+    const paging = last ?? asked;
+    const ledger = last ? await read(last) : first;
     const names = await loadMemberNames(db, [
       ...new Set(ledger.entries.flatMap((e) => e.recordedById ?? [])),
     ]);

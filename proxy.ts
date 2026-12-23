@@ -46,7 +46,7 @@ const CODED_SLASH = /%(2f|5c)/i;
 async function route(request: NextRequest): Promise<Response> {
   const { pathname } = request.nextUrl;
   const plain = plainly(pathname);
-  // Next opens the page for the plain slash too, which nothing below compares.
+  // Addresses are compared plainly, and no page has one of these in its own.
   if (CODED_SLASH.test(plain)) return notFoundPage(request);
   if (plain !== pathname) {
     const url = new URL(request.url);

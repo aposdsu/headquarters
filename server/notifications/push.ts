@@ -7,11 +7,12 @@ import type { Database } from "../db/index.ts";
 import { notifications, pushSubscriptions } from "../db/schema.ts";
 import { createErrorClient, type ErrorClient } from "../errors.ts";
 import { isOn } from "../features/check.ts";
-import type { Handler } from "../jobs/outbox.ts";
+import { transactionThenDeliver, type Handler } from "../jobs/outbox.ts";
+import { membersChanged } from "../messages/access.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { offerStands } from "../waitlist.ts";
 import { wordsNow } from "./late.ts";
-import { plainText, type TextPart } from "./model.ts";
+import { plainText, PUSH_REACHED, type TextPart } from "./model.ts";
 import { wants } from "./preferences.ts";
 import {
   currentPushKey,
@@ -160,6 +161,7 @@ export function createPushHandler(
     });
 
     const failures: unknown[] = [];
+    let reached = false;
     for (const it of devices) {
       const { id, endpoint, p256dh, auth } = it;
       const device = eq(pushSubscriptions.id, id);
@@ -171,11 +173,15 @@ export function createPushHandler(
               ttl,
               topic: topicOf(row),
             });
+            reached = true;
           } catch (error) {
             const refusal = refusalOf(error);
             if (refusal === null) throw error;
             if (refusal === "gone") {
               await db.delete(pushSubscriptions).where(device);
+              await transactionThenDeliver(db, (tx) =>
+                membersChanged(tx, [row.memberId]),
+              );
               return;
             }
             // Sending it again can't help, so it isn't tried again.
@@ -213,7 +219,10 @@ export function createPushHandler(
         failures.push(error);
       }
     }
-    if (failures.length > 0) throw failures[0];
+    if (failures.length > 0) {
+      if (reached) await step(PUSH_REACHED, async () => {});
+      throw failures[0];
+    }
   };
 }
 

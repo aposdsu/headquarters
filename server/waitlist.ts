@@ -31,6 +31,7 @@ import { deliverSoon, queuedWorkIn, type Handler } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
 import { scheduleJob } from "./jobs/schedule.ts";
 import { slotFor } from "./jobs/slots.ts";
+import { PUSH_REACHED } from "./notifications/model.ts";
 import { sendNotification } from "./notifications/send.ts";
 import { loadAccess } from "./permissions/check.ts";
 
@@ -100,7 +101,7 @@ export function askFirstHint(settings: WaitlistSettings): string | null {
   if (!settings.askFirst) return null;
   const { start, end } = settings.waking;
   const hours = durationInWords(Math.round(settings.holdHours * 60));
-  return `HQ holds the spot for you for ${hours}, counting only ${clockWords(start)} to ${clockWords(end)}. In the last 3 hours before sign-ups close, you're moved in at once.`;
+  return `HQ holds the spot for you for ${hours}, counting only ${clockWords(start)} to ${clockWords(end)}. In the last 3 hours before sign-ups lock, you're moved in at once.`;
 }
 
 /**
@@ -422,8 +423,14 @@ async function offerWentOut(
   const [push] = await tx
     .select({ done: outbox.doneSteps })
     .from(outbox)
-    .where(eq(outbox.key, `push:${notificationId}`));
-  return !!push && push.done.length > 0;
+    .where(
+      // A push timed for the morning is queued under its timed job's key.
+      inArray(outbox.key, [
+        `push:${notificationId}`,
+        `job:push:${notificationId}`,
+      ]),
+    );
+  return !!push && push.done.includes(PUSH_REACHED);
 }
 
 /**

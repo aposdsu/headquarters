@@ -8,7 +8,7 @@ import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { eventFiles, linkPreviews, storedFiles } from "./db/schema.ts";
 import { LINK_CHECK_KEPT_MS } from "./links/previews.ts";
-import { readableUrl } from "./links/reader.ts";
+import { readableUrl } from "../lib/links/address.ts";
 
 // Files on an event: uploads in HQ's own storage, opened through a link that
 // lasts an hour, and links HQ checked anyone can open. Photos are images added

@@ -1,11 +1,16 @@
 import { randomBytes } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterEach, expect, it, vi } from "vitest";
-import { changeMemberEmail } from "@/server/actions/members.ts";
+import {
+  changeMemberEmail,
+  markEmailWorking,
+} from "@/server/actions/members.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   admins,
+  auditLog,
   chapterSettings,
-  emailSends,
+  invitations,
   mailboxReads,
   members,
   outbox,
@@ -44,15 +49,6 @@ async function setup() {
     ])
     .returning();
   await t.db.insert(admins).values({ memberId: admin.id });
-  // Only addresses HQ has emailed lately can be marked.
-  await t.db.insert(emailSends).values(
-    [pat, sam, admin].map((m) => ({
-      jobKey: "earlier",
-      kind: "group-email",
-      address: m.email!,
-      sentAt: new Date(),
-    })),
-  );
   const google = createFakeGoogle();
   const deps = { fetch: google.fetch, sleep: async () => {}, env };
   const connect = () =>
@@ -71,11 +67,60 @@ async function setup() {
 
 const encoded = (text: string) => Buffer.from(text).toString("base64url");
 
+const FROM_GOOGLE = {
+  name: "From",
+  value: "Mail Delivery Subsystem <mailer-daemon@googlemail.com>",
+};
+
+/** The email a notice is about, whose Message-ID the made-up Sent mail knows. */
+const returned = (to: string, sentAt = new Date()) => ({
+  mimeType: "message/rfc822",
+  parts: [
+    {
+      mimeType: "text/plain",
+      headers: [
+        {
+          name: "Message-ID",
+          value: `<${Buffer.from(to).toString("hex")}.${sentAt.getTime()}@hq.example>`,
+        },
+      ],
+      body: { data: encoded("Hello") },
+    },
+  ],
+});
+
+/** Gmail's answer about the sending account's Sent mail, or null when it's asked for something else. */
+function sentMail(url: string) {
+  const { pathname, searchParams } = new URL(url);
+  const q = searchParams.get("q") ?? "";
+  if (q.startsWith("rfc822msgid:")) {
+    const [, to, at] =
+      /^rfc822msgid:(\w+)\.(\d+)@hq\.example in:sent$/.exec(q) ?? [];
+    return to ? { messages: [{ id: `sent-${to}-${at}` }] } : {};
+  }
+  const [, to, at] = /\/sent-(\w+)-(\d+)$/.exec(pathname) ?? [];
+  if (!to) return null;
+  const address = Buffer.from(to, "hex").toString();
+  const headers = [
+    { name: "To", value: `Some One <${address}>` },
+    { name: "Message-ID", value: `<${to}.${at}@hq.example>` },
+  ];
+  const asked = searchParams.getAll("metadataHeaders");
+  return {
+    labelIds: ["SENT"],
+    internalDate: at,
+    payload: {
+      headers: headers.filter((h) => !asked.length || asked.includes(h.name)),
+    },
+  };
+}
+
 /** A failure notice, its delivery report as an attachment if `kept` names one. */
-const notice = (report: string, kept?: string) => ({
+const notice = (report: string, kept?: string, sentAt?: Date) => ({
   payload: {
     mimeType: "multipart/report",
     headers: [
+      FROM_GOOGLE,
       { name: "Subject", value: "Delivery Status Notification (Failure)" },
     ],
     parts: [
@@ -84,6 +129,12 @@ const notice = (report: string, kept?: string) => ({
         mimeType: "message/delivery-status",
         body: kept ? { attachmentId: kept } : { data: encoded(report) },
       },
+      returned(
+        /[^\s;]+@\S+(?=\nAction: failed)/
+          .exec(report.slice(-500))?.[0]
+          .toLowerCase() ?? "sam@example.test",
+        sentAt,
+      ),
     ],
   },
 });
@@ -99,6 +150,8 @@ function mailbox(
   return (async (url: string, init?: RequestInit) => {
     const u = new URL(url);
     if (!url.startsWith(BASE)) return w.google.fetch(url, init);
+    const sent = sentMail(url);
+    if (sent) return new Response(JSON.stringify(sent), { status: 200 });
     const kept = /\/attachments\/(.+)$/.exec(u.pathname)?.[1];
     const body = u.pathname.endsWith("/messages")
       ? pages[u.searchParams.get("pageToken") ?? ""]
@@ -266,6 +319,8 @@ function inbox(
   const fetch = (async (url: string, init?: RequestInit) => {
     if (!url.startsWith(BASE)) return w.google.fetch(url, init);
     if (down()) return new Response("{}", { status: 503 });
+    const sent = sentMail(url);
+    if (sent) return json(sent);
     const { pathname, searchParams } = new URL(url);
     if (pathname.endsWith("/messages")) {
       const after = Number(
@@ -329,12 +384,16 @@ it.each([
     {
       payload: {
         mimeType: "message/delivery-status",
+        headers: [FROM_GOOGLE],
         body: { size: 20_000_000, attachmentId: "big" },
       },
       kept: about("pat@example.test", "failed", "5.1.1"),
     },
   ],
-  ["parts inside parts, thousands deep", { payload: nested(3_000) }],
+  [
+    "parts inside parts, thousands deep",
+    { payload: { ...nested(3_000), headers: [FROM_GOOGLE] } },
+  ],
   ["an answer of the wrong shape", { payload: "not a message" }],
   ["an error every time", { fails: () => new Response("{}", { status: 500 }) }],
   ["no answer, ever", { fails: () => new Promise<Response>(() => {}) }],
@@ -420,13 +479,13 @@ it.each([
     const box = inbox(w, many, { includesAfter });
     const deps = { ...w.deps, fetch: box.fetch };
     await readBounces(t.db, deps);
-    expect(box.read).toEqual(many.slice(0, 25).map((n) => n.id));
+    expect(box.read).toEqual(many.slice(0, 17).map((n) => n.id));
     const booked = (await t.db.select().from(scheduledJob)).filter(
       (j) => j.kind === "bounce-check",
     );
     expect(booked).toHaveLength(1);
 
-    for (let reads = 1; reads < 6; reads++) await readBounces(t.db, deps);
+    for (let reads = 1; reads < 9; reads++) await readBounces(t.db, deps);
     expect([...new Set(box.read)]).toEqual(many.map((n) => n.id));
     // Read twice only where the search lists the second before again.
     expect(box.read.length - many.length).toBeLessThanOrEqual(
@@ -493,16 +552,15 @@ it("marks only an address HQ has emailed lately, and keeps the day it first boun
   const w = await setup();
   await w.connect();
   const first = new Date("2026-12-01T00:00:00Z");
-  await t.db.update(emailSends).set({ createdAt: first });
-  await t.db.insert(emailSends).values({
-    jobKey: "reset",
-    kind: "password-reset-email",
-    address: "pat@example.test",
-  });
-  await t.db.update(members).set({ emailBouncedAt: null });
+  const sent = (address: string, daysAgo: number) =>
+    notice(
+      about(address, "failed", "5.1.1"),
+      undefined,
+      new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000),
+    ).payload;
   const box = inbox(w, [
-    { id: "a", ago: 9, payload: good("pat@example.test") },
-    { id: "b", ago: 8, payload: good("sam@example.test") },
+    { id: "a", ago: 9, payload: sent("pat@example.test", 7) },
+    { id: "b", ago: 8, payload: sent("sam@example.test", 9) },
   ]);
   const deps = { ...w.deps, fetch: box.fetch };
   await readBounces(t.db, deps);
@@ -525,12 +583,8 @@ it("reports failures of other kinds as counts, and a read that marks many", asyn
   await t.db
     .insert(members)
     .values(people.map((email) => ({ firstName: "N", lastName: "N", email })));
-  await t.db
-    .insert(emailSends)
-    .values(
-      people.map((address) => ({ jobKey: "x", kind: "invite-email", address })),
-    );
-  const blocked = Array.from({ length: 40 }, (_, i) => ({
+  // As many as one read takes, in all.
+  const blocked = Array.from({ length: 10 }, (_, i) => ({
     id: `b${i}`,
     ago: 60,
     payload: notice(about(`s${i}@school.example`, "failed", "5.7.1")).payload,
@@ -555,7 +609,7 @@ it("reports failures of other kinds as counts, and a read that marks many", asyn
     errors: { captureException: reported },
   });
   expect(reported.mock.calls.map(([, o]) => o.properties)).toEqual([
-    { check: "bounces", reasons: "40 with 5.7.1, 1 with 4.2.2" },
+    { check: "bounces", reasons: "10 with 5.7.1, 1 with 4.2.2" },
     { check: "bounces", marked: "6" },
   ]);
   expect(JSON.stringify(reported.mock.calls)).not.toContain("example");
@@ -588,4 +642,242 @@ it("the sweep leaves a check that kept failing to its own last task, which finis
   const { dailyTasks } = await import("@/server/jobs/handlers.ts");
   const bounces = (await import("@/server/jobs/work/bounces.ts")).default;
   expect(dailyTasks.at(-1)).toBe(bounces.daily[0]!.task);
+});
+
+// An officer says a marked address works. Only an email sent after that can
+// bring the mark back.
+
+const mark = async (memberId: string, by: string) =>
+  markEmailWorking(t.db, { memberId: by }, { memberId });
+const bounceEntries = async () =>
+  (await t.db.select().from(auditLog)).filter(
+    (e) => e.action === "members.mark-email-working",
+  );
+
+it("marks an email as working, with one audit entry that names no address", async () => {
+  const w = await setup();
+  await t.db.update(members).set({ emailBouncedAt: new Date() });
+  expect(await mark(w.pat.id, w.admin.id)).toMatchObject({
+    ok: true,
+    data: { changed: true },
+  });
+  expect(await isEmailBouncing(t.db, w.pat.id)).toBe(false);
+  expect(await isEmailBouncing(t.db, w.sam.id)).toBe(true);
+  // Someone else had cleared it already.
+  expect(await mark(w.pat.id, w.admin.id)).toMatchObject({
+    ok: true,
+    data: { changed: false },
+  });
+  const entries = await bounceEntries();
+  expect(entries).toHaveLength(1);
+  expect(entries[0]).toMatchObject({
+    summary: "Marked Pat A's email as working",
+    recordType: "member",
+    recordId: w.pat.id,
+    recordName: "Pat A",
+  });
+  expect(JSON.stringify(entries)).not.toContain("@");
+  // Their own too.
+  expect((await mark(w.admin.id, w.admin.id)).ok).toBe(true);
+});
+
+it("refuses to mark an email as working without the permission, or for someone it isn't for", async () => {
+  const w = await setup();
+  await t.db.update(members).set({ emailBouncedAt: new Date() });
+  expect(await mark(w.pat.id, w.sam.id)).toMatchObject({ error: "forbidden" });
+  const refused = async () =>
+    expect(await mark(w.pat.id, w.admin.id)).toMatchObject({
+      error: "not-found",
+    });
+  // Still invited: they need the invitation that bounced sent again.
+  const sentAt = new Date();
+  await t.db.insert(invitations).values({
+    memberId: w.pat.id,
+    tokenHash: "h",
+    sentAt,
+    expiresAt: sentAt,
+  });
+  await refused();
+  await t.db.update(invitations).set({ acceptedAt: sentAt });
+  await t.db
+    .update(members)
+    .set({ removedAt: sentAt })
+    .where(eq(members.id, w.pat.id));
+  await refused();
+  await t.db
+    .update(members)
+    .set({ removedAt: null, deletedAt: sentAt })
+    .where(eq(members.id, w.pat.id));
+  await refused();
+  expect(await isEmailBouncing(t.db, w.pat.id)).toBe(true);
+  expect(await bounceEntries()).toHaveLength(0);
+});
+
+it("only a notice about an email sent after it was marked as working brings the mark back", async () => {
+  const w = await setup();
+  await w.connect();
+  const second = Math.floor(Date.now() / 1000 - 3600) * 1000;
+  await t.db.update(members).set({ emailBouncedAt: new Date(0) });
+  pinClock(new Date(second + 200));
+  try {
+    expect((await mark(w.pat.id, w.admin.id)).ok).toBe(true);
+  } finally {
+    unpinClock();
+  }
+  const bouncesAfter = async (...sent: number[]) => {
+    await t.db.delete(mailboxReads);
+    await t.db
+      .update(members)
+      .set({ emailBouncedAt: null })
+      .where(eq(members.id, w.pat.id));
+    const report = about("pat@example.test", "failed", "5.1.1");
+    const box = inbox(
+      w,
+      sent.map((at, i) => ({
+        id: `n${i}`,
+        ago: 9 - i,
+        payload: notice(report, undefined, new Date(at)).payload,
+      })),
+    );
+    await readBounces(t.db, { ...w.deps, fetch: box.fetch });
+    return isEmailBouncing(t.db, w.pat.id);
+  };
+  expect(await bouncesAfter(second - 1000)).toBe(false);
+  // The same second counts as after.
+  expect(await bouncesAfter(second)).toBe(true);
+  expect(await bouncesAfter(second + 60_000)).toBe(true);
+  // One about each email, in either order.
+  expect(await bouncesAfter(second - 1000, second + 60_000)).toBe(true);
+  expect(await bouncesAfter(second + 60_000, second - 1000)).toBe(true);
+});
+
+it("saving the same address again keeps a late notice from bringing the mark back too", async () => {
+  const w = await setup();
+  await w.connect();
+  const before = new Date(Date.now() - 60 * 60 * 1000);
+  await t.db.update(members).set({ emailBouncedAt: before });
+  const saved = await changeMemberEmail(
+    t.db,
+    { memberId: w.admin.id },
+    { memberId: w.pat.id, email: "pat@example.test" },
+  );
+  expect(saved.ok).toBe(true);
+  const report = about("pat@example.test", "failed", "5.1.1");
+  const box = inbox(w, [
+    { id: "a", ago: 1, payload: notice(report, undefined, before).payload },
+  ]);
+  await readBounces(t.db, { ...w.deps, fetch: box.fetch });
+  expect(await isEmailBouncing(t.db, w.pat.id)).toBe(false);
+});
+
+it("keeps since when an address works only while it stays the same", async () => {
+  const w = await setup();
+  const save = async (email: string) => {
+    const saved = await changeMemberEmail(
+      t.db,
+      { memberId: w.admin.id },
+      { memberId: w.pat.id, email },
+    );
+    expect(saved.ok).toBe(true);
+    const [pat] = await t.db
+      .select({ since: members.emailWorkingSince })
+      .from(members)
+      .where(eq(members.id, w.pat.id));
+    return pat!.since;
+  };
+  expect(await save("pat@example.test")).toBeInstanceOf(Date);
+  expect(await save("pat.new@example.test")).toBeNull();
+});
+
+it("goes only by Google's notices about an email HQ sent, and counts the rest", async () => {
+  const w = await setup();
+  await w.connect();
+  const { payload } = notice(about("pat@example.test", "failed", "5.1.1"));
+  const [words, report] = payload.parts;
+  const returning = (...email: object[]) => ({
+    ...payload,
+    parts: [words, report, ...email],
+  });
+  const from = (sender: string, check: string) => ({
+    ...payload,
+    headers: [
+      { name: "Authentication-Results", value: `mx.google.com; ${check}` },
+      { name: "From", value: `Mail Delivery System <${sender}>` },
+    ],
+  });
+  const left = [
+    from("mailer-daemon@example.test", "dkim=pass header.i=@example.test"),
+    from("mailer-daemon@googlemail.com", "dkim=fail header.i=@googlemail.com"),
+    // It returns no email, one that isn't in Sent, and one to someone else.
+    returning(),
+    returning({
+      mimeType: "text/rfc822-headers",
+      body: { data: encoded("Message-ID: <elsewhere@other.example>\n") },
+    }),
+    returning(returned("sam@example.test")),
+  ];
+  const reported = vi.fn();
+  const read = (payloads: unknown[]) =>
+    readBounces(t.db, {
+      ...w.deps,
+      fetch: inbox(
+        w,
+        payloads.map((p, i) => ({ id: `n${i}`, ago: 9 - i, payload: p })),
+      ).fetch,
+      errors: { captureException: reported },
+    });
+  await read(left);
+  expect(await isEmailBouncing(t.db, w.pat.id)).toBe(false);
+  expect(await isEmailBouncing(t.db, w.sam.id)).toBe(false);
+  expect(reported.mock.calls.map(([, o]) => o.properties)).toEqual([
+    {
+      check: "bounces",
+      notTrusted: "5",
+      why: "2 with not-sent-by-hq, 1 with other-system, 1 with google-dkim, 1 with no-message-id",
+    },
+  ]);
+  expect(JSON.stringify(reported.mock.calls)).not.toContain("@");
+  // Each is counted once.
+  await read(left);
+  expect(reported).toHaveBeenCalledTimes(1);
+
+  await t.db.delete(mailboxReads);
+  await read([
+    from("mailer-daemon@googlemail.com", "dkim=pass header.i=@googlemail.com"),
+  ]);
+  expect(await isEmailBouncing(t.db, w.pat.id)).toBe(true);
+});
+
+it.each([
+  ["has another Message-ID", "@hq.example>", "@other.example>"],
+  ["isn't in Sent", '"SENT"', '"INBOX"'],
+  ["went to someone else", "<pat@", "<sam@"],
+])("marks nobody when the email Gmail finds %s", async (_, is, instead) => {
+  const w = await setup();
+  await w.connect();
+  const box = inbox(w, [
+    { id: "a", ago: 9, payload: good("pat@example.test") },
+  ]);
+  const readWith = async (change: (body: string) => string) => {
+    await t.db.delete(mailboxReads);
+    await readBounces(t.db, {
+      ...w.deps,
+      errors: { captureException: () => {} },
+      fetch: (async (url: string, init?: RequestInit) => {
+        const answer = await box.fetch(url, init);
+        return url.includes("format=metadata")
+          ? new Response(change(await answer.text()))
+          : answer;
+      }) as typeof fetch,
+    });
+    return isEmailBouncing(t.db, w.pat.id);
+  };
+  expect(await readWith((body) => body.replace(is, instead))).toBe(false);
+  expect(await isEmailBouncing(t.db, w.sam.id)).toBe(false);
+  for (const spelled of ["Message-ID", "Message-Id"]) {
+    await t.db.update(members).set({ emailBouncedAt: null });
+    expect(await readWith((body) => body.replace("Message-ID", spelled))).toBe(
+      true,
+    );
+  }
 });

@@ -183,6 +183,11 @@ type GoogleRequest = {
   method?: string;
   headers?: Record<string, string>;
   body?: unknown;
+  /**
+   * For a call that isn't safe to repeat: a 5xx can come after Google did it,
+   * so only being told to slow down is tried again.
+   */
+  once?: boolean;
 };
 
 /**
@@ -204,7 +209,7 @@ export async function googleAnswer(
   request: GoogleRequest,
   deps: GoogleDeps = {},
 ): Promise<Answer> {
-  const { db, account, url, method = "GET", headers, body } = request;
+  const { db, account, url, method = "GET", headers, body, once } = request;
   const env = deps.env ?? process.env;
   const errors = deps.errors ?? defaultErrors();
 
@@ -250,6 +255,7 @@ export async function googleAnswer(
     },
     deps,
     errors,
+    once,
   );
   if (lacksPermission(response, account)) {
     const error = new GoogleNeedsPermission(account);
@@ -300,6 +306,7 @@ async function call(
   init: RequestInit,
   deps: GoogleDeps,
   errors: ErrorClient,
+  once = false,
 ): Promise<Answer> {
   if (!deps.fetch) refuseRealGoogle(url, deps.env);
   const fetchFn = deps.fetch ?? fetch;
@@ -340,7 +347,11 @@ async function call(
     if (limit && (!isShort || isLast)) {
       throw new GoogleDailyLimit(answer.status, limit, said);
     }
-    if (isLast || (tooFast && asked > LONGEST_SHORT_WAIT_MS)) {
+    if (
+      isLast ||
+      (once && !limit && !tooFast) ||
+      (tooFast && asked > LONGEST_SHORT_WAIT_MS)
+    ) {
       const error = new GoogleUnavailable(answer.status, attempt, said);
       errors.captureException(error);
       throw error;

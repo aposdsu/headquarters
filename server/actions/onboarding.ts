@@ -12,6 +12,7 @@ import {
 } from "../db/schema.ts";
 import { readInvitationLink } from "../invitations.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
+import { membersChanged } from "../messages/access.ts";
 import { detailFields, invitationsOpen } from "../onboarding.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 import { answerText, checkAnswer, optionalText } from "./members.ts";
@@ -67,6 +68,7 @@ export const acceptInvitation = defineAction({
       .update(members)
       .set({ accountId: account.id, onboardingStep: 1 })
       .where(eq(members.id, member.id));
+    await membersChanged(tx, [member.id]);
     await tx
       .update(invitations)
       .set({ acceptedAt: now() })

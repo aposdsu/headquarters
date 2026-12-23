@@ -1,4 +1,4 @@
-import { and, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { recordAudit } from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -12,6 +12,8 @@ import {
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { loadPositionNames } from "../position-names.ts";
 import { FEATURES, isFeature } from "./list.ts";
+import { deliverSoon } from "../jobs/outbox.ts";
+import { queueFollow } from "../messages/queue.ts";
 import { loadAudience, storeSwitch, type SwitchState } from "./store.ts";
 
 // The developers' feature switch command (scripts/switch.ts): lists the
@@ -180,18 +182,23 @@ async function candidates(
   }
 }
 
+/** The switches that decide who may use Messages. */
+const DECIDE_MESSAGES: readonly string[] = ["messages", "two-step-sign-in"];
+
 /**
  * Sets one switch to off, some people or everyone, and records it in the audit
  * log as a developer's change. "some" replaces who it's on for; off and
  * everyone leave that list as it was, so going back to some people is easy.
- * Anything it refuses changes nothing.
+ * Anything it refuses changes nothing. `waits` says that someone who lost
+ * Messages stays connected until HQ next does its waiting work, which this
+ * computer couldn't ask it to do.
  */
 export async function changeSwitch(
   db: Database,
   name: string,
   state: string,
   who: string[],
-): Promise<void> {
+): Promise<{ waits: boolean }> {
   if (!isFeature(name)) {
     throw new SwitchCommandError(
       `"${name}" isn't a feature switch. Run "pnpm switch list" to see the names.`,
@@ -218,10 +225,16 @@ export async function changeSwitch(
     );
   }
 
+  const follows = DECIDE_MESSAGES.includes(name);
   await db.transaction(async (tx) => {
     const targets: Found[] = [];
     for (const text of who) targets.push(await resolve(tx, text));
     const at = now();
+    // Changing another switch leaves Messages as it was.
+    const [before] = await tx
+      .select({ state: featureSwitches.state })
+      .from(featureSwitches)
+      .where(eq(featureSwitches.name, "messages"));
     await storeSwitch(tx, {
       name,
       state: state as State,
@@ -232,6 +245,10 @@ export async function changeSwitch(
       at,
       memberId: null,
     });
+    if (follows) {
+      const was = !before ? "unset" : before.state === "off" ? "off" : "on";
+      await queueFollow(tx, was);
+    }
     const result =
       state === "everyone"
         ? "on for everyone"
@@ -251,4 +268,8 @@ export async function changeSwitch(
       at,
     );
   });
+  // This ends with the command, so it can't do the app's work in its place.
+  return {
+    waits: follows && !(await deliverSoon(undefined, { here: false })),
+  };
 }

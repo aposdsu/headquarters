@@ -6,6 +6,7 @@
 // Vitest + PGlite. The screens are in sign-in.spec.ts (Playwright).
 
 import { createHmac } from "node:crypto";
+import { isAPIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAccount } from "@/server/accounts.ts";
@@ -324,14 +325,32 @@ describe("An ended session and Better Auth's own endpoints", () => {
     ["google", "Google sign-in"],
     ["google-calendar", "Google Calendar"],
   ] as const) {
-    const connect = { provider, callbackURL: "/settings/account" };
+    const body = { provider, callbackURL: "/settings/account" };
+    /** Starts connecting as the app's connect button does, with these cookies. */
+    const connect = (
+      w: Awaited<ReturnType<typeof world>>,
+      browser: Browser,
+    ): Promise<Response> =>
+      w.auth.api
+        .linkSocialAccount({
+          headers: new Headers({
+            cookie: cookieHeader(browser),
+            origin: ORIGIN,
+          }),
+          body,
+          asResponse: true,
+        })
+        .catch((error: unknown) => {
+          if (!isAPIError(error)) throw error;
+          return new Response(null, { status: error.statusCode });
+        });
 
     it(`Confirm a session that was signed out can't connect ${what}, and a live one can`, async () => {
       const w = await world();
       const m = await w.member();
       const browser = await w.signIn(m.email);
       const kept: Browser = new Map(browser);
-      const live = await w.post(new Map(kept), "/link-social", connect);
+      const live = await connect(w, new Map(kept));
       expect(live.status).toBe(200);
       expect(((await live.json()) as { url: string }).url).toContain(
         "test-members-client",
@@ -339,7 +358,7 @@ describe("An ended session and Better Auth's own endpoints", () => {
 
       await w.post(browser, "/sign-out", {});
 
-      const ended = await w.post(kept, "/link-social", connect);
+      const ended = await connect(w, kept);
       expect(ended.status).toBe(401);
     });
 
@@ -350,8 +369,8 @@ describe("An ended session and Better Auth's own endpoints", () => {
       const other = await w.signIn(m.email);
       expect((await w.changePassword(here)).status).toBe(200);
 
-      expect((await w.post(other, "/link-social", connect)).status).toBe(401);
-      expect((await w.post(here, "/link-social", connect)).status).toBe(200);
+      expect((await connect(w, other)).status).toBe(401);
+      expect((await connect(w, here)).status).toBe(200);
     });
   }
 

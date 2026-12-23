@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { EarlyForm } from "@/components/early-form";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
 import { cn, within15s } from "@/lib/utils";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { requestNewEmail } from "../actions";
 
 // Change email: the new address and the password. HQ emails a link to the
@@ -24,7 +26,9 @@ const ORDER = ["email", "password"] as const;
 const IDS = { email: "new-email", password: "password" };
 const BACK = "/settings/account";
 
-export function ChangeEmailForm() {
+export const ChangeEmailForm = startsAfresh(OpenChangeEmailForm);
+
+function OpenChangeEmailForm() {
   const router = useRouter();
   const [fields, setFields] = useState<Fields>({ email: "", password: "" });
   const [errors, setErrors] = useState<Errors>({});
@@ -35,6 +39,8 @@ export function ChangeEmailForm() {
     typed: fields.email.trim(),
     saving: busy,
   });
+  // Saved and gone back to, it's ready to be saved again.
+  useOnLeave(() => setBusy(false));
   const focusRefused = useRefusedField();
 
   const set = (key: keyof Fields) => (value: string) =>

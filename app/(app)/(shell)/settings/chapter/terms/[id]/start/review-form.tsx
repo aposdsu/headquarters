@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -40,7 +41,9 @@ export type Can = {
  * What carries over to a term that hasn't started, with a checkbox for each
  * thing an officer can choose. Saving without a change counts as a review.
  */
-export function ReviewForm({
+export const ReviewForm = startsAfresh(OpenReviewForm);
+
+function OpenReviewForm({
   carryOver,
   can,
   intro,

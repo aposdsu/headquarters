@@ -265,8 +265,57 @@ export function levelsReached(alert: Alert, percent: number): string[] {
 }
 
 /**
+ * Queues an alert's email for the levels in `keys` that haven't been handled
+ * yet, and says whether it queued one. What was handled is the outbox rows
+ * under those keys. One email however many were passed at once: the first new
+ * key carries it, and the others only record that theirs was handled.
+ */
+export async function queueAlertOnce(
+  db: Database,
+  {
+    kind,
+    keys,
+    alert,
+    message,
+  }: {
+    kind: string;
+    keys: string[];
+    alert: Alert;
+    message: () => ReturnType<typeof alertMessage>;
+  },
+): Promise<boolean> {
+  if (keys.length === 0) return false;
+  const sent = new Set(
+    (
+      await db
+        .select({ key: outbox.key })
+        .from(outbox)
+        .where(inArray(outbox.key, keys))
+    ).map((row) => row.key),
+  );
+  const fresh = keys.filter((key) => !sent.has(key));
+  if (fresh.length === 0) return false;
+  const words = message();
+  const addresses = await alertAddresses(db, alert);
+  await db.transaction(async (tx) => {
+    for (const [i, key] of fresh.entries()) {
+      await queueSideEffect(tx, {
+        key,
+        kind,
+        payload: {
+          jobKey: fresh[0],
+          emails:
+            i === 0 ? addresses.map((address) => ({ address, ...words })) : [],
+        },
+      });
+    }
+  });
+  return true;
+}
+
+/**
  * The daily check of the meters that are turned on. Each level sends once for
- * the day or month counted; what was sent is the outbox rows queued for it.
+ * the day or month counted.
  */
 export function checkMeterAlerts(): DailyTask {
   return async ({ db, qstash }) => {
@@ -284,37 +333,13 @@ export function checkMeterAlerts(): DailyTask {
           alert,
           (reading.used / reading.limit) * 100,
         ).map((level) => prefix + level);
-        if (keys.length === 0) continue;
-        const sent = new Set(
-          (
-            await db
-              .select({ key: outbox.key })
-              .from(outbox)
-              .where(inArray(outbox.key, keys))
-          ).map((row) => row.key),
-        );
-        const fresh = keys.filter((key) => !sent.has(key));
-        if (fresh.length === 0) continue;
-        const message = composeMessage(meter, reading);
-        const addresses = await alertAddresses(db, alert);
-        // One email however many levels were passed at once: the first key
-        // carries it and the others only record that theirs was handled.
-        await db.transaction(async (tx) => {
-          for (const [i, key] of fresh.entries()) {
-            await queueSideEffect(tx, {
-              key,
-              kind: KIND,
-              payload: {
-                jobKey: fresh[0],
-                emails:
-                  i === 0
-                    ? addresses.map((address) => ({ address, ...message }))
-                    : [],
-              },
-            });
-          }
+        const sending = await queueAlertOnce(db, {
+          kind: KIND,
+          keys,
+          alert,
+          message: () => composeMessage(meter, reading),
         });
-        queued = true;
+        queued ||= sending;
       }
     }
     // The sweep delivers the outbox before it runs its tasks, so ask for

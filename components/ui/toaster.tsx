@@ -44,8 +44,16 @@ function useBottomBars() {
         watched.add(bar);
         sizes.observe(bar);
       }
-      const tops = [...document.querySelectorAll("[data-bottom-bar]")]
-        .filter((bar) => getComputedStyle(bar).position === "fixed")
+      const tops = [
+        ...document.querySelectorAll<HTMLElement>("[data-bottom-bar]"),
+      ]
+        .filter((bar) => {
+          const { position, visibility } = getComputedStyle(bar);
+          // Or the box of a chat, which fills the screen without being fixed.
+          const covers =
+            position === "fixed" || bar.dataset.bottomBar === "in-page";
+          return covers && visibility !== "hidden";
+        })
         .map((bar) => bar.getBoundingClientRect())
         .filter((box) => box.height > 0)
         .map((box) => window.innerHeight - box.top);

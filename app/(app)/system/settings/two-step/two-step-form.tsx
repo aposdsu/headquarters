@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { waitsForSwitchText } from "@/components/waits-for-switch";
 import { Button } from "@/components/ui/button";
@@ -112,7 +113,9 @@ export function confirmWords(changes: TwoStepChange[]) {
   };
 }
 
-export function TwoStepForm({
+export const TwoStepForm = startsAfresh(OpenTwoStepForm);
+
+function OpenTwoStepForm({
   saved,
   counts,
   switchedOn,

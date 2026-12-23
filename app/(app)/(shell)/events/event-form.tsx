@@ -15,6 +15,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import {
   LocationField,
@@ -671,7 +672,9 @@ export function asSent(
  * member navigates away and back, and a fresh form gets a fresh id, so the
  * next New event is a new event.
  */
-export function EventForm(props: FormProps) {
+export const EventForm = startsAfresh(OpenEventForm);
+
+function OpenEventForm(props: FormProps) {
   const [round, setRound] = useState(0);
   return (
     <FormBody key={round} {...props} onSaved={() => setRound((r) => r + 1)} />

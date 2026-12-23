@@ -1,6 +1,8 @@
+"use client";
+
 import { CircleAlert, CircleCheck, Clock, MapPin, WifiOff } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { AuthScreen } from "@/components/auth-screen";
 import { Button, buttonClass } from "@/components/ui/button";
 
@@ -44,6 +46,10 @@ export function ScanResult({
   /** Where "Back to the event" goes; none for a code HQ couldn't read. */
   eventId: string | null;
 }) {
+  // The heading says how it went. Nothing else reads it out, whether it takes
+  // the form's place, follows another try or is there when the page opens.
+  useEffect(() => document.getElementById("page-title")?.focus(), [result]);
+
   const back = eventId && (
     <Link
       href={`/events/${eventId}`}

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { and, eq, isNull, lt, ne, sum } from "drizzle-orm";
+import { IMAGE_MAX_BYTES } from "../../lib/links/reading.ts";
 import { recordAudit } from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -14,9 +15,6 @@ import { readUrl } from "./reader.ts";
 // browser never loads anything from the other site. Each is kept in HQ's own
 // storage, so everyone who opens a page with the link is given that copy and
 // the other site is asked about once a week.
-
-/** Preview images may be bigger than a page's head, but not much. */
-export const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;

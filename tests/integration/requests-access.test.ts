@@ -1,4 +1,7 @@
-import { AsyncLocalStorage } from "node:async_hooks";
+// First, as Next's server loads it: it gives the rest of Next the storage that
+// its step around the proxy needs, and anything of Next's loaded before it goes
+// without.
+import "next/dist/server/node-environment-baseline";
 import { eq, isNotNull } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import {
@@ -577,7 +580,6 @@ describe("an address with plain characters written as codes", () => {
 
   it("stays on this site, as Next sends it, however the address starts", async () => {
     // Next's own step around the proxy, which shortens the address to its path.
-    vi.stubGlobal("AsyncLocalStorage", AsyncLocalStorage);
     const { adapter } = await import("next/dist/server/web/adapter");
     for (const start of ["//", "/.//", "/\\", "/%2%65//"]) {
       const { response } = await adapter({
@@ -593,6 +595,5 @@ describe("an address with plain characters written as codes", () => {
       });
       expect(response.headers.get("location"), start).toBe("/other.test/a");
     }
-    vi.unstubAllGlobals();
   });
 });

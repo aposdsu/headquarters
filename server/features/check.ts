@@ -12,7 +12,7 @@ import {
   positions,
   terms,
 } from "../db/schema.ts";
-import type { Access } from "../permissions/check.ts";
+import { holdsOn, type Access } from "../permissions/check.ts";
 import { FEATURES, isFeature, type Feature } from "./list.ts";
 
 type State = "off" | "some" | "everyone";
@@ -198,23 +198,38 @@ export async function testingFeatures(
   return testing;
 }
 
-/**
- * Every member a switch reaches today, each once however many routes reach
- * them: for the Feature switches page's "8 people see it." and "See who".
- */
-export async function listReach(
-  db: Database,
-  feature: Feature,
-): Promise<string[]> {
+/** A switch's state as it's saved now, not this server's copy of it. */
+async function savedState(db: Database, feature: Feature): Promise<State> {
   const [row] = await db
-    .select()
+    .select({ state: featureSwitches.state })
     .from(featureSwitches)
     .where(eq(featureSwitches.name, feature));
-  const state = row?.state ?? defaultState();
-  if (state === "off") return [];
-  if (state === "everyone") {
-    return (await db.select({ id: members.id }).from(members)).map((m) => m.id);
-  }
+  return row?.state ?? defaultState();
+}
+
+/**
+ * `isOnForAnyone`, read from the database: for work that follows a switch in
+ * the same change that saves it.
+ */
+export async function isOnForAnyoneNow(
+  db: Database,
+  feature: Feature,
+): Promise<boolean> {
+  return forcedSwitch(feature) ?? (await savedState(db, feature)) !== "off";
+}
+
+/**
+ * Whom a switch reaches on a day, read from the database and not from this
+ * server's copy: everyone, nobody, or the ids of some people, by the same rules
+ * as `isOn`.
+ */
+async function reachOf(
+  db: Database,
+  feature: Feature,
+  day?: string,
+): Promise<"everyone" | "nobody" | Set<string>> {
+  const state = await savedState(db, feature);
+  if (state !== "some") return state === "everyone" ? "everyone" : "nobody";
 
   const audience = await db
     .select()
@@ -228,9 +243,7 @@ export async function listReach(
     pick("accountTypeId"),
   ];
   const reached = new Set(pick("memberId"));
-
-  const today = chapterToday((await getChapterSettings(db)).timeZone);
-  const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
+  const on = day ?? chapterToday((await getChapterSettings(db)).timeZone);
 
   const holds: SQL[] = [];
   if (positionIds.length)
@@ -242,7 +255,7 @@ export async function listReach(
       .from(positionHolders)
       .innerJoin(positions, eq(positions.id, positionHolders.positionId))
       .innerJoin(terms, eq(terms.id, positionHolders.termId))
-      .where(and(termToday, isNull(positions.deletedAt), or(...holds)));
+      .where(and(holdsOn(db, on), isNull(positions.deletedAt), or(...holds)));
     for (const h of holders) reached.add(h.id);
   }
   if (accountTypeIds.length) {
@@ -252,11 +265,45 @@ export async function listReach(
       .innerJoin(terms, eq(terms.id, memberAccountTypes.termId))
       .where(
         and(
-          termToday,
+          lte(terms.startsOn, on),
+          gte(terms.endsOn, on),
           inArray(memberAccountTypes.accountTypeId, accountTypeIds),
         ),
       );
     for (const m of typed) reached.add(m.id);
   }
-  return [...reached];
+  return reached;
+}
+
+/**
+ * Every member a switch reaches today, each once however many routes reach
+ * them: for the Feature switches page's "8 people see it." and "See who".
+ */
+export async function listReach(
+  db: Database,
+  feature: Feature,
+): Promise<string[]> {
+  const reach = await reachOf(db, feature);
+  if (reach === "nobody") return [];
+  if (reach === "everyone") {
+    return (await db.select({ id: members.id }).from(members)).map((m) => m.id);
+  }
+  return [...reach];
+}
+
+/**
+ * Whom a feature is on for, as a test of a member's id, or null when it's on
+ * for nobody: `isOn` for many people at once, with the test-only override.
+ * `day` asks as if today were another day.
+ */
+export async function whoHas(
+  db: Database,
+  feature: Feature,
+  day?: string,
+): Promise<((memberId: string) => boolean) | null> {
+  const force = forcedSwitch(feature);
+  if (force !== null) return force ? () => true : null;
+  const reach = await reachOf(db, feature, day);
+  if (reach === "nobody") return null;
+  return reach === "everyone" ? () => true : (id) => reach.has(id);
 }
