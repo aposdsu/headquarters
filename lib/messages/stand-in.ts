@@ -833,10 +833,12 @@ export function createStandIn({
     const request = new Request(input, init);
     if (calls === "silent") {
       // Until whoever asked gives up.
+      // Their own signal: a request's copy of it can be collected before it stops.
+      const signal = init?.signal ?? request.signal;
       return new Promise((_, reject) => {
-        const stop = () => reject(request.signal.reason);
-        if (request.signal.aborted) stop();
-        request.signal.addEventListener("abort", stop);
+        const stop = () => reject(signal.reason);
+        if (signal.aborted) stop();
+        signal.addEventListener("abort", stop);
       });
     }
     if (calls === "fail") return Response.json({ ok: false }, { status: 500 });

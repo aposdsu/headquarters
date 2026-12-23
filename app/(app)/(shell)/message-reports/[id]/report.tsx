@@ -99,6 +99,7 @@ export function Report({ first }: { first: ShownReport }) {
                 {report.canRemove && (
                   <Button
                     variant="danger-outline"
+                    className={wrapsLabel}
                     onClick={() => setAsking({ what: "remove" })}
                   >
                     <Trash2 aria-hidden />
@@ -115,7 +116,7 @@ export function Report({ first }: { first: ShownReport }) {
                     }
                   >
                     {!who.off && <Ban aria-hidden />}
-                    {`Turn ${who.off ? "on" : "off"} sending${report.group ? ` for ${who.firstName}` : ""}`}
+                    {`Turn ${who.off ? "on" : "off"} sending${report.group && (!who.off || about.length > 1) ? ` for ${who.firstName}` : ""}`}
                   </Button>
                 ))}
               </div>
