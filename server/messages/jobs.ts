@@ -1,0 +1,98 @@
+import { eq, sql } from "drizzle-orm";
+import { LIMITS } from "../../lib/messages/shapes.ts";
+import { appName, getChapterSettings } from "../chapter-settings.ts";
+import type { Database } from "../db/index.ts";
+import { chapterSettings, messagesMemberVersion } from "../db/schema.ts";
+import { stopIfOutOfTime, Waiting, type Handler } from "../jobs/outbox.ts";
+import { appUrl } from "../jobs/qstash.ts";
+import { accessPayload, chatPayload, memberPayload } from "./queue.ts";
+import { callMessages, messagesService } from "./service.ts";
+import { loadChatState, loadMemberState } from "./state.ts";
+
+// The jobs that tell the messages service what changed in HQ. Any of them can
+// run late, twice or in the wrong order: each sends the newest state with a
+// number that only goes up, and the service keeps the highest.
+
+function serviceNow() {
+  const service = messagesService();
+  // Kept for when it's back, without counting as a failure.
+  if (!service) throw new Waiting("This copy of HQ has no messages service.");
+  return service;
+}
+
+/** The next number for something HQ tells the service that no chat's version counts. */
+async function nextVersion(db: Database): Promise<number> {
+  const { rows } = (await db.execute(
+    sql`select nextval(${messagesMemberVersion.seqName!}::regclass) as next`,
+  )) as unknown as { rows: { next: string | number }[] };
+  return Number(rows[0]!.next);
+}
+
+/** Sends a chat's state as it is now. */
+export async function sendChat(
+  db: Database,
+  payload: unknown,
+  { timeoutMs }: { timeoutMs?: number } = {},
+) {
+  const { chatId, lines } = chatPayload.parse(payload);
+  const service = serviceNow();
+  const state = await loadChatState(db, chatId);
+  if (!state) return;
+  await callMessages(service, "chat", {
+    about: chatId,
+    body: { state, lines },
+    timeoutMs,
+  });
+}
+
+export const chatJob: Handler = ({ payload, db }) => sendChat(db, payload);
+
+export const memberJob: Handler = async ({ payload, step, db }) => {
+  const { memberIds } = memberPayload.parse(payload);
+  const service = serviceNow();
+  for (const memberId of new Set(memberIds)) {
+    stopIfOutOfTime();
+    await step(`member:${memberId}`, async () => {
+      // Taken before the read, so whoever reads later has the higher number.
+      const version = await nextVersion(db);
+      const body = await loadMemberState(db, memberId, version);
+      if (body) {
+        await callMessages(service, "member", { about: memberId, body });
+      }
+    });
+  }
+};
+
+export const accessJob: Handler = async ({ payload, step }) => {
+  const { memberIds, endedAt } = accessPayload.parse(payload);
+  const service = serviceNow();
+  const ids = [...new Set(memberIds)];
+  for (let i = 0; i < ids.length; i += LIMITS.membersInACall) {
+    stopIfOutOfTime();
+    await step(`close:${i}`, async () => {
+      await callMessages(service, "close", {
+        body: { memberIds: ids.slice(i, i + LIMITS.membersInACall), endedAt },
+      });
+    });
+  }
+};
+
+/** The room photos and files may take, in gigabytes, until the system admin sets it. */
+const SPACE_GB = 5;
+
+export const settingsJob: Handler = async ({ db }) => {
+  const service = serviceNow();
+  const version = await nextVersion(db);
+  const [space] = await db
+    .select({ value: chapterSettings.value })
+    .from(chapterSettings)
+    .where(eq(chapterSettings.name, "messages:space"));
+  await callMessages(service, "settings", {
+    body: {
+      version,
+      appUrl: new URL(appUrl("/")).origin,
+      appName: appName(await getChapterSettings(db)),
+      spaceBytes: Math.round((Number(space?.value) || SPACE_GB) * 1e9),
+    },
+  });
+};
