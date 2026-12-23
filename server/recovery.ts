@@ -8,11 +8,11 @@ import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
   accounts,
-  sessions,
   signInMethods,
   twoFactors,
   verifications,
 } from "./db/schema.ts";
+import { endSessions } from "./sessions.ts";
 
 // The recovery command (scripts/recover.ts): creates or resets
 // the system admin login when nobody can get in. Either way the login has a
@@ -79,7 +79,7 @@ export async function recoverSystemAdmin(
         updatedAt: at,
       });
       await tx.delete(twoFactors).where(eq(twoFactors.userId, id));
-      await tx.delete(sessions).where(eq(sessions.userId, id));
+      await endSessions(tx, id);
       await tx
         .delete(verifications)
         .where(

@@ -132,3 +132,26 @@ test("Confirm the System page says an account with no address is not set up, and
   await expect(words("No address yet.")).toHaveCount(3);
   await expect(words("Not connected")).toHaveCount(0);
 });
+
+test("Confirm the System page says an account without a permission the app asks for needs reconnecting", async ({
+  page,
+  context,
+  shared,
+}) => {
+  void shared;
+  // Saved with fewer permissions than the app asks for.
+  await seedConnection("calendar", false);
+  await getDb()
+    .update(googleConnections)
+    .set({
+      scopes: ["https://www.googleapis.com/auth/calendar.app.created"],
+    })
+    .where(eq(googleConnections.account, "calendar"));
+  await signInMember(context, { admin: true, grant: true });
+  await page.goto("/system");
+  await expect(
+    box(page, "Google connection").getByText("Needs reconnecting", {
+      exact: true,
+    }),
+  ).toHaveCount(1);
+});

@@ -87,10 +87,16 @@ import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  allowMoving,
   createFakeCalendarApi,
   type FakeCalendarApi,
 } from "./fake-google-calendar-api.ts";
 import { createFakeQstash } from "./fake-qstash.ts";
+import {
+  closeWorlds,
+  googleWorld,
+  saveSwitches,
+} from "./google-world-helpers.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -144,6 +150,7 @@ async function world({ switchOn = true, adding = true } = {}) {
   };
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   const api: FakeCalendarApi = createFakeCalendarApi();
+  allowMoving(api);
   vi.stubGlobal("fetch", api.fetch);
 
   const { createTestDb } = await load("@root/tests/support/db.ts");
@@ -1317,5 +1324,142 @@ describe("Guest lists and members' copies of events in Google", () => {
     expect(chapter[0]!.acl.map((rule) => rule.scope.type)).not.toContain(
       "default",
     );
+  });
+});
+
+// ---- moving with only the permissions the app asks for ---------------------------
+
+describe("Moving an event with only the permissions the app asks its calendar account for", () => {
+  beforeEach(saveSwitches);
+  afterEach(closeWorlds);
+
+  const ADDRESS = "calendar@example.test";
+
+  /**
+   * An event with a guest, in Google on the Service calendar, then moved in HQ
+   * to the Meetings one. Nothing of the move has been delivered.
+   */
+  async function movedInHq() {
+    const w = await googleWorld();
+    const { GOOGLE_ACCOUNTS } = await load("@root/server/google/connect.ts");
+    const asked: string[] = GOOGLE_ACCOUNTS.calendar.scopes;
+    const { saveGoogleConnection } = await load(
+      "@root/server/google/tokens.ts",
+    );
+    await w.db
+      .insert(w.s.chapterSettings)
+      .values({ name: "calendarEmail", value: ADDRESS });
+    await saveGoogleConnection(w.db, {
+      account: "calendar",
+      email: ADDRESS,
+      refreshToken: CALENDAR_REFRESH,
+      scopes: asked,
+    });
+    await w.must(
+      w.actions.createRequirement(w.db, w.admin.as, {
+        name: "Meetings",
+        kind: "hours",
+      }),
+    );
+    await w.deliver();
+    const meetings = (await w.db.select().from(w.s.calendars)).find(
+      (c: { name: string }) => c.name === "Meetings",
+    ).id as string;
+    const id = await w.event();
+    await w.addGuest(id);
+    await w.deliver();
+    expect(w.onChapter(id)?.calendar).toBe("Service");
+    w.api.calls.length = 0;
+    await w.must(
+      w.actions.updateEvent(w.db, w.admin.as, {
+        ...w.eventInput(),
+        id,
+        calendarId: meetings,
+      }),
+    );
+
+    const pending = async () =>
+      (await w.db.select().from(w.s.outbox)).filter(
+        (r: { doneAt: Date | null }) => !r.doneAt,
+      ) as { attempts: number }[];
+    const calendarStatus = async () => {
+      const { loadGoogleStatus } = await load("@root/server/google/status.ts");
+      return (await loadGoogleStatus(w.db)).calendar;
+    };
+    const moves = () => w.api.calls.filter((c) => c.path.endsWith("/move"));
+    return { ...w, id, asked, pending, calendarStatus, moves };
+  }
+
+  it("Confirm a move Google refuses for want of a permission leaves the event where it was, waiting, with the calendar account needing to be reconnected", async () => {
+    const w = await movedInHq();
+
+    await w.deliver();
+
+    expect(w.moves().length).toBeGreaterThan(0);
+    expect(w.onChapter(w.id)?.calendar).toBe("Service");
+    expect(Object.keys(w.api.eventsIn("Meetings"))).toEqual([]);
+    const rows = await w.pending();
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row.attempts).toBe(0);
+    expect(await w.calendarStatus()).toMatchObject({
+      missingAccess: true,
+      waiting: rows.length,
+    });
+  });
+
+  it("Confirm connecting the calendar account again with the wider permission lets the waiting move through", async () => {
+    const w = await movedInHq();
+    await w.deliver();
+    expect((await w.calendarStatus()).missingAccess).toBe(true);
+
+    const wider = [...w.asked, ADDING];
+    w.api.grant(wider);
+    const { connectGoogleAccount } = await load(
+      "@root/server/actions/google-connection.ts",
+    );
+    await w.must(
+      connectGoogleAccount(w.db, w.admin.as, {
+        account: "calendar",
+        email: ADDRESS,
+        refreshToken: "calendar-refresh-token-2",
+        scopes: wider,
+      }),
+    );
+    await w.deliver();
+
+    expect(w.onChapter(w.id)?.calendar).toBe("Meetings");
+    expect(Object.keys(w.api.eventsIn("Service"))).toEqual([]);
+    expect(await w.pending()).toEqual([]);
+    expect(await w.calendarStatus()).toMatchObject({
+      missingAccess: false,
+      waiting: 0,
+    });
+  });
+
+  it("Confirm moving an event asks Google to email no guest about the move", async () => {
+    const w = await movedInHq();
+
+    // Whether Google allows the move is the other tests' business.
+    await w.deliver().catch(() => undefined);
+
+    expect(w.moves().length).toBeGreaterThan(0);
+    for (const move of w.moves()) expect(move.query.sendUpdates).toBe("none");
+  });
+
+  it("Confirm the daily check doesn't pile up more waiting work for an event whose move is waiting", async () => {
+    const w = await movedInHq();
+    await w.deliver();
+    const waiting = (await w.pending()).length;
+    expect(waiting).toBeGreaterThan(0);
+
+    for (const day of ["2027-02-11", "2027-02-12"]) {
+      w.clock.pinClock(new Date(`${day}T20:00:00Z`));
+      await w.checkDaily();
+      await w.deliver();
+      expect((await w.pending()).length, day).toBe(waiting);
+    }
+    expect((await w.calendarStatus()).waiting).toBe(waiting);
+    expect(w.onChapter(w.id)?.calendar).toBe("Service");
+    expect(Object.keys(w.api.eventsIn("Meetings"))).toEqual([]);
   });
 });

@@ -1,4 +1,9 @@
-import { devices, type Locator, type Page } from "@playwright/test";
+import {
+  devices,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { createEvent, signUpForEvent } from "../../server/actions/events.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
@@ -15,6 +20,12 @@ import { seedGroups } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
+import {
+  makeAudience,
+  makePoster,
+  seedAnnouncement,
+  toAccountTypes,
+} from "./announcements-helpers";
 import {
   makePublisher,
   makeWriter,
@@ -34,6 +45,7 @@ import {
 import { grantOnly, makeInviter } from "./invitations-helpers";
 import {
   expectRefusedKindClear,
+  expectTallAppBar,
   expectWrongAmountClear,
   expectWrongPriceClear,
 } from "./form-errors-helpers";
@@ -61,7 +73,7 @@ import {
 } from "./people-import-helpers";
 import { addFilter, pickSetting, showColumns } from "./report-builder-helpers";
 import { openSearch, result } from "./search-helpers";
-import { seedFile } from "./shared-files-helpers";
+import { seedFile, seedFolder } from "./shared-files-helpers";
 import { memberIdOf, seedSubscribed } from "./subscribed-calendar-helpers";
 import {
   SEEDED,
@@ -2645,7 +2657,26 @@ test("Confirm a tablet's blog card keeps its words at least 200px wide and clear
     .soft(overlaps(words, await boxOf(cover)), "the cover covers the words")
     .toBe(false);
 
-  await expectAtLeast(searchPosts(page), 160, "the search box");
+  await expectAtLeast(searchPosts(page), 256, "the search box");
+  await expect(searchPosts(page)).toHaveAttribute(
+    "placeholder",
+    "Search posts",
+  );
+  const hint = await searchPosts(page).evaluate((el: HTMLInputElement) => {
+    const style = getComputedStyle(el);
+    const pen = document.createElement("canvas").getContext("2d")!;
+    pen.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    return {
+      needs: pen.measureText(el.placeholder).width,
+      room:
+        el.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight),
+    };
+  });
+  expect
+    .soft(hint.needs, "the search hint fits in the field")
+    .toBeLessThanOrEqual(hint.room);
   const tools = await feedTools(page);
   expect.soft(overlapping(tools), "search, Filter and Sort").toEqual([]);
   const list = await boxOf(card);
@@ -2668,7 +2699,7 @@ async function feedTools(page: Page): Promise<[name: string, rect: Rect][]> {
   ];
 }
 
-test("Confirm the blog's search, Filter and Sort sit on one line in that order at normal size, with and without a filter on", async ({
+test("Confirm the blog's search, Filter and Sort sit on one line in that order at normal size, except on a 320px screen with a filter on, where Filter and Sort go under a full-width search", async ({
   context,
   page,
 }, testInfo) => {
@@ -2694,20 +2725,43 @@ test("Confirm the blog's search, Filter and Sort sit on one line in that order a
       const [search, filter, sort] = (await feedTools(page)).map(
         ([, at]) => at,
       );
-      for (const [name, at] of [
-        ["Filter", filter!],
-        ["Sort", sort!],
-      ] as const) {
+      expect
+        .soft(search!.right - search!.left, `${where}: the search box's width`)
+        .toBeGreaterThanOrEqual(128);
+      // Beside both buttons, one of them counting a filter, search would be
+      // too narrow here, so it takes the line and they go under it.
+      const under = width === 320 && address !== "/blog";
+      if (under) {
+        // The page's own padding is 16px each side.
+        expect
+          .soft(search!.left, `${where}: search starts at the page's edge`)
+          .toBeCloseTo(16, 0);
+        expect
+          .soft(search!.right, `${where}: search ends at the page's edge`)
+          .toBeCloseTo(width - 16, 0);
+        expect
+          .soft(filter!.top - search!.bottom, `${where}: the gap under search`)
+          .toBeCloseTo(8, 0);
+        expect
+          .soft(filter!.left, `${where}: Filter starts where search does`)
+          .toBeCloseTo(search!.left, 0);
+      } else {
         expect
           .soft(
-            Math.abs(middle(at) - middle(search!)),
-            `${where}: ${name} is on the search box's line`,
+            Math.abs(middle(filter!) - middle(search!)),
+            `${where}: Filter is on the search box's line`,
           )
           .toBeLessThanOrEqual(1);
+        expect
+          .soft(filter!.left, `${where}: Filter is after search`)
+          .toBeGreaterThanOrEqual(search!.right - 1);
       }
       expect
-        .soft(filter!.left, `${where}: Filter is after search`)
-        .toBeGreaterThanOrEqual(search!.right - 1);
+        .soft(
+          Math.abs(middle(sort!) - middle(filter!)),
+          `${where}: Sort is on Filter's line`,
+        )
+        .toBeLessThanOrEqual(1);
       expect
         .soft(sort!.left, `${where}: Sort is after Filter`)
         .toBeGreaterThanOrEqual(filter!.right - 1);
@@ -2738,44 +2792,147 @@ test("Confirm a tablet's subscribed calendar shows each of its details at least 
   await expectOnPage(page, "calendar details");
 });
 
-test("Confirm a tablet's Close event keeps each name at least 100px wide and clear of the choices with the page's text at 200%, beside them at normal size", async ({
-  context,
-  page,
-}, testInfo) => {
-  skipOnPhone(page);
+const DECISIONS = ["Approved", "Rejected", "Excused"];
+
+/** The Close event page of an event that ended, with three people to decide on. */
+async function closeEventPage(
+  page: Page,
+  context: BrowserContext,
+  width: number,
+) {
   const organiser = await officer(`Closes${tag()}`);
   const event = await endedEvent(organiser.id);
   await signIn(context, organiser.email);
-  await page.setViewportSize(TABLET);
+  await page.setViewportSize({ width, height: 1024 });
   await page.goto(`/events/${event.id}/close`);
-  const people = [event.approve, event.reject, event.excuse];
+  const names = [event.approve, event.reject, event.excuse].map((p) => p.name);
   const nameOf = (name: string) =>
     main(page).getByText(name, { exact: true }).filter({ visible: true });
   const choicesOf = (name: string) =>
     main(page)
       .getByLabel(`Decision for ${name}`, { exact: true })
       .filter({ visible: true });
+  const choice = (name: string, word: string) =>
+    choicesOf(name).getByRole("radio", { name: word, exact: true });
+  for (const name of names) await expect(choicesOf(name)).toBeVisible();
+  // One of each is chosen, since the chosen word is bolder and so wider.
+  for (const [i, name] of names.entries()) {
+    await click(choice(name, DECISIONS[i]!));
+    await expect(choice(name, DECISIONS[i]!)).toBeChecked();
+  }
+  return { names, nameOf, choicesOf, choice };
+}
+
+type ClosePage = Awaited<ReturnType<typeof closeEventPage>>;
+
+/** All three words of a person's choices are there, whole and apart. */
+async function expectWordsWhole(c: ClosePage, name: string, where: string) {
+  await expect(c.choicesOf(name).getByRole("radio")).toHaveText(DECISIONS);
+  expect
+    .soft(await cutShort(c.choicesOf(name)), `${where}, ${name}: words cut`)
+    .toEqual([]);
+  const items: [string, Rect][] = [];
+  for (const word of DECISIONS) {
+    items.push([word, await boxOf(c.choice(name, word))]);
+  }
+  expect
+    .soft(overlapping(items), `${where}, ${name}: choices covering each other`)
+    .toEqual([]);
+}
+
+async function expectChoicesOnOneLine(
+  c: ClosePage,
+  name: string,
+  where: string,
+) {
+  const tops = [];
+  for (const word of DECISIONS) {
+    tops.push((await boxOf(c.choice(name, word))).top);
+  }
+  expect
+    .soft(Math.max(...tops) - Math.min(...tops), `${where}, ${name}: one line`)
+    .toBeLessThanOrEqual(1);
+}
+
+test("Confirm a tablet's Close event keeps each name at least 100px wide and each choice's word whole under it with the page's text at 200%, with the choices 300px wide beside the name at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipOnPhone(page);
+  const c = await closeEventPage(page, context, TABLET.width);
+  const row = (name: string) =>
+    main(page).getByRole("listitem").filter({ hasText: name });
+  const more = (name: string) =>
+    row(name)
+      .getByRole("button", { name: "More actions" })
+      .filter({ visible: true });
   // Told by their edges alone: the choices are level with the middle of the
   // row, which can be below the name's own line.
-  for (const { name } of people) {
-    await expect(nameOf(name)).toBeVisible();
-    const words = await boxOf(nameOf(name));
+  const actions = new Map<string, number>();
+  for (const name of c.names) {
+    await expect(c.nameOf(name)).toBeVisible();
+    const words = await boxOf(c.nameOf(name));
+    const choices = await boxOf(c.choicesOf(name));
     expect
       .soft(
-        (await boxOf(choicesOf(name))).left,
+        choices.left,
         `${name}, normal size: the choices are beside the name`,
       )
       .toBeGreaterThanOrEqual(words.right - 1);
+    expect
+      .soft(choices.right - choices.left, `${name}, normal size: width`)
+      .toBeCloseTo(300, 0);
+    await expectChoicesOnOneLine(c, name, "normal size");
+    actions.set(name, await more(name).count());
   }
 
   await enlarge(page, "page");
   await shot(page, testInfo, "large-close-event");
-  for (const { name } of people) {
-    const words = await expectAtLeast(nameOf(name), 100, name);
-    const choices = await boxOf(choicesOf(name));
+  for (const name of c.names) {
+    const words = await expectAtLeast(c.nameOf(name), 100, name);
+    const choices = await boxOf(c.choicesOf(name));
     expect.soft(overlaps(words, choices), `${name}: covered`).toBe(false);
+    expect
+      .soft(choices.top, `${name}: the choices are under the name`)
+      .toBeGreaterThanOrEqual(words.bottom - 1);
+    expect
+      .soft(
+        inside(choices, await boxOf(row(name))),
+        `${name}: the choices are inside the row`,
+      )
+      .toBe(true);
+    await expectWordsWhole(c, name, "at 200%");
+    await expect(more(name)).toHaveCount(actions.get(name)!);
+    if (actions.get(name)) {
+      await click(more(name));
+      await expect(page.getByRole("menu")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+    }
   }
   await expectOnPage(page, "close event");
+});
+
+test("Confirm Close event's choices keep each word whole on a 390px window with the page's text at 200%, and stay on one line on a 320px window at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipOnPhone(page);
+  const c = await closeEventPage(page, context, 390);
+  await enlarge(page, "page");
+  await shot(page, testInfo, "large-close-event-390");
+  for (const name of c.names) {
+    await expectWordsWhole(c, name, "390px at 200%");
+  }
+  await expectOnPage(page, "close event on 390px at 200%");
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.reload();
+  for (const name of c.names) {
+    await expect(c.choicesOf(name)).toBeVisible();
+    await expectWordsWhole(c, name, "320px");
+    await expectChoicesOnOneLine(c, name, "320px");
+  }
 });
 
 test("Confirm a tablet's line chart choices in the report builder are whole and on the page with the page's text at 200%", async ({
@@ -3088,4 +3245,138 @@ test("Confirm on a tablet at 200% the sign-up list's header buttons, New account
     await expectAtLeast(value, 200, (await value.textContent())!);
   }
   await expectOnPage(page, "chapter calendar");
+});
+
+// ---- what's scrolled to stops below the app bar -----------------------------------
+
+const appBarBottom = (page: Page) =>
+  page
+    .locator("[data-app-bar]")
+    .evaluate((el) => el.getBoundingClientRect().bottom);
+
+/** Following a link to part of a page scrolls it up to just under the app bar. */
+async function expectScrolledBelowAppBar(target: Locator, what: string) {
+  const page = target.page();
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
+  await expect(async () => {
+    const { top } = await boxOf(target);
+    expect(top, `${what} starts below the app bar`).toBeGreaterThanOrEqual(
+      (await appBarBottom(page)) - 1,
+    );
+    expect(top, `${what} was scrolled to`).toBeLessThan(
+      PHONE.viewport.height / 2,
+    );
+  }).toPass({ timeout: 10_000 });
+}
+
+test("Confirm on a phone at 200%, Shift+Tab back to a file stops it wholly under an app bar made taller by a folder's long name", async ({
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const t = tag();
+  const member = await makeMember({ lastName: `Reads${t}`, signIn: true });
+  // The back link names the folder above, which the page only knows once loaded.
+  const above = await seedFolder({
+    name: `Chapter records every officer keeps ${t}`,
+    createdBy: member.id,
+  });
+  const folder = await seedFolder({
+    name: `Minutes ${t}`,
+    createdBy: member.id,
+    parentId: above.id,
+  });
+  for (let i = 0; i < 8; i++) {
+    await seedFile({
+      name: `Paper ${i} ${t}`,
+      kind: "file",
+      addedBy: member.id,
+      folderId: folder.id,
+    });
+  }
+  const large = await largePhone(member.email);
+  try {
+    const on = large.page;
+    await on.goto(`/files/${folder.slug}`);
+    await enlarge(on, "browser");
+    await expect(
+      on.locator("[data-app-bar]").getByRole("link", { name: above.name }),
+    ).toBeVisible();
+    await expectTallAppBar(on);
+    const file = main(on)
+      .getByRole("link", { name: new RegExp(`Paper \\d ${t}`) })
+      .filter({ visible: true })
+      .nth(2);
+    const top = () => file.evaluate((el) => el.getBoundingClientRect().top);
+
+    // On to the next control, scroll until the file is under the bar, and back.
+    await file.focus();
+    await on.keyboard.press("Tab");
+    await expect(file).not.toBeFocused();
+    const bar = await appBarBottom(on);
+    await file.evaluate(
+      (el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y),
+      bar - 30,
+    );
+    expect(await top(), "set-up: the file starts under the bar").toBeLessThan(
+      bar - 20,
+    );
+    await on.keyboard.press("Shift+Tab");
+
+    await expect(file).toBeFocused();
+    await expect
+      .poll(top, { message: "the file is wholly under the app bar" })
+      .toBeGreaterThanOrEqual(bar - 1);
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm on a phone at 200%, a link to an announcement shows its row below the app bar", async ({
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const t = tag();
+  const poster = await makePoster("Linked");
+  // Only this reader's type sees them, so no other test's pages change.
+  const { type, readers } = await makeAudience("Linked");
+  const ids: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    ids.push(
+      await seedAnnouncement(poster, {
+        text: `Notice ${i} ${t}: bring your pin and your card to the meeting.`,
+        audience: toAccountTypes(type),
+      }),
+    );
+  }
+  const large = await largePhone(readers[0]!.email);
+  try {
+    // Newest first, so there are rows enough under this one to scroll it up.
+    await large.page.goto(`/announcements#announcement-${ids[5]}`);
+    await enlarge(large.page, "browser");
+    await expectScrolledBelowAppBar(
+      large.page.locator(`#announcement-${ids[5]}`),
+      "the announcement",
+    );
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm on a phone at 200%, a link to a section of the help page shows its heading below the app bar", async ({
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const large = await largePhone(SEEDED.exec);
+  try {
+    await large.page.goto("/help#signing-up");
+    await enlarge(large.page, "browser");
+    await expectScrolledBelowAppBar(
+      large.page.locator("#signing-up"),
+      "the section's heading",
+    );
+  } finally {
+    await large.close();
+  }
 });

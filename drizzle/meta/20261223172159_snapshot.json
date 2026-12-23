@@ -1,6 +1,6 @@
 {
-  "id": "c31895ba-4efe-4b2e-b059-1b6863137342",
-  "prevId": "11aa8966-977d-47ec-b8d3-68028083bada",
+  "id": "e5ec2853-cdaf-4f47-96cd-d6b0f83fb748",
+  "prevId": "89912922-3f31-4790-b67f-ed66a7b14b53",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5101,6 +5101,12 @@
         },
         "broken_at": {
           "name": "broken_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refused_at": {
+          "name": "refused_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -11669,5 +11675,5 @@
     "schemas": {},
     "tables": {}
   },
-  "prevIds": ["11aa8966-977d-47ec-b8d3-68028083bada"]
+  "prevIds": ["89912922-3f31-4790-b67f-ed66a7b14b53"]
 }

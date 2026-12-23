@@ -47,13 +47,10 @@ import {
 import { googleConsentOrigin, googleUrl } from "./google/urls.ts";
 import { deliverSoon, queueSideEffect } from "./jobs/outbox.ts";
 import { loadAccess } from "./permissions/check.ts";
-import {
-  forgetAfterPasswordChange,
-  forgetDevices,
-  forgetSignedOutDevice,
-} from "./notifications/devices.ts";
+import { forgetSignedOutDevice } from "./notifications/devices.ts";
 import { refuseForcedReset } from "./forced-reset.ts";
 import { refuseRemovedMember } from "./members/removal.ts";
+import { endSessions, endSessionsAfterPasswordChange } from "./sessions.ts";
 import { endPasswordOnlySessions, systemAdminRules } from "./system-admin.ts";
 import {
   hqTwoStep,
@@ -112,7 +109,7 @@ export function authOptions(db: Database) {
       // A new password ends a reset an officer forced, and push on the
       // devices it signed out.
       onPasswordReset: async ({ user }) => {
-        await forgetDevices(db, user.id);
+        await db.transaction((tx) => endSessions(tx, user.id));
         await db
           .update(accounts)
           .set({ passwordResetForcedAt: null })
@@ -193,7 +190,7 @@ export function authOptions(db: Database) {
       }),
       after: createAuthMiddleware(async (ctx) => {
         await endPasswordOnlySessions(db, ctx);
-        await forgetAfterPasswordChange(db, ctx);
+        await endSessionsAfterPasswordChange(db, ctx);
         return twoStepAfterPassword(db, ctx);
       }),
     },
