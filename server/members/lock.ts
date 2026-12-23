@@ -2,15 +2,24 @@ import { inArray } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import { members } from "../db/schema.ts";
 
-/** Holds these members' rows, in id order so two changes can't deadlock. */
-export async function lockMembers(tx: Database, memberIds: readonly string[]) {
+/**
+ * Holds these members' rows, in id order so two changes can't deadlock.
+ * "update" also stops anything new from naming them, such as a sign-up.
+ * "no key update" lets that through, so two officers acting on each other can
+ * both write their entry in the audit log.
+ */
+export async function lockMembers(
+  tx: Database,
+  memberIds: readonly string[],
+  strength: "update" | "no key update" = "update",
+) {
   if (!memberIds.length) return;
   await tx
     .select({ id: members.id })
     .from(members)
     .where(inArray(members.id, [...memberIds]))
     .orderBy(members.id)
-    .for("update");
+    .for(strength);
 }
 
 /**
