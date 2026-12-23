@@ -387,15 +387,36 @@ export function SignUpActions({
         </span>
       </Status>
     );
-    main = (
+    const leave = (
       <Button
         size="bar"
         busy={busy === "leave"}
         onClick={doLeave}
-        className="order-2 lg:h-10 lg:w-full lg:font-medium"
+        className={cn(
+          "lg:h-10 lg:w-full lg:font-medium",
+          state.full ? "order-2" : "order-1 lg:order-2",
+        )}
       >
         Leave waiting list
       </Button>
+    );
+    // A spot can be open to someone waiting: the list passed them over while
+    // they couldn't see the event.
+    main = state.full ? (
+      leave
+    ) : (
+      <div className="contents lg:flex lg:flex-col lg:gap-2">
+        <Button
+          variant="primary"
+          size="bar"
+          busy={busy === "sign-up"}
+          onClick={() => doSignUp()}
+          className="flex-1 md:order-2 md:flex-none lg:order-1 lg:h-10 lg:w-full lg:font-medium"
+        >
+          {busy === "sign-up" ? "Signing up…" : "Sign up"}
+        </Button>
+        {leave}
+      </div>
     );
   } else if (state.full && waitlist?.standing.kind === "none") {
     const { nextPlace } = waitlist.standing;

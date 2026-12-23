@@ -518,6 +518,32 @@ const stillSees = async (tx: Database, event: EventDetail, memberId: string) =>
   canSeeEvent(await loadAccess(tx, memberId), event);
 
 /**
+ * Ends a hold nobody answered: its member is off the waiting list. One who
+ * couldn't take the spot, because they can't see the event now, waits on.
+ */
+async function endHold(
+  tx: Database,
+  event: EventDetail,
+  memberId: string,
+  offeredAt: Date,
+) {
+  if (await stillSees(tx, event, memberId)) {
+    await removeFromWaitlist(tx, event.id, memberId);
+  } else {
+    await tx
+      .update(eventWaitlist)
+      .set({ offeredAt: null, holdUntil: null })
+      .where(
+        and(
+          eq(eventWaitlist.eventId, event.id),
+          eq(eventWaitlist.memberId, memberId),
+        ),
+      );
+  }
+  await settleOffer(tx, event.id, memberId, offeredAt, null);
+}
+
+/**
  * Gives every open spot of the event to the members waiting, first in line
  * first, until the waiting list closes. A member who chose "Ask me first",
  * while the chapter allows it and the list isn't about to close, is offered
@@ -529,22 +555,24 @@ const stillSees = async (tx: Database, event: EventDetail, memberId: string) =>
 export async function fillSpot(tx: Database, eventId: string): Promise<void> {
   if (!(await waitlistSwitchedOn(tx))) return;
   const at = now();
+  const event = await getEvent(tx, eventId);
+  if (!event) return;
   // A hold that ran out passes its spot on, whether or not its job has run.
   const lapsed = await tx
-    .delete(eventWaitlist)
+    .select({
+      memberId: eventWaitlist.memberId,
+      offeredAt: eventWaitlist.offeredAt,
+    })
+    .from(eventWaitlist)
     .where(
       and(
         eq(eventWaitlist.eventId, eventId),
         isNotNull(eventWaitlist.holdUntil),
         lte(eventWaitlist.holdUntil, at),
       ),
-    )
-    .returning({
-      memberId: eventWaitlist.memberId,
-      offeredAt: eventWaitlist.offeredAt,
-    });
+    );
   for (const l of lapsed) {
-    await settleOffer(tx, eventId, l.memberId, l.offeredAt!, null);
+    await endHold(tx, event, l.memberId, l.offeredAt!);
   }
 
   // Nobody who has left the chapter is given a spot, or keeps one held.
@@ -559,8 +587,7 @@ export async function fillSpot(tx: Database, eventId: string): Promise<void> {
     await leaveForSignUpList(tx, eventId, memberId);
   }
 
-  const event = await getEvent(tx, eventId);
-  if (!event || event.cancelled || event.closedAt) return;
+  if (event.cancelled || event.closedAt) return;
   const closes = waitlistClosesAt(event);
   if (at >= closes) return;
   const list = await loadWaitlist(tx, eventId);
@@ -673,7 +700,9 @@ export async function offerStands(
         isNull(events.cancelledAt),
       ),
     );
-  return held !== undefined;
+  if (!held) return false;
+  const event = await getEvent(db, eventId);
+  return event !== null && stillSees(db, event, memberId);
 }
 
 /**
@@ -705,8 +734,8 @@ export function eventOfOffer(href: string | null): string | null {
 }
 
 /**
- * At the end of a hold: if that offer is still unanswered, its member is off
- * the waiting list and the spot goes to the next person. A hold that was
+ * At the end of a hold: if that offer is still unanswered, it's over and the
+ * spot goes to the next person. A hold that was
  * answered, or offered again since, is left as it is.
  */
 export const passOnHold: Handler = async ({ payload, db }) => {
@@ -732,8 +761,9 @@ export const passOnHold: Handler = async ({ payload, db }) => {
     if (entry?.offeredAt?.getTime() !== Date.parse(offeredAt)) return;
     // QStash may call a moment before the slot, so the job ends the hold
     // itself rather than leaving it for the time to pass.
-    await removeFromWaitlist(tx, eventId, memberId);
-    await settleOffer(tx, eventId, memberId, entry.offeredAt, null);
+    const event = await getEvent(tx, eventId);
+    if (!event) return;
+    await endHold(tx, event, memberId, entry.offeredAt);
     await fillSpot(tx, eventId);
     queued = queuedWorkIn(tx);
   });

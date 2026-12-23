@@ -1436,9 +1436,16 @@ const changeEvent = withCheckedLinks(
         input.choseEveryone && input.whoCanSee === "everyone"
           ? await allowOnPublic(tx, [input.id, ...others.map((o) => o.id)])
           : [];
-      if (changed.attendanceLimit || changed.time || changed.signUpsLock) {
-        // A higher limit, or a later close, can open spots to the waiting
-        // list. Every date changed is locked already.
+      if (
+        changed.attendanceLimit ||
+        changed.time ||
+        changed.signUpsLock ||
+        changed.whoCanSee ||
+        changed.calendar ||
+        movesTo !== event.calendarId
+      ) {
+        // A higher limit, a later close, or more people who can see it can
+        // open spots to the waiting list. Every date changed is locked already.
         await fillSpot(tx, input.id);
         if (anyChange) for (const other of others) await fillSpot(tx, other.id);
       }
