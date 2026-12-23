@@ -418,10 +418,12 @@ describe("asking again", () => {
 });
 
 describe("one change Google always refuses", () => {
-  const change = (key: string) => ({
+  /** A second apart, so the oldest goes first however the database keeps them. */
+  const change = (key: string, i: number) => ({
     key,
     kind: "change",
     payload: { key },
+    createdAt: new Date(START.getTime() + i * 1000),
   });
   const work = {
     ...handlers,
@@ -465,10 +467,9 @@ describe("one change Google always refuses", () => {
       ["two", 0],
     ]);
     await itsTime(); // The small read works, so everything may go.
-    await deliver();
     expect(await left()).toEqual([["bad", 1]]);
     // What comes later isn't held up by it either.
-    await t.db.insert(outbox).values(change("three"));
+    await t.db.insert(outbox).values(change("three", 3));
     await deliver();
     expect(await left()).toEqual([["bad", 2]]);
     expect(reported).toHaveBeenCalledTimes(1);
@@ -502,11 +503,11 @@ describe("one change Google always refuses", () => {
     await t.db.insert(outbox).values(["a", "b", "c"].map(change));
     await deliver();
     const { count: first } = await asked();
-    await itsTime();
     calls = [];
+    await itsTime();
     await deliver();
-    // Two tried, and the third waits with the second.
-    expect(calls).toHaveLength(2);
+    // It's asked, then two tried, and the third waits with the second.
+    expect(calls.map((c) => c.method)).toEqual(["GET", "POST", "POST"]);
     expect(await left()).toEqual([
       ["a", 1],
       ["b", 0],
