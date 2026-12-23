@@ -630,7 +630,11 @@ async function Google({ readings }: { readings: Readings }) {
             Icon={Icon}
             title={label}
             label={
-              a.state === "connected" ? (
+              a.state === "connected" && a.missingAccess ? (
+                <StatusLabel variant="attention">
+                  Needs reconnecting
+                </StatusLabel>
+              ) : a.state === "connected" ? (
                 <StatusLabel variant="success">Connected</StatusLabel>
               ) : a.state === "broken" ? (
                 <StatusLabel variant="danger">Disconnected</StatusLabel>

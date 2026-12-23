@@ -1,6 +1,8 @@
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { createErrorClient, type ErrorClient } from "../errors.ts";
 import type { Database } from "../db/index.ts";
+import { outbox } from "../db/schema.ts";
 import { Waiting } from "../jobs/outbox.ts";
 import {
   markGoogleConnectionBroken,
@@ -125,6 +127,21 @@ export class GoogleConnectionBroken extends Waiting {
   }
 }
 
+/**
+ * Google refused a call because the account was connected without a permission
+ * it needs. Trying again won't change that, so its outbox rows wait, without
+ * counting attempts, and the Google connection page asks an admin to connect
+ * the account again. The account's other work goes on.
+ */
+export class GoogleNeedsPermission extends Waiting {
+  readonly account: GoogleAccount;
+  constructor(account: GoogleAccount) {
+    super(`HQ's ${account} Google account needs a permission.`);
+    this.account = account;
+    this.name = "GoogleNeedsPermission";
+  }
+}
+
 type GoogleRequest = {
   db: Database;
   account: GoogleAccount;
@@ -200,8 +217,29 @@ export async function googleAnswer(
     deps,
     errors,
   );
+  if (
+    response.status === 403 &&
+    reasonOf(response.json) === "insufficientPermissions"
+  ) {
+    const error = new GoogleNeedsPermission(account);
+    // Reported once, not each time the waiting work is tried.
+    if (!(await isWaitingFor(db, error))) {
+      errors.captureException(error, { properties: { account } });
+    }
+    throw error;
+  }
   refuseFailed(response);
   return response;
+}
+
+/** Whether work is already waiting because of this. */
+async function isWaitingFor(db: Database, error: Waiting): Promise<boolean> {
+  const [row] = await db
+    .select({ id: outbox.id })
+    .from(outbox)
+    .where(and(isNull(outbox.doneAt), eq(outbox.lastError, error.message)))
+    .limit(1);
+  return row !== undefined;
 }
 
 const TokenAnswer = z.object({ access_token: z.string().min(1) });

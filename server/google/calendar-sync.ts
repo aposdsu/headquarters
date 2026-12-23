@@ -59,6 +59,7 @@ import {
 import {
   GoogleBadResponse,
   GoogleConnectionBroken,
+  GoogleNeedsPermission,
   GoogleRequestFailed,
   GoogleUnavailable,
   googleRequest,
@@ -1166,7 +1167,8 @@ async function moveCopy(
       eventUrl(
         from,
         googleId,
-        `/move?destination=${encodeURIComponent(to.googleCalendarId)}`,
+        // The write after it tells the guests what changed.
+        `/move?destination=${encodeURIComponent(to.googleCalendarId)}&sendUpdates=none`,
       ),
       Anything,
       { method: "POST" },
@@ -1307,6 +1309,17 @@ async function listGoogleEvents(
   } while (pageToken);
   return all;
 }
+
+/** Whether a write of the event to Google is still to come. */
+const isQueued = async (db: Database, eventId: string) =>
+  (await db.$count(
+    outbox,
+    and(
+      eq(outbox.kind, EVENT_KIND),
+      sql`${outbox.payload}->>'eventId' = ${eventId}`,
+      isNull(outbox.doneAt),
+    ),
+  )) > 0;
 
 /** Runs a step at once, for the repairs the daily check makes itself. */
 const atOnce: Step = (_name, fn) => fn();
@@ -1506,6 +1519,13 @@ export async function checkGoogleCalendars(
       result.repaired++;
     } catch (error) {
       if (error instanceof GoogleConnectionBroken) return result;
+      // One row waits for the permission, however many days that takes.
+      if (
+        error instanceof GoogleNeedsPermission &&
+        (await isQueued(db, eventId))
+      ) {
+        continue;
+      }
       // Its calendar isn't made yet, or Google failed: the outbox tries.
       await queueEventSync(db, eventId);
       result.queued++;
