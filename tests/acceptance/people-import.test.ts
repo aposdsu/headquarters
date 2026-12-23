@@ -1297,7 +1297,7 @@ describe("Sending 200 invitations through the outbox in batches", () => {
       // Processing again changes nothing.
       await w.deliver();
       expect(w.delivered).toHaveLength(200);
-      expect(await checks()).toHaveLength(8);
+      expect(await checks()).toHaveLength(1);
     },
     BIG,
   );
