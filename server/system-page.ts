@@ -1,6 +1,9 @@
 import { TZDate } from "@date-fns/tz";
 import { addDays, addHours, startOfDay } from "date-fns";
-import { getChapterSettings } from "./chapter-settings.ts";
+import {
+  CHAPTER_SETTING_DEFAULTS,
+  getChapterSettings,
+} from "./chapter-settings.ts";
 import { formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import {
@@ -22,7 +25,7 @@ import {
 import type { GoogleAccount } from "./google/tokens.ts";
 import { jobCallsToday } from "./jobs/routes.ts";
 import { EMAILS_A_DAY, JOBS_A_DAY, STORAGE_BYTES } from "./meter-alerts.ts";
-import { getStorageUsed } from "./storage/check.ts";
+import { getStorageUsed, getUnrecordedFiles } from "./storage/check.ts";
 
 // What the System page shows, read when it opens and never in the background.
 
@@ -108,12 +111,16 @@ export function startSystemPage(deps: Deps) {
   const fetchImpl = deps.fetch ?? fetch;
   const env = deps.env ?? process.env;
   const readAt = now();
-  const timeZone = getChapterSettings(db).then((s) => s.timeZone);
+  const chapterZone = getChapterSettings(db).then((s) => s.timeZone);
+  const zoneRead = attempt(() => chapterZone);
+  // The page shows its times in this one when the chapter's can't be read.
+  const timeZone = zoneRead.then((z) => z ?? CHAPTER_SETTING_DEFAULTS.timeZone);
 
   const database = readDatabase(fetchImpl, env, readAt, timeZone);
 
   const emails = attempt(async () => {
-    const zone = await timeZone;
+    // The chapter's own: another zone's midnight would count another day.
+    const zone = await chapterZone;
     const day = startOfDay(new TZDate(readAt, zone));
     return dayPace(
       await emailsSentToday(db),
@@ -153,6 +160,10 @@ export function startSystemPage(deps: Deps) {
     };
   }).then((r) => r ?? { read: false as const });
 
+  const unrecordedFiles = attempt(
+    async () => (await getUnrecordedFiles(db)).length,
+  );
+
   const google = attempt(async () => {
     const accounts = await loadGoogleStatus(db);
     const stopped = (["sending", "calendar"] as const).filter(
@@ -171,26 +182,42 @@ export function startSystemPage(deps: Deps) {
     };
   }).then((r) => r ?? { read: false as const });
 
-  const backups = newestBackupAt(db).then((newest) => {
+  const backups = attempt(async () => {
+    const newest = await newestBackupAt(db);
     const age = newest ? readAt.getTime() - newest.getTime() : null;
     return {
+      read: true as const,
       newestAt: newest,
       hoursAgo: age === null ? null : Math.floor(age / HOUR_MS),
       overdue: age === null || age > OVERDUE_MS,
     };
-  });
+  }).then((r) => r ?? { read: false as const });
 
   const all = Promise.all([
+    zoneRead,
     timeZone,
     database,
     emails,
     jobs,
     storage,
+    unrecordedFiles,
     google,
     backups,
-  ]).then(([timeZone, database, emails, jobs, storage, google, backups]) => {
-    // In the boxes' order.
+  ]).then((readings) => {
+    const [
+      zoneRead,
+      timeZone,
+      database,
+      emails,
+      jobs,
+      storage,
+      unrecordedFiles,
+      google,
+      backups,
+    ] = readings;
+    // In the boxes' order, after what the whole page rests on.
     const kinds = [
+      !zoneRead && "time-zone-unreadable",
       !database.read
         ? "database-unreadable"
         : database.hours.status !== "within-limit" && "compute-runs-out",
@@ -208,7 +235,9 @@ export function startSystemPage(deps: Deps) {
       google.read && accountTrouble("calendar", google.accounts.calendar),
       google.read && accountTrouble("files", google.accounts.files),
       !google.read && "google-unreadable",
-      backups.overdue && "backup-overdue",
+      !backups.read
+        ? "backups-unreadable"
+        : backups.overdue && "backup-overdue",
     ] as const;
     const needsLook = kinds.flatMap((k) =>
       typeof k === "string" ? [{ kind: k }] : [],
@@ -220,6 +249,7 @@ export function startSystemPage(deps: Deps) {
       emails,
       jobs,
       storage,
+      unrecordedFiles,
       google,
       backups,
       needsLook,
@@ -233,6 +263,7 @@ export function startSystemPage(deps: Deps) {
     emails,
     jobs,
     storage,
+    unrecordedFiles,
     google,
     backups,
     all,
