@@ -36,12 +36,11 @@ export function parentOf(body: string | null, labels: string[]): number | null {
 
 /**
  * A commit that differs from HEAD only in what the pull request changes itself:
- * the files that differ from `main`, less those that are only different because
- * of the pull requests below it.
+ * HEAD, with every file changed since it left its parent put back as main has
+ * it. Files that came in with main since then are as main has them already.
  *
  * `head` is the pull request's latest commit and `left` where it left its
- * parent. What changed between those two can also have come in with main, which
- * is why neither comparison is enough on its own.
+ * parent.
  */
 export function ownBase({
   main,
@@ -71,25 +70,22 @@ export function ownBase({
         GIT_COMMITTER_EMAIL: "ci@localhost",
       },
     });
-  const changed = (from: string, to: string) =>
-    git(["diff", "--name-only", "--no-renames", "-z", from, to])
-      .split("\0")
-      .filter(Boolean);
   try {
-    const since = new Set(changed(left, head));
-    const own = changed(main, "HEAD").filter((file) => since.has(file));
-    git(["read-tree", "HEAD"]);
-    if (own.length) {
-      // As main has them: gone for a file that's new here.
-      const before = git(["ls-tree", "-r", "-z", main])
+    const changed = new Set(
+      git(["diff", "--name-only", "--no-renames", "-z", left, head])
         .split("\0")
-        .filter((entry) => own.includes(entry.slice(entry.indexOf("\t") + 1)));
-      const removed = own.map((file) => `0 ${"0".repeat(40)}\t${file}`);
-      git(
-        ["update-index", "-z", "--index-info"],
-        [...removed, ...before].map((entry) => `${entry}\0`).join(""),
-      );
-    }
+        .filter(Boolean),
+    );
+    git(["read-tree", "HEAD"]);
+    // Taken out first: a file that's new here isn't on main at all.
+    const removed = [...changed].map((file) => `0 ${"0".repeat(40)}\t${file}`);
+    const before = git(["ls-tree", "-r", "-z", main])
+      .split("\0")
+      .filter((entry) => changed.has(entry.slice(entry.indexOf("\t") + 1)));
+    git(
+      ["update-index", "-z", "--index-info"],
+      [...removed, ...before].map((entry) => `${entry}\0`).join(""),
+    );
     const tree = git(["write-tree"]).trim();
     return git(["commit-tree", tree, "-m", "Without this pull request"]).trim();
   } finally {
