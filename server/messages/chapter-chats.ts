@@ -152,7 +152,7 @@ async function targetNames(db: Database) {
     names.set(one.id, one.name);
     if (!deleted) live.set(one.id, one.name);
   };
-  for (const t of types) add(t, t.deleted);
+  for (const t of types) add(t, t.deleted ?? false);
   for (const g of all) add(g, g.deletedAt !== null);
   for (const [id, name] of called) add({ id, name }, !there.has(id));
   return { names, live, types };
