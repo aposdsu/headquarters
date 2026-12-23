@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, like, lt, min, or } from "drizzle-orm";
+import { and, eq, isNull, like, lt, min, or } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { googleConnections, members, outbox } from "../db/schema.ts";
@@ -61,22 +61,26 @@ export type AccountStatus = {
   brokenAt: Date | null;
   /** Connected, but without a permission HQ needs. */
   missingAccess: boolean;
+  /** The sending account's, when that permission is the one to send email. */
+  cantSend?: true;
   /** Work held back until the account can be used, or since then until the next delivery. */
   waiting: number;
 };
+
+const SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 
 /** What processOutbox records for work held back until this account can be used again. */
 const heldBackBy = (accounts: GoogleAccount[]) =>
   and(
     isNull(outbox.doneAt),
     or(
-      inArray(
-        outbox.lastError,
-        accounts.flatMap((a) => [
-          new GoogleConnectionBroken(a).message,
-          new GoogleNeedsPermission(a).message,
-          new GoogleStopped(a, "not-allowed").message,
-        ]),
+      // Each can end with a note that the work was refused itself.
+      ...accounts.flatMap((a) =>
+        [
+          new GoogleConnectionBroken(a),
+          new GoogleNeedsPermission(a),
+          new GoogleStopped(a, "not-allowed"),
+        ].map(({ message }) => like(outbox.lastError, `${message}%`)),
       ),
       accounts.includes("sending")
         ? like(outbox.lastError, `${EMAILS_PAUSED}%`)
@@ -202,6 +206,12 @@ export async function loadGoogleStatus(
       ((row.scopes.length > 0 &&
         GOOGLE_ACCOUNTS[account].scopes.some((s) => !row.scopes.includes(s))) ||
         row.refusedAt !== null);
+    // Without the one to read its mailbox, email still goes out.
+    const cantSend =
+      missingAccess &&
+      account === "sending" &&
+      ((row.scopes.length > 0 && !row.scopes.includes(SEND_SCOPE)) ||
+        stops.some((s) => s.service === account && s.reason === "permission"));
     const own = stopOf(account);
     // As when Google ended its access, and the way out is the same.
     const signInRefused = own?.reason === "sign-in" ? own.since : null;
@@ -215,7 +225,8 @@ export async function loadGoogleStatus(
             ? "unreadable"
             : wrong
               ? "wrong-account"
-              : own
+              : // Without the permission to send, a limit on sending says nothing.
+                own && !(cantSend && isLimit(own.reason))
                 ? isLimit(own.reason)
                   ? "paused"
                   : "refused"
@@ -247,6 +258,7 @@ export async function loadGoogleStatus(
           : null,
       brokenAt: row?.brokenAt ?? (row ? signInRefused : null),
       missingAccess,
+      ...(cantSend && { cantSend }),
       waiting,
     };
   };

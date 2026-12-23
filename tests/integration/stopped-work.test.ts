@@ -22,9 +22,14 @@ import {
   askAgainAtItsTime,
   askAllAgain,
 } from "@/server/google/ask-again.ts";
-import { googleRequest } from "@/server/google/client.ts";
+import {
+  GoogleConnectionBroken,
+  GoogleNeedsPermission,
+  googleRequest,
+  GoogleStopped,
+} from "@/server/google/client.ts";
 import { GOOGLE_ACCOUNTS } from "@/server/google/connect.ts";
-import { loadGoogleStatus } from "@/server/google/status.ts";
+import { countWaiting, loadGoogleStatus } from "@/server/google/status.ts";
 import { stoppedWords } from "@/server/google/stopped-words.ts";
 import {
   saveGoogleConnection,
@@ -32,7 +37,7 @@ import {
 } from "@/server/google/tokens.ts";
 import { tryNow } from "@/server/google/try-now.ts";
 import { googleWarning } from "@/server/google/warning.ts";
-import { processOutbox } from "@/server/jobs/outbox.ts";
+import { processOutbox, WAS_REFUSED } from "@/server/jobs/outbox.ts";
 import { dropOldTries } from "@/server/rate-limit.ts";
 import { shareUpload, startUpload } from "@/server/shared-files/uploads.ts";
 import {
@@ -41,6 +46,7 @@ import {
   noteStopped,
   stopsOf,
 } from "@/server/stopped.ts";
+import { readSystemPage } from "@/server/system-page.ts";
 import { createTestDb } from "../support/db.ts";
 
 // What stops HQ's work at Google: noted at the first refusal, shown until
@@ -436,9 +442,11 @@ describe("one change Google always refuses", () => {
   const left = async () =>
     (await t.db.select().from(outbox))
       .filter((r) => r.kind === "change" && !r.doneAt)
-      .map((r) => [r.key, r.attempts]);
+      .map((r) => [r.key, r.attempts] as const)
+      .sort(([a], [b]) => a.localeCompare(b));
+  /** The last time booked: an earlier one finds that it's not due yet. */
   async function itsTime() {
-    const [next] = await jobs();
+    const next = (await jobs()).at(-1);
     pinClock(next!.runAt);
     await deliver(next!.key);
   }
@@ -465,6 +473,28 @@ describe("one change Google always refuses", () => {
     expect(reported).toHaveBeenCalledTimes(1);
   });
 
+  it("three of them at the front don't hold up what's behind for more than two rounds", async () => {
+    api = () =>
+      /\/bad\d\//.test(calls.at(-1)!.url)
+        ? refuses(403, "domainPolicy")()
+        : works();
+    await t.db
+      .insert(outbox)
+      .values(["bad1", "bad2", "bad3", "one", "two"].map(change));
+    await deliver();
+    for (let round = 0; round < 2; round++) {
+      await itsTime();
+      await deliver();
+      // QStash calls again for what failed, with the others still waiting.
+      await deliver();
+    }
+    expect((await left()).map(([key]) => key)).toEqual([
+      "bad1",
+      "bad2",
+      "bad3",
+    ]);
+  });
+
   it("isn't mistaken for an account that refuses every change: that waits longer each time", async () => {
     api = () =>
       calls.at(-1)!.method === "GET" ? works() : refuses(403, "domainPolicy")();
@@ -489,6 +519,40 @@ describe("one change Google always refuses", () => {
     (await t.db.select().from(rateLimits)).find(
       (r) => r.key === "asked-while-stopped|calendar",
     )!;
+});
+
+it("counts work that was refused itself, whatever it waits for now", async () => {
+  await t.db.insert(outbox).values(
+    [
+      new GoogleConnectionBroken("sending"),
+      new GoogleNeedsPermission("sending"),
+      new GoogleStopped("sending", "gmail-off"),
+    ].map(({ message }, i) => ({
+      key: `${i}`,
+      kind: "group-email",
+      payload: {},
+      lastError: `${message} ${WAS_REFUSED}`,
+    })),
+  );
+  expect(await countWaiting(t.db, "sending")).toBe(3);
+  expect(await countWaiting(t.db, "calendar")).toBe(0);
+});
+
+it("a read whose account is due, but not HQ's own sign-in details, books another time", async () => {
+  api = refuses(403, "domainPolicy");
+  await expect(ask("calendar")).rejects.toThrow();
+  pinClock(new Date(START.getTime() + 20 * 60_000));
+  signIn = () => Response.json({ error: "invalid_client" }, { status: 401 });
+  await expect(ask("files")).rejects.toThrow();
+  const calendars = async () =>
+    (await jobs())
+      .filter((j) => j.key.includes(":calendar:"))
+      .map((j) => minutes(j.runAt));
+  expect(await calendars()).toEqual([25]);
+  const [due] = await jobs();
+  pinClock(due!.runAt);
+  await deliverAll(due!.key);
+  expect(await calendars()).toEqual([40]);
 });
 
 it("two different refusals at the same moment are both noted, and the next leaves one", async () => {
@@ -610,8 +674,18 @@ it("email counts as stopped for the permission to send, not for the one to read"
   api = refuses(403, "insufficientPermissions");
   await expect(ask("sending", "GET")).rejects.toThrow();
   expect(await emailState(t.db, env)).toBe("works");
+  expect(googleWarning(await status())).toBeNull();
   await expect(ask("sending")).rejects.toThrow();
   expect(await emailState(t.db, env)).toBe("stopped");
+  // Admins hear of it too, and can fix it themselves.
+  const warning = googleWarning(await status());
+  expect(warning).toMatchObject({
+    lead: "HQ can't send email.",
+    text: "It doesn't have permission to send from the sending account. Reconnect it, and tick every box on Google's page.",
+  });
+  expect(warning).not.toHaveProperty("noLink");
+  const page = await readSystemPage({ db: t.db, env, fetch: deps.fetch });
+  expect(page.needsLook).toContainEqual({ kind: "sending-cant-send" });
 });
 
 it("Try now asks nothing when nothing is stopped, only so often, and as an account that can answer", async () => {
@@ -634,6 +708,38 @@ it("Try now asks nothing when nothing is stopped, only so often, and as an accou
   calls = [];
   for (let i = 0; i < 8; i++) await tryNow(t.db, "sending", deps);
   expect(calls).toHaveLength(5);
+});
+
+it("Try now says what the page does when Google's answer is about the read or a permission", async () => {
+  const pressed = async (
+    account: "sending" | "calendar",
+    answer: () => Response,
+  ) => {
+    api = refuses(403, "domainPolicy");
+    await expect(ask(account)).rejects.toThrow();
+    api = answer;
+    const tried = await tryNow(t.db, account, deps);
+    const { state, missingAccess } = (await status())[account];
+    return { tried, state, missingAccess };
+  };
+  const works = { works: true, emails: 0, calendarChanges: 0 };
+  // Google answered as the account, so it isn't stopped anymore.
+  expect(await pressed("calendar", refuses(404, "notFound"))).toEqual({
+    tried: works,
+    state: "connected",
+    missingAccess: false,
+  });
+  const noPermission = refuses(403, "insufficientPermissions");
+  expect(await pressed("calendar", noPermission)).toEqual({
+    tried: { works: false, why: "refused" },
+    state: "connected",
+    missingAccess: true,
+  });
+  // Only its mailbox can't be read: email goes out.
+  expect(await pressed("sending", noPermission)).toMatchObject({
+    tried: works,
+    missingAccess: true,
+  });
 });
 
 it("an upload says why it can't go, asks each time, and clears it when one starts", async () => {

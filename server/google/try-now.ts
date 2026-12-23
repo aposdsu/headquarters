@@ -3,9 +3,13 @@ import { deliverSoon } from "../jobs/outbox.ts";
 import { checkJobs } from "../jobs/stopped-jobs.ts";
 import { logError } from "../log.ts";
 import { takeTry } from "../rate-limit.ts";
-import { stopsOf } from "../stopped.ts";
+import { stopsEverything, stopsOf } from "../stopped.ts";
 import { askAgain, type GoogleService } from "./ask-again.ts";
-import { GoogleConnectionBroken, type GoogleDeps } from "./client.ts";
+import {
+  GoogleConnectionBroken,
+  GoogleNeedsPermission,
+  type GoogleDeps,
+} from "./client.ts";
 import { countWaiting } from "./status.ts";
 
 // "Try now": asks a service that refused HQ whether it still does. When it
@@ -27,13 +31,14 @@ export async function tryNow(
   deps?: GoogleDeps,
 ): Promise<Tried> {
   // It works again already, from another press or work that went through.
-  const stops = await stopsOf(
-    db,
-    service === "client" || service === "jobs"
-      ? [service]
-      : ["client", service],
-  );
-  if (stops.length === 0) return NOTHING;
+  const stops = () =>
+    stopsOf(
+      db,
+      service === "client" || service === "jobs"
+        ? [service]
+        : ["client", service],
+    );
+  if ((await stops()).length === 0) return NOTHING;
   if (!(await takeTry(db, `try-now|${service}`, TRIES))) {
     return { works: false, why: "no-answer" };
   }
@@ -53,8 +58,20 @@ export async function tryNow(
     if (error instanceof GoogleConnectionBroken) {
       return { works: false, why: "refused" };
     }
-    logError("Couldn't ask Google whether it works again", error);
-    return { works: false, why: "no-answer" };
+    // The stop is over, but the account still can't do its work. Sending needs
+    // another permission than the sending account's read.
+    if (
+      error instanceof GoogleNeedsPermission &&
+      (service === "calendar" || service === "files")
+    ) {
+      return { works: false, why: "refused" };
+    }
+    // An answer about the read itself, such as a 404, ends the stop as well,
+    // and what waited is on its way.
+    if ((await stops()).some((s) => stopsEverything(s.reason))) {
+      logError("Couldn't ask Google whether it works again", error);
+      return { works: false, why: "no-answer" };
+    }
   }
   const all = service === "client";
   return {

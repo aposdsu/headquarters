@@ -499,13 +499,14 @@ export async function getGroupEmail(
       and(eq(groupEmailSkipped.groupEmailId, id), isNull(members.removedAt)),
     );
   const held = email.sending ? await emailLimit(db) : null;
-  const { state } = (await loadGoogleStatus(db)).sending;
+  const { state, cantSend = false } = (await loadGoogleStatus(db)).sending;
   return {
     ...email,
     body: row!.body,
     replyTo: row!.replyTo,
     heldUntil: held?.nextTry ?? null,
-    cantSend: email.sent < email.recipients && cannotBeUsed(state),
+    cantSend:
+      email.sent < email.recipients && (cannotBeUsed(state) || cantSend),
     skipped: skipped
       .map((m) => ({
         memberId: m.memberId,

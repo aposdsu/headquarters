@@ -33,11 +33,14 @@ export function whatStops({
     : `${n} calendar ${changes(n).slice(`${n} `.length)} waiting.`;
 }
 
-type Status = Pick<AccountStatus, "state" | "waiting" | "stopped">;
+type Status = Pick<AccountStatus, "state" | "waiting" | "stopped" | "cantSend">;
 
 /** Under an account whose saved token can't be read. */
 export const UNREADABLE =
   "HQ's saved sign-in to this account doesn't work anymore.";
+/** Under the sending account when it lacks the permission to send. */
+export const CANT_SEND =
+  "HQ doesn't have permission to send email from this account.";
 /** When no account can be used or connected, on the Google connection and System pages. */
 export const NONE_WORKS = "HQ can't use any of its Google accounts right now.";
 /** The line after it, for anyone but the system admin. */
@@ -51,7 +54,8 @@ export const ASK_SYSTEM_ADMIN =
 export const cannotBeUsed = (state: AccountStatus["state"]) =>
   state !== "never" && state !== "connected" && state !== "paused";
 
-const needsReconnecting = ({ state }: Status) => cannotBeUsed(state);
+const needsReconnecting = ({ state, cantSend }: Status) =>
+  cannotBeUsed(state) || cantSend === true;
 
 /** What to say about an account Google refuses, where reconnecting wouldn't help. */
 function refusal(
@@ -133,6 +137,18 @@ export function googleWarning(status: {
     const held = n ? `${emails(n)} waiting.` : "";
     const refused = refusal("sending", sending, held);
     if (refused) return { lead: "HQ can't send email.", ...refused };
+    if (!cannotBeUsed(sending.state)) {
+      return {
+        lead: "HQ can't send email.",
+        text: [
+          "It doesn't have permission to send from the sending account.",
+          held,
+          "Reconnect it, and tick every box on Google's page.",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      };
+    }
     return {
       lead: "HQ can't send email.",
       text: `${why("sending", sending)}${n ? ` ${emails(n)} waiting.` : ""}`,

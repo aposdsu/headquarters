@@ -26,6 +26,7 @@ export async function tryServiceNow(input: unknown) {
       "ready";
   if (!service.success || !may) return null;
   const tried = await tryNow(db, service.data);
-  if (tried.works) refresh();
+  // Refused or not, what the page says about the account may have changed.
+  refresh();
   return tried;
 }
