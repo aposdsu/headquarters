@@ -115,7 +115,7 @@ const PLACES: Record<string, { id: string; label: string }> = {
 
 /** In the bottom bar its label wraps rather than being cut. */
 const barButton =
-  "max-lg:h-auto max-lg:min-h-11 max-lg:py-1 max-lg:font-semibold max-lg:whitespace-normal";
+  "max-lg:h-auto md:max-lg:h-auto max-lg:min-h-11 max-lg:py-1 max-lg:font-semibold max-lg:whitespace-normal";
 
 type Props = { data: EditorData; post?: EditorPost };
 
