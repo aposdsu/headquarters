@@ -158,7 +158,12 @@ function StartWith() {
   const { start } = useStartChat();
   const done = useRef<string | null>(null);
   useEffect(() => {
-    if (!memberId || done.current === memberId) return;
+    if (!memberId) {
+      // Next keeps this page after it's left, so the same person can be next.
+      done.current = null;
+      return;
+    }
+    if (done.current === memberId) return;
     if (!people && !peopleFailed) return;
     done.current = memberId;
     // This address isn't one to come back to.
