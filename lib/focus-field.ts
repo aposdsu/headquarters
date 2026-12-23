@@ -28,6 +28,20 @@ function controlOf(field: HTMLElement): HTMLElement {
   );
 }
 
+/** Ignores Enter while it's still held from pressing Save. */
+function ignoreHeldEnter() {
+  const stop = () => {
+    document.removeEventListener("keydown", check, true);
+    document.removeEventListener("keyup", stop, true);
+  };
+  const check = (e: KeyboardEvent) => {
+    if (!e.repeat) stop();
+    else if (e.key === "Enter") e.preventDefault();
+  };
+  document.addEventListener("keydown", check, true);
+  document.addEventListener("keyup", stop, true);
+}
+
 /**
  * Moves the focus to the field with this id, or whichever comes first on the
  * page of several, and scrolls its error into view as well. A file input is
@@ -43,6 +57,8 @@ export function focusField(...ids: string[]) {
   if (!first) return;
   const control = controlOf(first);
   control.focus();
+  // What takes it can be a button, such as one that removes the wrong choice.
+  ignoreHeldEnter();
   // Focus alone stops the field right above the bar at the bottom of a phone,
   // which then covers its error. A form's own check draws that error only after
   // this, so it waits for the next frame.
