@@ -88,7 +88,10 @@ export function AccountAddresses({
       ),
     );
     if (wrong.length > 0) {
-      document.getElementById(fieldId(wrong[0]))?.focus();
+      const field = document.getElementById(fieldId(wrong[0]));
+      field?.focus();
+      // Clear of the bar at the bottom of a phone, with room for the error.
+      field?.scrollIntoView({ block: "center" });
       return;
     }
     // Only an account in use now stops: one that's already the wrong account
