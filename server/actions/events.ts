@@ -98,6 +98,7 @@ import {
 } from "../events.ts";
 import { attachEventFiles, newEventFiles } from "../event-files.ts";
 import { timeEventReminders } from "../event-reminders.ts";
+import { isOn } from "../features/check.ts";
 import { timeGuestAnswerReads } from "../guest-answers.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import {
@@ -130,6 +131,7 @@ import {
   Forbidden,
   InvalidInput,
   NotFound,
+  type Action,
   type Actor,
 } from "./define.ts";
 import { withCheckedLinks } from "./event-files.ts";
@@ -958,6 +960,30 @@ async function forEditing(tx: Database, actor: Actor, id: string) {
   return event;
 }
 
+/**
+ * Runs an action on an event only for someone who may edit it, decided before
+ * anything else they sent is looked at. To someone who can't see the event it
+ * doesn't exist. The action checks again once it has the event locked.
+ */
+function forItsEditors<T>(action: Action<T>): Action<T> {
+  return async (db, actor, raw, options) => {
+    const sent = z.object({ id: z.uuid() }).safeParse(raw);
+    const access =
+      actor && sent.success ? await loadAccess(db, actor.memberId) : null;
+    // With nobody signed in, no event named or events switched off, the action
+    // has its own answer, which needs no event.
+    if (sent.success && access && (await isOn(db, FEATURE, access))) {
+      const event = await getEvent(db, sent.data.id);
+      if (!event || !canSeeEvent(access, event)) {
+        return { ok: false, error: "not-found" };
+      }
+      if (!canEditEvent(access, event))
+        return { ok: false, error: "forbidden" };
+    }
+    return action(db, actor, raw, options);
+  };
+}
+
 /** Which dates of a series a change reaches: this one, it and the later ones, or every one. */
 const applyTo = z.enum(["this", "following", "all"]).default("this");
 type ApplyTo = z.output<typeof applyTo>;
@@ -1071,7 +1097,7 @@ const loadedFields = eventFields
 /** How far back an old tab may be undoing someone's change without knowing. */
 const OLD_TAB_MS = 24 * 60 * 60 * 1000;
 
-export const updateEvent = withCheckedLinks(
+const changeEvent = withCheckedLinks(
   defineAction({
     name: "events.update",
     input: eventFields
@@ -1519,6 +1545,8 @@ export const updateEvent = withCheckedLinks(
     }),
   }),
 );
+
+export const updateEvent = forItsEditors(changeEvent);
 
 /**
  * Changes who can see and sign up for the event's other dates, or their
