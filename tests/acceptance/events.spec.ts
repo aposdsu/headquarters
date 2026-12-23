@@ -3,7 +3,7 @@ import type { Browser, Locator, Page } from "@playwright/test";
 import { parse } from "date-fns";
 import { eq, inArray } from "drizzle-orm";
 import { signIn } from "../support/auth";
-import { test, expect } from "../support/test";
+import { checkAccessibility, test, expect } from "../support/test";
 import { expect as quick } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
@@ -3175,11 +3175,8 @@ async function expectFocus(part: Locator) {
 const said = (page: Page, words: string) =>
   page.getByRole("status").filter({ hasText: words });
 
-const toast = (page: Page, words: string) =>
-  page
-    .getByRole("region", { name: /^Notifications/ })
-    .getByRole("listitem")
-    .filter({ hasText: words });
+const toasts = (page: Page) =>
+  page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem");
 
 /** Two officers, both on Edit event for the same new event. */
 async function twoEditors(
@@ -3322,26 +3319,29 @@ for (const keep of ["Keep mine", "Use theirs"] as const) {
       const place = keep === "Keep mine" ? "Annex" : "Dock 3";
       await click(keep === "Keep mine" ? mine : theirs);
       await expect(s.placeField(s.b)).toHaveValue(place);
+      const taken = `Location: now has ${s.firstName}'s change.`;
+      // With the only row chosen as theirs, the flash says the same words.
       await expect(
         said(
           s.b,
           keep === "Keep mine"
             ? "Location keeps what you typed."
-            : `${s.firstName} changed it to Dock 3.`,
+            : `now has ${s.firstName}'s change.`,
         ),
-      ).toHaveCount(1);
-      if (keep === "Use theirs") {
-        await expect(
-          toast(s.b, `Location now has ${s.firstName}'s change.`),
-        ).toBeVisible();
-      }
-      await expect(
-        s.b.getByRole("status").filter({ hasText: NOTHING_SAVED }),
-      ).toBeVisible();
+      ).not.toHaveCount(0);
+      const status = s.b.getByRole("status").filter({ hasText: NOTHING_SAVED });
+      await expect(status).toBeVisible();
       await expect(alert).toHaveCount(0);
-      await expect(
-        s.b.getByRole("button", { name: /(for Location)$/ }),
-      ).toHaveCount(0);
+      const left = s.b.getByRole("button", { name: /(for Location)$/ });
+      if (keep === "Keep mine") {
+        await expect(left).toHaveCount(0);
+      } else {
+        await expect(status).toContainText(taken);
+        await expect(left).toHaveCount(1);
+        await expect(left).toHaveAccessibleName("Put mine back for Location");
+        await expect(left).toHaveText("Put mine back");
+      }
+      await expect(toasts(s.b)).toHaveCount(0);
       await s.saved(s.b);
       expect(await s.stored()).toEqual({
         title: `Renamed ${s.t}`,
@@ -3353,7 +3353,50 @@ for (const keep of ["Keep mine", "Use theirs"] as const) {
   });
 }
 
-test("Confirm Undo after Use theirs brings back what was typed, and saving saves it", async ({
+test("Confirm Put mine back brings back what was typed, even after the field was edited again, its row goes, and saving saves it", async ({
+  browser,
+}, testInfo) => {
+  const s = await twoEditors(browser);
+  try {
+    await s.placeField(s.a).fill("Dock 3");
+    await s.saved(s.a);
+    await s.placeField(s.b).fill("Annex");
+    await s.save(s.b);
+    await click(
+      s.b.getByRole("button", { name: "Use theirs for Location", exact: true }),
+    );
+    await expect(s.placeField(s.b)).toHaveValue("Dock 3");
+    const status = s.b.getByRole("status").filter({ hasText: NOTHING_SAVED });
+    await expect(status).toContainText(
+      `Location: now has ${s.firstName}'s change.`,
+    );
+    await expectFocus(status);
+    await expect(toasts(s.b)).toHaveCount(0);
+    await shot(s.b, testInfo, "theirs-used");
+    // This page was signed in by the test, so nothing else checks it.
+    await checkAccessibility(s.b);
+
+    await s.placeField(s.b).fill("Elsewhere");
+    const back = s.b.getByRole("button", {
+      name: "Put mine back for Location",
+      exact: true,
+    });
+    await click(back);
+    await expect(s.placeField(s.b)).toHaveValue("Annex");
+    await expect(back).toHaveCount(0);
+    await expect(status).not.toContainText("now has");
+    await expect(said(s.b, "Location is back to what you typed.")).toHaveCount(
+      1,
+    );
+    await expectFocus(status);
+    await s.saved(s.b);
+    expect((await s.stored()).places).toEqual(["Annex"]);
+  } finally {
+    await s.close();
+  }
+});
+
+test("Confirm a row chosen as theirs stays under Nothing is saved yet after a save that fails, and Put mine back still works", async ({
   browser,
 }) => {
   const s = await twoEditors(browser);
@@ -3365,20 +3408,28 @@ test("Confirm Undo after Use theirs brings back what was typed, and saving saves
     await click(
       s.b.getByRole("button", { name: "Use theirs for Location", exact: true }),
     );
-    await expect(s.placeField(s.b)).toHaveValue("Dock 3");
-    await expect(said(s.b, `${s.firstName} changed it to Dock 3.`)).toHaveCount(
-      1,
+    const status = s.b.getByRole("status").filter({ hasText: NOTHING_SAVED });
+    await expect(status).toBeVisible();
+
+    // The connection drops as the form is sent.
+    await s.b.route("**/*", (route) =>
+      route.request().method() === "POST" ? route.abort() : route.continue(),
     );
-    await click(
-      toast(s.b, `Location now has ${s.firstName}'s change.`).getByRole(
-        "button",
-        { name: "Undo" },
-      ),
+    await s.save(s.b);
+    await expect(toasts(s.b)).toContainText("Couldn't save. Try again.");
+    await s.b.unroute("**/*");
+
+    await expect(status).toContainText(
+      `Location: now has ${s.firstName}'s change.`,
     );
+    // By keyboard: the error toast can sit over the row on a narrow screen.
+    await s.b
+      .getByRole("button", {
+        name: "Put mine back for Location",
+        exact: true,
+      })
+      .press("Enter");
     await expect(s.placeField(s.b)).toHaveValue("Annex");
-    await expect(said(s.b, "Location is back to what you typed.")).toHaveCount(
-      1,
-    );
     await s.saved(s.b);
     expect((await s.stored()).places).toEqual(["Annex"]);
   } finally {
@@ -3401,9 +3452,9 @@ async function twoRefused(browser: Browser) {
   const button = (name: string) =>
     s.b.getByRole("button", { name, exact: true });
   await expect(button("Use theirs for Title")).toBeVisible();
-  const chosenToast = (part: string) => toast(s.b, `${part} now has `);
-  const undo = (part: string) =>
-    chosenToast(part).getByRole("button", { name: "Undo" });
+  const putBack = (part: string) => button(`Put mine back for ${part}`);
+  const status = s.b.getByRole("status").filter({ hasText: NOTHING_SAVED });
+  const theirs = (part: string) => `${part}: now has ${s.firstName}'s change.`;
   /** Focuses a row's button and presses Enter on it. */
   const press = async (name: string) => {
     await button(name).focus();
@@ -3415,13 +3466,14 @@ async function twoRefused(browser: Browser) {
     myTitle: `Mine ${s.t}`,
     alert,
     button,
-    chosenToast,
-    undo,
+    putBack,
+    status,
+    theirs,
     press,
   };
 }
 
-test("Confirm from the keyboard, Alt+T and Tab reach Undo, which brings back the typed title, leaves the other row unchosen and returns focus to it", async ({
+test("Confirm from the keyboard, each choice moves focus to the next row still to choose, then to the flash, and says what it did", async ({
   browser,
 }) => {
   const s = await twoRefused(browser);
@@ -3429,75 +3481,26 @@ test("Confirm from the keyboard, Alt+T and Tab reach Undo, which brings back the
     await s.press("Use theirs for Title");
     await expect(s.titleField(s.b)).toHaveValue(s.theirTitle);
     await expect(s.button("Use theirs for Location")).toBeFocused();
-    await expect(s.undo("Title")).toBeVisible();
+    await expect(said(s.b, `now has ${s.firstName}'s change.`)).toHaveCount(1);
+    await expect(s.alert).toContainText(s.theirs("Title"));
+    await expect(s.putBack("Title")).toHaveText("Put mine back");
+    await expect(s.button("Use theirs for Title")).toHaveCount(0);
+    await expect(s.button("Keep mine for Title")).toHaveCount(0);
+    await expect(toasts(s.b)).toHaveCount(0);
 
-    await s.b.keyboard.press("Alt+KeyT");
-    await s.b.keyboard.press("Tab");
-    await s.b.keyboard.press("Tab");
-    await expect(s.undo("Title")).toBeFocused();
-    await s.b.keyboard.press("Enter");
-
+    await s.press("Put mine back for Title");
     await expect(s.titleField(s.b)).toHaveValue(s.myTitle);
+    await expect(said(s.b, "Title is back to what you typed.")).toHaveCount(1);
+    await expect(s.putBack("Title")).toHaveCount(0);
+    await expect(s.alert).not.toContainText("Title: now has");
     await expect(s.button("Use theirs for Location")).toBeFocused();
-    await expect(s.button("Keep mine for Location")).toBeVisible();
     await expect(s.placeField(s.b)).toHaveValue("Annex");
-    await expect(s.chosenToast("Location")).toHaveCount(0);
-  } finally {
-    await s.close();
-  }
-});
 
-test("Confirm a toast stays while its Undo has focus, so Enter still undoes, and goes after its time once focus leaves it", async ({
-  browser,
-}) => {
-  const s = await twoRefused(browser);
-  try {
-    // A mouse resting on a toast would hold it too.
-    await s.b.mouse.move(0, 0);
-    await s.b.clock.install();
-    await s.press("Use theirs for Title");
-    await expect(s.button("Use theirs for Location")).toBeFocused();
-    await s.undo("Title").focus();
-    await expect(s.undo("Title")).toBeFocused();
-    await expect(s.chosenToast("Title")).toHaveAttribute(
-      "data-expanded",
-      "true",
-    );
-    await s.b.clock.runFor(10_000);
-    await expect(s.chosenToast("Title")).toBeVisible();
-    await expect(s.undo("Title")).toBeFocused();
-
-    await s.b.keyboard.press("Enter");
-    await expect(s.titleField(s.b)).toHaveValue(s.myTitle);
-    await expect(s.button("Use theirs for Location")).toBeVisible();
+    await s.press("Keep mine for Location");
+    await expect(said(s.b, "Location keeps what you typed.")).toHaveCount(1);
+    await expectFocus(s.status);
+    await expect(s.button("Keep mine for Location")).toHaveCount(0);
     await expect(s.placeField(s.b)).toHaveValue("Annex");
-    await expect(s.chosenToast("Location")).toHaveCount(0);
-
-    await expect(s.chosenToast("Title")).toHaveCount(0);
-    await s.press("Use theirs for Location");
-    // Focus moves to the message first, so it can't take it from Undo after.
-    await expectFocus(
-      s.b.getByRole("status").filter({ hasText: NOTHING_SAVED }),
-    );
-    await s.undo("Location").focus();
-    await expect(s.undo("Location")).toBeFocused();
-    await expect(s.chosenToast("Location")).toHaveAttribute(
-      "data-expanded",
-      "true",
-    );
-    await s.b.clock.runFor(10_000);
-    await expect(s.undo("Location")).toBeFocused();
-    await s.titleField(s.b).focus();
-    // Leaving is noticed a moment later, and the toast's time starts again
-    // only then, so the clock is run until it's gone.
-    await expect
-      .poll(async () => {
-        await s.b.clock.runFor(10_000);
-        return s.chosenToast("Location").count();
-      })
-      .toBe(0);
-    // Left alone, the choice stands.
-    await expect(s.placeField(s.b)).toHaveValue("Dock 3");
   } finally {
     await s.close();
   }
@@ -3507,8 +3510,9 @@ test("Confirm a held Enter chooses only the row it was pressed on", async ({
   browser,
 }) => {
   const s = await twoRefused(browser);
-  try {
-    await s.button("Use theirs for Title").focus();
+  /** Enter held on a button, as far as the focus moving on and repeats after. */
+  const hold = async (name: string) => {
+    await s.button(name).focus();
     await s.b.keyboard.down("Enter");
     // Downs with no up between them are sent as repeats, and these land on the
     // row that focus has moved to.
@@ -3517,46 +3521,48 @@ test("Confirm a held Enter chooses only the row it was pressed on", async ({
       await s.b.keyboard.down("Enter");
     }
     await s.b.keyboard.up("Enter");
-
-    await expect(s.button("Use theirs for Title")).toHaveCount(0);
+  };
+  const locationUntouched = async () => {
     await expect(s.button("Use theirs for Location")).toBeFocused();
     await expect(s.button("Keep mine for Location")).toBeVisible();
-    await expect(s.titleField(s.b)).toHaveValue(s.theirTitle);
+    await expect(s.putBack("Location")).toHaveCount(0);
     await expect(s.placeField(s.b)).toHaveValue("Annex");
-    await expect(s.chosenToast("Location")).toHaveCount(0);
+  };
+  try {
+    await hold("Use theirs for Title");
+    await expect(s.putBack("Title")).toBeVisible();
+    await expect(s.titleField(s.b)).toHaveValue(s.theirTitle);
+    await locationUntouched();
+
+    await hold("Put mine back for Title");
+    await expect(s.putBack("Title")).toHaveCount(0);
+    await expect(s.titleField(s.b)).toHaveValue(s.myTitle);
+    await locationUntouched();
   } finally {
     await s.close();
   }
 });
 
-test("Confirm from the keyboard, with two toasts up, undoing the title leaves the location as chosen and focus stays on the form", async ({
+test("Confirm with both rows chosen as theirs, both stay under Nothing is saved yet, and putting one back leaves the other", async ({
   browser,
-}) => {
+}, testInfo) => {
   const s = await twoRefused(browser);
   try {
     await s.press("Use theirs for Title");
     await expect(s.button("Use theirs for Location")).toBeFocused();
     await s.b.keyboard.press("Enter");
-    const status = s.b.getByRole("status").filter({ hasText: NOTHING_SAVED });
-    await expectFocus(status);
-    await expect(s.chosenToast("Title")).toHaveCount(1);
-    await expect(s.chosenToast("Location")).toHaveCount(1);
+    await expectFocus(s.status);
+    await expect(s.status).toContainText(s.theirs("Title"));
+    await expect(s.status).toContainText(s.theirs("Location"));
+    await shot(s.b, testInfo, "both-theirs");
 
-    // Behind the newer one its button is hidden until the stack opens. Each
-    // toast is one stop and its Undo another, newest first.
-    await s.b.keyboard.press("Alt+KeyT");
-    await expect(s.chosenToast("Title")).toHaveAttribute(
-      "data-expanded",
-      "true",
-    );
-    for (let stop = 0; stop < 4; stop++) await s.b.keyboard.press("Tab");
-    await expect(s.undo("Title")).toBeFocused();
-    await s.b.keyboard.press("Enter");
-
+    await s.press("Put mine back for Title");
     await expect(s.titleField(s.b)).toHaveValue(s.myTitle);
     await expect(s.placeField(s.b)).toHaveValue("Dock 3");
-    await expect(s.chosenToast("Title")).toHaveCount(0);
-    await expectFocus(status);
+    await expect(s.putBack("Title")).toHaveCount(0);
+    await expect(s.putBack("Location")).toBeVisible();
+    await expect(s.status).toContainText(s.theirs("Location"));
+    await expectFocus(s.status);
   } finally {
     await s.close();
   }
@@ -3649,8 +3655,11 @@ for (const keep of ["Keep this", "Use that"] as const) {
       await click(alert.getByRole("button", { name: new RegExp(`^${keep}`) }));
       if (keep === "Use that") {
         await expect(
-          toast(s.b, "Attendance limit now has your other change."),
-        ).toBeVisible();
+          s.b.getByRole("status").filter({ hasText: NOTHING_SAVED }),
+        ).toContainText("Attendance limit: now has your other change.");
+        await expect(
+          s.b.getByRole("button", { name: /^Put this back/ }),
+        ).toHaveText("Put this back");
       }
       const chosen = keep === "Keep this" ? 25 : 20;
       await expect(limit(s.b)).toHaveValue(String(chosen));
@@ -3823,14 +3832,20 @@ test("Confirm a part two other people changed says Someone else, and Use theirs 
     );
     await click(alert.getByRole("button", { name: "Use theirs for Location" }));
     await expect(
-      toast(s.b, "Location now has the other change."),
+      s.b.getByRole("status").filter({ hasText: NOTHING_SAVED }),
+    ).toContainText("Location: now has the other change.");
+    await expect(
+      s.b.getByRole("button", {
+        name: "Put mine back for Location",
+        exact: true,
+      }),
     ).toBeVisible();
   } finally {
     await s.close();
   }
 });
 
-test("Confirm saving clears every toast from choosing theirs", async ({
+test("Confirm Use theirs raises no toast, and the rows it leaves go with the save", async ({
   browser,
 }) => {
   const s = await twoEditors(browser);
@@ -3843,16 +3858,20 @@ test("Confirm saving clears every toast from choosing theirs", async ({
     await s.save(s.b);
 
     for (const name of ["Title", "Location"]) {
-      // By keyboard: a toast can sit over the next row on a narrow screen.
       await s.b
         .getByRole("button", { name: `Use theirs for ${name}` })
         .press("Enter");
     }
-    const chosen = toast(s.b, " now has ");
-    await expect(chosen).toHaveCount(2);
+    const back = s.b.getByRole("button", { name: /^Put mine back for / });
+    await expect(back).toHaveCount(2);
+    await expect(toasts(s.b)).toHaveCount(0);
     await s.saved(s.b);
-    // Well inside the eight seconds each would otherwise stay.
-    await expect(chosen).toHaveCount(0, { timeout: 2_000 });
+    await expect(back).toHaveCount(0);
+    await expect(s.b.getByText(NOTHING_SAVED)).toHaveCount(0);
+    expect(await s.stored()).toEqual({
+      title: `Theirs ${s.t}`,
+      places: ["Dock 3"],
+    });
   } finally {
     await s.close();
   }
@@ -3860,8 +3879,8 @@ test("Confirm saving clears every toast from choosing theirs", async ({
 
 // ---- the main requirement changed on an event someone has since limited ----------
 
-for (const ending of ["Keep mine", "Use theirs", "Undo"] as const) {
-  test(`Confirm changing only the main requirement of an event someone has since limited asks who it's for, and ${ending === "Undo" ? "Use theirs then Undo" : ending} saves that choice`, async ({
+for (const ending of ["Keep mine", "Use theirs", "Put mine back"] as const) {
+  test(`Confirm changing only the main requirement of an event someone has since limited asks who it's for, and ${ending === "Put mine back" ? "Use theirs then Put mine back" : ending} saves that choice`, async ({
     browser,
   }, testInfo) => {
     const t = tag();
@@ -3901,11 +3920,9 @@ for (const ending of ["Keep mine", "Use theirs", "Undo"] as const) {
       await click(
         alert.getByRole("button", { name: `${use} for Who it's for` }),
       );
-      if (ending === "Undo") {
+      if (ending === "Put mine back") {
         await click(
-          toast(s.b, "Who it's for now has ").getByRole("button", {
-            name: "Undo",
-          }),
+          s.b.getByRole("button", { name: "Put mine back for Who it's for" }),
         );
       }
       await s.saved(s.b);
@@ -4213,17 +4230,22 @@ async function everyPart(browser: Browser) {
     await expect(alert.getByRole("button")).toHaveCount(rows * 2);
   };
   /** Presses a row's button for every part that has a row, then saves. */
-  const chooseAll = async (words: "Use theirs" | "Keep mine", undo = false) => {
+  const chooseAll = async (
+    words: "Use theirs" | "Keep mine",
+    putBack = false,
+  ) => {
     for (const p of Object.values(parts)) {
       if ("noRow" in p) continue;
-      // By keyboard: toasts stack up over the rows.
       await s.b
         .getByRole("button", { name: `${words} for ${p.name}`, exact: true })
         .press("Enter");
-      if (undo) {
-        await toast(s.b, `${p.name} now has `)
-          .getByRole("button", { name: "Undo" })
-          .click();
+      if (putBack) {
+        await s.b
+          .getByRole("button", {
+            name: `Put mine back for ${p.name}`,
+            exact: true,
+          })
+          .press("Enter");
       }
     }
     await expect(
@@ -4244,24 +4266,24 @@ async function everyPart(browser: Browser) {
   return { clash, chooseAll, expectSaved, close: s.close };
 }
 
-for (const { title, words, undo, whose } of [
+for (const { title, words, putBack, whose } of [
   {
     title: "Keep mine on every row saves the second officer's every part",
     words: "Keep mine",
-    undo: false,
+    putBack: false,
     whose: "mine",
   },
   {
     title: "Use theirs on every row saves the first officer's every part",
     words: "Use theirs",
-    undo: false,
+    putBack: false,
     whose: "theirs",
   },
   {
     title:
-      "Use theirs then Undo on every row saves the second officer's every part",
+      "Use theirs then Put mine back on every row saves the second officer's every part",
     words: "Use theirs",
-    undo: true,
+    putBack: true,
     whose: "mine",
   },
 ] as const) {
@@ -4275,7 +4297,7 @@ for (const { title, words, undo, whose } of [
     const s = await everyPart(browser);
     try {
       await s.clash();
-      await s.chooseAll(words, undo);
+      await s.chooseAll(words, putBack);
       await s.expectSaved(whose);
     } finally {
       await s.close();
