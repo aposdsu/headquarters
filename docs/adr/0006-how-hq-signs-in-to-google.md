@@ -48,7 +48,7 @@ Checked on Google's own pages, 2026-12-02:
 
 ### Tokens
 
-- Refresh tokens for HQ's own accounts are stored encrypted, with a key from the environment, and never logged.
+- Refresh tokens for HQ's own accounts are stored encrypted, with a key from the environment, and never logged. One that can't be read with the key counts as disconnected, and without a usable key no account works. Both are worked out when the token is read and never stored, so putting the right key back brings the accounts back.
 - Members' tokens are stored by Better Auth with its token encryption turned on.
 
 ### When a connection breaks

@@ -1244,7 +1244,8 @@ async function syncOnce(
     const queued = await target.queueCreate();
     if (
       queued &&
-      (await getGoogleConnection(db, "calendar"))?.status === "connected"
+      (await getGoogleConnection(db, "calendar", deps.env))?.status ===
+        "connected"
     ) {
       await deliverSoon(deps.qstash);
     }
