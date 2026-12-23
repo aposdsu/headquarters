@@ -9,10 +9,10 @@ import { now } from "./clock.ts";
 import {
   FREE_CU_HOURS,
   FREE_TRANSFER_BYTES,
-  PAID_DOLLARS_PER_CU_HOUR,
   TIMEOUT_MS,
+  paidCost,
   periodEnd,
-  projectUsage,
+  projectMonth,
   readUsage,
 } from "./database-hours.ts";
 import { newestBackupAt, OVERDUE_MS } from "./backups.ts";
@@ -233,8 +233,10 @@ export function startSystemPage(deps: Deps) {
         ? "database-unreadable"
         : database.hours.status !== "within-limit" && "compute-runs-out",
       database.read &&
-        database.transfer.usedBytes >= database.transfer.limitBytes &&
-        "transfer-used-up",
+        (database.transfer.status === "limit-reached"
+          ? "transfer-used-up"
+          : database.transfer.status === "runs-out-early" &&
+            "transfer-runs-out"),
       !emails.read ? "emails-unreadable" : emails.runsOutAt && "emails-run-out",
       !jobs.read ? "jobs-unreadable" : jobs.runsOutAt && "jobs-run-out",
       !storage.read
@@ -253,10 +255,11 @@ export function startSystemPage(deps: Deps) {
       !backups.read
         ? "backups-unreadable"
         : backups.overdue && "backup-overdue",
-      errors.read &&
-        errors.refusedAt &&
-        readAt.getTime() - errors.refusedAt.getTime() <= REFUSED_LOOK_MS &&
-        "errors-refused",
+      !errors.read
+        ? "errors-unreadable"
+        : errors.refusedAt &&
+          readAt.getTime() - errors.refusedAt.getTime() <= REFUSED_LOOK_MS &&
+          "errors-refused",
     ] as const;
     const needsLook = kinds.flatMap((k) =>
       typeof k === "string" ? [{ kind: k }] : [],
@@ -306,7 +309,12 @@ async function readDatabase(
   const usage = await attempt(() => readUsage(fetchImpl, env));
   if (!usage) return { read: false as const };
   const zone = await timeZone;
-  const { monthEndHours, runsOutAt } = projectUsage(usage, readAt);
+  const pace = (used: number, free: number) =>
+    projectMonth(used, free, usage.periodStart, readAt);
+  const hoursPace = pace(usage.hours, FREE_CU_HOURS);
+  const runsOutAt = hoursPace?.runsOutAt ?? null;
+  const transferRunsOutAt =
+    pace(usage.transferBytes, FREE_TRANSFER_BYTES)?.runsOutAt ?? null;
   return {
     read: true as const,
     hours: {
@@ -317,14 +325,21 @@ async function readDatabase(
       runsOutOn: runsOutAt
         ? formatChapterTime(runsOutAt, zone, "yyyy-MM-dd")
         : null,
-      paidCost: runsOutAt
-        ? Math.max(monthEndHours - usage.hours, 0) * PAID_DOLLARS_PER_CU_HOUR
-        : null,
+      paidCost:
+        hoursPace && runsOutAt
+          ? paidCost(usage.hours, hoursPace.monthEnd)
+          : null,
       resetsAt: periodEnd(usage.periodStart),
     },
     transfer: {
       usedBytes: usage.transferBytes,
       limitBytes: FREE_TRANSFER_BYTES,
+      status: dayStatus(
+        usage.transferBytes,
+        FREE_TRANSFER_BYTES,
+        transferRunsOutAt,
+      ),
+      runsOutAt: transferRunsOutAt,
     },
   };
 }

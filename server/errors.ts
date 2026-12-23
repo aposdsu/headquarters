@@ -69,28 +69,44 @@ function isOverQuota(error: unknown): boolean {
   );
 }
 
-/** Notes it once a day for each server: a fault can repeat many times a minute. */
-let notedOn: string | undefined;
-async function noteRefused(): Promise<void> {
-  const today = now().toISOString().slice(0, 10);
-  if (notedOn === today) return;
-  notedOn = today;
-  try {
-    // Loaded only when it's needed, and never where Next.js has no Node.js:
-    // instrumentation.ts is built for there too.
-    if (process.env.NEXT_RUNTIME !== "edge") {
-      const [{ getDb }, { noteErrorsRefused }] = await Promise.all([
-        import("./db/index.ts"),
-        import("./error-quota.ts"),
-      ]);
-      await noteErrorsRefused(getDb());
+const DAY_MS = 24 * 60 * 60 * 1000;
+const RETRY_MS = 60 * 1000;
+
+/**
+ * Notes, through `write`, that PostHog threw an error away: once a day, since a
+ * fault can repeat many times a minute. A note that fails is only logged, and
+ * an error a minute or more later tries again: the database may be what's
+ * failing, and each try can hold one of the server's few connections until it
+ * times out.
+ */
+export function refusalNoter(write: () => Promise<void>): () => Promise<void> {
+  let notBefore = 0;
+  return async () => {
+    if (now().getTime() < notBefore) return;
+    // While this one is on its way too.
+    notBefore = Infinity;
+    try {
+      await write();
+      notBefore = now().getTime() + DAY_MS;
+    } catch (error) {
+      notBefore = now().getTime() + RETRY_MS;
+      logError("Couldn't note that PostHog threw an error away", error);
     }
-  } catch (error) {
-    // The database may be what's failing. The next error tries again.
-    notedOn = undefined;
-    logError("Couldn't note that PostHog threw an error away", error);
-  }
+  };
 }
+
+// One for the whole server, however many clients it makes.
+const noteRefused = refusalNoter(async () => {
+  // Loaded only when it's needed, and never where Next.js has no Node.js:
+  // instrumentation.ts is built for there too.
+  if (process.env.NEXT_RUNTIME !== "edge") {
+    const [{ getDb }, { noteErrorsRefused }] = await Promise.all([
+      import("./db/index.ts"),
+      import("./error-quota.ts"),
+    ]);
+    await noteErrorsRefused(getDb());
+  }
+});
 
 /**
  * Drops the values from a failed database query's message, as the server's

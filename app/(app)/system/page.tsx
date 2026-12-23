@@ -280,9 +280,8 @@ async function ErrorsRefused({ readings }: { readings: Readings }) {
   if (!errors.read || !errors.refusedAt) return null;
   if (!needsLook.some((n) => n.kind === "errors-refused")) return null;
   return (
-    <span className={cn("block text-danger-fg", TYPE.small)}>
-      {/* Placeholder copy, not yet worded by the designer. */}
-      {`Threw an error away on ${formatChapterTime(errors.refusedAt, timeZone, "MMM d")}: the month's free amount was used up. New errors may not reach it until its month starts again.`}
+    <span className={cn("block text-attention-fg", TYPE.small)}>
+      {`PostHog dropped an error report on ${formatChapterTime(errors.refusedAt, timeZone, "MMM d")}. The month's free amount was used up, so new ones may not reach it until its month starts again.`}
     </span>
   );
 }
@@ -332,6 +331,15 @@ async function NeedsLook({ readings }: { readings: Readings }) {
           text: database.read
             ? usedUp("Data transfer", date(database.hours.resetsAt))
             : "Data transfer used up",
+        };
+      case "transfer-runs-out":
+        return {
+          href: "#database",
+          danger: true,
+          text:
+            database.read && database.transfer.runsOutAt
+              ? `Data transfer runs out ${date(database.transfer.runsOutAt)}`
+              : "Data transfer runs out",
         };
       case "database-unreadable":
         return { href: "#database", text: "Couldn't read database hours" };
@@ -424,14 +432,18 @@ async function NeedsLook({ readings }: { readings: Readings }) {
       case "backups-unreadable":
         return { href: "#backups", text: "Couldn't read the last backup" };
       case "errors-refused":
+        return {
+          href: "#usage",
+          text:
+            errors.read && errors.refusedAt
+              ? `PostHog dropped an error report on ${date(errors.refusedAt)}`
+              : "PostHog dropped an error report",
+        };
+      case "errors-unreadable":
         // Placeholder copy, not yet worded by the designer.
         return {
           href: "#usage",
-          danger: true,
-          text:
-            errors.read && errors.refusedAt
-              ? `PostHog threw an error away on ${date(errors.refusedAt)}`
-              : "PostHog threw an error away",
+          text: "Couldn't read whether PostHog dropped error reports",
         };
     }
   });
@@ -480,20 +492,28 @@ async function Database({ readings }: { readings: Readings }) {
     );
   }
   const day: Day = (d) => formatChapterTime(d, timeZone, "MMM d");
-  const transferUsedUp =
-    database.transfer.usedBytes >= database.transfer.limitBytes;
+  const transferUsedUp = database.transfer.status === "limit-reached";
+  const transferRunsOut =
+    database.transfer.status === "runs-out-early"
+      ? database.transfer.runsOutAt
+      : null;
   const transfer = `${gigabytes(database.transfer.usedBytes)} of ${gigabytes(database.transfer.limitBytes)} GB`;
   return (
     <>
       <HoursMeter hours={database.hours} day={day} timeZone={timeZone} />
       <Meter
         limitReached={transferUsedUp}
+        runsOutEarly={transferRunsOut !== null}
         name="Data transfer"
         figures={transfer}
         spoken={transfer}
         used={database.transfer.usedBytes}
         limit={database.transfer.limitBytes}
-        note={`${transferUsedUp ? "Back" : "Resets"} ${day(database.hours.resetsAt)}`}
+        note={
+          transferRunsOut
+            ? `Runs out ${day(transferRunsOut)} at this pace`
+            : `${transferUsedUp ? "Back" : "Resets"} ${day(database.hours.resetsAt)}`
+        }
       />
     </>
   );

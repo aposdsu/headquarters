@@ -2,7 +2,21 @@ import { gunzipSync, inflateSync, zstdDecompressSync } from "node:zlib";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import { PostHog } from "posthog-node";
 import { expect, it, vi } from "vitest";
-import { createErrorClient, withoutQueryValues } from "@/server/errors.ts";
+import { pinClock, unpinClock } from "@/server/clock.ts";
+import { errorsRefusedAt } from "@/server/error-quota.ts";
+import {
+  createErrorClient,
+  refusalNoter,
+  withoutQueryValues,
+} from "@/server/errors.ts";
+import { createTestDb } from "../support/db.ts";
+
+// The app's own database, for what notes a thrown-away error by itself.
+const held = vi.hoisted(() => ({ db: null as unknown }));
+vi.mock("@/server/db/index.ts", async (original) => ({
+  ...(await original<typeof import("@/server/db/index.ts")>()),
+  getDb: () => held.db,
+}));
 
 it("drops a failed query's values from the error sent to PostHog", async () => {
   // Built at run time: posthog-node also sends the source lines around each
@@ -40,17 +54,21 @@ it("drops a failed query's values from the error sent to PostHog", async () => {
   expect(body).not.toContain(name);
 });
 
+let noted = 0;
 /** What HQ does with PostHog's answer to one error, sent as the live site does. */
 async function answered(
   status: number,
   body: (uuid: string) => object = () => ({}),
+  deps: { noteRefused?: () => Promise<void> } = {
+    noteRefused: async () => void noted++,
+  },
 ) {
   const urls: string[] = [];
-  let noted = 0;
+  noted = 0;
   const client = createErrorClient(
     { VERCEL_ENV: "production", NEXT_PUBLIC_POSTHOG_KEY: "phc_test" },
     {
-      noteRefused: async () => void noted++,
+      ...deps,
       fetch: async (url, options) => {
         urls.push(url);
         const unpack = {
@@ -91,4 +109,66 @@ it("notes an error PostHog threw away for being over the month's amount, and no 
   } finally {
     quiet.mockRestore();
   }
+});
+
+it("saves the note in the app's own database when nothing else is given", async () => {
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+  const t = await createTestDb();
+  held.db = t.db;
+  try {
+    pinClock(new Date("2027-03-12T20:00:00Z"));
+    await answered(402, undefined, {});
+    await vi.waitFor(async () =>
+      expect(await errorsRefusedAt(t.db)).toEqual(
+        new Date("2027-03-12T20:00:00Z"),
+      ),
+    );
+  } finally {
+    unpinClock();
+    quiet.mockRestore();
+    await t.close();
+  }
+});
+
+it("notes at most one a day, and after a note that failed waits a minute before trying again", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    let works = false;
+    let tries = 0;
+    const note = refusalNoter(async () => {
+      tries++;
+      if (!works) throw new Error("The database didn't answer.");
+    });
+    const at = async (time: string) => {
+      pinClock(new Date(time));
+      await note();
+      return tries;
+    };
+    // Only logged: whatever reported the error carries on.
+    expect(await at("2027-03-12T20:00:00Z")).toBe(1);
+    expect(logged).toHaveBeenCalledOnce();
+    expect(await at("2027-03-12T20:00:59Z")).toBe(1);
+    works = true;
+    expect(await at("2027-03-12T20:01:00Z")).toBe(2);
+    expect(await at("2027-03-13T20:00:59Z")).toBe(2);
+    expect(await at("2027-03-13T20:01:00Z")).toBe(3);
+    expect(logged).toHaveBeenCalledOnce();
+  } finally {
+    unpinClock();
+    logged.mockRestore();
+  }
+});
+
+it("tries once however many errors come while the note is being saved", async () => {
+  let tries = 0;
+  let finish = () => {};
+  const note = refusalNoter(() => {
+    tries++;
+    return new Promise<void>((done) => (finish = done));
+  });
+  const first = note();
+  await Promise.all([note(), note()]);
+  finish();
+  await first;
+  expect(tries).toBe(1);
 });

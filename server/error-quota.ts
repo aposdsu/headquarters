@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import { z } from "zod";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import { chapterSettings } from "./db/schema.ts";
@@ -26,5 +27,5 @@ export async function errorsRefusedAt(db: Database): Promise<Date | null> {
     .select({ value: chapterSettings.value })
     .from(chapterSettings)
     .where(eq(chapterSettings.name, ROW));
-  return row ? new Date(row.value) : null;
+  return row ? new Date(z.iso.datetime().parse(row.value)) : null;
 }
