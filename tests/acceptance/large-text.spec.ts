@@ -21,6 +21,11 @@ import {
 } from "./free-time-helpers";
 import { grantOnly } from "./invitations-helpers";
 import {
+  expectRefusedKindClear,
+  expectWrongAmountClear,
+  expectWrongPriceClear,
+} from "./form-errors-helpers";
+import {
   cutShort,
   enlarge,
   inside,
@@ -1554,6 +1559,42 @@ test("Confirm a phone's forms can be scrolled until their last field and its err
     } finally {
       await large.close();
     }
+  }
+});
+
+const enlarged = (on: Page) => enlarge(on, "browser");
+
+for (const [what, expectClear] of [
+  ["a wrong required amount just above the save bar", expectWrongAmountClear],
+  [
+    "a change of counting refused from a requirement's end",
+    expectRefusedKindClear,
+  ],
+] as const) {
+  test(`Confirm on a phone at 200%, ${what} is shown with its error clear of the bar`, async ({
+    page,
+  }) => {
+    skipUnlessPhone(page);
+    const large = await largePhone(SEEDED.exec);
+    try {
+      await expectClear(large.page, enlarged);
+    } finally {
+      await large.close();
+    }
+  });
+}
+
+test("Confirm on a phone at 200%, a wrong price in a store item's last size is shown with its error clear of the bar", async ({
+  page,
+}) => {
+  skipUnlessPhone(page);
+  const manager = await makeMember({ lastName: `Shop${tag()}`, signIn: true });
+  await grantOnly(manager.id, "manage-the-store");
+  const large = await largePhone(manager.email);
+  try {
+    await expectWrongPriceClear(large.page, enlarged);
+  } finally {
+    await large.close();
   }
 });
 
