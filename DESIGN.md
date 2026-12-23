@@ -3292,6 +3292,7 @@ Designed 2026-12-04; rebuilt after Google Calendar's own form on 2026-12-08 (Kin
      - "Attendance limit" (Optional): a 136px number field with "people", placeholder "No limit", hint "Guests count toward it. When it's full, members join the waiting list."
      - "Sign-ups open" (Optional): a date field filling the row and a 112px time field, 8px apart, hint "Leave it empty to open them as soon as you save."
      - "Sign-ups lock": the same pair, starting on the day before the event at 5:00 PM (or at the start, when that has already passed), hint "After this, members can't sign up or cancel. You can still change the list."
+  - **Event chat** (Kingsley, 2026-12-22), after Sign-up limit and lock, only while Messages is on: a "Make a chat for this event" switch, off to start, with "People are added when they sign up, and removed if they cancel. Anyone can leave the chat and stay signed up." It's only on this form: nothing in Messages makes or edits an event.
   4. **Reminder** (Kingsley, 2026-12-17: each event sets its own)
      - "Reminder", a select with a line under each option (Fields › Which control to use), 320px on tablet and desktop, full width on phones, with the chosen option's line under it in small `fg-muted`. Everyone signed up gets it, as their notification settings say (Notification wording › Event reminder).
        - "6 PM the evening before" (to start), "Or 2 hours before, for an event made less than a day ahead";
