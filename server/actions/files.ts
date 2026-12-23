@@ -11,7 +11,6 @@ import { objectSize, signDownload, signUpload } from "../storage/client.ts";
 import {
   getUploadSettings,
   isImageOnly,
-  removeStoredFileAfterCommit,
   STORED_FILE_KINDS,
 } from "../storage/files.ts";
 import {
@@ -160,39 +159,6 @@ export const confirmUpload = defineAction({
   },
   audit: (_input, file) => ({
     summary: "Finished an upload",
-    recordType: "stored_file",
-    recordId: file.fileId,
-    recordName: file.kind,
-  }),
-});
-
-export const deleteFile = defineAction({
-  name: "files.delete",
-  input: z.object({
-    fileId: z.uuid(),
-    reason: z.string().trim().min(1).max(200),
-  }),
-  // The uploader or an admin. Screens that delete a file someone else added
-  // (an organiser removing an event file) call removeStoredFileAfterCommit
-  // from their own action, under their own permission.
-  permission: "any-member",
-  run: async ({ tx, actor, input }) => {
-    const [file] = await tx
-      .select()
-      .from(storedFiles)
-      .where(
-        and(eq(storedFiles.id, input.fileId), isNull(storedFiles.deletedAt)),
-      )
-      .for("update");
-    if (!file) throw new NotFound("That file");
-    if (file.uploadedBy !== actor.memberId && !(await isAdmin(tx, actor))) {
-      throw new NotFound("That file");
-    }
-    await removeStoredFileAfterCommit(tx, file, actor.memberId, input.reason);
-    return { fileId: file.id, kind: file.kind };
-  },
-  audit: (_input, file) => ({
-    summary: "Deleted a stored file",
     recordType: "stored_file",
     recordId: file.fileId,
     recordName: file.kind,

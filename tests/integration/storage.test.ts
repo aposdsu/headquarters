@@ -1,14 +1,20 @@
 import { eq } from "drizzle-orm";
 import { afterEach, expect, it } from "vitest";
+import { discardEventUpload } from "@/server/actions/event-files.ts";
 import {
   confirmUpload,
-  deleteFile,
   getDownloadLink,
   requestTaskUpload,
   requestUpload,
 } from "@/server/actions/files.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
-import { admins, auditLog, members } from "@/server/db/schema.ts";
+import {
+  admins,
+  auditLog,
+  featureSwitches,
+  members,
+} from "@/server/db/schema.ts";
+import { clearSwitchCache } from "@/server/features/check.ts";
 import { getStorageUsed } from "@/server/storage/check.ts";
 import { resetStorage, setStorage } from "@/server/storage/client.ts";
 import { sweepUnconfirmedUploads } from "@/server/storage/sweep.ts";
@@ -17,7 +23,7 @@ import { createTestDb } from "../support/db.ts";
 import { deleteQueuedObjects, failSaves } from "../support/stored-objects.ts";
 
 // The rules around stored files that the acceptance tests don't
-// cover: who may delete or open a file, confirming only a finished upload,
+// cover: who may open a file, confirming only a finished upload,
 // and the storage count for the System page.
 
 const closers: (() => Promise<void>)[] = [];
@@ -33,6 +39,10 @@ async function world() {
   setStorage(fake.storage);
   const { db, close } = await createTestDb();
   closers.push(close);
+  await db
+    .insert(featureSwitches)
+    .values({ name: "events", state: "everyone" });
+  clearSwitchCache();
   let n = 0;
   const member = async (admin = false) => {
     const [m] = await db
@@ -68,31 +78,12 @@ async function world() {
   return { db, fake, member, upload };
 }
 
-it("lets any member upload, but only the uploader or an admin delete", async () => {
-  const w = await world();
-  const [plain, other, admin] = [
-    await w.member(),
-    await w.member(),
-    await w.member(true),
-  ];
-  const fileId = await w.upload(plain);
-  const del = (actor: { memberId: string }) =>
-    deleteFile(w.db, actor, { fileId, reason: "Not needed" });
-  expect(await del(other)).toEqual({ ok: false, error: "not-found" });
-  expect(w.fake.keys()).toHaveLength(1);
-  expect((await del(admin)).ok).toBe(true);
-  await deleteQueuedObjects(w.db);
-  expect(w.fake.keys()).toHaveLength(0);
-});
-
 it("keeps a file's object when its deletion couldn't be saved", async () => {
   const w = await world();
   const me = await w.member();
   const fileId = await w.upload(me);
   await failSaves(w.db);
-  await expect(
-    deleteFile(w.db, me, { fileId, reason: "Not needed" }),
-  ).rejects.toThrow();
+  await expect(discardEventUpload(w.db, me, { fileId })).rejects.toThrow();
   await deleteQueuedObjects(w.db);
   expect(w.fake.keys()).toHaveLength(1);
   expect((await getDownloadLink(w.db, me, { fileId })).ok).toBe(true);
@@ -160,7 +151,7 @@ it("confirms only a finished upload, by its uploader, and counts confirmed bytes
   expect((await confirmUpload(w.db, me, { fileId: done })).ok).toBe(true);
   expect(await getStorageUsed(w.db)).toBe(700);
 
-  await deleteFile(w.db, me, { fileId: done, reason: "Replaced" });
+  await discardEventUpload(w.db, me, { fileId: done });
   expect(await getStorageUsed(w.db)).toBe(0);
 });
 

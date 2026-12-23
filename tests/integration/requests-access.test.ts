@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { eq, isNotNull } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import {
@@ -11,18 +12,37 @@ import {
   vi,
 } from "vitest";
 import { GET as announcementImage } from "@/app/announcements/image/[id]/route.ts";
-import { acceptHeldSpot, update } from "@/app/(app)/(shell)/events/actions.ts";
+import {
+  acceptHeldSpot,
+  addPeople,
+  cancel,
+  declineHeldSpot,
+  describeCancel,
+  describeDelete,
+  link,
+  remove,
+  sendAttendance,
+  unlink,
+  update,
+} from "@/app/(app)/(shell)/events/actions.ts";
 import { GET as calendarFile } from "@/app/(app)/(shell)/events/[id]/calendar.ics/route.ts";
 import { GET as eventFile } from "@/app/(app)/(shell)/events/[id]/files/[fileId]/route.ts";
-import { discardEventFileUpload } from "@/app/(app)/(shell)/events/file-actions.ts";
+import {
+  addFilesToEvent,
+  discardEventFileUpload,
+  removeFileFromEvent,
+} from "@/app/(app)/(shell)/events/file-actions.ts";
 import { restore } from "@/app/(app)/(shell)/members/actions.ts";
 import { GET as taskFile } from "@/app/(app)/(shell)/tasks/[id]/files/[fileId]/route.ts";
 import { proxy } from "@/proxy.ts";
+import { addGuest } from "@/server/actions/guests.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accountTypes,
   admins,
   announcements,
+  calendarAudiences,
+  calendars,
   eventFiles,
   events,
   eventSignUps,
@@ -139,7 +159,9 @@ beforeAll(async () => {
         "form-builder",
         "waiting-list",
         "remove-members",
-      ].map((name) => ({ name, state: "everyone" })),
+        "linked-events",
+        "guests",
+      ].map((name) => ({ name, state: "everyone" as const })),
     );
   const [term] = await t.db
     .insert(terms)
@@ -213,6 +235,42 @@ describe("saving an event's changes", () => {
   });
 });
 
+describe("anything else about an event", () => {
+  it("answers someone who can't see it as if it weren't there", async () => {
+    const hidden = await event(true);
+    const fileId = crypto.randomUUID();
+    const file = { type: "upload", fileId, name: "Flyer.pdf" };
+    const asks: Record<string, (id: string) => Promise<unknown>> = {
+      cancel: (id) => cancel({ id }),
+      remove: (id) => remove({ id }),
+      describeCancel: (id) => describeCancel({ id }),
+      describeDelete: (id) => describeDelete({ id }),
+      link: (id) => link({ eventIds: [id], name: "Weekend" }),
+      unlink: (eventId) => unlink({ eventId }),
+      addPeople: (eventId) => addPeople({ eventId, memberIds: [plain] }),
+      addFiles: (eventId) => addFilesToEvent({ eventId, files: [file] }),
+      removeFile: (eventId) => removeFileFromEvent({ eventId, id: fileId }),
+      addGuest: (eventId) =>
+        addGuest(t.db, actor() || null, { eventId, name: "Sam" }),
+      acceptSpot: (eventId) => acceptHeldSpot({ eventId }),
+      declineSpot: (eventId) => declineHeldSpot({ eventId }),
+      sendAttendance: (id) => sendAttendance({ id, summary: "Set up" }),
+    };
+    signedInAs(plain);
+    for (const [name, ask] of Object.entries(asks)) {
+      for (const id of [hidden, crypto.randomUUID()]) {
+        expect(await ask(id), name).toEqual({ ok: false, error: "not-found" });
+      }
+    }
+    // One they can see is only refused.
+    const open = await event();
+    expect(await cancel({ id: open })).toEqual({
+      ok: false,
+      error: "forbidden",
+    });
+  });
+});
+
 describe("an event's files", () => {
   it("are for whoever can see the event", async () => {
     const id = await event(true);
@@ -233,6 +291,32 @@ describe("an event's files", () => {
     signedInAs(inGroup);
     expect((await calendar()).status).toBe(200);
     expect((await download()).headers.get("location")).toContain(upload.key);
+
+    // Its organiser, and someone who signed up before its calendar was for
+    // fewer people.
+    const organiser = await member();
+    const [calendarRow] = await t.db
+      .insert(calendars)
+      .values({ name: "Social", color: "red" })
+      .returning();
+    await t.db
+      .insert(calendarAudiences)
+      .values({ calendarId: calendarRow!.id, groupId });
+    await t.db
+      .update(events)
+      .set({
+        whoCanSee: null,
+        calendarId: calendarRow!.id,
+        organiserMemberId: organiser,
+      })
+      .where(eq(events.id, id));
+    const signedUp = await member();
+    await t.db.insert(eventSignUps).values({ eventId: id, memberId: signedUp });
+    for (const who of [organiser, signedUp]) {
+      signedInAs(who);
+      expect((await calendar()).status).toBe(200);
+      expect((await download()).status).toBe(302);
+    }
 
     signedInAs(plain);
     // The event's page, which says it's no longer available.
@@ -342,9 +426,9 @@ describe("a waiting list, once fewer people can see the event", () => {
     const eventId = await event(true);
     await waiting(eventId, true);
     signedInAs(plain);
-    expect(await acceptHeldSpot({ eventId })).toMatchObject({
+    expect(await acceptHeldSpot({ eventId })).toEqual({
       ok: false,
-      error: "invalid-input",
+      error: "not-found",
     });
     signedInAs(inGroup);
     expect(await acceptHeldSpot({ eventId })).toMatchObject({ ok: true });
@@ -409,12 +493,38 @@ describe("an address with plain characters written as codes", () => {
       `http://localhost/events/${id}/calendar.ics?a=%61`,
     );
     expect(await ask("/%64esign/live")).toBe("http://localhost/design/live");
-    expect(await ask("/%73ystem%2Fadmins")).toBe(
-      "http://localhost/system%2Fadmins",
-    );
   });
 
   it("stays as it is when the codes stand for something else", async () => {
-    expect(await ask("/about/caf%C3%A9%20%2F%25")).toBeNull();
+    expect(await ask("/about/caf%C3%A9%20%25")).toBeNull();
+  });
+
+  it("isn't found when a slash is one of them", async () => {
+    for (const path of ["/system%2Fadmins", "/%73ystem%2fadmins", "/a%5Cb"]) {
+      const response = await proxy(new NextRequest(`http://localhost${path}`));
+      expect(response.status, path).toBe(404);
+      expect(response.headers.get("location")).toBeNull();
+    }
+  });
+
+  it("stays on this site, as Next sends it, however the address starts", async () => {
+    // Next's own step around the proxy, which shortens the address to its path.
+    vi.stubGlobal("AsyncLocalStorage", AsyncLocalStorage);
+    const { adapter } = await import("next/dist/server/web/adapter");
+    for (const start of ["//", "/.//", "/\\", "/%2%65//"]) {
+      const { response } = await adapter({
+        handler: proxy,
+        page: "/proxy",
+        request: {
+          url: `http://localhost${start}other.test/%61`,
+          method: "GET",
+          headers: {},
+          nextConfig: {},
+          signal: new AbortController().signal,
+        },
+      });
+      expect(response.headers.get("location"), start).toBe("/other.test/a");
+    }
+    vi.unstubAllGlobals();
   });
 });
