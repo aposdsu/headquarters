@@ -3,14 +3,17 @@ import type { Actor } from "../actions/define.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { appUrl } from "../jobs/qstash.ts";
-import { loadMemberNames } from "../members/name.ts";
 import { whoMayUse } from "./access.ts";
+import { sendMember } from "./jobs.ts";
 import { messagesService } from "./service.ts";
+
+/** How long a browser waits for the service to hear of its member. */
+const TELL_MS = 5_000;
 
 /**
  * What a member's browser connects to the messages service with: where it is,
  * and a token that lasts 60 seconds. Null when they can't use Messages, or
- * this copy of HQ has no service.
+ * this copy of HQ has no service. Throws when the service can't be reached.
  */
 export async function messagesToken(
   db: Database,
@@ -27,13 +30,17 @@ export async function messagesToken(
   if (!(await whoMayUse(db, { memberIds: [memberId] })).has(memberId)) {
     return null;
   }
-  const name = (await loadMemberNames(db, [memberId])).get(memberId)!.name;
+  // The service lets in only someone whose state it has. Sending it each time
+  // means nothing that was missed keeps them out, and their name and devices
+  // are the newest.
+  const state = await sendMember(db, memberId, { timeoutMs: TELL_MS });
+  if (!state?.mayUse) return null;
   return {
     address: service.address,
     token: await signToken(
       service.secrets,
       // HQ's own address from its settings, never the one a request names.
-      { memberId, name, origin: new URL(appUrl("/")).origin },
+      { memberId, name: state.name, origin: new URL(appUrl("/")).origin },
       at,
     ),
   };

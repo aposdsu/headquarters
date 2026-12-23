@@ -47,18 +47,29 @@ export async function sendChat(
 
 export const chatJob: Handler = ({ payload, db }) => sendChat(db, payload);
 
+/** Sends a member's state as it is now, and answers with it. */
+export async function sendMember(
+  db: Database,
+  memberId: string,
+  { timeoutMs }: { timeoutMs?: number } = {},
+) {
+  const service = serviceNow();
+  // Taken before the read, so whoever reads later has the higher number.
+  const version = await nextVersion(db);
+  const body = await loadMemberState(db, memberId, version);
+  if (body) {
+    await callMessages(service, "member", { about: memberId, body, timeoutMs });
+  }
+  return body;
+}
+
 export const memberJob: Handler = async ({ payload, step, db }) => {
   const { memberIds } = memberPayload.parse(payload);
-  const service = serviceNow();
+  serviceNow();
   for (const memberId of new Set(memberIds)) {
     stopIfOutOfTime();
     await step(`member:${memberId}`, async () => {
-      // Taken before the read, so whoever reads later has the higher number.
-      const version = await nextVersion(db);
-      const body = await loadMemberState(db, memberId, version);
-      if (body) {
-        await callMessages(service, "member", { about: memberId, body });
-      }
+      await sendMember(db, memberId);
     });
   }
 };

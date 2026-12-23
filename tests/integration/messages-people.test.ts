@@ -30,14 +30,20 @@ import {
 import { changeSwitch } from "@/server/features/command.ts";
 import { handlers } from "@/server/jobs/handlers.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
-import { followNewDay, whoMayUse } from "@/server/messages/access.ts";
+import {
+  followNewDay,
+  tellEveryone,
+  whoMayUse,
+} from "@/server/messages/access.ts";
 import {
   chatPeople,
   findChat,
   leaveChats,
   makeChat,
 } from "@/server/messages/chats.ts";
+import { ServiceUnavailable } from "@/server/messages/service.ts";
 import { loadChatState } from "@/server/messages/state.ts";
+import { messagesToken } from "@/server/messages/token.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -55,6 +61,7 @@ let n = 0;
 
 beforeEach(async () => {
   vi.stubEnv("APP_SWITCHES", undefined);
+  vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3000");
   vi.stubEnv("MESSAGES_URL", URL_);
   vi.stubEnv("MESSAGES_SECRET", STAND_IN_SECRETS.current);
   clearSwitchCache();
@@ -81,6 +88,14 @@ async function person(firstName = "Pat") {
     .returning({ id: members.id });
   return member!.id;
 }
+
+const emailOf = async (id: string) =>
+  (
+    await t.db
+      .select({ email: members.email })
+      .from(members)
+      .where(eq(members.id, id))
+  )[0]!.email!;
 
 async function switchTo(
   state: "off" | "some" | "everyone",
@@ -416,6 +431,55 @@ it("says nothing about devices while Messages is off, and nothing at all without
   await subscribe();
   await group([a, await person(), await person()]);
   expect(await t.db.$count(outbox)).toBe(0);
+});
+
+it("tells the service who someone is before giving them a token, and gives none when it can't", async () => {
+  await switchTo("everyone");
+  const a = await person("Ana");
+  const actor = { memberId: a };
+  expect(service.held.member(a)).toBeNull();
+  expect(await messagesToken(t.db, actor)).not.toBeNull();
+  const first = service.held.member(a)!;
+  expect(first).toMatchObject({ mayUse: true });
+  expect(first.name).toContain("Ana");
+
+  await t.db
+    .update(members)
+    .set({ preferredFirstName: "Annie" })
+    .where(eq(members.id, a));
+  await messagesToken(t.db, actor);
+  const second = service.held.member(a)!;
+  expect(second.name).toContain("Annie");
+  expect(second.version).toBeGreaterThan(first.version);
+  // Called at once each time, with no job for any of them.
+  expect(await t.db.$count(outbox)).toBe(0);
+
+  service.answerCalls("fail");
+  await expect(messagesToken(t.db, actor)).rejects.toThrow(ServiceUnavailable);
+});
+
+it("sends everyone who may use Messages once a day, so the switch can go on before there's a service", async () => {
+  vi.stubEnv("MESSAGES_URL", undefined);
+  await switchTo("off");
+  const [a, b, c] = [await person(), await person(), await person()];
+  await changeSwitch(t.db, "messages", "some", [
+    "member:" + (await emailOf(a)),
+    "member:" + (await emailOf(b)),
+  ]);
+  await t.db.delete(outbox);
+  await tellEveryone(t.db);
+  expect(await t.db.$count(outbox)).toBe(0);
+
+  vi.stubEnv("MESSAGES_URL", URL_);
+  clearSwitchCache();
+  await tellEveryone(t.db);
+  await tellEveryone(t.db);
+  expect(await t.db.$count(outbox)).toBe(1);
+  await deliver();
+  for (const id of [a, b]) {
+    expect(service.held.member(id)?.mayUse).toBe(true);
+  }
+  expect(service.held.member(c)).toBeNull();
 });
 
 it("follows a switch changed from the command line, where there's no service to ask", async () => {
