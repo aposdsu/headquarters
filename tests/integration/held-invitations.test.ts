@@ -470,6 +470,13 @@ it("remembers why an invitation wasn't sent, until it's sent again", async () =>
     expect(await reasonOf(invitationId)).toBe(reason);
   }
 
+  // Only the one whose link had gone out tells the old address.
+  sent = [];
+  await deliver();
+  expect(sent.map((s) => [s.kind, s.to])).toEqual([
+    [INVITATION_MOVED_KIND, "moved@example.test"],
+  ]);
+
   // Correcting one that never went keeps why, and nobody is told it moved.
   sent = [];
   await changeMemberEmail(t.db, corrector, {
