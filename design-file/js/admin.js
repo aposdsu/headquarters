@@ -60,7 +60,7 @@
   }
   // A confirmation: phone sheet with stacked buttons; tablet and desktop a 480px dialog.
   function confirmIt(ctx, o) {
-    var body = '<p>' + o.text + '</p>' + (o.extra || '');
+    var body = (o.top || '') + '<p>' + o.text + '</p>' + (o.extra || '');
     var main = U.btn(o.loading ? o.loadingText : o.go, { v: o.green ? 'primary' : 'danger', size: isP(ctx) ? 'lg' : ctx.size === 'tablet' ? 'lg' : 'md', act: o.act || 'close-overlay', loading: o.loading, loadingText: o.loadingText });
     if (!isP(ctx)) return SCR.dialog(ctx, { title: o.title, body: body, foot: U.btn('Cancel', { act: 'close-overlay', size: ctx.size === 'tablet' ? 'lg' : 'md', attrs: { 'data-autofocus': '' } }) + main });
     return SCR.sheet(ctx, { title: o.title, body: body, foot: main + U.btn('Cancel', { act: 'close-overlay', size: 'lg' }), stack: true });
@@ -632,7 +632,10 @@
       (unt ? (st.soon ? 'Not ticked, because it starts in 5 days and there’s little time to review it. ' : '') + HANDSET : 'Officers, roles, requirements and statuses from Spring 2027, on Aug 24. Keeps the 2 people already named.') + '</div></div></label>';
     var termBox = !isTerm || was === 2 ? '' : '<div style="margin-top:24px">' + U.box({ title: 'What happens to your terms', body: (st.soon ? plain('minus', 'Fall 2027', 'Starts in 5 days, so it isn’t carried over unless you choose it when you turn this on') : UNDER + plain('check', 'Fall 2027', 'Carried over from Spring 2027 on Aug 24, unless you choose otherwise when you turn this on')) }) + '</div>';
     var overlay = '';
+    // st.moved: Spring 2028 was added while the question was open
+    if (st.moved) pick += '<label class="row ts-row"><span class="cb on" role="checkbox" aria-checked="true">' + I('check', 16) + '</span><div class="row-main"><div class="row-title">Carry over into Spring 2028</div><div class="row-meta">Officers, roles, requirements and statuses from Fall 2027, on Jan 25.</div></div></label>';
     if (st.overlay === 'everyone' && isTerm) overlay = confirmIt(ctx, { title: 'Turn on Start a new term for everyone?', go: 'Turn on for everyone', green: true, act: 'toast:Saved.',
+      top: st.moved ? U.flash('danger', 'The terms changed while you had this open, so nothing was saved.', 'What’s below is the latest. Check what’s ticked before you turn it on.') + '<div style="height:16px"></div>' : '',
       text: st.again ? 'What was chosen when it was first switched on still stands:' : 'What you choose here is final for the terms there are:',
       extra: '<div style="margin-top:16px">' + (st.again ? U.box({ title: 'What was chosen for your terms', body: UNDER + plain('check', 'Fall 2027', 'Carried over from Spring 2027 on Aug 24') }) : U.box({ title: 'Your terms', body: (st.soon ? '' : UNDER) + pick })) + '</div>' + (st.again ? '' : '<p style="margin-top:16px">Each term added from now on is carried over.</p>') });
     else if (st.overlay === 'everyone') overlay = confirmIt(ctx, { title: 'Turn on ' + s[1] + ' for everyone?', text: 'Every member sees it within a minute.', go: 'Turn on for everyone', green: true, act: 'toast:Saved.' });
