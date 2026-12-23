@@ -697,7 +697,7 @@ function AppBar() {
           className="flex min-h-11 min-w-0 items-center gap-1 text-link"
         >
           <ChevronLeft aria-hidden className="size-5 shrink-0" />
-          <span className="min-w-0 wrap-anywhere hyphens-auto">
+          <span className="min-w-0 wrap-anywhere">
             {back?.label ?? parent.label}
           </span>
         </Link>

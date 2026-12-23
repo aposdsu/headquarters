@@ -834,9 +834,9 @@ function Targets({
             return (
               <li
                 key={t.id}
-                className="flex items-start gap-4 border-t border-border-muted px-4 py-3 first:border-0"
+                className="flex flex-wrap items-start gap-4 border-t border-border-muted px-4 py-3 first:border-0"
               >
-                <div className="min-w-0 flex-1 pt-2 lg:pt-1.5">
+                <div className="min-w-20 flex-1 pt-2 lg:pt-1.5">
                   <label htmlFor={id} className={cn("block", TYPE.itemTitle)}>
                     {t.name}
                   </label>

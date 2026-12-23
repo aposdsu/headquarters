@@ -603,7 +603,7 @@ export function ChosenList({
       {shown.map((m) => (
         <li
           key={m.id}
-          className="flex min-h-14 items-center gap-3 border-border-muted px-4 not-first:border-t lg:min-h-11 lg:gap-2"
+          className="flex min-h-14 flex-wrap items-center gap-3 border-border-muted px-4 not-first:border-t lg:min-h-11 lg:gap-2"
         >
           {errors?.[m.id] ? (
             <SquareAvatar
@@ -614,7 +614,7 @@ export function ChosenList({
           ) : (
             <PickAvatar m={m} />
           )}
-          <span className="min-w-0 flex-1">
+          <span className="min-w-20 flex-1">
             <span className={cn(TYPE.itemTitle, "block truncate")}>
               {m.name}
             </span>

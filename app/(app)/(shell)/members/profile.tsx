@@ -311,8 +311,8 @@ export function MemberProfile({
           </Flash>
         )}
         {(edit || forceReset || remove || deleteAccount) && (
-          <div className={cn("flex gap-2", LEFT)}>
-            {edit && <div className="min-w-0 flex-1">{edit}</div>}
+          <div className={cn("flex flex-wrap gap-2", LEFT)}>
+            {edit && <div className="min-w-20 flex-1">{edit}</div>}
             {(forceReset || remove || deleteAccount) && (
               <MemberMenu
                 memberId={p.id}

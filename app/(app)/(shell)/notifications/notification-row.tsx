@@ -149,7 +149,7 @@ export function NotificationRow({
   return (
     <li
       className={cn(
-        "relative flex gap-2 border-t border-border-muted px-4 py-3 first:border-t-0",
+        "relative flex flex-wrap gap-2 border-t border-border-muted px-4 py-3 first:border-t-0",
         item.isNew ? "bg-accent-muted" : "bg-canvas",
         item.href && "hover:bg-control-hover",
         // Only for the link: the buttons have rings of their own.
@@ -169,7 +169,7 @@ export function NotificationRow({
         aria-hidden
         className={cn("mt-1 size-4 shrink-0", iconColor(item))}
       />
-      <div className="min-w-0 flex-1 text-[0.9375rem] leading-5.5 lg:text-sm lg:leading-5">
+      <div className="min-w-20 flex-1 text-[0.9375rem] leading-5.5 lg:text-sm lg:leading-5">
         <p>{sentence}</p>
         <p
           className={cn(

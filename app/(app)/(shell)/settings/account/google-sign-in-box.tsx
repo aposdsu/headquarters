@@ -151,9 +151,9 @@ function Connected({
   calendarConnected: boolean;
 }) {
   return (
-    <div className="flex items-start gap-3 px-4 py-3">
+    <div className="flex flex-wrap items-start gap-3 px-4 py-3">
       <GoogleMark className="mt-0.5" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-20 flex-1">
         <p className={cn("truncate", TYPE.itemTitle)}>{connection.email}</p>
         <p className={cn("text-fg-muted", TYPE.small)}>
           Connected {connection.connectedOn}

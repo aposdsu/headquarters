@@ -927,13 +927,13 @@ function GuestRow({ guest, organiser }: { guest: Guest; organiser: boolean }) {
   const email =
     organiser && guest.email && name !== guest.email ? guest.email : null;
   return (
-    <li className="flex items-start gap-3 border-border-muted px-4 py-3 not-first:border-t">
+    <li className="flex flex-wrap items-start gap-3 border-border-muted px-4 py-3 not-first:border-t">
       {guest.email ? (
         <SquareAvatar icon={Mail} size={32} />
       ) : (
         <MemberAvatar initials={guestInitials(guest.name)} size={32} />
       )}
-      <div className="min-w-0 flex-1 self-center">
+      <div className="min-w-20 flex-1 self-center">
         <span
           className={cn(
             "block font-semibold break-words",
@@ -1048,14 +1048,14 @@ function SignUpList({
           return (
             <li
               key={s.memberId}
-              className="flex items-start gap-3 border-border-muted px-4 py-3 not-first:border-t"
+              className="flex flex-wrap items-start gap-3 border-border-muted px-4 py-3 not-first:border-t"
             >
               <MemberAvatar
                 initials={name.initials}
                 size={32}
                 photoUrl={photos.get(s.memberId)}
               />
-              <div className="min-w-0 flex-1 self-center">
+              <div className="min-w-20 flex-1 self-center">
                 <div className="flex flex-wrap items-center gap-2">
                   <span
                     className={cn(

@@ -97,12 +97,14 @@ export function GraduationOrderSection({
             return (
               <li
                 key={id}
-                className="flex min-h-14 items-center gap-2 border-border-muted px-4 py-2 not-first:border-t lg:min-h-12"
+                className="flex min-h-14 flex-wrap items-center gap-2 border-border-muted px-4 py-2 not-first:border-t lg:min-h-12"
               >
                 <span aria-hidden className="text-fg-muted tabular-nums">
                   {i + 1}.
                 </span>
-                <span className={cn("min-w-0 flex-1 truncate", TYPE.itemTitle)}>
+                <span
+                  className={cn("min-w-20 flex-1 truncate", TYPE.itemTitle)}
+                >
                   {name}
                 </span>
                 <Button

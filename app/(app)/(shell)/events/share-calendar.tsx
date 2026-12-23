@@ -260,10 +260,10 @@ function SharedWith({
         {people.map((email) => (
           <li
             key={email}
-            className="flex min-h-14 items-center gap-3 border-border-muted px-4 py-2 not-first:border-t lg:min-h-12"
+            className="flex min-h-14 flex-wrap items-center gap-3 border-border-muted px-4 py-2 not-first:border-t lg:min-h-12"
           >
             <SquareAvatar icon={Mail} size={32} />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-20 flex-1">
               <span className={cn(TYPE.itemTitle, "block truncate")}>
                 {email}
               </span>
