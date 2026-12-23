@@ -34,6 +34,7 @@ import {
   watch,
   write,
 } from "./messages-live-helpers";
+import { enlarge } from "./large-text-helpers";
 import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
 import { confirmPathFor, newAddress } from "./sign-in-email-change-helpers";
 import {
@@ -816,4 +817,75 @@ test("Confirm after confirming a new email this browser waits and connects again
     await page.goto(await confirmPathFor(address));
     await expect(page.getByText("Email changed.")).toBeVisible();
   });
+});
+
+/**
+ * Which of HQ's own bars and the menu rail a tap would land on: whichever is
+ * drawn, on screen and with nothing over it.
+ */
+const barsInReach = (page: Page) =>
+  page.evaluate(() =>
+    ["data-app-bar", "data-rail", "data-bottom-bar"].filter((mark) => {
+      const bar = document.querySelector(`[${mark}]`);
+      if (!bar) return false;
+      const box = bar.getBoundingClientRect();
+      if (!box.width || !box.height) return false;
+      const x = (Math.max(box.left, 0) + Math.min(box.right, innerWidth)) / 2;
+      const y = (Math.max(box.top, 0) + Math.min(box.bottom, innerHeight)) / 2;
+      return bar.contains(document.elementFromPoint(x, y));
+    }),
+  );
+
+test("Confirm a tablet with large text shows Messages one thing at a time, and at normal text the list beside the chat", async ({
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("phone"), "Sets its own widths");
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const chat = await liveChat(alice, bob);
+  const { page } = await browserFor(browser, testInfo, alice);
+  // A chat is in the list once something is written in it.
+  await openChat(page, chat.id, bob.name);
+  await send(page, bob.name, "See you on Saturday.");
+
+  const back = page.getByRole("button", { name: /^Back/ });
+  for (const width of [768, 1023]) {
+    await page.setViewportSize({ width, height: 900 });
+
+    await page.goto("/messages");
+    await expect(page.getByText("Pick a chat")).toBeVisible();
+    await click(row(page, bob.name));
+    await expect(box(page, bob.name)).toBeVisible();
+    await expect(row(page, bob.name)).toBeVisible();
+    await expect(back).toHaveCount(0);
+    const list = (await page
+      .getByRole("region", { name: "Messages", exact: true })
+      .boundingBox())!;
+    expect(
+      (await box(page, bob.name).boundingBox())!.x,
+      `the chat is beside the list at ${width}px`,
+    ).toBeGreaterThanOrEqual(list.x + list.width);
+
+    await page.goto("/messages");
+    await enlarge(page, "page");
+    // The list alone.
+    await expect(row(page, bob.name)).toBeVisible();
+    await expect(page.getByText("Pick a chat")).toBeHidden();
+    await expect(anyBox(page)).toHaveCount(0);
+    await expect.poll(() => barsInReach(page)).toContain("data-rail");
+
+    // The chat alone, over HQ's own bars and rail.
+    await click(row(page, bob.name));
+    await expect(box(page, bob.name)).toBeVisible();
+    await expect(back).toBeVisible();
+    await expect(row(page, bob.name)).toHaveCount(0);
+    await expect
+      .poll(() => barsInReach(page), `bars in reach at ${width}px`)
+      .toEqual([]);
+    await shot(page, testInfo, `messages-tablet-large-${width}`);
+
+    await click(back);
+    await expect(row(page, bob.name)).toBeVisible();
+    await expect(anyBox(page)).toHaveCount(0);
+    await expect.poll(() => barsInReach(page)).toContain("data-rail");
+  }
 });

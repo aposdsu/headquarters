@@ -158,29 +158,43 @@ test("Confirm each row of the Messages box in Privacy settings is saved when it'
       name: /Show when I.ve seen a message or I.m typing/,
       before: true,
       after: /Nobody sees when you.ve read a message or are typing/,
+      was: "Groups of more than 20 people never show who has seen a message. If you turn this off, you don't see it for other people either.",
+      becomes:
+        "Nobody sees when you've read a message or are typing, and you don't see it for them.",
     },
     {
       name: /Show when I.m online/,
       before: true,
       after: /Nobody sees when you have HQ open/,
+      was: "People you can message see a green dot while you have HQ open. If you turn this off, you don't see it for other people either.",
+      becomes:
+        "Nobody sees when you have HQ open, and you don't see it for them.",
     },
     {
       name: /Join an event.s chat when I sign up/,
       before: false,
       after: /You.re added when you sign up\. You can leave any time\./,
+      was: "You choose Join chat on each event.",
+      becomes: "You're added when you sign up. You can leave any time.",
     },
   ];
-  for (const { name, before, after } of changes) {
+  for (const { name, before, after, was, becomes } of changes) {
     const toggle = settings.getByRole("switch", { name });
     await expect(toggle).toBeChecked({ checked: before });
+    await expect(toggle).toHaveAccessibleDescription(was);
     await click(toggle);
     await expect(
       page.getByText("Saved.", { exact: true }).first(),
     ).toBeVisible();
     await expect(settings.getByText(after)).toBeVisible();
+    await expect(toggle).toHaveAccessibleDescription(becomes);
     await page.reload();
     await expect(toggle).toBeChecked({ checked: !before });
+    await expect(toggle).toHaveAccessibleDescription(becomes);
   }
+  // There's no bar on every page yet, so no switch for one.
+  await expect(settings.getByRole("switch")).toHaveCount(changes.length);
+  await expect(page.getByText(/Show the Messages bar/)).toHaveCount(0);
   await shot(page, testInfo, "messages-privacy-box");
 });
 
@@ -926,7 +940,11 @@ test("Confirm the list, a chat and New message fit at 320px and with text twice 
     }
     await click(button(page, "New message"));
     await expect(dialog(page)).toBeVisible();
+    const members = dialog(page).getByRole("list", { name: "Members" });
+    await expect(members).toBeVisible();
     await fits("new-message");
+    // Names go on to more lines rather than being cut off.
+    if (large) expect(await cutShort(members)).toEqual([]);
     await open(page, { chat: "long" });
     await expect(anyBox(page)).toBeVisible();
     await fits("chat");
@@ -1270,4 +1288,165 @@ test("Confirm on a phone swiping back from the left edge shows what's underneath
   );
   await expect(row(page, "Jordan Lee")).toBeVisible();
   await expect(anyBox(page)).toHaveCount(0);
+});
+
+test("Confirm in New group only the members scroll, and ticking someone leaves their row where it was", async ({
+  page,
+}, testInfo) => {
+  await open(page);
+  await click(button(page, "New message"));
+  await click(button(dialog(page), /^New group/));
+  const members = dialog(page).getByRole("list", { name: "Members" });
+  const tick = (name: string) =>
+    members.getByRole("checkbox", { name: startsWith(name) });
+
+  // Two from part-way down: the first brings the chosen people in above the
+  // list, the second the group's name below it.
+  await expect(tick("Member AE")).toBeVisible();
+  await tick("Member AE").evaluate((el) =>
+    el.scrollIntoView({ block: "center" }),
+  );
+  for (const name of ["Member AE", "Member AF"]) {
+    await expect(tick(name)).toBeInViewport({ ratio: 1 });
+    const place = await yOf(tick(name));
+    await click(tick(name));
+    await expect(tick(name)).toBeChecked();
+    await expect
+      .poll(async () => Math.abs((await yOf(tick(name))) - place), name)
+      .toBeLessThanOrEqual(2);
+  }
+  const chosen = dialog(page).getByRole("list", { name: "Chosen" });
+  const groupName = dialog(page).getByRole("textbox", { name: /^Group name/ });
+  await expect(chosen.getByRole("listitem")).toHaveCount(2);
+  await expect(groupName).toBeVisible();
+
+  // Scrolls whatever scrolls the members, to its end.
+  await members.evaluate((el) => {
+    let target: Element | null = el;
+    while (
+      target &&
+      !(
+        target.scrollHeight > target.clientHeight + 1 &&
+        /auto|scroll/.test(getComputedStyle(target).overflowY)
+      )
+    ) {
+      target = target.parentElement;
+    }
+    target!.scrollTop = target!.scrollHeight;
+  });
+  await expect(members.getByRole("checkbox").last()).toBeInViewport();
+  for (const stays of [
+    chosen,
+    memberSearch(page),
+    groupName,
+    dialog(page).getByRole("button", { name: "Start group" }),
+  ]) {
+    await expect(stays).toBeInViewport({ ratio: 0.99 });
+  }
+  await shot(page, testInfo, "messages-new-group-scrolled");
+});
+
+test("Confirm on a phone turned sideways the whole list scrolls, search and all", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "phone",
+    "Sets a phone's size on its side",
+  );
+  await page.setViewportSize({ width: 844, height: 390 });
+  await open(page);
+  await expect(row(page, "Jordan Lee")).toBeVisible();
+  const search = page.getByRole("searchbox", {
+    name: "Search chats and people",
+  });
+  await expect(search).toBeInViewport();
+
+  /** Scrolls whatever scrolls the list's rows to its end. */
+  const toEnd = () =>
+    rows(page)
+      .last()
+      .evaluate((el) => {
+        let target: Element | null = el;
+        while (
+          target &&
+          !(
+            target.scrollHeight > target.clientHeight + 1 &&
+            /auto|scroll/.test(getComputedStyle(target).overflowY)
+          )
+        ) {
+          target = target.parentElement;
+        }
+        target ??= document.scrollingElement!;
+        target.scrollTop = target.scrollHeight;
+      });
+  // Reaching the end loads more chats, until there are none.
+  await expect
+    .poll(async () => {
+      await toEnd();
+      return page.getByText("Loading more chats…").count();
+    })
+    .toBe(0);
+  await toEnd();
+  await expect(rows(page).last()).toBeInViewport();
+  await expect(search).not.toBeInViewport();
+  await shot(page, testInfo, "messages-sideways");
+});
+
+test("Confirm when older messages fail to load, the floating day never covers that or its Try again", async ({
+  page,
+}, testInfo) => {
+  await open(page, { chat: "long", moment: "older-failed" });
+  await expect(anyBox(page)).toBeVisible();
+  const failed = log(page).getByRole("alert");
+  await expect
+    .poll(async () => {
+      await scrollLog(page, "top");
+      return failed.count();
+    })
+    .toBe(1);
+  await expect(failed).toContainText("Couldn't load older messages.");
+
+  // From further down, where the day floats, back up to the top a little at a
+  // time, looking at each place for the day over the line. The day lets taps
+  // through, so it's where it's drawn that tells.
+  const seen = await page
+    .getByRole("group", { name: "Messages in this chat" })
+    .evaluate(async (scroller) => {
+      const drawn = () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => setTimeout(done)),
+          ),
+        );
+      const covered: number[] = [];
+      let floated = false;
+      for (let top = 400; top >= 0; top -= 4) {
+        scroller.scrollTop = top;
+        await drawn();
+        const line = scroller
+          .querySelector('[role="log"] [role="alert"]')!
+          .getBoundingClientRect();
+        // The floating day is drawn beside what scrolls, not in it.
+        const day = scroller.parentElement!.querySelector(
+          ":scope > span[aria-hidden]",
+        );
+        if (!day) continue;
+        floated = true;
+        const over = day.getBoundingClientRect();
+        const inSight = Math.max(
+          line.top,
+          scroller.getBoundingClientRect().top,
+        );
+        if (over.top < line.bottom && over.bottom > inSight) covered.push(top);
+      }
+      return { covered, floated };
+    });
+  expect(seen.floated, "the day floated on the way").toBe(true);
+  expect(seen.covered, "scroll positions where the day covers it").toEqual([]);
+
+  const again = button(failed, "Try again");
+  await expect(again).toBeInViewport({ ratio: 1 });
+  await shot(page, testInfo, "messages-older-failed-top");
+  await click(again);
+  await expect(failed).toContainText("Couldn't load older messages.");
 });
