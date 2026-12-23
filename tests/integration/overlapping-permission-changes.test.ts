@@ -335,6 +335,48 @@ describeOnPostgres("Overlapping requests", () => {
     expect(await give("other@example.test")).toMatchObject({ ok: true });
   });
 
+  it("goes by who a term lets change permissions once it's their turn", async () => {
+    const [past] = await t.db
+      .insert(terms)
+      .values({
+        name: "Fall 2026",
+        startsOn: "2026-08-24",
+        endsOn: "2026-12-14",
+      })
+      .returning();
+    const [grant] = await t.db.select().from(grants);
+    await t.db.insert(grants).values({
+      roleId: grant!.roleId,
+      termId: past!.id,
+      positionId: w.head,
+    });
+    const [added, moved] = await inTurn(
+      () =>
+        addHolders(t.db, w.ada, {
+          positionId: w.head,
+          termId: past!.id,
+          memberIds: [w.pat],
+        }),
+      () =>
+        changeTermDates(t.db, w.olive, {
+          termId: past!.id,
+          startsOn: "2027-08-23",
+          endsOn: "2027-12-14",
+        }),
+    );
+    expect(added).toMatchObject({ ok: true });
+    expect(moved).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        "": [
+          expect.stringContaining(
+            "Only someone who can change permissions can do this",
+          ),
+        ],
+      },
+    });
+  });
+
   it("says an import is still saving, whichever of its locks is held", async () => {
     // The page stops waiting for an answer at 15 seconds.
     for (const held of [[IMPORT, TURN], [TURN]]) {

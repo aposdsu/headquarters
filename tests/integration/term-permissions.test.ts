@@ -1,0 +1,188 @@
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import {
+  changeTermDates,
+  createTerm,
+  updateTerm,
+} from "@/server/actions/terms.ts";
+import { pinClock, unpinClock } from "@/server/clock.ts";
+import {
+  admins,
+  featureSwitches,
+  grants,
+  groups,
+  members,
+  positionHolders,
+  positions,
+  rolePermissions,
+  roles,
+  terms,
+} from "@/server/db/schema.ts";
+import { clearSwitchCache } from "@/server/features/check.ts";
+import { can, loadAccess } from "@/server/permissions/check.ts";
+import { createTestDb } from "../support/db.ts";
+
+// A term's dates decide when its positions and roles count. Changing them so
+// that someone else can or can't change permissions takes someone who can.
+
+const REFUSED = {
+  ok: false,
+  error: "invalid-input",
+  fieldErrors: {
+    "": [
+      "Only someone who can change permissions can do this, because it changes who else can.\nAsk an admin to do it.",
+    ],
+  },
+};
+const ok = { ok: true };
+
+let t: Awaited<ReturnType<typeof createTestDb>>;
+let w: Awaited<ReturnType<typeof world>>;
+let saved: string | undefined;
+beforeEach(async () => {
+  saved = process.env.APP_SWITCHES;
+  delete process.env.APP_SWITCHES;
+  clearSwitchCache();
+  pinClock(new Date("2027-02-10T20:00:00Z"));
+  t = await createTestDb();
+  await t.db
+    .insert(featureSwitches)
+    .values({ name: "chapter-setup", state: "everyone" });
+  w = await world();
+});
+afterEach(async () => {
+  unpinClock();
+  clearSwitchCache();
+  if (saved === undefined) delete process.env.APP_SWITCHES;
+  else process.env.APP_SWITCHES = saved;
+  await t.close();
+});
+
+/** This term, and an ended one whose Head could change permissions. */
+async function world() {
+  const { db } = t;
+  const [fall, spring] = await db
+    .insert(terms)
+    .values([
+      { name: "Fall 2026", startsOn: "2026-08-24", endsOn: "2026-12-14" },
+      {
+        name: "Spring 2027",
+        startsOn: "2027-01-19",
+        endsOn: "2027-05-14",
+        isCurrent: true,
+      },
+    ])
+    .returning();
+  const [ada, olive, lou] = await db
+    .insert(members)
+    .values(
+      ["Ada", "Olive", "Lou"].map((firstName) => ({
+        firstName,
+        lastName: "Lee",
+      })),
+    )
+    .returning();
+  await db.insert(admins).values({ memberId: ada!.id });
+  const [group] = await db.insert(groups).values({ name: "Board" }).returning();
+  const [head] = await db
+    .insert(positions)
+    .values({ groupId: group!.id, name: "Head" })
+    .returning();
+  const [giving, keeping] = await db
+    .insert(roles)
+    .values([{ name: "Gives permissions" }, { name: "Keeps terms" }])
+    .returning();
+  await db.insert(rolePermissions).values([
+    { roleId: giving!.id, permission: "change-permissions" },
+    { roleId: keeping!.id, permission: "change-term-dates" },
+    { roleId: keeping!.id, permission: "change-chapter-settings" },
+  ]);
+  await db.insert(grants).values([
+    { roleId: giving!.id, termId: fall!.id, positionId: head!.id },
+    { roleId: keeping!.id, termId: spring!.id, memberId: olive!.id },
+  ]);
+  await db
+    .insert(positionHolders)
+    .values({ positionId: head!.id, termId: fall!.id, memberId: lou!.id });
+  return {
+    fall: fall!.id,
+    spring: spring!.id,
+    head: head!.id,
+    giving: giving!.id,
+    admin: { memberId: ada!.id },
+    officer: { memberId: olive!.id },
+    lou: lou!.id,
+  };
+}
+
+const dates = (
+  by: { memberId: string },
+  termId: string,
+  startsOn: string,
+  endsOn: string,
+) => changeTermDates(t.db, by, { termId, startsOn, endsOn, confirmed: true });
+
+const louGivesThisTerm = () =>
+  t.db
+    .insert(grants)
+    .values({ roleId: w.giving, termId: w.spring, memberId: w.lou });
+
+it("takes someone who can change permissions to bring back an ended term that lets anyone", async () => {
+  expect(
+    await dates(w.officer, w.spring, "2027-01-19", "2027-02-10"),
+  ).toMatchObject(ok);
+  const tomorrow = [w.fall, "2027-02-11", "2027-05-14"] as const;
+  expect(await dates(w.officer, ...tomorrow)).toEqual(REFUSED);
+  pinClock(new Date("2027-02-11T20:00:00Z"));
+  expect(can(await loadAccess(t.db, w.lou), "change-permissions")).toBe(false);
+
+  expect(await dates(w.admin, ...tomorrow)).toMatchObject(ok);
+  expect(can(await loadAccess(t.db, w.lou), "change-permissions")).toBe(true);
+});
+
+it("takes someone who can to end a term that lets anyone, or move it off today", async () => {
+  await louGivesThisTerm();
+  for (const [startsOn, endsOn] of [
+    ["2027-01-19", "2027-02-09"],
+    ["2027-02-11", "2027-05-14"],
+  ] as const) {
+    expect(await dates(w.officer, w.spring, startsOn, endsOn)).toEqual(REFUSED);
+    expect(await dates(w.admin, w.spring, startsOn, endsOn)).toMatchObject(ok);
+    await dates(w.admin, w.spring, "2027-01-19", "2027-05-14");
+  }
+});
+
+it("leaves every other change of terms to whoever had it", async () => {
+  await louGivesThisTerm();
+  // This term still covers today.
+  expect(
+    await dates(w.officer, w.spring, "2027-01-12", "2027-05-21"),
+  ).toMatchObject(ok);
+  const made = await createTerm(t.db, w.officer, {
+    name: "Fall 2027",
+    startsOn: "2027-08-23",
+    endsOn: "2027-12-14",
+  });
+  if (!made.ok) throw new Error(made.error);
+  await t.db.insert(grants).values({
+    roleId: w.giving,
+    termId: made.data.id,
+    memberId: w.lou,
+  });
+  expect(
+    await dates(w.officer, made.data.id, "2027-08-30", "2027-12-17"),
+  ).toMatchObject(ok);
+  expect(
+    await updateTerm(t.db, w.officer, {
+      termId: made.data.id,
+      name: "Autumn 2027",
+      isCurrent: true,
+      replaces: w.spring,
+    }),
+  ).toMatchObject(ok);
+  // An ended term that lets nobody.
+  await t.db.delete(grants).where(eq(grants.termId, w.fall));
+  expect(
+    await dates(w.officer, w.fall, "2028-01-18", "2028-05-12"),
+  ).toMatchObject(ok);
+});
