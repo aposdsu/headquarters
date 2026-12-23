@@ -17,6 +17,7 @@ import {
 } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
 import { can, type Access } from "./check.ts";
+import { holdersOf } from "./last-admin.ts";
 import type { Permission } from "./list.ts";
 
 // Who can change permissions, and through what: an admin, a grant of their
@@ -69,7 +70,10 @@ const isOpen = (termId: SQLWrapper) =>
  * it gave then, and so does a position handed over from one. Removing or restoring someone doesn't turn on those.
  * An override that takes the permission away counts like one that adds it.
  */
-export async function permissionGivings(db: Database): Promise<Set<string>> {
+export async function permissionGivings(
+  db: Database,
+  { openOnly = false } = {},
+): Promise<Set<string>> {
   const heldIn = positionHolders.termId;
   const typeIn = memberAccountTypes.termId;
   const { rows } = (await db.execute(sql`
@@ -119,11 +123,28 @@ export async function permissionGivings(db: Database): Promise<Set<string>> {
     select held.member_id || ' ' || held.by ||
       case when ${members.removedAt} is not null and held.open
         then ' removed' else '' end as line
-    from held join ${members} on ${members.id} = held.member_id`)) as {
+    from held join ${members} on ${members.id} = held.member_id
+    ${openOnly ? sql`where held.open` : sql``}`)) as {
     rows: { line: string }[];
   };
   return new Set(rows.map((r) => r.line));
 }
+
+/**
+ * What a term's dates decide: who can change permissions today, and everything
+ * that lets someone change them in a term that hasn't ended.
+ */
+export async function givingsByTerm(db: Database): Promise<Set<string>> {
+  const today = await holdersOf(db, GIVES);
+  return new Set([
+    ...(await permissionGivings(db, { openOnly: true })),
+    ...[...today].map((id) => `${id} today`),
+  ]);
+}
+
+/** Whether two readings differ. */
+export const givingsDiffer = (a: Set<string>, b: Set<string>) =>
+  a.size !== b.size || [...a].some((line) => !b.has(line));
 
 /** The statuses that let whoever has them now change permissions, id to name. */
 export async function givingStatuses(
@@ -224,6 +245,12 @@ export type RefusalPlace = "save" | "assign-positions" | "import" | "row";
 const only = (what: string, why: string) =>
   `Only someone who can change permissions can ${what}, because ${why}.`;
 
+const WHO_ELSE = "it changes who else can";
+const ASK_AN_ADMIN = "Ask an admin to do it.";
+
+// Placeholder copy, not yet worded by the designer.
+export const TERM_REFUSAL = `${only("do this", WHO_ELSE)}\n${ASK_AN_ADMIN}`;
+
 /** Why statuses such as "Active" can't be given or taken away. */
 export const statusRefusal = (names: string[]) =>
   only(
@@ -241,13 +268,13 @@ export async function giversOnly(
   causes: GivingCauses,
   place: RefusalPlace,
 ): Promise<string> {
-  const say = (why: string, ask = "Ask an admin to do it.") =>
+  const say = (why: string, ask = ASK_AN_ADMIN) =>
     `${only("do this", why)}${place === "row" ? "" : `\n${ask}`}`;
   const knows = (what: keyof typeof KNOWS) =>
     causes[what].length > 0 && KNOWS[what].some((p) => can(access, p));
 
   if (causes.people.length > 0) {
-    if (!knows("people")) return say("it changes who else can");
+    if (!knows("people")) return say(WHO_ELSE);
     const names = await loadMemberNames(db, causes.people);
     const who = listed([...names.values()].map((m) => m.name).sort());
     return say(
@@ -288,7 +315,7 @@ export async function giversOnly(
       );
     }
   }
-  return say("it changes who else can");
+  return say(WHO_ELSE);
 }
 
 /** Their names, leaving out any that take the permission away: they don't let anyone. */

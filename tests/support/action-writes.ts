@@ -10,8 +10,10 @@ export type ActionWrites = {
   name: string;
   /** The tables it can write, by their name in the schema. */
   tables: string[];
-  /** Whether it sets `permissionGiversCheck`. */
+  /** Whether it sets `permissionGiversCheck`, false included. */
   checked: boolean;
+  /** The comment beside `permissionGiversCheck: false`, or "" without one. */
+  unchecked?: string;
 };
 
 const SCHEMA = "server/db/schema.ts";
@@ -107,6 +109,17 @@ export function actionWrites(
     return [...tables].sort();
   }
 
+  /** The words of the comment just above a property. */
+  function commentBefore(node: ts.Node): string {
+    const text = node.getSourceFile().text;
+    return (ts.getLeadingCommentRanges(text, node.getFullStart()) ?? [])
+      .map((c) => text.slice(c.pos, c.end))
+      .join(" ")
+      .replace(/\/\/|\/\*+|\*+\/|\n\s*\*/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
   const found: ActionWrites[] = [];
   for (const file of files) {
     const look = (node: ts.Node): void => {
@@ -122,13 +135,19 @@ export function actionWrites(
           );
         const name = property("name");
         const run = property("run");
+        const rule = property("permissionGiversCheck");
+        const off =
+          rule &&
+          ts.isPropertyAssignment(rule) &&
+          rule.initializer.kind === ts.SyntaxKind.FalseKeyword;
         found.push({
           name:
             name && ts.isPropertyAssignment(name)
               ? name.initializer.getText().slice(1, -1)
               : file,
           tables: run ? writes(run) : [],
-          checked: property("permissionGiversCheck") !== undefined,
+          checked: rule !== undefined,
+          ...(off && { unchecked: commentBefore(rule) }),
         });
       }
       ts.forEachChild(node, look);

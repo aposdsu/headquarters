@@ -9,6 +9,7 @@ import { terms } from "../db/schema.ts";
 import { termUsage } from "../term-records.ts";
 import { afterTermChange } from "../term-start.ts";
 import {
+  changingTerm,
   defineAction,
   InvalidInput,
   lockLastAdminCheck,
@@ -23,6 +24,8 @@ import {
 // a term ends its officers' permissions at once, and needs a yes first.
 
 export { termUsage };
+
+const PERMISSION = "change-chapter-settings";
 
 const day = z.iso.date("Enter a date.");
 const termName = z
@@ -130,22 +133,26 @@ export const createTerm = defineAction({
   permission: "change-chapter-settings",
   feature: "chapter-setup",
   // What it writes there is HQ starting the term: it carries over only what
-  // last term's holders had, as the admin who switched that on allowed.
+  // last term's holders had, as the admin who switched that on allowed. Their own
+  // change to the term goes through `changingTerm`.
   permissionGiversCheck: false,
   run: async ({ tx, actor, input }) => {
     await lockTerms(tx);
     await checkNameFree(tx, input.name);
     await checkDates(tx, input.startsOn, input.endsOn);
-    const [term] = await tx
-      .insert(terms)
-      .values({
-        name: input.name,
-        startsOn: input.startsOn,
-        endsOn: input.endsOn,
-      })
-      .returning({ id: terms.id, name: terms.name });
-    // First, so it can refuse: starting a term makes it current without asking.
-    if (input.isCurrent) await makeCurrent(tx, term.id, input.replaces);
+    const term = await changingTerm(tx, actor, PERMISSION, async () => {
+      const [made] = await tx
+        .insert(terms)
+        .values({
+          name: input.name,
+          startsOn: input.startsOn,
+          endsOn: input.endsOn,
+        })
+        .returning({ id: terms.id, name: terms.name });
+      // First, so it can refuse: starting a term makes it current without asking.
+      if (input.isCurrent) await makeCurrent(tx, made.id, input.replaces);
+      return made;
+    });
     await afterTermChange(tx, term.id, "created", actor.memberId);
     if (input.isCurrent) {
       await afterTermChange(tx, term.id, "made-current", actor.memberId);
@@ -166,7 +173,8 @@ export const updateTerm = defineAction({
   permission: "change-chapter-settings",
   feature: "chapter-setup",
   // What it writes there is HQ starting the term: it carries over only what
-  // last term's holders had, as the admin who switched that on allowed.
+  // last term's holders had, as the admin who switched that on allowed. Their own
+  // change to the term goes through `changingTerm`.
   permissionGiversCheck: false,
   run: async ({ tx, actor, input }) => {
     if (input.isCurrent) await lockTerms(tx);
@@ -186,7 +194,9 @@ export const updateTerm = defineAction({
     // The current term stays current until another is made current: with
     // none, requirements would be empty.
     if (input.isCurrent === true) {
-      await makeCurrent(tx, term.id, input.replaces);
+      await changingTerm(tx, actor, PERMISSION, () =>
+        makeCurrent(tx, term.id, input.replaces),
+      );
       if (!term.isCurrent) {
         await afterTermChange(tx, term.id, "made-current", actor.memberId);
       }
@@ -214,7 +224,8 @@ export const changeTermDates = defineAction({
   permission: "change-term-dates",
   feature: "chapter-setup",
   // What it writes there is HQ starting the term: it carries over only what
-  // last term's holders had, as the admin who switched that on allowed.
+  // last term's holders had, as the admin who switched that on allowed. Their own
+  // change to the term goes through `changingTerm`.
   permissionGiversCheck: false,
   lastAdminCheck: true,
   run: async ({ tx, actor, input }) => {
@@ -237,10 +248,12 @@ export const changeTermDates = defineAction({
         `${term.name} won't include today, so officers lose their permissions as soon as you save.`,
       );
     }
-    await tx
-      .update(terms)
-      .set({ startsOn: input.startsOn, endsOn: input.endsOn })
-      .where(eq(terms.id, term.id));
+    await changingTerm(tx, actor, "change-term-dates", () =>
+      tx
+        .update(terms)
+        .set({ startsOn: input.startsOn, endsOn: input.endsOn })
+        .where(eq(terms.id, term.id)),
+    );
     await afterTermChange(tx, term.id, "dates-changed", actor.memberId);
     return term;
   },
@@ -253,6 +266,7 @@ export const deleteTerm = defineAction({
   permission: "change-chapter-settings",
   feature: "chapter-setup",
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const [term] = await tx
       .select({ id: terms.id, name: terms.name, isCurrent: terms.isCurrent })

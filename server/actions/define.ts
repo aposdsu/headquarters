@@ -19,9 +19,12 @@ import {
 import {
   giversOnly,
   givingCauses,
+  givingsByTerm,
+  givingsDiffer,
   newlyGiving,
   type RefusalPlace,
   permissionGivings,
+  TERM_REFUSAL,
 } from "../permissions/givers.ts";
 import type { Permission } from "../permissions/list.ts";
 import { isOn } from "../features/check.ts";
@@ -479,6 +482,28 @@ async function keepingWhoGivesPermissions<T>(
   const causes = await givingCauses(tx, before, await permissionGivings(tx));
   if (causes) {
     throw new GiversOnly((db) => giversOnly(db, access, causes, options.place));
+  }
+  return result;
+}
+
+/**
+ * Someone's own change to a term: its dates, which decide when its positions
+ * and roles count, or which one is current. Undone when it changes who can
+ * change permissions and they can't. Call it with the lock held, and before
+ * what HQ does by itself once the term has changed, which isn't theirs.
+ */
+export async function changingTerm<T>(
+  tx: Database,
+  actor: Actor,
+  permission: Permission,
+  change: () => Promise<T>,
+): Promise<T> {
+  const access = await accessNow(tx, actor, permission);
+  if (can(access, "change-permissions")) return change();
+  const before = await givingsByTerm(tx);
+  const result = await change();
+  if (givingsDiffer(before, await givingsByTerm(tx))) {
+    throw new InvalidInput("", TERM_REFUSAL);
   }
   return result;
 }
