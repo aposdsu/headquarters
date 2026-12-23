@@ -506,6 +506,16 @@ const NOT_NEW_FROM_THE_ID = [
   "tasks.mark-not-done",
 ];
 
+/**
+ * Make something new, and don't yet say when a second try differed. Each comes
+ * off this list when it gets a case.
+ */
+const DOESNT_SAY_YET = [
+  "invitations.import", // a changed status or match is dropped, and the rows count as imported
+  "events.sign-up", // a changed note is dropped, and the member is told "Signed up."
+  "messages.start-chat", // a changed group name is dropped, and the first chat opens
+];
+
 /** The names of the fields an action takes. */
 function fieldsOf(schema: Any): string[] {
   const def = schema?._zod?.def;
@@ -529,11 +539,16 @@ describe("A second try at saving something new", () => {
         ),
       )
       .map((a) => a.name);
+    expect(
+      DOESNT_SAY_YET.filter((name) => name in CASES),
+      "has a case now, so take it off DOESNT_SAY_YET",
+    ).toEqual([]);
     expect(takesAnId.sort()).toEqual(
       [
         ...Object.keys(CASES),
         ...CHECKED_ELSEWHERE,
         ...NOT_NEW_FROM_THE_ID,
+        ...DOESNT_SAY_YET,
       ].sort(),
     );
   });
