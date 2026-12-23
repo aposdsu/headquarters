@@ -71,7 +71,7 @@
     }
     var ov = st.overlay, cc = U.btn('Cancel', { size: sz, act: R + 'overlay=' }), o2 = '';
     if (ov === 'off') o2 = two(ctx, { title: 'Turn off sending for Ryan Cooper?', body: '<p>Ryan can’t write messages, react or start chats until someone turns it back on. Ryan sees that sending is off and is asked to talk to the executive board.</p><p style="margin-top:12px">Ryan can still read messages and use the rest of HQ.</p>', main: U.btn('Turn off sending', { v: 'danger', size: sz, act: R + 'overlay=|off=1' }), cancel: cc });
-    if (ov === 'remove') o2 = two(ctx, { title: 'Remove this message?', body: '<p>Everyone in the chat sees “Message removed” in its place. This report keeps its copy.</p><p style="margin-top:12px">The audit log records that you removed it, not what it said.</p>', main: U.btn('Remove message', { v: 'danger', size: sz, act: R + 'overlay=|removed=1|toast=Message removed.' }), cancel: cc });
+    if (ov === 'remove') o2 = two(ctx, { title: 'Remove this message?', body: '<p>Everyone in the chat sees “Message removed” in its place. This report keeps its copy. Ryan sees that it was removed, and may guess that someone reported it.</p><p style="margin-top:12px">The audit log records that you removed it, not what it said.</p>', main: U.btn('Remove message', { v: 'danger', size: sz, act: R + 'overlay=|removed=1|toast=Message removed.' }), cancel: cc });
     if (ov === 'on') o2 = two(ctx, { title: 'Turn on sending for Ryan Cooper?', body: '<p>Ryan can write messages again right away.</p>', main: U.btn('Turn on sending', { v: 'primary', size: sz, act: R + 'overlay=|off=' }), cancel: cc });
     if (ov === 'close') o2 = two(ctx, { title: 'Close this report?', body: U.field({ label: 'What was done', opt: true, hint: 'Only the people who can open reports see this.', input: '<textarea class="ta" rows="3" aria-label="What was done"></textarea>' }) + '<p style="margin-top:12px">Zoe is told that someone looked at the report, not what was done.</p>', main: U.btn('Close report', { v: 'primary', size: sz, act: R + 'overlay=|closed=1' }), cancel: cc });
     return { nav: 'msg-reports', back: 'Message reports', body: '<h1 class="t-page">' + (st.group ? 'Report about the group Spring formal' : 'Report about Ryan Cooper') + '</h1><div class="ms-rpage"><div class="ms-rmain">' + main + '</div><div class="ms-raside">' + side + '</div></div>', overlay: o2, toast: st.toast ? U.toast(st.toast) : null };
@@ -91,6 +91,7 @@
   function act(Sx, v, o) {
     var i = v.indexOf(':'), k = i < 0 ? v : v.slice(0, i), val = i < 0 ? '' : v.slice(i + 1);
     if (k === 'dock') { Sx.dock = val ? { open: true, s: Sx.dock && Sx.dock.s } : { s: Sx.dock && Sx.dock.s }; o.render(); return true; }
+    if (k === 'perms') { Sx.rs.messages = { id: '', s: 'st:boss~info~tab:2~perms' }; o.go('messages'); return true; }
     if (k === 'with') { if (Sx.size === 'desktop') { Sx.dock = { open: true, s: 'person:' + val }; o.render(); } else o.go('messages:' + val); return true; }
     return false;
   }

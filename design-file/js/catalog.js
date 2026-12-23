@@ -549,6 +549,8 @@ window.CATALOG = (function () {
         sr('New message, for someone who can make one', 'messages', { s: 'boss~new' }, { viewport: true, only: ['phone'] }),
         sr('New chapter chat', 'messages', { s: 'boss~nch~pmi:svc' }, { viewport: true }),
         sr('No name', 'messages', { s: 'boss~nch~pmisave' }, { viewport: true, only: ['phone'] }),
+        sr('More than 500 people', 'messages', { s: 'boss~nch~pmi:act~pmi:alum~pmisave' }, { viewport: true, only: ['phone'] }),
+        sr('A chat you aren’t in: only its settings', 'messages', { s: 'st:outside' }, { viewport: true }),
         sr('Its page, for everyone else', 'messages', { s: 'open:chapter~info' }, { viewport: true, only: ['phone'] })]),
       g('Messages: blocking and reporting', 'Layout › Messages › Blocking; Reporting', [sr('Block?', 'messages', { s: 'open:jl~block:jl' }, { viewport: true, only: ['phone'] }),
         sr('Blocked', 'messages', { s: 'open:jl~block2:jl' }, { viewport: true, only: ['phone'] }),
