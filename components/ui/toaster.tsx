@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert, Check, X } from "lucide-react";
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent as Press } from "react";
 import { Toaster as Sonner, toast } from "sonner";
 
 // How much of the bottom of the screen the fixed bars (tab bar, action bar)
@@ -48,24 +48,49 @@ function useBottomBars() {
 // once it leaves the toast or the toast goes. After a click that closes a menu
 // opened next. So a click on a toast leaves focus where it is, and only the
 // keyboard moves it into one.
-const keepFocus = (event: MouseEvent) => event.preventDefault();
+const keepFocus = (event: Press) => event.preventDefault();
+
+// The library opens a stack, and stops its toasts from leaving, only while a
+// pointer is over it. The keyboard needs both too, so focus coming in or going
+// is passed on as a pointer doing the same.
+function useOpenForKeyboard() {
+  const area = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = area.current!;
+    let inside = false;
+    const check = () => {
+      const now = el.contains(document.activeElement);
+      if (now === inside) return;
+      inside = now;
+      el.querySelector("[data-sonner-toaster]")?.dispatchEvent(
+        new MouseEvent(now ? "mousemove" : "mouseout", { bubbles: true }),
+      );
+    };
+    // Focus is nowhere for a moment on its way from one toast to the next.
+    const left = () => setTimeout(check);
+    // A toast that goes with the focus in it doesn't say the focus left.
+    const changes = new MutationObserver(check);
+    changes.observe(el, { childList: true, subtree: true });
+    el.addEventListener("focusin", check);
+    el.addEventListener("focusout", left);
+    return () => {
+      changes.disconnect();
+      el.removeEventListener("focusin", check);
+      el.removeEventListener("focusout", left);
+    };
+  }, []);
+  return area;
+}
 
 // Toast (sonner): bottom of the screen on phones, 8px above the tab bar or
 // action bar; bottom right on tablet and desktop. 4 seconds; errors stay until
 // dismissed.
 export function Toaster() {
   const bars = useBottomBars();
-  // The library opens a stack for a pointer; the keyboard needs it open too.
-  const [entered, setEntered] = useState(false);
+  const area = useOpenForKeyboard();
   return (
-    <div
-      className="contents"
-      onMouseDownCapture={keepFocus}
-      onFocus={() => setEntered(true)}
-      onBlur={(e) => setEntered(e.currentTarget.contains(e.relatedTarget))}
-    >
+    <div ref={area} className="contents" onMouseDownCapture={keepFocus}>
       <Sonner
-        expand={entered}
         position="bottom-right"
         duration={4000}
         offset={bars ? { bottom: bars + 8, right: 24 } : 24}

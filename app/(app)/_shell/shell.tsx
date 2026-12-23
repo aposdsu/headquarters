@@ -151,6 +151,12 @@ function SkipLink() {
   );
 }
 
+/** The page's title. Pages left a moment ago stay in the document, hidden. */
+const pageTitle = () =>
+  [...document.querySelectorAll<HTMLElement>("h1")].find((h) =>
+    h.checkVisibility(),
+  );
+
 /**
  * After a move to another page without a reload, focus goes to its title. A
  * loading screen has no title, or one that goes when the page is ready, so focus
@@ -164,26 +170,40 @@ function FocusTitleOnNavigate() {
       first.current = false;
       return;
     }
-    const title = () => document.querySelector<HTMLElement>("h1");
-    let reached = title() !== null;
-    title()?.focus();
-    const replaced = new MutationObserver(() => {
-      const focused = document.activeElement;
-      if (reached && focused && focused !== document.body) return;
+    let reached = false;
+    const focusTitle = (options?: FocusOptions) => {
+      const title = pageTitle();
+      title?.focus(options);
+      reached ||= title !== undefined;
+    };
+    const follow = () => {
+      const at = document.activeElement;
+      const nowhere = !at || at === document.body;
+      // Until there's a title, focus may still be on the menu that led here, or
+      // back on its button once it closes.
+      const onMenu = !reached && !at?.closest("main, [role=dialog]");
       // Without a scroll: they may have started down the page by now.
-      title()?.focus({ preventScroll: true });
-      reached ||= title() !== null;
-    });
+      if (nowhere || onMenu) focusTitle({ preventScroll: true });
+    };
+    const changes = new MutationObserver(follow);
     const stop = () => {
-      replaced.disconnect();
+      changes.disconnect();
       document.removeEventListener("focusin", moved);
+      document.removeEventListener("keydown", tabbed);
       document.removeEventListener("pointerdown", stop);
     };
     const moved = ({ target }: FocusEvent) => {
-      if (!(target instanceof HTMLHeadingElement)) stop();
+      if (target instanceof HTMLHeadingElement) return;
+      if (reached || (target as Element).closest("main")) stop();
+      else follow();
     };
-    replaced.observe(document.body, { childList: true, subtree: true });
+    const tabbed = ({ key }: KeyboardEvent) => {
+      if (key === "Tab") stop();
+    };
+    focusTitle();
+    changes.observe(document.body, { childList: true, subtree: true });
     document.addEventListener("focusin", moved);
+    document.addEventListener("keydown", tabbed);
     document.addEventListener("pointerdown", stop);
     return stop;
   }, [pathname]);
