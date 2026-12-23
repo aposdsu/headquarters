@@ -37,6 +37,7 @@ type Row = {
   /** The row shows only while this feature is on. */
   feature?:
     | "events"
+    | "google-calendars"
     | "minutes"
     | "requirements"
     | "subscribed-calendars"
