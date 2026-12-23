@@ -38,7 +38,6 @@ const fromServer = Object.assign(new Error("secret detail"), {
   digest: "1234",
 });
 const inBrowser = new Error("secret detail");
-const offline = new TypeError("Failed to fetch");
 
 type Failed = ComponentType<{ error: unknown; retry: () => void }>;
 const draw = (Page: Failed, error: unknown) =>
@@ -96,10 +95,39 @@ it.each([
   expect(html).not.toContain("connection");
 });
 
-it("says to check the connection only when HQ couldn't be reached", () => {
-  const html = inShell(BlogFailed, "/blog", offline);
+const named = (name: string, message: string) =>
+  Object.assign(new Error(message), { name });
+
+it.each([
+  new TypeError("Failed to fetch"),
+  new TypeError("Failed to fetch (hq.example.org)"),
+  new TypeError("NetworkError when attempting to fetch resource."),
+  new TypeError("Load failed"),
+  named("TimeoutError", "signal timed out"),
+])("says to check the connection when HQ couldn't be reached: %s", (error) => {
+  const html = inShell(BlogFailed, "/blog", error);
   expect(html).toContain(CONNECTION);
   expect(html).toContain("Try again");
+});
+
+it.each([
+  new TypeError("Cannot read properties of undefined (reading 'fetchedAt')"),
+  new TypeError("network is not a function"),
+  // A new version of HQ took the old one's files away.
+  named("ChunkLoadError", "Loading chunk 12 failed."),
+])("never blames the connection for HQ's own fault: %s", (error) => {
+  expect(inShell(BlogFailed, "/blog", error)).toContain(OWN_FAULT);
+});
+
+it("says to check the connection when a file of HQ's didn't load offline", () => {
+  vi.stubGlobal("navigator", { onLine: false });
+  const html = inShell(
+    BlogFailed,
+    "/blog",
+    named("ChunkLoadError", "Loading chunk 12 failed."),
+  );
+  vi.unstubAllGlobals();
+  expect(html).toContain(CONNECTION);
 });
 
 it("keeps a screen's own words for what didn't load", () => {

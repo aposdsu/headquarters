@@ -18,9 +18,15 @@ export function useReportCaughtError(error: unknown) {
   }, [error]);
 }
 
+/** What a request that never got through says, word for word: Chrome, Firefox, then Safari. */
+const NOT_REACHED =
+  /^(Failed to fetch( \([^()]*\))?|network error|NetworkError when attempting to fetch resource\.|Load failed( \([^()]*\))?|The network connection was lost\.|The Internet connection appears to be offline\.)$/;
+
 /**
  * Whether the page failed because HQ couldn't be reached. Anything else is a
- * fault of HQ's own, and checking the connection won't help.
+ * fault of HQ's own, and checking the connection won't help. That includes a
+ * file of HQ's that didn't load while online: a new version has replaced it,
+ * and reloading gets it.
  */
 export function isLostConnection(error: unknown): boolean {
   if (isFromServer(error)) return false;
@@ -29,10 +35,7 @@ export function isLostConnection(error: unknown): boolean {
   }
   if (!(error instanceof Error)) return false;
   return (
-    error.name === "ChunkLoadError" ||
     error.name === "TimeoutError" ||
-    // What fetch throws, in each browser's words.
-    (error instanceof TypeError &&
-      /fetch|network|load failed/i.test(error.message))
+    (error instanceof TypeError && NOT_REACHED.test(error.message))
   );
 }
