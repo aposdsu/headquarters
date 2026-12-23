@@ -83,7 +83,7 @@ test("Confirm the Treasurer sets dues for an account type with a due date and a 
       .or(page.getByRole("link", { name: /^(Set dues|Edit)$/ }))
       .first(),
   );
-  await page.getByLabel("Due date").fill("2099-03-19");
+  await page.getByLabel("Due date", { exact: true }).fill("2099-03-19");
   await page.getByRole("textbox", { name: type.name }).fill("85");
   await click(page.getByRole("button", { name: "Save dues" }));
   await click(
@@ -860,7 +860,7 @@ test("Confirm the dues confirmation leaves out types with no members, and a save
   // A save that changes no amounts, only the due date, still asks. Cancelled,
   // so the term's due date, which every test shares, stays as it was.
   await openForm();
-  await page.getByLabel("Due date").fill("2099-03-20");
+  await page.getByLabel("Due date", { exact: true }).fill("2099-03-20");
   await save();
   await expect(dialog).toBeVisible();
   await click(dialog.getByRole("button", { name: "Cancel" }));
