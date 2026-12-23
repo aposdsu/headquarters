@@ -13,10 +13,14 @@ import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import {
   adminLevels,
+  changesToConfirm,
   higher,
+  type TwoStepChange,
+  type TwoStepCounts,
   type TwoStepLevel,
   type TwoStepSettings,
 } from "@/lib/two-step";
+import { plural } from "@/lib/family-tree";
 import { cn, saved as succeeded } from "@/lib/utils";
 import { FormButtons } from "../../../(shell)/members/form-buttons";
 import { saveTwoStep } from "./actions";
@@ -67,37 +71,34 @@ const nameOnly = ({ value, label }: { value: string; label: string }) => ({
   label,
 });
 
-type Counts = { setUp: number; notSetUp: number };
-type Who = "everyone" | "admins";
-
-/** What saving asks first, if anything. */
-type Confirm = { who: Who; kind: "require" | "turn-off"; count: number };
-
-const people = (n: number, who: Who) =>
-  `${n} ${who === "admins" ? "admin" : "member"}${n === 1 ? "" : "s"}`;
-
-/** What the confirmation says before saving. */
-export function confirmText({ who, kind, count }: Confirm) {
+const effect = ({ who, kind, count }: TwoStepChange) => {
+  const people = plural(count, who === "admins" ? "admin" : "member");
   return kind === "require"
-    ? `${people(count, who)} ${count === 1 ? "hasn't" : "haven't"} set it up. HQ signs them out now, and they set it up when they sign in again.`
-    : `${people(count, who)} set it up. HQ stops asking them for a code, and their authenticator app and backup codes stop working.`;
-}
+    ? `${people} ${count === 1 ? "hasn't" : "haven't"} set it up. They have to before they can use HQ again.`
+    : `${people} set it up. HQ stops asking them for a code. What they set up is kept, in case you turn it back on.`;
+};
 
-function confirmFor(
-  saved: TwoStepSettings,
-  next: TwoStepSettings,
-  counts: Record<Who, Counts>,
-): Confirm | null {
-  for (const who of ["everyone", "admins"] as const) {
-    if (next[who] === saved[who]) continue;
-    if (next[who] === "required") {
-      return { who, kind: "require", count: counts[who].notSetUp };
-    }
-    if (next[who] === "off" && counts[who].setUp > 0) {
-      return { who, kind: "turn-off", count: counts[who].setUp };
-    }
+/** What saving these asks first. */
+export function confirmWords(changes: TwoStepChange[]) {
+  const text = changes.map(effect).join(" ");
+  if (changes.length > 1) {
+    return { title: "Change two-step sign-in?", text, button: "Save changes" };
   }
-  return null;
+  const { who, kind } = changes[0]!;
+  return kind === "require"
+    ? {
+        title: `Require two-step sign-in for ${who}?`,
+        text,
+        button: "Require it",
+      }
+    : {
+        title: `Turn off two-step sign-in for ${who}?`,
+        text:
+          who === "members"
+            ? `${text} Admins are still asked for theirs.`
+            : text,
+        button: "Turn it off",
+      };
 }
 
 export function TwoStepForm({
@@ -106,13 +107,13 @@ export function TwoStepForm({
   switchedOn,
 }: {
   saved: TwoStepSettings;
-  counts: Record<Who, Counts>;
+  counts: TwoStepCounts;
   switchedOn: boolean;
 }) {
   const router = useRouter();
   const [fields, setFields] = useState(saved);
   const [kindsError, setKindsError] = useState<string>();
-  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [confirm, setConfirm] = useState<TwoStepChange[] | null>(null);
   const [busy, setBusy] = useState(false);
 
   const setEveryone = (everyone: TwoStepLevel) =>
@@ -140,8 +141,8 @@ export function TwoStepForm({
       return;
     }
     setKindsError(undefined);
-    const asking = confirmFor(saved, fields, counts);
-    if (asking) setConfirm(asking);
+    const asking = changesToConfirm(saved, fields, counts);
+    if (asking.length > 0) setConfirm(asking);
     else void save();
   }
 
@@ -152,6 +153,7 @@ export function TwoStepForm({
       : fields.everyone === "optional"
         ? "Can't be lower than Everyone's setting."
         : undefined;
+  const words = confirm && confirmWords(confirm);
   const described = (
     options: readonly { value: string; description: string }[],
     value: string,
@@ -250,14 +252,10 @@ export function TwoStepForm({
         open={confirm !== null}
         onOpenChange={(open) => !busy && !open && setConfirm(null)}
       >
-        {confirm && (
+        {confirm && words && (
           <DialogContent
-            title={
-              confirm.kind === "require"
-                ? `Require two-step sign-in for ${confirm.who}?`
-                : `Turn off two-step sign-in for ${confirm.who}?`
-            }
-            description={confirmText(confirm)}
+            title={words.title}
+            description={words.text}
             footer={
               <>
                 <DialogClose asChild>
@@ -266,11 +264,15 @@ export function TwoStepForm({
                   </Button>
                 </DialogClose>
                 <Button
-                  variant={confirm.kind === "require" ? "primary" : "danger"}
+                  variant={
+                    confirm.some((c) => c.kind === "turn-off")
+                      ? "danger"
+                      : "primary"
+                  }
                   busy={busy}
                   onClick={save}
                 >
-                  {confirm.kind === "require" ? "Require it" : "Turn it off"}
+                  {words.button}
                 </Button>
               </>
             }
