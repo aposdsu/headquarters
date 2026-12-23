@@ -185,7 +185,9 @@ export function WhoCanEdit({
             )}
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
-                <span className={cn(TYPE.itemTitle, "truncate")}>{e.name}</span>
+                <span className={cn(TYPE.itemTitle, "min-w-0 break-words")}>
+                  {e.name}
+                </span>
                 {e.madeIt && <StatusLabel>Made it</StatusLabel>}
               </span>
               <span className={cn("block text-fg-muted", TYPE.small)}>

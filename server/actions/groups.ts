@@ -49,7 +49,7 @@ const audit = (
 
 /** A position's name in the audit log, with its group when another has the name. */
 const calledNow = async (tx: Database, id: string) =>
-  (await loadPositionNames(tx)).get(id);
+  (await loadPositionNames(tx)).get(id)!;
 
 /** Renames a group. The example action that proves the pattern. */
 export const renameGroup = defineAction({
@@ -469,7 +469,7 @@ export const setPositionHolders = defineAction({
     if (!term) throw new NotFound("That term");
     const positionIds = [...new Set(input.positions.map((p) => p.positionId))];
     const live = await tx
-      .select({ id: positions.id, name: positions.name })
+      .select({ id: positions.id })
       .from(positions)
       .where(
         and(inArray(positions.id, positionIds), isNull(positions.deletedAt)),
@@ -504,7 +504,10 @@ export const setPositionHolders = defineAction({
       await tx.insert(positionHolders).values(rows).onConflictDoNothing();
     }
     if (await transitionsOn(tx, actor.memberId)) {
-      for (const position of live) await syncTransition(tx, position, term.id);
+      const called = await loadPositionNames(tx);
+      for (const { id } of live) {
+        await syncTransition(tx, { id, called: called.get(id)! }, term.id);
+      }
     }
     return term;
   },
@@ -648,7 +651,7 @@ export const addPositionOverride = defineAction({
     return {
       id: row.id,
       positionId: position.id,
-      name: position.called ?? position.name,
+      name: position.called,
     };
   },
   audit: (input, r) => ({
@@ -687,7 +690,7 @@ export const removePositionOverride = defineAction({
       .delete(positionOverrides)
       .where(eq(positionOverrides.id, found.id));
     const called = await calledNow(tx, found.positionId);
-    return { ...found, name: called ?? found.name };
+    return { ...found, name: called };
   },
   audit: (_input, r) => ({
     summary: `Removed an override on ${permissionLabel(r.permission)} from a position`,

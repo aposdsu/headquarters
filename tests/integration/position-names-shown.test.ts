@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
+import { updateBudget } from "@/server/actions/budgets.ts";
 import { addHolders } from "@/server/actions/groups.ts";
 import { listBudgets } from "@/server/budgets.ts";
 import { listCalendarEditors } from "@/server/calendar-editors.ts";
@@ -21,10 +22,16 @@ import {
   tasks,
   terms,
 } from "@/server/db/schema.ts";
+import { changeSwitch, listSwitches } from "@/server/features/command.ts";
 import { loadAudience } from "@/server/features/store.ts";
+import { loadChoices } from "@/server/free-time.ts";
 import { listGroups } from "@/server/groups.ts";
 import { listLedger } from "@/server/ledger.ts";
+import { memberFileRows } from "@/server/members/member-file.ts";
+import { loadOfficerTable } from "@/server/members/table.ts";
+import { shownValue } from "@/server/members/table-view.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
+import { profileViewer } from "@/server/profile-fields.ts";
 import { listGrants } from "@/server/roles.ts";
 import { positionAccountsOf } from "@/server/shared-files/check.ts";
 import { chapterToday } from "@/server/chapter-time.ts";
@@ -91,6 +98,7 @@ beforeAll(async () => {
   await t.db.insert(featureSwitches).values([
     { name: "groups-and-positions", state: "everyone" },
     { name: "transitions", state: "everyone" },
+    { name: "ledger", state: "everyone" },
   ]);
 });
 afterAll(() => t.close());
@@ -207,4 +215,65 @@ it("names it in the audit log and on the hand-over's task", async () => {
   expect((await t.db.select().from(tasks)).map((r) => r.title)).toContain(
     "Hand over Warden (East)",
   );
+});
+
+it("gives the Position column's choices the group, and leaves a person's own title plain", async () => {
+  await t.db
+    .insert(positionHolders)
+    .values({ positionId: warden, memberId: me, termId: term.id })
+    .onConflictDoNothing();
+  const access = await loadAccess(t.db, me);
+  const table = await loadOfficerTable(
+    t.db,
+    access,
+    await profileViewer(t.db, access),
+  );
+  const column = table.columns.find((c) => c.type === "positions")!;
+  expect(column.options!.map((o) => o.label).sort()).toEqual([
+    "Scribe",
+    "Warden (East)",
+    "Warden (West)",
+  ]);
+  const holder = table.members.find((m) => m.id === me)!;
+  expect(shownValue(holder, column)).toBe("Warden");
+  expect(memberFileRows([column], [holder], [column.id])[1]!.at(-1)).toBe(
+    "Warden",
+  );
+});
+
+it("keeps a budget's saved name when only its amount changes", async () => {
+  const [saved] = await t.db
+    .select()
+    .from(budgets)
+    .where(eq(budgets.positionId, warden));
+  const changed = await updateBudget(
+    t.db,
+    { memberId: me },
+    { budgetId: saved!.id, cents: 250 },
+  );
+  expect(changed).toMatchObject({ ok: true });
+  const [after] = await t.db
+    .select()
+    .from(budgets)
+    .where(eq(budgets.id, saved!.id));
+  expect(after).toMatchObject({ name: "As it was saved", cents: 250 });
+});
+
+it("lets the switch command take back the name its list prints", async () => {
+  await changeSwitch(t.db, "blog", "some", ["Warden (East)"]);
+  const blog = (await listSwitches(t.db)).find((s) => s.name === "blog")!;
+  expect(blog.audience).toEqual(["Warden (East) (position)"]);
+  await changeSwitch(t.db, "blog", "some", ["position:scribe"]);
+  await expect(changeSwitch(t.db, "blog", "some", ["Warden"])).rejects.toThrow(
+    /position:Warden \((East|West)\), position:Warden \((East|West)\)/,
+  );
+});
+
+it("names it once chosen, for the pickers that show its group only in their list", async () => {
+  const { positions: offered } = await loadChoices(t.db);
+  expect(offered.find((p) => p.id === warden)).toMatchObject({
+    name: "Warden",
+    called: "Warden (East)",
+    groupName: "East",
+  });
 });

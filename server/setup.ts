@@ -112,7 +112,8 @@ export async function chairRoleId(db: Database): Promise<string | null> {
 /**
  * The group marked as the executive board and the positions chosen as
  * Treasurer and President, each null when none is, or when the chosen one was
- * deleted. A position is only ever the one picked, never found by its title.
+ * deleted. A position is only ever the one picked, never found by its title,
+ * and comes with its group when another has its name.
  */
 export async function leaders(
   db: Database,
@@ -131,7 +132,7 @@ export async function leaders(
   const positions = all.flatMap((g) => g.positions);
   const named = (id: string | undefined) => {
     const found = positions.find((p) => p.id === id);
-    return found ? { id: found.id, name: found.name } : null;
+    return found ? { id: found.id, name: found.called } : null;
   };
   return {
     board: board ? { id: board.id, name: board.name } : null,

@@ -9,7 +9,12 @@ export type Column = {
   label: string;
   type: ColumnType;
   /** For choices and positions, in the order they sort. */
-  options?: { value: string; label: string }[];
+  options?: {
+    value: string;
+    label: string;
+    /** What a cell reads, where that isn't `label`: a position beside its holder is their title. */
+    cell?: string;
+  }[];
   /** The order a select lists the choices in, when it isn't the sort order. */
   editOptions?: { value: string; label: string }[];
   editable: boolean;
@@ -303,7 +308,10 @@ export function shownValue(m: TableMember, c: Column): string {
   if (c.type === "positions") {
     return raw
       .split(",")
-      .map((id) => optionLabel(c, id))
+      .map((id) => {
+        const option = c.options?.find((o) => o.value === id);
+        return option?.cell ?? option?.label ?? id;
+      })
       .sort()
       .join(", ");
   }

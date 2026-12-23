@@ -214,6 +214,7 @@ export async function loadOfficerTable(
       options: positionRows.map((p) => ({
         value: p.id,
         label: called.get(p.id) ?? p.name,
+        cell: p.name,
       })),
       editable:
         manages && positionsOn && can(access, "manage-groups-and-positions"),

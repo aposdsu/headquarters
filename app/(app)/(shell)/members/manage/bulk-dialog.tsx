@@ -45,9 +45,11 @@ export function BulkDialog({
   const changing = column && value ? members.filter((m) => !has(m)) : [];
   const already = members.length - changing.length;
   const shown =
-    control && value
-      ? shownValue({ ...members[0]!, values: { [field]: value } }, control)
-      : "";
+    !control || !value
+      ? ""
+      : column?.type === "positions"
+        ? (column.options?.find((o) => o.value === value)?.label ?? "")
+        : shownValue({ ...members[0]!, values: { [field]: value } }, control);
 
   async function save() {
     if (saving || !column) return;

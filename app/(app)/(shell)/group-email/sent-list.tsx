@@ -217,7 +217,9 @@ function SentTable({ emails }: { emails: SentRow[] }) {
                 </StatusLabel>
               )}
             </td>
-            <td className="px-4 py-2 whitespace-nowrap">{e.to}</td>
+            <td className="px-4 py-2">
+              <span className="block w-max max-w-64 break-words">{e.to}</span>
+            </td>
             <td className="px-4 py-2 whitespace-nowrap">
               {e.sentBy && (
                 <span className="flex items-center gap-2">

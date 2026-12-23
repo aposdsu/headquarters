@@ -34,6 +34,7 @@ import {
   loadAccess,
   type Access,
 } from "./permissions/check.ts";
+import { loadPositionNames } from "./position-names.ts";
 import { termIncludingToday } from "./terms.ts";
 
 // The free-time heat map: for each half hour of
@@ -47,12 +48,18 @@ export type { Audience };
 export type Choices = {
   accountTypes: { id: string; name: string }[];
   groups: { id: string; name: string }[];
-  positions: { id: string; name: string; groupName: string }[];
+  positions: {
+    id: string;
+    name: string;
+    /** Its name where its group isn't shown, as `loadPositionNames` has it. */
+    called: string;
+    groupName: string;
+  }[];
 };
 
 /** What an officer can choose from. */
 export async function loadChoices(db: Database): Promise<Choices> {
-  const [types, allGroups, allPositions] = await Promise.all([
+  const [types, allGroups, allPositions, called] = await Promise.all([
     db
       .select({ id: accountTypes.id, name: accountTypes.name })
       .from(accountTypes)
@@ -72,8 +79,16 @@ export async function loadChoices(db: Database): Promise<Choices> {
       .innerJoin(groups, eq(groups.id, positions.groupId))
       .where(isNull(positions.deletedAt))
       .orderBy(asc(groups.name), asc(positions.name)),
+    loadPositionNames(db, { deleted: false }),
   ]);
-  return { accountTypes: types, groups: allGroups, positions: allPositions };
+  return {
+    accountTypes: types,
+    groups: allGroups,
+    positions: allPositions.map((p) => ({
+      ...p,
+      called: called.get(p.id) ?? p.name,
+    })),
+  };
 }
 
 /** The members the choices reach in the term that includes today, each once. */

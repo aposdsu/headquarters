@@ -33,6 +33,7 @@ export async function budgetChoices(
         g.positions.map((p): Holder => ({
           id: p.id,
           name: p.name,
+          called: p.called,
           initials: "",
           detail: g.name,
           kind: "position",

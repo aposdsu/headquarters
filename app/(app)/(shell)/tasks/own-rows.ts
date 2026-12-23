@@ -1,6 +1,7 @@
 import { viewOwnTasks } from "@/server/actions/tasks";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
+import { loadPositionNames } from "@/server/position-names";
 import { getRequestActor } from "@/server/request";
 import { loadTransition } from "@/server/transitions";
 import { rowLine } from "./[id]/transition";
@@ -20,14 +21,14 @@ export async function ownTaskRows(): Promise<Record<
   ]);
   if (!result.ok || !actor) return null;
   // A hand-over to do says what's next for this member after its due date.
+  const handOvers = result.data.todo.filter((t) => t.how === "transition");
+  const called = handOvers.length ? await loadPositionNames(db) : undefined;
   const next = new Map(
     await Promise.all(
-      result.data.todo
-        .filter((t) => t.how === "transition")
-        .map(async (t) => {
-          const h = await loadTransition(db, { taskId: t.id });
-          return [t.id, h && rowLine(h, actor.memberId)] as const;
-        }),
+      handOvers.map(async (t) => {
+        const h = await loadTransition(db, { taskId: t.id }, called);
+        return [t.id, h && rowLine(h, actor.memberId)] as const;
+      }),
     ),
   );
   const view = (list: typeof result.data.todo) =>

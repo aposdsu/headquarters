@@ -186,7 +186,8 @@ export async function transitionsOn(
  */
 export async function syncTransition(
   tx: Database,
-  position: { id: string },
+  /** `called` names its task: see `loadPositionNames`. */
+  position: { id: string; called: string },
   termId: string,
 ): Promise<boolean> {
   const pair = await transitionTerms(tx);
@@ -244,12 +245,11 @@ export async function syncTransition(
   }
   let taskId = existing?.taskId;
   if (!taskId) {
-    const called = await loadPositionNames(tx);
     // HQ makes it, so it's on nobody's Manage requirements list.
     const [task] = await tx
       .insert(tasks)
       .values({
-        title: `Hand over ${called.get(position.id)}`,
+        title: `Hand over ${position.called}`,
         termId: pair.from.id,
         dueOn: pair.from.endsOn,
         how: "transition",
@@ -295,11 +295,16 @@ export async function syncTransitions(
         isNull(positions.deletedAt),
       ),
     );
+  const called = await loadPositionNames(tx);
   const pairs = new Set(changed.map((c) => `${c.positionId} ${c.termId}`));
   for (const pair of pairs) {
     const [positionId, termId] = pair.split(" ");
-    const position = live.find((p) => p.id === positionId);
-    if (position) await syncTransition(tx, position, termId);
+    if (!live.some((p) => p.id === positionId)) continue;
+    await syncTransition(
+      tx,
+      { id: positionId, called: called.get(positionId)! },
+      termId,
+    );
   }
 }
 
@@ -452,6 +457,8 @@ export type Transition = {
 export async function loadTransition(
   db: Database,
   where: { taskId: string } | { positionId: string; toTermId: string },
+  /** Read once by whoever loads several. */
+  positionNames?: Map<string, string>,
 ): Promise<Transition | null> {
   const [row] = await db
     .select(rowColumns)
@@ -469,7 +476,7 @@ export async function loadTransition(
   const [people, done, called, termRows, today] = await Promise.all([
     peopleIn(db, row.positionId, row.fromTermId, row.toTermId),
     stepsDone(db, row.id),
-    loadPositionNames(db),
+    positionNames ?? loadPositionNames(db),
     db
       .select({
         id: terms.id,

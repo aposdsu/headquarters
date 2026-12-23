@@ -168,7 +168,7 @@ export const createBudget = defineAction({
 
 export const updateBudget = defineAction({
   name: "budgets.update",
-  input: z.object({ budgetId: z.uuid(), name, cents }),
+  input: z.object({ budgetId: z.uuid(), name: name.optional(), cents }),
   permission: PERMISSION,
   feature: FEATURE,
   run: async ({ tx, input }) => {
