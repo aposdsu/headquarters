@@ -661,6 +661,11 @@ test.describe("Reviewing what carries over", () => {
       "insert into requirement_terms (requirement_id, term_id) values ($1, $2)",
       [c.hours.id, term.id],
     );
+    // Once they've moved, the page lists only what was decided then.
+    await sql(
+      "insert into term_start_choices (term_id, requirement_id, carry) values ($1, $2, true)",
+      [term.id, c.hours.id],
+    );
     await sql(
       `update term_starts set requirements_carried_at = now(),
          requirements_carried_by_member_id =
@@ -829,7 +834,7 @@ test.describe("Reviewing what carries over", () => {
     await expect(m.getByText("Left to do", { exact: true })).toBeVisible();
     await expect(
       m.getByRole("link", { name: /Graduate members/ }),
-    ).toContainText(/\d+ Potential New Member|Done/);
+    ).toContainText(/\d+ (Potential New Member|PNMs)|Done/);
     await expect(
       m.getByRole("link", { name: /Assign positions/ }).first(),
     ).toContainText(/\d+ (has|have) nobody/);
