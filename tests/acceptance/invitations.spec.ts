@@ -625,6 +625,8 @@ test("Confirm each Not sent invitation says on which day it wasn't sent and why"
 }, testInfo) => {
   const t = tag();
   const officer = await makeInviter(`Inviter${t}`);
+  // Someone who may see removed members is told when that was why.
+  await grantOnly(officer.id, "remove-members");
   const due = new Date(Date.now() - 2 * DAY);
   const longAgo = new Date(Date.now() - 10 * DAY);
 
@@ -717,6 +719,25 @@ test("Confirm each Not sent invitation says on which day it wasn't sent and why"
     page.getByText(`Invitation sent to ${removed.email}.`),
   ).toBeVisible();
   await expect(invitationRow(page, removed.name)).toHaveCount(0);
+});
+
+test("Confirm an officer who can't see removed members isn't told an invitation wasn't sent because the person wasn't in the chapter", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeInviter(`Inviter${t}`);
+  const due = new Date(Date.now() - 2 * DAY);
+  const removed = await invitationDue(officer, `Removed${t}`, due);
+  await change(removed.id, { removedAt: new Date() });
+  await removed.send();
+  await change(removed.id, { removedAt: null });
+
+  await signIn(context, officer.email);
+  await openInvitations(page);
+  const row = invitationRow(page, removed.name);
+  await expect(row).toContainText(`Not sent ${shortDate(due)}.`);
+  await expect(row).not.toContainText("in the chapter");
 });
 
 test("Confirm the invitation list is in order of bounces, not sent, expired, no email, waiting and accepted", async ({

@@ -249,6 +249,44 @@ describe("An address corrected before opening day", () => {
   }
 });
 
+describe("Sending an invitation that's held for opening day", () => {
+  const HELD = { at: OPENS.toISOString(), timeZone: "America/Los_Angeles" };
+  const ways = {
+    "sending it again": async () =>
+      resendInvitation(t.db, inviter, {
+        invitationId: (await invitation()).id,
+      }),
+    "changing its email on the list": async (memberId: string) =>
+      changeInvitationEmail(t.db, inviter, { memberId, email: NEW }),
+  };
+
+  for (const [how, send] of Object.entries(ways)) {
+    it(`Confirm ${how} before the day answers when it goes out, and nothing goes before then`, async () => {
+      const pat = await imported();
+      expect(await send(pat)).toMatchObject({
+        ok: true,
+        data: { heldUntil: HELD },
+      });
+      await deliver();
+      expect(mails()).toHaveLength(0);
+
+      await deliverAt(OPENS);
+      expect(invitationsSent()).toHaveLength(1);
+    });
+
+    it(`Confirm ${how} once HQ has opened answers that nothing is held`, async () => {
+      const pat = await imported();
+      await deliverAt(OPENS);
+      expect(await send(pat)).toMatchObject({
+        ok: true,
+        data: { heldUntil: null },
+      });
+      await deliver();
+      expect(invitationsSent()).toHaveLength(2);
+    });
+  }
+});
+
 describe("An invitation that couldn't go out", () => {
   /** It shows as not sent, and Resend sends it. */
   async function sentByResend(address: string) {
@@ -408,13 +446,22 @@ describe("The same address saved again after a bounce, by an officer without inv
     await expectWorkingLink(OLD);
   });
 
-  it("Confirm one that had gone out, with nothing left to send, shows as not sent", async () => {
+  it("Confirm one that had gone out, with nothing left to send, shows as expired, and Resend sends it", async () => {
     const pat = await imported();
     await deliverAt(OPENS);
+    pinClock(new Date(OPENS.getTime() + DAY));
     await bounceAndSaveAgain(pat);
-    expect(await state()).toBe("not-sent");
-
-    await deliverAt(new Date(OPENS.getTime() + DAY));
+    expect(await state()).toBe("expired");
+    await deliver();
     expect(invitationsSent()).toHaveLength(1);
+
+    const { id } = await invitation();
+    expect(
+      await resendInvitation(t.db, inviter, { invitationId: id }),
+    ).toMatchObject({ ok: true });
+    expect(await state()).toBe("waiting");
+    await deliver();
+    expect(invitationsSent()).toHaveLength(2);
+    await expectWorkingLink(OLD);
   });
 });
