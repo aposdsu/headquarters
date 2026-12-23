@@ -418,7 +418,12 @@ it("keeps an event where it is while HQ's own private calendar is missing from G
   await deliver();
   expect(holders(id)).toEqual(["Board"]);
 
-  await checkGoogleCalendars(t.db, deps());
+  // Google has to go on not finding it before it counts as deleted.
+  for (const day of [10, 11, 12, 13]) {
+    pinClock(new Date(Date.UTC(2027, 1, day, 20)));
+    expect(holders(id)).toEqual(["Board"]);
+    await checkGoogleCalendars(t.db, deps());
+  }
   await settle();
   expect(holders(id)).toEqual([HQ]);
   expect(holders(other)).toEqual([HQ]);
