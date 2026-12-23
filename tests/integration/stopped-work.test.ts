@@ -22,9 +22,14 @@ import {
   askAgainAtItsTime,
   askAllAgain,
 } from "@/server/google/ask-again.ts";
-import { googleRequest } from "@/server/google/client.ts";
+import {
+  GoogleConnectionBroken,
+  GoogleNeedsPermission,
+  googleRequest,
+  GoogleStopped,
+} from "@/server/google/client.ts";
 import { GOOGLE_ACCOUNTS } from "@/server/google/connect.ts";
-import { loadGoogleStatus } from "@/server/google/status.ts";
+import { countWaiting, loadGoogleStatus } from "@/server/google/status.ts";
 import { stoppedWords } from "@/server/google/stopped-words.ts";
 import {
   saveGoogleConnection,
@@ -32,7 +37,7 @@ import {
 } from "@/server/google/tokens.ts";
 import { tryNow } from "@/server/google/try-now.ts";
 import { googleWarning } from "@/server/google/warning.ts";
-import { processOutbox } from "@/server/jobs/outbox.ts";
+import { processOutbox, WAS_REFUSED } from "@/server/jobs/outbox.ts";
 import { dropOldTries } from "@/server/rate-limit.ts";
 import { shareUpload, startUpload } from "@/server/shared-files/uploads.ts";
 import {
@@ -513,6 +518,23 @@ describe("one change Google always refuses", () => {
     (await t.db.select().from(rateLimits)).find(
       (r) => r.key === "asked-while-stopped|calendar",
     )!;
+});
+
+it("counts work that was refused itself, whatever it waits for now", async () => {
+  await t.db.insert(outbox).values(
+    [
+      new GoogleConnectionBroken("sending"),
+      new GoogleNeedsPermission("sending"),
+      new GoogleStopped("sending", "gmail-off"),
+    ].map(({ message }, i) => ({
+      key: `${i}`,
+      kind: "group-email",
+      payload: {},
+      lastError: `${message} ${WAS_REFUSED}`,
+    })),
+  );
+  expect(await countWaiting(t.db, "sending")).toBe(3);
+  expect(await countWaiting(t.db, "calendar")).toBe(0);
 });
 
 it("a read whose account is due, but not HQ's own sign-in details, books another time", async () => {

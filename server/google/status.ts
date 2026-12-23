@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, like, lt, min, or } from "drizzle-orm";
+import { and, eq, isNull, like, lt, min, or } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { googleConnections, members, outbox } from "../db/schema.ts";
@@ -70,19 +70,13 @@ const heldBackBy = (accounts: GoogleAccount[]) =>
   and(
     isNull(outbox.doneAt),
     or(
-      inArray(
-        outbox.lastError,
-        accounts.flatMap((a) => [
-          new GoogleConnectionBroken(a).message,
-          new GoogleNeedsPermission(a).message,
-        ]),
-      ),
-      // It can end with a note that the work was refused itself.
-      ...accounts.map((a) =>
-        like(
-          outbox.lastError,
-          `${new GoogleStopped(a, "not-allowed").message}%`,
-        ),
+      // Each can end with a note that the work was refused itself.
+      ...accounts.flatMap((a) =>
+        [
+          new GoogleConnectionBroken(a),
+          new GoogleNeedsPermission(a),
+          new GoogleStopped(a, "not-allowed"),
+        ].map(({ message }) => like(outbox.lastError, `${message}%`)),
       ),
       accounts.includes("sending")
         ? like(outbox.lastError, `${EMAILS_PAUSED}%`)
