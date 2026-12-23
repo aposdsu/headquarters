@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { EarlyForm } from "@/components/early-form";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Toaster } from "@/components/ui/toaster";
-import { within15s } from "@/lib/utils";
+import { cn, within15s } from "@/lib/utils";
 import {
   daysIn,
   FieldByKind,
@@ -244,15 +244,17 @@ export function AboutForm({ member }: { member: Member }) {
 
 export function ContactForm({
   member,
+  whoSees,
   last,
 }: {
   member: Member;
+  /** Who sees each, when it isn't every member. */
+  whoSees: { phone: string | null; email: string | null };
   /** There's no chapter step after this one. */
   last: boolean;
 }) {
   const { errors, clear, busy, save } = useStep("/welcome/details");
   const [phone, setPhone] = useState(member.phone);
-  const [email, setEmail] = useState(member.email);
   return (
     <StepForm
       submit={last ? "Go to HQ" : "Add chapter details"}
@@ -263,13 +265,17 @@ export function ContactForm({
           {
             // Placeholder copy, not yet worded by the designer.
             phone: need(phone, "Enter your phone number."),
-            email: need(email, "Enter your email."),
           },
-          () => contact({ phone, email }),
+          () => contact({ phone }),
         )
       }
     >
-      <Field id="phone" label="Phone" error={errors.phone}>
+      <Field
+        id="phone"
+        label="Phone"
+        hint={`${whoSees.phone ?? "Every member can see it"}.`}
+        error={errors.phone}
+      >
         {(props) => (
           <input
             {...props}
@@ -284,18 +290,18 @@ export function ContactForm({
           />
         )}
       </Field>
-      <Field id="email" label="Email" error={errors.email}>
+      <Field
+        id="email"
+        label="Email"
+        hint={`You sign in with this${whoSees.email ? `. ${whoSees.email}` : ", and every member can see it"}. You can change it later in Settings, under Account.`}
+      >
         {(props) => (
           <input
             {...props}
             type="email"
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              clear("email");
-            }}
-            autoComplete="email"
-            className={fieldClass(errors.email)}
+            value={member.email}
+            disabled
+            className={cn(fieldClass(), "bg-canvas-subtle")}
           />
         )}
       </Field>

@@ -10,6 +10,7 @@ import {
   createTask,
   deleteTask,
   describeAudienceChange,
+  describeFormChange,
   discardTaskUpload,
   downloadSubmissions as downloadSubmissionsAction,
   downloadWhosDone as downloadWhosDoneAction,
@@ -71,6 +72,11 @@ export async function sortProgress(input: unknown) {
 
 export async function saveTaskForm(input: unknown) {
   return saveForm(getDb(), await getRequestActor(), input);
+}
+
+/** What saving a changed form would remove. */
+export async function describeForm(input: unknown) {
+  return describeFormChange(getDb(), await getRequestActor(), input);
 }
 
 export async function sendAnswers(input: unknown) {

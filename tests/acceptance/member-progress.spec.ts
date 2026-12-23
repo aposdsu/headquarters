@@ -4,6 +4,9 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
   credits,
+  eventCredits,
+  events,
+  eventSignUps,
   grants,
   requirementOverrides,
   requirements,
@@ -442,4 +445,67 @@ test("Confirm an officer looking at a member's progress sees an info button afte
     shotName: "about-needed-by-now",
     outside: page.getByRole("heading", { level: 1 }),
   });
+});
+
+test("Confirm an officer sees hours waiting to be counted on a member's profile and on their page for the requirement, but not hours only signed up for", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUp({ target: 480, credit: 270 });
+  const officer = await officerWith("set-requirements");
+  const db = getDb();
+  const made: string[] = [];
+  // 3h over and not closed, and 1h still to come.
+  for (const [startsIn, amount] of [
+    [-3, 180],
+    [24, 60],
+  ] as const) {
+    const startsAt = new Date(Date.now() + startsIn * 3_600_000);
+    const [e] = await db
+      .insert(events)
+      .values({
+        title: `Waiting ${tag()}`,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 3_600_000),
+      })
+      .returning({ id: events.id });
+    made.push(e!.id);
+    await db.insert(eventCredits).values({
+      eventId: e!.id,
+      kind: "attending",
+      position: 0,
+      requirementId: s.requirementId,
+      amount,
+    });
+    await db
+      .insert(eventSignUps)
+      .values({ eventId: e!.id, memberId: s.member.id });
+  }
+  try {
+    await signIn(context, officer.email);
+    for (const path of [
+      `/members/${s.member.id}`,
+      `/requirements/${s.requirementId}/members/${s.member.id}`,
+    ]) {
+      await page.goto(path);
+      const main = MAIN(page);
+      await expect(
+        main.getByRole("heading", { name: "Progress" }),
+      ).toBeVisible();
+      await expect(
+        main.getByText("4h 30m of 8h done · 3h waiting to be counted"),
+      ).toBeVisible();
+      // Whether 4h 30m is on pace depends on the day this runs.
+      await expect(
+        main.getByRole("img", {
+          name: /^56%, (on pace|behind), 3h waiting to be counted$/,
+        }),
+      ).toBeVisible();
+      await expect(main.getByText(/signed up/)).toHaveCount(0);
+    }
+    await shot(page, testInfo, "member-waiting");
+  } finally {
+    // Left unclosed, they would stay in other specs' closing queues.
+    for (const id of made) await db.delete(events).where(eq(events.id, id));
+  }
 });

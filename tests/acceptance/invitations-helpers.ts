@@ -104,9 +104,10 @@ export const markAccepted = (memberId: string) =>
     [memberId],
   );
 
+/** Sent eight days ago, with a link that ran out yesterday. */
 export const markExpired = (memberId: string) =>
   getDb().$client.query(
-    "update invitations set expires_at = now() - interval '1 day' where member_id = $1",
+    "update invitations set sent_at = now() - interval '8 days', expires_at = now() - interval '1 day' where member_id = $1",
     [memberId],
   );
 
@@ -145,7 +146,9 @@ export const invitationRows = (page: Page): Locator =>
   main(page)
     .getByRole("row")
     .or(main(page).getByRole("listitem"))
-    .filter({ hasText: /Waiting|Accepted|Expired|Email bounces|No email/ });
+    .filter({
+      hasText: /Waiting|Accepted|Expired|Email bounces|No email|Not sent/,
+    });
 
 /** One person's invitation, by name. */
 export const invitationRow = (page: Page, name: string): Locator =>

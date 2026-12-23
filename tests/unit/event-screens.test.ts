@@ -38,6 +38,7 @@ describe("Approve everyone who checked in", () => {
         memberId: `m${i}`,
         name: `Person ${i}`,
         initials: "P",
+        hasProfile: true,
         happened: "",
         decision: null,
         amounts: null,
@@ -66,6 +67,92 @@ describe("Approve everyone who checked in", () => {
   });
 });
 
+describe("One requirement's events", () => {
+  type Props = ComponentProps<typeof EventsCalendar>;
+  const entry = (over: Partial<Props["entries"][number]>) =>
+    ({
+      key: over.title,
+      kind: "chapter",
+      eventId: over.title,
+      start: "2027-03-12T14:00",
+      end: "2027-03-12T16:00",
+      time: "2:00 PM",
+      spotsTaken: 3,
+      attendanceLimit: 3,
+      action: null,
+      waiting: null,
+      suggestion: null,
+      ...over,
+    }) as Props["entries"][number];
+  const draw = (over: Partial<Props>) =>
+    text(
+      renderToStaticMarkup(
+        createElement(
+          SummaryProvider,
+          { hidden: true } as ComponentProps<typeof SummaryProvider>,
+          createElement(EventsCalendar, {
+            view: "list",
+            chooseView: null,
+            credit: { name: "Service", byHand: null },
+            months: true,
+            reading: true,
+            date: "2027-02-10",
+            today: "2027-02-10",
+            now: "2027-02-10T12:00",
+            show: "all",
+            period: {
+              title: "Today to Mar 12",
+              days: ["2027-02-10", "2027-03-12"],
+            },
+            entries: [],
+            lists: { signedUp: [], fits: null },
+            fitsFirst: null,
+            askFirstHint: null,
+            // Hidden, which this list doesn't go by.
+            calendars: [{ id: "c", name: "Service", hidden: true }] as never,
+            google: "ok",
+            googleCalendars: [],
+            counts: { signedUp: 0, fits: null },
+            ...over,
+          } satisfies Props),
+        ),
+      ),
+    );
+
+  it("has the period and the filter chip, and nothing to page, filter or switch", () => {
+    const html = draw({
+      entries: [
+        entry({ title: "Beach cleanup", attendanceLimit: 20 }),
+        entry({ title: "Food bank" }),
+      ],
+    });
+    expect(count(html, "Today to Mar 12")).toBe(1);
+    expect(html).toMatch(
+      /<a [^>]*aria-label="Remove filter: gives credit for Service"[^>]*href="\/events"|<a [^>]*href="\/events"[^>]*aria-label="Remove filter: gives credit for Service"/,
+    );
+    for (const gone of [">Today<", "Previous", "Next", ">Filter", "Month"]) {
+      expect(html).not.toContain(gone);
+    }
+    expect(html).not.toContain("Showing 0 of 1");
+    expect(html).toContain("Beach cleanup");
+    // Only the one with no spot left.
+    expect(count(html, ">Full<")).toBe(1);
+    expect(html.indexOf(">Full<")).toBeGreaterThan(html.indexOf("Food bank"));
+  });
+
+  it("says when there's nothing to sign up for, and how else to get the credit", () => {
+    const byHand =
+      "An officer can also add credit for service outside the chapter, up to 5h this term.";
+    const none = "No events to sign up for give Service credit right now.";
+    const html = draw({ credit: { name: "Service", byHand } });
+    expect(html).toContain(none);
+    expect(html).toContain(byHand);
+    expect(html).toContain("Show all events");
+    expect(draw({})).toContain(none);
+    expect(draw({})).not.toContain("An officer can also");
+  });
+});
+
 describe("Fits your free time without the member's Google Calendar", () => {
   const cantTell =
     "HQ can't tell what fits until it can read your Google Calendar.";
@@ -75,6 +162,7 @@ describe("Fits your free time without the member's Google Calendar", () => {
     const props: Props = {
       view,
       chooseView: null,
+      credit: null,
       months: true,
       reading: true,
       date: "2027-02-10",
@@ -85,6 +173,7 @@ describe("Fits your free time without the member's Google Calendar", () => {
       entries: [],
       lists: { signedUp: [], fits: null },
       fitsFirst: null,
+      askFirstHint: null,
       calendars: [],
       google,
       googleCalendars: [],

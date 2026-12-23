@@ -1,4 +1,7 @@
 import type { Page } from "@playwright/test";
+import { eq, sql } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { accounts, members, outbox } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { tag } from "./roster-helpers";
@@ -201,4 +204,117 @@ test("Confirm Edit profile shows the contact email read only: on their own the h
   await page.goto(`/members/${m.id}/edit`);
   await expect(page.getByLabel("Email")).toBeDisabled();
   await expect(page.getByText(/^Pat also signs in with this/)).toBeVisible();
+});
+
+/** A member whose profile shows another address than the one they sign in with. */
+async function makeDiffering(t: string) {
+  const m = await makeWithPassword(`Differs${t}`);
+  const shown = newAddress();
+  await getDb()
+    .update(members)
+    .set({ email: shown })
+    .where(eq(members.id, m.id));
+  /** How many queued jobs mention them: saving their own address adds none. */
+  const queued = async () =>
+    (
+      await getDb()
+        .select({ id: outbox.id })
+        .from(outbox)
+        .where(
+          sql`${outbox.payload}::text ilike ${"%" + m.email + "%"} or ${outbox.payload}::text ilike ${"%" + shown + "%"} or ${outbox.payload}::text ilike ${"%" + m.accountId + "%"}`,
+        )
+    ).length;
+  return { ...m, shown, queued };
+}
+
+/** Both the profile and the sign-in now hold the sign-in address. */
+async function expectKept(m: { id: string; accountId: string; email: string }) {
+  const [record] = await getDb()
+    .select({ email: members.email })
+    .from(members)
+    .where(eq(members.id, m.id));
+  expect(record!.email).toBe(m.email);
+  const [account] = await getDb()
+    .select({ email: accounts.email })
+    .from(accounts)
+    .where(eq(accounts.id, m.accountId));
+  expect(account!.email).toBe(m.email);
+}
+
+async function openChangeDialog(page: Page, memberId: string) {
+  await page.goto(`/members/${memberId}`);
+  await click(page.getByRole("button", { name: "More actions" }));
+  await click(page.getByRole("menuitem", { name: "Change sign-in email…" }));
+  return page.getByRole("dialog");
+}
+
+test("Confirm when a profile shows a different email from the one the member signs in with, Use the sign-in email puts it on the profile without a link", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeChanger(t);
+  const m = await makeDiffering(t);
+  const before = await m.queued();
+
+  await signIn(context, officer.email);
+  const dialog = await openChangeDialog(page, m.id);
+  await expect(
+    dialog.getByText(
+      `Pat signs in with ${m.email}, but Pat's profile shows ${m.shown}.`,
+    ),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(
+      "To keep the sign-in email, use it on the profile too. It needs no link.",
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "profile-shows-another-email");
+  await click(dialog.getByRole("button", { name: "Use the sign-in email" }));
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expectKept(m);
+  expect(await m.queued()).toBe(before);
+});
+
+test("Confirm typing the sign-in address for a profile that shows another one turns Send link into Save, which sends no link", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const officer = await makeChanger(t);
+  const m = await makeDiffering(t);
+  const before = await m.queued();
+
+  await signIn(context, officer.email);
+  const dialog = await openChangeDialog(page, m.id);
+  await expect(dialog.getByRole("button", { name: "Send link" })).toBeVisible();
+  await dialog.getByLabel("New email").fill(m.email);
+  await expect(dialog.getByRole("button", { name: "Send link" })).toHaveCount(
+    0,
+  );
+  await shot(page, testInfo, "keep-sign-in-email");
+  await click(dialog.getByRole("button", { name: "Save", exact: true }));
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expectKept(m);
+  expect(await m.queued()).toBe(before);
+});
+
+test("Confirm a member whose profile shows another email than they sign in with can put the sign-in address on it from their own Settings", async ({
+  context,
+  page,
+}, testInfo) => {
+  const m = await makeDiffering(tag());
+  const before = await m.queued();
+
+  await signIn(context, m.email);
+  await page.goto(CHANGE);
+  await sendLink(page, m.email);
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await shot(page, testInfo, "own-sign-in-email-used");
+  await expectKept(m);
+  await page.goto(`/members/${m.id}`);
+  await expect(page.getByText(m.email).first()).toBeVisible();
+  await expect(page.getByText(m.shown)).toHaveCount(0);
+  expect(await m.queued()).toBe(before);
 });

@@ -21,6 +21,10 @@ import {
 export type SignInEmail = {
   /** The address they sign in with now. */
   current: string;
+  /** The address on their record, when it isn't the one they sign in with. */
+  record: string | null;
+  /** They can change permissions, so no officer changes it for them. */
+  admin: boolean;
   /** Google sign-in is connected; opening the link disconnects it. */
   google: boolean;
   /** A change waiting to be confirmed, and the day its link was sent ("Mar 15"). */
@@ -59,12 +63,12 @@ export function ChangeSignInEmailDialog({
     onOpenChange(next);
   }
 
-  async function send() {
+  async function send(address = email.trim()) {
     if (busy) return;
     setBusy(true);
     try {
       const result = await within15s(
-        changeSignInEmail({ memberId, email: email.trim() }),
+        changeSignInEmail({ memberId, email: address }),
       );
       if (!result.ok && result.error === "invalid-input") {
         setError(Object.values(result.fieldErrors).flat()[0]);
@@ -72,7 +76,9 @@ export function ChangeSignInEmailDialog({
         return;
       }
       if (!result.ok) throw new Error(result.error);
-      toast.success(`Link sent to ${email.trim()}.`);
+      toast.success(
+        result.data.waiting ? `Link sent to ${address}.` : "Saved.",
+      );
       setBusy(false);
       setEmail("");
       setError(undefined);
@@ -106,6 +112,10 @@ export function ChangeSignInEmailDialog({
   }
 
   const { waiting } = signIn;
+  // The address they already sign in with needs no link.
+  const same =
+    signIn.record !== null &&
+    email.trim().toLowerCase() === signIn.current.toLowerCase();
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent
@@ -122,9 +132,15 @@ export function ChangeSignInEmailDialog({
               variant="primary"
               busy={busy}
               disabled={Boolean(waiting) && !email.trim()}
-              onClick={send}
+              onClick={() => void send()}
             >
-              {busy ? "Sending…" : "Send link"}
+              {same
+                ? busy
+                  ? "Saving…"
+                  : "Save"
+                : busy
+                  ? "Sending…"
+                  : "Send link"}
             </Button>
           </>
         }
@@ -166,6 +182,27 @@ export function ChangeSignInEmailDialog({
                   Cancel the change
                 </button>
               </p>
+            </Flash>
+          )}
+          {signIn.record && (
+            <Flash variant="attention">
+              <p>
+                {firstName} signs in with {signIn.current}, but {firstName}
+                &apos;s profile shows {signIn.record}.
+              </p>
+              <p className={cn("text-fg-muted", TYPE.small)}>
+                To keep the sign-in email, use it on the profile too. It needs
+                no link.
+              </p>
+              <Button
+                type="button"
+                size="small"
+                disabled={busy}
+                onClick={() => void send(signIn.current)}
+                className="mt-2"
+              >
+                Use the sign-in email
+              </Button>
             </Flash>
           )}
           {signIn.google && (

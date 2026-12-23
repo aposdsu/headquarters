@@ -1,7 +1,12 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createAccount } from "@/server/accounts.ts";
 import { saveMemberRows } from "@/server/actions/officer-table.ts";
-import { admins, featureSwitches, members } from "@/server/db/schema.ts";
+import {
+  admins,
+  featureSwitches,
+  members,
+  profileFields,
+} from "@/server/db/schema.ts";
 import { getPendingEmailChange } from "@/server/email-change.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { loadOfficerTable } from "@/server/members/table.ts";
@@ -97,4 +102,54 @@ it("sends a link for a signed-in member's new email instead of saving it, only f
   expect((await getPendingEmailChange(t.db, jo!.id))?.email).toBe(
     "jo.new@example.test",
   );
+});
+
+it("reports a cell that's too long as its own row's failure and saves the others", async () => {
+  await t.db
+    .insert(featureSwitches)
+    .values({ name: "roster", state: "everyone" })
+    .onConflictDoUpdate({
+      target: featureSwitches.name,
+      set: { state: "everyone" },
+    });
+  clearSwitchCache();
+  const [officer, longEmail, longAnswer, fine] = await t.db
+    .insert(members)
+    .values([
+      { firstName: "Olive", lastName: "Officer" },
+      { firstName: "Ed", lastName: "Email" },
+      { firstName: "Ann", lastName: "Answer" },
+      { firstName: "Fay", lastName: "Fine" },
+    ])
+    .returning();
+  await t.db.insert(admins).values({ memberId: officer!.id });
+  const [field] = await t.db
+    .insert(profileFields)
+    .values({
+      name: "Hometown",
+      kind: "short-text",
+      visibility: "everyone",
+      whoDecides: "chapter",
+      whoEdits: "member-and-officers",
+      sortOrder: 900,
+    })
+    .returning();
+  const result = await saveMemberRows(t.db, { memberId: officer!.id }, [
+    { memberId: longEmail!.id, email: `${"x".repeat(260)}@example.test` },
+    { memberId: longAnswer!.id, answers: { [field!.id]: "x".repeat(2001) } },
+    { memberId: fine!.id, answers: { [field!.id]: "San Diego" } },
+  ]);
+  expect(result?.saved).toEqual([fine!.id]);
+  expect(result?.failed).toEqual([
+    {
+      memberId: longEmail!.id,
+      field: "email",
+      message: "Enter an email address, like name@example.com.",
+    },
+    {
+      memberId: longAnswer!.id,
+      field: field!.id,
+      message: expect.stringMatching(/characters/),
+    },
+  ]);
 });

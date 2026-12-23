@@ -56,10 +56,11 @@ window.U = (function () {
     if (o.size) cls += ' ' + o.size;
     if (o.full) cls += ' full';
     if (o.state) cls += ' is-' + o.state;
+    if (o.loading) cls += ' is-loading'; // busy, not disabled: it keeps keyboard focus
     if (o.cls) cls += ' ' + o.cls;
     var icon = o.loading ? I('loader-circle', 16, 'spin') : (o.icon ? I(o.icon, 16) : '');
     var label = o.loading ? (o.loadingText || text) : text;
-    var a = { 'class': cls, type: 'button', 'data-act': o.act, 'data-go': o.go, 'aria-label': o.aria, disabled: o.disabled || o.loading, 'aria-busy': o.loading ? 'true' : null };
+    var a = { 'class': cls, type: 'button', 'data-act': o.act, 'data-go': o.go, 'aria-label': o.aria, disabled: o.disabled, 'aria-disabled': o.loading ? 'true' : null, 'aria-busy': o.loading ? 'true' : null };
     for (var k in o.attrs || {}) a[k] = o.attrs[k];
     if (o.v === 'icon') return '<button' + attrs(a) + '>' + icon + '</button>';
     return '<button' + attrs(a) + '>' + (o.iconRight ? '' : icon) + (label ? '<span class="lt">' + esc(label) + '</span>' : '') + (o.iconRight ? I(o.iconRight, 16) : '') + '</button>';
@@ -188,7 +189,7 @@ window.U = (function () {
       (o.dismiss ? btn('', { v: 'icon', icon: 'x', aria: 'Dismiss', size: 'md', act: o.dismissAct || 'toast:Dismissed.' }) : '') + '</div>';
   }
   function toast(text, kind, action) {
-    return '<div class="toast" role="status">' + (kind === 'error' ? I('circle-alert', 16, 'bad') : I('check', 16, 'ok')) + '<span>' + esc(text) + '</span>' + (action ? btn(action, { v: 'invisible', size: 'sm', act: 'undo', cls: 'act' }) : '') + (kind === 'error' ? btn('', { v: 'icon', icon: 'x', aria: 'Dismiss', size: 'sm', act: 'dismiss-toast' }) : '') + '</div>';
+    return '<div class="toast" role="status">' + (kind === 'error' ? I('circle-alert', 16, 'bad') : kind === 'info' ? I('info', 16, 'muted') : I('check', 16, 'ok')) + '<span>' + esc(text) + '</span>' + (action ? btn(action, { v: 'invisible', size: 'sm', act: 'undo', cls: 'act' }) : '') + (kind === 'error' || kind === 'info' ? btn('', { v: 'icon', icon: 'x', aria: 'Dismiss', size: 'sm', act: 'dismiss-toast' }) : '') + '</div>';
   }
   function fact(icon, value, second, o) {
     o = o || {};

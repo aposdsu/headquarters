@@ -35,10 +35,12 @@ import {
   setCalendarHidden,
 } from "@/server/actions/calendar-view";
 import { getDb } from "@/server/db";
+import { getEvent } from "@/server/events";
 import { getFreeTime } from "@/server/free-time";
 import { previewLink } from "@/server/links/previews";
-import { getRequestActor } from "@/server/request";
+import { getRequestAccess, getRequestActor } from "@/server/request";
 import type { Action } from "@/server/actions/define";
+import { loadFormData } from "./form-data";
 
 /** Runs a change made on an event's page for the signed-in member; the page's fresh data comes back with the answer. */
 async function changeEvent<T>(action: Action<T>, input: unknown) {
@@ -100,9 +102,39 @@ export async function create(input: unknown) {
   return createEvent(getDb(), await getRequestActor(), input);
 }
 
-/** Saves the event form's changes. */
-export async function update(input: unknown) {
-  return updateEvent(getDb(), await getRequestActor(), input);
+/**
+ * Saves the event form's changes. A refusal comes with the event as it now is,
+ * and who can be chosen, since what's wrong may be something the form doesn't
+ * show yet.
+ */
+export async function update(input: { id: string; loaded?: unknown }) {
+  const db = getDb();
+  const result = await updateEvent(db, await getRequestActor(), {
+    ...input,
+    // A tab opened before the form said what it showed.
+    loaded: input.loaded ?? null,
+  });
+  if (result.ok || result.error !== "invalid-input" || !input.loaded) {
+    return { ...result, now: null };
+  }
+  // The refusal stands whether or not this can be read.
+  try {
+    const access = await getRequestAccess();
+    const event = await getEvent(db, input.id);
+    if (!access || !event) return { ...result, now: null };
+    const { initial, reminderClock, audienceChoices } = await loadFormData(
+      db,
+      access,
+      event,
+    );
+    return {
+      ...result,
+      now: { values: initial, at: reminderClock.now, choices: audienceChoices },
+    };
+  } catch (error) {
+    console.error("Couldn't read an event after refusing its save", error);
+    return { ...result, now: null };
+  }
 }
 
 /** Links events into a set, or adds them to one, from the event form. */

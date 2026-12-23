@@ -23,12 +23,12 @@ Nothing from the worktree is mounted into Docker. Keep it that way: Docker Deskt
 **On a pull request,** `quick` (lint, typecheck and the migration check), `tests` (Vitest, split over two runners), `screenshots` and `e2e (changed specs)` run side by side. `e2e (pick specs)` runs `scripts/e2e-specs.ts` first, which picks, at both widths:
 
 - the specs the branch adds or changes;
-- the specs of every app folder it changes, from the map in `.github/e2e-map.json`;
+- the specs of every app folder it changes, and of the shared files the map names, from the map in `.github/e2e-map.json`;
 - the specs that import a file it changes, such as a test helper.
 
 They're split over one to four runners, up to 300 tests each. When four can't finish them, the importing specs are left to the merge queue, then the mapped ones; a notice on the run lists what was left.
 
-**The map** goes from an app folder to the features whose specs cover it: `"events"` stands for `events.spec.ts` and its `.alone` and `.switches-off` files. The longest matching folder wins, and a folder ending in `/.` covers only the files directly in it. A new page folder needs a line there; until it has one, the run shows a warning.
+**The map** goes from an app folder to the features whose specs cover it: `"events"` stands for `events.spec.ts` and its `.alone` and `.switches-off` files. The longest matching folder wins, and a folder ending in `/.` covers only the files directly in it. A new page folder needs a line there; until it has one, the run shows a warning. A file outside `app/` that pages all over the app use, such as `components/ui/button.tsx`, can be listed by its path, with the features that test it most directly; one that isn't listed shows no warning.
 
 **In the merge queue,** `quick`, `tests` and `screenshots` run again, and the full `e2e` runs on the combined change, split across ten runners (four desktop, four phone, and one each for `desktop-alone` and `phone-alone`). Each should finish in under two thirds of its time limit: when a width's runners pass 16 minutes, give it one more. The queue retries a failed Playwright or Vitest test once; pull request runs have no retries.
 
@@ -88,14 +88,15 @@ The test author reads this file before writing any test and adds a line to the f
 
 ## Rules every test follows
 
+- Local database only: tests change and delete what they need, so they only ever run against a database on the same computer (`pnpm e2e:local` starts a throwaway one); the configs refuse any other, so never get round that check, and connect only through `DATABASE_URL`, which it reads.
 - Chapter-wide settings: a test that changes one (two-step sign-in, chapter or system settings, feature switch rows, setup state, HQ's Google connection) goes in `<feature>.alone.spec.ts` (`.alone.switches-off.spec.ts`) and puts it back, unless no other spec file reads what it changes; a lock alone isn't enough, because a new test that reads the setting won't know to take it.
-- Made-up names: an account type, position or group a test makes never starts with a seeded one's name (Active, Treasurer, President), because the record stays in the shared database, where other specs pick the seeded one by the start of its name.
+- Made-up names: an account type, position or group a test makes never starts with a seeded one's name (Active, Treasurer, President), because the record stays in the database the whole run shares, where other specs pick the seeded one by the start of its name.
 - Current term: a test that needs a term today falls inside uses `currentTestTerm()` (`acceptance/current-term-helpers.ts`), never written-out term dates, because grants, holdings and permissions count only inside a term and fixed dates start failing once the real term ends.
 - Any hour: a test must pass when the run crosses midnight in the chapter's time zone. Read seeded dates from the database (the seed worked them out on the day it ran), take "today" from the chapter's zone rather than the runner's, and keep anything seeded as earlier today from landing on yesterday (`earlierToday`, `acceptance/notifications-helpers.ts`).
 - No fixed waits: wait for the condition, and to prove something never happens move the page's clock (`page.clock`) or wait for a later signal, then assert; a sleep only slows the suite.
 - Role queries skip what a modal dialog hides: while one is open the rest of the page has `aria-hidden`, so a row looks gone at once. Assert that something is gone, and read the database, only after the dialog has closed.
 - Don't run another CI job's command (lint, typecheck, the screenshot suite) inside the e2e suite: check that CI runs it instead.
-- Account types: a type a test makes never starts with a seeded type's name (`server/db/seed.ts`), because made types stay in the shared database and a search for the seeded one by name then finds two.
+- Account types: a type a test makes never starts with a seeded type's name (`server/db/seed.ts`), because made types stay in the database the whole run shares and a search for the seeded one by name then finds two.
 
 ## Rules for specific areas
 

@@ -13,6 +13,13 @@ export const STATE_LABEL: Record<
   closed: { variant: "done", text: "Closed" },
 };
 
+/** Where a form's answers stand, in place of how late the task is. */
+export const ANSWERS_LABEL = {
+  submitted: { variant: "attention", text: "Waiting for approval" },
+  approved: { variant: "success", text: "Approved" },
+  "sent-back": { variant: "danger", text: "Sent back" },
+} as const;
+
 /** "Fri, Mar 19", for a "yyyy-mm-dd" day. */
 export function taskDay(day: string): string {
   return format(parseISO(day), "EEE, MMM d");

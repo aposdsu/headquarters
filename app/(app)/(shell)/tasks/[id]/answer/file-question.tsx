@@ -20,7 +20,7 @@ import { discardUpload, finishUpload, startUpload } from "../../actions";
 // stays in HQ until the answers are sent without it, so Cancel keeps it.
 
 const ACCEPT = "image/png,image/jpeg,application/pdf";
-const FAILED = "Upload failed.";
+const FAILED = "Couldn't upload.";
 
 /** A file in the form, with what its row says while the page is open. */
 export type HeldFile = FileAnswer & {
@@ -43,7 +43,6 @@ export function FileQuestion({
   taskId,
   value,
   sent,
-  inDraft,
   settings,
   error,
   onChange,
@@ -54,8 +53,6 @@ export function FileQuestion({
   value: HeldFile | null;
   /** The file already in the answers sent, which only sending again deletes. */
   sent: string | null;
-  /** Whether the draft saved in this browser names the file: a reload lists it. */
-  inDraft: (fileId: string) => boolean;
   /** Null shows the question without letting anything upload. */
   settings: UploadSettings | null;
   error?: string;
@@ -84,8 +81,10 @@ export function FileQuestion({
 
   useEffect(
     () => () => {
-      current.current?.abort?.();
+      if (!current.current) return;
+      current.current.abort?.();
       current.current = null;
+      setRow(null);
     },
     [],
   );
@@ -100,12 +99,7 @@ export function FileQuestion({
   }, [row?.state, value?.fileId]);
 
   const discard = (fileId?: string) => {
-    if (
-      fileId &&
-      fileId !== sent &&
-      fileId !== restored.current &&
-      !inDraft(fileId)
-    ) {
+    if (fileId && fileId !== sent && fileId !== restored.current) {
       void discardUpload(fileId).catch(() => undefined);
     }
   };

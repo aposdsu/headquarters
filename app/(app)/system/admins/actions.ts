@@ -11,9 +11,11 @@ import {
   removeSwitchChangesAsSystemAdmin,
 } from "@/server/actions/feature-switches";
 import type { ActionResult } from "@/server/actions/define";
+import { resetAdminTwoStepAsSystemAdmin } from "@/server/actions/two-step";
 import { getAuth } from "@/server/auth";
 import { getDb, type Database } from "@/server/db";
 import { isOn } from "@/server/features/check";
+import type { Feature } from "@/server/features/list";
 import { systemAdminVisit } from "@/server/system-admin";
 
 // The system admin's Admins page's Server Actions. The system admin isn't a
@@ -23,12 +25,12 @@ import { systemAdminVisit } from "@/server/system-admin";
 async function asSystemAdmin<T>(
   action: (db: Database, input: unknown) => Promise<ActionResult<T>>,
   input: unknown,
-  { needsRoles = true } = {},
+  feature: Feature | null = "roles-and-grants",
 ): Promise<ActionResult<T>> {
   const db = getDb();
   const visit = await systemAdminVisit(await headers(), db, getAuth());
   if (visit.status !== "ready") return { ok: false, error: "not-signed-in" };
-  if (needsRoles && !(await isOn(db, "roles-and-grants", null))) {
+  if (feature && !(await isOn(db, feature, null))) {
     return { ok: false, error: "not-found" };
   }
   const result = await action(db, input);
@@ -42,6 +44,8 @@ export const dropAdmin = async (input: { memberId: string }) =>
   asSystemAdmin(removeAdminAsSystemAdmin, input);
 // Feature switches aren't behind a switch, so neither is who may change them.
 export const allowSwitches = async (input: { memberId: string }) =>
-  asSystemAdmin(allowSwitchChangesAsSystemAdmin, input, { needsRoles: false });
+  asSystemAdmin(allowSwitchChangesAsSystemAdmin, input, null);
 export const stopSwitches = async (input: { memberId: string }) =>
-  asSystemAdmin(removeSwitchChangesAsSystemAdmin, input, { needsRoles: false });
+  asSystemAdmin(removeSwitchChangesAsSystemAdmin, input, null);
+export const resetTwoStep = async (input: { memberId: string }) =>
+  asSystemAdmin(resetAdminTwoStepAsSystemAdmin, input, "force-password-reset");

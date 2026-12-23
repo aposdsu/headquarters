@@ -5,6 +5,7 @@ import {
   GITHUB_APP_PRIVATE_KEY,
   GITHUB_APP_REPOSITORY,
 } from "./tests/acceptance/fake-github-server";
+import { requireLocalDatabase } from "./tests/support/local-database";
 import {
   GITHUB_PORT,
   GOOGLE_PORT,
@@ -45,6 +46,8 @@ import {
 // worked out by scripts/launch-switches.ts:
 // - E2E_SWITCHES: the main app's APP_SWITCHES, such as "on except store";
 // - E2E_IGNORE: spec files to leave out, separated by commas.
+requireLocalDatabase();
+
 const ci = Boolean(process.env.CI);
 const ignored = (process.env.E2E_IGNORE ?? "")
   .split(",")
@@ -53,7 +56,7 @@ const ignored = (process.env.E2E_IGNORE ?? "")
 
 // Made-up values for the e2e server only; the sign-in helper in
 // tests/support/auth.ts signs cookies with the same secret. The database comes
-// from DATABASE_URL (CI's throwaway Postgres), never production.
+// from DATABASE_URL (a throwaway Postgres on this computer).
 const E2E_ENV = {
   APP_TEST_PAGES: "1",
   BETTER_AUTH_SECRET: "e2e-only-secret-not-used-anywhere-else-0123456789",
@@ -66,6 +69,10 @@ const E2E_ENV = {
 // must not see these, or their switch and Google tests change.
 const vapid = generateVAPIDKeys();
 const SERVER_ENV = {
+  // Empty when they aren't set, or Next would take the shared development
+  // database's from .env.local.
+  DATABASE_URL: process.env.DATABASE_URL ?? "",
+  DATABASE_URL_UNPOOLED: process.env.DATABASE_URL_UNPOOLED ?? "",
   // Test-only: every feature switch on, so the suite tests unfinished features,
   // unless the run says otherwise.
   APP_SWITCHES: process.env.E2E_SWITCHES || "on",
@@ -210,7 +217,8 @@ export default defineConfig({
         : `pnpm build && pnpm start --port ${PORT}`,
       url: baseURL,
       env: { ...E2E_ENV, ...SERVER_ENV },
-      reuseExistingServer: !ci,
+      // Never one already running: there's no telling which database it's on.
+      reuseExistingServer: false,
       timeout: 240_000,
     },
     {
@@ -222,7 +230,7 @@ export default defineConfig({
         BETTER_AUTH_URL: offURL,
         APP_SWITCHES: "off",
       },
-      reuseExistingServer: !ci,
+      reuseExistingServer: false,
       timeout: 240_000,
     },
   ],

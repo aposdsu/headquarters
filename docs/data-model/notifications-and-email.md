@@ -24,7 +24,7 @@ erDiagram
 
 **`notification_seen`**: when a member last looked at the notifications page; the bell counts what came after.
 
-**`email_sends`**: one row per job and recipient, written before Gmail is called and marked `sent_at` after, so a retry sends only to who wasn't reached; `held_until` when Gmail's daily limit refused it. Unique (`job_key`, `address`); also counts today's emails.
+**`email_sends`**: one row per job and recipient, written before Gmail is called and marked `sent_at` after, so a retry sends only to who wasn't reached; `held_until` when Gmail's daily limit refused it. Unique (`job_key`, `address`); also counts today's emails. Delete: the daily sweep deletes rows older than 12 months, with the outbox rows that sent them. An email still waiting after 12 months is given up, never sent. A group email's copies stay without their address, because its page counts them. Deleting an account replaces the person's address and keeps the row, so totals don't change.
 
 **`mailbox_reads`**: where HQ last read a Google account's mailbox for bounces.
 
