@@ -67,7 +67,10 @@ it("counts someone who signed up or chairs as seeing an event their calendars do
       startsAt: new Date("2027-02-20T18:00:00Z"),
       endsAt: new Date("2027-02-20T20:00:00Z"),
       calendarId: calendar!.id,
-      locations: [{ text: "Aztec Student Union" }, { text: "Library Walk" }],
+      locations: [
+        { text: "Aztec Student Union", note: null },
+        { text: "Library Walk", note: null },
+      ],
     })
     .returning();
   await t.db.insert(eventSignUps).values([
