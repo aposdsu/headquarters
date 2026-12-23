@@ -28,7 +28,9 @@ import {
   decideHolders,
   inChapter,
   loadChoices,
+  canCopy,
   startsTicked,
+  whyAlone,
   type Because,
   type LeftAlone,
   type Named,
@@ -136,7 +138,7 @@ function pageFor(
   if (start?.leftAloneBecause) {
     const wasOver =
       term.endsOn < today && start.leftAloneBecause === "under-way";
-    return wasOver || start.leftAloneBecause === "first" ? null : "left-alone";
+    return wasOver ? null : "left-alone";
   }
   return term.startsOn <= today && !start?.settledAt ? null : "waiting";
 }
@@ -190,12 +192,11 @@ export async function loadTermReview(
     return { state: "another-first", term, first: before.term };
   }
   const from = await termToCopy(db);
-  if (!from) return { state: "none" };
-  if (from === "deleted") {
+  if (!canCopy(term.id, from)) {
     return {
       state: "left-alone",
       term,
-      because: "source-deleted",
+      because: whyAlone(term.id, from)!,
       begun: term.startsOn <= today,
     };
   }
@@ -559,10 +560,8 @@ export async function loadReviewRows(
     if (state !== "waiting") {
       from = all.find((t) => t.term.id === start?.fromTermId)?.term;
     } else if (!comesFirst(before, today)) {
-      // Nothing to carry over, so it has no page either.
-      if (!copied) continue;
-      if (copied === "deleted") state = "left-alone";
-      else from = copied;
+      if (canCopy(term.id, copied)) from = copied;
+      else state = "left-alone";
     }
     const by = start?.reviewedByMemberId;
     rows.set(term.id, {

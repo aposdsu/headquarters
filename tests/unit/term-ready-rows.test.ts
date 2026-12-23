@@ -16,7 +16,7 @@ const term = (gap: Partial<Gap> = {}, empty: string[] = []) => ({
   empty,
   started: false,
   unreviewed: false,
-  sourceDeleted: false,
+  nothingToCopy: null,
 });
 const lacks = (
   who: "board" | "treasurer",
@@ -118,7 +118,10 @@ it("asks someone who can change settings to review a term that's nearly here, la
 });
 
 it("says first why a term starts empty when the one it would carry over was deleted", () => {
-  const empty = { ...term({ nobody: ["board"] }), sourceDeleted: true };
+  const empty = {
+    ...term({ nobody: ["board"] }),
+    nothingToCopy: "source-deleted" as const,
+  };
   expect(readyRows(empty, EVERYTHING).map((r) => r.title)).toEqual([
     "Nothing carries over to this term",
     "Nobody is on the executive board yet",
@@ -128,5 +131,8 @@ it("says first why a term starts empty when the one it would carry over was dele
     title: "Nothing carried over to this term",
     detail: "The term it would carry over was deleted, so set this one up",
   });
+  expect(
+    readyRows({ ...empty, nothingToCopy: "first" }, EVERYTHING)[0]!.detail,
+  ).toBe("No term before it has anything to carry over, so set this one up");
   expect(readyRows(empty, { ...EVERYTHING, settings: false })).toHaveLength(1);
 });

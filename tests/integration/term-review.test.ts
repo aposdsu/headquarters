@@ -636,7 +636,7 @@ it("says at home that a term starts empty because the one it would copy is gone,
   const fall = async () =>
     (await termsToReady(t.db)).find((r) => r.id === ids.fall);
   pinClock(new Date("2027-08-10T19:00:00Z"));
-  expect((await fall())?.sourceDeleted).toBe(false);
+  expect((await fall())?.nothingToCopy).toBeNull();
   await t.db
     .insert(chapterSettings)
     .values({ name: "lastTerm", value: crypto.randomUUID() })
@@ -645,10 +645,35 @@ it("says at home that a term starts empty because the one it would copy is gone,
       set: { value: crypto.randomUUID() },
     });
   expect(await fall()).toMatchObject({
-    sourceDeleted: true,
+    nothingToCopy: "source-deleted",
     unreviewed: false,
   });
   await start();
   pinClock(new Date("2027-08-24T19:00:00Z"));
-  expect(await fall()).toMatchObject({ sourceDeleted: true, started: true });
+  expect(await fall()).toMatchObject({
+    nothingToCopy: "source-deleted",
+    started: true,
+  });
+});
+
+it("says when no term before it has anything to carry over, before and once its night comes", async () => {
+  for (const table of [grants, positionHolders, memberAccountTypes]) {
+    await t.db.delete(table);
+  }
+  await t.db
+    .delete(chapterSettings)
+    .where(eq(chapterSettings.name, "lastTerm"));
+  const alone = { state: "left-alone", because: "first" };
+  expect(await loadTermReview(t.db, ids.fall)).toMatchObject(alone);
+  expect((await loadReviewRows(t.db)).get(ids.fall)?.state).toBe("left-alone");
+  // And at home, while its officers can't work.
+  pinClock(new Date("2027-08-10T19:00:00Z"));
+  const home = (await termsToReady(t.db)).find((r) => r.id === ids.fall);
+  expect(home).toMatchObject({ nothingToCopy: "first", unreviewed: false });
+  await start();
+  const [row] = await t.db.select().from(termStarts);
+  expect(row.leftAloneBecause).toBe("first");
+  // The row on Terms opens this page, so it's still there afterwards.
+  expect(await loadTermReview(t.db, ids.fall)).toMatchObject(alone);
+  expect((await loadReviewRows(t.db)).get(ids.fall)?.state).toBe("left-alone");
 });

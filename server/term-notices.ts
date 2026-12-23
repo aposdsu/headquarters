@@ -15,8 +15,8 @@ import {
   reviewSubject,
   reviewText,
 } from "./notifications/new-term.ts";
-import { termToCopy } from "./term-source.ts";
-import { startsTermsByItself, type Term } from "./term-start.ts";
+import { switchedOn, termToCopy } from "./term-source.ts";
+import { canCopy, whyAlone, type LeftAlone, type Term } from "./term-start.ts";
 
 // Reminders about a new term, worked out from the terms each day, so a review
 // saved, a date moved or a term added needs nothing undone.
@@ -29,19 +29,21 @@ const BEFORE_END = [30, 7];
 export const REVIEW_WITHIN = BEFORE_START[0]!;
 export const LAST_WITHIN = BEFORE_END[0]!;
 
+export type NothingToCopy = Extract<LeftAlone, "first" | "source-deleted">;
+
 export type ComingUp = {
   /** Terms nobody has reviewed, that can be, with the one each carries over. */
   unreviewed: { term: Term; from: string; days: number }[];
   /** The last term, when there's none after it, while it runs or once it's over. */
   last: { term: Term; days: number } | null;
-  /** Terms nothing carries over to, because the one they'd copy was deleted. */
-  sourceDeleted: string[];
+  /** Terms HQ would start, but with no term to copy, and why. */
+  nothingToCopy: Map<string, NothingToCopy>;
 };
 
 /** The two things an officer is reminded of while HQ starts terms by itself. */
 export async function termsComingUp(db: Database): Promise<ComingUp> {
-  if (!(await startsTermsByItself(db))) {
-    return { unreviewed: [], last: null, sourceDeleted: [] };
+  if (!(await switchedOn(db))) {
+    return { unreviewed: [], last: null, nothingToCopy: new Map() };
   }
   const today = chapterToday((await getChapterSettings(db)).timeZone);
   const all = await db
@@ -60,7 +62,7 @@ export async function termsComingUp(db: Database): Promise<ComingUp> {
       !start.leftAloneBecause &&
       !start.carriedAt &&
       !start.reviewedAt;
-    if (!from || from === "deleted" || !listed || !waits) return [];
+    if (!canCopy(term.id, from) || !listed || !waits) return [];
     return term.startsOn > today
       ? { term, from: from.name, days: daysBetween(today, term.startsOn) }
       : [];
@@ -72,14 +74,16 @@ export async function termsComingUp(db: Database): Promise<ComingUp> {
       last && last.startsOn <= today
         ? { term: last, days: daysBetween(today, last.endsOn) }
         : null,
-    sourceDeleted: all.flatMap(({ term, start }) => {
-      const waiting =
-        start?.settledAt && !start.leftAloneBecause && !start.carriedAt;
-      return start?.leftAloneBecause === "source-deleted" ||
-        (waiting && from === "deleted")
-        ? term.id
-        : [];
-    }),
+    nothingToCopy: new Map(
+      all.flatMap(({ term, start }, i) => {
+        // The chapter's first term has nothing before it to miss.
+        if (!start?.settledAt || start.carriedAt || i === 0) return [];
+        const why = start.leftAloneBecause ?? whyAlone(term.id, from);
+        return why === "first" || why === "source-deleted"
+          ? [[term.id, why] as const]
+          : [];
+      }),
+    ),
   };
 }
 

@@ -278,6 +278,23 @@ it("names a US time zone as its own list does", async () => {
   );
 });
 
+it("compares who can when the time zone starts a term", async () => {
+  await dates(w.admin, w.spring, "2027-01-19", "2027-02-10");
+  const made = await createTerm(t.db, w.admin, {
+    name: "Next",
+    startsOn: "2027-02-11",
+    endsOn: "2027-05-14",
+  });
+  if (!made.ok) throw new Error(made.error);
+  await t.db
+    .insert(grants)
+    .values({ roleId: w.giving, termId: made.data.id, memberId: w.lou });
+  expect(await zone(w.officer, AHEAD)).toEqual(zoneRefused("Auckland"));
+  expect(await zone(w.officer, "America/Los_Angeles")).toMatchObject(ok);
+  expect(await zone(w.admin, AHEAD)).toMatchObject(ok);
+  expect(can(await loadAccess(t.db, w.lou), "change-permissions")).toBe(true);
+});
+
 it("lets the first admin set the time zone before there's a term", async () => {
   const fresh = await createTestDb();
   try {

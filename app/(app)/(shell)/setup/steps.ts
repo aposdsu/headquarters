@@ -166,19 +166,22 @@ export function readyRows(
     empty,
     started,
     unreviewed,
-    sourceDeleted,
+    nothingToCopy,
   }: Omit<TermToReady, "name" | "startsOn">,
   can: { roles: boolean; positions: boolean; settings: boolean },
 ): ReadyRow[] {
   const assign = `/groups/assign?term=${id}`;
   const rows: ReadyRow[] = [];
   const review = `/settings/chapter/terms/${id}/start`;
-  if (can.settings && sourceDeleted) {
+  if (can.settings && nothingToCopy) {
     // Placeholder copy, not yet worded by the designer.
     rows.push({
       href: review,
       title: `Nothing ${started ? "carried" : "carries"} over to this term`,
-      detail: "The term it would carry over was deleted, so set this one up",
+      detail:
+        nothingToCopy === "first"
+          ? "No term before it has anything to carry over, so set this one up"
+          : "The term it would carry over was deleted, so set this one up",
     });
   }
   const nobody = nobodyHolds(gap);
