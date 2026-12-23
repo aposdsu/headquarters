@@ -12,7 +12,6 @@ import { loadPositionNames } from "../position-names.ts";
 import { listTerms, termForToday } from "../terms.ts";
 import { loadAccess, type Source } from "./check.ts";
 import { PERMISSIONS, type Permission } from "./list.ts";
-import { hiddenPermissions } from "./offered.ts";
 
 /** A source with everything its line names. */
 export type NamedSource =
@@ -63,42 +62,40 @@ export async function loadPermissionSources(db: Database, memberId: string) {
     s.kind === "override" ? s.overrideId : undefined,
   );
 
-  const [held, inGroups, types, overrides, terms, today, hidden] =
-    await Promise.all([
-      positionIds.length
-        ? db
-            .select({
-              id: positions.id,
-              name: positions.name,
-              groupName: groups.name,
-              isExecutiveBoard: groups.isExecutiveBoard,
-            })
-            .from(positions)
-            .innerJoin(groups, eq(groups.id, positions.groupId))
-            .where(inArray(positions.id, positionIds))
-        : [],
-      groupIds.length
-        ? db
-            .select({ id: groups.id, name: groups.name })
-            .from(groups)
-            .where(inArray(groups.id, groupIds))
-        : [],
-      typeIds.length
-        ? db
-            .select({ id: accountTypes.id, name: accountTypes.name })
-            .from(accountTypes)
-            .where(inArray(accountTypes.id, typeIds))
-        : [],
-      overrideIds.length
-        ? db
-            .select()
-            .from(positionOverrides)
-            .where(inArray(positionOverrides.id, overrideIds))
-        : [],
-      listTerms(db),
-      termForToday(db),
-      hiddenPermissions(db),
-    ]);
+  const [held, inGroups, types, overrides, terms, today] = await Promise.all([
+    positionIds.length
+      ? db
+          .select({
+            id: positions.id,
+            name: positions.name,
+            groupName: groups.name,
+            isExecutiveBoard: groups.isExecutiveBoard,
+          })
+          .from(positions)
+          .innerJoin(groups, eq(groups.id, positions.groupId))
+          .where(inArray(positions.id, positionIds))
+      : [],
+    groupIds.length
+      ? db
+          .select({ id: groups.id, name: groups.name })
+          .from(groups)
+          .where(inArray(groups.id, groupIds))
+      : [],
+    typeIds.length
+      ? db
+          .select({ id: accountTypes.id, name: accountTypes.name })
+          .from(accountTypes)
+          .where(inArray(accountTypes.id, typeIds))
+      : [],
+    overrideIds.length
+      ? db
+          .select()
+          .from(positionOverrides)
+          .where(inArray(positionOverrides.id, overrideIds))
+      : [],
+    listTerms(db),
+    termForToday(db),
+  ]);
   const names = await loadMemberNames(db, [
     memberId,
     ...overrides.flatMap((o) => o.setByMemberId ?? []),
@@ -154,10 +151,9 @@ export async function loadPermissionSources(db: Database, memberId: string) {
     ];
   }
 
-  /** In HQ's list order, without the ones whose feature is off for everyone. */
+  /** In HQ's list order. */
   const list = (from: Map<Permission, Source[]>): SourcedPermission[] =>
     PERMISSIONS.flatMap((p) => {
-      if (hidden.has(p.name)) return [];
       const sources = from.get(p.name)?.flatMap(named);
       return sources?.length
         ? [{ permission: p.name, label: p.label, heading: p.heading, sources }]

@@ -574,8 +574,11 @@ describe("what a term's officers lack once setup is finished", () => {
   it("Confirm a board with no roles is told what it lacks without Manage chapter chats while messages are off", async () => {
     const w = await officers();
     await w.finish();
-    await w.treasurers(w.summer.id);
-    expect(await w.gaps()).toEqual([w.inSummer([lacksAll("board")])]);
+    // Nothing given to either: the Treasurer's position is on the board, so
+    // the Treasurer's role would count as something the board has.
+    expect(await w.gaps()).toEqual([
+      w.inSummer([lacksAll("board"), lacksAll("treasurer")]),
+    ]);
 
     await w.messages("off");
     expect(await w.gaps()).toEqual([
@@ -586,8 +589,45 @@ describe("what a term's officers lack once setup is finished", () => {
             (l) => l !== "Manage chapter chats",
           ),
         },
+        lacksAll("treasurer"),
       ]),
     ]);
+  });
+
+  it("Confirm officers holding only Manage chapter chats count as having no permission while messages are off, whether or not anyone holds the positions", async () => {
+    const w = await officers();
+    await w.finish();
+    // The Treasurer's position is on the board, so this reaches both.
+    await w.boards(w.summer.id, ["manage-chapter-chats"]);
+    const without = labels("board").filter((l) => l !== "Manage chapter chats");
+
+    for (const nobody of [[], ["board", "treasurer"]] as Who[][]) {
+      if (nobody.length) {
+        await w.remove(w.next.chair.id);
+        await w.remove(w.next.keeper.id);
+      }
+      await w.messages("everyone");
+      expect(await w.gaps()).toEqual([
+        w.inSummer(
+          [
+            { ...lacksStarting("board"), permissions: without },
+            lacksStarting("treasurer"),
+          ],
+          nobody,
+        ),
+      ]);
+
+      await w.messages("off");
+      expect(await w.gaps()).toEqual([
+        w.inSummer(
+          [
+            { ...lacksAll("board"), permissions: without },
+            lacksAll("treasurer"),
+          ],
+          nobody,
+        ),
+      ]);
+    }
   });
 
   it("Confirm one permission the board lacks is named for next term, and not for the term running now", async () => {
