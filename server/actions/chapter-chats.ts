@@ -9,20 +9,32 @@ import { chatMembers, chats } from "../db/schema.ts";
 import { holdMembership } from "../members/lock.ts";
 import {
   allThere,
+  audienceChoices,
   changeAudience,
+  chatSettings,
   followChapterChats,
+  listChapterChats,
   makeChapterChat,
   mayManage,
   READABLE_MS,
   targetsOf,
   UNDO_MS,
+  whatChatIsFor,
   wholeChapterHasOne,
   wholeChapterOr,
   whoWouldJoin,
 } from "../messages/chapter-chats.ts";
 import { lockPeople, saveChat, type NewLine } from "../messages/chats.ts";
+import { tellNow } from "../messages/jobs.ts";
 import { loadAccess } from "../permissions/check.ts";
-import { defineAction, Forbidden, InvalidInput, NotFound } from "./define.ts";
+import {
+  defineAction,
+  defineRead,
+  Forbidden,
+  InvalidInput,
+  NotFound,
+  type Action,
+} from "./define.ts";
 
 // The chapter's chats, for groups, positions and account types. Unlike what
 // members do with groups of their own, every change is in the audit log.
@@ -88,7 +100,7 @@ async function refuseSecondWholeChapter(
  * it when they're one of its people. When they aren't, they don't join it, and
  * choose who does.
  */
-export const createChapterChat = defineAction({
+const create = defineAction({
   name: "chapter-chats.create",
   // Made by the browser, so sending it twice makes one.
   input: z.object({ id, name, ...chosen, adminMemberId: id.optional() }),
@@ -105,7 +117,7 @@ export const createChapterChat = defineAction({
       .where(eq(chats.id, input.id));
     if (already) {
       if (already.by !== actor.memberId) throw new NotFound("That chat");
-      return { ...already, made: false };
+      return { ...already, job: null };
     }
     await refuseSecondWholeChapter(tx, audience === "everyone");
     const memberIds = await whoWouldJoin(tx, audience);
@@ -115,7 +127,7 @@ export const createChapterChat = defineAction({
       : input.adminMemberId;
     if (!adminId || !memberIds.includes(adminId))
       throw new InvalidInput("adminMemberId", "Choose a group admin.");
-    await makeChapterChat(tx, {
+    const job = await makeChapterChat(tx, {
       id: input.id,
       name: input.name,
       audience,
@@ -123,11 +135,23 @@ export const createChapterChat = defineAction({
       adminId,
       memberIds,
     });
-    return { id: input.id, name: input.name, made: true };
+    return { id: input.id, name: input.name, job };
   },
   audit: (_input, chat) =>
-    chat.made ? record("Made a chapter chat", chat) : null,
+    chat.job ? record("Made a chapter chat", chat) : null,
 });
+
+export const createChapterChat: Action<{ id: string }> = async (
+  db,
+  actor,
+  input,
+) => {
+  const result = await create(db, actor, input);
+  if (!result.ok) return result;
+  const { id, job } = result.data;
+  if (job) await tellNow(db, job);
+  return { ok: true, data: { id } };
+};
 
 /**
  * The chat, with who's in chats held still, for someone who may change it: a
@@ -141,26 +165,18 @@ async function theirChat(tx: Database, actor: string, chatId: string) {
     .from(chats)
     .where(and(eq(chats.id, chatId), eq(chats.kind, "chapter")))
     .for("update");
-  const [me] = await tx
-    .select({ isAdmin: chatMembers.isAdmin })
-    .from(chatMembers)
-    .where(
-      and(
-        eq(chatMembers.chatId, chatId),
-        eq(chatMembers.memberId, actor),
-        isNull(chatMembers.leftAt),
-      ),
-    );
   if (!chat) throw new NotFound("That chat");
-  if (me?.isAdmin || mayManage(await loadAccess(tx, actor))) return chat;
+  const people = await tx
+    .select({ id: chatMembers.memberId, isAdmin: chatMembers.isAdmin })
+    .from(chatMembers)
+    .where(and(eq(chatMembers.chatId, chatId), isNull(chatMembers.leftAt)));
+  const me = people.find((p) => p.id === actor);
+  if (me?.isAdmin || mayManage(await loadAccess(tx, actor))) {
+    // Deleted already, it can only be read.
+    if (chat.readOnlyUntil) throw new NotFound("That chat");
+    return { ...chat, inIt: people.map((p) => p.id) };
+  }
   throw me ? new Forbidden() : new NotFound("That chat");
-}
-
-/** The same, for a chat that hasn't been deleted. */
-async function theirOpenChat(tx: Database, actor: string, chatId: string) {
-  const chat = await theirChat(tx, actor, chatId);
-  if (chat.readOnlyUntil) throw new NotFound("That chat");
-  return chat;
 }
 
 /** Changes whom a chat is for, and its people with it. */
@@ -170,13 +186,13 @@ export const setChapterChatPeople = defineAction({
   permission: "any-member",
   feature: "messages",
   run: async ({ tx, actor, input }) => {
-    // Held before the lock `theirOpenChat` takes; who may ask is checked there.
+    // Held before the lock `theirChat` takes; who may ask is checked there.
     const wanted = await wholeChapterOr(tx, input);
     await holdMembership(tx, await whoWouldJoin(tx, wanted));
-    const chat = await theirOpenChat(tx, actor.memberId, input.chatId);
+    const { inIt, ...chat } = await theirChat(tx, actor.memberId, input.chatId);
     const audience = await audienceFrom(tx, input);
     await refuseSecondWholeChapter(tx, audience === "everyone", chat.id);
-    refuseTooMany((await whoWouldJoin(tx, audience)).length);
+    refuseTooMany((await whoWouldJoin(tx, audience, inIt)).length);
     const changed = await changeAudience(tx, chat, audience, actor.memberId);
     return { id: chat.id, name: chat.name, changed };
   },
@@ -191,7 +207,7 @@ export const setChapterChatEarlier = defineAction({
   permission: "any-member",
   feature: "messages",
   run: async ({ tx, actor, input }) => {
-    const chat = await theirOpenChat(tx, actor.memberId, input.chatId);
+    const chat = await theirChat(tx, actor.memberId, input.chatId);
     const result = { id: chat.id, name: chat.name };
     if (input.on === (chat.earlierVisibleSince !== null))
       return { ...result, changed: false };
@@ -226,7 +242,7 @@ export const deleteChapterChat = defineAction({
   permission: "any-member",
   feature: "messages",
   run: async ({ tx, actor, input }) => {
-    const chat = await theirOpenChat(tx, actor.memberId, input.chatId);
+    const chat = await theirChat(tx, actor.memberId, input.chatId);
     await saveChat(tx, chat.id, {
       readOnlyUntil: new Date(now().getTime() + READABLE_MS),
       readOnlyWhy: "deleted",
@@ -342,4 +358,65 @@ export const saveChapterChatDetails = defineAction({
     chat.changed
       ? record("Changed a chapter chat's name or description", chat)
       : null,
+});
+
+// ---- What the screens read ----
+
+const found = <T>(what: T | null): T => {
+  if (what === null) throw new NotFound("That chat");
+  return what;
+};
+
+/** What a chat can be for, to make one or, with `chatId`, to change one. */
+export const readChatChoices = defineRead({
+  input: z.object({ chatId: id.optional() }),
+  permission: "any-member",
+  feature: "messages",
+  run: async ({ db, actor, input }) =>
+    found(
+      await audienceChoices(
+        db,
+        await loadAccess(db, actor.memberId),
+        input.chatId,
+      ),
+    ),
+});
+
+/** "Who can do what" for one chat. */
+export const readChatSettings = defineRead({
+  input: z.object({ chatId: id }),
+  permission: "any-member",
+  feature: "messages",
+  run: async ({ db, actor, input }) =>
+    found(
+      await chatSettings(
+        db,
+        await loadAccess(db, actor.memberId),
+        input.chatId,
+      ),
+    ),
+});
+
+/** Every chapter chat there is. */
+export const readChapterChats = defineRead({
+  input: z.object({}),
+  permission: "manage-chapter-chats",
+  feature: "messages",
+  run: async ({ db, actor }) =>
+    found(await listChapterChats(db, await loadAccess(db, actor.memberId))),
+});
+
+/** What a chat is for by name, for the people in it. */
+export const readWhatChatIsFor = defineRead({
+  input: z.object({ chatId: id }),
+  permission: "any-member",
+  feature: "messages",
+  run: async ({ db, actor, input }) =>
+    found(
+      await whatChatIsFor(
+        db,
+        await loadAccess(db, actor.memberId),
+        input.chatId,
+      ),
+    ),
 });

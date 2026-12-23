@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { connectLive } from "@/lib/messages/client";
 import { keepTyped, readTyped } from "@/lib/messages/drafts";
-import type { ActionResult } from "@/server/actions/define";
-import { within15s } from "@/lib/utils";
 import {
   addToGroup,
   blockMember,
@@ -14,7 +12,9 @@ import {
   unblockMember,
   whoRunsItNext,
 } from "./actions";
-import type { Changed, MessagesService } from "./service";
+import { answered, changed, wordsOf } from "./answers";
+import { chapterChats } from "./chapter/hq";
+import type { MessagesService } from "./service";
 
 // Messages for real: HQ's actions and routes, and the live connection.
 
@@ -27,29 +27,6 @@ const person = z.object({
 });
 const everyone = z.object({ people: z.array(person) });
 
-/**
- * What an action answers, or null when it fails or takes over 15 seconds, so
- * nothing on the page waits for good. Every call to HQ goes through this or has
- * a limit of its own.
- */
-export const answered = <T>(
-  action: Promise<ActionResult<T>>,
-): Promise<ActionResult<T> | null> => within15s(action).catch(() => null);
-
-/** Why an action said no, in its own words, or null for one with none to show. */
-export function wordsOf(result: ActionResult<unknown> | null): string | null {
-  if (!result || result.ok || result.error !== "invalid-input") return null;
-  return Object.values(result.fieldErrors)[0]?.[0] ?? null;
-}
-
-/** How a change went. */
-async function changed(
-  action: Promise<ActionResult<unknown>>,
-): Promise<Changed> {
-  const result = await answered(action);
-  return result?.ok ? { ok: true } : { ok: false, words: wordsOf(result) };
-}
-
 /** This tab's storage, or null where it's turned off. */
 function storage(): Storage | null {
   try {
@@ -60,9 +37,14 @@ function storage(): Storage | null {
 }
 
 /** Messages for the member this page was made for. */
-export function liveService(me: string): MessagesService {
+export function liveService(
+  me: string,
+  /** Whether they hold "Manage chapter chats". */
+  managesChats = false,
+): MessagesService {
   return {
     me,
+    chapter: chapterChats(managesChats),
     connect: (told) =>
       connectLive({ me, onSignedOut: told?.signedOut, onGone: told?.gone }),
     typed: {

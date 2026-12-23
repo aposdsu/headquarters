@@ -121,6 +121,16 @@ export function NewMessage() {
       <SearchField label="Search members" value={typed} onChange={setTyped} />
       {!group && !search && (
         <>
+          {everyone && (
+            <button
+              type="button"
+              className={line}
+              onClick={() => openChat(everyone)}
+            >
+              <ChatPhoto chat={everyone} size="header" />
+              Everyone in the chapter
+            </button>
+          )}
           <button type="button" className={line} onClick={() => setGroup(true)}>
             <span className={round}>
               <Users aria-hidden className="size-5" />
@@ -142,16 +152,6 @@ export function NewMessage() {
               </span>
             </button>
           ))}
-          {everyone && (
-            <button
-              type="button"
-              className={line}
-              onClick={() => openChat(everyone)}
-            >
-              <ChatPhoto chat={everyone} size="header" />
-              Everyone in the chapter
-            </button>
-          )}
         </>
       )}
       {group ? <ScrollingMembers>{members}</ScrollingMembers> : members}

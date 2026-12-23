@@ -48,7 +48,8 @@ export function GroupSettings({ chat }: { chat: ChatView }) {
   );
 }
 
-function EditGroup({ chatId }: { chatId: string }) {
+/** A group's name and description, or a chapter chat's, which always has a name. */
+export function EditGroup({ chatId }: { chatId: string }) {
   const { nav, service } = useMessages();
   const chat = useModel((state) => state.chats[chatId]);
   const { save, saving } = useChange();
@@ -59,20 +60,25 @@ function EditGroup({ chatId }: { chatId: string }) {
   });
   const [name, setName] = useState(was.name);
   const [description, setDescription] = useState(was.description);
+  const [problem, setProblem] = useState<string>();
   if (!chat) return null;
+  const isChapter = chat.kind === "chapter";
   const changed =
     name.trim() !== was.name || description.trim() !== was.description;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!changed) return nav.closeSheet();
+    if (isChapter && !name.trim()) return setProblem("Enter a name.");
     const done = await save(() =>
-      service?.saveDetails(chatId, {
-        ...(name.trim() !== was.name && { name: name.trim() || null }),
-        ...(description.trim() !== was.description && {
-          description: description.trim() || null,
-        }),
-      }),
+      isChapter
+        ? service?.chapter?.saveDetails(chatId, { name, description })
+        : service?.saveDetails(chatId, {
+            ...(name.trim() !== was.name && { name: name.trim() || null }),
+            ...(description.trim() !== was.description && {
+              description: description.trim() || null,
+            }),
+          }),
     );
     if (!done) return;
     nav.closeSheet();
@@ -105,18 +111,25 @@ function EditGroup({ chatId }: { chatId: string }) {
         onSubmit={submit}
         className="flex flex-col gap-4"
       >
-        <Field id="edit-group-name" label="Name">
+        <Field id="edit-group-name" label="Name" error={problem}>
           {(props) => (
             <input
               {...props}
               maxLength={LIMITS.chatName}
               autoComplete="off"
               value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={chat.first
-                .map((person) => firstName(person.name))
-                .join(", ")}
-              className={cn(fieldClass(), "text-ellipsis")}
+              onChange={(e) => {
+                setName(e.target.value);
+                setProblem(undefined);
+              }}
+              placeholder={
+                isChapter
+                  ? undefined
+                  : chat.first
+                      .map((person) => firstName(person.name))
+                      .join(", ")
+              }
+              className={cn(fieldClass(problem), "text-ellipsis")}
             />
           )}
         </Field>

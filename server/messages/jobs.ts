@@ -1,8 +1,13 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { LIMITS } from "../../lib/messages/shapes.ts";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
+import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { chapterSettings, messagesMemberVersion } from "../db/schema.ts";
+import {
+  chapterSettings,
+  messagesMemberVersion,
+  outbox,
+} from "../db/schema.ts";
 import {
   stopIfOutOfTime,
   Waiting,
@@ -17,6 +22,7 @@ import {
   deletedPayload,
   memberPayload,
   resendPayload,
+  TRY_MS,
 } from "./queue.ts";
 import { callMessages, messagesService } from "./service.ts";
 import { loadChatState, loadMemberState } from "./state.ts";
@@ -58,6 +64,28 @@ export async function sendChat(
 }
 
 export const chatJob: Handler = ({ payload, db }) => sendChat(db, payload);
+
+/**
+ * Tells the service about a new chat before whoever made it is answered, so
+ * it's there when they open it. `job` is the key of the queued job, which tries
+ * again if this fails.
+ */
+export async function tellNow(db: Database, job: string) {
+  if (!messagesService()) return;
+  const row = and(eq(outbox.key, job), sql`${outbox.doneAt} is null`);
+  const [queued] = await db
+    .select({ payload: outbox.payload })
+    .from(outbox)
+    .where(row);
+  if (!queued) return;
+  try {
+    await sendChat(db, queued.payload, { timeoutMs: TRY_MS });
+  } catch {
+    // The job is still there, and tries until it works.
+    return;
+  }
+  await db.update(outbox).set({ doneAt: now() }).where(row);
+}
 
 /** Erases a chat from the service. */
 export const deletedChatJob: Handler = async ({ payload }) => {

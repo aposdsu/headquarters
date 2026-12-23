@@ -1,9 +1,9 @@
-import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { LIMITS } from "../../lib/messages/shapes.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { chats, outbox } from "../db/schema.ts";
+import { chats } from "../db/schema.ts";
 import { holdMembership } from "../members/lock.ts";
 import { loadNamesOrFormer } from "../members/name.ts";
 import { whoMayUse } from "../messages/access.ts";
@@ -14,9 +14,8 @@ import {
   lockPeople,
   makeChat,
 } from "../messages/chats.ts";
-import { sendChat } from "../messages/jobs.ts";
-import { chatJobKey, TRY_MS } from "../messages/queue.ts";
-import { messagesService } from "../messages/service.ts";
+import { tellNow } from "../messages/jobs.ts";
+import { chatJobKey } from "../messages/queue.ts";
 import { defineAction, InvalidInput, NotFound, type Action } from "./define.ts";
 
 // Starting a chat. It writes no audit entry, because that would show officers
@@ -171,22 +170,6 @@ export const startChat: Action<StartedChat> = async (db, actor, input) => {
   const result = await start(db, actor, input);
   if (!result.ok) return result;
   const { chat, job } = result.data;
-  if (job && messagesService()) await tellNow(db, job);
+  if (job) await tellNow(db, job);
   return { ok: true, data: chat };
 };
-
-async function tellNow(db: Database, job: string) {
-  const row = and(eq(outbox.key, job), sql`${outbox.doneAt} is null`);
-  const [queued] = await db
-    .select({ payload: outbox.payload })
-    .from(outbox)
-    .where(row);
-  if (!queued) return;
-  try {
-    await sendChat(db, queued.payload, { timeoutMs: TRY_MS });
-  } catch {
-    // The job is still there, and tries until it works.
-    return;
-  }
-  await db.update(outbox).set({ doneAt: now() }).where(row);
-}

@@ -1,5 +1,6 @@
 import type { Connection } from "@/lib/messages/contract";
 import type { Typed } from "@/lib/messages/drafts";
+import type { ChapterChats } from "./chapter/hq";
 
 // What the Messages screens need from HQ and the messages service. The live one
 // and the made-up one are both one of these.
@@ -40,6 +41,9 @@ export type MessagesService = {
   /** Doing either twice changes nothing. The other person isn't told. */
   block: (memberId: string) => Promise<Changed>;
   unblock: (memberId: string) => Promise<Changed>;
+
+  /** The chapter's chats, where HQ is behind the page. */
+  chapter?: ChapterChats;
 
   // ---- A group ----
 

@@ -37,6 +37,20 @@ export const includedWith = (
     .filter((t) => chosen.includes(t.id) && type.chain.includes(t.id))
     .map((t) => t.plural);
 
+/** Whether every type there is was chosen, or comes with one that was. */
+export function everyType(
+  types: readonly OfferedType[],
+  chosen: readonly string[],
+): boolean {
+  const live = types.filter((t) => !t.deleted);
+  return (
+    live.length > 0 &&
+    live.every(
+      (t) => chosen.includes(t.id) || includedWith(types, chosen, t).length > 0,
+    )
+  );
+}
+
 /** "84 members", then the types it brings, up to three by name. */
 export const covering = (names: readonly string[], line: string) =>
   names.length ? `${line} · includes ${listed(names)}` : line;
