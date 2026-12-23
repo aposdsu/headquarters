@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { TYPE } from "@/components/ui/type";
 import { UPLOAD_DEFAULTS, type UploadSettings } from "@/lib/uploads";
@@ -31,7 +32,9 @@ const asFields = (s: UploadSettings) => ({
   documentCapBytes: String(s.documentCapBytes / MB),
 });
 
-export function UploadsForm({
+export const UploadsForm = startsAfresh(OpenUploadsForm);
+
+function OpenUploadsForm({
   saved,
   sharedFiles,
 }: {

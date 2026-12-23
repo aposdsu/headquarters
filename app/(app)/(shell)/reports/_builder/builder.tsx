@@ -19,6 +19,8 @@ import {
   type CSSProperties,
 } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
+import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { DownloadCsvButton } from "@/components/download-csv-button";
 import { KeptState } from "@/components/signed-out/kept-state";
@@ -80,7 +82,9 @@ type SetUp = { definition: Definition; sort: Sort | null; leftOut: number };
 const defaultsFor = (subject: Subject, data: ReportData) =>
   DEFAULT_COLUMNS[subject].filter((k) => data.columns.some((c) => c.key === k));
 
-export function Builder({
+export const Builder = startsAfresh(OpenBuilder);
+
+function OpenBuilder({
   saved,
   initial,
   initialData,
@@ -139,6 +143,12 @@ export function Builder({
   const [failed, setFailed] = useState(false);
   const [loading, startLoading] = useTransition();
   const [busy, startSaving] = useTransition();
+  const leaving = useAskBeforeLeaving({
+    // A ready-made report, or one that's someone else's, is there to look
+    // around in: changing what it shows isn't work to lose.
+    typed: (saved ? saved.canChange : !readyName) && definition,
+    saving: busy,
+  });
 
   const { subject, columns, filters } = definition;
   const chosen = columns.flatMap(
@@ -347,6 +357,7 @@ export function Builder({
               ? "Saved. Everyone with View reports can see it."
               : "Saved.",
           );
+          leaving.saved();
           setSaving(null);
           if (id) router.refresh();
           else router.push(`/reports/${result.data.id}`);
@@ -419,6 +430,7 @@ export function Builder({
 
   return (
     <Page title={from ?? "New report"} width="full" actions={wide && actions}>
+      {leaving.question}
       <KeptState<SetUp>
         name="report"
         start={{ definition: initial, sort: null, leftOut: initialLeftOut }}

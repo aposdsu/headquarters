@@ -445,7 +445,10 @@ describe("an email offering a held spot", () => {
   describe("with the jobs run as they really are, oldest first", () => {
     const held = at("2027-02-10T11:00");
     /** An offer as the waiting list makes it: the member's place, the job that ends the hold, and the notification. */
-    async function reallyOffered(choice: { email: boolean; push: boolean }) {
+    async function reallyOffered(
+      choice: { email: boolean; push: boolean },
+      pushFrom?: Date,
+    ) {
       const [event] = await t.db
         .insert(events)
         .values({
@@ -489,6 +492,7 @@ describe("an email offering a held spot", () => {
         href: `/events/${eventId}`,
         actions: ["accept-spot", "decline-spot"],
         trueUntil: held,
+        pushFrom,
         email: { subject: "A spot opened for you" },
       });
       return id;
@@ -559,6 +563,122 @@ describe("an email offering a held spot", () => {
       ).toEqual([gone]);
       expect(emailed()).toEqual([]);
       expect(await inHq()).toHaveLength(2);
+    });
+
+    describe.each([
+      ["sent at once", undefined],
+      ["timed for the morning", at("2027-02-10T09:30")],
+    ])("a push %s", (_when, pushFrom) => {
+      const sentAt = pushFrom ?? at("2027-02-10T09:00");
+
+      it("that reached one of their two devices isn't followed by news that HQ couldn't tell them", async () => {
+        await t.db.insert(pushSubscriptions).values({
+          memberId: ana,
+          endpoint: "https://fcm.googleapis.com/fcm/send/ana-laptop",
+          p256dh: "p256dh",
+          auth: "auth",
+        });
+        await reallyOffered({ email: false, push: true }, pushFrom);
+        pushed.mockImplementation(async ({ endpoint }) => {
+          if (endpoint.endsWith("laptop")) throw new Error("No answer.");
+        });
+        await deliver(sentAt);
+        expect(pushed).toHaveBeenCalledTimes(2);
+
+        await deliver(held);
+        expect(await waitingRows()).toBe(0);
+        expect(await inHq()).toHaveLength(1);
+      });
+
+      it("that reached a phone before the server stopped isn't", async () => {
+        await t.db.insert(pushSubscriptions).values({
+          memberId: ana,
+          endpoint: "https://fcm.googleapis.com/fcm/send/ana-laptop",
+          p256dh: "p256dh",
+          auth: "auth",
+        });
+        await reallyOffered({ email: false, push: true }, pushFrom);
+        // The second device's push never comes back, so the job never ends.
+        pushed
+          .mockResolvedValueOnce(undefined)
+          .mockReturnValueOnce(new Promise(() => {}));
+        void deliver(sentAt);
+        await vi.waitFor(() => expect(pushed).toHaveBeenCalledTimes(2));
+
+        await deliver(held);
+        expect(await waitingRows()).toBe(0);
+        expect(await inHq()).toHaveLength(1);
+      });
+
+      it("that arrived isn't, when Gmail's daily limit holds the email past the hold", async () => {
+        await reallyOffered({ email: true, push: true }, pushFrom);
+        vi.mocked(sendEmails).mockRejectedValue(
+          new OverDailyLimit(at("2027-02-11T00:00")),
+        );
+        await deliver(sentAt);
+        expect(pushed).toHaveBeenCalledTimes(1);
+        expect(sendEmails).toHaveBeenCalled();
+
+        await deliver(held);
+        vi.mocked(sendEmails).mockReset();
+        await deliver(at("2027-02-11T06:00"));
+        expect(await waitingRows()).toBe(0);
+        expect(emailed()).toEqual([]);
+        expect(await inHq()).toHaveLength(1);
+      });
+
+      it("that their old phone refused for good, and their other device didn't get, is", async () => {
+        await t.db.insert(pushSubscriptions).values({
+          memberId: ana,
+          endpoint: "https://fcm.googleapis.com/fcm/send/ana-old-phone",
+          p256dh: "p256dh",
+          auth: "auth",
+        });
+        await reallyOffered({ email: false, push: true }, pushFrom);
+        pushed.mockImplementation(async ({ endpoint }) => {
+          throw Object.assign(new Error("Not sent."), {
+            statusCode: endpoint.endsWith("old-phone") ? 410 : 503,
+          });
+        });
+        await deliver(sentAt);
+        expect(pushed).toHaveBeenCalledTimes(2);
+
+        await deliver(held);
+        expect(await inHq()).toContain(GONE);
+      });
+
+      it("that their only phone refused for good is, once, when the hold ends", async () => {
+        await reallyOffered({ email: false, push: true }, pushFrom);
+        pushed.mockRejectedValue(
+          Object.assign(new Error("Gone."), { statusCode: 410 }),
+        );
+        await deliver(sentAt);
+        expect(pushed).toHaveBeenCalledTimes(1);
+        expect(await inHq()).toHaveLength(1);
+
+        await deliver(held);
+        expect(await inHq()).toContain(GONE);
+        await deliver(at("2027-02-10T12:00"));
+        expect(await inHq()).toHaveLength(2);
+      });
+
+      it("that reached none of their devices is", async () => {
+        await reallyOffered({ email: false, push: true }, pushFrom);
+        pushed.mockRejectedValue(new Error("The push service is down."));
+        await deliver(sentAt);
+        expect(pushed).toHaveBeenCalledTimes(1);
+
+        await deliver(held);
+        expect(await inHq()).toContain(GONE);
+      });
+    });
+
+    it("says nothing when the hold ends to someone with both turned off", async () => {
+      await reallyOffered({ email: false, push: false });
+      await deliver(at("2027-02-10T09:00"));
+      await deliver(held);
+      expect(await waitingRows()).toBe(0);
+      expect(await inHq()).toHaveLength(1);
     });
 
     it("says nothing about a late push when the email went in time", async () => {

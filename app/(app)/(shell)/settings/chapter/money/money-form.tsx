@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useRefusedSave } from "@/components/refused-save";
@@ -14,7 +15,9 @@ import { saveVenmo } from "../../actions";
 // The Money group's one field, the Venmo account. Without one, ordering
 // still works and members pay the Treasurer the way the chapter asks.
 
-export function MoneyForm({ saved }: { saved: string }) {
+export const MoneyForm = startsAfresh(OpenMoneyForm);
+
+function OpenMoneyForm({ saved }: { saved: string }) {
   const [account, setAccount] = useState(saved);
   const [kept, setKept] = useState(saved);
   const [error, setError] = useState<string>();

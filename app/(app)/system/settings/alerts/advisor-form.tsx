@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { Button } from "@/components/ui/button";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -10,7 +11,9 @@ import { saveSettings } from "../save";
 // The advisor's email address, which the alerts' "The advisor" choice and the
 // overdue backup email go to. The wording is placeholder copy, not yet worded
 // by the designer.
-export function AdvisorForm({ saved }: { saved: string }) {
+export const AdvisorForm = startsAfresh(OpenAdvisorForm);
+
+function OpenAdvisorForm({ saved }: { saved: string }) {
   const [email, setEmail] = useState(saved);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
