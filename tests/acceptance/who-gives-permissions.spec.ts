@@ -29,6 +29,7 @@ import {
   signInAndOpen,
   startEditing,
 } from "./officer-table-helpers";
+import { csv, csvFile, expectHydrated, next } from "./people-import-helpers";
 import {
   THIS_TERM,
   main,
@@ -106,10 +107,10 @@ async function changingPosition() {
 }
 
 /** Someone with no account whose address another member corrected. */
-async function correctedMember() {
+async function correctedMember(typeId?: string) {
   const t = tag();
   const corrector = await makeMember({ lastName: `Fixer${t}` });
-  const person = await makeMember({ lastName: `Newt${t}` });
+  const person = await makeMember({ lastName: `Newt${t}`, typeId });
   await getDb()
     .update(members)
     .set({ emailCorrectedByMemberId: corrector.id })
@@ -142,39 +143,40 @@ async function assign(page: Page, position: string, lastName: string) {
   await click(page.getByRole("button", { name: "Save positions" }));
 }
 
-/** The question, with the address and who changed it. */
-async function theQuestion(
-  page: Page,
-  person: Awaited<ReturnType<typeof correctedMember>>,
-) {
-  const question = page.getByRole("dialog").filter({
-    has: page.getByRole("heading", {
-      name: `Is this ${full(person)}'s email?`,
-    }),
-  });
+type Corrected = Awaited<ReturnType<typeof correctedMember>>;
+
+/** The question, with each person's address and who changed it. */
+async function theQuestion(page: Page, ...people: Corrected[]) {
+  const name =
+    people.length === 1
+      ? `Is this ${full(people[0]!)}'s email?`
+      : "Are these their emails?";
+  const question = page
+    .getByRole("dialog")
+    .filter({ has: page.getByRole("heading", { name }) });
   await expect(question).toBeVisible();
-  await expect(question.getByText(person.email)).toBeVisible();
-  await expect(
-    question.getByText(`Changed by ${full(person.corrector)}`),
-  ).toBeVisible();
+  for (const person of people) {
+    const theirs = question
+      .getByRole("listitem")
+      .filter({ hasText: full(person) });
+    await expect(theirs.getByText(person.email)).toBeVisible();
+    await expect(
+      theirs.getByText(`Changed by ${full(person.corrector)}`),
+    ).toBeVisible();
+  }
   return question;
 }
 
-async function goBack(
-  page: Page,
-  person: Awaited<ReturnType<typeof correctedMember>>,
-) {
-  const question = await theQuestion(page, person);
+async function goBack(page: Page, ...people: Corrected[]) {
+  const question = await theQuestion(page, ...people);
   await click(question.getByRole("button", { name: "Go back" }));
   await expect(question).toBeHidden();
 }
 
-async function itsRight(
-  page: Page,
-  person: Awaited<ReturnType<typeof correctedMember>>,
-) {
-  const question = await theQuestion(page, person);
-  await click(question.getByRole("button", { name: "It's right, save" }));
+async function itsRight(page: Page, ...people: Corrected[]) {
+  const question = await theQuestion(page, ...people);
+  const name = people.length === 1 ? "It's right, save" : "They're right, save";
+  await click(question.getByRole("button", { name }));
   await expect(question).toBeHidden();
 }
 
@@ -355,6 +357,109 @@ test("Confirm the Membership table saves the other rows and says why it can't gi
       expect(rows).toEqual([{ account_type_id: from.id }]);
     } finally {
       await role.drop();
+    }
+  });
+});
+
+/** Two people with corrected addresses, and a status that changes permissions. */
+async function twoWaiting() {
+  const t = tag();
+  const from = await makeAccountType(`Plain${t}`);
+  const to = await makeAccountType(`Sworn${t}`);
+  const people = [
+    await correctedMember(from.id),
+    await correctedMember(from.id),
+  ] as const;
+  const role = await changingRole({ accountTypeId: to.id });
+  return { from, to, people, drop: role.drop };
+}
+
+test("Confirm updating members from a list asks once about everyone it lets change permissions: Go back saves nothing and They're right, save saves", async ({
+  context,
+  page,
+}) => {
+  test.slow();
+  await whileChangingPermissions([], async () => {
+    const { from, to, people, drop } = await twoWaiting();
+    const statuses = async () =>
+      (
+        await getDb().$client.query<{ account_type_id: string }>(
+          "select account_type_id from member_account_types where member_id = any($1) and term_id = $2",
+          [people.map((p) => p.id), THIS_TERM],
+        )
+      ).rows.map((r) => r.account_type_id);
+    const file = csv([
+      ["HQ ID", "Status"],
+      ...people.map((p) => [p.id, to.name]),
+    ]);
+    const update = async () => {
+      await page.goto("/members/update");
+      await expectHydrated(page.getByRole("button", { name: "Check changes" }));
+      await page.locator('input[type="file"]').setInputFiles(csvFile(file));
+      await next(page, "Check changes");
+      await next(page, "Update 2 members");
+      await click(
+        page
+          .getByRole("dialog")
+          .getByRole("button", { name: "Update 2 members" }),
+      );
+    };
+    try {
+      await signIn(context, SEEDED.admin);
+      await update();
+      await goBack(page, ...people);
+      expect(await statuses()).toEqual([from.id, from.id]);
+
+      await update();
+      await itsRight(page, ...people);
+      await expect.poll(statuses).toEqual([to.id, to.id]);
+    } finally {
+      await drop();
+    }
+  });
+});
+
+test("Confirm saving what an account type builds on asks once about everyone it lets change permissions: Go back saves nothing and They're right, save saves", async ({
+  context,
+  page,
+}) => {
+  await whileChangingPermissions([], async () => {
+    const { from, to, people, drop } = await twoWaiting();
+    const buildsOn = async () =>
+      (
+        await getDb().$client.query<{ builds_on_id: string | null }>(
+          "select builds_on_id from account_types where id = $1",
+          [from.id],
+        )
+      ).rows[0]!.builds_on_id;
+    const save = async () => {
+      await page.goto(`/settings/chapter/account-types/${from.id}`);
+      await page.getByLabel("Builds on").selectOption({ label: to.name });
+      await click(page.getByRole("button", { name: "Save changes" }).first());
+      // It first says what the change gives the type's members.
+      const gives = page.getByRole("dialog").filter({
+        has: page.getByRole("heading", {
+          name: `Change what ${from.name} builds on?`,
+        }),
+      });
+      await click(gives.getByRole("button", { name: "Save changes" }));
+    };
+    try {
+      await signIn(context, SEEDED.admin);
+      await save();
+      await goBack(page, ...people);
+      expect(await buildsOn()).toBeNull();
+
+      await save();
+      await itsRight(page, ...people);
+      await expect.poll(buildsOn).toBe(to.id);
+    } finally {
+      // Left building on it, the two would keep it with another role.
+      await getDb().$client.query(
+        "update account_types set builds_on_id = null where id = $1",
+        [from.id],
+      );
+      await drop();
     }
   });
 });
