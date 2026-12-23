@@ -21,7 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn, within15s } from "@/lib/utils";
-import type { AccountTypeRow } from "@/server/account-types";
+import type { AccountTypeRow, GivenToType } from "@/server/account-types";
 import { moveType } from "../../actions";
 import { DeleteAccountTypeDialog, rosterTab } from "./delete-dialog";
 
@@ -44,10 +44,13 @@ const countText = (n: number) => `${n} member${n === 1 ? "" : "s"} this term`;
 
 export function AccountTypesList({
   types,
+  given,
   rosterOn,
   order,
 }: {
   types: AccountTypeRow[];
+  /** What each type was given, which deleting it takes away. */
+  given: Record<string, GivenToType>;
   /** The Members page is on, so counts can link to its tabs. */
   rosterOn: boolean;
   /** The graduation order's account type ids, or null to leave its column out. */
@@ -257,6 +260,7 @@ export function AccountTypesList({
       <DeleteAccountTypeDialog
         type={deleting}
         types={types}
+        given={given}
         rosterOn={rosterOn}
         onClose={() => setDeleting(null)}
         onDeleted={() => setFocus(null)}
