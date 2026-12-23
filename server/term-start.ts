@@ -295,7 +295,9 @@ export async function afterTermChange(
       .where(lt(terms.startsOn, term.startsOn))
       .limit(1);
     // Nothing to carry over, or no use for it.
-    if (!(earlier || (await termToCopy(tx))) || term.endsOn < today) return;
+    const copied = await termToCopy(tx);
+    const any = earlier || (copied && copied !== "deleted");
+    if (!any || term.endsOn < today) return;
     await tx.insert(termStarts).values({ termId, settledAt: now() });
   }
   const [start] = await tx
