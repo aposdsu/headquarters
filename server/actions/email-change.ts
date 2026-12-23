@@ -53,7 +53,7 @@ async function memberWithAccount(
   memberId: string,
   { lock = false } = {},
 ) {
-  await lockMembers(tx, [memberId]);
+  await lockMembers(tx, [memberId], "no key update");
   const query = tx
     .select({
       ...memberNameColumns,

@@ -395,7 +395,8 @@ export const changeMemberEmail = defineAction({
       .from(members)
       .leftJoin(accounts, eq(accounts.id, members.accountId))
       .where(notDeleted(input.memberId))
-      .for("update", { of: members });
+      // As lockMembers does for a change made alongside another officer's.
+      .for("no key update", { of: members });
     if (target?.accountEmail) {
       // Your own goes through Settings › Account, which asks for your
       // password, checks Google sign-in and tells the old address.
