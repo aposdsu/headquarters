@@ -503,7 +503,7 @@ async function expectDangerNote(note: Locator) {
 const dangerLink = (page: Page, name: string | RegExp) =>
   page.getByRole("alert").getByRole("link", { name });
 
-test("Confirm emails at the daily limit show Limit reached, a full red bar, Back at midnight and that HQ is holding emails", async ({
+test("Confirm 2,000 emails by HQ's own count, with Gmail still taking them, read Near the limit, and nothing says HQ holds any", async ({
   page,
   context,
   shared,
@@ -515,21 +515,20 @@ test("Confirm emails at the daily limit show Limit reached, a full red bar, Back
   await page.goto("/system");
 
   const email = box(page, "Email");
-  await expect(email.getByText("Limit reached", { exact: true })).toBeVisible();
+  await expect(
+    email.getByText("Near the limit", { exact: true }),
+  ).toBeVisible();
   await expect(meter(page, /Emails sent today/)).toHaveAttribute(
     "aria-valuetext",
-    "Emails sent today, 2,000 of 2,000 used, limit reached",
+    "Emails sent today, 2,000 of 2,000 used, near the limit",
   );
-  await expectFullRedBar(page, /Emails sent today/);
-  await expectDangerNote(email.getByText("Back at midnight", { exact: true }));
   await expect(
-    email.getByText("HQ is holding emails and sends them then."),
+    email.getByText("Gmail can stop at any time", { exact: true }),
   ).toBeVisible();
-  await expect(email.getByText(/Runs out/)).toHaveCount(0);
-  await expect(dangerLink(page, /^Emails /)).toBeVisible();
-  await expect(dangerLink(page, /run out around/)).toHaveCount(0);
+  await expect(email.getByText(/holding|Back at|Runs out/)).toHaveCount(0);
+  await expect(dangerLink(page, /^Emails /)).toHaveCount(0);
   await checkAccessibility(page);
-  await shot(page, testInfo, "email-limit-reached");
+  await shot(page, testInfo, "email-near-limit");
 });
 
 test("Confirm background jobs at the daily limit show Limit reached with when they're back, and the summary says used up until then", async ({
