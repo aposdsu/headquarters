@@ -615,6 +615,7 @@ Phones and tablets are used by touch, so everything a finger taps there has a ta
 - **Desktop: 32px.** Every page header row, toolbar, search and filter row and form uses Medium buttons and 32px fields. That includes the page's green action in the header ("New announcement", "New event"), a side column's Hide button ("Hide totals") and the period's ‹ › buttons.
 - **Tablets (and a touch screen 1024px or wider): 40px.** Large buttons and 40px fields, each with its 44px tap area (Touch targets).
 - **Phones: 36px** (Kingsley, 2026-12-09). Buttons, icon buttons, fields, selects and segmented controls are drawn 36px, with 12px side padding on buttons, and each keeps its 44px tap area, so it's as easy to hit and takes less of the screen. Wherever a page or component below gives a control "40px on phones and tablets", phones draw it at 36px. Action bar buttons stay 44px, since they're the page's main action and the thumb's target.
+- **Pages with no app bar or menu around them** (signing in, two-step sign-in, forgotten and new passwords, invitations, checking in, and the links in emails that open one): on phones and tablets every full-width button is the Action bar's, 44px (2026-12-23). There's no action bar there, so this is the button the thumb goes for, often on the first screen of HQ someone sees. Two that stand together ("Sign in" and "Sign in with Google") match. On desktop they're Large, 40px. Their fields keep the heights above, since each is on a line of its own. A full-width button inside the app ("Edit profile", "Add field") follows the heights above too.
 - **Dense places use Small (28px) for everything in the row:** a box header, a table cell, a row inside a box (a file's "Replace" and its delete button are both 28px). Only the sticky action bar's 44px buttons are taller, and nothing shares their bar but each other.
 - **Outside dense places, invisible icon buttons don't show a height** (no border or fill until hovered), so they keep their width's size beside a bordered control of another size: the phone Events toolbar's ‹, › and Filter beside its Small "Today". The rule is about the boxes the eye compares.
 
@@ -1056,7 +1057,7 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
 - **Sign-in panel:** 16px below the heading (or the error flash). A `canvas-subtle` box with a 1px `border-default` border and 6px radius, 16px padding (20px on desktop), containing:
   - "Email" label and field;
   - "Password" label with a "Forgot password?" link right-aligned on the same line, then the field;
-  - a full-width green "Sign in" button, 40px.
+  - a full-width green "Sign in" button, 44px on phones and tablets and 40px on desktop (Layout › Control heights).
 - **Divider:** a centred "or" in small `fg-muted` between two border lines, 8px from each, with 16px above and below.
 - **Google button:** a full-width default button with Google's "G" mark and "Sign in with Google", following Google's sign-in branding rules (Google's colored G on a neutral button, the exact wording).
 - **Inside another app** (2026-12-23): a chat or social app can open a link in a window of its own, where Google may refuse to sign anyone in, on a page of Google's that never comes back to HQ. So between the divider and the Google button, 8px above the button, a line in small `fg-muted`, centred: "Google may not work inside this app. Open HQ in Safari or Chrome, or use your password." The button stays and works, since Google allows some of them.
@@ -5067,8 +5068,8 @@ How the whole chapter stands on one requirement. The progress row's layout, coun
 |---|---|---|---|---|
 | Small | 28px | 8px | small | Tables, box headers and dense rows, at every width (44px tap area on phones and tablets) |
 | Medium | 32px | 12px | body, 500 | Desktop default, page header included |
-| Large | 40px | 16px | body, 500 | Tablet default; phones draw it 36px with 12px padding (Layout › Control heights). On desktop only for a button alone on its row (the sign-in panel's full-width button); a page header's actions are Medium like the rest of the row (Layout › Control heights; Kingsley, 2026-12-09) |
-| Action bar | 44px | 16px | body, 600 | Phone and tablet sticky bars |
+| Large | 40px | 16px | body, 500 | Tablet default; phones draw it 36px with 12px padding (Layout › Control heights). On desktop only for a button alone on its row (the sign-in panel's full-width button, which is the Action bar's on phones and tablets); a page header's actions are Medium like the rest of the row (Layout › Control heights; Kingsley, 2026-12-09) |
+| Action bar | 44px | 16px | body, 600 | Phone and tablet sticky bars, and full-width buttons on pages with no app bar or menu around them (Layout › Control heights) |
 
 Every button has at least a 44×44px tap area on phones and tablets, even when it looks smaller (see Layout › Touch targets). The padding is the same for every variant at a size: a 40px default button has 16px, like the green one. An icon before the label is 16px, 8px from the text.
 
