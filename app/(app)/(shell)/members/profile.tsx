@@ -26,6 +26,7 @@ import { Flash } from "@/components/ui/flash";
 import { MemberMenu, type ForceResetOffer } from "./member-menu";
 import { RestoreButton, type RemoveOffer } from "./remove-member";
 import type { DeleteOffer } from "./delete-account";
+import type { LostStatus } from "@/server/members/removal";
 import type { ProgressRow } from "@/server/progress";
 import { ProgressRows } from "../requirements/progress-rows";
 import { CopyButton, WhoCanSee } from "./profile-parts";
@@ -75,7 +76,12 @@ export function MemberProfile({
   /** Set for officers who may delete accounts: in the "…" menu. */
   deleteAccount?: DeleteOffer;
   /** Set when they're removed from the chapter: when ("Mar 15"), by whom, and whether the viewer may restore them. */
-  removed?: { on: string; by: string | null; canRestore: boolean } | null;
+  removed?: {
+    on: string;
+    by: string | null;
+    canRestore: boolean;
+    lost: LostStatus | null;
+  } | null;
   /** Their progress this term, for themselves and officers allowed to see it; left out when they owe nothing. */
   progress?: ProgressRow[];
   /** The Timeline box, the last one; left out while its switch is off. */
@@ -287,7 +293,11 @@ export function MemberProfile({
             className={RIGHT}
             action={
               removed.canRestore && (
-                <RestoreButton memberId={p.id} name={p.name} />
+                <RestoreButton
+                  memberId={p.id}
+                  name={p.name}
+                  lost={removed.lost}
+                />
               )
             }
           >
