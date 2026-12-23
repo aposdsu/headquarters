@@ -871,7 +871,7 @@ test("Confirm a chat can be opened, written in and left by keyboard, with focus 
   await expect(box(page, "Jordan Lee")).toBeVisible();
   if (isPhone(page)) {
     // The chat's name, so the phone's keyboard doesn't cover the chat.
-    await expect(page.locator(":focus")).toContainText("Jordan Lee");
+    await expect(button(page, /^Jordan Lee/)).toBeFocused();
     await expect(box(page, "Jordan Lee")).not.toBeFocused();
   } else {
     await expect(box(page, "Jordan Lee")).toBeFocused();
@@ -1008,15 +1008,12 @@ test("Confirm on a phone HQ's own bars are back on the page you go to from an op
   await signIn(context, SEEDED.plain);
   await page.goto("/");
 
-  // Counted even when covered or hidden, so what's asked is whether a tap
-  // would land on the bar.
-  const appBar = page.getByRole("banner", { includeHidden: true }).filter({
-    has: page.getByRole("link", { name: /App, home/, includeHidden: true }),
-  });
-  const tabBar = page.getByRole("navigation", {
-    name: "Main pages",
-    includeHidden: true,
-  });
+  // Found by what each keeps on every page: the app bar's contents change (a
+  // way back takes the logo's place), and the menu rail shares the tab bar's
+  // name. A covered or hidden bar is still found, so what's asked is whether a
+  // tap would land on it.
+  const appBar = page.locator("[data-app-bar]");
+  const tabBar = page.locator("nav[data-bottom-bar][aria-label='Main pages']");
   const reached = (bar: Locator) =>
     bar.evaluate((el) => {
       const box = el.getBoundingClientRect();
@@ -1034,6 +1031,8 @@ test("Confirm on a phone HQ's own bars are back on the page you go to from an op
   await click(tabBar.getByRole("link", { name: /^Messages/ }));
   await click(row(page, "Jordan Lee"));
   await expect(box(page, "Jordan Lee")).toBeVisible();
+  await expect(appBar).toHaveCount(1);
+  await expect(tabBar).toHaveCount(1);
   await expect.poll(() => reached(appBar), "app bar under a chat").toBe(false);
   await expect.poll(() => reached(tabBar), "tab bar under a chat").toBe(false);
 
@@ -1041,6 +1040,8 @@ test("Confirm on a phone HQ's own bars are back on the page you go to from an op
   await page.evaluate(() => history.go(-2));
   await expect(page).toHaveURL((url) => url.pathname === "/");
   await expect(anyBox(page)).toBeHidden();
+  await expect(appBar).toHaveCount(1);
+  await expect(tabBar).toHaveCount(1);
   await expect.poll(() => reached(appBar), "app bar on Home").toBe(true);
   await expect.poll(() => reached(tabBar), "tab bar on Home").toBe(true);
   expect(
@@ -1122,4 +1123,158 @@ test("Confirm Message on a profile does the same thing each time it's pressed", 
     "the page wasn't loaded again",
   ).toBe(true);
   await shot(page, testInfo, "messages-profile-button-again");
+});
+
+test("Confirm on a phone a chat opened by tapping puts focus on its name", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "A phone's chat takes the list's place");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await open(page);
+  await row(page, "Jordan Lee").tap();
+  await expect(button(page, /^Jordan Lee/)).toBeFocused();
+});
+
+/** Waits for whatever is sliding to arrive. */
+const arrived = (page: Page) =>
+  page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
+
+/**
+ * A finger put down at the left edge of what `on` is part of and drawn to the
+ * right. Returns how to move it (to a share of the screen's width) and lift it.
+ */
+async function finger(page: Page, on: Locator) {
+  const target = (await on.elementHandle())!;
+  const size = (await on.boundingBox())!;
+  const width = page.viewportSize()!.width;
+  let x = 5;
+  const touch = (type: string) =>
+    target.evaluate(
+      (el, at) => {
+        el.dispatchEvent(
+          new PointerEvent(at.type, {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            pointerId: 1,
+            pointerType: "touch",
+            isPrimary: true,
+            button: at.type === "pointermove" ? -1 : 0,
+            buttons: at.type === "pointerup" ? 0 : 1,
+            clientX: at.x,
+            clientY: at.y,
+          }),
+        );
+      },
+      { type, x, y: size.y + size.height / 2 },
+    );
+  const start = await page.evaluate(() => performance.now());
+  await touch("pointerdown");
+  return {
+    async to(share: number) {
+      const end = width * share;
+      const from = x;
+      for (let step = 1; step <= 5; step++) {
+        x = from + ((end - from) * step) / 5;
+        await touch("pointermove");
+      }
+    },
+    async lift() {
+      // How fast the finger went counts too, so a whole second has to have
+      // passed: then only how far it went decides.
+      await page.waitForFunction(
+        (since) => performance.now() - since >= 1_000,
+        start,
+      );
+      await touch("pointerup");
+    },
+  };
+}
+
+test("Confirm on a phone swiping back from the left edge shows what's underneath and closes one thing at a time", async ({
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Only a phone has the back swipe");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const width = page.viewportSize()!.width;
+  // What's underneath counts though it can't be used yet.
+  const under = {
+    row: page
+      .getByRole("region", {
+        name: "Messages",
+        exact: true,
+        includeHidden: true,
+      })
+      .getByRole("link", {
+        name: startsWith("Jordan Lee"),
+        includeHidden: true,
+      }),
+    box: page.getByRole("textbox", {
+      name: "Message Jordan Lee",
+      exact: true,
+      includeHidden: true,
+    }),
+  };
+  /** Swipes a little, which springs back, then far enough to close. */
+  const swipeBack = async (
+    header: Locator,
+    beneath: Locator,
+    stillOpen: () => Promise<void>,
+    what: string,
+  ) => {
+    await arrived(page);
+    // Followed as an element: what's underneath can have a button of the
+    // same name once it shows.
+    const held = (await header.elementHandle())!;
+    const x = async () => (await held.boundingBox())!.x;
+    const place = await x();
+
+    const short = await finger(page, header);
+    await short.to(0.2);
+    await short.lift();
+    await arrived(page);
+    await expect.poll(x, `${what} springs back`).toBe(place);
+    await stillOpen();
+
+    const long = await finger(page, header);
+    await long.to(0.5);
+    await expect(beneath, `under ${what}`).toBeVisible();
+    await expect
+      .poll(x, `${what} follows the finger`)
+      .toBeGreaterThan(place + width * 0.3);
+    await shot(page, testInfo, `messages-swiping-${what.replaceAll(" ", "-")}`);
+    await long.lift();
+  };
+
+  await open(page);
+  await click(row(page, "Jordan Lee"));
+  await expect(box(page, "Jordan Lee")).toBeVisible();
+  await click(button(page, /^Jordan Lee/));
+  await expect(anyBox(page)).toHaveCount(0);
+
+  await swipeBack(
+    button(page, /^Back/),
+    under.box,
+    () => expect(anyBox(page)).toHaveCount(0),
+    "the chat's page",
+  );
+  // Only the page closed: the chat is there, and the list isn't yet.
+  await expect(box(page, "Jordan Lee")).toBeVisible();
+  await expect(row(page, "Jordan Lee")).toHaveCount(0);
+
+  await swipeBack(
+    button(page, /^Jordan Lee/),
+    under.row,
+    () => expect(box(page, "Jordan Lee")).toBeVisible(),
+    "the chat",
+  );
+  await expect(row(page, "Jordan Lee")).toBeVisible();
+  await expect(anyBox(page)).toHaveCount(0);
 });
