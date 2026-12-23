@@ -129,7 +129,7 @@ An app the Workspace admin has marked as trusted skips the boxes, and gets every
 
 **Unknown:** whether the boxes start ticked. *Find out:* connect any account.
 
-**HQ:** B refuses the connection unless every permission is there. C saves it, and calls the access ended when one is missing.
+**HQ:** B refuses the connection unless every permission is there, and names the ones that are missing. C saves it, and calls the access ended when one is missing.
 
 ## What a person notices
 
@@ -140,7 +140,7 @@ An app the Workspace admin has marked as trusted skips the boxes, and gets every
 | Connecting A, already used by someone else | "That Google account is connected to another HQ account. Choose a different one." |
 | B, they said no | "Google wasn't connected. Connect it when you're ready." |
 | B, the wrong account | "You signed in as ...", and which one to use |
-| B, a box was left unticked | "Couldn't connect to Google. Try again." |
+| B, a box was left unticked | Which box it was, such as "The box that lets HQ upload files wasn't ticked on Google's page.", and to connect again and tick every box |
 | C, a box was left unticked | "Google Calendar stopped working. Reconnect it to see your own events." |
 | Google is down | "Couldn't connect to Google. Try again.", or for A the first line above |
 

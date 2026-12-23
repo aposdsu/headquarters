@@ -76,18 +76,23 @@ Google's own window, from two of Google's scripts [D4].
 | Status, reason | Meaning [D1] | What to do | What HQ does | What a person notices |
 |---|---|---|---|---|
 | 400 `badRequest` | Something in the request is wrong | Fix it | Fails | "Google didn't answer. Try again in a minute." |
-| 401 `authError` | The token is invalid | A new one, or connect again | Fails | "Uploads aren't set up yet. Ask the system admin to choose where HQ keeps them. You can attach a link instead." |
-| 403 `appNotAuthorizedToFile` | The person never gave this file to our app | Have them pick it | Fails | The same as for 401 |
-| 403 `insufficientFilePermissions` | They can see it but not change it | Ask the owner | Fails | The same as for 401 |
-| 403 `storageQuotaExceeded` | **The account's Drive is full** | Make room | Fails | The same as for 401 |
-| 403 `teamDriveFileLimitExceeded` | The shared drive has its most files | Make room | Fails | The same as for 401 |
-| 403 `sharingRateLimitExceeded` | Too much sharing in a short time | Wait | Fails | The same as for 401 |
-| 403 `domainPolicy` | A Workspace admin turned Drive apps off | Ask them | Fails | The same as for 401 |
-| 403 `userRateLimitExceeded`, 403 or 429 `rateLimitExceeded` | Too fast | Wait longer each time | Asked once, then fails | "Google didn't answer. Try again in a minute." |
-| 404 `notFound` | **They can't see it, or it isn't there** | Check who's asking | Not found | For a link: that it can't be opened |
+| 401 `authError` | The token is invalid | A new one, or connect again | Fails. The files account has to be connected again | "HQ can't upload files right now. Ask an admin to reconnect the files account in Settings." |
+| 403 `appNotAuthorizedToFile` | The person never gave this file to our app | Have them pick it | Fails. What it says depends on the step | A new file: "HQ can't add files to its folder anymore. Ask the system admin to choose it again." A new version: "Google won't let HQ change this file.", with who can fix it, or to add the version as a new file. Sharing: "Google won't let HQ share this file with anyone who has the link." |
+| 403 `insufficientFilePermissions` | They can see it but not change it | Ask the owner | The same | The same. For a file someone picked from their own Drive: "It asks people to sign in." |
+| 403 `storageQuotaExceeded` | **The account's Drive is full** | Make room | Fails | "The chapter's Google storage is full. Ask whoever manages the chapter's Google Workspace to make room." |
+| 403 `teamDriveFileLimitExceeded` | The shared drive has its most files | Make room | Fails | "The chapter's shared drive has as many files as Google allows. Ask whoever manages the chapter's Google Workspace to clear some out." |
+| 403 `sharingRateLimitExceeded` | Too much sharing in a short time | Wait | Fails | "Google is getting too many files from HQ at once. Try again in a few minutes." |
+| 403 `domainPolicy` | A Workspace admin turned Drive apps off | Ask them | Fails | "Google Workspace doesn't let HQ use Drive. Ask whoever manages the chapter's Google Workspace to allow it." |
+| 403 `userRateLimitExceeded`, 403 or 429 `rateLimitExceeded` | Too fast | Wait longer each time | Asked once, then fails | The same as for sharing too fast |
+| 404 `notFound` | **They can't see it, or it isn't there** | Check who's asking | Not found. For a new file, it's the folder | A new file: "HQ can't add files to its folder anymore. Ask the system admin to choose it again." For a link: that it can't be opened |
 | 500, 502, 503, 504 | Google's own trouble | Wait longer each time | Fails | "Google didn't answer. Try again in a minute." |
 
 **Example answers** are in `examples/drive/`. `examples/README.md` says which are Google's own.
+
+**Other things HQ says about uploads**
+- "Uploads aren't set up yet. Ask the system admin to choose where HQ keeps them." Only when the files account was never connected, or no folder was ever chosen. Google isn't asked.
+- "HQ can't upload files right now. Ask the system admin to fix it." When a setting is missing or wrong, or when the Drive API is off in our own Google project (403 `accessNotConfigured`, which isn't on Google's list of Drive errors).
+- Where a link would do, the words end with "You can attach a link instead."
 
 **About "What a person notices":** read from the code of HQ's screens, not seen running.
 
