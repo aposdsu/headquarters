@@ -120,6 +120,21 @@ export function getQStash(): QStashClient | null {
   };
 }
 
+/**
+ * Whether QStash takes HQ's token, by asking for the list of its schedules,
+ * which sends nothing. Throws when it answers neither way.
+ */
+export async function qstashTakesToken(): Promise<boolean> {
+  const { QSTASH_URL, QSTASH_TOKEN } = process.env;
+  const response = await fetch(`${QSTASH_URL}/v2/schedules`, {
+    headers: { Authorization: `Bearer ${QSTASH_TOKEN}` },
+    signal: AbortSignal.timeout(5_000),
+  });
+  if (response.status === 401) return false;
+  if (!response.ok) throw new Error(`QStash answered ${response.status}.`);
+  return true;
+}
+
 /** QStash's schedules, or null where QStash isn't set up (previews, tests). */
 export function getQStashSchedules(): QStashSchedules | null {
   const { QSTASH_URL, QSTASH_TOKEN } = process.env;

@@ -36,7 +36,7 @@ import {
   weeklyEventsHandlers,
 } from "@/server/email/weekly-events.ts";
 import { clearSwitchCache } from "@/server/features/check.ts";
-import type { GoogleDeps } from "@/server/google/client.ts";
+import { GoogleStopped, type GoogleDeps } from "@/server/google/client.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { groupEmailKey } from "@/server/group-email.ts";
 import {
@@ -1231,7 +1231,7 @@ describe("the pace", () => {
         { status: 403 },
       );
     };
-    await expect(one("group-email")).rejects.toThrow("Google answered 403.");
+    await expect(one("group-email")).rejects.toBeInstanceOf(GoogleStopped);
     expect(asked).toBe(1);
   });
 });

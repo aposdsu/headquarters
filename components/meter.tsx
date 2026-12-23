@@ -27,6 +27,10 @@ export type MeterProps = {
   overLimit?: boolean;
   /** For a limit that doesn't reset, when nearly all of it is used. */
   nearLimit?: boolean;
+  /** Its service takes no more for now, whatever the count is. */
+  paused?: boolean;
+  /** Its service refuses HQ. */
+  notWorking?: boolean;
   /** A small muted line under the row, such as the paid plan's cost. */
   extra?: ReactNode;
 };
@@ -42,22 +46,29 @@ export function Meter({
   limitReached,
   overLimit,
   nearLimit,
+  paused,
+  notWorking,
   extra,
 }: MeterProps) {
   const percent = limitReached
     ? 100
     : Math.min(100, Math.max(0, (used / limit) * 100));
-  const danger = limitReached || runsOutEarly;
-  const attention = !danger && (overLimit || nearLimit);
-  const status = limitReached
-    ? "Limit reached"
-    : runsOutEarly
-      ? "Runs out early"
-      : overLimit
-        ? "Over the free limit"
-        : nearLimit
-          ? "Near the limit"
-          : "Within limit";
+  const fillsRed = limitReached || runsOutEarly;
+  const danger = !paused && (fillsRed || notWorking);
+  const attention = paused || (!danger && (overLimit || nearLimit));
+  const status = notWorking
+    ? "Not working"
+    : paused
+      ? "Paused"
+      : limitReached
+        ? "Limit reached"
+        : runsOutEarly
+          ? "Runs out early"
+          : overLimit
+            ? "Over the free limit"
+            : nearLimit
+              ? "Near the limit"
+              : "Within limit";
   return (
     <div className="border-t border-border-muted px-4 py-4 first:border-t-0">
       <div className="flex items-center justify-between gap-2">
@@ -89,7 +100,9 @@ export function Meter({
         <div
           className={cn(
             "h-full rounded-full",
-            danger ? "bg-progress-fill-danger" : "bg-accent-emphasis",
+            fillsRed && !paused
+              ? "bg-progress-fill-danger"
+              : "bg-accent-emphasis",
           )}
           style={{ width: `${percent}%` }}
         />
@@ -103,14 +116,16 @@ export function Meter({
         <span className="tabular-nums">{figures}</span>
         <span
           className={cn(
-            danger && "font-semibold text-danger-fg",
+            danger && !notWorking && "font-semibold text-danger-fg",
             attention && "font-semibold text-attention-fg",
           )}
         >
           {note}
         </span>
       </div>
-      {extra && <p className={cn("mt-1 text-fg-muted", TYPE.small)}>{extra}</p>}
+      {extra && (
+        <div className={cn("mt-1 text-fg-muted", TYPE.small)}>{extra}</div>
+      )}
     </div>
   );
 }

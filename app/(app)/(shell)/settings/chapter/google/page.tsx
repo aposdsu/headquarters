@@ -15,6 +15,7 @@ import {
   loadGoogleStatus,
   type AccountStatus,
 } from "@/server/google/status";
+import { stoppedWords } from "@/server/google/stopped-words";
 import { googleKeyWorks, isGoogleAccount } from "@/server/google/tokens";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
@@ -66,7 +67,14 @@ export default async function GooglePage({ searchParams }: Props) {
       : null,
     waiting: a.waiting,
     reconnect: a.missingAccess,
+    stopped:
+      a.stopped && a.state !== "not-working"
+        ? stoppedWords(a.stopped, { timeZone, systemAdmin: false })
+        : null,
   }));
+  const clientStopped = Object.values(status).some(
+    (a) => a.stopped?.service === "client",
+  );
   const account = isGoogleAccount(query.account) ? query.account : null;
   // Only permissions HQ asks this account for: anyone can make up a link.
   const missing = account
@@ -85,7 +93,8 @@ export default async function GooglePage({ searchParams }: Props) {
     <>
       <GoogleConnection
         rows={rows}
-        noneWorks={!googleKeyWorks()}
+        noneWorks={!googleKeyWorks() || clientStopped}
+        canTryAll={googleKeyWorks() && clientStopped}
         canAddAddress={canAddAddress}
         cameBack={
           query.result === "connected" && account
