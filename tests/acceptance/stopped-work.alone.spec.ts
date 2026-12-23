@@ -34,7 +34,7 @@ async function release() {
   await $client.query(
     `delete from rate_limit
      where key like 'stopped:%' or key like 'gmail-limit:%'
-        or key like 'asked-while-stopped|%'`,
+        or key like 'asked-while-stopped|%' or key like 'try-now|%'`,
   );
   await $client.query(
     `update outbox set last_error = null
@@ -55,12 +55,16 @@ async function plant(key: string, at: Date) {
 }
 
 /**
- * The service as refused since `at`, and just asked: no work tries it again
- * for 15 minutes, so none takes the stop away during the test.
+ * The service as refused since `at`, and not to be asked for another hour, so
+ * no work tries it and takes the stop away during the test. A password link or
+ * sign-in code is tried whatever that time says.
  */
 async function stopped(service: string, reason: string, at = BROKEN_AT) {
   await plant(`stopped:${service}:${reason}`, at);
-  await plant(`asked-while-stopped|${service}`, new Date());
+  await plant(
+    `asked-while-stopped|${service}`,
+    new Date(Date.now() + 60 * 60 * 1000),
+  );
 }
 
 const main = (page: Page) => page.getByRole("main");
@@ -216,8 +220,9 @@ test("Confirm while Gmail takes no more email admins read when HQ tries again, w
 test("Confirm while email is stopped the new password page says so before and after asking, the same whether or not the address has an account", async ({
   page,
 }, testInfo) => {
-  await seedConnection("sending", false);
-  await stopped("sending", "gmail-off");
+  // Disconnected, so the link asked for here makes no call to Google. One that
+  // was tried and answered would end a planted stop.
+  await seedConnection("sending", true);
   const member = await makeMember({ lastName: `Stop${tag()}`, signIn: true });
 
   const read: string[] = [];
