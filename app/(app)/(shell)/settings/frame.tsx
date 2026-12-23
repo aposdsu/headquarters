@@ -236,14 +236,14 @@ export function SettingsList({
                 >
                   <Link
                     href={g.href}
-                    className="flex min-h-14 items-start gap-3 px-4 py-3 focus-inside hover:bg-control-hover"
+                    className="flex min-h-14 items-start gap-[12px] px-[16px] py-3 focus-inside hover:bg-control-hover"
                   >
                     <Icon
                       aria-hidden
                       className="mt-0.5 size-4 shrink-0 text-fg-muted"
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[0.9375rem] leading-5 font-semibold wrap-normal">
+                      <span className="block text-[0.9375rem] leading-5 font-semibold">
                         {g.label}
                       </span>
                       <span
