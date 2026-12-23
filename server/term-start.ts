@@ -478,14 +478,14 @@ const plural = (n: number, one: string, many: string) =>
 type Copied = Awaited<ReturnType<typeof termToCopy>>;
 
 /** Why there's nothing to carry over to a term, or null when there is. */
-function whyAlone(termId: string, from: Copied): LeftAlone | null {
+export function whyAlone(termId: string, from: Copied): LeftAlone | null {
   if (!from) return "first";
   if (from === "deleted") return "source-deleted";
   // It ran already, filled in by hand, and was then moved ahead.
   return from.id === termId ? "began-while-off" : null;
 }
 
-const canCopy = (
+export const canCopy = (
   termId: string,
   from: Copied,
 ): from is Exclude<Copied, "deleted" | undefined> =>
