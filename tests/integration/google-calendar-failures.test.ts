@@ -209,6 +209,7 @@ async function edit(id: string, calendarId: string | null, title?: string) {
   if (!r.ok) throw new Error(JSON.stringify(r));
 }
 const HQ = "Chapter HQ";
+const titleOf = (id: string) => String(api.find(googleId(id))!.event.summary);
 
 /** An event that came from another limited calendar, now on Board. */
 async function onBoard() {
@@ -541,4 +542,69 @@ it("opens a calendar only once its events have their latest details", async () =
   await settle();
   expect(isPublic("Board")).toBe(true);
   expect(new Set(texts)).toEqual(new Set(["Open house"]));
+});
+
+it("doesn't open a calendar while an earlier write to it is still on its way", async () => {
+  const board = await calendar("Board", onlyMe());
+  const id = await event(board);
+  await settle();
+  // Google takes this write and answers only much later.
+  await edit(id, board, "Draft title");
+  let landLater: Call["send"] | null = null;
+  meddle = ({ method, path, body, send }) => {
+    if (landLater || method !== "PUT" || !path.includes("/events/")) return;
+    expect(body!.summary).toBe("Draft title");
+    landLater = send;
+    throw new DOMException("No answer", "TimeoutError");
+  };
+  await deliver();
+  expect(landLater).not.toBeNull();
+
+  await edit(id, board, "Final title");
+  await share(board, everyone);
+  await deliver();
+  await deliver();
+  expect(isPublic("Board")).toBe(false);
+
+  await landLater!();
+  expect(titleOf(id)).toBe("Draft title");
+  pinClock(new Date("2027-02-10T20:15:00Z"));
+  const publicTitles: string[] = [];
+  meddle = async ({ send }) => {
+    const answer = await send();
+    if (isPublic("Board")) publicTitles.push(titleOf(id));
+    return answer;
+  };
+  await settle();
+  expect(isPublic("Board")).toBe(true);
+  expect(new Set(publicTitles)).toEqual(new Set(["Final title"]));
+});
+
+it("holds the opening for a write that went to the calendar an event is leaving", async () => {
+  const board = await calendar("Board", onlyMe());
+  const open = await calendar("Open", everyone);
+  const id = await event(board);
+  await settle();
+  const r = await updateEvent(t.db, actor, {
+    ...input(open, "Draft title"),
+    id,
+    choseEveryone: true,
+  });
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  let lost = false;
+  meddle = ({ method, path }) => {
+    if (lost || method !== "PUT" || !path.includes("/events/")) return;
+    lost = true;
+    throw new DOMException("No answer", "TimeoutError");
+  };
+  await deliver();
+  expect(lost).toBe(true);
+  await share(board, everyone);
+  await deliver();
+  expect(isPublic("Board")).toBe(false);
+
+  pinClock(new Date("2027-02-10T20:15:00Z"));
+  await settle();
+  expect(isPublic("Board")).toBe(true);
+  expect(holders(id)).toEqual(["Open"]);
 });

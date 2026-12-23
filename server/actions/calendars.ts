@@ -27,6 +27,7 @@ import {
 } from "../calendar-sharing.ts";
 import {
   calendarOfEvent,
+  countIfPublic,
   eventsToMove,
   eventsWithCalendar,
   getCalendar,
@@ -41,6 +42,7 @@ import {
   type CalendarAudience,
 } from "../calendars.ts";
 import { now } from "../clock.ts";
+import { CHANGED_MEANWHILE } from "../../lib/event-changes.ts";
 import { googleCalendarId } from "../../lib/google-calendar-id.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import {
@@ -303,10 +305,20 @@ const newAudience = z.object({
   audience: audienceChoice,
 });
 
+/** What a confirmation showed, sent back with the save it was about. */
+const shownChange = z.object({
+  lose: z.array(z.uuid()),
+  signedUp: z.array(z.uuid()),
+  google: z.enum(["private", "public"]).nullable(),
+  onlySomeInHq: z.int(),
+  stayHidden: z.int(),
+});
+
 /**
  * Renames and recolors a calendar that isn't a requirement's and sets who can
  * see it. What's left out stays as it is, so a page that's out of date can't
- * undo who can see it by changing the name. Google follows: its new name, and
+ * undo who can see it by changing the name. A new audience is refused when it
+ * no longer does what the confirmation said. Google follows: its new name, and
  * public or private when it goes between everyone in the chapter and some
  * people.
  */
@@ -318,6 +330,9 @@ export const updateCalendar = defineAction({
       name: name.optional(),
       color: z.enum(REQUIREMENT_COLORS).optional(),
       audience: audienceChoice.optional(),
+      // What they were told the change does. Left out by a page opened
+      // before it sent this.
+      asked: shownChange.optional(),
     })
     .superRefine(({ audience }, ctx) => {
       if (audience) chosen({ audience }, ctx);
@@ -330,6 +345,14 @@ export const updateCalendar = defineAction({
     if (input.name) await checkCalendarNameFree(tx, input.name, calendar.id);
     const was = (await getCalendar(tx, calendar.id))!.audience;
     const rows = input.audience && (await rowsFor(tx, input.audience));
+    if (
+      rows &&
+      input.asked &&
+      changeKey(await audienceChange(tx, calendar, rows)) !==
+        changeKey(input.asked)
+    ) {
+      throw new InvalidInput("asked", CHANGED_MEANWHILE);
+    }
     await tx
       .update(calendars)
       .set({ name: newName, color: input.color ?? calendar.color })
@@ -365,61 +388,89 @@ async function named(db: Database, ids: string[]) {
 }
 
 /**
- * What saving a new audience for a calendar would change, for its
- * confirmation: who can't see it anymore (people with "Manage calendars"
- * always can), which of them are signed up for an upcoming event on it, and
- * whether its Google calendar turns private or public.
+ * What saving these rows as who can see a calendar changes: who can't see it
+ * anymore (people with "Manage calendars" always can), which of them are
+ * signed up for an upcoming event on it, whether its Google calendar turns
+ * private or public, and, when it turns public, how its events show there.
  */
+async function audienceChange(
+  db: Database,
+  calendar: typeof calendars.$inferSelect,
+  rows: AudienceRow[],
+) {
+  const before = (await getCalendar(db, calendar.id))!.audience;
+  const termId = (await termIncludingToday(db))?.id ?? null;
+  const after = new Set(await reachedMembers(db, asAudience(rows), termId));
+  const managers = await holdersOf(db, PERMISSION);
+  const lose = (await reachedMembers(db, before, termId)).filter(
+    (id) => !after.has(id) && !managers.has(id),
+  );
+  const upcoming = (
+    await eventsWithCalendar(db).where(
+      and(
+        eq(calendarOfEvent, calendar.id),
+        gte(events.startsAt, now()),
+        isNull(events.cancelledAt),
+        isNull(events.suggestionState),
+      ),
+    )
+  ).map((e) => e.eventId);
+  const signedUp =
+    lose.length && upcoming.length
+      ? await db
+          .selectDistinct({ memberId: eventSignUps.memberId })
+          .from(eventSignUps)
+          .where(
+            and(
+              inArray(eventSignUps.eventId, upcoming),
+              inArray(eventSignUps.memberId, lose),
+              isNull(eventSignUps.cancelledAt),
+            ),
+          )
+      : [];
+  const wasEveryone = before === "everyone";
+  const google =
+    calendar.subscribedGoogleId || wasEveryone === (rows.length === 0)
+      ? null
+      : wasEveryone
+        ? ("private" as const)
+        : ("public" as const);
+  return {
+    lose,
+    signedUp: signedUp.map((s) => s.memberId),
+    google,
+    ...(google === "public"
+      ? await countIfPublic(db, calendar.id)
+      : { onlySomeInHq: 0, stayHidden: 0 }),
+  };
+}
+
+/** The same answer, whatever order its people are in. */
+const changeKey = (change: z.output<typeof shownChange>) =>
+  JSON.stringify([
+    [...change.lose].sort(),
+    [...change.signedUp].sort(),
+    change.google,
+    change.onlySomeInHq,
+    change.stayHidden,
+  ]);
+
+/** What saving a new audience for a calendar would change, for its confirmation. */
 export const describeCalendarAudienceChange = defineRead({
   input: newAudience.superRefine(chosen),
   permission: PERMISSION,
   feature: FEATURE,
   run: async ({ db, input }) => {
     const calendar = await ownCalendar(db, input.calendarId);
-    const before = (await getCalendar(db, calendar.id))!.audience;
-    const rows = await rowsFor(db, input.audience);
-    const termId = (await termIncludingToday(db))?.id ?? null;
-    const after = new Set(await reachedMembers(db, asAudience(rows), termId));
-    const managers = await holdersOf(db, PERMISSION);
-    const lose = (await reachedMembers(db, before, termId)).filter(
-      (id) => !after.has(id) && !managers.has(id),
+    const change = await audienceChange(
+      db,
+      calendar,
+      await rowsFor(db, input.audience),
     );
-    const upcoming = (
-      await eventsWithCalendar(db).where(
-        and(
-          eq(calendarOfEvent, calendar.id),
-          gte(events.startsAt, now()),
-          isNull(events.cancelledAt),
-          isNull(events.suggestionState),
-        ),
-      )
-    ).map((e) => e.eventId);
-    const signedUp =
-      lose.length && upcoming.length
-        ? await db
-            .selectDistinct({ memberId: eventSignUps.memberId })
-            .from(eventSignUps)
-            .where(
-              and(
-                inArray(eventSignUps.eventId, upcoming),
-                inArray(eventSignUps.memberId, lose),
-                isNull(eventSignUps.cancelledAt),
-              ),
-            )
-        : [];
-    const wasEveryone = before === "everyone";
     return {
-      lose: await named(db, lose),
-      signedUp: await named(
-        db,
-        signedUp.map((s) => s.memberId),
-      ),
-      google:
-        calendar.subscribedGoogleId || wasEveryone === (rows.length === 0)
-          ? null
-          : wasEveryone
-            ? ("private" as const)
-            : ("public" as const),
+      ...change,
+      lose: await named(db, change.lose),
+      signedUp: await named(db, change.signedUp),
     };
   },
 });

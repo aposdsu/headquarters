@@ -9,7 +9,12 @@ import type { ReactNode } from "react";
 import { canSeeCalendar } from "@/server/audience";
 import { listCalendarEditors } from "@/server/calendar-editors";
 import { getChapterSettings } from "@/server/chapter-settings";
-import { getCalendar, listCalendars, openingOf } from "@/server/calendars";
+import {
+  getCalendar,
+  listCalendars,
+  openingOf,
+  openingStoppedBy,
+} from "@/server/calendars";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
@@ -34,6 +39,16 @@ import { audienceWords } from "../who-can-see";
 // can edit it. A calendar's editors without Manage calendars see its name,
 // color and who can see it as facts, and change only who can edit it.
 export const instant = false;
+
+const WHY_NOT_OPEN = {
+  events:
+    "HQ couldn't check all its events in Google, so it stays private there.",
+  // Placeholder copy from here, not yet worded by the designer.
+  google:
+    "HQ asked Google to make it public and it didn't, so it stays private there.",
+  "not-made": "HQ couldn't make this calendar in Google yet.",
+  "not-known": "HQ hasn't opened it in Google yet, so it stays private there.",
+};
 
 export default async function CalendarPage({
   params,
@@ -99,8 +114,8 @@ export default async function CalendarPage({
     <Flash variant="attention" className="mb-6">
       People outside the chapter can&apos;t see {calendar.name} yet.
       <span className="block">
-        HQ couldn&apos;t check all its events in Google, so it stays private
-        there. Everyone in the chapter sees it already.{" "}
+        {WHY_NOT_OPEN[openingStoppedBy(calendar) ?? "not-known"]} Everyone in
+        the chapter sees it already.{" "}
         {opening === "stuck"
           ? "HQ is still trying. Ask the system admin to look into it."
           : "HQ tries again at least once a day."}

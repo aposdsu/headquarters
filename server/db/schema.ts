@@ -1569,6 +1569,9 @@ export const calendars = pgTable(
     // Since when a calendar for everyone has waited to be public in Google.
     // Null once it is, and for one only some people can see.
     openingSince: timestamp("opening_since", { withTimezone: true }),
+    // What stopped the last try to make it public: an event on it that couldn't
+    // be readied, or Google. Null when nothing has, or it isn't waiting.
+    openingHeldBy: text("opening_held_by", { enum: ["events", "google"] }),
     // Set for a subscribed calendar: a Google calendar someone else owns,
     // which HQ only reads. Null for HQ's own calendars.
     subscribedGoogleId: text("subscribed_google_id").unique(),
