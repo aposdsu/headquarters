@@ -5,14 +5,17 @@ import {
   type ChapterSettingName,
   chapterSettingsSchema,
   getChapterSettings,
+  NEEDS_ADDRESS,
 } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import { chapterSettings, storedFiles } from "../db/schema.ts";
+import { ADDRESS_SETTING } from "../google/connect.ts";
 import { importSendTime, moveHeldInvitations } from "../invitations.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
+import { can, loadAccess } from "../permissions/check.ts";
 import { readObjectStart } from "../storage/client.ts";
 import { removeStoredFile } from "../storage/files.ts";
-import { defineAction, InvalidInput } from "./define.ts";
+import { defineAction, Forbidden, InvalidInput } from "./define.ts";
 
 /** Changes one or more chapter settings. Null puts a setting back to its default. */
 export const changeChapterSettings = defineAction({
@@ -21,7 +24,18 @@ export const changeChapterSettings = defineAction({
     .partial()
     .refine((s) => Object.keys(s).length > 0, "Change at least one setting."),
   permission: "change-chapter-settings",
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
+    // The accounts' addresses need the Google connection's permission too,
+    // however they're saved, and are never emptied.
+    const addresses = Object.values(ADDRESS_SETTING).filter(
+      (name) => name in input,
+    );
+    if (addresses.length > 0) {
+      const access = await loadAccess(tx, actor.memberId);
+      if (!can(access, "manage-hqs-google-connection")) throw new Forbidden();
+      const emptied = addresses.find((name) => input[name] === null);
+      if (emptied) throw new InvalidInput(emptied, NEEDS_ADDRESS);
+    }
     const entries = Object.entries(input) as [
       ChapterSettingName,
       string | boolean | number | null,

@@ -5,7 +5,9 @@ import { sendGroupEmail } from "@/server/actions/group-email.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
   accountTypes,
+  chapterSettings,
   featureSwitches,
+  googleConnections,
   grants,
   groupEmailAudiences,
   groupEmails,
@@ -367,4 +369,38 @@ it("lists nobody for an email sent before who was skipped was kept", async () =>
   const page = await pageOf(id);
   expect(page.skippedCount).toBe(2);
   expect(page.skipped).toEqual([]);
+});
+
+it("says a waiting email can't go out while the sending account is connected as another address or lost its access", async () => {
+  const id = randomUUID();
+  await t.db.insert(groupEmails).values({
+    id,
+    sentByMemberId: officer.memberId,
+    subject: "Dues",
+    body: "<p>Hi</p>",
+    recipientCount: 2,
+    skippedBounced: 0,
+  });
+  await t.db
+    .insert(chapterSettings)
+    .values({ name: "sendingEmail", value: "new@example.test" });
+  await t.db.insert(googleConnections).values({
+    account: "sending",
+    email: "old@example.test",
+    refreshToken: "v1.AAAA.AAAA.AAAA",
+    scopes: [],
+  });
+  const cantSend = async () =>
+    (await getGroupEmail(
+      t.db,
+      (await loadAccess(t.db, officer.memberId))!,
+      id,
+    ))!.cantSend;
+  expect(await cantSend()).toBe(true);
+
+  await t.db.update(googleConnections).set({ email: "New@example.test" });
+  expect(await cantSend()).toBe(false);
+
+  await t.db.update(googleConnections).set({ brokenAt: NOW });
+  expect(await cantSend()).toBe(true);
 });

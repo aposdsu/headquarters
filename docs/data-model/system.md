@@ -33,7 +33,7 @@ erDiagram
 
 **`job_calls`**: QStash calls per UTC day, for the System page.
 
-**`google_connections`**: HQ's own Google accounts (`account` 'sending' or 'calendar'), with the encrypted refresh token, scopes, who connected it and `broken_at` when Google revoked it.
+**`google_connections`**: HQ's own Google accounts (`account` 'sending', 'calendar' or 'files'), with the encrypted refresh token, scopes, who connected it and `broken_at` when Google revoked it. The address each must be signed in as is a `chapter_settings` row (`sendingEmail`, `calendarEmail`, `filesEmail`), saved by `google-connection.set-addresses`; a connection made as another address isn't used, and its work waits.
 
 **`backups`**: each nightly backup that reached the bucket, inserted by the backup workflow.
 
