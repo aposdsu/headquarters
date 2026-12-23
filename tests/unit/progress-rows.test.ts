@@ -110,7 +110,7 @@ describe("hours waiting to be counted", () => {
       neededByNow: null,
       waiting: 1,
       signedUp: 2,
-      status: "behind",
+      status: "on-pace",
       attendance: {
         percent: 75,
         total: 12,
