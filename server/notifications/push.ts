@@ -12,7 +12,7 @@ import { membersChanged } from "../messages/access.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { offerStands } from "../waitlist.ts";
 import { wordsNow } from "./late.ts";
-import { plainText, type TextPart } from "./model.ts";
+import { plainText, PUSH_REACHED, type TextPart } from "./model.ts";
 import { wants } from "./preferences.ts";
 import {
   currentPushKey,
@@ -161,6 +161,7 @@ export function createPushHandler(
     });
 
     const failures: unknown[] = [];
+    let reached = false;
     for (const it of devices) {
       const { id, endpoint, p256dh, auth } = it;
       const device = eq(pushSubscriptions.id, id);
@@ -172,6 +173,7 @@ export function createPushHandler(
               ttl,
               topic: topicOf(row),
             });
+            reached = true;
           } catch (error) {
             const refusal = refusalOf(error);
             if (refusal === null) throw error;
@@ -217,7 +219,10 @@ export function createPushHandler(
         failures.push(error);
       }
     }
-    if (failures.length > 0) throw failures[0];
+    if (failures.length > 0) {
+      if (reached) await step(PUSH_REACHED, async () => {});
+      throw failures[0];
+    }
   };
 }
 

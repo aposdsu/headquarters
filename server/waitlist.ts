@@ -31,6 +31,7 @@ import { deliverSoon, queuedWorkIn, type Handler } from "./jobs/outbox.ts";
 import { getQStash } from "./jobs/qstash.ts";
 import { scheduleJob } from "./jobs/schedule.ts";
 import { slotFor } from "./jobs/slots.ts";
+import { PUSH_REACHED } from "./notifications/model.ts";
 import { sendNotification } from "./notifications/send.ts";
 import { loadAccess } from "./permissions/check.ts";
 
@@ -429,7 +430,7 @@ async function offerWentOut(
         `job:push:${notificationId}`,
       ]),
     );
-  return !!push && push.done.length > 0;
+  return !!push && push.done.includes(PUSH_REACHED);
 }
 
 /**

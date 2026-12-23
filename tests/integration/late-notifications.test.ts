@@ -590,6 +590,26 @@ describe("an email offering a held spot", () => {
         expect(await inHq()).toHaveLength(1);
       });
 
+      it("that their old phone refused for good, and their other device didn't get, is", async () => {
+        await t.db.insert(pushSubscriptions).values({
+          memberId: ana,
+          endpoint: "https://fcm.googleapis.com/fcm/send/ana-old-phone",
+          p256dh: "p256dh",
+          auth: "auth",
+        });
+        await reallyOffered({ email: false, push: true }, pushFrom);
+        pushed.mockImplementation(async ({ endpoint }) => {
+          throw Object.assign(new Error("Not sent."), {
+            statusCode: endpoint.endsWith("old-phone") ? 410 : 503,
+          });
+        });
+        await deliver(sentAt);
+        expect(pushed).toHaveBeenCalledTimes(2);
+
+        await deliver(held);
+        expect(await inHq()).toContain(GONE);
+      });
+
       it("that reached none of their devices is", async () => {
         await reallyOffered({ email: false, push: true }, pushFrom);
         pushed.mockRejectedValue(new Error("The push service is down."));
