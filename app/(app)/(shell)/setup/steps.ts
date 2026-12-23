@@ -1,5 +1,10 @@
 import { monthDay } from "@/lib/term-changes";
-import type { SetupProgress, SetupStep, StepKey } from "@/server/setup";
+import type {
+  SetupProgress,
+  SetupStep,
+  StepKey,
+  TermToReady,
+} from "@/server/setup";
 import type { Gap } from "@/server/setup-gaps";
 
 // The checklist's words and where each step is done, shared by the page and
@@ -84,25 +89,24 @@ const NAMED = 3;
 
 const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 
-/** "Nobody holds Treasurer in Spring 2027 yet.", or null when somebody does. */
-function nobodyLine({ name, nobody }: Gap): string | null {
+/** "Nobody holds Treasurer", or null when somebody does. */
+function nobodyHolds({ nobody }: Gap): string | null {
   const is = {
     board: "is on the executive board",
     treasurer: "holds Treasurer",
   };
   return nobody.length
-    ? `Nobody ${nobody.map((who) => is[who]).join(" or ")} in ${name} yet.`
+    ? `Nobody ${nobody.map((who) => is[who]).join(" or ")}`
     : null;
 }
 
-/** What they can't do that term, a sentence each. */
-function missingLines({ name, missing }: Gap): string[] {
+/** "The Treasurer can't manage the ledger", one for each thing missing. */
+function whatsMissing({ missing }: Gap): { text: string; none: boolean }[] {
   const called = { board: "the executive board", treasurer: "the Treasurer" };
   // An admin among them can do everything, so the words leave admins out.
   const say = (admins: boolean, sentence: string) =>
     admins ? `Apart from admins, ${sentence}` : capital(sentence);
-  const none = missing.filter((m) => m.all);
-  const lines = missing
+  const some = missing
     .filter((m) => !m.all)
     .map(({ who, admins, permissions }) => {
       const does = permissions.map((p) => p[0]!.toLowerCase() + p.slice(1));
@@ -117,28 +121,82 @@ function missingLines({ name, missing }: Gap): string[] {
       const what = [does.slice(0, -1).join(", "), does.at(-1)]
         .filter(Boolean)
         .join(" or ");
-      return say(
+      const text = say(
         admins,
         who === "board"
-          ? `nobody on the executive board can ${what} in ${name}.`
-          : `the Treasurer can't ${what} in ${name}.`,
+          ? `nobody on the executive board can ${what}`
+          : `the Treasurer can't ${what}`,
       );
+      return { text, none: false };
     });
-  if (!none.length) return lines;
+  const none = missing.filter((m) => m.all);
+  if (!none.length) return some;
   const who = none.map((m) => called[m.who]).join(" and ");
-  return [
-    say(
-      none.some((m) => m.admins),
-      `${who} ${none.length > 1 ? "have" : "has"} no roles for ${name}, so they can't do what officers do in it.`,
-    ),
-    ...lines,
-  ];
+  const text = say(
+    none.some((m) => m.admins),
+    `${who} ${none.length > 1 ? "have" : "has"} no roles`,
+  );
+  return [{ text, none: true }, ...some];
 }
 
 /** What a term's officers are missing, a sentence each. */
 export function gapLines(gap: Gap): string[] {
-  const nobody = nobodyLine(gap);
-  return [...(nobody ? [nobody] : []), ...missingLines(gap)];
+  const nobody = nobodyHolds(gap);
+  return [
+    ...(nobody ? [`${nobody} in ${gap.name} yet.`] : []),
+    ...whatsMissing(gap).map(({ text, none }) =>
+      none
+        ? `${text} for ${gap.name}, so they can't do what officers do in it.`
+        : `${text} in ${gap.name}.`,
+    ),
+  ];
+}
+
+export type ReadyRow = { href: string; title: string; detail: string };
+
+/**
+ * The home page's rows for getting a term ready: the same things without the
+ * term, which the box's header says, each opening the page that fixes it.
+ * Only what this person can fix.
+ */
+export function readyRows(
+  { id, gap, empty }: Pick<TermToReady, "id" | "gap" | "empty">,
+  can: { roles: boolean; positions: boolean },
+): ReadyRow[] {
+  const assign = `/groups/assign?term=${id}`;
+  const rows: ReadyRow[] = [];
+  const nobody = nobodyHolds(gap);
+  if (can.positions && nobody) {
+    rows.push({
+      href: assign,
+      title: `${nobody} yet`,
+      detail: "Name someone in Assign positions",
+    });
+  }
+  if (can.roles) {
+    rows.push(
+      ...whatsMissing(gap).map(({ text }) => ({
+        href: `/permissions?tab=grants&term=${id}`,
+        title: text,
+        detail: "Give them roles in Permissions, under Grants",
+      })),
+    );
+  }
+  // A row above already opens the page that fills these.
+  if (can.positions && !nobody && empty.length) {
+    const named = empty.length > NAMED ? empty.slice(0, 2) : empty.slice(0, -1);
+    const last =
+      empty.length > NAMED ? `${empty.length - 2} more` : empty.at(-1)!;
+    rows.push({
+      href: assign,
+      title:
+        empty.length === 1
+          ? "1 position has nobody"
+          : `${empty.length} positions have nobody`,
+      detail: named.length ? `${named.join(", ")} and ${last}` : last,
+    });
+  }
+  return rows;
 }
 
 export const FINISH_HINT =

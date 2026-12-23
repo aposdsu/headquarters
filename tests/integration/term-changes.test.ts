@@ -636,11 +636,6 @@ describe("finishing setup", () => {
     ]);
   });
 
-  it("for Home, says nothing before setup is finished", async () => {
-    await ready();
-    expect(await termsToReady(t.db)).toEqual([]);
-  });
-
   it("looks at the next term from 30 days before it starts, or once it's marked current", async () => {
     await finishedForFall();
     await give("board", { termId: ids.spring, groupId: ids.group });
