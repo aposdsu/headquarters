@@ -24,11 +24,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
-import { createRequire } from "node:module";
+import { createRequire, registerHooks } from "node:module";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import {
   chromium,
@@ -100,6 +101,25 @@ const PLAIN = Object.fromEntries(
     ),
   ),
 );
+
+const require = createRequire(import.meta.url);
+// rrule's names can only be imported one by one through a bundler, as the app
+// does. Loaded directly, they're all on its default export.
+const rrule = pathToFileURL(require.resolve("rrule")).href;
+registerHooks({
+  resolve: (name, context, next) =>
+    name === "rrule"
+      ? { url: `${rrule}?names`, shortCircuit: true }
+      : next(name, context),
+  load: (url, context, next) =>
+    url === `${rrule}?names`
+      ? {
+          format: "module",
+          shortCircuit: true,
+          source: `import all from "${rrule}"; export const { RRule } = all;`,
+        }
+      : next(url, context),
+});
 
 let stopped = false;
 for (const signal of ["SIGINT", "SIGTERM"] as const)
@@ -887,7 +907,7 @@ try {
   Object.assign(process.env, own);
   scene = await setTheScene();
 
-  const next = createRequire(import.meta.url).resolve("next/dist/bin/next");
+  const next = require.resolve("next/dist/bin/next");
   app = spawn(process.execPath, [next, "start", "--port", String(port)], {
     env,
     stdio: ["ignore", "pipe", "pipe"],
