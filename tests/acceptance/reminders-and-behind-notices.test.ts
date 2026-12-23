@@ -1323,6 +1323,103 @@ describe(
       ]);
     });
 
+    it("Confirm marking a task done on its page uses up the button on the member's reminders about it, and marking it not done gives it back", async () => {
+      const w = await world();
+      const ana = await w.member({ type: w.actives });
+      const ben = await w.member({ type: w.actives });
+      const id = await w.madeTask();
+      expect((await w.remindAt(THREE_DAYS, `task-due:${id}`)).failed).toBe(
+        false,
+      );
+      expect((await w.remindAt(OVERDUE, `task-overdue:${id}`)).failed).toBe(
+        false,
+      );
+      const used = async (m: { id: string }) =>
+        Object.fromEntries(
+          (await w.notices())
+            .filter((x) => x.memberId === m.id && x.href === `/tasks/${id}`)
+            .map((x) => [x.kind, x.actionDone]),
+        );
+      const all = (value: string | null) => ({
+        "task-added": value,
+        "task-due": value,
+        "task-overdue": value,
+      });
+      expect(await used(ana)).toEqual(all(null));
+
+      const { markTaskDone, markTaskNotDone } = await load(
+        "@root/server/actions/tasks.ts",
+      );
+      const actor = { memberId: ana.id };
+      expect(await markTaskDone(w.db, actor, { id })).toMatchObject({
+        ok: true,
+      });
+      expect(await used(ana)).toEqual(all("mark-done"));
+      expect(await used(ben)).toEqual(all(null));
+
+      expect(await markTaskNotDone(w.db, actor, { id })).toMatchObject({
+        ok: true,
+      });
+      expect(await used(ana)).toEqual(all(null));
+    });
+
+    it("Confirm changing a task members tick off themselves into a form task takes the button off everyone's rows about it, used or not, and off no other task's", async () => {
+      const w = await world();
+      await w.insert(w.s.featureSwitches, {
+        name: "form-builder",
+        state: "everyone",
+      });
+      (await load("@root/server/features/check.ts")).clearSwitchCache();
+      const ana = await w.member({ type: w.actives }); // uses a button
+      const ben = await w.member({ type: w.actives }); // uses none
+      const id = await w.madeTask();
+      const other = await w.madeTask({ title: "Another task" });
+      expect((await w.remindAt(THREE_DAYS, `task-due:${id}`)).failed).toBe(
+        false,
+      );
+      expect((await w.remindAt(OVERDUE, `task-overdue:${id}`)).failed).toBe(
+        false,
+      );
+      const rowsAbout = async (taskId: string) =>
+        (await w.notices()).filter((x) => x.href === `/tasks/${taskId}`);
+      const buttons = (rows: Rec[]) =>
+        rows.map((x) => ({
+          memberId: x.memberId,
+          kind: x.kind,
+          actions: x.actions,
+          actionDone: x.actionDone,
+        }));
+      const added = (await rowsAbout(id)).find(
+        (x) => x.memberId === ana.id && x.kind === "task-added",
+      )!;
+      const { actOnNotification } = await load(
+        "@root/server/actions/notifications.ts",
+      );
+      expect(
+        await actOnNotification(
+          w.db,
+          { memberId: ana.id },
+          { id: added.id, action: "mark-done" },
+        ),
+      ).toMatchObject({ ok: true });
+      const before = await rowsAbout(id);
+      expect(new Set(before.map((x) => x.memberId))).toEqual(
+        new Set([ana.id, ben.id]),
+      );
+      const untouched = buttons(await rowsAbout(other));
+      expect(untouched.map((x) => x.actions)).toEqual([
+        ["mark-done"],
+        ["mark-done"],
+      ]);
+
+      await w.changeTask(id, { how: "form" });
+
+      expect(buttons(await rowsAbout(id))).toEqual(
+        buttons(before).map((x) => ({ ...x, actions: [], actionDone: null })),
+      );
+      expect(buttons(await rowsAbout(other))).toEqual(untouched);
+    });
+
     it("Confirm the day after a task is due, members who still haven't done it are told it is overdue, once, and members who did it since are not", async () => {
       const w = await world();
       const ana = await w.member({ type: w.actives }); // never does it
