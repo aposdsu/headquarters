@@ -5235,8 +5235,8 @@ What each notification says, wherever it arrives. Every kind is in the table und
 - **Its action** ("Undo") and an error toast's x take the toast's full height as their tap area (44px), and at least 44px of width, without changing how they look.
 - **Timing:** 4 seconds, or 8 with an Undo. Errors stay until dismissed. The timer pauses while the pointer is over the toast or keyboard focus is in it (Kingsley, 2026-12-09).
 - **From the keyboard:** a toast comes last in Tab's order, so **Alt+T** (⌥T on a Mac) goes straight to the button on the newest toast that has one: "Undo", or an error's x. With none, it does nothing. Enter presses it. Escape, or the toast going, puts focus back where it was. It works in a text field too, where it types nothing.
-  - **The hint:** when the last thing pressed was a key, a toast with Undo shows "Alt+T" after the button, in the key style search uses for Esc. After a click or a tap it isn't there.
-  - **Screen readers** on a computer hear it with the message, seen or not: "Removed. Press Alt+T, then Enter, to undo."
+  - **The hint:** when the last thing pressed was a key, a toast with Undo shows "Alt+T" after the button ("⌥T" on a Mac), in the key style search uses for Esc. After a click or a tap it isn't there.
+  - **Screen readers** on a computer hear it with the message, seen or not: "Removed. Press Alt+T, then Enter, to undo." On a Mac: "Press Option+T, then Enter, to undo.", in words, since ⌥ isn't always read out. The key itself is hidden from them, so it isn't said twice.
 - **Undo is a shortcut, never the only way back** (Kingsley, 2026-12-09): whatever a toast's Undo reverses can also be reversed from the thing itself (untick the task, delete the payment entry in the ledger).
 - **Copy:** past tense, short. "Signed up.", "Saved.", "Copied 14 emails.", "Removed from the list."
 
