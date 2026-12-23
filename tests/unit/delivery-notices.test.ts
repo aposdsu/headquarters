@@ -86,6 +86,28 @@ it("reads the standard's simple notice, a server that didn't answer for days, as
   expect(bad(n)).toEqual([]);
 });
 
+it("goes by the other server's answer only when the code gives no reason, and the failure is for good", () => {
+  const failed = (status: string, answer: string) =>
+    bad(
+      notice(
+        REPORTING +
+          about(
+            "pat@example.org",
+            "failed",
+            status,
+            `Diagnostic-Code: smtp; ${answer}\n`,
+          ),
+      ),
+    );
+  expect(failed("5.0.0", "550 5.1.1 no such user")).toEqual([
+    "pat@example.org",
+  ]);
+  expect(failed("5.0.0", "552 5.2.2 full")).toEqual([]);
+  expect(failed("4.0.0", "450 5.1.1 try later")).toEqual([]);
+  expect(failed("4.0.0", "550 5.1.1 no such user")).toEqual([]);
+  expect(failed("5.2.2", "550 5.1.1 no such user")).toEqual([]);
+});
+
 it("judges each person of the standard's notice about several by their own fields", () => {
   const n = notice(
     [

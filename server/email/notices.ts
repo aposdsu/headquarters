@@ -54,7 +54,7 @@ export function readNotice(message: Part): Notice {
       ).map(tidy),
     ),
   ];
-  const codes = [...text.matchAll(ANSWERED)].map((m) => m[1]!);
+  const codes = answers(text);
   return {
     badAddresses:
       named.length === 1 && codes.length > 0 && codes.every(isBadAddress)
@@ -92,17 +92,17 @@ function perPerson(text: string): Person[] {
       const status =
         /^([245]\.\d{1,3}\.\d{1,3})\b/.exec(fields.get("status") ?? "")?.[1] ??
         null;
-      // "x.0.0" says only that it failed; what the other server answered can
-      // say more.
+      // "5.0.0" says only that it failed for good; what the other server
+      // answered can say more.
       const answered =
-        status === null || status.endsWith(".0.0")
-          ? [...(fields.get("diagnostic-code") ?? "").matchAll(ANSWERED)][0]
+        status === null || status === "5.0.0"
+          ? answers(fields.get("diagnostic-code") ?? "")[0]
           : undefined;
       return [
         {
           address: tidy(address),
           gaveUp: fields.get("action")?.toLowerCase() === "failed",
-          code: answered?.[1] ?? status,
+          code: answered ?? status,
         },
       ];
     });
@@ -120,7 +120,12 @@ function isBadAddress(code: string | null): boolean {
 const ADDRESS = /[^\s<>,;"']+@[^\s<>,;"']+/g;
 const NOT_DELIVERED_TO = /delivered to\s*<?([^\s<>,;"']+@[^\s<>,;"']+)/gi;
 /** The other server's answer: "550 5.1.1 no such user", or "550-5.1.1". */
-const ANSWERED = /\b[45]\d\d[ -]#?([45]\.\d{1,3}\.\d{1,3})\b/g;
+const ANSWERED =
+  /\b(?:4\d\d[ -]#?(4\.\d{1,3}\.\d{1,3})|5\d\d[ -]#?(5\.\d{1,3}\.\d{1,3}))\b/g;
+
+/** The status codes in it. A "450" beside a "5.1.1" contradicts itself, so it counts for nothing. */
+const answers = (text: string) =>
+  [...text.matchAll(ANSWERED)].map((m) => (m[1] ?? m[2])!);
 
 const tidy = (address: string) => address.replace(/[.)]+$/, "").toLowerCase();
 
