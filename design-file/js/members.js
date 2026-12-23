@@ -106,7 +106,7 @@
     var out = {};
     var body = tab === 'invitations' ? invitations(ctx, st) : tab === 'removed' ? removed(ctx, st) : membersTab(ctx, st, out);
     var ov = tab === 'members' ? otOverlay(ctx, st) : '';
-    return { nav: 'members', width: d ? 'wide' : '', body: head(ctx, 'Membership', action) + tabs + body, actionBar: out.bar || null, overlay: ov || overlays(ctx, st), toast: st.toast ? U.toast(st.toast) : null };
+    return { nav: 'members', width: d ? 'wide' : '', body: head(ctx, 'Membership', action) + tabs + body, actionBar: out.bar || null, overlay: ov || overlays(ctx, st), toast: st.toast ? U.toast(st.toast, st.tinfo ? 'info' : '') : null };
   };
   // Import is a menu (Kingsley, 2026-12-17): new people from a spreadsheet, or updating members from HQ's own list.
   var IMPORT_ITEMS = [['New people from a spreadsheet', 'file-spreadsheet', 'import'], ['Update members from HQ’s list', 'refresh-cw', 'members-update']];

@@ -320,7 +320,8 @@ window.DATA = (function () {
       { d: 27, s: 8, e: 12, k: 'c', t: 'Trail restoration at Mission Trails', id: 'e6', cal: 'Service', place: 'Mission Trails Regional Park' },
       { d: 28, s: 18, e: 19.5, k: 's', t: 'Chapter meeting', id: 'e4', cal: 'Chapter meetings', place: 'Student union, Room 220' },
       { d: 30, s: 18, e: 19, k: 'c', t: 'Meeting minutes workshop', id: 'c4', cal: 'Chapter meetings', place: 'Student union, Room 210' },
-      { d: 34, s: 9, e: 12, k: 'c', t: 'Canyon cleanup', id: 'e8', cal: 'Service', place: 'Tecolote Canyon', opens: 'Mon, Mar 22' }
+      { d: 34, s: 9, e: 12, k: 'c', t: 'Canyon cleanup', id: 'e8', cal: 'Service', place: 'Tecolote Canyon' },
+      { d: 41, s: 9, e: 12, k: 'c', t: 'Riverbank planting', id: 'c9', cal: 'Service', place: 'San Dieguito River Park', opens: 'Mon, Mar 22' } // its sign-ups aren't open yet
     ],
     googleEvents: [
       { days: [2, 4, 9, 11, 16, 18, 23, 25, 30], s: 16, e: 17.84, t: 'CS 210 lab', cal: 'CS classes' },

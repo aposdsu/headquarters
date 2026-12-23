@@ -125,7 +125,7 @@
   // The calendars this person has on Events: HQ's (the ones they can see), then subscribed ones.
   function hqCals(st) { return D.calendars.filter(function (c) { return canSee(c, st); }); }
   function subCals(st) { return st.noSub || !D.calEvents.length ? [] : (D.subCals || []).filter(function (c) { return canSee(c, st); }); }
-  function fits(e, st) { return e.k !== 'p' && e.k !== 'x' && st.gc !== false && e.d >= TODAY && !mine(e) && !e.full && !e.cancelled && !e.clash; }
+  function fits(e, st) { return e.k !== 'p' && e.k !== 'x' && st.gc !== false && e.d >= TODAY && !mine(e) && !e.full && !e.cancelled && !e.clash && !e.opens; }
   // One requirement's events (st.gives: its name), what "6 more to sign up for" on a progress row opens: events from today on that give
   // its credit and that the member can still sign up for.
   function gives(e, req) { return e.k === 'c' && e.d >= TODAY && !mine(e) && !e.cancelled && !evOf(e).locked && givesTo(e, req); }
@@ -295,7 +295,7 @@
     var ev = evOf(e), open = !o.past && e.k === 'c' && !e.full && !e.waiting && !e.cancelled && !ev.locked && ev.cap, left = ev.cap - ev.signed;
     // The calendar's name only when no credit label says it (an Exec board or Socials event).
     var named = (e.k === 'c' || e.k === 's') && creditOf(e).some(function (x) { return x.indexOf(e.cal) === 0; });
-    var parts = [e.place ? esc(e.place) : '', open && e.opens ? '<span class="nw">Sign-ups open ' + e.opens + '</span>' : open ? '<span class="nw">' + left + (left === 1 ? ' spot left' : ' spots left') + '</span>' : '', ev.linked ? 'Part ' + ev.linked.part + ' of ' + ev.linked.of + ' linked events' : '', named ? '' : esc(e.cal) + ' calendar'].filter(Boolean).join('&nbsp;· '); // the dot stays at a line's end
+    var parts = [e.place ? esc(e.place) : '', e.opens && !o.past ? '<span class="nw">Sign-ups open ' + e.opens + '</span>' : open ? '<span class="nw">' + left + (left === 1 ? ' spot left' : ' spots left') + '</span>' : '', ev.linked ? 'Part ' + ev.linked.part + ' of ' + ev.linked.of + ' linked events' : '', named ? '' : esc(e.cal) + ' calendar'].filter(Boolean).join('&nbsp;· '); // the dot stays at a line's end
     var meta = (e._inG && !o.past ? gMark(PHONE ? 14 : 16, true) : '') + (PHONE ? when + ' · ' : '') + (e.k === 'g' ? 'Your Google Calendar · ' + esc(e.cal) : parts);
     var inner = (PHONE ? '' : '<span class="when">' + when + '</span>') + (e.k === 'g' ? '<i class="cdot ring" aria-hidden="true"></i>' : U.calDot(e.cal)) +
       '<div class="row-main"><div class="row-title">' + esc(e.t) + '</div><div class="row-meta">' + meta + '</div>' + (labs ? '<div class="labels row-labels">' + labs + '</div>' : '') + '</div>';
@@ -515,7 +515,7 @@
   }
   // Every status of the popover side by side, for the design file's canvas (not a screen).
   var POP_STATES = [['Spots open, with a clash', '18:BeachcleanupatMissionBay'], ['Signed up, in your Google Calendar', '21:Chaptermeeting'], ['A spot held for you', '19:Trivianight'], ['Full', '20:Foodbanksortingshift'],
-    ['On the waiting list', '24:Leadershipworkshop'], ['Signed up, sign-ups locked: no action', '16:Librarybooksalesetup'], ['Saved to Google Calendar by the member', '17:PotentialNewMemberstudyhall'], ['Cancelled', '25:Bowlingsocial'], ['Sign-ups not open yet', '34:Canyoncleanup']];
+    ['On the waiting list', '24:Leadershipworkshop'], ['Signed up, sign-ups locked: no action', '16:Librarybooksalesetup'], ['Saved to Google Calendar by the member', '17:PotentialNewMemberstudyhall'], ['Cancelled', '25:Bowlingsocial'], ['Sign-ups not open yet', '41:Riverbankplanting']];
   function popSheet(ctx) {
     return '<div class="cal-popsheet">' + POP_STATES.map(function (p) { var e = findEntry(p[1], {}); return '<figure><figcaption class="t-small muted">' + esc(p[0]) + '</figcaption><div class="menu cal-pop" role="dialog" aria-label="' + esc(e.t) + '">' + popInner(ctx, e, {}) + '</div></figure>'; }).join('') + '</div>';
   }
