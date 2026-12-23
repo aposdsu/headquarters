@@ -36,7 +36,9 @@ jobs:
   # Says whether the change touches only docs, design files and agent settings
   # (.claude/), which can't change the app, so the jobs below can be skipped.
   # Anything else, CI and test files included, runs everything except, when
-  # nothing that draws a component changed, the screenshot comparison.
+  # nothing that draws a component changed, the screenshot comparison. The
+  # messages service's own checks run only when it or what it shares with the app
+  # changed, and always in the merge queue.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -45,6 +47,7 @@ jobs:
       base: ${{ steps.diff.outputs.base }}
       docs_only: ${{ steps.diff.outputs.docs_only }}
       screenshots: ${{ steps.diff.outputs.screenshots }}
+      messages: ${{ steps.diff.outputs.messages }}
     steps:
       # Two commits deep: a pull request run checks its merge into main, whose
       # first parent (HEAD^1) is main.
@@ -80,6 +83,15 @@ jobs:
             echo "screenshots=true" >> "$GITHUB_OUTPUT"
           elif [ -n "$other" ]; then
             echo "Nothing that draws a component changed, so the screenshot comparison is skipped."
+          fi
+          # Besides its own folder, the messages service is built from
+          # lib/messages/, and its checks use the app's packages, the script that
+          # lists its parts, the commands in agency.json and this workflow.
+          messages=$(grep -E '^(workers/messages/|lib/messages/|scripts/lists\.ts$|agency\.json$|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)' <<< "$files" || true)
+          if [ -z "$files" ] || [ -n "$messages" ] || [ "$GITHUB_EVENT_NAME" = merge_group ]; then
+            echo "messages=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nothing the messages service is made of changed, so its checks are skipped."
           fi
 
   # Lint and typecheck, plus the checks on what a branch may change.
@@ -173,6 +185,43 @@ jobs:
             cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
             if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
             if [ "$key" = test ]; then cmd="$cmd --shard=${{ matrix.shard }}/${{ strategy.job-total }}"; fi
+            echo "::group::$key: $cmd"
+            bash -c "$cmd"
+            echo "::endgroup::"
+          done
+
+  # The messages service, a package of its own that runs on Cloudflare and that
+  # no other job installs or checks. Its tests run in Cloudflare's runtime on this
+  # machine, with no Cloudflare account. The app's packages are installed too: it
+  # shares the app's zod, and uses its ESLint, TypeScript and Playwright.
+  messages:
+    needs: changes
+    if: needs.changes.outputs.messages == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            workers/messages/pnpm-lock.yaml
+      # Nothing here installs from Microsoft's package source, and when it
+      # answers 403 it fails every `apt-get update`.
+      - name: Install the browsers' system libraries
+        run: |
+          grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null | xargs -r sudo rm -f
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install-deps chromium firefox webkit
+      - name: Run agency.json commands
+        run: |
+          set -euo pipefail
+          for key in install messages_install messages_lint messages_typecheck messages_test messages_browsers; do
+            cmd="$(python3 -c "import json;print(json.load(open('agency.json'))['commands'].get('$key',''))")"
+            if [ -z "$cmd" ]; then echo "::error::$key is empty in agency.json"; exit 1; fi
             echo "::group::$key: $cmd"
             bash -c "$cmd"
             echo "::endgroup::"
@@ -316,7 +365,7 @@ jobs:
     # retried test doesn't drop a pull request whose tests all pass. With about
     # 1,900 tests at each width, run two at a time, a fifth of a width should take
     # 14 to 20 minutes, and half of a width's -alone specs 12 to 16. A queue run
-    # has 18 jobs side by side, and the account runs 20 at once. That leaves two
+    # has 19 jobs side by side, and the account runs 20 at once. That leaves one
     # for a pull request's checks, so when one shard takes much longer than the
     # rest, balance them before adding another. Keep launch-check.yml the same.
     timeout-minutes: 30
@@ -409,7 +458,8 @@ jobs:
   #
   # A skipped job passes only when `changes` found docs, design files and agent
   # settings alone, when it's the screenshot job and `changes` found nothing
-  # that draws a component, when it's an end-to-end job meant for the other
+  # that draws a component, when it's the messages job and `changes` found nothing
+  # the messages service is made of, when it's an end-to-end job meant for the other
   # event (pull request or merge queue), when the plan found no specs for the
   # pull request to run, or when it's a job that says no specs ran.
   ci:
@@ -425,6 +475,7 @@ jobs:
         e2e-changed,
         e2e,
         screenshots,
+        messages,
       ]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -435,6 +486,7 @@ jobs:
         env:
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           SCREENSHOTS: ${{ needs.changes.outputs.screenshots }}
+          MESSAGES: ${{ needs.changes.outputs.messages }}
           CHANGES: ${{ needs.changes.result }}
           EVENT: ${{ github.event_name }}
           SHARDS: ${{ needs.e2e-plan.outputs.shards }}
@@ -450,6 +502,7 @@ jobs:
             if [ "$result" = success ]; then continue; fi
             if [ "$result" = skipped ] && [ "$DOCS_ONLY" = true ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = screenshots ] && [ "$CHANGES" = success ] && [ "$SCREENSHOTS" != true ]; then continue; fi
+            if [ "$result" = skipped ] && [ "$job" = messages ] && [ "$CHANGES" = success ] && [ "${MESSAGES:-}" != true ]; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = e2e-plan ] && [ "$EVENT" = merge_group ]; then continue; fi
             if [ "$result" = skipped ] && { [ "$job" = e2e-none ] || [ "$job" = e2e-nothing ]; }; then continue; fi
             if [ "$result" = skipped ] && [ "$job" = e2e-changed ] && { [ "$EVENT" = merge_group ] || [ "$SHARDS" = "[]" ]; }; then continue; fi
