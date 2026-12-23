@@ -312,7 +312,15 @@ export function createModel({ now = Date.now }: { now?: () => number } = {}) {
     if (item.kind === "message" && isNews) {
       next.last = item;
       next.movedAt = item.at;
-      if (counts && !item.hidden)
+      if (!counts)
+        // Writing in a chat reads it, in this tab or another.
+        next.you = {
+          ...chat.you,
+          unread: 0,
+          markedUnread: false,
+          mentionedBy: null,
+        };
+      else if (!item.hidden)
         next.you = { ...chat.you, unread: chat.you.unread + 1 };
     } else if (item.kind === "line" && chat.last?.kind !== "message") {
       next.last = item;

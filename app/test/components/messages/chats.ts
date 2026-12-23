@@ -1,9 +1,11 @@
 import { TZDate } from "@date-fns/tz";
 import { startOfDay, subDays } from "date-fns";
 import type { ChatPerson, ChatState } from "@/lib/messages/shapes";
-import type { MadeUp } from "@/lib/messages/stand-in-chats";
 import type { Person } from "@/app/(app)/(shell)/messages/service";
-import { madeUpPerson } from "@/app/(app)/(shell)/messages/stand-in-service";
+import {
+  madeUpPerson,
+  type MadeUp,
+} from "@/app/(app)/(shell)/messages/stand-in-service";
 
 // The made-up people and chats of the test-only Messages page. Alex Kim is the
 // one looking.
