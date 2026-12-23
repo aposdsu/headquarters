@@ -83,8 +83,9 @@ jobs:
           aws s3 cp "$RUNNER_TEMP/backup.gpg" "s3://$BACKUP_R2_BUCKET/$key" \
             --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" \
             --only-show-errors
-          psql "$DATABASE_URL" -XAtq -v ON_ERROR_STOP=1 -v key="$key" \
-            -c "insert into backups (object_key) values (:'key')" 2>/dev/null ||
+          # On standard input, because psql doesn't fill in :'key' in a -c command.
+          echo "insert into backups (object_key) values (:'key');" |
+            psql "$DATABASE_URL" -XAtq -v ON_ERROR_STOP=1 -v key="$key" 2>/dev/null ||
             { echo "::error::The backup was uploaded as $key, but recording it in the database failed."; exit 1; }
           echo "Uploaded $key ($(du -h "$RUNNER_TEMP/backup.gpg" | cut -f1))."
           rm "$RUNNER_TEMP/backup.gpg"
