@@ -11,6 +11,7 @@ import {
 import { chapterToday } from "../../server/chapter-time.ts";
 import { signIn } from "../support/auth";
 import { makeMember, tag } from "./roster-helpers";
+import { escapeRegExp } from "./shared-files-helpers";
 import { SEEDED, click, shot } from "./shell-helpers";
 import {
   ADDRESS,
@@ -607,7 +608,7 @@ test("Confirm something that isn't an email address, or an emptied one, shows an
     // One error only: the files address, never set, may stay empty.
     await expect(page.getByText(error)).toHaveCount(1);
     await expect(field(page, account)).toHaveAccessibleDescription(
-      new RegExp(error.replace(/[.]/g, "\\.")),
+      new RegExp(escapeRegExp(error)),
     );
     await expect(field(page, account)).toBeFocused();
     await expect(page.getByRole("dialog")).toHaveCount(0);

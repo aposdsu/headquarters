@@ -23,6 +23,7 @@ import {
   StatusesBox,
   type Ticks,
 } from "./boxes";
+import { KeptPage } from "./kept-page";
 import { ReviewForm } from "./review-form";
 import { ToDoBox } from "./to-do";
 import { introLine, movedLine, startedLine } from "./time-words";
@@ -39,6 +40,10 @@ export default async function StartPage({
   await requireFeature("chapter-setup");
   await requireFeature("start-a-term");
   const { id } = await params;
+  return <KeptPage>{await showTerm(id)}</KeptPage>;
+}
+
+async function showTerm(id: string): Promise<ReactNode> {
   const access = await getRequestAccess();
   if (!access || !can(access, "change-chapter-settings")) {
     return <NoPermission />;
