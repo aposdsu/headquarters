@@ -1,6 +1,8 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { CLOSED } from "../../../../lib/messages/contract.ts";
+import { mayRead } from "../../../../lib/messages/may.ts";
+import { visible } from "../../src/visible.ts";
 import {
   begin,
   chatOf,
@@ -169,24 +171,24 @@ it("reads the periods of someone who came and went a hundred times", async () =>
   expect(items.map((item) => item.id)).toEqual([first.id]);
 });
 
-it("takes a chat as read up to someone's own message, on their other tabs too", async () => {
+it("agrees with itself on the edges of a period, live and in a query", async () => {
   const chatId = await newChat([ana, ben]);
-  const [writer, answers, elsewhere] = [
-    await connect(ana),
-    await connect(ben),
-    await connect(ben),
-  ];
-  const unread = async () =>
-    (await list(elsewhere)).chats[0].you.unread as number;
-  await say(writer, chatId, "one");
-  await say(writer, chatId, "two");
-  expect(await unread()).toBe(2);
-  await say(answers, chatId, "an answer, without saying they read it");
-  expect(await unread()).toBe(0);
-  expect((await openChat(elsewhere, chatId)).firstUnread).toBeNull();
-  const three = await say(writer, chatId, "three");
-  expect(await unread()).toBe(1);
-  expect((await openChat(elsewhere, chatId)).firstUnread).toBe(three.id);
+  const writer = await connect(ana);
+  const said: Awaited<ReturnType<typeof say>>[] = [];
+  for (let i = 0; i < 4; i += 1) said.push(await say(writer, chatId, `${i}`));
+  // From the second one's moment, up to the fourth one's, which isn't in it.
+  const periods = [{ from: said[1].at, until: said[3].at }];
+  const out = seat(ben, { inChat: false, leftHow: "removed", periods });
+  await putChat(chatId, chatOf([seat(ana), out], { version: 2 }));
+  const { items } = await openChat(await connect(ben), chatId);
+  const read = said.filter(({ at }) => mayRead(periods, at));
+  expect(items.map((item) => item.id)).toEqual(read.map(({ id }) => id));
+  expect(read.map(({ text }) => text)).toEqual(["1", "2"]);
+  const live = await runInDurableObject(chapter(), (_, { storage }) => {
+    const place = visible(storage.sql, ben.memberId, chatId)!;
+    return said.filter(({ at }) => place.at(at));
+  });
+  expect(live).toEqual(read);
 });
 
 it("closes a member's connections when HQ says they may no longer use it", async () => {

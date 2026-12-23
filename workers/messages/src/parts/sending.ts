@@ -11,7 +11,8 @@ import type {
 } from "../../../../lib/messages/contract.ts";
 import { nextNumber } from "../numbers.ts";
 import { Refused, type Chapter, type Part } from "../part.ts";
-import { itemsFor, type MessageRow } from "../view.ts";
+import { markRead } from "../read.ts";
+import { itemsFor, unreadIn, type MessageRow } from "../view.ts";
 import type { Visible } from "../visible.ts";
 
 /** What `may` needs to know, from HQ's last states. */
@@ -136,6 +137,11 @@ function send(
     }),
     connection,
   );
+  // Read is what was on screen, so not for a message sent from another chat, or
+  // after waiting offline. Only when that clears something: it's one more row,
+  // in place of the one this tab would write by saying it has read them.
+  const onScreen = chapter.connections.attached(connection).chatId === chatId;
+  if (onScreen && unreadIn(sql, place).count > 0) markRead(chapter, place, n);
   return sent(n, at);
 }
 

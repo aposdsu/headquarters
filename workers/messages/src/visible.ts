@@ -4,6 +4,7 @@ import type {
   ChatView,
   period,
 } from "../../../lib/messages/contract.ts";
+import { mayRead } from "../../../lib/messages/may.ts";
 
 /** A person's place in a chat, now or in the past. */
 export type Seat = Pick<ChatPerson, "inChat" | "isAdmin" | "lets">;
@@ -70,7 +71,10 @@ const SEATS = `SELECT chat_id, here, admin, lets, left_how, kept, read_n, after_
     up_to_n, periods, blocked
   FROM seats LEFT JOIN members ON members.id = member_id WHERE member_id = ?`;
 
-/** The periods go in as one value, because a query takes 100 at most. */
+/**
+ * What `mayRead` says, for a query. The periods go in as one value, because a
+ * query takes 100 at most.
+ */
 const WHERE = `(chat_id = ? AND n > ? AND n <= ? AND EXISTS (
   SELECT 1 FROM json_each(?) WHERE sent_at >= value ->> 'from'
     AND (value ->> 'until' IS NULL OR sent_at < value ->> 'until')))`;
@@ -93,11 +97,7 @@ function placeFrom(memberId: string, row: SeatRow): Visible {
     blocked: new Set(
       row.blocked === null ? [] : (JSON.parse(row.blocked) as string[]),
     ),
-    at: (sentAt) =>
-      periods.some(
-        ({ from, until }) =>
-          sentAt >= from && (until === null || sentAt < until),
-      ),
+    at: (sentAt) => mayRead(periods, sentAt),
     where: WHERE,
     values: ({ after = 0, before = Infinity } = {}) => [
       chatId,
