@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HQ design file: Messages</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<link rel="stylesheet" href="css/messages.css">
+</head>
+<body>
+<div id="wrap" data-v="phone">
+<div id="bar"><div role="group" aria-label="View"><button data-v="phone" aria-pressed="true">Try it</button><button data-v="desk" class="wide" aria-pressed="false">On a computer</button><button data-v="mini" class="wide" aria-pressed="false">Small window</button><button data-v="why" aria-pressed="false">Moments</button></div></div>
+<div id="stage">
+<div id="pg"><p><b>Any other page in HQ</b>Messages stays in the corner while you work. Choose it to open the small window.</p></div><button id="mbar" data-bar hidden></button>
+<div id="ph">
+<nav id="nav" aria-label="HQ"></nav>
+<section class="pane on" id="list" aria-label="Messages"></section><section class="pane" id="chat" aria-label="Chat"></section><section class="pane" id="info" aria-label="About this chat"></section>
+<div class="ov" id="ov"></div><div class="sh" id="sh" role="dialog" aria-modal="true"></div><div id="hold" role="dialog" aria-modal="true" aria-label="Message options"></div>
+<div id="vw" role="dialog" aria-modal="true" aria-label="Photo"><div class="bk0"></div><div class="tr"></div><div class="vh"><button class="ic" data-do="vclose" aria-label="Close"></button><div></div><button class="ic" data-do="zoom" aria-label="Make the photo bigger"></button><button class="ic" data-do="dl:the photo" aria-label="Download"></button></div><button class="ic nx" style="left:8px" data-do="vgo:-1" aria-label="Previous photo"></button><button class="ic nx" style="right:8px" data-do="vgo:1" aria-label="Next photo"></button></div>
+<div id="toast" role="status"><i aria-hidden="true"></i><span></span><button></button></div>
+<input type="file" id="fp" accept="image/*" multiple hidden><input type="file" id="fd" accept=".pdf,.docx,.xlsx,.pptx" hidden><input type="file" id="fg" accept="image/*" hidden>
+</div>
+<div id="notes"><article>
+<h2>Messages</h2>
+<p>A working drawing of Messages, with made-up people. The rules are in <code>DESIGN.md</code>, under Layout, Messages. Photos you add stay in your browser.</p>
+<h3>Jump to a moment</h3>
+<div class="stt" id="stt"></div>
+<h3>Every way an event can look</h3>
+<p>The same whether someone picks the event or pastes its link.</p>
+<div id="cards"></div>
+</article></div>
+</div></div>
+<script src="js/icons.js"></script>
+<script src="js/messages-live.js"></script>
+</body>
+</html>

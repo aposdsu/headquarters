@@ -56,7 +56,7 @@ window.DEMO = (function () {
     ['Events', [['New event', 'event-form'], ['Edit event', 'ev:edit-form'], ['Event: as its organiser', 'ev-org'], ['Event: ended, submit attendance', 'ev-member'], ['Carpools', 'carpools'], ['Closing queue', 'closing'], ['Share a calendar', 'cal-share']]],
     ['Sign-in and account', [['Sign in', 'signin'], ['Two-step setup', 'setup-2fa'], ['Backup codes', 'backup-codes'], ['Invitation', 'invite'], ['Onboarding', 'onboarding'], ['Unsubscribe page (from an email)', 'unsubscribe'], ['About', 'about'], ['Privacy notice', 'privacy']]],
     ['Group email, files and minutes', [['Group email', 'group-email'], ['New email', 'email-new'], ['A group email that was sent', 'email-sent'], ['Shared files', 'files'], ['Shared files: a folder two levels down', 'files:flyers'], ['Manage shared files', 'files-manage'], ['Meeting minutes on an event', 'meeting']]],
-    ['Messages (off at launch)', [['Messages', 'messages'], ['A conversation', 'messages:jl'], ['A group', 'messages:formal'], ['Message reports', 'msg-reports'], ['A report', 'msg-report:r1']]],
+    ['Messages (off at launch)', [['Messages', 'messages'], ['A chat', 'messages:jl'], ['Message reports', 'msg-reports'], ['A report', 'msg-report:r1']]],
     ['Announcements and the blog', [['Announcements', 'announcements'], ['Manage announcements', 'ann-manage'], ['New announcement', 'announcement-form'], ['Manage announcements: scheduled', 'ann-scheduled'], ['Pop-ups on opening HQ', 'mustread'], ['Search results page', 'search'], ['Blog: an author’s page', 'blog-author:jl'], ['Blog (built in milestone 4)', 'blog'], ['A blog post', 'blog-post:b1'], ['Write a post', 'blog-editor'], ['A post waiting for approval', 'blog-post:b7'], ['A post sent back', 'blog-editor:b9'], ['Chapter settings: Blog', 'ch-blog']]],
     ['Free time, setup', [['Free time', 'free-time'], ['Create event: when they’re free', 'event-heat'], ['Setup checklist', 'setup'], ['Admin home during setup', 'setup-home']]],
     ['Family tree', [['Family tree', 'family-tree'], ['Everyone in a family', 'family-members'], ['Manage families', 'families'], ['A family', 'family-form']]],
@@ -913,6 +913,11 @@ window.DEMO = (function () {
     // #demo/<screen> opens that screen (a link, or Back and Forward); plain #demo shows the current one and names it.
     if (!fromHash()) { syncHash(true); render(true); }
   }
+  // Messages runs in an iframe (messages.html) and says when a link in it leaves Messages, or its small window closes.
+  window.addEventListener('message', function (e) {
+    var d = e.data && e.data.hqMessages, f = d && Array.prototype.filter.call(document.querySelectorAll('#device .ms-live'), function (x) { return x.contentWindow === e.source; })[0];
+    if (f && window.MSGS) window.MSGS.heard(d, S, { go: go, render: function () { render(true); } });
+  });
   function toolbar() {
     return U.segs([['Phone', 'smartphone'], ['Tablet', 'tablet'], ['Desktop', 'monitor']], ['phone', 'tablet', 'desktop'].indexOf(S.size), { act: 'demo-size', aria: 'Width', alwaysIcon: true });
   }
