@@ -157,14 +157,14 @@ describe("What the browser sends", () => {
     for (const event of ["$pageview", "$exception"]) {
       const sent = send(event, {
         $current_url:
-          "https://hq.example.org/members/42?q=pat%20member&token=secret-1",
+          "https://hq.example.org/members/42?q=jordan%20member&token=secret-1",
         $pathname: "/members/42",
-        title: "Pat Member",
+        title: "Jordan Member",
         $exception_list: [
-          { value: "Failed: /members?q=pat for pat@example.org" },
+          { value: "Failed: /members?q=jordan for jordan@example.org" },
         ],
       });
-      expect(JSON.stringify(sent)).not.toMatch(/pat|secret|42/i);
+      expect(JSON.stringify(sent)).not.toMatch(/jordan|secret|42/i);
       expect(sent.properties.$pathname).toBe("/members/[id]");
     }
   });
