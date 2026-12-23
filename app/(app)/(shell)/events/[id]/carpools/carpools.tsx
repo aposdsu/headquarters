@@ -384,6 +384,11 @@ function CarForm({
         );
         onOpenChange(false);
         router.refresh();
+      } else if (r.fieldErrors?.[""]?.[0]) {
+        // Not about a field: the page is out of date, so show it as it is now.
+        toast.error(r.fieldErrors[""][0]);
+        onOpenChange(false);
+        router.refresh();
       } else if (r.error === "invalid-input") {
         setError(Object.values(r.fieldErrors ?? {}).flat()[0] ?? FAILED);
       } else {

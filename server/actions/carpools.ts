@@ -142,8 +142,23 @@ export const offerToDrive = defineAction({
       })
       .onConflictDoNothing()
       .returning({ seats: eventCars.seats });
-    // Offering again is safe: a retry finds the car there and changes nothing.
-    if (!made) return null;
+    if (!made) {
+      // The same offer again is safe: a retry finds the car there. Another one,
+      // from a second tab, would say seats are open that aren't.
+      const car = await lockCar(tx, input.eventId, actor.memberId);
+      const same =
+        car?.seats === input.seats &&
+        car.leavingFrom === (input.leavingFrom || null) &&
+        car.leavingAt === (input.leavingAt ?? null);
+      if (!same) {
+        // Placeholder copy, not yet worded by the designer.
+        throw new InvalidInput(
+          "",
+          "You're already driving, so nothing was saved. Use Change seats on your car.",
+        );
+      }
+      return null;
+    }
     // A member who lost a seat and now drives no longer needs telling.
     await tx
       .delete(eventCarRiders)
