@@ -316,6 +316,14 @@ async function NeedsLook({ readings }: { readings: Readings }) {
         };
       case "database-unreadable":
         return { href: "#database", text: "Couldn't read database hours" };
+      case "emails-held":
+        return {
+          href: "#email",
+          text:
+            emails.read && emails.held
+              ? `Emails paused until ${time(emails.held.nextTry)}`
+              : "Emails paused",
+        };
       case "emails-run-out":
         return {
           href: "#email",
@@ -522,6 +530,28 @@ async function Emails({ readings }: { readings: Readings }) {
   const emails = await readings.emails;
   if (!emails.read) {
     return <Unreadable name="Emails sent today" service="Gmail" />;
+  }
+  if (emails.held) {
+    const { kind, nextTry } = emails.held;
+    const again = formatChapterTime(nextTry, await readings.timeZone, "h:mm a");
+    const figures = `${count(emails.used)} of ${count(emails.limit)}`;
+    // Placeholder copy, not yet worded by the designer.
+    return (
+      <Meter
+        name="Emails sent today"
+        figures={figures}
+        spoken={figures}
+        used={emails.used}
+        limit={emails.limit}
+        limitReached
+        note={`HQ tries again at ${again}`}
+        extra={
+          kind === "project"
+            ? "The daily limit set for HQ in Google Cloud is reached. The system admin can raise it there."
+            : "Gmail isn't taking more email for now. That can last several hours."
+        }
+      />
+    );
   }
   return (
     <DailyMeter
