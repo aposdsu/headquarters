@@ -209,7 +209,21 @@ test("Confirm a device that turned push on with another key is counted in what n
         name: /Push is off on 1 device since its key changed/,
       }),
     ).toBeVisible();
-    await expect(box(page, "Push notifications")).toContainText(/\b1 device\b/);
+    const push = box(page, "Push notifications");
+    await expect(push.getByText("1 device", { exact: true })).toBeVisible();
+    await expect(
+      push.getByText(
+        "They turned push on with another key, so push is off there.",
+      ),
+    ).toBeVisible();
+    // "Not working" while no device at all uses the app's key, "Off" once one
+    // does, and other tests may have left devices behind.
+    await expect(push.getByText(/^(Off|Not working)$/)).toBeVisible();
+    await expect(
+      push.getByText(
+        "If that was on purpose, each member turns push on again in Settings, under Notifications. If not, ask the system admin to open this page.",
+      ),
+    ).toBeVisible();
     await checkAccessibility(page);
     await shot(page, testInfo, "push-on-another-key");
   } finally {
