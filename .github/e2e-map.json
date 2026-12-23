@@ -409,6 +409,17 @@
     "sign-in-email-change",
     "stored-files"
   ],
+  "server/sessions.ts": [
+    "accounts-and-sessions",
+    "force-password-reset",
+    "push-notifications",
+    "remove-members",
+    "sign-in",
+    "sign-in-email-change",
+    "system-admin-login",
+    "two-step-reset",
+    "two-step-sign-in"
+  ],
   "server/actions/calendar-view.ts": ["events-calendar"],
   "server/actions/calendars.ts": [
     "calendar-edit-access",
