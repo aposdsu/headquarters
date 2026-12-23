@@ -2384,11 +2384,12 @@ test("Confirm an event ending at midnight reaches the bottom of the day", async 
 
 /**
  * A Week day header's name: the words it shows ("Thu 18"), then what it does.
- * Exact, so it takes no other day's.
+ * Exact, so it takes no other day's. The words are a box of their own, so
+ * the browser reads a space before the comma.
  */
 const weekHeaderName = (day: number) =>
   new RegExp(
-    `^${dayLabel(testMonth(), day).slice(0, 3)} ${day}, open in Day view$`,
+    `^${dayLabel(testMonth(), day).slice(0, 3)} ${day} ?, open in Day view$`,
   );
 
 /** A phone's own width; on a larger screen, a desktop and then a tablet. */
