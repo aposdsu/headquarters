@@ -1,13 +1,7 @@
 "use client";
 
 import { CalendarDays, Lock, Search, X } from "lucide-react";
-import {
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useDeferredValue, useEffect, useState } from "react";
 import { fieldClass } from "@/components/ui/field";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
@@ -15,65 +9,37 @@ import { may } from "@/lib/messages/may";
 import type { UpcomingEvent } from "@/lib/messages/shared-event";
 import type { ChatView } from "@/lib/messages/shapes";
 import { cn } from "@/lib/utils";
-import { useMessages } from "../context";
+import { useMessages, useModel } from "../context";
 import type { Box } from "../part";
 import { TextButton } from "../states";
 import { eventIn } from "./address";
-import { attach } from "./attach";
+import { attach, detach, writingIn } from "./attach";
 import { useKnown } from "./card";
-import { ADDRESS, eventCards } from "./store";
+import { ADDRESS } from "./store";
 
 // Adding an event to a message: chosen from the upcoming ones, or by its link.
 
 /** The event about to be sent, above the box. */
 export function EventAboveBox({ chat, box }: { chat: ChatView; box: Box }) {
-  const { model, showSheet } = useMessages();
+  const { model } = useMessages();
   const { chatId } = chat;
   const { text, setText } = box;
-  const attached = useSyncExternalStore(
-    eventCards.subscribe,
-    () => eventCards.attachedTo(chatId),
-    () => null,
-  );
+  const { attached, plain } = useModel((state) => writingIn(state, chatId));
   const known = useKnown(attached?.id ?? null);
-  const choosing = useSyncExternalStore(
-    eventCards.subscribe,
-    () => eventCards.choosing,
-    () => null,
-  );
   const mayAdd = may(chat.you, chat, "add");
-
-  useEffect(() => {
-    if (choosing?.chatId !== chatId) return;
-    const { search } = choosing;
-    eventCards.choose(null);
-    const show = () =>
-      showSheet({
-        title: "Share an event",
-        body: <ShareEvent chatId={chatId} search={search} />,
-      });
-    // The sheet it was asked from is still closing, which is a step back.
-    const closing = (window.history.state as { messagesSheet?: string } | null)
-      ?.messagesSheet;
-    if (closing) window.addEventListener("popstate", show, { once: true });
-    else show();
-  }, [choosing, chatId, showSheet]);
 
   // An event's link becomes the event, unless there's one already.
   useEffect(() => {
     if (attached || !mayAdd) return;
     const found = eventIn(text, window.location.origin);
-    if (!found || eventCards.isPlain(chatId, found.address)) return;
+    if (!found || plain.includes(found.address)) return;
     setText(text.replace(found.address, "").replace(/ {2,}/g, " ").trimStart());
     attach(model, chatId, { ...found, title: null });
   });
 
   const takeOff = () => {
-    const address = attached?.address;
-    attach(model, chatId, null);
-    if (!address) return;
-    eventCards.keepPlain(chatId, address);
-    setText(`${text.trim()} ${address}`.trim());
+    detach(model, chatId);
+    if (attached?.address) setText(`${text.trim()} ${attached.address}`.trim());
   };
   // One the sender can't see, or that isn't there, stays a link.
   const nothingThere = known?.readAt != null && !known.event;
@@ -119,7 +85,13 @@ export function EventAboveBox({ chat, box }: { chat: ChatView; box: Box }) {
 }
 
 /** "Share an event": the upcoming ones, soonest first. */
-function ShareEvent({ chatId, search }: { chatId: string; search: string }) {
+export function ShareEvent({
+  chatId,
+  search,
+}: {
+  chatId: string;
+  search: string;
+}) {
   const { model, nav } = useMessages();
   const [typed, setTyped] = useState(search);
   const [events, setEvents] = useState<UpcomingEvent[] | "failed" | null>(null);

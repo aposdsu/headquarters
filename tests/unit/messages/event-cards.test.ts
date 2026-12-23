@@ -128,17 +128,10 @@ describe("reading the events on cards", () => {
     await settle();
     store.put(event("e1", { standing: { is: "signed-up" } }));
     expect(store.get("e1")!.event!.standing).toEqual({ is: "signed-up" });
-    store.attach("c1", {
-      id: "e1",
-      title: null,
-      address: null,
-      someCannot: false,
-    });
     store.look("e2");
     store.clear();
     await settle();
     expect(asked).toHaveLength(1);
     expect(store.get("e1")).toBeUndefined();
-    expect(store.attachedTo("c1")).toBeNull();
   });
 });

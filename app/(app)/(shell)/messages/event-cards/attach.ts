@@ -1,19 +1,61 @@
-import { ADDRESS, eventCards, type Attached } from "./store";
-import type { MessagesModel } from "../model";
+import type { MessagesModel, State } from "../model";
+import { ADDRESS, eventCards } from "./store";
 
-/** Changes the event that goes with what's written in a chat. */
+// The event that goes with what's being written in each chat. The model keeps
+// it, so the box is drawn with it and it's there when the member comes back.
+
+const KEPT = "event";
+
+export type Attached = {
+  id: string;
+  title: string | null;
+  /** The address it was pasted as, which comes back when it's taken off. */
+  address: string | null;
+  /** Someone in the chat can't see it. */
+  someCannot: boolean;
+};
+
+type Writing = {
+  attached: Attached | null;
+  /** Addresses the member chose to send as plain links. */
+  plain: readonly string[];
+};
+const NOTHING: Writing = { attached: null, plain: [] };
+
+const all = (state: State) =>
+  (state.kept[KEPT] ?? {}) as Readonly<Record<string, Writing>>;
+
+export const writingIn = (state: State, chatId: string): Writing =>
+  all(state)[chatId] ?? NOTHING;
+
+function keep(model: MessagesModel, chatId: string, change: Partial<Writing>) {
+  const writing = { ...writingIn(model.state, chatId), ...change };
+  model.keep(KEPT, { ...all(model.state), [chatId]: writing });
+}
+
+/** Puts an event with what's written. */
 export function attach(
   model: MessagesModel,
   chatId: string,
-  one: Pick<Attached, "id" | "title" | "address"> | null,
+  one: Omit<Attached, "someCannot">,
 ) {
-  eventCards.attach(chatId, one && { ...one, someCannot: false });
-  // The same words again, so the box is drawn with it.
-  model.setDraft(chatId, model.state.drafts[chatId] ?? "");
-  if (!one) return;
+  keep(model, chatId, { attached: { ...one, someCannot: false } });
   eventCards.look(one.id);
   void whoCannot(model, chatId, one.id);
 }
+
+/** Takes it off. The address it came from is a plain link from then on. */
+export function detach(model: MessagesModel, chatId: string) {
+  const { attached, plain } = writingIn(model.state, chatId);
+  keep(model, chatId, {
+    attached: null,
+    plain: attached?.address ? [...plain, attached.address] : plain,
+  });
+}
+
+/** What was written went, so an address pasted next is a new one. */
+export const sent = (model: MessagesModel, chatId: string) =>
+  keep(model, chatId, NOTHING);
 
 /** Finds out whether some people in the chat can't see the event. */
 async function whoCannot(model: MessagesModel, chatId: string, event: string) {
@@ -25,21 +67,7 @@ async function whoCannot(model: MessagesModel, chatId: string, event: string) {
   })
     .then((r) => (r.ok ? (r.json() as Promise<{ everyone: boolean }>) : null))
     .catch(() => null);
-  const now = eventCards.attachedTo(chatId);
-  if (answer?.everyone === false && now?.id === event)
-    eventCards.attach(chatId, { ...now, someCannot: true });
-}
-
-/** Takes the event off once it's sent. Returns how to stop. */
-export function detachWhenSent(model: MessagesModel): () => void {
-  const seen = new Set<string>();
-  return model.subscribe(() => {
-    for (const { id, chatId, extras } of model.state.unsent) {
-      if (seen.has(id)) continue;
-      seen.add(id);
-      eventCards.wrote(chatId);
-      if (extras.event && eventCards.attachedTo(chatId)?.id === extras.event)
-        eventCards.attach(chatId, null);
-    }
-  });
+  const { attached } = writingIn(model.state, chatId);
+  if (answer?.everyone === false && attached?.id === event)
+    keep(model, chatId, { attached: { ...attached, someCannot: true } });
 }

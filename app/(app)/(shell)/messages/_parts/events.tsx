@@ -1,14 +1,22 @@
 import { CalendarDays } from "lucide-react";
-import { detachWhenSent } from "../event-cards/attach";
+import { sent, writingIn } from "../event-cards/attach";
 import { addressOf, EventInChat, eventOf } from "../event-cards/card";
-import { EventAboveBox } from "../event-cards/share";
+import { EventAboveBox, ShareEvent } from "../event-cards/share";
 import { eventCards } from "../event-cards/store";
-import type { ScreenPart } from "../part";
+import type { ScreenPart, Tools } from "../part";
+
+const choose = ({ showSheet }: Tools, chatId: string, search: string) =>
+  showSheet({
+    title: "Share an event",
+    body: <ShareEvent chatId={chatId} search={search} />,
+  });
 
 /** An event shared in a chat. */
 export default {
   start(model) {
-    const stop = detachWhenSent(model);
+    // The list says an event's title once it's been read.
+    let reads = 0;
+    const stop = eventCards.subscribe(() => model.keep("events read", ++reads));
     return () => {
       stop();
       eventCards.clear();
@@ -33,8 +41,7 @@ export default {
       order: 30,
       label: "Event",
       icon: CalendarDays,
-      choose: ({ chat }) =>
-        eventCards.choose({ chatId: chat.chatId, search: "" }),
+      choose: ({ chat, ...tools }) => choose(tools, chat.chatId, ""),
     },
   ],
   commands: [
@@ -44,13 +51,14 @@ export default {
       says: "Share an event",
       icon: CalendarDays,
       needs: "add",
-      run: ({ chat, rest }) =>
-        eventCards.choose({ chatId: chat.chatId, search: rest.trim() }),
+      run: ({ chat, rest, ...tools }) =>
+        choose(tools, chat.chatId, rest.trim()),
     },
   ],
   AboveBox: EventAboveBox,
-  sendsWith({ chat }) {
-    const attached = eventCards.attachedTo(chat.chatId);
+  sendsWith({ chat, model }) {
+    const { attached } = writingIn(model.state, chat.chatId);
     return attached && { event: attached.id };
   },
+  afterSend: ({ chat, model }) => sent(model, chat.chatId),
 } satisfies ScreenPart;

@@ -1,6 +1,6 @@
-// What this tab knows of the events in its chats, and the one about to be sent.
-// A card says when it comes on screen; the ones that come together are read
-// together, and one that was read lately isn't read again.
+// What this tab knows of the events in its chats. A card says when it comes on
+// screen; the ones that come together are read together, and one that was read
+// lately isn't read again.
 
 import {
   EVENTS_AT_ONCE,
@@ -21,18 +21,6 @@ export type Known = {
   readAt: number | null;
 };
 
-/** The event that goes with what's being written in a chat. */
-export type Attached = {
-  id: string;
-  title: string | null;
-  /** The address it was pasted as, which comes back when it's taken off. */
-  address: string | null;
-  /** Someone in the chat can't see it. */
-  someCannot: boolean;
-};
-
-export type EventCards = ReturnType<typeof createEventCards>;
-
 export function createEventCards({
   now = Date.now,
   read = (address: string) => fetch(address),
@@ -41,11 +29,6 @@ export function createEventCards({
   read?: (address: string) => Promise<Response>;
 } = {}) {
   let known: Readonly<Record<string, Known>> = {};
-  let attached: Readonly<Record<string, Attached>> = {};
-  /** Addresses someone chose to send as plain links, by chat. */
-  const plain = new Map<string, Set<string>>();
-  /** The chat an event is being chosen for, and what to look for. */
-  let choosing: { chatId: string; search: string } | null = null;
   const wanted = new Set<string>();
   const reading = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -141,39 +124,12 @@ export function createEventCards({
       });
     },
 
-    attachedTo: (chatId: string): Attached | null => attached[chatId] ?? null,
-    attach(chatId: string, one: Attached | null) {
-      const { [chatId]: _, ...others } = attached;
-      attached = one ? { ...others, [chatId]: one } : others;
-      changed();
-    },
-    isPlain: (chatId: string, address: string) =>
-      plain.get(chatId)?.has(address) ?? false,
-    keepPlain(chatId: string, address: string) {
-      plain.set(chatId, new Set([...(plain.get(chatId) ?? []), address]));
-    },
-    /** What was written went, so an address pasted next is a new one. */
-    wrote(chatId: string) {
-      plain.delete(chatId);
-    },
-
-    get choosing() {
-      return choosing;
-    },
-    choose(next: { chatId: string; search: string } | null) {
-      choosing = next;
-      changed();
-    },
-
     /** Forgets everything, when Messages leaves the page. */
     clear() {
       if (timer) clearTimeout(timer);
       timer = null;
       known = {};
-      attached = {};
-      plain.clear();
       wanted.clear();
-      choosing = null;
       changed();
     },
   };
