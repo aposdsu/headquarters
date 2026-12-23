@@ -1,0 +1,213 @@
+import { DurableObject } from "cloudflare:workers";
+import {
+  CLOSED,
+  PING,
+  PONG,
+  readCommand,
+  type CallAnswer,
+  type CallName,
+  type MessagesEvent,
+} from "../../../lib/messages/contract.ts";
+import {
+  accessEnded,
+  signInAgainAt,
+  signPass,
+  type SignIn,
+} from "../../../lib/messages/sign.ts";
+import { Connections, isOpen } from "./connections.ts";
+import { Due } from "./due.ts";
+import { logFailure } from "./log.ts";
+import { Refused, type Chapter } from "./part.ts";
+import { letIn } from "./parts/access.ts";
+import * as registry from "./registry.ts";
+import { runSteps } from "./steps.ts";
+import { tables } from "./tables.ts";
+import { mayUse, visible } from "./visible.ts";
+
+/** Who a connection the Worker let through is for. Never passed on from outside. */
+export const WHO_HEADER = "X-App-Who";
+
+/** Does something with a connection, now or once what's written is kept. */
+type Do = (act: () => void) => void;
+
+/** Every chat in the chapter. There's one of these, named "chapter". */
+export class ChapterMessages extends DurableObject<Env> {
+  private readonly connections: Connections;
+  private readonly due: Due;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.connections = new Connections(ctx);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+    const chapter = this.chapter((act) => act());
+    this.due = new Due(
+      ctx.storage,
+      new Map(
+        [...registry.due].map(([kind, handler]) => [
+          kind,
+          (what) => handler(chapter, what),
+        ]),
+      ),
+    );
+    void ctx.blockConcurrencyWhile(async () => {
+      runSteps(ctx.storage, [tables, ...registry.parts]);
+      await this.due.recover();
+    });
+  }
+
+  /** Opens a connection the Worker has already checked. */
+  async fetch(request: Request): Promise<Response> {
+    try {
+      const who = JSON.parse(
+        decodeURIComponent(request.headers.get(WHO_HEADER)!),
+      ) as SignIn;
+      // Signed first: a call that ends their access could arrive meanwhile.
+      const pass = await signPass(
+        { current: this.env.MESSAGES_SECRET },
+        who,
+        Date.now(),
+      );
+      if (!this.keep((chapter) => letIn(chapter, who)))
+        return new Response(null, { status: 401 });
+      const { 0: browser, 1: service } = new WebSocketPair();
+      this.connections.accept(service, who);
+      this.connections.send(service, { type: "pass", pass, until: who.endsAt });
+      return new Response(null, { status: 101, webSocket: browser });
+    } catch (error) {
+      logFailure("open a connection", error);
+      return new Response(null, { status: 503 });
+    }
+  }
+
+  async webSocketMessage(
+    connection: WebSocket,
+    sent: string | ArrayBuffer,
+  ): Promise<void> {
+    // One that was closed can go on sending until it answers.
+    if (!isOpen(connection)) return;
+    const event = this.answer(connection, typeof sent === "string" ? sent : "");
+    this.connections.send(connection, event);
+  }
+
+  /** Does one of HQ's calls. "unknown" when nothing here handles it yet. */
+  async call(
+    name: CallName,
+    about: string | null,
+    body: unknown,
+  ): Promise<{ answer: CallAnswer<CallName> } | "unknown" | "failed"> {
+    const handler = registry.calls.get(name);
+    if (!handler) return "unknown";
+    try {
+      return {
+        answer: this.keep((chapter) => handler(chapter, about ?? "", body)),
+      };
+    } catch (error) {
+      // Caught here and not by the Worker: Cloudflare logs whatever an object
+      // throws, with its message.
+      logFailure(`call ${name}`, error);
+      return "failed";
+    }
+  }
+
+  async alarm(): Promise<void> {
+    try {
+      await this.due.run();
+    } catch (error) {
+      logFailure("alarm", error);
+      // In a minute and not at once: one that always fails mustn't use up the
+      // day's writes. It isn't thrown for Cloudflare to try again, which would
+      // log its message.
+      await this.ctx.storage
+        .setAlarm(Date.now() + 60_000)
+        .catch((again) => logFailure("set the alarm again", again));
+    }
+  }
+
+  /** Does one command. Whatever goes wrong in it is its sender's alone. */
+  private answer(connection: WebSocket, sent: string): MessagesEvent {
+    const read = readCommand(sent);
+    const { requestId } = read;
+    if (!read.ok) return { type: "refused", requestId, why: read.why };
+    const command = read.value;
+    try {
+      const { memberId } = this.connections.attached(connection);
+      if (!mayUse(this.ctx.storage.sql, memberId))
+        throw new Refused("not-allowed");
+      const place =
+        "chatId" in command
+          ? visible(this.ctx.storage.sql, memberId, command.chatId)
+          : undefined;
+      if (place === null) throw new Refused("not-found");
+      const handler = registry.commands.get(command.type);
+      if (!handler) throw new Error("Nothing handles this command");
+      const event = this.keep((chapter) =>
+        // Only a command about a chat has a place, and its handler asks for one.
+        handler(chapter, { memberId, connection, place: place! }, command),
+      );
+      return event ?? { type: "done", requestId: command.requestId };
+    } catch (error) {
+      if (error instanceof Refused)
+        return {
+          type: "refused",
+          requestId,
+          why: error.why,
+          ...(error.until !== undefined && { until: error.until }),
+        };
+      logFailure(`command ${command.type}`, error);
+      return { type: "refused", requestId, why: "failed" };
+    }
+  }
+
+  /** Keeps all that's written, or none of it when it throws, then sends. */
+  private keep<T>(run: (chapter: Chapter) => T): T {
+    const waiting: (() => void)[] = [];
+    const result = this.ctx.storage.transactionSync(() =>
+      run(this.chapter((act) => waiting.push(act))),
+    );
+    for (const act of waiting) act();
+    return result;
+  }
+
+  private chapter(then: Do): Chapter {
+    const { sql } = this.ctx.storage;
+    const send = (to: WebSocket, event: MessagesEvent) =>
+      then(() => this.connections.send(to, event));
+    const close = (connection: WebSocket, code: number) =>
+      then(() => this.connections.close(connection, code));
+    const chapter: Chapter = {
+      sql,
+      connections: this.connections,
+      update: (connection, changes) =>
+        this.connections.update(connection, changes),
+      close,
+      end: (memberId, endedAt) => {
+        for (const one of this.connections.of(memberId)) {
+          const { signedInAt } = this.connections.attached(one);
+          if (!accessEnded(signedInAt, endedAt)) continue;
+          send(one, { type: "ended", askAgainAt: signInAgainAt(endedAt) });
+          close(one, CLOSED.ended);
+        }
+      },
+      later: (at, kind, what) => this.due.add(at, kind, what),
+      tell: (memberId, event) => {
+        for (const to of this.connections.of(memberId)) send(to, event);
+      },
+      // Asked of each member with a tab open, not of everyone in the chat: that
+      // reads one row for each, however big the chat is.
+      tellChat: (chatId, sentAt, eventFor, besides) => {
+        for (const memberId of this.connections.memberIds()) {
+          const place = visible(sql, memberId, chatId);
+          if (!place?.seat.inChat || !place.at(sentAt)) continue;
+          const event = eventFor(place);
+          for (const to of this.connections.of(memberId))
+            if (to !== besides) send(to, event);
+        }
+      },
+      fill: (place, messages) => {
+        for (const part of registry.parts)
+          part.fill?.(chapter, place, messages);
+      },
+    };
+    return chapter;
+  }
+}

@@ -19,6 +19,21 @@ The project's commands live in `agency.json` under `commands`. Run them with pnp
 
 CI runs every one of them on each pull request, and a pull request can't merge until they pass.
 
+### The messages service
+
+Private messages run in a small service of their own on Cloudflare (`workers/messages/`), with its own `package.json` and lockfile. The app never installs, type checks or builds it. All of it runs on your own computer, with no Cloudflare account. Install the app's packages first: the service shares its zod, ESLint, TypeScript and Playwright.
+
+| Command | What it does |
+|---|---|
+| `pnpm --dir workers/messages install --frozen-lockfile` | Installs its packages |
+| `pnpm --dir workers/messages dev` | Runs the service at http://localhost:8787, with its database, a pretend bucket and the made-up secret in `workers/messages/example.vars` |
+| `pnpm --dir workers/messages lint` | ESLint. `pnpm lint` checks its formatting |
+| `pnpm --dir workers/messages typecheck` | Writes the types of its settings from `wrangler.jsonc`, then type checks it |
+| `pnpm --dir workers/messages test` | Its tests, inside Cloudflare's runtime |
+| `pnpm --dir workers/messages browsers` | Connects to it from Chromium, Firefox and WebKit. Downloads them the first time |
+
+CI runs these when the service or `lib/messages/` changed, and always in the merge queue.
+
 ### Database
 
 | Command | What it does |
