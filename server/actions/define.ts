@@ -1,15 +1,28 @@
-import { sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { CHECK_THIS } from "../../lib/refusals.ts";
 import { recordAudit, type AuditActor } from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
+import { members } from "../db/schema.ts";
 import { loadMemberNames } from "../members/name.ts";
 import {
   lastAdminMessage,
   whoCanChangePermissions,
 } from "../permissions/last-admin.ts";
-import { can, loadAccess } from "../permissions/check.ts";
+import { can, loadAccess, type Access } from "../permissions/check.ts";
+import {
+  addressesToCheck,
+  type AddressToCheck,
+  type CheckedAddress,
+} from "../members/address-check.ts";
+import {
+  giversOnly,
+  givingCauses,
+  newlyGiving,
+  type RefusalPlace,
+  permissionGivings,
+} from "../permissions/givers.ts";
 import type { Permission } from "../permissions/list.ts";
 import { isOn } from "../features/check.ts";
 import type { Feature } from "../features/list.ts";
@@ -31,6 +44,8 @@ export type ActionResult<T> =
       ok: false;
       error: "invalid-input";
       fieldErrors: Record<string, string[]>;
+      /** Nothing was saved: ask whether these addresses are right first. */
+      check?: AddressToCheck[];
     }
   | { ok: false; error: "forbidden" }
   | { ok: false; error: "not-found" }
@@ -74,6 +89,25 @@ export class InvalidInput extends Error {
     this.name = "InvalidInput";
     this.field = field;
     this.fieldErrors = fieldErrors ?? { [field]: [message] };
+  }
+}
+
+/** Undoes work that changes who can change permissions, by someone who can't. */
+class GiversOnly extends InvalidInput {
+  readonly say: (db: Database) => Promise<string>;
+  constructor(say: (db: Database) => Promise<string>) {
+    super("", "Only someone who can change permissions can do this.");
+    this.say = say;
+  }
+}
+
+/** Undoes work that needs a question answered first (`askFirst`). */
+class CheckAddresses extends InvalidInput {
+  readonly people: AddressToCheck[];
+  constructor(people: AddressToCheck[]) {
+    // Placeholder copy, not yet worded by the designer.
+    super("", "Check their email address first.");
+    this.people = people;
   }
 }
 
@@ -129,6 +163,20 @@ export type ActionSpec<S extends z.ZodType, T> = {
    */
   lastAdminCheck?: true;
   /**
+   * The work writes what decides who can change permissions (positions and
+   * who holds them, statuses, roles, grants, overrides, the admin role, or
+   * whether a member is removed). It's undone when it changes that and the
+   * actor can't change permissions themself. It can say where the
+   * refusal is read, for its words. False when all it writes there is HQ's
+   * own work and not the actor's, with the reason beside it.
+   */
+  permissionGiversCheck?: boolean | RefusalPlace;
+  /**
+   * How it takes the lock that either check above needs, in place of
+   * `lockLastAdminCheck`, when it can't wait for it without end.
+   */
+  takeTurn?: (tx: Database) => Promise<void>;
+  /**
    * The work. Runs inside the transaction; throw to undo everything. Throw
    * `NotFound` for a record that doesn't exist, `Closed` for one that can't
    * change any more, or `InvalidInput` for input that can't be done now, to
@@ -147,11 +195,28 @@ export type Action<T> = (
   db: Database,
   actor: Actor | null,
   input: unknown,
+  options?: ActionOptions,
 ) => Promise<ActionResult<T>>;
+
+export type ActionOptions = {
+  /**
+   * Save nothing, and answer with `check`, when this would let someone change
+   * permissions whose address is worth checking first. A screen that can ask
+   * sets it.
+   */
+  askFirst?: boolean;
+  /** The addresses it asked about that are right: one corrected since is asked about again. */
+  checked?: readonly CheckedAddress[];
+};
 
 type Refusal = Exclude<ActionResult<never>, { ok: true }>;
 type Checked<S extends z.ZodType> =
-  { ok: true; actor: Actor; input: z.output<S> } | Refusal;
+  | {
+      ok: true;
+      actor: Actor;
+      input: z.output<S>;
+    }
+  | Refusal;
 
 function parse<S extends z.ZodType>(
   schema: S,
@@ -199,8 +264,7 @@ async function check<S extends z.ZodType>(
 
   // Refusals happen before the transaction, so they never hold a connection
   // open or change anything.
-  const ownRecord = spec.orOwnRecord?.(input) === actor.memberId;
-  if (spec.permission !== "any-member" && !ownRecord) {
+  if (needsPermission(spec, actor, input)) {
     access ??= await loadAccess(db, actor.memberId);
     if (!can(access, spec.permission)) {
       return { ok: false, error: "forbidden" };
@@ -209,22 +273,55 @@ async function check<S extends z.ZodType>(
   return { ok: true, actor, input };
 }
 
+/** Whether the action's own permission decides, or anyone may do it to their own record. */
+function needsPermission<S extends z.ZodType>(
+  spec: Pick<ActionSpec<S, unknown>, "permission" | "orOwnRecord">,
+  actor: Actor,
+  input: z.output<S>,
+): spec is typeof spec & { permission: Permission } {
+  return (
+    spec.permission !== "any-member" &&
+    spec.orOwnRecord?.(input) !== actor.memberId
+  );
+}
+
 export function defineAction<S extends z.ZodType, T>(
   spec: ActionSpec<S, T>,
 ): Action<T> {
-  return async (db, actor, raw) => {
+  return async (db, actor, raw, options) => {
     const checked = await check(spec, db, actor, raw);
     if (!checked.ok) return checked;
     const { actor: caller, input } = checked;
-    return perform(db, spec, { memberId: caller.memberId }, input, (tx) =>
-      spec.run({ tx, actor: caller, input }),
+    return perform(
+      db,
+      spec,
+      { memberId: caller.memberId },
+      input,
+      (tx) => spec.run({ tx, actor: caller, input }),
+      (spec.permissionGiversCheck || spec.lastAdminCheck) &&
+        (async (tx, work) => {
+          await (spec.takeTurn ?? lockLastAdminCheck)(tx);
+          const access = await accessNow(
+            tx,
+            caller,
+            needsPermission(spec, caller, input) ? spec.permission : undefined,
+          );
+          if (!spec.permissionGiversCheck) return work();
+          return keepingWhoGivesPermissions(tx, access, work, {
+            ...options,
+            place:
+              spec.permissionGiversCheck === true
+                ? "save"
+                : spec.permissionGiversCheck,
+          });
+        }),
     );
   };
 }
 
 export type SystemActionSpec<S extends z.ZodType, T> = Pick<
   ActionSpec<S, T>,
-  "name" | "input" | "audit" | "lastAdminCheck"
+  "name" | "input" | "audit" | "lastAdminCheck" | "permissionGiversCheck"
 > & {
   run: (ctx: { tx: Database; input: z.output<S> }) => Promise<T>;
 };
@@ -237,13 +334,27 @@ export type SystemActionSpec<S extends z.ZodType, T> = Pick<
  */
 export function defineSystemAction<S extends z.ZodType, T>(
   spec: SystemActionSpec<S, T>,
-): (db: Database, input: unknown) => Promise<ActionResult<T>> {
-  return async (db, raw) => {
+): (
+  db: Database,
+  input: unknown,
+  options?: ActionOptions,
+) => Promise<ActionResult<T>> {
+  return async (db, raw, options) => {
     const parsed = parse(spec.input, raw);
     if (!parsed.ok) return parsed;
     const { input } = parsed;
-    return perform(db, spec, "system-admin", input, (tx) =>
-      spec.run({ tx, input }),
+    return perform(
+      db,
+      spec,
+      "system-admin",
+      input,
+      (tx) => spec.run({ tx, input }),
+      spec.permissionGiversCheck && options?.askFirst
+        ? async (tx, work) => {
+            await lockLastAdminCheck(tx);
+            return askingFirst(tx, work, options.checked);
+          }
+        : undefined,
     );
   };
 }
@@ -255,13 +366,16 @@ async function perform<S extends z.ZodType, T>(
   actor: AuditActor,
   input: z.output<S>,
   run: (tx: Database) => Promise<T>,
+  guard?: false | ((tx: Database, work: () => Promise<T>) => Promise<T>),
 ): Promise<ActionResult<T>> {
   try {
     let queued = false;
     const data = await db.transaction(async (tx) => {
-      const result = spec.lastAdminCheck
-        ? await keepingSomeoneWhoCanChangePermissions(tx, () => run(tx))
-        : await run(tx);
+      const work = () =>
+        spec.lastAdminCheck
+          ? keepingSomeoneWhoCanChangePermissions(tx, () => run(tx))
+          : run(tx);
+      const result = await (guard ? guard(tx, work) : work());
       const entries = [spec.audit(input, result) ?? []].flat();
       const at = now();
       for (const entry of entries) {
@@ -277,11 +391,20 @@ async function perform<S extends z.ZodType, T>(
     if (error instanceof NotFound) return { ok: false, error: "not-found" };
     if (error instanceof Forbidden) return { ok: false, error: "forbidden" };
     if (error instanceof Closed) return { ok: false, error: "closed" };
+    if (error instanceof GiversOnly) {
+      // Read once the work is undone: deleting someone clears their name.
+      return {
+        ok: false,
+        error: "invalid-input",
+        fieldErrors: { "": [await error.say(db)] },
+      };
+    }
     if (error instanceof InvalidInput) {
       return {
         ok: false,
         error: "invalid-input",
         fieldErrors: error.fieldErrors,
+        ...(error instanceof CheckAddresses && { check: error.people }),
       };
     }
     throw error;
@@ -289,13 +412,34 @@ async function perform<S extends z.ZodType, T>(
 }
 
 /**
- * One last-admin check at a time across HQ: otherwise two admins removing each
- * other at once would each still see the other and both go through. Every
- * `lastAdminCheck` action takes it before it locks any row, so a transaction
- * that locks rows and then runs one takes it first too, or they can deadlock.
+ * One change at a time to who can change permissions: otherwise two admins
+ * removing each other at once would each still see the other and both go
+ * through. Every `lastAdminCheck` and `permissionGiversCheck` action takes it
+ * before it locks any row, so a transaction that locks rows and then runs one
+ * takes it first too, or they can deadlock. So does correcting the address of
+ * someone with no account, which letting them change permissions asks about.
  */
 export async function lockLastAdminCheck(tx: Database): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('last-admin'))`);
+}
+
+/**
+ * What someone may do once it's their turn, for work that takes the lock
+ * above: call it straight after. Refuses with `Forbidden` when they're no
+ * longer in the chapter, or no longer have `permission`.
+ */
+export async function accessNow(
+  tx: Database,
+  actor: Actor,
+  permission?: Permission,
+): Promise<Access> {
+  const access = await loadAccess(tx, actor.memberId);
+  const [here] = await tx
+    .select({ id: members.id })
+    .from(members)
+    .where(and(eq(members.id, actor.memberId), isNull(members.removedAt)));
+  if (!here || (permission && !can(access, permission))) throw new Forbidden();
+  return access;
 }
 
 async function keepingSomeoneWhoCanChangePermissions<T>(
@@ -312,6 +456,50 @@ async function keepingSomeoneWhoCanChangePermissions<T>(
     const name = (await loadMemberNames(tx, [first])).get(first)?.name ?? "";
     throw new InvalidInput("", lastAdminMessage(name));
   }
+  return result;
+}
+
+/**
+ * Undoes work that changes who can change permissions, when the actor can't
+ * do that themself. The caller holds the lock, and read `access` under it, so
+ * neither can change meanwhile. The rule is about what the work did, so it holds however
+ * an action gets there, and work that leaves it as it was goes through.
+ */
+async function keepingWhoGivesPermissions<T>(
+  tx: Database,
+  access: Access,
+  work: () => Promise<T>,
+  options: ActionOptions & { place: RefusalPlace },
+): Promise<T> {
+  if (can(access, "change-permissions")) {
+    return options.askFirst ? askingFirst(tx, work, options.checked) : work();
+  }
+  const before = await permissionGivings(tx);
+  const result = await work();
+  const causes = await givingCauses(tx, before, await permissionGivings(tx));
+  if (causes) {
+    throw new GiversOnly((db) => giversOnly(db, access, causes, options.place));
+  }
+  return result;
+}
+
+/**
+ * Undoes work that lets someone change permissions whose address is worth
+ * checking, so the screen can ask.
+ */
+async function askingFirst<T>(
+  tx: Database,
+  work: () => Promise<T>,
+  checked?: readonly CheckedAddress[],
+): Promise<T> {
+  const before = await permissionGivings(tx);
+  const result = await work();
+  const people = await addressesToCheck(
+    tx,
+    newlyGiving(before, await permissionGivings(tx)),
+    checked,
+  );
+  if (people.length > 0) throw new CheckAddresses(people);
   return result;
 }
 

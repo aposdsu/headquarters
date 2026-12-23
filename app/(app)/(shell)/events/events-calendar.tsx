@@ -1546,6 +1546,12 @@ function ListRow({
           </span>
           {where}
         </span>
+        {/* So nobody opens it looking for a button. */}
+        {entry.opens && (
+          <span className={cn(SMALL, "block text-fg-muted")}>
+            Sign-ups open {entry.opens.day}
+          </span>
+        )}
         <Labels entry={entry} full={full} />
       </span>
       {entry.kind === "chapter" && (
@@ -2572,12 +2578,14 @@ function EventPopover({
             ? `You're ${ordinal(entry.waiting.place)} on the waiting list.`
             : entry.action === "join" && entry.waitingCount > 0
               ? `Full. ${entry.waitingCount} ${entry.waitingCount === 1 ? "person is" : "people are"} waiting.`
-              : entry.window === "locked"
-                ? "Sign-ups are locked."
-                : entry.attendanceLimit !== null
-                  ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
-                  : // Placeholder copy, not yet worded by the designer.
-                    `${entry.spotsTaken} signed up.`;
+              : entry.opens
+                ? `Sign-ups open ${entry.opens.day}, ${entry.opens.time}.`
+                : entry.window === "locked"
+                  ? "Sign-ups are locked."
+                  : entry.attendanceLimit !== null
+                    ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
+                    : // Placeholder copy, not yet worded by the designer.
+                      `${entry.spotsTaken} signed up.`;
   return (
     <Popover.Root open onOpenChange={(open) => !open && onClose()}>
       <Popover.Anchor virtualRef={{ current: anchor }} />

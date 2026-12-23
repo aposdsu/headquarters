@@ -61,17 +61,23 @@ export const main = (page: Page) => page.getByRole("main");
 export const downloadButton = (page: Page) =>
   page.getByRole("button", { name: "Download CSV", exact: true });
 
+// The last requirement's time of making. Lists put requirements oldest first,
+// to the millisecond, and two made within one would come in the order of their
+// random ids.
+let lastMade = 0;
+
 /** A requirement for a term with what each account type owes (hours in minutes). */
 export async function makeRequirement(
   name: string,
-  kind: "hours" | "count" | "counter",
+  kind: "hours" | "count" | "counter" | "percentage",
   targets: [accountTypeId: string, amount: number][] = [],
   termId: string = THIS_TERM,
 ) {
   const db = getDb();
+  lastMade = Math.max(Date.now(), lastMade + 1);
   const [r] = await db
     .insert(requirements)
-    .values({ name, color: "green", kind })
+    .values({ name, color: "green", kind, createdAt: new Date(lastMade) })
     .returning({ id: requirements.id });
   await db.insert(requirementTerms).values({ requirementId: r!.id, termId });
   for (const [accountTypeId, amount] of targets) {

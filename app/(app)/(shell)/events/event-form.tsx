@@ -553,6 +553,16 @@ type FormProps = {
   requirements: Requirement[];
   /** The calendars it can go on, by name. */
   calendars: CalendarChoice[];
+  /**
+   * Null while HQ doesn't keep Google's calendars. `keptOffPublic`: the event is
+   * or was on a calendar only some people can see, so it stays off public Google
+   * calendars until someone opens it to everyone.
+   */
+  inGoogle: {
+    keptOffPublic: boolean;
+    /** The dates of its series people outside the chapter can't see now, and whether each would show once this one does. */
+    dates: { at: number; showsWithThis: boolean }[];
+  } | null;
   people: PickableMember[];
   /** How many members "Everyone in the chapter" is. */
   covers: number;
@@ -664,6 +674,7 @@ function FormBody({
   initial,
   requirements,
   calendars,
+  inGoogle,
   people,
   covers,
   audienceChoices: openedChoices,
@@ -738,6 +749,8 @@ function FormBody({
   );
   const [calendar, setCalendar] = useState(initial.calendar);
   const [seeSome, setSeeSome] = useState(initial.whoCanSee !== "everyone");
+  // They picked "Everyone in the chapter" for the calendar chosen now.
+  const [choseEveryone, setChoseEveryone] = useState(false);
   const [seeIds, setSeeIds] = useState(() => idsOf(initial.whoCanSee));
   const [signSome, setSignSome] = useState(
     initial.whoCanSignUp !== "everyone-who-can-see",
@@ -751,6 +764,7 @@ function FormBody({
   const [repeatState, setRepeatState] = useState(() => noRepeat(defaultEnds));
   // "Change which events?" asks first when a date of a series is saved.
   const [asking, setAsking] = useState(false);
+  const [askingOutside, setAskingOutside] = useState(false);
   const [applyTo, setApplyTo] = useState<"this" | "following" | "all">("this");
   const [typos, setTypos] = useState<Set<string>>(new Set());
   const [refused, setRefused] = useState<Errors>({});
@@ -921,6 +935,34 @@ function FormBody({
       ? mainRequirement && `Shows on the ${mainRequirement.name} calendar.`
       : picked &&
         `Shows on ${picked.name}.${picked.seenBy ? ` Only ${picked.seenBy} can see it.` : ""}`;
+  // A calendar for everyone is public in Google, as every requirement's is.
+  const publicInGoogle =
+    inGoogle !== null && (calendar === "main" || (picked && !picked.seenBy));
+  const keptOff = publicInGoogle && inGoogle.keptOffPublic;
+  // Saving puts an event that was kept off the public calendar on it. An event
+  // that's only suggested isn't on any yet.
+  const showsOutside = keptOff && choseEveryone && !saved?.suggestion;
+  const calendarLines = calendarLine && (
+    <>
+      <span className="block">{calendarLine}</span>
+      {keptOff && !showsOutside && (
+        <span className="block">
+          People outside the chapter can&apos;t see it, because it was on a
+          calendar only some people can see.
+        </span>
+      )}
+    </>
+  );
+  const canHideOutside = calendarOptions.some(
+    (o) => calendars.find((c) => c.id === o.value)?.seenBy,
+  );
+  // What people outside the chapter can see, where "Who can see it" doesn't
+  // say it all.
+  const outsideLine = showsOutside
+    ? "When you save, people outside the chapter can see its title, time, place and description too, on the chapter's public Google calendar."
+    : publicInGoogle && !keptOff && seeSome
+      ? `This only hides it in HQ. People outside the chapter can still see its title, time, place and description on the chapter's public Google calendar.${canHideOutside ? " To hide it there too, choose a calendar only some people can see." : ""}`
+      : null;
   // Its main requirement's calendar has to be one they can edit, unless a
   // saved event stays where it is.
   const staysPut =
@@ -1084,15 +1126,33 @@ function FormBody({
       );
       return;
     }
+    // A date of a series asks which dates the change reaches, and then
+    // anything that's about those dates.
+    if (saved && series) {
+      setAsking(true);
+      return;
+    }
+    await carryOn();
+  }
+
+  /** Asks what needs asking about the dates the change reaches, then saves. */
+  async function carryOn() {
+    if (showsOutside) {
+      setAskingOutside(true);
+      return;
+    }
+    await checkLeftOut();
+  }
+
+  async function checkLeftOut() {
     // Narrowing who can sign up asks first, naming who's left out; they
-    // keep their spot. A date of a series asks which dates change first, and
-    // then names who those dates leave out.
-    const leftOut = saved && !series ? newlyLeftOut("this") : [];
+    // keep their spot.
+    const leftOut = saved ? newlyLeftOut(series ? applyTo : "this") : [];
     if (leftOut.length) {
       setConfirming(leftOut);
       return;
     }
-    await carryOn();
+    await send(saved && series ? applyTo : undefined);
   }
 
   const reachedAt = (scope: "this" | "following" | "all", at: number) =>
@@ -1100,19 +1160,39 @@ function FormBody({
     !series ||
     (scope === "this" ? at === series.startsAt : at >= series.startsAt);
 
-  /** The dates of a person's sign-ups the chosen change reaches, as words. */
-  function reachedDates(p: SignedUp) {
-    const day = new Intl.DateTimeFormat("en-US", {
+  /** "Thu, Mar 18". */
+  const dateName = (at: number) =>
+    new Intl.DateTimeFormat("en-US", {
       weekday: "short",
       month: "short",
       day: "numeric",
       timeZone,
-    });
+    }).format(at);
+
+  /** The dates of a person's sign-ups the chosen change reaches, as words. */
+  function reachedDates(p: SignedUp) {
     return p.dates
       .filter((at) => reachedAt(applyTo, at))
       .sort((a, b) => a - b)
-      .map((at) => day.format(at))
+      .map(dateName)
       .join(" · ");
+  }
+
+  /**
+   * Which dates people outside the chapter see for the first time once this is
+   * saved, for the question: how many when there are several, or the one date's
+   * name when several were chosen.
+   */
+  function newlyShown(): { several?: number; named?: string } {
+    if (!inGoogle || !saved || !series || applyTo === "this") return {};
+    const shown = inGoogle.dates.filter(
+      (d) =>
+        reachedAt(applyTo, d.at) &&
+        (d.at === series.startsAt || d.showsWithThis),
+    );
+    if (shown.length > 1) return { several: shown.length };
+    const [only] = shown;
+    return only ? { named: dateName(only.at) } : {};
   }
 
   /**
@@ -1134,16 +1214,6 @@ function FormBody({
         before(p) &&
         !after(p),
     );
-  }
-
-  async function carryOn() {
-    setConfirming(null);
-    // A date of a series asks which dates the change reaches.
-    if (saved && series) {
-      setAsking(true);
-      return;
-    }
-    await send(undefined);
   }
 
   /** Saves after the list of people the change leaves out was read. */
@@ -1276,6 +1346,7 @@ function FormBody({
         return setSignUpsLock(v.signUpsLock ?? { date: "", time: null });
       case "audience":
         setCalendar(v.calendar);
+        setChoseEveryone(false);
         setSeeSome(v.whoCanSee !== "everyone");
         setSeeIds(idsOf(v.whoCanSee));
         setSignSome(v.whoCanSignUp !== "everyone-who-can-see");
@@ -1386,6 +1457,8 @@ function FormBody({
             ...fields,
             loaded: { ...asSent(loaded.values, offers), at: loaded.at },
             ...(scope && { applyTo: scope }),
+            // Sent only once they've answered the question about it.
+            choseEveryone: showsOutside,
           })
         : create({
             id: newId,
@@ -1448,6 +1521,7 @@ function FormBody({
     setSaving(false);
   }
 
+  const shownDates = newlyShown();
   const back = saved ? `/events/${saved.id}` : "/events";
   const cancel = () => (changed ? setLeaving(true) : router.push(back));
   const problems = Object.entries(errors).filter(([k]) => k !== "");
@@ -1899,9 +1973,9 @@ function FormBody({
                       ? (mainRequirement?.name ?? "Main requirement's calendar")
                       : picked?.name}
                   </p>
-                  {calendarLine && (
+                  {calendarLines && (
                     <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
-                      {calendarLine}
+                      {calendarLines}
                     </p>
                   )}
                 </div>
@@ -1909,7 +1983,7 @@ function FormBody({
                 <Field
                   id="event-calendar"
                   label="Calendar"
-                  below={calendarLine || undefined}
+                  below={calendarLines || undefined}
                   error={errors.calendar}
                 >
                   {(props) => (
@@ -1918,6 +1992,7 @@ function FormBody({
                       value={calendar}
                       onChange={(v) => {
                         setCalendar(v);
+                        setChoseEveryone(false);
                         setChanged(true);
                       }}
                       options={calendarOptions}
@@ -1930,9 +2005,22 @@ function FormBody({
                 id="event-whoCanSee"
                 label="Who can see it"
                 below={
-                  seeSome
-                    ? "Only the account types, groups and positions you choose."
-                    : "Every member can see it and its details."
+                  <>
+                    <span className="block">
+                      {seeSome
+                        ? "Only the account types, groups and positions you choose."
+                        : "Every member can see it and its details."}
+                    </span>
+                    {outsideLine && (
+                      <span className="mt-2 flex items-start gap-1.5 text-attention-fg">
+                        <CircleAlert
+                          aria-hidden
+                          className="mt-0.5 size-4 shrink-0"
+                        />
+                        <span>{outsideLine}</span>
+                      </span>
+                    )}
+                  </>
                 }
                 error={errors.whoCanSee}
               >
@@ -1942,6 +2030,7 @@ function FormBody({
                     value={seeSome ? "some" : "everyone"}
                     onChange={(v) => {
                       setSeeSome(v === "some");
+                      setChoseEveryone(v === "everyone");
                       setChanged(true);
                     }}
                     options={[
@@ -2234,6 +2323,33 @@ function FormBody({
           {buttons(true)}
         </div>
 
+        <Dialog open={askingOutside} onOpenChange={setAskingOutside}>
+          <DialogContent
+            title={`Let people outside the chapter see ${shownDates.several ? "these events" : (shownDates.named ?? "this event")}?`}
+            description={
+              shownDates.several
+                ? `The title, time, place and description of ${shownDates.several} dates go on the chapter's public Google calendar. Until now, only some people could see them.`
+                : "Its title, time, place and description go on the chapter's public Google calendar. Until now, only some people could see it."
+            }
+            footer={
+              <>
+                <DialogClose asChild>
+                  <Button>Cancel</Button>
+                </DialogClose>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setAskingOutside(false);
+                    void checkLeftOut();
+                  }}
+                >
+                  Save and show outside the chapter
+                </Button>
+              </>
+            }
+          />
+        </Dialog>
+
         <Dialog
           open={confirming !== null}
           onOpenChange={(open) => !open && setConfirming(null)}
@@ -2297,9 +2413,7 @@ function FormBody({
                   variant="primary"
                   onClick={() => {
                     setAsking(false);
-                    const leftOut = newlyLeftOut(applyTo);
-                    if (leftOut.length) setConfirming(leftOut);
-                    else void send(applyTo);
+                    void carryOn();
                   }}
                 >
                   Save changes

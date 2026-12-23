@@ -927,19 +927,26 @@ export function capWords(
 ): string {
   const { from, to, members } = cap;
   const goes =
-    from !== null && to !== null
-      ? `The cap goes from ${capFigure(kind, from)} to ${capFigure(kind, to)}.`
-      : // Placeholder copy, not yet worded by the designer: a first cap, or
-        // none any more.
-        to !== null
-        ? `The cap will be ${capFigure(kind, to)}.`
-        : `The ${capFigure(kind, from!)} cap goes away.`;
+    to === null
+      ? `All credit added by hand will count, not only the first ${capFigure(kind, from!)}.`
+      : from === null
+        ? `Credit added by hand will count up to ${capFigure(kind, to)} a member. Until now it all counted.`
+        : `The cap goes from ${capFigure(kind, from)} to ${capFigure(kind, to)}.`;
   return `${goes} That changes what counts for ${members} ${members === 1 ? "member" : "members"}.`;
 }
 
+/** What an adjustment made while it was counted this way is in. */
+const UNITS: Record<Kind, string> = {
+  hours: "hours",
+  // Placeholder copy, not yet worded by the designer: only hours are.
+  count: "counts",
+  percentage: "percentages",
+  counter: "counts",
+};
+
 /**
  * What a save changes, before it's saved: "Save new required amounts?", with
- * who owes something else, or "Save the new cap?" when only the cap does.
+ * who owes something else, or a question about the cap when only it changes.
  */
 function SaveAmounts({
   change,
@@ -959,8 +966,19 @@ function SaveAmounts({
   const [showNames, setShowNames] = useState(false);
   const n = change?.members ?? 0;
   const onlyCap = n === 0;
+  const capGoes = change?.cap?.to === null;
+  // A 0 has no unit: "15h → 0, Met", since nothing is asked of them then.
   const figure = (amount: number | null, unit: Kind) =>
-    amount === null ? "–" : amountFigure(unit, amount);
+    amount === null ? "–" : amount === 0 ? "0" : amountFigure(unit, amount);
+  // Each changed type somebody has, then the types that follow it.
+  const rows = (change?.changes ?? []).flatMap((c) =>
+    [
+      { name: c.name, count: c.members.length },
+      { name: `Types that build on ${c.name}`, count: c.following.length },
+    ]
+      .filter((row) => row.count > 0)
+      .map((row) => ({ ...row, from: c.owedFrom, to: c.owedTo })),
+  );
   const everyone = change
     ? change.changes
         .flatMap((c) => [...c.members, ...c.following])
@@ -980,7 +998,13 @@ function SaveAmounts({
     >
       {change && (
         <DialogContent
-          title={onlyCap ? "Save the new cap?" : "Save new required amounts?"}
+          title={
+            !onlyCap
+              ? "Save new required amounts?"
+              : capGoes
+                ? "Save without a cap?"
+                : "Save the new cap?"
+          }
           description={
             [
               !onlyCap &&
@@ -998,41 +1022,44 @@ function SaveAmounts({
                 <Button disabled={saving}>Cancel</Button>
               </DialogClose>
               <Button variant="primary" busy={saving} onClick={onSave}>
-                {onlyCap ? "Save new cap" : "Save new amounts"}
+                {!onlyCap
+                  ? "Save new amounts"
+                  : capGoes
+                    ? "Save without a cap"
+                    : "Save new cap"}
               </Button>
             </>
           }
         >
-          {change.wasKind && (
-            // Placeholder copy, not yet worded by the designer.
+          {change.wasKind && (change.unadjusted?.length ?? 0) > 0 && (
             <p className="mb-3">
-              Changing how it&apos;s counted also removes every adjustment for
-              one member.
+              Adjustments for one member are removed, because they were in{" "}
+              {UNITS[change.wasKind]}.
             </p>
           )}
           {!onlyCap && (
             <div className="overflow-hidden rounded-md border border-border-default">
               <ul>
-                {change.changes.map((c) => (
+                {rows.map((row) => (
                   <li
-                    key={c.accountTypeId}
+                    key={row.name}
                     className="flex items-baseline gap-2 border-t border-border-muted px-4 py-2 first:border-0"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="font-semibold">{c.name}</span>{" "}
+                      <span className="font-semibold">{row.name}</span>{" "}
                       <span className="tabular-nums">
-                        {figure(c.owedFrom, change.wasKind ?? kind)} →{" "}
-                        {figure(c.owedTo, kind)}
+                        {figure(row.from, change.wasKind ?? kind)} →{" "}
+                        {figure(row.to, kind)}
+                        {row.to === 0 && ", Met"}
                       </span>
                     </span>
                     <span className={cn("text-fg-muted", TYPE.small)}>
-                      {members(c.members.length + c.following.length)}
+                      {members(row.count)}
                     </span>
                   </li>
                 ))}
                 {(change.unadjusted?.length ?? 0) > 0 && (
                   <li className="flex items-baseline gap-2 border-t border-border-muted px-4 py-2 first:border-0">
-                    {/* Placeholder copy, not yet worded by the designer. */}
                     <span className="min-w-0 flex-1 font-semibold">
                       Adjustments removed
                     </span>
@@ -1063,6 +1090,13 @@ function SaveAmounts({
                 )}
               </div>
             </div>
+          )}
+          {!onlyCap && change.keepOwn && (
+            <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+              {change.keepOwn === 1
+                ? "1 adjusted member keeps their own amount."
+                : `${change.keepOwn} adjusted members keep their own amount.`}
+            </p>
           )}
         </DialogContent>
       )}

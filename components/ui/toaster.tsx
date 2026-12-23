@@ -1,7 +1,7 @@
 "use client";
 
-import { CircleAlert, Check, X } from "lucide-react";
-import { useEffect, useState, type MouseEvent } from "react";
+import { CircleAlert, Check, Info, X } from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent as Press } from "react";
 import { Toaster as Sonner, toast } from "sonner";
 
 /** The focus ring, 2px wide, and 2px to spare. */
@@ -52,15 +52,60 @@ function useBottomBars() {
 // once it leaves the toast or the toast goes. After a click that closes a menu
 // opened next. So a click on a toast leaves focus where it is, and only the
 // keyboard moves it into one.
-const keepFocus = (event: MouseEvent) => event.preventDefault();
+const keepFocus = (event: Press) => event.preventDefault();
+
+// The library opens a stack, and stops its toasts from leaving, only while a
+// pointer is over it. The keyboard needs both too, so focus coming in or going
+// is passed on as a pointer doing the same.
+function useOpenForKeyboard() {
+  const area = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = area.current!;
+    let inside = false;
+    const stack = () => el.querySelector("[data-sonner-toaster]");
+    const act = (as: "mousemove" | "mouseout") =>
+      stack()?.dispatchEvent(new MouseEvent(as, { bubbles: true }));
+    // On every toast it reaches, so one Escape closed opens again.
+    const entered = () => {
+      inside = true;
+      act("mousemove");
+    };
+    const check = () => {
+      if (!inside || el.contains(document.activeElement)) return;
+      inside = false;
+      // A pointer still resting on the stack keeps it open.
+      if (!stack()?.matches(":hover")) act("mouseout");
+    };
+    // A real pointer leaving closes the stack, though the keyboard is still in it.
+    const pointerLeft = () => {
+      if (inside) act("mousemove");
+    };
+    // Focus is nowhere for a moment on its way from one toast to the next.
+    const left = () => setTimeout(check);
+    // A toast that goes with the focus in it doesn't say the focus left.
+    const changes = new MutationObserver(check);
+    changes.observe(el, { childList: true, subtree: true });
+    el.addEventListener("focusin", entered);
+    el.addEventListener("focusout", left);
+    el.addEventListener("mouseleave", pointerLeft);
+    return () => {
+      changes.disconnect();
+      el.removeEventListener("focusin", entered);
+      el.removeEventListener("focusout", left);
+      el.removeEventListener("mouseleave", pointerLeft);
+    };
+  }, []);
+  return area;
+}
 
 // Toast (sonner): bottom of the screen on phones, 8px above the tab bar or
 // action bar; bottom right on tablet and desktop. 4 seconds; errors stay until
 // dismissed.
 export function Toaster() {
   const bars = useBottomBars();
+  const area = useOpenForKeyboard();
   return (
-    <div className="contents" onMouseDownCapture={keepFocus}>
+    <div ref={area} className="contents" onMouseDownCapture={keepFocus}>
       <Sonner
         position="bottom-right"
         duration={4000}
@@ -72,13 +117,17 @@ export function Toaster() {
           close: <X aria-hidden className="size-4" />,
           success: <Check aria-hidden className="size-4 text-success-fg" />,
           error: <CircleAlert aria-hidden className="size-4 text-danger-fg" />,
+          // Nothing was done, and nothing went wrong.
+          info: <Info aria-hidden className="size-4 text-fg-muted" />,
         }}
         toastOptions={{
           unstyled: true,
           closeButtonAriaLabel: "Dismiss",
           classNames: {
+            // In a stack, a toast behind the front one shows only its edge, so
+            // its buttons wait until the stack opens or it comes to the front.
             toast:
-              "flex w-full items-center gap-2 rounded-md border border-border-default bg-canvas px-4 py-3 text-[15px] leading-[22px] text-fg-default shadow-overlay md:w-auto md:max-w-[400px] lg:text-sm lg:leading-5 dark:bg-canvas-subtle",
+              "[&[data-front=false][data-expanded=false]>button]:invisible flex w-full items-center gap-2 rounded-md border border-border-default bg-canvas px-4 py-3 text-[15px] leading-[22px] text-fg-default shadow-overlay md:w-auto md:max-w-[400px] lg:text-sm lg:leading-5 dark:bg-canvas-subtle",
             // Drawn first by the library, shown last.
             closeButton:
               "order-last ml-auto flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-control-hover pointer-coarse:-my-3 pointer-coarse:size-11",

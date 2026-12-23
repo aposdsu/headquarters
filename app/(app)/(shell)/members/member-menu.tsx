@@ -17,11 +17,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuItemText,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { TYPE } from "@/components/ui/type";
-import { cn, within15s } from "@/lib/utils";
+import { within15s } from "@/lib/utils";
 import type { ResetBlock } from "@/server/forced-reset";
 import type { TwoStepResetOffer } from "@/server/two-step";
 import { forceReset as resetPassword, resetTwoStepSignIn } from "./actions";
@@ -123,14 +123,9 @@ export function MemberMenu({
               }}
             >
               <KeyRound aria-hidden />
-              <span className="flex flex-col">
+              <DropdownMenuItemText reason={blocked && BLOCKED[blocked]}>
                 Force password reset…
-                {blocked && (
-                  <span className={cn("text-fg-muted", TYPE.small)}>
-                    {BLOCKED[blocked]}
-                  </span>
-                )}
-              </span>
+              </DropdownMenuItemText>
             </DropdownMenuItem>
           )}
           {twoStep && (
@@ -139,14 +134,13 @@ export function MemberMenu({
               onSelect={() => setResettingTwoStep(true)}
             >
               <ShieldOff aria-hidden />
-              <span className="flex flex-col">
+              <DropdownMenuItemText
+                reason={
+                  twoStep.admin && "Only the system admin can reset theirs"
+                }
+              >
                 Reset two-step sign-in…
-                {twoStep.admin && (
-                  <span className={cn("text-fg-muted", TYPE.small)}>
-                    Only the system admin can reset theirs
-                  </span>
-                )}
-              </span>
+              </DropdownMenuItemText>
             </DropdownMenuItem>
           )}
           {signIn && (
@@ -155,14 +149,11 @@ export function MemberMenu({
               onSelect={() => setChanging(true)}
             >
               <Mail aria-hidden />
-              <span className="flex flex-col">
+              <DropdownMenuItemText
+                reason={signIn.admin && "Only they can change it, in Settings"}
+              >
                 Change sign-in email…
-                {signIn.admin && (
-                  <span className={cn("text-fg-muted", TYPE.small)}>
-                    Only they can change it, in Settings
-                  </span>
-                )}
-              </span>
+              </DropdownMenuItemText>
             </DropdownMenuItem>
           )}
           {forceReset && (remove || deleteAccount) && <DropdownMenuSeparator />}

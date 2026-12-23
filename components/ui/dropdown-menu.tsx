@@ -7,10 +7,12 @@ import {
   useContext,
   useRef,
   type ComponentProps,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { cn } from "@/lib/utils";
 import { returnFocusIfNone } from "./return-focus";
+import { TYPE } from "./type";
 
 // shadcn/ui's DropdownMenu: fades in and moves 8px from its button.
 
@@ -77,7 +79,7 @@ export function DropdownMenuContent({
 }
 
 const item =
-  "flex min-h-11 cursor-default items-center gap-2 rounded-md px-2 text-[15px] leading-[22px] outline-none select-none data-[highlighted]:bg-control-hover md:text-sm md:leading-5 lg:min-h-8 pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-muted";
+  "flex min-h-11 cursor-default items-center gap-2 rounded-md px-2 text-[15px] leading-[22px] outline-none select-none data-[highlighted]:bg-control-hover md:text-sm md:leading-5 lg:min-h-8 pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-muted data-[disabled]:[&>svg]:opacity-50 data-[disabled]:[&_[data-item-text]]:opacity-50";
 
 /** One choice of several, with a check on the chosen one (a Sort menu). */
 export function DropdownMenuRadioItem({
@@ -102,6 +104,27 @@ export function DropdownMenuItem({
   ...props
 }: ComponentProps<typeof MenuPrimitive.Item>) {
   return <MenuPrimitive.Item className={cn(item, className)} {...props} />;
+}
+
+/**
+ * An item's words with why it's disabled under them. The item fades its icon
+ * and words, never the reason, which has to stay readable.
+ */
+export function DropdownMenuItemText({
+  children,
+  reason,
+}: {
+  children: ReactNode;
+  reason?: string | null | false;
+}) {
+  return (
+    <span className="flex flex-col">
+      <span data-item-text>{children}</span>
+      {reason && (
+        <span className={cn("text-fg-muted", TYPE.small)}>{reason}</span>
+      )}
+    </span>
+  );
 }
 
 export function DropdownMenuSeparator() {

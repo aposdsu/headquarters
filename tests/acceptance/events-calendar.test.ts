@@ -1337,6 +1337,155 @@ async function owingService() {
 }
 
 describe("One requirement's events", () => {
+  /** A member owing Service, with helpers for parts of one linked activity. */
+  async function linking() {
+    const w = await owingService();
+    await w.insert(w.s.featureSwitches, {
+      name: "linked-events",
+      state: "everyone",
+    });
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const link = async (...eventIds: string[]) => {
+      const r = await w.events.linkEvents(
+        w.db,
+        { memberId: w.creator.id },
+        { eventIds, name: "Weekend" },
+      );
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    };
+    const signUp = (eventId: string) =>
+      w.insert(w.s.eventSignUps, { eventId, memberId: w.m.id });
+    const close = async (eventId: string, decision?: string) => {
+      if (decision) {
+        await w.db
+          .insert(w.s.eventAttendanceDecisions)
+          .values({ eventId, memberId: w.m.id, decision });
+      }
+      await w.db
+        .update(w.s.events)
+        .set({ closedAt: PINNED, closeApprovedAt: PINNED })
+        .where(eq(w.s.events.id, eventId));
+    };
+    /** A part already over and one still to come, linked. */
+    const pair = async (over: Record<string, unknown> = {}) => {
+      const first = await w.on("First part", "2027-02-02", over);
+      const later = await w.on("Later part", "2027-02-20");
+      await link(first, later);
+      return { first, later };
+    };
+    return { ...w, link, signUp, close, pair };
+  }
+
+  it("Confirm an event whose sign-ups haven't opened yet is in the list", async () => {
+    const w = await linking();
+    const notOpen = await w.on("Not open yet", "2027-03-22", {
+      signUpsOpen: "2027-03-01T09:00",
+    });
+    expect([...(await w.read(w.service)).eventIds]).toEqual([notOpen]);
+  });
+
+  it("Confirm a later part of a linked set is left out once the member has missed a part: turned down at a closed part, or never signed up for one that's over", async () => {
+    const w = await linking();
+
+    const turnedDown = await w.pair();
+    await w.signUp(turnedDown.first);
+    await w.close(turnedDown.first, "rejected");
+
+    const neverApproved = await w.pair();
+    await w.signUp(neverApproved.first);
+    await w.close(neverApproved.first);
+
+    const neverSignedUp = await w.pair();
+
+    const closedWithout = await w.pair();
+    await w.close(closedWithout.first);
+
+    // The missed part gives other credit: the set still can't give any.
+    const otherCredit = await w.pair({
+      attendCredit: [{ requirementId: w.fellowship, credit: "1h" }],
+    });
+
+    const r = await w.read(w.service);
+    expect([...r.eventIds]).toEqual([]);
+    for (const set of [
+      turnedDown,
+      neverApproved,
+      neverSignedUp,
+      closedWithout,
+      otherCredit,
+    ]) {
+      expect(r.eventIds.has(set.later)).toBe(false);
+    }
+
+    // Signing up for one anyway adds nothing to the member's own figure.
+    await w.signUp(turnedDown.later);
+    const { memberProgress } = await load("@root/server/progress.ts");
+    const [term] = await w.db.select().from(w.s.terms);
+    const rows = await memberProgress(w.db, {
+      memberId: w.m.id,
+      termId: term.id,
+    });
+    expect(
+      rows.find(
+        (x: { requirementId: string }) => x.requirementId === w.service,
+      ),
+    ).toMatchObject({ signedUp: 0 });
+  });
+
+  it("Confirm a later part stays in the list while the member can still get the set's credit: attended, excused, signed up for a part not closed yet, or no part over", async () => {
+    const w = await linking();
+
+    const attended = await w.pair();
+    await w.signUp(attended.first);
+    await w.close(attended.first, "approved");
+
+    const excused = await w.pair();
+    await w.signUp(excused.first);
+    await w.close(excused.first, "excused");
+
+    const notClosed = await w.pair();
+    await w.signUp(notClosed.first);
+
+    const first = await w.on("Coming first", "2027-02-18");
+    const second = await w.on("Coming second", "2027-02-19");
+    await w.link(first, second);
+
+    const r = await w.read(w.service);
+    expect([...r.eventIds].sort()).toEqual(
+      [attended.later, excused.later, notClosed.later, first, second].sort(),
+    );
+  });
+
+  it("Confirm a percentage requirement still lists the later part of a set the member missed a part of, since it counts events", async () => {
+    const w = await linking();
+    const made = await (
+      await load("@root/server/actions/requirements.ts")
+    ).createRequirement(
+      w.db,
+      { memberId: w.setter.id },
+      { name: "Meetings", kind: "percentage" },
+    );
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    const meetings = made.data.id as string;
+    const [term] = await w.db.select().from(w.s.terms);
+    const [held] = await w.db.select().from(w.s.memberAccountTypes);
+    await w.insert(w.s.requirementTargets, {
+      requirementId: meetings,
+      termId: term.id,
+      accountTypeId: held.accountTypeId,
+      amount: 75,
+    });
+    const set = await w.pair();
+    for (const id of [set.first, set.later]) {
+      await w.db
+        .update(w.s.eventCredits)
+        .set({ requirementId: meetings, amount: 1 })
+        .where(eq(w.s.eventCredits.eventId, id));
+    }
+
+    expect([...(await w.read(meetings)).eventIds]).toEqual([set.later]);
+  });
+
   it("Confirm they are every event from today to the term's last day that gives its credit and the member can still sign up for, hidden calendars and full waiting lists included", async () => {
     const w = await owingService();
     const actor = { memberId: w.m.id };
