@@ -186,7 +186,7 @@
       var lost = ['Diego Flores', 'Hannah Park', 'Marcus Webb', 'Priya Raman', 'Sam Ortiz', 'Tara Nguyen'];
       var affected = toAll ? '' : '<div style="margin-top:16px">' + U.box({ body: lost.map(function (n, i) { return U.row({ title: esc(n), meta: i < 2 ? 'Signed up for Exec board meeting · Thu, Mar 18' : 'Active' }); }).join('') }) + '</div>';
       overlay = confirmIt(ctx, { title: 'Change who can see ' + c[1] + '?', green: true, go: 'Save changes', act: 'rsm:ch-calendars:toast=Saved.', cancel: close,
-        text: toAll ? 'Everyone in the chapter will see it and its events. It becomes public in Google: anyone with its link can see its events.'
+        text: toAll ? 'Everyone in the chapter will see it and its events. People outside the chapter can then see its events on Google too, past ones included: each one’s title, time, place and description. That includes 3 events only some people can see in HQ.'
           : '6 members can’t see it anymore, and its events leave their calendar. 2 of them are signed up for upcoming events on it: they keep their spot and still see those events.' + (c[3] ? '' : ' It becomes private in Google, so its public link and its events’ public links stop working.'),
         extra: affected });
     }

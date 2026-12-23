@@ -230,7 +230,7 @@
         { label: 'From the members list', steps: [st('members', { overlay: 'rowmenu' }, 'A row’s … menu', 'The same items, and View profile.', null, null, D)] },
         { label: 'Restoring', steps: [
           st('members', { tab: 'removed' }, 'Removed tab', 'Everyone removed, newest first.', 'Taps <b>Restore…</b> on Omar Haddad', 'Restore', D),
-          st('members', { tab: 'removed', overlay: 'restore' }, 'Restore Omar Haddad?', 'Old positions, sign-ups and tasks don’t come back.', 'Taps <b>Restore</b>', null, W({ next: '“Restored. Omar Haddad can sign in again.”' }))] },
+          st('members', { tab: 'removed', overlay: 'restore' }, 'Restore Omar Haddad?', 'Old positions, sign-ups, tasks and shared Google calendars don’t come back.', 'Taps <b>Restore</b>', null, W({ next: '“Restored. Omar Haddad can sign in again.”' }))] },
         { label: 'No one removed', steps: [st('members', { tab: 'removed', empty: true }, 'Empty', '“No one has been removed.”', null, null, D)] }
       ] },
     { page: 'Officer work', id: 'off-delete', title: 'Deleting an account', who: ['Officer with “delete an account”'], ref: 'Members and access › Delete account; The last admin',
