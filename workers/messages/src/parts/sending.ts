@@ -13,6 +13,7 @@ import type {
 import { nextNumber } from "../numbers.ts";
 import { Refused, type Chapter, type Part } from "../part.ts";
 import { markRead } from "../read.ts";
+import { showChat, unseenChat } from "../unseen.ts";
 import { itemsFor, unreadIn, type MessageRow } from "../view.ts";
 import type { Visible } from "../visible.ts";
 
@@ -101,6 +102,7 @@ function send(
   )
     throw new Refused("bad-request");
 
+  const unseen = unseenChat(sql, chatId);
   const at = Date.now();
   const n = nextNumber(sql, chatId);
   const silent = message.silent ?? false;
@@ -137,6 +139,16 @@ function send(
     card,
     silent: silent ? 1 : 0,
   };
+  // The first message anyone has written there. Whoever didn't know of the chat
+  // gets the whole of it first, on every tab, the one that wrote this included.
+  if (unseen)
+    showChat(
+      chapter,
+      chatId,
+      ({ memberId: theirs, seat }) =>
+        seat.inChat && theirs !== unseen.startedBy,
+      { withPeople: false },
+    );
   chapter.tellChat(
     chatId,
     at,

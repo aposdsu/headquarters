@@ -6,6 +6,7 @@ import {
   type MessagesEvent,
 } from "../../../../lib/messages/contract.ts";
 import type { Chapter, From, Part } from "../part.ts";
+import { unseenChat } from "../unseen.ts";
 import { chatFor, youOf } from "../view.ts";
 import { placesOf } from "../visible.ts";
 
@@ -69,6 +70,12 @@ function list(
     // Leaving takes it off the list. Being removed doesn't.
     .filter((place) => place.leftHow !== "left")
     .map((place) => chatFor(chapter, place))
+    .filter(({ chatId, last }) => {
+      // Someone has written there: no need to ask.
+      if (last?.kind === "message") return true;
+      const unseen = unseenChat(sql, chatId);
+      return !unseen || unseen.startedBy === memberId;
+    })
     .sort((a, b) => b.movedAt - a.movedAt || (a.chatId < b.chatId ? -1 : 1));
   const words = search?.trim().toLowerCase();
   const matching = words ? named(sql, memberId, all, words) : null;
