@@ -381,3 +381,61 @@ describe("The roster switch", () => {
     expect(await w.auditRows("members.removePhoto")).toEqual([]);
   });
 });
+
+describe("A page left open while the account is deleted", () => {
+  it("Confirm an officer can neither set a deleted member's photo from files uploaded before the deletion nor upload one since, and no photo of theirs is shown", async () => {
+    const w = await world();
+    const officer = await w.officer();
+    const goes = await w.member();
+    const stays = await w.member();
+    const before = await w.pair(officer, goes);
+    const kept = await w.pair(officer, stays);
+
+    process.env.BETTER_AUTH_SECRET ??=
+      "test-secret-0123456789-abcdefghijklmnop";
+    process.env.BETTER_AUTH_URL ??= "http://localhost:3000";
+    const eraser = await w.member();
+    const s = await load("@root/server/db/schema.ts");
+    await w.db.insert(s.admins).values({ memberId: eraser.id });
+    await w.db
+      .insert(s.featureSwitches)
+      .values({ name: "remove-members", state: "everyone" });
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const members = await load("@root/server/actions/members.ts");
+    const gone = await members.deleteAccount(
+      w.db,
+      { memberId: eraser.id },
+      { memberId: goes.id },
+    );
+    expect(gone.ok, JSON.stringify(gone)).toBe(true);
+    expect(await w.set(officer, goes, before)).toEqual({
+      ok: false,
+      error: "not-found",
+    });
+    const records = (await w.files()).length;
+    const filesActions = await load("@root/server/actions/files.ts");
+    for (const belongsToType of [LARGE, SMALL]) {
+      expect(
+        await filesActions.requestUpload(
+          w.db,
+          { memberId: officer.id },
+          {
+            kind: "profile-photo",
+            contentType: "image/jpeg",
+            size: 800,
+            belongsToType,
+            belongsToId: goes.id,
+          },
+        ),
+      ).toEqual({ ok: false, error: "not-found" });
+    }
+    expect(await w.files()).toHaveLength(records);
+    expect(await w.current(goes.id)).toHaveLength(0);
+
+    // The same officer can still upload for, and set, someone in the chapter.
+    await w.pair(officer, stays);
+    const ok = await w.set(officer, stays, kept);
+    expect(ok.ok, JSON.stringify(ok)).toBe(true);
+    expect(await w.current(stays.id)).toHaveLength(2);
+  });
+});

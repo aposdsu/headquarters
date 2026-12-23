@@ -589,3 +589,35 @@ describe("the officer table without Manage the roster", () => {
     expect(entries.map((e) => e.recordId)).toEqual([a]);
   });
 });
+
+describe("A page left open while the account is deleted", () => {
+  it("Confirm graduating leaves a deleted member's status as it was, counts them as skipped and graduates the others", async () => {
+    const w = await ordered();
+    const officer = await w.officer("change-a-members-status");
+    const goes = await w.member({ [w.now]: w.pnm });
+    const stays = await w.member({ [w.now]: w.pnm });
+
+    process.env.BETTER_AUTH_SECRET ??=
+      "test-secret-0123456789-abcdefghijklmnop";
+    process.env.BETTER_AUTH_URL ??= "http://localhost:3000";
+    const eraser = await w.officer("delete-an-account", "change-permissions");
+    await w.client.query(
+      "insert into feature_switch (name, state) values ('remove-members', 'everyone')",
+    );
+    (await load("server/features/check.ts")).clearSwitchCache();
+    const members = await load("server/actions/members.ts");
+    const gone = await members.deleteAccount(w.db, eraser, { memberId: goes });
+    expect(gone.ok, JSON.stringify(gone)).toBe(true);
+
+    const { graduateMembers } = await w.actions();
+    const r = await graduateMembers(w.db, officer, {
+      termId: w.now,
+      members: [goes, stays].map((id) => step(id, w.pnm, w.active)),
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.data.graduated).toEqual([stays]);
+    expect(r.data.skipped).toEqual(skipped(1));
+    expect(await w.typeOf(goes, w.now)).toBe(w.pnm);
+    expect(await w.typeOf(stays, w.now)).toBe(w.active);
+  });
+});
