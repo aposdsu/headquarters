@@ -118,7 +118,7 @@ window.DATA = (function () {
     standing: standing,
     // Hours from events that have ended and aren't closed yet. Officers see them, so nobody chases these members for them.
     waiting: { nw: 3, en: 3, sg: 3, gl: 3, lp: 3, ak: 3, jl: 3 },
-    chapter: { app: 'APO HQ', term: 'Spring 2027', week: 'Week 7 of 16', today: 'Mon, Mar 15' },
+    chapter: { app: 'APO App', term: 'Spring 2027', week: 'Week 7 of 16', today: 'Mon, Mar 15' },
     me: 'ak',
     members: members,
     others: others, // the rest of the chapter (see above): everyone = members.concat(others)

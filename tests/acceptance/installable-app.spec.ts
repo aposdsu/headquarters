@@ -4,7 +4,7 @@ import { test, expect } from "../support/test";
 import { SEEDED, needsDatabase } from "./shell-helpers";
 
 // Installable app. The e2e server is built with CHAPTER_NAME=APO
-// (playwright.config.ts), so the app name is "APO HQ" or "APO SDSU HQ". Icon file names are the
+// (playwright.config.ts), so the app name is "APO App" or "APO SDSU App". Icon file names are the
 // engineer's choice, so every icon is
 // found through the manifest and the page's <link> tags, never by path.
 
@@ -22,8 +22,8 @@ type Manifest = {
 // shell-appearance.alone.spec.ts names the chapter "APO SDSU" for a moment, and
 // the server keeps the first name it reads, so either name may show.
 function expectAppName(m: Manifest) {
-  expect(m.name).toMatch(/^(APO|APO SDSU) HQ$/);
-  expect(m.short_name).toBe(m.name.length <= 12 ? m.name : "HQ");
+  expect(m.name).toMatch(/^(APO|APO SDSU) App$/);
+  expect(m.short_name).toBe(m.name.length <= 12 ? m.name : "App");
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -224,6 +224,6 @@ test("Confirm the installed app shows HQ's offline page instead of the browser's
   await tryAgain.click();
   await expect(page).toHaveURL(/\/about$/);
   await expect(
-    page.getByRole("heading", { level: 1, name: /^About (APO|APO SDSU) HQ$/ }),
+    page.getByRole("heading", { level: 1, name: /^About (APO|APO SDSU) App$/ }),
   ).toBeVisible();
 });

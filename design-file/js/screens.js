@@ -1623,7 +1623,7 @@ window.SCR = (function () {
     return { bare: true, body: inner };
   };
   function reading(ctx, key) {
-    return { bare: true, body: readHeader(ctx, false) + '<article class="reading">' + U.md(window.CONTENT[key].replace(/\[Chapter name\]/g, 'APO').replace(/\[contact address\]/g, 'hq@example.org').replace('[Privacy notice](/privacy) · Contact', 'Contact')) + '<footer class="read-foot muted-links"><a href="#" data-go="about">About</a> · <a href="#" data-go="privacy">Privacy notice</a></footer></article>' };
+    return { bare: true, body: readHeader(ctx, false) + '<article class="reading">' + U.md(window.CONTENT[key].replace(/\[App name\]/g, 'APO App').replace(/\[contact address\]/g, 'hq@example.org').replace('[Privacy notice](/privacy) · Contact', 'Contact')) + '<footer class="read-foot muted-links"><a href="#" data-go="about">About</a> · <a href="#" data-go="privacy">Privacy notice</a></footer></article>' };
   }
   S.about = function (ctx) { return reading(ctx, 'about'); };
   S.privacy = function (ctx) { return reading(ctx, 'privacy'); };

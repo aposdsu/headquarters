@@ -61,7 +61,7 @@ import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 needsDatabase();
 
 const ADMIN_LOCK = 40_000_078;
-const SIGN_IN_HEADING = "Sign in to APO HQ";
+const SIGN_IN_HEADING = "Sign in to APO App";
 
 /** An officer who may remove members and sees full names. */
 async function makeRemover(t: string) {
