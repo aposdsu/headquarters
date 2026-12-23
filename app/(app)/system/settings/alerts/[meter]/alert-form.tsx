@@ -40,6 +40,7 @@ function OpenAlertForm({
   const [busy, setBusy] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: [fields, first, second],
+    showsSaved: true,
     saving: busy,
   });
   const focusRefused = useRefusedField();

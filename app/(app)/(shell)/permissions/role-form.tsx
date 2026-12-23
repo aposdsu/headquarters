@@ -81,6 +81,7 @@ function OpenRoleForm({
   const [saving, setSaving] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: [name.trim(), [...chosen].sort()],
+    showsSaved: !!role,
     saving,
   });
   // Saved and gone back to, it's ready to be saved again.

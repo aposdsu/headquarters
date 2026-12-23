@@ -211,6 +211,7 @@ function Form({
         .sort(([a], [b]) => a.localeCompare(b)),
       parts.map((p) => p.name),
     ],
+    showsSaved: !!saved,
     saving,
   });
 

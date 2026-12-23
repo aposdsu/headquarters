@@ -131,6 +131,7 @@ function OpenTwoStepForm({
   const [busy, setBusy] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: fields,
+    showsSaved: true,
     saving: busy,
     // The page can be kept for going back to, so its choices go too.
     onLeave: () => {

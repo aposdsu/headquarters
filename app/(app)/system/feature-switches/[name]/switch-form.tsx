@@ -81,6 +81,7 @@ function OpenSwitchForm({
   const [busy, setBusy] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: [state, state === "some" && [...chosen].sort()],
+    showsSaved: true,
     saving: busy,
   });
   // The terms as they were when a save found they'd changed, with what it said.

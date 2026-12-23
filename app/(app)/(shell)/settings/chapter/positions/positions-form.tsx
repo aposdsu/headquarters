@@ -32,6 +32,7 @@ function OpenPositionsForm({
   const [saving, setSaving] = useState(false);
   const leaving = useAskBeforeLeaving({
     typed: chosen,
+    showsSaved: true,
     saving,
   });
   const { keep, showLatest } = useKeptPage();
