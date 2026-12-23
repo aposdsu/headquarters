@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import {
+  dayName,
+  folded,
+  isOnlyEmoji,
+  listTime,
+  pieces,
+  shortName,
+  some,
+} from "@/app/(app)/(shell)/messages/words";
+
+const ZONE = "America/Los_Angeles";
+const at = (iso: string) => new Date(iso).getTime();
+const NOW = at("2027-03-16T21:00:00Z"); // Tue, Mar 16, 2:00 PM there.
+
+describe("addresses in a message", () => {
+  const hrefs = (text: string) =>
+    pieces(text).flatMap((piece) => piece.href ?? []);
+
+  it("keeps every character of what was written", () => {
+    const text = "See https://a.org/x?y=1, or a@b.edu.\n(619) 555-0142!";
+    expect(
+      pieces(text)
+        .map((piece) => piece.text)
+        .join(""),
+    ).toBe(text);
+  });
+
+  it.each([
+    ["Go to sandiego.gov/mission-bay.", ["https://sandiego.gov/mission-bay"]],
+    ["https://x.example/a(b)", ["https://x.example/a(b"]],
+    ["write jo@school.edu", ["mailto:jo@school.edu"]],
+    ["call (619) 555-0142.", ["tel:6195550142"]],
+    ["619-555-0142 or +1 619 555 0142", ["tel:6195550142", "tel:+16195550142"]],
+  ])("%s", (text, expected) => expect(hrefs(text)).toEqual(expected));
+
+  it.each([
+    "javascript:alert(1)",
+    "6195550142",
+    "order 123-456-78901",
+    "e.g.this and file.txt",
+    "<b>not bold</b>",
+  ])("leaves %s as words", (text) => expect(hrefs(text)).toEqual([]));
+});
+
+describe("emoji alone", () => {
+  it.each(["🎉", "🎉🙌", "👍🏽 ❤️ 😂", "👩‍👩‍👧", "🇺🇸"])("%s is large", (text) =>
+    expect(isOnlyEmoji(text)).toBe(true),
+  );
+  it.each(["", "🎉🎉🎉🎉", "ok 👍", "12", "#"])("%s isn't", (text) =>
+    expect(isOnlyEmoji(text)).toBe(false),
+  );
+});
+
+describe("times", () => {
+  it.each([
+    ["2027-03-16T21:00:00Z", "2:00 PM", "Today"],
+    ["2027-03-16T06:59:00Z", "Yesterday", "Yesterday"],
+    ["2027-03-13T20:00:00Z", "Sat", "Sat, Mar 13"],
+    ["2027-03-09T20:00:00Z", "Mar 9", "Tue, Mar 9"],
+    ["2026-12-31T20:00:00Z", "Dec 31", "Thu, Dec 31, 2026"],
+  ])("%s", (iso, inList, inChat) => {
+    expect(listTime(at(iso), NOW, ZONE)).toBe(inList);
+    expect(dayName(at(iso), NOW, ZONE)).toBe(inChat);
+  });
+});
+
+describe("names", () => {
+  it("shows two people with one first name in full", () => {
+    const chat = ["Grace Liu", "Grace Patel", "Noah Williams"];
+    expect(chat.map((name) => shortName(name, chat))).toEqual([
+      "Grace Liu",
+      "Grace Patel",
+      "Noah",
+    ]);
+  });
+  it("counts who isn't named", () => {
+    expect(some(["A", "B"])).toBe("A and B");
+    expect(some(["A", "B", "C", "D"], 9)).toBe("A, B, C and 6 others");
+  });
+});
+
+it("folds a long message at the end of a word", () => {
+  expect(folded("short")).toBeNull();
+  const start = folded("word ".repeat(300))!;
+  expect(start.length).toBeLessThan(810);
+  expect(start).toMatch(/word… $/);
+  expect(folded("a".repeat(1000))).toBe(`${"a".repeat(800)}… `);
+});

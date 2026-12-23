@@ -3,6 +3,7 @@ import {
   ChevronRight,
   KeyRound,
   Mail,
+  MessageSquare,
   Network,
   Pencil,
   Phone,
@@ -59,6 +60,7 @@ export function MemberProfile({
   audienceNames,
   forceReset,
   permissionsHref,
+  canMessage = false,
   remove,
   deleteAccount,
   removed,
@@ -72,6 +74,8 @@ export function MemberProfile({
   audienceNames: Record<string, string>;
   /** Set for whoever may see where this member's permissions come from. */
   permissionsHref?: string;
+  /** Whether the viewer can write to them in Messages. */
+  canMessage?: boolean;
   /** Set for officers who may force a password reset: in the "…" menu. */
   forceReset?: ForceResetOffer;
   /** Set for officers who may remove members: in the "…" menu. */
@@ -244,6 +248,15 @@ export function MemberProfile({
       </Box>
     ) : null;
 
+  const message = canMessage && (
+    <Link
+      href={`/messages?with=${p.id}`}
+      className={buttonClass("default", "control", "w-full")}
+    >
+      <MessageSquare aria-hidden />
+      Message
+    </Link>
+  );
   const edit = canEdit && (
     <Link
       href={`/members/${p.id}/edit`}
@@ -310,8 +323,9 @@ export function MemberProfile({
             {removed.by && ` by ${removed.by}`}.
           </Flash>
         )}
-        {(edit || forceReset || remove || deleteAccount) && (
+        {(message || edit || forceReset || remove || deleteAccount) && (
           <div className={cn("flex flex-wrap gap-2", LEFT)}>
+            {message && <div className="min-w-20 flex-1">{message}</div>}
             {edit && <div className="min-w-20 flex-1">{edit}</div>}
             {(forceReset || remove || deleteAccount) && (
               <MemberMenu

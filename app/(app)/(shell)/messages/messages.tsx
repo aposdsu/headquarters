@@ -1,0 +1,289 @@
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { toast } from "sonner";
+import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
+import { TABLET_UP, useHydrated, useMedia } from "@/lib/use-media";
+import { cn } from "@/lib/utils";
+import builtParts from "./_parts/index.generated";
+import { AboutChat } from "./about";
+import { Chat } from "./chat";
+import { MessagesProvider, useMessages, type Messages } from "./context";
+import { ChatList } from "./list";
+import { createModel } from "./model";
+import type { ScreenPart } from "./part";
+import type { MessagesService, Person } from "./service";
+import { Sheets } from "./sheets";
+import { Nothing } from "./states";
+import { useDrag } from "./use-drag";
+import { useStartChat } from "./use-start-chat";
+import { MESSAGES, useView, type Addresses } from "./use-view";
+
+// The whole Messages page: the list, a chat and a chat's page. Phones show one
+// at a time, each sliding over the one before; wider screens show them side by
+// side.
+
+const PARTS: readonly ScreenPart[] = builtParts;
+
+export function MessagesPage({
+  load,
+  timeZone,
+  parts = PARTS,
+  addresses = MESSAGES,
+}: {
+  /** Reaches the service; null when there's none. It never changes. */
+  load: () => Promise<MessagesService | null>;
+  timeZone: string;
+  parts?: readonly ScreenPart[];
+  addresses?: Addresses;
+}) {
+  const [model] = useState(() => createModel());
+  const [service, setService] = useState<MessagesService | null>(null);
+  const [people, setPeople] = useState<ReadonlyMap<string, Person> | null>(
+    null,
+  );
+  const [peopleFailed, setPeopleFailed] = useState(false);
+  const [extra, setExtra] = useState<{
+    title: string;
+    body: ReactNode;
+  } | null>(null);
+  const nav = useView(addresses);
+  const { chatId } = nav.view;
+
+  const readPeople = useCallback(async (from: MessagesService | null) => {
+    setPeopleFailed(false);
+    const all = await from?.people().catch(() => null);
+    if (all) setPeople(new Map(all.map((person) => [person.id, person])));
+    else setPeopleFailed(true);
+  }, []);
+
+  useEffect(() => {
+    let here = true;
+    void load()
+      .catch(() => null)
+      .then((found) => {
+        if (!here) return;
+        setService(found);
+        model.start(found?.connect() ?? null);
+        void readPeople(found);
+      });
+    const stops = parts.flatMap((part) => part.start?.(model) ?? []);
+    return () => {
+      here = false;
+      for (const stop of stops) stop();
+      model.stop();
+    };
+  }, [load, model, parts, readPeople]);
+
+  useEffect(() => model.open(chatId), [model, chatId]);
+
+  const says = useMemo(
+    () => (message: Parameters<Messages["says"]>[0]) => {
+      for (const part of parts) {
+        const words = part.says?.(message);
+        if (words) return words;
+      }
+      return null;
+    },
+    [parts],
+  );
+
+  const messages: Messages = {
+    model,
+    service,
+    me: service?.me ?? "",
+    timeZone,
+    parts,
+    people,
+    peopleFailed,
+    loadPeople: () => void readPeople(service),
+    nav,
+    showSheet(sheet) {
+      setExtra(sheet);
+      nav.openSheet("extra");
+    },
+    nameOf(memberId, inChat) {
+      const { rooms, chats } = model.state;
+      const known = [
+        ...(inChat ? [rooms[inChat]?.people, chats[inChat]?.first] : []),
+        ...Object.values(chats).map((chat) => chat.first),
+      ];
+      const person = known
+        .flatMap((some) => some ?? [])
+        .find((one) => one.memberId === memberId);
+      if (person?.gone === "account-deleted") return "Former member";
+      return people?.get(memberId)?.name ?? person?.name ?? "Former member";
+    },
+    says,
+  };
+
+  return (
+    <MessagesProvider value={messages}>
+      <NeedsJavaScriptNote>
+        Messages need JavaScript. Turn it on in your browser to read and send
+        them.
+      </NeedsJavaScriptNote>
+      <Panes />
+      <Sheets extra={extra} />
+      {service && <StartWith />}
+    </MessagesProvider>
+  );
+}
+
+/** "Message" on someone's profile leads here with who it's for. */
+function StartWith() {
+  const memberId = useSearchParams().get("with");
+  const { nav } = useMessages();
+  const { start } = useStartChat();
+  const done = useRef<string | null>(null);
+  useEffect(() => {
+    if (!memberId || done.current === memberId) return;
+    done.current = memberId;
+    // This address isn't one to come back to.
+    nav.go({ chatId: null, about: false }, { replace: true });
+    void start([memberId]).then((failed) => {
+      if (failed) toast.error(failed);
+    });
+  });
+  return null;
+}
+
+const pane =
+  "flex min-h-0 min-w-0 flex-col bg-canvas md:border-l md:border-border-default";
+// On a phone a pane covers the screen, HQ's own bars included, and slides.
+const slides =
+  "max-md:fixed max-md:inset-x-0 max-md:top-0 max-md:z-40 max-md:h-dvh max-md:transition-[transform,visibility] max-md:duration-300 max-md:ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none";
+const away = "max-md:invisible max-md:translate-x-full";
+
+function Panes() {
+  const { nav } = useMessages();
+  const { chatId, about } = nav.view;
+  const hydrated = useHydrated();
+  const wide = useMedia(TABLET_UP);
+  const chatPane = useRef<HTMLElement>(null);
+  const aboutPane = useRef<HTMLElement>(null);
+  const [times, setTimes] = useState(false);
+
+  // The chat a phone is sliding away stays drawn. Opening one again is a new
+  // visit, which starts at what's new.
+  const [visit, setVisit] = useState({ chatId, count: 0 });
+  const [wasAt, setWasAt] = useState(chatId);
+  if (wasAt !== chatId) {
+    setWasAt(chatId);
+    if (chatId) setVisit({ chatId, count: visit.count + 1 });
+  }
+  const shown = wide ? chatId : (chatId ?? visit.chatId);
+
+  useDrag(chatPane, {
+    enabled: !wide && chatId !== null && !about,
+    onBack: nav.up,
+    onTimes: setTimes,
+  });
+  useDrag(aboutPane, {
+    enabled: !wide && about,
+    onBack: nav.up,
+    onTimes: () => {},
+  });
+  useKeyboardRoom(chatPane, !wide && chatId !== null);
+
+  // Back in the list, focus goes to the chat that was open.
+  const left = useRef<string | null>(null);
+  useEffect(() => {
+    if (chatId) left.current = chatId;
+    else if (left.current && !wide) {
+      document
+        .querySelector<HTMLElement>(`[data-chat="${CSS.escape(left.current)}"]`)
+        ?.focus({ preventScroll: true });
+      left.current = null;
+    }
+  }, [chatId, wide]);
+
+  return (
+    <div
+      className={cn(
+        // Edge to edge, past the shell's own padding.
+        "-mx-4 md:-mx-6 md:-mb-6 md:grid md:h-[calc(100dvh-var(--app-bar))] md:grid-cols-[min(17.5rem,37vw)_minmax(0,1fr)] md:overflow-hidden lg:-mx-4 lg:-mb-4 lg:grid-cols-[min(20rem,28vw)_minmax(0,1fr)]",
+        about && "min-[83.1875rem]:grid-cols-[20rem_minmax(0,1fr)_20rem]",
+      )}
+    >
+      <ChatList
+        className={cn(
+          "max-md:transition-[visibility] max-md:duration-0",
+          // Hidden only once the chat has slid over it.
+          chatId && "motion-reduce:delay-0 max-md:invisible max-md:delay-300",
+        )}
+      />
+      <section
+        ref={chatPane}
+        aria-label="Chat"
+        data-covers-page={chatId ? "" : undefined}
+        className={cn(
+          pane,
+          slides,
+          !chatId && away,
+          about && "max-md:invisible md:max-[83.1875rem]:hidden",
+          about && "motion-reduce:delay-0 max-md:delay-300",
+        )}
+      >
+        {shown && hydrated ? (
+          <Chat
+            key={`${shown} ${visit.count}`}
+            chatId={shown}
+            open={chatId !== null}
+            times={times}
+          />
+        ) : (
+          <Nothing title="Pick a chat">Or start a new one.</Nothing>
+        )}
+      </section>
+      <section
+        ref={aboutPane}
+        aria-label="About this chat"
+        className={cn(pane, slides, about ? "" : cn(away, "md:hidden"))}
+      >
+        {shown && hydrated && (
+          <AboutChat key={shown} chatId={shown} open={about} />
+        )}
+      </section>
+    </div>
+  );
+}
+
+/**
+ * Keeps a chat in the part of a phone's screen its keyboard leaves free. Some
+ * phones lay the page out behind the keyboard and say so only here.
+ */
+function useKeyboardRoom(
+  pane: RefObject<HTMLElement | null>,
+  enabled: boolean,
+) {
+  useEffect(() => {
+    const el = pane.current;
+    const view = window.visualViewport;
+    if (!el || !view || !enabled) return;
+    const fit = () => {
+      // Zoomed in, the page is meant to be bigger than what's in sight.
+      if (view.scale > 1.01) return;
+      el.style.height = `${view.height}px`;
+      el.style.top = `${view.offsetTop}px`;
+    };
+    fit();
+    view.addEventListener("resize", fit);
+    view.addEventListener("scroll", fit);
+    return () => {
+      view.removeEventListener("resize", fit);
+      view.removeEventListener("scroll", fit);
+      el.style.removeProperty("height");
+      el.style.removeProperty("top");
+    };
+  }, [pane, enabled]);
+}
