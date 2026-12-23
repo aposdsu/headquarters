@@ -331,6 +331,8 @@
     "buttons-and-dialogs",
     "ended-session-links",
     "focus-rings",
+    "messages-live",
+    "messages-page",
     "push-notifications",
     "search",
     "shell-keyboard-focus",
