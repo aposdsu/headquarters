@@ -6,7 +6,9 @@ import { members, rolePermissions, roles } from "../../server/db/schema.ts";
 import { test, expect } from "../support/test";
 import { arrangeFee } from "./dues-helpers";
 import { execMemberId } from "./events-helpers";
-import { click, control, needsDatabase, shot } from "./shell-helpers";
+import { back } from "./discard-helpers";
+import { expectHydrated } from "./people-import-helpers";
+import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
   COOKIE_GONE,
   COPY_REFUSED_TEXT,
@@ -20,6 +22,7 @@ import {
   fillSignIn,
   goToSignIn,
   makeMember,
+  saveRefusedThenSignIn,
   signedOutDialog,
   startSession,
   tag,
@@ -293,6 +296,61 @@ test("Confirm a new role's name and ticked permissions come back after signing i
     await expectNotStored(page, name);
   } finally {
     await getDb().delete(roles).where(eq(roles.name, name));
+    await getDb().delete(roles).where(eq(roles.id, member.roleId!));
+  }
+});
+
+test("Confirm a second new role keeps a permission the first one also had, ticked, after signing in again", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "the same at both widths");
+  const member = await makeMember("change-permissions");
+  const t = tag();
+  const [first, second] = [`First role ${t}`, `Second role ${t}`];
+  const name = page.getByLabel("Name", { exact: true });
+  const dues = page.getByRole("checkbox", { name: /^Manage dues and fees/ });
+  const create = page.getByRole("button", { name: "Create role" });
+  const created = page.getByText("Role created.");
+  try {
+    await startSession(context, member);
+    // The list first, then on to the form, so that Back returns to it.
+    await page.goto("/permissions");
+    const newRole = control(page.getByRole("main"), "New role").first();
+    await expectHydrated(newRole);
+    await click(newRole);
+    await name.fill(first);
+    await dues.check();
+    await click(create);
+    await expect(created).toBeVisible();
+    await expect(page).toHaveURL((url) => url.pathname === "/permissions");
+
+    await back(page);
+    await expect(name).toHaveValue("");
+    await expect(dues).not.toBeChecked();
+    await name.fill(second);
+    await dues.check();
+    await ENDED_ON_SERVER.end(context, member);
+
+    await saveRefusedThenSignIn(page, member, create);
+    await expect(name).toHaveValue(second);
+    await expect(dues).toBeChecked();
+    await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(1);
+
+    await click(create);
+    await expect
+      .poll(() =>
+        getDb()
+          .select({ permission: rolePermissions.permission })
+          .from(roles)
+          .innerJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
+          .where(eq(roles.name, second)),
+      )
+      .toHaveLength(1);
+  } finally {
+    for (const made of [first, second]) {
+      await getDb().delete(roles).where(eq(roles.name, made));
+    }
     await getDb().delete(roles).where(eq(roles.id, member.roleId!));
   }
 });

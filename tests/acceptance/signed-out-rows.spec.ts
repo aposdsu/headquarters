@@ -15,10 +15,12 @@ import {
   taskQuestions,
 } from "../../server/db/schema.ts";
 import { expect, test } from "../support/test";
+import { back } from "./discard-helpers";
 import { execMemberId } from "./events-helpers";
+import { expectHydrated } from "./people-import-helpers";
 import { cleanUpFields, makeField } from "./profile-fields-helpers";
 import { THIS_TERM } from "./roster-helpers";
-import { click, control, needsDatabase, shot } from "./shell-helpers";
+import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
   ENDED_ON_SERVER,
   makeMember,
@@ -527,6 +529,56 @@ test("Confirm options added to a choice field are still there after signing in, 
     .from(profileFields)
     .where(eq(profileFields.id, field.id));
   expect(row!.options).toEqual(options);
+});
+
+test("Confirm a choice added and saved, then taken off after going Back, is still off after signing in, and Save field stores the list without it", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "the same at both widths");
+  const member = await makeMember("change-chapter-settings");
+  const field = await makeField("Cut", {
+    kind: "choice",
+    options: ["Alpha", "Bravo"],
+  });
+  const list = "/settings/chapter/profile-fields";
+  const options = page.getByRole("textbox", { name: /^Option \d+$/ });
+  const stored = async () => {
+    const [row] = await getDb()
+      .select({ options: profileFields.options })
+      .from(profileFields)
+      .where(eq(profileFields.id, field.id));
+    return row!.options;
+  };
+
+  await startSession(context, member);
+  // The list first, then on to the field, so that Back returns to the form.
+  await page.goto(list);
+  const link = page.getByRole("link", { name: field.name });
+  await expectHydrated(link);
+  await click(link);
+  await expect(options).toHaveCount(2);
+  await click(button(page, "Add option"));
+  await textbox(page, "Option 3").fill("Charlie");
+  await click(button(page, "Save field"));
+  await saved(page);
+  await expect(page).toHaveURL((url) => url.pathname === list);
+  await expect.poll(stored).toEqual(["Alpha", "Bravo", "Charlie"]);
+
+  await back(page);
+  await expect(textbox(page, "Option 3")).toHaveValue("Charlie");
+  await click(button(page, "Remove option 3"));
+  await expect(options).toHaveCount(2);
+  await ENDED_ON_SERVER.end(context, member);
+
+  await saveRefusedThenSignIn(page, member, button(page, "Save field"));
+  await expect(options).toHaveCount(2);
+  await expect(options.nth(0)).toHaveValue("Alpha");
+  await expect(options.nth(1)).toHaveValue("Bravo");
+
+  await click(button(page, "Save field"));
+  await saved(page);
+  await expect.poll(stored).toEqual(["Alpha", "Bravo"]);
 });
 
 // ---- The Add guests dialog ---------------------------------------------------
