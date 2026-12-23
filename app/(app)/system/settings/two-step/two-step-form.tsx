@@ -73,32 +73,42 @@ const nameOnly = ({ value, label }: { value: string; label: string }) => ({
 
 const effect = ({ who, kind, count }: TwoStepChange) => {
   const people = plural(count, who === "admins" ? "admin" : "member");
-  return kind === "require"
-    ? `${people} ${count === 1 ? "hasn't" : "haven't"} set it up. They have to before they can use HQ again.`
-    : `${people} set it up. HQ stops asking them for a code. What they set up is kept, in case you turn it back on.`;
+  return {
+    require: `${people} ${count === 1 ? "hasn't" : "haven't"} set it up. They have to before they can use HQ again.`,
+    "turn-off": `${people} set it up. HQ stops asking them for a code. What they set up is kept, in case you turn it back on.`,
+    "turn-on": `${people} set it up before, so HQ asks them for a code again when they sign in. Anyone without their app can use a backup code or have it reset.`,
+  }[kind];
 };
 
 /** What saving these asks first. */
 export function confirmWords(changes: TwoStepChange[]) {
   const text = changes.map(effect).join(" ");
-  if (changes.length > 1) {
+  const { who, kind, required } = changes[0]!;
+  if (kind === "turn-off" && changes.length > 1) {
     return { title: "Change two-step sign-in?", text, button: "Save changes" };
   }
-  const { who, kind } = changes[0]!;
-  return kind === "require"
-    ? {
-        title: `Require two-step sign-in for ${who}?`,
-        text,
-        button: "Require it",
-      }
-    : {
-        title: `Turn off two-step sign-in for ${who}?`,
-        text:
-          who === "members"
-            ? `${text} Admins are still asked for theirs.`
-            : text,
-        button: "Turn it off",
-      };
+  if (kind === "turn-off") {
+    return {
+      title: `Turn off two-step sign-in for ${who}?`,
+      text:
+        who === "members" ? `${text} Admins are still asked for theirs.` : text,
+      button: "Turn it off",
+    };
+  }
+  if (kind === "turn-on" && !required) {
+    return {
+      title: `Turn on two-step sign-in for ${who}?`,
+      text,
+      button: "Turn it on",
+    };
+  }
+  // The setting's own name, as it can't be required of members alone.
+  const setting = who === "members" ? "everyone" : who;
+  return {
+    title: `Require two-step sign-in for ${setting}?`,
+    text,
+    button: "Require it",
+  };
 }
 
 export function TwoStepForm({

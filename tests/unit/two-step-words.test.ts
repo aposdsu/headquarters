@@ -25,6 +25,9 @@ const HELD = "They have to before they can use HQ again.";
 const KEPT =
   "HQ stops asking them for a code. What they set up is kept, in case you turn it back on.";
 
+const AGAIN =
+  "so HQ asks them for a code again when they sign in. Anyone without their app can use a backup code or have it reset.";
+
 /** 10 members, 3 of them admins, have it set up. 7, 2 of them admins, haven't. */
 const COUNTS = {
   everyone: { setUp: 10, notSetUp: 7 },
@@ -43,17 +46,64 @@ const asks = (from: Rules, to: Rules, counts = COUNTS) => {
 };
 
 it("says who has to set it up before they can use HQ again", () => {
-  expect(asks(["off", "off"], ["required", "required"])).toEqual({
+  expect(asks(["optional", "optional"], ["required", "required"])).toEqual({
     title: "Require two-step sign-in for everyone?",
     text: `7 members haven't set it up. ${HELD}`,
     button: "Require it",
   });
   const one = { ...COUNTS, admins: { setUp: 3, notSetUp: 1 } };
-  expect(asks(["off", "off"], ["off", "required"], one)).toEqual({
+  expect(asks(["off", "optional"], ["off", "required"], one)).toEqual({
     title: "Require two-step sign-in for admins?",
     text: `1 admin hasn't set it up. ${HELD}`,
     button: "Require it",
   });
+});
+
+it("says who's asked for a code again when it's turned back on", () => {
+  const on = (who: string, people: string) => ({
+    title: `Turn on two-step sign-in for ${who}?`,
+    text: `${people} set it up before, ${AGAIN}`,
+    button: "Turn it on",
+  });
+  expect(asks(["off", "off"], ["optional", "optional"])).toEqual(
+    on("everyone", "10 members"),
+  );
+  expect(asks(["off", "required"], ["optional", "required"])).toEqual(
+    on("members", "7 members"),
+  );
+  expect(asks(["off", "off"], ["off", "optional"])).toEqual(
+    on("admins", "3 admins"),
+  );
+  const one = { ...COUNTS, admins: { setUp: 1, notSetUp: 2 } };
+  expect(asks(["off", "off"], ["off", "optional"], one)).toEqual(
+    on("admins", "1 admin"),
+  );
+});
+
+it("says both when it goes from Off to Required", () => {
+  const required = (who: string, text: string) => ({
+    title: `Require two-step sign-in for ${who}?`,
+    text,
+    button: "Require it",
+  });
+  const again = `10 members set it up before, ${AGAIN}`;
+  expect(asks(["off", "off"], ["required", "required"])).toEqual(
+    required("everyone", `7 members haven't set it up. ${HELD} ${again}`),
+  );
+  expect(asks(["off", "off"], ["optional", "required"])).toEqual(
+    required("admins", `2 admins haven't set it up. ${HELD} ${again}`),
+  );
+  // Nobody is left to set it up.
+  const all = {
+    everyone: { setUp: 10, notSetUp: 0 },
+    admins: { setUp: 3, notSetUp: 0 },
+  };
+  expect(asks(["off", "off"], ["required", "required"], all)).toEqual(
+    required("everyone", again),
+  );
+  expect(asks(["off", "required"], ["required", "required"], all)).toEqual(
+    required("everyone", `7 members set it up before, ${AGAIN}`),
+  );
 });
 
 it("says that turning it off keeps what people set up", () => {
@@ -112,11 +162,16 @@ it("asks about both when it's off for everyone and required for admins in one sa
 
 it("asks nothing when saving changes nothing for anyone now", () => {
   expect(asks(["required", "required"], ["optional", "optional"])).toBeNull();
-  expect(asks(["off", "required"], ["optional", "required"])).toBeNull();
   const nobody = {
     everyone: { setUp: 0, notSetUp: 0 },
     admins: { setUp: 0, notSetUp: 0 },
   };
   expect(asks(["off", "off"], ["required", "required"], nobody)).toBeNull();
+  // Nobody set it up before.
+  const none = {
+    everyone: { setUp: 0, notSetUp: 17 },
+    admins: { setUp: 0, notSetUp: 5 },
+  };
+  expect(asks(["off", "off"], ["optional", "optional"], none)).toBeNull();
   expect(asks(["required", "required"], ["off", "off"], nobody)).toBeNull();
 });
