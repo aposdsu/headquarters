@@ -53,6 +53,10 @@ One transaction takes the lock that every change of terms takes, then holds the 
 
 The record of changes says HQ did it, with an entry for each position and each given role, so an admin can see exactly who was carried over. `term_starts` keeps whose change set it off, and `term_start_choices` keeps what was carried and what was left out.
 
+### What an officer reviewed
+
+What an officer saw when they saved is what happens, so every checkbox is stored, not only the ones they changed. Storing only the changes would bring back someone they left out, if that person's status changed before the start.
+
 HQ carries over positions and roles that can change permissions, as it does any other. Everywhere else, only someone who can change permissions may change who else can. Here it's HQ's own work, allowed by the admin who switched it on, and it gives nobody anything they didn't have last term. So it isn't refused when the officer who added the term, moved its dates or made it current can't change permissions themselves.
 
 ## Consequences
