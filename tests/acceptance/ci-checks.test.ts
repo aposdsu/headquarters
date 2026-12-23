@@ -375,11 +375,47 @@ describe("Planning the runners for a pull request's specs", () => {
     });
   });
 
-  it("Confirm changed specs too many for four runners are all left to the merge queue", async () => {
+  it("Confirm changed specs too many for four runners run as many as fit, with mapped ones in what's left", async () => {
     expect(await plan({ b: 700, a: 501 }, { c: 1 }, { d: 1 })).toEqual({
+      specs: ["a", "c"].map(spec),
+      shards: 2,
+      left: ["b", "d"].map(spec),
+    });
+  });
+
+  it("Confirm changed specs are taken closest to the change first, then the ones no map entry picks by name", async () => {
+    // By name alone, a and m would go in and leave no room for z.
+    expect(await plan({ a: 400, m: 500, z: 700 }, { z: 700, m: 500 })).toEqual({
+      specs: ["m", "z"].map(spec),
+      shards: 4,
+      left: [spec("a")],
+    });
+    expect(await plan({ c: 700, b: 600, a: 500 })).toEqual({
+      specs: ["a", "b"].map(spec),
+      shards: 4,
+      left: [spec("c")],
+    });
+  });
+
+  it("Confirm every changed spec comes before the mapped ones that weren't changed, however close those are", async () => {
+    // near is the closest, and own isn't mapped at all.
+    expect(
+      await plan(
+        { own: 600, edited: 500 },
+        { near: 200, edited: 500, far: 100 },
+      ),
+    ).toEqual({
+      specs: ["edited", "far", "own"].map(spec),
+      shards: 4,
+      left: [spec("near")],
+    });
+  });
+
+  it("Confirm nothing runs when no single spec fits", async () => {
+    expect(await plan({ a: 1201 }, { "b.alone": 601 }, { c: 1 })).toEqual({
       specs: [],
       shards: 0,
-      left: ["a", "b", "c", "d"].map(spec),
+      left: ["a", "b.alone", "c"].map(spec),
     });
   });
 });
