@@ -317,7 +317,7 @@
   // Each event's reminder (Kingsley, 2026-12-17): a select with a line under each choice, and when it goes out under it.
   // f.remind evening|24h|2h|none ; st.soon (the event is less than a day away when it's made) ; st.passed (that time has passed)
   function reminder(ctx, st, f) {
-    var items = [['6 PM the evening before', 'evening', 'Or 2 hours before, for an event made less than a day ahead'], ['24 hours before', '24h', 'At this time the day before'], ['2 hours before', '2h', 'Two hours before it starts'], ['No reminder', 'none', 'Nobody is reminded']];
+    var items = [['6 PM the evening before', 'evening', 'For an event made less than a day ahead, it goes out on the day'], ['24 hours before', '24h', 'At this time the day before'], ['2 hours before', '2h', 'Two hours before it starts'], ['No reminder', 'none', 'Nobody is reminded']];
     // Less than a day away when it's made: the evening before becomes 2 hours before, and 24 hours before has passed.
     var soon = !!st.soon || f.ds === TODAY || (f.ds === TODAY + 1 && f.s < NOW);
     var cur = f.remind || 'evening', passed = !!st.passed || (cur === '24h' && soon) || (cur === '2h' && f.ds === TODAY && f.s - 2 < NOW) || (cur === 'evening' && soon && f.ds === TODAY && f.s - 2 < NOW);
@@ -550,7 +550,7 @@
       overlay = SCR.modal(ctx, { title: 'Change which events?', body: '<div class="radios" role="radiogroup" aria-label="Change which events?">' + U.radio(which === '0', 'This event', 'Only Thu, Mar 18 changes.', 'ev:set:which:0') + U.radio(which === '1', 'This and following events', 'Thu, Mar 18 and every date after it.', 'ev:set:which:1') + U.radio(which === '2', 'All events', 'Every date in the series.', 'ev:set:which:2') + '</div>',
         foot: foot(ctx, function (s) { return U.btn('Save changes', { v: 'primary', size: s, act: 'ev:fsaved:' + which }); }, cancelBtn()), stack: true });
     } else if (st.overlay === 'public') {
-      overlay = confirmBox(ctx, { title: 'Let people outside the chapter see this event?', text: 'Its title, time, place and description go on the chapter’s public Google calendar. Until now, only some people could see it.', danger: function (s) { return U.btn('Save and make public', { v: 'primary', size: s, act: 'ev:fsaved:0' }); }, cancel: cancelBtn() });
+      overlay = confirmBox(ctx, { title: 'Let people outside the chapter see this event?', text: 'Its title, time, place and description go on the chapter’s public Google calendar. Until now, only some people could see it.', danger: function (s) { return U.btn('Save and show outside the chapter', { v: 'primary', size: s, act: 'ev:fsaved:0' }); }, cancel: cancelBtn() });
     } else if (st.overlay === 'audience') {
       var gone = mlist(['zm', 'lp', 'en']);
       overlay = confirmBox(ctx, { title: 'Save these changes?', text: '3 people on the list aren’t in the new audience. They keep their spot unless you take them off the list.',
