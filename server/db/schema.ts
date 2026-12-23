@@ -1944,6 +1944,11 @@ export const events = pgTable(
 export const googleEventCopies = pgTable("google_event_copies", {
   eventId: uuid("event_id").primaryKey(),
   googleCalendarId: text("google_calendar_id").notNull(),
+  // What HQ last sent, guest list included, and the details Google answered it
+  // with, as hashes. Google can tidy a description, so its text alone doesn't
+  // say whether a copy is up to date. Null until a write is confirmed.
+  sentHash: text("sent_hash"),
+  returnedHash: text("returned_hash"),
 });
 
 /**

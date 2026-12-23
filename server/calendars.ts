@@ -31,6 +31,9 @@ export const PRIVATE_CALENDAR_KIND = "google-private-calendar";
 export const EVENT_KIND = "google-event";
 export const GUEST_KIND = "google-event-attendees";
 
+/** Starts the error of a calendar that can't open yet because of its events. */
+export const NOT_READY = "NotReadyToOpen";
+
 /** Whether HQ keeps Google's calendars in step. It's chapter-wide. */
 export function googleCalendarsOn(db: Database): Promise<boolean> {
   return isOn(db, "google-calendars", null);
