@@ -3,10 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   asSent,
   asShown,
+  catchUpWith,
   samePart,
+  withPart,
   type EventValues,
 } from "@/app/(app)/(shell)/events/event-form.tsx";
 import { loadFormData } from "@/app/(app)/(shell)/events/form-data.ts";
+import {
+  changedParts,
+  EVENT_PARTS,
+  type EventPart,
+} from "@/lib/event-changes.ts";
 import { deleteCalendar } from "@/server/actions/calendars.ts";
 import { createEvent, updateEvent } from "@/server/actions/events.ts";
 import {
@@ -82,11 +89,12 @@ afterEach(async () => {
 });
 
 async function world() {
-  const [priya, ben] = await t.db
+  const [priya, ben, cam] = await t.db
     .insert(members)
     .values([
       { firstName: "Priya", lastName: "Raman" },
       { firstName: "Ben", lastName: "Okafor" },
+      { firstName: "Cam", lastName: "Diaz" },
     ])
     .returning();
   await t.db
@@ -100,6 +108,7 @@ async function world() {
   };
   const service = await requirement("Service", "hours");
   const meetings = await requirement("Meetings", "count");
+  const other = await requirement("Fundraising", "hours");
   const [group] = await t.db
     .insert(groups)
     .values({ name: "Social committee" })
@@ -150,6 +159,20 @@ async function world() {
     };
   };
   const read = async () => (await getEvent(t.db, id))!;
+  /** What the form shows a member now, and what it sends with it. */
+  const form = async (who: { id: string }) => {
+    later();
+    const data = await loadFormData(
+      t.db,
+      await loadAccess(t.db, who.id),
+      await read(),
+    );
+    return {
+      data,
+      values: asShown(data.initial, data.audienceChoices),
+      at: data.reminderClock.now,
+    };
+  };
   /** Limits the event to these groups, then deletes some of them. */
   const limit = async (groupIds: string[], gone: string[]) => {
     const audience = { accountTypeIds: [], groupIds, positionIds: [] };
@@ -165,13 +188,16 @@ async function world() {
     id,
     priya,
     ben,
+    cam,
     service,
     meetings,
+    other,
     calendar,
     only,
     open,
     read,
     limit,
+    form,
   };
 }
 
@@ -246,6 +272,159 @@ const CHANGES: [
     "turned it off.",
   ],
 ];
+
+/**
+ * Two people's changes to each part of the form. Every part has an entry, so a
+ * new one can't be left out; null where they can't change it to different
+ * values.
+ */
+const BOTH: Record<
+  EventPart,
+  ((w: World) => [Partial<EventValues>, Partial<EventValues>]) | null
+> = {
+  title: () => [{ title: "Harbor cleanup" }, { title: "Park cleanup" }],
+  times: () => [
+    { end: at("2027-03-02", 17) },
+    { start: at("2027-03-02", 13), end: at("2027-03-02", 15) },
+  ],
+  locations: () => [
+    { locations: [{ text: "Annex", note: "" }] },
+    { locations: [{ text: "Room 2", note: "Upstairs" }] },
+  ],
+  description: () => [
+    { description: "<p>Bring sunscreen</p>" },
+    { description: "<p>Bring lunch</p>" },
+  ],
+  attendCredit: (w) => [
+    { attendCredit: [{ requirementId: w.service, credit: "2h" }] },
+    { attendCredit: [{ requirementId: w.service, credit: "3h" }] },
+  ],
+  driverCredit: (w) => [
+    { driverCredit: [] },
+    { driverCredit: [{ requirementId: w.meetings, credit: "1" }] },
+  ],
+  organiser: (w) => [{ organiserId: w.ben.id }, { organiserId: w.cam.id }],
+  chairs: (w) => [
+    { chairIds: [], chairCredits: [] },
+    { chairIds: [w.ben.id, w.priya.id] },
+  ],
+  volunteerChairs: () => [{ volunteerChairs: null }, { volunteerChairs: 3 }],
+  attendanceLimit: () => [{ attendanceLimit: null }, { attendanceLimit: 30 }],
+  signUps: () => [{ signUpsOpen: null }, { signUpsLock: at("2027-03-01", 12) }],
+  audience: (w) => [{ whoCanSee: w.only }, { calendar: w.calendar.id }],
+  checkIn: () => [{ checkInOpens: "at-start" }, { checkInCloses: "at-end" }],
+  // On or off: two people who both change it have made the same change.
+  typedCode: null,
+  reminder: () => [{ reminder: "none" }, { reminder: "2-hours-before" }],
+};
+
+describe("choosing between two people's changes", () => {
+  /**
+   * Ben's save is refused over Priya's, he chooses for every row, and saves
+   * again. Returns what each of them had, the rows, and what's saved.
+   */
+  async function choose(
+    w: World,
+    theirs: Partial<EventValues>,
+    mine: Partial<EventValues>,
+    choice: "mine" | "theirs" | "undone",
+  ) {
+    const opened = await w.form(w.ben);
+    const first = await (await w.open(w.priya))(theirs);
+    expect(first, JSON.stringify(first)).toMatchObject({ ok: true });
+
+    const typed: EventValues = { ...opened.values, ...mine };
+    const save = (values: EventValues, loaded: EventValues) => {
+      later();
+      return updateEvent(
+        t.db,
+        { memberId: w.ben.id },
+        {
+          ...asSent(values, opened.data),
+          id: w.id,
+          loaded: { ...asSent(loaded, opened.data), at: opened.at },
+        },
+      );
+    };
+    const refused = await save(typed, opened.values);
+    if (refused.ok || refused.error !== "invalid-input") {
+      throw new Error(JSON.stringify(refused));
+    }
+    const rows = changedParts(refused.fieldErrors).map((c) => c.part);
+    const now = (await w.form(w.ben)).values;
+    const caught = catchUpWith(typed, opened.values, now, rows);
+    let form = caught.fill.reduce((all, p) => withPart(all, now, p), typed);
+    let { loaded } = caught;
+    for (const part of rows) {
+      const before = form;
+      if (choice !== "mine") form = withPart(form, now, part);
+      if (choice === "undone") form = withPart(form, before, part);
+      loaded = withPart(loaded, now, part);
+    }
+    const saved = await save(form, loaded);
+    expect(saved, JSON.stringify(saved)).toMatchObject({ ok: true });
+    return { typed, now, rows, stored: (await w.form(w.ben)).values };
+  }
+
+  const parts = EVENT_PARTS.filter((part) => BOTH[part]);
+  const choices = ["mine", "theirs", "undone"] as const;
+
+  it.each(parts.flatMap((part) => choices.map((c) => [part, c] as const)))(
+    "saves what was chosen for %s: %s",
+    async (part, choice) => {
+      const w = await world();
+      const [theirs, mine] = BOTH[part]!(w);
+      const { typed, now, rows, stored } = await choose(
+        w,
+        theirs,
+        mine,
+        choice,
+      );
+      expect(rows).toEqual([part]);
+      const expected = choice === "theirs" ? now : withPart(now, typed, part);
+      // Every other part is as the other person left it.
+      for (const p of EVENT_PARTS) {
+        expect(samePart(stored, expected, p), p).toBe(true);
+      }
+      expect(samePart(typed, now, part)).toBe(false);
+    },
+  );
+
+  it.each(choices)(
+    "saves what was chosen for who it's for when only the main requirement was changed: %s",
+    async (choice) => {
+      const w = await world();
+      const credit = [{ requirementId: w.meetings, credit: "2" }];
+      const { typed, now, rows, stored } = await choose(
+        w,
+        { whoCanSee: w.only },
+        { attendCredit: credit },
+        choice,
+      );
+      expect(rows).toEqual(["audience"]);
+      expect(stored.attendCredit).toEqual(credit);
+      expect(stored.whoCanSee).toEqual(
+        choice === "theirs" ? w.only : "everyone",
+      );
+      expect(typed.whoCanSee).toBe("everyone");
+      expect(now.whoCanSee).toEqual(w.only);
+    },
+  );
+
+  it("gives one row, for the credit, when both only changed the main requirement", async () => {
+    const w = await world();
+    const { rows, stored } = await choose(
+      w,
+      { attendCredit: [{ requirementId: w.meetings, credit: "2" }] },
+      { attendCredit: [{ requirementId: w.other, credit: "1h" }] },
+      "mine",
+    );
+    expect(rows).toEqual(["attendCredit"]);
+    expect(stored.attendCredit).toEqual([
+      { requirementId: w.other, credit: "1h" },
+    ]);
+  });
+});
 
 describe("the event form's own values", () => {
   it("read as unchanged, so saving the form as it opened changes nothing", async () => {

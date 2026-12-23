@@ -3337,6 +3337,26 @@ describe("Saving an event from a form that's out of date", () => {
         said: "changed it to Dock 3.",
       },
       {
+        theirs: {
+          locations: [{ text: "Mariner's Point" }, { text: "Scripps Park" }],
+        },
+        mine: { locations: [{ text: "Annex" }] },
+        part: "locations",
+        said: "changed it to Mariner's Point and Scripps Park.",
+      },
+      {
+        theirs: {
+          locations: [
+            { text: "Mariner's Point" },
+            { text: "Scripps Park" },
+            { text: "Dock 3" },
+          ],
+        },
+        mine: { locations: [{ text: "Annex" }] },
+        part: "locations",
+        said: "changed it to Mariner's Point and 2 more.",
+      },
+      {
         theirs: { locations: [] },
         mine: { locations: [{ text: "Annex" }] },
         part: "locations",
@@ -3434,6 +3454,13 @@ describe("Saving an event from a form that's out of date", () => {
         said: "changed when it opens and closes. It opens at the start and closes when the event ends.",
       },
       {
+        had: { checkInCloses: "halfway" },
+        theirs: { checkInCloses: "at-end" },
+        mine: { checkInCloses: "30-before-end" },
+        part: "checkIn",
+        said: "changed when it opens and closes. It opens 30 minutes before and closes when the event ends.",
+      },
+      {
         theirs: { reminder: "2-hours-before" },
         mine: { reminder: "24-hours-before" },
         part: "reminder",
@@ -3469,6 +3496,39 @@ describe("Saving an event from a form that's out of date", () => {
       expect(await w.read(id)).toEqual(before);
       expect(await w.audits()).toBe(audited);
     }
+  });
+
+  it("Confirm who it's for says nobody is chosen when everything someone else chose has since been deleted", async () => {
+    const w = await editors();
+    const [group] = await w.db
+      .insert(w.s.groups)
+      .values({ name: "Crew" })
+      .returning();
+    const actives = await w.accountType("Active", 1);
+    const id = await w.make();
+    const stale = w.openForm(w.ben, id);
+    await w.saved(
+      w.openForm(
+        w.priya,
+        id,
+      )({
+        whoCanSee: {
+          accountTypeIds: [],
+          groupIds: [group!.id],
+          positionIds: [],
+        },
+      }),
+    );
+    await w.db
+      .update(w.s.groups)
+      .set({ deletedAt: new Date() })
+      .where(eq(w.s.groups.id, group!.id));
+
+    const r = await stale({ whoCanSee: w.types(actives) });
+    expect(r.ok, JSON.stringify(r)).toBe(false);
+    expect(r.fieldErrors["changed.audience"]?.[0]).toContain(
+      "Who can see it: nobody chosen, since the group was deleted.",
+    );
   });
 
   it("Confirm changing what you changed yourself in another window is refused as your own change", async () => {

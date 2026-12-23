@@ -25,6 +25,7 @@ import {
   updateEvent,
 } from "../../server/actions/events.ts";
 import { getEvent } from "../../server/events.ts";
+import type { EventPart } from "@/lib/event-changes";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "../../server/chapter-time.ts";
 import { now } from "../../server/clock.ts";
@@ -3183,6 +3184,7 @@ async function twoEditors(
     a,
     b,
     firstName: `Pat First${t}`,
+    firstId: first.id,
     titleField,
     placeField,
     save,
@@ -3331,6 +3333,14 @@ test("Confirm two changed parts get a row each, a chosen row goes and focus move
     const button = (name: string) =>
       alert.getByRole("button", { name, exact: true });
     await expect(alert.getByRole("button")).toHaveCount(4);
+    for (const words of ["Use theirs", "Keep mine"]) {
+      await expect(button(`${words} for Title`)).toHaveAccessibleDescription(
+        `Title: ${s.firstName} changed it to "Theirs ${s.t}".`,
+      );
+      await expect(button(`${words} for Location`)).toHaveAccessibleDescription(
+        `Location: ${s.firstName} changed it to Dock 3.`,
+      );
+    }
     await shot(s.b, testInfo, "two-parts-changed");
 
     await click(button("Keep mine for Title"));
@@ -3385,6 +3395,11 @@ for (const keep of ["Keep this", "Use that"] as const) {
         ).toHaveText(words);
       }
       await click(alert.getByRole("button", { name: new RegExp(`^${keep}`) }));
+      if (keep === "Use that") {
+        await expect(
+          toast(s.b, "Attendance limit now has your other change."),
+        ).toBeVisible();
+      }
       const chosen = keep === "Keep this" ? 25 : 20;
       await expect(limit(s.b)).toHaveValue(String(chosen));
       await s.saved(s.b);
@@ -3457,6 +3472,553 @@ test("Confirm the event form refuses the same requirement on two rows of one lis
   await expect(page).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
   expect(await saved()).toBe(1);
 });
+
+// ---- parts filled in beside the rows, and the toasts ------------------------------
+
+/** Everything the Edit event form sends for a new event with these choices. */
+async function formValues(t: string) {
+  const service = await makeRequirementNamed(`Service ${t}`);
+  return {
+    service,
+    values: {
+      title: `Shared ${t}`,
+      starts: "2030-03-02T14:00",
+      ends: "2030-03-02T16:00",
+      allDay: false,
+      locations: [{ text: "Room 1" }],
+      description: "",
+      attendCredit: [{ requirementId: service, credit: "1h" }],
+      driverCredit: [],
+      organiserId: await execId(),
+      chairIds: [],
+      chairCredits: [],
+      volunteerChairs: null,
+      attendanceLimit: null,
+      signUpsOpen: null,
+      signUpsLock: null,
+      whoCanSee: "everyone",
+      whoCanSignUp: "everyone-who-can-see",
+      checkInOpens: "30-before-start",
+      checkInCloses: "at-end",
+      offersTypedCode: false,
+      reminder: "evening-before",
+    } as Record<string, unknown>,
+  };
+}
+
+/** A save by this member from a form that showed `shows` just now. */
+async function saveAs(
+  memberId: string,
+  id: string,
+  shows: Record<string, unknown>,
+  changes: Record<string, unknown>,
+) {
+  const r = await updateEvent(
+    getDb(),
+    { memberId },
+    { ...shows, ...changes, id, loaded: { at: now().getTime(), ...shows } },
+  );
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+}
+
+test("Confirm a part someone else changed that was left alone fills in beside the rows, and is still listed after the last choice", async ({
+  browser,
+}, testInfo) => {
+  const s = await twoEditors(browser);
+  try {
+    await s.titleField(s.a).fill(`Theirs ${s.t}`);
+    await s.placeField(s.a).fill("Dock 3");
+    await s.saved(s.a);
+    await s.placeField(s.b).fill("Annex");
+    await s.save(s.b);
+
+    const latest = "These also show the latest: Title";
+    const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+    await expect(alert).toContainText(latest);
+    await expect(
+      alert.getByRole("link", { name: "Title", exact: true }),
+    ).toBeVisible();
+    await expect(s.titleField(s.b)).toHaveValue(`Theirs ${s.t}`);
+    await shot(s.b, testInfo, "also-shows-the-latest");
+
+    await click(alert.getByRole("button", { name: "Keep mine for Location" }));
+    const status = s.b.getByRole("status").filter({ hasText: NOTHING_SAVED });
+    await expect(status).toContainText(latest);
+    await click(status.getByRole("link", { name: "Title", exact: true }));
+    await expect(s.titleField(s.b)).toBeFocused();
+  } finally {
+    await s.close();
+  }
+});
+
+test("Confirm a part two other people changed says Someone else, and Use theirs says the location now has the other change", async ({
+  browser,
+}) => {
+  const t = tag();
+  const { values } = await formValues(t);
+  const s = await twoEditors(browser, values);
+  try {
+    await saveAs(await execId(), s.id, values, { title: `Third ${t}` });
+    await s.placeField(s.a).fill("Dock 3");
+    await s.saved(s.a);
+    await s.placeField(s.b).fill("Annex");
+    await s.save(s.b);
+
+    const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+    await expect(alert).toContainText(
+      "Location: Someone else changed it to Dock 3.",
+    );
+    await click(alert.getByRole("button", { name: "Use theirs for Location" }));
+    await expect(
+      toast(s.b, "Location now has the other change."),
+    ).toBeVisible();
+  } finally {
+    await s.close();
+  }
+});
+
+test("Confirm saving clears every toast from choosing theirs", async ({
+  browser,
+}) => {
+  const s = await twoEditors(browser);
+  try {
+    await s.titleField(s.a).fill(`Theirs ${s.t}`);
+    await s.placeField(s.a).fill("Dock 3");
+    await s.saved(s.a);
+    await s.titleField(s.b).fill(`Mine ${s.t}`);
+    await s.placeField(s.b).fill("Annex");
+    await s.save(s.b);
+
+    for (const name of ["Title", "Location"]) {
+      // By keyboard: a toast can sit over the next row on a narrow screen.
+      await s.b
+        .getByRole("button", { name: `Use theirs for ${name}` })
+        .press("Enter");
+    }
+    const chosen = toast(s.b, " now has ");
+    await expect(chosen).toHaveCount(2);
+    await s.saved(s.b);
+    // Well inside the eight seconds each would otherwise stay.
+    await expect(chosen).toHaveCount(0, { timeout: 2_000 });
+  } finally {
+    await s.close();
+  }
+});
+
+// ---- the main requirement changed on an event someone has since limited ----------
+
+for (const ending of ["Keep mine", "Use theirs", "Undo"] as const) {
+  test(`Confirm changing only the main requirement of an event someone has since limited asks who it's for, and ${ending === "Undo" ? "Use theirs then Undo" : ending} saves that choice`, async ({
+    browser,
+  }, testInfo) => {
+    const t = tag();
+    const { values, service } = await formValues(t);
+    const next = `Fellowship ${t}`;
+    const nextId = await makeRequirementNamed(next);
+    const [group] = await getDb()
+      .insert(groups)
+      .values({ name: `Limit ${t}` })
+      .returning();
+    const s = await twoEditors(browser, values);
+    try {
+      await saveAs(s.firstId, s.id, values, {
+        whoCanSee: {
+          accountTypeIds: [],
+          groupIds: [group!.id],
+          positionIds: [],
+        },
+      });
+      const who = audienceSelect(s.b, "Who can see it");
+      const requirement = list(s.b, "Credit for attending")
+        .getByLabel("Requirement")
+        .first();
+      await choose(requirement, next);
+      await s.save(s.b);
+
+      const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+      await expect(alert).toContainText(
+        `Who it's for: ${s.firstName} changed it. Who can see it:`,
+      );
+      await expect(who).toContainText("Everyone");
+      const unsaved = (await getEvent(getDb(), s.id))!;
+      expect(unsaved.attendCredit[0]!.requirementId).toBe(service);
+      await shot(s.b, testInfo, "limited-before-new-requirement");
+
+      const use = ending === "Keep mine" ? "Keep mine" : "Use theirs";
+      await click(
+        alert.getByRole("button", { name: `${use} for Who it's for` }),
+      );
+      if (ending === "Undo") {
+        await click(
+          toast(s.b, "Who it's for now has ").getByRole("button", {
+            name: "Undo",
+          }),
+        );
+      }
+      await s.saved(s.b);
+      const event = (await getEvent(getDb(), s.id))!;
+      expect(event.attendCredit[0]!.requirementId).toBe(nextId);
+      if (ending === "Use theirs") {
+        expect(event.whoCanSee).toMatchObject({ groupIds: [group!.id] });
+      } else {
+        expect(event.whoCanSee).toBe("everyone");
+      }
+    } finally {
+      await s.close();
+    }
+  });
+}
+
+// ---- every part of the form changed by both -------------------------------------
+
+type PartEntry =
+  | {
+      /** The part's name on its row. */
+      name: string;
+      /** What the first officer saves. */
+      theirs: Record<string, unknown>;
+      /** The second officer's choice, made on the form. */
+      enter: (page: Page) => Promise<unknown>;
+      /** The part as the database has it. */
+      read: () => Promise<unknown>;
+      saved: { theirs: unknown; mine: unknown };
+    }
+  | {
+      /** A part two people can't clash on, so it never gets a row. */
+      noRow: string;
+      why: string;
+      theirs: Record<string, unknown>;
+      enter: (page: Page) => Promise<unknown>;
+      read: () => Promise<unknown>;
+      saved: unknown;
+    };
+
+/** An event, and for each part of its form one officer's value and another's. */
+async function everyPart(browser: Browser) {
+  const t = tag();
+  const db = getDb();
+  const { values, service } = await formValues(t);
+  const person = (lastName: string) => makeMember({ lastName });
+  const organisers = [
+    await person(`Orgtheirs${t}`),
+    await person(`Orgmine${t}`),
+  ];
+  const chairs = [
+    await person(`Chairtheirs${t}`),
+    await person(`Chairmine${t}`),
+  ];
+  const [theirGroup, myGroup] = await db
+    .insert(groups)
+    .values([{ name: `Theirgroup ${t}` }, { name: `Mygroup ${t}` }])
+    .returning();
+  const limited = (id: string) => ({
+    accountTypeIds: [],
+    groupIds: [id],
+    positionIds: [],
+  });
+  const { timeZone } = await getChapterSettings(db);
+  const wall = (d: Date | null) =>
+    d && formatChapterTime(d, timeZone, "yyyy-MM-dd HH:mm");
+  // Next month's 15th, which the date picker reaches in one press.
+  const [year, month] = chapterToday(timeZone).split("-").map(Number);
+  const lock = new Date(Date.UTC(year!, month!, 15, 12));
+
+  const s = await twoEditors(browser, values);
+  const row = async () =>
+    (await db.select().from(events).where(eq(events.id, s.id)))[0]!;
+  const event = async () => (await getEvent(db, s.id))!;
+  const credit = async (of: "attendCredit" | "driverCredit") =>
+    (await event())[of].map((c) => c.amount);
+
+  const parts: Record<EventPart, PartEntry> = {
+    title: {
+      name: "Title",
+      theirs: { title: `Theirs ${t}` },
+      enter: (page) => s.titleField(page).fill(`Mine ${t}`),
+      read: async () => (await row()).title,
+      saved: { theirs: `Theirs ${t}`, mine: `Mine ${t}` },
+    },
+    times: {
+      name: "Date and time",
+      theirs: { starts: "2030-03-02T18:00", ends: "2030-03-02T20:00" },
+      enter: async (page) => {
+        for (const [label, time] of [
+          ["Start time", "9:00 AM"],
+          ["End time", "11:00 AM"],
+        ] as const) {
+          const field = page.getByLabel(label).filter({ visible: true });
+          await field.fill(time);
+          await field.press("Enter");
+        }
+      },
+      read: async () => {
+        const e = await row();
+        return [wall(e.startsAt), wall(e.endsAt)];
+      },
+      saved: {
+        theirs: ["2030-03-02 18:00", "2030-03-02 20:00"],
+        mine: ["2030-03-02 09:00", "2030-03-02 11:00"],
+      },
+    },
+    locations: {
+      name: "Location",
+      theirs: { locations: [{ text: "Dock 3" }] },
+      enter: (page) => s.placeField(page).fill("Annex"),
+      read: async () => (await event()).locations.map((l) => l.text),
+      saved: { theirs: ["Dock 3"], mine: ["Annex"] },
+    },
+    description: {
+      name: "Description",
+      theirs: { description: "<p>Bring water</p>" },
+      enter: (page) =>
+        page.getByRole("textbox", { name: "Description" }).fill("Bring gloves"),
+      read: async () => (await event()).descriptionHtml.replace(/<[^>]*>/g, ""),
+      saved: { theirs: "Bring water", mine: "Bring gloves" },
+    },
+    attendCredit: {
+      name: "Credit for attending",
+      theirs: { attendCredit: [{ requirementId: service, credit: "2h" }] },
+      enter: (page) =>
+        list(page, "Credit for attending")
+          .getByLabel("Credit", { exact: true })
+          .first()
+          .fill("3h"),
+      read: () => credit("attendCredit"),
+      saved: { theirs: [120], mine: [180] },
+    },
+    driverCredit: {
+      name: "Credit for drivers",
+      theirs: { driverCredit: [{ requirementId: service, credit: "4h" }] },
+      enter: async (page) => {
+        await click(
+          list(page, "Credit for drivers").getByRole("button", {
+            name: "Add credit",
+          }),
+        );
+        await fillRow(page, "Credit for drivers", 0, `Service ${t}`, "5h");
+      },
+      read: () => credit("driverCredit"),
+      saved: { theirs: [240], mine: [300] },
+    },
+    organiser: {
+      name: "Organiser",
+      theirs: { organiserId: organisers[0]!.id },
+      enter: (page) => pickPerson(page, "Organiser", `Orgmine${t}`),
+      read: async () => (await row()).organiserMemberId,
+      saved: { theirs: organisers[0]!.id, mine: organisers[1]!.id },
+    },
+    chairs: {
+      name: "Event chairs",
+      theirs: { chairIds: [chairs[0]!.id] },
+      enter: (page) => pickPerson(page, "Event chairs", `Chairmine${t}`),
+      read: async () => (await event()).chairIds,
+      saved: { theirs: [chairs[0]!.id], mine: [chairs[1]!.id] },
+    },
+    volunteerChairs: {
+      name: "Volunteer to chair",
+      theirs: { volunteerChairs: 3 },
+      enter: async (page) => {
+        await page
+          .getByRole("checkbox", { name: "Let members volunteer to chair" })
+          .check();
+        await page.locator("#event-volunteerChairs").fill("4");
+      },
+      read: async () => (await row()).volunteerChairs,
+      saved: { theirs: 3, mine: 4 },
+    },
+    attendanceLimit: {
+      name: "Attendance limit",
+      theirs: { attendanceLimit: 20 },
+      enter: (page) =>
+        page
+          .getByLabel("Attendance limit")
+          .filter({ visible: true })
+          .fill("25"),
+      read: async () => (await row()).attendanceLimit,
+      saved: { theirs: 20, mine: 25 },
+    },
+    signUps: {
+      name: "Sign-ups",
+      theirs: { signUpsOpen: "2030-02-01T09:00" },
+      enter: async (page) => {
+        await click(page.getByRole("button", { name: /^Sign-ups lock date/ }));
+        await click(page.getByRole("button", { name: "Next month" }));
+        await click(
+          page.getByRole("button", {
+            name: formatChapterTime(lock, "UTC", "EEE, MMM d"),
+            exact: true,
+          }),
+        );
+      },
+      read: async () => {
+        const e = await row();
+        return [wall(e.signUpsOpenAt), wall(e.signUpsLockAt)];
+      },
+      saved: {
+        theirs: ["2030-02-01 09:00", null],
+        mine: [null, `${lock.toISOString().slice(0, 10)} 17:00`],
+      },
+    },
+    audience: {
+      name: "Who it's for",
+      theirs: { whoCanSee: limited(theirGroup!.id) },
+      enter: async (page) => {
+        await choose(
+          audienceSelect(page, "Who can see it"),
+          "Only some people",
+        );
+        await pickAudience(page, 0, myGroup!.name);
+      },
+      read: async () => {
+        const see = (await event()).whoCanSee;
+        return see === "everyone" ? see : see.groupIds;
+      },
+      saved: { theirs: [theirGroup!.id], mine: [myGroup!.id] },
+    },
+    checkIn: {
+      name: "Check-in",
+      theirs: { checkInOpens: "at-start", checkInCloses: "30-before-end" },
+      enter: (page) =>
+        choose(
+          page.getByRole("combobox", { name: "Check-in closes" }),
+          /^Halfway through/,
+        ),
+      read: async () => {
+        const e = await row();
+        return [e.checkInOpens, e.checkInCloses];
+      },
+      saved: {
+        theirs: ["at-start", "30-before-end"],
+        mine: ["30-before-start", "halfway"],
+      },
+    },
+    typedCode: {
+      noRow: "Typed code",
+      why: "It's on or off, so two people who both change it choose the same.",
+      theirs: { offersTypedCode: true },
+      enter: (page) =>
+        page
+          .getByRole("checkbox", { name: /^Members can type the code/ })
+          .check(),
+      read: async () => (await row()).offersTypedCode,
+      saved: true,
+    },
+    reminder: {
+      name: "Reminder",
+      theirs: { reminder: "2-hours-before" },
+      enter: (page) =>
+        choose(
+          page.getByRole("combobox", { name: "Reminder" }),
+          /^24 hours before/,
+        ),
+      read: async () => (await row()).reminder,
+      saved: { theirs: "2-hours-before", mine: "24-hours-before" },
+    },
+  };
+
+  /** Both change every part, and the second officer is refused. */
+  const clash = async () => {
+    const all = Object.values(parts);
+    await saveAs(
+      s.firstId,
+      s.id,
+      values,
+      Object.assign({}, ...all.map((p) => p.theirs)),
+    );
+    for (const p of all) await p.enter(s.b);
+    await s.save(s.b);
+    const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+    await expect(alert).toBeVisible();
+    for (const p of all) {
+      if ("noRow" in p) {
+        await expect(alert).not.toContainText(`${p.noRow}:`);
+        await expect(
+          alert.getByRole("button", { name: new RegExp(`for ${p.noRow}$`) }),
+        ).toHaveCount(0);
+        continue;
+      }
+      for (const words of ["Use theirs", "Keep mine"]) {
+        await expect(
+          alert.getByRole("button", {
+            name: `${words} for ${p.name}`,
+            exact: true,
+          }),
+        ).toBeVisible();
+      }
+    }
+    const rows = all.filter((p) => !("noRow" in p)).length;
+    await expect(alert.getByRole("button")).toHaveCount(rows * 2);
+  };
+  /** Presses a row's button for every part that has a row, then saves. */
+  const chooseAll = async (words: "Use theirs" | "Keep mine", undo = false) => {
+    for (const p of Object.values(parts)) {
+      if ("noRow" in p) continue;
+      // By keyboard: toasts stack up over the rows.
+      await s.b
+        .getByRole("button", { name: `${words} for ${p.name}`, exact: true })
+        .press("Enter");
+      if (undo) {
+        await toast(s.b, `${p.name} now has `)
+          .getByRole("button", { name: "Undo" })
+          .press("Enter");
+      }
+    }
+    await expect(
+      s.b.getByRole("status").filter({ hasText: NOTHING_SAVED }),
+    ).toBeVisible();
+    await s.saved(s.b);
+  };
+  /** Every part as the database has it, beside what it should be. */
+  const expectSaved = async (whose: "theirs" | "mine") => {
+    const got: Record<string, unknown> = {};
+    const want: Record<string, unknown> = {};
+    for (const [part, p] of Object.entries(parts)) {
+      got[part] = await p.read();
+      want[part] = "noRow" in p ? p.saved : p.saved[whose];
+    }
+    expect(got).toEqual(want);
+  };
+  return { clash, chooseAll, expectSaved, close: s.close };
+}
+
+for (const { title, words, undo, whose } of [
+  {
+    title: "Keep mine on every row saves the second officer's every part",
+    words: "Keep mine",
+    undo: false,
+    whose: "mine",
+  },
+  {
+    title: "Use theirs on every row saves the first officer's every part",
+    words: "Use theirs",
+    undo: false,
+    whose: "theirs",
+  },
+  {
+    title:
+      "Use theirs then Undo on every row saves the second officer's every part",
+    words: "Use theirs",
+    undo: true,
+    whose: "mine",
+  },
+] as const) {
+  test(`Confirm with every part changed by two officers, ${title}`, async ({
+    browser,
+    page,
+  }) => {
+    // Long, and the rows work the same at both widths.
+    test.skip(isPhone(page), "Desktop only");
+    test.slow();
+    const s = await everyPart(browser);
+    try {
+      await s.clash();
+      await s.chooseAll(words, undo);
+      await s.expectSaved(whose);
+    } finally {
+      await s.close();
+    }
+  });
+}
 
 // ---- an audience holding deleted groups ------------------------------------------
 
@@ -3537,71 +4099,79 @@ test("Confirm an event whose chosen groups were all deleted can be renamed witho
 
 // ---- check-in that no longer fits ------------------------------------------------
 
-test("Confirm shortening an event after someone set a check-in close that only fits a long one is refused, shows their choice with its error, and saves once a time fits", async ({
-  browser,
-}, testInfo) => {
-  const s = await twoEditors(browser, { ends: "2030-03-02T17:00" });
-  try {
-    const closes = (page: Page) =>
-      page.getByRole("combobox", { name: "Check-in closes" });
-    const endTime = s.b.getByLabel("End time").filter({ visible: true });
-    const stored = async () => {
-      const [e] = await getDb()
-        .select()
-        .from(events)
-        .where(eq(events.id, s.id));
-      return {
-        title: e!.title,
-        minutes: (e!.endsAt.getTime() - e!.startsAt.getTime()) / 60_000,
-        closes: e!.checkInCloses,
+for (const alsoMoved of [false, true]) {
+  test(`Confirm shortening an event after someone set a check-in close that only fits a long one${alsoMoved ? " and moved it" : ""} is refused, shows their choice with its error, and saves once a time fits`, async ({
+    browser,
+  }, testInfo) => {
+    const s = await twoEditors(browser, { ends: "2030-03-02T17:00" });
+    try {
+      const closes = (page: Page) =>
+        page.getByRole("combobox", { name: "Check-in closes" });
+      const endTime = s.b.getByLabel("End time").filter({ visible: true });
+      const stored = async () => {
+        const [e] = await getDb()
+          .select()
+          .from(events)
+          .where(eq(events.id, s.id));
+        return {
+          title: e!.title,
+          minutes: (e!.endsAt.getTime() - e!.startsAt.getTime()) / 60_000,
+          closes: e!.checkInCloses,
+        };
       };
-    };
 
-    await choose(closes(s.a), /^1 hour before the end/);
-    await s.saved(s.a);
+      await choose(closes(s.a), /^1 hour before the end/);
+      if (alsoMoved) await s.placeField(s.a).fill("Dock 3");
+      await s.saved(s.a);
 
-    await endTime.fill("3:00 PM");
-    await endTime.press("Enter");
-    await s.titleField(s.b).fill(`Short ${s.t}`);
-    await s.save(s.b);
+      await endTime.fill("3:00 PM");
+      await endTime.press("Enter");
+      await s.titleField(s.b).fill(`Short ${s.t}`);
+      await s.save(s.b);
 
-    const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
-    await expect(alert).toContainText(
-      "What you typed is still here. These now show the latest:",
-    );
-    await expect(
-      alert.getByRole("link", { name: "Check-in", exact: true }),
-    ).toBeVisible();
-    await expect(
-      alert.getByRole("link", { name: /Choose a (time|later time)/ }),
-    ).toBeVisible();
-    await expect(alert.getByRole("button")).toHaveCount(0);
-    await expect(closes(s.b)).toContainText("1 hour before the end");
-    await expect(closes(s.b)).toHaveAttribute("aria-invalid", "true");
-    await expect(
-      s.b.getByText(/Choose a (time|later time)/).first(),
-    ).toBeVisible();
-    await expect(s.titleField(s.b)).toHaveValue(`Short ${s.t}`);
-    await expect(endTime).toHaveValue("3:00 PM");
-    await expect(s.b).toHaveURL(/\/edit$/);
-    expect(await stored()).toEqual({
-      title: `Shared ${s.t}`,
-      minutes: 180,
-      closes: "1h-before-end",
-    });
-    await shot(s.b, testInfo, "check-in-no-longer-fits");
+      const alert = s.b.getByRole("alert").filter({ hasText: CHANGED });
+      await expect(alert).toContainText(
+        alsoMoved
+          ? "What you typed is still here. These now show the latest: Location, Check-in"
+          : "What you typed is still here. This now shows the latest: Check-in",
+      );
+      for (const name of alsoMoved ? ["Location", "Check-in"] : ["Check-in"]) {
+        await expect(
+          alert.getByRole("link", { name, exact: true }),
+        ).toBeVisible();
+      }
+      if (alsoMoved) await expect(s.placeField(s.b)).toHaveValue("Dock 3");
+      await expect(
+        alert.getByRole("link", { name: /Choose a (time|later time)/ }),
+      ).toBeVisible();
+      await expect(alert.getByRole("button")).toHaveCount(0);
+      await expect(closes(s.b)).toContainText("1 hour before the end");
+      await expect(closes(s.b)).toHaveAttribute("aria-invalid", "true");
+      await expect(
+        s.b.getByText(/Choose a (time|later time)/).first(),
+      ).toBeVisible();
+      await expect(s.titleField(s.b)).toHaveValue(`Short ${s.t}`);
+      await expect(endTime).toHaveValue("3:00 PM");
+      await expect(s.b).toHaveURL(/\/edit$/);
+      expect(await stored()).toEqual({
+        title: `Shared ${s.t}`,
+        minutes: 180,
+        closes: "1h-before-end",
+      });
+      await shot(s.b, testInfo, "check-in-no-longer-fits");
 
-    await choose(closes(s.b), /^At the end/);
-    await s.saved(s.b);
-    expect(await stored()).toEqual({
-      title: `Short ${s.t}`,
-      minutes: 60,
-      closes: "at-end",
-    });
-  } finally {
-    await s.close();
-  }
-});
+      await choose(closes(s.b), /^At the end/);
+      await s.saved(s.b);
+      expect(await stored()).toEqual({
+        title: `Short ${s.t}`,
+        minutes: 60,
+        closes: "at-end",
+      });
+    } finally {
+      await s.close();
+    }
+  });
+}
 
 // ---- a group made after the form opened ------------------------------------------
 
