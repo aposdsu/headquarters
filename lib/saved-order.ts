@@ -1,6 +1,14 @@
 export const sameOrder = (a: string[], b: string[]) => a.join() === b.join();
 
 /**
+ * The saves the page hasn't shown yet, with this one. Not when it repeats the
+ * last, or the order the page already shows: the page would never show it as
+ * another, and much later it would match someone else's save.
+ */
+export const withSent = (sent: string[][], from: string[], order: string[]) =>
+  sameOrder(sent.at(-1) ?? from, order) ? sent : [...sent, order];
+
+/**
  * What an order being picked becomes when the page shows another saved one.
  * The list can be changed again while a save is on its way, and saved again
  * before the page shows the first, so `sent` holds each save the page hasn't
