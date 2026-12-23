@@ -10,7 +10,12 @@
 
 import { posix } from "node:path";
 import ts from "typescript";
-import { addressReader, ANY, type Address } from "./written-addresses.ts";
+import {
+  addressReader,
+  ANY,
+  parse,
+  type Address,
+} from "./written-addresses.ts";
 
 /** One version of the repository: its files, and what's in them. */
 export type Tree = { files: string[]; read: (file: string) => string };
@@ -89,14 +94,25 @@ const ENDINGS = ["", ".ts", ".tsx", ".mts", ".mjs", ".js", ".json"].concat([
 ]);
 
 /** The modules a file imports when it runs: a type's import is gone by then. */
-function imports(text: string): string[] {
-  const running = text.replace(
-    /^\s*(import|export)\s+type\s+[^;]*?\sfrom\s*["'][^"']+["']/gm,
-    "",
-  );
+function imports(file: string, text: string): string[] {
+  const types = new Map<string, number>();
+  for (const line of parse(file, text).statements) {
+    const only =
+      (ts.isImportDeclaration(line) && line.importClause?.isTypeOnly) ||
+      (ts.isExportDeclaration(line) && line.isTypeOnly);
+    if (!only || !line.moduleSpecifier) continue;
+    const { text: name } = line.moduleSpecifier as ts.StringLiteral;
+    types.set(name, (types.get(name) ?? 0) + 1);
+  }
   return ts
-    .preProcessFile(running, true, true)
-    .importedFiles.map((i) => i.fileName);
+    .preProcessFile(text, true, true)
+    .importedFiles.map((i) => i.fileName)
+    .filter((name) => {
+      // The same module can be imported once for a type and once for real.
+      const left = types.get(name) ?? 0;
+      types.set(name, left - 1);
+      return left <= 0;
+    });
 }
 
 /** The address a page or route answers, as its parts. */
@@ -125,9 +141,8 @@ export function opens({ parts, ending }: Address, page: string): boolean {
           : part === given[i]),
     );
   const rest = own.findIndex((part) => /^\[\[?\.\.\./.test(part));
-  // Every signed-in test goes through home on its way, so its address says
-  // nothing: the map does.
-  if (own.length === 0) return false;
+  if (own.length === 0 || parts.length === 0)
+    return own.length === parts.length && !ending;
   if (rest >= 0) {
     const fixed = own.slice(0, rest);
     return parts.length >= rest && fits(fixed, parts);
@@ -187,7 +202,7 @@ export function reachIn(tree: Tree, map: Record<string, string[]>) {
   for (const file of code) {
     const text = tree.read(file);
     texts.set(file, text);
-    for (const name of imports(text)) {
+    for (const name of imports(file, text)) {
       for (const to of find(file, name)) link(file, to);
       if (!/(^|\/)index\.generated(\.ts)?$/.test(name)) continue;
       const folder = posix.dirname(

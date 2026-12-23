@@ -25,7 +25,8 @@ export function pageAt(path: string, pages: string[]): string | null {
 
 /**
  * The specs that open a page a change to wouldn't run them for, by page. Home
- * is left out: every signed-in test goes through it, whatever it's about.
+ * is left out, since every signed-in test goes through it: the specs that open
+ * it outright are read from their code, so a change to it always runs those.
  */
 export function missed(
   opened: Opened[],
@@ -34,7 +35,7 @@ export function missed(
 ): Map<string, string[]> {
   const found = new Map<string, Set<string>>();
   for (const { spec, path } of opened) {
-    const page = pageAt(path, pages);
+    const page = path === "/" ? null : pageAt(path, pages);
     if (!page) continue;
     const { specs } = reach(page);
     if (specs === "all" || specs.includes(`tests/acceptance/${spec}`)) continue;

@@ -12,6 +12,7 @@ const FILES: Record<string, string> = {
   "app/(app)/_shell/shell.tsx": `import { Button } from "@/components/button";`,
   "app/(app)/_shell/nav.tsx": `import { menu } from "@/server/menu.ts";`,
   "app/(app)/_shell/load.ts": `import { count } from "@/server/tasks.ts";`,
+  "app/(app)/(shell)/page.tsx": "",
   "app/(app)/(shell)/events/page.tsx": `import { save } from "./actions";`,
   "app/(app)/(shell)/events/actions.ts": `"use server"; import { saveEvent } from "@/server/actions/events.ts";`,
   "app/(app)/(shell)/events/[id]/page.tsx": `import { Map } from "@/components/map";`,
@@ -27,7 +28,8 @@ const FILES: Record<string, string> = {
   "components/button.tsx": "",
   "components/map.tsx": "",
   "content/privacy.md": "",
-  "server/actions/events.ts": `import { schema } from "../db/schema.ts";\nimport type { Task } from "../tasks.ts";`,
+  "server/actions/events.ts": `import type { Task } from "../tasks.ts"; import { schema } from "../db/schema.ts"; import type { Clock } from "../clock.ts"; import { now } from "../clock.ts";`,
+  "server/clock.ts": "",
   "server/auth.ts": `import { count } from "./tasks.ts"; import { hash } from "./hash.ts";`,
   "server/db/schema.ts": "",
   "server/hash.ts": "",
@@ -63,8 +65,13 @@ const FILES: Record<string, string> = {
     "const open = (list) => page.goto(`${list}/new`);",
   "tests/acceptance/clicked.spec.ts": String.raw`await expect(page).toHaveURL(/\/chapter\/general$/);`,
   "tests/acceptance/project-setup.spec.ts": "",
+  "tests/acceptance/home.spec.ts": `await page.goto("/");`,
+  "tests/acceptance/home-asked.spec.ts": `const HOME = "/"; await page.goto(HOME + "?next=1");`,
+  "tests/acceptance/through-home.spec.ts": `expect(link).toBe("/"); await page.goto(base);`,
+  "tests/acceptance/stored.spec.ts": "const key = `${kind}/${id}`;",
 };
 const MAP = {
+  "app/(app)/(shell)/.": ["files"],
   "app/(app)/(shell)/events": ["events"],
   "app/(app)/(shell)/tasks": ["tasks"],
   "app/(app)/(shell)/files": ["files"],
@@ -132,6 +139,26 @@ describe("which browser specs can notice a change", () => {
     expect(runs("app/(app)/(shell)/events/[id]/page.tsx")).not.toContain(
       "unknown",
     );
+  });
+
+  it("ignores a type's import, whatever is on its line, and keeps the real one beside it", () => {
+    expect(runs("server/clock.ts")).toEqual(["events"]);
+    expect(runs("server/tasks.ts")).not.toContain("events");
+  });
+
+  it("counts Home for the specs that open it outright, and not for the ones that pass through", () => {
+    expect(runs("app/(app)/(shell)/page.tsx")).toEqual([
+      "files",
+      "home-asked",
+      "home",
+    ]);
+  });
+
+  it("doesn't take a storage key for an address that could be anything", () => {
+    for (const page of ["events/[id]", "tasks", "files"])
+      expect(runs(`app/(app)/(shell)/${page}/page.tsx`)).not.toContain(
+        "stored",
+      );
   });
 
   it("runs the specs that read or run a file no page is made of", () => {

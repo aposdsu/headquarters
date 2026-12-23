@@ -4,16 +4,19 @@
     "announcements-banners",
     "announcements-popups",
     "bug-reports",
+    "dues",
     "failed-pages",
     "home-blocks",
     "home-term-ready",
+    "member-progress",
     "notifications-bell-and-opening",
     "search",
     "setup-checklist",
     "shell-appearance",
     "shell-navigation",
     "toast-errors",
-    "toast-position"
+    "toast-position",
+    "waiting-list"
   ],
   "app/(app)/(shell)/admin": [
     "audit-log",

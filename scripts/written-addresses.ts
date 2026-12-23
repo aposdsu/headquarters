@@ -25,6 +25,15 @@ type Module = {
   imported: Map<string, { from: string; name: string }>;
 };
 
+export const parse = (file: string, text: string) =>
+  ts.createSourceFile(
+    file,
+    text,
+    ts.ScriptTarget.Latest,
+    false,
+    file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+
 export function addressReader(
   read: (file: string) => string,
   find: (from: string, name: string) => string[],
@@ -33,13 +42,7 @@ export function addressReader(
   const open = (file: string): Module => {
     const known = modules.get(file);
     if (known) return known;
-    const source = ts.createSourceFile(
-      file,
-      read(file),
-      ts.ScriptTarget.Latest,
-      false,
-      file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-    );
+    const source = parse(file, read(file));
     const module: Module = {
       source,
       constants: new Map(),
@@ -164,6 +167,18 @@ export function addressReader(
         found.set(JSON.stringify(address), address);
     };
     const visit = (node: ts.Node) => {
+      // Home, opened outright: `/` by itself is too common a word anywhere else.
+      if (
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === "goto" &&
+        node.arguments[0] &&
+        readings(node.arguments[0], file, new Set()).some(
+          (text) =>
+            /^\0?\/?([?#]|$)/.test(text) && text !== UNKNOWN && text !== "",
+        )
+      )
+        found.set("home", { parts: [], ending: false });
       if (
         ts.isStringLiteral(node) ||
         ts.isNoSubstitutionTemplateLiteral(node) ||
@@ -213,6 +228,10 @@ function addressesIn(text: string): Address[] {
       .split("/")
       .filter(Boolean)
       .map((part) => (part.includes(UNKNOWN) ? ANY : part));
-    return [{ parts, ending: unknown !== "" }];
+    const ending = unknown !== "";
+    // "…/{anything}" says nothing: a storage key reads like that too.
+    return ending && parts.every((part) => part === ANY)
+      ? []
+      : [{ parts, ending }];
   });
 }
