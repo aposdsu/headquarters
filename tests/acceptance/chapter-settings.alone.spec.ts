@@ -361,9 +361,18 @@ async function savedSetting(name: string) {
 /** Every audit entry about the address for replies, oldest first. */
 async function addressEntries() {
   const { rows } = await getDb().$client.query(
-    "select summary from audit_log where summary like 'Changed the address for replies%' order by at",
+    "select summary from audit_log where summary like '%the address for replies%' order by at",
   );
   return (rows as { summary: string }[]).map((r) => r.summary);
+}
+
+/** How many audit entries hold this address anywhere. */
+async function entriesHolding(address: string) {
+  const { rows } = await getDb().$client.query(
+    "select count(*)::int as n from audit_log where audit_log::text like '%' || $1 || '%'",
+    [address],
+  );
+  return (rows[0] as { n: number }).n;
 }
 
 /**
@@ -393,7 +402,7 @@ async function withAddresses(
   }
 }
 
-test("Confirm an admin saves an address for replies after the name, the toast names it, it stays after a reload and the audit log says what it changed from, and clearing it says where replies go instead", async ({
+test("Confirm an admin saves an address for replies after the name, the toast names it and it stays after a reload, clearing it says where replies go instead, and the audit log records both without any address", async ({
   context,
   page,
 }, testInfo) => {
@@ -431,9 +440,8 @@ test("Confirm an admin saves an address for replies after the name, the toast na
     await page.reload();
     await expect(field).toHaveValue(address);
     await expect(page.getByText(nobodyReads(sending))).toHaveCount(0);
-    // With none saved, replies had gone to the sending account.
-    const set = `Changed the address for replies from ${sending} to ${address}.`;
-    expect(await addressEntries()).toContain(set);
+    const entries = await addressEntries();
+    expect(entries.at(-1)).toBe("Changed the address for replies");
 
     await field.fill("");
     await expect(page.getByText(nobodyReads(sending))).toBeVisible();
@@ -444,9 +452,13 @@ test("Confirm an admin saves an address for replies after the name, the toast na
     await page.reload();
     await expect(field).toHaveValue("");
     expect(await savedSetting("contactEmail")).toBeNull();
-    expect(await addressEntries()).toContain(
-      `Changed the address for replies from ${address} to ${sending}.`,
-    );
+    expect(await addressEntries()).toEqual([
+      ...entries,
+      "Removed the address for replies",
+    ]);
+    // An address may be a person's own, so the audit log never holds one.
+    expect(await entriesHolding(address)).toBe(0);
+    expect(await entriesHolding(sending)).toBe(0);
   });
 });
 

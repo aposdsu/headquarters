@@ -361,24 +361,29 @@ describe("Address for replies", () => {
     return { ...w, set, saved, summaries };
   }
 
-  it("Confirm each change of the address for replies is saved and logged from the old address to the new one, the sending account standing in for none, and saving the same one again logs nothing", async () => {
+  it("Confirm setting, changing and clearing the address for replies are saved and each logged without any address, and saving the same one again logs nothing", async () => {
     const w = await replyWorld();
     const officer = await w.grantedOnly(PERMISSION);
     const first = "officers@example.org";
     const second = "help@example.org";
     const expected: string[] = [];
-    for (const [value, from, to] of [
-      [first, SENDING, first],
-      [second, first, second],
-      [null, second, SENDING],
+    for (const [value, entry] of [
+      [first, "Changed the address for replies"],
+      [second, "Changed the address for replies"],
+      [null, "Removed the address for replies"],
     ] as const) {
       expect(await w.set(officer.id, value)).toMatchObject({ ok: true });
       expect(await w.saved()).toBe(value);
-      expected.push(`Changed the address for replies from ${from} to ${to}.`);
+      expected.push(entry);
       expect(await w.summaries()).toEqual([...expected].sort());
 
       expect(await w.set(officer.id, value)).toMatchObject({ ok: true });
       expect(await w.summaries()).toEqual([...expected].sort());
+    }
+    // An address may be a person's own, so no part of any entry holds one.
+    const log = JSON.stringify(await w.auditRows());
+    for (const address of [first, second, SENDING]) {
+      expect(log).not.toContain(address);
     }
   });
 
