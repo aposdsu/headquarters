@@ -111,6 +111,7 @@
     "member-progress",
     "member-timeline",
     "member-update",
+    "messages-page",
     "missing-fields",
     "officer-table",
     "people-import",
@@ -133,6 +134,7 @@
   "app/(app)/(shell)/members/invitations": ["invitations"],
   "app/(app)/(shell)/members/update": ["file-picker-focus", "member-update"],
   "app/(app)/(shell)/menu": ["shell-navigation"],
+  "app/(app)/(shell)/messages": ["messages-page"],
   "app/(app)/(shell)/money": [
     "budgets",
     "dues",
@@ -290,6 +292,7 @@
   "app/(app)/(shell)/settings/privacy": [
     "delete-account",
     "loading-screens",
+    "messages-page",
     "notifications",
     "posthog"
   ],
@@ -394,6 +397,7 @@
     "uploads",
     "waits-for-switch"
   ],
+  "app/test/components/messages": ["messages-page"],
   "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],
   "app/unsubscribe": ["notifications", "notifications-unsubscribe"],
   "components/kept-page.tsx": ["keep-unsaved-work", "start-a-term"],
