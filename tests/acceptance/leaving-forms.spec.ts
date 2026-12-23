@@ -437,8 +437,12 @@ const FORMS: [string, Form][] = [
       await signIn(context, SEEDED.treasurer);
       await page.goto("/money/dues/fall-2026");
       const due = page.getByLabel("Due date", { exact: true });
-      await typeInto(due, "2099-03-19");
-      return () => expect(due).toHaveValue("2099-03-19");
+      // Other specs save this term's dues, so the date typed is one that isn't
+      // already there.
+      const typed =
+        (await due.inputValue()) === "2099-03-19" ? "2099-03-20" : "2099-03-19";
+      await typeInto(due, typed);
+      return () => expect(due).toHaveValue(typed);
     },
   ],
 ];

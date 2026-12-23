@@ -32,7 +32,7 @@
 //         everyone until February 28. Moving HQ to Neon's paid plan before then
 //         avoids it. That plan bills every hour the database is awake: about
 //         $8.48 for the rest of February, and about $16.96 for a full month."
-//       Both days are in the chapter's time zone (America/Los_Angeles unless set),
+//       Both days are in the chapter's time zone (UTC until one is saved),
 //       the second the day the period ends. At $0.106 an hour, "the rest of" is
 //       the hours the month is heading for (pace * month length) less those
 //       used, and "a full month" is all the hours it is heading for.
@@ -106,7 +106,10 @@ const MAR = "2027-03-01T00:00:00Z"; // 31 days
 
 type Usage = { hours: number; periodStart: string; transferBytes?: number };
 
-async function world(opts: { advisor?: string | null } = {}) {
+/** `timeZone` saves the chapter's; without it none is saved, which reads as UTC. */
+async function world(
+  opts: { advisor?: string | null; timeZone?: string } = {},
+) {
   const clock = await load("@root/server/clock.ts");
   const { createTestDb } = await load("@root/tests/support/db.ts");
   const s = await load("@root/server/db/schema.ts");
@@ -131,6 +134,7 @@ async function world(opts: { advisor?: string | null } = {}) {
       ...(opts.advisor === null
         ? []
         : [{ name: "advisorEmail", value: opts.advisor ?? ADVISOR }]),
+      ...(opts.timeZone ? [{ name: "timeZone", value: opts.timeZone }] : []),
     ]);
 
   const env = {
@@ -626,7 +630,7 @@ describe("What the database alert emails say happens next", () => {
     `the rest of February, and about ${full} for a full month.`;
 
   it("Confirm the line under the figures says when it runs out, how long HQ stops, what avoids it and what the paid plan would cost", async () => {
-    const w = await world();
+    const w = await world({ timeZone: "America/Los_Angeles" });
     // Feb 15 00:00: 14 of 28 days gone. 80 hours and 4 GB both run out on
     // Feb 18. The month is heading for 160 hours: $8.48 for the 80 still to
     // come, $16.96 for all of them.
@@ -677,7 +681,7 @@ describe("What the database alert emails say happens next", () => {
   });
 
   it("Confirm the run-out day is the chapter's, when it is already the next day in UTC", async () => {
-    const w = await world();
+    const w = await world({ timeZone: "America/Los_Angeles" });
     // Feb 11 00:00: 10 days gone. 40 hours and 2 GB both run out after 25 days,
     // at midnight UTC on Feb 26, which is still Feb 25 in Los Angeles. The month
     // is heading for 112 hours: $7.63 for the 72 still to come, $11.87 for all.
@@ -691,7 +695,7 @@ describe("What the database alert emails say happens next", () => {
   });
 
   it("Confirm the price in the data transfer email is worked out from the hours, not the data", async () => {
-    const w = await world();
+    const w = await world({ timeZone: "America/Los_Angeles" });
     // Feb 15 00:00: 4 GB runs out on Feb 18, while 20 hours is heading for only
     // 40: $2.12 for the rest of the month, $4.24 for a full one.
     w.usage({ hours: 20, periodStart: FEB, transferBytes: 4 * GB });
@@ -706,15 +710,11 @@ describe("What the database alert emails say happens next", () => {
   });
 
   for (const { zone, until } of [
-    { zone: null, until: "4:00 PM" },
+    { zone: "America/Los_Angeles", until: "4:00 PM" },
     { zone: "Pacific/Honolulu", until: "2:00 PM" },
   ])
-    it(`Confirm running out on the day Neon's month starts again says when that day HQ is back, and nothing about the paid plan, in ${zone ?? "America/Los_Angeles"}`, async () => {
-      const w = await world();
-      if (zone)
-        await w.db
-          .insert(w.s.chapterSettings)
-          .values({ name: "timeZone", value: zone });
+    it(`Confirm running out on the day Neon's month starts again says when that day HQ is back, and nothing about the paid plan, in ${zone}`, async () => {
+      const w = await world({ timeZone: zone });
       // Feb 15 00:00: 14 of 28 days gone. 50.4 hours and 2.52 GB both run out
       // at about 18:40 UTC on Feb 28, and the period ends at midnight UTC that
       // night, which is still Feb 28 there.
