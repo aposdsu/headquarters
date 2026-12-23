@@ -5,4 +5,4 @@ CREATE TABLE "google_calendars_missing" (
 	"last_on" date NOT NULL
 );
 --> statement-breakpoint
-ALTER TABLE "calendars" ADD COLUMN "google_made_at" timestamp with time zone;
+ALTER TABLE "calendars" ADD COLUMN "google_made_by" text;

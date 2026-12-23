@@ -1,5 +1,5 @@
 {
-  "id": "23785981-7ac1-4d7b-b27f-edbd6ac86cc0",
+  "id": "bdd2c88e-03e3-43f1-b193-23e0442ec603",
   "prevId": "8f88c2bc-e9c1-40ec-99d8-fb41050d2cef",
   "version": "7",
   "dialect": "postgresql",
@@ -2390,9 +2390,9 @@
           "primaryKey": false,
           "notNull": false
         },
-        "google_made_at": {
-          "name": "google_made_at",
-          "type": "timestamp with time zone",
+        "google_made_by": {
+          "name": "google_made_by",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

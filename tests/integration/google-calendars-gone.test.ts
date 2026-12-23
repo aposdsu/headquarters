@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createCalendar, deleteCalendar } from "@/server/actions/calendars.ts";
 import { createRequirement } from "@/server/actions/requirements.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import * as s from "@/server/db/schema.ts";
@@ -11,7 +12,10 @@ import {
   checkGoogleCalendars,
   googleCalendarHandlers,
 } from "@/server/google/calendar-sync.ts";
-import { PRIVATE_CALENDAR_ROW } from "@/server/calendars.ts";
+import {
+  CALENDAR_DELETE_KIND,
+  PRIVATE_CALENDAR_ROW,
+} from "@/server/calendars.ts";
 import { saveGoogleConnection } from "@/server/google/tokens.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { plainText, type TextPart } from "@/server/notifications/model.ts";
@@ -51,6 +55,8 @@ let savedSwitches: string | undefined;
 let admin: { memberId: string };
 /** What Google answers for a calendar instead, by the calendar's name. */
 let instead: Map<string, typeof NOT_FOUND>;
+/** Calendars Google shows HQ's account without its owning them. */
+let asReader: Set<string>;
 /** What making a calendar answers, once each, after it was made or not. */
 let making: ((send: () => Promise<Response>) => Promise<Response>)[];
 let made: number;
@@ -72,6 +78,13 @@ const googleFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const id = api.calendar(name)?.id;
     if (id && url.includes(`/calendars/${id}`)) return answer(wrong);
   }
+  for (const name of asReader) {
+    const list = `/calendars/${api.calendar(name)?.id}/events?`;
+    if ((init?.method ?? "GET") === "GET" && url.includes(list)) {
+      const page = await (await send()).json();
+      return Response.json({ ...page, accessRole: "reader" });
+    }
+  }
   return send();
 }) as typeof fetch;
 const deps = () => ({
@@ -90,6 +103,7 @@ beforeEach(async () => {
   api = createFakeCalendarApi();
   allowMoving(api);
   instead = new Map();
+  asReader = new Set();
   making = [];
   made = 0;
   clearSwitchCache();
@@ -119,16 +133,7 @@ beforeEach(async () => {
       state: "everyone" as const,
     })),
   );
-  await saveGoogleConnection(
-    t.db,
-    {
-      account: "calendar",
-      email: "calendar@example.test",
-      refreshToken: "calendar-refresh-token",
-      scopes: ["https://www.googleapis.com/auth/calendar"],
-    },
-    env,
-  );
+  await connect("calendar@example.test");
 });
 afterEach(async () => {
   unpinClock();
@@ -139,6 +144,19 @@ afterEach(async () => {
   else process.env.APP_SWITCHES = savedSwitches;
   clearSwitchCache();
 });
+
+/** Connects the calendar account at this address in place of any before. */
+const connect = (email: string) =>
+  saveGoogleConnection(
+    t.db,
+    {
+      account: "calendar",
+      email,
+      refreshToken: "calendar-refresh-token",
+      scopes: ["https://www.googleapis.com/auth/calendar"],
+    },
+    env,
+  );
 
 /** The daily check's hour, this many days on. */
 function day(n: number) {
@@ -277,13 +295,13 @@ it("makes none when the account can't see any of them, however long, and says on
   expect(made).toBe(2);
 });
 
-it("isn't talked into it by a calendar made since they went missing", async () => {
+it("isn't talked into it by a calendar another account made, even before the first check", async () => {
   await calendarsFor("Service", "Leadership");
   const before = await googleIds();
+  await connect("other@example.test");
   instead.set("Service", NOT_FOUND);
   instead.set("Leadership", NOT_FOUND);
-  await check(1);
-  // Another account is connected, and HQ makes a calendar there.
+  // One that was waiting is made there at once.
   const r = await createRequirement(t.db, admin, {
     name: "Fellowship",
     kind: "hours",
@@ -291,12 +309,119 @@ it("isn't talked into it by a calendar made since they went missing", async () =
   expect(r.ok).toBe(true);
   await deliver();
   expect(made).toBe(3);
-  for (const n of [2, 3, 4, 5]) await check(n);
+  for (const n of [1, 2, 3, 4, 5]) await check(n);
   expect(made).toBe(3);
   expect(await googleIds()).toMatchObject(before);
   expect(await told()).toEqual([
     "HQ can't find some of its calendars in Google, so changes to their events don't show there. An admin can check that the right calendar account is connected, in Settings, under Google connection.",
   ]);
+
+  // The first account again: Google finds those two, and not the third.
+  await connect("Calendar@example.test");
+  instead.clear();
+  instead.set("Fellowship", NOT_FOUND);
+  for (const n of [6, 7, 8, 9]) await check(n);
+  expect(made).toBe(3);
+  expect(await googleIds()).toMatchObject(before);
+});
+
+it("isn't talked into it by a calendar HQ's account sees without owning it", async () => {
+  await calendarsFor("Service", "Leadership");
+  instead.set("Service", NOT_FOUND);
+  asReader.add("Leadership");
+  for (const n of [1, 2, 3, 4]) await check(n);
+  expect(made).toBe(2);
+  asReader.clear();
+  day(5);
+  await checkGoogleCalendars(t.db, deps());
+  instead.clear();
+  await deliver();
+  expect(made).toBe(3);
+});
+
+it("takes calendars from before HQ kept who made them as made by one account", async () => {
+  await calendarsFor("Service", "Leadership", "Fellowship");
+  await t.db
+    .update(s.calendars)
+    .set({ googleMadeBy: null })
+    .where(ne(s.calendars.name, "Fellowship"));
+  instead.set("Service", NOT_FOUND);
+  // One whose maker is known says nothing of them.
+  instead.set("Leadership", NOT_FOUND);
+  for (const n of [1, 2, 3]) await check(n);
+  expect(made).toBe(3);
+  instead.delete("Leadership");
+  day(4);
+  await checkGoogleCalendars(t.db, deps());
+  instead.clear();
+  await deliver();
+  expect(made).toBe(4);
+});
+
+/** A calendar for everyone, deleted in HQ while Google can't find it. */
+async function deletedWhileMissing() {
+  await calendarsFor("Service");
+  const r = await createCalendar(t.db, admin, {
+    name: "Rush",
+    audience: { kind: "everyone" },
+  });
+  if (!r.ok) throw new Error(JSON.stringify(r));
+  await deliver();
+  expect(api.calendar("Rush")).toBeDefined();
+  instead.set("Rush", NOT_FOUND);
+  const gone = await deleteCalendar(t.db, admin, {
+    id: r.data.id,
+    moveTo: null,
+  });
+  expect(gone.ok, JSON.stringify(gone)).toBe(true);
+}
+const deletesLeft = async () =>
+  (await t.db.select().from(s.outbox)).filter(
+    (row) => row.kind === CALENDAR_DELETE_KIND && !row.doneAt,
+  ).length;
+/** The daily sweep, which takes every row that's waiting. */
+async function sweep(n: number) {
+  day(n);
+  await deliver();
+}
+
+it("keeps trying to delete a calendar Google can't find, tells who manages calendars, and deletes it once it's found", async () => {
+  await deletedWhileMissing();
+  for (const n of [1, 2]) await sweep(n);
+  expect(await deletesLeft()).toBe(1);
+  expect(await told()).toEqual([
+    "HQ couldn't delete Rush from Google, because it can't find that calendar there. People may still see it and its events. HQ deletes it if it finds it again. Until then, ask an admin to check in Google Calendar that it's gone.",
+  ]);
+  instead.clear();
+  await sweep(3);
+  expect(api.calendar("Rush")).toBeUndefined();
+  expect(await deletesLeft()).toBe(0);
+  expect(await t.db.select().from(s.googleCalendarsMissing)).toEqual([]);
+});
+
+it("stops trying to delete it once Google has said on three days that it isn't there", async () => {
+  await deletedWhileMissing();
+  for (const n of [1, 2]) await sweep(n);
+  expect(await deletesLeft()).toBe(1);
+  await sweep(3);
+  expect(await deletesLeft()).toBe(0);
+  expect(await told()).toHaveLength(1);
+  expect(await t.db.select().from(s.googleCalendarsMissing)).toEqual([]);
+});
+
+it("goes on trying to delete it while another account is connected", async () => {
+  await deletedWhileMissing();
+  await connect("other@example.test");
+  for (const n of [1, 2, 3, 4, 5]) await sweep(n);
+  expect(await deletesLeft()).toBe(1);
+});
+
+it("takes one Google says was deleted as done", async () => {
+  await deletedWhileMissing();
+  instead.set("Rush", DELETED);
+  await sweep(1);
+  expect(await deletesLeft()).toBe(0);
+  expect(await told()).toEqual([]);
 });
 
 it("isn't talked into it by HQ's own private calendar", async () => {
