@@ -129,7 +129,7 @@ export function ImportMenu({
       {!wide && (
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent
-            title={pnmsSee ? "More for Membership" : "Import"}
+            title={pnmsSee ? "Membership" : "Import"}
             footer={
               <DialogClose asChild>
                 <Button>Cancel</Button>
