@@ -3063,7 +3063,7 @@ export const positionTransitionSteps = pgTable(
     primaryKey({ columns: [t.transitionId, t.step] }),
     check(
       "position_transition_steps_step",
-      sql`${t.step} in ('backup-phone', 'backup-email', 'two-step', 'password', 'outgoing', 'incoming')`,
+      sql`${t.step} in ('backup-phone', 'backup-email', 'two-step', 'password', 'get-password', 'outgoing', 'incoming')`,
     ),
   ],
 );

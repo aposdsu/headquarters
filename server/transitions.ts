@@ -1,5 +1,6 @@
 import { addDays, format, parseISO } from "date-fns";
 import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { recordAudit } from "./audit-record.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -34,7 +35,12 @@ export const ACCOUNT_STEPS = [
   "two-step",
   "password",
 ] as const;
-export type AccountStep = (typeof ACCOUNT_STEPS)[number];
+/**
+ * The only one when nobody leaves: whoever joins gets the password from the
+ * holders who stay. The steps above would lock those out.
+ */
+export const JOINING_STEP = "get-password";
+export type AccountStep = (typeof ACCOUNT_STEPS)[number] | typeof JOINING_STEP;
 export type Side = "outgoing" | "incoming";
 type Step = AccountStep | Side;
 
@@ -182,7 +188,9 @@ export async function transitionsOn(
  * this term or next. It starts once next term has holders who don't hold the
  * position now and it has holders now, and its task is on both terms'
  * holders' lists. One that hasn't finished goes when either side is left
- * empty; a finished one stays as it is. True while an unfinished one exists.
+ * empty; a finished one stays as it is. When the last one leaving goes after
+ * the incoming side ticked it off, that tick was all it waited for, so it
+ * finishes. True while an unfinished one exists.
  */
 export async function syncTransition(
   tx: Database,
@@ -208,6 +216,8 @@ export async function syncTransition(
       ),
     );
   if (existing?.completedAt) return false;
+  /** Who ticked off the incoming side, while they're still on it. */
+  let tickedBy: string | null = null;
   const people = await peopleIn(tx, position.id, pair.from.id, pair.to.id);
   const holdersNow = [...people.outgoing, ...people.staying];
   if (holdersNow.length === 0 || people.incoming.length === 0) {
@@ -242,6 +252,8 @@ export async function syncTransition(
           ),
         );
     }
+    const tick = done.find((d) => d.step === "incoming");
+    if (tick && !stale.includes(tick.step)) tickedBy = tick.by;
   }
   let taskId = existing?.taskId;
   if (!taskId) {
@@ -270,6 +282,18 @@ export async function syncTransition(
       memberId,
     })),
   );
+  if (existing && tickedBy && people.outgoing.length === 0) {
+    await finishTransition(tx, existing, tickedBy);
+    // Nobody pressed anything for it, so HQ did it.
+    await recordAudit(tx, "hq", {
+      action: "transitions.finish",
+      summary: "Finished a hand-over",
+      recordType: "position",
+      recordId: position.id,
+      recordName: position.called,
+    });
+    return false;
+  }
   return true;
 }
 
@@ -382,9 +406,29 @@ async function stepsDone(
   );
 }
 
+/** The account steps the incoming holders do, by whether anyone is leaving. */
+export const accountSteps = (people: {
+  outgoing: readonly unknown[];
+}): readonly AccountStep[] =>
+  people.outgoing.length ? ACCOUNT_STEPS : [JOINING_STEP];
+
+/**
+ * What's recorded for an account step, if it's done. Someone who changed the
+ * password before the last holder left has it already.
+ */
+export const stepRecord = <T>(
+  recorded: (step: AccountStep) => T | undefined,
+  step: AccountStep,
+): T | undefined =>
+  recorded(step) ?? (step === JOINING_STEP ? recorded("password") : undefined);
+
 /** Whether the incoming holders still have account steps to do. */
-export const stepsLeft = (accountEmail: string | null, done: Set<Step>) =>
-  accountEmail !== null && ACCOUNT_STEPS.some((s) => !done.has(s));
+export const stepsLeft = (
+  h: { accountEmail: string | null; people: { outgoing: readonly unknown[] } },
+  recorded: (step: AccountStep) => unknown,
+) =>
+  h.accountEmail !== null &&
+  accountSteps(h.people).some((s) => stepRecord(recorded, s) === undefined);
 
 /**
  * Finishes a transition now: from this moment the permission check moves the

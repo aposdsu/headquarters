@@ -340,6 +340,49 @@ it.each<[string, () => Promise<unknown>]>([
   },
 );
 
+it("asks someone joining a position account only to get its password", async () => {
+  await t.db
+    .update(positions)
+    .set({ accountEmail: "president@example.test" })
+    .where(eq(positions.id, ids.position));
+  await t.db
+    .insert(positionHolders)
+    .values({ positionId: ids.position, memberId: ids.maya, termId: ids.next });
+  const transition = await start();
+  const input = { transitionId: transition.id };
+  const mark = (step: string) =>
+    markTransitionStep(t.db, as(ids.grace), { ...input, step, done: true });
+  // Changing the account would lock Maya out, so those steps aren't there.
+  for (const step of ACCOUNT_STEPS) {
+    expect(await mark(step)).toEqual({ ok: false, error: "not-found" });
+  }
+  expect(await tickOffTransition(t.db, as(ids.grace), input)).toEqual({
+    ok: false,
+    error: "invalid-input",
+    fieldErrors: { "": ["Get the position account first"] },
+  });
+  expect((await mark("get-password")).ok).toBe(true);
+  expect(await tickOffTransition(t.db, as(ids.grace), input)).toMatchObject({
+    ok: true,
+    data: { finished: true },
+  });
+});
+
+it("has no step for joining while someone is leaving", async () => {
+  await t.db
+    .update(positions)
+    .set({ accountEmail: "president@example.test" })
+    .where(eq(positions.id, ids.position));
+  const transition = await start();
+  expect(
+    await markTransitionStep(t.db, as(ids.grace), {
+      transitionId: transition.id,
+      step: "get-password",
+      done: true,
+    }),
+  ).toEqual({ ok: false, error: "not-found" });
+});
+
 it("waits for the incoming holder's tick when the last one leaving goes first", async () => {
   await t.db.insert(positionHolders).values([
     { positionId: ids.position, memberId: ids.sam, termId: ids.now },

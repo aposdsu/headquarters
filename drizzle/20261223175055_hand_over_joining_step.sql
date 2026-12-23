@@ -1,0 +1,2 @@
+ALTER TABLE "position_transition_steps" DROP CONSTRAINT "position_transition_steps_step";--> statement-breakpoint
+ALTER TABLE "position_transition_steps" ADD CONSTRAINT "position_transition_steps_step" CHECK ("position_transition_steps"."step" in ('backup-phone', 'backup-email', 'two-step', 'password', 'get-password', 'outgoing', 'incoming'));

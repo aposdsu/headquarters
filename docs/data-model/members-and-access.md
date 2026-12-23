@@ -78,9 +78,9 @@ erDiagram
 
 **`grants`**: a role given to one group, position, account type or member for a term. Key: `role_id`, `term_id`, exactly one holder (`grants_one_holder`), unique per role, term and holder; `needs_approval`/`approver_member_id` stored for later proposals and ignored by the check. Delete: hard.
 
-**`position_transitions`**: a position's hand-over from one term's holders to the next, done through its task (`tasks.how` 'transition'). Key: (`position_id`, `to_term_id`) unique, `from_term_id`, `task_id` (unique, cascade), `completed_at`, `completed_by_member_id`. Owner: `server/transitions.ts` and `server/actions/transitions.ts`. Delete: with its task, when an unfinished one loses either side's holders.
+**`position_transitions`**: a position's hand-over from one term's holders to the next, done through its task (`tasks.how` 'transition'). Key: (`position_id`, `to_term_id`) unique, `from_term_id`, `task_id` (unique, cascade), `completed_at`, `completed_by_member_id`. Owner: `server/transitions.ts` and `server/actions/transitions.ts`. Delete: with its task, when an unfinished one loses either side's holders. One whose last outgoing holder goes after the incoming side ticked it off finishes instead.
 
-**`position_transition_steps`**: a step of a hand-over someone did. Primary key (`transition_id`, `step`), `step` one of the four position account steps ('backup-phone', 'backup-email', 'two-step', 'password') or a side's tick-off ('outgoing', 'incoming'), `done_by_member_id`, `done_at`. Delete: hard (unticking an account step), cascading with the hand-over.
+**`position_transition_steps`**: a step of a hand-over someone did. Primary key (`transition_id`, `step`), `step` one of the four position account steps ('backup-phone', 'backup-email', 'two-step', 'password'), the one step when nobody leaves ('get-password') or a side's tick-off ('outgoing', 'incoming'), `done_by_member_id`, `done_at`. Delete: hard (unticking an account step), cascading with the hand-over.
 
 **`position_overrides`**: one permission added to or taken away from a position's holders, with no term. Key: (`position_id`, `permission`) unique, `effect` 'add' | 'take-away', `set_by_member_id`, `set_at`. Delete: hard.
 

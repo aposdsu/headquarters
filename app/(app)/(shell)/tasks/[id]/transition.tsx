@@ -8,10 +8,15 @@ import { formatChapterTime } from "@/server/chapter-time";
 import type { MemberName } from "@/server/members/name";
 import {
   ACCOUNT_STEPS,
+  accountSteps,
+  JOINING_STEP,
+  stepRecord,
+  stepsLeft as accountStepsLeft,
   type AccountStep,
   type Transition,
   type Side,
 } from "@/server/transitions";
+import { stepsFirst } from "@/lib/hand-over";
 import { Box, DetailGrid } from "../../groups/parts";
 import {
   AccountSteps,
@@ -25,7 +30,10 @@ import {
 // first, then one holder from each side ticks it off; admins and the
 // executive board can complete it for them.
 
-const STEPS: Record<AccountStep, { title: string; description: string }> = {
+const STEPS: Record<
+  Exclude<AccountStep, typeof JOINING_STEP>,
+  { title: string; description: string }
+> = {
   "backup-phone": {
     title: "Change the backup phone number",
     description:
@@ -54,9 +62,36 @@ const orList = (names: string[]) =>
 const namesOf = (people: MemberName[]) => people.map((p) => p.name);
 const day = (date: string) => format(parseISO(date), "MMM d");
 
+/** An account step's words, before it's done. */
+export function stepWords(
+  h: Transition,
+  step: AccountStep,
+): { title: string; description: string } {
+  const staying = namesOf(h.people.staying);
+  if (step === JOINING_STEP) {
+    return {
+      title: `Get the password from ${orList(staying)}`,
+      description:
+        "Then add your own phone to its 2-Step Verification, and leave the others as they are.",
+    };
+  }
+  const { title, description } = STEPS[step];
+  return {
+    title,
+    // Changing it shuts out whoever stays too.
+    description:
+      step === "password" && staying.length
+        ? `${description} Give the new one to ${andList(staying)}, in person.`
+        : description,
+  };
+}
+
 /** Whether the incoming holders still have account steps to do. */
 const stepsLeft = (h: Transition) =>
-  h.position.accountEmail !== null && ACCOUNT_STEPS.some((s) => !h.steps[s]);
+  accountStepsLeft(
+    { accountEmail: h.position.accountEmail, people: h.people },
+    (step) => h.steps[step],
+  );
 
 /** The task's one label: it reads in progress until it's due soon. */
 const LABEL = {
@@ -94,9 +129,10 @@ export function completeWords(h: Transition) {
   return {
     title: `Complete the hand-over without ${andList(namesOf(without))}?`,
     description,
-    warning: stepsLeft(h)
-      ? `The account steps aren't all done, so the outgoing holders may still be able to sign in to ${h.position.accountEmail}.`
-      : null,
+    warning:
+      outgoing.length && stepsLeft(h)
+        ? `The account steps aren't all done, so the outgoing holders may still be able to sign in to ${h.position.accountEmail}.`
+        : null,
   };
 }
 
@@ -128,6 +164,7 @@ export function rowLine(h: Transition, memberId: string): string {
     return waitingFor(h, side === "incoming" ? "outgoing" : "incoming");
   }
   if (side === "incoming" && stepsLeft(h)) {
+    if (!h.people.outgoing.length) return stepsFirst(h.people);
     const done = ACCOUNT_STEPS.filter((s) => h.steps[s]).length;
     return done === 0
       ? "Start with the account steps"
@@ -211,7 +248,11 @@ export function TransitionTask({
             <TickOff
               transitionId={h.id}
               waitingLine={waitingLine}
-              stepsLeft={side === "incoming" && stepsLeft(h)}
+              first={
+                side === "incoming" && stepsLeft(h)
+                  ? stepsFirst(h.people)
+                  : null
+              }
             />
           )}
           {open && canComplete && (
@@ -242,12 +283,18 @@ export function TransitionTask({
         <>
           {h.state === "done" && <Flash variant="success">{doneLine(h)}</Flash>}
           {h.position.accountEmail && (
-            <Box title="First, take over the position account">
+            <Box
+              title={
+                h.people.outgoing.length
+                  ? "First, take over the position account"
+                  : "Get the position account"
+              }
+            >
               <li className={cn("px-4 py-3 text-fg-muted", TYPE.small)}>
                 <span className="font-mono">{h.position.accountEmail}</span> ·
                 for {h.to.name}&apos;s holders
               </li>
-              {side === "incoming" && open && (
+              {side === "incoming" && open && h.people.outgoing.length > 0 && (
                 <li className="px-4 pb-3">
                   <Flash variant="info">
                     Do these signed in to {h.position.accountEmail}.
@@ -257,14 +304,15 @@ export function TransitionTask({
               <AccountSteps
                 transitionId={h.id}
                 editable={side === "incoming" && open && !h.steps.incoming}
-                steps={ACCOUNT_STEPS.map((step): StepRow => {
-                  const done = h.steps[step];
+                steps={accountSteps(h.people).map((step): StepRow => {
+                  const done = stepRecord((s) => h.steps[s], step);
+                  const words = stepWords(h, step);
                   return {
                     step,
-                    title: STEPS[step].title,
+                    title: words.title,
                     description: done
                       ? `Done${done.by ? ` by ${done.by.name}` : ""}, ${formatChapterTime(done.at, timeZone, "MMM d")}`
-                      : STEPS[step].description,
+                      : words.description,
                     done: Boolean(done),
                   };
                 })}
