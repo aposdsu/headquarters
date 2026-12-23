@@ -75,8 +75,14 @@ const heldBackBy = (accounts: GoogleAccount[]) =>
         accounts.flatMap((a) => [
           new GoogleConnectionBroken(a).message,
           new GoogleNeedsPermission(a).message,
-          new GoogleStopped(a, "not-allowed").message,
         ]),
+      ),
+      // It can end with a note that the work was refused itself.
+      ...accounts.map((a) =>
+        like(
+          outbox.lastError,
+          `${new GoogleStopped(a, "not-allowed").message}%`,
+        ),
       ),
       accounts.includes("sending")
         ? like(outbox.lastError, `${EMAILS_PAUSED}%`)

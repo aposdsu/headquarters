@@ -58,6 +58,13 @@ export class Waiting extends Error {}
 export class UntilSweep extends Error {}
 
 /**
+ * In the error of work that a service refused itself, while others may be let
+ * through. It goes after everything else from then on, so it isn't always what
+ * finds out for the rest.
+ */
+export const WAS_REFUSED = "(This one was refused itself.)";
+
+/**
  * A row that has failed this often waits for the daily sweep, so one broken
  * row can't fail every delivery and spend QStash's retries.
  */
@@ -311,6 +318,7 @@ export async function processOutbox(
       id: outbox.id,
       kind: outbox.kind,
       leftToSweep: sql<boolean>`${outbox.attempts} >= ${DELIVERY_MAX_ATTEMPTS}`,
+      wasRefused: sql<boolean>`coalesce(${outbox.lastError} like ${`%${WAS_REFUSED}%`}, false)`,
     })
     .from(outbox)
     .where(
@@ -401,7 +409,15 @@ export async function processOutbox(
         if (error instanceof OutOfTime) stoppedAt ??= i;
         await db
           .update(outbox)
-          .set({ lastError: error.message, claimedUntil: null })
+          .set({
+            // Waiting beside others doesn't change that it was refused.
+            lastError:
+              row.lastError?.includes(WAS_REFUSED) &&
+              !error.message.includes(WAS_REFUSED)
+                ? `${error.message} ${WAS_REFUSED}`
+                : error.message,
+            claimedUntil: null,
+          })
           .where(eq(outbox.id, id));
         continue;
       }

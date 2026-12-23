@@ -53,11 +53,13 @@ function rank(kind: string): number {
 }
 
 /** Pending rows in the order they go, keeping the order given within each. */
-export function inOrder<T extends { kind: string; leftToSweep: boolean }>(
-  rows: readonly T[],
-): T[] {
-  // Only the daily sweep has any left to it, and it has one try at them.
-  const place = (row: T) => rank(row.kind) - (row.leftToSweep ? 10 : 0);
+export function inOrder<
+  T extends { kind: string; leftToSweep: boolean; wasRefused?: boolean },
+>(rows: readonly T[]): T[] {
+  // Only the daily sweep has any left to it, and it has one try at them. Work
+  // that was refused itself comes after all the rest (outbox.ts).
+  const place = (row: T) =>
+    row.wasRefused ? 100 : rank(row.kind) - (row.leftToSweep ? 10 : 0);
   return [...rows].sort((a, b) => place(a) - place(b));
 }
 

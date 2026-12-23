@@ -436,9 +436,11 @@ describe("one change Google always refuses", () => {
   const left = async () =>
     (await t.db.select().from(outbox))
       .filter((r) => r.kind === "change" && !r.doneAt)
-      .map((r) => [r.key, r.attempts]);
+      .map((r) => [r.key, r.attempts] as const)
+      .sort(([a], [b]) => a.localeCompare(b));
+  /** The last time booked: an earlier one finds that it's not due yet. */
   async function itsTime() {
-    const [next] = await jobs();
+    const next = (await jobs()).at(-1);
     pinClock(next!.runAt);
     await deliver(next!.key);
   }
@@ -465,6 +467,28 @@ describe("one change Google always refuses", () => {
     expect(reported).toHaveBeenCalledTimes(1);
   });
 
+  it("three of them at the front don't hold up what's behind for more than two rounds", async () => {
+    api = () =>
+      /\/bad\d\//.test(calls.at(-1)!.url)
+        ? refuses(403, "domainPolicy")()
+        : works();
+    await t.db
+      .insert(outbox)
+      .values(["bad1", "bad2", "bad3", "one", "two"].map(change));
+    await deliver();
+    for (let round = 0; round < 2; round++) {
+      await itsTime();
+      await deliver();
+      // QStash calls again for what failed, with the others still waiting.
+      await deliver();
+    }
+    expect((await left()).map(([key]) => key)).toEqual([
+      "bad1",
+      "bad2",
+      "bad3",
+    ]);
+  });
+
   it("isn't mistaken for an account that refuses every change: that waits longer each time", async () => {
     api = () =>
       calls.at(-1)!.method === "GET" ? works() : refuses(403, "domainPolicy")();
@@ -489,6 +513,23 @@ describe("one change Google always refuses", () => {
     (await t.db.select().from(rateLimits)).find(
       (r) => r.key === "asked-while-stopped|calendar",
     )!;
+});
+
+it("a read whose account is due, but not HQ's own sign-in details, books another time", async () => {
+  api = refuses(403, "domainPolicy");
+  await expect(ask("calendar")).rejects.toThrow();
+  pinClock(new Date(START.getTime() + 20 * 60_000));
+  signIn = () => Response.json({ error: "invalid_client" }, { status: 401 });
+  await expect(ask("files")).rejects.toThrow();
+  const calendars = async () =>
+    (await jobs())
+      .filter((j) => j.key.includes(":calendar:"))
+      .map((j) => minutes(j.runAt));
+  expect(await calendars()).toEqual([25]);
+  const [due] = await jobs();
+  pinClock(due!.runAt);
+  await deliverAll(due!.key);
+  expect(await calendars()).toEqual([40]);
 });
 
 it("two different refusals at the same moment are both noted, and the next leaves one", async () => {

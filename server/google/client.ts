@@ -2,7 +2,7 @@ import { z } from "zod";
 import { now } from "../clock.ts";
 import { createErrorClient, type ErrorClient } from "../errors.ts";
 import type { Database } from "../db/index.ts";
-import { deliverSoon, Waiting } from "../jobs/outbox.ts";
+import { deliverSoon, Waiting, WAS_REFUSED } from "../jobs/outbox.ts";
 import {
   askLater,
   clearStopped,
@@ -272,12 +272,17 @@ export async function googleAnswer(
       asking.add(service);
       continue;
     }
-    for (const other of asking) await letOthersAsk(db, other, turn);
+    // A read's turn was a booked one, so another has to be booked. Work gives
+    // it to the next piece.
+    for (const other of asking) {
+      await (turn.isRead ? askLater(db, other) : letOthersAsk(db, other));
+    }
     throw new GoogleStopped(account, reason);
   }
   const stop: Asking["stop"] = async (service, reason, error, failure) => {
+    const asked = asking.delete(service);
     const { isNew, isBack } = await noteStopped(db, service, reason, {
-      asked: asking.delete(service),
+      asked,
       aboutWork: failure !== undefined,
     });
     // Reported once, however much work is refused.
@@ -288,7 +293,10 @@ export async function googleAnswer(
     }
     // The account has just worked, so this change may be what's refused: that's
     // a failed try of its own, and it's left to the daily sweep after a few.
-    return isBack && failure ? failure : error;
+    if (isBack && failure) return failure;
+    // It was the next to try, so the others go before it next time.
+    if (asked && failure) error.message += ` ${WAS_REFUSED}`;
+    return error;
   };
   const clear: Asking["clear"] = async (service, by, isOver) => {
     const over = stops
@@ -301,8 +309,20 @@ export async function googleAnswer(
       await deliverSoon();
     }
   };
+  let hadServerError = false;
+  const onServerError = () => void (hadServerError = true);
   try {
-    return await ask(request, deps, { connection, env, errors, stop, clear });
+    return await ask(request, deps, {
+      connection,
+      env,
+      errors,
+      stop,
+      clear,
+      onServerError,
+    });
+  } catch (error) {
+    if (hadServerError && error instanceof Error) maybeDone.add(error);
+    throw error;
   } finally {
     // Google didn't say either way, such as while it's down.
     for (const service of asking) await askLater(db, service);
@@ -328,12 +348,23 @@ type Asking = {
     by: "read" | "change",
     isOver: (reason: StopReason) => boolean,
   ) => Promise<void>;
+  onServerError: () => void;
 };
+
+const maybeDone = new WeakSet<Error>();
+
+/**
+ * Whether Google may have done what was asked, though its last answer was a
+ * refusal: an earlier try in the same call ended in a 5xx, which can come after
+ * the work is done.
+ */
+export const mayBeDone = (error: unknown) =>
+  error instanceof Error && maybeDone.has(error);
 
 async function ask(
   request: GoogleRequest,
   deps: GoogleDeps,
-  { connection, env, errors, stop, clear }: Asking,
+  { connection, env, errors, stop, clear, onServerError }: Asking,
 ): Promise<Answer> {
   const { db, account, url, method = "GET", headers, body, once } = request;
   if (missingSettings(env).length > 0) {
@@ -394,7 +425,7 @@ async function ask(
     },
     deps,
     errors,
-    once,
+    { once, onServerError },
   );
   const change = changeOf(request);
   // The token was made a moment ago, so a 401 is never about its age.
@@ -412,7 +443,11 @@ async function ask(
       why,
       new GoogleStopped(account, why),
       change
-        ? new GoogleRequestFailed(response.status, reasonOf(response.json))
+        ? new GoogleRequestFailed(
+            response.status,
+            reasonOf(response.json),
+            `Google answered ${response.status}. ${WAS_REFUSED}`,
+          )
         : undefined,
     );
   }
@@ -556,7 +591,10 @@ async function call(
   init: RequestInit,
   deps: GoogleDeps,
   errors: ErrorClient,
-  once = false,
+  {
+    once = false,
+    onServerError,
+  }: { once?: boolean; onServerError?: () => void } = {},
 ): Promise<Answer> {
   if (!deps.fetch) refuseRealGoogle(url, deps.env);
   const fetchFn = deps.fetch ?? fetch;
@@ -584,6 +622,7 @@ async function call(
       }
       throw error;
     }
+    if (answer.status >= 500) onServerError?.();
     const limit = dailyLimit(answer);
     const tooFast = isTooFast(answer);
     if (!limit && !tooFast && answer.status < 500) return answer;
