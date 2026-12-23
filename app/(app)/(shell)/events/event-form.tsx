@@ -1563,7 +1563,14 @@ function FormBody({
             <span className="block">
               What you typed is still here. Choose which to keep.
             </span>
-            <ul className="mt-3 flex flex-col gap-3">
+            {/* Focus moves to the next row as one is chosen, so a key held a
+                moment too long would choose that one too. */}
+            <ul
+              className="mt-3 flex flex-col gap-3"
+              onKeyDown={(e) =>
+                e.repeat && e.key === "Enter" && e.preventDefault()
+              }
+            >
               {clash.parts.map((c) => {
                 const { name } = PARTS[c.part];
                 const [use, keep] =

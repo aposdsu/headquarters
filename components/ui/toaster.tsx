@@ -71,7 +71,15 @@ function useOpenForKeyboard() {
       act("mousemove");
     };
     const check = () => {
-      if (!inside || el.contains(document.activeElement)) return;
+      if (!inside) return;
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && el.contains(focused)) {
+        // Its button was pressed, and it's on its way out. The library puts
+        // focus back only with the last toast, so with others still up it
+        // would be lost. Leaving first puts it back where it was.
+        if (focused.closest("[data-removed=true]")) focused.blur();
+        return;
+      }
       inside = false;
       // A pointer still resting on the stack keeps it open.
       if (!stack()?.matches(":hover")) act("mouseout");
@@ -84,7 +92,11 @@ function useOpenForKeyboard() {
     const left = () => setTimeout(check);
     // A toast that goes with the focus in it doesn't say the focus left.
     const changes = new MutationObserver(check);
-    changes.observe(el, { childList: true, subtree: true });
+    changes.observe(el, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ["data-removed"],
+    });
     el.addEventListener("focusin", entered);
     el.addEventListener("focusout", left);
     el.addEventListener("mouseleave", pointerLeft);
