@@ -10,6 +10,7 @@ import { sanitizeRichText } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
+import { nextTryAt } from "@/server/google/stopped-words";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { getGroupEmail } from "@/server/group-email";
@@ -63,9 +64,8 @@ export default async function GroupEmailDetailPage({
     timeZone,
     "EEE, MMM d 'at' h:mm a",
   );
-  const heldFrom =
-    email.heldUntil &&
-    formatChapterTime(email.heldUntil, timeZone, "EEE, MMM d 'from' h:mm a");
+  const paused = email.heldUntil !== null;
+  const nextTry = email.heldUntil && nextTryAt(email.heldUntil, timeZone);
 
   return (
     <Page
@@ -86,7 +86,7 @@ export default async function GroupEmailDetailPage({
         </>
       }
     >
-      {sending && !heldFrom && !email.cantSend && <RefreshWhileSending />}
+      {sending && !nextTry && !email.cantSend && <RefreshWhileSending />}
       <DetailGrid
         head={
           <>
@@ -103,18 +103,21 @@ export default async function GroupEmailDetailPage({
                 <p>What you changed after it wasn&apos;t sent.</p>
               </Flash>
             )}
-            {sending && heldFrom && (
+            {sending && paused && (
               <Flash variant="attention" className="mt-3">
                 <p className="font-semibold">
-                  Gmail&apos;s daily limit was reached.
+                  Gmail isn&apos;t taking more email from HQ for now.
                 </p>
                 <p>
-                  HQ sends the other {left} on {heldFrom}. Nobody gets a second
-                  copy.
+                  {nextTry
+                    ? `HQ tries again at ${nextTry}`
+                    : "HQ is trying again now"}
+                  , and sends the other {left} once Gmail takes them. Nobody
+                  gets a second copy.
                 </p>
               </Flash>
             )}
-            {sending && !heldFrom && email.cantSend && (
+            {sending && !paused && email.cantSend && (
               <Flash variant="attention" className="mt-3">
                 <p className="font-semibold">
                   HQ can&apos;t reach Gmail right now.

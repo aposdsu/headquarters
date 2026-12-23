@@ -6,6 +6,7 @@ import { logError } from "../log.ts";
 import { DELIVER_PATH } from "./outbox.ts";
 import { appUrl, type QStashClient } from "./qstash.ts";
 import { slotFor, type Timing } from "./slots.ts";
+import { noteIfRefused } from "./stopped-jobs.ts";
 
 // Jobs for later. QStash holds a message for up to 7 days, so
 // a job due sooner is handed to it straight away; a later one waits in the
@@ -215,6 +216,7 @@ async function handOver(
     // The job stays waiting: the next delivery or sweep before its slot hands
     // it over, and any delivery after its slot carries it out.
     logError(`Couldn't hand job ${job.id} to QStash`, error);
+    await noteIfRefused(db, error);
     return false;
   }
   await db

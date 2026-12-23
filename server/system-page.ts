@@ -16,7 +16,9 @@ import {
 } from "./database-hours.ts";
 import { newestBackupAt, OVERDUE_MS } from "./backups.ts";
 import type { Database } from "./db/index.ts";
-import { emailsHeld } from "./email/limit.ts";
+import { countJobsWaiting } from "./jobs/stopped-jobs.ts";
+import { stopsOf } from "./stopped.ts";
+import { emailLimit } from "./email/limit.ts";
 import { emailsSentToday } from "./email/send.ts";
 import {
   loadGoogleStatus,
@@ -100,6 +102,7 @@ function accountTrouble<A extends GoogleAccount>(
   if (state === "broken" || state === "unreadable") {
     return `${account}-disconnected` as const;
   }
+  if (state === "refused") return `${account}-not-working` as const;
   return state === "wrong-account" && (`${account}-wrong-account` as const);
 }
 
@@ -127,7 +130,7 @@ export function startSystemPage(deps: Deps) {
     const zone = await chapterZone;
     const day = startOfDay(new TZDate(readAt, zone));
     // What Gmail itself says, which counts whatever HQ's own count is.
-    const held = await emailsHeld(db);
+    const held = await emailLimit(db);
     return {
       ...dayPace(
         await emailsSentToday(db),
@@ -146,9 +149,14 @@ export function startSystemPage(deps: Deps) {
     const since = new Date(readAt);
     since.setUTCHours(0, 0, 0, 0);
     const resetsAt = addHours(since, 24);
+    const [stop] = await stopsOf(db, ["jobs"]);
     return {
       ...dayPace(await jobCallsToday(db), JOBS_A_DAY, since, resetsAt, readAt),
       resetsAt,
+      // QStash refuses HQ's token.
+      ...(stop && {
+        stopped: { since: stop.since, waiting: await countJobsWaiting(db) },
+      }),
     };
   }).then((r) =>
     r ? { read: true as const, ...r } : { read: false as const },
@@ -236,7 +244,11 @@ export function startSystemPage(deps: Deps) {
         : emails.held
           ? "emails-held"
           : emails.runsOutAt && "emails-run-out",
-      !jobs.read ? "jobs-unreadable" : jobs.runsOutAt && "jobs-run-out",
+      !jobs.read
+        ? "jobs-unreadable"
+        : jobs.stopped
+          ? "jobs-not-working"
+          : jobs.runsOutAt && "jobs-run-out",
       !storage.read
         ? "storage-unreadable"
         : storage.status === "over-limit"
@@ -249,6 +261,9 @@ export function startSystemPage(deps: Deps) {
       google.read && accountTrouble("sending", google.accounts.sending),
       google.read && accountTrouble("calendar", google.accounts.calendar),
       google.read && accountTrouble("files", google.accounts.files),
+      google.read &&
+        google.accounts.calendar.state === "paused" &&
+        "calendar-paused",
       !google.read && "google-unreadable",
       !backups.read
         ? "backups-unreadable"

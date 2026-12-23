@@ -25,6 +25,7 @@ import { appUrl } from "../jobs/qstash.ts";
 import { bookBounceCheck } from "./bounces.ts";
 import { createErrorClient } from "../errors.ts";
 import {
+  EMAILS_PAUSED,
   emailLimit,
   holdEmails,
   isHolding,
@@ -63,9 +64,7 @@ export type Email = {
 /** Gmail takes no more email for now; the job waits for its next try (limit.ts). */
 export class OverDailyLimit extends Waiting {
   constructor(until: Date) {
-    super(
-      `Gmail's limit is reached; trying again after ${until.toISOString()}.`,
-    );
+    super(`${EMAILS_PAUSED} trying again after ${until.toISOString()}.`);
     this.name = "OverDailyLimit";
   }
 }

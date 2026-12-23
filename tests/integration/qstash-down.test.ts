@@ -12,6 +12,7 @@ import {
 import { getQStash } from "@/server/jobs/qstash.ts";
 import { handleDeliver } from "@/server/jobs/routes.ts";
 import { scheduleJob } from "@/server/jobs/schedule.ts";
+import { stopsOf } from "@/server/stopped.ts";
 import { createFakeQstash, qstashRequest } from "../acceptance/fake-qstash.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -255,6 +256,22 @@ it("reports a refused token once, and again only after QStash took one", async (
   answer = status(401);
   await save("d");
   expect(mocks.reported).toHaveBeenCalledTimes(2);
+  // The System page says so until QStash takes the token, which a delivery
+  // asks by reading.
+  expect(await stopsOf(db, ["jobs"])).toMatchObject([
+    { reason: "token-refused", since: NOW },
+  ]);
+  const tried = () =>
+    handleDeliver(qstashRequest("/api/jobs/deliver"), {
+      db,
+      qstash: createFakeQstash(),
+      handlers,
+    });
+  await tried();
+  expect(await stopsOf(db, ["jobs"])).toHaveLength(1);
+  answer = back;
+  await tried();
+  expect(await stopsOf(db, ["jobs"])).toEqual([]);
   // Down isn't a wrong token.
   answer = status(503);
   await save("e");

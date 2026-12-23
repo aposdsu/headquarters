@@ -4,6 +4,14 @@ import { createErrorClient, type ErrorClient } from "../errors.ts";
 import type { Database } from "../db/index.ts";
 import { Waiting } from "../jobs/outbox.ts";
 import {
+  clearStopped,
+  mayAskAgain,
+  noteStopped,
+  stopsOf,
+  type Service,
+  type StopReason,
+} from "../stopped.ts";
+import {
   markGoogleConnectionBroken,
   clearSignInRefused,
   noteGoogleRefused,
@@ -79,8 +87,12 @@ export class GoogleRequestFailed extends Error {
   readonly status: number;
   /** Google's machine-readable reason, such as "rateLimitExceeded". */
   readonly reason?: string;
-  constructor(status: number, reason?: string) {
-    super(`Google answered ${status}.`);
+  constructor(
+    status: number,
+    reason?: string,
+    message = `Google answered ${status}.`,
+  ) {
+    super(message);
     this.status = status;
     this.reason = reason;
     this.name = "GoogleRequestFailed";
@@ -162,6 +174,28 @@ export class GoogleConnectionBroken extends Waiting {
 }
 
 /**
+ * Google refuses everything HQ asks as the account, whatever it is, until
+ * someone changes something outside HQ (stopped.ts). Connecting it again
+ * wouldn't help, but to the work it's the same: it waits.
+ */
+export class GoogleStopped extends GoogleConnectionBroken {
+  constructor(account: GoogleAccount) {
+    super(account);
+    this.message = `Google doesn't let HQ use its ${account} account for now.`;
+    this.name = "GoogleStopped";
+  }
+}
+
+/** Google takes no more changes to calendars for now, and doesn't say how long. */
+export class GoogleCalendarLimit extends GoogleRequestFailed {
+  static readonly SAYS = "Google's limit for calendar changes is reached.";
+  constructor(status: number, reason?: string) {
+    super(status, reason, GoogleCalendarLimit.SAYS);
+    this.name = "GoogleCalendarLimit";
+  }
+}
+
+/**
  * Google refused a call because the account was connected without a permission
  * it needs. Trying again won't change that, so its outbox rows wait, without
  * counting attempts, and the Google connection page asks an admin to connect
@@ -183,6 +217,8 @@ type GoogleRequest = {
   method?: string;
   headers?: Record<string, string>;
   body?: unknown;
+  /** Asks even while the account is known to be stopped. */
+  evenIfStopped?: boolean;
 };
 
 /**
@@ -212,6 +248,24 @@ export async function googleAnswer(
   const connection = await readRefreshToken(db, account, env);
   if (!connection) throw new GoogleConnectionBroken(account);
 
+  const stops = await stopsOf(db, ["client", account]);
+  // Reported once, however much work is refused.
+  const stop = async (service: Service, reason: StopReason, error: Error) => {
+    if (await noteStopped(db, service, reason)) {
+      errors.captureException(error, {
+        properties: { account, stopped: `${service}: ${reason}` },
+      });
+    }
+    return error;
+  };
+  if (!env.GOOGLE_INTERNAL_CLIENT_ID || !env.GOOGLE_INTERNAL_CLIENT_SECRET) {
+    throw await stop("client", "missing", new GoogleStopped(account));
+  }
+  for (const { service, reason } of stops) {
+    if (!STOPS_EVERYTHING.has(reason) || request.evenIfStopped) continue;
+    if (!(await mayAskAgain(db, service))) throw new GoogleStopped(account);
+  }
+
   // ponytail: a new access token for every request; cache it until it
   // expires if token calls ever show up in Google's quota.
   const tokenResponse = await call(
@@ -222,8 +276,8 @@ export async function googleAnswer(
       body: new URLSearchParams({
         grant_type: "refresh_token",
         refresh_token: connection.refreshToken,
-        client_id: env.GOOGLE_INTERNAL_CLIENT_ID ?? "",
-        client_secret: env.GOOGLE_INTERNAL_CLIENT_SECRET ?? "",
+        client_id: env.GOOGLE_INTERNAL_CLIENT_ID,
+        client_secret: env.GOOGLE_INTERNAL_CLIENT_SECRET,
       }).toString(),
     },
     deps,
@@ -235,7 +289,15 @@ export async function googleAnswer(
     errors.captureException(error, { properties: { account } });
     throw error;
   }
+  const client = clientRefused(tokenResponse);
+  if (client) throw await stop("client", client, new GoogleStopped(account));
+  if (refusedByWorkspace(tokenResponse)) {
+    throw await stop(account, "not-allowed", new GoogleStopped(account));
+  }
   const { access_token } = checked(tokenResponse, TokenAnswer);
+  if (stops.some((s) => s.service === "client")) {
+    await clearStopped(db, "client");
+  }
 
   const response = await call(
     url,
@@ -251,7 +313,7 @@ export async function googleAnswer(
     deps,
     errors,
   );
-  if (lacksPermission(response, account)) {
+  if (lacksPermission(response)) {
     const error = new GoogleNeedsPermission(account);
     // Reported once, however much work needs it.
     const isSignIn = response.status === 401;
@@ -260,11 +322,86 @@ export async function googleAnswer(
     }
     throw error;
   }
+  if (refusedByWorkspace(response)) {
+    const why = account === "sending" ? "gmail-off" : "not-allowed";
+    throw await stop(account, why, new GoogleStopped(account));
+  }
+  const full = usedUp(response, account, method);
+  if (full) {
+    const { status } = response;
+    const reason = reasonOf(response.json);
+    throw await stop(
+      account,
+      full,
+      full === "limit"
+        ? new GoogleCalendarLimit(status, reason)
+        : new GoogleRequestFailed(status, reason),
+    );
+  }
   refuseFailed(response);
   if (connection.refused) {
     await clearSignInRefused(db, account, connection.stored);
   }
+  if (
+    stops.some((s) => s.service === account && isOver(s.reason, method, url))
+  ) {
+    await clearStopped(db, account);
+  }
   return response;
+}
+
+/** The reasons that refuse whatever is asked. The rest only stop some of it. */
+const STOPS_EVERYTHING = new Set<StopReason>([
+  "refused",
+  "deleted",
+  "missing",
+  "gmail-off",
+  "not-allowed",
+]);
+
+/** Whether a call that worked shows that what stopped the account is over. */
+function isOver(reason: StopReason, method: string, url: string): boolean {
+  // Reading goes on while a limit on changes lasts, and everything but
+  // uploading while Drive is full.
+  if (reason === "limit") return method !== "GET";
+  return (
+    STOPS_EVERYTHING.has(reason) || new URL(url).pathname.includes("/upload/")
+  );
+}
+
+/** What the sign-in address answers when HQ's own details are no good. */
+const errorOf = (json: unknown) =>
+  z.object({ error: z.string() }).safeParse(json).data?.error;
+
+/**
+ * Whether Google refused HQ's own sign-in details. The standard names
+ * invalid_client; deleted_client is Google's own, on its page for the sign-in
+ * screen, and believed to be answered here too.
+ */
+function clientRefused({ status, json }: Answer): StopReason | null {
+  if (status < 400 || status >= 500) return null;
+  const error = errorOf(json);
+  if (error === "deleted_client") return "deleted";
+  return error === "invalid_client" ? "refused" : null;
+}
+
+/** Whether whoever manages the chapter's Google Workspace doesn't allow it. */
+const refusedByWorkspace = ({ status, json }: Answer) =>
+  (status === 403 && reasonOf(json) === "domainPolicy") ||
+  (status >= 400 && status < 500 && errorOf(json) === "admin_policy_enforced");
+
+/** Whether something is used up that asking again soon won't change. */
+function usedUp(
+  { status, json }: Answer,
+  account: GoogleAccount,
+  method: string,
+): StopReason | null {
+  if (status !== 403 || method === "GET") return null;
+  const reason = reasonOf(json);
+  if (account === "calendar" && reason === "quotaExceeded") return "limit";
+  if (account !== "files") return null;
+  if (reason === "storageQuotaExceeded") return "storage-full";
+  return reason === "teamDriveFileLimitExceeded" ? "drive-full" : null;
 }
 
 /**
@@ -274,11 +411,8 @@ export async function googleAnswer(
  * invalid or lacks a permission. The token was made a moment ago, so a 401 is
  * never about its age, and connecting the account again is the way out of both.
  */
-function lacksPermission(
-  { status, json }: Answer,
-  account: GoogleAccount,
-): boolean {
-  if (status === 401) return account === "sending";
+function lacksPermission({ status, json }: Answer): boolean {
+  if (status === 401) return true;
   if (status !== 403) return false;
   return (
     reasonOf(json) === "insufficientPermissions" ||

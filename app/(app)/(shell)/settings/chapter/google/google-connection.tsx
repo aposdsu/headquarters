@@ -10,6 +10,7 @@ import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
 import { cn } from "@/lib/utils";
 import type { AccountStatus } from "@/server/google/status";
+import type { StoppedWords } from "@/server/google/stopped-words";
 import {
   ASK_SYSTEM_ADMIN,
   cannotBeUsed,
@@ -17,6 +18,7 @@ import {
   NONE_WORKS,
   UNREADABLE,
 } from "@/server/google/warning";
+import { TryNow } from "../../../../_shell/try-now";
 import { startGoogleConnect } from "./actions";
 
 // Google connection: HQ's Google accounts, each with its state (never
@@ -39,8 +41,10 @@ export type AccountRow = {
   connectedBy: string | null;
   /** "Mar 14 at 9:20 AM": when Google ended HQ's access. */
   endedAt: string | null;
-  /** Email or calendar changes held back until it's connected again. */
+  /** Email or calendar changes held back until it can be used again. */
   waiting: number;
+  /** Why Google refuses it, or which limit it's at. */
+  stopped?: StoppedWords | null;
 };
 
 export type CameBack =
@@ -89,12 +93,15 @@ export function GoogleConnection({
   rows,
   cameBack,
   noneWorks = false,
+  canTryAll = false,
   canAddAddress = false,
 }: {
   rows: AccountRow[];
   cameBack: CameBack;
   /** No account can be used or connected until the system admin fixes a setting. */
   noneWorks?: boolean;
+  /** That setting is one Google can be asked about again. */
+  canTryAll?: boolean;
   /** The form for the accounts' addresses is under the box. */
   canAddAddress?: boolean;
 }) {
@@ -123,7 +130,10 @@ export function GoogleConnection({
         Google&apos;s screen.
       </p>
       {noneWorks && (
-        <Flash variant="danger">
+        <Flash
+          variant="danger"
+          action={canTryAll && <TryNow service="client" />}
+        >
           <p className="font-semibold">{NONE_WORKS}</p>
           <p>{ASK_SYSTEM_ADMIN}</p>
         </Flash>
@@ -189,8 +199,13 @@ function AccountItem({
 }) {
   const { label, does, Icon } = ABOUT[row.account];
   const stops = stopped(row);
+  const words = row.stopped;
   const hasButton =
-    !noneWorks && (row.state !== "connected" || row.reconnect) && !!row.address;
+    !noneWorks &&
+    !words &&
+    (row.state !== "connected" || row.reconnect) &&
+    !!row.address;
+  const hasTry = !noneWorks && !!words?.canTry;
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-2 border-b border-border-muted px-4 py-3 last:border-b-0 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto] lg:items-start @max-[16rem]:grid-cols-[auto_minmax(0,1fr)]">
       <Icon aria-hidden className="mt-0.5 size-4 text-fg-muted" />
@@ -210,7 +225,32 @@ function AccountItem({
               : `Connected ${row.connectedOn}${row.connectedBy ? ` by ${row.connectedBy}` : ""}`}
           </p>
         )}
-        {cannotBeUsed(row.state) && (
+        {words && (
+          <>
+            <p className={cn(SMALL, "mt-1 text-fg-muted")}>
+              {words.line}
+              {stops && (
+                <>
+                  {" "}
+                  <span
+                    className={cn(
+                      "font-semibold",
+                      words.label === "Paused"
+                        ? "text-attention-fg"
+                        : "text-danger-fg",
+                    )}
+                  >
+                    {stops}
+                  </span>
+                </>
+              )}
+            </p>
+            {words.help && (
+              <p className={cn(SMALL, "mt-1 text-fg-muted")}>{words.help}</p>
+            )}
+          </>
+        )}
+        {!words && cannotBeUsed(row.state) && (
           <p className={cn(SMALL, "mt-1 text-fg-muted")}>
             {row.state === "broken"
               ? `Google ended HQ's access on ${row.endedAt}.`
@@ -234,10 +274,16 @@ function AccountItem({
           // Under the words when there's no room beside them.
           "@max-[16rem]:col-start-2 @max-[16rem]:row-start-2",
           // Far right when there is no button beside it.
-          !hasButton && "lg:col-start-4 lg:justify-self-end",
+          !hasButton && !hasTry && "lg:col-start-4 lg:justify-self-end",
         )}
       >
-        {row.state === "connected" && row.reconnect ? (
+        {words ? (
+          <StatusLabel
+            variant={words.label === "Paused" ? "attention" : "danger"}
+          >
+            {words.label}
+          </StatusLabel>
+        ) : row.state === "connected" && row.reconnect ? (
           <StatusLabel variant="attention">Needs reconnecting</StatusLabel>
         ) : row.state === "connected" ? (
           <StatusLabel variant="success">Connected</StatusLabel>
@@ -253,6 +299,11 @@ function AccountItem({
           </StatusLabel>
         )}
       </div>
+      {hasTry && (
+        <div className="col-span-2 col-start-2 row-start-2 md:justify-self-start lg:col-span-1 lg:col-start-4 lg:row-start-1 @max-[16rem]:col-span-1 @max-[16rem]:col-start-2 @max-[16rem]:row-start-3">
+          <TryNow service={row.account} />
+        </div>
+      )}
       {hasButton && (
         <ConnectForm
           account={row.account}

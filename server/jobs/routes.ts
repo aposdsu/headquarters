@@ -14,6 +14,7 @@ import {
 } from "./outbox.ts";
 import { appUrl, type QStashClient } from "./qstash.ts";
 import { handOverJobs } from "./schedule.ts";
+import { checkJobs } from "./stopped-jobs.ts";
 
 // The two routes QStash calls. Both refuse anything QStash
 // didn't sign, before touching the database.
@@ -55,7 +56,9 @@ export async function handleDeliver(
     limitMs: DELIVERY_MS,
   });
   const asked = await askForTheRest(qstash!, "delivery", result);
-  // QStash is back, if it was down when these were saved.
+  // QStash is back, if it was down when these were saved, or its token is right
+  // again.
+  await checkJobs(db);
   await handOverJobs(db, qstash);
   // A failure answers 500, so QStash calls again with growing waits.
   return result.failed || !asked
@@ -70,6 +73,7 @@ export async function handleSweep(
 ): Promise<Response> {
   if (!(await fromQStash(request, qstash))) return refused();
   await countCall(db);
+  await checkJobs(db);
   await handOverJobs(db, qstash);
   // Every pending row, including ones deliveries gave up on. One still
   // failing waits for tomorrow rather than repeating the whole sweep.

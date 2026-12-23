@@ -22,7 +22,14 @@ import { mayManageGoogle } from "@/server/google/guard";
 import { askForHeldWork } from "@/server/google/status";
 import type { GoogleAccount } from "@/server/google/tokens";
 import {
+  nextTryAt,
+  sinceWhen,
+  stoppedWords,
+  whyEmailsPause,
+} from "@/server/google/stopped-words";
+import {
   ASK_SYSTEM_ADMIN,
+  cannotBeUsed,
   GOOGLE_PAGE,
   NONE_WORKS,
   UNREADABLE,
@@ -35,7 +42,9 @@ import {
   type SystemPage,
 } from "@/server/system-page";
 import { Page } from "../_shell/page-frame";
+import { TryNow } from "../_shell/try-now";
 import { ReadAgain } from "./read-again";
+import type { StopReason } from "@/server/stopped";
 import { requireSystemPage } from "@/server/system-page-access";
 
 // The System page: what each service HQ depends on has used, read when the
@@ -122,6 +131,9 @@ function Box({
 
 type Day = (d: Date) => string;
 
+/** Who is looking: what they can fix differs. */
+type Viewer = "system-admin" | "manages-google" | "reads";
+
 async function Boxes() {
   // Who may look is checked here, before anything is read.
   await requireSystemPage("/system");
@@ -134,7 +146,7 @@ async function Boxes() {
   });
   const access = await getRequestAccess();
   // The system admin's login isn't a member's.
-  const viewer = !access
+  const viewer: Viewer = !access
     ? "system-admin"
     : (await mayManageGoogle(getDb(), access))
       ? "manages-google"
@@ -163,14 +175,17 @@ async function Boxes() {
           title="Email"
           aside="Gmail, through the sending account"
         >
-          <Emails readings={readings} />
+          <Emails
+            readings={readings}
+            systemAdmin={viewer === "system-admin"}
+          />
         </ReadBox>
         <ReadBox
           id="jobs"
           title="Background jobs"
           aside="Upstash QStash free plan"
         >
-          <Jobs readings={readings} />
+          <Jobs readings={readings} viewer={viewer} />
         </ReadBox>
         <ReadBox
           id="storage"
@@ -193,19 +208,6 @@ async function Boxes() {
         <ReadBox
           id="google"
           title="Google connection"
-          after={
-            viewer === "system-admin" &&
-            readings.googleKeyWorks && (
-              <p
-                className={cn(
-                  "border-t border-border-muted px-4 py-3 text-fg-muted",
-                  TYPE.small,
-                )}
-              >
-                An admin reconnects it in Settings › Google connection.
-              </p>
-            )
-          }
           aside={
             viewer === "manages-google" && (
               <Link href={GOOGLE_PAGE} className="text-link underline">
@@ -221,9 +223,7 @@ async function Boxes() {
                 <p>
                   {viewer === "system-admin" ? (
                     <>
-                      <span className="font-mono wrap-anywhere">
-                        GOOGLE_TOKEN_ENCRYPTION_KEY
-                      </span>{" "}
+                      <Setting>GOOGLE_TOKEN_ENCRYPTION_KEY</Setting>{" "}
                       is missing or wrong in HQ&apos;s settings on Vercel. Put
                       back the copy from the password manager, then redeploy. If
                       there&apos;s no copy, HQ&apos;s environment variables
@@ -237,7 +237,7 @@ async function Boxes() {
               </Flash>
             </div>
           )}
-          <Google readings={readings} />
+          <Google readings={readings} viewer={viewer} />
         </ReadBox>
         <ReadBox id="backups" title="Backups">
           <Backups readings={readings} />
@@ -316,25 +316,28 @@ async function NeedsLook({ readings }: { readings: Readings }) {
         };
       case "database-unreadable":
         return { href: "#database", text: "Couldn't read database hours" };
-      case "emails-held":
+      case "emails-held": {
+        const at =
+          emails.read &&
+          emails.held &&
+          nextTryAt(emails.held.nextTry, timeZone);
         return {
           href: "#email",
-          text:
-            emails.read && emails.held
-              ? `Emails paused until ${time(emails.held.nextTry)}`
-              : "Emails paused",
+          text: at ? `Emails paused until ${at}` : "Emails paused",
         };
+      }
       case "emails-run-out":
-        return {
-          href: "#email",
-          danger: true,
-          text:
-            emails.read && emails.status === "limit-reached"
-              ? usedUp("Emails", "midnight")
-              : emails.read && emails.runsOutAt
-                ? `Emails run out around ${hour(emails.runsOutAt, timeZone)}`
-                : "Emails run out",
-        };
+        return emails.read && emails.status === "limit-reached"
+          ? // Placeholder copy, not yet worded by the designer.
+            { href: "#email", text: "Emails are near Gmail's limit" }
+          : {
+              href: "#email",
+              danger: true,
+              text:
+                emails.read && emails.runsOutAt
+                  ? `Emails run out around ${hour(emails.runsOutAt, timeZone)}`
+                  : "Emails run out",
+            };
       case "emails-unreadable":
         return { href: "#email", text: "Couldn't read emails sent" };
       case "jobs-run-out":
@@ -348,6 +351,32 @@ async function NeedsLook({ readings }: { readings: Readings }) {
                 ? `Background jobs run out around ${hour(jobs.runsOutAt, timeZone)}`
                 : "Background jobs run out",
         };
+      case "jobs-not-working":
+        return {
+          href: "#jobs",
+          danger: true,
+          text: "Background jobs not working",
+        };
+      case "sending-not-working":
+        return {
+          href: "#google-sending",
+          danger: true,
+          text: "Sending account not working",
+        };
+      case "calendar-not-working":
+        return {
+          href: "#google-calendar",
+          danger: true,
+          text: "Calendar account not working",
+        };
+      case "files-not-working":
+        return {
+          href: "#google-files",
+          danger: true,
+          text: "Files account not working",
+        };
+      case "calendar-paused":
+        return { href: "#google-calendar", text: "Calendar changes paused" };
       case "jobs-unreadable":
         return { href: "#jobs", text: "Couldn't read jobs run" };
       case "storage-near-limit":
@@ -485,7 +514,6 @@ function DailyMeter({
   reading,
   note,
   back,
-  held,
   timeZone,
 }: {
   name: string;
@@ -498,8 +526,6 @@ function DailyMeter({
   note: string;
   /** When it's back once the limit is reached. */
   back: string;
-  /** What happens meanwhile. */
-  held?: string;
   timeZone: string;
 }) {
   const { used, limit, status, runsOutAt } = reading;
@@ -521,36 +547,49 @@ function DailyMeter({
             ? `Runs out around ${hour(runsOutAt, timeZone)} at this pace`
             : note
       }
-      extra={reached ? held : undefined}
     />
   );
 }
 
-async function Emails({ readings }: { readings: Readings }) {
+async function Emails({
+  readings,
+  systemAdmin,
+}: {
+  readings: Readings;
+  systemAdmin: boolean;
+}) {
   const emails = await readings.emails;
   if (!emails.read) {
     return <Unreadable name="Emails sent today" service="Gmail" />;
   }
+  const timeZone = await readings.timeZone;
+  const figures = `${count(emails.used)} of ${count(emails.limit)}`;
+  const meter = {
+    name: "Emails sent today",
+    figures,
+    spoken: figures,
+    used: emails.used,
+    limit: emails.limit,
+  };
+  // Only Gmail's answer stops email, never HQ's own count.
   if (emails.held) {
-    const { kind, nextTry } = emails.held;
-    const again = formatChapterTime(nextTry, await readings.timeZone, "h:mm a");
-    const figures = `${count(emails.used)} of ${count(emails.limit)}`;
-    // Placeholder copy, not yet worded by the designer.
+    const at = nextTryAt(emails.held.nextTry, timeZone);
     return (
       <Meter
-        name="Emails sent today"
-        figures={figures}
-        spoken={figures}
-        used={emails.used}
-        limit={emails.limit}
-        limitReached
-        note={`HQ tries again at ${again}`}
+        {...meter}
+        paused
+        note={at ? `HQ tries again at ${at}` : "HQ is trying again now"}
         extra={
-          kind === "project"
-            ? "The daily limit set for HQ in Google Cloud is reached. The system admin can raise it there."
-            : "Gmail isn't taking more email for now. That can last several hours."
+          emails.held.kind === "project"
+            ? `${whyEmailsPause(emails.held)} ${systemAdmin ? "You" : "The system admin"} can raise it there.`
+            : whyEmailsPause(emails.held)
         }
       />
+    );
+  }
+  if (emails.status === "limit-reached") {
+    return (
+      <Meter {...meter} nearLimit note="Gmail can stop at any time" />
     );
   }
   return (
@@ -559,28 +598,83 @@ async function Emails({ readings }: { readings: Readings }) {
       reading={emails}
       note="Counted since midnight"
       back="Back at midnight"
-      held="HQ is holding emails and sends them then."
-      timeZone={await readings.timeZone}
+      timeZone={timeZone}
     />
   );
 }
 
-async function Jobs({ readings }: { readings: Readings }) {
+async function Jobs({
+  readings,
+  viewer,
+}: {
+  readings: Readings;
+  viewer: Viewer;
+}) {
   const jobs = await readings.jobs;
   if (!jobs.read) {
     return <Unreadable name="Jobs run today" service="QStash" />;
   }
   const timeZone = await readings.timeZone;
+  const resets = formatChapterTime(jobs.resetsAt, timeZone, "h:mm a");
+  if (jobs.stopped) {
+    const { since, waiting } = jobs.stopped;
+    const figures = `${count(jobs.used)} of ${count(jobs.limit)}`;
+    return (
+      <Meter
+        name="Jobs run today"
+        figures={figures}
+        spoken={figures}
+        used={jobs.used}
+        limit={jobs.limit}
+        notWorking
+        note={`Resets at ${resets}`}
+        extra={
+          <div className="flex flex-col items-start gap-2">
+            <p>
+              {`Upstash has refused HQ's token since ${sinceWhen(since, timeZone)}. What people do in HQ still goes out at once. Reminders, waiting-list offers that run out and second tries wait until someone next saves something in HQ, or until 6:00 AM.`}
+              {waiting > 0 && (
+                <>
+                  {" "}
+                  <span className="font-semibold text-danger-fg">
+                    {waiting === 1
+                      ? "1 job is waiting."
+                      : `${count(waiting)} jobs are waiting.`}
+                  </span>
+                </>
+              )}
+            </p>
+            <p>
+              {viewer === "system-admin" ? (
+                <>
+                  <Setting>QSTASH_TOKEN</Setting> is missing or wrong in
+                  HQ&apos;s settings on Vercel. Copy it again from Upstash, then
+                  redeploy.
+                </>
+              ) : (
+                "A setting HQ needs is missing or wrong, and only the system admin can fix it."
+              )}
+            </p>
+            {viewer !== "reads" && <TryNow service="jobs" />}
+          </div>
+        }
+      />
+    );
+  }
   return (
     <DailyMeter
       name="Jobs run today"
       reading={jobs}
-      note={`Resets at ${formatChapterTime(jobs.resetsAt, timeZone, "h:mm a")}`}
-      back={`Back at ${formatChapterTime(jobs.resetsAt, timeZone, "h:mm a")}`}
+      note={`Resets at ${resets}`}
+      back={`Back at ${resets}`}
       timeZone={timeZone}
     />
   );
 }
+
+/** A setting's name, for the system admin. */
+const Setting = ({ children }: { children: string }) => (
+  <span className="font-mono wrap-anywhere">{children}</span>
+);
 
 const percent = (s: { usedBytes: number; limitBytes: number }) =>
   Math.floor((s.usedBytes / s.limitBytes) * 100);
@@ -684,7 +778,43 @@ function Row({
   );
 }
 
-async function Google({ readings }: { readings: Readings }) {
+/** What only the system admin can put right about HQ's own sign-in details. */
+function ClientStopped({ stop, since }: { stop: StopReason; since: string }) {
+  const names = (
+    <>
+      <Setting>GOOGLE_INTERNAL_CLIENT_ID</Setting> or{" "}
+      <Setting>GOOGLE_INTERNAL_CLIENT_SECRET</Setting>
+    </>
+  );
+  if (stop === "deleted") {
+    return `Google says HQ's sign-in client was deleted. HQ has been refused since ${since}. It can be restored in Google Cloud for 30 days after it was deleted. Later than that, HQ needs a new one, and then an admin reconnects each account.`;
+  }
+  // Placeholder copy, not yet worded by the designer.
+  if (stop === "missing") {
+    return (
+      <>
+        {names} is missing in HQ&apos;s settings on Vercel. Put it back, then
+        redeploy. HQ&apos;s environment variables guide says where to find both.
+      </>
+    );
+  }
+  return (
+    <>
+      {`Google has refused HQ's sign-in details since ${since}. `}
+      {names} is wrong in HQ&apos;s settings on Vercel. Put the right one back,
+      then redeploy. HQ&apos;s environment variables guide says where to find
+      both.
+    </>
+  );
+}
+
+async function Google({
+  readings,
+  viewer,
+}: {
+  readings: Readings;
+  viewer: Viewer;
+}) {
   const google = await readings.google;
   if (!google.read) {
     return <Unreadable name="Google accounts" service="Google" />;
@@ -697,10 +827,46 @@ async function Google({ readings }: { readings: Readings }) {
   ]
     .filter(Boolean)
     .join(", ");
+  const accounts = Object.values(google.accounts);
+  const client = accounts.find((a) => a.stopped?.service === "client")?.stopped;
+  // Not where the only trouble is one that reconnecting can't help.
+  const reconnecting =
+    viewer === "system-admin" &&
+    readings.googleKeyWorks &&
+    !client &&
+    (accounts.every((a) => !a.stopped) ||
+      accounts.some((a) => cannotBeUsed(a.state) && a.state !== "refused"));
   return (
     <>
+      {client && readings.googleKeyWorks && (
+        <div className="p-4">
+          <Flash
+            variant="danger"
+            action={viewer !== "reads" && <TryNow service="client" />}
+          >
+            <p className="font-semibold">{NONE_WORKS}</p>
+            <p>
+              {viewer === "system-admin" ? (
+                <ClientStopped
+                  stop={client.reason}
+                  since={sinceWhen(client.since, timeZone)}
+                />
+              ) : (
+                ASK_SYSTEM_ADMIN
+              )}
+            </p>
+          </Flash>
+        </div>
+      )}
       {ACCOUNTS.map(({ id, label, Icon }) => {
         const a = google.accounts[id];
+        const words =
+          a.stopped &&
+          a.state !== "not-working" &&
+          stoppedWords(a.stopped, {
+            timeZone,
+            systemAdmin: viewer === "system-admin",
+          });
         return (
           <Row
             key={id}
@@ -708,7 +874,13 @@ async function Google({ readings }: { readings: Readings }) {
             Icon={Icon}
             title={label}
             label={
-              a.state === "connected" && a.missingAccess ? (
+              words ? (
+                <StatusLabel
+                  variant={words.label === "Paused" ? "attention" : "danger"}
+                >
+                  {words.label}
+                </StatusLabel>
+              ) : a.state === "connected" && a.missingAccess ? (
                 <StatusLabel variant="attention">
                   Needs reconnecting
                 </StatusLabel>
@@ -728,6 +900,17 @@ async function Google({ readings }: { readings: Readings }) {
             }
           >
             <p className="truncate">{a.address ?? "No address yet."}</p>
+            {words && (
+              <>
+                <p>{words.line}</p>
+                {words.help && <p>{words.help}</p>}
+                {words.canTry && viewer !== "reads" && (
+                  <div className="mt-2">
+                    <TryNow service={id} />
+                  </div>
+                )}
+              </>
+            )}
             {a.state === "unreadable" && <p>{UNREADABLE}</p>}
             {a.state === "broken" && a.brokenAt && (
               <p>
@@ -744,6 +927,16 @@ async function Google({ readings }: { readings: Readings }) {
             : "Nothing waiting"}
         </p>
       </Row>
+      {reconnecting && (
+        <p
+          className={cn(
+            "border-t border-border-muted px-4 py-3 text-fg-muted",
+            TYPE.small,
+          )}
+        >
+          An admin reconnects it in Settings › Google connection.
+        </p>
+      )}
     </>
   );
 }
