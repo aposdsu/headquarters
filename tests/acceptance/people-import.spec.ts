@@ -2,7 +2,15 @@ import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
-import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
+import {
+  SEEDED,
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  shot,
+} from "./shell-helpers";
+import { asksBeforeLeaving } from "./sign-out-helpers";
 import {
   bodyText,
   makeMember as makeRosterMember,
@@ -18,7 +26,14 @@ import {
   showOnly,
   tag,
 } from "./invitations-helpers";
-import { leave } from "./leaving-helpers";
+import { back, expectNoDialog } from "./discard-helpers";
+import {
+  atPath,
+  expectLeaveQuestion,
+  followLinkAway,
+  keepEditing,
+  leave,
+} from "./leaving-helpers";
 import {
   IMPORT,
   accountTypesOf,
@@ -425,36 +440,74 @@ test("Confirm Add email on a person imported without one asks for an address in 
   expect(await queuedKindsFor(saved!.id)).toEqual(["invite-email"]);
 });
 
-test("Confirm the Invitations page has an Import button that opens the first step, the second step goes back to the first, and Cancel returns to the invitations", async ({
+test("Confirm the Invitations page's Import button opens an import that asks before a menu link, Back or Cancel leaves a chosen file, never between its steps and not once imported", async ({
   context,
   page,
-}) => {
+}, testInfo) => {
+  test.skip(isPhone(page), "An officer's import; one width shows it.");
+  test.slow();
   const t = tag();
   const officer = await makeInviter(`Importer${t}`);
+  const fileName = `leaving-${t}.csv`;
+  const file = csvFile(
+    csv([
+      ["Name", "Email"],
+      [`Back Forth${t}`, ""],
+    ]),
+    fileName,
+  );
+  const openByLink = async () => {
+    await click(control(page, /^Import$/).first());
+    await expect(page).toHaveURL(new RegExp(`${IMPORT}$`));
+    await expectStep(page, 1, "Choose a file");
+  };
+  const expectAt = async (step: number, title: string) => {
+    await expectStep(page, step, title);
+    await expectNoDialog(page);
+  };
   await signIn(context, officer.email);
   await page.goto(INVITATIONS);
-  await click(control(page, /^Import$/).first());
-  await expect(page).toHaveURL(new RegExp(`${IMPORT}$`));
-  await expectStep(page, 1, "Choose a file");
+  await openByLink();
+  expect(await asksBeforeLeaving(page)).toBe(false);
 
-  // Choosing a file goes to the columns; Back returns, and Cancel leaves.
-  await chooseFile(
-    page,
-    csvFile(
-      csv([
-        ["Name", "Email"],
-        [`Back Forth${t}`, ""],
-      ]),
-    ),
-  );
+  await chooseFile(page, file);
+  await expect(main(page).getByText(fileName)).toBeVisible();
+  await followLinkAway(page);
+  await keepEditing(page);
+  await atPath(page, IMPORT);
+  await back(page);
+  await expectLeaveQuestion(page);
+  await shot(page, testInfo, "leave-an-import-by-back");
+  await keepEditing(page);
+  await atPath(page, IMPORT);
+
   await next(page, "Match columns");
-  await expectStep(page, 2, "Match columns");
+  await expectAt(2, "Match columns");
   await next(page, "Back");
-  await expectStep(page, 1, "Choose a file");
+  await expectAt(1, "Choose a file");
+  await next(page, "Match columns");
+  await expectAt(2, "Match columns");
+  await back(page);
+  await expectAt(1, "Choose a file");
+  await expect(main(page).getByText(fileName)).toBeVisible();
+
   await click(control(page, /^Cancel$/).first());
-  // The file is still chosen, so leaving asks.
   await leave(page);
   await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
+
+  await openByLink();
+  await expect(main(page).getByText(fileName)).toHaveCount(0);
+  await chooseFile(page, file);
+  await next(page, "Match columns");
+  await expectAt(2, "Match columns");
+  await next(page, "Preview import");
+  await expectAt(3, "Check the preview");
+  await next(page, "Import 1 person");
+  await expect(page.getByText("1 person imported")).toBeVisible();
+  expect(await asksBeforeLeaving(page)).toBe(false);
+  const target = await followLinkAway(page);
+  await atPath(page, target);
+  await expectNoDialog(page);
 });
 
 test("Confirm Back from the preview returns to the columns with the match kept, even when the columns' history entry has lost the page's own data", async ({

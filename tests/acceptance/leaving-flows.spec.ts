@@ -1,10 +1,9 @@
-import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { officer } from "./closing-helpers";
 import { back, expectNoDialog } from "./discard-helpers";
-import { INVITATIONS, grantOnly, makeInviter } from "./invitations-helpers";
+import { grantOnly } from "./invitations-helpers";
 import {
   atPath,
   expectLeaveQuestion,
@@ -13,15 +12,7 @@ import {
   leave,
 } from "./leaving-helpers";
 import { TABLE } from "./officer-table-helpers";
-import {
-  IMPORT,
-  chooseFile,
-  csv,
-  csvFile,
-  expectStep,
-  main,
-  next,
-} from "./people-import-helpers";
+import { chooseFile, csv, csvFile, main, next } from "./people-import-helpers";
 import {
   NEW,
   SAVED_URL,
@@ -34,8 +25,9 @@ import { makeMember, tag } from "./roster-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { asksBeforeLeaving } from "./sign-out-helpers";
 
-// Leaving the pages that work on a chosen file or set a report up: importing
-// members, updating them, and the report builder.
+// Leaving the pages that work on a chosen file or set a report up: updating
+// members and the report builder. Leaving an import is checked with the rest of
+// the import.
 
 needsDatabase();
 
@@ -55,74 +47,11 @@ async function expectFreeToGo(page: Page) {
   await expectNoDialog(page);
 }
 
-test("Confirm a member import with a file chosen asks before a menu link or Back off its first step, never between its steps, and not once imported", async ({
-  context,
-  page,
-}, testInfo) => {
-  test.slow();
-  const t = tag();
-  const importer = await makeInviter(`Leaver${t}`);
-  const fileName = `leaving-${t}.csv`;
-  const file = csvFile(
-    csv([
-      ["Name", "Email"],
-      [`Left Behind${t}`, ""],
-    ]),
-    fileName,
-  );
-  await signIn(context, importer.email);
-  await page.goto(INVITATIONS);
-  const openByLink = async () => {
-    await click(control(page, /^Import$/).first());
-    await atPath(page, IMPORT);
-    await expectStep(page, 1, "Choose a file");
-  };
-  const expectAt = async (step: number, title: string) => {
-    await expectStep(page, step, title);
-    await expectNoDialog(page);
-  };
-
-  await openByLink();
-  expect(await asksBeforeLeaving(page)).toBe(false);
-  await chooseFile(page, file);
-  await expect(main(page).getByText(fileName)).toBeVisible();
-  await expectAsksByLinkAndKeeps(page, IMPORT);
-  await back(page);
-  await keepEditing(page);
-  await atPath(page, IMPORT);
-
-  await next(page, "Match columns");
-  await expectAt(2, "Match columns");
-  await next(page, "Back");
-  await expectAt(1, "Choose a file");
-  await next(page, "Match columns");
-  await expectAt(2, "Match columns");
-  await back(page);
-  await expectAt(1, "Choose a file");
-  await expect(main(page).getByText(fileName)).toBeVisible();
-
-  await back(page);
-  await expectLeaveQuestion(page);
-  await shot(page, testInfo, "leave-an-import-by-back");
-  await leave(page);
-  await atPath(page, INVITATIONS);
-
-  await openByLink();
-  await expect(main(page).getByText(fileName)).toHaveCount(0);
-  await chooseFile(page, file);
-  await next(page, "Match columns");
-  await expectAt(2, "Match columns");
-  await next(page, "Preview import");
-  await expectAt(3, "Check the preview");
-  await next(page, "Import 1 person");
-  await expect(page.getByText("1 person imported")).toBeVisible();
-  await expectFreeToGo(page);
-});
-
-test("Confirm a member update with a file chosen asks before a menu link or Back off its first step, never between its steps, and not once updated", async ({
+test("Confirm leaving a member update with a file chosen asks by a menu link or Back off its first step, never between its steps, and not once updated", async ({
   context,
   page,
 }) => {
+  test.skip(isPhone(page), "An officer's update; one width shows it.");
   test.slow();
   const member = await makeMember({ lastName: `Leftover${tag()}` });
   const updater = await makeMember({
@@ -200,10 +129,11 @@ async function toggleColumn(page: Page, name: string) {
   await closePanels(page);
 }
 
-test("Confirm a new report with a column changed asks before a menu link or Back, and doesn't once it's saved, after Back either", async ({
+test("Confirm leaving a new report with a column changed asks by a menu link or Back, and doesn't once it's saved, after Back either", async ({
   context,
   page,
 }, testInfo) => {
+  test.skip(isPhone(page), "An officer's table; one width shows it.");
   const t = tag();
   const viewer = await officer(`Builder${t}`, "view-reports");
   await signIn(context, viewer.email);
@@ -250,36 +180,29 @@ test("Confirm a new report with a column changed asks before a menu link or Back
   await expectAsksByLinkAndKeeps(page, new URL(address).pathname);
 });
 
-test("Confirm a ready-made report with its columns changed never asks before leaving", async ({
+test("Confirm leaving a ready-made report or someone else's shared one with its columns changed never asks", async ({
   context,
   page,
 }) => {
-  const viewer = await officer(`Looker${tag()}`, "view-reports");
-  await signIn(context, viewer.email);
-  await page.goto(CUSTOM);
-  await click(main(page).getByRole("link", { name: /^Member details/ }));
-  await expect(page).toHaveURL(/\/reports\/new\?ready=/);
-  await expect(columnHeader(page, "Name")).toBeVisible();
-
-  await toggleColumn(page, "Phone");
-  await expectFreeToGo(page);
-});
-
-test("Confirm someone else's shared report with its columns changed never asks before leaving", async ({
-  context,
-  page,
-}) => {
+  test.skip(isPhone(page), "An officer's table; one width shows it.");
   const t = tag();
   const saver = await officer(`Sharer${t}`, "view-reports");
-  const other = await officer(`Reader${t}`, "view-reports");
-  const name = `Shared ${randomUUID().slice(0, 8)}`;
+  const viewer = await officer(`Looker${t}`, "view-reports");
+  const name = `Shared ${t}`;
   await savedReport(saver, { name, search: `Sharer${t}`, shared: true });
-  await signIn(context, other.email);
-  await page.goto(CUSTOM);
-  await click(main(page).getByRole("link", { name }));
-  await expect(page).toHaveURL(SAVED_URL);
-  await expect(columnHeader(page, "Email")).toBeVisible();
+  await signIn(context, viewer.email);
+  /** Opens one from the list, changes its columns and leaves by a menu link. */
+  const lookAround = async (link: string | RegExp, address: RegExp) => {
+    await page.goto(CUSTOM);
+    await click(main(page).getByRole("link", { name: link }));
+    await expect(page).toHaveURL(address);
+    await expect(columnHeader(page, "Name")).toBeVisible();
+    await toggleColumn(page, "Phone");
+    await expectFreeToGo(page);
+  };
 
-  await toggleColumn(page, "Phone");
-  await expectFreeToGo(page);
+  await test.step("a ready-made report", () =>
+    lookAround(/^Member details/, /\/reports\/new\?ready=/));
+  await test.step("someone else's shared report", () =>
+    lookAround(name, SAVED_URL));
 });

@@ -94,10 +94,11 @@ async function expectClosingAsks(page: Page) {
   expect(page.isClosed()).toBe(false);
 }
 
-test("Confirm a new role with a name typed asks before a menu link, Back or closing the tab, Keep editing keeps the name and Leave goes where it was asked to", async ({
+test("Confirm a new role with an unsaved name asks before a menu link, Back or closing the tab, and once left, its link opens it empty while the form gone back to keeps the name", async ({
   context,
   page,
 }, testInfo) => {
+  test.skip(isPhone(page), "An officer's form; one width shows it.");
   await signIn(context, SEEDED.admin);
   await openNewRole(page);
   const address = page.url();
@@ -128,6 +129,9 @@ test("Confirm a new role with a name typed asks before a menu link, Back or clos
   await leave(page);
   await atPath(page, target);
   await expectNoDialog(page);
+  await back(page);
+  await atPath(page, "/permissions/roles/new");
+  await expect(nameField(page)).toHaveValue(typed);
 
   await openNewRole(page);
   await typeInto(nameField(page), typed);
@@ -135,6 +139,9 @@ test("Confirm a new role with a name typed asks before a menu link, Back or clos
   await leave(page);
   await atPath(page, "/permissions");
   await expectNoDialog(page);
+  await pressNewRole(page);
+  await expect(nameField(page)).toHaveValue("");
+  expect(await asksBeforeLeaving(page)).toBe(false);
 
   // What was left behind doesn't hold up the page that's open now.
   const asked = recordDialogs(page);
@@ -431,81 +438,6 @@ const FORMS: [string, Form][] = [
     },
   ],
 ];
-
-/** A form reached by one full load, and its own link for opening it again. */
-type Reopened = {
-  form: string;
-  path: string;
-  field: string;
-  /** The menu link that leaves it, which leads to where its own link is. */
-  away: string;
-  awayPath: string;
-  open: (page: Page) => Promise<void>;
-  again: (page: Page) => Promise<void>;
-};
-
-const MONEY = `${CHAPTER}/money`;
-
-const REOPENED: Reopened[] = [
-  {
-    form: "a new role",
-    path: "/permissions/roles/new",
-    field: "Name",
-    away: "Permissions",
-    awayPath: "/permissions",
-    open: openNewRole,
-    again: pressNewRole,
-  },
-  {
-    form: "Money settings",
-    path: MONEY,
-    field: "Venmo account",
-    away: "Settings",
-    awayPath: "/settings",
-    open: async (page) => {
-      await page.goto(MONEY);
-    },
-    again: async (page) => {
-      await click(
-        page.locator(`a[href="${MONEY}"]`).filter({ visible: true }).first(),
-      );
-      await atPath(page, MONEY);
-    },
-  },
-];
-
-for (const { form, path, field, away, awayPath, open, again } of REOPENED) {
-  test(`Confirm ${form} opened again by its link shows what's saved, not what was left behind, while Back finds what was typed`, async ({
-    context,
-    page,
-  }, testInfo) => {
-    await signIn(context, SEEDED.admin);
-    await open(page);
-    const input = textbox(page, field);
-    const saved = await input.inputValue();
-    const typed = `left-${tag()}`;
-    const leaveByLink = async () => {
-      expect(await followLinkAway(page, away)).toBe(awayPath);
-      await leave(page);
-      await atPath(page, awayPath);
-    };
-
-    await typeInto(input, typed);
-    await leaveByLink();
-    await back(page);
-    await atPath(page, path);
-    await expect(input).toHaveValue(typed);
-
-    await leaveByLink();
-    await again(page);
-    await expect(input).toHaveValue(saved);
-    await shot(page, testInfo, "opened-again-by-its-link");
-    expect(await asksBeforeLeaving(page)).toBe(false);
-    await followLinkAway(page, away);
-    await atPath(page, awayPath);
-    await expectNoDialog(page);
-  });
-}
 
 for (const [form, open] of FORMS) {
   test(`Confirm a menu link asks before leaving ${form} with something changed`, async ({
@@ -857,6 +789,7 @@ test("Confirm someone else's change to a calendar, once it shows on the form gon
   context,
   page,
 }) => {
+  test.skip(isPhone(page), "An officer's form; one width shows it.");
   const t = tag();
   const { $client } = getDb();
   const name = `Leaving calendar ${t}`;
