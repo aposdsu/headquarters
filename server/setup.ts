@@ -19,7 +19,11 @@ import {
 } from "./permissions/list.ts";
 import { setupGaps, type Gap } from "./setup-gaps.ts";
 import { listTerms } from "./terms.ts";
-import { noPermissionsToday, officersTerm } from "../lib/term-changes.ts";
+import {
+  includesDay,
+  noPermissionsToday,
+  officersTerm,
+} from "../lib/term-changes.ts";
 import { timeZoneSummary } from "../lib/time-zones.ts";
 
 // The setup checklist (/setup): what a new chapter still has to set up, and
@@ -393,6 +397,67 @@ function startingPermissions() {
   const to = (who: "board" | "treasurer") =>
     STARTING_ROLES.filter((r) => r.to === who).flatMap((r) => r.permissions);
   return { board: to("board"), treasurer: to("treasurer") };
+}
+
+/** A term whose officers can't work yet, or this one with positions to fill. */
+export type TermToReady = {
+  id: string;
+  name: string;
+  startsOn: string;
+  started: boolean;
+  gap: Gap;
+  /** Positions nobody holds, by name: only in the term today is in. */
+  empty: string[];
+};
+
+/**
+ * What the home page asks officers to put right, once setup is finished (the
+ * caller checks): for the term today is in and each one that can't wait,
+ * soonest first.
+ */
+export async function termsToReady(db: Database): Promise<TermToReady[]> {
+  const [{ timeZone }, terms] = await Promise.all([
+    getChapterSettings(db),
+    listTerms(db),
+  ]);
+  const today = chapterToday(timeZone);
+  const running = terms.find((t) => includesDay(t, today));
+  const groups = await listGroups(db, running?.id ?? null);
+  const { treasurer } = await leaders(db, groups);
+  const gaps = await setupGaps(db, {
+    terms,
+    today,
+    groups,
+    treasurerId: treasurer?.id,
+    starting: startingPermissions(),
+    forHome: true,
+  });
+  const empty = running
+    ? groups.flatMap((g) =>
+        g.positions.filter((p) => !p.holderIds.length).map((p) => p.name),
+      )
+    : [];
+  return terms
+    .toSorted((a, b) => a.startsOn.localeCompare(b.startsOn))
+    .flatMap((term) => {
+      const gap = gaps.find((g) => g.id === term.id && g.soon);
+      const unfilled = term.id === running?.id ? empty : [];
+      if (!gap && !unfilled.length) return [];
+      return {
+        id: term.id,
+        name: term.name,
+        startsOn: term.startsOn,
+        started: term.startsOn <= today,
+        gap: gap ?? {
+          id: term.id,
+          name: term.name,
+          soon: true,
+          nobody: [],
+          missing: [],
+        },
+        empty: unfilled,
+      };
+    });
 }
 
 export type StartingGrant = { name: string; kind: string; what: string };

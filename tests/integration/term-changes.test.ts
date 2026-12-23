@@ -38,7 +38,12 @@ import { clearSwitchCache } from "@/server/features/check.ts";
 import { can, loadAccess } from "@/server/permissions/check.ts";
 import { defaultPermissions, PERMISSIONS } from "@/server/permissions/list.ts";
 import { finishSetup } from "@/server/actions/setup.ts";
-import { FINISHED_ROW, setupProgress, TREASURER_ROW } from "@/server/setup.ts";
+import {
+  FINISHED_ROW,
+  setupProgress,
+  termsToReady,
+  TREASURER_ROW,
+} from "@/server/setup.ts";
 import { createTestDb } from "../support/db.ts";
 
 // Officers' permissions follow a term's dates, and requirements follow the
@@ -599,6 +604,80 @@ describe("finishing setup", () => {
       .set({ isCurrent: true })
       .where(eq(terms.id, ids.spring));
     expect(await soon()).toEqual([["Spring 2027", true]]);
+  });
+
+  it("for Home, lists the terms that can't wait, soonest first, with this term's empty positions", async () => {
+    await finishedForFall();
+    await give("board", { termId: ids.spring, groupId: ids.group });
+    await give("treasurer", { termId: ids.spring, positionId: ids.position });
+    const box = async () =>
+      (await termsToReady(t.db)).map((r) => [r.name, r.started, r.empty]);
+    // In the break Spring has its officers, so there's nothing to do.
+    expect(await box()).toEqual([]);
+
+    await t.db
+      .insert(positions)
+      .values({ groupId: ids.group, name: "Publicity" });
+    // Not this term yet, so its empty positions can wait.
+    expect(await box()).toEqual([]);
+    pinClock(new Date("2027-02-10T20:00:00Z"));
+    expect(await box()).toEqual([["Spring 2027", true, ["Publicity"]]]);
+
+    await t.db.insert(terms).values({
+      name: "Summer 2027",
+      startsOn: "2027-05-20",
+      endsOn: "2027-08-14",
+    });
+    expect(await box()).toEqual([["Spring 2027", true, ["Publicity"]]]);
+    pinClock(new Date("2027-04-20T20:00:00Z"));
+    expect(await box()).toEqual([
+      ["Spring 2027", true, ["Publicity"]],
+      ["Summer 2027", false, []],
+    ]);
+  });
+
+  it("for Home, lists every term that starts within 30 days, not only the next, while setup still names the next", async () => {
+    await finishedForFall();
+    await t.db.insert(terms).values([
+      { name: "Winter 2027", startsOn: "2027-01-04", endsOn: "2027-01-15" },
+      { name: "Summer 2027", startsOn: "2027-05-20", endsOn: "2027-08-14" },
+    ]);
+    await t.db.update(terms).set({ isCurrent: false });
+    const [spring] = await t.db
+      .select()
+      .from(terms)
+      .where(eq(terms.id, ids.spring));
+    // 30 days before Spring's first day.
+    const at = new Date(`${spring.startsOn}T20:00:00Z`);
+    pinClock(new Date(at.getTime() - 30 * 24 * 60 * 60 * 1000));
+    const home = async () => (await termsToReady(t.db)).map((r) => r.name);
+    expect(await home()).toEqual(["Winter 2027", "Spring 2027"]);
+    expect((await gaps()).map((g) => g.name)).toEqual(["Winter 2027"]);
+    pinClock(new Date(at.getTime() - 31 * 24 * 60 * 60 * 1000));
+    expect(await home()).toEqual(["Winter 2027"]);
+  });
+
+  it("for Home, stops naming a missing permission on the first day, but not someone left with nothing", async () => {
+    await finishedForFall();
+    await give("board", { termId: ids.spring, groupId: ids.group });
+    await give("treasurer", { termId: ids.spring, positionId: ids.position });
+    await t.db.insert(positionOverrides).values({
+      positionId: ids.position,
+      permission: "manage-dues-and-fees",
+      effect: "take-away",
+    });
+    const missing = async () =>
+      (await termsToReady(t.db)).flatMap((r) =>
+        r.gap.missing.map((m) => [m.who, ...m.permissions]),
+      );
+    expect(await missing()).toEqual([["treasurer", "Manage dues and fees"]]);
+    pinClock(new Date("2027-02-10T20:00:00Z"));
+    expect(await missing()).toEqual([]);
+    await t.db.delete(grants).where(eq(grants.termId, ids.spring));
+    expect((await missing()).map(([who]) => who)).toEqual([
+      "board",
+      "treasurer",
+    ]);
   });
 
   it("looks at the next term from 30 days before it starts, or once it's marked current", async () => {

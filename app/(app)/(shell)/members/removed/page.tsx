@@ -5,7 +5,11 @@ import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { listInvitations } from "@/server/invitations";
-import { countMembers, listRemoved } from "@/server/members/removal";
+import {
+  countMembers,
+  listRemoved,
+  lostStatuses,
+} from "@/server/members/removal";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { NoPermission } from "../../settings/frame";
@@ -34,9 +38,11 @@ export default async function RemovedPage() {
     isOn(db, "invitations", access),
   ]);
   const invites = invitesOn && can(access, "invite-and-import-members");
-  const [members, invitations] = await Promise.all([
+  const canRestore = can(access, "remove-members");
+  const [members, invitations, lost] = await Promise.all([
     rosterOn ? countMembers(db) : null,
     invites ? listInvitations(db) : null,
+    canRestore ? lostStatuses(db, access) : null,
   ]);
   return (
     <RemovedView
@@ -47,8 +53,9 @@ export default async function RemovedPage() {
         photoUrl: r.photoUrl,
         on: formatChapterTime(r.removedAt, settings.timeZone, "MMM d"),
         by: r.removedBy,
+        lost: lost?.get(r.id) ?? null,
       }))}
-      canRestore={can(access, "remove-members")}
+      canRestore={canRestore}
       profilesOn={rosterOn}
       counts={{
         members,
