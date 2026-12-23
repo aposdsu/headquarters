@@ -142,6 +142,8 @@ export type ConnectResult =
       scopes: string[];
     }
   | { kind: "wrong-account"; signedInAs: string }
+  /** The permissions whose boxes were left unticked on Google's page. */
+  | { kind: "missing-permission"; missing: string[] }
   | { kind: "failed" };
 
 export type ConnectDeps = {
@@ -209,12 +211,17 @@ export async function finishConnect(
       return { kind: "wrong-account", signedInAs: email };
     }
     const scopes = tokens.scope.split(" ").filter(Boolean);
-    const missing = GOOGLE_ACCOUNTS[account].scopes.some(
+    // Google shows a box for each permission and sends someone who leaves one
+    // unticked back as if all were well. Without a refresh token or every
+    // permission, the account would break the first time HQ used it.
+    const missing = GOOGLE_ACCOUNTS[account].scopes.filter(
       (scope) => !scopes.includes(scope),
     );
-    // Without a refresh token or every permission, the account would break
-    // the first time HQ used it.
-    if (!tokens.refresh_token || missing) {
+    if (missing.length > 0) {
+      await giveBack();
+      return { kind: "missing-permission", missing };
+    }
+    if (!tokens.refresh_token) {
       await giveBack();
       return { kind: "failed" };
     }
