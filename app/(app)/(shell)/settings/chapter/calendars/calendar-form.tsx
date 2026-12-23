@@ -573,7 +573,10 @@ export function CalendarForm({
 
       {footer}
 
-      <Dialog open={change !== null} onOpenChange={() => setChange(null)}>
+      <Dialog
+        open={change !== null}
+        onOpenChange={() => !saving && setChange(null)}
+      >
         <DialogContent
           title={`Change who can see ${title}?`}
           description={
@@ -588,7 +591,7 @@ export function CalendarForm({
           footer={
             <>
               <DialogClose asChild>
-                <Button>Cancel</Button>
+                <Button disabled={saving}>Cancel</Button>
               </DialogClose>
               <Button
                 variant="primary"
