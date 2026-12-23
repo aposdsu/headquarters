@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createAccount } from "@/server/accounts.ts";
@@ -281,17 +282,26 @@ it("sends nothing for an account made with its password, or by the recovery comm
   expect(await rows()).toEqual([]);
 });
 
-it("greets the system admin's login without a name", async () => {
+it("tells the system admin's login to run the recovery command", async () => {
   const email = "system@example.test";
   const { accountId } = await recoverSystemAdmin(t.db, { email });
+  pinClock(AT);
   await queuePasswordChangedEmail(t.db, { id: accountId, email }, false);
   const { sent } = await deliver();
   expect(sent).toHaveLength(1);
   expect(sent[0]!.to).toEqual({ address: email });
-  expect(sent[0]!.text).toMatch(/^Hi,\n\nYour password was changed on /);
-  // Officers can't help with that one.
-  expect(sent[0]!.text).toMatch(/\/forgot-password\n$/);
-  expect(sent[0]!.html).not.toContain("officer");
+  // Forgot password doesn't work for it, and officers can't help.
+  const recover =
+    "If that wasn't you, run the recovery command. It sets a new password and signs out every device. HQ's README says how, under Recovering the system admin login.";
+  expect(sent[0]!.text).toBe(
+    `Hi,\n\nYour password was changed on Thu, Mar 18 at 4:12 PM. ${recover}\n`,
+  );
+  expect(sent[0]!.html).toBe(
+    `<p>Hi,</p>\n<p>Your password was changed on Thu, Mar 18 at 4:12 PM. ${recover}</p>`,
+  );
+  expect(readFileSync("README.md", "utf8")).toContain(
+    "### Recovering the system admin login\n",
+  );
 });
 
 it("changes no password when the email can't be queued", async () => {

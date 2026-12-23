@@ -128,14 +128,21 @@ export function sendPasswordChangedEmail(
       settings.timeZone,
       "EEE, MMM d 'at' h:mm a",
     );
-    // The system admin's login has no name.
     const greeting = member ? `Hi ${shownFirstName(member)},` : "Hi,";
-    const what = first
-      ? `A password was set for your ${app} account on ${when}. You can sign in with it and your email. If that wasn't you, reset it now:`
-      : `Your password was changed on ${when}. If that wasn't you, reset it now:`;
-    const reset = appUrl("/forgot-password");
-    // Officers can't help with the system admin's login.
-    const help = memberId ? NO_LINK_EMAIL : null;
+    const happened = first
+      ? `A password was set for your ${app} account on ${when}.`
+      : `Your password was changed on ${when}.`;
+    const lines = member
+      ? {
+          what: `${happened}${first ? " You can sign in with it and your email." : ""} If that wasn't you, reset it now:`,
+          link: appUrl("/forgot-password"),
+          help: NO_LINK_EMAIL,
+        }
+      : // The system admin's login has no name, and only the recovery command
+        // gives it a new password.
+        {
+          what: `${happened} If that wasn't you, run the recovery command. It sets a new password and signs out every device. HQ's README says how, under Recovering the system admin login.`,
+        };
     await send({
       db,
       jobKey: jobKey(memberId, changeId),
@@ -146,12 +153,16 @@ export function sendPasswordChangedEmail(
           subject: first
             ? `A password was set for your ${app} account`
             : `Your ${app} password was changed`,
-          text: `${greeting}\n\n${what}\n${reset}\n${help ? `\n${help}\n` : ""}`,
+          text: `${greeting}\n\n${lines.what}\n${lines.link ? `${lines.link}\n\n${lines.help}\n` : ""}`,
           html: [
             escapeHtml(greeting),
-            escapeHtml(what),
-            link(reset, "Reset your password"),
-            ...(help ? [escapeHtml(help)] : []),
+            escapeHtml(lines.what),
+            ...(lines.link
+              ? [
+                  link(lines.link, "Reset your password"),
+                  escapeHtml(lines.help),
+                ]
+              : []),
           ]
             .map((p) => `<p>${p}</p>`)
             .join("\n"),
