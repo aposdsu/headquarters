@@ -134,11 +134,12 @@ it("Confirm nothing the service logs holds message text, names, tokens or addres
   await writer.caughtUp();
 
   // A save that fails, with an error whose message holds what was being saved,
-  // as a database's or a library's message can.
+  // as a database's or a library's message can, on lines written like the ones
+  // that say where in the code it happened.
   await inObject((state) => {
     state.storage.sql.exec(
       `CREATE TRIGGER made_up_failure BEFORE INSERT ON messages
-       BEGIN SELECT RAISE(ABORT, 'made-up failure saving zebrawood'); END`,
+       BEGIN SELECT RAISE(ABORT, 'made-up failure saving zebrawood\n    at zebrawood (${b.name}:1:1)\n    at ${words}'); END`,
     );
   });
   expect(await writer.ask(sendCommand(chatId, words))).toMatchObject({
@@ -153,7 +154,7 @@ it("Confirm nothing the service logs holds message text, names, tokens or addres
   await inObject((state) => {
     state.storage.sql.exec(
       `CREATE TRIGGER made_up_call_failure BEFORE INSERT ON members
-       BEGIN SELECT RAISE(ABORT, 'made-up failure saving ${a.name}'); END`,
+       BEGIN SELECT RAISE(ABORT, 'made-up failure saving ${a.name}\n    at ${a.name} (${endpoint}:1:1)\n    at ${chatName}'); END`,
     );
   });
   const failed = await signed("PUT", path, memberState(a, { version: 9 }));

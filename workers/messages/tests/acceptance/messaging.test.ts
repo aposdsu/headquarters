@@ -1,25 +1,33 @@
 // Sending a message: who gets it, what saving it costs, what someone outside the
 // chat learns, what a failure reaches, and what sleeping keeps.
 import { evictDurableObject, reset, runInDurableObject } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  callPath,
+  CLOSED,
   COMMANDS,
   readCommand,
   type CommandOf,
   type CommandType,
+  type Line,
   type MessagesEvent,
 } from "../../../../lib/messages/contract.ts";
+import { signInAgainAt } from "../../../../lib/messages/sign.ts";
 import {
   chapter,
   closeTabs,
   connect,
   everything,
+  groupState,
   inObject,
   makeChat,
   person,
+  putMember,
   savedWith,
   sendCommand,
+  signed,
   uuid,
+  type Person,
   type Tab,
 } from "./service.ts";
 
@@ -420,5 +428,174 @@ describe("An object that was put to sleep", () => {
       (instance) => (instance as unknown as { awake?: true }).awake,
     );
     expect(stillAwake, "the object really had gone to sleep").toBeUndefined();
+  });
+});
+
+/** What HQ sends once it has taken `out` out of a chat of these, or let them back. */
+async function putPlaces(
+  chatId: string,
+  people: Person[],
+  version: number,
+  out: Person,
+  periods: { from: number; until: number | null }[],
+  lines: Line[] = [],
+): Promise<void> {
+  const inChat = periods.at(-1)!.until === null;
+  const state = groupState(people, { version });
+  const response = await signed("PUT", callPath("chat", chatId), {
+    state: {
+      ...state,
+      people: state.people.map((one) =>
+        one.memberId === out.memberId
+          ? { ...one, inChat, leftHow: inChat ? null : "removed", periods }
+          : one,
+      ),
+    },
+    lines,
+  });
+  expect(response.status).toBe(200);
+}
+
+describe("Someone HQ says may no longer use messages", () => {
+  it("Confirm their open tabs are told access ended and closed, get nothing more and can't send", async () => {
+    const people = [
+      person("Made Up Shut Out"),
+      person("Made Up B"),
+      person("Made Up C"),
+    ];
+    const [shut] = people;
+    const chatId = await makeChat(people);
+    const tabs = [await connect(shut), await connect(shut)];
+    const b = await connect(people[1]);
+    const c = await connect(people[2]);
+
+    const before = Date.now();
+    await putMember(shut, { version: 2, mayUse: false });
+    const after = Date.now();
+
+    for (const tab of tabs) {
+      const { askAgainAt } = await tab.next("ended");
+      expect(askAgainAt).toBeGreaterThanOrEqual(signInAgainAt(before));
+      expect(askAgainAt).toBeLessThanOrEqual(signInAgainAt(after));
+      await vi.waitFor(() => expect(tab.closed).toBe(CLOSED.ended));
+    }
+
+    const fromShut = sendCommand(chatId, "Sent by someone shut out");
+    try {
+      tabs[0].send(fromShut);
+    } catch {
+      // A closed connection may refuse to send at all.
+    }
+    const fromB = sendCommand(chatId, "Sent after they were shut out");
+    expect(await b.ask(fromB)).toMatchObject({ type: "sent" });
+    await c.next("message", (e) => e.item.id === fromB.messageId);
+    await c.caughtUp();
+    expect(c.messages().map((one) => one.id)).toEqual([fromB.messageId]);
+    expect(await savedWith(fromShut.text)).toBe(0);
+    for (const tab of tabs) expect(tab.messages()).toEqual([]);
+    expect([b.closed, c.closed]).toEqual([null, null]);
+  });
+
+  it("Confirm a command that was already on its way from them is refused", async () => {
+    const people = [person("Made Up Shut Out"), person("Made Up B")];
+    const chatId = await makeChat(people);
+    const shut = await connect(people[0]);
+    // What's held says no while the connection is still open, as for a command
+    // that arrives just as HQ's word does.
+    await inObject((state) => {
+      state.storage.sql.exec(
+        "UPDATE members SET may_use = 0 WHERE id = ?",
+        people[0].memberId,
+      );
+    });
+
+    const command = sendCommand(chatId, "On its way when access ended");
+    for (const one of [command, { type: "list", requestId: uuid() } as const]) {
+      expect(await shut.ask(one), one.type).toEqual({
+        type: "refused",
+        requestId: one.requestId,
+        why: "not-allowed",
+      });
+    }
+    expect(await savedWith(command.text)).toBe(0);
+  });
+});
+
+describe("Someone taken out of a chat while connected", () => {
+  const three = () => [
+    person("Made Up A"),
+    person("Made Up B"),
+    person("Made Up Taken Out"),
+  ];
+
+  it("Confirm someone taken out of a chat gets nothing sent after that, live", async () => {
+    const people = three();
+    const chatId = await makeChat(people);
+    const [a, b, c] = [
+      await connect(people[0]),
+      await connect(people[1]),
+      await connect(people[2]),
+    ];
+    const first = sendCommand(chatId, "While all three are in");
+    await a.ask(first);
+    await c.next("message", (e) => e.item.id === first.messageId);
+
+    await putPlaces(chatId, people, 2, people[2], [
+      { from: 1_000, until: Date.now() },
+    ]);
+    const second = sendCommand(chatId, "After one was taken out");
+    expect(await a.ask(second)).toMatchObject({ type: "sent" });
+    await b.next("message", (e) => e.item.id === second.messageId);
+    await c.caughtUp();
+    expect(c.messages().map((one) => one.id)).toEqual([first.messageId]);
+    expect(c.closed, "their connection stays for their other chats").toBeNull();
+  });
+
+  it("Confirm someone who comes back gets what's sent from then on, live, and nothing from in between", async () => {
+    const people = three();
+    const chatId = await makeChat(people);
+    const [a, b, c] = [
+      await connect(people[0]),
+      await connect(people[1]),
+      await connect(people[2]),
+    ];
+    const out = Date.now();
+    await putPlaces(chatId, people, 2, people[2], [
+      { from: 1_000, until: out },
+    ]);
+    const between = sendCommand(chatId, "While they were out");
+    const { at } = (await a.ask(between)) as Extract<
+      MessagesEvent,
+      { type: "sent" }
+    >;
+    await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(at));
+
+    // With their return HQ sends a gray line that's late, from while they were out.
+    const late: Line = {
+      key: "made-up-late-line",
+      at,
+      what: "named",
+      value: "Made Up Name While Out",
+    };
+    await putPlaces(
+      chatId,
+      people,
+      3,
+      people[2],
+      [
+        { from: 1_000, until: out },
+        { from: Date.now(), until: null },
+      ],
+      [late],
+    );
+    await b.next("message", (e) => e.item.id === late.key);
+
+    const back = sendCommand(chatId, "Since they came back");
+    expect(await a.ask(back)).toMatchObject({ type: "sent" });
+    await c.next("message", (e) => e.item.id === back.messageId);
+    await c.caughtUp();
+    expect(
+      c.events.flatMap((e) => (e.type === "message" ? [e.item.id] : [])),
+    ).toEqual([back.messageId]);
   });
 });
