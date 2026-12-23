@@ -22,7 +22,8 @@ import {
   oldestWaiting,
   type AccountStatus,
 } from "./google/status.ts";
-import type { GoogleAccount } from "./google/tokens.ts";
+import { googleKeyWorks, type GoogleAccount } from "./google/tokens.ts";
+import { cannotBeUsed } from "./google/warning.ts";
 import { jobCallsToday } from "./jobs/routes.ts";
 import { logError } from "./log.ts";
 import { EMAILS_A_DAY, JOBS_A_DAY, STORAGE_BYTES } from "./meter-alerts.ts";
@@ -96,7 +97,9 @@ function accountTrouble<A extends GoogleAccount>(
   account: A,
   { state }: Pick<AccountStatus, "state">,
 ) {
-  if (state === "broken") return `${account}-disconnected` as const;
+  if (state === "broken" || state === "unreadable") {
+    return `${account}-disconnected` as const;
+  }
   return state === "wrong-account" && (`${account}-wrong-account` as const);
 }
 
@@ -166,11 +169,9 @@ export function startSystemPage(deps: Deps) {
   );
 
   const google = attempt(async () => {
-    const accounts = await loadGoogleStatus(db);
+    const accounts = await loadGoogleStatus(db, env);
     const stopped = (["sending", "calendar"] as const).filter(
-      (a) =>
-        accounts[a].missingAccess ||
-        ["broken", "wrong-account"].includes(accounts[a].state),
+      (a) => accounts[a].missingAccess || cannotBeUsed(accounts[a].state),
     );
     return {
       read: true as const,
@@ -232,6 +233,10 @@ export function startSystemPage(deps: Deps) {
         : storage.status === "over-limit"
           ? "storage-over-limit"
           : storage.status === "near-limit" && "storage-near-limit",
+      // One for all of them, since the same setting stops every account.
+      google.read &&
+        Object.values(google.accounts).some((a) => a.state === "not-working") &&
+        "google-not-working",
       google.read && accountTrouble("sending", google.accounts.sending),
       google.read && accountTrouble("calendar", google.accounts.calendar),
       google.read && accountTrouble("files", google.accounts.files),
@@ -266,6 +271,8 @@ export function startSystemPage(deps: Deps) {
     storage,
     unrecordedFiles,
     google,
+    /** False when no Google account can be used or connected. */
+    googleKeyWorks: googleKeyWorks(env),
     backups,
     all,
   };
