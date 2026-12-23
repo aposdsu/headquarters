@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { checkAccessibility, expect } from "../support/test";
-import { click, shot } from "./shell-helpers";
+import { click, isPhone, shot } from "./shell-helpers";
 import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 
 // What a member sees when a page can't load. Each test takes a table away for
@@ -10,7 +10,7 @@ import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 // of reach: the menu stays wherever HQ's frame could still be drawn.
 
 const PAGE_FAILED =
-  "HQ couldn’t load this page. Check your connection and try again.";
+  "Something went wrong on this page. Reload it to try again.";
 
 /** Runs `body` while the table can't be read, and always puts it back. */
 async function without(table: string, body: () => Promise<void>) {
@@ -26,10 +26,10 @@ async function without(table: string, body: () => Promise<void>) {
 const title = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1, name, exact: true });
 const failed = (page: Page) => page.getByText(PAGE_FAILED);
-const tryAgain = (page: Page) =>
-  page.getByRole("button", { name: "Try again", exact: true });
+const reload = (page: Page) =>
+  page.getByRole("button", { name: "Reload page", exact: true });
 
-test("Confirm Home that can't load says so under its title with the menu still there, and Try again loads it", async ({
+test("Confirm Home that can't load says so under its title with the menu still there, and Reload page loads it", async ({
   page,
   context,
 }, testInfo) => {
@@ -44,21 +44,32 @@ test("Confirm Home that can't load says so under its title with the menu still t
     await checkAccessibility(page);
     await shot(page, testInfo, "home-failed");
   });
-  await click(tryAgain(page));
+  await click(reload(page));
   await expect(failed(page)).toHaveCount(0);
   await expect(title(page, "Home")).toBeVisible();
 });
 
-test("Confirm a Settings page that can't load says so inside Settings", async ({
+test("Confirm a Settings page that can't load says so inside Settings, which keeps its title and its other pages", async ({
   page,
   context,
 }, testInfo) => {
-  await signInMember(context, { admin: true });
-  await without("profile_fields", async () => {
-    await page.goto("/settings/chapter/profile-fields");
+  await signInMember(context, {});
+  // Only the page itself reads what a member chose to be notified about.
+  await without("notification_choices", async () => {
+    await page.goto("/settings/notifications");
     await expect(failed(page)).toBeVisible();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-    await expect(tryAgain(page)).toBeVisible();
+    await expect(reload(page)).toBeVisible();
+    // On phones the frame has the page's name and no list beside it.
+    const phone = isPhone(page);
+    await expect(
+      title(page, phone ? "Notifications" : "Settings"),
+    ).toBeVisible();
+    if (!phone)
+      await expect(
+        page
+          .getByRole("navigation", { name: "Settings", exact: true })
+          .getByRole("link", { name: "Privacy" }),
+      ).toBeVisible();
     await shot(page, testInfo, "settings-failed");
   });
 });
