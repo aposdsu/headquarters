@@ -2264,6 +2264,8 @@ test("Confirm a wide Who owes what table scrolls sideways inside its box with th
     await page.goto("/money");
     await searchBox(page).fill(t);
     await expect(table.getByRole("link")).toHaveCount(1);
+    // On a phone the totals come first, so the row starts below the window.
+    await name.scrollIntoViewIfNeeded();
     const nameAt = await x(name);
     const owesAt = await x(owesHeading);
     const scrolled = await scrollToEnd();
