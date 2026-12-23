@@ -136,7 +136,14 @@ export async function listStoredFiles(
     : [];
   const postsById = new Map(blogRows.map((p) => [p.id, p]));
   const people = files
-    .flatMap((f) => [f.uploadedBy, f.deletedBy, f.belongsToId])
+    .flatMap((f) => [
+      f.uploadedBy,
+      f.deletedBy,
+      f.belongsToId,
+      ...(f.belongsToType === TASK_SUBMISSION
+        ? [f.belongsToId.split(":")[1]]
+        : []),
+    ])
     .filter((id): id is string => !!id && uuid.test(id));
   const orFormer = await loadNamesOrFormer(db, people);
   const [eventRows, attached, memberRows, uploaders, sharedRows, sentRows] =
@@ -274,7 +281,7 @@ export async function listStoredFiles(
       const [taskId = "", memberId = ""] = f.belongsToId.split(":");
       const title = taskTitles.get(taskId);
       if (title) {
-        const sender = nameOf(memberId);
+        const sender = orFormer.get(memberId)?.name;
         belongsTo = {
           label: sender ? `${title}, ${sender}` : title,
           href: `/tasks/${taskId}/members`,
