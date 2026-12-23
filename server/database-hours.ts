@@ -111,31 +111,45 @@ type Limit = {
   free: number;
   /** "80 of 100 hours" */
   figures: (used: number) => string;
-  /** What a run-out warning says the paid plan costs, from where the month is heading. */
-  cost?: (monthEnd: number) => string;
 };
 
+/**
+ * What happens when a limit runs out, and what avoids it. Either email gives the
+ * paid plan's price from the hours, which are what it bills. When Neon's month
+ * starts again that same day, the plan isn't worth it for the hours between.
+ */
+function runOutWords(
+  runsOutAt: Date,
+  usage: Usage,
+  at: Date,
+  inZone: (d: Date, pattern: string) => string,
+): string {
+  const backAt = periodEnd(usage.periodStart);
+  const on = inZone(runsOutAt, "MMMM d");
+  const back = inZone(backAt, "MMMM d");
+  if (on === back) {
+    return `At this pace it runs out on ${on}, the same day Neon's month starts again. HQ stops working for everyone until ${inZone(backAt, "h:mm a")} that day.`;
+  }
+  const hours =
+    projectMonth(usage.hours, FREE_CU_HOURS, usage.periodStart, at)?.monthEnd ??
+    usage.hours;
+  const dollars = (from: number) => `$${paidCost(from, hours).toFixed(2)}`;
+  return [
+    `At this pace it runs out on ${on}, and HQ stops working for everyone until ${back}.`,
+    "Moving HQ to Neon's paid plan before then avoids it.",
+    `That plan bills every hour the database is awake: about ${dollars(usage.hours)} for the rest of ${inZone(runsOutAt, "MMMM")}, and about ${dollars(0)} for a full month.`,
+  ].join(" ");
+}
+
 function limitMessage(limit: Limit, usage: Usage, at: Date, timeZone: string) {
-  const { name, used, free, figures, cost } = limit;
+  const { name, used, free, figures } = limit;
   const inZone = (d: Date, pattern: string) =>
     format(new TZDate(d, timeZone), pattern);
   const percent = Math.round((used / free) * 100);
   const lines = [`${name}: ${figures(used)} used this month (${percent}%).`];
   const pace = projectMonth(used, free, usage.periodStart, at);
   if (pace?.runsOutAt) {
-    const out = pace.runsOutAt;
-    const back = inZone(periodEnd(usage.periodStart), "MMMM d");
-    lines.push(
-      [
-        `At this pace it runs out on ${inZone(out, "MMMM d")}, and HQ stops working for everyone until ${back}.`,
-        "Moving HQ to Neon's paid plan before then avoids it.",
-        ...(cost
-          ? [
-              `That would cost about ${cost(pace.monthEnd)} for the rest of ${inZone(out, "MMMM")}.`,
-            ]
-          : []),
-      ].join(" "),
-    );
+    lines.push(runOutWords(pace.runsOutAt, usage, at, inZone));
   } else if (pace) {
     lines.push(`At this pace it ends the month at ${figures(pace.monthEnd)}.`);
   }
@@ -177,7 +191,6 @@ export function checkDatabaseHours(deps: {
         used: usage.hours,
         free: FREE_CU_HOURS,
         figures: (hours) => `${oneDecimal(hours)} of ${FREE_CU_HOURS} hours`,
-        cost: (monthEnd) => `$${paidCost(usage.hours, monthEnd).toFixed(2)}`,
       },
       {
         prefix: `${period}transfer:`,

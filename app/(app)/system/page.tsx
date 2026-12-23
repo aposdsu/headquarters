@@ -440,7 +440,6 @@ async function NeedsLook({ readings }: { readings: Readings }) {
               : "PostHog dropped an error report",
         };
       case "errors-unreadable":
-        // Placeholder copy, not yet worded by the designer.
         return {
           href: "#usage",
           text: "Couldn't read whether PostHog dropped error reports",
