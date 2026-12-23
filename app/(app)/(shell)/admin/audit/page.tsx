@@ -5,10 +5,9 @@ import { chapterToday, formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { members } from "@/server/db/schema";
 import { requireFeature } from "@/server/features/page";
-import { listAuditLog } from "@/server/audit-log";
+import { auditKindsFor, listAuditLog } from "@/server/audit-log";
 import {
   isDateChoice,
-  isKind,
   DEVELOPER,
   HQ,
   SYSTEM_ADMIN,
@@ -20,7 +19,7 @@ import {
   memberNameColumns,
   memberNameSql,
 } from "@/server/members/name";
-import { getRequestActor } from "@/server/request";
+import { getRequestAccess, getRequestActor } from "@/server/request";
 import { subDays, format } from "date-fns";
 import { timeZoneSummary } from "@/lib/time-zones";
 import { TZDate } from "@date-fns/tz";
@@ -78,7 +77,6 @@ export default async function AuditLogPage({
   const params = await searchParams;
   const person = one(params.person) ?? "";
   const kindParam = one(params.kind) ?? "";
-  const kind = isKind(kindParam) ? kindParam : "";
   const datesParam = one(params.dates) ?? "any";
   const dates = isDateChoice(datesParam) ? datesParam : "any";
   const from = one(params.from) ?? "";
@@ -87,11 +85,13 @@ export default async function AuditLogPage({
   const show = Number(one(params.show)) || 0;
 
   const db = getDb();
+  const kinds = await auditKindsFor(db, await getRequestAccess());
+  const kind = kinds.find((k) => k.value === kindParam)?.value;
   const { timeZone } = await getChapterSettings(db);
   const range = await datesFor(dates, from, to, timeZone);
   const result = await listAuditLog(db, await getRequestActor(), {
     personId: person || undefined,
-    kind: kind || undefined,
+    kind,
     ...range,
     page,
     pageSize: PAGE,
@@ -142,7 +142,8 @@ export default async function AuditLogPage({
         { value: DEVELOPER, label: "A developer" },
         ...people.map((m) => ({ value: m.id, label: memberName(m) })),
       ]}
-      filters={{ person, kind, dates, from, to }}
+      kinds={kinds}
+      filters={{ person, kind: kind ?? "", dates, from, to }}
     />
   );
 }

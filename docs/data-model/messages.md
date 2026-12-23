@@ -32,7 +32,7 @@ erDiagram
 - `everyone`: a chapter chat for the whole chapter. At most one that isn't deleted (a partial unique index where `read_only_until` is null). It has no `chat_audiences` rows;
 - `permissions` (jsonb, chapter chats only): for each of write, react, add, pin, remove and edit, 'everyone', 'admins' or 'some'; `earlier_visible_since` (null to start: new people see nothing from before they joined; otherwise when that was turned on, and people who join for the first time later see messages from then on). `details_set` (jsonb: who set the name, the description and the photo, and when, for a report about them);
 - `version`: goes up with every change to anything above or to its people. The Worker ignores older ones;
-- `started_by_member_id`, `archived_at` (when the daily sweep moved an event's chat to Archived), `emptied_at`, `read_only_until` (a chapter chat left with nobody by deleting a group, position or account type, or deleted for everyone) and `read_only_why` ('group-deleted', 'deleted'), with `deleted_by_member_id`, who can undo it for 10 minutes. While it's set, nobody's place in the chat changes.
+- `started_by_member_id`, `created_at` (counts the 20 chats an hour someone may start, and says which of two groups is older), `archived_at` (when the daily sweep moved an event's chat to Archived), `emptied_at`, `read_only_until` (a chapter chat left with nobody by deleting a group, position or account type, or deleted for everyone) and `read_only_why` ('group-deleted', 'deleted'), with `deleted_by_member_id`, who can undo it for 10 minutes. While it's set, nobody's place in the chat changes.
 
 Delete: hard, by the daily check: 12 months after `emptied_at`, or once `read_only_until` has passed.
 

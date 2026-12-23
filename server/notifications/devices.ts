@@ -3,6 +3,8 @@ import type { createAuthMiddleware } from "better-auth/api";
 import { PUSH_DEVICE_HEADER } from "../../lib/push-device.ts";
 import type { Database } from "../db/index.ts";
 import { members, pushSubscriptions } from "../db/schema.ts";
+import { transactionThenDeliver } from "../jobs/outbox.ts";
+import { membersChanged } from "../messages/access.ts";
 
 // Push reaches a device whether or not anyone is signed in on it, so whenever
 // HQ ends a member's sessions on purpose, those devices stop getting it too.
@@ -53,12 +55,19 @@ export async function forgetSignedOutDevice(db: Database, ctx: HookContext) {
   const session =
     token && (await ctx.context.internalAdapter.findSession(token));
   if (!session) return;
-  await db
-    .delete(pushSubscriptions)
-    .where(
-      and(
-        ofAccount(db, session.user.id),
-        eq(pushSubscriptions.endpoint, endpoint),
-      ),
+  await transactionThenDeliver(db, async (tx) => {
+    const gone = await tx
+      .delete(pushSubscriptions)
+      .where(
+        and(
+          ofAccount(tx, session.user.id),
+          eq(pushSubscriptions.endpoint, endpoint),
+        ),
+      )
+      .returning({ memberId: pushSubscriptions.memberId });
+    await membersChanged(
+      tx,
+      gone.map((d) => d.memberId),
     );
+  });
 }
