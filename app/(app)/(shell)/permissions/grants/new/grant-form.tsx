@@ -12,6 +12,7 @@ import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { plural } from "../../../groups/parts";
 import { FormButtons } from "../../../members/form-buttons";
 import { newGrant } from "../../actions";
@@ -68,6 +69,8 @@ function OpenGrantForm({
     typed: [roleId, holder, termId],
     saving,
   });
+  // Saved and gone back to, it's ready to be saved again.
+  useOnLeave(() => setSaving(false));
 
   const counts = reach[termId] ?? {};
   const covers = (c: Choice) =>

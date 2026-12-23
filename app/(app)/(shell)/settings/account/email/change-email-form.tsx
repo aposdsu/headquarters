@@ -13,6 +13,7 @@ import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { useRefusedField } from "@/components/use-refused-field";
 import { cn, within15s } from "@/lib/utils";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { requestNewEmail } from "../actions";
 
 // Change email: the new address and the password. HQ emails a link to the
@@ -38,6 +39,8 @@ function OpenChangeEmailForm() {
     typed: fields.email.trim(),
     saving: busy,
   });
+  // Saved and gone back to, it's ready to be saved again.
+  useOnLeave(() => setBusy(false));
   const focusRefused = useRefusedField();
 
   const set = (key: keyof Fields) => (value: string) =>

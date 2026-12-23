@@ -15,6 +15,7 @@ import { focusField } from "@/lib/focus-field";
 import { resolveTargets } from "@/lib/targets";
 import { dayDate } from "@/lib/term-dates";
 import { cn, within15s } from "@/lib/utils";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { FormButtons } from "../../../members/form-buttons";
 import { Affected } from "../../../groups/parts";
 import { setDues } from "../../actions";
@@ -63,6 +64,11 @@ function OpenDuesForm({
   const leaving = useAskBeforeLeaving({
     typed: [dueOn, amounts],
     saving,
+  });
+  // Saved and gone back to, it's ready to be saved again.
+  useOnLeave(() => {
+    setSaving(false);
+    setConfirming(false);
   });
   const focusRefused = useRefusedField();
 

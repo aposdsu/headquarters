@@ -10,6 +10,7 @@ import { useRefusedSave, type Refusal } from "@/components/refused-save";
 import { Field, fieldClass } from "@/components/ui/field";
 import { focusField } from "@/lib/focus-field";
 import { within15s } from "@/lib/utils";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { FormButtons } from "../../members/form-buttons";
 import { choose } from "../actions";
 import {
@@ -47,6 +48,8 @@ function OpenLeadersForm({
     typed: [groupId, chosen],
     saving,
   });
+  // Saved and gone back to, it's ready to be saved again.
+  useOnLeave(() => setSaving(false));
   const { keep, showLatest } = useKeptPage();
   const { refuse, clear, why } = useRefusedSave();
 

@@ -42,6 +42,7 @@ import { richTextFileIds, withImageLinks } from "@/lib/rich-text";
 import { onSaveAnswers } from "@/lib/signed-out";
 import { cn, saved, within15s } from "@/lib/utils";
 import type { EditorPost } from "@/server/blog/read";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { Page } from "../../../_shell/page-frame";
 import { actionBar } from "../../groups/parts";
 import {
@@ -60,7 +61,6 @@ import type { EditorData } from "./load-editor";
 import { SaveLine } from "./save-line";
 import { TagsField } from "./tags-field";
 import { uploadBlogImage } from "./upload-image";
-import { useOnLeave } from "../use-on-leave";
 import { useAutosave, type Newer } from "./use-autosave";
 import { useImageCrop } from "./use-image-crop";
 import { VersionHistory } from "./version-history";

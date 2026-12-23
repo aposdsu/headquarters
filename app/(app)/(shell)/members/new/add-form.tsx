@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import { toast } from "sonner";
 import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
@@ -10,6 +10,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { useRefusedField } from "@/components/use-refused-field";
 import { focusField } from "@/lib/focus-field";
 import { within15s } from "@/lib/utils";
+import { useOnLeave } from "@/lib/use-on-leave";
 import { add } from "../actions";
 import { FormButtons } from "../form-buttons";
 
@@ -32,6 +33,13 @@ function check(f: Fields): Errors {
   return errors;
 }
 
+const EMPTY: Fields = {
+  firstName: "",
+  lastName: "",
+  email: "",
+  accountTypeId: "",
+};
+
 export const AddMemberForm = startsAfresh(OpenAddMemberForm);
 
 function OpenAddMemberForm({
@@ -43,12 +51,7 @@ function OpenAddMemberForm({
   term: string | null;
 }) {
   const router = useRouter();
-  const [fields, setFields] = useState<Fields>({
-    firstName: "",
-    lastName: "",
-    email: "",
-    accountTypeId: "",
-  });
+  const [fields, setFields] = useState<Fields>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
   const [refused, setRefused] = useState<string | null>(null);
   const focusRefused = useRefusedField();
@@ -58,8 +61,10 @@ function OpenAddMemberForm({
     typed: fields,
     saving,
   });
+  // Saved and gone back to, it's ready to be saved again.
+  useOnLeave(() => setSaving(false));
   // One id for this form, so a double submit or a retry adds one member.
-  const [id] = useState(() => crypto.randomUUID());
+  const [id, setId] = useState(() => crypto.randomUUID());
   const set = (key: keyof Fields) => (value: string) => {
     const next = { ...fields, [key]: value };
     setFields(next);
@@ -86,8 +91,14 @@ function OpenAddMemberForm({
       const result = await within15s(add({ id, ...fields }));
       if (result.ok) {
         toast.success("Member added.");
-        leaving.saved();
-        router.push(`/members/${result.data.id}`);
+        leaving.saved(EMPTY);
+        // Gone back to, it's empty, with a new id, for the next member.
+        startTransition(() => {
+          setFields(EMPTY);
+          setChecked(false);
+          setId(crypto.randomUUID());
+          router.push(`/members/${result.data.id}`);
+        });
         return;
       }
       if (result.error === "invalid-input") {
