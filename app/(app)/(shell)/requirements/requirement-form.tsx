@@ -16,7 +16,9 @@ import { TYPE } from "@/components/ui/type";
 import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { MemberAvatar } from "@/components/ui/avatar";
+import { useRefusedField } from "@/components/use-refused-field";
 import { durationInWords, parseDuration } from "@/lib/duration";
+import { focusField } from "@/lib/focus-field";
 import type { RequirementColor } from "@/lib/requirement-colors";
 import { readAmount, resolveTargets } from "@/lib/targets";
 import { cn, within15s } from "@/lib/utils";
@@ -174,6 +176,7 @@ function Form({
   const [saving, setSaving] = useState(false);
   const { keep, showLatest, refused: notSaved } = useKeptPage();
   const [leaving, setLeaving] = useState(false);
+  const focusRefused = useRefusedField();
   const partToFocus = useRef<string | null>(null);
 
   const changed =
@@ -238,7 +241,7 @@ function Form({
           ? "cap"
           : null;
     if (first) {
-      document.getElementById(first)?.focus();
+      focusField(first);
       return;
     }
     // A change to what members owe, or to how much credit counts, asks first,
@@ -331,6 +334,7 @@ function Form({
           targets: f.targets?.[0],
           form: f[""]?.[0],
         });
+        focusRefused((["name", "kind", "cap"] as const).find((k) => f[k]));
       } else if (notSaved(result.error)) {
         setAffects(null);
       } else {

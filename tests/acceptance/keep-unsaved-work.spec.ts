@@ -55,6 +55,19 @@ const field = (page: Page, label: string) =>
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 
+/**
+ * The not-found page in place of a deleted record's. It can arrive with a 200,
+ * after the page has started, so this goes by what's shown.
+ */
+async function expectNotFound(page: Page, names: string[]) {
+  await expect(
+    page.getByRole("heading", { name: "This is no longer available" }),
+  ).toBeVisible();
+  for (const name of names) {
+    await expect(page.getByText(name)).toHaveCount(0);
+  }
+}
+
 // ---- A requirement ------------------------------------------------------------
 
 const KIND_REFUSED = /how it's counted can't change/i;
@@ -204,8 +217,10 @@ test("Confirm a requirement deleted by someone else keeps what was typed to copy
   await expect(field(page, "Name")).toHaveValue(typed);
   await expect(loadLatest(page)).toHaveCount(0);
 
-  const response = await page.goto(`${r.path}/edit`);
-  expect(response?.status()).toBe(404);
+  await page.goto(`${r.path}/edit`);
+  await expectNotFound(page, [r.name, typed]);
+  await expect(field(page, "Name")).toHaveCount(0);
+  await expect(button(page, "Save changes")).toHaveCount(0);
 });
 
 /** Enough on the form that its top is far above its end, on a phone. */
@@ -237,7 +252,18 @@ test("Confirm on a phone, a save from the bottom of a long form for a deleted re
   await expect(notice).toBeInViewport();
 });
 
-test("Confirm on a phone, a refused save from the bottom of a long form that someone else changed brings the notice into view with focus", async ({
+/** A save from the bottom of a long form, refused at a field near its top. */
+async function refuseKindFromTheEnd(page: Page) {
+  await typeRefusedRequirement(page);
+  await fillToTheEnd(page);
+  await saveRefusedRequirement(page);
+
+  const kind = field(page, "How it's counted");
+  await expect(kind).toBeFocused();
+  await expect(kind).toBeInViewport();
+}
+
+test("Confirm on a phone, a refused save from the bottom of a long form that someone else changed puts focus on the refused field, not the notice", async ({
   context,
   page,
 }) => {
@@ -249,13 +275,51 @@ test("Confirm on a phone, a refused save from the bottom of a long form that som
     r.id,
     `Renamed ${tag()}`,
   ]);
-  await typeRefusedRequirement(page);
-  await fillToTheEnd(page);
-  await saveRefusedRequirement(page);
+  await refuseKindFromTheEnd(page);
 
-  const notice = flash(page, CHANGED);
-  await expect(notice).toBeFocused();
-  await expect(notice).toBeInViewport();
+  await expectChangedNotice(page);
+  await expect(flash(page, CHANGED)).not.toBeFocused();
+});
+
+test("Confirm on a phone, a refused save from the bottom of a long form nobody else changed puts focus on the refused field with no notice", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isPhone(page), "Only a phone's screen is this far from the top.");
+  const r = await requirementWithCredit();
+  await signIn(context, SEEDED.exec);
+  await page.goto(`${r.path}/edit`);
+  await refuseKindFromTheEnd(page);
+
+  await expect(changedFlash(page)).toHaveCount(0);
+});
+
+test("Confirm a question opened while someone else's change is showing has the focus, and Cancel gives it back to Save changes", async ({
+  context,
+  page,
+}) => {
+  const r = await requirementWithCredit();
+  await signIn(context, SEEDED.exec);
+  await page.goto(`${r.path}/edit`);
+  await sql("update requirements set name = $2 where id = $1", [
+    r.id,
+    `Renamed ${tag()}`,
+  ]);
+  await typeRefusedRequirement(page);
+  await saveRefusedRequirement(page);
+  await expectChangedNotice(page);
+
+  await chooseKind(page, "Hours and minutes");
+  await field(page, "Cap on outside credit (Optional)").fill("30m");
+  // By keyboard: not every browser focuses a button that's clicked.
+  await button(page, "Save changes").press("Enter");
+
+  const ask = page.getByRole("dialog", { name: "Save the new cap?" });
+  await expect(ask).toBeVisible();
+  await expectFocusInside(ask);
+  await click(ask.getByRole("button", { name: "Cancel" }));
+  await expect(ask).toHaveCount(0);
+  await expect(button(page, "Save changes")).toBeFocused();
 });
 
 test("Confirm with someone else's change showing, a field with its own error keeps the focus it takes", async ({
@@ -431,8 +495,10 @@ test("Confirm a task deleted by someone else keeps its form's edits to copy, say
   await expect(questionText(page, 2)).toHaveValue("More notes");
   await expect(loadLatest(page)).toHaveCount(0);
 
-  const response = await page.goto(`${path}/form`);
-  expect(response?.status()).toBe(404);
+  await page.goto(`${path}/form`);
+  await expectNotFound(page, [task.title, "More notes"]);
+  await expect(question(page, 1)).toHaveCount(0);
+  await expect(button(page, "Save form")).toHaveCount(0);
 });
 
 test("Confirm agreeing to remove answers on a task deleted meanwhile closes the question and puts focus on the notice", async ({

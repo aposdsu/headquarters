@@ -103,12 +103,18 @@ export function KeptPage({
   return <Context value={value}>{kept ? kept.page : children}</Context>;
 }
 
-/** Whether an open question, or a field with its own error, has the focus. */
+/** Whether a question is open, or a field with its own error has the focus. */
 const saysWhy = () =>
-  document.activeElement?.matches('[aria-invalid="true"]') ||
-  document.querySelector(
-    '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
-  ) !== null;
+  document.activeElement?.closest(
+    '[aria-invalid="true"], [aria-describedby$="-error"]',
+  ) ||
+  [
+    ...document.querySelectorAll(
+      '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+    ),
+    // Pages left a moment ago stay in the document, hidden. Not
+    // checkVisibility(), which iPhones before iOS 17.4 don't have.
+  ].some((dialog) => dialog.getClientRects().length > 0);
 
 /**
  * What happened to the page while it was kept, at the top of its form. `thing`
@@ -139,19 +145,30 @@ export function KeptNotice({
   const saved = useRef(false);
   const told = useRef(refusals);
   useEffect(() => {
-    if (busy === undefined) return;
     if (busy) {
       saved.current = true;
       return;
     }
-    if (notice === "changed") {
-      // It can arrive before the refusal or after, but only once a save.
+    // "Changed" can arrive a moment after the refusal. Any later, it came from
+    // something else, such as a photo's upload, and they may be typing.
+    const timer = setTimeout(() => {
+      saved.current = false;
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [busy]);
+  useEffect(() => {
+    if (busy !== false || !notice) return;
+    if (notice !== "changed") {
+      if (told.current !== refusals) flash.current?.focus();
+      told.current = refusals;
+      return;
+    }
+    // A question opened by the same save is on the page only after this.
+    const timer = setTimeout(() => {
       if (saved.current && !toasts && !saysWhy()) flash.current?.focus();
       saved.current = false;
-    } else if (notice && told.current !== refusals) {
-      flash.current?.focus();
-      told.current = refusals;
-    }
+    });
+    return () => clearTimeout(timer);
   }, [notice, busy, toasts, refusals]);
   if (!notice || (notice === "deleted" && !thing)) return null;
   const words = {

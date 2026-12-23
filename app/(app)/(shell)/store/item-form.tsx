@@ -13,6 +13,8 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldError, fieldClass } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { TYPE } from "@/components/ui/type";
+import { useRefusedField } from "@/components/use-refused-field";
+import { focusField } from "@/lib/focus-field";
 import { keySaved } from "@/lib/kept-rows";
 import { moneyText, readMoney } from "@/lib/money";
 import { renderSquare, startCrop } from "@/lib/photo-crop";
@@ -140,6 +142,7 @@ function Form({
   const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const focusRefused = useRefusedField();
   const fileInput = useRef<HTMLInputElement>(null);
   const back = saved ? `/store/${saved.id}` : "/store";
 
@@ -239,7 +242,7 @@ function Form({
     const found = check(name, oneSize, priced);
     setChecked(true);
     setErrors(found);
-    if (found.name) return document.getElementById("name")?.focus();
+    if (found.name) return focusField("name");
     if (found.rows || found.sizes) return;
     setSaving(true);
     keep();
@@ -276,6 +279,13 @@ function Form({
           photo: f.photoFileId?.[0] ?? f.fileId?.[0],
           form: f[""]?.[0],
         });
+        focusRefused(
+          f.name
+            ? "name"
+            : f.photoFileId || f.fileId
+              ? "photo"
+              : f.sizes && (oneSize ? "price" : "size-0"),
+        );
       } else if (!refused(result.error)) {
         toast.error(NOT_SAVED);
       }
@@ -418,7 +428,11 @@ function Form({
 
         <div>
           {oneSize ? (
-            <Field id="price" label="Price" error={errors.rows?.[0]}>
+            <Field
+              id="price"
+              label="Price"
+              error={errors.rows?.[0] ?? errors.sizes}
+            >
               {(props) => (
                 <MoneyInput
                   {...props}
@@ -443,13 +457,18 @@ function Form({
                   >
                     <div className="flex items-center gap-2">
                       <input
+                        id={`size-${i}`}
                         aria-label="Size"
                         value={r.size}
                         maxLength={20}
                         autoComplete="off"
                         aria-invalid={errors.rows?.[i] ? true : undefined}
                         aria-describedby={
-                          errors.rows?.[i] ? `size-${i}-error` : undefined
+                          errors.rows?.[i]
+                            ? `size-${i}-error`
+                            : i === 0 && errors.sizes
+                              ? "sizes-error"
+                              : undefined
                         }
                         onChange={(e) =>
                           edit(setRows)(
