@@ -11,11 +11,15 @@ import { deliverSoon, DUE_EARLY_MS, type Handler } from "../jobs/outbox.ts";
 import { getQStash } from "../jobs/qstash.ts";
 import { scheduleJob } from "../jobs/schedule.ts";
 import { slotFor } from "../jobs/slots.ts";
+import { noteStopped } from "../stopped.ts";
 
 // Gmail has said it takes no more email for now. That can last a few minutes
 // or several hours, over a rolling day of its own, and nothing says when it's
 // over. So one email tries again at growing intervals, the most urgent first,
 // while the rest wait, and once one goes through they all do.
+
+/** How the error of an email that waits for it starts, which is how they're counted. */
+export const EMAILS_PAUSED = "Gmail's limit is reached;";
 
 /** The outbox kind that wakes a delivery when it's time to try again. */
 export const EMAIL_LIMIT_KIND = "email-limit-retry";
@@ -59,12 +63,6 @@ export async function emailLimit(db: Database): Promise<EmailLimit | null> {
 export const isHolding = ({ nextTry }: EmailLimit) =>
   nextTry.getTime() > now().getTime() + DUE_EARLY_MS;
 
-/** The same while the emails wait, for a screen: null once it's time to ask again. */
-export async function emailsHeld(db: Database): Promise<EmailLimit | null> {
-  const limit = await emailLimit(db);
-  return limit && limit.nextTry > now() ? limit : null;
-}
-
 /** Which limit an error is about, or null when it's about something else. */
 export function limitIn(
   error: unknown,
@@ -94,9 +92,9 @@ export async function holdEmails(
   await db
     .delete(rateLimits)
     .where(and(isLimit, ne(rateLimits.key, KEY + kind)));
-  // Later than the try that was just refused, even where the time Gmail gave is
-  // in the same slot: that slot's job is used up.
-  const earliest = before ? before.nextTry.getTime() + 1 : 0;
+  // A job can be called this long before its slot, so the next slot may be the
+  // one whose job is asking now, and that job is used up.
+  const earliest = at + DUE_EARLY_MS + 1;
   const slot = (ms: number) =>
     slotFor("deadline", new Date(Math.max(ms, earliest))).getTime();
   // How long after the refusals so far, unless Gmail said when.
@@ -127,6 +125,7 @@ export async function holdEmails(
   // Another delivery's email went through at this moment and ended the limit,
   // so this refusal starts one of its own.
   if (!nextTry) return holdEmails(db, { kind, retryAt });
+  await noteStopped(db, "sending", "limit");
   await scheduleJob(db, getQStash(), {
     key: `${EMAIL_LIMIT_KIND}:${nextTry.toISOString()}`,
     kind: EMAIL_LIMIT_KIND,

@@ -11,6 +11,7 @@ import {
   GoogleNeedsPermission,
   googleRequest,
   GoogleRequestFailed,
+  GoogleStopped,
   GoogleTimeout,
   GoogleUnavailable,
 } from "../google/client.ts";
@@ -36,7 +37,9 @@ const TIMEOUT_MS = 4_000;
 const mark = (state: "started" | "added") => ({
   appProperties: { hqUpload: state },
 });
-// Someone is waiting on the page, so Google is asked once.
+// Someone is waiting on the page, so Google is asked once, and even while it's
+// known to refuse the account (`evenIfStopped`): it may have been put right, and
+// a file that's on its way has to be added or taken back.
 const ONCE = { retries: 0, timeoutMs: TIMEOUT_MS };
 
 /** Why an upload can't go on. */
@@ -116,6 +119,12 @@ const REFUSED: Record<string, UploadProblem> = {
   accessNotConfigured: "not-working",
 };
 
+// For any other reason it's a setting of HQ's own that's wrong.
+const UPLOAD_STOPPED = {
+  "not-allowed": "not-allowed",
+  "sign-in": "reconnect",
+} as const;
+
 /**
  * Runs calls to Google and names what went wrong. "refused" is a 403 whose
  * reason doesn't say more than that the files account may not do this here,
@@ -127,6 +136,14 @@ async function asking<T>(
   try {
     return { ok: await work() };
   } catch (error) {
+    if (error instanceof GoogleStopped) {
+      return {
+        failed:
+          error.reason === "not-allowed" || error.reason === "sign-in"
+            ? UPLOAD_STOPPED[error.reason]
+            : "not-working",
+      };
+    }
     if (
       error instanceof GoogleConnectionBroken ||
       error instanceof GoogleNeedsPermission
@@ -211,6 +228,7 @@ export async function startUpload(
               mimeType: file.contentType,
               ...mark("started"),
             },
+        evenIfStopped: true,
       },
       ONCE,
     );
@@ -253,6 +271,7 @@ const readFile = (db: Database, id: string) =>
             "id,name,mimeType,resourceKey,parents,trashed,createdTime,modifiedTime,size,appProperties",
         }),
         schema: DriveUpload,
+        evenIfStopped: true,
       },
       ONCE,
     ),
@@ -307,6 +326,7 @@ export async function shareUpload(
         url: fileUrl(DRIVE, id, {}, "/permissions"),
         method: "POST",
         body: { type: "anyone", role: "reader" },
+        evenIfStopped: true,
       },
       ONCE,
     );
@@ -319,6 +339,7 @@ export async function shareUpload(
         url: fileUrl(DRIVE, id, {}),
         method: "PATCH",
         body: { ...mark("added"), trashed: false },
+        evenIfStopped: true,
       },
       ONCE,
     );
@@ -407,6 +428,7 @@ export async function giveUpUpload(
         url: fileUrl(DRIVE, file.id, {}),
         method: "PATCH",
         body: { trashed: true },
+        evenIfStopped: true,
       },
       ONCE,
     ),

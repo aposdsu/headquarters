@@ -349,7 +349,7 @@ async function calendarsSummary(
 // "not connected" wording is placeholder copy, not yet worded by the designer.
 function googleSummary(accounts: AccountStatus[]): {
   summary: string;
-  tone?: "danger";
+  tone?: "danger" | "attention";
 } {
   const name = (a: AccountStatus) => GOOGLE_ACCOUNTS[a.account].label;
   // Placeholder copy: the label those accounts have on the page.
@@ -372,6 +372,14 @@ function googleSummary(accounts: AccountStatus[]): {
       summary: `${name(wrong)} connected as the wrong account`,
       tone: "danger",
     };
+  }
+  const refused = accounts.find((a) => a.state === "refused");
+  if (refused) {
+    return { summary: `${name(refused)} not working`, tone: "danger" };
+  }
+  const paused = accounts.find((a) => a.state === "paused");
+  if (paused) {
+    return { summary: `${name(paused)} paused`, tone: "attention" };
   }
   if (never.length === accounts.length) return { summary: "Not connected" };
   if (never.length) return { summary: `${name(never[0])} not connected` };
