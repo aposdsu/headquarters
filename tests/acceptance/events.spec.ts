@@ -3416,7 +3416,9 @@ test("Confirm a row chosen as theirs stays under Nothing is saved yet after a sa
       route.request().method() === "POST" ? route.abort() : route.continue(),
     );
     await s.save(s.b);
-    await expect(toasts(s.b)).toContainText("Couldn't save. Try again.");
+    await expect(toasts(s.b)).toContainText(
+      "Couldn't save the event. Try again.",
+    );
     await s.b.unroute("**/*");
 
     await expect(status).toContainText(
