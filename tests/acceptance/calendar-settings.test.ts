@@ -24,7 +24,10 @@
 //       adds it back
 //     describeCalendarAudienceChange(db, actor, { calendarId, audience })
 //       -> data { lose: { memberId, name }[], signedUp: { memberId, name }[],
-//                 google: "private" | "public" | null, onlySomeInHq, stayHidden }
+//                 google: "private" | "public" | null, onlySomeInHq, stayHidden,
+//                 events: string }  events stands for the events on the calendar
+//       (past ones included, not cancelled ones or suggestions not approved),
+//       the same for the same events
 //       who could see it and won't (live members, by name), which of them have an
 //       un-cancelled sign-up for an upcoming event on it, and whether Google changes.
 //       The two numbers are 0 unless it becomes public, and count the events on
@@ -32,7 +35,7 @@
 //       approved: stayHidden those kept off public Google calendars, onlySomeInHq
 //       the others that only some people can see in HQ
 //     updateCalendar(..., asked?: { lose: memberId[], signedUp: memberId[], google,
-//       onlySomeInHq, stayHidden })  what the person was shown; if the answer is
+//       onlySomeInHq, stayHidden, events })  what the person was shown; if the answer is
 //       different as it saves, nothing is saved: invalid-input on "asked". A new
 //       audience without it saves nothing either: invalid-input on "audience",
 //       "This has changed since you opened it. Reload the page to see it."
@@ -588,6 +591,7 @@ describe("Changing a calendar", () => {
       google: null,
       onlySomeInHq: 0,
       stayHidden: 0,
+      events: expect.any(String),
     });
   });
 
@@ -604,6 +608,7 @@ describe("Changing a calendar", () => {
       google: "public",
       onlySomeInHq: 0,
       stayHidden: 0,
+      events: expect.any(String),
     });
     const narrower = await w.cal.describeCalendarAudienceChange(w.db, w.as, {
       calendarId: id,
@@ -2011,6 +2016,7 @@ describe("Confirming a change to who can see a calendar", () => {
       google: "public",
       onlySomeInHq: 3,
       stayHidden: 2,
+      events: expect.any(String),
     });
   });
 
@@ -2064,6 +2070,7 @@ describe("Confirming a change to who can see a calendar", () => {
     google: string | null;
     onlySomeInHq: number;
     stayHidden: number;
+    events: string;
   };
   const asShown = (said: Said) => ({
     ...said,
@@ -2099,6 +2106,31 @@ describe("Confirming a change to who can see a calendar", () => {
       change: ({ w, service, calendarId, event }) =>
         edit(w, event, service, { calendarId, whoCanSee: narrow(w) }),
     },
+    ...(["executive-board", undefined] as const).flatMap((from) => {
+      const which = from
+        ? "a calendar being opened"
+        : "a calendar being limited";
+      return [
+        {
+          since: `an event everyone can see was added to ${which}`,
+          from,
+          change: ({ w, service, calendarId }: Setup) =>
+            w.event(service, { calendarId }),
+        },
+        {
+          since: `an event was cancelled on ${which}`,
+          from,
+          change: async ({ w, event }: Setup) => {
+            const r = await w.evActions.cancelEvent(
+              w.db,
+              { memberId: w.creator.id },
+              { id: event },
+            );
+            expect(r.ok, JSON.stringify(r)).toBe(true);
+          },
+        },
+      ];
+    }),
     {
       since: "someone who would lose it joined",
       change: ({ w }) => w.person("Newcomer", w.types.pnm.id),
