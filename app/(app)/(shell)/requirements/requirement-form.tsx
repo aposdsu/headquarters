@@ -656,6 +656,8 @@ type Changes = {
   members: number;
   events: number;
   upcomingMainEvents: number;
+  /** Its calendar, which goes with it. */
+  calendar: { name: string } | null;
 };
 
 /** Delete, behind a confirmation that lists what the deletion changes. */
@@ -705,7 +707,7 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
   }
 
   const blocked = (changes?.upcomingMainEvents ?? 0) > 0;
-  const rows = changes
+  const gone = changes
     ? [
         changes.credits > 0 &&
           `${changes.credits} ${changes.credits === 1 ? "credit" : "credits"} for ${changes.members} ${changes.members === 1 ? "member is" : "members are"} deleted`,
@@ -713,6 +715,14 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
           `${changes.events} ${changes.events === 1 ? "event stops" : "events stop"} giving ${name} credit`,
       ].filter((r): r is string => Boolean(r))
     : [];
+  const rows = [
+    ...(gone.length ? gone : ["Nobody has credit for it yet."]),
+    ...(changes?.calendar
+      ? [
+          `The ${changes.calendar.name} calendar is removed from Google Calendar`,
+        ]
+      : []),
+  ];
 
   return (
     <section className="mt-8 border-t border-border-default pt-6">
@@ -761,16 +771,14 @@ function DeleteSection({ saved, name }: { saved: Saved; name: string }) {
               </Flash>
             )}
             <ul className="overflow-hidden rounded-md border border-border-default">
-              {(rows.length ? rows : ["Nobody has credit for it yet."]).map(
-                (row) => (
-                  <li
-                    key={row}
-                    className="border-t border-border-muted px-4 py-2 first:border-0"
-                  >
-                    {row}
-                  </li>
-                ),
-              )}
+              {rows.map((row) => (
+                <li
+                  key={row}
+                  className="border-t border-border-muted px-4 py-2 first:border-0"
+                >
+                  {row}
+                </li>
+              ))}
             </ul>
           </DialogContent>
         )}
