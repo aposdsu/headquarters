@@ -10,6 +10,7 @@ import {
   needsDatabase,
   shot,
 } from "./shell-helpers";
+import { back } from "./discard-helpers";
 import { optionTexts } from "./select-helpers";
 import {
   LAST_TERM,
@@ -523,6 +524,45 @@ test("Confirm a member changes their own preferred first name, pronouns and phon
     first_name: "Alexandra",
     preferred_first_name: "Rowan",
   });
+});
+
+test("Confirm a member can save Edit profile again in the same visit, opened from their profile and gone back to", async ({
+  context,
+  page,
+}) => {
+  test.skip(!isPhone(page), "A member's screen; one width shows it.");
+  const me = await makeMember({ lastName: `Twice${tag()}`, signIn: true });
+  const profile = new RegExp(`${profilePath(me.id)}$`);
+  const edit = new RegExp(`${profilePath(me.id)}/edit$`);
+  const phone = page.getByRole("textbox", { name: /phone/i });
+  const save = page.getByRole("button", { name: "Save changes", exact: true });
+  const openEdit = async () => {
+    await click(control(main(page), /^Edit profile$/).first());
+    await expect(page).toHaveURL(edit);
+  };
+  const saveNumber = async (number: string) => {
+    await phone.fill(number);
+    await click(save);
+    await expect(page).toHaveURL(profile);
+    await expect(main(page).getByText(number).first()).toBeVisible();
+  };
+
+  await signIn(context, me.email);
+  await page.goto(profilePath(me.id));
+  // From here on only links and Back, so what the app keeps of a page stays.
+  await openEdit();
+  await saveNumber("555-0101");
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+
+  await openEdit();
+  await expect(phone).toHaveValue("555-0101");
+  await expect(save).toBeEnabled();
+  await saveNumber("555-0102");
+
+  await back(page);
+  await expect(page).toHaveURL(edit);
+  await expect(save).toBeEnabled();
+  await saveNumber("555-0103");
 });
 
 test("Confirm an officer with Manage the roster adds a member by hand with a name and no email and a status for this term, and the member appears on the Members page", async ({
