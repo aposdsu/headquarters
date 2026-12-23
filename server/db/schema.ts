@@ -3359,6 +3359,12 @@ export const pushSubscriptions = pgTable(
     // The browser's keys for encrypting what's sent to it.
     p256dh: text("p256dh").notNull(),
     auth: text("auth").notNull(),
+    // The app's public key it subscribed with: it takes pushes signed with that
+    // pair only. Null for one from before this was kept, until a push reaches it.
+    publicKey: text("public_key"),
+    // When its push service first refused the app's key for it, until it takes
+    // one again.
+    refusedAt: timestamp("refused_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow()

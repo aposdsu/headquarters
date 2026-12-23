@@ -237,6 +237,10 @@ async function Boxes() {
         <ReadBox id="backups" title="Backups">
           <Backups readings={readings} />
         </ReadBox>
+        {/* Nothing to say while push goes out, so nothing stands in for it. */}
+        <Suspense>
+          <PushTrouble readings={readings} viewer={viewer} />
+        </Suspense>
       </div>
       <Box id="usage" title="Usage elsewhere">
         {[
@@ -399,6 +403,19 @@ async function NeedsLook({ readings }: { readings: Readings }) {
         return { href: "#backups", danger: true, text: "Backup overdue" };
       case "backups-unreadable":
         return { href: "#backups", text: "Couldn't read the last backup" };
+      // Placeholder copy for push, not yet worded by the designer.
+      case "push-refused":
+        return {
+          href: "#push",
+          danger: true,
+          text: "Push notifications not going out",
+        };
+      case "push-key-changed":
+        return {
+          href: "#push",
+          danger: true,
+          text: "Push is off for everyone since its key changed",
+        };
     }
   });
   return (
@@ -745,6 +762,76 @@ function HoursMeter({
           : undefined
       }
     />
+  );
+}
+
+/**
+ * Why push isn't going out, while it isn't. Placeholder copy, not yet worded by
+ * the designer.
+ */
+async function PushTrouble({
+  readings,
+  viewer,
+}: {
+  readings: Readings;
+  viewer: "system-admin" | "manages-google" | "reads";
+}) {
+  const push = await readings.push;
+  if (!push.read || (push.refused.length === 0 && !push.keyChanged)) {
+    return null;
+  }
+  const timeZone = await readings.timeZone;
+  const setting = (name: string) => (
+    <span className="font-mono wrap-anywhere">{name}</span>
+  );
+  return (
+    <Box id="push" title="Push notifications">
+      <div className="p-4">
+        <Flash variant="danger">
+          {push.keyChanged ? (
+            <>
+              <p className="font-semibold">
+                Nobody gets push: every device turned it on with another key.
+              </p>
+              <p>
+                {viewer === "system-admin" ? (
+                  <>
+                    If {setting("VAPID_PUBLIC_KEY")} wasn&apos;t meant to
+                    change, put back the copy from the password manager, then
+                    redeploy, and every device gets push again. If it was, each
+                    member turns push on again in Settings.
+                  </>
+                ) : (
+                  ASK_SYSTEM_ADMIN
+                )}
+              </p>
+            </>
+          ) : (
+            <>
+              {push.refused.map(({ maker, since }) => (
+                <p key={maker} className="font-semibold">
+                  {maker} refuses HQ&apos;s push key since{" "}
+                  {formatChapterTime(since, timeZone, "MMM d 'at' h:mm a")}, so
+                  its devices get no push.
+                </p>
+              ))}
+              <p>
+                {viewer === "system-admin" ? (
+                  <>
+                    {setting("VAPID_PUBLIC_KEY")} and{" "}
+                    {setting("VAPID_PRIVATE_KEY")} in HQ&apos;s settings on
+                    Vercel have to be from the same pair. Put back both copies
+                    from the password manager, then redeploy.
+                  </>
+                ) : (
+                  ASK_SYSTEM_ADMIN
+                )}
+              </p>
+            </>
+          )}
+        </Flash>
+      </div>
+    </Box>
   );
 }
 

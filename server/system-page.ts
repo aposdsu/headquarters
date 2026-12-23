@@ -27,6 +27,7 @@ import { cannotBeUsed } from "./google/warning.ts";
 import { jobCallsToday } from "./jobs/routes.ts";
 import { logError } from "./log.ts";
 import { EMAILS_A_DAY, JOBS_A_DAY, STORAGE_BYTES } from "./meter-alerts.ts";
+import { loadPushStatus } from "./notifications/push-refusals.ts";
 import { getStorageUsed, getUnrecordedFiles } from "./storage/check.ts";
 
 // What the System page shows, read when it opens and never in the background.
@@ -195,6 +196,11 @@ export function startSystemPage(deps: Deps) {
     };
   }).then((r) => r ?? { read: false as const });
 
+  const push = attempt(async () => ({
+    read: true as const,
+    ...(await loadPushStatus(db, env)),
+  })).then((r) => r ?? { read: false as const });
+
   const all = Promise.all([
     zoneRead,
     timeZone,
@@ -205,6 +211,7 @@ export function startSystemPage(deps: Deps) {
     unrecordedFiles,
     google,
     backups,
+    push,
   ]).then((readings) => {
     const [
       zoneRead,
@@ -216,6 +223,7 @@ export function startSystemPage(deps: Deps) {
       unrecordedFiles,
       google,
       backups,
+      push,
     ] = readings;
     // In the boxes' order, after what the whole page rests on.
     const kinds = [
@@ -244,6 +252,8 @@ export function startSystemPage(deps: Deps) {
       !backups.read
         ? "backups-unreadable"
         : backups.overdue && "backup-overdue",
+      push.read && push.refused.length > 0 && "push-refused",
+      push.read && push.keyChanged && "push-key-changed",
     ] as const;
     const needsLook = kinds.flatMap((k) =>
       typeof k === "string" ? [{ kind: k }] : [],
@@ -258,6 +268,7 @@ export function startSystemPage(deps: Deps) {
       unrecordedFiles,
       google,
       backups,
+      push,
       needsLook,
     };
   });
@@ -274,6 +285,7 @@ export function startSystemPage(deps: Deps) {
     /** False when no Google account can be used or connected. */
     googleKeyWorks: googleKeyWorks(env),
     backups,
+    push,
     all,
   };
 }

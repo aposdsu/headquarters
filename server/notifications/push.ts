@@ -1,10 +1,11 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { sendNotification as sendWebPushMessage } from "web-push";
 import { z } from "zod";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { notifications, pushSubscriptions } from "../db/schema.ts";
+import { createErrorClient, type ErrorClient } from "../errors.ts";
 import { isOn } from "../features/check.ts";
 import type { Handler } from "../jobs/outbox.ts";
 import { loadAccess } from "../permissions/check.ts";
@@ -12,6 +13,8 @@ import { offerStands } from "../waitlist.ts";
 import { wordsNow } from "./late.ts";
 import { plainText, type TextPart } from "./model.ts";
 import { wants } from "./preferences.ts";
+import { currentPushKey, noteRefusal, usable } from "./push-refusals.ts";
+import { pushAuthorization } from "./push-token.ts";
 
 // The push for a notification, queued by sendNotification as a "push" outbox
 // row, sent to every device the member turned push on for.
@@ -58,7 +61,13 @@ const sendWebPush: SendPush = async (
     );
   }
   await sendWebPushMessage(subscription, payload, {
-    vapidDetails: { subject: `mailto:${contact}`, publicKey, privateKey },
+    headers: {
+      Authorization: pushAuthorization(new URL(subscription.endpoint).origin, {
+        publicKey,
+        privateKey,
+        contact: `mailto:${contact}`,
+      }),
+    },
     urgency,
     TTL: ttl,
     topic,
@@ -67,7 +76,10 @@ const sendWebPush: SendPush = async (
 };
 
 /** The handler for "push" rows; tests pass their own `send`. */
-export function createPushHandler(send: SendPush = sendWebPush): Handler {
+export function createPushHandler(
+  send: SendPush = sendWebPush,
+  errors: ErrorClient = createErrorClient(process.env),
+): Handler {
   return async ({ payload, step, db }) => {
     const { notificationId, trueUntil, push } = Payload.parse(payload);
     const [row] = await db
@@ -117,13 +129,19 @@ export function createPushHandler(send: SendPush = sendWebPush): Handler {
     const devices = await db
       .select()
       .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.memberId, row.memberId));
+      .where(
+        and(
+          eq(pushSubscriptions.memberId, row.memberId),
+          usable(currentPushKey()),
+        ),
+      );
     if (devices.length === 0) return;
     const text = words.push?.text ?? plainText(words.text);
     // Kept for a phone that's off as long as its words are true: until then
-    // for words made to last, or a day at most for any others.
+    // for words made to last, or a day at most for any others. Never zero,
+    // which Apple refuses.
     const secondsTo = (at: Date) =>
-      Math.max(0, Math.ceil((at.getTime() - now().getTime()) / 1000));
+      Math.max(1, Math.ceil((at.getTime() - now().getTime()) / 1000));
     const ttl = words.push
       ? secondsTo(words.push.until)
       : words.trueUntil
@@ -137,7 +155,8 @@ export function createPushHandler(send: SendPush = sendWebPush): Handler {
     });
 
     const failures: unknown[] = [];
-    for (const { id, endpoint, p256dh, auth } of devices) {
+    for (const it of devices) {
+      const { id, endpoint, p256dh, auth } = it;
       const device = eq(pushSubscriptions.id, id);
       try {
         await step(`push:${id}`, async () => {
@@ -148,13 +167,42 @@ export function createPushHandler(send: SendPush = sendWebPush): Handler {
               topic: topicOf(row),
             });
           } catch (error) {
-            if (!expired(error)) throw error;
-            await db.delete(pushSubscriptions).where(device);
+            const refusal = refusalOf(error);
+            if (refusal === null) throw error;
+            if (refusal === "gone") {
+              await db.delete(pushSubscriptions).where(device);
+              return;
+            }
+            // Sending it again can't help, so it isn't tried again.
+            const { status } = refusal;
+            const aboutKey = status === 401 || status === 403;
+            const { report } = aboutKey
+              ? await noteRefusal(db, it, status === 403)
+              : { report: true };
+            if (!report) return;
+            errors.captureException(
+              new Error(
+                aboutKey
+                  ? "A push service refuses the app's push key."
+                  : "A push service refused a push.",
+              ),
+              {
+                properties: {
+                  service: new URL(endpoint).hostname,
+                  status: String(status),
+                  ...(refusal.reason && { reason: refusal.reason }),
+                },
+              },
+            );
             return;
           }
           await db
             .update(pushSubscriptions)
-            .set({ lastUsedAt: now() })
+            .set({
+              lastUsedAt: now(),
+              refusedAt: null,
+              publicKey: currentPushKey() ?? it.publicKey,
+            })
             .where(device);
         });
       } catch (error) {
@@ -195,8 +243,24 @@ async function pushIsOn(db: Database, memberId: string): Promise<boolean> {
   );
 }
 
-/** The push service says the device's subscription is gone for good. */
-function expired(error: unknown): boolean {
-  const status = (error as { statusCode?: unknown } | null)?.statusCode;
-  return status === 404 || status === 410;
+/** The answers that sending again can't change, from the push standard. */
+const LASTING = [400, 401, 403, 413];
+
+/**
+ * What the push service's answer means: the device's subscription is "gone" for
+ * good, or the push was refused in a way that repeating won't change. Null for
+ * anything that can pass, such as an outage or too many at once.
+ */
+function refusalOf(
+  error: unknown,
+): "gone" | { status: number; reason: string | null } | null {
+  const { statusCode: status, body } = (error ?? {}) as {
+    statusCode?: unknown;
+    body?: unknown;
+  };
+  if (status === 404 || status === 410) return "gone";
+  if (typeof status !== "number" || !LASTING.includes(status)) return null;
+  // Apple names one. Only the word is kept: the rest could quote an address.
+  const reason = /"reason"\s*:\s*"(\w{1,40})"/.exec(String(body ?? ""))?.[1];
+  return { status, reason: reason ?? null };
 }
