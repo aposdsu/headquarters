@@ -178,7 +178,7 @@
     var who = st.who || (edit ? (c[3] ? 'exec' : 'all') : st.filled ? 'other' : 'all');
     var form = U.field({ label: 'Name', inp: { value: name, ph: 'Fundraising committee', state: nameErr ? 'error' : '' }, err: nameErr || null }) +
       colorField(ctx, R, edit ? c[1] : 'Fundraising committee', st.color || (edit ? U.colorOf(c[1]) : 'blue'), 'Its events and its dot on the calendar use this color.') +
-      whoField(ctx, R, { who: who, whoOpen: st.whoOpen, types: st.types, ex: st.ex, err: st.err });
+      whoField(ctx, R, { who: who, whoOpen: st.whoOpen, types: st.types, ex: st.ex, err: st.err, opening: st.opening });
     var saveAct = edit ? (st.who && st.who !== (c[3] ? 'exec' : 'all') ? 'rs:' + R + ':overlay:lose' : 'toast:Saved.') : name ? 'rsm:ch-calendars:added=chap|toast=Calendar created. Organisers can put events on it now.' : 'rs:' + R + ':err:name';
     var b = buttons(ctx, edit ? 'Save changes' : 'Create calendar', edit ? 'Saving…' : 'Creating…', saveAct, !!st.saving);
     var del = edit ? '<div class="ad-del">' + U.btn('Delete calendar…', { v: 'danger-outline', size: bsz(ctx), act: 'rs:' + R + ':overlay:' + (c[4] ? 'delete' : 'delete-none') }) + '</div>' : '';
