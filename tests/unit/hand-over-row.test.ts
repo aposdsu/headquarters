@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { rowLine } from "../../app/(app)/(shell)/tasks/[id]/transition.tsx";
+import {
+  completeWords,
+  rowLine,
+} from "../../app/(app)/(shell)/tasks/[id]/transition.tsx";
 import type { Transition } from "@/server/transitions.ts";
 
 // What each person reads after the due date on a hand-over's Tasks row.
@@ -33,6 +36,20 @@ function handOver(
     state: "in-progress",
   };
 }
+
+describe("completing a hand-over for its holders", () => {
+  it("warns that the outgoing holders may still get in to the account", () => {
+    expect(completeWords(handOver()).warning).toContain("outgoing holders");
+  });
+
+  it("says nothing about outgoing holders when nobody is leaving", () => {
+    const joining = handOver();
+    joining.people.outgoing = [];
+    const words = completeWords(joining);
+    expect(JSON.stringify(words)).not.toMatch(/outgoing/i);
+    expect(words.title).toBe("Complete the hand-over without Grace Liu?");
+  });
+});
 
 describe("a hand-over's row line", () => {
   it("tells someone holding it in both terms they keep it", () => {
