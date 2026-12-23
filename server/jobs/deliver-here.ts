@@ -1,0 +1,65 @@
+import { now } from "../clock.ts";
+import { getDb } from "../db/index.ts";
+import { logError } from "../log.ts";
+import { handlers } from "./handlers.ts";
+import {
+  DELIVER_PATH,
+  DELIVERY_MAX_ATTEMPTS,
+  processOutbox,
+} from "./outbox.ts";
+import { appUrl, type QStashClient } from "./qstash.ts";
+import { jobsToHandOver } from "./schedule.ts";
+
+// How long this goes on starting work. The function has already spent some of
+// its 300 seconds on the request, and what's under way still has to end.
+const HERE_MS = 60 * 1000;
+
+/** Work can ask for another delivery each time it runs. */
+const MOST_ROUNDS = 5;
+
+/** QStash gets this long to come back before it calls for what's left. */
+const ASK_AGAIN_SECONDS = 60;
+
+/**
+ * Carries out what's due on the server that queued it, when QStash didn't take
+ * the message. Each row is claimed as in any delivery, so nothing goes twice
+ * when QStash took the message after all, or when another server does the same.
+ * Whatever is left, QStash is asked for once more: it may be back.
+ */
+export async function deliverHere(qstash: QStashClient): Promise<void> {
+  try {
+    const db = getDb();
+    const until = now().getTime() + HERE_MS;
+    let result: Awaited<ReturnType<typeof processOutbox>>;
+    let rounds = 0;
+    do {
+      result = await processOutbox(db, handlers, {
+        maxAttempts: DELIVERY_MAX_ATTEMPTS,
+        limitMs: until - now().getTime(),
+      });
+    } while (
+      result.notTaken &&
+      ++rounds < MOST_ROUNDS &&
+      now().getTime() < until
+    );
+    const { failed, more, heldUntil, notTaken } = result;
+    if (
+      failed > 0 ||
+      more ||
+      heldUntil ||
+      notTaken ||
+      (await jobsToHandOver(db)).length > 0
+    ) {
+      await qstash.publish({
+        url: appUrl(DELIVER_PATH),
+        body: {},
+        delaySeconds: ASK_AGAIN_SECONDS,
+        // Everyone who saves something while QStash is down asks for this.
+        deduplicationId: `again-${Math.floor(now().getTime() / 60_000)}`,
+      });
+    }
+  } catch (error) {
+    // What's left waits for the next delivery, or the daily sweep.
+    logError("Couldn't deliver everything without QStash", error);
+  }
+}

@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { waitUntil } from "@vercel/functions";
 import {
   and,
   asc,
@@ -82,8 +83,14 @@ const DUE_EARLY_MS = 60 * 1000;
 export class OutOfTime extends Waiting {}
 
 // The delivery running now: when it stops, for work that takes many calls,
-// whether it has got anything done, and whether this row ran out of time.
-type Delivery = { until?: Date; progress: boolean; ranOut?: boolean };
+// whether it has got anything done, whether this row ran out of time, and
+// whether work asked for another delivery that QStash didn't take.
+type Delivery = {
+  until?: Date;
+  progress: boolean;
+  ranOut?: boolean;
+  notTaken?: true;
+};
 const running = new AsyncLocalStorage<Delivery>();
 
 /**
@@ -134,8 +141,9 @@ export async function queueSideEffect(
 
 /**
  * Ask QStash to call the delivery route now. Called after a commit, so if it
- * fails the change still stands and the work waits for the next delivery or
- * the daily sweep.
+ * fails the change still stands, and this server delivers the work itself
+ * while the person gets their answer. Work that asks from inside a delivery
+ * leaves it to that one.
  */
 export async function deliverSoon(
   qstash: QStashClient | null = getQStash(),
@@ -145,6 +153,17 @@ export async function deliverSoon(
     await qstash.publish({ url: appUrl(DELIVER_PATH), body: {} });
   } catch (error) {
     logError("Couldn't ask QStash for a delivery", error);
+    const delivery = running.getStore();
+    if (delivery) {
+      delivery.notTaken = true;
+      return;
+    }
+    // Loaded only now: it knows every handler, and they all load this file.
+    waitUntil(
+      import("./deliver-here.ts").then(({ deliverHere }) =>
+        deliverHere(qstash),
+      ),
+    );
   }
 }
 
@@ -165,6 +184,7 @@ export async function deliverSoon(
  * getting something done, and `heldUntil` when the last hold ends of the rows
  * other deliveries have: the caller asks for another delivery for either. One
  * that got nothing done doesn't ask, or it would go on asking all day.
+ * `notTaken` says work asked for another delivery and QStash didn't take it.
  */
 export async function processOutbox(
   db: Database,
@@ -185,6 +205,7 @@ export async function processOutbox(
   failed: number;
   more?: true;
   heldUntil?: Date;
+  notTaken?: true;
 }> {
   const until =
     limitMs === undefined ? undefined : new Date(now().getTime() + limitMs);
@@ -337,7 +358,7 @@ export async function processOutbox(
         ),
       );
   }
-  return { processed, failed, more, heldUntil };
+  return { processed, failed, more, heldUntil, notTaken: delivery.notTaken };
 }
 
 async function queueDueJobs(db: Database, forJob?: string): Promise<void> {

@@ -55,6 +55,8 @@ export async function handleDeliver(
     limitMs: DELIVERY_MS,
   });
   const asked = await askForTheRest(qstash!, "delivery", result);
+  // QStash is back, if it was down when these were saved.
+  await handOverJobs(db, qstash);
   // A failure answers 500, so QStash calls again with growing waits.
   return result.failed || !asked
     ? text("Some work failed", 500)
@@ -100,16 +102,17 @@ export async function jobCallsToday(db: Database): Promise<number> {
 
 /**
  * Asks for a delivery for what this one leaves: at once when it ran out of
- * time, or once another delivery's hold on a row has ended, since one that
- * died never finishes it. False when QStash couldn't be asked.
+ * time or work asked for one in vain, or once another delivery's hold on a row
+ * has ended, since one that died never finishes it. False when QStash couldn't
+ * be asked.
  */
 async function askForTheRest(
   qstash: QStashClient,
   after: "delivery" | "sweep",
-  { more, heldUntil }: { more?: true; heldUntil?: Date },
+  { more, heldUntil, notTaken }: Awaited<ReturnType<typeof processOutbox>>,
 ): Promise<boolean> {
   try {
-    if (more) {
+    if (more || notTaken) {
       await qstash.publish({
         url: appUrl(DELIVER_PATH),
         body: {},
