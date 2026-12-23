@@ -141,6 +141,7 @@ export const saveSwitch = forgetting(
     permission: "any-member",
     // Turning on "Start a new term" can start one, which carries over what last
     // term's holders had. That's HQ's own work, allowed by whoever turns it on.
+    // Anything else added here that writes them has to be checked.
     permissionGiversCheck: false,
     run: async ({ tx, actor, input }) => {
       if (!(await memberChangesSwitches(tx, actor.memberId))) {
