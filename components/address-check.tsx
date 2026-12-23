@@ -18,13 +18,14 @@ type Question = {
  * when that person has no account yet and someone else corrected it.
  *
  * `ask` shows the question and answers whether they checked. `withCheck` sends
- * a save, asks if it needs to, and sends it again; null when they went back.
+ * a save, asks if it needs to, and sends it again with the addresses they
+ * checked, as often as one is corrected meanwhile; null when they went back.
  * The form shows `question` somewhere.
  */
 export function useAddressCheck(): {
   ask: (people: AddressToCheck[]) => Promise<boolean>;
   withCheck: <T>(
-    send: (checked: boolean) => Promise<ActionResult<T>>,
+    send: (checked: AddressToCheck[]) => Promise<ActionResult<T>>,
   ) => Promise<ActionResult<T> | null>;
   question: ReactNode;
 } {
@@ -42,13 +43,17 @@ export function useAddressCheck(): {
     );
 
   async function withCheck<T>(
-    send: (checked: boolean) => Promise<ActionResult<T>>,
+    send: (checked: AddressToCheck[]) => Promise<ActionResult<T>>,
   ) {
-    const result = await send(false);
-    if (result.ok || result.error !== "invalid-input" || !result.check) {
-      return result;
+    const checked: AddressToCheck[] = [];
+    for (;;) {
+      const result = await send(checked);
+      if (result.ok || result.error !== "invalid-input" || !result.check) {
+        return result;
+      }
+      if (!(await ask(result.check))) return null;
+      checked.push(...result.check);
     }
-    return (await ask(result.check)) ? send(true) : null;
   }
 
   const one = asking?.people.length === 1;

@@ -306,6 +306,35 @@ describeOnPostgres("Overlapping requests", () => {
     });
   });
 
+  it("asks again when the address was corrected after it was checked", async () => {
+    await t.db
+      .update(members)
+      .set({ emailCorrectedByMemberId: w.olive.memberId })
+      .where(eq(members.id, w.pat));
+    const give = (email: string) =>
+      addHolders(
+        t.db,
+        w.ada,
+        { positionId: w.head, termId: w.spring, memberIds: [w.pat] },
+        { askFirst: true, checked: [{ memberId: w.pat, email }] },
+      );
+    const [corrected, given] = await inTurn(
+      () =>
+        changeMemberEmail(t.db, w.olive, {
+          memberId: w.pat,
+          email: "other@example.test",
+        }),
+      () => give("pat@example.test"),
+    );
+    expect(corrected).toMatchObject({ ok: true });
+    expect(given).toMatchObject({
+      ok: false,
+      check: [{ email: "other@example.test" }],
+    });
+    expect(await t.db.select().from(positionHolders)).toEqual([]);
+    expect(await give("other@example.test")).toMatchObject({ ok: true });
+  });
+
   it("says an import is still saving, whichever of its locks is held", async () => {
     // The page stops waiting for an answer at 15 seconds.
     for (const held of [[IMPORT, TURN], [TURN]]) {
