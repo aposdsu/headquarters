@@ -5,6 +5,7 @@ import {
   type ChapterSettingName,
   chapterSettingsSchema,
   getChapterSettings,
+  NEEDS_ADDRESS,
 } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import { chapterSettings, storedFiles } from "../db/schema.ts";
@@ -25,10 +26,15 @@ export const changeChapterSettings = defineAction({
   permission: "change-chapter-settings",
   run: async ({ tx, actor, input }) => {
     // The accounts' addresses need the Google connection's permission too,
-    // however they're saved.
-    if (Object.values(ADDRESS_SETTING).some((name) => name in input)) {
+    // however they're saved, and are never emptied.
+    const addresses = Object.values(ADDRESS_SETTING).filter(
+      (name) => name in input,
+    );
+    if (addresses.length > 0) {
       const access = await loadAccess(tx, actor.memberId);
       if (!can(access, "manage-hqs-google-connection")) throw new Forbidden();
+      const emptied = addresses.find((name) => input[name] === null);
+      if (emptied) throw new InvalidInput(emptied, NEEDS_ADDRESS);
     }
     const entries = Object.entries(input) as [
       ChapterSettingName,

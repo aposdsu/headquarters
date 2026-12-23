@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { connectGoogleAccount } from "@/server/actions/google-connection.ts";
 import {
@@ -20,6 +21,7 @@ import {
   readRefreshToken,
 } from "@/server/google/tokens.ts";
 import { googleWarning } from "@/server/google/warning.ts";
+import { readSystemPage } from "@/server/system-page.ts";
 import { createTestDb } from "../support/db.ts";
 
 // The Google connection screen's server side: saving an account after
@@ -256,4 +258,62 @@ it("fails, saying nothing about why, when Google's answer lacks a refresh token,
   ).toEqual({ kind: "failed" });
   const down = { fetch: (async () => Response.error()) as typeof fetch };
   expect(await finish(down)).toEqual({ kind: "failed" });
+});
+
+it("refuses to save an account signed in as another address than the one set now, and keeps the newer connection", async () => {
+  const save = (email: string, refreshToken: string) =>
+    connectGoogleAccount(t.db, admin, {
+      account: "sending",
+      email,
+      refreshToken,
+      scopes: [],
+    });
+  const newer = "announcements@example.test";
+  await t.db
+    .update(chapterSettings)
+    .set({ value: newer })
+    .where(eq(chapterSettings.name, "sendingEmail"));
+  expect(await save(newer, "1//newer")).toMatchObject({ ok: true });
+
+  // A sign-in begun before the address changed, finishing after.
+  expect(await save(SENDING, "1//older")).toMatchObject({
+    ok: false,
+    error: "invalid-input",
+  });
+  expect(await getGoogleConnection(t.db, "sending")).toMatchObject({
+    email: newer,
+  });
+  expect((await readRefreshToken(t.db, "sending"))?.refreshToken).toBe(
+    "1//newer",
+  );
+  expect(await t.db.select().from(auditLog)).toHaveLength(1);
+
+  // With no address set, nothing can be connected.
+  await t.db.delete(chapterSettings);
+  expect(await save(newer, "1//none-set")).toMatchObject({ ok: false });
+  expect(await save(newer.toUpperCase(), "1//none-set")).toMatchObject({
+    ok: false,
+  });
+});
+
+it("tells the System page how long work has waited on an account connected as another address", async () => {
+  await connect(admin);
+  await t.db
+    .update(chapterSettings)
+    .set({ value: "announcements@example.test" })
+    .where(eq(chapterSettings.name, "sendingEmail"));
+  await queueWaiting("sending", 2);
+  const queuedAt = new Date("2027-02-09T03:00:00Z");
+  await t.db.update(outbox).set({ createdAt: queuedAt });
+
+  const { google } = await readSystemPage({
+    db: t.db,
+    env: {},
+    fetch: async () => Response.error(),
+  });
+  expect(google).toMatchObject({
+    read: true,
+    accounts: { sending: { state: "wrong-account" } },
+    waiting: { emails: 2, calendarChanges: 0, oldestAt: queuedAt },
+  });
 });

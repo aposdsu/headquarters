@@ -10,81 +10,94 @@ import { looksLikeEmail } from "@/lib/sign-in";
 import { cn, within15s } from "@/lib/utils";
 import { FormButtons } from "../../../members/form-buttons";
 import { saveGoogleAddresses } from "./actions";
+import type { AccountRow } from "./google-connection";
 
 // The address each of the app's Google accounts must be signed in as. An
 // account can be connected once its address is saved. An address can be
-// changed but not cleared, and changing a connected account's asks first,
-// because its work stops until it's connected again.
+// replaced but not emptied, and replacing a connected account's asks first,
+// because its work stops until the new one is connected.
 
 const ACCOUNTS = ["sending", "calendar", "files"] as const;
 type Account = (typeof ACCOUNTS)[number];
 type PerAccount<T> = Record<Account, T>;
 
-// Placeholder copy, not yet worded by the designer: the labels, the
-// placeholders, the line above the fields and the question's words.
 const FIELDS: PerAccount<{ label: string; placeholder: string }> = {
   sending: {
-    label: "Address for email",
+    label: "Sending account",
     placeholder: "notifications@yourchapter.org",
   },
   calendar: {
-    label: "Address for calendars",
+    label: "Calendar account",
     placeholder: "calendar@yourchapter.org",
   },
-  files: {
-    label: "Address for file uploads",
-    placeholder: "files@yourchapter.org",
-  },
+  files: { label: "Files account", placeholder: "files@yourchapter.org" },
 };
-const STOPS: PerAccount<(address: string) => string> = {
-  sending: (to) => `Emails wait until you connect ${to}.`,
-  calendar: (to) =>
-    `Calendar changes wait until you connect ${to}. Calendars already made stay in the old account, and the new one can't change them.`,
-  files: (to) =>
-    `Uploads to shared files are off until you connect ${to} and the system admin chooses their folder again.`,
-};
-const EMAIL_ERROR = "Enter an email address, like name@example.com.";
 
+/** What stops when an account's address changes from `old`, until `connect` is connected. */
+const STOPS: PerAccount<(connect: string, old: string) => string> = {
+  sending: (connect) => `Emails wait until you connect ${connect}.`,
+  calendar: (connect, old) =>
+    `Calendar changes wait until you connect ${connect}. The calendars HQ already made stay in ${old}, where HQ can't update them anymore.`,
+  files: (connect) =>
+    `Uploads to shared files are off until you connect ${connect} and the system admin chooses their folder again.`,
+};
+
+const EMAIL_ERROR = "Enter an email address, like name@example.com.";
+const NEEDS_ADDRESS =
+  "HQ uses this account, so it needs an address. To switch accounts, type the new one.";
+
+const same = (a: string | null, b: string) =>
+  a?.toLowerCase() === b.toLowerCase();
 const fieldId = (account: Account) => `${account}-address`;
 
 export function AccountAddresses({
   accounts,
 }: {
-  accounts: PerAccount<{
-    /** The saved address; null until there is one. */
-    address: string | null;
-    /** The address it's connected as; null while it never was. */
-    connectedAs: string | null;
-  }>;
+  accounts: PerAccount<
+    Pick<AccountRow, "address" | "state"> & { connectedAs: string | null }
+  >;
 }) {
-  const saved: PerAccount<string> = {
+  const loaded: PerAccount<string> = {
     sending: accounts.sending.address ?? "",
     calendar: accounts.calendar.address ?? "",
     files: accounts.files.address ?? "",
   };
-  const [typed, setTyped] = useState(saved);
+  const [seen, setSeen] = useState(loaded);
+  // What's saved, and only what this person typed over it: a field they left
+  // alone follows an address someone else saves, and never puts an old one back.
+  const [saved, setSaved] = useState(loaded);
+  const [typed, setTyped] = useState<Partial<PerAccount<string>>>({});
+  if (ACCOUNTS.some((a) => seen[a] !== loaded[a])) {
+    setSeen(loaded);
+    setSaved(loaded);
+  }
   const [errors, setErrors] = useState<Partial<PerAccount<string>>>({});
   const [asking, setAsking] = useState<Account[]>([]);
   const [saving, setSaving] = useState(false);
 
-  const changed = ACCOUNTS.filter((a) => typed[a].trim() !== saved[a]);
+  const now = (a: Account) => (typed[a] ?? saved[a]).trim();
+  const changed = ACCOUNTS.filter((a) => now(a) !== saved[a]);
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
-    const wrong = changed.filter((a) => !looksLikeEmail(typed[a].trim()));
-    setErrors(Object.fromEntries(wrong.map((a) => [a, EMAIL_ERROR])));
+    const wrong = changed.filter((a) => !looksLikeEmail(now(a)));
+    setErrors(
+      Object.fromEntries(
+        wrong.map((a) => [a, now(a) ? EMAIL_ERROR : NEEDS_ADDRESS]),
+      ),
+    );
     if (wrong.length > 0) {
       document.getElementById(fieldId(wrong[0]))?.focus();
       return;
     }
-    const stopping = changed.filter((a) => {
-      const { connectedAs } = accounts[a];
-      return (
-        connectedAs &&
-        connectedAs.toLowerCase() !== typed[a].trim().toLowerCase()
-      );
-    });
+    // Only an account in use now stops: one that's already the wrong account
+    // has stopped.
+    const stopping = changed.filter(
+      (a) =>
+        same(accounts[a].connectedAs, saved[a]) &&
+        !same(accounts[a].connectedAs, now(a)),
+    );
     if (stopping.length > 0) setAsking(stopping);
     else void save();
   }
@@ -96,19 +109,18 @@ export function AccountAddresses({
       return;
     }
     setSaving(true);
+    const sent = Object.fromEntries(changed.map((a) => [a, now(a)]));
     try {
-      const result = await within15s(
-        saveGoogleAddresses(
-          Object.fromEntries(changed.map((a) => [a, typed[a].trim()])),
-        ),
-      );
+      const result = await within15s(saveGoogleAddresses(sent));
       if (result.ok) {
-        setTyped((t) => ({
-          sending: t.sending.trim(),
-          calendar: t.calendar.trim(),
-          files: t.files.trim(),
-        }));
-        toast.success("Saved.");
+        setSaved((s) => ({ ...s, ...sent }));
+        // Keeps anything typed since.
+        setTyped((t) =>
+          Object.fromEntries(
+            Object.entries(t).filter(([a, v]) => v?.trim() !== sent[a]),
+          ),
+        );
+        toast.success(savedMessage(sent, result.data.waiting));
       } else if (result.error === "invalid-input") {
         const { fieldErrors } = result;
         setErrors(
@@ -118,20 +130,41 @@ export function AccountAddresses({
         throw new Error(result.error);
       }
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save your changes. Try again.");
+      toast.error("Couldn't save. Try again.");
     } finally {
       setSaving(false);
     }
   }
 
+  function savedMessage(sent: Partial<PerAccount<string>>, waiting: number) {
+    const changed = ACCOUNTS.filter((a) => sent[a]);
+    const toConnect = changed.filter(
+      (a) =>
+        accounts[a].state === "broken" ||
+        !same(accounts[a].connectedAs, sent[a]!),
+    );
+    if (toConnect.length === 1) {
+      return `Saved. Next, connect the ${toConnect[0]} account.`;
+    }
+    if (toConnect.length > 1) return "Saved. Next, connect each account.";
+    if (waiting > 0 && !changed.includes("calendar")) {
+      return `Saved. HQ is sending ${waiting} waiting ${waiting === 1 ? "email" : "emails"} now.`;
+    }
+    if (waiting > 0 && !changed.includes("sending")) {
+      return `Saved. HQ is making ${waiting} waiting calendar ${waiting === 1 ? "change" : "changes"} now.`;
+    }
+    return "Saved.";
+  }
+
   const several = asking.length > 1;
+  const stops = (a: Account, connect: string) =>
+    STOPS[a](connect, accounts[a].connectedAs ?? "");
   return (
     <form onSubmit={submit} noValidate className="mt-8">
       <h3 className={TYPE.sectionTitle}>Account addresses</h3>
       <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
-        The Google account the app signs in as for each job. Save an address,
-        then connect its account above.
+        The Google account HQ signs in as for each job. Save an address, then
+        connect the account above.
       </p>
       <div className="mt-4 flex flex-col gap-4">
         {ACCOUNTS.map((account) => (
@@ -145,9 +178,13 @@ export function AccountAddresses({
               <input
                 {...props}
                 type="email"
-                value={typed[account]}
+                value={typed[account] ?? saved[account]}
                 onChange={(e) => {
-                  setTyped({ ...typed, [account]: e.target.value });
+                  const { value } = e.target;
+                  setTyped({
+                    ...typed,
+                    [account]: value === saved[account] ? undefined : value,
+                  });
                   setErrors({ ...errors, [account]: undefined });
                 }}
                 placeholder={FIELDS[account].placeholder}
@@ -165,7 +202,7 @@ export function AccountAddresses({
         busy={saving}
         busyLabel="Saving…"
         onCancel={() => {
-          setTyped(saved);
+          setTyped({});
           setErrors({});
         }}
       />
@@ -175,21 +212,41 @@ export function AccountAddresses({
           <DialogContent
             title={
               several
-                ? "Change these accounts?"
+                ? `Change ${asking.length} accounts?`
                 : `Change the ${asking[0]} account?`
             }
-            description={asking.map((a) => STOPS[a](typed[a].trim())).join(" ")}
+            description={
+              several
+                ? "HQ stops using the old ones now."
+                : `From now on HQ uses only ${now(asking[0])}. ${stops(asking[0], "it")}`
+            }
             footer={
               <>
                 <DialogClose asChild>
                   <Button autoFocus>Cancel</Button>
                 </DialogClose>
-                <Button variant="primary" onClick={() => void save()}>
+                <Button variant="danger" onClick={() => void save()}>
                   {several ? "Change addresses" : "Change address"}
                 </Button>
               </>
             }
-          />
+          >
+            {several && (
+              <ul className="rounded-md border border-border-default">
+                {asking.map((a) => (
+                  <li
+                    key={a}
+                    className="border-border-muted px-4 py-3 break-words not-first:border-t"
+                  >
+                    <p className={TYPE.itemTitle}>{FIELDS[a].label}</p>
+                    <p className={cn("text-fg-muted", TYPE.small)}>
+                      {stops(a, now(a))}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </DialogContent>
         </Dialog>
       )}
     </form>

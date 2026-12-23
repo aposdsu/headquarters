@@ -1,12 +1,14 @@
 import { cookies } from "next/headers";
 import { z } from "zod";
+import { TYPE } from "@/components/ui/type";
+import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { WRONG_ACCOUNT_COOKIE } from "@/server/google/connect";
 import { mayManageGoogle } from "@/server/google/guard";
-import { loadGoogleStatus } from "@/server/google/status";
+import { loadGoogleStatus, type AccountStatus } from "@/server/google/status";
 import { isGoogleAccount } from "@/server/google/tokens";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
@@ -64,10 +66,12 @@ export default async function GooglePage({ searchParams }: Props) {
     .email()
     .max(254)
     .safeParse((await cookies()).get(WRONG_ACCOUNT_COOKIE)?.value);
+  const canAddAddress = can(access, "change-chapter-settings");
   return (
     <>
       <GoogleConnection
         rows={rows}
+        canAddAddress={canAddAddress}
         cameBack={
           query.result === "connected" && account
             ? {
@@ -84,15 +88,25 @@ export default async function GooglePage({ searchParams }: Props) {
                   : null
         }
       />
-      {can(access, "change-chapter-settings") && (
+      {canAddAddress ? (
         <AccountAddresses
           accounts={{
-            sending: status.sending,
-            calendar: status.calendar,
-            files: status.files,
+            sending: forForm(status.sending),
+            calendar: forForm(status.calendar),
+            files: forForm(status.files),
           }}
         />
+      ) : (
+        <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+          People with Change chapter settings change these addresses.
+        </p>
       )}
     </>
   );
 }
+
+const forForm = ({ address, connectedAs, state }: AccountStatus) => ({
+  address,
+  connectedAs,
+  state,
+});

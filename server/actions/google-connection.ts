@@ -1,16 +1,21 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { EMAIL_ERROR, getChapterSettings } from "../chapter-settings.ts";
+import {
+  EMAIL_ERROR,
+  getChapterSettings,
+  NEEDS_ADDRESS,
+} from "../chapter-settings.ts";
 import { chapterSettings } from "../db/schema.ts";
 import {
   ADDRESS_SETTING,
   addressIn,
   GOOGLE_ACCOUNTS,
+  sameAddress,
 } from "../google/connect.ts";
 import { countWaiting, loadGoogleStatus } from "../google/status.ts";
 import { GOOGLE_ACCOUNT_IDS, saveGoogleConnection } from "../google/tokens.ts";
 import { can, loadAccess } from "../permissions/check.ts";
-import { defineAction, Forbidden } from "./define.ts";
+import { defineAction, Forbidden, InvalidInput } from "./define.ts";
 
 // HQ's own Google accounts. Starting the sign-in and
 // checking who signed in are app/api/google and the screen's own code
@@ -20,6 +25,7 @@ import { defineAction, Forbidden } from "./define.ts";
 const address = z
   .string()
   .trim()
+  .min(1, NEEDS_ADDRESS)
   .pipe(z.email(EMAIL_ERROR).max(254, EMAIL_ERROR))
   .optional();
 
@@ -86,7 +92,9 @@ export const setGoogleAddresses = defineAction({
  * Keeps the refresh token of an account an admin just signed in as, after
  * server/google/connect.ts checked it's the right account. Connecting a
  * broken account again is how it's reconnected; its waiting work then goes
- * out on the next delivery. Returns how much was waiting.
+ * out on the next delivery. Returns how much was waiting. Refused when the
+ * account's address has changed since that check, so a sign-in begun for an
+ * older address never replaces one made for the newer.
  */
 export const connectGoogleAccount = defineAction({
   name: "google-connection.connect",
@@ -98,6 +106,15 @@ export const connectGoogleAccount = defineAction({
   }),
   permission: "manage-hqs-google-connection",
   run: async ({ tx, actor, input }) => {
+    // Locked, so a change of address waits for this or this sees it.
+    const [saved] = await tx
+      .select({ address: chapterSettings.value })
+      .from(chapterSettings)
+      .where(eq(chapterSettings.name, ADDRESS_SETTING[input.account]))
+      .for("share");
+    if (!saved || !sameAddress(saved.address, input.email)) {
+      throw new InvalidInput("email", "The account's address has changed.");
+    }
     const waiting = await countWaiting(tx, input.account);
     await saveGoogleConnection(tx, { ...input, connectedBy: actor.memberId });
     return { account: input.account, waiting };

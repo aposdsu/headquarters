@@ -637,12 +637,13 @@ async function Google({ readings }: { readings: Readings }) {
               ) : a.state === "wrong-account" ? (
                 <StatusLabel variant="danger">Wrong account</StatusLabel>
               ) : (
-                <StatusLabel>Not connected</StatusLabel>
+                <StatusLabel>
+                  {a.address ? "Not connected" : "Not set up"}
+                </StatusLabel>
               )
             }
           >
-            {/* Placeholder copy, not yet worded by the designer. */}
-            <p className="truncate">{a.address ?? "No address set yet."}</p>
+            <p className="truncate">{a.address ?? "No address yet."}</p>
             {a.brokenAt && (
               <p>
                 {`Google ended HQ's access on ${formatChapterTime(a.brokenAt, timeZone, "MMM d 'at' h:mm a")}.`}

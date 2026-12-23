@@ -81,9 +81,12 @@ function stopped({ account, waiting: n }: AccountRow): string | null {
 export function GoogleConnection({
   rows,
   cameBack,
+  canAddAddress = false,
 }: {
   rows: AccountRow[];
   cameBack: CameBack;
+  /** The form for the accounts' addresses is under the box. */
+  canAddAddress?: boolean;
 }) {
   const router = useRouter();
   // The toast once, then the address loses its `?result=`.
@@ -147,7 +150,11 @@ export function GoogleConnection({
         </h3>
         <ul>
           {rows.map((row) => (
-            <AccountItem key={row.account} row={row} />
+            <AccountItem
+              key={row.account}
+              row={row}
+              canAddAddress={canAddAddress}
+            />
           ))}
         </ul>
       </section>
@@ -155,7 +162,13 @@ export function GoogleConnection({
   );
 }
 
-function AccountItem({ row }: { row: AccountRow }) {
+function AccountItem({
+  row,
+  canAddAddress,
+}: {
+  row: AccountRow;
+  canAddAddress: boolean;
+}) {
   const { label, does, Icon } = ABOUT[row.account];
   const stops = stopped(row);
   return (
@@ -163,9 +176,11 @@ function AccountItem({ row }: { row: AccountRow }) {
       <Icon aria-hidden className="mt-0.5 size-4 text-fg-muted" />
       <div className="min-w-0">
         <p className={ITEM_TITLE}>{label}</p>
-        {/* Placeholder copy, not yet worded by the designer. */}
         <p className={cn(SMALL, "truncate text-fg-muted")}>
-          {row.address ?? "No address set yet."}
+          {row.address ??
+            (canAddAddress
+              ? "No address yet. Add it below."
+              : "No address yet.")}
         </p>
         <p className={cn(SMALL, "text-fg-muted")}>{does}</p>
         {row.state === "connected" && (
@@ -205,7 +220,9 @@ function AccountItem({ row }: { row: AccountRow }) {
         ) : row.state === "wrong-account" ? (
           <StatusLabel variant="danger">Wrong account</StatusLabel>
         ) : (
-          <StatusLabel>Not connected</StatusLabel>
+          <StatusLabel>
+            {row.address ? "Not connected" : "Not set up"}
+          </StatusLabel>
         )}
       </div>
       {(row.state !== "connected" || row.reconnect) && row.address && (

@@ -155,8 +155,8 @@ export function startSystemPage(deps: Deps) {
 
   const google = attempt(async () => {
     const accounts = await loadGoogleStatus(db);
-    const broken = (["sending", "calendar"] as const).filter(
-      (a) => accounts[a].state === "broken",
+    const stopped = (["sending", "calendar"] as const).filter((a) =>
+      ["broken", "wrong-account"].includes(accounts[a].state),
     );
     return {
       read: true as const,
@@ -164,7 +164,7 @@ export function startSystemPage(deps: Deps) {
       waiting: {
         emails: accounts.sending.waiting,
         calendarChanges: accounts.calendar.waiting,
-        oldestAt: await oldestWaiting(db, broken),
+        oldestAt: await oldestWaiting(db, stopped),
       },
     };
   }).then((r) => r ?? { read: false as const });

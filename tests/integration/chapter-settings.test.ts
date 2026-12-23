@@ -134,3 +134,28 @@ it("refuses the Google accounts' addresses from someone who can't manage the Goo
     await changeChapterSettings(t.db, settingsOnly, { name: "New name" }),
   ).toMatchObject({ ok: true });
 });
+
+it("never empties one of the Google accounts' addresses, saved or not, and saves nothing else with it", async () => {
+  await changeChapterSettings(t.db, actor, {
+    sendingEmail: "notifications@example.test",
+  });
+  const before = await getChapterSettings(t.db);
+  for (const name of ["sendingEmail", "calendarEmail", "filesEmail"]) {
+    expect(
+      await changeChapterSettings(t.db, actor, {
+        name: "New name",
+        [name]: null,
+      }),
+    ).toEqual({
+      ok: false,
+      error: "invalid-input",
+      fieldErrors: {
+        [name]: [
+          "HQ uses this account, so it needs an address. To switch accounts, type the new one.",
+        ],
+      },
+    });
+  }
+  expect(await getChapterSettings(t.db)).toEqual(before);
+  expect(await t.db.select().from(auditLog)).toHaveLength(1);
+});
