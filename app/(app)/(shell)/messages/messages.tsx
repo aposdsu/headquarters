@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -193,6 +194,16 @@ function Panes() {
   });
   useKeyboardRoom(chatPane, !wide && chatId !== null);
 
+  // On a phone an open chat covers HQ's own bars (app/globals.css). Next keeps
+  // this page in the document, hidden, after a link in it is followed, so this
+  // is set only while the page is showing: hiding it runs the cleanup.
+  useLayoutEffect(() => {
+    const el = chatPane.current;
+    if (!el || !chatId) return;
+    el.setAttribute("data-covers-page", "");
+    return () => el.removeAttribute("data-covers-page");
+  }, [chatId]);
+
   // Back in the list, focus goes to the chat that was open.
   const left = useRef<string | null>(null);
   useEffect(() => {
@@ -224,7 +235,6 @@ function Panes() {
       <section
         ref={chatPane}
         aria-label="Chat"
-        data-covers-page={chatId ? "" : undefined}
         className={cn(
           pane,
           slides,
