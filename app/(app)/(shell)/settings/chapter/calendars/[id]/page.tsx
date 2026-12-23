@@ -19,7 +19,8 @@ import { listRequirements } from "@/server/requirements";
 import { NoPermission } from "../../../frame";
 import { ShareCalendar } from "../../../../events/share-calendar";
 import { CalendarForm } from "../calendar-form";
-import { OPENING } from "../opening";
+import { OPENING } from "../opening-words";
+import { warnsNotOpen } from "../opening";
 import {
   choiceOf,
   loadCalendarFormData,
@@ -94,7 +95,7 @@ export default async function CalendarPage({
     </>
   );
   const opening = openingOf(calendar);
-  const notOpenYet = (opening === "late" || opening === "stuck") && (
+  const notOpenYet = (await warnsNotOpen(db, opening)) && (
     <Flash variant="attention" className="mb-6">
       People outside the chapter can&apos;t see {calendar.name} yet.
       <span className="block">

@@ -27,7 +27,7 @@ import {
   subscribe,
 } from "./actions";
 import type { CalendarFormData } from "./form-data";
-import { OPENING } from "./opening";
+import { OPENING } from "./opening-words";
 
 // A chapter calendar's form: its name, color and who can see it. Saving a
 // change that takes it away from people asks first, and deleting it asks
