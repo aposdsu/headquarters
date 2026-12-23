@@ -197,8 +197,7 @@ export function TermForm({
         throw new Error(result.error);
       }
     } catch {
-      // Placeholder copy, not yet worded by the designer.
-      toast.error("Couldn't save your changes. Try again.");
+      toast.error("Couldn't save. Try again.");
     } finally {
       setSaving(false);
     }
@@ -232,8 +231,7 @@ export function TermForm({
         if (!answer.ok) throw new Error(answer.error);
         if (answer.data) return refuse(answer.data);
       } catch {
-        // Placeholder copy, not yet worded by the designer.
-        toast.error("Couldn't save your changes. Try again.");
+        toast.error("Couldn't save. Try again.");
         return;
       } finally {
         setSaving(false);

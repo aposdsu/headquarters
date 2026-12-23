@@ -26,7 +26,7 @@ Whoever turns the feature on chooses, once and for good, which of the terms alre
 
 HQ carries over only a term that's been settled for it in `term_starts`. A term is settled at two moments, and never again:
 
-- **When it's created while `start-a-term` is on for everyone,** with a term before it, and it isn't over. It's carried over.
+- **When it's created while `start-a-term` is on for everyone,** with a term before it, and it isn't over. It's carried over. A chapter's only term, added then, isn't settled, even if an earlier term is set up afterwards: that's rare, and officers set it up by hand.
 - **When the switch goes on for everyone,** for the terms there already:
   - One that has begun or is current is left alone.
   - The first time, each other term is a choice for whoever turns it on. It starts ticked, or unticked when it starts within 7 days and nobody has reviewed it, because there's little time to look it over.
