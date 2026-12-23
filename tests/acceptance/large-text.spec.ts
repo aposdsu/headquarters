@@ -5,12 +5,18 @@ import { createRequirement } from "../../server/actions/requirements.ts";
 import { createStoreItem } from "../../server/actions/store.ts";
 import { joinWaitlist } from "../../server/actions/waitlist.ts";
 import { getDb } from "../../server/db/index.ts";
-import { accountTypes, calendars } from "../../server/db/schema.ts";
+import {
+  accountTypes,
+  blogPosts,
+  calendars,
+  storedFiles,
+} from "../../server/db/schema.ts";
 import { seedGroups } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
-import { makePublisher, makeWriter, seedPost } from "./blog-helpers";
+import { makePublisher, makeWriter, openFeed, seedPost } from "./blog-helpers";
+import { endedEvent, officer } from "./closing-helpers";
 import { arrangeDues, makeTreasurer } from "./dues-helpers";
 import { execMemberId } from "./events-helpers";
 import { bigOf, lineIn, world } from "./family-tree-helpers";
@@ -19,7 +25,7 @@ import {
   makeAccountTypeAudience,
   sundayAhead,
 } from "./free-time-helpers";
-import { grantOnly } from "./invitations-helpers";
+import { grantOnly, makeInviter } from "./invitations-helpers";
 import {
   cutShort,
   enlarge,
@@ -33,8 +39,19 @@ import {
 import { lineCount, sidewaysScroll } from "./layout-helpers";
 import { makeMember as makeNotified } from "./notifications-helpers";
 import { makeAccountType, makeMember, tag } from "./roster-helpers";
+import {
+  chooseFile,
+  columnSelect,
+  csv,
+  csvFile,
+  expectStep,
+  next,
+  openImport,
+} from "./people-import-helpers";
+import { addFilter, pickSetting, showColumns } from "./report-builder-helpers";
 import { openSearch, result } from "./search-helpers";
 import { seedFile } from "./shared-files-helpers";
+import { memberIdOf, seedSubscribed } from "./subscribed-calendar-helpers";
 import {
   SEEDED,
   click,
@@ -2332,5 +2349,357 @@ test("Confirm each count and hour in Free time's grid stays on one line on a pho
     expect.soft(wide, "the page's width").toBeLessThanOrEqual(390);
   } finally {
     await large.close();
+  }
+});
+
+/**
+ * What shows in the page past the window's side. A box that scrolls sideways
+ * holds its own, and words that break anywhere leave the page's scroll width
+ * looking right.
+ */
+const offPage = (page: Page) =>
+  main(page).evaluate((root) => {
+    const edge = document.documentElement.clientWidth;
+    const off: string[] = [];
+    for (const el of root.querySelectorAll("*")) {
+      const box = el.getBoundingClientRect();
+      if (box.width <= 1 || box.height <= 1) continue;
+      if (box.left >= -1 && box.right <= edge + 1) continue;
+      let scrolls = false;
+      for (
+        let at = el.parentElement;
+        at && at !== root;
+        at = at.parentElement
+      ) {
+        scrolls ||= getComputedStyle(at).overflowX !== "visible";
+      }
+      if (!scrolls) off.push(`${el.tagName} ${el.textContent!.slice(0, 30)}`);
+    }
+    return off.slice(0, 5);
+  });
+
+async function expectOnPage(page: Page, what: string) {
+  expect.soft(await offPage(page), `${what}: past the window`).toEqual([]);
+  expect.soft(await sidewaysScroll(page), what).toBeLessThanOrEqual(0);
+}
+
+async function expectAtLeast(target: Locator, least: number, what: string) {
+  const box = await boxOf(target);
+  expect
+    .soft(box.right - box.left, `${what}: width`)
+    .toBeGreaterThanOrEqual(least);
+  return box;
+}
+
+/** The second starts after the first ends, on the same stretch of the page. */
+async function expectBeside(first: Locator, second: Locator, what: string) {
+  const [a, b] = [await boxOf(first), await boxOf(second)];
+  expect
+    .soft(b.left >= a.right - 1 && b.top < a.bottom && b.bottom > a.top, what)
+    .toBe(true);
+}
+
+test("Confirm a tablet's Edit profile keeps every field at least 200px wide and clear of who can see it with the page's text at 200%, beside it at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipOnPhone(page);
+  const member = await makeMember({ lastName: `Edits${tag()}`, signIn: true });
+  await signIn(context, member.email);
+  await page.setViewportSize(TABLET);
+  await page.goto(`/members/${member.id}/edit`);
+  const who = main(page).getByRole("button", { name: /^Who can see / });
+  // Radix keeps a hidden select of its own, which is left out.
+  const fields = main(page).locator(
+    'input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="file"]):visible, textarea:visible, select:not([aria-hidden]):visible, [role="combobox"]:visible',
+  );
+  const month = main(page).getByRole("combobox", {
+    name: "Month",
+    exact: true,
+  });
+  const day = main(page).getByRole("combobox", { name: "Day", exact: true });
+  await expect(month).toBeVisible();
+  await expect(who.first()).toBeVisible();
+
+  const boxes = async () => {
+    const found: [string, Rect][] = [];
+    for (const [i, field] of (await fields.all()).entries()) {
+      const name = await field.evaluate(
+        (el) =>
+          (el as HTMLInputElement).labels?.[0]?.textContent ??
+          el.getAttribute("aria-label"),
+      );
+      found.push([name ?? `field ${i + 1}`, await boxOf(field)]);
+    }
+    return found;
+  };
+  const choices: Rect[] = [];
+  for (const choice of await who.all()) choices.push(await boxOf(choice));
+  const normal = await boxes();
+  for (const [i, choice] of choices.entries()) {
+    expect
+      .soft(
+        normal.some(
+          ([, field]) =>
+            field.right <= choice.left + 1 &&
+            field.top < choice.bottom &&
+            field.bottom > choice.top,
+        ),
+        `normal size: choice ${i + 1} is beside a field`,
+      )
+      .toBe(true);
+  }
+
+  await enlarge(page, "page");
+  await shot(page, testInfo, "large-edit-profile");
+  for (const field of [month, day]) await expectAtLeast(field, 200, "birthday");
+  const large = await boxes();
+  for (const [name, box] of large) {
+    expect
+      .soft(box.right - box.left, `${name}: width`)
+      .toBeGreaterThanOrEqual(200);
+    for (const [i, choice] of (await who.all()).entries()) {
+      expect
+        .soft(overlaps(box, await boxOf(choice)), `${name}: under ${i + 1}`)
+        .toBe(false);
+    }
+  }
+  await expectOnPage(page, "edit profile");
+});
+
+test("Confirm a tablet's Import keeps each column's name at least 100px wide, its choice inside the row, with the page's text at 200%", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipOnPhone(page);
+  const inviter = await makeInviter(`Imports${tag()}`);
+  await signIn(context, inviter.email);
+  await page.setViewportSize(TABLET);
+  await openImport(page);
+  const columns = ["First name", "Last name", "Email", "Nickname at camp"];
+  await chooseFile(
+    page,
+    csvFile(csv([columns, ["Jo", "Lee", "jo@example.test", "Sparky"]])),
+  );
+  await next(page, "Match columns");
+  await expectStep(page, 2, "Match columns");
+  await enlarge(page, "page");
+  await shot(page, testInfo, "large-import-columns");
+  for (const column of columns) {
+    const choice = columnSelect(page, column);
+    const row = main(page).getByRole("listitem").filter({ has: choice });
+    const name = row.getByText(column, { exact: true });
+    await expectAtLeast(name, 100, column);
+    expect
+      .soft(
+        inside(await boxOf(choice), await boxOf(row)),
+        `${column}: the choice is inside its row`,
+      )
+      .toBe(true);
+    expect
+      .soft(
+        overlaps(await boxOf(name), await boxOf(choice)),
+        `${column}: the choice covers the name`,
+      )
+      .toBe(false);
+  }
+  await expectOnPage(page, "import");
+});
+
+test("Confirm a tablet's blog card keeps its words at least 200px wide and clear of its cover with the page's text at 200%, beside it at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipOnPhone(page);
+  test.skip(!switchOn("blog"), "The blog is switched off in this run");
+  const writer = await makeWriter();
+  const t = tag();
+  const title = `Covered ${t}`;
+  const id = await seedPost(writer, title, "published");
+  const key = `blog-image/covered-${t}`;
+  const [file] = await getDb()
+    .insert(storedFiles)
+    .values({
+      key,
+      bucket: "hq-e2e-private",
+      kind: "blog-image",
+      size: 68,
+      contentType: "image/png",
+      uploadedBy: writer.id,
+      confirmedAt: new Date(),
+      belongsToType: "blog-post",
+      belongsToId: id,
+    })
+    .returning({ id: storedFiles.id });
+  await getDb()
+    .update(blogPosts)
+    .set({ coverFileId: file!.id })
+    .where(eq(blogPosts.id, id));
+  // The picture itself is stood in for: only its place matters here.
+  await page.route(
+    (url) => url.href.includes(key),
+    (route) =>
+      route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+          "base64",
+        ),
+      }),
+  );
+  await signIn(context, writer.email);
+  await page.setViewportSize(TABLET);
+  await openFeed(page, t);
+  const card = main(page).getByRole("article").filter({ hasText: title });
+  const heading = card.getByRole("heading", { name: title });
+  // The cover is for the eye only, so it has no name to find it by.
+  const cover = card.locator("img");
+  await expect(cover).toBeVisible();
+  await expectBeside(heading, cover, "normal size: the cover beside the words");
+
+  await enlarge(page, "page");
+  await shot(page, testInfo, "large-blog-card");
+  const words = await expectAtLeast(heading, 200, "the card's words");
+  expect
+    .soft(overlaps(words, await boxOf(cover)), "the cover covers the words")
+    .toBe(false);
+  await expectOnPage(page, "blog card");
+});
+
+test("Confirm a tablet's subscribed calendar shows each of its details at least 200px wide with the page's text at 200%", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipOnPhone(page);
+  const calendar = await seedSubscribed(await memberIdOf(SEEDED.admin));
+  await signIn(context, SEEDED.admin);
+  await page.setViewportSize(TABLET);
+  await page.goto(`/settings/chapter/calendars/subscribed/${calendar.id}`);
+  const values = main(page).getByRole("definition");
+  await expect(values.first()).toBeVisible();
+  await enlarge(page, "page");
+  await shot(page, testInfo, "large-calendar-details");
+  for (const value of await values.all()) {
+    await expectAtLeast(value, 200, (await value.textContent())!);
+  }
+  await expectOnPage(page, "calendar details");
+});
+
+test("Confirm a tablet's Close event keeps each name at least 100px wide and clear of the choices with the page's text at 200%, beside them at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipOnPhone(page);
+  const organiser = await officer(`Closes${tag()}`);
+  const event = await endedEvent(organiser.id);
+  await signIn(context, organiser.email);
+  await page.setViewportSize(TABLET);
+  await page.goto(`/events/${event.id}/close`);
+  const people = [event.approve, event.reject, event.excuse];
+  const nameOf = (name: string) =>
+    main(page).getByText(name, { exact: true }).filter({ visible: true });
+  const choicesOf = (name: string) =>
+    main(page)
+      .getByLabel(`Decision for ${name}`, { exact: true })
+      .filter({ visible: true });
+  // Told by their edges alone: the choices are level with the middle of the
+  // row, which can be below the name's own line.
+  for (const { name } of people) {
+    await expect(nameOf(name)).toBeVisible();
+    const words = await boxOf(nameOf(name));
+    expect
+      .soft(
+        (await boxOf(choicesOf(name))).left,
+        `${name}, normal size: the choices are beside the name`,
+      )
+      .toBeGreaterThanOrEqual(words.right - 1);
+  }
+
+  await enlarge(page, "page");
+  await shot(page, testInfo, "large-close-event");
+  for (const { name } of people) {
+    const words = await expectAtLeast(nameOf(name), 100, name);
+    const choices = await boxOf(choicesOf(name));
+    expect.soft(overlaps(words, choices), `${name}: covered`).toBe(false);
+  }
+  await expectOnPage(page, "close event");
+});
+
+test("Confirm a tablet's line chart choices in the report builder are whole and on the page with the page's text at 200%", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipOnPhone(page);
+  test.setTimeout(120_000);
+  const t = tag();
+  // A money report, whose choices name a date column and so are the longest.
+  const viewer = await officer(
+    `Charts${t}`,
+    "view-reports",
+    "manage-dues-and-fees",
+  );
+  const type = await makeAccountType(`Owing type ${t}`);
+  await arrangeDues(await makeTreasurer(`Setter${t}`), type.id, "85.00");
+  await makeMember({ lastName: `Owing${t}`, typeId: type.id });
+  await signIn(context, viewer.email);
+  await page.setViewportSize(TABLET);
+  await page.goto("/reports/new");
+  await pickSetting(page, "Report on", "Money");
+  await showColumns(page, "Next due");
+  await addFilter(page, "Member", `Owing${t}`);
+  await click(
+    page
+      .getByRole("radiogroup", { name: "View" })
+      .getByRole("radio", { name: "Line", exact: true }),
+  );
+  const shows = page.getByRole("combobox", {
+    name: "The line shows",
+    exact: true,
+  });
+  const forEach = page.getByRole("combobox", {
+    name: "For each",
+    exact: true,
+  });
+  await expect(forEach).toContainText("Week (Next due)");
+  await enlarge(page, "page");
+  await shot(page, testInfo, "large-line-chart-choices");
+  for (const [what, choice] of [
+    ["The line shows", shows],
+    ["For each", forEach],
+  ] as const) {
+    await expectAtLeast(choice, 200, what);
+    expect.soft(await cutShort(choice), `${what}: cut`).toEqual([]);
+  }
+  expect
+    .soft(overlaps(await boxOf(shows), await boxOf(forEach)), "overlap")
+    .toBe(false);
+  await expectOnPage(page, "line chart");
+});
+
+test("Confirm a 360px phone's Settings list keeps Notifications whole on its line at 200%", async ({}, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("desktop"), "Phone rules");
+  const member = await makeNotified();
+  const { context, close } = await largeTextBrowser("browser", {
+    ...PHONE,
+    viewport: { width: 360, height: 740 },
+  });
+  try {
+    await signIn(context, member.email);
+    const page = await context.newPage();
+    await page.goto("/settings");
+    await enlarge(page, "browser");
+    const name = page
+      .getByRole("region", { name: "You", exact: true })
+      .getByRole("link", { name: /^Notifications/ })
+      .getByText("Notifications", { exact: true });
+    await expect(name).toBeVisible();
+    await shot(page, testInfo, "settings-list-360");
+    expect.soft(await lineCount(name), "lines").toBe(1);
+    expect.soft(await cutShort(name), "cut off").toEqual([]);
+    expect
+      .soft((await boxOf(name)).right, "on screen")
+      .toBeLessThanOrEqual(360);
+  } finally {
+    await close();
   }
 });
