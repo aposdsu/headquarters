@@ -83,8 +83,10 @@ export async function busyChapter(
   const answered = { lists: 0, searches: 0 };
   let running = true;
 
-  for (const tab of tabs) {
+  for (const [i, tab] of tabs.entries()) {
     const { memberId } = tab.who;
+    // Spread out over half of it, as people's own tabs are.
+    const readAfter = READ_EVERY * (0.5 + i / tabs.length / 2);
     let newest: string | null = null;
     let timer: NodeJS.Timeout | undefined;
     const read = async () => {
@@ -106,8 +108,7 @@ export async function busyChapter(
       else deliveries.unexpected += 1;
       if (item.chatId !== chatId) return;
       newest = item.id;
-      // Spread out, as people's own tabs are.
-      timer ??= setTimeout(read, READ_EVERY * (0.5 + Math.random() / 2));
+      timer ??= setTimeout(read, readAfter);
     };
     tab.onClose = (code) => {
       if (running) problem(`a connection closed with ${code}`);

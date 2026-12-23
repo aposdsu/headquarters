@@ -65,11 +65,12 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          printf '{"MESSAGES_SECRET":"%s"}' "$MESSAGES_SECRET" > "$RUNNER_TEMP/secrets.json"
+          # Gone from the disk however this step ends.
+          trap 'rm -f "$RUNNER_TEMP/secrets.json"' EXIT
+          (umask 077; printf '{"MESSAGES_SECRET":"%s"}' "$MESSAGES_SECRET" > "$RUNNER_TEMP/secrets.json")
           pnpm --dir workers/messages exec wrangler deploy \
             --config load/wrangler.jsonc --secrets-file "$RUNNER_TEMP/secrets.json" \
             | tee "$RUNNER_TEMP/deployed.txt"
-          rm "$RUNNER_TEMP/secrets.json"
           host="$(grep -oE -m 1 'app-messages-load-test\.[a-z0-9-]+\.workers\.dev' "$RUNNER_TEMP/deployed.txt" | head -n 1 || true)"
           if [ -z "$host" ]; then echo "::error::Wrangler didn't say where it put the copy."; exit 1; fi
           echo "address=https://$host" >> "$GITHUB_OUTPUT"
