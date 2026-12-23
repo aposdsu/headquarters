@@ -11,8 +11,10 @@ import {
   eventCredits,
   events,
   eventSignUps,
+  memberAccountTypes,
   terms,
 } from "../../server/db/schema.ts";
+import { seedTerms } from "../../server/db/seed.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
@@ -757,4 +759,120 @@ test("Confirm Reports stays Custom reports with no Overview tab while the report
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Overview" })).toHaveCount(0);
   await expect(whosBehind(page)).toHaveCount(0);
+});
+
+test("Confirm a term in the address goes with every tab, and with none the tabs' links are plain", async ({
+  context,
+  page,
+}) => {
+  test.skip(overviewOff(), NO_OVERVIEW);
+  const officer = await officerWith("view-reports");
+  await signIn(context, officer.email);
+  const tabs = page.getByRole("navigation", { name: "Reports" });
+  const tab = (name: string) => tabs.getByRole("link", { name, exact: true });
+  const linked = async (query: string) => {
+    for (const [name, path] of [
+      ["Overview", "/reports"],
+      ["Member progress", PROGRESS],
+      ["Custom reports", "/reports/custom"],
+    ] as const) {
+      await expect(tab(name)).toHaveAttribute("href", `${path}${query}`);
+    }
+  };
+  const query = `?term=${LAST_SLUG}`;
+
+  await page.goto(REPORTS);
+  await linked("");
+
+  await page.goto(`${REPORTS}${query}`);
+  await linked(query);
+  for (const name of ["Custom reports", "Member progress", "Overview"]) {
+    await click(tab(name));
+    await expect(tab(name)).toHaveAttribute("aria-current", "page");
+    await expect(page).toHaveURL((url) => url.search === query);
+    await linked(query);
+  }
+});
+
+test("Confirm moving between terms after See all keeps Behind on something, the search and the account type", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(overviewOff(), NO_OVERVIEW);
+  test.slow();
+  const officer = await officerWith("view-reports");
+  const t = tag();
+  const type = await makeAccountType(`Kept type ${t}`);
+  const other = await makeAccountType(`Left type ${t}`);
+  const service = await makeRequirement(`Service ${t}`, "hours", [
+    [type.id, 6000],
+    [other.id, 6000],
+  ]);
+  const earlier = await makeRequirement(
+    `Earlier ${t}`,
+    "hours",
+    [
+      [type.id, 6000],
+      [other.id, 6000],
+    ],
+    LAST_TERM,
+  );
+  const person = (who: string, typeId: string) =>
+    makeMember({ lastName: `${who}${t}`, typeId });
+  const behind = await person("Behind", type.id);
+  const met = await person("Met", type.id);
+  const others = await person("Other", other.id);
+  // The same three, of the same types, in the term before.
+  await getDb()
+    .insert(memberAccountTypes)
+    .values(
+      (
+        [
+          [behind, type.id],
+          [met, type.id],
+          [others, other.id],
+        ] as const
+      ).map(([m, accountTypeId]) => ({
+        memberId: m.id,
+        termId: LAST_TERM,
+        accountTypeId,
+      })),
+    );
+  await addCredit(service.id, met.id, 6000);
+  await addCredit(earlier.id, met.id, 6000, LAST_TERM);
+  await signIn(context, officer.email);
+
+  await page.goto(`${REPORTS}?term=${THIS_SLUG}`);
+  await click(
+    whosBehind(page).getByRole("link", {
+      name: /^See all [\d,]+ in Member progress$/,
+    }),
+  );
+  await expect(main(page).getByRole("table")).toBeVisible();
+  await searchField(page).fill(t);
+  await chooseFilter(page, "Account type", new RegExp(`^${type.name}`));
+  const filtered = async () => {
+    await expect(searchField(page)).toHaveValue(t);
+    await expect(rowOf(page, behind)).toHaveCount(1);
+    await expect(rowOf(page, met)).toHaveCount(0);
+    await expect(rowOf(page, others)).toHaveCount(0);
+  };
+  await filtered();
+
+  await click(
+    page.getByRole("link", {
+      name: `Previous term, ${seedTerms.spring2026.name}`,
+    }),
+  );
+  await expect(page).toHaveURL(new RegExp(`term=${LAST_SLUG}`));
+  await filtered();
+  await shot(page, testInfo, "filters-kept-in-the-term-before");
+
+  await click(
+    page.getByRole("link", {
+      name: `Next term, ${seedTerms.fall2026.name}`,
+    }),
+  );
+  await expect(page).toHaveURL(new RegExp(`term=${THIS_SLUG}`));
+  await filtered();
 });

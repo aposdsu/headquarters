@@ -1487,6 +1487,27 @@ describe("Who's behind", () => {
     });
   });
 
+  it("Confirm waiting hours are said only for the three requirements named, so none when they wait on a fourth", async () => {
+    const w = await progressWorld();
+    const made = [];
+    for (const name of ["Service", "Fellowship", "Leadership", "Outreach"]) {
+      made.push(await w.requirement(name, "hours", [[w.active.id, 20 * H]]));
+    }
+    const fourth = await w.member("Fay", "Fourth", w.active.id);
+    const both = await w.member("Bo", "Both", w.active.id);
+    await eventOn(w, "2027-03-01", made[3]!.id, 3 * H, [fourth.id, both.id]);
+    await eventOn(w, "2027-03-02", made[0]!.id, 2 * H, [both.id]);
+
+    const { rows } = await listed(w);
+
+    const of = (id: string) => rows.find((r) => r.memberId === id);
+    expect(of(fourth.id)).toMatchObject({ behindOn: 4, waiting: null });
+    expect(of(both.id)).toMatchObject({
+      behindOn: 4,
+      waiting: "2h of Service waiting to be counted",
+    });
+  });
+
   it("Confirm the list is empty when no one is behind", async () => {
     const w = await progressWorld();
     expect((await listed(w)).rows).toEqual([]);

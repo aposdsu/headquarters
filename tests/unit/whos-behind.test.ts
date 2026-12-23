@@ -29,6 +29,7 @@ function rows(members: Record<string, Record<string, Partial<Standing>>>) {
       requirement("Service", "hours"),
       requirement("Fellowship", "count"),
       requirement("Meetings", "percentage"),
+      requirement("Leadership", "hours"),
     ],
     members: Object.entries(members).map(([name, progress]) => ({
       memberId: name,
@@ -72,4 +73,16 @@ it("names what's waiting on each requirement they're behind on, in its own unit"
       Meetings: { waiting: 2, status: "on-pace" },
     }),
   ).toBe("3h of Service and 1 of Fellowship waiting to be counted");
+});
+
+it("says nothing about hours waiting on a requirement its labels leave out", () => {
+  const [row] = rows({
+    Ava: {
+      Service: {},
+      Fellowship: {},
+      Meetings: {},
+      Leadership: { waiting: 2 * H },
+    },
+  });
+  expect(row).toMatchObject({ behindOn: 4, waiting: null });
 });

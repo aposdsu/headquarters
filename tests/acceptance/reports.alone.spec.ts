@@ -152,6 +152,24 @@ async function freeDay() {
   }
 }
 
+/** A term on a free day, removed with its requirements once `body` is done. */
+async function inOwnTerm(body: (id: string, slug: string) => Promise<void>) {
+  const day = await freeDay();
+  const name = `Quiet ${tag()}`;
+  const [term] = await getDb()
+    .insert(terms)
+    .values({ name, startsOn: day, endsOn: day, isCurrent: false })
+    .returning({ id: terms.id });
+  try {
+    await body(term!.id, slugOf(name));
+  } finally {
+    await getDb()
+      .delete(requirementTerms)
+      .where(eq(requirementTerms.termId, term!.id));
+    await getDb().delete(terms).where(eq(terms.id, term!.id));
+  }
+}
+
 test("Confirm Who's behind says No one is behind when nobody is", async ({
   context,
   page,
@@ -161,17 +179,10 @@ test("Confirm Who's behind says No one is behind when nobody is", async ({
     "Overview shows only while the report builder is on",
   );
   const officer = await officerWith("view-reports");
-  const t = tag();
-  const day = await freeDay();
-  const name = `Quiet ${t}`;
-  const [term] = await getDb()
-    .insert(terms)
-    .values({ name, startsOn: day, endsOn: day, isCurrent: false })
-    .returning({ id: terms.id });
-  const service = await makeRequirement(`Service ${t}`, "hours", [], term!.id);
-  try {
-    await signIn(context, officer.email);
-    await page.goto(`/reports?term=${slugOf(name)}`);
+  await signIn(context, officer.email);
+  await inOwnTerm(async (termId, slug) => {
+    await makeRequirement(`Service ${tag()}`, "hours", [], termId);
+    await page.goto(`/reports?term=${slug}`);
     const box = page
       .getByRole("main")
       .getByRole("region", { name: /^Who.s behind/ });
@@ -180,10 +191,44 @@ test("Confirm Who's behind says No one is behind when nobody is", async ({
     ).toBeVisible();
     await expect(box.getByRole("link")).toHaveCount(0);
     await shot(page, testInfo, "no-one-behind");
-  } finally {
-    await getDb()
-      .delete(requirementTerms)
-      .where(eq(requirementTerms.requirementId, service.id));
-    await getDb().delete(terms).where(eq(terms.id, term!.id));
-  }
+  });
+});
+
+test("Confirm Overview for a term with no requirements says so, with Set requirements only for someone who can set them", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(
+    !switchOn("report-builder"),
+    "Overview shows only while the report builder is on",
+  );
+  const reader = await officerWith("view-reports");
+  const setter = await officerWith("view-reports", "set-requirements");
+  const main = page.getByRole("main");
+  const button = main.getByRole("link", { name: "Set requirements" });
+  await inOwnTerm(async (_, slug) => {
+    for (const [officer, canSet] of [
+      [reader, false],
+      [setter, true],
+    ] as const) {
+      await context.clearCookies();
+      await signIn(context, officer.email);
+      await page.goto(`/reports?term=${slug}`);
+      await expect(
+        main.getByText("No requirements yet", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        main.getByText(
+          "Each requirement shows here with how the chapter is doing.",
+          { exact: true },
+        ),
+      ).toBeVisible();
+      await expect(main.getByRole("heading", { name: /behind/i })).toHaveCount(
+        0,
+      );
+      await expect(button).toHaveCount(canSet ? 1 : 0);
+    }
+    await expect(button).toHaveAttribute("href", "/requirements");
+    await shot(page, testInfo, "overview-no-requirements");
+  });
 });
