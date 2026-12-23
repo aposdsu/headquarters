@@ -78,6 +78,19 @@ export const preferences = {
     { order: [...HOME_BLOCK_IDS], hidden: [] },
     { feature: "home-page", repair: currentBlocks },
   ),
+  // Whether others see when they've read or are typing, and that they're online
+  // (each hides others' from them too), the bar on every page, and joining an
+  // event's chat by signing up.
+  messages: preference(
+    z.object({
+      showSeen: z.boolean(),
+      showOnline: z.boolean(),
+      showBar: z.boolean(),
+      joinEventChats: z.boolean(),
+    }),
+    { showSeen: true, showOnline: true, showBar: true, joinEventChats: false },
+    { feature: "messages" },
+  ),
 };
 
 export type PreferenceName = keyof typeof preferences;
