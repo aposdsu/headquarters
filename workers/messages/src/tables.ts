@@ -95,5 +95,18 @@ export const tables: StepsOf = {
     // out of it when they went.
     "read-and-kept": `ALTER TABLE seats ADD COLUMN read_n INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE seats ADD COLUMN kept TEXT`,
+    // The numbers around all that someone may read, so a query for them never
+    // goes through what was said before they came or since they went.
+    bounds: `ALTER TABLE seats ADD COLUMN after_n INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE seats ADD COLUMN up_to_n INTEGER`,
+    // Whether anyone has ever written in a chat is seen from its messages, so
+    // it's kept only when one is erased.
+    "started-and-written": `ALTER TABLE chats ADD COLUMN started_by TEXT;
+    ALTER TABLE chats ADD COLUMN written INTEGER NOT NULL DEFAULT 0;
+    CREATE TRIGGER messages_written AFTER DELETE ON messages
+    WHEN OLD.kind = 'message'
+    BEGIN
+      UPDATE chats SET written = 1 WHERE id = OLD.chat_id AND written = 0;
+    END`,
   },
 };

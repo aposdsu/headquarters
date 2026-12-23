@@ -1,6 +1,8 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { CLOSED } from "../../../../lib/messages/contract.ts";
+import { mayRead } from "../../../../lib/messages/may.ts";
+import { visible } from "../../src/visible.ts";
 import {
   begin,
   chatOf,
@@ -131,6 +133,41 @@ it("shows someone who went nothing of how the chat is run since", async () => {
   });
 });
 
+it("shows someone who came back and went again all of both stays, when only their going arrived", async () => {
+  const chatId = await newChat([ana, ben], { name: "First Name" });
+  const writer = await connect(ana);
+  const first = await say(writer, chatId, "during the first stay");
+  tick();
+  const wentAt = Date.now();
+  const stays = [{ from: 1_000, until: wentAt }];
+  const out = () =>
+    seat(ben, { inChat: false, leftHow: "removed", periods: [...stays] });
+  await putChat(chatId, chatOf([seat(ana), out()], { version: 2 }));
+  await say(writer, chatId, "while they were out");
+  await putChat(
+    chatId,
+    chatOf([seat(ana), out()], { version: 3, name: "Second Name" }),
+  );
+
+  // Version 4 had them back, and never got here.
+  tick();
+  const backAt = Date.now();
+  const second = await say(writer, chatId, "during the second stay");
+  tick();
+  stays.push({ from: backAt, until: Date.now() });
+  await putChat(
+    chatId,
+    chatOf([seat(ana), out()], { version: 5, name: "Third Name" }),
+  );
+  await say(writer, chatId, "after they went again");
+
+  const tab = await connect(ben);
+  const { items, chat } = await openChat(tab, chatId);
+  expect(items.map((item) => item.id)).toEqual([first.id, second.id]);
+  expect(chat).toMatchObject({ name: "Second Name", last: { id: second.id } });
+  expect((await list(tab)).chats[0].last?.id).toBe(second.id);
+});
+
 it("tells nobody what a chat was called when it only knew them as gone", async () => {
   await putMember(ben);
   const chatId = await newChat([ana], { name: "Never Theirs" });
@@ -169,6 +206,45 @@ it("reads the periods of someone who came and went a hundred times", async () =>
   expect(items.map((item) => item.id)).toEqual([first.id]);
 });
 
+it("agrees with itself on the edges of a period, live and in a query", async () => {
+  const chatId = await newChat([ana, ben]);
+  const writer = await connect(ana);
+  const said: Awaited<ReturnType<typeof say>>[] = [];
+  for (let i = 0; i < 4; i += 1) said.push(await say(writer, chatId, `${i}`));
+  // From the second one's moment, up to the fourth one's, which isn't in it.
+  const periods = [{ from: said[1].at, until: said[3].at }];
+  const out = seat(ben, { inChat: false, leftHow: "removed", periods });
+  await putChat(chatId, chatOf([seat(ana), out], { version: 2 }));
+  const { items } = await openChat(await connect(ben), chatId);
+  const read = said.filter(({ at }) => mayRead(periods, at));
+  expect(items.map((item) => item.id)).toEqual(read.map(({ id }) => id));
+  expect(read.map(({ text }) => text)).toEqual(["1", "2"]);
+  const live = await runInDurableObject(chapter(), (_, { storage }) => {
+    const place = visible(storage.sql, ben.memberId, chatId)!;
+    return said.filter(({ at }) => place.at(at));
+  });
+  expect(live).toEqual(read);
+});
+
+it("tells nobody of a new chat because they read a gray line in it", async () => {
+  await putMember(ana);
+  await putMember(ben);
+  const chatId = uuid();
+  const line = { key: "made", at: Date.now(), what: "described" } as const;
+  await putChat(
+    chatId,
+    chatOf([seat(ana), seat(ben)], { startedBy: ana.memberId }),
+    [line],
+  );
+  const [tab, other] = [await connect(ben), await connect(ben)];
+  await openChat(tab, chatId);
+  await read(tab, chatId, line.key);
+  await list(tab);
+  await list(other);
+  const told = [...tab.events, ...other.events].map((event) => event.type);
+  expect(told).not.toContain("changed");
+});
+
 it("closes a member's connections when HQ says they may no longer use it", async () => {
   await newChat([ana, ben]);
   const [gone, stays] = [await connect(ana), await connect(ben)];
@@ -194,3 +270,59 @@ it("reads a few rows for each chat on a list, however long or large it is", asyn
   const open = await rowsRead(() => openChat(tab, everyone));
   expect(open, "to open it, everyone in it included").toBeLessThan(700);
 }, 60_000);
+
+/** Puts messages in a chat without sending each one. */
+const fill = (chatId: string, from: string, count: number) =>
+  runInDurableObject(chapter(), (_, { storage }) => {
+    storage.sql.exec(
+      `WITH RECURSIVE made(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM made WHERE i < ?3)
+       INSERT INTO messages (chat_id, n, id, kind, sender_id, text, sent_at)
+       SELECT ?1, base + i, lower(hex(randomblob(16))), 'message', ?2, 'made up', ?4 + i
+       FROM made, (SELECT COALESCE(MAX(n), 0) AS base FROM messages WHERE chat_id = ?1)`,
+      chatId,
+      from,
+      count,
+      Date.now(),
+    );
+  });
+
+const LONG = 5_000;
+
+it("reads a few rows for someone who went, however much was said since", async () => {
+  const chatId = await newChat([ana, ben]);
+  const last = await say(await connect(ana), chatId, "their last");
+  tick();
+  const out = seat(ben, {
+    inChat: false,
+    leftHow: "removed",
+    periods: [{ from: 1_000, until: Date.now() }],
+  });
+  await putChat(chatId, chatOf([seat(ana), out], { version: 2 }));
+  tick();
+  await fill(chatId, ana.memberId, LONG);
+  const tab = await connect(ben);
+  let shown: string | undefined;
+  const rows = await rowsRead(async () => {
+    shown = (await list(tab)).chats[0].last?.id;
+  });
+  expect(shown).toBe(last.id);
+  expect(rows).toBeLessThan(40);
+});
+
+it("reads a few rows for someone just added, however long it went on before", async () => {
+  const chatId = await newChat([ana, ben]);
+  await fill(chatId, ana.memberId, LONG);
+  tick(LONG + 120_000);
+  await putMember(cal);
+  const added = seat(cal, { periods: [{ from: Date.now(), until: null }] });
+  const people = [seat(ana), seat(ben), added];
+  await putChat(chatId, chatOf(people, { version: 2 }));
+  const tab = await connect(cal);
+  const quiet = await rowsRead(() => list(tab));
+  tick();
+  await say(await connect(ana), chatId, "welcome");
+  const after = await rowsRead(() => list(tab));
+  expect(Math.max(quiet, after)).toBeLessThan(60);
+  const { chat, hidden } = await openChat(tab, chatId);
+  expect([chat.you.unread, hidden]).toEqual([1, true]);
+});

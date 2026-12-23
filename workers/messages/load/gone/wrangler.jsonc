@@ -1,0 +1,13 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // Deployed over the load test's Worker before it's deleted: this is how
+  // Cloudflare is told to delete a class's objects and everything they stored.
+  "name": "app-messages-load-test",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-17",
+  "send_metrics": false,
+  "exports": {
+    "ChapterMessages": { "type": "durable-object", "state": "deleted" },
+    "LinkReader": { "type": "durable-object", "state": "deleted" },
+  },
+}
