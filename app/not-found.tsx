@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 export default function NotFound() {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-[15px] leading-[22px] lg:text-sm lg:leading-5">
+    <main className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-[0.9375rem] leading-5.5 lg:text-sm lg:leading-5">
       {/* Here, not in the metadata above, which Next.js leaves out when a page
           finds its record gone after the app's shell was sent. */}
       <title>No longer available</title>

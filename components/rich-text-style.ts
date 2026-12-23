@@ -16,5 +16,5 @@ export const RICH_TEXT = cn(
   "[&_table]:border-collapse [&_td]:border [&_td]:border-border-default [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-border-default [&_th]:bg-canvas-subtle [&_th]:px-2 [&_th]:py-1 [&_th]:text-left",
   "[&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-md",
   // An image's caption.
-  "[&_figcaption]:mt-2 [&_figcaption]:text-[13px] [&_figcaption]:leading-[18px] [&_figcaption]:text-fg-muted md:[&_figcaption]:text-sm md:[&_figcaption]:leading-5 lg:[&_figcaption]:text-xs lg:[&_figcaption]:leading-[18px]",
+  "[&_figcaption]:mt-2 [&_figcaption]:text-[0.8125rem] [&_figcaption]:leading-4.5 [&_figcaption]:text-fg-muted md:[&_figcaption]:text-sm md:[&_figcaption]:leading-5 lg:[&_figcaption]:text-xs lg:[&_figcaption]:leading-4.5",
 );

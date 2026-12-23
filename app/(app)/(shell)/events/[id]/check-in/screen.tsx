@@ -254,8 +254,8 @@ export function CheckInScreen({
             <p
               data-testid="typed-code"
               className={cn(
-                "font-mono text-[32px] leading-10 font-semibold tracking-[0.1em]",
-                big && "md:text-5xl md:leading-[56px]",
+                "font-mono text-[2rem] leading-10 font-semibold tracking-[0.1em]",
+                big && "md:text-5xl md:leading-14",
               )}
             >
               {typed}

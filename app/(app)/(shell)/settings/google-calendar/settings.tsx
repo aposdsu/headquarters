@@ -32,9 +32,9 @@ import {
 
 const PAGE = "/settings/google-calendar";
 const SMALL =
-  "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
+  "text-[0.8125rem] leading-4.5 md:text-sm md:leading-5 lg:text-xs lg:leading-4.5";
 const ITEM_TITLE =
-  "text-[15px] leading-5 font-semibold md:leading-[22px] lg:text-sm lg:leading-5";
+  "text-[0.9375rem] leading-5 font-semibold md:leading-5.5 lg:text-sm lg:leading-5";
 
 type Offer = { count: number; calendarName: string } | null;
 

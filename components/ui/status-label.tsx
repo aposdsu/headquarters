@@ -26,7 +26,7 @@ export function StatusLabel({
   return (
     <span
       className={cn(
-        "inline-flex h-[22px] shrink-0 items-center rounded-full border px-2 text-xs leading-[18px] font-medium whitespace-nowrap md:text-[13px] md:leading-5 lg:text-xs lg:leading-[18px]",
+        "inline-flex h-5.5 shrink-0 items-center rounded-full border px-2 text-xs leading-4.5 font-medium whitespace-nowrap md:text-[0.8125rem] md:leading-5 lg:text-xs lg:leading-4.5",
         VARIANT[variant],
         className,
       )}

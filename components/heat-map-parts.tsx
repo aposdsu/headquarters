@@ -12,7 +12,7 @@ export const STEP = [
 ] as const;
 export const RING = "shadow-[inset_0_0_0_1px_var(--heat-ring)]";
 export const SMALL =
-  "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
+  "text-[0.8125rem] leading-4.5 md:text-sm md:leading-5 lg:text-xs lg:leading-4.5";
 
 /** A row's time on the hour, "7 AM". */
 export function hourLabel(slot: number) {

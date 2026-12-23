@@ -155,7 +155,7 @@ export function WhoCanEdit({
         <h3 id="who-can-edit" className={TYPE.sectionTitle}>
           Who can edit
         </h3>
-        <span className="min-w-[22px] rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
+        <span className="min-w-5.5 rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
           {editors.length}
         </span>
         {canChange && addButton("ml-auto max-md:hidden", "small")}

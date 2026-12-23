@@ -117,13 +117,13 @@ export function ItemView({ item, canEdit }: { item: Item; canEdit: boolean }) {
 
   return (
     <>
-      <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[296px_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_296px]">
-        <div className="flex flex-col gap-4 md:col-start-1 md:row-start-1 lg:col-start-2">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_var(--side-column)] tablet-photo:grid-cols-[296px_minmax(0,1fr)]">
+        <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-1 tablet-photo:col-start-1 tablet-photo:row-start-1">
           <div className="hidden lg:block">{orderButton(false)}</div>
-          <div className="flex justify-center rounded-md bg-canvas-subtle md:block md:bg-transparent">
+          <div className="flex justify-center rounded-md bg-canvas-subtle lg:block lg:bg-transparent tablet-photo:block tablet-photo:bg-transparent">
             <ItemPhoto
               url={item.photoUrl}
-              className="w-full max-w-[280px] rounded-md outline outline-1 -outline-offset-1 outline-border-muted md:max-w-none"
+              className="w-full max-w-[280px] rounded-md outline outline-1 -outline-offset-1 outline-border-muted lg:max-w-none tablet-photo:max-w-none"
             />
           </div>
           {canEdit && (
@@ -144,7 +144,7 @@ export function ItemView({ item, canEdit }: { item: Item; canEdit: boolean }) {
           id="order-form"
           onSubmit={submit}
           noValidate
-          className="flex min-w-0 flex-col md:col-start-2 md:row-start-1 lg:col-start-1"
+          className="flex min-w-0 flex-col lg:col-start-1 lg:row-start-1 tablet-photo:col-start-2 tablet-photo:row-start-1"
         >
           <div className="flex flex-wrap items-center gap-2">
             <h1
@@ -222,17 +222,17 @@ export function ItemView({ item, canEdit }: { item: Item; canEdit: boolean }) {
                   max={20}
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
-                  className={cn(fieldClass(errors.quantity), "w-[72px]")}
+                  className={cn(fieldClass(errors.quantity), "w-18")}
                 />
               )}
             </Field>
           </div>
         </form>
       </div>
-      <div aria-hidden className="h-[69px] lg:hidden" />
+      <div aria-hidden className="h-17.25 lg:hidden" />
       <div
         data-bottom-bar
-        className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:justify-end md:px-6 lg:hidden"
+        className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:justify-end md:px-6 lg:hidden"
       >
         {orderButton(true)}
       </div>

@@ -199,7 +199,7 @@ export function EventsForm({
   );
 
   return (
-    <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+    <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
       {/* Sections sit 32px apart, as in every settings form. */}
       <div className="flex flex-col gap-8">
         <section>
@@ -266,7 +266,7 @@ export function EventsForm({
                   value={fields.hold}
                   onChange={(hold) => set({ hold })}
                   error={errors.hold}
-                  className="w-[120px]"
+                  className="w-30"
                 />
                 <fieldset aria-describedby="waking-hint">
                   <legend className="font-semibold">Waking hours</legend>
@@ -286,7 +286,7 @@ export function EventsForm({
                       onTypo={(bad) => setTypos((t) => ({ ...t, start: bad }))}
                       options={QUARTER_HOURS}
                       error={typos.start}
-                      className="w-[128px] shrink-0"
+                      className="w-32 shrink-0"
                     />
                     <span className="flex items-center gap-2">
                       to
@@ -297,7 +297,7 @@ export function EventsForm({
                         onTypo={(bad) => setTypos((t) => ({ ...t, end: bad }))}
                         options={QUARTER_HOURS}
                         error={typos.end || errors.waking === WAKING_ERROR}
-                        className="w-[128px] shrink-0"
+                        className="w-32 shrink-0"
                       />
                     </span>
                   </div>
@@ -343,7 +343,7 @@ export function EventsForm({
       <div className="mt-6 hidden gap-2 lg:flex">{buttons(false)}</div>
       <div
         data-bottom-bar
-        className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
+        className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
       >
         {buttons(true)}
       </div>

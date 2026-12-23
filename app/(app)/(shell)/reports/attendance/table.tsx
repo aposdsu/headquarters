@@ -15,6 +15,7 @@ import {
   type AttendanceReport,
 } from "@/lib/attendance";
 import { shortDate } from "@/lib/term-dates";
+import { DESKTOP } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 
 export type AttendanceSort = "member" | "attended";
@@ -63,7 +64,11 @@ export function AttendanceTable({
     const headings = head.current;
     if (!box || !headings) return;
     const place = () => {
-      const bar = window.matchMedia("(min-width: 1024px)").matches ? 0 : 56;
+      // The app bar is 3.5rem tall, so it grows with the browser's text size.
+      const rem = parseFloat(
+        getComputedStyle(document.documentElement).fontSize,
+      );
+      const bar = window.matchMedia(DESKTOP).matches ? 0 : 3.5 * rem;
       const { top, height } = box.getBoundingClientRect();
       const offset = Math.max(
         0,

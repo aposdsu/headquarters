@@ -542,7 +542,7 @@ function Editor({ data, post, id }: Props & { id: string }) {
       sub={
         <span
           aria-live="polite"
-          className="text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]"
+          className="text-[0.8125rem] leading-4.5 md:text-sm md:leading-5 lg:text-xs lg:leading-4.5"
         >
           <SaveLine
             save={autosave.state}
@@ -830,7 +830,7 @@ function Editor({ data, post, id }: Props & { id: string }) {
         )}
       </form>
       {/* The sticky bar's room at the end of the page. */}
-      <div aria-hidden className="h-[69px] lg:hidden" />
+      <div aria-hidden className="h-17.25 lg:hidden" />
       {cover.dialog}
       {open === "schedule" && (
         <ScheduleDialog

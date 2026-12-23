@@ -117,7 +117,7 @@ export function FieldsList({ rows }: { rows: FieldRow[] }) {
           <h3 id="profile-fields-box" className={TYPE.sectionTitle}>
             Profile fields
           </h3>
-          <span className="min-w-[22px] rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
+          <span className="min-w-5.5 rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
             {rows.length}
           </span>
           <div className="ml-auto hidden md:block">{add()}</div>

@@ -1,0 +1,1753 @@
+import { devices, type Locator, type Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { createStoreItem } from "../../server/actions/store.ts";
+import { getDb } from "../../server/db/index.ts";
+import { accountTypes, calendars } from "../../server/db/schema.ts";
+import { seedGroups } from "../../server/db/seed.ts";
+import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
+import { test, expect } from "../support/test";
+import { makePublisher, makeWriter, seedPost } from "./blog-helpers";
+import { arrangeDues, makeTreasurer } from "./dues-helpers";
+import { bigOf, lineIn, world } from "./family-tree-helpers";
+import { grantOnly } from "./invitations-helpers";
+import {
+  cutShort,
+  enlarge,
+  inside,
+  largeTextBrowser,
+  overlapping,
+  overlaps,
+  type Rect,
+  seen as seenNow,
+} from "./large-text-helpers";
+import { lineCount, sidewaysScroll } from "./layout-helpers";
+import { makeMember as makeNotified } from "./notifications-helpers";
+import { makeAccountType, makeMember, tag } from "./roster-helpers";
+import { openSearch, result } from "./search-helpers";
+import { seedFile } from "./shared-files-helpers";
+import {
+  SEEDED,
+  click,
+  control,
+  isPhone,
+  needsDatabase,
+  shot,
+} from "./shell-helpers";
+
+// Phone and tablet pages with text at twice its size, and the few places where
+// long values need the same room at normal size. The sidebar, the app bar and
+// the calendar have their own specs.
+
+needsDatabase();
+
+const PHONE = { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } };
+const TABLET = { width: 768, height: 1024 };
+
+/**
+ * Reads an element once it shows and two reads a frame apart agree. A page just
+ * opened, or just enlarged, can still be swapping its loading screen for the
+ * real thing, so a single read may find nothing, or a place about to change.
+ */
+async function whenStill<T>(target: Locator, read: () => Promise<T | null>) {
+  let still: T | null = null;
+  await expect
+    .poll(
+      async () => {
+        still = null;
+        if (!(await target.isVisible())) return false;
+        // A read that loses its element to a swap is tried again.
+        const first = await read().catch(() => null);
+        await target.page().evaluate(async () => {
+          await new Promise((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(done)),
+          );
+        });
+        const second = await read().catch(() => null);
+        if (second && JSON.stringify(first) === JSON.stringify(second)) {
+          still = second;
+        }
+        return still !== null;
+      },
+      { message: `${target} shows and holds still`, timeout: 10_000 },
+    )
+    .toBe(true);
+  return still as T;
+}
+
+/** The box around an element, once it holds still. */
+const boxOf = (target: Locator) =>
+  whenStill<Rect>(target, async () => {
+    const box = await target.boundingBox({ timeout: 1000 });
+    if (!box?.width || !box.height) return null;
+    return {
+      left: box.x,
+      top: box.y,
+      right: box.x + box.width,
+      bottom: box.y + box.height,
+    };
+  });
+
+/** What can be seen of an element, or of its words alone, once it holds still. */
+const seen = (target: Locator, what: "all" | "text" = "all") =>
+  whenStill(target, () => seenNow(target, what));
+
+const skipUnlessPhone = (page: Page) =>
+  test.skip(!isPhone(page), "Phone rules");
+/** For tests that set a tablet's width themselves, so they run once. */
+const skipOnPhone = (page: Page) =>
+  test.skip(isPhone(page), "Sets its own width");
+
+/** A phone whose own text size is twice the normal, signed in. */
+async function largePhone(email: string) {
+  const { context, close } = await largeTextBrowser("browser", PHONE);
+  try {
+    await signIn(context, email);
+    return { page: await context.newPage(), close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+const title = (page: Page) => page.getByRole("heading", { level: 1 });
+
+const fontSize = (target: Locator) =>
+  target.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+
+test("Confirm text on a phone follows the browser's own text size, and inputs are 16px at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  const parts = (on: Page) =>
+    [
+      ["body text", on.locator("body")],
+      ["a button", on.getByRole("tab").first()],
+      ["an input", on.getByRole("searchbox", { name: "Search members" })],
+    ] as const;
+
+  await signIn(context, SEEDED.exec);
+  await page.goto("/members");
+  const normal: number[] = [];
+  for (const [, at] of parts(page)) {
+    await expect(at).toBeVisible();
+    normal.push(await fontSize(at));
+  }
+  expect(normal[2], "an input's text at normal size").toBe(16);
+
+  const large = await largePhone(SEEDED.exec);
+  try {
+    await large.page.goto("/members");
+    await enlarge(large.page, "browser");
+    await shot(large.page, testInfo, "browser-text-size");
+    for (const [i, [what, at]] of parts(large.page).entries()) {
+      await expect(at).toBeVisible();
+      expect.soft(await fontSize(at), what).toBe(normal[i]! * 2);
+    }
+  } finally {
+    await large.close();
+  }
+});
+
+type Header = {
+  name: string;
+  path: string;
+  actions: (page: Page) => Locator[];
+};
+
+const MEMBERS: Header = {
+  name: "Members",
+  path: "/members",
+  actions: (page) => [
+    page.getByRole("main").getByRole("link", { name: "Family tree" }),
+    page.getByRole("main").getByRole("link", { name: "Add member" }),
+  ],
+};
+const FAMILY_TREE: Header = {
+  name: "Family tree",
+  path: "/members/family-tree",
+  actions: (page) => [
+    // A phone's header also holds the Tree and List switch.
+    ...(page.viewportSize()!.width < 768
+      ? [page.getByRole("radiogroup", { name: "View" })]
+      : []),
+    page.getByRole("link", { name: "Manage families" }),
+  ],
+};
+const GROUPS: Header = {
+  name: "Groups and positions",
+  path: "/groups",
+  actions: (page) => [
+    // On a phone, Assign positions is under the header, not in it.
+    ...(page.viewportSize()!.width < 768
+      ? []
+      : [page.getByRole("link", { name: "Assign positions" })]),
+    page.getByRole("button", { name: "New group" }),
+  ],
+};
+
+/** Where the title and each header action are, once they all show. */
+async function headerOf(page: Page, header: Header) {
+  await expect(title(page)).toHaveText(header.name);
+  const actions: [string, Rect][] = [];
+  for (const [i, at] of header.actions(page).entries()) {
+    await expect(at).toBeVisible();
+    actions.push([`action ${i + 1}`, await boxOf(at)]);
+  }
+  return { title: await boxOf(title(page)), actions };
+}
+
+const middle = (rect: Rect) => (rect.top + rect.bottom) / 2;
+
+/** The title whole, clear of the actions, which share its row or start a second one. */
+async function expectHeaderHolds(
+  page: Page,
+  header: Header,
+  secondLine: "must" | "may",
+) {
+  const at = await headerOf(page, header);
+  const width = page.viewportSize()!.width;
+  const words = (await seen(title(page), "text"))!;
+  expect
+    .soft(await cutShort(title(page)), `${header.name}: the title is cut`)
+    .toEqual([]);
+  expect
+    .soft(words.right, `${header.name}: the title stays on screen`)
+    .toBeLessThanOrEqual(width);
+  expect
+    .soft(
+      overlapping([["the title", words], ...at.actions]),
+      `${header.name}: things that overlap`,
+    )
+    .toEqual([]);
+  for (const [what, rect] of at.actions) {
+    expect
+      .soft(rect.right, `${header.name}: ${what} stays on screen`)
+      .toBeLessThanOrEqual(width);
+  }
+  const top = Math.min(...at.actions.map(([, r]) => r.top));
+  const oneRow = top < at.title.bottom - 1;
+  if (oneRow && secondLine === "may") return;
+  // 8px, which may grow with the text.
+  const gap = top - at.title.bottom;
+  expect
+    .soft(gap, `${header.name}: space above the actions`)
+    .toBeGreaterThanOrEqual(7);
+  expect
+    .soft(gap, `${header.name}: space above the actions`)
+    .toBeLessThanOrEqual(17);
+  expect
+    .soft(
+      Math.abs(Math.min(...at.actions.map(([, r]) => r.left)) - at.title.left),
+      `${header.name}: the actions start at the left`,
+    )
+    .toBeLessThanOrEqual(1);
+}
+
+test("Confirm a phone's page title is never cut and actions that don't fit beside it at 200% go on a second line, while at normal size they share its row", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.setTimeout(120_000);
+  await signIn(context, SEEDED.admin);
+  for (const header of [MEMBERS, FAMILY_TREE]) {
+    await page.goto(header.path);
+    const at = await headerOf(page, header);
+    for (const [what, rect] of at.actions) {
+      expect
+        .soft(
+          Math.abs(middle(rect) - middle(at.title)),
+          `${header.name} at normal size: ${what} is on the title's row`,
+        )
+        .toBeLessThanOrEqual(2);
+    }
+  }
+
+  const large = await largePhone(SEEDED.admin);
+  try {
+    for (const header of [MEMBERS, FAMILY_TREE, GROUPS]) {
+      await large.page.goto(header.path);
+      await enlarge(large.page, "browser");
+      await shot(large.page, testInfo, `large-header-${header.path.slice(1)}`);
+      await expectHeaderHolds(large.page, header, "must");
+    }
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm a tablet's page title is never cut or overlapped by its actions with the page's text at 200%", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipOnPhone(page);
+  test.setTimeout(120_000);
+  await signIn(context, SEEDED.admin);
+  await page.setViewportSize(TABLET);
+  for (const header of [MEMBERS, FAMILY_TREE, GROUPS]) {
+    await page.goto(header.path);
+    await headerOf(page, header);
+    await enlarge(page, "page");
+    await shot(page, testInfo, `large-tablet-header-${header.name}`);
+    // A tablet has room for some of these beside their title.
+    await expectHeaderHolds(page, header, "may");
+  }
+});
+
+type SearchRow = {
+  path: string;
+  field: (page: Page) => Locator;
+  buttons: (page: Page) => Locator[];
+};
+
+const main = (page: Page) => page.getByRole("main");
+const filterButton = (page: Page) =>
+  main(page).getByRole("button", { name: /^Filter/ });
+const searchMembers = (page: Page) =>
+  page.getByRole("searchbox", { name: "Search members" });
+
+const SEARCH_ROWS: SearchRow[] = [
+  {
+    path: "/members",
+    field: searchMembers,
+    buttons: (page) => [
+      filterButton(page),
+      main(page).getByRole("radiogroup", { name: "View" }),
+    ],
+  },
+  {
+    path: "/files",
+    field: (page) => page.getByRole("searchbox", { name: "Search files" }),
+    buttons: (page) => [
+      main(page).getByRole("button", { name: /^Sort/ }),
+      filterButton(page),
+    ],
+  },
+  {
+    path: "/money",
+    field: searchMembers,
+    buttons: (page) => [filterButton(page)],
+  },
+];
+
+async function searchRowOf(page: Page, row: SearchRow) {
+  await expect(row.field(page)).toBeVisible();
+  const buttons: Rect[] = [];
+  for (const at of row.buttons(page)) {
+    await expect(at).toBeVisible();
+    buttons.push(await boxOf(at));
+  }
+  return { field: await boxOf(row.field(page)), buttons };
+}
+
+test("Confirm a phone's search field stays at least 256px wide at 200% with its buttons clear of it, and shares a row with them at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.setTimeout(120_000);
+  const t = tag();
+  const treasurer = await makeTreasurer(`Search${t}`);
+  // Something to search on each page: a member who owes, and a file.
+  const type = await makeAccountType(`Search type ${t}`);
+  await makeMember({ lastName: `Owes${t}`, typeId: type.id });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await seedFile({
+    name: `Search row ${t}`,
+    kind: "file",
+    addedBy: treasurer.id,
+  });
+
+  await signIn(context, treasurer.email);
+  for (const row of SEARCH_ROWS) {
+    await page.goto(row.path);
+    const at = await searchRowOf(page, row);
+    for (const button of at.buttons) {
+      expect
+        .soft(
+          button.top < at.field.bottom && button.bottom > at.field.top,
+          `${row.path} at normal size: a button left the field's row`,
+        )
+        .toBe(true);
+      expect
+        .soft(overlaps(at.field, button), `${row.path} at normal size: overlap`)
+        .toBe(false);
+    }
+  }
+
+  const large = await largePhone(treasurer.email);
+  try {
+    for (const row of SEARCH_ROWS) {
+      await large.page.goto(row.path);
+      await enlarge(large.page, "browser");
+      const at = await searchRowOf(large.page, row);
+      await shot(large.page, testInfo, `large-search-${row.path.slice(1)}`);
+      expect
+        .soft(at.field.right - at.field.left, `${row.path}: the field's width`)
+        .toBeGreaterThanOrEqual(255.5);
+      for (const button of at.buttons) {
+        expect
+          .soft(overlaps(at.field, button), `${row.path}: overlaps the field`)
+          .toBe(false);
+        expect
+          .soft(button.right, `${row.path}: a button stays on screen`)
+          .toBeLessThanOrEqual(390);
+      }
+      const under = at.buttons.filter((b) => b.top >= at.field.bottom - 1);
+      if (under.length === 0) continue;
+      const gap = Math.min(...under.map((b) => b.top)) - at.field.bottom;
+      expect
+        .soft(gap, `${row.path}: space under the field`)
+        .toBeGreaterThanOrEqual(7);
+      expect
+        .soft(gap, `${row.path}: space under the field`)
+        .toBeLessThanOrEqual(17);
+      expect
+        .soft(
+          Math.abs(Math.min(...under.map((b) => b.left)) - at.field.left),
+          `${row.path}: the buttons start at the left`,
+        )
+        .toBeLessThanOrEqual(1);
+    }
+  } finally {
+    await large.close();
+  }
+});
+
+type Placed = "under" | "right of" | "elsewhere";
+
+/** How far an element starts from the top left of the page's content area. */
+const intoPage = (target: Locator) =>
+  target.evaluate((el) => {
+    const around = el.closest("main")!;
+    const style = getComputedStyle(around);
+    const page = around.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return {
+      left: box.left - page.left - parseFloat(style.paddingLeft),
+      top: box.top - page.top - parseFloat(style.paddingTop),
+    };
+  });
+
+/** Where the second is from the first. */
+async function placed(first: Locator, second: Locator): Promise<Placed> {
+  const [a, b] = [await boxOf(first), await boxOf(second)];
+  if (b.left >= a.right - 1) return "right of";
+  return b.top >= a.bottom - 1 ? "under" : "elsewhere";
+}
+
+test("Confirm a tablet's profile, group and store item become one column in the phone's order with the page's text at 200%, and keep two at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipOnPhone(page);
+  test.setTimeout(120_000);
+  const t = tag();
+  const type = await makeAccountType(`Column type ${t}`);
+  const member = await makeMember({
+    firstName: "Rowan",
+    lastName: `Onecolumn${t}`,
+    // Their own profile then shows the full first name, so it has an About
+    // box for the main column.
+    preferredFirstName: "Ro",
+    typeId: type.id,
+    pronouns: "they/them",
+    phone: "619-555-0142",
+    birthday: [3, 14],
+    signIn: true,
+  });
+  await grantOnly(member.id, "manage-groups-and-positions");
+  await grantOnly(member.id, "manage-the-store");
+  const item = await createStoreItem(
+    getDb(),
+    { memberId: member.id },
+    { name: `Column scarf ${t}`, sizes: [{ size: "M", price: "35.00" }] },
+  );
+  if (!item.ok) throw new Error(`createStoreItem: ${JSON.stringify(item)}`);
+  await signIn(context, member.email);
+  await page.setViewportSize(TABLET);
+
+  // The arrangement is applied after the page loads, so each is waited for.
+  const becomes = (first: Locator, second: Locator, where: Placed) =>
+    expect
+      .poll(() => placed(first, second), { message: `is ${where}` })
+      .toBe(where);
+
+  await page.goto(`/members/${member.id}`);
+  const header = title(page).locator("..");
+  const edit = page.getByRole("link", { name: "Edit profile" });
+  const about = page.getByRole("region", { name: "About" });
+  const contact = page.getByRole("region", { name: "Contact" });
+  for (const at of [header, edit, about, contact]) {
+    await expect(at).toBeVisible();
+  }
+  await becomes(header, about, "right of");
+  await enlarge(page, "page");
+  await becomes(header, edit, "under");
+  await becomes(edit, about, "under");
+  await becomes(about, contact, "under");
+  await shot(page, testInfo, "one-column-profile");
+
+  await page.goto(`/groups/${seedGroups.service.id}`);
+  const editGroup = page.getByRole("button", { name: "Edit group" });
+  const positions = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: /^Positions/ }) });
+  await expect(editGroup).toBeVisible();
+  await expect(positions).toBeVisible();
+  await becomes(positions, editGroup, "right of");
+  await enlarge(page, "page");
+  await becomes(editGroup, positions, "under");
+  await shot(page, testInfo, "one-column-group");
+
+  await page.goto(`/store/${item.data.id}`);
+  await expect(title(page)).toHaveText(`Column scarf ${t}`);
+  // The photo has no name to find it by, so it's told from where the item's
+  // name starts: past a 296px photo, or at the left with the photo above.
+  await expect
+    .poll(async () => (await intoPage(title(page))).left, {
+      message: "the name is beside the photo",
+    })
+    .toBeGreaterThanOrEqual(296);
+  await enlarge(page, "page");
+  await expect
+    .poll(async () => (await intoPage(title(page))).left, {
+      message: "the name starts at the left",
+    })
+    .toBeLessThanOrEqual(1);
+  expect(
+    (await intoPage(title(page))).top,
+    "the photo is above the name",
+  ).toBeGreaterThanOrEqual(200);
+  await shot(page, testInfo, "one-column-store-item");
+});
+
+test("Confirm a phone's family picker shows a long family name in full, on its own line with the search field under it", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.setTimeout(120_000);
+  const w = await world();
+  const family = await w.family(
+    "Grand Phoenix Brotherhood of the Western Coastandmountainsandredwoodforests ",
+  );
+  const root = await w.person("Ben", { signIn: true });
+  const little = await w.person("Priya");
+  await lineIn(root, family);
+  await bigOf(root, little);
+
+  const check = async (on: Page, size: string, leastField: number) => {
+    const picker = on.getByRole("button", { name: `Family: ${family.name}` });
+    const field = on.getByRole("combobox", { name: "Find a member" });
+    await expect(picker).toBeVisible();
+    await expect(field).toBeVisible();
+    await shot(on, testInfo, `long-family-name-${size}`);
+    const [button, search] = [await boxOf(picker), await boxOf(field)];
+    expect.soft(await cutShort(picker), `${size}: the name is cut`).toEqual([]);
+    expect
+      .soft(
+        inside((await seen(picker, "text"))!, button),
+        `${size}: the words stay in the button`,
+      )
+      .toBe(true);
+    expect
+      .soft(search.right - search.left, `${size}: the field's width`)
+      .toBeGreaterThanOrEqual(leastField - 0.5);
+    // The name is too long to leave the field room beside it, so the button
+    // runs from the page's left padding, where the title starts, to its right.
+    const edge = (await boxOf(title(on))).left;
+    expect
+      .soft(Math.abs(button.left - edge), `${size}: the button's left edge`)
+      .toBeLessThanOrEqual(1);
+    expect
+      .soft(
+        Math.abs(button.right - (390 - edge)),
+        `${size}: the button's right edge`,
+      )
+      .toBeLessThanOrEqual(1);
+    // The field is centred in its row with Expand, which can be taller, so the
+    // row starts at the higher of the two.
+    const expand = on.getByRole("button", { name: "Expand", exact: true });
+    await expect(expand).toBeVisible();
+    const gap = Math.min(search.top, (await boxOf(expand)).top) - button.bottom;
+    expect
+      .soft(gap, `${size}: space under the button`)
+      .toBeGreaterThanOrEqual(7);
+    expect.soft(gap, `${size}: space under the button`).toBeLessThanOrEqual(17);
+  };
+
+  const address = `/members/family-tree?member=${root.id}`;
+  await signIn(context, root.email);
+  await page.goto(address);
+  await check(page, "normal", 128);
+
+  const large = await largePhone(root.email);
+  try {
+    await large.page.goto(address);
+    await enlarge(large.page, "browser");
+    await check(large.page, "large", 256);
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm a long email address is shown in full on a phone and a tablet, on a profile and on a member's dues page", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.setTimeout(120_000);
+  const t = tag();
+  const email = `alexandria.montgomery-fitzgerald.${t}@students.department-of-community-service.example.test`;
+  const member = await makeMember({
+    lastName: `Longemail${t}`,
+    email,
+    signIn: true,
+  });
+  await grantOnly(member.id, "manage-dues-and-fees");
+  await signIn(context, email);
+
+  const address = page.getByRole("main").getByRole("link", { name: email });
+  const expectWhole = async (where: string) => {
+    await expect(address).toBeVisible();
+    expect.soft(await cutShort(address), `${where}: cut off`).toEqual([]);
+    const words = (await seen(address, "text"))!;
+    expect
+      .soft(words.right, `${where}: stays on screen`)
+      .toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect.soft(await lineCount(address), `${where}: lines`).toBeGreaterThan(1);
+  };
+
+  for (const [device, size] of [
+    ["phone", PHONE.viewport],
+    ["tablet", TABLET],
+  ] as const) {
+    await page.setViewportSize(size);
+
+    await page.goto(`/members/${member.id}`);
+    await expectWhole(`${device} profile`);
+    const copy = page.getByRole("button", { name: "Copy email" });
+    await expect(copy).toBeVisible();
+    // The link is laid out as one box around all of its lines, so the first
+    // line is taken from its text.
+    const firstLine = await address.evaluate((el) => {
+      const words = document.createRange();
+      words.selectNodeContents(el);
+      const line = words.getClientRects()[0]!;
+      return (line.top + line.bottom) / 2;
+    });
+    const button = await boxOf(copy);
+    expect
+      .soft(
+        Math.abs(middle(button) - firstLine),
+        `${device} profile: the copy button is level with the first line`,
+      )
+      .toBeLessThanOrEqual(3);
+    expect
+      .soft(
+        overlaps((await seen(address, "text"))!, button),
+        `${device} profile: the copy button covers the address`,
+      )
+      .toBe(false);
+    await shot(page, testInfo, `long-email-profile-${device}`);
+
+    await page.goto(`/money/members/${member.id}`);
+    await expectWhole(`${device} dues page`);
+    await shot(page, testInfo, `long-email-dues-${device}`);
+  }
+});
+
+/** A home page block: the box that holds a heading with its name. */
+const homeBlock = (page: Page, name: string) =>
+  main(page)
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name, exact: true }) })
+    .last();
+
+/** Five of a new member's blocks, in the order they have them, which is a phone's. */
+const HOME_BLOCKS = [
+  "My progress",
+  "Announcements",
+  "What I owe",
+  "My upcoming events",
+  "Events you can sign up for",
+];
+
+test("Confirm a tablet's Home becomes one column in the phone's order with the page's text at 200%, and keeps two at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipOnPhone(page);
+  const t = tag();
+  const type = await makeAccountType(`Home column type ${t}`);
+  const member = await makeMember({
+    lastName: `Homecolumn${t}`,
+    typeId: type.id,
+    signIn: true,
+  });
+  await signIn(context, member.email);
+  await page.setViewportSize(TABLET);
+  await page.goto("/");
+  const blocks = HOME_BLOCKS.map((name) => homeBlock(page, name));
+  for (const at of blocks) await expect(at).toBeVisible();
+  await expect
+    .poll(() => placed(blocks[0]!, blocks[1]!), {
+      message: "at normal size the second block is beside the first",
+    })
+    .toBe("right of");
+
+  await enlarge(page, "page");
+  /** How each block after the first sits: under the one before, and in line. */
+  const column = async () => {
+    const at: Rect[] = [];
+    for (const block of blocks) at.push(await boxOf(block));
+    return at.slice(1).map((box, i) => ({
+      block: HOME_BLOCKS[i + 1],
+      under: box.top >= at[i]!.bottom - 1,
+      inLine: Math.abs(box.left - at[0]!.left) <= 1,
+    }));
+  };
+  await expect.poll(column).toEqual(
+    HOME_BLOCKS.slice(1).map((block) => ({
+      block,
+      under: true,
+      inLine: true,
+    })),
+  );
+  expect(await sidewaysScroll(page), "sideways scroll").toBeLessThanOrEqual(0);
+  await shot(page, testInfo, "large-home-one-column");
+});
+
+/**
+ * Where a box starts from the page's left padding, and how far it falls short
+ * of the page's width. A settings column is never wider than 640px.
+ */
+const acrossPage = (target: Locator) =>
+  target.evaluate((el) => {
+    const around = el.closest("main")!;
+    const style = getComputedStyle(around);
+    const padding = parseFloat(style.paddingLeft);
+    const room = around.clientWidth - padding - parseFloat(style.paddingRight);
+    const box = el.getBoundingClientRect();
+    return {
+      left: box.left - around.getBoundingClientRect().left - padding,
+      short: Math.min(room, 640) - box.width,
+    };
+  });
+
+async function expectWholeWidth(target: Locator, what: string) {
+  await boxOf(target);
+  const at = await acrossPage(target);
+  expect.soft(Math.abs(at.left), `${what}: left edge`).toBeLessThanOrEqual(2);
+  expect.soft(at.short, `${what}: short of the width`).toBeLessThanOrEqual(2);
+}
+
+for (const [device, size] of [
+  ["tablet", TABLET],
+  ["desktop", { width: 1024, height: 768 }],
+] as const) {
+  test(`Confirm a ${device}'s Settings at ${size.width}px with the page's text at 200% lists the groups, gives a group's page the whole width and offers the way back, and keeps the groups beside the page at normal size`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    skipOnPhone(page);
+    test.setTimeout(120_000);
+    const member = await makeMember({
+      lastName: `Settings${tag()}`,
+      signIn: true,
+    });
+    await signIn(context, member.email);
+    await page.setViewportSize(size);
+
+    const beside = page.getByRole("navigation", { name: "Settings" });
+    const account = page.getByRole("region", { name: "Email and password" });
+    // A tablet's way back is in the app bar, a desktop's in the header row.
+    const wayBack = control(
+      device === "tablet" ? page.getByRole("banner") : main(page),
+      /^Settings$/,
+    );
+
+    for (const path of ["/settings", "/settings/account"]) {
+      await page.goto(path);
+      await expect(account).toBeVisible();
+      await expect(beside, `${path}: the groups beside`).toBeVisible();
+      await expect(title(page)).toHaveAccessibleName("Settings");
+      expect(await placed(beside, account), `${path}: beside`).toBe("right of");
+      // A tablet's app bar already goes back to Settings from a group's own
+      // address, whatever the text size.
+      if (device === "desktop" || path === "/settings") {
+        await expect(wayBack, `${path}: no way back`).toBeHidden();
+      }
+    }
+
+    await page.goto("/settings");
+    await expect(account).toBeVisible();
+    await enlarge(page, "page");
+    await expect(beside).toBeHidden();
+    await expect(account).toBeHidden();
+    const groups = page.getByRole("region", { name: "You", exact: true });
+    for (const name of [/^Account/, /^Notifications/]) {
+      await expect(groups.getByRole("link", { name })).toBeVisible();
+    }
+    await expectWholeWidth(groups, "the list of groups");
+    await expect(wayBack, "the list has no way back").toBeHidden();
+    expect.soft(await sidewaysScroll(page), "list").toBeLessThanOrEqual(0);
+    await shot(page, testInfo, `large-settings-list-${device}`);
+
+    await page.goto("/settings/account");
+    await expect(account).toBeVisible();
+    await enlarge(page, "page");
+    await expect(beside).toBeHidden();
+    await expect(title(page)).toHaveAccessibleName("Account");
+    await expectWholeWidth(account, "the group's page");
+    await expect(wayBack).toBeVisible();
+    if (device === "desktop") {
+      const [back, heading] = [await boxOf(wayBack), await boxOf(title(page))];
+      expect
+        .soft(back.right, "the link is before the title")
+        .toBeLessThanOrEqual(heading.left);
+    }
+    expect.soft(await sidewaysScroll(page), "group").toBeLessThanOrEqual(0);
+    await shot(page, testInfo, `large-settings-group-${device}`);
+    await click(wayBack);
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(groups.getByRole("link", { name: /^Account/ })).toBeVisible();
+  });
+}
+
+/** The event form's time line. */
+const timeLine = (page: Page) => ({
+  startDate: page.getByLabel("Start date"),
+  startTime: page.getByLabel("Start time"),
+  endDate: page.getByLabel("End date"),
+  endTime: page.getByLabel("End time"),
+});
+
+/** Fills in times as long as a time gets, once the form shows. */
+async function longTimes(page: Page) {
+  const { startTime, endTime } = timeLine(page);
+  for (const [field, typed, held] of [
+    [startTime, "12:30pm", "12:30 PM"],
+    [endTime, "12:45pm", "12:45 PM"],
+  ] as const) {
+    await field.fill(typed);
+    await field.press("Enter");
+    await expect(field).toHaveValue(held);
+  }
+}
+
+/** How many pixels of an input's value don't fit inside it. */
+const valueOverflow = (input: Locator) =>
+  input.evaluate((el) => {
+    const field = el as HTMLInputElement;
+    const style = getComputedStyle(field);
+    const pen = document.createElement("canvas").getContext("2d")!;
+    pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    // Taken from the outer width: an input's clientWidth can already leave its
+    // padding out, which would then be taken off twice.
+    const room =
+      field.offsetWidth -
+      parseFloat(style.borderLeftWidth) -
+      parseFloat(style.borderRightWidth) -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight);
+    return Math.max(0, pen.measureText(field.value).width - room);
+  });
+
+/** Every date and time whole, and Starts laid out as Ends is. */
+async function expectTimeLineHolds(page: Page, where: string) {
+  const line = timeLine(page);
+  for (const date of [line.startDate, line.endDate]) {
+    await expect(date).toBeVisible();
+    expect.soft(await cutShort(date), `${where}: a date is cut`).toEqual([]);
+    expect.soft(await lineCount(date), `${where}: a date's lines`).toBe(1);
+    expect
+      .soft(
+        inside((await seen(date, "text"))!, await boxOf(date)),
+        `${where}: a date stays in its field`,
+      )
+      .toBe(true);
+  }
+  for (const time of [line.startTime, line.endTime]) {
+    expect
+      .soft(await valueOverflow(time), `${where}: a time is cut`)
+      .toBeLessThanOrEqual(1);
+  }
+
+  const starts = main(page).getByText("Starts", { exact: true });
+  const ends = main(page).getByText("Ends", { exact: true });
+  await expect(starts).toBeVisible();
+  await expect(ends).toBeVisible();
+  expect
+    .soft(await placed(line.startDate, line.endDate), `${where}: two rows`)
+    .toBe("under");
+  const label = await placed(starts, line.startDate);
+  const fields = await placed(line.startDate, line.startTime);
+  expect.soft(label, `${where}: the Starts label`).not.toBe("elsewhere");
+  expect.soft(fields, `${where}: the start's time`).not.toBe("elsewhere");
+  expect
+    .soft(await placed(ends, line.endDate), `${where}: the Ends label`)
+    .toBe(label);
+  expect
+    .soft(await placed(line.endDate, line.endTime), `${where}: the end's time`)
+    .toBe(fields);
+  if (fields !== "under") return;
+  for (const [date, time] of [
+    [line.startDate, line.startTime],
+    [line.endDate, line.endTime],
+  ] as const) {
+    const [above, below] = [await boxOf(date), await boxOf(time)];
+    // 8px, which may grow with the text.
+    expect.soft(below.top - above.bottom, `${where}: gap`).toBeGreaterThan(6);
+    expect.soft(below.top - above.bottom, `${where}: gap`).toBeLessThan(18);
+    expect
+      .soft(Math.abs(below.left - above.left), `${where}: left edges`)
+      .toBeLessThanOrEqual(1);
+    expect
+      .soft(Math.abs(below.right - above.right), `${where}: right edges`)
+      .toBeLessThanOrEqual(1);
+  }
+}
+
+test("Confirm the event form's dates and times are never cut or wrapped at 200% on a phone and a tablet, with Starts and Ends laid out alike, and share one row on a tablet at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.setTimeout(120_000);
+  await signIn(context, SEEDED.exec);
+  await page.setViewportSize(TABLET);
+  await page.goto("/events/new");
+  await longTimes(page);
+  const line = timeLine(page);
+  const inOrder = [line.startDate, line.startTime, line.endTime, line.endDate];
+  for (const [i, field] of inOrder.slice(1).entries()) {
+    const [before, after] = [await boxOf(inOrder[i]!), await boxOf(field)];
+    expect
+      .soft(Math.abs(middle(after) - middle(before)), "normal size: one row")
+      .toBeLessThanOrEqual(2);
+    expect
+      .soft(after.left, "normal size: in order")
+      .toBeGreaterThanOrEqual(before.right);
+  }
+
+  await page.goto("/events/new");
+  await expect(line.startTime).toBeVisible();
+  await enlarge(page, "page");
+  await longTimes(page);
+  await shot(page, testInfo, "large-time-line-tablet");
+  await expectTimeLineHolds(page, "tablet");
+  expect.soft(await sidewaysScroll(page), "tablet").toBeLessThanOrEqual(0);
+
+  const large = await largePhone(SEEDED.exec);
+  try {
+    await large.page.goto("/events/new");
+    await enlarge(large.page, "browser");
+    await longTimes(large.page);
+    await shot(large.page, testInfo, "large-time-line-phone");
+    await expectTimeLineHolds(large.page, "phone");
+    expect
+      .soft(await sidewaysScroll(large.page), "phone")
+      .toBeLessThanOrEqual(0);
+  } finally {
+    await large.close();
+  }
+});
+
+// Kinds that have both a Push and an Email checkbox, and that every member has.
+const BOTH_CHANNELS = [
+  "An event you signed up for is moved or changed",
+  "An event you signed up for is cancelled",
+  "A task is added for you",
+  "Dues are coming due, or a late fee is added",
+  "A file is added to shared files",
+];
+
+const choiceBox = (page: Page, kind: string, channel: "Push" | "Email") =>
+  page.getByRole("checkbox", { name: `${kind}, ${channel}`, exact: true });
+
+/** Where the words "Push" or "Email" can be seen in the table. */
+async function channelWords(page: Page, channel: "Push" | "Email") {
+  const found = page
+    .getByRole("table")
+    .getByText(channel, { exact: true })
+    .filter({ visible: true });
+  const boxes: Rect[] = [];
+  for (const at of await found.all()) boxes.push(await boxOf(at));
+  return boxes;
+}
+
+/**
+ * Settings, Notifications at 200%, once nothing more will move it. The notice
+ * about this device's push arrives after the page does and pushes the table
+ * down. Which notice it is follows the browser's permission, which isn't the
+ * same everywhere, so the permission is said to be denied and that one is
+ * waited for.
+ */
+async function openLargeChoices(on: Page) {
+  await on.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", {
+      configurable: true,
+      get: () => "denied",
+    });
+  });
+  await on.goto("/settings/notifications");
+  await enlarge(on, "browser");
+  await expect(
+    on.getByText("This browser blocks notifications from HQ."),
+  ).toBeVisible();
+}
+
+test("Confirm a phone's Push and Email checkboxes go under each kind's words with visible labels at 200% and still save, under column headers at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.setTimeout(120_000);
+  const member = await makeNotified();
+  const column = (on: Page, name: string) =>
+    on.getByRole("columnheader", { name, exact: true });
+  const expectNames = async (on: Page) => {
+    for (const kind of BOTH_CHANNELS) {
+      for (const channel of ["Push", "Email"] as const) {
+        await expect(choiceBox(on, kind, channel)).toHaveCount(1);
+      }
+    }
+  };
+
+  await signIn(context, member.email);
+  await page.goto("/settings/notifications");
+  await expectNames(page);
+  for (const channel of ["Push", "Email"] as const) {
+    await expect(column(page, channel)).toBeVisible();
+    expect(
+      await channelWords(page, channel),
+      `normal size: "${channel}" is the column's header alone`,
+    ).toHaveLength(1);
+  }
+  const all = await page.getByRole("checkbox").count();
+
+  const large = await largePhone(member.email);
+  try {
+    const on = large.page;
+    await openLargeChoices(on);
+    await expectNames(on);
+    await expect(on.getByRole("checkbox")).toHaveCount(all);
+    await shot(on, testInfo, "large-notification-choices");
+    for (const channel of ["Push", "Email"]) {
+      await expect(column(on, channel)).toBeHidden();
+    }
+    const table = await boxOf(on.getByRole("table"));
+    const push = await channelWords(on, "Push");
+    const email = await channelWords(on, "Email");
+    for (const kind of BOTH_CHANNELS) {
+      const words = await boxOf(on.getByRole("rowheader", { name: kind }));
+      const found: { box: Rect; label: Rect }[] = [];
+      for (const [channel, labels] of [
+        ["Push", push],
+        ["Email", email],
+      ] as const) {
+        const box = await boxOf(choiceBox(on, kind, channel));
+        const label = labels.find(
+          (l) =>
+            Math.abs(middle(l) - middle(box)) <= 8 &&
+            l.left >= box.right - 1 &&
+            l.left - box.right <= 24,
+        );
+        const what = `${kind}, ${channel}`;
+        expect.soft(label, `${what}: its label after it`).toBeTruthy();
+        expect.soft(inside(box, table), `${what}: in the table`).toBe(true);
+        expect
+          .soft(box.top, `${what}: under the words`)
+          .toBeGreaterThanOrEqual(words.bottom - 1);
+        if (!label) continue;
+        expect.soft(inside(label, table), `${what}: label inside`).toBe(true);
+        found.push({ box, label });
+      }
+      const [first, second] = found;
+      if (!first || !second) continue;
+      expect
+        .soft(
+          Math.abs(middle(first.box) - middle(second.box)),
+          `${kind}: side by side`,
+        )
+        .toBeLessThanOrEqual(2);
+      // 16px, which may grow with the text.
+      const gap = second.box.left - first.label.right;
+      expect.soft(gap, `${kind}: space between`).toBeGreaterThanOrEqual(15);
+      expect.soft(gap, `${kind}: space between`).toBeLessThanOrEqual(33);
+    }
+    expect.soft(await sidewaysScroll(on), "sideways").toBeLessThanOrEqual(0);
+
+    const moved = choiceBox(on, BOTH_CHANNELS[0]!, "Email");
+    await expect(moved).toBeChecked();
+    await click(moved);
+    await expect(on.getByText("Saved.", { exact: true })).toBeVisible();
+    await on.reload();
+    await expect(moved).not.toBeChecked();
+  } finally {
+    await large.close();
+  }
+});
+
+/** A result's name and its "Active": where they are, and the room the row has. */
+const nameAndStatus = (row: Locator) =>
+  row.evaluate((el) => {
+    const name: DOMRect[] = [];
+    const status: DOMRect[] = [];
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const words = node.textContent!.trim();
+      // The initials in the picture are not part of the name.
+      if (!words || node.parentElement!.closest("[aria-hidden]")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      (words === "Active" ? status : name).push(...range.getClientRects());
+    }
+    const style = getComputedStyle(el);
+    const edge =
+      el.getBoundingClientRect().right - parseFloat(style.paddingRight);
+    return {
+      nameWidth: name.reduce((sum, r) => sum + r.width, 0),
+      statusWidth: status[0]!.width,
+      room: edge - Math.min(...name.map((r) => r.left)),
+      nameRight: Math.max(...name.map((r) => r.right)),
+      nameBottom: Math.max(...name.map((r) => r.bottom)),
+      statusTop: status[0]!.top,
+      statusLeft: status[0]!.left,
+    };
+  });
+
+/**
+ * Members with "Active" beside their names in search results, the names from
+ * short to long so that some fit a row alone but not along with "Active".
+ */
+async function activeMembers() {
+  const [active] = await getDb()
+    .select({ id: accountTypes.id })
+    .from(accountTypes)
+    .where(eq(accountTypes.name, "Active"));
+  const word = `Q${tag().slice(0, 4)}`;
+  const names: string[] = [];
+  for (const firstName of ["Al", "Alan", "Alanna", "Alexandra"]) {
+    await makeMember({ firstName, lastName: word, typeId: active!.id });
+    names.push(`${firstName} ${word}`);
+  }
+  return { word, names };
+}
+
+test("Confirm a search result's Active goes under a name it doesn't fit beside at 200%, on a phone's Search page and in search, and shares its line at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.setTimeout(120_000);
+  const { word, names } = await activeMembers();
+  const places = [
+    {
+      where: "Search page",
+      open: async (on: Page) => {
+        await on.goto(`/search?q=${word}&types=members`);
+      },
+      row: (on: Page, name: string) =>
+        main(on).getByRole("link", { name: new RegExp(name) }),
+    },
+    {
+      where: "search",
+      open: async (on: Page) => {
+        await on.goto("/members");
+        await openSearch(on);
+        await on.getByRole("combobox").first().fill(word);
+      },
+      row: (on: Page, name: string) => result(on, new RegExp(name)),
+    },
+  ];
+
+  await signIn(context, SEEDED.plain);
+  for (const { where, open, row } of places) {
+    await open(page);
+    for (const name of names) {
+      await expect(row(page, name)).toContainText("Active");
+      await boxOf(row(page, name));
+      const at = await nameAndStatus(row(page, name));
+      expect
+        .soft(at.statusTop, `${where}, ${name}: one line at normal size`)
+        .toBeLessThan(at.nameBottom);
+      expect
+        .soft(at.statusLeft, `${where}, ${name}: after the name`)
+        .toBeGreaterThanOrEqual(at.nameRight - 1);
+    }
+  }
+
+  const large = await largePhone(SEEDED.plain);
+  try {
+    for (const { where, open, row } of places) {
+      await open(large.page);
+      await enlarge(large.page, "browser");
+      let tooLongTogether = 0;
+      for (const name of names) {
+        const found = row(large.page, name);
+        await expect(found).toContainText("Active");
+        await shot(large.page, testInfo, `large-result-${where}`);
+        await boxOf(found);
+        const at = await nameAndStatus(found);
+        // A name longer than the whole row has to be cut either way.
+        if (at.nameWidth > at.room) continue;
+        expect
+          .soft(await cutShort(found), `${where}, ${name}: cut`)
+          .toEqual([]);
+        if (at.nameWidth + 8 + at.statusWidth <= at.room) continue;
+        tooLongTogether++;
+        expect
+          .soft(at.statusTop, `${where}, ${name}: Active is under the name`)
+          .toBeGreaterThanOrEqual(at.nameBottom - 2);
+      }
+      expect
+        .soft(
+          tooLongTogether,
+          `${where}: names that fit alone but not beside "Active"`,
+        )
+        .toBeGreaterThan(0);
+      expect
+        .soft(await sidewaysScroll(large.page), where)
+        .toBeLessThanOrEqual(0);
+    }
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm Home, Settings, the event form, search and Requirements don't scroll sideways at 200% on a phone and a tablet", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.setTimeout(180_000);
+  const paths = [
+    "/",
+    "/settings",
+    "/settings/account",
+    "/settings/notifications",
+    "/events/new",
+    "/search?q=a&types=members",
+    "/tasks",
+  ];
+  const check = async (on: Page, how: "browser" | "page", device: string) => {
+    for (const path of paths) {
+      await on.goto(path);
+      await expect(main(on).getByRole("heading").first()).toBeAttached();
+      await enlarge(on, how);
+      expect
+        .soft(await sidewaysScroll(on), `${device} ${path}`)
+        .toBeLessThanOrEqual(0);
+      const name = path.split("?")[0]!.replaceAll("/", "-");
+      await shot(on, testInfo, `large-${device}${name}`);
+    }
+  };
+
+  await signIn(context, SEEDED.exec);
+  await page.setViewportSize(TABLET);
+  await check(page, "page", "tablet");
+  const large = await largePhone(SEEDED.exec);
+  try {
+    await check(large.page, "browser", "phone");
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm Settings shows a long email address in full at 200% on a phone and a tablet", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  const email = `alexandria.montgomery-fitzgerald.${tag()}@students.department-of-community-service.example.test`;
+  await makeMember({
+    lastName: `Settingsemail${tag()}`,
+    email,
+    signIn: true,
+  });
+  const check = async (on: Page, how: "browser" | "page", device: string) => {
+    await on.goto("/settings/account");
+    const address = main(on).getByText(email, { exact: true });
+    await expect(address).toBeVisible();
+    await enlarge(on, how);
+    await shot(on, testInfo, `long-email-settings-${device}`);
+    expect.soft(await cutShort(address), `${device}: cut off`).toEqual([]);
+    expect
+      .soft((await seen(address, "text"))!.right, `${device}: on screen`)
+      .toBeLessThanOrEqual(on.viewportSize()!.width);
+    expect
+      .soft(await lineCount(address), `${device}: lines`)
+      .toBeGreaterThan(1);
+    expect.soft(await sidewaysScroll(on), device).toBeLessThanOrEqual(0);
+  };
+
+  await signIn(context, email);
+  await page.setViewportSize(TABLET);
+  await check(page, "page", "tablet");
+  const large = await largePhone(email);
+  try {
+    await check(large.page, "browser", "phone");
+  } finally {
+    await large.close();
+  }
+});
+
+/**
+ * A row of the Settings list: how far its icon sits from level with its name,
+ * and the words broken across two lines.
+ */
+const settingsRow = (row: Locator) =>
+  row.evaluate((el) => {
+    const icon = el.querySelector("svg")!.getBoundingClientRect();
+    const broken: string[] = [];
+    let name: DOMRect | undefined;
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      for (const word of node.textContent!.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const rects = [...range.getClientRects()];
+        name ??= rects[0];
+        if (rects.some((r) => Math.abs(r.top - rects[0]!.top) > 8)) {
+          broken.push(word[0]);
+        }
+      }
+    }
+    return {
+      offLevel: Math.abs(
+        icon.top + icon.height / 2 - (name!.top + name!.height / 2),
+      ),
+      broken,
+    };
+  });
+
+test("Confirm a phone's Settings list shows the line under each group's name in full at normal size and 200%, wrapping between words and breaking only a long email address, with each icon level with its name", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  const email = `alexandria.montgomery-fitzgerald.${tag()}@students.department-of-community-service.example.test`;
+  await makeMember({
+    lastName: `Settingslist${tag()}`,
+    email,
+    signIn: true,
+  });
+
+  const check = async (on: Page, size: string) => {
+    const groups = on.getByRole("region", { name: "You", exact: true });
+    const account = groups.getByRole("link", { name: /^Account/ });
+    await expect(account).toContainText(email);
+    await expect(
+      groups.getByRole("link", { name: /^Notifications/ }),
+    ).toBeVisible();
+    await shot(on, testInfo, `settings-list-lines-${size}`);
+    for (const row of await groups.getByRole("link").all()) {
+      const what = `${size}, ${(await row.innerText()).split("\n")[0]}`;
+      expect.soft(await cutShort(row), `${what}: cut off`).toEqual([]);
+      expect
+        .soft((await seen(row, "text"))!.right, `${what}: on screen`)
+        .toBeLessThanOrEqual(on.viewportSize()!.width);
+      const at = await settingsRow(row);
+      expect.soft(at.offLevel, `${what}: the icon`).toBeLessThanOrEqual(4);
+      expect
+        .soft(
+          at.broken.filter((word) => word !== email),
+          `${what}: words broken across lines`,
+        )
+        .toEqual([]);
+    }
+    const address = account.getByText(email, { exact: true });
+    expect
+      .soft(await lineCount(address), `${size}: the address's lines`)
+      .toBeGreaterThan(1);
+    expect.soft(await sidewaysScroll(on), size).toBeLessThanOrEqual(0);
+  };
+
+  await signIn(context, email);
+  await page.goto("/settings");
+  await check(page, "normal");
+
+  const large = await largePhone(email);
+  try {
+    await large.page.goto("/settings");
+    await enlarge(large.page, "browser");
+    await check(large.page, "large");
+  } finally {
+    await large.close();
+  }
+});
+
+/**
+ * Scrolls to the very end of a form page and measures it against the bar of
+ * actions fixed over its foot: how far the page's last words or field reach
+ * under the bar, and how much taller the bar is than it is with one line.
+ */
+const atTheEnd = (submit: Locator) =>
+  submit.evaluate((button) => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const fixed = (from: Element | null) => {
+      for (let at = from; at; at = at.parentElement) {
+        if (getComputedStyle(at).position === "fixed") return at;
+      }
+      return null;
+    };
+    const bar = fixed(button)!;
+    let end = 0;
+    const add = (rect: DOMRect, from: Element) => {
+      if (fixed(from) || rect.width <= 1 || rect.height <= 1) return;
+      if (getComputedStyle(from).visibility === "hidden") return;
+      end = Math.max(end, rect.bottom);
+    };
+    const main = button.closest("main")!;
+    for (const field of main.querySelectorAll("input, textarea, select")) {
+      add(field.getBoundingClientRect(), field);
+    }
+    const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const parent = node.parentElement!;
+      // Text for screen readers alone sits in a box a pixel wide.
+      if (!node.textContent!.trim() || parent.clientWidth === 1) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) add(rect, parent);
+    }
+    const box = bar.getBoundingClientRect();
+    return {
+      covered: Math.max(0, end - box.top),
+      taller: box.height - parseFloat(getComputedStyle(bar).minHeight),
+    };
+  });
+
+/** The room for a bar that wraps is made after the page loads, so it's waited for. */
+const expectEndClear = (submit: Locator, what: string) =>
+  expect
+    .configure({ soft: true })
+    .poll(async () => (await atTheEnd(submit)).covered, {
+      message: `${what}: pixels of the form's end under the bar`,
+    })
+    .toBeLessThanOrEqual(1);
+
+type BarForm = {
+  path: string;
+  submit: string;
+  /** A field near the end, to know the form is there. */
+  field: (page: Page) => Locator;
+  /** Sending it empty puts an error at the end of the form. */
+  errorAtEnd?: boolean;
+};
+
+const EMAIL_FORM: BarForm = {
+  path: "/settings/account/email",
+  submit: "Send link",
+  field: (page) => page.getByLabel("Password", { exact: true }),
+  errorAtEnd: true,
+};
+const NEW_EVENT: BarForm = {
+  path: "/events/new",
+  submit: "Create event",
+  field: (page) =>
+    page.getByRole("combobox", { name: "Reminder", exact: true }),
+};
+const NEW_REQUIREMENT: BarForm = {
+  path: "/requirements/new",
+  submit: "Create requirement",
+  field: (page) => page.getByRole("checkbox", { name: /Block credit added/ }),
+};
+// Someone who may only suggest events sends the same form with a longer label.
+const SUGGEST_EVENT: BarForm = {
+  ...NEW_EVENT,
+  submit: "Submit for approval",
+};
+
+test("Confirm a phone's forms can be scrolled until their last field and its error are above the bar of actions, at normal size and at 200% where the bar wraps", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.setTimeout(180_000);
+  const suggester = await makeMember({
+    lastName: `Suggester${tag()}`,
+    signIn: true,
+  });
+  await grantOnly(suggester.id, "suggest-events");
+  // With no calendar at all there is nobody to ask, so even the suggester would
+  // create events. With one, the exec, who edits every calendar, creates them
+  // and the suggester only asks.
+  await getDb()
+    .insert(calendars)
+    .values({ name: `Bar ${tag()}`, color: "blue" });
+
+  const check = async (on: Page, form: BarForm, size: string) => {
+    const what = `${size}, ${form.path}, "${form.submit}"`;
+    const submit = main(on).getByRole("button", {
+      name: form.submit,
+      exact: true,
+    });
+    await expect(form.field(on)).toBeVisible();
+    await expect(submit).toBeVisible();
+    await expectEndClear(submit, what);
+    const name = `bar-${size}-${form.submit.replaceAll(" ", "-")}`;
+    await shot(on, testInfo, name);
+    if (!form.errorAtEnd) return;
+    await click(submit);
+    await expect(form.field(on)).toHaveAttribute("aria-invalid", "true");
+    await expectEndClear(submit, `${what}, with its error`);
+    await shot(on, testInfo, `${name}-error`);
+  };
+
+  for (const [email, forms] of [
+    [SEEDED.exec, [EMAIL_FORM, NEW_EVENT, NEW_REQUIREMENT]],
+    [suggester.email, [SUGGEST_EVENT]],
+  ] as const) {
+    await context.clearCookies();
+    await signIn(context, email);
+    await page.setViewportSize(PHONE.viewport);
+    for (const form of forms) {
+      await page.goto(form.path);
+      await check(page, form, "normal");
+    }
+
+    const large = await largePhone(email);
+    try {
+      for (const form of forms) {
+        await large.page.goto(form.path);
+        await enlarge(large.page, "browser");
+        await check(large.page, form, "large");
+        if (form !== SUGGEST_EVENT) continue;
+        // Without a bar that wraps, the room a one-line bar needs would do.
+        const submit = main(large.page).getByRole("button", {
+          name: form.submit,
+          exact: true,
+        });
+        expect(
+          (await atTheEnd(submit)).taller,
+          "the bar is taller than with one line",
+        ).toBeGreaterThan(2);
+      }
+    } finally {
+      await large.close();
+    }
+  }
+});
+
+test("Confirm tapping the right-hand end of the word Push on a phone at 200% changes Push and leaves Email", async ({
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  const member = await makeNotified();
+  const large = await largePhone(member.email);
+  try {
+    const on = large.page;
+    await openLargeChoices(on);
+    const kind = BOTH_CHANNELS[0]!;
+    const push = choiceBox(on, kind, "Push");
+    const email = choiceBox(on, kind, "Email");
+    await expect(push).toBeChecked();
+    await expect(email).toBeChecked();
+    // In the middle of the screen, clear of the bars at its top and foot.
+    await push.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const wordBesidePush = async () => {
+      const box = await boxOf(push);
+      return (await channelWords(on, "Push")).find(
+        (w) =>
+          Math.abs(middle(w) - middle(box)) <= 8 && w.left >= box.right - 1,
+      );
+    };
+    const word = await wordBesidePush();
+    expect(word, "the word Push beside its checkbox").toBeTruthy();
+    await shot(on, testInfo, "tap-the-end-of-push");
+
+    expect(
+      await wordBesidePush(),
+      "the word is still where it was measured",
+    ).toEqual(word);
+    await on.touchscreen.tap(word!.right - 2, middle(word!));
+
+    await expect(on.getByText("Saved.", { exact: true })).toBeVisible();
+    await expect(push).not.toBeChecked();
+    await expect(email).toBeChecked();
+    await on.reload();
+    await expect(push).not.toBeChecked();
+    await expect(email).toBeChecked();
+  } finally {
+    await large.close();
+  }
+});
+
+/** The words are all there to see, inside the field that holds them. */
+async function expectWholeInField(
+  field: Locator,
+  words: Locator,
+  what: string,
+) {
+  await boxOf(words);
+  expect.soft(await cutShort(words), `${what}: cut off`).toEqual([]);
+  expect
+    .soft(
+      inside((await seen(words, "text"))!, await boxOf(field)),
+      `${what}: inside its field`,
+    )
+    .toBe(true);
+}
+
+test("Confirm a chosen reminder and a chosen organiser's long name are shown whole inside their fields on a phone at 200%, wrapping onto more lines, and the reminder's field is 36px with one line at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.setTimeout(120_000);
+  // Whoever writes a new event starts as its organiser.
+  const lastName = `Montgomery-Fitzgerald-Worthington${tag()}`;
+  const member = await makeMember({
+    firstName: "Bartholomew-Alexander",
+    lastName,
+    signIn: true,
+  });
+  await grantOnly(member.id, "suggest-events");
+  const name = `Bartholomew-Alexander ${lastName}`;
+  const reminder = "6 PM the evening before";
+
+  const fields = (on: Page) => {
+    const chosen = on.getByRole("combobox", { name: "Reminder", exact: true });
+    const organiser = on.getByRole("combobox", {
+      name: "Organiser",
+      exact: true,
+    });
+    return {
+      reminder: chosen,
+      reminderWords: chosen.getByText(reminder, { exact: true }),
+      organiser,
+      organiserWords: organiser.getByText(name, { exact: true }),
+    };
+  };
+
+  await signIn(context, member.email);
+  await page.setViewportSize(PHONE.viewport);
+  await page.goto("/events/new");
+  const normal = fields(page);
+  await expect(normal.reminderWords).toBeVisible();
+  await expect(normal.organiserWords).toBeVisible();
+  const box = await boxOf(normal.reminder);
+  expect
+    .soft(box.bottom - box.top, "the reminder's field at normal size")
+    .toBeCloseTo(36, 0);
+  expect.soft(await lineCount(normal.reminderWords), "its lines").toBe(1);
+  await expectWholeInField(normal.reminder, normal.reminderWords, "reminder");
+  await expectWholeInField(normal.organiser, normal.organiserWords, "name");
+
+  const large = await largePhone(member.email);
+  try {
+    const on = large.page;
+    await on.goto("/events/new");
+    await enlarge(on, "browser");
+    const at = fields(on);
+    for (const [what, field, words] of [
+      ["reminder", at.reminder, at.reminderWords],
+      ["organiser", at.organiser, at.organiserWords],
+    ] as const) {
+      await expect(words).toBeVisible();
+      await field.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await shot(on, testInfo, `large-chosen-${what}`);
+      await expectWholeInField(field, words, `large ${what}`);
+      // Too long for one line here, so one line would mean it's cut.
+      expect
+        .soft(await lineCount(words), `large ${what}: lines`)
+        .toBeGreaterThan(1);
+    }
+    expect.soft(await sidewaysScroll(on), "sideways").toBeLessThanOrEqual(0);
+  } finally {
+    await large.close();
+  }
+});
+
+test("Confirm a blog post being edited and one waiting for approval can be scrolled until their end is above the bar of actions on a phone and a tablet at 200%", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.skip(!switchOn("blog"), "The blog is switched off in this run");
+  test.setTimeout(120_000);
+  const writer = await makeWriter();
+  const publisher = await makePublisher();
+  // Long enough that the end is only reached by scrolling.
+  const body = "<p>We picked up litter at Mission Bay.</p>".repeat(30);
+  const t = tag();
+  const draft = await seedPost(writer, `Draft ${t}`, "draft", { body });
+  const waiting = await seedPost(writer, `Waiting ${t}`, "submitted", { body });
+
+  for (const { who, path, action, last } of [
+    {
+      who: writer,
+      path: `/blog/${draft}/edit`,
+      action: "Submit for approval",
+      last: (on: Page) =>
+        main(on).getByRole("button", { name: "Delete draft…" }),
+    },
+    {
+      who: publisher,
+      path: `/blog/${waiting}`,
+      action: "Approve and publish",
+      last: (on: Page) =>
+        main(on).getByText("We picked up litter at Mission Bay.").last(),
+    },
+  ]) {
+    const check = async (on: Page, how: "browser" | "page", device: string) => {
+      await on.goto(path);
+      const bar = main(on).getByRole("button", { name: action, exact: true });
+      await expect(bar).toBeVisible();
+      await expect(last(on)).toBeVisible();
+      await enlarge(on, how);
+      await expectEndClear(bar, `${device} ${path}`);
+      await shot(on, testInfo, `blog-end-${device}-${action}`);
+    };
+
+    await context.clearCookies();
+    await signIn(context, who.email);
+    await page.setViewportSize(TABLET);
+    await check(page, "page", "tablet");
+    const large = await largePhone(who.email);
+    try {
+      await check(large.page, "browser", "phone");
+    } finally {
+      await large.close();
+    }
+  }
+});
+
+test("Confirm on a desktop the totals beside Who owes what are 296px wide at normal size and grow with the page's text, up to 29% of the window", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipOnPhone(page);
+  const treasurer = await makeTreasurer(`Totals${tag()}`);
+  await signIn(context, treasurer.email);
+  const totals = page.getByRole("complementary", { name: "Totals" });
+  const width = async () => {
+    const box = await boxOf(totals);
+    return box.right - box.left;
+  };
+
+  // Twice 296px is more than 29% of the first window and less than 29% of the
+  // second.
+  for (const { window, large } of [
+    { window: 1280, large: 0.29 * 1280 },
+    { window: 2400, large: 592 },
+  ]) {
+    await page.setViewportSize({ width: window, height: 900 });
+    await page.goto("/money");
+    await expect.soft(totals, `${window}px window`).toBeVisible();
+    expect.soft(await width(), `${window}px, normal size`).toBeCloseTo(296, 0);
+    await enlarge(page, "page");
+    expect
+      .soft(await width(), `${window}px, text at 200%`)
+      .toBeCloseTo(large, -0.5);
+    expect.soft(await sidewaysScroll(page), "sideways").toBeLessThanOrEqual(0);
+    await shot(page, testInfo, `large-totals-${window}`);
+  }
+});

@@ -77,7 +77,7 @@ const ICONS: Record<NotificationIcon, LucideIcon> = {
 };
 
 const SMALL =
-  "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
+  "text-[0.8125rem] leading-4.5 md:text-sm md:leading-5 lg:text-xs lg:leading-4.5";
 
 /** The icon's color: an announcement's banner tone, or its priority, or plain. */
 function iconColor(item: NotificationItem): string {
@@ -169,7 +169,7 @@ export function NotificationRow({
         aria-hidden
         className={cn("mt-1 size-4 shrink-0", iconColor(item))}
       />
-      <div className="min-w-0 flex-1 text-[15px] leading-[22px] lg:text-sm lg:leading-5">
+      <div className="min-w-0 flex-1 text-[0.9375rem] leading-5.5 lg:text-sm lg:leading-5">
         <p>{sentence}</p>
         <p
           className={cn(

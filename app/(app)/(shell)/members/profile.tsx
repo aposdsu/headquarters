@@ -47,9 +47,11 @@ export type ProfileViewer = {
 const ONLY_YOU_AND_ROSTER = "Only you and roster officers can see this";
 
 /** Tablet and desktop: the left column (256px, 296px on desktop). */
-const LEFT = "md:float-left md:clear-left md:mb-4 md:w-64 lg:w-[296px]";
+const LEFT =
+  "tablet-side:float-left tablet-side:clear-left tablet-side:mb-4 tablet-side:w-[256px] lg:float-left lg:clear-left lg:mb-4 lg:w-(--side-column)";
 /** Tablet and desktop: the main column, 24px right of the left one. */
-const RIGHT = "md:mb-4 md:ml-[280px] lg:ml-[320px]";
+const RIGHT =
+  "tablet-side:mb-4 tablet-side:ml-[calc(256px+1.5rem)] lg:mb-4 lg:ml-[calc(var(--side-column)+24px)]";
 
 export function MemberProfile({
   profile: p,
@@ -127,12 +129,12 @@ export function MemberProfile({
       </Fact>
     ),
     p.email && (
-      <Fact key="email" icon={<Mail aria-hidden />}>
-        <span className="min-w-0">
+      <Fact key="email" icon={<Mail aria-hidden />} wraps>
+        <span className="min-w-0 pt-[calc((1.75rem-1lh)/2)]">
           <span className="flex min-w-0 items-center">
             <a
               href={`mailto:${p.email}`}
-              className="min-w-0 truncate text-link"
+              className="min-w-0 wrap-anywhere text-link"
             >
               {p.email}
             </a>
@@ -146,7 +148,9 @@ export function MemberProfile({
             </span>
           )}
         </span>
-        <CopyButton value={p.email} what="email" />
+        <span className="ml-auto flex h-7 shrink-0 items-center">
+          <CopyButton value={p.email} what="email" />
+        </span>
       </Fact>
     ),
     birthday && (
@@ -256,19 +260,19 @@ export function MemberProfile({
           Contact, Positions), so screen readers and Tab follow what's on
           screen. Tablet and desktop float the header, Edit profile and
           Contact into the left column beside the rest. */}
-      <div className="flex flex-col gap-4 md:flow-root">
+      <div className="flex flex-col gap-4 lg:flow-root tablet-side:flow-root">
         <header className={cn("flex flex-col items-center text-center", LEFT)}>
           {/* 96px on phones and tablets, 128px on desktop. */}
           <MemberAvatar
             initials={p.initials}
             size={96}
             photoUrl={p.photoUrl}
-            className="lg:size-32 lg:text-[40px]"
+            className="lg:size-32 lg:text-[2.5rem]"
           />
           <h1
             id="page-title"
             tabIndex={-1}
-            className="mt-3 text-xl leading-7 font-semibold break-words lg:text-2xl lg:leading-8"
+            className="mt-3 text-xl leading-7 font-semibold wrap-anywhere lg:text-2xl lg:leading-8"
           >
             {p.name}
           </h1>
@@ -325,7 +329,7 @@ export function MemberProfile({
         {contact.length > 0 && (
           // Phones: a box. Tablet and desktop: the facts without one.
           <Box title="Contact" bare className={LEFT}>
-            <ul className="divide-y divide-border-muted md:divide-y-0">
+            <ul className="divide-y divide-border-muted lg:divide-y-0 tablet-side:divide-y-0">
               {contact}
             </ul>
           </Box>
@@ -335,7 +339,7 @@ export function MemberProfile({
           <Link
             href={`/members/family-tree?member=${p.id}`}
             className={cn(
-              "flex min-h-11 items-center gap-3 rounded-md border border-border-default bg-canvas px-4 py-2 hover:bg-control-hover md:border-0 md:bg-transparent md:px-0",
+              "flex min-h-11 items-center gap-3 rounded-md border border-border-default bg-canvas px-4 py-2 hover:bg-control-hover lg:border-0 lg:bg-transparent lg:px-0 tablet-side:border-0 tablet-side:bg-transparent tablet-side:px-0",
               LEFT,
             )}
           >
@@ -405,7 +409,8 @@ function Box({
       aria-label={title}
       className={cn(
         "overflow-hidden rounded-md border border-border-default bg-canvas",
-        bare && "md:rounded-none md:border-0 md:bg-transparent",
+        bare &&
+          "lg:rounded-none lg:border-0 lg:bg-transparent tablet-side:rounded-none tablet-side:border-0 tablet-side:bg-transparent",
         className,
       )}
     >
@@ -413,7 +418,7 @@ function Box({
         className={cn(
           "border-b border-border-default bg-canvas-subtle px-4 py-3",
           TYPE.sectionTitle,
-          bare && "md:sr-only",
+          bare && "lg:sr-only tablet-side:sr-only",
         )}
       >
         {title}
@@ -423,9 +428,23 @@ function Box({
   );
 }
 
-function Fact({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+function Fact({
+  icon,
+  wraps = false,
+  children,
+}: {
+  icon: ReactNode;
+  /** Its value can take more lines: the icon stays level with the first. */
+  wraps?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <li className="flex min-h-11 items-center gap-3 px-4 py-2 md:px-0 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-fg-muted">
+    <li
+      className={cn(
+        "flex min-h-11 items-center gap-3 px-4 py-2 lg:px-0 tablet-side:px-0 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-fg-muted",
+        wraps && "items-start [&>svg]:mt-1.5",
+      )}
+    >
       {icon}
       {children}
     </li>

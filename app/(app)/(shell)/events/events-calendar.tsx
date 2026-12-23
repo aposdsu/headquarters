@@ -47,6 +47,7 @@ import { mayCorrectAddress, onRestored } from "@/lib/navigation";
 import { deepestIndent, leastWidth, placeOverlaps } from "@/lib/time-grid";
 import { useMedia } from "@/lib/use-media";
 import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
+import { TABLET_UP } from "@/lib/use-media";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { cn, saved, within15s } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
@@ -75,18 +76,20 @@ import { useSummary } from "./summary-toggle";
 // Fits your free time beside them.
 
 const SMALL =
-  "text-[13px] leading-[18px] md:text-sm md:leading-5 lg:text-xs lg:leading-[18px]";
+  "text-[0.8125rem] leading-4.5 md:text-sm md:leading-5 lg:text-xs lg:leading-4.5";
 const ITEM_TITLE =
-  "text-[15px] leading-5 font-semibold md:leading-[22px] lg:text-sm lg:leading-5";
+  "text-[0.9375rem] leading-5 font-semibold md:leading-5.5 lg:text-sm lg:leading-5";
 const SECTION_TITLE = "text-base leading-6 font-semibold";
 const GROUP_HEADING =
-  "px-2 pt-2 pb-1 text-xs leading-[18px] font-semibold text-fg-muted";
+  "px-2 pt-2 pb-1 text-xs leading-4.5 font-semibold text-fg-muted";
 const COUNTER =
-  "inline-flex h-5 min-w-[22px] items-center justify-center rounded-full bg-counter-bg px-[7px] text-xs leading-[18px] font-medium tabular-nums";
+  "inline-flex h-5 min-w-5.5 items-center justify-center rounded-full bg-counter-bg px-[7px] text-xs leading-4.5 font-medium tabular-nums";
 const CHIP =
-  "inline-flex min-h-7 items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 text-xs leading-[18px] hover:bg-control-hover";
+  "inline-flex min-h-7 items-center gap-1 rounded-full border border-border-default bg-canvas-subtle px-3 text-xs leading-4.5 hover:bg-control-hover";
 const SETTINGS = "/settings/google-calendar";
-const HOUR_PX = 48;
+// 48px at normal text size; it grows with the text, so an hour always fits its
+// label and a block its words.
+const HOUR_REM = 3;
 
 const VIEW_LABELS: Record<ViewName, string> = {
   list: "List",
@@ -161,8 +164,8 @@ const href = (view: ViewName, date: string, show: Show) =>
 function useIsPhone() {
   const [phone, setPhone] = useState(false);
   useEffect(() => {
-    const query = window.matchMedia("(max-width: 767px)");
-    const update = () => setPhone(query.matches);
+    const query = window.matchMedia(TABLET_UP);
+    const update = () => setPhone(!query.matches);
     update();
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
@@ -328,7 +331,7 @@ export function EventsCalendar(props: Props) {
   useEffect(() => {
     if (!chooseView) return;
     const correct = () => {
-      const mobile = window.matchMedia("(max-width: 767px)").matches;
+      const mobile = !window.matchMedia(TABLET_UP).matches;
       const want = mobile ? chooseView.phone : chooseView.large;
       const to = href(want === "week" && mobile ? "day" : want, date, show);
       if (mayCorrectAddress(to)) router.replace(to);
@@ -560,24 +563,32 @@ export function EventsCalendar(props: Props) {
             </div>
           </>
         )}
-        {/* Phones: one header row. */}
         {!credit && (
-          <div className="flex min-h-11 items-center gap-1 md:hidden">
-            <IconNav label="Previous" onClick={() => go(steps.previous)}>
-              <ChevronLeft aria-hidden />
-            </IconNav>
-            <h2 className={cn(SECTION_TITLE, "min-w-0 flex-1 truncate")}>
-              {title}
-            </h2>
-            <IconNav label="Next" onClick={() => go(steps.next)}>
-              <ChevronRight aria-hidden />
-            </IconNav>
-            <Button size="small" onClick={() => go(today)}>
-              Today
-            </Button>
-            {filterable && (
-              <FilterSheet count={filters}>{panel(true)}</FilterSheet>
-            )}
+          /* Phones: one header row. With enlarged text the period takes a line of
+             its own, and the buttons share the one under it. */
+          <div className="@container md:hidden">
+            <div className="flex min-h-11 items-center gap-1 @max-[17.75rem]:flex-wrap @max-xs:[&>[data-icon]]:w-[min(2.5rem,44px)]">
+              <IconNav label="Previous" onClick={() => go(steps.previous)}>
+                <ChevronLeft aria-hidden />
+              </IconNav>
+              <h2
+                className={cn(
+                  SECTION_TITLE,
+                  "min-w-0 flex-1 truncate @max-[17.75rem]:order-first @max-[17.75rem]:basis-full @max-[17.75rem]:whitespace-normal",
+                )}
+              >
+                {title}
+              </h2>
+              <IconNav label="Next" onClick={() => go(steps.next)}>
+                <ChevronRight aria-hidden />
+              </IconNav>
+              <Button size="small" onClick={() => go(today)}>
+                Today
+              </Button>
+              {filterable && (
+                <FilterSheet count={filters}>{panel(true)}</FilterSheet>
+              )}
+            </div>
           </div>
         )}
 
@@ -685,6 +696,7 @@ export function EventsCalendar(props: Props) {
               swiping={swiping === "month"}
               today={today}
               phone={phone}
+              onScrolled={() => swipes && foldBanner(true)}
               onOpen={(id, anchor) => setOpen({ id, anchor })}
               onDay={(d) => router.push(href("day", d, shownShow))}
             />
@@ -809,6 +821,7 @@ function IconNav({
     <button
       type="button"
       aria-label={label}
+      data-icon
       onClick={onClick}
       className={buttonClass("invisible", "icon", "lg:size-8")}
     >
@@ -928,6 +941,7 @@ function FilterSheet({
   return (
     <Dialog.Root>
       <Dialog.Trigger
+        data-icon
         aria-label={count ? `View and filter, ${count} on` : "View and filter"}
         className={buttonClass("invisible", "icon", "relative")}
       >
@@ -1258,7 +1272,7 @@ function ColorMenu({
           sideOffset={4}
           className="z-50 rounded-lg border border-border-default bg-canvas p-3 shadow-overlay dark:bg-canvas-subtle"
         >
-          <p className="pb-2 text-xs leading-[18px] font-semibold">
+          <p className="pb-2 text-xs leading-4.5 font-semibold">
             {calendar.name}
           </p>
           {swatches}
@@ -1338,7 +1352,7 @@ function Label({
   return (
     <span
       className={cn(
-        "inline-flex h-5 items-center rounded-full border px-2 text-xs leading-[18px] font-medium",
+        "inline-flex h-5 items-center rounded-full border px-2 text-xs leading-4.5 font-medium",
         tones[tone],
       )}
     >
@@ -1619,7 +1633,7 @@ function ListRow({
         <span
           className={cn(
             SMALL,
-            "flex w-[72px] shrink-0 items-start gap-1 whitespace-nowrap text-fg-muted tabular-nums max-md:hidden",
+            "flex w-18 shrink-0 items-start gap-1 whitespace-nowrap text-fg-muted tabular-nums max-md:hidden",
           )}
         >
           {entry.inGoogleCalendar && <InGoogle />}
@@ -1707,9 +1721,9 @@ function ListRow({
 
 // ---- Month --------------------------------------------------------------------
 
-/** A phone's day in Month: its number, then a 15px line for each event that fits. */
-const CELL_TOP_PX = 26;
-const CELL_LINE_PX = 15;
+/** A week in rem, at its shortest: on phones, the day's number and one line. */
+const PHONE_WEEK = 2.75;
+const LEAST_WEEK = 6;
 
 /** The slow pulse of something that's still loading. */
 const LOADING =
@@ -1722,6 +1736,7 @@ function MonthView({
   swiping,
   today,
   phone,
+  onScrolled,
   onOpen,
   onDay,
 }: {
@@ -1732,6 +1747,8 @@ function MonthView({
   swiping: boolean;
   today: string;
   phone: boolean;
+  /** The member scrolled the weeks. */
+  onScrolled: () => void;
   onOpen: (id: string, anchor: HTMLElement) => void;
   onDay: (date: string) => void;
 }) {
@@ -1741,7 +1758,48 @@ function MonthView({
   for (const list of onDayOf.values())
     list.sort((a, b) => rank(a) - rank(b) || a.start.localeCompare(b.start));
   const box = useRef<HTMLDivElement>(null);
-  const { height } = useSize(box, { width: 0, height: 560 });
+  const { width, height, measured } = useSize(box, { width: 0, height: 560 });
+  const rem = useRem();
+  // A day under 4rem wide has no room for a time and a title, so it's drawn as
+  // on a phone.
+  const small = phone || (measured && width / 7 < 4 * rem);
+  const least = phone ? PHONE_WEEK : LEAST_WEEK;
+  const grid = useRef<HTMLDivElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  useLayoutEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    const measure = () => setScrolls(el.scrollHeight > el.clientHeight + 1);
+    const resized = new ResizeObserver(measure);
+    resized.observe(el);
+    return () => resized.disconnect();
+  }, [small, least, rem, date, entries]);
+  // A month opens at its first week, or far enough down to show today's.
+  const month = date.slice(0, 7);
+  const shownWeek = today.startsWith(month)
+    ? Math.floor(monthDays(date).indexOf(today) / 7)
+    : 0;
+  // Where it was last put, to tell the member's own scrolling from that.
+  const put = useRef(0);
+  // Not a layout effect: the calendar's height is set in its parent's, which
+  // runs after this component's, and until then there's nothing to scroll.
+  useEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    const week = el.children[shownWeek];
+    if (week) {
+      const { top, bottom } = week.getBoundingClientRect();
+      const view = el.getBoundingClientRect();
+      // A week taller than the box starts at its top, where its dates are.
+      el.scrollTop = Math.max(
+        0,
+        Math.min(bottom - view.bottom, top - view.top),
+      );
+    }
+    put.current = el.scrollTop;
+    // `least` too: a phone's weeks get shorter once it's known to be one.
+  }, [month, shownWeek, small, least]);
   return (
     <div
       role="grid"
@@ -1753,15 +1811,20 @@ function MonthView({
           <div
             key={d}
             role="columnheader"
-            className="flex h-6 items-center justify-center text-xs leading-[18px] font-semibold text-fg-muted md:h-9"
+            className="@container flex h-6 items-center justify-center text-xs leading-4.5 font-semibold text-fg-muted md:h-9"
           >
-            {d}
+            {/* The first letter when the day has under 2px on each side. */}
+            <span className="@max-[calc(1.55rem+4px)]:sr-only">{d}</span>
+            <span aria-hidden className="hidden @max-[calc(1.55rem+4px)]:block">
+              {d[0]}
+            </span>
           </div>
         ))}
       </div>
       <div
         ref={box}
-        data-swipe={phone ? "month" : undefined}
+        // While the weeks scroll, a finger scrolls them and never changes the month.
+        data-swipe={phone && !scrolls ? "month" : undefined}
         className="flex min-h-0 flex-1 flex-col"
       >
         <Rail
@@ -1770,28 +1833,47 @@ function MonthView({
           steps={swiping ? [-1, 1] : []}
           beside={(step) => weeksOf(monthFrom(date, step))}
         >
-          {weeksOf(date)}
+          {weeksOf(date, true)}
         </Rail>
       </div>
     </div>
   );
 
-  function weeksOf(date: string) {
+  /** One month's weeks; `main` for the month it shows, not one beside it. */
+  function weeksOf(date: string, main = false) {
     const month = date.slice(0, 7);
     const days = monthDays(date);
     const weeks: string[][] = [];
     for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
-    // A phone's weeks share the height, so each day shows what it has room for.
-    const room = Math.floor(
-      (height / weeks.length - 1 - CELL_TOP_PX) / CELL_LINE_PX,
-    );
+    // How many lines a small day has room for: its week, less the week's line,
+    // the day's padding and its number. Each is 0.875rem and the 1px above it.
+    const week = Math.max(height / weeks.length, least * rem);
+    const top = (0.25 + (phone ? 1.375 : 1.5)) * rem;
+    const room = Math.max(1, Math.floor((week - 1 - top) / (0.875 * rem + 1)));
     return (
-      <div className="grid min-h-0 flex-1 auto-rows-fr overflow-y-auto bg-canvas max-md:auto-rows-[minmax(0,1fr)] max-md:overflow-hidden">
+      // The weeks share the height. When they don't fit, this scrolls.
+      <div
+        ref={main ? grid : undefined}
+        role="rowgroup"
+        // Focusable while it scrolls, so it scrolls with the keyboard.
+        tabIndex={main && scrolls ? 0 : undefined}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          // When the weeks get shorter, the browser itself moves back to the end.
+          const at = Math.min(put.current, el.scrollHeight - el.clientHeight);
+          if (main && Math.abs(el.scrollTop - at) > 1) onScrolled();
+        }}
+        className="grid min-h-0 flex-1 overflow-y-auto bg-canvas focus-inside md:auto-rows-[minmax(min-content,1fr)]"
+        style={small ? { gridAutoRows: `minmax(${least}rem, 1fr)` } : undefined}
+      >
         {weeks.map((week) => (
           <div
             key={week[0]}
             role="row"
-            className="grid grid-cols-7 border-t border-border-muted md:min-h-24"
+            className={cn(
+              "grid grid-cols-7 border-t border-border-muted max-md:grid-rows-[minmax(0,1fr)] md:min-h-24",
+              small && "grid-rows-[minmax(0,1fr)]",
+            )}
           >
             {week.map((d) => {
               const list = onDayOf.get(d) ?? [];
@@ -1799,10 +1881,10 @@ function MonthView({
               const number = (
                 <span
                   className={cn(
-                    "flex items-center justify-center text-xs leading-[18px] font-semibold",
+                    "flex items-center justify-center text-xs leading-4.5 font-semibold",
                     d === today
-                      ? "size-[22px] rounded-full bg-accent-emphasis text-white md:size-6"
-                      : "h-[22px]",
+                      ? "size-5.5 rounded-full bg-accent-emphasis text-white md:size-6"
+                      : "h-5.5",
                     !inMonth && d !== today && "text-fg-muted",
                   )}
                 >
@@ -1810,14 +1892,12 @@ function MonthView({
                 </span>
               );
               const titles =
-                list.length > room
-                  ? list.slice(0, Math.max(0, room - 1))
-                  : list;
+                list.length > room ? list.slice(0, room - 1) : list;
               const loading = isLoading(d);
               const name = loading
                 ? dayLabel(d)
                 : `${dayLabel(d)}, ${list.length} ${list.length === 1 ? "event" : "events"}`;
-              return phone ? (
+              return small ? (
                 <div
                   key={d}
                   role="gridcell"
@@ -1841,7 +1921,7 @@ function MonthView({
                         <span
                           key={e.key}
                           className={cn(
-                            "w-full truncate border-l-2 pl-0.5 text-left text-[10px] leading-[14px]",
+                            "w-full shrink-0 truncate border-l-2 pl-0.5 text-left text-[0.625rem] leading-3.5",
                             e.kind === "google"
                               ? "border-fg-muted bg-canvas-subtle font-normal text-fg-muted"
                               : e.suggestion
@@ -1866,7 +1946,7 @@ function MonthView({
                         </span>
                       ))}
                       {titles.length < list.length && (
-                        <span className="text-[10px] leading-[14px] text-fg-muted">
+                        <span className="shrink-0 text-[0.625rem] leading-3.5 text-fg-muted">
                           +{list.length - titles.length}
                         </span>
                       )}
@@ -1939,7 +2019,7 @@ function MonthLine({
   );
   // 24px, the smallest target the accessibility rules allow for a pointer.
   const line =
-    "flex h-6 w-full min-w-0 items-center gap-1 rounded-md px-1 text-left text-xs leading-[18px]";
+    "flex h-6 w-full min-w-0 items-center gap-1 rounded-md px-1 text-left text-xs leading-4.5";
   if (entry.kind === "google")
     return <span className={cn(line, "text-fg-muted")}>{inside}</span>;
   const box = cn(
@@ -2012,14 +2092,13 @@ function MoreLines({
 /** How far a later event is drawn in from the one it's on top of. */
 const INDENT_PX = 24;
 const TABLET_INDENT_PX = 12;
-const TABLET = "(min-width: 768px) and (max-width: 1023px)";
-/** The smallest target allowed, and the minutes it covers. */
-const SHORTEST_PX = 24;
-const SHORTEST = (SHORTEST_PX / HOUR_PX) * 60;
+const TABLET = "(min-width: 48rem) and (max-width: 63.9375rem)";
+/** The minutes that the smallest target allowed, 24px, covers. */
+const SHORTEST = 30;
 /** Each event's least width: a target in Week; a few letters and a finger in Day. */
 const LEAST_WEEK_PX = 24;
-const LEAST_DAY_PX = 36;
-/** A day's least width in Week, so its name always fits. */
+const LEAST_DAY_REM = 2.25;
+/** A day's least width in Week. Its name fits, over its number in larger text. */
 const LEAST_COLUMN_PX = 64;
 
 /** One day's timed entries, each where it goes when others overlap it. */
@@ -2063,6 +2142,36 @@ function useSize(
   return size;
 }
 
+/** The page's text size, 16 at the normal one, as it changes. */
+function useRem() {
+  const [rem, setRem] = useState(16);
+  // Before it's painted, so nothing is seen at the size that was guessed.
+  useLayoutEffect(() => {
+    const probe = document.createElement("span");
+    probe.ariaHidden = "true";
+    probe.style.cssText =
+      "position:fixed;top:0;left:0;width:1rem;height:0;visibility:hidden;pointer-events:none";
+    document.body.append(probe);
+    const measure = () => setRem(probe.getBoundingClientRect().width || 16);
+    measure();
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(probe);
+    return () => {
+      sizes.disconnect();
+      probe.remove();
+    };
+  }, []);
+  return rem;
+}
+
+/** The narrowest of columns that share `room` equally, each at least its own width. */
+function narrowest(least: number[], room: number) {
+  const rest = least.toSorted((a, b) => b - a);
+  while (rest.length > 1 && rest[0]! > room / rest.length)
+    room -= rest.shift()!;
+  return room / rest.length;
+}
+
 const hour = (h: number) =>
   h === 0 ? "12 AM" : h < 12 ? `${h} AM` : h === 12 ? "12 PM" : `${h - 12} PM`;
 
@@ -2103,7 +2212,13 @@ function TimeGrid({
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef<HTMLDivElement>(null);
   const chosen = useRef<HTMLDivElement>(null);
-  const gutter = phone ? 36 : 52;
+  const rem = useRem();
+  const hourPx = HOUR_REM * rem;
+  // As wide as "12 PM" and its space to the grid: 36px and 52px at normal text
+  // size.
+  const gutter = phone
+    ? Math.max(36, 2 * rem + 4)
+    : Math.max(52, 2.375 * rem + 8);
   // Before it's measured, about what it gets on a desktop screen.
   const { width, measured } = useSize(scroller, { width: 700, height: 0 });
   const { height: pinnedHeight } = useSize(pinned, { width: 0, height: 33 });
@@ -2126,7 +2241,7 @@ function TimeGrid({
       indent,
     ),
   );
-  const leastEvent = week ? LEAST_WEEK_PX : LEAST_DAY_PX;
+  const leastEvent = week ? LEAST_WEEK_PX : LEAST_DAY_REM * rem;
   const least = layouts.map((placed) =>
     Math.max(
       week ? LEAST_COLUMN_PX : 0,
@@ -2139,6 +2254,9 @@ function TimeGrid({
   };
   const needed = gutter + least.reduce((a, b) => a + b, 0);
   const wide = needed > width;
+  // The day goes over its number, then is its first letter, for all of them at
+  // once, when the narrowest has no room for more.
+  const nameRoom = narrowest(least, Math.max(width, needed) - gutter) / rem;
   const [more, setMore] = useState(true);
   const shown = days.join();
   // Where it was last put, to tell the member's own scrolling from that.
@@ -2147,7 +2265,7 @@ function TimeGrid({
     const el = scroller.current;
     const day = chosen.current;
     if (!el || !day) return;
-    el.scrollTop = hoursRef?.current ?? (earliest / 60) * HOUR_PX - 12;
+    el.scrollTop = hoursRef?.current ?? (earliest / 60) * hourPx - 12;
     // Beside the hours, unless the chosen day is in view without scrolling.
     const inView = day.offsetLeft + day.offsetWidth <= el.clientWidth;
     el.scrollLeft = inView ? 0 : day.offsetLeft - gutter;
@@ -2156,7 +2274,7 @@ function TimeGrid({
   // Only as it opens or the date is chosen, so a refresh that changes what's on
   // these days leaves the member where they were. Before it's painted, so a new
   // day never shows at the last one's place.
-  useLayoutEffect(() => open(), [shown, date, returns, measured]);
+  useLayoutEffect(() => open(), [shown, date, returns, measured, hourPx]);
   // The chapter's time when the page was drawn.
   const nowMinutes = now.startsWith(today) ? minutes(now) : null;
   const besideHours = wide
@@ -2200,15 +2318,23 @@ function TimeGrid({
                     const label = (
                       // In view while any of its day is.
                       <span
-                        className="sticky right-2 flex items-center gap-1"
+                        className={cn(
+                          "sticky right-2 flex items-center",
+                          nameRoom < 2.75 ? "flex-col" : "gap-1",
+                        )}
                         style={{ left: gutter + 8 }}
                       >
-                        {dayLabel(d).split(",")[0]}{" "}
+                        <span className={cn(nameRoom < 1.75 && "sr-only")}>
+                          {dayLabel(d).split(",")[0]}
+                        </span>{" "}
+                        {nameRoom < 1.75 && (
+                          <span aria-hidden>{dayLabel(d).charAt(0)}</span>
+                        )}
                         <span
                           className={cn(
                             "font-semibold",
                             d === today &&
-                              "inline-flex size-6 items-center justify-center rounded-full bg-accent-emphasis text-white",
+                              "inline-flex aspect-square w-6 max-w-full items-center justify-center rounded-full bg-accent-emphasis text-white",
                           )}
                         >
                           {Number(d.slice(8))}
@@ -2220,7 +2346,7 @@ function TimeGrid({
                         key={d}
                         type="button"
                         onClick={() => onDay(d)}
-                        className="flex h-8 items-center justify-center gap-1 text-xs leading-[18px] focus-inside hover:bg-control-hover"
+                        className="flex min-h-8 min-w-0 items-center justify-center gap-1 text-xs leading-4.5 focus-inside hover:bg-control-hover"
                       >
                         {label}
                         <Spoken>, open in Day view</Spoken>
@@ -2228,7 +2354,7 @@ function TimeGrid({
                     ) : (
                       <span
                         key={d}
-                        className="flex h-8 items-center justify-center gap-1 text-xs leading-[18px]"
+                        className="flex min-h-8 min-w-0 items-center justify-center gap-1 text-xs leading-4.5"
                       >
                         {label}
                       </span>
@@ -2264,14 +2390,14 @@ function TimeGrid({
             </div>
             <div
               className="relative grid"
-              style={{ ...columns, height: 24 * HOUR_PX }}
+              style={{ ...columns, height: 24 * hourPx }}
             >
               <div className={cn("relative", besideHours)}>
                 {Array.from({ length: 24 }, (_, h) => (
                   <span
                     key={h}
-                    className="absolute right-1 -translate-y-1/2 text-[11px] leading-[14px] text-fg-muted md:right-2 md:text-xs md:leading-[18px]"
-                    style={{ top: h * HOUR_PX }}
+                    className="absolute right-[4px] -translate-y-1/2 text-[0.6875rem] leading-3.5 whitespace-nowrap text-fg-muted md:right-[8px] md:text-xs md:leading-4.5"
+                    style={{ top: h * hourPx }}
                   >
                     {h > 0 ? hour(h) : ""}
                   </span>
@@ -2289,7 +2415,7 @@ function TimeGrid({
                       key={h}
                       aria-hidden
                       className="absolute inset-x-0 border-t border-border-muted"
-                      style={{ top: h * HOUR_PX }}
+                      style={{ top: h * hourPx }}
                     />
                   ))}
                   {isLoading(d) && (
@@ -2297,7 +2423,7 @@ function TimeGrid({
                     <div
                       aria-hidden
                       className="sticky flex flex-col gap-12 px-0.5"
-                      style={{ top: pinnedHeight + HOUR_PX }}
+                      style={{ top: pinnedHeight + hourPx }}
                     >
                       <span className={cn("h-12 rounded-md", LOADING)} />
                       <span className={cn("h-24 rounded-md", LOADING)} />
@@ -2306,7 +2432,7 @@ function TimeGrid({
                   {layouts[i]!.map(
                     ({ item, level, column, columns, coveredAt }) => {
                       const px = (from: number, to: number) =>
-                        ((to - from) / 60) * HOUR_PX;
+                        ((to - from) / 60) * hourPx;
                       const height = px(item.start, item.end);
                       // 2px in from the day's edges, and 2px apart.
                       const from = 2 + level * indent;
@@ -2320,9 +2446,10 @@ function TimeGrid({
                           onOpen={onOpen}
                           onTop={level > 0}
                           room={
-                            coveredAt === null
+                            (coveredAt === null
                               ? height
-                              : Math.min(height, px(item.start, coveredAt))
+                              : Math.min(height, px(item.start, coveredAt))) /
+                            rem
                           }
                           style={{
                             top: px(0, item.start),
@@ -2339,7 +2466,7 @@ function TimeGrid({
                     <span
                       aria-hidden
                       className="absolute inset-x-0 h-0.5 bg-accent-emphasis"
-                      style={{ top: (nowMinutes / 60) * HOUR_PX }}
+                      style={{ top: (nowMinutes / 60) * hourPx }}
                     >
                       <span className="absolute -top-[3px] -left-1 size-2 rounded-full bg-accent-emphasis" />
                     </span>
@@ -2362,11 +2489,11 @@ function TimeGrid({
 
 /**
  * A block narrower than 28px shows no words, though screen readers still read
- * them. Its padding and borders take 14 of those.
+ * them. Its padding and borders take 14 of those. Both grow with the text.
  */
-const NO_ROOM = "@max-[14px]:sr-only";
+const NO_ROOM = "@max-[0.875rem]:sr-only";
 /** In Day, one narrower than 64px has only its title, on as many lines as fit. */
-const TITLE_ONLY = "@max-[50px]:sr-only";
+const TITLE_ONLY = "@max-[3.125rem]:sr-only";
 
 function Block({
   entry,
@@ -2383,25 +2510,28 @@ function Block({
   onOpen: (id: string, anchor: HTMLElement) => void;
   /** Drawn over an earlier event, with a line around it to tell them apart. */
   onTop: boolean;
-  /** The height its words have, in pixels, before a later event covers it. */
+  /** The height its words have, in rem, before a later event covers it. */
   room: number;
   style: React.CSSProperties;
 }) {
-  const tall = room >= 40;
+  const tall = room >= 2.5;
   const detail = day
     ? [entry.when.split(", ").slice(1).join(", ") || entry.time, entry.place]
         .filter(Boolean)
         .join(" · ")
     : entry.short;
-  const lines = Math.max(1, Math.floor((room - 4) / (phone ? 15 : 18)));
+  const lines = Math.max(
+    1,
+    Math.floor((room - 0.25) / (phone ? 0.9375 : 1.125)),
+  );
   const inside = (
     <>
       {spokenBefore(entry)}
       <span
         className={cn(
-          "flex items-center gap-0.5 text-xs leading-[15px] md:leading-[18px]",
+          "flex items-center gap-0.5 text-xs leading-3.75 md:leading-4.5",
           NO_ROOM,
-          day && "@max-[50px]:items-start",
+          day && "@max-[3.125rem]:items-start",
           entry.kind !== "google" && !entry.suggestion && "font-semibold",
         )}
       >
@@ -2415,7 +2545,7 @@ function Block({
           className={cn(
             "truncate",
             day &&
-              "@max-[50px]:line-clamp-(--lines) @max-[50px]:whitespace-normal",
+              "@max-[3.125rem]:line-clamp-(--lines) @max-[3.125rem]:whitespace-normal",
           )}
           style={{ "--lines": lines } as React.CSSProperties}
         >
@@ -2433,7 +2563,7 @@ function Block({
       {tall && detail && (
         <span
           className={cn(
-            "flex items-center gap-0.5 text-[11px] leading-[14px] text-fg-muted md:text-xs md:leading-[18px]",
+            "flex items-center gap-0.5 text-[0.6875rem] leading-3.5 text-fg-muted md:text-xs md:leading-4.5",
             day ? TITLE_ONLY : NO_ROOM,
           )}
         >
@@ -2525,14 +2655,14 @@ function WeekStrip({
             <Spoken>{`${dayLabel(d)}${busy.has(d) || isLoading(d) ? "" : ", no events"}`}</Spoken>
             <span
               aria-hidden
-              className="text-[11px] leading-[14px] text-fg-muted"
+              className="text-[0.6875rem] leading-3.5 text-fg-muted"
             >
               {dayLabel(d).charAt(0)}
             </span>
             <span
               aria-hidden
               className={cn(
-                "flex size-7 items-center justify-center rounded-full text-xs leading-[18px] font-semibold",
+                "flex size-7 items-center justify-center rounded-full text-xs leading-4.5 font-semibold",
                 chosen && d === today && "bg-accent-emphasis text-white",
                 chosen && d !== today && "bg-fg-default text-canvas",
                 !chosen && d === today && "text-link",
@@ -2576,7 +2706,7 @@ function SummaryColumn({
   return (
     <aside
       aria-label="Your sign-ups and free time"
-      className="hidden w-[296px] shrink-0 flex-col gap-4 lg:flex"
+      className="hidden w-(--side-column) shrink-0 flex-col gap-4 overflow-y-auto lg:flex"
     >
       <SummaryBox
         title="Your sign-ups"
@@ -2624,8 +2754,12 @@ function SummaryBox({
   return (
     <section
       className={cn(
-        "flex min-h-0 flex-col overflow-hidden rounded-md border border-border-default bg-canvas",
-        rows && rows.length > 0 && "flex-1",
+        "flex flex-col overflow-hidden rounded-md border border-border-default bg-canvas",
+        // Its rows scroll inside it, with room for two of them at least. Where
+        // the boxes don't fit like that, the column scrolls.
+        rows && rows.length > 0
+          ? cn("flex-1", why ? "min-h-76" : "min-h-60")
+          : "shrink-0",
       )}
     >
       <h3
@@ -2642,7 +2776,15 @@ function SummaryBox({
           <p className={cn(SMALL, "text-fg-muted")}>
             Connect Google Calendar to see events that fit your free time.
           </p>
-          <Link href={SETTINGS} className={buttonClass("default")}>
+          <Link
+            href={SETTINGS}
+            className={buttonClass(
+              "default",
+              "control",
+              // Grows onto more lines when enlarged text is wider than the box.
+              "max-w-full shrink py-1 text-center whitespace-normal lg:h-auto lg:min-h-8",
+            )}
+          >
             Connect Google Calendar
           </Link>
         </div>

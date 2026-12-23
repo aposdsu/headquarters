@@ -61,20 +61,20 @@ export function ScheduleDialog({
         }
       >
         <div className="flex flex-col gap-2">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <DatePicker
               label="Date"
               value={date}
               onChange={setDate}
               today={now.date}
-              className="flex-1"
+              className="min-w-29 flex-1 grow-9999"
             />
             <TimePicker
               label="Time"
               value={time}
               onChange={setTime}
               options={options}
-              className="w-[112px] shrink-0"
+              className="w-28 shrink-0 grow"
             />
           </div>
           <p className={cn("text-fg-muted", TYPE.small)}>
