@@ -17,13 +17,15 @@ import { deliverSoon } from "../jobs/outbox.ts";
 import type { AddressToCheck } from "../members/address-check.ts";
 import { lockMembers } from "../members/lock.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
-import { can, loadAccess } from "../permissions/check.ts";
+import { can } from "../permissions/check.ts";
 import { carryStatusChanges } from "../term-start.ts";
 import { getTerm, termForToday } from "../terms.ts";
 import { syncTransitions } from "../transitions.ts";
 import {
   defineAction,
   InvalidInput,
+  accessNow,
+  Forbidden,
   lockLastAdminCheck,
   NotFound,
   type ActionOptions,
@@ -356,7 +358,7 @@ export async function saveMemberRows(
     invited: [],
     linked: [],
   };
-  const allowed = await db.transaction(async (tx) => {
+  const save = async (tx: Database) => {
     // A change of email, status or positions takes it, maybe after an earlier
     // row has locked its member.
     if (
@@ -366,7 +368,7 @@ export async function saveMemberRows(
     }
     // Every change from the table also needs "Manage the roster", whatever
     // else the row needs, except a status, which its own permission covers.
-    const access = await loadAccess(tx, actor.memberId);
+    const access = await accessNow(tx, actor);
     const manages = can(access, "manage-the-roster");
     if (!manages && !can(access, "change-a-members-status")) return false;
     // Together and in one order, so this can't deadlock with a change to dues.
@@ -388,6 +390,10 @@ export async function saveMemberRows(
       }
     }
     return true;
+  };
+  const allowed = await db.transaction(save).catch((error: unknown) => {
+    if (error instanceof Forbidden) return false;
+    throw error;
   });
   if (!allowed) return null;
   // The actions above asked for delivery before this commit, so ask again. A
