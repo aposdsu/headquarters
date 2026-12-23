@@ -25,11 +25,11 @@ export default part({
     }),
     /** Deletes it for this member only. */
     z.object({ type: z.literal("delete-chat"), ...askedInChat }),
-    /** Marks chats read or unread. */
+    /** Marks chats read or unread. More than fit go in several of these. */
     z.object({
       type: z.literal("mark"),
       ...asked,
-      chatIds: z.array(id).min(1).max(LIMITS.people),
+      chatIds: z.array(id).min(1).max(LIMITS.chatsMarked),
       unread: z.boolean(),
       /** What came after this moment isn't marked read. */
       upTo: at,
