@@ -189,6 +189,7 @@ window.DATA = (function () {
     calOnly: [
       { id: 'c1', title: 'Exec board meeting', date: 'Thu, Mar 18', time: '8:00–9:00 PM', credit: [], signed: 9, cap: 12, lock: 'Thu, Mar 18 at 12:00 PM', my: 'none', org: 'df', chair: 'ak', place: 'Aztec Student Union, Room 210', address: '6075 Aztec Walk, San Diego', cal: 'Exec board calendar' },
       { id: 'c2', title: 'Bowling social', date: 'Thu, Mar 25', time: '8:00–10:00 PM', credit: [], signed: 0, cap: 24, lock: 'Thu, Mar 25 at 12:00 PM', my: 'none', cancelled: true, org: 'hp', chair: 'gl', place: 'Kearny Mesa Bowl', address: '7585 Clairemont Mesa Blvd, San Diego', cal: 'Socials calendar' },
+      { id: 'c9', title: 'Riverbank planting', date: 'Sat, Apr 10', time: '9:00 AM–12:00 PM', credit: ['Service 3h'], signed: 0, cap: 20, lock: 'Fri, Apr 9 at 6:00 PM', my: 'notopen', org: 'pr', chair: 'sg', place: 'San Dieguito River Park', address: '18372 Sycamore Creek Rd, Escondido', cal: 'Service calendar' },
       { id: 'c3', title: 'Potential New Member study hall', date: 'Wed, Mar 17', time: '6:00–7:00 PM', credit: [], signed: 6, cap: 20, lock: 'Wed, Mar 17 at 12:00 PM', my: 'none', org: 'am', chair: 'nw', place: 'Love Library, 2nd floor', address: '5500 Campanile Dr, San Diego', cal: 'Potential New Member program calendar' },
       { id: 'c4', title: 'Meeting minutes workshop', date: 'Tue, Mar 30', time: '6:00–7:00 PM', credit: ['Chapter meetings 1'], signed: 12, cap: 30, lock: 'Mon, Mar 29 at 5:00 PM', my: 'none', org: 'df', chair: 'nw', place: 'Aztec Student Union, Room 210', address: '6075 Aztec Walk, San Diego', cal: 'Chapter meetings calendar' }
     ],
@@ -320,7 +321,8 @@ window.DATA = (function () {
       { d: 27, s: 8, e: 12, k: 'c', t: 'Trail restoration at Mission Trails', id: 'e6', cal: 'Service', place: 'Mission Trails Regional Park' },
       { d: 28, s: 18, e: 19.5, k: 's', t: 'Chapter meeting', id: 'e4', cal: 'Chapter meetings', place: 'Student union, Room 220' },
       { d: 30, s: 18, e: 19, k: 'c', t: 'Meeting minutes workshop', id: 'c4', cal: 'Chapter meetings', place: 'Student union, Room 210' },
-      { d: 34, s: 9, e: 12, k: 'c', t: 'Canyon cleanup', id: 'e8', cal: 'Service', place: 'Tecolote Canyon' }
+      { d: 34, s: 9, e: 12, k: 'c', t: 'Canyon cleanup', id: 'e8', cal: 'Service', place: 'Tecolote Canyon' },
+      { d: 41, s: 9, e: 12, k: 'c', t: 'Riverbank planting', id: 'c9', cal: 'Service', place: 'San Dieguito River Park', opens: 'Mon, Mar 22' } // its sign-ups aren't open yet
     ],
     googleEvents: [
       { days: [2, 4, 9, 11, 16, 18, 23, 25, 30], s: 16, e: 17.84, t: 'CS 210 lab', cal: 'CS classes' },
