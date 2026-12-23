@@ -1709,7 +1709,12 @@ const barOf = (action: Locator) =>
         let cut = false;
         const walk = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
         for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-          if (!node.textContent!.trim()) continue;
+          const parent = node.parentElement!;
+          // Words for screen readers alone sit in a box a pixel wide.
+          const hidden =
+            getComputedStyle(parent).position === "absolute" &&
+            parent.clientWidth <= 1;
+          if (hidden || !node.textContent!.trim()) continue;
           const range = document.createRange();
           range.selectNodeContents(node);
           for (const word of range.getClientRects()) {

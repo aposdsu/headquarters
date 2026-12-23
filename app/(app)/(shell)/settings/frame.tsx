@@ -243,7 +243,7 @@ export function SettingsList({
                       className="mt-0.5 size-4 shrink-0 text-fg-muted"
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[0.9375rem] leading-5 font-semibold">
+                      <span className="block text-[0.9375rem] leading-5 font-semibold wrap-normal">
                         {g.label}
                       </span>
                       <span

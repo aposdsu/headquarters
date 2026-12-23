@@ -301,7 +301,7 @@ export function TermForm({
         </Field>
 
         <div>
-          <div className="flex flex-col gap-4 md:flex-row md:gap-4">
+          <div className="flex flex-col gap-4 md:flex-row md:flex-wrap md:gap-4">
             <Field
               id="term-startsOn"
               label="First day"

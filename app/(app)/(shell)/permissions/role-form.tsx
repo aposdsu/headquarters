@@ -191,7 +191,7 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
                     Choose all
                   </button>
                 </div>
-                <div className="mt-1 md:columns-2 md:gap-4">
+                <div className="mt-1 md:columns-[10rem_2] md:gap-4">
                   {here.map((p) => (
                     <CheckboxRow
                       key={p.name}
