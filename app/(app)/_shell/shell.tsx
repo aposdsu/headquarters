@@ -919,7 +919,7 @@ function Rail() {
   return (
     <nav
       aria-label="Main pages"
-      className="fixed top-14 bottom-0 left-0 z-20 hidden w-24 flex-col gap-1 border-r border-border-default bg-canvas py-1 md:flex lg:hidden"
+      className="fixed top-[max(3.5rem,var(--app-bar))] bottom-0 left-0 z-20 hidden w-24 flex-col gap-1 border-r border-border-default bg-canvas py-1 md:flex lg:hidden"
     >
       {top.map((item) => {
         const Icon = ICONS[item.icon];

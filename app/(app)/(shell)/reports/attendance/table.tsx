@@ -7,6 +7,7 @@ import { MemberAvatar } from "@/components/ui/avatar";
 import { StatusLabel } from "@/components/ui/status-label";
 import { Tooltip } from "@/components/ui/tooltip";
 import { TYPE } from "@/components/ui/type";
+import { appBarHeight } from "@/lib/app-bar";
 import {
   attendanceTotals,
   MARK_WORDS,
@@ -15,7 +16,6 @@ import {
   type AttendanceReport,
 } from "@/lib/attendance";
 import { shortDate } from "@/lib/term-dates";
-import { DESKTOP } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 
 export type AttendanceSort = "member" | "attended";
@@ -64,11 +64,7 @@ export function AttendanceTable({
     const headings = head.current;
     if (!box || !headings) return;
     const place = () => {
-      // The app bar is 3.5rem tall, so it grows with the browser's text size.
-      const rem = parseFloat(
-        getComputedStyle(document.documentElement).fontSize,
-      );
-      const bar = window.matchMedia(DESKTOP).matches ? 0 : 3.5 * rem;
+      const bar = appBarHeight();
       const { top, height } = box.getBoundingClientRect();
       const offset = Math.max(
         0,
