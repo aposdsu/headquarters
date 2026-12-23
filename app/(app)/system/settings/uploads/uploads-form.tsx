@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { TYPE } from "@/components/ui/type";
 import { UPLOAD_DEFAULTS, type UploadSettings } from "@/lib/uploads";
+import { useRefusedField } from "@/components/use-refused-field";
 import { cn } from "@/lib/utils";
 import { FormButtons } from "../../../(shell)/members/form-buttons";
 import { saveUploads } from "../actions";
@@ -41,6 +42,7 @@ export function UploadsForm({
   const [fields, setFields] = useState(() => asFields(saved));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const focusRefused = useRefusedField();
 
   const input = (
     name: keyof typeof fields,
@@ -77,6 +79,8 @@ export function UploadsForm({
       }),
     );
     setErrors(result.errors);
+    // Each field's id is the name its error comes back under.
+    focusRefused(...Object.keys(result.errors));
     setBusy(false);
     if (result.ok) router.refresh();
   }

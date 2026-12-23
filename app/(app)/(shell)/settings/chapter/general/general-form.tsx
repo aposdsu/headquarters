@@ -14,6 +14,8 @@ import { fullAppName } from "@/lib/app-name";
 import { prepareLogo } from "@/lib/prepare-logo";
 import { looksLikeEmail } from "@/lib/sign-in";
 import { US_TIME_ZONES } from "@/lib/time-zones";
+import { useRefusedField } from "@/components/use-refused-field";
+import { focusField } from "@/lib/focus-field";
 import { cn, within15s } from "@/lib/utils";
 import { onChapterColor } from "@/lib/chapter-color";
 import { DOMAIN, DOMAIN_ERROR, normalizeDomain } from "@/lib/workspace-domain";
@@ -94,6 +96,7 @@ export function GeneralForm({
   const [upload, setUpload] = useState<Upload>({ state: "idle" });
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  const focusRefused = useRefusedField();
   // The address for replies as last saved, to tell when it changes.
   const [replies, setReplies] = useState(saved.contactEmail);
   /** The time zone as this page last loaded or saved it. */
@@ -194,7 +197,7 @@ export function GeneralForm({
     ).find((k) => found[k]);
     if (first) {
       const id = first === "workspaceDomain" ? "workspace-domain" : first;
-      document.getElementById(id)?.focus();
+      focusField(id);
       return;
     }
     // Accounts on the old domain keep working, but it's worth saying so.
@@ -252,6 +255,15 @@ export function GeneralForm({
           workspaceDomain: f.workspaceDomain?.[0],
           logo: f.fileId?.[0],
         });
+        const wrong = [
+          f.name && "name",
+          f.contactEmail && "contactEmail",
+          f.timeZone && "timeZone",
+          f.fileId && "logo",
+          f.color && "color",
+          f.workspaceDomain && "workspace-domain",
+        ].filter((id) => id !== undefined);
+        focusRefused(...(wrong.length ? wrong : ["refused"]));
       } else {
         throw new Error(result.error);
       }
@@ -288,7 +300,9 @@ export function GeneralForm({
 
   return (
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
-      <RefusalFlash className="mb-4">{refused}</RefusalFlash>
+      <RefusalFlash id="refused" className="mb-4">
+        {refused}
+      </RefusalFlash>
       <div className="flex flex-col gap-4">
         <Field
           id="name"
@@ -573,7 +587,7 @@ function LogoField({
         ? "Couldn't upload."
         : error;
   return (
-    <div role="group" aria-labelledby={`${hintId}-label`}>
+    <div id="logo" role="group" aria-labelledby={`${hintId}-label`}>
       <p id={`${hintId}-label`} className="font-semibold">
         Logo
       </p>
@@ -589,7 +603,7 @@ function LogoField({
             <Button
               busy={upload.state === "uploading"}
               onClick={() => fileInput.current?.click()}
-              aria-describedby={hintId}
+              aria-describedby={message ? `${hintId} ${hintId}-error` : hintId}
               className={wrapsLabel}
             >
               {upload.state !== "uploading" && <Upload aria-hidden />}

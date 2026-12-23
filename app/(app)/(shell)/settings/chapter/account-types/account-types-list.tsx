@@ -154,9 +154,9 @@ export function AccountTypesList({
     <div>
       <section
         aria-labelledby="account-types-box"
-        className="overflow-hidden rounded-md border border-border-default"
+        className="@container overflow-hidden rounded-md border border-border-default"
       >
-        <div className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
+        <div className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3 @max-[16rem]:flex-wrap">
           <h3
             id="account-types-box"
             className="text-base leading-6 font-semibold"

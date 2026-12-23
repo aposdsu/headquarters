@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { chapterToday, formatChapterTime } from "../chapter-time.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
@@ -7,8 +7,7 @@ import { accounts, admins, members } from "../db/schema.ts";
 import { isOnForAnyone, whoHas } from "../features/check.ts";
 import { transactionThenDeliver } from "../jobs/outbox.ts";
 import { getTwoStepSettings } from "../two-step.ts";
-import { resendDirectChats } from "./chats.ts";
-import { queueAccessEnded, queueFollow, queueMembers } from "./queue.ts";
+import { queueAccessEnded, queueMembers, queueResend } from "./queue.ts";
 import { messagesService } from "./service.ts";
 
 // Who can use Messages, and telling the service when that changes. Losing it
@@ -74,54 +73,43 @@ export async function keepingAccessInStep<T>(
 }
 
 /**
- * The same for a command run against the database from someone's computer,
- * which doesn't know whether the app has a messages service: it leaves a job
- * for the app, which does.
+ * A switch was changed from the command line, which leaves it to the app to
+ * tell the service. What it was before isn't known, so it's told about everyone.
  */
-export async function keepingAccessInStepLater<T>(
-  tx: Database,
-  work: () => Promise<T>,
-): Promise<T> {
-  const before = await whoMayUse(tx);
-  const result = await work();
-  const { lost, gained } = compare(before, await whoMayUse(tx));
-  await queueFollow(tx, lost, gained);
-  return result;
-}
-
-/** What `keepingAccessInStepLater` left, carried out in the app. */
-export async function followLater(
-  db: Database,
-  { lost, gained }: { lost: string[]; gained: string[] },
-) {
+export async function followSwitch(db: Database): Promise<void> {
   if (!messagesService()) return;
-  // Delivered at once: this runs in a delivery that has already read its list.
-  await transactionThenDeliver(db, (tx) => tell(tx, { lost, gained }));
+  await transactionThenDeliver(db, async (tx) => {
+    const may = await whoMayUse(tx);
+    const everyone = await tx
+      .select({ id: members.id })
+      .from(members)
+      .where(isNotNull(members.accountId));
+    const cannot = everyone.flatMap(({ id }) => (may.has(id) ? [] : [id]));
+    await tell(tx, { lost: cannot, gained: [...may] });
+  });
 }
 
 /**
  * For the days a term begins or ends by its dates alone, when what people hold
  * changes with nobody saving anything. Safe to run twice in a day.
  */
-export async function followNewDay(db: Database): Promise<void> {
+export async function followNewDay(tx: Database): Promise<void> {
   if (!messagesService()) return;
-  const { timeZone } = await getChapterSettings(db);
+  const { timeZone } = await getChapterSettings(tx);
   const today = chapterToday(timeZone);
   const yesterday = formatChapterTime(
     new Date(now().getTime() - 24 * 60 * 60_000),
     timeZone,
     "yyyy-MM-dd",
   );
-  await db.transaction(async (tx) => {
-    await tell(
-      tx,
-      compare(
-        await whoMayUse(tx, { day: yesterday }),
-        await whoMayUse(tx, { day: today }),
-      ),
-      today,
-    );
-  });
+  await tell(
+    tx,
+    compare(
+      await whoMayUse(tx, { day: yesterday }),
+      await whoMayUse(tx, { day: today }),
+    ),
+    today,
+  );
 }
 
 /**
@@ -129,13 +117,11 @@ export async function followNewDay(db: Database): Promise<void> {
  * has heard of, so this is what repairs one it missed: the switch was on
  * before HQ had a service, say.
  */
-export async function tellEveryone(db: Database): Promise<void> {
+export async function tellEveryone(tx: Database): Promise<void> {
   if (!messagesService()) return;
-  const today = chapterToday((await getChapterSettings(db)).timeZone);
+  const today = chapterToday((await getChapterSettings(tx)).timeZone);
   // One job for all of them, and one a day however often the sweep runs.
-  await db.transaction(async (tx) => {
-    await queueMembers(tx, [...(await whoMayUse(tx))], `everyone:${today}`);
-  });
+  await queueMembers(tx, [...(await whoMayUse(tx))], `everyone:${today}`);
 }
 
 const compare = (before: ReadonlySet<string>, after: ReadonlySet<string>) => ({
@@ -187,5 +173,5 @@ export async function accessChanged(
   key?: string,
 ) {
   await queueMembers(tx, memberIds, key);
-  await resendDirectChats(tx, memberIds);
+  await queueResend(tx, memberIds, { key });
 }

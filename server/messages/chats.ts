@@ -4,7 +4,10 @@ import { LIMITS, type Line } from "../../lib/messages/shapes.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { chapterSettings, chatMembers, chats } from "../db/schema.ts";
-import { queueChat, queueMembers } from "./queue.ts";
+import { stopIfOutOfTime } from "../jobs/outbox.ts";
+import { holdMembership } from "../members/lock.ts";
+import { everyStep, sendChat, type EachStep } from "./jobs.ts";
+import { queueChat, queueResend } from "./queue.ts";
 
 // Who is in each chat. Every change to that, and to anything else the messages
 // service is told about a chat, goes through here: it raises the chat's
@@ -32,6 +35,9 @@ const peopleKeyOf = (memberIds: readonly string[]) =>
  * One change to who's in a chat at a time, across all of them: whether two
  * have the same people depends on both. Work that changes several chats takes
  * it before the first, or two of them could wait for each other for good.
+ *
+ * Always after the rows of the members it's about (`holdMembership`), as
+ * removing or deleting a member does, for the same reason.
  */
 export const lockPeople = (tx: Database) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext('chat-people'))`);
@@ -153,6 +159,7 @@ export async function chatPeople(
   chatId: string,
   { add = [], remove, by }: PeopleChange,
 ): Promise<Chat> {
+  if (add.length > 0) await holdMembership(tx, by ? [...add, by] : add);
   await lockPeople(tx);
   const [chat] = await tx
     .select()
@@ -279,9 +286,16 @@ async function nameGroupsPeople(
   }
 }
 
-/** The chats these members are in now. */
-const chatsOf = (tx: Database, memberIds: readonly string[]) =>
-  tx
+/**
+ * The chats these members are in now, or with `ever` the ones they were in as
+ * well.
+ */
+const chatsOf = (
+  db: Database,
+  memberIds: readonly string[],
+  { ever = false } = {},
+) =>
+  db
     .selectDistinct({
       id: chats.id,
       kind: chats.kind,
@@ -292,55 +306,50 @@ const chatsOf = (tx: Database, memberIds: readonly string[]) =>
     .where(
       and(
         inArray(chatMembers.memberId, [...memberIds]),
-        isNull(chatMembers.leftAt),
+        ever ? undefined : isNull(chatMembers.leftAt),
       ),
     )
     .orderBy(chats.id);
 
 /**
- * Sends the one-to-ones these members are in again, because whether someone
- * can be written to is part of a chat's state.
+ * Raises the version of the one-to-ones these members are in, or with `every`
+ * of every chat they are or were in, and sends each. For what's true of a chat
+ * because of who's in it: whether it takes messages, and a deleted member's
+ * name. A job of its own, one chat at a time, so a change to a member holds no
+ * chat while it's saved.
  */
-export async function resendDirectChats(
-  tx: Database,
-  memberIds: readonly string[],
+export async function resendChats(
+  db: Database,
+  { memberIds, every }: { memberIds: readonly string[]; every: boolean },
+  { timeoutMs, step = everyStep }: { timeoutMs?: number; step?: EachStep } = {},
 ) {
   if (memberIds.length === 0) return;
-  await lockPeople(tx);
-  for (const chat of await chatsOf(tx, memberIds)) {
-    if (chat.kind === "direct") await saveChat(tx, chat.id);
+  for (const { id, kind } of await chatsOf(db, memberIds, { ever: every })) {
+    if (!every && kind !== "direct") continue;
+    stopIfOutOfTime();
+    await step(`chat:${id}`, async () => {
+      await db
+        .update(chats)
+        .set({ version: sql`${chats.version} + 1` })
+        .where(eq(chats.id, id));
+      await sendChat(db, { chatId: id, lines: [] }, { timeoutMs });
+    });
   }
 }
 
 /**
  * Someone removed from the chapter leaves every chat but their one-to-ones,
- * which stay so the other person can read them.
+ * which stay so the other person can read them. The caller holds their row.
  */
 export async function leaveChats(tx: Database, memberId: string) {
   await lockPeople(tx);
   for (const chat of await chatsOf(tx, [memberId])) {
-    if (chat.kind === "direct") await saveChat(tx, chat.id);
     // Nobody's place changes in a chat that can only be read.
-    else if (!chat.readOnlyUntil) {
-      await chatPeople(tx, chat.id, {
-        remove: { memberIds: [memberId], how: "removed" },
-        by: null,
-      });
-    }
+    if (chat.kind === "direct" || chat.readOnlyUntil) continue;
+    await chatPeople(tx, chat.id, {
+      remove: { memberIds: [memberId], how: "removed" },
+      by: null,
+    });
   }
-}
-
-/**
- * Someone's account was deleted: every chat they are or were in is sent again,
- * without their name.
- */
-export async function accountDeleted(tx: Database, memberId: string) {
-  await queueMembers(tx, [memberId]);
-  await lockPeople(tx);
-  const all = await tx
-    .selectDistinct({ id: chatMembers.chatId })
-    .from(chatMembers)
-    .where(eq(chatMembers.memberId, memberId))
-    .orderBy(chatMembers.chatId);
-  for (const { id } of all) await saveChat(tx, id);
+  await queueResend(tx, [memberId]);
 }

@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { chapterSettings, googleConnections } from "../db/schema.ts";
@@ -51,6 +51,7 @@ export async function saveGoogleConnection(
     connectedAt: now(),
     connectedBy: connection.connectedBy ?? null,
     brokenAt: null,
+    refusedAt: null,
   };
   await db
     .insert(googleConnections)
@@ -128,6 +129,30 @@ export async function markGoogleConnectionBroken(
         eq(googleConnections.refreshToken, stored),
       ),
     );
+}
+
+/**
+ * Records that Google refused a call on the connection `stored` (from
+ * readRefreshToken) for want of a permission. True the first time since it was
+ * connected.
+ */
+export async function noteGoogleRefused(
+  db: Database,
+  account: GoogleAccount,
+  stored: string,
+): Promise<boolean> {
+  const noted = await db
+    .update(googleConnections)
+    .set({ refusedAt: now() })
+    .where(
+      and(
+        eq(googleConnections.account, account),
+        eq(googleConnections.refreshToken, stored),
+        isNull(googleConnections.refusedAt),
+      ),
+    )
+    .returning({ account: googleConnections.account });
+  return noted.length > 0;
 }
 
 function key(env: Env): Buffer {
