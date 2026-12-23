@@ -35,6 +35,7 @@ export type SkipLabel =
   | "Bad date"
   | "Email in use"
   | "Removed"
+  | "Account deleted"
   | "Can't change"
   | "Bad value";
 
@@ -328,7 +329,11 @@ export async function planMemberUpdate(
   rows.forEach((row, index) => {
     const id = idOf(row);
     const member = record.get(id);
-    const name = member ? memberName(member) : cleanCell(row[nameAt] ?? "");
+    // A deleted account's row goes by what the file calls it.
+    const name =
+      member && !member.deletedAt
+        ? memberName(member)
+        : cleanCell(row[nameAt] ?? "");
     const skip = (label: SkipLabel, reason: string) => {
       plan.skipped.push({ row: index + 1, name, label, reason });
     };
@@ -339,8 +344,15 @@ export async function planMemberUpdate(
         `This HQ ID is on ${counts.get(id)} rows. Neither is used.`,
       );
     }
-    if (!member || member.deletedAt) {
+    if (!member) {
       return skip("Unknown HQ ID", `No member has HQ ID ${id.slice(0, 8)}.`);
+    }
+    if (member.deletedAt) {
+      // Placeholder copy, not yet worded by the designer.
+      return skip(
+        "Account deleted",
+        "This account was deleted, so nothing about it can be changed.",
+      );
     }
     const current = onTable.get(id);
     if (member.removedAt || !current) {
