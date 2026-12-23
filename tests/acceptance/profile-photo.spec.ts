@@ -5,6 +5,7 @@ import { signIn } from "../support/auth";
 import { r2URL } from "../support/ports";
 import { test, expect } from "../support/test";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import {
   bodyText,
   main,
@@ -442,7 +443,7 @@ test("Confirm the photo can be zoomed to its limit with the slider and the keybo
   }
 });
 
-test("Confirm Cancel closes the crop without saving or uploading anything", async ({
+test("Confirm Cancel closes the crop without saving or uploading anything, while Escape over a chosen photo asks first", async ({
   context,
   page,
   browser,
@@ -451,6 +452,16 @@ test("Confirm Cancel closes the crop without saving or uploading anything", asyn
   await signIn(context, me.email);
   const sent = await uploads(page);
   await page.goto(editPath(me.id));
+  await choosePhoto(page, /^Add photo$/, await makePhoto(browser, 600, 600));
+
+  // Only having chosen a photo is something to lose.
+  await expect(cropDialog(page).getByRole("slider")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(cropDialog(page).getByRole("slider")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
   await choosePhoto(page, /^Add photo$/, await makePhoto(browser, 600, 600));
 
   await click(cropDialog(page).getByRole("button", { name: "Cancel" }));
@@ -521,7 +532,7 @@ test("Confirm a file that isn't a photo shows 'Choose a photo: a JPG, PNG, HEIC 
   expect(sent.keys).toHaveLength(0);
 });
 
-test("Confirm a photo over 20 MB shows 'That photo is 24 MB. Choose one up to 20 MB.' in the crop", async ({
+test("Confirm a photo over 20 MB shows 'That photo is 24 MB. Choose one up to 20 MB.' in the crop, which Escape then closes without asking", async ({
   context,
   page,
 }, testInfo) => {
@@ -545,6 +556,9 @@ test("Confirm a photo over 20 MB shows 'That photo is 24 MB. Choose one up to 20
   if (await save.count()) await expect(save).toBeDisabled();
   await shot(page, testInfo, "photo-too-big");
   expect(sent.keys).toHaveLength(0);
+  // No photo was taken in, so there's nothing to lose.
+  await page.keyboard.press("Escape");
+  await expectNoDialog(page);
 });
 
 test("Confirm a failed save shows 'Your photo didn't save. Try again.' and the crop stays open", async ({

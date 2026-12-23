@@ -936,6 +936,7 @@ test("Confirm the Announcements page's own search narrows to text, poster or aud
   await shot(page, testInfo, "no-announcements-match");
   await click(page.getByRole("button", { name: "Clear search" }));
   await expect(field).toHaveValue("");
+  await expect(field).toBeFocused();
   await expect(rowOf(page, car)).toBeVisible();
 });
 

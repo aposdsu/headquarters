@@ -113,6 +113,7 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
     setBusy(which);
     if (await read(which, chosen)) {
       setScope(chosen);
+      setMessage("");
       setMode(which);
     }
     setBusy(null);

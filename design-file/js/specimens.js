@@ -13,12 +13,12 @@ window.SPEC = (function () {
 
   C.buttons = function (ctx) {
     var variants = [['Primary', 'primary', 'Sign up'], ['Default', 'default', 'Add a note'], ['Danger', 'danger', 'Delete event'], ['Danger outline', 'danger-outline', 'Delete event…'], ['Invisible', 'invisible', 'Share'], ['Link', 'link', 'See all']];
-    var states = [['Default', {}], ['Hover', { state: 'hover' }], ['Focus', { state: 'focus' }], ['Disabled', { disabled: true }], ['Loading', { loading: true, loadingText: 'Signing up…' }]];
+    var states = [['Default', {}], ['Hover', { state: 'hover' }], ['Focus', { state: 'focus' }], ['Disabled', { disabled: true }], ['Loading', { loading: true, loadingText: 'Signing up…' }], ['Loading, with keyboard focus', { loading: true, loadingText: 'Signing up…', state: 'focus' }]];
     var rows = variants.map(function (v) {
       return '<div class="spec-row"><div class="spec-k">' + v[0] + '</div><div class="spec-v">' + states.map(function (s) {
         var o = { v: v[1] }; for (var k in s[1]) o[k] = s[1][k];
         if (v[1] === 'invisible') o.icon = 'share';
-        if (s[0] === 'Loading' && v[1] !== 'primary') o.loadingText = v[1] === 'danger' ? 'Deleting…' : 'Saving…';
+        if (s[1].loading && v[1] !== 'primary') o.loadingText = v[1] === 'danger' ? 'Deleting…' : 'Saving…';
         return '<div class="spec-state"><span class="cap">' + s[0] + '</span>' + U.btn(v[2], o) + '</div>';
       }).join('') + '</div></div>';
     }).join('');

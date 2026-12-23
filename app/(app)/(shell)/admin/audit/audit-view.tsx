@@ -189,6 +189,8 @@ export function AuditView({
             </button>
             <DialogContent
               title="Filter the audit log"
+              // Each choice applies at once, so there's nothing to discard.
+              changed={false}
               onInteractOutside={(e) => e.preventDefault()}
               footer={
                 <div className="flex items-center gap-2">

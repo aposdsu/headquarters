@@ -248,7 +248,15 @@
 .app-ui .btn.icon.sm { width: 28px; } .app-ui .btn.icon.md { width: 32px; } .app-ui .btn.icon.lg { width: 40px; }
 .app-ui .btn.full { width: 100%; }
 .app-ui .btn[disabled], .app-ui .btn.is-disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
-.app-ui .btn.is-loading { cursor: not-allowed; opacity: 0.5; pointer-events: none; }
+/* Busy: its own colours go to 50%, never the whole button, so its focus ring stays at full strength */
+.app-ui .btn.is-loading { --bb: var(--button-default); --bd: var(--border-default); --bf: var(--button-default-fg); cursor: not-allowed; pointer-events: none; background: color-mix(in srgb, var(--bb) 50%, var(--canvas)); border-color: color-mix(in srgb, var(--bd) 50%, transparent); }
+.app-ui .btn.is-loading > *, .app-ui .btn.is-loading > .i { color: color-mix(in srgb, var(--bf) 50%, var(--canvas)); } /* not opacity: white on green would turn pale green */
+.app-ui .btn.is-loading:not(.primary, .danger, .danger-outline, .linkish) > .i { --bf: var(--fg-muted); } /* icons there are fg-muted */
+.app-ui .btn.primary.is-loading { --bb: var(--button-primary); --bd: var(--primary-border); --bf: var(--on-emphasis); }
+.app-ui .btn.danger.is-loading { --bb: var(--button-danger); --bd: var(--primary-border); --bf: var(--on-emphasis); }
+.app-ui .btn.danger-outline.is-loading { --bf: var(--danger-fg); }
+.app-ui .btn.linkish.is-loading { --bf: var(--link); }
+.app-ui .btn.is-loading:is(.invisible, .linkish, .icon) { background: transparent; border-color: transparent; }
 .sz-phone .app-ui .btn::after, .app-ui.sz-phone .btn::after, .app-ui.sz-tablet .btn::after {
   /* every button keeps a 44x44 tap area on phones */
   content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
@@ -382,6 +390,11 @@
 .app-ui .flash > .i, .app-ui .flash .f-txt > .i { margin-top: calc((var(--lh-body) - 16px) / 2); color: var(--link); }
 .app-ui .flash .f-main { flex: 1; min-width: 0; }
 .app-ui .flash.has-act { padding-left: 40px; }
+/* Two people editing: a row for each part both changed; its buttons go under the text when it would have less than 240px */
+.app-ui .evf-clash { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.app-ui .evf-clash li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.app-ui .evf-clash li > span:first-child { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.app-ui .evf-clash-b { flex: none; display: flex; gap: 8px; }
 .app-ui .flash.has-act .f-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .app-ui .flash .f-txt { position: relative; flex: 1 1 240px; min-width: 0; }
 .app-ui .flash .f-txt > .i { position: absolute; left: -24px; top: 0; }
@@ -3262,7 +3275,14 @@
 .app-ui .tbl .cm-in { margin: 2px 0 0 24px; }
 .app-ui .grid-tiles.cm-ftiles { padding-bottom: 0; }
 .app-ui .cm-ftile { position: relative; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 4px 8px 12px; border: 1px solid var(--border-muted); border-radius: 6px; cursor: pointer; min-width: 0; }
-.app-ui .cm-ftile:hover { background: var(--control-hover); }
+.app-ui .cm-ftile:hover, .app-ui .cm-ftile.is-hover { background: var(--control-hover); }
+/* Large icons, on desktop: a folder's handle takes its icon's place; a file's sits on its preview */
+.app-ui .cm-fic { position: relative; flex: none; display: inline-flex; width: 20px; height: 20px; }
+.app-ui .cm-fic .cm-grip { position: absolute; inset: 0; align-items: center; justify-content: center; opacity: 0; }
+.app-ui .cm-ftile:is(:hover, :focus-within, .is-hover) .cm-fic > .i { opacity: 0; }
+.app-ui .cm-ftile:is(:hover, :focus-within, .is-hover) .cm-grip, .app-ui .tile:is(:hover, :focus-within, .is-hover) .cm-tgrip { opacity: 1; }
+.app-ui .tile-prev { position: relative; }
+.app-ui .cm-tgrip { position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 6px; background: var(--canvas); opacity: 0; }
 .app-ui .cm-fnm { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .app-ui .cm-ftile .nm { max-width: 100%; min-width: 0; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-ui .cm-ftile .cm-more { margin: 0; align-self: center; }

@@ -54,15 +54,15 @@ export function EditLinks({
   const member = index.people.get(id)!;
   const bigs = side === "bigs";
   // What the member had when the dialog opened.
-  const [chosen, setChosen] = useState<Chosen[]>(() =>
-    (bigs ? index.bigsOf(id) : index.littlesOf(id)).map((l) => ({
+  const [before] = useState<{ chosen: Chosen[]; familyId: string }>(() => ({
+    chosen: (bigs ? index.bigsOf(id) : index.littlesOf(id)).map((l) => ({
       memberId: bigs ? l.bigId : l.littleId,
       official: l.official,
     })),
-  );
-  const [familyId, setFamilyId] = useState(
-    () => index.familyIdOfLine(index.rootOf(id)) ?? "",
-  );
+    familyId: index.familyIdOfLine(index.rootOf(id)) ?? "",
+  }));
+  const [chosen, setChosen] = useState(before.chosen);
+  const [familyId, setFamilyId] = useState(before.familyId);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
@@ -73,6 +73,16 @@ export function EditLinks({
     : startedLine
       ? `${member.name}'s bigs and family`
       : `${member.name}'s bigs`;
+
+  const changed =
+    familyId !== before.familyId ||
+    chosen.length !== before.chosen.length ||
+    chosen.some(
+      (c) =>
+        !before.chosen.some(
+          (b) => b.memberId === c.memberId && b.official === c.official,
+        ),
+    );
 
   const items = index.data.people
     .filter(
@@ -127,9 +137,10 @@ export function EditLinks({
   ].join("; ");
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent
         title={title}
+        changed={changed}
         className="md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]"
         footer={
           <>

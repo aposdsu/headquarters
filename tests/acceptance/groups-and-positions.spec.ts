@@ -16,6 +16,7 @@ import {
   openMenu,
   shot,
 } from "./shell-helpers";
+import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { holdChapterSettings } from "./chapter-settings-helpers";
 import { LAST_TERM, THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import { seededTerms } from "./seeded-terms-helpers";
@@ -370,13 +371,45 @@ test("Confirm deleting a position with holders says what changes first, holders 
   await deleteGroup(page, url);
 });
 
-test("Confirm marking a group as the executive board shows who stops and who starts being an officer before it saves, and cancelling changes nothing", async ({
+test("Confirm marking a group as the executive board shows who stops and who starts being an officer before it saves, and cancelling changes nothing, and Escape there on a new group asks before dropping it", async ({
   context,
   page,
 }, testInfo) => {
   await signIn(context, SEEDED.admin);
   const t = tag();
   const name = `Candidate ${t}`;
+
+  // A new group's form is behind the confirmation, so closing there asks.
+  const fresh = `Newcomers ${t}`;
+  await page.goto("/groups");
+  await click(
+    main(page)
+      .getByRole("button", { name: "New group" })
+      .or(main(page).getByRole("link", { name: "New group" }))
+      .first(),
+  );
+  const draft = dialog(page);
+  const draftName = draft.getByLabel("Name");
+  const board = draft.getByLabel("This is the executive board");
+  const question = draft.getByText(`Make ${fresh} the executive board?`);
+  await draftName.fill(fresh);
+  await board.check();
+  await click(draft.getByRole("button", { name: "Create group" }));
+  await expect(question).toBeVisible();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(question).toBeVisible();
+  // Its Cancel still goes back to the form, which still asks.
+  await click(draft.getByRole("button", { name: "Cancel" }));
+  await expect(draftName).toHaveValue(fresh);
+  await expect(board).toBeChecked();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await expect(
+    main(page).getByRole("link", { name: new RegExp(fresh) }),
+  ).toHaveCount(0);
+
   const url = await groupWith(page, name, [`Lead ${t}`]);
 
   await click(page.getByRole("button", { name: "Edit group" }).first());
@@ -480,11 +513,35 @@ test("Confirm an admin adds a member to a position's next term holders from its 
     page.getByText("No one holds this position in Spring 2027."),
   ).toBeVisible();
 
-  await click(page.getByRole("button", { name: "Add holders" }).last());
+  const addHolders = page.getByRole("button", { name: "Add holders" }).last();
   const picker = dialog(page);
+  const choose = async () => {
+    await picker.getByRole("combobox").fill(early.lastName);
+    await click(
+      picker.getByRole("option", { name: new RegExp(early.lastName) }),
+    );
+  };
+
+  // With nobody chosen there's nothing to ask about.
+  await click(addHolders);
   await expect(picker).toContainText("Add holders for Spring 2027");
-  await picker.getByRole("combobox").fill(early.lastName);
-  await click(picker.getByRole("option", { name: new RegExp(early.lastName) }));
+  await page.keyboard.press("Escape");
+  await expectNoDialog(page);
+
+  await click(addHolders);
+  await choose();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Keep editing");
+  await expect(picker.getByRole("combobox")).toBeFocused();
+  await expect(
+    picker.getByRole("button", { name: "Add 1 holder" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+
+  await click(addHolders);
+  await choose();
   await click(picker.getByRole("button", { name: "Add 1 holder" }));
   await expect(picker).toBeHidden();
 

@@ -485,6 +485,7 @@ function CheckSomeoneIn({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         title="Check someone in"
+        changed={chosen.size > 0}
         footer={
           <>
             <DialogClose asChild>
