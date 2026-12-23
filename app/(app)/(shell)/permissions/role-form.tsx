@@ -136,7 +136,7 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
   }
 
   return (
-    <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
+    <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
       {/* Placeholder copy, not yet worded by the designer. */}
       <NeedsJavaScript>
         Saving a role needs JavaScript. Turn it on in your browser to save it.
@@ -191,7 +191,7 @@ export function RoleForm({ role }: { role?: RoleFormRole }) {
                     Choose all
                   </button>
                 </div>
-                <div className="mt-1 md:columns-2 md:gap-4">
+                <div className="mt-1 md:columns-[10rem_2] md:gap-4">
                   {here.map((p) => (
                     <CheckboxRow
                       key={p.name}

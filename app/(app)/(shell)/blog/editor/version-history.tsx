@@ -77,10 +77,10 @@ export function VersionHistory({
             {versions?.map((v, i) => (
               <li
                 key={v.id}
-                className="flex min-h-11 items-center gap-3 border-border-muted px-4 py-2 not-first:border-t"
+                className="flex min-h-11 flex-wrap items-center gap-3 border-border-muted px-4 py-2 not-first:border-t"
               >
                 <span
-                  className={cn("min-w-0 flex-1 tabular-nums", TYPE.itemTitle)}
+                  className={cn("min-w-20 flex-1 tabular-nums", TYPE.itemTitle)}
                 >
                   {versionTime(v.at, timeZone, now().toISOString())} · {v.by}
                 </span>

@@ -129,7 +129,7 @@ export function AttendanceView({
             // Choosing the chosen day again empties the picker: back to the term.
             onChange={(day) => change({ [key]: day || start[key] })}
             className={cn(
-              "md:w-[140px] lg:w-[160px]",
+              "md:w-35 lg:w-40",
               key === "to" && backwards && "border-danger-fg",
             )}
           />
@@ -180,7 +180,7 @@ export function AttendanceView({
             value={fields.requirement || ALL}
             onChange={pick}
             options={options}
-            className="w-[200px]"
+            className="w-50"
           />
         </div>
         {/* The phone's sheet says it itself, so it's only ever on screen once. */}

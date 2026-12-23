@@ -33,7 +33,7 @@ export function ChapterRequirements({
       aria-labelledby="chapter-requirements"
       className="overflow-hidden rounded-md border border-border-default bg-canvas"
     >
-      <div className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
+      <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
         <h2 id="chapter-requirements" className={TYPE.sectionTitle}>
           Requirements
         </h2>

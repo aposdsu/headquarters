@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -129,6 +130,7 @@ export function FormEditor({
   const [deleteUploads, setDeleteUploads] = useState(savedDeleteUploads);
   const [problems, setProblems] = useState<Record<string, Problems>>({});
   const [saving, setSaving] = useState(false);
+  const { keep, showLatest, refused } = useKeptPage();
   // The questions whose answers this save would remove, while it asks.
   const [removed, setRemoved] = useState<Removed | null>(null);
   // The element to focus once the screen has redrawn.
@@ -268,6 +270,7 @@ export function FormEditor({
   /** Refused, and so asks again, if answers to any other question would go. */
   async function save(removesAnswers: string[]) {
     setSaving(true);
+    keep();
     try {
       const form = { taskId, ...formOf(items) };
       const result = await within15s(
@@ -279,6 +282,7 @@ export function FormEditor({
         startTransition(() => {
           setSaving(false);
           setRemoved(null);
+          showLatest();
           router.push(`/tasks/${taskId}`);
         });
         return;
@@ -307,6 +311,11 @@ export function FormEditor({
           setSaving(false);
           return;
         }
+      }
+      if (refused(result.error)) {
+        setRemoved(null);
+        setSaving(false);
+        return;
       }
       throw new Error(result.error);
     } catch {
@@ -361,9 +370,10 @@ export function FormEditor({
           if (!saving && !show(check())) void save([]);
         }}
         noValidate
-        className="pb-[69px] lg:pb-0"
+        className="pb-17.25 lg:pb-0"
       >
         <div className="flex flex-col gap-4">
+          <KeptNotice thing="task" busy={saving} className="" />
           <div ref={box} className="flex flex-col gap-4">
             {loops.map((message) => (
               <Flash key={message} variant="danger">
@@ -487,6 +497,7 @@ export function FormEditor({
               </>
             }
           >
+            <KeptNotice thing="task" className="mb-3" />
             <Affected
               rows={removed.map((q) => ({
                 key: q.id,
@@ -706,13 +717,13 @@ function ClosedQuestion({
       onClick={onOpen}
       className={cn(
         box,
-        "flex min-h-14 w-full items-center gap-2 px-4 py-3 text-left hover:bg-control-hover",
+        "flex min-h-14 w-full flex-wrap items-center gap-2 px-4 py-3 text-left hover:bg-control-hover",
         problems.label || problems.options || problems.loop
           ? "border-danger-fg"
           : "border-border-default",
       )}
     >
-      <span className="min-w-0 flex-1">
+      <span className="min-w-20 flex-1">
         <span className={cn("block truncate", TYPE.itemTitle)}>
           {number}. {q.label.trim() || UNTITLED}
         </span>
@@ -850,7 +861,7 @@ function OpenQuestion({
               onChange={(e) =>
                 change((d) => ({ ...d, kind: e.target.value as QuestionKind }))
               }
-              className={cn(fieldClass(), "md:w-[320px]")}
+              className={cn(fieldClass(), "md:w-80")}
             >
               {QUESTION_KINDS.map((kind) => (
                 <option key={kind} value={kind}>

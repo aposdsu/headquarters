@@ -61,20 +61,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { project: desktop, shard: 1, shards: 6 }
-          - { project: desktop, shard: 2, shards: 6 }
-          - { project: desktop, shard: 3, shards: 6 }
-          - { project: desktop, shard: 4, shards: 6 }
-          - { project: desktop, shard: 5, shards: 6 }
-          - { project: desktop, shard: 6, shards: 6 }
-          - { project: phone, shard: 1, shards: 6 }
-          - { project: phone, shard: 2, shards: 6 }
-          - { project: phone, shard: 3, shards: 6 }
-          - { project: phone, shard: 4, shards: 6 }
-          - { project: phone, shard: 5, shards: 6 }
-          - { project: phone, shard: 6, shards: 6 }
-          - { project: desktop-alone, shard: 1, shards: 1 }
-          - { project: phone-alone, shard: 1, shards: 1 }
+          - { project: desktop, shard: 1, shards: 5 }
+          - { project: desktop, shard: 2, shards: 5 }
+          - { project: desktop, shard: 3, shards: 5 }
+          - { project: desktop, shard: 4, shards: 5 }
+          - { project: desktop, shard: 5, shards: 5 }
+          - { project: phone, shard: 1, shards: 5 }
+          - { project: phone, shard: 2, shards: 5 }
+          - { project: phone, shard: 3, shards: 5 }
+          - { project: phone, shard: 4, shards: 5 }
+          - { project: phone, shard: 5, shards: 5 }
+          - { project: desktop-alone, shard: 1, shards: 2 }
+          - { project: desktop-alone, shard: 2, shards: 2 }
+          - { project: phone-alone, shard: 1, shards: 2 }
+          - { project: phone-alone, shard: 2, shards: 2 }
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:17

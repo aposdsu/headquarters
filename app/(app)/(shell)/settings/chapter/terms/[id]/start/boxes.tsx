@@ -327,7 +327,8 @@ export function StatusesBox({
 }) {
   const { types, alreadySet, without } = statuses;
   const total = types.reduce((n, t) => n + t.count, 0);
-  const line = "flex min-h-11 items-center justify-between gap-2 lg:min-h-8";
+  const line =
+    "flex min-h-11 flex-wrap items-center justify-between gap-2 lg:min-h-8";
   return (
     <Box title="Statuses" aside={`${total} member${total === 1 ? "" : "s"}`}>
       {without.length > 0 && (
@@ -340,7 +341,9 @@ export function StatusesBox({
       {without.map((m) => (
         <Row key={m.id}>
           <div className={line}>
-            <span className={TYPE.itemTitle}>{m.name}</span>
+            <span className={cn("min-w-20 flex-1", TYPE.itemTitle)}>
+              {m.name}
+            </span>
             <Link
               href={`/members/manage/${m.id}`}
               className={buttonClass("default", "small")}
@@ -358,7 +361,9 @@ export function StatusesBox({
       {types.map((t) => (
         <Row key={t.id}>
           <div className={line}>
-            <span className={TYPE.itemTitle}>{t.name}</span>
+            <span className={cn("min-w-20 flex-1", TYPE.itemTitle)}>
+              {t.name}
+            </span>
             <span className="text-fg-muted tabular-nums">{t.count}</span>
           </div>
         </Row>

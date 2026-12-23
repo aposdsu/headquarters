@@ -162,8 +162,8 @@ function SentItem({ e }: { e: SentRow }) {
         href={href(e.id)}
         className="block px-4 py-3 focus-inside hover:bg-control-hover"
       >
-        <span className="flex items-start gap-2">
-          <span className={cn(TYPE.itemTitle, "line-clamp-2 min-w-0 flex-1")}>
+        <span className="flex flex-wrap items-start gap-2">
+          <span className={cn(TYPE.itemTitle, "line-clamp-2 min-w-20 flex-1")}>
             {e.subject}
           </span>
           {e.sending && <StatusLabel variant="attention">Sending</StatusLabel>}

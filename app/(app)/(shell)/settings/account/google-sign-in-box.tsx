@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 import { toast } from "sonner";
 import { GoogleMark } from "@/components/google-mark";
-import { Button } from "@/components/ui/button";
+import { Button, wrapsLabel } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
@@ -117,7 +117,7 @@ export function GoogleSignInBox({
               password.
             </p>
             <form action={connectGoogleSignIn} className="mt-2">
-              <ConnectButton className="w-full lg:w-auto">
+              <ConnectButton className={cn(wrapsLabel, "w-full lg:w-auto")}>
                 Continue with Google
               </ConnectButton>
             </form>
@@ -151,9 +151,9 @@ function Connected({
   calendarConnected: boolean;
 }) {
   return (
-    <div className="flex items-start gap-3 px-4 py-3">
+    <div className="flex flex-wrap items-start gap-3 px-4 py-3">
       <GoogleMark className="mt-0.5" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-20 flex-1">
         <p className={cn("truncate", TYPE.itemTitle)}>{connection.email}</p>
         <p className={cn("text-fg-muted", TYPE.small)}>
           Connected {connection.connectedOn}

@@ -71,14 +71,14 @@ export function FindCalendar({
       </h3>
       {found ? (
         <>
-          <div className="mb-6 flex items-center gap-3 rounded-md border border-border-default bg-canvas px-4 py-3">
+          <div className="mb-6 flex flex-wrap items-center gap-3 rounded-md border border-border-default bg-canvas px-4 py-3">
             <span
               aria-hidden
               className="flex size-8 shrink-0 items-center justify-center rounded-md bg-canvas-subtle"
             >
               <CalendarDays className="size-4" />
             </span>
-            <span className="min-w-0 flex-1">
+            <span className="min-w-20 flex-1">
               <span className={cn(TYPE.itemTitle, "block")}>{found.name}</span>
               <span className={cn("block text-fg-muted", TYPE.small)}>
                 {found.public ? "Public" : "Shared with HQ"} ·{" "}

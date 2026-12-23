@@ -1,5 +1,13 @@
-import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
+import {
+  devices,
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { eq } from "drizzle-orm";
+import { signIn } from "../support/auth";
 import {
   checkAccessibility,
   test,
@@ -19,6 +27,7 @@ import {
   terms,
 } from "../../server/db/schema.ts";
 import { cancelEvent, signUpForEvent } from "../../server/actions/events.ts";
+import { chapterToday } from "../../server/chapter-time.ts";
 import { fromWallClock } from "../../server/events.ts";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import {
@@ -28,6 +37,18 @@ import {
 } from "./calendar-helpers";
 import { switchOn } from "../support/switches";
 import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
+import {
+  boxOf as rectOf,
+  cutShort,
+  enlarge,
+  inside,
+  largeTextBrowser,
+  overlapping,
+  seen as wordsSeen,
+  type LargeText,
+  type Rect,
+} from "./large-text-helpers";
+import { sidewaysScroll } from "./layout-helpers";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { saveCalendarView } from "../../server/actions/calendar-view.ts";
 import {
@@ -1721,6 +1742,1091 @@ test("Confirm a Day block's time and place that don't fit end in an ellipsis", a
     expect(line!.flex).toBe(false);
     expect(line!.over).toBeGreaterThan(0);
     await shot(page, testInfo, "day-block-ellipsis");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+/** A new member signed in to a browser with large text, with one event of theirs to see. */
+async function withLargeText(
+  how: LargeText,
+  lastName: string,
+  options: BrowserContextOptions,
+) {
+  const event = await makeCalendarEvent();
+  const member = await makeMember({
+    lastName: `${lastName}${tag()}`,
+    signIn: true,
+  });
+  const { context, close } = await largeTextBrowser(how, options);
+  try {
+    await signIn(context, member.email!);
+    return { event, page: await context.newPage(), close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+test("Confirm with the browser's text size at 200% a phone's List and Day show the period and every header control, with no sideways scroll", async ({}, testInfo) => {
+  test.skip(!onPhone(), "Phone rules");
+  test.setTimeout(120_000);
+  const { page, close } = await withLargeText("browser", "BigPhone", {
+    ...devices["Pixel 7"],
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    for (const view of ["list", "day"]) {
+      await open(page, view, `${testMonth()}-12`);
+      await expect(period(page)).toBeAttached();
+      await enlarge(page, "browser");
+      await shot(page, testInfo, `large-text-phone-${view}`);
+      expect
+        .soft(await cutShort(period(page)), `${view}: the period is cut off`)
+        .toEqual([]);
+      const title = await wordsSeen(period(page), "text");
+      expect(title, `${view}: the period can be seen`).not.toBeNull();
+      const items: [string, Rect][] = [["the period", title!]];
+      const header = main(page);
+      for (const [name, at] of [
+        ["Previous", header.getByRole("button", { name: "Previous" })],
+        ["Next", header.getByRole("button", { name: "Next" })],
+        ["Today", header.getByRole("button", { name: "Today" })],
+        ["View and filter", filterButton(page)],
+      ] as const) {
+        await expect.soft(at, `${view}: ${name} shows`).toBeVisible();
+        const rect = await wordsSeen(at);
+        expect(rect, `${view}: ${name} can be seen`).not.toBeNull();
+        items.push([name, rect!]);
+      }
+      const screen = { left: 0, top: 0, right: 390, bottom: 844 };
+      for (const [name, rect] of items) {
+        expect
+          .soft(inside(rect, screen), `${view}: ${name} is inside the window`)
+          .toBe(true);
+      }
+      expect
+        .soft(overlapping(items), `${view}: header items that overlap`)
+        .toEqual([]);
+      expect
+        .soft(await sidewaysScroll(page), `${view}: sideways scroll`)
+        .toBeLessThanOrEqual(0);
+    }
+  } finally {
+    await close();
+  }
+});
+
+for (const { how, width, height } of [
+  { how: "browser", width: 2100, height: 1200 },
+  { how: "page", width: 1024, height: 800 },
+] as const) {
+  const by = how === "browser" ? "the browser's text size" : "the page's text";
+
+  test(`Confirm with ${by} at 200% on a ${width}px screen Week's day names, hours and blocks and the side column's words don't collide or spill`, async ({}, testInfo) => {
+    test.skip(onPhone(), "Sets its own screen size, so it runs once");
+    test.setTimeout(120_000);
+    const { event, page, close } = await withLargeText(how, "BigWeek", {
+      viewport: { width, height },
+    });
+    try {
+      await open(page, "week", `${testMonth()}-12`);
+      const block = main(page).getByRole("button", {
+        name: new RegExp(event.title),
+      });
+      await expect(block).toBeAttached();
+      await enlarge(page, how);
+      await shot(page, testInfo, `large-text-week-${how}-${width}`);
+
+      // Day headers. The week can scroll sideways inside its box, so a day may
+      // start out of view and is brought into it.
+      const days = main(page).getByRole("button", {
+        name: /open in Day view$/,
+      });
+      await expect(days).toHaveCount(7);
+      for (const day of await days.all()) {
+        await expect
+          .soft(day)
+          .toHaveAccessibleName(
+            /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} ?, open in Day view$/,
+          );
+        await day.evaluate((el) =>
+          el.scrollIntoView({ block: "nearest", inline: "center" }),
+        );
+        const label = (await day.textContent())!.split(",")[0]!.trim();
+        const words = await wordsSeen(day, "text");
+        expect.soft(words, `${label} can be seen`).not.toBeNull();
+        if (words) {
+          expect
+            .soft(
+              inside(words, await rectOf(day)),
+              `${label} stays in its own column`,
+            )
+            .toBe(true);
+        }
+        expect.soft(await cutShort(day), `${label} is cut off`).toEqual([]);
+      }
+      // All seven, read together at one place of the scroll.
+      const headers = await days.evaluateAll((all) =>
+        all.map((el) => {
+          const rects: DOMRect[] = [];
+          const shown: string[] = [];
+          const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+            const parent = node.parentElement!;
+            // Words for screen readers alone sit in a box a pixel wide.
+            const hidden =
+              getComputedStyle(parent).position === "absolute" &&
+              parent.clientWidth <= 1;
+            if (hidden || !node.textContent!.trim()) continue;
+            shown.push(node.textContent!.trim());
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            rects.push(...range.getClientRects());
+          }
+          const tops: number[] = [];
+          for (const { top } of rects) {
+            if (!tops.some((t) => Math.abs(t - top) < 8)) tops.push(top);
+          }
+          return {
+            words: shown.join(" "),
+            lines: tops.length,
+            left: Math.min(...rects.map((r) => r.left)),
+            right: Math.max(...rects.map((r) => r.right)),
+            top: Math.min(...rects.map((r) => r.top)),
+            bottom: Math.max(...rects.map((r) => r.bottom)),
+          };
+        }),
+      );
+      expect
+        .soft(
+          overlapping(headers.map((h): [string, Rect] => [h.words, h])),
+          "day names that overlap",
+        )
+        .toEqual([]);
+      // The day's name has as many letters, and as many lines, in all seven.
+      const forms = headers.map(
+        (h) =>
+          `${h.words.match(/^\D+/)![0].trim().length} letters, ${h.lines} lines`,
+      );
+      expect.soft(new Set(forms).size, `forms: ${forms.join("; ")}`).toBe(1);
+      // The header is still over its own day's events.
+      const over = await rectOf(
+        main(page).getByRole("button", { name: weekHeaderName(12) }),
+      );
+      const placed = await rectOf(block);
+      expect
+        .soft(
+          placed.left >= over.left - 4 && placed.right <= over.right + 4,
+          "the event sits under its day's header",
+        )
+        .toBe(true);
+      expect
+        .soft(await sidewaysScroll(page), "the page scrolls sideways")
+        .toBeLessThanOrEqual(0);
+
+      // Hours.
+      const gutter = main(page)
+        .getByText("3 AM", { exact: true })
+        .locator("..");
+      const column = await rectOf(gutter);
+      const hours = await gutter.evaluate((el) =>
+        [...el.children]
+          .filter((child) => child.textContent!.trim())
+          .map((child) => {
+            const range = document.createRange();
+            range.selectNodeContents(child);
+            const rects = [...range.getClientRects()];
+            const tops: number[] = [];
+            for (const { top } of rects) {
+              if (!tops.some((t) => Math.abs(t - top) < 8)) tops.push(top);
+            }
+            return {
+              name: child.textContent!,
+              lines: tops.length,
+              left: Math.min(...rects.map((r) => r.left)),
+              right: Math.max(...rects.map((r) => r.right)),
+              top: Math.min(...rects.map((r) => r.top)),
+              bottom: Math.max(...rects.map((r) => r.bottom)),
+            };
+          }),
+      );
+      expect(hours.length).toBeGreaterThan(20);
+      expect
+        .soft(
+          hours.filter((h) => h.lines !== 1).map((h) => h.name),
+          "hour labels not on one line",
+        )
+        .toEqual([]);
+      expect
+        .soft(
+          hours
+            .filter(
+              (h) => h.left < column.left - 1 || h.right > column.right + 1,
+            )
+            .map((h) => h.name),
+          "hour labels outside the gutter",
+        )
+        .toEqual([]);
+      expect
+        .soft(
+          hours
+            .filter((h, i) => i > 0 && h.top < hours[i - 1]!.bottom - 1)
+            .map((h) => h.name),
+          "hour labels that overlap the one before",
+        )
+        .toEqual([]);
+
+      // The block's title and time.
+      const collided = await block.evaluate((el) => {
+        const clipped = (part: Element) => {
+          const rects: DOMRect[] = [];
+          const walk = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+          for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+            const parent = node.parentElement!;
+            if (parent.clientWidth <= 1 && parent.offsetWidth <= 1) continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            rects.push(...range.getClientRects());
+          }
+          return rects;
+        };
+        // The lines a block draws: its title, then its time.
+        const lines = [...el.children].filter(
+          (child) => getComputedStyle(child).position !== "absolute",
+        );
+        const found: string[] = [];
+        lines.forEach((line, i) => {
+          for (const next of lines.slice(i + 1)) {
+            const collide = clipped(line).some((a) =>
+              clipped(next).some(
+                (b) =>
+                  a.top < b.bottom - 2 &&
+                  b.top < a.bottom - 2 &&
+                  a.left < b.right - 1 &&
+                  b.left < a.right - 1,
+              ),
+            );
+            if (collide) {
+              found.push(`${line.textContent} and ${next.textContent}`);
+            }
+          }
+        });
+        return found;
+      });
+      expect.soft(collided, "a block's lines that overlap").toEqual([]);
+
+      // The side column.
+      const aside = page.getByRole("complementary", {
+        name: "Your sign-ups and free time",
+      });
+      // Nobody has signed this member up for anything, and the box says so.
+      const none = aside.getByText(
+        "You're not signed up for anything coming up.",
+      );
+      await none.scrollIntoViewIfNeeded();
+      expect
+        .soft(await cutShort(none), "the empty box's words are cut off")
+        .toEqual([]);
+      expect
+        .soft(
+          inside((await wordsSeen(none, "text"))!, await rectOf(aside)),
+          "the empty box's words stay in the column",
+        )
+        .toBe(true);
+      // The box that asks to connect Google Calendar comes with calendar
+      // reading.
+      if (reading()) {
+        const connect = aside.getByRole("link", {
+          name: "Connect Google Calendar",
+        });
+        await connect.scrollIntoViewIfNeeded();
+        const card = await rectOf(
+          connect.locator("xpath=ancestor::section[1]"),
+        );
+        expect
+          .soft(
+            inside(await rectOf(connect), card),
+            "Connect Google Calendar is inside its box",
+          )
+          .toBe(true);
+        expect
+          .soft(
+            await cutShort(connect),
+            "Connect Google Calendar's words are cut off",
+          )
+          .toEqual([]);
+        const words = (await wordsSeen(connect, "text"))!;
+        expect
+          .soft(
+            inside(words, await rectOf(connect)),
+            "the words stay inside the button",
+          )
+          .toBe(true);
+      }
+      const spacing = await aside.locator("p").evaluateAll((all) =>
+        all.map((p) => {
+          const style = getComputedStyle(p);
+          const line = parseFloat(style.lineHeight);
+          return {
+            words: p.textContent,
+            ratio: Number.isNaN(line) ? 1.2 : line / parseFloat(style.fontSize),
+          };
+        }),
+      );
+      expect(spacing.length).toBeGreaterThan(0);
+      expect
+        .soft(
+          spacing.filter((p) => p.ratio < 1.2),
+          "small text with lines closer than 1.2 times its size",
+        )
+        .toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+}
+
+test("Confirm at normal text size the hour gutter is 52px (36px on a phone), an hour 48px tall and the side column 296px wide", async ({
+  browser,
+}) => {
+  await makeCalendarEvent();
+  const { context, page } = await asNewMember(browser, "Normal");
+  try {
+    await open(page, isPhone(page) ? "day" : "week", `${testMonth()}-12`);
+    const three = main(page).getByText("3 AM", { exact: true });
+    await expect(three).toBeAttached();
+    const gutter = (await three.locator("..").boundingBox())!;
+    expect(gutter.width).toBe(isPhone(page) ? 36 : 52);
+    const four = main(page).getByText("4 AM", { exact: true });
+    expect(
+      (await four.boundingBox())!.y - (await three.boundingBox())!.y,
+    ).toBeCloseTo(48, 0);
+    if (!isPhone(page)) {
+      const aside = page.getByRole("complementary", {
+        name: "Your sign-ups and free time",
+      });
+      expect((await aside.boundingBox())!.width).toBe(296);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm with the page's text at 200% on a 1024px screen the Events title is whole and its actions sit inside the window on the line below", async ({}, testInfo) => {
+  test.skip(onPhone(), "Sets its own screen size, so it runs once");
+  test.setTimeout(120_000);
+  const { context, close } = await largeTextBrowser("page", {
+    viewport: { width: 1024, height: 800 },
+  });
+  try {
+    await signIn(context, SEEDED.exec);
+    const page = await context.newPage();
+    await open(page, "month", `${testMonth()}-01`);
+    const title = page.getByRole("heading", { level: 1, name: "Events" });
+    const hide = `Hide ${column()}`;
+    const actions = [
+      [hide, page.getByRole("button", { name: hide })],
+      ["New event", page.getByRole("link", { name: "New event" })],
+    ] as const;
+    await expect(actions[0][1]).toBeVisible();
+    await enlarge(page, "page");
+    await shot(page, testInfo, "large-text-events-header");
+    const screen = { left: 0, top: 0, right: 1024, bottom: 800 };
+    expect.soft(await cutShort(title), "the title is cut off").toEqual([]);
+    const words = (await wordsSeen(title, "text"))!;
+    expect
+      .soft(inside(words, screen), "the title is inside the window")
+      .toBe(true);
+    // The actions go below the title when they don't fit beside it. With
+    // calendar reading off, the button's label is shorter and they may fit.
+    let needed = words.right - words.left;
+    for (const [, at] of actions) {
+      const box = await rectOf(at);
+      needed += 8 + box.right - box.left;
+    }
+    const room = await page.getByRole("main").evaluate((el) => {
+      const style = getComputedStyle(el);
+      return (
+        el.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight)
+      );
+    });
+    const mayShareTheRow = !reading() && needed <= room;
+    const items: [string, Rect][] = [["the title", words]];
+    for (const [name, at] of actions) {
+      await expect.soft(at, `${name} shows`).toBeVisible();
+      const box = await rectOf(at);
+      expect
+        .soft(inside(box, screen), `${name} is inside the window`)
+        .toBe(true);
+      if (!mayShareTheRow) {
+        expect
+          .soft(box.top, `${name} is on the line below the title`)
+          .toBeGreaterThanOrEqual(words.bottom - 1);
+      }
+      expect.soft(await cutShort(at), `${name} is cut off`).toEqual([]);
+      items.push([name, box]);
+    }
+    expect.soft(overlapping(items), "header items that overlap").toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+// Month with more on a day than a small cell holds. Every test has a month of
+// its own, and these use the 10th, which always has a week under it.
+
+/** That many events on the 10th, an hour apart, on one calendar; their titles in time order. */
+async function fillTheTenth(count: number) {
+  const calendar = await makeCalendar();
+  const titles: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const hour = 8 + i;
+    const at = (h: number) =>
+      `${testMonth()}-10T${String(h).padStart(2, "0")}:00`;
+    const made = await makeCalendarEvent({
+      calendar,
+      starts: at(hour),
+      ends: at(hour + 1),
+    });
+    titles.push(made.title);
+  }
+  return titles;
+}
+
+const theTenth = (page: Page) =>
+  page.getByRole("grid").locator(tenthCell(page));
+
+// Without the grid in front, so that it can also be looked for inside a week.
+const tenthCell = (page: Page) =>
+  page
+    .getByRole("gridcell")
+    .filter({ hasText: `${dayLabel(testMonth(), 10)}, ` });
+
+/**
+ * What a day's cell draws: anything that leaves the cell, and each of its
+ * pieces of text as shown whole, cut off at the top or bottom, or not at all.
+ * Text for screen readers only is left out. Being scrolled out of the grid's
+ * view doesn't matter here: only the cell and what's inside it can cut.
+ */
+const drawn = (cell: Locator) =>
+  cell.evaluate((root) => {
+    const box = root.getBoundingClientRect();
+    const hidden = (el: Element) => {
+      for (let at: Element | null = el; at; at = at.parentElement) {
+        const style = getComputedStyle(at);
+        if (style.visibility === "hidden") return true;
+        if (style.position === "absolute" && at.clientWidth <= 1) return true;
+        if (at === root) return false;
+      }
+      return false;
+    };
+    const clip = (rect: DOMRect, from: Element | null) => {
+      let { left, top, right, bottom } = rect;
+      for (let at = from; at && root.contains(at); at = at.parentElement) {
+        if (getComputedStyle(at).overflowY === "visible") continue;
+        const by = at.getBoundingClientRect();
+        left = Math.max(left, by.left);
+        right = Math.min(right, by.right);
+        top = Math.max(top, by.top);
+        bottom = Math.min(bottom, by.bottom);
+      }
+      return { left, top, right, bottom };
+    };
+    const spills: string[] = [];
+    const check = (rect: DOMRect, from: Element | null, what: string) => {
+      const seen = clip(rect, from);
+      if (seen.right <= seen.left || seen.bottom <= seen.top) return;
+      if (
+        seen.left < box.left - 1 ||
+        seen.right > box.right + 1 ||
+        seen.top < box.top - 1 ||
+        seen.bottom > box.bottom + 1
+      )
+        spills.push(what);
+    };
+    for (const el of root.querySelectorAll("*")) {
+      if (!hidden(el))
+        check(
+          el.getBoundingClientRect(),
+          el.parentElement,
+          el.textContent?.trim() || el.tagName,
+        );
+    }
+    const text: {
+      words: string;
+      shown: "whole" | "cut" | "none";
+      top: number;
+    }[] = [];
+    // One piece per element: "+" and "3" can be two text nodes of one line.
+    const pieces = new Map<Element, Node[]>();
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const parent = node.parentElement!;
+      if (!node.textContent!.trim() || hidden(parent)) continue;
+      pieces.set(parent, [...(pieces.get(parent) ?? []), node]);
+    }
+    for (const [parent, nodes] of pieces) {
+      const words = nodes
+        .map((n) => n.textContent)
+        .join("")
+        .trim();
+      const range = document.createRange();
+      range.setStartBefore(nodes[0]!);
+      range.setEndAfter(nodes.at(-1)!);
+      const rect = range.getBoundingClientRect();
+      check(rect, parent, words);
+      const seen = clip(rect, parent);
+      const height = Math.min(seen.bottom, box.bottom) - seen.top;
+      text.push({
+        words,
+        shown:
+          rect.height === 0 || height <= 0
+            ? "none"
+            : height >= rect.height - 1.5
+              ? "whole"
+              : "cut",
+        top: rect.top,
+      });
+    }
+    return { spills, text };
+  });
+
+/** The day's cell ends where its week does, and no week runs into the next. */
+async function weeksStayApart(page: Page) {
+  const rows = page
+    .getByRole("grid")
+    .getByRole("row")
+    .filter({ has: page.getByRole("gridcell") });
+  const boxes = await Promise.all((await rows.all()).map(rectOf));
+  expect(boxes.length).toBeGreaterThan(3);
+  boxes.slice(1).forEach((row, i) => {
+    expect(
+      boxes[i]!.bottom,
+      `week ${i + 1} runs into the next`,
+    ).toBeLessThanOrEqual(row.top + 1);
+  });
+  const week = rows.filter({ has: tenthCell(page) });
+  expect(
+    (await rectOf(theTenth(page))).bottom,
+    "the day runs past its week",
+  ).toBeLessThanOrEqual((await rectOf(week)).bottom + 1);
+}
+
+/**
+ * A day drawn as on a phone: titles shown whole, then "+N" for all the ones
+ * that aren't, with nothing half shown or outside the cell.
+ */
+async function phoneDayCountsTheRest(page: Page, atLeast: number) {
+  const button = theTenth(page).getByRole("button", {
+    name: /, \d+ events, open in Day view$/,
+  });
+  await expect(button).toBeAttached();
+  await expect(async () => {
+    const total = Number(
+      (await theTenth(page).textContent())!.match(/, (\d+) events/)![1],
+    );
+    expect(total, "the day's name counts them all").toBeGreaterThanOrEqual(
+      atLeast,
+    );
+    const { spills, text } = await drawn(theTenth(page));
+    expect(spills, "what leaves the day's cell").toEqual([]);
+    expect(
+      text.filter((t) => t.shown === "cut").map((t) => t.words),
+      "lines cut in half",
+    ).toEqual([]);
+    const shown = text.filter((t) => t.shown === "whole");
+    // Everything but the day's number and the count is a title.
+    const titles = shown.filter((t) => !/^(10|\+\d+)$/.test(t.words));
+    expect(titles.length, "titles shown").toBeLessThan(total);
+    const last = shown.reduce((a, b) => (b.top > a.top ? b : a));
+    expect(last.words, "the last line counts what isn't shown").toBe(
+      `+${total - titles.length}`,
+    );
+  }).toPass({ timeout: 15_000 });
+  await weeksStayApart(page);
+}
+
+test("Confirm on a phone a Month day with more events than fit ends in +N for the ones not shown, inside its cell", async ({
+  browser,
+}, testInfo) => {
+  test.skip(!onPhone(), "Phone rules");
+  test.setTimeout(120_000);
+  await fillTheTenth(12);
+  const { context, page } = await asNewMember(browser, "FullDay");
+  try {
+    await open(page, "month");
+    await phoneDayCountsTheRest(page, 12);
+    await shot(page, testInfo, "month-full-day-phone");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm with the browser's text size at 200% a phone's full Month day stays inside its cell and counts what isn't shown", async ({}, testInfo) => {
+  test.skip(!onPhone(), "Phone rules");
+  test.setTimeout(120_000);
+  await fillTheTenth(8);
+  const { context, close } = await largeTextBrowser("browser", {
+    ...devices["Pixel 7"],
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    await signIn(context, SEEDED.exec);
+    const page = await context.newPage();
+    await open(page, "month");
+    await expect(theTenth(page)).toBeAttached();
+    await enlarge(page, "browser");
+    await shot(page, testInfo, "large-text-month-phone");
+    await phoneDayCountsTheRest(page, 8);
+  } finally {
+    await close();
+  }
+});
+
+test("Confirm with the page's text at 200% on a 1024px screen a narrow Month day shows titles and +N, and the whole day opens Day view", async ({}, testInfo) => {
+  test.skip(onPhone(), "Sets its own screen size, so it runs once");
+  test.setTimeout(120_000);
+  const titles = await fillTheTenth(8);
+  const { context, close } = await largeTextBrowser("page", {
+    viewport: { width: 1024, height: 800 },
+  });
+  try {
+    await signIn(context, SEEDED.exec);
+    const page = await context.newPage();
+    await open(page, "month");
+    await expect(theTenth(page)).toBeAttached();
+    await enlarge(page, "page");
+    await theTenth(page).scrollIntoViewIfNeeded();
+    await shot(page, testInfo, "large-text-month-narrow");
+    expect(
+      (await theTenth(page).boundingBox())!.width,
+      "the day is a narrow one",
+    ).toBeLessThan(128);
+    await phoneDayCountsTheRest(page, 8);
+    const { text } = await drawn(theTenth(page));
+    expect(
+      text
+        .filter((t) => t.shown !== "none" && !/^(10|\+\d+)$/.test(t.words))
+        .filter((t) => !titles.includes(t.words))
+        .map((t) => t.words),
+      "anything but titles in the day",
+    ).toEqual([]);
+
+    // The whole day is the one thing to tap or click.
+    await expect(theTenth(page).getByRole("button")).toHaveCount(1);
+    await expect(theTenth(page).getByRole("link")).toHaveCount(0);
+    await clickReady(theTenth(page).getByRole("button"));
+    await expect(page).toHaveURL(/view=day/);
+    await expect(page).toHaveURL(new RegExp(`date=${testMonth()}-10`));
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  } finally {
+    await close();
+  }
+});
+
+test("Confirm with the page's text at 200% a Month day at least 128px wide shows each entry's dot, time and title, then 2 more", async ({}, testInfo) => {
+  test.skip(onPhone(), "Sets its own screen size, so it runs once");
+  test.setTimeout(120_000);
+  const titles = await fillTheTenth(5);
+  const { context, close } = await largeTextBrowser("page", {
+    viewport: { width: 2400, height: 1200 },
+  });
+  try {
+    await signIn(context, SEEDED.exec);
+    const page = await context.newPage();
+    await open(page, "month");
+    await expect(theTenth(page)).toBeAttached();
+    await enlarge(page, "page");
+    await theTenth(page).scrollIntoViewIfNeeded();
+    await shot(page, testInfo, "large-text-month-wide");
+    expect(
+      (await theTenth(page).boundingBox())!.width,
+      "the day is a wide one",
+    ).toBeGreaterThanOrEqual(128);
+    const times = ["8 AM", "9 AM", "10 AM"];
+    await expect(async () => {
+      const { spills, text } = await drawn(theTenth(page));
+      expect(spills, "what leaves the day's cell").toEqual([]);
+      const whole = text.filter((t) => t.shown === "whole").map((t) => t.words);
+      for (const words of [...titles.slice(0, 3), ...times, "2 more"]) {
+        expect(whole).toContain(words);
+      }
+    }).toPass({ timeout: 15_000 });
+    for (const [i, time] of times.entries()) {
+      const line = theTenth(page).getByRole("button", {
+        name: new RegExp(titles[i]!),
+      });
+      expect(
+        await cutShort(line.getByText(time, { exact: true })),
+        `${time} is cut off`,
+      ).toEqual([]);
+      // The calendar's dot: a small round mark with no words.
+      const dots = await line.evaluate(
+        (el) =>
+          [...el.querySelectorAll("span")].filter((mark) => {
+            const box = mark.getBoundingClientRect();
+            return (
+              !mark.textContent &&
+              box.width >= 4 &&
+              Math.abs(box.width - box.height) < 1 &&
+              parseFloat(getComputedStyle(mark).borderTopLeftRadius) > 0
+            );
+          }).length,
+      );
+      expect(dots, `the dot of the ${time} event`).toBe(1);
+    }
+    expect(
+      await cutShort(theTenth(page).getByText("2 more", { exact: true })),
+      "2 more is cut off",
+    ).toEqual([]);
+    await weeksStayApart(page);
+  } finally {
+    await close();
+  }
+});
+
+test("Confirm Month's weekday row shows first letters when the names don't fit and whole names apart when they do, each column still named for its day", async ({}, testInfo) => {
+  test.skip(onPhone(), "Sets its own screen size, so it runs once");
+  test.setTimeout(120_000);
+  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const { context, close } = await largeTextBrowser("page", {
+    viewport: { width: 1024, height: 800 },
+  });
+  try {
+    await signIn(context, SEEDED.exec);
+    const page = await context.newPage();
+    await open(page, "month");
+    const headers = page.getByRole("grid").getByRole("columnheader");
+    await expect(headers).toHaveCount(7);
+    await enlarge(page, "page");
+    for (const { width, shows } of [
+      { width: 1024, shows: days.map((d) => d[0]!) },
+      { width: 2400, shows: days },
+    ]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(async () => {
+        const words: string[] = [];
+        for (const header of await headers.all()) {
+          const { spills, text } = await drawn(header);
+          expect(spills, `what leaves its column at ${width}px`).toEqual([]);
+          words.push(
+            text
+              .filter((t) => t.shown !== "none")
+              .map((t) => t.words)
+              .join(""),
+          );
+        }
+        expect(words, `the weekday row at ${width}px`).toEqual(shows);
+      }).toPass({ timeout: 15_000 });
+      for (const [i, day] of days.entries()) {
+        const header = headers.nth(i);
+        await expect(header).toHaveAccessibleName(day);
+        const box = await rectOf(header);
+        const word = (await wordsSeen(header, "text"))!;
+        expect(
+          Math.min(word.left - box.left, box.right - word.right),
+          `room beside ${day} at ${width}px`,
+        ).toBeGreaterThanOrEqual(1.5);
+      }
+      await shot(page, testInfo, `weekday-row-${width}`);
+    }
+  } finally {
+    await close();
+  }
+});
+
+test("Confirm in a short desktop window a Month day with three events keeps them inside its cell and the weeks scroll in the box", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Desktop rules");
+  const titles = await fillTheTenth(3);
+  const { context, page } = await asNewMember(browser, "ShortMonth");
+  try {
+    await page.setViewportSize({ width: 1280, height: 500 });
+    await open(page, "month");
+    await expect(theTenth(page)).toBeAttached();
+    await expect(async () => {
+      const { spills, text } = await drawn(theTenth(page));
+      expect(spills, "what leaves the day's cell").toEqual([]);
+      const whole = text.filter((t) => t.shown === "whole").map((t) => t.words);
+      for (const title of titles) expect(whole).toContain(title);
+    }).toPass({ timeout: 15_000 });
+    await weeksStayApart(page);
+    // How far the box holding the weeks, inside the grid, can scroll.
+    const scrolls = await theTenth(page).evaluate((cell) => {
+      for (let at = cell.parentElement; at; at = at.parentElement) {
+        const { overflowY } = getComputedStyle(at);
+        if (overflowY === "auto" || overflowY === "scroll") {
+          return at.scrollHeight - at.clientHeight;
+        }
+        if (at.getAttribute("role") === "grid") break;
+      }
+      return 0;
+    });
+    expect(scrolls, "the weeks scroll inside the box").toBeGreaterThan(0);
+    await shot(page, testInfo, "short-window-month");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+/**
+ * Where the box holding Month's weeks sits and how far it is scrolled; `more`
+ * is how much doesn't fit in it, 0 when every week does.
+ */
+const weeksBox = (page: Page) =>
+  page
+    .getByRole("grid")
+    .getByRole("gridcell")
+    .first()
+    .evaluate((cell) => {
+      for (let at = cell.parentElement; at; at = at.parentElement) {
+        const { overflowY } = getComputedStyle(at);
+        if (overflowY === "auto" || overflowY === "scroll") {
+          const box = at.getBoundingClientRect();
+          return {
+            at: at.scrollTop,
+            more: at.scrollHeight - at.clientHeight,
+            top: box.top,
+            bottom: box.bottom,
+          };
+        }
+        if (at.getAttribute("role") === "grid") break;
+      }
+      return { at: 0, more: 0, top: 0, bottom: 0 };
+    });
+
+/** Waits until the page answers clicks and keys, so what it does on load is done. */
+async function ready(page: Page) {
+  await expect
+    .poll(
+      () =>
+        filterButton(page).evaluate((el) =>
+          Object.keys(el).some((key) => key.startsWith("__reactProps$")),
+        ),
+      { message: "the page has hydrated" },
+    )
+    .toBe(true);
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
+}
+
+// A desktop window so short that only a week or two of the month fit.
+const SHORT = { width: 1280, height: 400 };
+
+test("Confirm in a short window Month opens with today's week in view", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Desktop rules");
+  const { context, page } = await asNewMember(browser, "ThisWeek");
+  try {
+    await page.setViewportSize(SHORT);
+    // No date: the current month. The server's clock can't be set from here,
+    // so this holds whichever day it runs on.
+    await page.goto("/events?view=month");
+    await ready(page);
+    const today = chapterToday("America/Los_Angeles");
+    const cell = page
+      .getByRole("grid")
+      .getByRole("gridcell")
+      .filter({
+        hasText: `${dayLabel(today.slice(0, 7), Number(today.slice(8)))}, `,
+      });
+    await expect
+      .poll(async () => (await weeksBox(page)).more, {
+        message: "the weeks don't all fit",
+      })
+      .toBeGreaterThan(0);
+    await expect(async () => {
+      const box = await weeksBox(page);
+      const day = await rectOf(cell);
+      expect(day.top, "today starts in view").toBeGreaterThanOrEqual(
+        box.top - 1,
+      );
+      expect(
+        day.top + Math.min(day.bottom - day.top, box.bottom - box.top),
+        "as much of today as the box holds is in view",
+      ).toBeLessThanOrEqual(box.bottom + 1);
+    }).toPass({ timeout: 15_000 });
+    await shot(page, testInfo, "short-month-today");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm in a short window a month without today opens at its first week, and opening and closing an event leaves the scroll where it was", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Desktop rules");
+  const event = await makeCalendarEvent({
+    starts: `${testMonth()}-24T14:00`,
+    ends: `${testMonth()}-24T16:00`,
+  });
+  const { context, page } = await asNewMember(browser, "FirstWeek");
+  try {
+    await page.setViewportSize(SHORT);
+    await open(page, "month");
+    await ready(page);
+    const start = await weeksBox(page);
+    expect(start.more, "the weeks don't all fit").toBeGreaterThan(0);
+    expect(start.at, "scrolled to the first week").toBe(0);
+
+    const entry = page
+      .getByRole("grid")
+      .getByRole("button", { name: new RegExp(event.title) });
+    await entry.scrollIntoViewIfNeeded();
+    const scrolled = (await weeksBox(page)).at;
+    expect(scrolled).toBeGreaterThan(0);
+    await clickReady(entry);
+    const popover = page.getByRole("dialog", {
+      name: new RegExp(event.title),
+    });
+    await expect(popover).toBeVisible();
+    expect((await weeksBox(page)).at, "with the event open").toBe(scrolled);
+    await page.keyboard.press("Escape");
+    await expect(popover).toHaveCount(0);
+    await ready(page);
+    expect((await weeksBox(page)).at, "with the event closed").toBe(scrolled);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+/** Whether the focused element is in Month's grid, and whether it is a box around its days. */
+const focused = (page: Page) =>
+  page.evaluate(() => {
+    const at = document.activeElement;
+    return {
+      inGrid: !!at?.closest('[role="grid"]'),
+      holdsDays:
+        !!at && at !== document.body && !!at.querySelector('[role="gridcell"]'),
+    };
+  });
+
+test("Confirm Month's weeks can be reached with Tab and scrolled with the arrow keys while they scroll, and add no Tab stop while they all fit", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Desktop rules");
+  // An empty month, so nothing in the grid takes the focus but the grid's own.
+  const { context, page } = await asNewMember(browser, "Keys");
+  try {
+    await page.setViewportSize(SHORT);
+    await open(page, "month");
+    await ready(page);
+    expect((await weeksBox(page)).more).toBeGreaterThan(0);
+    await filterButton(page).focus();
+    for (let i = 0; i < 6 && !(await focused(page)).inGrid; i++) {
+      await page.keyboard.press("Tab");
+    }
+    expect((await focused(page)).inGrid, "Tab reaches the weeks").toBe(true);
+    await page.keyboard.press("ArrowDown");
+    await expect
+      .poll(async () => (await weeksBox(page)).at, {
+        message: "the arrow key scrolls the weeks",
+      })
+      .toBeGreaterThan(0);
+
+    // Tall enough for every week.
+    await page.setViewportSize({ width: 1280, height: 1400 });
+    await open(page, "month");
+    await ready(page);
+    await expect.poll(async () => (await weeksBox(page)).more).toBe(0);
+    await filterButton(page).focus();
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press("Tab");
+      expect(
+        (await focused(page)).holdsDays,
+        "Tab stops on the box of weeks",
+      ).toBe(false);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm with the page's text at 200% in a window shorter than a week Month opens at the top of today's week, its dates in view", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Desktop rules");
+  test.setTimeout(120_000);
+  const { context, page } = await asNewMember(browser, "TallWeek");
+  try {
+    // Large before the page draws, so it is large when Month first scrolls.
+    await page.addInitScript(() => {
+      const enlarge = () => {
+        const root = document.documentElement;
+        if (root && root.style.fontSize !== "200%") {
+          root.style.fontSize = "200%";
+        }
+      };
+      enlarge();
+      new MutationObserver(enlarge).observe(document, {
+        childList: true,
+        subtree: true,
+      });
+    });
+    await page.setViewportSize({ width: 1024, height: 600 });
+    // The server's clock can't be set from here, so this holds on any date.
+    const today = chapterToday("America/Los_Angeles");
+    const number = Number(today.slice(8));
+    // Without the grid in front, so that it can also be looked for in a week.
+    const day = page
+      .getByRole("gridcell")
+      .filter({ hasText: `${dayLabel(today.slice(0, 7), number)}, ` });
+    const cell = page.getByRole("grid").locator(day);
+    const week = page.getByRole("grid").getByRole("row").filter({ has: day });
+    const load = async () => {
+      await page.goto("/events?view=month");
+      await ready(page);
+      await expect(cell).toBeAttached();
+      expect(
+        await page.evaluate(
+          () => getComputedStyle(document.documentElement).fontSize,
+        ),
+      ).toBe("32px");
+    };
+    const sizes = async () => {
+      const box = await weeksBox(page);
+      const row = await rectOf(week);
+      return { box: box.bottom - box.top, week: row.bottom - row.top };
+    };
+
+    // How tall the window must be for the week not to fit is measured, and
+    // the page loaded again at that height, to open as it would there.
+    await load();
+    const first = await sizes();
+    const height = Math.round(600 + (first.week - 40) - first.box);
+    await page.setViewportSize({ width: 1024, height });
+    await load();
+    const now = await sizes();
+    expect(now.week, "the week is taller than the box").toBeGreaterThan(
+      now.box,
+    );
+
+    await expect(async () => {
+      const box = await weeksBox(page);
+      expect(
+        Math.abs((await rectOf(week)).top - box.top),
+        "today's week starts at the top of the box",
+      ).toBeLessThanOrEqual(2);
+      const date = await rectOf(
+        cell.getByText(String(number), { exact: true }),
+      );
+      expect(date.top, "today's date is in view").toBeGreaterThanOrEqual(
+        box.top - 1,
+      );
+      expect(date.bottom, "today's date is in view").toBeLessThanOrEqual(
+        box.bottom + 1,
+      );
+    }).toPass({ timeout: 15_000 });
+    await shot(page, testInfo, "tall-week-today");
   } finally {
     await closeContext(context);
   }
@@ -3686,4 +4792,228 @@ test.describe("Swiping on a phone", () => {
       await closeContext(context);
     }
   });
+
+  test("Confirm with the browser's text size at 200% a finger moving up or down scrolls a phone's Month weeks and never changes the month, while at normal size a swipe up does", async ({
+    context,
+    page,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const member = await makeMember({
+      lastName: `BigSwipe${tag()}`,
+      signIn: true,
+    });
+    await signIn(context, member.email!);
+    await openToTouch(page, "month", isoOf(1));
+    await expect.poll(async () => (await weeksBox(page)).more).toBe(0);
+    await (await finger(page)).flick({ x: 195, y: 650 }, 0, -200);
+    await expect(period(page)).toHaveText(monthTitle(nextMonth()));
+
+    const large = await largeTextBrowser("browser", {
+      ...devices["Pixel 7"],
+      viewport: { width: 390, height: 844 },
+    });
+    try {
+      await signIn(large.context, member.email!);
+      const on = await large.context.newPage();
+      await openToTouch(on, "month", isoOf(1));
+      await enlarge(on, "browser");
+      const weeks = on.getByRole("grid").getByRole("rowgroup");
+      // The weeks become a Tab stop once the page knows they scroll, which is
+      // when it leaves a finger on them to scroll.
+      await expect(weeks).toHaveAttribute("tabindex", "0");
+      const box = await weeksBox(on);
+      expect(box.more, "the weeks don't all fit").toBeGreaterThan(0);
+      expect(box.at, "the month starts at its first week").toBe(0);
+      const height = box.bottom - box.top;
+      expect(height, "room for a finger to move").toBeGreaterThan(80);
+      const far = Math.min(150, height / 2);
+      const middle = (box.top + box.bottom) / 2;
+      const low = { x: 195, y: middle + far / 2 };
+      const high = { x: 195, y: middle - far / 2 };
+      const at = async () => (await weeksBox(on)).at;
+      const touch = await finger(on);
+      const url = on.url();
+
+      await touch.drag(low, 0, -far);
+      await expect.poll(at, "a finger moving up scrolls").toBeGreaterThan(0);
+      await shot(on, testInfo, "large-text-month-scrolled");
+
+      // At the last week there's nothing left to scroll, and the month stays.
+      await weeks.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      const last = await at();
+      await touch.flick(low, 0, -far);
+      await touch.drag(high, 0, far);
+      await expect.poll(at, "a finger moving down scrolls").toBeLessThan(last);
+
+      // The same at the first week.
+      await weeks.evaluate((el) => (el.scrollTop = 0));
+      await touch.flick(high, 0, far);
+      await expect(period(on)).toHaveText(monthTitle(testMonth()));
+      expect(on.url()).toBe(url);
+
+      // Next moves one month on from where it started, so no swipe moved it.
+      await clickReady(on.getByRole("button", { name: "Next", exact: true }));
+      await expect(period(on)).toHaveText(monthTitle(nextMonth()));
+    } finally {
+      await large.close();
+    }
+  });
 });
+
+// A phone's page is first drawn as a wide screen's, with taller weeks, and only
+// then made a phone's, which moves where the weeks are scrolled to.
+test.describe("A short phone opening this month by its address", () => {
+  test.beforeEach(() => {
+    test.skip(!onPhone(), "Phone rules");
+    test.setTimeout(120_000);
+  });
+
+  // Both faults only show once today's week is far enough down to need
+  // scrolling to, from about the third week of the month. The month that holds
+  // today comes from the server's clock, which can't be set from here, so early
+  // in a month these pass either way.
+  const SHORT_PHONE = { width: 375, height: 560 };
+
+  /** Opens today's month and waits until it's drawn as a phone's and at rest. */
+  async function openThisMonth(page: Page) {
+    const today = chapterToday("America/Los_Angeles");
+    await page.goto(`/events?view=month&date=${today}`);
+    await ready(page);
+    const cell = page
+      .getByRole("grid")
+      .getByRole("gridcell")
+      .filter({
+        hasText: `${dayLabel(today.slice(0, 7), Number(today.slice(8)))}, `,
+      });
+    // Only a phone's day is one button.
+    await expect(
+      cell.getByRole("button", { name: /open in Day view$/ }),
+    ).toBeAttached();
+    // A scroll is told of a frame after it happens.
+    await page.evaluate(async () => {
+      for (let i = 0; i < 10; i++)
+        await new Promise((frame) => requestAnimationFrame(frame));
+    });
+    return cell;
+  }
+
+  test("Confirm opening this month on a short phone leaves the announcement banner unfolded", async ({
+    browser,
+  }, testInfo) => {
+    const poster = await makePoster();
+    const { type, readers } = await makeAudience("Openers");
+    const words = `Staying words ${tag()}`;
+    await seed(poster, {
+      text: `Staying news ${tag()}`,
+      audience: toAccountTypes(type),
+      ...bannerFor(words, "warning"),
+    });
+    const { context, page } = await visit(browser, readers[0]!.email, "/");
+    try {
+      // So a banner that folds is gone at once, not part way.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize(SHORT_PHONE);
+      await openThisMonth(page);
+      await expect(bannerOf(page, words)).toBeVisible();
+      expect(
+        (await seen(page.getByText(words))).length,
+        "the banner's words are still on the screen",
+      ).toBeGreaterThan(0);
+      await shot(page, testInfo, "month-opened-banner");
+    } finally {
+      await closeContext(context);
+    }
+  });
+
+  test("Confirm with the browser's text size at 200% this month opens on a short phone with today's week in view", async ({}, testInfo) => {
+    const member = await makeMember({
+      lastName: `Opens${tag()}`,
+      signIn: true,
+    });
+    const large = await largeTextBrowser("browser", {
+      ...devices["Pixel 7"],
+      viewport: SHORT_PHONE,
+    });
+    try {
+      await signIn(large.context, member.email!);
+      const page = await large.context.newPage();
+      const cell = await openThisMonth(page);
+      await enlarge(page, "browser");
+      await shot(page, testInfo, "month-opened-large-text");
+      await expect(async () => {
+        const box = await weeksBox(page);
+        const day = await rectOf(cell);
+        expect(day.top, "today starts in view").toBeGreaterThanOrEqual(
+          box.top - 1,
+        );
+        expect(
+          day.top + Math.min(day.bottom - day.top, box.bottom - box.top),
+          "as much of today as the box holds is in view",
+        ).toBeLessThanOrEqual(box.bottom + 1);
+      }).toPass({ timeout: 15_000 });
+    } finally {
+      await large.close();
+    }
+  });
+});
+
+for (const { device, width, height } of [
+  { device: "phone", width: 390, height: 844 },
+  { device: "tablet", width: 768, height: 1024 },
+  { device: "desktop window", width: 1280, height: 800 },
+]) {
+  test(`Confirm Week on a ${width}px ${device} opens with its hours scrolled inside their box to 12px above 7 AM, at normal size and at 200%`, async ({}, testInfo) => {
+    test.skip(onPhone(), "Sets its own screen size, so it runs once");
+    test.setTimeout(120_000);
+    const member = await makeMember({
+      lastName: `WeekStart${tag()}`,
+      signIn: true,
+    });
+    // At 200% all three screens are narrow enough to be drawn as a phone.
+    for (const how of ["page", "browser"] as const) {
+      const size = how === "browser" ? "200%" : "normal size";
+      // Without enlarging it on the page, the "page" browser is a plain one.
+      const { context, close } = await largeTextBrowser(how, {
+        viewport: { width, height },
+      });
+      try {
+        await signIn(context, member.email!);
+        const page = await context.newPage();
+        // The month is the test's own, so nothing starts before 7 AM.
+        await open(page, "week", `${testMonth()}-12`);
+        if (how === "browser") await enlarge(page, "browser");
+        const label = (words: string) =>
+          main(page)
+            .getByText(words, { exact: true })
+            .locator("xpath=self::*[not(ancestor-or-self::*[@inert])]");
+        await expect(hourLabel(page)).toBeAttached();
+        await expect(async () => {
+          const box = await scrollerOf(hourLabel(page), "y");
+          expect(box, `${size}: the hours scroll in their box`).not.toBeNull();
+          const at = await box!.evaluate((el) => ({
+            scrolled: el.scrollTop,
+            bottom: el.getBoundingClientRect().bottom,
+            screen: window.innerHeight,
+          }));
+          const seven = (await label("7 AM").boundingBox())!;
+          const hour = (await label("8 AM").boundingBox())!.y - seven.y;
+          expect(
+            Math.abs(at.scrolled - (7 * hour - 12)),
+            `${size}: scrolled to ${at.scrolled}px with ${hour}px hours`,
+          ).toBeLessThanOrEqual(2);
+          expect(
+            at.bottom,
+            `${size}: the box ends on screen`,
+          ).toBeLessThanOrEqual(at.screen + 1);
+          expect(
+            await page.evaluate(() => window.scrollY),
+            `${size}: the page itself isn't scrolled`,
+          ).toBe(0);
+        }).toPass({ timeout: 15_000 });
+        await shot(page, testInfo, `week-opens-${width}-${how}`);
+      } finally {
+        await close();
+      }
+    }
+  });
+}

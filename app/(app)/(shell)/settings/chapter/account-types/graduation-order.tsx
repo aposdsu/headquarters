@@ -3,8 +3,9 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
-import { Button } from "@/components/ui/button";
+import { Button, wrapsLabel } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,6 +32,7 @@ export function GraduationOrderSection({
 }) {
   const [order, setOrder] = useState(saved.accountTypeIds);
   const [saving, setSaving] = useState(false);
+  const { keep, showLatest, refused } = useKeptPage();
 
   const byId = new Map(types.map((t) => [t.id, t]));
   const rest = types.filter((t) => !order.includes(t.id));
@@ -56,12 +58,18 @@ export function GraduationOrderSection({
     event.preventDefault();
     if (saving) return;
     setSaving(true);
+    keep();
     try {
       const result = await within15s(
         saveGraduationOrder({ accountTypeIds: order }),
       );
+      if (!result.ok && result.error === "forbidden") {
+        refused(result.error);
+        return;
+      }
       if (!result.ok) throw new Error(result.error);
       toast.success("Saved.");
+      showLatest();
     } catch {
       // Placeholder copy, not yet worded by the designer.
       toast.error("Couldn't save your changes. Try again.");
@@ -77,6 +85,7 @@ export function GraduationOrderSection({
         The order Graduate members moves people along, like Potential New Member
         to Active to Alumni.
       </p>
+      <KeptNotice busy={saving} toasts className="mt-4" />
 
       <section
         ref={box}
@@ -87,7 +96,7 @@ export function GraduationOrderSection({
           <h3 id="graduation-order-box" className={TYPE.sectionTitle}>
             Graduation order
           </h3>
-          <span className="min-w-[22px] rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
+          <span className="min-w-5.5 rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
             {order.length}
           </span>
         </div>
@@ -97,12 +106,14 @@ export function GraduationOrderSection({
             return (
               <li
                 key={id}
-                className="flex min-h-14 items-center gap-2 border-border-muted px-4 py-2 not-first:border-t lg:min-h-12"
+                className="flex min-h-14 flex-wrap items-center gap-2 border-border-muted px-4 py-2 not-first:border-t lg:min-h-12"
               >
                 <span aria-hidden className="text-fg-muted tabular-nums">
                   {i + 1}.
                 </span>
-                <span className={cn("min-w-0 flex-1 truncate", TYPE.itemTitle)}>
+                <span
+                  className={cn("min-w-20 flex-1 truncate", TYPE.itemTitle)}
+                >
                   {name}
                 </span>
                 <Button
@@ -141,7 +152,7 @@ export function GraduationOrderSection({
       {rest.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button className="mt-2">
+            <Button className={cn(wrapsLabel, "mt-2")}>
               <Plus aria-hidden />
               Add an account type
             </Button>

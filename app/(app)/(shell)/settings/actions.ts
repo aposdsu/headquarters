@@ -178,8 +178,9 @@ export async function saveTerm(input: unknown) {
   if (termId === undefined) {
     return withNow(await createTerm(db, actor, rest));
   }
-  const before = typeof termId === "string" ? await getTerm(db, termId) : null;
-  if (!before) return { ok: false, error: "not-found" } as const;
+  if (typeof termId !== "string") {
+    return { ok: false, error: "not-found" } as const;
+  }
   let saved: ActionResult<unknown>;
   try {
     saved = await db.transaction(async (tx) => {
@@ -192,27 +193,32 @@ export async function saveTerm(input: unknown) {
       // dates takes them in this order, and two saves at once would otherwise
       // each hold what the other waits for.
       await lockLastAdminCheck(tx);
+      // Read now it's held, so what they didn't change is what's saved.
+      const before = await getTerm(tx, termId);
+      if (!before) throw new Refused({ ok: false, error: "not-found" });
+      const { name = before.name } = rest;
+      const { startsOn = before.startsOn, endsOn = before.endsOn } = rest;
       let last: ActionResult<unknown> = { ok: true, data: null };
       if (
-        rest.name !== before.name ||
+        name !== before.name ||
         (rest.isCurrent !== undefined && rest.isCurrent !== before.isCurrent)
       ) {
         last = await step(
           updateTerm(tx, actor, {
             termId,
-            name: rest.name,
+            name,
             isCurrent: rest.isCurrent,
             replaces: rest.replaces,
             starts: rest.starts,
           }),
         );
       }
-      if (rest.startsOn !== before.startsOn || rest.endsOn !== before.endsOn) {
+      if (startsOn !== before.startsOn || endsOn !== before.endsOn) {
         last = await step(
           changeTermDates(tx, actor, {
             termId,
-            startsOn: rest.startsOn,
-            endsOn: rest.endsOn,
+            startsOn,
+            endsOn,
             confirmed: rest.confirmed,
             starts: rest.starts,
           }),
@@ -228,8 +234,17 @@ export async function saveTerm(input: unknown) {
 }
 
 /** Why the dates would be refused, before the form asks anything about them. */
-export async function readTermRefusal(input: unknown) {
-  return readDatesRefusal(getDb(), await getRequestActor(), input);
+export async function readTermRefusal(input: {
+  termId: string;
+  /** Left out when they didn't change it. */
+  startsOn?: string;
+  endsOn?: string;
+}) {
+  const [db, actor] = [getDb(), await getRequestActor()];
+  const now = await getTerm(db, input.termId);
+  if (!now) return { ok: false, error: "not-found" } as const;
+  const { startsOn = now.startsOn, endsOn = now.endsOn } = input;
+  return readDatesRefusal(db, actor, { ...input, startsOn, endsOn });
 }
 
 export async function removeTerm(input: unknown) {

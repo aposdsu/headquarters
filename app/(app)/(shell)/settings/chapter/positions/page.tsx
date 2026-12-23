@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { KeptPage } from "@/components/kept-page";
 import { Flash } from "@/components/ui/flash";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
@@ -19,7 +20,13 @@ export default async function PositionsSettingsPage() {
   await connection();
   const [db, access] = [getDb(), await getRequestAccess()];
   if (!access || !(await isOn(db, "chapter-setup", access))) notFound();
-  if (!can(access, "change-permissions")) return <NoPermission />;
+  if (!can(access, "change-permissions")) {
+    return (
+      <KeptPage lost="not-allowed">
+        <NoPermission />
+      </KeptPage>
+    );
+  }
   const groups = await listGroups(db, null);
   const { treasurer, president } = await leaders(db, groups);
 
@@ -42,8 +49,9 @@ export default async function PositionsSettingsPage() {
     treasurer: treasurer?.id ?? "",
     president: president?.id ?? "",
   };
+  const version = `${saved.treasurer}:${saved.president}`;
   return (
-    <>
+    <KeptPage version={version}>
       {!treasurer && (
         <Flash variant="attention" className="mb-4">
           <span className="block">No position is the Treasurer.</span>
@@ -60,7 +68,7 @@ export default async function PositionsSettingsPage() {
         .
       </p>
       <PositionsForm
-        key={`${saved.treasurer}:${saved.president}`}
+        key={version}
         groups={groups.map((g) => ({
           id: g.id,
           name: g.name,
@@ -68,6 +76,6 @@ export default async function PositionsSettingsPage() {
         }))}
         saved={saved}
       />
-    </>
+    </KeptPage>
   );
 }

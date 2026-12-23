@@ -4,10 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Flash } from "@/components/ui/flash";
 import { RefusalFlash, refusalOf, toastRefusal } from "@/components/refusal";
+import { useRefusedField } from "@/components/use-refused-field";
+import { focusField } from "@/lib/focus-field";
 import {
   noPermissionsToday,
   outsideToday,
@@ -48,7 +51,8 @@ type Agreed = {
   /** HQ starting the term as soon as it's saved. */
   starts?: boolean;
 };
-type Errors = Partial<Record<"name" | "startsOn" | "endsOn", string>>;
+const FIELDS = ["name", "startsOn", "endsOn"] as const;
+type Errors = Partial<Record<(typeof FIELDS)[number], string>>;
 
 const LIST = "/settings/chapter/terms";
 
@@ -98,7 +102,9 @@ export function TermForm({
   const [errors, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const { keep, showLatest, leave, refused: notSaved } = useKeptPage();
   const [refused, setRefused] = useState<string | null>(null);
+  const focusRefused = useRefusedField();
   // What saving asks first, one question after the other.
   const [asking, setAsking] = useState<{
     questions: TermQuestion[];
@@ -129,18 +135,26 @@ export function TermForm({
   function refuse(why: string | null) {
     setRefused(why);
     window.scrollTo({ top: 0 });
+    focusRefused("refused");
   }
 
   async function save(agreed: Agreed = {}) {
     setAsking(null);
     setSaving(true);
+    keep();
     try {
       const result = await within15s(
         saveTerm({
           ...(term && { termId: term.id }),
-          name: fields.name.trim(),
-          startsOn: fields.startsOn,
-          endsOn: fields.endsOn,
+          // Only what they changed, so it doesn't take back what someone else
+          // changed since the page opened.
+          ...(fields.name.trim() !== term?.name && {
+            name: fields.name.trim(),
+          }),
+          ...(fields.startsOn !== term?.startsOn && {
+            startsOn: fields.startsOn,
+          }),
+          ...(fields.endsOn !== term?.endsOn && { endsOn: fields.endsOn }),
           // An existing term sends only a new tick, so a page left open while
           // another term was made current doesn't take that back.
           ...((!term || (fields.isCurrent && !term.isCurrent)) && {
@@ -167,6 +181,7 @@ export function TermForm({
               ? `Saved. ${name} has started.`
               : "Saved.",
         );
+        showLatest();
         router.push(opens ? `${LIST}/${id}/start` : LIST);
       } else if (result.error === "invalid-input") {
         const f: Record<string, string[]> = result.fieldErrors;
@@ -192,8 +207,10 @@ export function TermForm({
             startsOn: f.startsOn?.[0],
             endsOn: f.endsOn?.[0],
           });
+          const first = FIELDS.find((k) => f[k]);
+          if (first) focusRefused(`term-${first}`);
         }
-      } else {
+      } else if (!notSaved(result.error)) {
         throw new Error(result.error);
       }
     } catch {
@@ -209,11 +226,9 @@ export function TermForm({
     const found = check(fields);
     setChecked(true);
     setErrors(found);
-    const first = (["name", "startsOn", "endsOn"] as const).find(
-      (k) => found[k],
-    );
+    const first = FIELDS.find((k) => found[k]);
     if (first) {
-      document.getElementById(`term-${first}`)?.focus();
+      focusField(`term-${first}`);
       return;
     }
     setRefused(null);
@@ -223,11 +238,17 @@ export function TermForm({
     const { startsOn, endsOn } = fields;
     if (term && (startsOn !== term.startsOn || endsOn !== term.endsOn)) {
       setSaving(true);
+      keep();
       try {
         const answer = await within15s(
-          readTermRefusal({ termId: term.id, startsOn, endsOn }),
+          readTermRefusal({
+            termId: term.id,
+            ...(startsOn !== term.startsOn && { startsOn }),
+            ...(endsOn !== term.endsOn && { endsOn }),
+          }),
           { read: true },
         );
+        if (!answer.ok && notSaved(answer.error)) return;
         if (!answer.ok) throw new Error(answer.error);
         if (answer.data) return refuse(answer.data);
       } catch {
@@ -243,9 +264,11 @@ export function TermForm({
   async function remove() {
     if (!term || removing) return;
     setRemoving(true);
+    keep();
     try {
       const result = await within15s(removeTerm({ termId: term.id }));
       if (result.ok) {
+        leave();
         toast.success("Deleted.");
         router.push(LIST);
       } else if (result.error === "invalid-input") {
@@ -255,6 +278,8 @@ export function TermForm({
           result,
           result.fieldErrors.termId?.[0] ?? "Couldn't delete.",
         );
+      } else if (notSaved(result.error)) {
+        setDeleting(null);
       } else {
         throw new Error(result.error);
       }
@@ -275,8 +300,11 @@ export function TermForm({
   const namesLocked = !canRename;
 
   return (
-    <form onSubmit={submit} noValidate className="pb-[69px] lg:pb-0">
-      <RefusalFlash className="mb-4">{refused}</RefusalFlash>
+    <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
+      <KeptNotice thing="term" replaces={false} busy={saving} />
+      <RefusalFlash id="refused" className="mb-4">
+        {refused}
+      </RefusalFlash>
       <h3 className="mb-4 text-base leading-6 font-semibold">
         {term ? term.name : "New term"}
       </h3>
@@ -301,7 +329,7 @@ export function TermForm({
         </Field>
 
         <div>
-          <div className="flex flex-col gap-4 md:flex-row md:gap-4">
+          <div className="flex flex-col gap-4 md:flex-row md:flex-wrap md:gap-4">
             <Field
               id="term-startsOn"
               label="First day"
@@ -317,7 +345,7 @@ export function TermForm({
                   aria-invalid={
                     errors.startsOn || overlapping ? true : undefined
                   }
-                  className={`${fieldClass(errors.startsOn || overlapping ? "error" : undefined)} md:w-[200px]`}
+                  className={`${fieldClass(errors.startsOn || overlapping ? "error" : undefined)} md:w-50`}
                 />
               )}
             </Field>
@@ -329,7 +357,7 @@ export function TermForm({
                   value={fields.endsOn}
                   onChange={(e) => set("endsOn", e.target.value)}
                   disabled={datesLocked}
-                  className={`${fieldClass(errors.endsOn)} md:w-[200px]`}
+                  className={`${fieldClass(errors.endsOn)} md:w-50`}
                 />
               )}
             </Field>
@@ -370,7 +398,7 @@ export function TermForm({
       <div className="mt-6 hidden gap-2 lg:flex">{buttons(false)}</div>
       <div
         data-bottom-bar
-        className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-20 flex min-h-[69px] items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[480px]:bottom-[calc(56px+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
+        className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:px-6 lg:hidden"
       >
         {buttons(true)}
       </div>
@@ -425,6 +453,7 @@ export function TermForm({
               </>
             }
           >
+            <KeptNotice thing="term" replaces={false} className="mb-3" />
             {question.unreviewed && (
               <p>
                 {canRename && term ? (

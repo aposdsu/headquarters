@@ -17,7 +17,7 @@ export function RequirementLabel({
   return (
     <span
       className={cn(
-        "inline-flex h-[22px] max-w-full items-center rounded-full border px-2 text-xs leading-[18px] font-medium whitespace-nowrap",
+        "inline-flex h-5.5 max-w-full items-center rounded-full border px-2 text-xs leading-4.5 font-medium whitespace-nowrap",
         className,
       )}
       style={{
