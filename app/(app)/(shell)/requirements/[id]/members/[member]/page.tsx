@@ -58,7 +58,7 @@ export default async function MemberRequirementPage({
       <p className={cn("-mt-2 mb-4 text-fg-muted", TYPE.small)}>
         <Link
           href={`/requirements/${r.id}?tab=required-amounts${termQuery}`}
-          className="text-link hover:underline"
+          className="text-link underline"
         >
           {r.name}
         </Link>{" "}

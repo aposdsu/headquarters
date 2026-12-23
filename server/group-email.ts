@@ -205,6 +205,8 @@ export type GroupChoice = {
   id: string;
   kind: "saved-filter" | "account-type" | "group" | "position";
   name: string;
+  /** A position's group, since two groups can each have a President. */
+  group?: string;
   members: number;
   /** For an account type: the types it builds on, nearest first. */
   chain: string[];
@@ -234,11 +236,11 @@ export async function groupEmailChoices(
     .where(isNull(groups.deletedAt))
     .orderBy(asc(groups.name));
   const livePositions = await db
-    .select({ id: positions.id, name: positions.name })
+    .select({ id: positions.id, name: positions.name, group: groups.name })
     .from(positions)
     .innerJoin(groups, eq(groups.id, positions.groupId))
     .where(and(isNull(positions.deletedAt), isNull(groups.deletedAt)))
-    .orderBy(asc(positions.name));
+    .orderBy(asc(positions.name), asc(groups.name));
   return [
     ...saved,
     ...types.map((t) => ({
@@ -259,6 +261,7 @@ export async function groupEmailChoices(
       id: p.id,
       kind: "position" as const,
       name: p.name,
+      group: p.group,
       members: reach({ ...none, positionIds: [p.id] }).length,
       chain: [],
     })),

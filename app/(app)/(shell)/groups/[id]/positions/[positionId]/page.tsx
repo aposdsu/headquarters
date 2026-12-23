@@ -152,7 +152,10 @@ export default async function PositionPage({ params }: Props) {
         head={
           <p className={cn("text-fg-muted", TYPE.small)}>
             {manage ? (
-              <Link href={`/groups/${group.id}`} className="text-link">
+              <Link
+                href={`/groups/${group.id}`}
+                className="text-link underline"
+              >
                 {group.name}
               </Link>
             ) : (
@@ -226,7 +229,7 @@ export default async function PositionPage({ params }: Props) {
                           {" "}
                           <Link
                             href="/settings/chapter/terms"
-                            className="text-link"
+                            className="text-link underline"
                           >
                             Add it in Settings, under Terms
                           </Link>

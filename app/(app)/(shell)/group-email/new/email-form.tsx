@@ -96,7 +96,7 @@ const pickable = (c: GroupChoice): PickableMember => ({
   name: c.name,
   initials: "",
   kind: c.kind,
-  detail: `${KIND[c.kind]} · ${plural(c.members, "member")}${c.kind === "saved-filter" ? " now" : ""}`,
+  detail: `${[KIND[c.kind], c.group].filter(Boolean).join(" · ")} · ${plural(c.members, "member")}${c.kind === "saved-filter" ? " now" : ""}`,
 });
 
 /** The send's audience from what's chosen. */
@@ -113,6 +113,8 @@ function audienceOf(chosen: GroupChoice[]) {
 
 // Placeholder copy, not yet worded by the designer.
 const CANT_COUNT = "Couldn't count who it goes to. Try again.";
+/** That error stays on screen until a count works. */
+const NOT_COUNTED = "group-email-not-counted";
 
 // Placeholder copy, not yet worded by the designer.
 const noUploads: UploadImage = async () => ({
@@ -126,6 +128,7 @@ async function cover(chosen: GroupChoice[]): Promise<Coverage> {
     read: true,
   });
   if (!result.ok) throw new Error(result.error);
+  toast.dismiss(NOT_COUNTED);
   return result.data;
 }
 
@@ -293,7 +296,7 @@ function Form({
       if (copies(now)) setConfirm(now);
       else setErrors({ audience: NOBODY });
     } catch {
-      toast.error(CANT_COUNT);
+      toast.error(CANT_COUNT, { id: NOT_COUNTED });
     }
     setCounting(null);
   }
@@ -356,7 +359,7 @@ function Form({
       } catch {
         // Without a count there's no telling who gets it, or that nobody does.
         setCounting(null);
-        toast.error(CANT_COUNT);
+        toast.error(CANT_COUNT, { id: NOT_COUNTED });
         return;
       }
       setCounting(null);
@@ -599,7 +602,7 @@ function Form({
                   key={c.id}
                   className="border-border-muted px-4 py-2 not-first:border-t"
                 >
-                  {c.name} ·{" "}
+                  {[c.name, c.group].filter(Boolean).join(" · ")} ·{" "}
                   {covering(builtOn(types, c.id), plural(c.members, "member"))}
                 </li>
               ))}

@@ -151,7 +151,10 @@ export function LastAdminDialog({
           <>
             They&apos;re the chapter&apos;s only admin, and someone has to be
             able to change permissions. Make another member an admin in{" "}
-            <Link href="/permissions?tab=admins" className="text-link">
+            <Link
+              href="/permissions?tab=admins"
+              className="text-link underline"
+            >
               Permissions
             </Link>{" "}
             first.
