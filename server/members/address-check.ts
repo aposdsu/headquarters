@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import { members } from "../db/schema.ts";
 import { can, type Access } from "../permissions/check.ts";
-import { loadMemberNames } from "./name.ts";
+import { loadNamesOrFormer } from "./name.ts";
 
 // Someone with no account makes theirs from the invitation sent to their
 // email. Before letting them change permissions, whoever does it checks an
@@ -65,7 +65,7 @@ export async function addressesToCheck(
           c.email.toLowerCase() === r.email!.toLowerCase(),
       ),
   );
-  const names = await loadMemberNames(
+  const names = await loadNamesOrFormer(
     db,
     rows.flatMap((r) => [r.id, r.by!]),
   );
