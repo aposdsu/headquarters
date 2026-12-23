@@ -135,7 +135,11 @@
   "app/(app)/(shell)/members/invitations": ["invitations"],
   "app/(app)/(shell)/members/update": ["file-picker-focus", "member-update"],
   "app/(app)/(shell)/menu": ["shell-navigation"],
-  "app/(app)/(shell)/messages": ["message-event-cards", "message-groups", "messages-page"],
+  "app/(app)/(shell)/messages": [
+    "message-event-cards",
+    "message-groups",
+    "messages-page"
+  ],
   "app/(app)/(shell)/money": [
     "budgets",
     "dues",
@@ -407,7 +411,11 @@
     "uploads",
     "waits-for-switch"
   ],
-  "app/test/components/messages": ["message-event-cards", "message-groups", "messages-page"],
+  "app/test/components/messages": [
+    "message-event-cards",
+    "message-groups",
+    "messages-page"
+  ],
   "app/two-step": ["push-notifications", "sign-out-drafts", "two-step-sign-in"],
   "app/unsubscribe": ["notifications", "notifications-unsubscribe"],
   "components/kept-page.tsx": ["keep-unsaved-work", "start-a-term"],
