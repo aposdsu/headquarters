@@ -13,6 +13,8 @@ import { chapterSettings, storedFiles } from "../db/schema.ts";
 import { ADDRESS_SETTING } from "../google/connect.ts";
 import { importSendTime, moveHeldInvitations } from "../invitations.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
+import { keepingAccessInStep } from "../messages/access.ts";
+import { queueSettings } from "../messages/queue.ts";
 import { can, loadAccess } from "../permissions/check.ts";
 import { TERM_REFUSAL } from "../permissions/givers.ts";
 import { readObjectStart } from "../storage/client.ts";
@@ -80,8 +82,11 @@ export const changeChapterSettings = defineAction({
       }
     };
     await (zone
-      ? changingTerm(tx, actor, PERMISSION, refusal, write)
+      ? changingTerm(tx, actor, PERMISSION, refusal, () =>
+          keepingAccessInStep(tx, write),
+        )
       : write());
+    if ("name" in input) await queueSettings(tx);
     if (zone) {
       if (held.invitationsOn) await moveHeldInvitations(tx, held.sentAt);
       // Moves the daily sweep to 6:00 am in the new zone. A new key each

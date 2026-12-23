@@ -49,13 +49,16 @@ export const KINDS = [
     label: "Sign-in and security",
     prefixes: ["sign-in.", "accounts."],
   },
+  {
+    value: "messages",
+    label: "Messages",
+    prefixes: ["chapter-chats.", "message-reports.", "message-settings."],
+    // Offered only to someone the feature is on for.
+    feature: "messages",
+  },
 ] as const;
 
 export type Kind = (typeof KINDS)[number]["value"];
-
-export function isKind(value: string): value is Kind {
-  return KINDS.some((k) => k.value === value);
-}
 
 /** The "Dates" filter's choices; "custom" uses the From and To dates. */
 export const DATE_CHOICES = [
