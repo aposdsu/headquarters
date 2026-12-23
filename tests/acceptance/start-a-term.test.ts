@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Acceptance tests for a new term starting by itself: what it carries over from
 // the term before, when, exactly once, and what it records. Vitest + PGlite.
-// The page where officers review it, and the notices about it, are tested apart.
+// Saving a review of it is here too; its screens are in
+// start-a-term.alone.spec.ts, and the notices about it are tested apart.
 //
 // The interface these tests build to:
 //   server/features/list.ts  a switch named "start-a-term". HQ acts only while
@@ -40,6 +41,15 @@
 //                            { id, name, startsOn, from, what: "choose" |
 //                            "carry" | "leave", because, settledOn, ticked,
 //                            daysAway, people, statuses }.
+//   server/actions/term-start.ts  reviewStart, "terms.review-start", behind
+//                            start-a-term and change-chapter-settings. Input
+//                            { termId, seenReviewedAt: ISO string | null,
+//                            choices: [{ positionId, memberId, carry } |
+//                            { grantId, carry } | { requirementId, carry }] },
+//                            where choices are the ticks the officer may
+//                            change. Changing a tick also needs the permission
+//                            for its kind. Only what differs from the starting
+//                            tick is stored.
 // "Last term" is the one just before it by date. Entries HQ writes about a
 // start have the actor kind "hq", whoever set it off.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1778,5 +1788,483 @@ describe("The audit log", () => {
     const entries = await w.hqAudit();
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatch(/^Started Fall 2027 with /);
+  });
+});
+
+type Who = { memberId: string };
+
+/** April, with Fall 2027 added, and what an officer's review of it needs. */
+async function reviewing(options: { state?: State } = {}) {
+  const w = await world(options);
+  const fall = await w.create();
+
+  /** A member whose one role on the current term has exactly these. */
+  let officers = 0;
+  const officer = async (...permissions: string[]): Promise<Who> => {
+    const n = ++officers;
+    const member = await w.person(`Officer${n} Person`);
+    const role = await w.insert(w.s.roles, { name: `Reviewing ${n}` });
+    for (const permission of permissions) {
+      await w.insert(w.s.rolePermissions, { roleId: role.id, permission });
+    }
+    await w.insert(w.s.grants, {
+      roleId: role.id,
+      termId: w.spring.id,
+      memberId: member.id,
+    });
+    return { memberId: member.id };
+  };
+
+  const position = (positionId: string, memberId: string, carry: boolean) => ({
+    positionId,
+    memberId,
+    carry,
+  });
+  /** Every tick as the page starts it. */
+  const starting = {
+    president: position(w.president.id, w.ana.id, true),
+    treasurer: position(w.treasurer.id, w.ben.id, true),
+    chair: position(w.chair.id, w.cal.id, false),
+    historian: position(w.historian.id, w.diego.id, true),
+    board: { grantId: w.boardGrant.id as string, carry: true },
+    leads: { grantId: w.positionGrant.id as string, carry: true },
+    typeGrant: { grantId: w.typeGrant.id as string, carry: true },
+    person: { grantId: w.personGrant.id as string, carry: false },
+    hours: { requirementId: w.serviceHours.id as string, carry: true },
+  };
+  type Tick = keyof typeof starting;
+  const POSITIONS: Tick[] = ["president", "treasurer", "chair", "historian"];
+  const GRANTS: Tick[] = ["board", "leads", "typeGrant", "person"];
+  const REQUIREMENTS: Tick[] = ["hours"];
+  /** These ticks, as they start unless said otherwise. */
+  const ticks = (
+    changed: Partial<Record<Tick, boolean>> = {},
+    which: Tick[] = [...POSITIONS, ...GRANTS, ...REQUIREMENTS],
+  ) =>
+    which.map((name) => ({
+      ...starting[name],
+      carry: changed[name] ?? starting[name].carry,
+    }));
+
+  const row = () => w.startRow(fall);
+  const seen = async (): Promise<string | null> =>
+    (await row())?.reviewedAt?.toISOString() ?? null;
+  const review = async (
+    choices: object[],
+    {
+      by = w.actor as Who,
+      seenReviewedAt,
+      termId = fall,
+    }: { by?: Who; seenReviewedAt?: string | null; termId?: string } = {},
+  ): Promise<any> => {
+    const { reviewStart } = await load("@root/server/actions/term-start.ts");
+    return reviewStart(w.db, by, {
+      termId,
+      seenReviewedAt:
+        seenReviewedAt === undefined ? await seen() : seenReviewedAt,
+      choices,
+    });
+  };
+
+  /** What's stored as chosen, as "President: Ana Alvarez: no". */
+  const stored = async (): Promise<string[]> =>
+    (
+      await w.sql(
+        `select coalesce(
+             p.name || ': ' || m.first_name || ' ' || m.last_name,
+             r.name, q.name) || ': ' ||
+             case when c.carry then 'yes' else 'no' end as line
+           from term_start_choices c
+           left join positions p on p.id = c.position_id
+           left join members m on m.id = c.member_id
+           left join grants g on g.id = c.grant_id
+           left join roles r on r.id = g.role_id
+           left join requirements q on q.id = c.requirement_id
+          where c.term_id = $1`,
+        [fall],
+      )
+    )
+      .map((x) => x.line as string)
+      .sort();
+  const reviews = async () =>
+    w.sql(
+      `select summary, actor_member_id as by from audit_log
+        where action = 'terms.review-start' order by at`,
+    );
+  /** Everything a refused save must leave as it was. */
+  const saved = async () => ({
+    choices: await stored(),
+    reviewedAt: await seen(),
+    reviewedBy: (await row())?.reviewedByMemberId ?? null,
+    entries: (await reviews()).length,
+  });
+  const start = async () => {
+    w.at(NIGHT_BEFORE);
+    await w.job(fall);
+    return w.records(fall);
+  };
+
+  return {
+    ...w,
+    fall,
+    officer,
+    ticks,
+    POSITIONS,
+    GRANTS,
+    REQUIREMENTS,
+    row,
+    seen,
+    review,
+    stored,
+    reviews,
+    saved,
+    start,
+  };
+}
+
+const without = (list: string[], line: string) => {
+  expect(list).toContain(line);
+  return list.filter((x) => x !== line);
+};
+const LATER = "2027-04-02T16:12:00-07:00";
+
+describe("Saving a review", () => {
+  it("Confirm saving with nothing changed stores no choice, records who reviewed it and when, and writes one entry by them", async () => {
+    const w = await reviewing();
+    expect((await w.review(w.ticks())).ok).toBe(true);
+
+    expect(await w.stored()).toEqual([]);
+    const row = await w.row();
+    expect(row.reviewedAt).toEqual(new Date(APRIL));
+    expect(row.reviewedByMemberId).toBe(w.admin.id);
+    expect(row.carriedAt).toBeNull();
+    expect(await w.reviews()).toEqual([
+      { summary: "Reviewed what carries over to Fall 2027", by: w.admin.id },
+    ]);
+    expect(await w.start()).toEqual(STARTING);
+  });
+
+  it("Confirm only what differs from the starting tick is stored, and saving again replaces it", async () => {
+    const w = await reviewing();
+    await w.review(w.ticks({ treasurer: false, chair: true }));
+    expect(await w.stored()).toEqual([
+      "Service Chair: Cal Chen: yes",
+      "Treasurer: Ben Baker: no",
+    ]);
+
+    w.at(LATER);
+    await w.review(w.ticks({ person: true, hours: false }));
+    expect(await w.stored()).toEqual(["Helper: yes", "Service hours: no"]);
+    expect((await w.row()).reviewedAt).toEqual(new Date(LATER));
+
+    expect((await w.review(w.ticks())).ok).toBe(true);
+    expect(await w.stored()).toEqual([]);
+  });
+
+  it("Confirm the start carries what was ticked and leaves out what was unticked, whatever the starting tick", async () => {
+    const w = await reviewing();
+    const result = await w.review(
+      w.ticks({
+        treasurer: false,
+        chair: true,
+        leads: false,
+        person: true,
+        hours: false,
+      }),
+    );
+    expect(result.ok).toBe(true);
+
+    const got = await w.start();
+    expect(got.holders).toEqual(
+      [
+        ...without(STARTING.holders, "Treasurer: Ben Baker"),
+        "Service Chair: Cal Chen",
+      ].sort(),
+    );
+    expect(got.grants).toEqual(
+      [
+        ...without(STARTING.grants, "Leads: President"),
+        "Helper: Ana Alvarez",
+      ].sort(),
+    );
+    expect(got.requirements).toEqual([]);
+    expect(got.statuses).toEqual(STARTING.statuses);
+  });
+
+  it("Confirm the holder whose status going into the new term is last in the graduation order starts unticked", async () => {
+    const w = await reviewing();
+    await w.status(w.ana.id, w.fall, w.alumni.id);
+    await w.review(w.ticks({ president: false }));
+    expect(await w.stored()).toEqual([]);
+
+    await w.review(w.ticks());
+    expect(await w.stored()).toEqual(["President: Ana Alvarez: yes"]);
+    expect((await w.start()).holders).toContain("President: Ana Alvarez");
+  });
+
+  it("Confirm what's added after the review starts as the page would have ticked it", async () => {
+    const w = await reviewing();
+    await w.review(w.ticks({ treasurer: false }));
+
+    w.at(LATER);
+    const secretary = await w.insert(w.s.positions, {
+      groupId: (await w.sql("select id from groups where name = 'Service'"))[0]
+        .id,
+      name: "Secretary",
+    });
+    await w.hold(secretary.id, w.diego.id);
+    await w.hold(secretary.id, w.cal.id);
+    const role = await w.insert(w.s.roles, { name: "Late role" });
+    await w.insert(w.s.grants, {
+      roleId: role.id,
+      termId: w.spring.id,
+      accountTypeId: w.alumni.id,
+    });
+    await w.insert(w.s.grants, {
+      roleId: role.id,
+      termId: w.spring.id,
+      memberId: w.ben.id,
+    });
+    await w.requirement("Late hours", w.spring.id, 90);
+
+    const got = await w.start();
+    expect(got.holders).toEqual(
+      [
+        ...without(STARTING.holders, "Treasurer: Ben Baker"),
+        "Secretary: Diego Flores",
+      ].sort(),
+    );
+    expect(got.grants).toEqual(
+      [...STARTING.grants, "Late role: Alumni"].sort(),
+    );
+    expect(got.requirements).toEqual(
+      [...STARTING.requirements, "Late hours / Active 90"].sort(),
+    );
+  });
+
+  it("Confirm once requirements have moved early, the rest can still be reviewed and nothing moves them back", async () => {
+    const w = await reviewing();
+    await w.markCurrent(w.fall);
+    expect((await w.row()).requirementsCarriedAt).not.toBeNull();
+
+    const result = await w.review(
+      w.ticks({ treasurer: false }, [...w.POSITIONS, ...w.GRANTS]),
+    );
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    const got = await w.start();
+    expect(got.holders).toEqual(
+      without(STARTING.holders, "Treasurer: Ben Baker"),
+    );
+    expect(got.requirements).toEqual(STARTING.requirements);
+  });
+});
+
+describe("Who can change which ticks", () => {
+  const kinds = [
+    {
+      permission: "manage-groups-and-positions",
+      change: { treasurer: false },
+      line: "Treasurer: Ben Baker: no",
+    },
+    {
+      permission: "change-permissions",
+      change: { leads: false },
+      line: "Leads: no",
+    },
+    {
+      permission: "set-requirements",
+      change: { hours: false },
+      line: "Service hours: no",
+    },
+  ] as const;
+
+  for (const { permission, change, line } of kinds) {
+    it(`Confirm with "${permission}" and Change chapter settings, only that kind of tick can be changed, and a refused save saves nothing`, async () => {
+      const w = await reviewing();
+      const by = await w.officer("change-chapter-settings", permission);
+
+      for (const other of kinds.filter((k) => k.permission !== permission)) {
+        const result = await w.review(w.ticks({ ...change, ...other.change }), {
+          by,
+        });
+        expect(result, other.permission).toEqual({
+          ok: false,
+          error: "forbidden",
+        });
+      }
+      expect(await w.saved()).toEqual({
+        choices: [],
+        reviewedAt: null,
+        reviewedBy: null,
+        entries: 0,
+      });
+
+      // The other kinds, sent as they stand, need no permission.
+      const result = await w.review(w.ticks(change), { by });
+      expect(result.ok, JSON.stringify(result)).toBe(true);
+      expect(await w.stored()).toEqual([line]);
+      expect((await w.row()).reviewedByMemberId).toBe(by.memberId);
+    });
+  }
+
+  it("Confirm without Change chapter settings nothing can be saved, whatever else they can do", async () => {
+    const w = await reviewing();
+    const by = await w.officer(...kinds.map((k) => k.permission));
+    expect(await w.review(w.ticks(), { by })).toEqual({
+      ok: false,
+      error: "forbidden",
+    });
+    expect((await w.saved()).reviewedAt).toBeNull();
+  });
+
+  it("Confirm two officers each save their own part, and neither undoes the other's", async () => {
+    const w = await reviewing();
+    const positions = await w.officer(
+      "change-chapter-settings",
+      "manage-groups-and-positions",
+    );
+    const requirements = await w.officer(
+      "change-chapter-settings",
+      "set-requirements",
+    );
+    await w.review(w.ticks({ treasurer: false }, w.POSITIONS), {
+      by: positions,
+    });
+
+    w.at(LATER);
+    const second = await w.review(w.ticks({ hours: false }, w.REQUIREMENTS), {
+      by: requirements,
+    });
+    expect(second.ok, JSON.stringify(second)).toBe(true);
+    expect(await w.stored()).toEqual([
+      "Service hours: no",
+      "Treasurer: Ben Baker: no",
+    ]);
+    expect((await w.row()).reviewedByMemberId).toBe(requirements.memberId);
+    expect((await w.reviews()).map((r) => r.by)).toEqual([
+      positions.memberId,
+      requirements.memberId,
+    ]);
+
+    // The first officer's choice, sent back as it now stands, is no change.
+    const third = await w.review(w.ticks({ treasurer: false, hours: false }), {
+      by: requirements,
+    });
+    expect(third.ok, JSON.stringify(third)).toBe(true);
+    // Putting it back to how it started is a change.
+    expect(
+      await w.review(w.ticks({ hours: false }), { by: requirements }),
+    ).toEqual({ ok: false, error: "forbidden" });
+
+    const got = await w.start();
+    expect(got.holders).toEqual(
+      without(STARTING.holders, "Treasurer: Ben Baker"),
+    );
+    expect(got.requirements).toEqual([]);
+  });
+});
+
+describe("When a review can't be saved", () => {
+  it("Confirm someone who saved since the page was opened is never overwritten", async () => {
+    const w = await reviewing();
+    await w.review(w.ticks({ treasurer: false }));
+    const first = await w.seen();
+    w.at(LATER);
+    await w.review(w.ticks({ historian: false }));
+    const before = await w.saved();
+
+    for (const seenReviewedAt of [null, first]) {
+      const result = await w.review(w.ticks({ hours: false }), {
+        seenReviewedAt,
+      });
+      expect(result.error).toBe("invalid-input");
+      expect(result.fieldErrors.seenReviewedAt).toBeDefined();
+    }
+    expect(await w.saved()).toEqual(before);
+  });
+
+  it("Confirm a term that has started can't be reviewed anymore", async () => {
+    const w = await reviewing();
+    await w.start();
+    expect(await w.review(w.ticks({ treasurer: false }))).toEqual({
+      ok: false,
+      error: "closed",
+    });
+    expect(await w.reviews()).toEqual([]);
+  });
+
+  it("Confirm a term HQ leaves alone can't be reviewed, whatever the reason", async () => {
+    const closed = { ok: false, error: "closed" };
+    const w = await reviewing();
+    await w.expectLeft(w.spring.id, "under-way");
+    expect(await w.review([], { termId: w.spring.id })).toEqual(closed);
+    await w.expectLeft(w.older.id, "first");
+    expect(await w.review([], { termId: w.older.id })).toEqual(closed);
+
+    await w.switchTo("off");
+    w.at(FIRST_DAY);
+    await w.switchTo("everyone");
+    await w.expectLeft(w.fall, "began-while-off");
+    expect(await w.review(w.ticks())).toEqual(closed);
+
+    const unticked = await world({ state: "off" });
+    const fall = await unticked.insert(unticked.s.terms, {
+      name: "Fall 2027",
+      startsOn: STARTS,
+      endsOn: ENDS,
+    });
+    await unticked.ok(
+      unticked.saveSwitch({
+        state: "everyone",
+        terms: { carry: [], leave: [fall.id] },
+      }),
+    );
+    await unticked.expectLeft(fall.id, "chosen");
+    const { reviewStart } = await load("@root/server/actions/term-start.ts");
+    expect(
+      await reviewStart(unticked.db, unticked.actor, {
+        termId: fall.id,
+        seenReviewedAt: null,
+        choices: [],
+      }),
+    ).toEqual(closed);
+  });
+
+  it("Confirm with the switch off there's nothing to review", async () => {
+    const w = await reviewing();
+    await w.switchTo("off");
+    expect(await w.review(w.ticks())).toEqual({
+      ok: false,
+      error: "not-found",
+    });
+    expect((await w.saved()).reviewedAt).toBeNull();
+  });
+
+  it("Confirm a review made while the switch is on for some people starts nothing, and counts once it's on for everyone", async () => {
+    const w = await reviewing({ state: "some" });
+    await w.switchTo("some");
+    const outside = await w.officer(
+      "change-chapter-settings",
+      "manage-groups-and-positions",
+    );
+    expect(await w.review(w.ticks(), { by: outside })).toEqual({
+      ok: false,
+      error: "not-found",
+    });
+
+    const result = await w.review(w.ticks({ treasurer: false }));
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    const row = await w.row();
+    expect(row.reviewedByMemberId).toBe(w.admin.id);
+    expect(row.settledAt).toBeNull();
+    w.at(NIGHT_BEFORE);
+    await w.job(w.fall);
+    await w.daily();
+    await w.expectNothingCopied(w.fall);
+
+    await w.switchTo("everyone");
+    expect((await w.start()).holders).toEqual(
+      without(STARTING.holders, "Treasurer: Ben Baker"),
+    );
   });
 });
