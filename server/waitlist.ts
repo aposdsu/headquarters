@@ -24,7 +24,7 @@ import {
   outbox,
   scheduledJob,
 } from "./db/schema.ts";
-import { getEvent, type EventDetail } from "./events.ts";
+import { canSeeEvent, getEvent, type EventDetail } from "./events.ts";
 import { isOnForAnyone } from "./features/check.ts";
 import { queueMemberCopy } from "./google/member-copies.ts";
 import { deliverSoon, queuedWorkIn, type Handler } from "./jobs/outbox.ts";
@@ -32,6 +32,7 @@ import { getQStash } from "./jobs/qstash.ts";
 import { scheduleJob } from "./jobs/schedule.ts";
 import { slotFor } from "./jobs/slots.ts";
 import { sendNotification } from "./notifications/send.ts";
+import { loadAccess } from "./permissions/check.ts";
 
 // The waiting list of a full event. A spot that opens goes to the next member
 // waiting, until sign-ups close. When the chapter lets members choose "Ask me
@@ -429,7 +430,7 @@ async function offerWentOut(
  * Tells a member their held spot is gone, when the email or push offering it
  * couldn't go before the hold ended. Once for each offer, and not when the
  * other one reached them, they answered it in HQ, are on a list for the event
- * again, or it's too late to come.
+ * again, can't see the event anymore, or it's too late to come.
  */
 export async function tellSpotGone(
   db: Database,
@@ -457,7 +458,8 @@ export async function tellSpotGone(
       event.cancelled ||
       event.closedAt ||
       event.starts <= now() ||
-      event.signedUpIds.includes(memberId)
+      event.signedUpIds.includes(memberId) ||
+      !(await stillSees(tx, event, memberId))
     ) {
       return false;
     }
@@ -510,6 +512,10 @@ export async function tellSpotGone(
 function waitlistSwitchedOn(tx: Database): Promise<boolean> {
   return isOnForAnyone(tx, "waiting-list");
 }
+
+/** Whether a member waiting for the event can see it now. */
+const stillSees = async (tx: Database, event: EventDetail, memberId: string) =>
+  canSeeEvent(await loadAccess(tx, memberId), event);
 
 /**
  * Gives every open spot of the event to the members waiting, first in line
@@ -580,6 +586,9 @@ export async function fillSpot(tx: Database, eventId: string): Promise<void> {
       await removeFromWaitlist(tx, eventId, entry.memberId);
       continue;
     }
+    // Who can see the event may have changed since they joined. They keep
+    // their place, in case it changes back.
+    if (!(await stillSees(tx, event, entry.memberId))) continue;
     if (asking && entry.askFirst) {
       // Deadlines run to the slot after, so a hold never ends early, but
       // never past the slot the list closes in, so its job can still pass
@@ -609,7 +618,8 @@ export async function fillSpot(tx: Database, eventId: string): Promise<void> {
 
 /**
  * The member takes the spot held for them: off the waiting list, onto the
- * sign-up list. False when no spot is held for them now. The caller holds
+ * sign-up list. False when no spot is held for them now, or they can't see
+ * the event anymore. The caller holds
  * the event's row lock.
  */
 export async function takeHeldSpot(
@@ -633,6 +643,7 @@ export async function takeHeldSpot(
   const event = await getEvent(tx, eventId);
   if (!event || event.cancelled || event.closedAt) return false;
   if (!(await waitlistSwitchedOn(tx))) return false;
+  if (!(await stillSees(tx, event, memberId))) return false;
   await removeFromWaitlist(tx, eventId, memberId);
   await dropHoldJob(tx, eventId, memberId);
   await putOnList(tx, eventId, memberId);

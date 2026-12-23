@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, isNotNull } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import {
   afterAll,
@@ -11,18 +11,25 @@ import {
   vi,
 } from "vitest";
 import { GET as announcementImage } from "@/app/announcements/image/[id]/route.ts";
-import { update } from "@/app/(app)/(shell)/events/actions.ts";
+import { acceptHeldSpot, update } from "@/app/(app)/(shell)/events/actions.ts";
 import { GET as calendarFile } from "@/app/(app)/(shell)/events/[id]/calendar.ics/route.ts";
 import { GET as eventFile } from "@/app/(app)/(shell)/events/[id]/files/[fileId]/route.ts";
+import { discardEventFileUpload } from "@/app/(app)/(shell)/events/file-actions.ts";
+import { restore } from "@/app/(app)/(shell)/members/actions.ts";
+import { GET as taskFile } from "@/app/(app)/(shell)/tasks/[id]/files/[fileId]/route.ts";
 import { proxy } from "@/proxy.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import {
+  accountTypes,
   admins,
   announcements,
   eventFiles,
   events,
+  eventSignUps,
+  eventWaitlist,
   featureSwitches,
   groups,
+  memberAccountTypes,
   members,
   positionHolders,
   positions,
@@ -32,6 +39,7 @@ import {
 import { clearSwitchCache } from "@/server/features/check.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { resetStorage, setStorage } from "@/server/storage/client.ts";
+import { fillSpot } from "@/server/waitlist.ts";
 import { createFakeR2 } from "../acceptance/support/fake-r2.ts";
 import { createTestDb } from "../support/db.ts";
 
@@ -125,7 +133,13 @@ beforeAll(async () => {
   await t.db
     .insert(featureSwitches)
     .values(
-      ["events", "announcements"].map((name) => ({ name, state: "everyone" })),
+      [
+        "events",
+        "announcements",
+        "form-builder",
+        "waiting-list",
+        "remove-members",
+      ].map((name) => ({ name, state: "everyone" })),
     );
   const [term] = await t.db
     .insert(terms)
@@ -226,6 +240,131 @@ describe("an event's files", () => {
     expect(sent.status).toBe(307);
     expect(sent.headers.get("location")).toBe(`/events/${id}`);
     expect((await download()).status).toBe(404);
+  });
+});
+
+it("opens a file sent with a task's form at that task's address only", async () => {
+  const [task, other] = [crypto.randomUUID(), crypto.randomUUID()];
+  const open = async (taskId: string, fileId: string) =>
+    (
+      await taskFile(new Request("http://localhost/"), {
+        params: Promise.resolve({ id: taskId, fileId }),
+      })
+    ).status;
+  const sent = await storedFile("task-upload", plain, {
+    type: "task-submission",
+    id: `${task}:${plain}`,
+  });
+  signedInAs(plain);
+  expect(await open(task, sent.id)).toBe(302);
+  expect(await open(other, sent.id)).toBe(404);
+  // Theirs too, but no form's.
+  const image = await storedFile("announcement-image", plain, {
+    type: "task-submission",
+    id: `${task}:${plain}`,
+  });
+  expect(await open(task, image.id)).toBe(404);
+  signedInAs(inGroup);
+  expect(await open(task, sent.id)).toBe(404);
+});
+
+it("discards only the member's own event upload that isn't on an event", async () => {
+  const id = await event();
+  const to = { type: "event", id };
+  const mine = await storedFile("event-file", admin, to);
+  const others = [
+    await storedFile("event-file", plain, to),
+    await storedFile("announcement-image", admin, to),
+    await storedFile("event-file", admin, to),
+  ];
+  await t.db
+    .insert(eventFiles)
+    .values({ eventId: id, storedFileId: others[2]!.id, name: "Flyer.pdf" });
+  signedInAs(admin);
+  for (const { id: fileId } of others) {
+    expect(await discardEventFileUpload(fileId)).toEqual({
+      ok: false,
+      error: "not-found",
+    });
+  }
+  expect(await discardEventFileUpload(mine.id)).toMatchObject({ ok: true });
+  const deleted = await t.db
+    .select({ id: storedFiles.id })
+    .from(storedFiles)
+    .where(isNotNull(storedFiles.deletedAt));
+  expect(deleted).toEqual([{ id: mine.id }]);
+});
+
+it("names a removed member's old status only to someone who may restore them", async () => {
+  const [type] = await t.db
+    .insert(accountTypes)
+    .values({ name: "Associate", deletedAt: new Date("2027-02-01T20:00:00Z") })
+    .returning();
+  const gone = await member();
+  await t.db
+    .update(members)
+    .set({ removedAt: new Date("2027-02-01T20:00:00Z") })
+    .where(eq(members.id, gone));
+  await t.db
+    .insert(memberAccountTypes)
+    .values({ memberId: gone, termId, accountTypeId: type!.id });
+  const ask = () => restore({ memberId: gone, accountTypeId: "none" });
+  signedInAs(plain);
+  const refused = await ask();
+  expect(refused).toMatchObject({ ok: false, error: "invalid-input" });
+  expect(refused).not.toHaveProperty("lost");
+  signedInAs(admin);
+  expect(await ask()).toMatchObject({ lost: { name: "Associate" } });
+});
+
+describe("a waiting list, once fewer people can see the event", () => {
+  const waiting = async (eventId: string, held: boolean) => {
+    const at = new Date("2027-02-10T19:00:00Z");
+    const until = new Date("2027-02-10T22:00:00Z");
+    await t.db.insert(eventWaitlist).values(
+      [plain, inGroup].map((memberId, i) => ({
+        eventId,
+        memberId,
+        joinedAt: new Date(at.getTime() + i),
+        ...(held && { offeredAt: at, holdUntil: until }),
+      })),
+    );
+  };
+  const signedUp = async (eventId: string) =>
+    (
+      await t.db
+        .select({ id: eventSignUps.memberId })
+        .from(eventSignUps)
+        .where(eq(eventSignUps.eventId, eventId))
+    ).map((s) => s.id);
+
+  it("gives a held spot only to someone who still can", async () => {
+    const eventId = await event(true);
+    await waiting(eventId, true);
+    signedInAs(plain);
+    expect(await acceptHeldSpot({ eventId })).toMatchObject({
+      ok: false,
+      error: "invalid-input",
+    });
+    signedInAs(inGroup);
+    expect(await acceptHeldSpot({ eventId })).toMatchObject({ ok: true });
+    expect(await signedUp(eventId)).toEqual([inGroup]);
+  });
+
+  it("passes an open spot to the first who still can", async () => {
+    const eventId = await event(true);
+    await t.db
+      .update(events)
+      .set({ attendanceLimit: 1 })
+      .where(eq(events.id, eventId));
+    await waiting(eventId, false);
+    await t.db.transaction((tx) => fillSpot(tx, eventId));
+    expect(await signedUp(eventId)).toEqual([inGroup]);
+    const left = await t.db
+      .select({ id: eventWaitlist.memberId })
+      .from(eventWaitlist)
+      .where(eq(eventWaitlist.eventId, eventId));
+    expect(left).toEqual([{ id: plain }]);
   });
 });
 
