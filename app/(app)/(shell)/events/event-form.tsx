@@ -899,7 +899,9 @@ function FormBody({
   const fieldOf: FieldFor = (key, message) =>
     key === "whoCanSignUp" && outsideFirst
       ? wrongChoiceId(outsideFirst)
-      : fieldFor(key, message, typos);
+      : key === "repeat" && "at" in built
+        ? built.at
+        : fieldFor(key, message, typos);
 
   // Who the Find a time map counts: those who can sign up, or everyone who can
   // see it when that's left open, which is everyone with an account type.
@@ -1884,6 +1886,7 @@ function FormBody({
               choices={repeatChoices(start.date)}
               sentence={sentence}
               error={errors.repeat}
+              errorAt={"at" in built ? built.at : undefined}
               locked={saved ? (series?.words ?? "Does not repeat") : undefined}
             />
           </div>

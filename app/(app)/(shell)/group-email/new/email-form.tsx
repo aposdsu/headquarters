@@ -39,6 +39,8 @@ import {
   pickedTypes,
   reachedLine,
 } from "@/lib/included-types";
+import { useRefusedField } from "@/components/use-refused-field";
+import { focusField } from "@/lib/focus-field";
 import { lastingError } from "@/lib/lasting-error";
 import { sanitizeRichText } from "@/lib/rich-text";
 import { useHydrated } from "@/lib/use-media";
@@ -63,6 +65,12 @@ const START = `<p>Hi ${FIRST_NAME},</p><p><br></p>`;
 type Draft = { id: string; chosen: string[]; subject: string; body: string };
 type Coverage = Awaited<ReturnType<typeof groupEmailPreview>>;
 type Errors = Partial<Record<"audience" | "subject" | "body", string>>;
+/** Each one's field, by id. */
+const FIELD = {
+  audience: "group-email-to",
+  subject: "group-email-subject",
+  body: "group-email-message",
+};
 
 const blank = (): Draft => ({
   id: crypto.randomUUID(),
@@ -190,6 +198,7 @@ function Form({
   // A new key opens the editor afresh with the draft's message.
   const [editorKey, setEditorKey] = useState(0);
   const [errors, setErrors] = useState<Errors>({});
+  const focusRefused = useRefusedField();
   const [coverage, setCoverage] = useState<{
     of: string;
     result: Coverage;
@@ -287,14 +296,18 @@ function Form({
     const message = messageProblem(draft.body);
     if (message) found.body = message;
     setErrors(found);
-    if (Object.keys(found).length) return;
+    const wrong = Object.keys(found) as (keyof Errors)[];
+    if (wrong.length) return focusField(...wrong.map((k) => FIELD[k]));
     notCounted.clear();
     setCounting("send");
     try {
       setFailed(false);
       const now = await cover(chosen);
       if (copies(now)) setConfirm(now);
-      else setErrors({ audience: NOBODY });
+      else {
+        setErrors({ audience: NOBODY });
+        focusRefused(FIELD.audience);
+      }
     } catch {
       notCounted.show();
     }
@@ -340,6 +353,11 @@ function Form({
           Object.fromEntries(
             Object.entries(result.fieldErrors).map(([k, v]) => [k, v[0]]),
           ),
+        );
+        focusRefused(
+          ...(["audience", "subject", "body"] as const)
+            .filter((k) => result.fieldErrors[k])
+            .map((k) => FIELD[k]),
         );
         return;
       }
@@ -408,6 +426,9 @@ function Form({
           </p>
           <div className="mt-2">
             <MemberPicker
+              id={FIELD.audience}
+              describedBy={audienceError && "group-email-to-error"}
+              error={audienceError}
               members={pickables}
               chosen={chosenIds}
               onChange={choose}
@@ -458,9 +479,11 @@ function Form({
             hint="{first name} becomes each member's first name."
             error={errors.body}
           >
-            {() => (
+            {(props) => (
               <RichTextEditor
                 key={editorKey}
+                describedBy={props["aria-describedby"]}
+                error={errors.body}
                 id="group-email-message"
                 label="Message"
                 initialHtml={draft.body}
