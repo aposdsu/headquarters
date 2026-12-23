@@ -521,6 +521,25 @@ it("calls someone whose account was deleted a former member, in their chats and 
   });
 });
 
+it("says who started a one-to-one or a group, and not who made any other chat", async () => {
+  await switchTo("everyone");
+  const [a, b, c] = [await person(), await person(), await person()];
+  const start = async (memberIds: string[]) => {
+    const id = crypto.randomUUID();
+    const started = await startChat(t.db, { memberId: b }, { id, memberIds });
+    expect(started.ok).toBe(true);
+    return service.held.chat(id);
+  };
+  expect(await start([a])).toMatchObject({ kind: "direct", startedBy: b });
+  expect(await start([a, c])).toMatchObject({ kind: "group", startedBy: b });
+
+  const [event] = await t.db
+    .insert(chats)
+    .values({ kind: "event", name: "Beach cleanup", startedByMemberId: b })
+    .returning();
+  expect((await loadChatState(t.db, event!.id))?.startedBy).toBeUndefined();
+});
+
 it("sends nothing of a row in the officer table that's refused, and what a saved one changed only once it's saved", async () => {
   const c = await chapter();
   const [officer, a, b] = [await person(), await person(), await person()];
