@@ -541,6 +541,7 @@ window.CATALOG = (function () {
         sr('Nobody chosen', 'messages', { s: 'st:boss~info~tab:2~pmk:write~pmv:some~pmsave' }, { viewport: true, only: ['phone'] }),
         sr('Who’s in this chat, with people leaving', 'messages', { s: 'st:boss~info~tab:2~pmin~pmi:pnm' }, { viewport: true, only: ['phone'] }),
         sr('Group admins', 'messages', { s: 'st:boss~info~tab:2~pma' }, { viewport: true, only: ['phone'] }),
+        sr('Delete it for everyone?', 'messages', { s: 'st:boss~info~tab:2~perms~pmdel' }, { viewport: true, only: ['phone'] }),
         sr('Only group admins can write', 'messages', { s: 'st:admwrite' }, { viewport: true }),
         sr('Its options for everyone else', 'messages', { s: 'st:admwrite~opts:3' }, { viewport: true, only: ['phone'] }),
         sr('A group admin’s options', 'messages', { s: 'st:boss~opts:4' }, { viewport: true, only: ['phone'] }),
