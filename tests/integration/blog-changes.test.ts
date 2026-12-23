@@ -1,5 +1,6 @@
 // Changes to a post that's already approved, and images deleted from under one.
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { deleteStoredFiles } from "../../server/actions/stored-files.ts";
 import {
@@ -17,6 +18,8 @@ import {
   listVersions,
 } from "../../server/blog/read.ts";
 import type { BlogFields } from "../../lib/blog.ts";
+import { pinClock } from "../../server/clock.ts";
+import { outbox, scheduledJob } from "../../server/db/schema.ts";
 import { loadAccess } from "../../server/permissions/check.ts";
 import { hooks, useBlogWorld as blogWorld } from "../acceptance/blog-world.ts";
 
@@ -56,6 +59,31 @@ async function scheduled() {
     getBlogPost(w.db, (await loadAccess(w.db, who.id))!, id);
   return { w, exec, jordan, id, page };
 }
+
+it("a post given another time while its publishing is on its way still publishes at the new one", async () => {
+  const w = await world();
+  const exec = await w.publisher();
+  const id = await w.draft(exec);
+  await w.ok(w.publish(exec, id, {}, AT));
+  // Its time came, and the delivery hasn't got to it yet.
+  pinClock(new Date(AT_INSTANT));
+  const key = `blog-publish:${id}`;
+  await w.db
+    .update(scheduledJob)
+    .set({ queuedAt: new Date(AT_INSTANT) })
+    .where(eq(scheduledJob.key, key));
+  await w.db.insert(outbox).values({
+    key: `job:${key}`,
+    kind: "blog-publish",
+    payload: { postId: id },
+  });
+
+  await w.ok(w.publish(exec, id, {}, LATER));
+  await w.runQueued();
+  expect((await w.post(id)).state).toBe("scheduled");
+  await w.runJobsAt(LATER_INSTANT);
+  expect((await w.post(id)).state).toBe("published");
+});
 
 describe("changes to a scheduled post", () => {
   it("a publisher reads and approves them, and they publish at its time", async () => {

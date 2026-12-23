@@ -1,6 +1,10 @@
+import { createTask } from "../../server/actions/tasks.ts";
+import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { focusRings, reachByKeyboard } from "./focus-ring-helpers";
+import { officerWith } from "./officer-table-helpers";
+import { THIS_TERM } from "./roster-helpers";
 import { needsDatabase, shot } from "./shell-helpers";
 import {
   DAY,
@@ -433,4 +437,55 @@ test("Confirm the notifications list answers only a signed-in member, and only w
   expect(body).not.toContain("Someone else's.");
   await page.goto("/notifications");
   await expect(rows(page, "Someone else's.")).toHaveCount(0);
+});
+
+test("Confirm pressing Mark as done on one of a task's two notifications shows Marked as done on both, with no error", async ({
+  context,
+  page,
+}, info) => {
+  const m = await makeMember();
+  const officer = await officerWith("create-tasks");
+  const title = `Waiver ${m.memberId.slice(0, 8)}`;
+  // Making the task sends the member its "New task" notification.
+  const made = await createTask(
+    getDb(),
+    { memberId: officer.id },
+    {
+      title,
+      termId: THIS_TERM,
+      dueOn: "2099-03-19",
+      audience: { memberIds: [m.memberId] },
+    },
+  );
+  if (!made.ok) throw new Error(`Adding a task failed: ${made.error}`);
+  await note(m, {
+    text: `${title} is due in 3 days.`,
+    category: "tasks",
+    kind: "task-due",
+    icon: "clock",
+    href: `/tasks/${made.data.id}`,
+    actions: ["mark-done"],
+  });
+  await signIn(context, m.email);
+  await startInBackground(page);
+  await openNotifications(page);
+
+  const added = row(page, `New task: ${title}`);
+  const due = row(page, `${title} is due`);
+  const button = { name: "Mark as done" };
+  await expect(added.getByRole("button", button)).toBeVisible();
+  await expect(due.getByRole("button", button)).toBeVisible();
+
+  await added.getByRole("button", button).click();
+  for (const one of [added, due]) {
+    await expect(one).toContainText("Marked as done.");
+    await expect(one.getByRole("button", button)).toHaveCount(0);
+  }
+  await expect(page.getByText(/couldn.t|went wrong|try again/i)).toHaveCount(0);
+  await shot(page, info, "task-marked-done-on-both-rows");
+
+  await page.reload();
+  for (const one of [added, due]) {
+    await expect(one).toContainText("Marked as done.");
+  }
 });

@@ -1505,12 +1505,38 @@ describe("deleting an account", () => {
           // Nothing listens there, so it gets as far as connecting.
           DATABASE_URL: "postgres://nobody@127.0.0.1:1/none",
           BETTER_AUTH_SECRET: "x",
+          CHAPTER_CONTACT_EMAIL: "contact@example.test",
         },
       },
     );
     expect(run.stderr).toContain("ECONNREFUSED");
     expect(run.stderr).not.toContain("ERR_MODULE_NOT_FOUND");
   });
+
+  // Without it, the command could take the calendars from the chapter's own
+  // contact address, when someone who left used it too.
+  it.each([undefined, " ", "contact"])(
+    "stops before connecting when the contact address is %j",
+    (contact) => {
+      const run = spawnSync(
+        process.execPath,
+        ["scripts/finish-deletions.ts", "--go-ahead"],
+        {
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            DATABASE_URL: "postgres://nobody@127.0.0.1:1/none",
+            BETTER_AUTH_SECRET: "x",
+            CHAPTER_CONTACT_EMAIL: contact,
+          },
+        },
+      );
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain("Set CHAPTER_CONTACT_EMAIL");
+      expect(run.stderr).toContain("Nothing was changed.");
+      expect(run.stderr).not.toContain("ECONNREFUSED");
+    },
+  );
 
   it("leaves alone an address someone else has, and an alert still to go to the chapter's advisor", async () => {
     await add(s.chapterSettings, { name: "advisorEmail", value: ADDRESS });

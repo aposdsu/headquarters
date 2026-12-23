@@ -41,6 +41,7 @@ import {
   stepsFrom,
   sundayOf,
 } from "@/lib/calendar-steps";
+import { spotsOf } from "@/lib/counted-words";
 import { SHOW_COOKIE, setCookie } from "@/lib/events-cookies";
 import { ordinal } from "@/lib/leaderboard";
 import { mayCorrectAddress, onRestored } from "@/lib/navigation";
@@ -2287,6 +2288,8 @@ function TimeGrid({
         <div
           ref={scroller}
           tabIndex={0}
+          role="group"
+          aria-label="Hours"
           data-scrolls-first
           onScroll={(e) => {
             const el = e.currentTarget;
@@ -3084,7 +3087,7 @@ function EventPopover({
                 : entry.window === "locked"
                   ? "Sign-ups are locked."
                   : entry.attendanceLimit !== null
-                    ? `${entry.spotsTaken} of ${entry.attendanceLimit} spots taken.`
+                    ? `${spotsOf(entry.spotsTaken, entry.attendanceLimit)} taken.`
                     : // Placeholder copy, not yet worded by the designer.
                       `${entry.spotsTaken} signed up.`;
   return (

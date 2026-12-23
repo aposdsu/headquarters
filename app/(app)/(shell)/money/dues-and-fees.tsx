@@ -127,6 +127,7 @@ export async function DuesAndFees({
                     amountCents: f.cents,
                     dueOn: f.dueOn,
                     members: f.members,
+                    paid: f.paid,
                     deleted: f.deleted,
                     addedEarlier: f.addedOn < today,
                   }}

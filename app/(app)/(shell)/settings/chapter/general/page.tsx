@@ -8,6 +8,7 @@ import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { KeptPage } from "@/components/kept-page";
 import { NoPermission } from "../../frame";
 import { GeneralForm } from "./general-form";
 
@@ -17,7 +18,11 @@ export default async function GeneralPage() {
   await requireFeature("chapter-setup");
   const access = await getRequestAccess();
   if (!access || !can(access, "change-chapter-settings")) {
-    return <NoPermission />;
+    return (
+      <KeptPage lost="not-allowed">
+        <NoPermission />
+      </KeptPage>
+    );
   }
   const settings = await getChapterSettings(getDb());
   const domain = settings.workspaceDomain;
@@ -30,20 +35,22 @@ export default async function GeneralPage() {
         .where(like(positions.accountEmail, `%@${domain}`))
     : [];
   return (
-    <GeneralForm
-      saved={{
-        name: settings.name,
-        contactEmail: settings.contactEmail ?? "",
-        timeZone: settings.timeZone,
-        color: settings.color,
-        workspaceDomain: domain ?? "",
-        progressSoFar: settings.progressSoFar,
-      }}
-      sendingEmail={settings.sendingEmail}
-      requirements={requirements}
-      accountsOnDomain={accounts?.count ?? 0}
-      logoUrl={await chapterLogoUrl(settings.logoFileKey)}
-      otherZones={otherTimeZones(settings.timeZone)}
-    />
+    <KeptPage>
+      <GeneralForm
+        saved={{
+          name: settings.name,
+          contactEmail: settings.contactEmail ?? "",
+          timeZone: settings.timeZone,
+          color: settings.color,
+          workspaceDomain: domain ?? "",
+          progressSoFar: settings.progressSoFar,
+        }}
+        sendingEmail={settings.sendingEmail}
+        requirements={requirements}
+        accountsOnDomain={accounts?.count ?? 0}
+        logoUrl={await chapterLogoUrl(settings.logoFileKey)}
+        otherZones={otherTimeZones(settings.timeZone)}
+      />
+    </KeptPage>
   );
 }

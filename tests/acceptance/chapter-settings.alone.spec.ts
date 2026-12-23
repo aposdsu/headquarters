@@ -8,6 +8,7 @@ import {
   holdChapterSettings,
   keepGeneralSettings,
 } from "./chapter-settings-helpers";
+import { makeAudienceEvent } from "./events-helpers";
 import {
   holdSetupState,
   savedPosition,
@@ -510,6 +511,8 @@ test("Confirm saving General keeps a time zone changed since the page was opened
   const kept = `officers-${tag()}@example.org`;
   await withAddresses(testInfo, kept, async () => {
     await setSetting("timeZone", "America/Chicago");
+    // So there is an upcoming event, and changing the zone is asked about.
+    await makeAudienceEvent({ title: `Zone kept ${tag()}` });
     await signIn(context, SEEDED.admin);
     await page.goto(GENERAL);
     const zone = page.getByLabel("Time zone");
@@ -527,7 +530,68 @@ test("Confirm saving General keeps a time zone changed since the page was opened
     await page.reload();
     await zone.selectOption("America/New_York");
     await saveGeneral(page);
+    await press(dialog(page).getByRole("button", { name: "Change time zone" }));
     await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
     expect(await savedSetting("timeZone")).toBe("America/New_York");
+  });
+});
+
+/** Minutes past midnight for a time written like "7:00 PM". */
+function minutes(time: string) {
+  const [, hour, minute, half] = /(\d+):(\d+)\s*([AP])M/.exec(time)!;
+  return ((Number(hour) % 12) + (half === "P" ? 12 : 0)) * 60 + Number(minute);
+}
+
+test("Confirm choosing another time zone with upcoming events asks first, Cancel saves nothing and keeps the choice, and Change time zone saves it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const kept = `officers-${tag()}@example.org`;
+  await withAddresses(testInfo, kept, async () => {
+    // Pacific to Mountain moves every time an hour later all year, so the
+    // example reads the same way whichever event comes first.
+    await setSetting("timeZone", "America/Los_Angeles");
+    for (const n of [1, 2]) {
+      await makeAudienceEvent({ title: `Zone ${n} ${tag()}` });
+    }
+    await signIn(context, SEEDED.admin);
+    await page.goto(GENERAL);
+    const zone = page.getByLabel("Time zone");
+    await expect(zone).toHaveValue("America/Los_Angeles");
+
+    // Another field saves without a question while the zone is left alone.
+    const name = `Echo ${tag()}`.slice(0, 24).trim();
+    await page.getByLabel("Name", { exact: true }).fill(name);
+    await saveGeneral(page);
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+    await expect(dialog(page)).toHaveCount(0);
+    expect(await savedSetting("name")).toBe(name);
+    await page.reload();
+
+    await zone.selectOption("America/Denver");
+    await saveGeneral(page);
+    const ask = dialog(page);
+    await expect(ask).toContainText("Change the time zone to Mountain time?");
+    const sentences =
+      /(\d+) upcoming events keep the moment they start, so an? (\d{1,2}:\d{2}\s*[AP]M) event will show as (\d{1,2}:\d{2}\s*[AP]M)(?: the next day)?\.\s*(?:Scheduled (?:announcements|blog posts|announcements and blog posts) also go out at the same moment, so check their times\.\s*)?Reminders and due dates follow the new time instead\./;
+    await expect(ask).toContainText(sentences);
+    const [, count, from, to] = sentences.exec((await ask.textContent())!)!;
+    expect(Number(count)).toBeGreaterThanOrEqual(2);
+    expect((minutes(to!) - minutes(from!) + 1440) % 1440).toBe(60);
+    await checkAccessibility(page);
+    await shot(page, testInfo, "change-the-time-zone");
+
+    await press(ask.getByRole("button", { name: "Cancel" }));
+    await expect(ask).toBeHidden();
+    await expect(zone).toHaveValue("America/Denver");
+    expect(await savedSetting("timeZone")).toBe("America/Los_Angeles");
+
+    await saveGeneral(page);
+    await press(dialog(page).getByRole("button", { name: "Change time zone" }));
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+    await expect(dialog(page)).toBeHidden();
+    expect(await savedSetting("timeZone")).toBe("America/Denver");
+    await page.reload();
+    await expect(zone).toHaveValue("America/Denver");
   });
 });

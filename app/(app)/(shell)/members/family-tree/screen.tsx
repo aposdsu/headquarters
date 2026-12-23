@@ -78,6 +78,8 @@ import { VIEW_COOKIE, type TreeViewName } from "./view-cookie";
 // The family tree page. Which member or family it's on lives in the address,
 // so Back goes back up the tree and a link opens it where it was.
 
+const TITLE = "Family tree";
+
 const VIEWS = [
   { value: "tree", label: "Tree", icon: Network },
   { value: "list", label: "List", icon: List },
@@ -111,11 +113,14 @@ export function FamilyTreeScreen({
   const focus =
     askedMember ??
     (askedFamily === null && inALine(viewerId) ? viewerId : null);
-  const scope: Scope =
-    askedFamily &&
-    (askedFamily === "all" ||
-      askedFamily === "none" ||
-      index.families.has(askedFamily))
+  // Without families every line is in none, so that's the whole tree.
+  const linesOnly = !!data.linesOnly;
+  const scope: Scope = linesOnly
+    ? "none"
+    : askedFamily &&
+        (askedFamily === "all" ||
+          askedFamily === "none" ||
+          index.families.has(askedFamily))
       ? askedFamily
       : focus
         ? (index.familyOf(focus)?.id ?? "none")
@@ -174,14 +179,15 @@ export function FamilyTreeScreen({
     return () => window.removeEventListener("keydown", esc);
   }, [expanded]);
 
-  const scopeName =
-    scope === "all"
+  const scopeName = linesOnly
+    ? TITLE
+    : scope === "all"
       ? "All families"
       : familyName(index.families.get(scope) ?? null);
 
   const empty = data.links.length === 0 && !askedMember;
 
-  const picker = (
+  const picker = !linesOnly && (
     <FamilyPicker
       index={index}
       scope={scope}
@@ -193,7 +199,7 @@ export function FamilyTreeScreen({
   const search = (
     <FindMember
       index={index}
-      scope={scope}
+      scope={linesOnly ? "all" : scope}
       onFind={(member) => {
         const here = scope !== "all" && index.membersOf(scope).includes(member);
         go({
@@ -353,7 +359,7 @@ export function FamilyTreeScreen({
       const steps = [{ label: scopeName, to: { family: scope } }];
       return (
         <div className="flex max-w-[960px] flex-col gap-3">
-          <Path steps={steps} go={go} shorten={!tablet} />
+          {!linesOnly && <Path steps={steps} go={go} shorten={!tablet} />}
           {scope === "all" ? (
             <Families index={index} go={go} />
           ) : (
@@ -364,10 +370,14 @@ export function FamilyTreeScreen({
     }
     const familyId = index.familyOf(member)?.id ?? null;
     const steps = [
-      {
-        label: familyName(index.families.get(familyId ?? "") ?? null),
-        to: { family: familyId ?? "none" },
-      },
+      ...(linesOnly
+        ? []
+        : [
+            {
+              label: familyName(index.families.get(familyId ?? "") ?? null),
+              to: { family: familyId ?? "none" },
+            },
+          ]),
       ...index.pathTo(member).map((id) => ({
         label: index.people.get(id)!.name,
         to: { member: id },
@@ -397,7 +407,7 @@ export function FamilyTreeScreen({
 
   return (
     <Page
-      title="Family tree"
+      title={TITLE}
       width={view === "tree" ? "full" : "list"}
       actions={
         <>
@@ -462,20 +472,22 @@ export function FamilyTreeScreen({
             footer={<Button onClick={() => setChosen(null)}>Close</Button>}
           >
             <div className="flex flex-col gap-3">
-              <div className="flex justify-end">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button size="icon" aria-label="More">
-                      <Ellipsis aria-hidden />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onSelect={() => setFamilySheet(true)}>
-                      Family
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
+              {!linesOnly && (
+                <div className="flex justify-end">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="icon" aria-label="More">
+                        <Ellipsis aria-hidden />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => setFamilySheet(true)}>
+                        Family
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              )}
               {person(node.id, false)}
             </div>
           </DialogContent>

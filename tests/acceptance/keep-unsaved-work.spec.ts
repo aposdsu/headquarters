@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { readMoney } from "../../lib/money.ts";
 import { createStoreItem } from "../../server/actions/store.ts";
 import { deleteTask } from "../../server/actions/tasks.ts";
@@ -6,20 +6,41 @@ import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { deleteAccountByOfficer } from "./delete-account-helpers";
 import { chooseKind, requirementWithCredit } from "./form-errors-helpers";
 import {
   CHANGED,
+  FAILED,
+  NO_PERMISSION,
   changedFlash,
   expectChangedNotice,
   expectFocusInside,
   expectNoticeInside,
+  expectWhyAtTop,
   flash,
   loadLatest,
   pressRenewing,
   takeTheLatest,
   whileRenewing,
 } from "./keep-unsaved-work-helpers";
-import { THIS_TERM, makeAccountType, makeMember, tag } from "./roster-helpers";
+import { cleanUpFields, makeField } from "./profile-fields-helpers";
+import {
+  choosePhoto as pickProfilePhoto,
+  cropDialog,
+  makePhoto,
+} from "./profile-photo-helpers";
+import {
+  makeChanger,
+  makeWithPassword,
+  newAddress,
+} from "./sign-in-email-change-helpers";
+import {
+  THIS_TERM,
+  makeOfficer as makeRosterOfficer,
+  makeAccountType,
+  makeMember,
+  tag,
+} from "./roster-helpers";
 import { SEEDED, click, isPhone, needsDatabase } from "./shell-helpers";
 import {
   ENDED_ON_SERVER,
@@ -39,12 +60,12 @@ import {
 import { solidPng } from "./test-files";
 
 // What someone typed stays when their save is refused, even when the reply
-// brings back a newer page: on a requirement, a task's form and a store item.
+// brings back a newer page: on a requirement, a task's form, a store item and
+// Edit profile.
 // Each test makes its own records and nothing seeded is changed.
 
 needsDatabase();
 
-const NO_PERMISSION = "You don't have permission to do that.";
 const gone = (thing: string) => `This ${thing} isn't in HQ anymore.`;
 
 const sql = async <T = { id: string }>(text: string, values: unknown[] = []) =>
@@ -743,4 +764,191 @@ test("Confirm someone whose permission was taken away keeps what was typed and i
     page.getByText("You don't have permission to see this."),
   ).toBeVisible();
   await expect(description(page)).toHaveCount(0);
+});
+
+// ---- Edit profile ----------------------------------------------------------------
+
+const preferredName = (page: Page) => page.getByLabel(/^Preferred first name/);
+
+/** An officer on someone else's Edit profile. */
+async function openSomeonesProfile(context: BrowserContext, page: Page) {
+  const officer = await makeRosterOfficer(`Roster${tag()}`);
+  const member = await makeMember({ lastName: `Edited${tag()}` });
+  await signIn(context, officer.email);
+  await page.goto(`/members/${member.id}/edit`);
+  await expect(preferredName(page)).toBeVisible();
+  return member;
+}
+
+test("Confirm Edit profile for a member whose account was deleted meanwhile keeps what was typed and says they're gone, with focus on why", async ({
+  context,
+  page,
+}) => {
+  const member = await openSomeonesProfile(context, page);
+  const typed = `Typed ${tag()}`;
+  await preferredName(page).fill(typed);
+  await deleteAccountByOfficer(member.id);
+  await pressRenewing(page, button(page, "Save changes"));
+
+  await expectWhyAtTop(
+    page,
+    "This member isn't in HQ anymore.",
+    preferredName(page),
+  );
+  await expect(preferredName(page)).toHaveValue(typed);
+  expect(
+    await sql("select id from members where preferred_first_name = $1", [
+      typed,
+    ]),
+  ).toEqual([]);
+});
+
+test("Confirm Edit profile says which profile field was deleted meanwhile, under that field with focus in it, and keeps every answer", async ({
+  context,
+  page,
+}) => {
+  try {
+    const staying = await makeField("Stays");
+    const deleted = await makeField("Goes");
+    const member = await openSomeonesProfile(context, page);
+    const typed = `Typed ${tag()}`;
+    await preferredName(page).fill(typed);
+    await field(page, staying.name).fill("Kept answer");
+    await field(page, deleted.name).fill("Answer with nowhere to go");
+    await sql("delete from profile_fields where id = $1", [deleted.id]);
+    await pressRenewing(page, button(page, "Save changes"));
+
+    const missing = field(page, deleted.name);
+    await expect(missing).toHaveAccessibleDescription(
+      new RegExp(gone("field")),
+    );
+    await expect(page.getByText(gone("field"))).toBeVisible();
+    await expect(missing).toBeFocused();
+    await expect(page.getByText(FAILED)).toHaveCount(0);
+    await expect(missing).toHaveValue("Answer with nowhere to go");
+    await expect(field(page, staying.name)).toHaveValue("Kept answer");
+    await expect(preferredName(page)).toHaveValue(typed);
+    expect(
+      await sql("select 1 from profile_answers where member_id = $1", [
+        member.id,
+      ]),
+    ).toEqual([]);
+    expect(
+      await sql("select id from members where preferred_first_name = $1", [
+        typed,
+      ]),
+    ).toEqual([]);
+  } finally {
+    await cleanUpFields();
+  }
+});
+
+// ---- Saved apart from the form, after a refused save ------------------------------
+
+const UNREADABLE = "Enter a phone number, like (619) 555-0134.";
+const phone = (page: Page) => page.getByLabel(/^Phone/);
+const avatar = (page: Page) =>
+  page.getByRole("main").locator("form span.rounded-full").first();
+
+/** A new name and a phone number that can't be read, which is refused. */
+async function refuseProfileSave(page: Page) {
+  const typed = `Typed ${tag()}`;
+  await preferredName(page).fill(typed);
+  await phone(page).fill("not a number");
+  await pressRenewing(page, button(page, "Save changes"));
+  await expect(page.getByText(UNREADABLE)).toBeVisible();
+  return async () => {
+    await expect(preferredName(page)).toHaveValue(typed);
+    await expect(phone(page)).toHaveValue("not a number");
+  };
+}
+
+async function savePickedPhoto(page: Page, browser: Browser, label: RegExp) {
+  await pickProfilePhoto(page, label, await makePhoto(browser, 800, 600));
+  await click(cropDialog(page).getByRole("button", { name: "Save photo" }));
+  await expect(page.getByText("Photo saved.")).toBeVisible();
+  await expect(cropDialog(page)).toBeHidden();
+}
+
+/** A member on their own Edit profile, with a photo and then a refused save. */
+async function refusedWithPhoto(
+  context: BrowserContext,
+  page: Page,
+  browser: Browser,
+) {
+  const lastName = `Photo${tag()}`;
+  const me = await makeMember({ lastName, signIn: true });
+  await signIn(context, me.email);
+  await page.goto(`/members/${me.id}/edit`);
+  await savePickedPhoto(page, browser, /^Add photo$/);
+  // Opened again, so the first photo's toast is gone.
+  await page.goto(`/members/${me.id}/edit`);
+  const photo = avatar(page).locator("img");
+  const before = (await photo.getAttribute("src"))!;
+  const expectKept = await refuseProfileSave(page);
+  return { photo, before, expectKept, initials: `P${lastName[0]}` };
+}
+
+test("Confirm a photo changed after a refused profile save shows the new photo, with what was typed kept", async ({
+  context,
+  page,
+  browser,
+}) => {
+  const { photo, before, expectKept } = await refusedWithPhoto(
+    context,
+    page,
+    browser,
+  );
+  await savePickedPhoto(page, browser, /^Change photo$/);
+
+  await expect(photo).not.toHaveAttribute("src", before);
+  await expectKept();
+});
+
+test("Confirm a photo removed after a refused profile save shows the initials and no Remove photo, with what was typed kept", async ({
+  context,
+  page,
+  browser,
+}) => {
+  const { photo, expectKept, initials } = await refusedWithPhoto(
+    context,
+    page,
+    browser,
+  );
+  await click(button(page, "Remove photo"));
+  await click(
+    page.getByRole("dialog").getByRole("button", { name: "Remove photo" }),
+  );
+  await expect(page.getByText("Photo removed.")).toBeVisible();
+
+  await expect(photo).toHaveCount(0);
+  await expect(avatar(page)).toHaveText(initials);
+  await expect(button(page, "Remove photo")).toHaveCount(0);
+  await expectKept();
+});
+
+test("Confirm a sign-in email link sent after a refused profile save shows as waiting when the dialog is opened again, with what was typed kept", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const officer = await makeChanger(t);
+  const member = await makeWithPassword(`Waits${t}`);
+  await signIn(context, officer.email);
+  await page.goto(`/members/${member.id}/edit`);
+  const expectKept = await refuseProfileSave(page);
+  const address = newAddress();
+  const dialog = page.getByRole("dialog");
+  await click(button(page, "Change sign-in email"));
+  await dialog.getByLabel("New email").fill(address);
+  await click(dialog.getByRole("button", { name: "Send link" }));
+  await expect(page.getByText(`Link sent to ${address}.`)).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+
+  await click(button(page, "Change sign-in email"));
+  await expect(
+    dialog.getByText(`Waiting for Pat to confirm ${address}.`),
+  ).toBeVisible();
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expectKept();
 });

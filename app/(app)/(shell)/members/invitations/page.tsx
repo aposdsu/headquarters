@@ -4,6 +4,7 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
 import { countMembers } from "@/server/members/removal";
+import { pnmSightFor } from "@/server/family-sight";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { listInvitations, type NotSentReason } from "@/server/invitations";
@@ -39,16 +40,25 @@ export default async function InvitationsPage() {
     );
   }
   const db = getDb();
-  const [rows, statuses, term, settings, profilesOn, members, removed] =
-    await Promise.all([
-      listInvitations(db),
-      loadStatuses(db),
-      termForToday(db),
-      getChapterSettings(db),
-      isOn(db, "roster", access),
-      countMembers(db),
-      removedTabCount(db, access),
-    ]);
+  const [
+    rows,
+    statuses,
+    term,
+    settings,
+    profilesOn,
+    members,
+    removed,
+    pnmsSee,
+  ] = await Promise.all([
+    listInvitations(db),
+    loadStatuses(db),
+    termForToday(db),
+    getChapterSettings(db),
+    isOn(db, "roster", access),
+    countMembers(db),
+    removedTabCount(db, access),
+    pnmSightFor(db, access),
+  ]);
   const day = (at: Date) => formatChapterTime(at, settings.timeZone, "MMM d");
   // Why one wasn't sent can be that they'd been removed, which only whoever
   // sees the Removed tab may know.
@@ -104,6 +114,7 @@ export default async function InvitationsPage() {
           ? { at: held.sentAt.toISOString(), timeZone: settings.timeZone }
           : null
       }
+      pnmsSee={pnmsSee}
       canUpdate={
         can(access, "manage-the-roster") && (await isOn(db, "roster", access))
       }

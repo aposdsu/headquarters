@@ -69,7 +69,7 @@ export function MembersDirectory({
 }: {
   roster: Roster;
   canAdd: boolean;
-  /** The family tree is on for the viewer. */
+  /** The family tree is on for the viewer, and they may see it. */
   familyTree?: boolean;
   /** The List or Cards choice kept on this device. */
   remembered: MembersView;

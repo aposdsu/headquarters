@@ -2,10 +2,14 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { positionTransitionSteps } from "../db/schema.ts";
 import { loadAccess } from "../permissions/check.ts";
+import { stepsFirst } from "../../lib/hand-over.ts";
 import { taskToday } from "../tasks.ts";
 import {
   ACCOUNT_STEPS,
+  accountSteps,
+  changesHands,
   finishTransition,
+  JOINING_STEP,
   lockTransition,
   sideOf,
   stepsLeft,
@@ -65,7 +69,7 @@ const audit = (
 export const markTransitionStep = defineAction({
   name: "transitions.mark-step",
   input: transitionInput.extend({
-    step: z.enum(ACCOUNT_STEPS),
+    step: z.enum([...ACCOUNT_STEPS, JOINING_STEP]),
     done: z.boolean(),
   }),
   // An incoming holder; checked against the transition in `run`.
@@ -73,7 +77,9 @@ export const markTransitionStep = defineAction({
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     const h = await openTransition(tx, input.transitionId);
-    if (!h.accountEmail) throw new NotFound("That step");
+    if (!h.accountEmail || !accountSteps(h).includes(input.step)) {
+      throw new NotFound("That step");
+    }
     if (!h.people.incoming.includes(actor.memberId)) throw new Forbidden();
     if (h.completedAt || h.done.has("incoming")) {
       throw new Closed("That transition");
@@ -129,8 +135,8 @@ export const tickOffTransition = defineAction({
     if (h.completedAt || h.done.has(side)) {
       return { ...named(h), ticked: false, finished: false };
     }
-    if (side === "incoming" && stepsLeft(h.accountEmail, h.done)) {
-      throw new InvalidInput("", "Finish the account steps first.");
+    if (side === "incoming" && stepsLeft(h, (step) => h.done.has(step))) {
+      throw new InvalidInput("", stepsFirst(changesHands(h)));
     }
     await tx.insert(positionTransitionSteps).values({
       transitionId: h.id,

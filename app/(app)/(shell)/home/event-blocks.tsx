@@ -5,6 +5,7 @@ import { buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
+import { spotsOf } from "@/lib/counted-words";
 import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
@@ -144,7 +145,7 @@ export function EventRow({
     : `${day} · ${formatChapterTime(event.starts, timeZone, "h:mm a")}`;
   const spots =
     withSpots && event.attendanceLimit !== null
-      ? `${event.spotsTaken} of ${event.attendanceLimit} spots`
+      ? spotsOf(event.spotsTaken, event.attendanceLimit)
       : null;
   const credit = [event.credit, spots].filter(Boolean).join(" · ");
   return (

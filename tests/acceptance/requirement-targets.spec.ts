@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
@@ -228,7 +228,7 @@ test("Confirm a change to required amounts shows how many members it affects and
   ).toBeVisible();
 });
 
-test("Confirm one member can be adjusted with a reason, and the Required amounts tab lists who set it and why", async ({
+test("Confirm one member can be adjusted with a reason, the Required amounts tab lists who set it and why, and an adjusted member's dialog says what they'd owe without the adjustment, with nothing to fill in before someone is chosen", async ({
   context,
   page,
 }, testInfo) => {
@@ -243,25 +243,45 @@ test("Confirm one member can be adjusted with a reason, and the Required amounts
       "Nobody is adjusted. Each member owes their account type's amount.",
     ),
   ).toBeVisible();
-  await click(page.getByRole("button", { name: "Adjust a member" }).first());
   const dialog = page.getByRole("dialog", { name: "Adjust a member" });
-  await expect(dialog).toBeVisible();
-  // On phones the field opens a "Choose a member" sheet with its own search.
-  await click(dialog.getByRole("combobox"));
-  const option = page.getByRole("option", { name: new RegExp(w.a.lastName) });
-  // The sheet isn't up when the click returns, and text typed before then goes
-  // to the field underneath, so typing and looking for the result repeat
-  // together until the sheet's own search has it (the field underneath is
-  // hidden from the locator once the sheet is up).
-  await expect(async () => {
-    await page
-      .getByRole("combobox", { name: "Member", exact: true })
-      .last()
-      .fill(w.a.lastName);
-    await expect(option).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 15_000 });
-  await click(option);
-  await expect(dialog.getByText("Required now: 15h, from")).toBeVisible();
+  const openAdjust = async () => {
+    await click(page.getByRole("button", { name: "Adjust a member" }).first());
+    await expect(dialog).toBeVisible();
+  };
+  const pick = async (lastName: string) => {
+    // On phones the field opens a "Choose a member" sheet with its own search.
+    await click(dialog.getByRole("combobox"));
+    const option = page.getByRole("option", { name: new RegExp(lastName) });
+    // The sheet isn't up when the click returns, and text typed before then
+    // goes to the field underneath, so typing and looking for the result repeat
+    // together until the sheet's own search has it (the field underneath is
+    // hidden from the locator once the sheet is up).
+    await expect(async () => {
+      await page
+        .getByRole("combobox", { name: "Member", exact: true })
+        .last()
+        .fill(lastName);
+      await expect(option).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+    await click(option);
+  };
+  // Until someone is chosen there's nothing to fill in or save.
+  const fields = [
+    dialog.getByLabel("Required this term"),
+    dialog.getByLabel("Reason"),
+    dialog.getByRole("button", { name: "Save adjustment" }),
+  ];
+  await openAdjust();
+  for (const field of fields) await expect(field).toBeDisabled();
+  await expect(dialog.getByText(/Required now/)).toHaveCount(0);
+  await expect(dialog.getByLabel("Reason")).toHaveAccessibleDescription(
+    /The member doesn't\.$/,
+  );
+  await pick(w.a.lastName);
+  for (const field of fields) await expect(field).toBeEnabled();
+  await expect(
+    dialog.getByText(`Required now: 15h, from ${w.base}.`, { exact: true }),
+  ).toBeVisible();
   await dialog.getByLabel("Required this term").fill("1h 30m");
   await dialog.getByLabel("Reason").fill(reason);
   await shot(page, testInfo, "adjust-a-member");
@@ -277,6 +297,50 @@ test("Confirm one member can be adjusted with a reason, and the Required amounts
   await expect(row).toContainText("1h 30m");
   await expect(row).toContainText("Set by");
 
+  // Once they're adjusted, the type's amount isn't what they owe now.
+  const without = `Without the adjustment: 15h, from ${w.base}.`;
+  const expectAdjusted = async (box: Locator) => {
+    await expect(box.getByText(without, { exact: true })).toBeVisible();
+    await expect(box.getByText(/Required now/)).toHaveCount(0);
+    await expect(box.getByLabel("Required this term")).toHaveValue("1h 30m");
+    await expect(box.getByLabel("Reason")).toHaveValue(reason);
+    await expect(
+      box.getByRole("button", { name: "Remove adjustment" }),
+    ).toBeVisible();
+  };
+  // From their row in the box.
+  await click(MAIN(page).getByRole("button", { name: reason }));
+  const theirs = page.getByRole("dialog", {
+    name: new RegExp(`^Adjust .*${w.a.lastName}'s requirement$`),
+  });
+  await expectAdjusted(theirs);
+  await shot(page, testInfo, "adjusted-member-from-the-box");
+  await click(theirs.getByRole("button", { name: "Cancel" }));
+  await expectNoDialog(page);
+  // And picked again in "Adjust a member", after someone who isn't adjusted
+  // and with nothing typed: the dialog brings up what they have.
+  const clear = () => click(dialog.getByRole("button", { name: /^Clear / }));
+  await openAdjust();
+  await pick(w.b.lastName);
+  await clear();
+  await pick(w.a.lastName);
+  await expectAdjusted(dialog);
+  await shot(page, testInfo, "adjusted-member-picked-again");
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expectNoDialog(page);
+  // What's been typed stays when the choice changes to an adjusted member.
+  await openAdjust();
+  await pick(w.b.lastName);
+  await dialog.getByLabel("Required this term").fill("2h");
+  await dialog.getByLabel("Reason").fill("Typed first");
+  await clear();
+  await pick(w.a.lastName);
+  await expect(dialog.getByText(without, { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel("Required this term")).toHaveValue("2h");
+  await expect(dialog.getByLabel("Reason")).toHaveValue("Typed first");
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expectNoDialog(page);
+
   // The member's own page for it shows the adjusted amount, and it can be removed.
   await page.goto(`/requirements/${id}/members/${w.a.id}`);
   await expect(
@@ -288,6 +352,7 @@ test("Confirm one member can be adjusted with a reason, and the Required amounts
   await expect(page.getByText(reason).filter({ visible: true })).toBeVisible();
   await click(control(page, "Change adjustment").first());
   const again = page.getByRole("dialog");
+  await expectAdjusted(again);
   await click(again.getByRole("button", { name: "Remove adjustment" }));
   await expect(
     page.getByText(

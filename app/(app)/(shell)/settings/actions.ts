@@ -9,6 +9,7 @@ import {
 } from "@/server/actions/define";
 import {
   changeChapterSettings,
+  describeTimeZoneChange,
   setChapterLogo,
   setReplyAddress,
 } from "@/server/actions/chapter-settings";
@@ -115,7 +116,17 @@ export async function saveGeneral(input: unknown) {
       }
       // Confirmed only now, so an upload that's never saved is swept a day later.
       if (typeof logoFileId === "string") {
-        await step(confirmUpload(tx, actor, { fileId: logoFileId }));
+        const upload = await confirmUpload(tx, actor, { fileId: logoFileId });
+        // It never reached storage, or was swept since. Anything else that's
+        // gone is this page, so the logo has to say it's the logo.
+        if (!upload.ok && upload.error === "not-found") {
+          throw new Refused({
+            ok: false,
+            error: "invalid-input",
+            fieldErrors: { fileId: ["Upload the logo again."] },
+          });
+        }
+        await step(Promise.resolve(upload));
       }
       if (logoFileId !== undefined) {
         await step(setChapterLogo(tx, actor, { fileId: logoFileId }));
@@ -134,6 +145,10 @@ export async function saveGeneral(input: unknown) {
   refresh();
   return saved;
 }
+
+/** What a new time zone would do, before General asks about it. */
+export const readTimeZoneChange = async (input: unknown) =>
+  describeTimeZoneChange(getDb(), await getRequestActor(), input);
 
 export const startLogoUpload = async (input: unknown) =>
   requestUpload(getDb(), await getRequestActor(), input);

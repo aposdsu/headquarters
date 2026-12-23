@@ -187,103 +187,112 @@ export function Board({
           url.searchParams.set("requirement", id);
           window.history.replaceState(null, "", url);
         }}
-        className="border-b border-border-default max-md:-mx-4 max-md:px-4"
+        // Pinned under the app bar on phones and tablets, so changing board
+        // never means scrolling back up. A short window has no pinned app bar.
+        className="sticky top-14 z-10 border-b border-border-default bg-canvas max-md:-mx-4 max-md:px-4 lg:relative lg:top-auto lg:z-auto [@media(max-height:499px)]:top-0"
       />
 
-      {/* Phones: the Filter button under the tabs, opening a sheet. */}
-      <div className="mt-4 md:hidden">
-        <DialogPrimitive.Root>
-          <DialogPrimitive.Trigger
-            className={buttonClass("default", "control", "h-10 w-full")}
-          >
-            {label}
-          </DialogPrimitive.Trigger>
-          <DialogContent
-            title="Filter the leaderboard"
-            // Each choice applies at once, so there's nothing to discard.
-            changed={false}
-            footer={
-              <div className="flex items-center gap-2">
-                <Button variant="invisible" className="w-auto!" onClick={clear}>
-                  Clear all
-                </Button>
-                <DialogPrimitive.Close
-                  className={buttonClass("primary", "control", "flex-1")}
-                >
-                  Show {count}{" "}
-                  {grouped
-                    ? count === 1
-                      ? "class"
-                      : "classes"
-                    : count === 1
-                      ? "member"
-                      : "members"}
-                </DialogPrimitive.Close>
-              </div>
-            }
-          >
-            {panel}
-          </DialogContent>
-        </DialogPrimitive.Root>
-      </div>
-
-      {filters > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-3">
-          {pnmClass && (
-            <Chip
-              name="PNM class"
-              value={pnmClass}
-              onRemove={() => setPnmClass("")}
-            />
-          )}
-          {grouped && (
-            <Chip
-              name="Grouped by"
-              value="PNM class"
-              onRemove={() => setGrouped(false)}
-            />
-          )}
-          <button type="button" onClick={clear} className="text-link">
-            Clear filters
-          </button>
+      {/* What's focused by keyboard stops below the pinned tabs. */}
+      <div className="max-lg:**:scroll-mt-12">
+        {/* Phones: the Filter button under the tabs, opening a sheet. */}
+        <div className="mt-4 md:hidden">
+          <DialogPrimitive.Root>
+            <DialogPrimitive.Trigger
+              className={buttonClass("default", "control", "h-10 w-full")}
+            >
+              {label}
+            </DialogPrimitive.Trigger>
+            <DialogContent
+              title="Filter the leaderboard"
+              // Each choice applies at once, so there's nothing to discard.
+              changed={false}
+              footer={
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="invisible"
+                    className="w-auto!"
+                    onClick={clear}
+                  >
+                    Clear all
+                  </Button>
+                  <DialogPrimitive.Close
+                    className={buttonClass("primary", "control", "flex-1")}
+                  >
+                    Show {count}{" "}
+                    {grouped
+                      ? count === 1
+                        ? "class"
+                        : "classes"
+                      : count === 1
+                        ? "member"
+                        : "members"}
+                  </DialogPrimitive.Close>
+                </div>
+              }
+            >
+              {panel}
+            </DialogContent>
+          </DialogPrimitive.Root>
         </div>
-      )}
 
-      <section
-        aria-label={requirement.name}
-        className="mt-4 overflow-hidden rounded-md border border-border-default bg-canvas"
-      >
-        <div className="flex min-h-12 flex-wrap items-center gap-x-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
-          <h2 className={TYPE.sectionTitle}>{requirement.name}</h2>
-          {!grouped && mine && (
-            <span className={cn("ml-auto text-fg-muted", TYPE.small)}>
-              You&apos;re {ordinal(mine.rank)} of {shown.length}
-            </span>
-          )}
-        </div>
-        {!anyCredit ? (
-          <p className="px-4 py-3 text-fg-muted">
-            No {requirement.name} credit yet this term.
-          </p>
-        ) : grouped ? (
-          <GroupedRows
-            rows={groups}
-            sort={groupSort}
-            onSort={(by) => setGroupSort(next(groupSort, by))}
-            figure={figure}
-            onOpen={openClass}
-          />
-        ) : (
-          <MemberRows
-            rows={sorted}
-            ranked={ranked}
-            sort={sort}
-            onSort={(by) => setSort(next(sort, by))}
-            figure={figure}
-            viewerId={viewerId}
-          />
+        {filters > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-3">
+            {pnmClass && (
+              <Chip
+                name="PNM class"
+                value={pnmClass}
+                onRemove={() => setPnmClass("")}
+              />
+            )}
+            {grouped && (
+              <Chip
+                name="Grouped by"
+                value="PNM class"
+                onRemove={() => setGrouped(false)}
+              />
+            )}
+            <button type="button" onClick={clear} className="text-link">
+              Clear filters
+            </button>
+          </div>
         )}
-      </section>
+
+        <section
+          aria-label={requirement.name}
+          className="mt-4 overflow-hidden rounded-md border border-border-default bg-canvas"
+        >
+          <div className="flex min-h-12 flex-wrap items-center gap-x-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
+            <h2 className={TYPE.sectionTitle}>{requirement.name}</h2>
+            {!grouped && mine && (
+              <span className={cn("ml-auto text-fg-muted", TYPE.small)}>
+                You&apos;re {ordinal(mine.rank)} of {shown.length}
+              </span>
+            )}
+          </div>
+          {!anyCredit ? (
+            <p className="px-4 py-3 text-fg-muted">
+              No {requirement.name} credit yet this term.
+            </p>
+          ) : grouped ? (
+            <GroupedRows
+              rows={groups}
+              sort={groupSort}
+              onSort={(by) => setGroupSort(next(groupSort, by))}
+              figure={figure}
+              onOpen={openClass}
+            />
+          ) : (
+            <MemberRows
+              rows={sorted}
+              ranked={ranked}
+              sort={sort}
+              onSort={(by) => setSort(next(sort, by))}
+              figure={figure}
+              viewerId={viewerId}
+            />
+          )}
+        </section>
+      </div>
     </Page>
   );
 }

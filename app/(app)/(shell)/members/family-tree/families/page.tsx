@@ -21,7 +21,9 @@ export default async function FamiliesPage() {
     getRequestAccess(),
   ]);
   if (!viewer || !access || !can(access, "manage-families")) notFound();
-  const index = indexTree(await loadTree(getDb(), viewer));
+  const tree = await loadTree(getDb(), viewer);
+  if (!tree) notFound();
+  const index = indexTree(tree);
   const counts = (scope: string) =>
     `${plural(index.linesOf(scope).length, "line")} · ${plural(index.count(index.membersOf(scope)), "member")}`;
   const none = index.linesOf("none");

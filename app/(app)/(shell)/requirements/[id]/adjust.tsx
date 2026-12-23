@@ -30,14 +30,12 @@ type Errors = { member?: string; amount?: string; reason?: string };
 
 export type AdjustRequirement = { id: string; name: string; kind: Kind };
 
-/** "15h, from Active", or that they don't owe it. */
-function requiredNow(kind: Kind, m: AdjustMember): string {
-  // Placeholder copy for a member who owes nothing, not yet worded by the designer.
-  if (m.base === null) return "Required now: nothing.";
-  const figure = amountFigure(kind, m.base);
-  return m.baseFrom
-    ? `Required now: ${figure}, from ${m.baseFrom}.`
-    : `Required now: ${figure}.`;
+/** What their account type has them owe: "15h, from Active", or nothing. */
+function requiredLine(kind: Kind, m: AdjustMember, adjusted: boolean): string {
+  const start = adjusted ? "Without the adjustment" : "Required now";
+  if (m.base === null) return `${start}: nothing.`;
+  const from = m.baseFrom ? `, from ${m.baseFrom}` : "";
+  return `${start}: ${amountFigure(kind, m.base)}${from}.`;
 }
 
 /**
@@ -50,6 +48,7 @@ export function AdjustDialog({
   onOpenChange,
   member,
   members = [],
+  adjustments = [],
   existing,
 }: {
   requirement: AdjustRequirement;
@@ -58,6 +57,8 @@ export function AdjustDialog({
   /** The member it's for; leave out to pick one from `members`. */
   member?: AdjustMember;
   members?: AdjustMember[];
+  /** The adjustments there are, for picking someone who has one already. */
+  adjustments?: Adjustment[];
   /** The member's adjustment, when changing one. */
   existing?: { amount: number; reason: string };
 }) {
@@ -73,6 +74,30 @@ export function AdjustDialog({
   const [removing, setRemoving] = useState(false);
 
   const who = member ?? members.find((m) => m.id === picked);
+  const adjustmentOf = (id: string | null) =>
+    existing ?? adjustments.find((a) => a.member.id === id);
+  const adjusted = adjustmentOf(picked);
+
+  /** Someone's adjustment as the fields hold it, or both empty. */
+  const fieldsOf = (id: string | null) => {
+    const a = adjustmentOf(id);
+    return {
+      amount: a ? amountText(kind, a.amount) : "",
+      reason: a?.reason ?? "",
+    };
+  };
+
+  /** Picking someone brings their adjustment, unless something's been typed. */
+  function pick(id: string | null) {
+    const was = fieldsOf(picked);
+    if (amount === was.amount && reason === was.reason) {
+      const next = fieldsOf(id);
+      setAmount(next.amount);
+      setReason(next.reason);
+    }
+    setPicked(id);
+  }
+
   const read = readAmount(kind, amount.trim());
   const errors: Errors = checked
     ? {
@@ -166,7 +191,7 @@ export function AdjustDialog({
         }
         footer={
           <>
-            {existing && (
+            {adjusted && (
               <Button
                 variant="danger-outline"
                 busy={removing}
@@ -183,7 +208,7 @@ export function AdjustDialog({
             <Button
               variant="primary"
               busy={saving}
-              disabled={removing}
+              disabled={removing || !who}
               onClick={save}
             >
               Save adjustment
@@ -207,7 +232,7 @@ export function AdjustDialog({
                   describedBy={props["aria-describedby"]}
                   items={members}
                   value={picked}
-                  onChange={setPicked}
+                  onChange={pick}
                   label="Member"
                   // Placeholder copy, not yet worded by the designer.
                   title="Choose a member"
@@ -218,7 +243,7 @@ export function AdjustDialog({
           )}
           {who && (
             <p className={cn("text-fg-muted", TYPE.small)}>
-              {requiredNow(kind, who)}
+              {requiredLine(kind, who, Boolean(adjusted))}
             </p>
           )}
           {kind === "hours" ? (
@@ -229,6 +254,7 @@ export function AdjustDialog({
               onChange={setAmount}
               error={errors.amount}
               placeholder={placeholder}
+              disabled={!who}
             />
           ) : (
             <Field
@@ -246,7 +272,12 @@ export function AdjustDialog({
                     autoComplete="off"
                     maxLength={40}
                     placeholder={placeholder}
-                    className={cn(fieldClass(errors.amount), "w-18")}
+                    disabled={!who}
+                    className={cn(
+                      fieldClass(errors.amount),
+                      "w-18",
+                      "disabled:cursor-not-allowed disabled:opacity-50",
+                    )}
                   />
                   {kind === "percentage" && <span aria-hidden>%</span>}
                 </div>
@@ -266,9 +297,11 @@ export function AdjustDialog({
                 onChange={(e) => setReason(e.target.value)}
                 maxLength={500}
                 rows={3}
+                disabled={!who}
                 className={cn(
                   fieldClass(errors.reason),
                   "h-auto py-2 md:h-auto lg:h-auto",
+                  "disabled:cursor-not-allowed disabled:opacity-50",
                 )}
               />
             )}
@@ -364,6 +397,7 @@ export function AdjustmentsBox({
           open={adding}
           onOpenChange={setAdding}
           members={members}
+          adjustments={adjustments}
         />
       )}
       {changing && (

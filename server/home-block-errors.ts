@@ -1,4 +1,5 @@
 import { createErrorClient } from "./errors.ts";
+import { logError } from "./log.ts";
 
 // A home block that can't load catches the error itself, so the rest of Home
 // still works. Caught errors never reach Next's error hook, so they're
@@ -13,7 +14,7 @@ export function reportBlockError(error: unknown): void {
     if (reported.has(error)) return;
     reported.add(error);
   }
-  console.error(error);
+  logError("A home block couldn't load", error);
   createErrorClient(process.env).captureException(error, {
     properties: { route: "/" },
   });

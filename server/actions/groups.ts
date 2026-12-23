@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
+import { CHANGED_MEANWHILE } from "../../lib/event-changes.ts";
+import { changedPositionKey } from "../../lib/position-changes.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -17,6 +19,7 @@ import {
 import { isPermission, PERMISSIONS } from "../permissions/list.ts";
 import { loadPositionNames } from "../position-names.ts";
 import { transitionsOn, syncTransition } from "../transitions.ts";
+import { changedSince } from "./changed-since.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 import { refuseDeleted } from "./not-deleted.ts";
 
@@ -436,9 +439,38 @@ export const deletePosition = defineAction({
     audit("Deleted a position", "position", position),
 });
 
+/** Refuses holders chosen from a page that no longer shows who holds a position. */
+function refuseChangedHolders(
+  sent: { positionId: string; memberIds: string[]; loaded?: string[] }[],
+  held: { positionId: string; memberId: string }[],
+) {
+  // One order, so the same people compare as the same.
+  const each = (of: (p: (typeof sent)[number]) => string[] | undefined) =>
+    Object.fromEntries(
+      sent.map((p) => [p.positionId, of(p) && [...new Set(of(p))].sort()]),
+    );
+  const current = each((p) =>
+    held.filter((h) => h.positionId === p.positionId).map((h) => h.memberId),
+  );
+  const clashes = changedSince(
+    each((p) => p.memberIds),
+    each((p) => p.loaded),
+    current,
+  );
+  if (!clashes.length) return;
+  throw new InvalidInput("", CHANGED_MEANWHILE, {
+    "": [CHANGED_MEANWHILE],
+    ...Object.fromEntries(
+      clashes.map((id) => [changedPositionKey(id), current[id]!]),
+    ),
+  });
+}
+
 /**
  * What Assign positions saves: for each position listed, its holders in the
  * term become exactly these members. Other terms and positions aren't touched.
+ * `loaded` is who the page showed holding it: when someone else has changed
+ * that since, nothing is saved, and the answer says who holds it now.
  */
 export const setPositionHolders = defineAction({
   name: "groups.assign-positions",
@@ -451,6 +483,7 @@ export const setPositionHolders = defineAction({
             .object({
               positionId: z.uuid(),
               memberIds: z.array(z.uuid()).max(50),
+              loaded: z.array(z.uuid()).optional(),
             })
             .strict(),
         )
@@ -482,6 +515,7 @@ export const setPositionHolders = defineAction({
           inArray(positionHolders.positionId, positionIds),
         ),
       );
+    refuseChangedHolders(input.positions, held);
     const holds = new Set(held.map((h) => `${h.positionId} ${h.memberId}`));
     await refuseDeleted(
       tx,

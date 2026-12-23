@@ -764,26 +764,41 @@ describe("Confirming a new sign-in email ends what was sent or signed in before"
 });
 
 describe("Trying passwords on Change email", () => {
-  const TOO_MANY = "Too many tries. Wait a few seconds and try again.";
+  const TOO_MANY = "Too many tries. Try again in a few minutes.";
+  const MINUTE = 60_000;
   const wrong = (w: Awaited<ReturnType<typeof world>>, m: { id: string }) =>
     w.request(m, NEW, "not-the-password");
+  const wrongTimes = async (
+    w: Awaited<ReturnType<typeof world>>,
+    m: { id: string },
+    times: number,
+  ) => {
+    for (let i = 0; i < times; i++) {
+      expect((await wrong(w, m)).fieldErrors.password).toEqual([MSG.password]);
+    }
+  };
+  const at = (w: Awaited<ReturnType<typeof world>>, later: number) =>
+    w.clock.pinClock(new Date(NOW.getTime() + later));
 
-  it("Confirm after 3 wrong passwords in 10 seconds even the right one has to wait, and works 10 seconds later", async () => {
+  it("Confirm after 10 wrong passwords even the right one has to wait, and works 10 minutes after the first wrong one", async () => {
     const w = await world();
     const m = await w.member();
     const other = await w.member();
-    for (let i = 0; i < 3; i++) {
-      expect((await wrong(w, m)).fieldErrors.password).toEqual([MSG.password]);
-    }
+    await wrongTimes(w, m, 1);
+    at(w, 5 * MINUTE);
+    await wrongTimes(w, m, 9);
 
-    const held = await w.request(m, NEW);
-    expect(held).toMatchObject({ ok: false, error: "invalid-input" });
-    expect(held.fieldErrors.password).toEqual([TOO_MANY]);
+    for (const later of [5 * MINUTE, 9 * MINUTE]) {
+      at(w, later);
+      const held = await w.request(m, NEW);
+      expect(held).toMatchObject({ ok: false, error: "invalid-input" });
+      expect(held.fieldErrors.password).toEqual([TOO_MANY]);
+    }
     expect(await w.outbox("email-change-confirm")).toHaveLength(0);
     // The wait is that member's alone.
     expect((await w.request(other, "theirs@example.test")).ok).toBe(true);
 
-    w.clock.pinClock(new Date(NOW.getTime() + 11_000));
+    at(w, 10 * MINUTE + 1000);
     const later = await w.request(m, NEW);
     expect(later.ok, JSON.stringify(later)).toBe(true);
   });
@@ -792,12 +807,12 @@ describe("Trying passwords on Change email", () => {
     const w = await world();
     const m = await w.member();
     const other = await w.member();
+    await wrongTimes(w, m, 9);
     for (const address of ["not-an-email", m.email, other.email]) {
       for (let i = 0; i < 2; i++) {
         expect((await w.request(m, address)).ok).toBe(false);
       }
     }
-    expect((await wrong(w, m)).fieldErrors.password).toEqual([MSG.password]);
     const r = await w.request(m, NEW);
     expect(r.ok, JSON.stringify(r)).toBe(true);
   });

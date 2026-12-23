@@ -27,7 +27,6 @@ import {
   UNREADABLE,
 } from "@/server/google/warning";
 import { getRequestAccess } from "@/server/request";
-import { getUnrecordedFiles } from "@/server/storage/check";
 import { gigabytes } from "@/server/meter-alerts";
 import {
   startSystemPage,
@@ -138,7 +137,7 @@ async function Boxes() {
   const timeZone = await readings.timeZone;
   return (
     <div className="flex flex-col gap-4">
-      <p className={cn("text-fg-muted", TYPE.small)}>
+      <p id="read-at" className={cn("text-fg-muted", TYPE.small)}>
         {`Read when you opened this page, ${formatChapterTime(readings.readAt, timeZone, "h:mm a")}. `}
         <ReadAgain />
       </p>
@@ -286,6 +285,11 @@ async function NeedsLook({ readings }: { readings: Readings }) {
   const date = (d: Date) => formatChapterTime(d, timeZone, "MMM d");
   const items = needsLook.map(({ kind }) => {
     switch (kind) {
+      case "time-zone-unreadable":
+        return {
+          href: "#read-at",
+          text: "Couldn't read the chapter's time zone, so times here are in UTC",
+        };
       case "compute-runs-out":
         return {
           href: "#database",
@@ -393,6 +397,8 @@ async function NeedsLook({ readings }: { readings: Readings }) {
         return { href: "#google", text: "Couldn't read the Google connection" };
       case "backup-overdue":
         return { href: "#backups", danger: true, text: "Backup overdue" };
+      case "backups-unreadable":
+        return { href: "#backups", text: "Couldn't read the last backup" };
     }
   });
   return (
@@ -554,7 +560,7 @@ async function Storage({
 }) {
   const [storage, unrecorded] = await Promise.all([
     readings.storage,
-    getUnrecordedFiles(getDb()),
+    readings.unrecordedFiles,
   ]);
   if (!storage.read) {
     return <Unreadable name="Files stored" service="Cloudflare" />;
@@ -562,7 +568,9 @@ async function Storage({
   const over = storage.status === "over-limit";
   const near = storage.status === "near-limit";
   const figures = storageFigures(storage.usedBytes);
-  const missing = `${count(unrecorded.length)} ${unrecorded.length === 1 ? "file" : "files"} in R2 that HQ has no record of`;
+  const missing = unrecorded
+    ? `${count(unrecorded)} ${unrecorded === 1 ? "file" : "files"} in R2 that HQ has no record of`
+    : "Couldn't check for files in R2 that HQ has no record of.";
   return (
     <>
       <Meter
@@ -580,14 +588,14 @@ async function Storage({
             : undefined
         }
       />
-      {unrecorded.length > 0 && (
+      {unrecorded !== 0 && (
         <p
           className={cn(
             "border-t border-border-muted px-4 py-3 text-attention-fg",
             TYPE.small,
           )}
         >
-          {linksFiles ? (
+          {linksFiles && unrecorded ? (
             <Link href="/system/files?status=no-record" className="underline">
               {missing}
             </Link>
@@ -741,7 +749,11 @@ function HoursMeter({
 }
 
 async function Backups({ readings }: { readings: Readings }) {
-  const { newestAt, hoursAgo, overdue } = await readings.backups;
+  const backups = await readings.backups;
+  if (!backups.read) {
+    return <Unreadable name="Last backup" service="HQ's database" />;
+  }
+  const { newestAt, hoursAgo, overdue } = backups;
   const timeZone = await readings.timeZone;
   return (
     <div className="flex flex-wrap items-center gap-3 px-4 py-4">
@@ -759,7 +771,7 @@ async function Backups({ readings }: { readings: Readings }) {
               overdue ? "font-semibold text-danger-fg" : "text-fg-muted",
             )}
           >
-            {`${hoursAgo} hours ago`}
+            {plural(hoursAgo, "hour")} ago
           </p>
         )}
       </div>

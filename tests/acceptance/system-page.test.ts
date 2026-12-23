@@ -30,7 +30,10 @@
 //                      paidCost: number | null,   // dollars for the rest of the month, only when it runs out early
 //                      resetsAt: Date },          // the end of Neon's monthly period
 //             transfer: { usedBytes, limitBytes } },
-//       backups: { newestAt: Date | null, hoursAgo: number | null, overdue: boolean },
+//       backups: { read: false }
+//         | { read: true, newestAt: Date | null, hoursAgo: number | null, overdue: boolean },
+//       timeZone: string,                     // the chapter's, or UTC when its settings can't be read
+//       unrecordedFiles: number | null,       // files in R2 with no record, null when that can't be read
 //       needsLook: { kind: "compute-runs-out" | "backup-overdue" | "database-unreadable" }[],
 //     }
 //     `fetch` and `env` default to the global fetch and process.env. Used hours
@@ -356,7 +359,12 @@ describe("System page: backups", () => {
       fetch: usage({ hours: 5 }).fetch,
       env: ENV,
     });
-    expect(backups).toEqual({ newestAt: null, hoursAgo: null, overdue: true });
+    expect(backups).toEqual({
+      read: true,
+      newestAt: null,
+      hoursAgo: null,
+      overdue: true,
+    });
     expect(needsLook).toEqual([{ kind: "backup-overdue" }]);
   });
 });
@@ -501,7 +509,7 @@ describe("System page: who can see it", () => {
 //     sending-disconnected, calendar-disconnected, files-disconnected, each
 //     "...-wrong-account" instead when connected as another address than the
 //     chapter set | google-unreadable,
-//     backup-overdue
+//     backup-overdue | backups-unreadable. "time-zone-unreadable" comes first of all.
 // Already at a limit, runsOutAt is the moment of reading.
 // server/system-page.ts also exports storageFigures(usedBytes), the storage
 // meter's figures, such as "840 MB of 10 GB". Jobs are the day's row in
@@ -816,22 +824,60 @@ describe("System page: an account connected as the wrong one", () => {
 });
 
 describe("System page: each reading fails on its own", () => {
+  const READINGS = [
+    "database",
+    "emails",
+    "jobs",
+    "storage",
+    "google",
+    "backups",
+  ] as const;
   for (const [part, table] of [
     ["emails", "email_sends"],
     ["jobs", "job_calls"],
     ["storage", "stored_files"],
     ["google", "google_connections"],
+    ["backups", "backups"],
   ] as const) {
     it(`Confirm that when the ${part} reading fails, it says couldn't read and the other readings still show`, async () => {
       const w = await quiet();
       await w.client.query(`alter table ${table} rename to ${table}_gone`);
       const page = await readAll(w);
       expect(page[part]).toEqual({ read: false });
-      for (const other of ["database", "emails", "jobs", "storage", "google"])
+      for (const other of READINGS)
         if (other !== part) expect(page[other]?.read, other).toBe(true);
       expect(page.needsLook).toEqual([{ kind: `${part}-unreadable` }]);
     });
   }
+
+  it("Confirm that when the chapter's settings can't be read, the page still shows what doesn't need them, says its times are in UTC, and doesn't count a day's emails from the wrong midnight", async () => {
+    const w = await quiet();
+    await w.client.query(
+      "alter table chapter_settings rename to chapter_settings_gone",
+    );
+    const page = await readAll(w);
+    expect(page.timeZone).toBe("UTC");
+    for (const part of ["database", "jobs", "storage", "backups"])
+      expect(page[part]?.read, part).toBe(true);
+    expect(page.emails).toEqual({ read: false });
+    expect(page.needsLook).toEqual([
+      { kind: "time-zone-unreadable" },
+      { kind: "emails-unreadable" },
+      { kind: "google-unreadable" },
+    ]);
+  });
+
+  it("Confirm that when the list of files HQ has no record of can't be read, the storage meter still shows", async () => {
+    const w = await quiet();
+    expect((await readAll(w)).unrecordedFiles).toBe(0);
+    await w.client.query(
+      "alter table unrecorded_files rename to unrecorded_files_gone",
+    );
+    const page = await readAll(w);
+    expect(page.unrecordedFiles).toBeNull();
+    for (const part of READINGS) expect(page[part]?.read, part).toBe(true);
+    expect(page.needsLook).toEqual([]);
+  });
 
   it("Confirm the summary lists everything that needs a look in the boxes' order", async () => {
     const w = await world(NOON); // no backup at all, so that is overdue too

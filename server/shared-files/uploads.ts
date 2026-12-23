@@ -317,12 +317,13 @@ async function endSession(session: URL): Promise<string | null> {
 /**
  * Gives an upload up: ends it and, when the whole file already reached Drive,
  * moves it to the trash (the files account may not delete for good). A file
- * that is or was in Shared files is left alone.
+ * that is or was in Shared files is left alone; when it's there now, its id is
+ * the answer, because the upload may have been a new version of it.
  */
 export async function giveUpUpload(
   db: Database,
   session: URL,
-): Promise<"cancelled" | "google-unavailable"> {
+): Promise<"cancelled" | "google-unavailable" | { listed: string }> {
   let id: string | null;
   try {
     id = await endSession(session);
@@ -334,8 +335,9 @@ export async function giveUpUpload(
     .select({ id: sharedFiles.id })
     .from(sharedFiles)
     .where(eq(sharedFiles.driveFileId, id));
+  if (listed) return { listed: listed.id };
   const setup = await uploadSetup(db);
-  if (listed || setup.state !== "ready") return "cancelled";
+  if (setup.state !== "ready") return "cancelled";
   const file = await readUpload(db, id, setup.folderId);
   if (typeof file === "string") {
     return file === "google-unavailable" ? file : "cancelled";

@@ -40,12 +40,17 @@ function appToken(env: Env): string {
   return `${head}.${sign("RSA-SHA256", Buffer.from(head), pem).toString("base64url")}`;
 }
 
-/** Files an issue labelled `bug`. Throws when GitHub can't take it. */
+/**
+ * Files an issue labelled `bug`, or answers the one already filed with this
+ * key: GitHub can file an issue and its answer still be lost, and then the
+ * member sends the report again. The key goes in the issue as a comment that
+ * doesn't show on the page. Throws when GitHub can't take it.
+ */
 export async function fileBugIssue(
-  issue: { title: string; body: string },
+  { key, title, body }: { key: string; title: string; body: string },
   env: Env = process.env,
 ): Promise<{ number: number; url: string }> {
-  // One limit for all three calls: a member is waiting, and so is a database
+  // One limit for all four calls: a member is waiting, and so is a database
   // transaction.
   const signal = AbortSignal.timeout(10_000);
   const call = async <T>(path: string, token: string, body?: object) => {
@@ -77,10 +82,19 @@ export async function fileBugIssue(
     jwt,
     {},
   );
-  const created = await call<{ number: number; html_url: string }>(
-    `/repos/${repo}/issues`,
+  type Issue = { number: number; html_url: string; body: string | null };
+  const mark = `<!-- report ${key} -->`;
+  // Newest first. A report is sent again within minutes, so a page is plenty.
+  const recent = await call<Issue[]>(
+    `/repos/${repo}/issues?labels=bug&state=all&per_page=30`,
     token,
-    { ...issue, labels: ["bug"] },
   );
-  return { number: created.number, url: created.html_url };
+  const issue =
+    recent.find((i) => i.body?.trimEnd().endsWith(mark)) ??
+    (await call<Issue>(`/repos/${repo}/issues`, token, {
+      title,
+      body: `${body}\n\n${mark}`,
+      labels: ["bug"],
+    }));
+  return { number: issue.number, url: issue.html_url };
 }

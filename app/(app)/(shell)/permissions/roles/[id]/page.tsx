@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
+import { hiddenPermissions } from "@/server/permissions/offered";
 import { getRequestAccess } from "@/server/request";
 import { coveredCount, getRole, roleGrants } from "@/server/roles";
 import { Page } from "../../../../_shell/page-frame";
@@ -59,10 +60,11 @@ export default async function RolePage({
   const grants = await roleGrants(db, id);
   const covers = await coveredCount(db, grants);
   const formRole = { ...role, covers };
+  const hidden = await hiddenPermissions(db);
 
   return (
     <Page title={role.name} width="form">
-      <RoleForm role={formRole} />
+      <RoleForm role={formRole} hidden={[...hidden]} />
       <div className="mt-8 flex flex-col items-start gap-6 pb-24 lg:pb-0 [&>section]:w-full">
         <Box title="Granted to" count={grants.length}>
           {grants.map((g) => (
