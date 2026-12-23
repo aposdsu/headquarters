@@ -34,7 +34,7 @@ export interface Visible {
   kept: Kept | null;
   /** When they last came in. */
   since: number;
-  /** The number of the last message they've read. */
+  /** The number of the last message their tab said they'd read. */
   readTo: number;
   /** Whose messages are kept out of their sight, and count for nothing. */
   blocked: ReadonlySet<string>;

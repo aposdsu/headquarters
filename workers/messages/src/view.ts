@@ -139,12 +139,28 @@ const firstPeople = (
     .toArray()
     .map(personFrom);
 
+/**
+ * How far someone has read: what they said they had, or their own latest message
+ * when that's later, since they had the chat open to write it. Worked out here
+ * because keeping it would write a third row for every message.
+ */
+export function readUpTo(sql: SqlStorage, place: Visible): number {
+  const { memberId, readTo, where, values } = place;
+  const [own] = sql.exec<{ n: number }>(
+    `SELECT n FROM messages WHERE ${where} AND sender_id = ?
+     ORDER BY n DESC LIMIT 1`,
+    ...values({ after: readTo }),
+    memberId,
+  );
+  return own?.n ?? readTo;
+}
+
 /** What's new to someone in a chat: what others wrote after what they read. */
 export function unreadIn(
   sql: SqlStorage,
   place: Visible,
 ): { count: number; firstId: string | null } {
-  const { memberId, readTo, blocked, where, values } = place;
+  const { memberId, blocked, where, values } = place;
   // As one value, because a query takes 100 at most.
   const notBlocked =
     blocked.size > 0
@@ -156,7 +172,7 @@ export function unreadIn(
       `SELECT COUNT(*) AS count, MIN(n) AS first, id FROM messages
        WHERE ${where} AND kind = 'message' AND sender_id <> ?
          AND deleted_at IS NULL AND removed_at IS NULL ${notBlocked}`,
-      ...values({ after: readTo }),
+      ...values({ after: readUpTo(sql, place) }),
       memberId,
       ...(blocked.size > 0 ? [JSON.stringify([...blocked])] : []),
     )

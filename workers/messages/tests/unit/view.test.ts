@@ -169,6 +169,26 @@ it("reads the periods of someone who came and went a hundred times", async () =>
   expect(items.map((item) => item.id)).toEqual([first.id]);
 });
 
+it("takes a chat as read up to someone's own message, on their other tabs too", async () => {
+  const chatId = await newChat([ana, ben]);
+  const [writer, answers, elsewhere] = [
+    await connect(ana),
+    await connect(ben),
+    await connect(ben),
+  ];
+  const unread = async () =>
+    (await list(elsewhere)).chats[0].you.unread as number;
+  await say(writer, chatId, "one");
+  await say(writer, chatId, "two");
+  expect(await unread()).toBe(2);
+  await say(answers, chatId, "an answer, without saying they read it");
+  expect(await unread()).toBe(0);
+  expect((await openChat(elsewhere, chatId)).firstUnread).toBeNull();
+  const three = await say(writer, chatId, "three");
+  expect(await unread()).toBe(1);
+  expect((await openChat(elsewhere, chatId)).firstUnread).toBe(three.id);
+});
+
 it("closes a member's connections when HQ says they may no longer use it", async () => {
   await newChat([ana, ben]);
   const [gone, stays] = [await connect(ana), await connect(ben)];
