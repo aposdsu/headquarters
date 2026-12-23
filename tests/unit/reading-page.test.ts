@@ -33,8 +33,8 @@ describe("markdownToHtml", () => {
 describe("markdownToHtml headings", () => {
   it("takes a heading's anchor from {#id} when it has one", () => {
     expect(
-      markdownToHtml("## Adding HQ to your home screen {#home-screen}"),
-    ).toBe('<h2 id="home-screen">Adding HQ to your home screen</h2>');
+      markdownToHtml("## Adding the app to your home screen {#home-screen}"),
+    ).toBe('<h2 id="home-screen">Adding the app to your home screen</h2>');
   });
 
   it("leaves out HTML comments, whole-line or after text", () => {
@@ -72,8 +72,8 @@ describe("readingPage", () => {
       CHAPTER_NAME: "XYZ",
       CHAPTER_CONTACT_EMAIL: "help@example.org",
     });
-    expect(page.appName).toBe("XYZ HQ");
-    expect(page.title).toBe("About XYZ HQ");
+    expect(page.appName).toBe("XYZ App");
+    expect(page.title).toBe("About XYZ App");
     expect(page.html + page.footerHtml).toContain(
       '<a href="mailto:help@example.org">help@example.org</a>',
     );

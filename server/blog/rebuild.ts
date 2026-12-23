@@ -14,7 +14,11 @@ import {
 } from "../db/schema.ts";
 import { appUrl } from "../jobs/qstash.ts";
 import { queueSideEffect, type Handler } from "../jobs/outbox.ts";
-import { memberName, memberNameColumns } from "../members/name.ts";
+import {
+  FORMER_MEMBER,
+  memberName,
+  memberNameColumns,
+} from "../members/name.ts";
 import { putObject } from "../storage/client.ts";
 import {
   buildFeed,
@@ -29,9 +33,6 @@ import {
 // website never reads the database.
 
 export const REBUILD_KIND = "blog-rebuild";
-
-/** Shown wherever the author's name goes once their account is deleted. */
-export const FORMER_MEMBER = "Former member";
 
 /** Every change queues its own rebuild: a key used once is never queued again. */
 export const queueRebuild = (tx: Database) =>

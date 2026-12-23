@@ -1,10 +1,14 @@
+import { getChapterSettings } from "@/server/chapter-settings";
+import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { listGroups, pickerMembers } from "@/server/groups";
+import { loadMemberNames } from "@/server/members/name";
 import { can } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import { getRequestAccess } from "@/server/request";
 import { listTerms, termForToday } from "@/server/terms";
+import { heldElsewhere } from "@/server/transitions";
 import { Page } from "../../../_shell/page-frame";
 import { NoPermission } from "../../settings/frame";
 import { AssignForm } from "./assign-form";
@@ -25,6 +29,7 @@ export default async function AssignPage({ searchParams }: Props) {
     );
   }
   const db = getDb();
+  const day = chapterToday((await getChapterSettings(db)).timeZone);
   const [{ term: asked }, terms, today] = await Promise.all([
     searchParams,
     listTerms(db),
@@ -36,6 +41,24 @@ export default async function AssignPage({ searchParams }: Props) {
     term ? listGroups(db, term.id) : [],
     profileViewer(db, access).then((viewer) => pickerMembers(db, viewer)),
   ]);
+  const positions = groups.flatMap((g) => g.positions);
+  const [elsewhere, holders] = await Promise.all([
+    term
+      ? heldElsewhere(
+          db,
+          term.id,
+          positions.map((p) => p.id),
+        )
+      : {},
+    loadMemberNames(
+      db,
+      positions.flatMap((p) => p.holderIds),
+    ),
+  ]);
+  const offered = new Set(members.map((m) => m.id));
+  const unlisted = [...holders.values()]
+    .filter((m) => !offered.has(m.id))
+    .map((m) => ({ ...m, detail: "" }));
   return (
     <Page title="Assign positions" width="form">
       {term ? (
@@ -43,6 +66,9 @@ export default async function AssignPage({ searchParams }: Props) {
           // A new term starts the form again from what's saved.
           key={term.id}
           term={{ id: term.id, name: term.name }}
+          started={term.startsOn <= day}
+          elsewhere={elsewhere}
+          unlisted={unlisted}
           terms={terms.map((t) => ({ id: t.id, name: t.name }))}
           groups={groups.filter((g) => g.positions.length > 0)}
           members={members}

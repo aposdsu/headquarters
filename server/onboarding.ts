@@ -1,11 +1,14 @@
 import { eq } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
-import { members, profileAnswers } from "./db/schema.ts";
+import { accounts, members, profileAnswers } from "./db/schema.ts";
 import { forcedSwitch, switchState } from "./features/check.ts";
 import {
   ALWAYS_ASKED,
+  audienceNames,
   birthdayValue,
   listOnboardingFields,
+  listProfileFields,
+  whoCanSee,
   type ProfileField,
 } from "./profile-fields.ts";
 
@@ -47,6 +50,23 @@ export async function detailFields(db: Database): Promise<ProfileField[]> {
   );
 }
 
+/**
+ * Who sees a member's phone and email, as the contact step says under each;
+ * null for one every member sees.
+ */
+export async function contactSeenBy(db: Database) {
+  const fields = (await listProfileFields(db)).map((f) => ({
+    ...f,
+    shownTo: f.visibility,
+  }));
+  const names = await audienceNames(db, fields);
+  const seenBy = (key: string) => {
+    const field = fields.find((f) => f.key === key);
+    return field ? whoCanSee(field.shownTo, names[field.id]) : null;
+  };
+  return { phone: seenBy("phone"), email: seenBy("email") };
+}
+
 export type Onboarding = {
   /** The furthest step they've reached, counting from 1. */
   reached: number;
@@ -58,6 +78,7 @@ export type Onboarding = {
     preferredFirstName: string;
     pronouns: string;
     phone: string;
+    /** The address they sign in with. */
     email: string;
   };
   /** The chapter's step: each field with what's saved, "" when nothing is. */
@@ -69,11 +90,14 @@ export async function loadOnboarding(
   db: Database,
   memberId: string,
 ): Promise<Onboarding | null> {
-  const [member] = await db
-    .select()
+  const [row] = await db
+    .select({ member: members, email: accounts.email })
     .from(members)
+    .innerJoin(accounts, eq(accounts.id, members.accountId))
     .where(eq(members.id, memberId));
-  if (!member?.onboardingStep) return null;
+  if (!row) return null;
+  const { member, email } = row;
+  if (!member.onboardingStep) return null;
   const [fields, answers] = await Promise.all([
     detailFields(db),
     db
@@ -98,7 +122,7 @@ export async function loadOnboarding(
       preferredFirstName: member.preferredFirstName ?? "",
       pronouns: member.pronouns ?? "",
       phone: member.phone ?? "",
-      email: member.email ?? "",
+      email,
     },
     fields: fields.map((f) => ({
       ...f,

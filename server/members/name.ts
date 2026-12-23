@@ -1,4 +1,4 @@
-import { inArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../db/index.ts";
 import { members } from "../db/schema.ts";
 
@@ -68,6 +68,9 @@ export function toMemberName(
   };
 }
 
+/** What stands in for the name of someone whose account was deleted, where HQ doesn't keep it. */
+export const FORMER_MEMBER = "Former member";
+
 /** The columns `toMemberName` needs, for a query's select. */
 export const memberNameColumns = {
   id: members.id,
@@ -92,6 +95,69 @@ export async function loadMemberNames(
     .from(members)
     .where(inArray(members.id, ids));
   return new Map(rows.map((r) => [r.id, toMemberName(r)]));
+}
+
+/** Someone whose account was deleted, where HQ doesn't keep the name. */
+export const formerMember = (id: string) => ({
+  id,
+  name: FORMER_MEMBER,
+  firstName: FORMER_MEMBER,
+  initials: "",
+});
+
+/**
+ * The names of these members for the places that don't keep a deleted
+ * account's, such as the family tree: "Former member" for those.
+ */
+export async function loadNamesOrFormer(
+  db: Database,
+  memberIds: readonly string[],
+): Promise<
+  Map<string, Pick<MemberName, "id" | "name" | "firstName" | "initials">>
+> {
+  const names = await loadMemberNames(db, memberIds);
+  const deleted = await deletedAmong(db, [...names.keys()]);
+  return new Map([
+    ...names,
+    ...[...deleted].map((id) => [id, formerMember(id)] as const),
+  ]);
+}
+
+/**
+ * Which of these accounts were deleted. The chapter's records keep their
+ * names, as plain text: there's no profile to open.
+ */
+export async function deletedAmong(
+  db: Database,
+  memberIds: readonly string[],
+): Promise<Set<string>> {
+  if (!memberIds.length) return new Set();
+  const rows = await db
+    .select({ id: members.id })
+    .from(members)
+    .where(
+      and(inArray(members.id, [...memberIds]), isNotNull(members.deletedAt)),
+    );
+  return new Set(rows.map((r) => r.id));
+}
+
+/**
+ * An event's organiser by name, or null when it has none. "Former member" when
+ * their account was deleted before the event started: they never ran it. One
+ * that had started keeps the name.
+ */
+export async function organiserOf(
+  db: Database,
+  event: { organiserId: string | null; starts: Date },
+): Promise<{ name: string } | null> {
+  if (!event.organiserId) return null;
+  const [row] = await db
+    .select({ ...memberNameColumns, deletedAt: members.deletedAt })
+    .from(members)
+    .where(eq(members.id, event.organiserId));
+  if (!row) return null;
+  const never = row.deletedAt !== null && row.deletedAt < event.starts;
+  return { name: never ? FORMER_MEMBER : memberName(row) };
 }
 
 /** SQL for the shown first name, for ordering and searching. */

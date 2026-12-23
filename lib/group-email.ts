@@ -60,22 +60,20 @@ export function emailHtml(body: string, firstName: string): string {
   );
 }
 
-/** "A, B and C". */
-export const andList = (words: string[]) =>
-  words.length > 1
-    ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`
-    : (words[0] ?? "");
+/** What the form and the send action say when no one chosen can get it. */
+export const NOBODY = "Nobody would get this email. Choose someone else.";
 
 /** The line every copy ends with. */
 export function groupEmailFooter(input: {
   sender: { name: string; firstName: string } | null;
-  audience: string[];
+  /** Who it reached, by name; empty for nobody yet. */
+  audience: string;
   app: string;
 }): string {
   const { sender, audience, app } = input;
   return [
     `${sender?.name ?? "An officer"} sent this${
-      audience.length ? ` to ${andList(audience)}` : ""
+      audience ? ` to ${audience}` : ""
     } through ${app}.`,
     sender ? `Reply to reach ${sender.firstName}.` : "",
   ]

@@ -126,15 +126,15 @@ describe("Defaults", () => {
     ).not.toThrow();
   });
 
-  it("Confirm the name is shown as '[name] HQ'", async () => {
+  it("Confirm the name is shown as '[name] App'", async () => {
     const { appName, CHAPTER_SETTING_DEFAULTS } = await load(
       "@root/server/chapter-settings.ts",
     );
     expect(
       appName({ ...CHAPTER_SETTING_DEFAULTS, name: "Delta Chapter" }),
-    ).toBe("Delta Chapter HQ");
+    ).toBe("Delta Chapter App");
     expect(appName(CHAPTER_SETTING_DEFAULTS)).toBe(
-      `${CHAPTER_SETTING_DEFAULTS.name} HQ`,
+      `${CHAPTER_SETTING_DEFAULTS.name} App`,
     );
   });
 

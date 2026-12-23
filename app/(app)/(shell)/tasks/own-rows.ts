@@ -37,6 +37,8 @@ export async function ownTaskRows(): Promise<Record<
       meta: [taskMeta(t, timeZone), next.get(t.id)].filter(Boolean).join(" · "),
       auto: t.how === "dues" || t.event !== undefined,
       handOver: t.how === "transition",
+      form: t.how === "form",
+      answers: t.answers?.state,
       href: t.event?.href,
       state: t.state,
     }));

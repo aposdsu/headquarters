@@ -14,7 +14,7 @@ The project's commands live in `agency.json` under `commands`. Run them with pnp
 | `pnpm format` | Formats the code with Prettier and its Tailwind plugin |
 | `pnpm exec next typegen && pnpm exec tsc --noEmit` | Type checks app, scripts and tests, in strict mode |
 | `pnpm test` | Unit and integration tests (Vitest) in `tests/unit/` and `tests/integration/`, plus acceptance tests for criteria with no screen (`tests/acceptance/*.test.ts`). Database tests run on PGlite, so they need no keys and no Docker |
-| `pnpm e2e` | The end-to-end suite (Playwright) in `tests/acceptance/`, at phone and desktop width, against a production build. Downloads Chromium the first time |
+| `pnpm e2e` | The end-to-end suite (Playwright) in `tests/acceptance/`, at phone and desktop width, against a production build. Downloads Chromium the first time. Like `pnpm test`, it refuses to run when `DATABASE_URL` is a database on another computer |
 | `pnpm build` | Builds the app |
 
 CI runs every one of them on each pull request, and a pull request can't merge until they pass.
@@ -46,6 +46,8 @@ When nobody can sign in to change a feature switch, a developer runs the switch 
 
 | Command | What it does |
 |---|---|
+| `pnpm finish-deletions` | Says how many deleted accounts there are to go through, for a database on this computer |
+| `pnpm finish-deletions --go-ahead` | Finishes the clean-up for any deleted account. Safe to run again. `BETTER_AUTH_SECRET` must be the one the app uses with that database; it stops before changing anything when it isn't |
 | `pnpm switch list` | Prints every switch with its state, who it's on for, and when and by whom it last changed |
 | `pnpm switch <name> off` | Nobody sees the feature |
 | `pnpm switch <name> everyone` | Every member sees it |

@@ -5,7 +5,6 @@ import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { MoneyInput } from "@/components/money-field";
 import {
-  ChosenList,
   MemberPicker,
   PickOne,
   type PickableMember,
@@ -24,6 +23,7 @@ import { Flash } from "@/components/ui/flash";
 import { TYPE } from "@/components/ui/type";
 import { Select } from "@/components/ui/select";
 import { money, moneyText, readMoney } from "@/lib/money";
+import { samePlain } from "@/lib/plain-text";
 import { dayDate } from "@/lib/term-dates";
 import { useOnOpen } from "@/lib/use-on-open";
 import { cn, within15s } from "@/lib/utils";
@@ -495,6 +495,8 @@ export function FeeDialog({
     amountCents: number;
     dueOn: string | null;
     members: number;
+    /** Added before today, so without a due date it's overdue already. */
+    addedEarlier?: boolean;
   };
 }) {
   const start = () => ({
@@ -590,6 +592,7 @@ export function FeeDialog({
       >
         <DialogContent
           title={fee ? "Edit fee" : "Add fee"}
+          changed={!samePlain(f, { ...start(), id: f.id })}
           className={WIDE}
           footer={
             <>
@@ -644,7 +647,12 @@ export function FeeDialog({
                 id="fee-due"
                 label="Due date"
                 optional
-                hint="Without one, it's due now."
+                hint={
+                  fee?.addedEarlier
+                    ? // Placeholder copy, not yet worded by the designer.
+                      "Without one, it was due the day it was added, so it shows as overdue at once."
+                    : "Without one, it's due now, and shows as overdue from tomorrow."
+                }
                 error={errors.dueOn}
               >
                 {(props) => (
@@ -677,22 +685,14 @@ export function FeeDialog({
                   error={errors.members}
                 >
                   {() => (
-                    <>
-                      <MemberPicker
-                        members={members ?? []}
-                        chosen={f.chosen}
-                        onChange={(chosen) => set({ chosen })}
-                        label="Members"
-                        title="Choose members"
-                        placeholder="Search members"
-                      />
-                      <ChosenList
-                        members={picked}
-                        onRemove={(id) =>
-                          set({ chosen: f.chosen.filter((c) => c !== id) })
-                        }
-                      />
-                    </>
+                    <MemberPicker
+                      members={members ?? []}
+                      chosen={f.chosen}
+                      onChange={(chosen) => set({ chosen })}
+                      label="Members"
+                      title="Choose members"
+                      placeholder="Search members"
+                    />
                   )}
                 </Field>
               ))}
@@ -879,6 +879,7 @@ export function FeeMenu({
     amountCents: number;
     dueOn: string | null;
     members: number;
+    addedEarlier?: boolean;
   };
   /** On a member's account: the change is theirs only. */
   member?: PickableMember;

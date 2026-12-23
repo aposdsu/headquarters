@@ -32,7 +32,7 @@ function Row({
     <li className="border-border-muted not-first:border-t">
       <Link
         href={href}
-        className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-control-hover"
+        className="flex min-h-14 items-center gap-3 px-4 py-3 focus-inside hover:bg-control-hover"
       >
         {lead}
         <span className="min-w-0 flex-1">

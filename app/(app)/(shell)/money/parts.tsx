@@ -4,12 +4,13 @@ import type { ReactNode } from "react";
 import { Counter } from "@/components/ui/label";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
-import { dueLabel } from "@/lib/due-label";
+import { chargeLabel, dueDay, dueNow } from "@/lib/due-label";
 import { money } from "@/lib/money";
 import { dayDate } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
 import {
   chargeKey,
+  leftOn,
   unpaid,
   type Account,
   type Charge,
@@ -126,7 +127,7 @@ export function MoneyRow({
         <Link
           href={href}
           prefetch={false}
-          className={cn(line, "hover:bg-control-hover")}
+          className={cn(line, "focus-inside hover:bg-control-hover")}
         >
           {body}
           <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />
@@ -169,14 +170,8 @@ export function MutedRow({ children }: { children: ReactNode }) {
   );
 }
 
-export function DueLabel({
-  dueOn,
-  today,
-}: {
-  dueOn: string | null;
-  today: string;
-}) {
-  const label = dueLabel(dueOn, today);
+export function DueLabel({ charge, today }: { charge: Charge; today: string }) {
+  const label = chargeLabel(charge, today);
   if (!label) return null;
   return (
     <StatusLabel variant={label === "Overdue" ? "danger" : "attention"}>
@@ -185,22 +180,20 @@ export function DueLabel({
   );
 }
 
-/** "$85.00 · $45.00 paid · Due Fri, Mar 19", or "Added Mon, Mar 8" for a fee due now. */
-export function chargeMeta(c: Charge): string {
+/**
+ * "$85.00 · $45.00 paid · Due Fri, Mar 19". A fee with no due date says "Due
+ * now" the day it's added, then that it was due that day.
+ */
+export function chargeMeta(c: Charge, today: string): string {
   // A late fee says which dues weren't paid, and by when.
   if (c.detail) return c.detail;
-  const when = c.dueOn
-    ? `Due ${dayDate(c.dueOn)}`
-    : `Added ${dayDate(c.addedOn)}`;
+  const when = dueNow(c, today) ? "Due now" : `Due ${dayDate(dueDay(c))}`;
   return c.paidCents
     ? `${money(c.amountCents)} · ${money(c.paidCents)} paid · ${when}`
     : when;
 }
 
-/**
- * Everything still owed, oldest due first, with the total in the header and
- * a Total row once there are two things.
- */
+/** Everything still owed, oldest due first, with the total in the header. */
 export function ToPayBox({
   account,
   others = [],
@@ -236,9 +229,9 @@ export function ToPayBox({
             <MoneyRow
               key={`${c.kind}-${c.id}`}
               title={c.name}
-              label={<DueLabel dueOn={c.dueOn} today={today} />}
-              meta={chargeMeta(c)}
-              amount={money(c.amountCents - c.paidCents)}
+              label={<DueLabel charge={c} today={today} />}
+              meta={chargeMeta(c, today)}
+              amount={money(leftOn(c))}
               menu={c.kind === "fee" ? menu?.(c) : undefined}
             />
           ))}
@@ -252,12 +245,6 @@ export function ToPayBox({
             />
           ))}
         </>
-      )}
-      {count > 1 && (
-        <li className="flex min-h-11 items-center border-t border-border-muted bg-canvas-subtle px-4 py-3 font-semibold">
-          <span className="flex-1">Total</span>
-          <span className="tabular-nums">{total}</span>
-        </li>
       )}
     </MoneyBox>
   );

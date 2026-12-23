@@ -37,6 +37,7 @@ import {
   storedFiles,
 } from "../db/schema.ts";
 import { linkKind } from "../../lib/locations.ts";
+import { refuseChangedSince } from "./changed-since.ts";
 import {
   canSeeEvent,
   getEvent,
@@ -219,37 +220,42 @@ export const scanCheckIn = defineAction({
     tx,
     actor,
     input,
-  }): Promise<{
-    id: string;
-    title: string;
-    outcome: ScanOutcome;
-    at?: Date;
-    distanceMeters?: number;
-  }> => {
+  }): Promise<
+    | { outcome: "expired" }
+    | {
+        id: string;
+        title: string;
+        outcome: ScanOutcome;
+        at?: Date;
+        distanceMeters?: number;
+      }
+  > => {
     const settings = await getCheckInSettings(tx);
     if (!settings.qr) throw new NotFound("QR check-in");
     const row = await checkInRow(tx, input.eventId);
-    if (!row) throw new NotFound("That event");
+    const at = now();
+    const pass = row
+      ? checkPass(input.pass, row.id, actor.memberId, row.key, at)
+      : "forged";
+    // A pass HQ never gave this member says nothing about the event, not even
+    // whether there is one: they may not be allowed to see it.
+    if (!row || pass === "forged") return { outcome: "expired" };
     const result = (outcome: ScanOutcome, more = {}) => ({
       id: row.id,
       title: row.title,
       outcome,
       ...more,
     });
-    const at = now();
-    if (
-      checkPass(input.pass, row.id, actor.memberId, row.key, at) !== "valid"
-    ) {
-      return result("expired");
-    }
+    // First, so trying again after an answer that got lost says they're in,
+    // even once their scan has expired or check-in has closed.
+    const done = await checkedInAt(tx, row.id, actor.memberId);
+    if (done) return result("already", { at: done });
+    if (pass !== "valid") return result("expired");
     const window = windowOf(row, at);
     // A pass from just before closing finds it closed, and so does a cancelled event's.
     if (row.cancelledAt || window.state !== "open") {
       return result("closed", { at: window.closesAt });
     }
-
-    const done = await checkedInAt(tx, row.id, actor.memberId);
-    if (done) return result("already", { at: done });
 
     if (!waysIn(settings, row).online) {
       // Codes exist only once the screen has shared where it is, so a genuine
@@ -286,7 +292,7 @@ export const scanCheckIn = defineAction({
     return result(signedUp ? "checked-in" : "added", { at });
   },
   audit: (_input, scan) =>
-    scan.outcome === "checked-in" || scan.outcome === "added"
+    "id" in scan && (scan.outcome === "checked-in" || scan.outcome === "added")
       ? {
           summary: "Checked in to an event",
           recordType: "event",
@@ -499,21 +505,28 @@ export const checkInByHand = defineAction({
       : null,
 });
 
+const checkInSettings = z.object({
+  qr: z.boolean(),
+  photo: z.boolean(),
+  typed: z.boolean(),
+  nearMeters: z.union(NEAR_METERS.map((m) => z.literal(m))),
+  withoutSignUp: z.boolean(),
+}) satisfies z.ZodType<CheckInSettings>;
+
 export const saveCheckInSettings = defineAction({
   name: "check-in.settings",
-  input: z.object({
-    qr: z.boolean(),
-    photo: z.boolean(),
-    typed: z.boolean(),
-    nearMeters: z.union(NEAR_METERS.map((m) => z.literal(m))),
-    withoutSignUp: z.boolean(),
-  }) satisfies z.ZodType<CheckInSettings>,
+  // Only the settings that change, with what the page showed for them, so a
+  // page that's out of date can't undo someone else's change.
+  input: checkInSettings.partial().extend({
+    loaded: checkInSettings.partial().optional(),
+  }),
   permission: "change-chapter-settings",
   feature: FEATURE,
-  run: async ({ tx, input }) => {
-    for (const key of Object.keys(
-      CHECK_IN_SETTING_ROWS,
-    ) as (keyof CheckInSettings)[]) {
+  run: async ({ tx, input: { loaded, ...input } }) => {
+    const before = await getCheckInSettings(tx);
+    refuseChangedSince(input, loaded, before);
+    for (const key of Object.keys(input) as (keyof typeof input)[]) {
+      if (input[key] === undefined) continue;
       const name = CHECK_IN_SETTING_ROWS[key];
       const value = String(input[key]);
       await tx
@@ -521,9 +534,9 @@ export const saveCheckInSettings = defineAction({
         .values({ name, value })
         .onConflictDoUpdate({ target: chapterSettings.name, set: { value } });
     }
-    return input;
+    return { ...before, ...input };
   },
-  audit: (settings) => ({
+  audit: (_input, settings) => ({
     summary: anyWayOn(settings)
       ? "Changed the check-in settings"
       : "Turned off every way to check in",

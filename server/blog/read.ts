@@ -50,6 +50,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import {
+  FORMER_MEMBER,
   memberInitials,
   memberName,
   memberNameColumns,
@@ -68,7 +69,7 @@ import {
 } from "./access.ts";
 import { editableFields, type BlogPost } from "./fields.ts";
 import { POST_LIST_KEY } from "./public-files.ts";
-import { FORMER_MEMBER, REBUILD_KIND } from "./rebuild.ts";
+import { REBUILD_KIND } from "./rebuild.ts";
 
 // What the blog's pages show. Dates are ISO strings, so a card can go to the
 // browser as it is.

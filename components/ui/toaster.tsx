@@ -4,10 +4,14 @@ import { CircleAlert, Check, X } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent as Press } from "react";
 import { Toaster as Sonner, toast } from "sonner";
 
+/** The focus ring, 2px wide, and 2px to spare. */
+const RING_ROOM = 4;
+
 // How much of the bottom of the screen the fixed bars (tab bar, action bar)
 // take up. Measured, since a bar grows with the phone's text size and the safe
 // area. The page's scrolling leaves that much room too, so a control reached
-// with Tab stops above the bars. While a toast shows below desktop width, the
+// with Tab stops above the bars, or above the window's edge, with room for its
+// focus ring. While a toast shows below desktop width, the
 // page also gets the toast's height plus 8px, so its last control can scroll
 // clear of it.
 function useBottomBars() {
@@ -21,7 +25,7 @@ function useBottomBars() {
         .map((box) => window.innerHeight - box.top);
       const covered = Math.max(0, ...tops);
       setHeight(covered);
-      document.documentElement.style.scrollPaddingBottom = `${covered}px`;
+      document.documentElement.style.scrollPaddingBottom = `${covered + RING_ROOM}px`;
       const toast = document.querySelector<HTMLElement>(
         "[data-sonner-toast][data-front=true]",
       );

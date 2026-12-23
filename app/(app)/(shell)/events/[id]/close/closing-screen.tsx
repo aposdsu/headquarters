@@ -28,6 +28,7 @@ import {
   extraLine,
   type CreditFor,
 } from "@/lib/closing-words";
+import { SavedRows } from "@/lib/saved-rows";
 import { readAmount } from "@/lib/targets";
 import { DESKTOP, useMedia } from "@/lib/use-media";
 import { cn, within15s } from "@/lib/utils";
@@ -58,6 +59,8 @@ export type Row = {
   name: string;
   initials: string;
   photoUrl: string | null;
+  /** False once their account is deleted: the name stays, as plain text. */
+  hasProfile: boolean;
   happened: string;
   checkedIn: boolean;
   checkInPhotoUrl: string | null;
@@ -95,6 +98,26 @@ const DECISION_OPTIONS = [
   { value: "excused", label: "Excused" },
 ] as const;
 
+const DECISION_WORDS = {
+  approved: "Approved",
+  rejected: "Rejected",
+  excused: "Excused",
+} satisfies Record<Decision, string>;
+
+/** Someone and the part of them that changes. */
+type Change = {
+  row: Row;
+  decision?: Decision;
+  /** Only the credits that change. */
+  amounts?: Record<string, number>;
+  drove?: boolean;
+};
+
+/** Checked in with no decision yet: who "Approve everyone" is for. */
+const canApproveTogether = (row: Row) => row.checkedIn && !row.decision;
+
+const ATTENDANCE_TITLE = "attendance-title";
+
 type Result =
   | { ok: true }
   | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
@@ -111,6 +134,7 @@ const plural = (n: number, one: string, many: string) =>
 
 export function ClosingScreen({ data }: { data: ClosingData }) {
   const [rows, setRows] = useState(data.rows);
+  const [book] = useState(() => new SavedRows(data.rows));
   const [changing, setChanging] = useState<Row | null>(null);
   const [asking, setAsking] = useState<"close" | "approve" | null>(null);
   const [busy, setBusy] = useState<"close" | "approve" | null>(null);
@@ -123,38 +147,63 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
   const undecided = rows.filter((r) => !r.decision).length;
   const count = (d: Decision) => rows.filter((r) => r.decision === d).length;
 
-  /** Saves people's decisions, showing them at once and putting them back if saving fails. */
-  async function save(changed: Row[]) {
-    const before = rows;
-    // A tick or a credit change before any decision approves them, on the
-    // page as on the server.
-    const saved = changed.map((r) => ({
-      ...r,
-      decision: r.decision ?? ("approved" as const),
+  /**
+   * Saves changes to people, showing them at once and going back to what was
+   * last saved if it fails. Only the part that changed is sent, so another
+   * officer's change to a different part stays. With `keepNewer`, for a change
+   * that isn't a new decision, one someone else has made since the page showed
+   * these stays too, and shows here. Returns whether it saved, and for whom
+   * another decision stood.
+   */
+  async function save(changes: Change[], keepNewer = false) {
+    const sent = changes.map(({ row, decision, amounts, drove }) => ({
+      ...row,
+      // A tick or a credit change before any decision approves them, on the
+      // page as on the server.
+      decision: decision ?? row.decision ?? ("approved" as const),
+      amounts: amounts ? { ...row.amounts, ...amounts } : row.amounts,
+      drove: drove ?? row.drove,
     }));
-    const byId = new Map(saved.map((r) => [r.memberId, r]));
-    setRows((all) => all.map((r) => byId.get(r.memberId) ?? r));
-    let result: Result | null = null;
+    setRows((all) => book.show(all, sent));
+    let result: Awaited<ReturnType<typeof decide>> | null = null;
     try {
       result = await within15s(
         decide({
           eventId: data.eventId,
-          decisions: saved.map((r) => ({
-            memberId: r.memberId,
-            decision: r.decision,
-            amounts: r.amounts,
-            drove: r.drove,
+          credits: data.credits.map(({ key, requirementId, amount }) => ({
+            key,
+            requirementId,
+            amount,
+          })),
+          decisions: changes.map(({ row, ...part }) => ({
+            memberId: row.memberId,
+            ...part,
+            ...(keepNewer && { seen: row.decision }),
           })),
         }),
       );
     } catch {
       // A dropped or slow request: trying again is safe.
     }
-    if (result?.ok) return true;
-    setRows(before);
+    if (result?.ok) {
+      const now = new Map(
+        result.data.decisions.map(({ memberId, ...d }) => [memberId, d]),
+      );
+      const none = { decision: null, amounts: null };
+      const confirmed = data.rows.map((r) => ({
+        ...r,
+        ...(now.get(r.memberId) ?? { ...none, drove: r.offeredToDrive }),
+      }));
+      setRows(book.settle(sent, confirmed));
+      const kept = new Map(
+        result.data.kept.map((k) => [k.memberId, k.standing]),
+      );
+      return { ok: true as const, kept };
+    }
+    setRows(book.settle(sent));
     // Placeholder copy, not yet worded by the designer.
     failed(result, "Couldn't save that. Check your connection and try again.");
-    return false;
+    return { ok: false as const };
   }
 
   async function act(
@@ -178,11 +227,13 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
   }
 
   const approveEveryone = () => {
-    const checkedIn = rows.filter(
-      (r) => r.checkedIn && r.decision !== "approved",
+    // The button goes as it's pressed, so the focus moves to the list.
+    document.getElementById(ATTENDANCE_TITLE)?.focus({ preventScroll: true });
+    const approving = rows.filter(canApproveTogether);
+    void save(
+      approving.map((row) => ({ row, decision: "approved" })),
+      true,
     );
-    if (checkedIn.length)
-      void save(checkedIn.map((r) => ({ ...r, decision: "approved" })));
   };
 
   const closeButton = (bar: boolean) => (
@@ -337,8 +388,8 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
           attending={attending}
           driving={driving}
           data={data}
-          onDecide={(row, decision) => void save([{ ...row, decision }])}
-          onDrove={(row, drove) => void save([{ ...row, drove }])}
+          onDecide={(row, decision) => void save([{ row, decision }])}
+          onDrove={(row, drove) => void save([{ row, drove }], true)}
           onChangeCredit={setChanging}
           onApproveEveryone={approveEveryone}
         />
@@ -371,11 +422,27 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
           requirements={data.requirements}
           onClose={() => setChanging(null)}
           onSave={async (amounts) => {
-            const ok = await save([{ ...changing, amounts }]);
-            if (ok) {
-              setChanging(null);
+            const shown = amountsByKey(changing, attending);
+            const changed = Object.entries(amounts).filter(
+              ([key, amount]) => amount !== shown[key],
+            );
+            const outcome = await save(
+              [{ row: changing, amounts: Object.fromEntries(changed) }],
+              true,
+            );
+            if (!outcome.ok) return;
+            setChanging(null);
+            if (!outcome.kept.size) {
               toast.success("Credit changed.");
+              return;
             }
+            const standing = outcome.kept.get(changing.memberId);
+            // Placeholder copy, not yet worded by the designer.
+            toast.error(
+              standing
+                ? `${standing.by ?? "Someone"} marked ${changing.name} ${DECISION_WORDS[standing.decision]}, so their credit wasn't changed.`
+                : `${changing.name} has no decision now, so their credit wasn't changed.`,
+            );
           }}
         />
       )}
@@ -507,6 +574,12 @@ function Affected({ lines }: { lines: string[] }) {
   );
 }
 
+/** A person's attending amounts by credit, as the page shows them. */
+const amountsByKey = (row: Row, attending: ClosingCredit[]) =>
+  Object.fromEntries(
+    attending.map((c) => [c.key, row.amounts?.[c.key] ?? c.amount]),
+  );
+
 /** A person's attending amounts: the closer's own where they changed them. */
 function amountsFor(row: Row, attending: ClosingCredit[]): CreditFor[] {
   return attending.map((c) => ({
@@ -538,10 +611,10 @@ function Attendance({
   onChangeCredit: (row: Row) => void;
   onApproveEveryone: () => void;
 }) {
-  const anyCheckedIn = rows.some((r) => r.checkedIn);
+  const anyToApprove = rows.some(canApproveTogether);
   const approveAll = (className: string, size: "control" | "small") =>
     editable &&
-    anyCheckedIn && (
+    anyToApprove && (
       <Button size={size} onClick={onApproveEveryone} className={className}>
         <Check aria-hidden />
         Approve everyone who checked in
@@ -625,30 +698,39 @@ function Attendance({
       fill
     />
   );
-  const more = (row: Row) => (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button variant="invisible" size="icon" aria-label="More actions">
-          <Ellipsis aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {editable && attending.length > 0 && (
-          <DropdownMenuItem onSelect={() => onChangeCredit(row)}>
-            Change credit…
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem asChild>
-          <Link href={`/members/${row.memberId}`}>View profile</Link>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  const more = (row: Row) => {
+    const changes = editable && attending.length > 0;
+    // A deleted account has no profile to view.
+    if (!changes && !row.hasProfile) return null;
+    return (
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button variant="invisible" size="icon" aria-label="More actions">
+            <Ellipsis aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {changes && (
+            <DropdownMenuItem onSelect={() => onChangeCredit(row)}>
+              Change credit…
+            </DropdownMenuItem>
+          )}
+          {row.hasProfile && (
+            <DropdownMenuItem asChild>
+              <Link href={`/members/${row.memberId}`}>View profile</Link>
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  };
 
   return (
     <section className={ATTENDANCE_BOX}>
       <div className="flex min-h-12 flex-wrap items-center gap-x-2 gap-y-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
-        <h2 className={TYPE.sectionTitle}>Attendance</h2>
+        <h2 id={ATTENDANCE_TITLE} tabIndex={-1} className={TYPE.sectionTitle}>
+          Attendance
+        </h2>
         <Counter>{rows.length}</Counter>
         {editable && undecided > 0 && (
           <span className={cn("text-fg-muted", TYPE.small)}>
@@ -668,7 +750,7 @@ function Attendance({
       ) : (
         <>
           <ul className={ROWS_ONLY}>
-            {editable && anyCheckedIn && (
+            {editable && anyToApprove && (
               <li className="border-b border-border-muted px-4 py-3 md:hidden">
                 {approveAll("w-full", "control")}
               </li>

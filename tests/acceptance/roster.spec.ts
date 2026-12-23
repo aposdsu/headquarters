@@ -589,3 +589,109 @@ test("Confirm a member without Manage the roster sees no Add member button and g
   await expect(control(page, /^Add member$/)).toHaveCount(0);
   await expectRefused(page, "/members/new");
 });
+
+test("Confirm searching the Members page finds people on other tabs under In other tabs, after the open tab's matches, and offers Clear search when nobody matches", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const here = await makeAccountType(`Here${t}`);
+  const there = await makeAccountType(`There${t}`);
+  await makeMember({ lastName: `Seek${t}Near`, typeId: here.id });
+  await makeMember({
+    lastName: `Seek${t}Far`,
+    pronouns: "she/her",
+    typeId: there.id,
+  });
+  await makeMany(`Seek${t}Many`, 12, there.id);
+  const near = `Pat Seek${t}Near`;
+  const far = `Pat Seek${t}Far`;
+
+  await signIn(context, SEEDED.plain);
+  await page.goto("/members");
+  await openTab(page, new RegExp(`^Here${t}\\s*1$`));
+
+  const others = page.getByRole("heading", { name: "In other tabs" });
+  const statusColumn = page.getByRole("columnheader", {
+    name: "Status",
+    exact: true,
+  });
+  const top = async (name: string) =>
+    (await memberEntry(page, name).boundingBox())!.y;
+  const headingTop = async () => (await others.boundingBox())!.y;
+  // Searching leaves the open tab's count as it was.
+  const tabUnchanged = () =>
+    expect(
+      page.getByRole("tab", { name: new RegExp(`^Here${t}\\s*1$`) }),
+    ).toHaveAttribute("aria-selected", "true");
+  const tables = main(page).getByRole("table");
+  // Desktop: only the other tabs' table, the last one, has Status, after Name.
+  const expectStatusColumn = async (count: number) => {
+    await expect(tables).toHaveCount(count);
+    await expect(statusColumn).toHaveCount(1);
+    const columns = tables.last().getByRole("columnheader");
+    await expect(columns.nth(0)).toHaveText("Name");
+    await expect(columns.nth(1)).toHaveText("Status");
+  };
+  const expectUnderOthers = async () => {
+    await expect(others).toBeVisible();
+    await expect(memberEntry(page, far)).toBeVisible();
+    expect(await top(far)).toBeGreaterThan(await headingTop());
+    if (isPhone(page)) {
+      await expect(
+        memberEntry(page, far).getByText(new RegExp(`^${there.name} · `)),
+      ).toBeVisible();
+    } else {
+      await expect(memberEntry(page, far)).toContainText(there.name);
+    }
+  };
+
+  // Only someone on another tab matches.
+  await searchField(page).fill(`Seek${t}Far`);
+  await expectUnderOthers();
+  await tabUnchanged();
+  // Nobody in the open tab matches, so only the second box shows.
+  await expect(memberEntry(page, near)).toHaveCount(0);
+  await expect(
+    page.getByText(/^No .* this term\.|^No members match/),
+  ).toHaveCount(0);
+  if (!isPhone(page)) await expectStatusColumn(1);
+  await shot(page, testInfo, "members-search-other-tab");
+
+  // The open tab's match comes first.
+  await searchField(page).fill(`Seek${t}`);
+  await expect(memberEntry(page, near)).toBeVisible();
+  await expectUnderOthers();
+  expect(await top(near)).toBeLessThan(await headingTop());
+  if (!isPhone(page)) await expectStatusColumn(2);
+
+  // Twelve on another tab: ten, then the rest added in place.
+  await searchField(page).fill(`Seek${t}Many`);
+  const found = main(page).getByRole("link", {
+    name: new RegExp(`Seek${t}Many`),
+  });
+  await expect(found).toHaveCount(10);
+  await expect(others.locator("..")).toContainText("12");
+  await tabUnchanged();
+  await click(main(page).getByRole("button", { name: "Show 2 more" }));
+  await expect(found).toHaveCount(12);
+  await expect(
+    main(page).getByRole("button", { name: /^Show \d+ more$/ }),
+  ).toHaveCount(0);
+
+  await searchField(page).fill("");
+  await expect(memberEntry(page, near)).toBeVisible();
+  await expect(others).toHaveCount(0);
+  await expect(statusColumn).toHaveCount(0);
+  await expect(page.getByText(far)).toHaveCount(0);
+
+  await searchField(page).fill(`Nobody${t}`);
+  await expect(page.getByText(`No members match “Nobody${t}”.`)).toBeVisible();
+  await expect(others).toHaveCount(0);
+  await shot(page, testInfo, "members-search-nobody");
+  await click(page.getByRole("button", { name: "Clear search" }));
+  await expect(searchField(page)).toHaveValue("");
+  // The pressed button is gone, so focus goes to the field, not the page.
+  await expect(searchField(page)).toBeFocused();
+  await expect(memberEntry(page, near)).toBeVisible();
+});

@@ -9,6 +9,7 @@ import {
   credits,
   events,
   eventSignUps,
+  hiddenChapterCalendars,
   memberPreferences,
   requirements,
   requirementTargets,
@@ -23,10 +24,18 @@ import { termForToday } from "../../server/terms.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { arrangeDues, makeTreasurer } from "./dues-helpers";
+import {
+  closeFilter,
+  makeCalendar,
+  openFilter,
+  untick,
+} from "./events-calendar-helpers";
 import { execMemberId } from "./events-helpers";
 import { sidewaysScroll } from "./layout-helpers";
 import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { formTasksInEveryState } from "./form-row-helpers";
+import { makeOfficer } from "./task-forms-helpers";
 
 // The home page built from blocks, screens: the blocks and their starting
 // order, the two columns, Customize home (move, hide, reset, keyboard, drag,
@@ -911,6 +920,8 @@ async function eventsWorld() {
       limit?: number;
       who?: "mine" | "elsewhere" | "mine-but-not-to-join";
       locksAt?: number;
+      /** Instead of the world's own requirement, so on another calendar. */
+      requirementId?: string;
       /** Instead of the label and the tag. */
       title?: string;
       place?: string;
@@ -934,7 +945,12 @@ async function eventsWorld() {
       ends: await wall(over.ends ?? 72),
       attendanceLimit: over.limit ?? null,
       signUpsLock: over.locksAt === undefined ? null : await wall(over.locksAt),
-      attendCredit: [{ requirementId: requirement.data.id, credit: "3h" }],
+      attendCredit: [
+        {
+          requirementId: over.requirementId ?? requirement.data.id,
+          credit: "3h",
+        },
+      ],
       ...(over.place === undefined
         ? {}
         : { locations: [{ text: over.place }] }),
@@ -1125,6 +1141,53 @@ test("Confirm each event block shows the next 5 events and ends with a See all l
     }),
   );
   await expect(page).toHaveURL(/\/events(\?.*)?$/);
+});
+
+test("Confirm an event the member is signed up for stays in My upcoming events after they hide its calendar on Events, and one they aren't signed up for stays out of Events you can sign up for", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.slow();
+  const w = await eventsWorld();
+  const other = await makeCalendar();
+  const mine = await w.make("Hiddenbutmine", { starts: -120 });
+  const open = await w.make("Hiddenandopen", { starts: -118 });
+  // On a calendar left showing, to prove the sign-up block has filled.
+  const shown = await w.make("Stillshown", {
+    starts: -116,
+    requirementId: other.requirementId,
+  });
+  await w.signUp(mine.id);
+
+  await signIn(context, w.member.email);
+  await page.goto("/events?view=list");
+  const panel = await openFilter(page);
+  await untick(
+    panel.getByRole("checkbox", {
+      name: new RegExp(`^${w.requirementName}`),
+    }),
+  );
+  await closeFilter(page);
+  await expect
+    .poll(
+      async () =>
+        (
+          await getDb()
+            .select()
+            .from(hiddenChapterCalendars)
+            .where(eq(hiddenChapterCalendars.memberId, w.member.id))
+        ).length,
+    )
+    .toBe(1);
+
+  await openHome(page);
+  const openBlock = block(page, "Events you can sign up for");
+  await expect(linkTo(openBlock, shown.title)).toBeVisible();
+  await expect(openBlock).not.toContainText(open.title);
+  const upcoming = block(page, "My upcoming events");
+  await expect(linkTo(upcoming, mine.title)).toBeVisible();
+  await expect(rowOf(upcoming, mine.title)).toContainText("Signed up");
+  await shot(page, testInfo, "home-hidden-calendar-sign-up");
 });
 
 // ---- tests: My tasks, What I owe and moving them ----------------------------
@@ -1399,4 +1462,49 @@ test("Confirm an event whose title and place are each one unbroken 60-character 
         .toBeLessThanOrEqual(found.arrow);
     }
   }
+});
+
+test("Confirm on Home a form's row in My tasks has no checkbox, opens the task, and says when it was sent or sent back", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await newMember();
+  const officer = await makeOfficer();
+  const forms = await formTasksInEveryState(officer, s.member, s.t);
+  await signIn(context, s.member.email);
+  await openHome(page);
+  const rows = block(page, "My tasks").getByRole("listitem");
+  // Waiting forms have nothing for the member to do, so they come last.
+  await expect(rows).toContainText([
+    forms.back.title,
+    forms.unsent.title,
+    forms.waiting.title,
+  ]);
+  const row = (title: string) => rows.filter({ hasText: title });
+  // Sending a form and having it approved is what does it: nothing to tick.
+  for (const task of Object.values(forms)) {
+    await expect(row(task.title).getByRole("checkbox")).toHaveCount(0);
+  }
+
+  const waiting = row(forms.waiting.title);
+  await expect(
+    waiting.getByText("Waiting for approval", { exact: true }),
+  ).toBeVisible();
+  await expect(waiting).toContainText(/Sent \w{3}, \w{3} \d{1,2}/);
+  // Once it's sent it isn't late, though its date has passed.
+  await expect(waiting).not.toContainText("Overdue");
+  await expect(waiting).not.toContainText("Due soon");
+
+  const back = row(forms.back.title);
+  await expect(back.getByText("Sent back", { exact: true })).toBeVisible();
+  await expect(back).toContainText(
+    new RegExp(
+      `Sent back \\w{3}, \\w{3} \\d{1,2} · Was due ${dayDate(forms.back.dueOn)}`,
+    ),
+  );
+  await expect(back).not.toContainText("Overdue");
+  await shot(page, testInfo, "home-form-rows");
+
+  await back.getByRole("link").first().click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${forms.back.id}$`));
 });

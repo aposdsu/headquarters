@@ -2,7 +2,7 @@
 // content, or its "needs JavaScript" note, in a browser with JavaScript off,
 // and with JavaScript on the skeleton shows first. A sample of those pages: a
 // list, a record's page, a settings group, two whose controls need JavaScript,
-// and the System page, whose boxes load one by one. Also the pages that only
+// two of Money's tabs, and the System page, whose boxes load one by one. Also the pages that only
 // JavaScript can draw (Events and the two-step sign-in step), which say so.
 // And a page that turns out to be missing or fails after its loading screen was
 // sent, which only JavaScript can act on, so it says that instead of staying
@@ -88,6 +88,22 @@ const SAMPLES: Sample[] = [
     note: /^Group email needs JavaScript\./,
     noteOnly: true,
     noSkeleton: true,
+  },
+  {
+    name: "Money's Who owes what",
+    path: async () => "/money",
+    // The tab row, which the loading screen doesn't have. On a phone the
+    // totals come between it and the table.
+    content: (page) => page.getByRole("tab", { name: /^Who owes what/ }),
+    once: (page) =>
+      page.getByRole("complementary", { name: "Totals", exact: true }),
+    note: /^Money needs JavaScript\./,
+  },
+  {
+    name: "Money's budgets",
+    path: async () => "/money/budgets",
+    content: (page) => page.getByRole("region", { name: / budgets$/ }),
+    note: /^Money needs JavaScript\./,
   },
 ];
 

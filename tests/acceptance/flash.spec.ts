@@ -6,6 +6,7 @@ import { createRequirement } from "../../server/actions/requirements.ts";
 import { getDb } from "../../server/db/index.ts";
 import { eventSignUps, members, terms } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
+import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
 import {
   ADDING_SCOPE,
@@ -471,6 +472,12 @@ test("Confirm a flash's long button label is cut short with an ellipsis inside t
   context,
   page,
 }, info) => {
+  // The offer is on the Google Calendar settings page, which needs calendar
+  // reading, and it is there only while HQ can add events.
+  test.skip(
+    !switchOn("calendar-reading") || !switchOn("calendar-adding"),
+    "Offering to add events to Google Calendar is switched off in this run",
+  );
   const member = await memberOfferedTwoEvents();
   await signIn(context, member.email);
   const message = /^You're signed up for 2 events this term/;

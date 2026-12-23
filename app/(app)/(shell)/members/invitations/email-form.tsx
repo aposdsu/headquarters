@@ -52,7 +52,7 @@ export function EmailField({
         {profilesOn && (
           <>
             {" "}
-            <Link href={`/members/${owner.id}`} className="text-link">
+            <Link href={`/members/${owner.id}`} className="text-link underline">
               View profile
             </Link>
           </>

@@ -9,8 +9,8 @@ import { eventGuests } from "../../server/db/schema.ts";
 import { makeMember as makeCalendarMember } from "./calendar-helpers";
 import { officer } from "./closing-helpers";
 import { execMemberId } from "./events-helpers";
-import { option, searchIn } from "./member-filters-helpers";
 import { painted, reachByKeyboard } from "./focus-ring-helpers";
+import { pickerRow, searchIn } from "./member-filters-helpers";
 import { officerWith, query } from "./officer-table-helpers";
 import { THIS_TERM, makeAccountType, makeMember } from "./roster-helpers";
 import {
@@ -673,7 +673,7 @@ test("Confirm closing a dialog whose button was busy before it opened puts focus
   await page.goto("/group-email/new");
 
   await searchIn(page, page.getByRole("combobox", { name: /^To/ }), to);
-  await click(option(page, to));
+  await click(pickerRow(page, to));
   const done = page.getByRole("button", { name: "Done", exact: true });
   if (await done.isVisible()) await click(done);
   else await page.keyboard.press("Escape");
@@ -1170,7 +1170,7 @@ test("Confirm a button that is disabled as well as busy keeps keyboard focus whi
   await signIn(context, sender.email);
   await page.goto("/group-email/new");
   await searchIn(page, page.getByRole("combobox", { name: /^To/ }), to);
-  await click(option(page, to));
+  await click(pickerRow(page, to));
   const done = page.getByRole("button", { name: "Done", exact: true });
   if (await done.isVisible()) await click(done);
   else await page.keyboard.press("Escape");

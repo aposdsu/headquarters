@@ -2,11 +2,11 @@
 
 import { ChevronRight, Network } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
-import { MemberAvatar } from "@/components/ui/avatar";
 import { BreadcrumbPath } from "@/components/ui/breadcrumb-path";
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import {
+  classOrGone,
   familyName,
   lineName,
   plural,
@@ -14,7 +14,7 @@ import {
   type TreeIndex,
 } from "@/lib/family-tree";
 import { cn } from "@/lib/utils";
-import { box } from "./person";
+import { box, TreeAvatar } from "./person";
 
 // The List view: one member's big and littles at a time, with the path of
 // who's above them, or a family's lines, or the families.
@@ -218,18 +218,20 @@ export function MemberRows({
           const littles = index.littlesOf(row.id).length;
           const under = [
             row.relation,
-            p.pnmClass,
+            classOrGone(p),
             littles > 0 && plural(littles, "little"),
           ].filter(Boolean);
           const inner = (
             <>
-              <MemberAvatar
-                initials={p.initials}
-                size={32}
-                photoUrl={p.photoUrl}
-              />
+              <TreeAvatar person={p} size={32} />
               <span className="min-w-0 flex-1">
-                <span className={cn("block", TYPE.itemTitle)}>
+                <span
+                  className={cn(
+                    "block",
+                    TYPE.itemTitle,
+                    p.gone && "text-fg-muted",
+                  )}
+                >
                   {p.name}
                   {p.pronouns && (
                     <span
@@ -338,13 +340,9 @@ export function FamilyLines({
             >
               <a
                 {...goTo(go, { member: line.rootId })}
-                className="flex min-h-[60px] items-center gap-3 px-4 py-2 hover:bg-control-hover"
+                className="flex min-h-[60px] items-center gap-3 px-4 py-2 focus-inside hover:bg-control-hover"
               >
-                <MemberAvatar
-                  initials={p.initials}
-                  size={40}
-                  photoUrl={p.photoUrl}
-                />
+                <TreeAvatar person={p} size={40} />
                 <span className="min-w-0">
                   <span className={cn("block", TYPE.itemTitle)}>
                     {lineName(p)}
@@ -352,7 +350,7 @@ export function FamilyLines({
                   <span className={cn("block text-fg-muted", TYPE.small)}>
                     Starts with {p.name}
                     {p.pnmClass && `, ${p.pnmClass}`} ·{" "}
-                    {plural(line.memberIds.length, "member")}
+                    {plural(index.count(line.memberIds), "member")}
                   </span>
                 </span>
               </a>
@@ -384,7 +382,7 @@ export function Families({ index, go }: { index: TreeIndex; go: Go }) {
           >
             <a
               {...goTo(go, { family: scope })}
-              className="flex min-h-[60px] items-center gap-3 px-4 py-2 hover:bg-control-hover"
+              className="flex min-h-[60px] items-center gap-3 px-4 py-2 focus-inside hover:bg-control-hover"
             >
               <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-avatar-bg text-fg-muted">
                 <Network aria-hidden className="size-4" />
@@ -395,7 +393,7 @@ export function Families({ index, go }: { index: TreeIndex; go: Go }) {
                 </span>
                 <span className={cn("block text-fg-muted", TYPE.small)}>
                   {plural(index.linesOf(scope).length, "line")} ·{" "}
-                  {plural(index.membersOf(scope).length, "member")}
+                  {plural(index.count(index.membersOf(scope)), "member")}
                 </span>
               </span>
             </a>
