@@ -169,7 +169,7 @@ export function Holders({
                 setRefused(null);
                 setAdding(true);
               }}
-              className="flex min-h-11 w-full items-center gap-2 px-4 text-link hover:bg-control-hover"
+              className="flex min-h-11 w-full items-center gap-2 px-4 text-link focus-inside hover:bg-control-hover"
             >
               <Plus aria-hidden className="size-4" />
               Add holders

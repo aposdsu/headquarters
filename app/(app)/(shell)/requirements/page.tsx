@@ -198,7 +198,7 @@ async function List({
             <Link
               href={`/requirements/${r.id}${termQuery}`}
               prefetch={false}
-              className="flex min-h-11 items-center gap-2 px-4 py-3 hover:bg-control-hover"
+              className="flex min-h-11 items-center gap-2 px-4 py-3 focus-inside hover:bg-control-hover"
             >
               <span className="min-w-0 flex-1">
                 <RequirementLabel color={r.color}>{r.name}</RequirementLabel>

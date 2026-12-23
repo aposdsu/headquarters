@@ -216,7 +216,7 @@ export function MemberProfile({
                   <Link
                     href={h.href}
                     prefetch={false}
-                    className="flex min-h-14 items-center gap-2 px-4 py-2 hover:bg-control-hover"
+                    className="flex min-h-14 items-center gap-2 px-4 py-2 focus-inside hover:bg-control-hover"
                   >
                     {text}
                     <ChevronRight

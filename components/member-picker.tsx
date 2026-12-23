@@ -598,7 +598,7 @@ export function ChosenList({
           <button
             type="button"
             onClick={() => setAll(true)}
-            className="flex min-h-11 w-full items-center px-4 text-link"
+            className="flex min-h-11 w-full items-center px-4 text-link focus-inside"
           >
             Show {members.length - CHOSEN_SHOWN} more
           </button>

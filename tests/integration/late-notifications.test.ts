@@ -21,6 +21,7 @@ import {
   scheduledJob,
   taskAudiences,
   taskCompletions,
+  taskSubmissions,
   tasks,
   terms,
 } from "@/server/db/schema.ts";
@@ -310,6 +311,16 @@ describe("a task reminder", () => {
     pinClock(at("2027-02-09T09:00"));
     await remind(id);
     await t.db.insert(taskCompletions).values({ taskId: id, memberId: ana });
+    expect(await deliverAt(at("2027-02-10T07:00"))).toEqual(NOTHING);
+  });
+
+  it("isn't sent late to someone whose form is waiting for approval", async () => {
+    const id = await task();
+    pinClock(at("2027-02-09T09:00"));
+    await remind(id);
+    await t.db
+      .insert(taskSubmissions)
+      .values({ taskId: id, memberId: ana, answers: {} });
     expect(await deliverAt(at("2027-02-10T07:00"))).toEqual(NOTHING);
   });
 

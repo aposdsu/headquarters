@@ -323,7 +323,7 @@ function PeopleTold({ people }: { people: CancelInfo["people"] }) {
       {!all && people.length > shown.length && (
         <button
           type="button"
-          className="w-full border-t border-border-muted px-4 py-2 text-left text-link"
+          className="w-full border-t border-border-muted px-4 py-2 text-left text-link focus-inside"
           onClick={() => setAll(true)}
         >
           Show {people.length - shown.length} more

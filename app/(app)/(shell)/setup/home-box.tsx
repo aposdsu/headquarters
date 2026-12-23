@@ -61,7 +61,7 @@ function LinkRow({ href, children }: { href: string; children: ReactNode }) {
       <Link
         href={href}
         prefetch={false}
-        className="flex min-h-11 items-center gap-3 py-3 pr-3 pl-4 hover:bg-control-hover"
+        className="flex min-h-11 items-center gap-3 py-3 pr-3 pl-4 focus-inside hover:bg-control-hover"
       >
         {children}
         <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />

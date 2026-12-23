@@ -238,7 +238,7 @@ async function MorePosts({ id, timeZone }: { id: string; timeZone: string }) {
               <li key={r.id} className="border-border-muted not-first:border-t">
                 <Link
                   href={`/blog/${r.id}`}
-                  className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-control-hover"
+                  className="flex min-h-14 items-center gap-3 px-4 py-2 focus-inside hover:bg-control-hover"
                 >
                   {r.coverUrl && <CoverThumb url={r.coverUrl} />}
                   <span className="min-w-0 flex-1">
