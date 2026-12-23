@@ -230,7 +230,7 @@ function AccountItem({
       {hasButton && (
         <ConnectForm
           account={row.account}
-          className="col-span-2 col-start-2 row-start-2 md:justify-self-start lg:col-span-1 lg:col-start-4 lg:row-start-1 @max-[16rem]:col-span-1 @max-[16rem]:row-start-3"
+          className="col-span-2 col-start-2 row-start-2 md:justify-self-start lg:col-span-1 lg:col-start-4 lg:row-start-1 @max-[16rem]:col-span-1 @max-[16rem]:col-start-2 @max-[16rem]:row-start-3"
         >
           <ConnectButton className={cn(wrapsLabel, "w-full md:w-auto")}>
             {row.state === "never" ? "Continue with Google" : "Reconnect"}

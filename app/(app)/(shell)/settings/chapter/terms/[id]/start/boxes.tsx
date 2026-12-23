@@ -341,7 +341,9 @@ export function StatusesBox({
       {without.map((m) => (
         <Row key={m.id}>
           <div className={line}>
-            <span className={TYPE.itemTitle}>{m.name}</span>
+            <span className={cn("min-w-20 flex-1", TYPE.itemTitle)}>
+              {m.name}
+            </span>
             <Link
               href={`/members/manage/${m.id}`}
               className={buttonClass("default", "small")}
@@ -359,7 +361,9 @@ export function StatusesBox({
       {types.map((t) => (
         <Row key={t.id}>
           <div className={line}>
-            <span className={TYPE.itemTitle}>{t.name}</span>
+            <span className={cn("min-w-20 flex-1", TYPE.itemTitle)}>
+              {t.name}
+            </span>
             <span className="text-fg-muted tabular-nums">{t.count}</span>
           </div>
         </Row>
