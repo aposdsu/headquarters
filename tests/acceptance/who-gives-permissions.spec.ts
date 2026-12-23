@@ -10,7 +10,6 @@ import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
-  admins,
   grants,
   groups,
   members,
@@ -270,7 +269,11 @@ for (const [where, give] of [
   }, testInfo) => {
     await whileChangingPermissions([], async () => {
       const officer = await officerWith("manage-groups-and-positions");
-      const person = await makeMember({ lastName: `Given${tag()}` });
+      // The picker offers people with an account.
+      const person = await makeMember({
+        lastName: `Given${tag()}`,
+        signIn: true,
+      });
       const position = await changingPosition();
       try {
         await signIn(context, officer.email);
@@ -289,100 +292,7 @@ for (const [where, give] of [
       }
     });
   });
-
-  test(`Confirm ${where}, giving a position that changes permissions to someone whose address was corrected asks first: Go back saves nothing and It's right, save saves`, async ({
-    context,
-    page,
-  }, testInfo) => {
-    await whileChangingPermissions([], async () => {
-      const person = await correctedMember();
-      const position = await changingPosition();
-      try {
-        await signIn(context, SEEDED.admin);
-        await give(page, position, person.lastName);
-        await theQuestion(page, person);
-        await shot(page, testInfo, "who-gives-check-address");
-        await goBack(page, person);
-        expect(await position.holders()).toBe(0);
-
-        await give(page, position, person.lastName);
-        await itsRight(page, person);
-        await expect.poll(position.holders).toBe(1);
-      } finally {
-        await position.drop();
-      }
-    });
-  });
 }
-
-test("Confirm on Grant a role, granting Change permissions to someone whose address was corrected asks first: Go back saves nothing and It's right, save saves", async ({
-  context,
-  page,
-}) => {
-  await whileChangingPermissions([], async () => {
-    const person = await correctedMember();
-    const role = await changingRole({});
-    const granted = async () =>
-      (await getDb().select().from(grants).where(eq(grants.roleId, role.id)))
-        .length;
-    const grantIt = async () => {
-      await page.goto("/permissions/grants/new");
-      await page.getByLabel("Role").selectOption({ label: role.name });
-      await click(page.getByRole("combobox", { name: /Give it to/ }));
-      await choose(page, person.lastName);
-      await click(page.getByRole("button", { name: "Grant role" }));
-    };
-    try {
-      await signIn(context, SEEDED.admin);
-      await grantIt();
-      await goBack(page, person);
-      expect(await granted()).toBe(0);
-
-      await grantIt();
-      await itsRight(page, person);
-      await expect.poll(granted).toBe(1);
-    } finally {
-      await role.drop();
-    }
-  });
-});
-
-test("Confirm on Add an admin, choosing someone whose address was corrected asks first: Go back saves nothing and It's right, save makes them an admin", async ({
-  context,
-  page,
-}) => {
-  await whileChangingPermissions([], async () => {
-    const person = await correctedMember();
-    const theirs = eq(admins.memberId, person.id);
-    const isAdmin = async () =>
-      (await getDb().select().from(admins).where(theirs)).length;
-    const addThem = async () => {
-      await page.goto("/permissions?tab=admins");
-      await click(main(page).getByRole("button", { name: "Add an admin" }));
-      const add = page.getByRole("dialog").first();
-      await click(add.getByRole("combobox").first());
-      await page.keyboard.type(person.lastName);
-      await click(
-        page.getByRole("option", { name: new RegExp(person.lastName) }).first(),
-      );
-      const done = page.getByRole("button", { name: "Done" });
-      if (isPhone(page) && (await done.isVisible())) await click(done);
-      await click(add.getByRole("button", { name: "Make admin" }));
-    };
-    try {
-      await signIn(context, SEEDED.admin);
-      await addThem();
-      await goBack(page, person);
-      expect(await isAdmin()).toBe(0);
-
-      await addThem();
-      await itsRight(page, person);
-      await expect.poll(isAdmin).toBe(1);
-    } finally {
-      await getDb().delete(admins).where(theirs);
-    }
-  });
-});
 
 test("Confirm the Membership table saves the other rows and says why it can't give one member a status that changes permissions", async ({
   page,
@@ -457,6 +367,89 @@ async function twoWaiting() {
   const role = await changingRole({ accountTypeId: to.id });
   return { from, to, people, drop: role.drop };
 }
+
+/**
+ * Someone with a corrected address, a status that changes permissions, and an
+ * officer who may give it. `body` runs while the officer can change them.
+ */
+async function whileOneWaits(
+  body: (world: {
+    officer: Awaited<ReturnType<typeof officerWith>>;
+    person: Corrected;
+    to: { id: string; name: string };
+    status: () => Promise<string>;
+  }) => Promise<void>,
+) {
+  const officer = await officerWith(
+    "manage-the-roster",
+    "change-a-members-status",
+    "edit-member-details",
+  );
+  await whileChangingPermissions([officer.id], async () => {
+    const t = tag();
+    const from = await makeAccountType(`Usual${t}`);
+    const to = await makeAccountType(`Sworn${t}`);
+    const person = await correctedMember(from.id);
+    const role = await changingRole({ accountTypeId: to.id });
+    const status = async () => {
+      const { rows } = await getDb().$client.query<{
+        account_type_id: string;
+      }>(
+        "select account_type_id from member_account_types where member_id = $1 and term_id = $2",
+        [person.id, THIS_TERM],
+      );
+      return rows[0]!.account_type_id === to.id ? "given" : "not given";
+    };
+    try {
+      await body({ officer, person, to, status });
+    } finally {
+      await role.drop();
+    }
+  });
+}
+
+test("Confirm the Membership table asks about a corrected address before a status that changes permissions: Go back saves nothing and It's right, save saves", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "The table is edited in place on desktop only.");
+  await whileOneWaits(async ({ officer, person, to, status }) => {
+    await signInAndOpen(page, officer, person.lastName);
+    await startEditing(page);
+    await pick(
+      (await cell(page, full(person), "Status")).getByRole("combobox"),
+      to.name,
+    );
+    await click(saveButton(page));
+    await theQuestion(page, person);
+    await shot(page, testInfo, "who-gives-check-address");
+    await goBack(page, person);
+    expect(await status()).toBe("not given");
+
+    // What was chosen is still there to save.
+    await click(saveButton(page));
+    await itsRight(page, person);
+    await expect.poll(status).toBe("given");
+  });
+});
+
+test("Confirm a member's details page asks about a corrected address before a status that changes permissions: Go back saves nothing and It's right, save saves", async ({
+  context,
+  page,
+}) => {
+  await whileOneWaits(async ({ officer, person, to, status }) => {
+    await signIn(context, officer.email);
+    await page.goto(`/members/manage/${person.id}`);
+    await pick(page.getByRole("combobox", { name: "Status" }), to.name);
+    const save = page.getByRole("button", { name: "Save changes" });
+    await click(save);
+    await goBack(page, person);
+    expect(await status()).toBe("not given");
+
+    await click(save);
+    await itsRight(page, person);
+    await expect.poll(status).toBe("given");
+  });
+});
 
 test("Confirm updating members from a list asks once about everyone it lets change permissions: Go back saves nothing and They're right, save saves", async ({
   context,
