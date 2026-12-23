@@ -59,6 +59,7 @@ import {
   type ProfileField,
 } from "../profile-fields.ts";
 import { endSessions } from "../sessions.ts";
+import { countOfficerWork } from "../officer-limits.ts";
 import { forgetWrongPasswords } from "../sign-in-limits.ts";
 import { carryStatusChanges, statusesNotCarried } from "../term-start.ts";
 import { termForToday } from "../terms.ts";
@@ -428,6 +429,7 @@ export const changeMemberEmail = defineAction({
         target.twoStepResetAt,
       );
       if (held) throw new InvalidInput("email", held);
+      await countOfficerWork(tx, "sign-in-emails", actor.memberId);
       await startEmailChange(tx, {
         memberId: target.id,
         email: input.email,
@@ -500,7 +502,7 @@ export const changeMemberEmail = defineAction({
         changed &&
         target.recordEmail !== null &&
         (await invitationMayHaveReached(tx, pending, target.recordEmail));
-      await queueInvitationMoved(tx, {
+      const told = await queueInvitationMoved(tx, {
         memberId: member.id,
         byMemberId: actor.memberId,
         invitationId: pending.id,
@@ -512,6 +514,7 @@ export const changeMemberEmail = defineAction({
         },
         newEmail: input.email,
       });
+      if (told) await countOfficerWork(tx, "sign-in-emails", actor.memberId);
       if (invited) {
         heldUntil = await sendAgain(tx, pending.id, actor.memberId);
       } else if (changed || target.bouncedAt) {
@@ -601,7 +604,7 @@ export const forcePasswordReset = defineAction({
   permission: "force-a-password-reset",
   feature: "force-password-reset",
   lastAdminCheck: true,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, actor, input }) => {
     const [member] = await tx
       .select({ ...memberNameColumns, accountId: members.accountId })
       .from(members)
@@ -625,6 +628,7 @@ export const forcePasswordReset = defineAction({
     if (!password) {
       throw new InvalidInput("memberId", "They sign in with Google only.");
     }
+    await countOfficerWork(tx, "password-resets", actor.memberId);
     await endSessions(tx, member.accountId);
     await tx
       .update(accounts)
