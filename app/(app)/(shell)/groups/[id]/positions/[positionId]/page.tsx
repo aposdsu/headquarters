@@ -137,7 +137,6 @@ export default async function PositionPage({ params }: Props) {
 
   // Once a hand-over is done, next term's holders have the position's
   // permissions in place of this term's, and between terms nobody has them.
-  // Placeholder copy for both, not yet worded by the designer.
   const handedOver = Boolean(transition?.completedAt);
   const running = term?.id === (await termIncludingToday(db))?.id;
 
@@ -185,9 +184,11 @@ export default async function PositionPage({ params }: Props) {
                 }))}
                 members={members}
                 removed={
-                  handedOver || !running
-                    ? `Their profile no longer shows they held it in ${term.name}. What they can do now doesn't change.`
-                    : `They lose what ${position.name} gives them now, and their profile no longer shows they held it in ${term.name}.`
+                  handedOver && running
+                    ? `They've handed it over, so nothing changes now. Their profile no longer shows they held it in ${term.name}.`
+                    : !running
+                      ? `Their profile no longer shows they held it in ${term.name}. What they can do now doesn't change.`
+                      : `They lose what ${position.name} gives them now, and their profile no longer shows they held it in ${term.name}.`
                 }
                 editable={manage}
               />
@@ -209,7 +210,7 @@ export default async function PositionPage({ params }: Props) {
                 members={members}
                 removed={
                   handedOver && running
-                    ? `They lose what ${position.name} gives them now, and won't hold it in ${next.name}.`
+                    ? `They lose what ${position.name} gives them now, and won't hold it in ${next.name}. This term's holders don't get it back.`
                     : `They won't hold ${position.name} in ${next.name}. Nothing changes this term.`
                 }
                 editable={manage}

@@ -146,6 +146,7 @@ async function moveDay(column: "starts_on" | "ends_on", fromToday: number) {
 const GONE = "Their profile no longer shows they held it in Fall 2026.";
 const UNCHANGED = "What they can do now doesn't change.";
 const LOSES_NOW = "They lose what the position gives them now";
+const NOT_BACK = "This term's holders don't get it back.";
 
 test("Confirm taking someone off a position already handed over says only what their profile no longer shows, and each position not handed over says what is lost now", async ({
   context,
@@ -233,7 +234,7 @@ test("Confirm taking next term's holder off a finished hand-over while this term
   await takeOff(page, sitting.lastName);
   const confirm = await save(page);
   await expect(confirm).toContainText(
-    "They lose what the position gives them now, and won't hold it in Spring 2027.",
+    `${LOSES_NOW}, and won't hold it in Spring 2027. ${NOT_BACK}`,
   );
   await expect(row(page, fresh.lastName, envoyName)).toContainText(
     "Stops being an officer",
@@ -247,6 +248,48 @@ test("Confirm taking next term's holder off a finished hand-over while this term
   await click(confirm.getByRole("button", { name: "Save positions" }));
   await expect(page.getByText("Saved.")).toBeVisible();
   expect(await holders(envoy)).toBe(0);
+});
+
+test("Confirm while this term runs, a position's page says what removing each holder does after a finished hand-over", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const envoyName = `Envoy ${t}`;
+  const envoy = await position(seedGroups.executiveBoard.id, envoyName);
+  const heir = await person(`Hi${t}`);
+  const sitting = await person(`Ho${t}`);
+  await hold(envoy, heir.id, seedTerms.spring2027.id);
+  await hold(envoy, sitting.id);
+  await handedOver(envoy);
+
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/groups/${seedGroups.executiveBoard.id}/positions/${envoy}`);
+  const asks = async (lastName: string, description: string) => {
+    const name = `Pat ${lastName}`;
+    await click(page.getByRole("button", { name: `Remove ${name}` }));
+    const confirm = page
+      .getByRole("dialog")
+      .or(page.getByRole("alertdialog"))
+      .first();
+    await expect(
+      confirm.getByText(`Remove ${name} from ${envoyName}?`),
+    ).toBeVisible();
+    await expect(confirm.getByText(description)).toBeVisible();
+    await shot(page, testInfo, `remove-handed-over-${lastName.slice(0, 2)}`);
+    await click(confirm.getByRole("button", { name: "Cancel" }));
+    await expect(confirm).toBeHidden();
+  };
+
+  await asks(
+    heir.lastName,
+    `They lose what ${envoyName} gives them now, and won't hold it in Spring 2027. ${NOT_BACK}`,
+  );
+  await asks(
+    sitting.lastName,
+    "They've handed it over, so nothing changes now. Their profile no longer shows they held it in Fall 2026.",
+  );
+  expect(await holders(envoy)).toBe(2);
 });
 
 test("Confirm in a break, removing next term's holder on the position's page after a finished hand-over says nothing changes this term", async ({

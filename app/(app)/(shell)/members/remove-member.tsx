@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
@@ -320,10 +321,13 @@ export function RestoreButton({
     statuses: { id: string; name: string }[];
   } | null>(null);
   const [status, setStatus] = useState("");
+  // Why this person can't restore them at all.
+  const [refused, setRefused] = useState<string | null>(null);
 
   function toggle(next: boolean) {
     setAsking(null);
     setStatus("");
+    setRefused(null);
     setOpen(next);
   }
 
@@ -343,8 +347,22 @@ export function RestoreButton({
         setBusy(false);
         return;
       }
-      if (!result.ok) throw new Error(result.error);
-      toast.success(`Restored. ${name} can sign in again.`);
+      if (!result.ok) {
+        const why = refusalOf(result);
+        if (!why) throw new Error(result.error);
+        setAsking(null);
+        setRefused(why);
+        setBusy(false);
+        return;
+      }
+      if (result.data.changed) {
+        toast.success(`Restored. ${name} can sign in again.`);
+      } else {
+        // Placeholder copy, not yet worded by the designer.
+        toast(
+          `${name} had already been restored${status ? ", so the status you chose wasn't saved" : ""}.`,
+        );
+      }
       setOpen(false);
       router.refresh();
     } catch {
@@ -377,6 +395,7 @@ export function RestoreButton({
             </>
           }
         >
+          {refused && <RefusalFlash>{refused}</RefusalFlash>}
           {asking && (
             <Field id="restore-status" label="Status" error={asking.error}>
               {(props) => (

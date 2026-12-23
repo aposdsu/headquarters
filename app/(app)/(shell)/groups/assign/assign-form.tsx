@@ -207,8 +207,11 @@ export function AssignForm({
           title="Save positions?"
           description={
             everyoneLoses
-              ? // Placeholder copy for next term, not yet worded by the designer.
-                `They lose what the position gives them now, and ${started ? "their profile no longer shows they held it" : "won't hold it"} in ${term.name}.`
+              ? `They lose what the position gives them now, and ${
+                  started
+                    ? `their profile no longer shows they held it in ${term.name}.`
+                    : `won't hold it in ${term.name}. This term's holders don't get it back.`
+                }`
               : `Their profile no longer shows they held it in ${term.name}.${losing.length ? "" : " What they can do now doesn't change."}`
           }
           footer={
