@@ -65,12 +65,13 @@ function savePeople(
   for (const person of people) {
     const was = before.get(person.memberId);
     before.delete(person.memberId);
-    // A name to go by until HQ sends this member's own state, which wins.
+    // A name to go by. They may do nothing until HQ sends their own state, which
+    // wins over this whatever its version.
     if (!was)
       sql.exec(
         `INSERT INTO members (id, version, name, may_use, may_send, show_seen,
            show_online, blocked, devices, push)
-         VALUES (?, -1, ?, 1, 1, 1, 1, '[]', '[]', 0) ON CONFLICT DO NOTHING`,
+         VALUES (?, -1, ?, 0, 0, 0, 0, '[]', '[]', 0) ON CONFLICT DO NOTHING`,
         person.memberId,
         person.name,
       );
@@ -144,7 +145,7 @@ function chat(
 }
 
 function member(
-  { sql }: Chapter,
+  { sql, end }: Chapter,
   memberId: string,
   state: MemberState,
 ): { version: number } {
@@ -170,6 +171,7 @@ function member(
     JSON.stringify(state.devices),
     flag(state.push),
   );
+  if (!state.mayUse) end(memberId, Date.now());
   return { version: state.version };
 }
 

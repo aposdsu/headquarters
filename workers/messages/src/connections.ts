@@ -36,7 +36,7 @@ export class Connections {
   }
 
   send(connection: WebSocket, event: MessagesEvent): void {
-    if (connection.readyState !== WebSocket.OPEN) return;
+    if (!isOpen(connection)) return;
     try {
       connection.send(JSON.stringify(event));
     } catch (error) {
@@ -45,4 +45,15 @@ export class Connections {
       logFailure("send to a connection", error);
     }
   }
+
+  close(connection: WebSocket, code: number): void {
+    try {
+      connection.close(code);
+    } catch (error) {
+      logFailure("close a connection", error);
+    }
+  }
 }
+
+export const isOpen = (connection: WebSocket) =>
+  connection.readyState === WebSocket.OPEN;

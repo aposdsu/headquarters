@@ -13,6 +13,11 @@ import type { Visible } from "./visible.ts";
 /** What a part has to work with. */
 export interface Chapter {
   readonly sql: SqlStorage;
+  /**
+   * Tells and closes a member's connections that access ending at this time
+   * ends. It doesn't stop them coming back.
+   */
+  end(memberId: string, endedAt: number): void;
   /** Notes something for a part's `due` to do at a time. */
   later(at: number, kind: string, what: string): void;
   /** Sends to every connection of one member. */

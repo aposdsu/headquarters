@@ -16,8 +16,26 @@ export interface Visible {
    * the chat too, so a query that uses it can't reach another one.
    */
   where: string;
-  values: (string | number)[];
+  values: string[];
 }
+
+/** The periods go in as one value, because a query takes 100 at most. */
+const WHERE = `(chat_id = ? AND EXISTS (
+  SELECT 1 FROM json_each(?) WHERE sent_at >= value ->> 'from'
+    AND (value ->> 'until' IS NULL OR sent_at < value ->> 'until')))`;
+
+/**
+ * Whether HQ says this member may use messages. Not until it has said so: being
+ * named in a chat isn't enough.
+ */
+export const mayUse = (sql: SqlStorage, memberId: string): boolean =>
+  sql
+    .exec<{ may_use: number }>(
+      "SELECT may_use FROM members WHERE id = ?",
+      memberId,
+    )
+    .toArray()
+    .at(0)?.may_use === 1;
 
 /**
  * The one way to any message: every read, and every message passed on, goes
@@ -41,9 +59,6 @@ export function visible(
   );
   if (!row) return null;
   const periods = JSON.parse(row.periods) as z.infer<typeof period>[];
-  const conditions = periods.map(({ until }) =>
-    until === null ? "sent_at >= ?" : "(sent_at >= ? AND sent_at < ?)",
-  );
   return {
     memberId,
     chatId,
@@ -57,12 +72,7 @@ export function visible(
         ({ from, until }) =>
           sentAt >= from && (until === null || sentAt < until),
       ),
-    where: `(chat_id = ? AND (${conditions.join(" OR ") || "FALSE"}))`,
-    values: [
-      chatId,
-      ...periods.flatMap(({ from, until }) =>
-        until === null ? [from] : [from, until],
-      ),
-    ],
+    where: WHERE,
+    values: [chatId, row.periods],
   };
 }

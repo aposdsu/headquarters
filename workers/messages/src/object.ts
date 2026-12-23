@@ -1,24 +1,30 @@
 import { DurableObject } from "cloudflare:workers";
 import {
+  CLOSED,
   readCommand,
   type CallAnswer,
   type CallName,
   type MessagesEvent,
 } from "../../../lib/messages/contract.ts";
-import type { SignIn } from "../../../lib/messages/sign.ts";
-import { Connections } from "./connections.ts";
+import {
+  accessEnded,
+  signInAgainAt,
+  type SignIn,
+} from "../../../lib/messages/sign.ts";
+import { Connections, isOpen } from "./connections.ts";
 import { Due } from "./due.ts";
 import { logFailure } from "./log.ts";
 import { Refused, type Chapter } from "./part.ts";
 import * as registry from "./registry.ts";
 import { runSteps } from "./steps.ts";
 import { tables } from "./tables.ts";
-import { visible } from "./visible.ts";
+import { mayUse, visible } from "./visible.ts";
 
 /** Who a connection the Worker let through is for. Never passed on from outside. */
 export const WHO_HEADER = "X-App-Who";
 
-type Send = (connection: WebSocket, event: MessagesEvent) => void;
+/** Does something with a connection, now or once what's written is kept. */
+type Do = (act: () => void) => void;
 
 /** Every chat in the chapter. There's one of these, named "chapter". */
 export class ChapterMessages extends DurableObject<Env> {
@@ -28,9 +34,7 @@ export class ChapterMessages extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.connections = new Connections(ctx);
-    const chapter = this.chapter((to, event) =>
-      this.connections.send(to, event),
-    );
+    const chapter = this.chapter((act) => act());
     this.due = new Due(
       ctx.storage,
       new Map(
@@ -51,11 +55,8 @@ export class ChapterMessages extends DurableObject<Env> {
     const who = JSON.parse(
       decodeURIComponent(request.headers.get(WHO_HEADER)!),
     ) as SignIn;
-    const [member] = this.ctx.storage.sql.exec<{ may_use: number }>(
-      "SELECT may_use FROM members WHERE id = ?",
-      who.memberId,
-    );
-    if (member?.may_use === 0) return new Response(null, { status: 401 });
+    if (!mayUse(this.ctx.storage.sql, who.memberId))
+      return new Response(null, { status: 401 });
     const { 0: browser, 1: service } = new WebSocketPair();
     this.connections.accept(service, {
       memberId: who.memberId,
@@ -68,6 +69,8 @@ export class ChapterMessages extends DurableObject<Env> {
     connection: WebSocket,
     sent: string | ArrayBuffer,
   ): Promise<void> {
+    // One that was closed can go on sending until it answers.
+    if (!isOpen(connection)) return;
     const event = this.answer(connection, typeof sent === "string" ? sent : "");
     this.connections.send(connection, event);
   }
@@ -104,6 +107,8 @@ export class ChapterMessages extends DurableObject<Env> {
     const command = read.value;
     try {
       const { memberId } = this.connections.attached(connection);
+      if (!mayUse(this.ctx.storage.sql, memberId))
+        throw new Refused("not-allowed");
       const place =
         "chatId" in command
           ? visible(this.ctx.storage.sql, memberId, command.chatId)
@@ -131,18 +136,30 @@ export class ChapterMessages extends DurableObject<Env> {
 
   /** Keeps all that's written, or none of it when it throws, then sends. */
   private keep<T>(run: (chapter: Chapter) => T): T {
-    const waiting: [WebSocket, MessagesEvent][] = [];
+    const waiting: (() => void)[] = [];
     const result = this.ctx.storage.transactionSync(() =>
-      run(this.chapter((to, event) => waiting.push([to, event]))),
+      run(this.chapter((act) => waiting.push(act))),
     );
-    for (const [to, event] of waiting) this.connections.send(to, event);
+    for (const act of waiting) act();
     return result;
   }
 
-  private chapter(send: Send): Chapter {
+  private chapter(then: Do): Chapter {
     const { sql } = this.ctx.storage;
+    const send = (to: WebSocket, event: MessagesEvent) =>
+      then(() => this.connections.send(to, event));
+    const close = (connection: WebSocket, code: number) =>
+      then(() => this.connections.close(connection, code));
     return {
       sql,
+      end: (memberId, endedAt) => {
+        for (const one of this.connections.of(memberId)) {
+          const { signedInAt } = this.connections.attached(one);
+          if (!accessEnded(signedInAt, endedAt)) continue;
+          send(one, { type: "ended", askAgainAt: signInAgainAt(endedAt) });
+          close(one, CLOSED.ended);
+        }
+      },
       later: (at, kind, what) => this.due.add(at, kind, what),
       tell: (memberId, event) => {
         for (const to of this.connections.of(memberId)) send(to, event);
