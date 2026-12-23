@@ -3566,7 +3566,7 @@ describe("Charges after an account is deleted", () => {
     expect(await owes(w, alum.id)).toBe(5000);
   });
 
-  it("Confirm raising a type's dues leaves a deleted member's as they were, and lowering them lowers theirs", async () => {
+  it("Confirm a deleted member's dues follow a drop in their type's dues, and come back up only to what they owed when deleted", async () => {
     const { w, jordan, sam } = await pair();
     await erase(w, jordan.id);
 
@@ -3577,6 +3577,20 @@ describe("Charges after an account is deleted", () => {
     ok(await w.setDues([[w.actives.id, "70.00"]]));
     expect(await owes(w, jordan.id)).toBe(7000);
     expect(await owes(w, sam.id)).toBe(7000);
+
+    ok(await w.setDues([[w.actives.id, "95.00"]]));
+    expect(await owes(w, jordan.id)).toBe(8500);
+    expect(await owes(w, sam.id)).toBe(9500);
+  });
+
+  it("Confirm dues an officer changed before a deletion stay as changed when the type's dues are raised", async () => {
+    const { w, jordan, sam, change } = await pair();
+    ok(await change("45.00"));
+    await erase(w, jordan.id);
+
+    ok(await w.setDues([[w.actives.id, "95.00"]]));
+    expect(await owes(w, jordan.id)).toBe(4500);
+    expect(await owes(w, sam.id)).toBe(9500);
   });
 
   it("Confirm changing what a type builds on to a dearer one leaves a deleted member's dues as they were", async () => {
