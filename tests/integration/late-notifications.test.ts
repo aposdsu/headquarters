@@ -647,6 +647,21 @@ describe("an email offering a held spot", () => {
         expect(await inHq()).toContain(GONE);
       });
 
+      it("that their only phone refused for good is, once, when the hold ends", async () => {
+        await reallyOffered({ email: false, push: true }, pushFrom);
+        pushed.mockRejectedValue(
+          Object.assign(new Error("Gone."), { statusCode: 410 }),
+        );
+        await deliver(sentAt);
+        expect(pushed).toHaveBeenCalledTimes(1);
+        expect(await inHq()).toHaveLength(1);
+
+        await deliver(held);
+        expect(await inHq()).toContain(GONE);
+        await deliver(at("2027-02-10T12:00"));
+        expect(await inHq()).toHaveLength(2);
+      });
+
       it("that reached none of their devices is", async () => {
         await reallyOffered({ email: false, push: true }, pushFrom);
         pushed.mockRejectedValue(new Error("The push service is down."));
@@ -656,6 +671,14 @@ describe("an email offering a held spot", () => {
         await deliver(held);
         expect(await inHq()).toContain(GONE);
       });
+    });
+
+    it("says nothing when the hold ends to someone with both turned off", async () => {
+      await reallyOffered({ email: false, push: false });
+      await deliver(at("2027-02-10T09:00"));
+      await deliver(held);
+      expect(await waitingRows()).toBe(0);
+      expect(await inHq()).toHaveLength(1);
     });
 
     it("says nothing about a late push when the email went in time", async () => {
