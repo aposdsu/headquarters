@@ -217,7 +217,7 @@ it("closes an event with 60 members in as many queries as with 5, each told thei
   );
 });
 
-it("makes only the ones that weren't sent before, with their push", async () => {
+it("makes only the ones that weren't sent before, with their push and email", async () => {
   const { ids } = await chapter(3);
   const note = (memberId: string, words: string) => ({
     key: `made-up:${memberId}`,
@@ -227,6 +227,7 @@ it("makes only the ones that weren't sent before, with their push", async () => 
     icon: "clock" as const,
     text: [{ text: words }],
     href: null,
+    email: { subject: words },
   });
   await sendNotifications(t.db, [note(ids[0]!, "First")]);
   const made = await sendNotifications(t.db, [
@@ -242,4 +243,6 @@ it("makes only the ones that weren't sent before, with their push", async () => 
     '[{"text":"Third"}]',
   ]);
   expect(await queued("push")).toBe(2);
+  // One from the first send and two from the second.
+  expect(await queued("notification-email")).toBe(3);
 });
