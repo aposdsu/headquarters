@@ -338,7 +338,7 @@ export type CallBody<N extends CallName> = CallOf<N>["body"] extends z.ZodType
   : null;
 export type CallAnswer<N extends CallName> = z.infer<CallOf<N>["answer"]>;
 
-export const CALLS = all.flatMap((p) => p.calls) as readonly Call[];
+export const CALLS = all.flatMap((p) => p.calls) as unknown as readonly Call[];
 
 export function callNamed<N extends CallName>(name: N): CallOf<N> {
   return CALLS.find((call) => call.name === name) as CallOf<N>;
