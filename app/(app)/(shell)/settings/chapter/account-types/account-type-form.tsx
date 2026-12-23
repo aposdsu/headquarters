@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { useAddressCheck } from "@/components/address-check";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -40,7 +41,9 @@ const joinNames = (names: string[]) =>
     ? names.join("")
     : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
-export function AccountTypeForm({
+export const AccountTypeForm = startsAfresh(OpenAccountTypeForm);
+
+function OpenAccountTypeForm({
   editing,
   types,
   given = {},

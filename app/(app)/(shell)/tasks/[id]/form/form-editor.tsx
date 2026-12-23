@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
@@ -92,7 +93,9 @@ type Removed = Extract<
 
 const LOOP = "Choose a later section or Submit form.";
 
-export function FormEditor({
+export const FormEditor = startsAfresh(OpenFormEditor);
+
+function OpenFormEditor({
   taskId,
   taskTitle,
   children,

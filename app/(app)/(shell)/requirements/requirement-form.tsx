@@ -4,6 +4,7 @@ import { Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { ColorField } from "@/components/color-field";
 import { DurationField } from "@/components/duration-field";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
@@ -134,7 +135,9 @@ type Props = {
   types: FormAccountType[];
 };
 
-export function RequirementForm(props: Props) {
+export const RequirementForm = startsAfresh(OpenRequirementForm);
+
+function OpenRequirementForm(props: Props) {
   // The page is kept for when the member comes back, so after a requirement is
   // created an empty form, with a new id, waits for the next one.
   const [round, setRound] = useState(0);

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
 import { MoneyInput } from "@/components/money-field";
 import { CheckboxRow } from "@/components/ui/checkbox";
@@ -25,7 +26,9 @@ import { Confirm } from "../dialogs";
 // Placeholder copy, not yet worded by the designer.
 const GRACE_ERROR = "Enter a number of days from 0 to 365, like 7.";
 
-export function LateFeesForm({
+export const LateFeesForm = startsAfresh(OpenLateFeesForm);
+
+function OpenLateFeesForm({
   saved,
   dues,
   today,
