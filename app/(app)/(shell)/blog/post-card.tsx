@@ -41,10 +41,15 @@ export function PostCard({
       className={cn(
         box,
         "hover:bg-canvas-subtle has-[[data-post]:focus-visible]:outline-2 has-[[data-post]:focus-visible]:outline-offset-2 has-[[data-post]:focus-visible]:outline-[var(--focus-ring)]",
-        featured ? "flex-col overflow-hidden" : "md:gap-4 md:p-4",
+        featured ? "flex-col overflow-hidden" : "md:flex-wrap md:gap-4 md:p-4",
       )}
     >
-      <div className={cn("min-w-0 flex-1 max-md:p-4", featured && "p-4")}>
+      <div
+        className={cn(
+          "flex-1 max-md:p-4",
+          featured ? "min-w-0 p-4" : "min-w-0 md:min-w-40",
+        )}
+      >
         {(featured || post.categories.length > 0) && (
           <div className="relative z-10 mb-2 flex w-fit flex-wrap items-center gap-2">
             {featured && (
@@ -110,8 +115,12 @@ const bar =
 /** Three cards on their way. */
 export function SkeletonCards() {
   return [0, 1, 2].map((i) => (
-    <div key={i} aria-hidden className={cn(box, "md:gap-4 md:p-4")}>
-      <div className="flex min-w-0 flex-1 flex-col gap-3 max-md:p-4">
+    <div
+      key={i}
+      aria-hidden
+      className={cn(box, "md:flex-wrap md:gap-4 md:p-4")}
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-3 max-md:p-4 md:min-w-40">
         <div className={cn(bar, "w-1/5")} />
         <div className={cn(bar, "w-3/4")} />
         <div className={cn(bar, "w-full")} />

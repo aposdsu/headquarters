@@ -758,9 +758,9 @@ function Attendance({
             {rows.map((row) => (
               <li
                 key={row.memberId}
-                className="flex flex-col gap-2 border-b border-border-muted px-4 py-3 last:border-b-0 md:min-h-16 md:flex-row md:items-center md:gap-3"
+                className="flex flex-col gap-2 border-b border-border-muted px-4 py-3 last:border-b-0 md:min-h-16 md:flex-row md:flex-wrap md:items-center md:gap-3"
               >
-                <div className="flex min-w-0 flex-1 items-start gap-3">
+                <div className="flex min-w-0 flex-1 items-start gap-3 md:min-w-44">
                   <MemberAvatar
                     initials={row.initials}
                     size={32}

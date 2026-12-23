@@ -253,8 +253,10 @@ export function EditProfileForm({
         }
       >
         {(props) => (
-          <div className="flex flex-col gap-2 md:flex-row md:items-center">
-            <div className="min-w-0 flex-1">{control(props, disabled)}</div>
+          <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+            <div className="min-w-0 flex-1 md:min-w-40">
+              {control(props, disabled)}
+            </div>
             {/* One width for this column, so the fields' right edges line up. */}
             <div className="shrink-0 md:w-56">{who(f)}</div>
           </div>
@@ -444,8 +446,8 @@ export function EditProfileForm({
             <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
               Month and day.
             </p>
-            <div className="mt-2 flex flex-col gap-2 md:flex-row md:items-end">
-              <div className="flex flex-1 gap-2">
+            <div className="mt-2 flex flex-col gap-2 md:flex-row md:flex-wrap md:items-end">
+              <div className="flex flex-1 gap-2 md:min-w-60">
                 <div className="flex-1">
                   <Field
                     id="birthdayMonth"
