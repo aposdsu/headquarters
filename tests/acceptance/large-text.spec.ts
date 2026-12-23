@@ -1,6 +1,9 @@
 import { devices, type Locator, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
+import { createEvent, signUpForEvent } from "../../server/actions/events.ts";
+import { createRequirement } from "../../server/actions/requirements.ts";
 import { createStoreItem } from "../../server/actions/store.ts";
+import { joinWaitlist } from "../../server/actions/waitlist.ts";
 import { getDb } from "../../server/db/index.ts";
 import { accountTypes, calendars } from "../../server/db/schema.ts";
 import { seedGroups } from "../../server/db/seed.ts";
@@ -9,6 +12,7 @@ import { switchOn } from "../support/switches";
 import { test, expect } from "../support/test";
 import { makePublisher, makeWriter, seedPost } from "./blog-helpers";
 import { arrangeDues, makeTreasurer } from "./dues-helpers";
+import { execMemberId } from "./events-helpers";
 import { bigOf, lineIn, world } from "./family-tree-helpers";
 import { grantOnly } from "./invitations-helpers";
 import {
@@ -2007,6 +2011,155 @@ test("Confirm no name in a 390px phone's menu breaks inside a word at 200%", asy
         continue;
       expect.soft(await brokenWords(item), `${what}: broken`).toEqual([]);
       expect.soft(await cutShort(item), `${what}: cut off`).toEqual([]);
+    }
+  } finally {
+    await large.close();
+  }
+});
+
+/** An event in 2030 with this many spots, or no limit. */
+async function makeOpenEvent(title: string, spots?: number) {
+  const db = getDb();
+  const actor = { memberId: await execMemberId() };
+  const requirement = await createRequirement(db, actor, {
+    name: `Service ${tag()}`,
+    kind: "hours",
+  });
+  if (!requirement.ok) throw new Error(JSON.stringify(requirement));
+  const made = await createEvent(db, actor, {
+    title,
+    starts: "2030-03-02T14:00",
+    ends: "2030-03-02T16:00",
+    ...(spots === undefined ? {} : { attendanceLimit: spots }),
+    attendCredit: [{ requirementId: requirement.data.id, credit: "1h" }],
+  });
+  if (!made.ok) throw new Error(JSON.stringify(made));
+  return made.data.id as string;
+}
+
+/** An event this member is signed up for. */
+async function signedUpFor(memberId: string) {
+  const id = await makeOpenEvent(`Signed ${tag()}`);
+  const signed = await signUpForEvent(getDb(), { memberId }, { id });
+  if (!signed.ok) throw new Error(JSON.stringify(signed));
+  return id;
+}
+
+/** A full event this member is twelfth in line for. */
+async function twelfthFor(memberId: string) {
+  const id = await makeOpenEvent(`Twelfth ${tag()}`, 1);
+  const holder = await makeMember({ lastName: `Holds${tag()}` });
+  const held = await signUpForEvent(getDb(), { memberId: holder.id }, { id });
+  if (!held.ok) throw new Error(JSON.stringify(held));
+  const ahead: string[] = [];
+  for (let i = 0; i < 11; i++) {
+    ahead.push((await makeMember({ lastName: `Ahead${tag()}` })).id);
+  }
+  // One after another: the order joined is the order in line.
+  for (const waiting of [...ahead, memberId]) {
+    const joined = await joinWaitlist(
+      getDb(),
+      { memberId: waiting },
+      { eventId: id, askFirst: false },
+    );
+    if (!joined.ok) throw new Error(JSON.stringify(joined));
+  }
+  return id;
+}
+
+test("Confirm a phone's event page shows a member's status whole, clear of the bar's buttons at 200%, and on one row with them at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  skipUnlessPhone(page);
+  test.setTimeout(120_000);
+  const member = await makeMember({ lastName: `Status${tag()}`, signIn: true });
+  const events = [
+    {
+      name: "signed-up",
+      id: await signedUpFor(member.id),
+      status: /^You're signed up$/,
+    },
+    {
+      name: "waiting",
+      id: await twelfthFor(member.id),
+      status: /^You're 12th (in line|on the waiting list)$/,
+    },
+  ];
+
+  /** The status words and the bar that holds them, once they show. */
+  const statusOn = async (on: Page, status: RegExp) => {
+    // Found by the mark the app puts on a bar fixed over the page's foot.
+    const bar = on
+      .locator("[data-bottom-bar]")
+      .filter({ has: on.getByText(status) });
+    const words = bar.getByText(status);
+    await expect(words).toBeVisible();
+    return { bar, words };
+  };
+
+  await signIn(context, member.email);
+  await page.setViewportSize(PHONE.viewport);
+  for (const { name, id, status } of events) {
+    await page.goto(`/events/${id}`);
+    const { bar, words } = await statusOn(page, status);
+    const box = await boxOf(words);
+    expect.soft(await cutShort(words), `${name}, normal size: cut`).toEqual([]);
+    const { controls } = await barOf(bar);
+    expect(controls.length, `${name}: the bar's buttons`).toBeGreaterThan(0);
+    for (const control of controls) {
+      expect
+        .soft(
+          control.top < box.bottom && control.bottom > box.top,
+          `${name}, normal size: "${control.name}" is on the status's row`,
+        )
+        .toBe(true);
+      expect
+        .soft(
+          overlaps(control, box),
+          `${name}, normal size: "${control.name}" covers the status`,
+        )
+        .toBe(false);
+    }
+    await shot(page, testInfo, `status-${name}-normal`);
+  }
+
+  const large = await largePhone(member.email);
+  try {
+    const on = large.page;
+    for (const { name, id, status } of events) {
+      await on.goto(`/events/${id}`);
+      await enlarge(on, "browser");
+      const { bar, words } = await statusOn(on, status);
+      await shot(on, testInfo, `status-${name}-large`);
+      const what = `${name} at 200%`;
+      const box = await boxOf(words);
+      const at = await barOf(bar);
+      expect.soft(await cutShort(words), `${what}: cut`).toEqual([]);
+      expect
+        .soft(inside(box, at.window), `${what}: the status is in the window`)
+        .toBe(true);
+      expect(at.controls.length, `${what}: the bar's buttons`).toBeGreaterThan(
+        0,
+      );
+      for (const control of at.controls) {
+        expect
+          .soft(control.cut, `${what}: "${control.name}" is cut`)
+          .toBe(false);
+        expect
+          .soft(
+            inside(control, at.window),
+            `${what}: "${control.name}" is inside the window`,
+          )
+          .toBe(true);
+        expect
+          .soft(
+            overlaps(control, box),
+            `${what}: "${control.name}" covers the status`,
+          )
+          .toBe(false);
+      }
+      expect.soft(await sidewaysScroll(on), what).toBeLessThanOrEqual(0);
     }
   } finally {
     await large.close();
