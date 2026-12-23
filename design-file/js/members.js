@@ -125,7 +125,7 @@
     ['nw', [['Phone', '', '(858) 555-0173']]]
   ];
   // [name in the file, label, reason]
-  var UP_SKIPPED = [['Sam Ortiz', 'Unknown HQ ID', 'No member has HQ ID 3f9c27d1.'], ['Maya Chen', 'Bad email', '“maya.chen@gmail” isn’t an email address.'], ['Ethan Brooks', 'Bad phone', '“619-555” isn’t a phone number.'], ['Theo King', 'Email in use', 'Grace Liu already uses this address.']];
+  var UP_SKIPPED = [['Sam Ortiz', 'Unknown HQ ID', 'No member has HQ ID 3f9c27d1.'], ['Maya Chen', 'Bad email', '“maya.chen@gmail” isn’t an email address.'], ['Ethan Brooks', 'Bad phone', '“619-555” isn’t a phone number.'], ['Theo King', 'Email in use', 'Grace Liu already uses this address.'], ['Owen Pratt', 'Account deleted', 'This account was deleted, so there’s nothing to update.']];
   var UP_NOTE = { inv: 'Their invitation goes out.', reinv: 'A new invitation goes to this address.' };
   function upNote(c, mm) {
     if (c[3] === 'flag') return '<div class="up-flag">' + U.lbl('attention', 'Signs in with this') + '<div class="row-meta">' + esc(mm.first) + ' signs in with ' + esc(c[1]) + '. HQ emails a link to the new address, and the email changes once ' + esc(mm.first) + ' opens it.</div></div>';
@@ -321,6 +321,8 @@
     var any = function (key, k) { var vs = st[key] ? String(st[key]).split('/') : []; if (vs.length) rows = rows.filter(function (r) { return vs.indexOf(String(val(r, k))) >= 0; }); };
     any('fStatus', 'status'); any('fPos', 'pos'); any('fCls', 'cls');
     if (st.fLast) rows = rows.filter(function (r) { var never = /^(Never|Not joined yet|No email)$/.test(r[3]), dn = dayN(r[3]); return st.fLast === 'Never' ? never : never ? st.fLast === 'Not in the last 30 days' : st.fLast === 'In the last 7 days' ? dn >= dayN('Mar 8') : st.fLast === 'In the last 30 days' ? dn >= dayN('Feb 13') : dn < dayN('Feb 13'); });
+    // Opened from Reports › Profiles: missing one field, or any the chapter asks for; alumni left out until their chip is removed (fMissAll)
+    if (st.fMiss) rows = rows.filter(function (r) { var ms = OT_MISSING[r[0]] || [], k = String(st.fMiss).toLowerCase(); return (st.fMissAll || val(r, 'status') !== 'Alumni') && (k === 'any field' ? ms.length > 0 : ms.indexOf(k === 'birthday' ? 'bday' : k) >= 0); });
     if (st.qNoEmail) rows = rows.filter(function (r) { return !val(r, 'email'); });
     if (st.qBounce) rows = rows.filter(function (r) { return OT_BOUNCE[r[0]]; });
     if (st.q2fa) rows = rows.filter(function (r) { return r[4] === 'Off'; });
@@ -334,7 +336,7 @@
     });
   }
   var nOn = function (st) { return (st.fStatus ? 1 : 0) + (st.fPos ? 1 : 0) + (st.fCls ? 1 : 0) + (st.fLast ? 1 : 0) + (st.qNoEmail ? 1 : 0) + (st.qBounce ? 1 : 0) + (st.q2fa ? 1 : 0) + otRows(st).length; };
-  var CLEAR = 'rsm:members:fStatus=|fPos=|fCls=|fLast=|qNoEmail=false|qBounce=false|q2fa=false|frows=|saved=|fo=|emptyQuick=false';
+  var CLEAR = 'rsm:members:fMiss=|fMissAll=|fStatus=|fPos=|fCls=|fLast=|qNoEmail=false|qBounce=false|q2fa=false|frows=|saved=|fo=|emptyQuick=false';
 
   // A cell's content. The table is read only until "Edit table" (Kingsley, 2026-12-09): values, not fields. While editing (st.edit,
   // tablet and desktop), every editable cell is an editable cell (Components › Table › Editable cells); Bigs and Littles are name
@@ -430,7 +432,7 @@
     var typN = OT !== BASE.table || q || n !== 1 ? null : st.qNoEmail ? 9 : { Active: 52, 'Potential New Member': 18, Alumni: 531 }[st.fStatus];
     var rows = otFiltered(st), nRows = st.emptyQuick ? 0 : typN || rows.length, shownRows = pageOf(ctx, st, rows), sel = st.sel === 'page' ? shownRows.map(function (r) { return r[0]; }) : otSel(st), selAll = !!st.selAll, nSel = selAll ? OT_TOTAL : sel.length;
     var pageIds = shownRows.map(function (r) { return r[0]; }), pageSel = pageIds.length && pageIds.every(function (id) { return sel.indexOf(id) >= 0; });
-    var flagged = !!(q || n), nHid = selAll ? 0 : sel.filter(function (id) { return pageIds.indexOf(id) < 0; }).length; // selected, but not on screen
+    var flagged = !!(q || n || st.fMiss), nHid = selAll ? 0 : sel.filter(function (id) { return pageIds.indexOf(id) < 0; }).length; // selected, but not on screen
     var cbx = function (on, label, act) { return '<span class="cb' + (on ? ' on' : '') + '" role="checkbox" aria-checked="' + !!on + '" aria-label="' + esc(label) + '" data-act="' + act + '" tabindex="0">' + (on ? I('check', 16) : '') + '</span>'; };
     var toggle = function (id) { var on = sel.indexOf(id) >= 0, next = on ? sel.filter(function (x) { return x !== id; }) : sel.concat([id]); return 'rsm:members:sel=' + next.join(',') + '|selAll=false'; };
     var allAct = pageSel ? 'rsm:members:sel=|selAll=false' : 'rsm:members:sel=' + pageIds.join(',') + '|selAll=false';
@@ -487,6 +489,7 @@
     var chip = function (k, v, act, label) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc(label || ((k ? k + ' ' : '') + v)) + '" data-act="' + act + '">' + (k ? esc(k) + ' ' : '') + '<b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
     var rows = otRows(st), out = '';
     [['fStatus', 'Status'], ['fPos', 'Position'], ['fCls', 'PNM class']].forEach(function (x) { if (st[x[0]]) out += chip(x[1], String(st[x[0]]).split('/').join(', '), 'rsm:members:' + x[0] + '=|saved=|emptyQuick=false'); });
+    if (st.fMiss) out += chip('Missing', st.fMiss, 'rsm:members:fMiss=|fMissAll=') + (st.fMissAll ? '' : chip('Status isn’t', 'Alumni', 'rsm:members:fMissAll=true')); // opened from Reports › Profiles
     if (st.fLast) out += chip('Last signed in', st.fLast.charAt(0).toLowerCase() + st.fLast.slice(1), 'rsm:members:fLast=|saved=|emptyQuick=false');
     [['qNoEmail', 'No email'], ['qBounce', 'Email bounces'], ['q2fa', 'Two-step sign-in off']].forEach(function (x) { if (st[x[0]]) out += chip('', x[1], 'rsm:members:' + x[0] + '=false|emptyQuick=false'); });
     rows.forEach(function (f, i) {
@@ -579,7 +582,7 @@
     var ov = st.overlay, p = isP(ctx);
     if (ov === 'filter' && p) {
       // Typical's whole count for one everyday filter, as the table's own header gives it
-      var n = (OT !== BASE.table || st.q || nOn(st) !== 1 ? 0 : st.qNoEmail ? 9 : { Active: 52, 'Potential New Member': 18, Alumni: 531 }[st.fStatus]) || otFiltered(st).length, flagged = nOn(st) || st.q;
+      var n = (OT !== BASE.table || st.q || st.fMiss || nOn(st) !== 1 ? 0 : st.qNoEmail ? 9 : { Active: 52, 'Potential New Member': 18, Alumni: 531 }[st.fStatus]) || otFiltered(st).length, flagged = nOn(st) || st.fMiss || st.q;
       return SCR.sheet(ctx, { title: 'Filter members', body: filterBody(ctx, st), cls: 'tall', foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: CLEAR }) + U.btn('Show ' + (flagged ? n : OT_TOTAL) + ' members', { v: 'primary', size: 'lg', cls: 'grow', act: 'rsm:members:overlay=|fo=', attrs: { style: 'flex:1' } }) });
     }
     if (ov === 'cols' && p) return SCR.sheet(ctx, { title: 'Columns', body: colsBody(ctx, st), cls: 'tall' });
@@ -921,8 +924,9 @@
     if (st.deleted) return deletedProfile(ctx, st);
     var labels = '<div class="labels mb-labels">' + (st.removed ? U.lbl('', 'Removed') : '') + U.lbl('', mm.type === 'Alum' ? 'Alumni' : mm.type) + (st.removed ? '' : mm.positions ? mm.positions.map(function (x) { return U.lbl('', x[0]); }).join('') : mm.pos ? U.lbl('', mm.pos) : '') + '</div>';
     var canMore = officer && !own, menuOpen = st.overlay === 'menu' || st.overlay === 'menu-google' || st.overlay === 'menu-admin';
+    var msg = ctx.msgs && !own && !st.removed ? U.btn('Message', { icon: 'message-square', act: 'msg:with:' + id, size: d ? 'md' : 'lg', cls: 'grow' }) : ''; // Messages, while its switch is on
     // Removed: no Edit profile, and only "Delete account…" behind the "…".
-    var edit = own || officer ? '<div class="mb-edit' + (st.removed ? ' mb-edit-gone' : '') + '">' + (st.removed ? '' : U.btn('Edit profile', { icon: 'pencil', go: own ? 'profile-edit' : 'mprofile-edit', size: d ? 'md' : 'lg', cls: 'grow' })) + (canMore ? '<span class="sel-anchor mb-anchor">' + U.btn('', { icon: 'ellipsis', aria: 'More for ' + U.name(mm), size: d ? 'md' : 'lg', cls: 'sq', act: 'rs:profile:overlay:' + (menuOpen ? '' : 'menu') }) +
+    var edit = own || officer || msg ? '<div class="mb-edit' + (st.removed ? ' mb-edit-gone' : '') + '">' + (st.removed ? '' : msg + (!own && !officer ? '' : U.btn('Edit profile', { icon: 'pencil', go: own ? 'profile-edit' : 'mprofile-edit', size: d ? 'md' : 'lg', cls: 'grow' }))) + (canMore ? '<span class="sel-anchor mb-anchor">' + U.btn('', { icon: 'ellipsis', aria: 'More for ' + U.name(mm), size: d ? 'md' : 'lg', cls: 'sq', act: 'rs:profile:overlay:' + (menuOpen ? '' : 'menu') }) +
       (menuOpen ? menuPop(ctx, rowMenu(ctx, mm.id, false, { google: st.overlay === 'menu-google', admin: st.overlay === 'menu-admin', removed: st.removed }), 'right:0;top:calc(100% + 4px)') : '') + '</span>' : '') + '</div>' : '';
     var icoBtn = function (aria) { return U.btn('', { v: 'icon', icon: 'copy', aria: aria, act: 'toast:Copied.', size: d ? 'md' : 'lg' }); };
     // st.asPnm: the profile as a PNM sees it (Membership › What PNMs see, Kingsley 2026-12-09). With lines hidden, no family tree

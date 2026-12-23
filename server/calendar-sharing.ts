@@ -10,7 +10,11 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { getCalendar, type CalendarAudience } from "./calendars.ts";
+import {
+  getCalendar,
+  mayBeOnGoogle,
+  type CalendarAudience,
+} from "./calendars.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -303,12 +307,22 @@ async function sharedWith(
   return [...people].sort();
 }
 
-/** A public calendar's addresses; null for one only some people see, or not in Google yet. */
+/** A public calendar's addresses; null for one only some people see, or not public in Google yet. */
 export async function calendarAddresses(
   db: Database,
-  calendar: { googleId: string | null; audience: CalendarAudience },
+  calendar: {
+    googleId: string | null;
+    audience: CalendarAudience;
+    openingSince: Date | null;
+  },
 ): Promise<{ publicUrl: string; icalUrl: string; addUrl: string } | null> {
-  if (!calendar.googleId || calendar.audience !== "everyone") return null;
+  if (
+    !calendar.googleId ||
+    calendar.audience !== "everyone" ||
+    calendar.openingSince
+  ) {
+    return null;
+  }
   const id = encodeURIComponent(calendar.googleId);
   const { timeZone } = await getChapterSettings(db);
   return {
@@ -363,8 +377,8 @@ function googleEventPage(eventId: string, googleCalendarId: string): string {
 
 /**
  * The event's public Google link, for whoever can edit it. Null for anyone
- * else, on a calendar only some people see, and until Google has the event on
- * the calendar it's on now.
+ * else, on a calendar only some people see, for an event kept off public
+ * calendars, and until its calendar is public in Google and has the event.
  */
 export async function publicLinkOf(
   db: Database,
@@ -373,6 +387,7 @@ export async function publicLinkOf(
 ): Promise<string | null> {
   if (!event.calendarId || !canEditEvent(access, event)) return null;
   if (event.calendarWhoCanSee !== "everyone") return null;
+  if (!mayBeOnGoogle(event, true)) return null;
   const [copy] = await db
     .select({ googleCalendarId: googleEventCopies.googleCalendarId })
     .from(googleEventCopies)
@@ -383,7 +398,12 @@ export async function publicLinkOf(
         eq(calendars.googleCalendarId, googleEventCopies.googleCalendarId),
       ),
     )
-    .where(eq(googleEventCopies.eventId, event.id));
+    .where(
+      and(
+        eq(googleEventCopies.eventId, event.id),
+        isNull(calendars.openingSince),
+      ),
+    );
   return copy ? googleEventPage(event.id, copy.googleCalendarId) : null;
 }
 

@@ -39,7 +39,14 @@ import {
 } from "./reports-helpers";
 import { makeMany } from "./roster-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
-import { answerDiscard, expectNoDialog } from "./discard-helpers";
+import {
+  answerDiscard,
+  back,
+  clickThenBack,
+  discardQuestion,
+  expectNoDialog,
+  openMoneyByLinks,
+} from "./discard-helpers";
 
 // Dues, payments and one-off fees, in the browser at phone and desktop width.
 // What each action does with the numbers is in dues.test.ts.
@@ -305,6 +312,104 @@ test("Confirm on a phone Add fee's Choose members sheet keeps the row the arrow 
   await expect(
     dialog.getByRole("button", { name: `Remove ${picked}` }),
   ).toBeVisible();
+});
+
+test("Confirm the browser's Back asks like Escape before discarding what's typed in Add fee, closing an open Choose members sheet or Members results and asking in that one press, and leaves the page when nothing is typed or the dialog is already closing", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Fee type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  await makeMany(`Many${t}`, 3, type.id);
+  await signIn(context, treasurer.email);
+  await openMoneyByLinks(page, "Dues and fees");
+  const address = page.url();
+
+  const add = page.getByRole("button", { name: "Add fee" }).first();
+  const dialog = page.getByRole("dialog", { name: "Add fee" });
+  const name = dialog.getByLabel("What it's for");
+  const members = dialog.getByRole("combobox", { name: "Members" });
+  const keep = discardQuestion(page).getByRole("button", {
+    name: "Keep editing",
+  });
+
+  await click(add);
+  await name.fill("Formal ticket");
+  await back(page);
+  await expect(discardQuestion(page)).toBeVisible();
+  await expect(page).toHaveURL(address);
+  await shot(page, testInfo, "back asks before discarding");
+  await answerDiscard(page, "Keep editing");
+  await expect(name).toHaveValue("Formal ticket");
+
+  // Typing again lets Back be stopped again.
+  await name.press("End");
+  await page.keyboard.type(" 2");
+  await back(page);
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await expect(page).toHaveURL(address);
+
+  // The page may stop only one Back for each click or key press, so with the
+  // member picker open that one closes it and asks.
+  await click(add);
+  await name.fill("Formal ticket");
+  await click(members);
+  if (isPhone(page)) {
+    const sheet = page.getByRole("dialog", { name: "Choose members" });
+    await expect(
+      sheet.getByRole("combobox", { name: "Members" }),
+    ).toBeFocused();
+    await back(page);
+    await expect(sheet).toBeHidden();
+  } else {
+    await members.fill(`Many${t}`);
+    await expect(dialog.getByRole("option").first()).toBeVisible();
+    await back(page);
+    await expect(
+      page.getByRole("option", { name: new RegExp(`Many${t}`) }),
+    ).toHaveCount(0);
+  }
+  await expect(discardQuestion(page)).toBeVisible();
+  await expect(keep).toBeFocused();
+  await expect(page).toHaveURL(address);
+  await shot(page, testInfo, "back closes the picker and asks");
+  await answerDiscard(page, "Keep editing");
+  await expect(name).toHaveValue("Formal ticket");
+  await back(page);
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await expect(page).toHaveURL(address);
+
+  const expectLeft = async () => {
+    await expect(page).toHaveURL((url) => url.pathname === "/");
+    await expectNoDialog(page);
+  };
+
+  // With nothing typed, Back leaves the page.
+  await click(add);
+  await expect(dialog).toBeVisible();
+  await back(page);
+  await expectLeft();
+
+  // A dialog on its way out doesn't stop Back.
+  await openMoneyByLinks(page, "Dues and fees");
+  await click(add);
+  await name.fill("Formal ticket");
+  await clickThenBack(dialog.getByRole("button", { name: "Cancel" }));
+  await expectLeft();
+
+  await openMoneyByLinks(page, "Dues and fees");
+  await click(add);
+  await name.fill("Formal ticket");
+  await page.keyboard.press("Escape");
+  const discard = discardQuestion(page).getByRole("button", {
+    name: "Discard",
+  });
+  await expect(discard).toBeVisible();
+  await clickThenBack(discard);
+  await expectLeft();
 });
 
 test("Confirm Who owes what lists every member with a balance and the amount, and not a member who is paid up", async ({
@@ -2423,7 +2528,7 @@ test("Confirm a wide Who owes what table scrolls sideways inside its box with th
   expect(await check(390, 844)).toBe(true);
 });
 
-test("Confirm editing for everyone a fee added before today says an empty due date meant the day it was added, while Add fee says it is due now, and Edit fee still asks before discarding a new amount after its confirmation is cancelled", async ({
+test("Confirm editing for everyone a fee added before today says an empty due date meant the day it was added, while Add fee says it is due now, and Edit fee still asks before discarding a new amount after its confirmation is cancelled, or on the browser's Back over that confirmation, saving nothing", async ({
   context,
   page,
 }, testInfo) => {
@@ -2444,7 +2549,8 @@ test("Confirm editing for everyone a fee added before today says an empty due da
     "Without one, it's due now, and shows as overdue from tomorrow.";
 
   await signIn(context, treasurer.email);
-  await page.goto("/money?tab=dues-and-fees");
+  await openMoneyByLinks(page, "Dues and fees");
+  const address = page.url();
   await click(page.getByRole("button", { name: "Add fee" }).first());
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(addHint)).toBeVisible();
@@ -2462,9 +2568,35 @@ test("Confirm editing for everyone a fee added before today says an empty due da
   await shot(page, testInfo, "edit fee due date hint");
 
   const amount = dialog.getByRole("textbox", { name: "Amount" });
+  const question = page.getByText(`Change ${name} to $7.00?`);
+  const save = dialog.getByRole("button", { name: "Save fee" });
   await amount.fill("7.00");
-  await click(dialog.getByRole("button", { name: "Save fee" }));
-  await expect(page.getByText(`Change ${name} to $7.00?`)).toBeVisible();
+  await click(save);
+  await expect(question).toBeVisible();
+  await back(page);
+  await expect(discardQuestion(page)).toBeVisible();
+  await expect(page).toHaveURL(address);
+  await answerDiscard(page, "Keep editing");
+  await expect(question).toBeVisible();
+  await back(page);
+  await answerDiscard(page, "Discard");
+  await expectNoDialog(page);
+  await expect(page).toHaveURL(address);
+  expect(
+    await query("select cents from member_fees where fee_id = $1", [id]),
+  ).toEqual([{ cents: 600 }]);
+
+  await click(page.getByRole("button", { name: `More for ${name}` }));
+  await click(page.getByRole("menuitem", { name: "Edit fee" }));
+  await amount.fill("7.00");
+  await click(save);
+  await expect(question).toBeVisible();
+  // Escape there goes back to the form without asking.
+  await page.keyboard.press("Escape");
+  await expect(amount).toHaveValue("7.00");
+  await expect(discardQuestion(page)).toHaveCount(0);
+  await click(save);
+  await expect(question).toBeVisible();
   await click(dialog.getByRole("button", { name: "Cancel" }));
   await expect(amount).toHaveValue("7.00");
   await page.keyboard.press("Escape");

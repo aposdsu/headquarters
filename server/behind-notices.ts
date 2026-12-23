@@ -51,7 +51,7 @@ function boldNames(names: string[]): TextPart[] {
 /** What a notice names: the requirements they're behind on, can't meet apart. */
 type Behind = { behind: string[]; cantMeet: string[] };
 
-const namesOf = (b: Behind) => [...b.behind, ...b.cantMeet];
+const CANT_MEET = "You can't meet ";
 
 /**
  * "You're behind on Service.", or with an opening, "Spring 2027 ends Fri, May
@@ -73,8 +73,7 @@ function wording(b: Behind, opening = ""): TextPart[] {
   const before = behind.length ? ". " : opening && `${opening}. `;
   return [
     ...behind,
-    // Placeholder copy, not yet worded by the designer.
-    { text: `${before}You can't meet ` },
+    { text: `${before}${CANT_MEET}` },
     ...boldNames(b.cantMeet),
     { text: " this term. Ask an officer what you can do." },
   ];
@@ -153,28 +152,37 @@ async function sendSummary(
     text: wording(behind),
     href: "/tasks",
     email: {
-      subject: `You're behind on ${listed(namesOf(behind))}`.slice(
-        0,
-        SUBJECT_MAX,
-      ),
+      // About what they can still do something about, when there is any.
+      subject: (behind.behind.length
+        ? `You're behind on ${listed(behind.behind)}`
+        : `${CANT_MEET}${listed(behind.cantMeet)} this term`
+      ).slice(0, SUBJECT_MAX),
     },
   });
 }
 
 type TermEnd = { name: string; endsOn: string };
 
-/** The email's subject today, or null once the term has ended. */
-function termEndSubject(term: TermEnd, timeZone: string) {
+/**
+ * The email's subject today, or null once the term has ended: that they're
+ * behind, or when that's all there is, which requirements they can't meet.
+ */
+function termEndSubject(
+  term: TermEnd,
+  timeZone: string,
+  onlyCantMeet: string[],
+) {
   const today = chapterToday(timeZone);
   const days = daysBetween(today, term.endsOn);
   if (days < 0) return null;
   const when =
     days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
   return {
-    subject: `You're behind, and ${term.name} ends ${when}`.slice(
-      0,
-      SUBJECT_MAX,
-    ),
+    subject:
+      `${onlyCantMeet.length ? `${CANT_MEET}${listed(onlyCantMeet)}` : "You're behind"}, and ${term.name} ends ${when}`.slice(
+        0,
+        SUBJECT_MAX,
+      ),
     trueUntil: chapterDayStart(today, timeZone, 1),
   };
 }
@@ -190,8 +198,13 @@ export async function termEndWordsNow(
   // The term it was made for: the next one may have started since.
   const termId = key.split(":")[1];
   const term = termId && (await getTerm(db, termId));
+  // Its sentence starts with what they can't meet only when that's all it says.
+  const onlyCantMeet = text[0]?.text.endsWith(CANT_MEET)
+    ? text.filter((part) => part.bold).map((part) => part.text)
+    : [];
   const email =
-    term && termEndSubject(term, (await getChapterSettings(db)).timeZone);
+    term &&
+    termEndSubject(term, (await getChapterSettings(db)).timeZone, onlyCantMeet);
   return email ? { text, ...email } : null;
 }
 
@@ -210,6 +223,11 @@ async function sendEndOfTermEmail(
     icon: "circle-alert",
     text: wording(behind, `${term.name} ends ${dayDate(term.endsOn)}`),
     href: "/tasks",
-    email: termEndSubject(term, timeZone) ?? undefined,
+    email:
+      termEndSubject(
+        term,
+        timeZone,
+        behind.behind.length ? [] : behind.cantMeet,
+      ) ?? undefined,
   });
 }

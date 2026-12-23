@@ -328,3 +328,87 @@ describe("Times in the chapter's time zone", () => {
     expect(chapterToday("Asia/Tokyo")).toBe("2027-02-10");
   });
 });
+
+describe("Address for replies", () => {
+  const SENDING = "notifications@app.example.org";
+
+  /** A chapter with a sending account, and the feature switches on. */
+  async function replyWorld() {
+    const w = await world();
+    const s = await load("@root/server/db/schema.ts");
+    await w.db
+      .insert(s.chapterSettings)
+      .values({ name: "sendingEmail", value: SENDING });
+    const { setReplyAddress } = await load(
+      "@root/server/actions/chapter-settings.ts",
+    );
+    const { getChapterSettings } = await load(
+      "@root/server/chapter-settings.ts",
+    );
+    const set = async (memberId: string, contactEmail: string | null) => {
+      const before = process.env.APP_SWITCHES;
+      process.env.APP_SWITCHES = "on";
+      try {
+        return await setReplyAddress(w.db, { memberId }, { contactEmail });
+      } finally {
+        if (before === undefined) delete process.env.APP_SWITCHES;
+        else process.env.APP_SWITCHES = before;
+      }
+    };
+    const saved = async () => (await getChapterSettings(w.db)).contactEmail;
+    const summaries = async () =>
+      (await w.auditRows()).map((r) => String(r.summary)).sort();
+    return { ...w, set, saved, summaries };
+  }
+
+  it("Confirm setting, changing and clearing the address for replies are saved and each logged without any address, and saving the same one again logs nothing", async () => {
+    const w = await replyWorld();
+    const officer = await w.grantedOnly(PERMISSION);
+    const first = "officers@example.org";
+    const second = "help@example.org";
+    const expected: string[] = [];
+    for (const [value, entry] of [
+      [first, "Changed the address for replies"],
+      [second, "Changed the address for replies"],
+      [null, "Removed the address for replies"],
+    ] as const) {
+      expect(await w.set(officer.id, value)).toMatchObject({ ok: true });
+      expect(await w.saved()).toBe(value);
+      expected.push(entry);
+      expect(await w.summaries()).toEqual([...expected].sort());
+
+      expect(await w.set(officer.id, value)).toMatchObject({ ok: true });
+      expect(await w.summaries()).toEqual([...expected].sort());
+    }
+    // An address may be a person's own, so no part of any entry holds one.
+    const log = JSON.stringify(await w.auditRows());
+    for (const address of [first, second, SENDING]) {
+      expect(log).not.toContain(address);
+    }
+  });
+
+  it("Confirm the server refuses an address for replies that isn't an email address and saves nothing", async () => {
+    const w = await replyWorld();
+    const admin = await w.admin();
+    const result = await w.set(admin.id, "officers at example");
+    expect(result).toMatchObject({ ok: false, error: "invalid-input" });
+    expect(Object.keys(result.fieldErrors)).toEqual(["contactEmail"]);
+    expect(await w.saved()).toBeNull();
+    expect(await w.auditRows()).toEqual([]);
+  });
+
+  it("Confirm someone who can't change chapter settings can't save the address for replies", async () => {
+    const w = await replyWorld();
+    for (const who of [
+      await w.member(),
+      await w.grantedOnly("edit-all-calendars"),
+    ]) {
+      expect(await w.set(who.id, "officers@example.org")).toMatchObject({
+        ok: false,
+        error: "forbidden",
+      });
+    }
+    expect(await w.saved()).toBeNull();
+    expect(await w.auditRows()).toEqual([]);
+  });
+});

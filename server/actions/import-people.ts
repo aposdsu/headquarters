@@ -1,5 +1,6 @@
 import { and, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
+import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
   accountTypes,
@@ -30,6 +31,7 @@ import { deletedApoonlineId } from "../members/apoonline-id.ts";
 import { lockMembers } from "../members/lock.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { listProfileFields } from "../profile-fields.ts";
+import { carryStatusChanges } from "../term-start.ts";
 import { termForToday } from "../terms.ts";
 import {
   defineAction,
@@ -37,6 +39,7 @@ import {
   InvalidInput,
   NotFound,
   type Actor,
+  lockLastAdminCheck,
 } from "./define.ts";
 import { checkAnswer } from "./members.ts";
 import { randomUUID } from "node:crypto";
@@ -271,18 +274,32 @@ async function sameNames(
 /** Postgres's code for giving up on a lock after lock_timeout. */
 const LOCK_NOT_AVAILABLE = "55P03";
 
+/** How long an import waits its turn: less than the page waits for an answer. */
+const IMPORT_WAIT_MS = 12_000;
+
 /**
  * Waits for an import that's still saving, then keeps others waiting until
  * this transaction ends. Without it, the same file chosen again could be
  * checked before the first import's people can be seen. It gives up before the
- * page stops waiting for an answer, at 15 seconds.
+ * page stops waiting for an answer, at 15 seconds. An import that saves also
+ * takes the lock on who can change permissions, within the same time.
  */
-async function takeImportTurn(tx: Database) {
-  await tx.execute(sql`set local lock_timeout = '12s'`);
+async function takeImportTurn(tx: Database, saves = false) {
+  const until = now().getTime() + IMPORT_WAIT_MS;
+  const waitAtMost = (ms: number) =>
+    tx.execute(sql`select set_config('lock_timeout', ${`${ms}ms`}, true)`);
+  const left = () => Math.max(until - now().getTime(), 1);
   try {
+    await waitAtMost(left());
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext('people-import'))`,
     );
+    if (saves) {
+      await waitAtMost(left());
+      await lockLastAdminCheck(tx);
+    }
+    // For the rows the rest of its work locks.
+    await waitAtMost(IMPORT_WAIT_MS);
   } catch (error) {
     const { cause } = error as { cause?: { code?: string } };
     if (cause?.code !== LOCK_NOT_AVAILABLE) throw error;
@@ -327,7 +344,7 @@ export const previewPeopleImport = defineRead({
   feature: "invitations",
   run: async ({ db, actor, input }) => {
     await checkApoonlineSwitch(db, actor, input.rows);
-    await db.transaction(takeImportTurn);
+    await db.transaction((tx) => takeImportTurn(tx));
     const people = input.rows.map(readRow);
     const results = await checkRows(db, people, input.kinds);
     const reader = people.some((p) => p.apoonline)
@@ -396,9 +413,10 @@ export const importPeople = defineAction({
   }),
   permission: "invite-and-import-members",
   feature: "invitations",
+  permissionGiversCheck: "import",
+  takeTurn: (tx) => takeImportTurn(tx, true),
   run: async ({ tx, actor, input }) => {
     await checkApoonlineSwitch(tx, actor, input.rows);
-    await takeImportTurn(tx);
     const done = await tx
       .select({ id: members.id })
       .from(members)
@@ -503,6 +521,11 @@ export const importPeople = defineAction({
           accountTypeId: typeOf(p),
         })),
       );
+      await carryStatusChanges(
+        tx,
+        term.id,
+        people.map((p) => ({ memberId: p.id, from: undefined, to: typeOf(p) })),
+      );
       const answers = people.flatMap((p) =>
         p.apoonline
           ? reader
@@ -542,7 +565,7 @@ export const importPeople = defineAction({
             }),
           ),
         });
-      await tx
+      const given = await tx
         .insert(memberAccountTypes)
         .values(
           read.map((m) => ({
@@ -551,7 +574,17 @@ export const importPeople = defineAction({
             accountTypeId: typeOf({ apoonline: m.person }),
           })),
         )
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning();
+      await carryStatusChanges(
+        tx,
+        term.id,
+        given.map((g) => ({
+          memberId: g.memberId,
+          from: undefined,
+          to: g.accountTypeId,
+        })),
+      );
       const answers = read.flatMap((m) =>
         m.answers.map((a) => ({ memberId: m.person.memberId, ...a })),
       );

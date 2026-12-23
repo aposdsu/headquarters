@@ -29,6 +29,8 @@
     ['terms', 'Terms', 'calendar-range', 'ch-terms'], ['types', 'Account types', 'users', 'ch-types'], ['fields', 'Profile fields', 'id-card', 'profile-fields'],
     ['checkin', 'Check-in', 'qr-code', 'ch-checkin'], ['money', 'Money', 'banknote', 'ch-money'], ['events', 'Events', 'calendar-check', 'ch-events'], ['requirements', 'Requirements', 'clipboard-list', 'req-settings'], ['positions', 'Treasurer and President', 'briefcase', 'ch-positions'], ['google', 'Google connection', 'link-2', 'ch-google']] };
   var SYS = { title: 'Settings', nav: 'sysset', home: 'sysset', sys: true, groups: [['alerts', 'Alerts', 'bell', 'ss-alerts'], ['uploads', 'Uploads', 'image', 'ss-uploads'], ['twostep', 'Two-step sign-in', 'key-round', 'ss-twostep']] };
+  // With the messages switch on for anyone, Settings gains Messages.
+  var SYSM = Object.assign({}, SYS, { groups: SYS.groups.concat([['messages', 'Messages', 'message-square', 'ss-messages']]) });
   window.CH_GROUPS = CH.groups; // members.js, remaining.js and requirements.js draw their Chapter settings sub-navigation from this
   // A group shows only to people with its permission: o.only / st.only (group labels, e.g. ['Terms']) keeps just those.
   function visible(cfg, only) { return only ? cfg.groups.filter(function (g) { return only.indexOf(g[1]) >= 0; }) : cfg.groups; }
@@ -199,7 +201,7 @@
     }
     if (st.overlay === 'remove') overlay = confirmIt(ctx, { title: 'Remove ' + esc(linkWho) + ' from the menu?', text: 'Members stop seeing it in their menu.', go: 'Remove link', act: 'rsm:ch-menu:overlay=|removed=' + gone.concat([linkWho]).filter(Boolean).join('|') + '|toast=Removed.' });
     var body = pagesBox + chapterBox + officerBox + linksBox + addBtnBelow(ctx, 'Add link', 'rs:ch-menu:overlay:add');
-    return frame(ctx, CH, 'menu', 'Menu', body, { lead: 'Pages move and hide within their group. Home is always first; on phones it and the next three of its group are the tabs at the bottom, and every page is in the menu.', overlay: overlay, toast: st.toast });
+    return frame(ctx, CH, 'menu', 'Menu', body, { lead: 'Pages move and hide within their group. Home is always first; on phones this group is the tabs at the bottom, and every page is in the menu.', overlay: overlay, toast: st.toast });
   };
   S.chLinks = function (ctx, st) { return S.chMenu(ctx, st); };
 
@@ -294,7 +296,7 @@
     ['p7', 'Fellowship Committee', 'Fellowship Chair', 'sg'], ['p8', 'Fellowship Committee', 'Social Lead', 'Noah Williams'], ['p9', 'Fellowship Committee', 'Social Lead', 'Grace Liu'], ['p10', 'Membership Committee', 'Potential New Member Educator', 'Ethan Nguyen'], ['p11', 'Membership Committee', 'Recruitment Chair', 'Grace Liu'],
     ['p12', 'Leadership Committee', 'Leadership Chair', 'am'], ['p13', 'Leadership Committee', 'Workshop Lead', 'Hannah Park'], ['p14', 'Leadership Committee', 'Retreat Lead', 'Marcus Brown', 'Alumni in Fall 2027'], ['p15', 'Finance Committee', 'Fundraising Chair', 'Jordan Lee'], ['p16', 'Finance Committee', 'Store Manager', 'Noah Williams'], ['p17', 'Finance Committee', 'Budget Lead', 'Alex Kim'],
     ['p18', 'Service Committee', 'Service Chair', 'sg'], ['p19', 'Service Committee', 'Project Lead', 'Noah Williams'], ['p20', 'Service Committee', 'Project Lead', 'Grace Liu'], ['p21', 'Service Committee', 'Campus Liaison', 'Alex Kim']];
-  var TS_ROLES = [['r0', 'Executive board', 'Group: Executive Board'], ['r1', 'Event organiser', 'Group: Executive Board'], ['r2', 'Event organiser', 'Position: Service Chair'], ['r3', 'Event organiser', 'Given to Alex Kim', 'Roles given to one person start unticked.'], ['r4', 'Treasurer money', 'Position: Treasurer'], ['r5', 'Chair', 'Position: Service Chair'], ['r6', 'Chair', 'Position: Fellowship Chair']];
+  var TS_ROLES = [['r0', 'Executive board', 'Group: Executive Board'], ['r1', 'Event organiser', 'Group: Executive Board'], ['r2', 'Event organiser', 'Position: Service Chair'], ['r3', 'Event organiser', 'Given to Alex Kim', 'Roles given to one person start unticked.'], ['r4', 'Treasurer money', 'Position: Treasurer'], ['r5', 'Chair', 'Position: Service Chair'], ['', 'Chair', 'Position: Fellowship Chair, already given for Fall 2027']];
   var TS_REQS = [['q0', 'Service', 'Hours · Potential New Member 10h · Active 15h'], ['q1', 'Fellowship', 'Count · Potential New Member 4 · Active 6'], ['q2', 'Leadership', 'Count · Active 2'], ['q3', 'Chapter meetings', 'Percentage of events · Potential New Member 75% · Active 75%'], ['q4', 'Interviews', 'Counter only']];
   var TS_START = ['p5', 'p14', 'r3']; // unticked to start
   // st.unnamed: nobody is named for Treasurer yet, so last term's two are listed (t0, t1)
@@ -318,10 +320,11 @@
     };
     var lead = done ? { reviewed: 'HQ started it on Mon, Aug 23 at 11:45 PM, with the choices Priya Raman saved on Mar 15.', unreviewed: 'HQ started it on Mon, Aug 23 at 11:45 PM.', current: 'It started when Priya Raman made it the current term, on Fri, May 21 at 10:02 AM.', late: 'It started when Priya Raman created it, on Wed, Aug 25 at 9:30 AM.', dates: 'It started when Priya Raman changed its dates, on Fri, Aug 20 at 9:30 AM.' }[done]
       : st.err === 'started' ? '' : st.moved ? 'HQ carries the rest over from Spring 2027 just before Fall 2027 starts on Tue, Aug 24. Nothing else changes until then.' : 'HQ carries these over from Spring 2027 just before Fall 2027 starts on Tue, Aug 24. Nothing changes until then.' + (st.reviewed ? ' Priya Raman reviewed this on Mar 15 at 4:12 PM.' : '');
+    if (st.again) lead = lead.replace('Spring 2027', 'Summer 2027') + ' Priya Raman reviewed this on Mar 15 at 4:12 PM.';
     var title = st.wait ? 'What carries over to Spring 2028' : done ? 'What carried over to Fall 2027' : 'What carries over to Fall 2027';
     // st.before: the term was already under way when the feature was switched on, so nothing carried over
     if (st.before) return frame(ctx, CH, 'terms', st.before === 'hand' ? 'What carries over to Fall 2027' : 'What carried over to Spring 2027', U.box({ title: 'Set it up', body: (st.before === 'hand' ? [['briefcase', 'Assign positions', '2 of 24 filled', 'rsm:groups-assign:term=next'], ['key-round', 'Give roles', 'None for Fall 2027', 'rsm:permissions:tab=grants|term=Fall 2027'], ['clipboard-list', 'Set requirements', 'None for Fall 2027', 'go:requirements'], ['users', 'Set statuses', '614 members have none', 'go:roster'], ['wallet', 'Set dues', 'Not set for Fall 2027', 'go:money-dues-form'], ['banknote', 'Set budgets', 'None for Fall 2027', 'go:money']]
-      : [['briefcase', 'Assign positions', '21 of 24 filled', 'rsm:groups-assign:term='], ['check', 'Give roles', 'Done', 'rsm:permissions:tab=grants'], ['check', 'Set requirements', 'Done', 'go:requirements'], ['users', 'Set statuses', '12 members have none', 'go:roster'], ['check', 'Set dues', 'Done', 'go:money-dues-form'], ['banknote', 'Set budgets', 'None for Spring 2027', 'go:money']]).map(function (r) { return U.row({ lead: ic(r[0]), title: r[1], meta: r[2], link: true, act: r[3] }); }).join('') }), { back: 'Terms', lead: st.before === 'hand' ? 'Nothing carries over to Fall 2027. That was chosen when HQ began doing this. Set up what’s missing here, before it starts on Tue, Aug 24.' : 'Nothing carried over to Spring 2027, because it was already under way when HQ began doing this. Set up what’s missing here.' });
+      : [['briefcase', 'Assign positions', '21 of 24 filled', 'rsm:groups-assign:term='], ['check', 'Give roles', 'Done', 'rsm:permissions:tab=grants'], ['check', 'Set requirements', 'Done', 'go:requirements'], ['users', 'Set statuses', '12 members have none', 'go:roster'], ['check', 'Set dues', 'Done', 'go:money-dues-form'], ['banknote', 'Set budgets', 'None for Spring 2027', 'go:money']]).map(function (r) { return U.row({ lead: ic(r[0]), title: r[1], meta: r[2], link: true, act: r[3] }); }).join('') }), { back: 'Terms', lead: st.none ? { first: 'Nothing carries over to Fall 2027, because no term before it has anything set up yet. Set up what’s missing here, before it starts on Tue, Aug 24.', deleted: 'Nothing carries over to Fall 2027, because the term before it was deleted. Set up what’s missing here, before it starts on Tue, Aug 24.' }[st.none] : st.before === 'hand' ? 'Nothing carries over to Fall 2027. That was chosen when HQ began doing this. Set up what’s missing here, before it starts on Tue, Aug 24.' : 'Nothing carried over to Spring 2027, because it was already under way when HQ began doing this. Set up what’s missing here.' });
     if (st.wait) return frame(ctx, CH, 'terms', title, U.box({ body: U.empty({ icon: 'calendar-range', title: 'Fall 2027 starts first', text: 'What carries over to Spring 2028 shows here once Fall 2027 has started, on Aug 24.' }) }), { back: 'Terms' });
     var gap = '<div style="height:24px"></div>', smallBtn = function (t, act) { return { extra: '<div style="margin-top:8px">' + U.btn(t, { size: sm, act: act }) + '</div>' }; };
     if (st.loading) return frame(ctx, CH, 'terms', title, ['Positions', 'Roles given', 'Requirements', 'Statuses'].map(function (t) { return U.box({ title: t, body: U.skelRows(3) }); }).join(gap), { back: 'Terms', lead: lead });
@@ -332,20 +335,22 @@
     var posRow = function (p) { return p[0] ? item('positions', p[0], p[2], who(p[3]) + (p[4] ? ' · ' + p[4] : '')) : st.handed ? line('minus', '', p[2], 'Nobody. The hand-over to Fall 2027 is done.') : line('user-check', '', p[2], p[3]); };
     var g0 = '', posRows = POS.filter(function (p) { return kept(p[0]); }).map(function (p) { var h = p[1] !== g0 ? head2(p[1]) : ''; g0 = p[1]; return h + posRow(p); }).join('');
     var cut = function (list, fn) { var l = done ? list.filter(function (x) { return !kept(x[0]); }) : []; return l.length ? head2('Left out') + l.map(fn).join('') : ''; };
-    var roleRow = function (r) { return item('roles', r[0], r[1], r[2] + (r[3] && !done ? '. ' + r[3] : '')); }, reqRow = function (q) { return item('requirements', q[0], q[1], q[2]); };
+    var roleRow = function (r) { return !r[0] ? line('user-check', '', r[1], r[2]) : item('roles', r[0], r[1], r[2] + (r[3] && !done ? '. ' + r[3] : '')); }, reqRow = function (q) { return item('requirements', q[0], q[1], q[2]); };
     var n = POS.filter(function (p) { return p[0]; }), nOn = n.filter(function (p) { return off.indexOf(p[0]) < 0; }).length;
     var noExec = !done && !POS.some(function (p) { return p[1] === 'Executive Board' && (!p[0] || off.indexOf(p[0]) < 0); });
     var pad = function (h) { return '<div class="ts-pad">' + h + '</div>'; };
     var pos = U.box({ title: 'Positions', aside: '<span class="tnum">' + nOn + ' of ' + n.length + (done ? ' carried on' : ' carry on') + '</span>', body: intro('positions', 'Untick anyone who’s leaving. To put someone new in, name them in <a href="#" data-act="rsm:groups-assign:term=next">Assign positions</a>, and they replace whoever is here.') +
       (noExec ? pad(U.flash('attention', 'Nobody on the executive board carries on, so Fall 2027 starts with no officers.')) : '') + posRows + cut(n, posRow) + '<p class="ts-end t-small muted">Nobody ' + (done ? 'held' : 'holds') + ' Mentorship Lead, Sponsorship Lead or Publicity, so they ' + (done ? 'started' : 'start') + ' empty.</p>' });
-    var roles = U.box({ title: 'Roles given', body: intro('roles', 'What each position, group and person can do beyond every member.') + TS_ROLES.filter(function (r) { return kept(r[0]); }).map(roleRow).join('') + cut(TS_ROLES, roleRow) });
+    var roles = U.box({ title: 'Roles given', body: intro('roles', 'What each position, group and person can do beyond every member. They’re added to any role already given for Fall 2027, so untick one that shouldn’t carry over.') + TS_ROLES.filter(function (r) { return kept(r[0]); }).map(roleRow).join('') + cut(TS_ROLES, roleRow) });
     var reqs = U.box({ title: 'Requirements', body: intro('requirements', 'Their required amounts come with them. Adjustments for one member don’t.') + TS_REQS.filter(function (r) { return kept(r[0]); }).map(reqRow).join('') + cut(TS_REQS, reqRow) });
     var counts = { active: 51, alumni: st.nostatus ? 530 : 532 };
-    var stat = U.box({ title: 'Statuses', aside: '<span class="tnum">615 members</span>', body: (done ? '' : note('Everyone keeps the status they have when Spring 2027 ends. Starting a term doesn’t graduate anyone.')) +
-      (st.nostatus ? pad(U.flash('attention', '2 members have no status, so they ' + (done ? 'started' : 'start') + ' Fall 2027 without one.')) + ['Nina Shah', 'Omar Haddad'].map(function (x) { return U.row({ title: x, meta: 'No status', right: U.btn('Set status', { size: sm, go: 'profile', aria: 'Set status for ' + x }) }); }).join('') : '') +
+    var stat = U.box({ title: 'Statuses', aside: '<span class="tnum">615 members</span>', body: (done ? '' : note('Everyone keeps the status they have when ' + (st.again ? 'Summer' : 'Spring') + ' 2027 ends. Starting a term doesn’t graduate anyone.')) +
+      (st.nostatus ? pad(U.flash('attention', done ? '2 members have no status in Fall 2027.' : '2 members have no status, so they start Fall 2027 without one.')) + ['Nina Shah', 'Omar Haddad'].map(function (x) { return U.row({ title: x, meta: 'No status', right: U.btn('Set status', { size: sm, go: 'profile', aria: 'Set status for ' + x }) }); }).join('') : '') +
       TYPES0.map(function (t) { return '<div class="row ts-count"><span>' + esc(t[0]) + '</span><span class="tnum">' + (counts[t[5]] || t[4]) + '</span></div>'; }).join('') + '<p class="ts-end t-small muted">Marcus Brown ' + (done ? 'was already set to Alumni for Fall 2027, and stayed so.' : 'is already set to Alumni for Fall 2027, and stays so.') + '</p>' });
     var todo = done ? U.box({ title: 'Left to do', body: [['graduation-cap', 'Graduate members', '18 Potential New Members', 'roster'], ['users', 'Assign positions', '5 have nobody', 'groups-assign'], ['wallet', 'Set dues', 'Not set for Fall 2027', 'money-dues-form'], ['banknote', 'Set budgets', 'None for Fall 2027', 'money']].map(function (r) { return U.row({ lead: ic(r[0]), title: r[1], meta: r[2], link: true, go: r[3] }); }).join('') }) + gap : '';
-    var flash = done === 'unreviewed' ? U.flash('attention', 'Nobody reviewed this, so last term’s officers carried on.', 'Someone who should have left may still have a position.', smallBtn('Assign positions', 'rsm:groups-assign:term=')) :
+    // st.err 'source': it carries over from another term than the page listed ; st.again: loaded after that, and reviewed before it
+    var flash = st.err === 'gone' ? U.flash('danger', 'This changed after you opened it. The term before Fall 2027 was deleted, so nothing carries over. Your choices weren’t saved.', null, smallBtn('Load the latest', 'rsm:ch-start:err=|before=hand|none=deleted')) : st.err === 'source' ? U.flash('danger', 'This changed after you opened it. Fall 2027 carries over from Summer 2027 now. Your choices weren’t saved.', null, smallBtn('Load the latest', 'rsm:ch-start:err=|again=true')) :
+      st.again ? U.flash('attention', 'This was reviewed with what Spring 2027 had. Fall 2027 carries over from Summer 2027 now, so review it again.') : done === 'unreviewed' ? U.flash('attention', 'Nobody reviewed this, so last term’s officers carried on.', 'Someone who should have left may still have a position.', smallBtn('Assign positions', 'rsm:groups-assign:term=')) :
       st.err === 'conflict' ? U.flash('danger', 'Priya Raman saved this at 4:12 PM, after you opened it. Your choices weren’t saved.', null, smallBtn('Load the latest', 'rsm:ch-start:err=|off=|reviewed=true')) :
       st.err === 'started' ? U.flash('danger', 'Fall 2027 has started, so this can’t change anymore.', null, smallBtn('See what carried over', 'rsm:ch-start:err=|done=reviewed')) : null;
     var b = done || st.err === 'started' ? {} : saveBtns(ctx, 'Save choices', 'Saving…', !!st.saving, 'ch-terms', 'rst:ch-terms:reviewed:true|' + (st.moved ? 'Saved. The rest starts on Aug 24.' : 'Saved. Fall 2027 starts with these on Aug 24.'));
@@ -376,7 +381,7 @@
     var isNew = st.mode === 'new', cur = !!st.cur || st.mode === 'current', e = st.err, dis = st.datesOnly ? 'disabled' : '';
     var spring = cur || !!st.notcur;
     var title = isNew ? 'New term' : spring ? 'Spring 2027' : 'Fall 2027';
-    var first = isNew ? (e ? 'Aug 24, 2027' : '') : spring ? (st.overlay === 'outside' ? 'Mar 22, 2027' : 'Jan 26, 2027') : st.overlay === 'startdates' ? 'Aug 20, 2027' : 'Aug 24, 2027';
+    var first = isNew ? (e ? 'Aug 24, 2027' : '') : spring ? (st.overlay === 'outside' || st.givers ? 'Mar 22, 2027' : 'Jan 26, 2027') : st.overlay === 'startdates' ? 'Aug 20, 2027' : 'Aug 24, 2027';
     var last = isNew ? (e === 'dates' ? 'Aug 20, 2027' : e === 'overlap' ? 'Dec 17, 2027' : e ? 'Dec 17, 2027' : '') : spring ? (st.overlay === 'lastday' ? 'May 8, 2027' : 'May 14, 2027') : 'Dec 17, 2027';
     if (e === 'overlap') first = 'May 10, 2027';
     var lastErr = e === 'dates' ? 'Enter a last day after the first day.' : e === 'overlap' ? 'These dates overlap Spring 2027 (Jan 26 – May 14, 2027). Choose dates outside it.' : null;
@@ -400,6 +405,8 @@
     if (st.overlay === 'startdates') overlay = confirmIt(ctx, { title: 'Start Fall 2027 now?', text: 'With these dates it includes today, so what’s ticked in What carries over takes effect as soon as you save.', extra: '<p style="margin-top:12px">' + (st.datesOnly ? 'Nobody has reviewed what carries over, so last term’s officers carry on.' : 'Nobody has reviewed what carries over. <a href="#" data-go="ch-start">Review it first</a>') + '</p>', go: 'Save and start', green: true, act: st.datesOnly ? 'rst:ch-terms:reviewed:|Saved. Fall 2027 has started.' : 'rs:ch-start:done:dates' });
     // Dates that leave today out take every officer's permissions away at once, so the button is red.
     if (st.overlay === 'outside') overlay = confirmIt(ctx, { title: 'Spring 2027 won’t include today', text: 'Officers lose their permissions as soon as you save. Only admins have theirs until a term includes today.', go: 'Change dates', act: 'toast:Saved.' });
+    // New dates that change who can change permissions, saved by someone who can't
+    if (st.givers) form = U.flash('danger', 'Only someone who can change permissions can save these dates, because they change who else can.', 'Ask an admin to do it.') + '<div style="height:16px"></div>' + form;
     if (st.overlay === 'delete') overlay = confirmIt(ctx, { title: 'Delete Fall 2027?', text: 'It has no records yet.', go: 'Delete term', act: 'toast:Deleted.' });
     if (st.overlay === 'refuse') overlay = refuse(ctx, 'Fall 2027 can’t be deleted', '<p>These records belong to it:</p><div style="margin-top:16px">' + U.box({ body: U.row({ title: '18 members’ statuses' }) + U.row({ title: '14 positions held' }) + U.row({ title: 'Dues amounts' }) + U.row({ title: '3 hand-overs' }) }) + '</div>');
     var page = frame(ctx, CH, 'terms', title, '<div class="form ad-form">' + form + '</div>' + (isD(ctx) ? '' : del), { back: 'Terms', bar: b.bar, deskFoot: b.deskFoot + (isD(ctx) ? del : ''), overlay: overlay, toast: st.toast, only: st.only });
@@ -496,15 +503,17 @@
     cal: ['calendar', 'Calendar account', CALA, 'Keeps the chapter’s calendars and shares them.', '5 calendar changes are waiting.'],
     files: ['folder', 'Files account', FILESA, 'Uploads files to the chapter’s shared files.', 'Uploads to shared files are off.']
   };
-  function gAccount(ctx, kind, state, ro) {
+  // o.to: a new address, saved while the account is still connected as the old one ; o.view: someone who can't change the addresses
+  function gAccount(ctx, kind, state, ro, o) {
+    o = o || {};
     var d = isD(ctx), acc = G_ACC[kind];
-    var addr = acc[2], title = acc[1], what = acc[3];
+    var addr = o.to || acc[2], title = acc[1], what = acc[3];
     var label = { connected: U.lbl('success', 'Connected'), broken: U.lbl('danger', 'Disconnected'), wrong: U.lbl('danger', 'Wrong account'), perm: U.lbl('attention', 'Needs reconnecting'), noaddr: U.lbl('', 'Not set up'), none: U.lbl('', 'Not connected'), connecting: '' }[state];
-    var line = state === 'connected' ? 'Connected Mar 2 by Priya Raman' : state === 'broken' ? 'Google ended HQ’s access on Mar 14 at 9:20 AM.' : state === 'wrong' ? 'Connected as priya.raman@aposdsu.org, not ' + addr + '.' : state === 'perm' ? 'HQ needs a permission it didn’t ask for before.' : '';
+    var line = state === 'connected' ? 'Connected Mar 2 by Priya Raman' : state === 'broken' ? 'Google ended HQ’s access on Mar 14 at 9:20 AM.' : state === 'wrong' ? 'Connected as ' + (o.to ? acc[2] : 'priya.raman@aposdsu.org') + ', not ' + addr + '.' : state === 'perm' ? 'HQ needs a permission it didn’t ask for before.' : '';
     var waiting = state === 'broken' || state === 'wrong' ? '<div class="row-meta ad-bad">' + acc[4] + '</div>' : '';
     var gbtn = function (text, busy) { return '<button type="button" class="btn ' + (d ? 'md' : 'lg') + '"' + (busy ? ' disabled aria-busy="true"' : ' data-act="rs:ch-google:' + kind + ':connecting"') + '>' + (busy ? I('loader-circle', 16, 'spin') : window.GOOGLE_G) + '<span class="lt">' + text + '</span></button>'; };
     var btn = ro ? '' : state === 'none' ? gbtn('Continue with Google') : state === 'connecting' ? gbtn('Connecting…', true) : state === 'broken' || state === 'wrong' || state === 'perm' ? gbtn('Reconnect') : '';
-    var meta = '<div class="row-meta">' + (state === 'noaddr' ? 'A developer sets this account’s address first.' : addr) + '</div>' + (ro ? '' : '<div class="row-meta">' + what + '</div>') + (line ? '<div class="row-meta">' + line + '</div>' : '') + waiting;
+    var meta = '<div class="row-meta">' + (state === 'noaddr' ? 'No address yet.' + (ro || o.view ? '' : ' Add it below.') : addr) + '</div>' + (ro ? '' : '<div class="row-meta">' + what + '</div>') + (line ? '<div class="row-meta">' + line + '</div>' : '') + waiting;
     if (d) return '<div class="row">' + ic(acc[0]) + '<div class="row-main"><div class="row-title">' + title + '</div>' + meta + '</div><div class="ad-gright">' + label + btn + '</div></div>';
     // Phones and tablets: the state label on the first line, beside the account's name; the button under the text.
     return '<div class="row">' + ic(acc[0]) + '<div class="row-main"><div class="row-title ad-gtop"><span>' + title + '</span>' + label + '</div>' + meta + (btn ? '<div class="ad-gunder">' + btn + '</div>' : '') + '</div></div>';
@@ -515,8 +524,28 @@
     var flash = st.flash === 'wrong' ? U.flash('danger', 'You signed in as priya.raman@aposdsu.org. Sign in as ' + SEND + ' to connect the sending account.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' })
       : st.flash === 'cancelled' ? U.flash('attention', 'Google wasn’t connected. Connect it when you’re ready.')
       : st.flash === 'failed' ? U.flash('danger', 'Couldn’t connect to Google. Try again.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx) }) + '</div>' }) : null;
-    var body = U.box({ title: 'HQ’s Google accounts', body: gAccount(ctx, 'send', send) + gAccount(ctx, 'cal', cal) + gAccount(ctx, 'files', files) });
-    return frame(ctx, CH, 'google', 'Google connection', body, { lead: 'HQ sends email, keeps calendars and uploads files as three of the chapter’s Google accounts. Connect each one by signing in as it on Google’s screen.', flash: flash, toast: st.toast });
+    // The addresses (DESIGN.md › Google connection › Account addresses). st.to: the sending account's new address, saved ; st.typed: what's typed
+    // over it ; st.err: bad | cleared ; st.view: someone who can only see them ; st.ask: send | cal | files | two
+    var to = { send: 'mail@app.aposdsu.org', cal: 'events@app.aposdsu.org', files: 'uploads@app.aposdsu.org' };
+    var stops = { send: 'Emails wait until you connect ', cal: 'Calendar changes wait until you connect ', files: 'Uploads to shared files are off until you connect ' };
+    var also = { send: '.', cal: '. The calendars HQ already made stay in ' + CALA + ', where HQ can’t update them anymore.', files: ' and the system admin chooses their folder again.' };
+    var body = U.box({ title: 'HQ’s Google accounts', body: gAccount(ctx, 'send', send, false, { to: st.to ? to.send : null, view: st.view }) + gAccount(ctx, 'cal', cal, false, { view: st.view }) + gAccount(ctx, 'files', files, false, { view: st.view }) });
+    var b = null, overlay = '';
+    if (st.view) body += '<p class="t-small muted" style="margin-top:8px">You need Change chapter settings to change these addresses.</p>';
+    else {
+      var state = { send: send, cal: cal, files: files }, bad = st.err === 'bad' ? 'Enter an email address, like name@example.com.' : st.err === 'cleared' ? 'HQ uses this account, so it needs an address. To switch accounts, type the new one.' : null;
+      var addrF = function (kind, ph) {
+        var hit = bad && kind === (st.err === 'bad' ? 'cal' : 'send'), asked = st.ask === kind || (st.ask === 'two' && kind !== 'files');
+        return U.field({ label: G_ACC[kind][1], inp: { value: hit ? (st.err === 'bad' ? 'calendar' : '') : asked || (st.to && kind === 'send') ? to[kind] : state[kind] === 'noaddr' ? '' : G_ACC[kind][2], ph: ph, state: hit ? 'error' : '' }, err: hit ? bad : null });
+      };
+      b = saveBtns(ctx, 'Save changes', 'Saving…', st.saving, 'chapter');
+      body += '<div style="margin-top:32px"><h2 class="t-section">Account addresses</h2><p class="t-small muted measure" style="margin:4px 0 16px">The Google account HQ signs in as for each job. Save an address, then connect the account above.</p><div class="form ad-form">' +
+        addrF('send', 'notifications@yourchapter.org') + addrF('cal', 'calendar@yourchapter.org') + addrF('files', 'files@yourchapter.org') + '</div></div>';
+      if (st.ask === 'two') overlay = confirmIt(ctx, { title: 'Change 2 accounts?', text: 'HQ stops using the old ones now.', go: 'Change addresses', act: 'rsm:ch-google:ask=',
+        extra: '<div style="margin-top:16px">' + U.box({ body: ['send', 'cal'].map(function (k) { return U.row({ title: G_ACC[k][1], meta: stops[k] + to[k] + also[k] }); }).join('') }) + '</div>' });
+      else if (st.ask) overlay = confirmIt(ctx, { title: 'Change the ' + G_ACC[st.ask][1].toLowerCase() + '?', text: 'From now on HQ uses only ' + to[st.ask] + '. ' + stops[st.ask].replace('connect ', 'connect it') + also[st.ask], go: 'Change address', act: st.ask === 'send' ? 'rsm:ch-google:ask=|to=true|send=wrong' : 'rsm:ch-google:ask=' });
+    }
+    return frame(ctx, CH, 'google', 'Google connection', body, { bar: b && b.bar, deskFoot: b && b.deskFoot, overlay: overlay, lead: 'HQ sends email, keeps calendars and uploads files as three of the chapter’s Google accounts. Connect each one by signing in as it on Google’s screen.', flash: flash, toast: st.toast });
   };
 
   // The admins' warning, on every page. st.which: send | cal | files | both (sending and calendar) | two (the files account and one other) | all,
@@ -539,7 +568,7 @@
     ['two-step-sign-in', 'Two-step sign-in', 'Two-step sign-in for admins and members', 1, 'Testers', 6, 'Mar 1 by System admin'],
     ['reports', 'Reports', 'Reports and charts', 1, 'Testers, VP Service', 6, 'Mar 10 by System admin'],
     ['blog', 'Blog', 'Posts, the Blog page and its settings', 1, 'Testers, Diego Flores', 7, 'Mar 14 by System admin'],
-    ['messages', 'Private messages', 'Messages between members', 0, '', 0, 'Never changed'],
+    ['messages', 'Private messages', 'Messages between members, and Message reports', 0, '', 0, 'Never changed'],
     ['suggested-events', 'Suggested events', 'Events suggested from members’ free time', 0, '', 0, 'Never changed'],
     ['subscribed-calendars', 'Subscribed calendars', 'Adding calendars other chapters share, and their events on Events', 0, '', 0, 'Never changed'],
     ['minutes', 'Meeting minutes', 'The Minutes box on an event’s page, and linking a Google Doc to it', 0, '', 0, 'Never changed'],
@@ -777,7 +806,7 @@
   S.sysset = function (ctx, st) {
     st = st || {};
     if (!isP(ctx)) return S.ssAlerts(ctx, st);
-    return home(ctx, SYS, { alerts: 'Database hours on; 3 off', uploads: 'Photos 80, graphics 92', twostep: 'Off for admins and members' }, st);
+    return home(ctx, ctx.msgs ? SYSM : SYS, { alerts: 'Database hours on; 3 off', uploads: 'Photos 80, graphics 92', twostep: 'Off for admins and members', messages: 'Groups up to everyone' }, st);
   };
   var ALERTS = [['Database hours', 'At 50% and 80% · System admin, Advisor', true], ['Emails sent today', 'Off'], ['Jobs run today', 'Off'], ['Files stored', 'Off']];
   S.ssAlerts = function (ctx, st) {
@@ -820,7 +849,7 @@
       // Where uploaded shared files go: chosen once in Google's picker, signed in as HQ's files account. Saved at once.
       sec('Shared file uploads', (st.files === 'none' ? U.box({ body: U.fact('folder', 'HQ shared files', '<span class="ad-attn">HQ’s files account isn’t connected, so uploads to shared files are off. An admin connects it in Settings › Google connection.</span>') })
         : st.files === 'wrong' ? U.box({ body: U.fact('folder', 'HQ shared files', 'HQ’s files account is connected as priya.raman@aposdsu.org, not files@app.aposdsu.org, so uploads to shared files are off. An admin reconnects it as files@app.aposdsu.org in Settings › Google connection.', { bad: true }) })
-        : (st.folder === 'none' ? '<p class="ad-attn">Not set up yet. Uploads to shared files are off until you choose a folder.</p>'
+        : (st.folder === 'again' ? '<p class="ad-attn">HQ’s files account is now uploads@app.aposdsu.org. Uploads to shared files are off until you choose the folder again.</p>' : st.folder === 'none' ? '<p class="ad-attn">Not set up yet. Uploads to shared files are off until you choose a folder.</p>'
         : U.box({ body: U.fact('folder', 'HQ shared files', 'In the HQ shared drive · as files@app.aposdsu.org') })) +
         '<div style="margin-top:8px">' + U.btn('Choose folder…', { size: 'sm', act: 'rs:ss-uploads:overlay:folder' }) + '</div>')) +
       '<p class="t-small muted" style="margin-top:24px">Changes apply to new uploads. Files already stored don’t change. <a href="#" data-act="toast:Defaults filled in. Save to use them.">Put back the defaults</a></p>';
@@ -854,6 +883,17 @@
     if (st.overlay === 'turnoff') overlay = confirmIt(ctx, { title: 'Turn off two-step sign-in for everyone?', text: '12 members set it up. HQ stops asking them for a code. What they set up is kept, in case you turn it back on.', go: 'Turn it off', act: 'toast:Saved.' });
     var flash = off ? U.flash('info', 'Two-step sign-in for members isn’t switched on yet. HQ’s developers turn it on once it’s ready.') : null;
     return frame(ctx, SYS, 'twostep', 'Two-step sign-in', '<div class="form ad-form">' + form + '</div>', { lead: 'Your own two-step sign-in is always on.', flash: flash, bar: off ? null : b.bar, deskFoot: off ? '' : b.deskFoot, overlay: overlay, toast: st.toast });
+  };
+
+  // Messages: the most people a group can have. st.set: a number is chosen ; st.err
+  S.ssMessages = function (ctx, st) {
+    st = st || {}; var set = st.set || st.err;
+    var form = '<div class="field" role="radiogroup" aria-label="Most people in a group"><div class="f-label"><span>Most people in a group</span></div>' + U.radio(!set, 'Everyone in the chapter', null, 'rs:ss-messages:set:') + U.radio(!!set, 'A set number', null, 'rs:ss-messages:set:1') +
+      (set ? '<div style="margin:8px 0 0 24px">' + U.field({ hint: 'Counts everyone in the group, including the person who started it.', inp: { value: st.err ? '2' : '40', suffix: 'people', state: st.err ? 'error' : '', cls: 'ad-num w' }, err: st.err ? 'Enter a number from 3 to 500.' : null }) + '</div>' : '') + '</div>' +
+      '<p class="t-small muted" style="margin-top:24px">Groups that are already bigger keep everyone, but nobody can be added.</p>' +
+      '<div style="margin-top:24px">' + U.field({ label: 'Space for photos and files', hint: 'They share HQ’s file storage: 10 GB is free, and more costs about 2 cents per GB a month. When the space runs out, members can still send text.', inp: { value: st.gberr ? '0' : '5', suffix: 'GB', state: st.gberr ? 'error' : '', cls: 'ad-num w' }, err: st.gberr ? 'Enter a number from 1 to 100.' : null }) + '<p class="t-small muted" style="margin-top:8px">1.2 GB used.</p></div>';
+    var b = saveBtns(ctx, 'Save changes', 'Saving…', false, 'sysset', 'toast:Saved.');
+    return frame(ctx, SYSM, 'messages', 'Messages', '<div class="form ad-form">' + form + '</div>', { bar: b.bar, deskFoot: b.deskFoot, toast: st.toast });
   };
 
   /* ================= Help page ================= */
@@ -1193,7 +1233,7 @@
   window.ADMIN_SF = { twelve: SF_TWELVE };
 
   var NAMES = { 'stored-files': 'storedFiles', 'ch-general': 'chGeneral', 'ch-links': 'chLinks', 'ch-menu': 'chMenu', stages: 'stages', 'ch-terms': 'chTerms', 'ch-term': 'chTerm', 'ch-start': 'chStart', 'ch-types': 'chTypes', 'ch-type': 'chType', 'ch-fields': 'chFields', 'ch-checkin': 'chCheckin', 'ch-money': 'chMoney', 'ch-events': 'chEvents', 'ch-positions': 'chPositions', 'ch-google': 'chGoogle',
-    'google-warn': 'googleWarn', 'ss-alerts': 'ssAlerts', 'ss-alert': 'ssAlert', 'ss-alert-off': 'ssAlertOff', 'ss-uploads': 'ssUploads', 'ss-twostep': 'ssTwostep', 'chapter-group': 'chapterGroup' };
+    'google-warn': 'googleWarn', 'ss-alerts': 'ssAlerts', 'ss-alert': 'ssAlert', 'ss-alert-off': 'ssAlertOff', 'ss-uploads': 'ssUploads', 'ss-twostep': 'ssTwostep', 'ss-messages': 'ssMessages', 'chapter-group': 'chapterGroup' };
   for (var k in NAMES) S[k] = S[NAMES[k]];
 })();
 

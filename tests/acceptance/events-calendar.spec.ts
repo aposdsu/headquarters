@@ -49,6 +49,7 @@ import {
   showChip,
   untick,
   signedInPage,
+  MONTH,
 } from "./events-calendar-helpers";
 import { clickMenu } from "./held-navigation-helpers";
 import { execMemberId } from "./events-helpers";
@@ -1770,10 +1771,13 @@ test("Confirm a requirement's events list only what the member can still sign up
   const calendar = await makeCalendar("red");
   const { member, type } = await owes(calendar.requirementId);
   const outsiders = await makeAccountType(`Outsiders ${tag()}`);
+  // Tomorrow afternoon: an event a few hours from now can cross midnight, and
+  // then has a row on each day.
+  const tomorrow = (await hoursFromNow(24)).slice(0, 10);
   const soon = {
     calendar,
-    starts: await hoursFromNow(1),
-    ends: await hoursFromNow(2),
+    starts: `${tomorrow}T14:00`,
+    ends: `${tomorrow}T16:00`,
     whoCanSee: { accountTypeIds: [type.id] },
   };
   const open_ = await makeCalendarEvent(soon);
@@ -1950,5 +1954,174 @@ test("Confirm a requirement the member doesn't owe, or an unknown one, opens pla
     }
   } finally {
     await closeContext(context);
+  }
+});
+
+test("Confirm a requirement's events list one whose sign-ups haven't opened yet, saying when they open, and say nothing on an open one", async ({
+  browser,
+}, testInfo) => {
+  const calendar = await makeCalendar("green");
+  const { member, type } = await owes(calendar.requirementId);
+  // Tomorrow afternoon: an event a few hours from now can cross midnight, and
+  // then has a row on each day.
+  const tomorrow = (await hoursFromNow(24)).slice(0, 10);
+  const soon = {
+    calendar,
+    starts: `${tomorrow}T14:00`,
+    ends: `${tomorrow}T16:00`,
+    whoCanSee: { accountTypeIds: [type.id] },
+  };
+  const opens = `${tomorrow}T09:00`;
+  const notOpen = await makeCalendarEvent({ ...soon, signUpsOpen: opens });
+  const openNow = await makeCalendarEvent({
+    ...soon,
+    signUpsOpen: await hoursFromNow(-2),
+  });
+  const always = await makeCalendarEvent(soon);
+  // The wall clock's own day, written out without moving zones.
+  const at = new Date(`${opens}:00Z`);
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(
+      at,
+    );
+  const day = `${part({ weekday: "short" })}, ${part({ month: "short", day: "numeric" })}`;
+  // The time may be typeset with a narrow space before AM or PM.
+  const time = new RegExp(
+    part({ hour: "numeric", minute: "2-digit" }).replace(/\s+/g, "\\s*"),
+  );
+
+  const { context, page } = await signedInPage(browser, member.email);
+  try {
+    await page.goto(`/events?credit=${calendar.requirementId}`);
+    const row = (title: string) =>
+      main(page).getByRole("listitem").filter({ hasText: title });
+    await expect(row(notOpen.title)).toContainText(`Sign-ups open ${day}`);
+    // The row says the day alone.
+    await expect(row(notOpen.title)).not.toContainText(time);
+    for (const event of [openNow, always]) {
+      await expect(row(event.title)).toBeVisible();
+      await expect(row(event.title)).not.toContainText("Sign-ups open");
+    }
+    await shot(page, testInfo, "sign-ups-not-open-yet");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+/**
+ * Events in the tests' own month whose sign-ups open on its first day, which is
+ * a long way off: one the member can sign up for then, and three they can't.
+ */
+async function notOpenYet(month: string) {
+  const calendar = await makeCalendar();
+  const { member, type } = await owes(calendar.requirementId);
+  const outsiders = await makeAccountType(`Outsiders ${tag()}`);
+  // A day each, so that a month cell shows every one of them.
+  const on = (day: number) => ({
+    calendar,
+    starts: `${month}-${day}T14:00`,
+    ends: `${month}-${day}T16:00`,
+    whoCanSee: { accountTypeIds: [type.id] },
+    signUpsOpen: `${month}-01T09:00`,
+  });
+  const theirs = await makeCalendarEvent(on(24));
+  const signedUp = await makeCalendarEvent(on(25));
+  // Seen by the member's type too, but signed up for by the outsiders alone.
+  const cannotJoin = await makeCalendarEvent({
+    ...on(26),
+    whoCanSee: { accountTypeIds: [type.id, outsiders.id] },
+    whoCanSignUp: { accountTypeIds: [outsiders.id] },
+  });
+  const cancelled = await makeCalendarEvent(on(27));
+  // An officer can put someone on the list before sign-ups open.
+  await getDb()
+    .insert(eventSignUps)
+    .values({ eventId: signedUp.id, memberId: member.id });
+  await cancelEvent(
+    getDb(),
+    { memberId: await execMemberId() },
+    { id: cancelled.id },
+  );
+  return {
+    member,
+    theirs,
+    others: [signedUp, cannotJoin, cancelled],
+    day: dayLabel(month, 1),
+  };
+}
+
+test("Confirm every List says the day sign-ups open, with no time, only on an event the member could sign up for then", async ({
+  browser,
+}, testInfo) => {
+  const month = ownMonth();
+  useMonth(month);
+  try {
+    const s = await notOpenYet(month);
+    const { context, page } = await signedInPage(browser, s.member.email);
+    try {
+      await open(page, "list");
+      const row = (title: string) =>
+        main(page).getByRole("listitem").filter({ hasText: title });
+      await expect(row(s.theirs.title)).toContainText(`Sign-ups open ${s.day}`);
+      await expect(row(s.theirs.title)).not.toContainText(/9:00\s*AM/);
+      for (const event of s.others) {
+        await expect(row(event.title)).toBeVisible();
+        await expect(row(event.title)).not.toContainText("Sign-ups open");
+      }
+      await shot(page, testInfo, "list-sign-ups-open");
+    } finally {
+      await closeContext(context);
+    }
+  } finally {
+    useMonth(MONTH);
+  }
+});
+
+test("Confirm the pop-up of an event whose sign-ups haven't opened says the day and time, with only Open event, and says nothing when the member couldn't sign up then", async ({
+  browser,
+}, testInfo) => {
+  const month = ownMonth();
+  useMonth(month);
+  try {
+    const s = await notOpenYet(month);
+    const { context, page } = await signedInPage(browser, s.member.email);
+    try {
+      test.skip(isPhone(page), "Phones open the event page, not a pop-up");
+      await open(page, "month");
+      const popover = (title: string) =>
+        page.getByRole("dialog", { name: new RegExp(title) });
+      const openPopover = async (title: string) => {
+        await clickUntil(
+          page.getByRole("button", { name: new RegExp(title) }).first(),
+          () => expect(popover(title)).toBeVisible(),
+        );
+        return popover(title);
+      };
+
+      const theirs = await openPopover(s.theirs.title);
+      await expect(theirs).toContainText(
+        new RegExp(`Sign-ups open ${s.day}, 9:00\\s*AM\\.`),
+      );
+      await expect(
+        theirs.getByRole("link", { name: "Open event" }),
+      ).toBeVisible();
+      await expect(
+        theirs.getByRole("button", { name: /Sign up|waiting list/i }),
+      ).toHaveCount(0);
+      await shot(page, testInfo, "pop-up-sign-ups-open");
+      await page.keyboard.press("Escape");
+      await expect(theirs).toHaveCount(0);
+
+      for (const event of s.others) {
+        const other = await openPopover(event.title);
+        await expect(other).not.toContainText("Sign-ups open");
+        await page.keyboard.press("Escape");
+        await expect(other).toHaveCount(0);
+      }
+    } finally {
+      await closeContext(context);
+    }
+  } finally {
+    useMonth(MONTH);
   }
 });

@@ -78,6 +78,12 @@ export const renameGroup = defineAction({
 
 An action that could take "Change permissions" away from someone (removing an admin, a grant, a role or a position holder, an override, changing term dates, removing someone from the chapter, deleting their account, forcing a reset or turning off their sign-in) sets `lastAdminCheck: true`. Its work is then undone with the one last-admin refusal (invalid input under the key `""`) when nobody could change permissions afterwards. If the action locks someone out in a new way, teach `whoCanChangePermissions` in `server/permissions/last-admin.ts` not to count them.
 
+## Only someone who can change permissions changes who else can
+
+An action that writes positions and who holds them, statuses, roles, grants, overrides, the admin role, or whether a member is removed sets `permissionGiversCheck: true`. When the actor can't change permissions, `server/permissions/givers.ts` compares who can, and through what, before and after the work, and a difference undoes it with one refusal (invalid input under the key `""`) that names the cause: a position, a status or a person, and only to someone who may see that name. Its words depend on where they're read, so an action whose refusal shows in Assign positions, the import or a Membership table row sets that place (`RefusalPlace`) in place of `true`. Every screen shows those words (`components/refusal.tsx`), never a general "Try again". `tests/unit/action-writes.test.ts` reads every action's source and fails when one writes those tables without it. What someone may do is read again once it's the action's turn for this check and `lastAdminCheck`. A new way to get "Change permissions" goes in `permissionGivings`, and its table in that test.
+
+A screen that gives one of these sends its save through `useAddressCheck` (`components/address-check.tsx`), and its Server Action passes the addresses already checked as `askAbout(checked)`, so HQ can ask for an address to be checked first, and again if it changes.
+
 ## The system admin's actions
 
 The system admin login is no member, so its changes use `defineSystemAction` (no actor, no permission; the audit log shows "System admin"). Its Server Action checks `systemAdminVisit(...)` is `"ready"` first, as `app/(app)/system/admins/actions.ts` does.

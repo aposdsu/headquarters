@@ -72,6 +72,7 @@ export const createRole = defineAction({
   input: z.object({ id: z.uuid().optional(), ...roleFields }).strict(),
   permission: PERMISSION,
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const id = input.id ?? randomUUID();
     const [already] = await tx
@@ -95,6 +96,7 @@ export const updateRole = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     await checkRoleName(tx, input.name, input.roleId);
     const [role] = await tx
@@ -116,6 +118,7 @@ export const deleteRole = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const [role] = await tx
       .delete(roles)
@@ -197,6 +200,7 @@ export const grantRole = defineAction({
     }),
   permission: PERMISSION,
   feature: FEATURE,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const [role] = await tx
       .select({ name: roles.name })
@@ -244,6 +248,7 @@ export const removeGrant = defineAction({
   permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const [grant] = await tx
       .select({ id: grants.id, name: roles.name })
