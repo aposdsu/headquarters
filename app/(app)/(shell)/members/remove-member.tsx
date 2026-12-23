@@ -380,7 +380,7 @@ export function RestoreButton({
           <DialogContent
             hideX
             title={`${name} can't be restored yet`}
-            description={`Their status, ${lost.name}, was deleted, and you can't give them another. Ask someone who can change members' statuses to restore them.`}
+            description={`Their status, ${lost.name}, was deleted, and you can't give them another. Ask an admin to restore them.`}
             footer={
               <DialogClose asChild>
                 <Button>Close</Button>

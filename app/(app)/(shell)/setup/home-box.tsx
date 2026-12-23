@@ -1,7 +1,9 @@
 import { ChevronRight, Circle, CircleAlert } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { cookies } from "next/headers";
+import { Suspense, type ReactNode } from "react";
 import { ChecklistProgress } from "@/components/checklist-row";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
 import { monthDay } from "@/lib/term-changes";
 import { cn } from "@/lib/utils";
@@ -12,11 +14,16 @@ import { getRequestAccess } from "@/server/request";
 import { can, type Access } from "@/server/permissions/check";
 import { setupFinished, setupProgress, termsToReady } from "@/server/setup";
 import { Box } from "../groups/parts";
+import { HEIGHT_COOKIE, keptHeight } from "./kept-height";
+import { KeepPlace } from "./keep-place";
 import { FINISH_HINT, readyRows, requiredSteps, stepWords } from "./steps";
 
 /**
  * First on an admin's home page until setup is finished. After that, in its
- * place, what would stop a term's officers from working.
+ * place, what would stop a term's officers from working. It loads by itself,
+ * so the blocks never wait for it. Most days it has nothing to say, so while
+ * it loads it takes the height it had last time in this browser, often none:
+ * nothing moves unless there's something new to show.
  */
 export async function SetupBox() {
   const access = await getRequestAccess();
@@ -30,6 +37,30 @@ export async function SetupBox() {
   ) {
     return null;
   }
+  const height = keptHeight((await cookies()).get(HEIGHT_COOKIE)?.value);
+  return (
+    <Suspense
+      fallback={
+        height > 0 && (
+          <div
+            data-testid="home-setup"
+            aria-busy
+            style={{ height }}
+            className="overflow-hidden rounded-md border border-border-default bg-canvas"
+          >
+            <SkeletonRows />
+          </div>
+        )
+      }
+    >
+      <KeepPlace>
+        <SetupOrTerms access={access} />
+      </KeepPlace>
+    </Suspense>
+  );
+}
+
+async function SetupOrTerms({ access }: { access: Access }) {
   const db = getDb();
   if (!(await isOn(db, "chapter-setup", access))) return null;
   if (await setupFinished(db)) return <GetTermsReady db={db} access={access} />;

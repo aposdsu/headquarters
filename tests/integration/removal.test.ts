@@ -301,7 +301,7 @@ it("gives nobody a new status through someone who can't change one, and says who
       error: "invalid-input",
       fieldErrors: {
         "": [
-          "Their status, Associate, was deleted, and you can't give them another. Ask someone who can change members' statuses to restore them.",
+          "Their status, Associate, was deleted, and you can't give them another. Ask an admin to restore them.",
         ],
       },
     });

@@ -636,6 +636,50 @@ describe("finishing setup", () => {
     ]);
   });
 
+  it("for Home, lists every term that starts within 30 days, not only the next, while setup still names the next", async () => {
+    await finishedForFall();
+    await t.db.insert(terms).values([
+      { name: "Winter 2027", startsOn: "2027-01-04", endsOn: "2027-01-15" },
+      { name: "Summer 2027", startsOn: "2027-05-20", endsOn: "2027-08-14" },
+    ]);
+    await t.db.update(terms).set({ isCurrent: false });
+    const [spring] = await t.db
+      .select()
+      .from(terms)
+      .where(eq(terms.id, ids.spring));
+    // 30 days before Spring's first day.
+    const at = new Date(`${spring.startsOn}T20:00:00Z`);
+    pinClock(new Date(at.getTime() - 30 * 24 * 60 * 60 * 1000));
+    const home = async () => (await termsToReady(t.db)).map((r) => r.name);
+    expect(await home()).toEqual(["Winter 2027", "Spring 2027"]);
+    expect((await gaps()).map((g) => g.name)).toEqual(["Winter 2027"]);
+    pinClock(new Date(at.getTime() - 31 * 24 * 60 * 60 * 1000));
+    expect(await home()).toEqual(["Winter 2027"]);
+  });
+
+  it("for Home, keeps a permission that's still missing after the first day, until it's given or the term ends", async () => {
+    await finishedForFall();
+    await give("board", { termId: ids.spring, groupId: ids.group });
+    await give("treasurer", { termId: ids.spring, positionId: ids.position });
+    await t.db.insert(positionOverrides).values({
+      positionId: ids.position,
+      permission: "manage-dues-and-fees",
+      effect: "take-away",
+    });
+    const missing = async () =>
+      (await termsToReady(t.db)).flatMap((r) =>
+        r.gap.missing.map((m) => [m.who, ...m.permissions]),
+      );
+    const treasurer = [["treasurer", "Manage dues and fees"]];
+    expect(await missing()).toEqual(treasurer);
+    pinClock(new Date("2027-02-10T20:00:00Z"));
+    expect(await missing()).toEqual(treasurer);
+    // The setup checklist only asks once they're left with nothing.
+    expect(await gaps()).toEqual([]);
+    await t.db.delete(positionOverrides);
+    expect(await missing()).toEqual([]);
+  });
+
   it("looks at the next term from 30 days before it starts, or once it's marked current", async () => {
     await finishedForFall();
     await give("board", { termId: ids.spring, groupId: ids.group });

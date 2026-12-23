@@ -412,7 +412,7 @@ export type TermToReady = {
 
 /**
  * What the home page asks officers to put right, once setup is finished (the
- * caller checks): for the term today is in, and the next once it can't wait,
+ * caller checks): for the term today is in and each one that can't wait,
  * soonest first.
  */
 export async function termsToReady(db: Database): Promise<TermToReady[]> {
@@ -430,6 +430,7 @@ export async function termsToReady(db: Database): Promise<TermToReady[]> {
     groups,
     treasurerId: treasurer?.id,
     starting: startingPermissions(),
+    forHome: true,
   });
   const empty = running
     ? groups.flatMap((g) =>

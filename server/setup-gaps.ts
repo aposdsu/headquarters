@@ -54,16 +54,25 @@ const DAYS_AHEAD = 30;
 const isSoon = (term: TermRow, today: string) =>
   term.isCurrent || term.startsOn <= addDays(today, DAYS_AHEAD);
 
-/** The term today is in, and the ones coming up that are worth a look, soonest first. */
-function termsToCheck(terms: TermRow[], today: string): TermRow[] {
+/**
+ * The term today is in, and the ones coming up that are worth a look, soonest
+ * first: every one that can't wait for Home, only the next for setup.
+ */
+function termsToCheck(
+  terms: TermRow[],
+  today: string,
+  forHome: boolean,
+): TermRow[] {
   const running = terms.find((t) => includesDay(t, today));
   const ahead = terms
     .filter((t) => t.startsOn > today)
     .sort((a, b) => a.startsOn.localeCompare(b.startsOn));
   return [
     ...(running ? [running] : []),
-    ...ahead.filter(
-      (t, i) => t.isCurrent || (i === 0 && (!running || isSoon(t, today))),
+    ...ahead.filter((t, i) =>
+      forHome
+        ? isSoon(t, today)
+        : t.isCurrent || (i === 0 && (!running || isSoon(t, today))),
     ),
   ];
 }
@@ -82,6 +91,7 @@ export async function setupGaps(
     groups,
     treasurerId,
     starting,
+    forHome = false,
   }: {
     terms: TermRow[];
     today: string;
@@ -89,9 +99,11 @@ export async function setupGaps(
     treasurerId: string | undefined;
     /** The permissions finishing setup gives each of them. */
     starting: Record<Who, readonly Permission[]>;
+    /** Every term that can't wait, each until it's put right or ends. */
+    forHome?: boolean;
   },
 ): Promise<Gap[]> {
-  const checked = termsToCheck(terms, today);
+  const checked = termsToCheck(terms, today, forHome);
   const all = groups.flatMap((g) =>
     g.positions.map((p) => ({
       id: p.id,
@@ -203,8 +215,8 @@ export async function setupGaps(
           : !theirs.some((p) =>
               PERMISSIONS.some((q) => positionCan(term.id, p, q.name)),
             ));
-      // Once a term is running, leaving some out can be the chapter's choice.
-      if (none || (lacking.length && term.startsOn > today)) {
+      // Once a term is running, setup asks only about someone left with nothing.
+      if (none || (lacking.length && (forHome || term.startsOn > today))) {
         missing.push({
           who,
           all: nothing,

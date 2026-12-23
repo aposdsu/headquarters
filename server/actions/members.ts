@@ -634,7 +634,7 @@ async function replaceDeletedStatus(
   if (!can(await loadAccess(tx, actor.memberId), "change-a-members-status")) {
     throw new InvalidInput(
       "",
-      `Their status, ${typeOf(gone[0].accountTypeId)!.name}, was deleted, and you can't give them another. Ask someone who can change members' statuses to restore them.`,
+      `Their status, ${typeOf(gone[0].accountTypeId)!.name}, was deleted, and you can't give them another. Ask an admin to restore them.`,
     );
   }
   const chosen = typeOf(accountTypeId);
